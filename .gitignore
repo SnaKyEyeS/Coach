@@ -3,6 +3,11 @@
 
 # Rust
 /target/
+# Build output of the stand-alone spike projects
+/spikes/**/target/
+/spikes/coach-chat/work/
+# Godot import cache
+.godot/
 
 # Nix
 /result

@@ -58,4 +58,4 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 - NixOS: dependencies come from a flake dev shell.
 - Heavy parallel builds have crashed this laptop before; cap build parallelism (cargo `-j`), do not use all cores.
 - The user tests on the bike; an agent has no Bluetooth hardware in the loop, so device code needs a simulated-device layer and recorded-session replay.
-- Commit only when the user asks.
+- Commits: allowed freely since 2026-12-24 (the user: "Don't hesitate to commit as much as you need"). Work on a branch, small commits at verified checkpoints. Never push, publish or open a pull request without asking.
