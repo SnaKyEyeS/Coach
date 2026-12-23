@@ -1,0 +1,372 @@
+//! What a ride looks like at one moment, as plain data for whoever displays it.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_core::control::{FreezeReason, MatchState, Matching};
+use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
+use coach_core::workout::{self, CadenceTarget, ResolvedTarget};
+
+use crate::alert::Alert;
+use crate::zone::Zone;
+
+/// Whether the ride is advancing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RideState {
+    /// Not started: waiting for the rider.
+    Ready,
+    /// The timer runs.
+    Riding,
+    /// The timer stands.
+    Paused(PauseCause),
+    /// Over.
+    Finished,
+}
+
+/// Why the timer stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PauseCause {
+    /// The rider asked. Only the rider ends it.
+    Rider,
+    /// The rider stopped pedalling. Pedalling ends it.
+    NotPedalling,
+    /// The trainer is lost. Its return ends it.
+    TrainerLost,
+}
+
+/// What a step asks for, in watts as planned.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StepTarget {
+    /// ERG, from one power to another; both equal unless it is a ramp.
+    Power {
+        /// At the start.
+        from: f64,
+        /// At the end.
+        to: f64,
+    },
+    /// ERG off.
+    FreeRide,
+}
+
+impl StepTarget {
+    /// Mean target over the step; `None` for a free ride.
+    #[must_use]
+    pub fn mean(self) -> Option<f64> {
+        match self {
+            Self::Power { from, to } => Some(f64::midpoint(from, to)),
+            Self::FreeRide => None,
+        }
+    }
+}
+
+/// One step of the workout.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    /// Name shown to the rider.
+    pub name: Arc<str>,
+    /// Planned length.
+    pub duration: Duration,
+    /// Planned target.
+    pub target: StepTarget,
+    /// Suggested cadence.
+    pub cadence: Option<CadenceTarget>,
+}
+
+impl From<&workout::Step<ResolvedTarget>> for Step {
+    fn from(step: &workout::Step<ResolvedTarget>) -> Self {
+        let target = match (step.target.watts_at(0.0), step.target.watts_at(1.0)) {
+            (Some(from), Some(to)) => StepTarget::Power { from, to },
+            _ => StepTarget::FreeRide,
+        };
+        let cue = step.cue.as_deref().unwrap_or(match target {
+            StepTarget::Power { .. } => "Ride",
+            StepTarget::FreeRide => "Free ride",
+        });
+        // The first step of a repeated block is what the rider counts.
+        let name = match step.repeat {
+            Some(repeat) if repeat.step == 1 => {
+                format!("{cue} {} of {}", repeat.iteration, repeat.iterations)
+            }
+            _ => cue.to_owned(),
+        };
+        Self {
+            name: name.into(),
+            duration: step.duration,
+            target,
+            cadence: step.cadence,
+        }
+    }
+}
+
+/// Total planned length of a workout.
+#[must_use]
+pub fn total_duration(steps: &[Step]) -> Duration {
+    steps.iter().map(|step| step.duration).sum()
+}
+
+/// Where the ride is inside the workout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StepPosition {
+    /// Index of the current step.
+    pub index: usize,
+    /// Time spent in it.
+    pub elapsed: Duration,
+    /// Time left in it.
+    pub remaining: Duration,
+}
+
+/// State of the link to one device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkState {
+    /// Data is arriving.
+    Connected,
+    /// Setting up the link.
+    Connecting,
+    /// The link is up, but what the device is needed for does not arrive.
+    Silent,
+    /// The link dropped; it is being remade.
+    Lost,
+}
+
+/// One device of the ride.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceStatus {
+    /// Its name.
+    pub name: Arc<str>,
+    /// What it provides in this ride.
+    pub role: Arc<str>,
+    /// State of the link.
+    pub link: LinkState,
+    /// Battery charge in percent, when the device reports it.
+    pub battery: Option<u8>,
+}
+
+/// One point of the recent history, taken once per second of ride time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HistorySample {
+    /// Ride time of the sample.
+    pub at: Duration,
+    /// Reference power.
+    pub power: Option<Watts>,
+    /// Target power at that moment.
+    pub target: Option<Watts>,
+    /// Heart rate.
+    pub heart_rate: Option<Bpm>,
+}
+
+/// A power meter's current value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PowerReading {
+    /// Which meter, e.g. "Trainer".
+    pub source: Arc<str>,
+    /// Latest value, `None` if the meter is silent.
+    pub watts: Option<Watts>,
+}
+
+/// Where the rider is on the course. A plain ERG workout has none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CourseProgress {
+    /// Metres climbed so far.
+    pub climbed: Metres,
+    /// Altitude now.
+    pub altitude: Metres,
+    /// Gradient now.
+    pub gradient: GradePercent,
+}
+
+/// What the power-match controller is doing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ControlStatus {
+    /// Whether the trainer is matched to a separate power meter.
+    pub matching: Matching,
+    /// The controller's state.
+    pub state: MatchState,
+    /// Watts added to the target.
+    pub correction: f64,
+    /// Share of the target asked for; below 1 at a slow cadence.
+    pub easing: f64,
+    /// What the trainer was told to hold; `None` when it is free.
+    pub commanded: Option<Watts>,
+}
+
+impl ControlStatus {
+    /// The state in a few words.
+    #[must_use]
+    pub fn describe(&self) -> &'static str {
+        match self.state {
+            MatchState::Idle => "resistance free",
+            MatchState::PassThrough => match self.matching {
+                Matching::TrainerIsReference => "the trainer is the reference",
+                Matching::On | Matching::Off => "matching off",
+            },
+            MatchState::Tracking => "matched to the power meter",
+            MatchState::Frozen(FreezeReason::Settling | FreezeReason::Collecting) => "settling",
+            MatchState::Frozen(FreezeReason::LowCadence) => "eased for a slow cadence",
+            MatchState::Frozen(FreezeReason::UnsteadyCadence) => "waiting for a steady cadence",
+            MatchState::Frozen(FreezeReason::TrainerNotFollowing) => "trainer at its limit",
+            MatchState::Frozen(FreezeReason::ReferenceUnexpected) => "power meter off, waiting",
+            MatchState::ReferenceLost => "power meter lost, correction kept",
+            MatchState::ReferenceImplausible => "power meter too low, correction kept",
+        }
+    }
+}
+
+/// Everything there is to show at one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RideSnapshot {
+    /// Waiting, running, paused or finished.
+    pub state: RideState,
+    /// Name of the workout.
+    pub workout_name: Arc<str>,
+    /// The workout's steps.
+    pub steps: Arc<[Step]>,
+    /// The current step; `None` once the workout is over.
+    pub step: Option<StepPosition>,
+    /// Functional threshold power.
+    pub ftp: Watts,
+    /// No target goes above this, whatever the intensity.
+    pub max_power: Watts,
+    /// Intensity applied to every target, in percent (100 = as planned).
+    pub intensity_percent: u16,
+    /// Time ridden, pauses excluded.
+    pub elapsed: Duration,
+    /// Time left in the workout.
+    pub remaining: Duration,
+    /// Target power now, intensity applied; shown during a pause too. `None` in
+    /// a free ride.
+    pub target: Option<Watts>,
+    /// The power reference in use.
+    pub power: PowerReading,
+    /// The other power meter, if there is one.
+    pub second_power: Option<PowerReading>,
+    /// Reference power averaged over the last 3 s.
+    pub power_3s: Option<Watts>,
+    /// Reference power averaged over the current step so far.
+    pub step_average: Option<Watts>,
+    /// Cadence.
+    pub cadence: Option<Rpm>,
+    /// Heart rate.
+    pub heart_rate: Option<Bpm>,
+    /// Speed of the simulated bicycle, from the reference power: on the course,
+    /// or on a flat road. Zero unless riding.
+    pub speed: MetresPerSecond,
+    /// Distance the simulated bicycle has covered.
+    pub distance: Metres,
+    /// Where the rider is on the course, if there is one.
+    pub course: Option<CourseProgress>,
+    /// Temperature, if a device reports it.
+    pub temperature: Option<Celsius>,
+    /// The devices of the ride.
+    pub devices: Arc<[DeviceStatus]>,
+    /// What the trainer is being told and why; `None` without a trainer.
+    pub control: Option<ControlStatus>,
+    /// What the rider has to know now, the most important first.
+    pub alerts: Arc<[Alert]>,
+    /// Recent samples, oldest first.
+    pub history: Arc<[HistorySample]>,
+}
+
+impl RideSnapshot {
+    /// The current step, `None` once the workout is over.
+    #[must_use]
+    pub fn current_step(&self) -> Option<&Step> {
+        self.steps.get(self.step?.index)
+    }
+
+    /// The step after the current one.
+    #[must_use]
+    pub fn next_step(&self) -> Option<&Step> {
+        self.steps.get(self.step?.index + 1)
+    }
+
+    /// Position in the planned workout; differs from `elapsed` after a skip.
+    /// An extended step stands at its planned end.
+    #[must_use]
+    pub fn position(&self) -> Duration {
+        let Some(position) = self.step else {
+            return total_duration(&self.steps);
+        };
+        let done = self.steps.get(..position.index).unwrap_or_default();
+        let planned = self.steps.get(position.index).map(|step| step.duration);
+        total_duration(done) + position.elapsed.min(planned.unwrap_or_default())
+    }
+
+    /// The zone the workout asks for now: steady, unlike the measured power.
+    #[must_use]
+    pub fn target_zone(&self) -> Option<Zone> {
+        self.target.map(|watts| Zone::of(watts.as_f64(), self.ftp))
+    }
+
+    /// The zone being ridden, from the 3 s power; `None` when not pedalling.
+    #[must_use]
+    pub fn power_zone(&self) -> Option<Zone> {
+        self.power_3s
+            .filter(|watts| watts.0 > 0)
+            .map(|watts| Zone::of(watts.as_f64(), self.ftp))
+    }
+
+    /// Whether quitting now would interrupt a ride.
+    #[must_use]
+    pub fn is_in_progress(&self) -> bool {
+        matches!(self.state, RideState::Riding | RideState::Paused(_))
+    }
+
+    /// A planned power with the intensity applied, as the engine computes it.
+    #[must_use]
+    pub fn at_intensity(&self, planned: f64) -> Watts {
+        Watts::rounded(planned * f64::from(self.intensity_percent) / 100.0).min(self.max_power)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_core::workout::library::SessionCode;
+    use coach_core::workout::{Limits, Target, Workout, WorkoutError};
+
+    use super::*;
+
+    #[test]
+    fn steps_are_named_as_the_rider_counts_them() -> Result<(), WorkoutError> {
+        let workout = SessionCode::Ss1
+            .workout()
+            .resolve(Watts(190), &Limits::default())?;
+        let steps: Vec<Step> = workout.steps().iter().map(Step::from).collect();
+        let names: Vec<&str> = steps.iter().map(|step| &*step.name).collect();
+        assert_eq!(
+            names,
+            [
+                "Warm-up",
+                "Sweet spot 1 of 3",
+                "Easy",
+                "Sweet spot 2 of 3",
+                "Easy",
+                "Sweet spot 3 of 3",
+                "Easy",
+                "Cool-down"
+            ]
+        );
+        assert_eq!(
+            steps[0].target,
+            StepTarget::Power {
+                from: 86.0,
+                to: 133.0
+            }
+        );
+        // The middle of 165 to 175 W: what ERG aims at.
+        assert_eq!(steps[1].target.mean(), Some(170.0));
+        assert_eq!(total_duration(&steps), Duration::from_secs(3600));
+        Ok(())
+    }
+
+    #[test]
+    fn steps_without_a_cue_still_have_a_name() -> Result<(), WorkoutError> {
+        let minute = Duration::from_secs(60);
+        let workout = Workout::new("w")
+            .step(workout::Step::new(minute, Target::percent(50.0)))
+            .step(workout::Step::new(minute, Target::FreeRide))
+            .resolve(Watts(190), &Limits::default())?;
+        let names: Vec<_> = workout.steps().iter().map(|s| Step::from(s).name).collect();
+        assert_eq!(names, ["Ride".into(), "Free ride".into()]);
+        Ok(())
+    }
+}

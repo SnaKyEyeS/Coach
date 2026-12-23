@@ -1,0 +1,48 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The GPUI front end is heavy to build: it is built only when asked for (-p coach-app).
+default-members = ["crates/coach-core", "crates/coach-devices", "crates/coach-cli", "crates/coach-record", "crates/coach-session"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+coach-core = { path = "crates/coach-core" }
+coach-devices = { path = "crates/coach-devices" }
+coach-record = { path = "crates/coach-record" }
+coach-session = { path = "crates/coach-session" }
+async-trait = "0.1"
+btleplug = "0.13"
+clap = { version = "4", features = ["derive"] }
+crossterm = { version = "0.29", default-features = false, features = ["event-stream", "events"] }
+embedded-io = "0.7"
+fitparser = "0.12"
+futures = "0.3"
+jiff = { version = "0.2", features = ["serde"] }
+proptest = "1"
+rustix = { version = "1", features = ["pty", "termios", "time"] }
+rustyfit = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+uuid = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[profile.dev]
+debug = "limited"
+split-debuginfo = "unpacked"

@@ -1,0 +1,32 @@
+[package]
+name = "coach-cli"
+description = "Headless command line of Coach: scan, dump, monitor and control devices, ride workouts, manage rides."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "coach"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+coach-core.workspace = true
+coach-devices.workspace = true
+coach-record.workspace = true
+coach-session.workspace = true
+crossterm.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+# test-util: `ride --sim --speed` runs on a clock of its own.
+tokio = { workspace = true, features = ["test-util"] }
+uuid.workspace = true
+
+[dev-dependencies]
+fitparser.workspace = true
+rustix.workspace = true
+tempfile.workspace = true

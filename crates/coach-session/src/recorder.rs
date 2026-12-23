@@ -1,0 +1,333 @@
+//! Writes the journal on a thread of its own.
+//!
+//! A disk may stall for seconds, and an entry is not worth that: the ride hands
+//! its entries over and goes on, the trainer first of all. What this costs is
+//! that a crash may lose the entries of the last instants, which are still in
+//! memory.
+
+use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc;
+use std::time::{Duration, Instant as RealInstant};
+
+use coach_core::units::Instant;
+use coach_record::journal::{Body, Entry, JournalWriter, Sink, WriteError};
+use tokio::sync::watch;
+
+/// Most entries kept waiting for the disk: hours of riding.
+const CAPACITY: usize = 100_000;
+/// A disk that takes longer than this for one entry is worth telling, in real
+/// time.
+const STALL: Duration = Duration::from_secs(3);
+/// Value of [`Shared::busy_since`] while the thread waits for work.
+const IDLE: u64 = u64::MAX;
+
+enum Message {
+    Entry(Entry),
+    Tick(Instant),
+}
+
+/// What the thread tells about itself.
+struct Shared {
+    /// Messages handed over and not yet dealt with.
+    waiting: AtomicUsize,
+    /// Real milliseconds since the start when the present message was begun.
+    busy_since: AtomicU64,
+    started: RealInstant,
+}
+
+impl Shared {
+    fn millis(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(IDLE - 1)
+    }
+}
+
+/// The ride's end of the journal. Dropping it lets the thread finish what it has
+/// and close the file.
+pub(crate) struct Recorder {
+    queue: mpsc::Sender<Message>,
+    outcomes: mpsc::Receiver<Result<(), String>>,
+    /// The outcome of the last write that said something.
+    outcome: Result<(), String>,
+    shared: Arc<Shared>,
+    capacity: usize,
+    /// Entries that found no room, since the last one that did.
+    dropped: u64,
+}
+
+/// Tells when the journal is closed.
+#[derive(Clone)]
+pub(crate) struct Closed(watch::Receiver<bool>);
+
+impl Closed {
+    /// Waits for it.
+    pub(crate) async fn wait(mut self) {
+        // The sender goes with the thread: gone is closed as well.
+        let _ = self.0.wait_for(|&is_closed| is_closed).await;
+    }
+}
+
+impl Recorder {
+    /// Starts the thread.
+    pub(crate) fn start<S: Sink + Send + 'static>(
+        writer: JournalWriter<S>,
+    ) -> io::Result<(Self, Closed)> {
+        Self::with_capacity(writer, CAPACITY)
+    }
+
+    fn with_capacity<S: Sink + Send + 'static>(
+        writer: JournalWriter<S>,
+        capacity: usize,
+    ) -> io::Result<(Self, Closed)> {
+        let (queue, messages) = mpsc::channel();
+        let (report, outcomes) = mpsc::channel();
+        let (done, closed) = watch::channel(false);
+        let shared = Arc::new(Shared {
+            waiting: AtomicUsize::new(0),
+            busy_since: AtomicU64::new(IDLE),
+            started: RealInstant::now(),
+        });
+        let theirs = Arc::clone(&shared);
+        std::thread::Builder::new()
+            .name("journal".to_owned())
+            .spawn(move || {
+                write(writer, &messages, &report, &theirs);
+                done.send_replace(true);
+            })?;
+        let recorder = Self {
+            queue,
+            outcomes,
+            outcome: Ok(()),
+            shared,
+            capacity,
+            dropped: 0,
+        };
+        Ok((recorder, Closed(closed)))
+    }
+
+    /// Hands an entry over. Never waits; without room the entry is lost, and
+    /// the journal will say so.
+    pub(crate) fn record(&mut self, entry: Entry) {
+        if self.shared.waiting.load(Ordering::Relaxed) >= self.capacity {
+            self.dropped += 1;
+            return;
+        }
+        if self.dropped > 0 {
+            let message = format!("{} entries lost: the disk was too slow", self.dropped);
+            self.dropped = 0;
+            self.send(Message::Entry(Entry::new(
+                entry.at,
+                Body::Diagnostic { message },
+            )));
+        }
+        self.send(Message::Entry(entry));
+    }
+
+    /// Lets the journal be synced also when nothing is recorded.
+    pub(crate) fn tick(&mut self, now: Instant) {
+        // One that finds no room is not missed.
+        if self.shared.waiting.load(Ordering::Relaxed) < self.capacity {
+            self.send(Message::Tick(now));
+        }
+    }
+
+    fn send(&self, message: Message) {
+        self.shared.waiting.fetch_add(1, Ordering::Relaxed);
+        // The thread lives as long as this end of the queue.
+        let _ = self.queue.send(message);
+    }
+
+    /// Whether what is handed over reaches the disk; if not, why.
+    pub(crate) fn health(&mut self) -> Result<(), String> {
+        if let Some(outcome) = self.outcomes.try_iter().last() {
+            self.outcome = outcome;
+        }
+        if self.dropped > 0 {
+            return Err("the disk is too slow".to_owned());
+        }
+        let busy_since = self.shared.busy_since.load(Ordering::Relaxed);
+        let busy = self.shared.millis().saturating_sub(busy_since);
+        if busy_since != IDLE && u128::from(busy) > STALL.as_millis() {
+            return Err("the disk does not respond".to_owned());
+        }
+        self.outcome.clone()
+    }
+}
+
+/// The thread: writes until the ride lets go of the queue.
+fn write<S: Sink>(
+    mut writer: JournalWriter<S>,
+    messages: &mpsc::Receiver<Message>,
+    report: &mpsc::Sender<Result<(), String>>,
+    shared: &Shared,
+) {
+    let mut is_failing = false;
+    while let Ok(message) = messages.recv() {
+        shared.busy_since.store(shared.millis(), Ordering::Relaxed);
+        let (result, is_entry) = match message {
+            Message::Entry(entry) => (writer.append(&entry), true),
+            Message::Tick(now) => (writer.tick(now), false),
+        };
+        shared.busy_since.store(IDLE, Ordering::Relaxed);
+        shared.waiting.fetch_sub(1, Ordering::Relaxed);
+        match result {
+            // Only an entry that was written shows that it works again: a tick
+            // often has nothing to do.
+            Ok(()) if is_failing && is_entry => {
+                is_failing = false;
+                let _ = report.send(Ok(()));
+            }
+            // One bad value; the journal itself is fine.
+            Ok(()) | Err(WriteError::Unreadable) => {}
+            Err(WriteError::Io(error)) => {
+                is_failing = true;
+                let _ = report.send(Err(error.to_string()));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::io::Write;
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
+
+    use coach_record::journal::{Athlete, Header};
+
+    use super::*;
+
+    /// A disk that can be made to fail or to hang.
+    #[derive(Clone, Default)]
+    pub(crate) struct Disk {
+        pub(crate) content: Arc<Mutex<Vec<u8>>>,
+        pub(crate) fails: Arc<AtomicBool>,
+        pub(crate) hangs: Arc<AtomicBool>,
+    }
+
+    impl Disk {
+        fn obey(&self) -> io::Result<()> {
+            while self.hangs.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if self.fails.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
+            Ok(())
+        }
+
+        pub(crate) fn writer(&self) -> Result<JournalWriter<Self>, Box<dyn std::error::Error>> {
+            let athlete = Athlete {
+                ftp_w: 190,
+                weight_kg: Some(60.0),
+            };
+            let started_at = "2026-12-26T17:00:00Z".parse()?;
+            Ok(JournalWriter::create(
+                self.clone(),
+                &Header::new("test", started_at, athlete),
+            )?)
+        }
+    }
+
+    impl Write for Disk {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.obey()?;
+            if let Ok(mut content) = self.content.lock() {
+                content.extend_from_slice(bytes);
+            }
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Sink for Disk {
+        fn sync(&mut self) -> io::Result<()> {
+            self.obey()
+        }
+    }
+
+    fn entry(second: u64) -> Entry {
+        Entry::new(Instant(second * 1000), Body::Power { src: 1, w: 100 })
+    }
+
+    /// Waits until the thread has dealt with everything.
+    fn settle(recorder: &Recorder) {
+        while recorder.shared.waiting.load(Ordering::Relaxed) > 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[test]
+    fn a_failure_lasts_until_an_entry_is_written() -> TestResult {
+        let disk = Disk::default();
+        let (mut recorder, _closed) = Recorder::start(disk.writer()?)?;
+        recorder.record(entry(1));
+        settle(&recorder);
+        assert_eq!(recorder.health(), Ok(()));
+        disk.fails.store(true, Ordering::Relaxed);
+        for second in 2..30 {
+            recorder.record(entry(second));
+            settle(&recorder);
+            // Ticks have nothing to sync, and nothing to say.
+            for _ in 0..4 {
+                recorder.tick(Instant(second * 1000));
+                settle(&recorder);
+                assert!(recorder.health().is_err(), "after {second} s");
+            }
+        }
+        disk.fails.store(false, Ordering::Relaxed);
+        recorder.tick(Instant(30_000));
+        settle(&recorder);
+        assert!(recorder.health().is_err());
+        recorder.record(entry(31));
+        settle(&recorder);
+        assert_eq!(recorder.health(), Ok(()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_disk_that_hangs_holds_nobody_up_and_is_told() -> TestResult {
+        let disk = Disk::default();
+        let (mut recorder, closed) = Recorder::with_capacity(disk.writer()?, 10)?;
+        disk.hangs.store(true, Ordering::Relaxed);
+        let started = RealInstant::now();
+        for second in 0..25 {
+            recorder.record(entry(second));
+        }
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(recorder.health(), Err("the disk is too slow".to_owned()));
+
+        disk.hangs.store(false, Ordering::Relaxed);
+        settle(&recorder);
+        recorder.record(entry(26));
+        assert_eq!(recorder.health(), Ok(()));
+        drop(recorder);
+        while !*closed.0.borrow() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let content = String::from_utf8(disk.content.lock().map_err(|_| "poisoned")?.clone())?;
+        assert!(content.contains("15 entries lost"), "{content}");
+        assert_eq!(content.matches("\"power\"").count(), 11);
+        Ok(())
+    }
+
+    #[test]
+    fn a_stall_is_told_before_the_queue_is_full() -> TestResult {
+        let disk = Disk::default();
+        let (mut recorder, _closed) = Recorder::start(disk.writer()?)?;
+        disk.hangs.store(true, Ordering::Relaxed);
+        recorder.record(entry(1));
+        std::thread::sleep(STALL + Duration::from_millis(300));
+        assert!(recorder.health().is_err());
+        disk.hangs.store(false, Ordering::Relaxed);
+        settle(&recorder);
+        assert_eq!(recorder.health(), Ok(()));
+        Ok(())
+    }
+}

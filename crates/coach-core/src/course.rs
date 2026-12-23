@@ -1,0 +1,347 @@
+//! A course: altitude, and where known the position on the map, along a
+//! distance.
+//!
+//! Distance is measured along the road, as a wheel measures it. Files such as
+//! GPX are turned into a [`Course`] by importers outside this crate; a made-up
+//! course comes from [`Course::from_gradients`].
+
+use crate::units::{GradePercent, Metres};
+
+/// A position on the map (WGS 84).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LatLon {
+    /// Latitude in degrees, north positive.
+    pub latitude: f64,
+    /// Longitude in degrees, east positive.
+    pub longitude: f64,
+}
+
+/// One point of a course.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CoursePoint {
+    /// Distance from the start, along the road.
+    pub distance: Metres,
+    /// Altitude above sea level, or above the start of a made-up course.
+    pub altitude: Metres,
+    /// Position on the map, if known.
+    pub position: Option<LatLon>,
+}
+
+/// Why points do not make a course. Points are counted from 0.
+#[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
+pub enum CourseError {
+    /// Fewer than two points.
+    #[error("a course needs at least two points")]
+    TooShort,
+    /// The first point is not at distance zero.
+    #[error("a course must start at distance zero")]
+    DoesNotStartAtZero,
+    /// A distance does not increase, or a value is not a number.
+    #[error("point {0} is not a number or not further than the one before")]
+    InvalidPoint(usize),
+    /// The altitude changes by more than the distance along the road.
+    #[error("the road to point {0} is steeper than vertical")]
+    TooSteep(usize),
+}
+
+/// A course, straight between its points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Course {
+    /// At least two, distances strictly increasing from zero.
+    points: Vec<CoursePoint>,
+}
+
+impl Course {
+    /// A course through `points`.
+    ///
+    /// # Errors
+    /// [`CourseError`] unless there are at least two points, at finite and
+    /// strictly increasing distances from zero.
+    pub fn new(points: Vec<CoursePoint>) -> Result<Self, CourseError> {
+        let first = points.first().ok_or(CourseError::TooShort)?;
+        if points.len() < 2 {
+            return Err(CourseError::TooShort);
+        }
+        if first.distance.0 != 0.0 {
+            return Err(CourseError::DoesNotStartAtZero);
+        }
+        if !first.altitude.0.is_finite() {
+            return Err(CourseError::InvalidPoint(0));
+        }
+        for (index, pair) in points.windows(2).enumerate() {
+            let length = pair[1].distance.0 - pair[0].distance.0;
+            let rise = pair[1].altitude.0 - pair[0].altitude.0;
+            if !(length > 0.0 && length.is_finite() && rise.is_finite()) {
+                return Err(CourseError::InvalidPoint(index + 1));
+            }
+            if rise.abs() >= length {
+                return Err(CourseError::TooSteep(index + 1));
+            }
+        }
+        Ok(Self { points })
+    }
+
+    /// A made-up course: stretches of road of constant gradient, starting at
+    /// altitude zero.
+    ///
+    /// # Errors
+    /// [`CourseError`] if there is no stretch, or one has no length or an
+    /// impossible gradient.
+    pub fn from_gradients(stretches: &[(Metres, GradePercent)]) -> Result<Self, CourseError> {
+        let mut point = CoursePoint {
+            distance: Metres(0.0),
+            altitude: Metres(0.0),
+            position: None,
+        };
+        let mut points = vec![point];
+        for (length, gradient) in stretches {
+            point.distance.0 += length.0;
+            point.altitude.0 += length.0 * (f64::from(gradient.0) / 100.0).atan().sin();
+            points.push(point);
+        }
+        Self::new(points)
+    }
+
+    /// The points, in order.
+    #[must_use]
+    pub fn points(&self) -> &[CoursePoint] {
+        &self.points
+    }
+
+    /// Total length.
+    #[must_use]
+    pub fn length(&self) -> Metres {
+        self.points.last().map_or(Metres(0.0), |last| last.distance)
+    }
+
+    /// Total climbing: the sum of all rises between points. Noisy recorded
+    /// altitudes make it too large; smoothing them is up to the importer.
+    #[must_use]
+    pub fn ascent(&self) -> Metres {
+        Metres(
+            self.points
+                .windows(2)
+                .map(|pair| (pair[1].altitude.0 - pair[0].altitude.0).max(0.0))
+                .sum(),
+        )
+    }
+
+    /// Altitude at a distance. Before the start and past the end, that of the
+    /// nearest end.
+    #[must_use]
+    pub fn altitude_at(&self, distance: Metres) -> Metres {
+        let (from, to, share) = self.locate(distance);
+        Metres(between(from.altitude.0, to.altitude.0, share))
+    }
+
+    /// Position on the map at a distance, if both neighbouring points have one.
+    /// Interpolated in degrees, which is exact enough between the points of a
+    /// recorded track; courses across the 180° meridian are not supported.
+    #[must_use]
+    pub fn position_at(&self, distance: Metres) -> Option<LatLon> {
+        let (from, to, share) = self.locate(distance);
+        let (from, to) = (from.position?, to.position?);
+        Some(LatLon {
+            latitude: between(from.latitude, to.latitude, share),
+            longitude: between(from.longitude, to.longitude, share),
+        })
+    }
+
+    /// Gradient at a distance, averaged over `smoothing` metres of road centred
+    /// there. Without smoothing the trainer would be jerked at every point of a
+    /// recorded track. Near the ends the stretch is cut short; zero smoothing
+    /// gives the gradient between the two neighbouring points.
+    #[must_use]
+    pub fn gradient_at(&self, distance: Metres, smoothing: Metres) -> GradePercent {
+        let length = self.length().0;
+        let half = smoothing.0.max(0.0) / 2.0;
+        let start = (distance.0 - half).clamp(0.0, length);
+        let end = (distance.0 + half).clamp(0.0, length);
+        let (road, rise) = if end - start > 1e-3 {
+            let rise = self.altitude_at(Metres(end)).0 - self.altitude_at(Metres(start)).0;
+            (end - start, rise)
+        } else {
+            let (from, to, _) = self.locate(distance);
+            (
+                to.distance.0 - from.distance.0,
+                to.altitude.0 - from.altitude.0,
+            )
+        };
+        // From rise per road length (a sine) to rise per horizontal length.
+        GradePercent(((rise / road).asin().tan() * 100.0) as f32)
+    }
+
+    /// The points around a distance, and how far between them it is (0 to 1).
+    fn locate(&self, distance: Metres) -> (&CoursePoint, &CoursePoint, f64) {
+        let next = self
+            .points
+            .partition_point(|point| point.distance.0 <= distance.0)
+            .clamp(1, self.points.len() - 1);
+        let (from, to) = (&self.points[next - 1], &self.points[next]);
+        let share = (distance.0 - from.distance.0) / (to.distance.0 - from.distance.0);
+        (from, to, share.clamp(0.0, 1.0))
+    }
+}
+
+fn between(from: f64, to: f64, share: f64) -> f64 {
+    from + (to - from) * share
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn point(distance: f64, altitude: f64) -> CoursePoint {
+        CoursePoint {
+            distance: Metres(distance),
+            altitude: Metres(altitude),
+            position: None,
+        }
+    }
+
+    /// 1 km flat, 1 km at 10 %, 1 km at -5 %.
+    fn hill() -> Result<Course, CourseError> {
+        Course::from_gradients(&[
+            (Metres(1000.0), GradePercent(0.0)),
+            (Metres(1000.0), GradePercent(10.0)),
+            (Metres(1000.0), GradePercent(-5.0)),
+        ])
+    }
+
+    fn assert_close(value: f64, expected: f64) {
+        assert!((value - expected).abs() < 1e-3, "{value} is not {expected}");
+    }
+
+    #[test]
+    fn a_made_up_course_has_the_gradients_asked_for() -> Result<(), CourseError> {
+        let course = hill()?;
+        assert_eq!(course.length(), Metres(3000.0));
+        // sin(atan 0.1) = 0.0995037
+        assert_close(course.ascent().0, 99.5037);
+        assert_close(course.altitude_at(Metres(1500.0)).0, 49.7519);
+        for (distance, gradient) in [(500.0, 0.0), (1500.0, 10.0), (2500.0, -5.0)] {
+            for smoothing in [0.0, 50.0] {
+                let found = course.gradient_at(Metres(distance), Metres(smoothing));
+                assert_close(f64::from(found.0), gradient);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn smoothing_blends_the_gradients_around_a_change() -> Result<(), CourseError> {
+        let course = hill()?;
+        // Half flat, half 10 %: a rise of 0.0497519 per metre of road.
+        let gradient = course.gradient_at(Metres(1000.0), Metres(100.0));
+        assert_close(f64::from(gradient.0), 4.9814);
+        // Exactly at a point, the road ahead counts.
+        assert_close(
+            f64::from(course.gradient_at(Metres(1000.0), Metres(0.0)).0),
+            10.0,
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn beyond_the_ends_the_course_goes_on_as_at_its_ends() -> Result<(), CourseError> {
+        let course = hill()?;
+        assert_eq!(course.altitude_at(Metres(-10.0)), Metres(0.0));
+        assert_eq!(
+            course.altitude_at(Metres(9000.0)),
+            course.altitude_at(Metres(3000.0))
+        );
+        for smoothing in [0.0, 50.0] {
+            let gradient = course.gradient_at(Metres(3000.0), Metres(smoothing));
+            assert_close(f64::from(gradient.0), -5.0);
+            assert!(
+                course
+                    .gradient_at(Metres(9000.0), Metres(smoothing))
+                    .0
+                    .is_finite()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn interpolates_the_position() -> Result<(), CourseError> {
+        let at = |distance, latitude, longitude| CoursePoint {
+            position: Some(LatLon {
+                latitude,
+                longitude,
+            }),
+            ..point(distance, 0.0)
+        };
+        let course = Course::new(vec![
+            at(0.0, 50.0, 3.0),
+            at(100.0, 50.2, 3.4),
+            point(200.0, 0.0),
+        ])?;
+        let middle = course.position_at(Metres(50.0));
+        assert!(
+            middle.is_some_and(
+                |p| (p.latitude - 50.1).abs() < 1e-9 && (p.longitude - 3.2).abs() < 1e-9
+            )
+        );
+        assert_eq!(course.position_at(Metres(150.0)), None);
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_points_that_are_no_course() {
+        let cases = [
+            (vec![], CourseError::TooShort),
+            (vec![point(0.0, 0.0)], CourseError::TooShort),
+            (
+                vec![point(5.0, 0.0), point(10.0, 0.0)],
+                CourseError::DoesNotStartAtZero,
+            ),
+            (
+                vec![point(0.0, 0.0), point(10.0, 0.0), point(10.0, 1.0)],
+                CourseError::InvalidPoint(2),
+            ),
+            (
+                vec![point(0.0, 0.0), point(10.0, f64::NAN)],
+                CourseError::InvalidPoint(1),
+            ),
+            (
+                vec![point(0.0, 0.0), point(f64::INFINITY, 0.0)],
+                CourseError::InvalidPoint(1),
+            ),
+            (
+                vec![point(0.0, 0.0), point(10.0, 11.0)],
+                CourseError::TooSteep(1),
+            ),
+        ];
+        for (points, error) in cases {
+            assert_eq!(Course::new(points), Err(error));
+        }
+        assert_eq!(Course::from_gradients(&[]), Err(CourseError::TooShort));
+    }
+
+    proptest! {
+        #[test]
+        fn lookups_stay_within_the_course(
+            stretches in proptest::collection::vec((1.0_f64..5000.0, -25.0_f32..25.0), 1..30),
+            distance in -1e4_f64..2e5,
+            smoothing in 0.0_f64..500.0,
+        ) {
+            let stretches: Vec<_> = stretches
+                .into_iter()
+                .map(|(length, gradient)| (Metres(length), GradePercent(gradient)))
+                .collect();
+            let course = Course::from_gradients(&stretches);
+            prop_assert!(course.is_ok());
+            if let Ok(course) = course {
+                let gradient = course.gradient_at(Metres(distance), Metres(smoothing)).0;
+                prop_assert!(gradient.abs() < 25.01, "{}", gradient);
+                let altitude = course.altitude_at(Metres(distance)).0;
+                let altitudes = course.points().iter().map(|point| point.altitude.0);
+                prop_assert!(altitude >= altitudes.clone().fold(f64::MAX, f64::min) - 1e-9);
+                prop_assert!(altitude <= altitudes.fold(f64::MIN, f64::max) + 1e-9);
+            }
+        }
+    }
+}

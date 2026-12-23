@@ -1,0 +1,805 @@
+//! Devices, profiles, trainer control and supervision on the simulator.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_core::codec::ftms::{ResultCode, SimulationParameters};
+use coach_core::gatt::characteristic as ch;
+use coach_core::sample::{Capability, Reading, SourceId};
+use coach_core::units::Watts;
+use coach_devices::clock::SessionClock;
+use coach_devices::control::{ControlError, ReleaseStep, Released};
+use coach_devices::device::{Device, DeviceEvent, DeviceOptions, Direction, Notice};
+use coach_devices::select::find;
+use coach_devices::transport::sim::{HEART_RATE, PEDALS, SimTransport, TRAINER};
+use coach_devices::transport::{Transport, TransportError};
+use tokio::sync::mpsc;
+
+struct Bench {
+    sim: SimTransport,
+    device: Device,
+    events: mpsc::UnboundedReceiver<DeviceEvent>,
+}
+
+async fn open(sim: &SimTransport, name: &str) -> (Device, mpsc::UnboundedReceiver<DeviceEvent>) {
+    open_with(sim, name, |_| {}).await
+}
+
+async fn open_with(
+    sim: &SimTransport,
+    name: &str,
+    change: impl FnOnce(&mut DeviceOptions),
+) -> (Device, mpsc::UnboundedReceiver<DeviceEvent>) {
+    let transport: Arc<dyn Transport> = Arc::new(sim.clone());
+    let found = find(&*transport, &[name.to_owned()], Duration::from_secs(5))
+        .await
+        .unwrap();
+    let (sender, events) = mpsc::unbounded_channel();
+    let mut options = DeviceOptions::new(SourceId(7), SessionClock::start());
+    // These tests spell out the ladder from the standard's own way downwards,
+    // whatever the default order is; the default has its own test.
+    options.control.release_order = vec![
+        ReleaseStep::Reset,
+        ReleaseStep::Stop,
+        ReleaseStep::LowestPower,
+        ReleaseStep::LevelRoad,
+    ];
+    change(&mut options);
+    let device = Device::open(transport, found[0].id.clone(), options, sender)
+        .await
+        .unwrap();
+    (device, events)
+}
+
+async fn bench(name: &str) -> Bench {
+    let sim = SimTransport::new(1);
+    let (device, events) = open(&sim, name).await;
+    Bench {
+        sim,
+        device,
+        events,
+    }
+}
+
+/// Lets simulated time pass and returns what happened.
+async fn run(events: &mut mpsc::UnboundedReceiver<DeviceEvent>, seconds: u64) -> Vec<DeviceEvent> {
+    tokio::time::sleep(Duration::from_secs(seconds)).await;
+    std::iter::from_fn(|| events.try_recv().ok()).collect()
+}
+
+fn readings(events: &[DeviceEvent]) -> Vec<Reading> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            DeviceEvent::Sample(sample) => Some(sample.reading.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn notices(events: &[DeviceEvent]) -> Vec<Notice> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            DeviceEvent::Notice { notice, .. } => Some(notice.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn powers(events: &[DeviceEvent]) -> Vec<i16> {
+    readings(events)
+        .into_iter()
+        .filter_map(|r| match r {
+            Reading::Power(w) => Some(w.0),
+            _ => None,
+        })
+        .collect()
+}
+
+fn cadences(events: &[DeviceEvent]) -> Vec<f32> {
+    readings(events)
+        .into_iter()
+        .filter_map(|r| match r {
+            Reading::Cadence(c) => Some(c.0),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn trainer_reports_one_power_stream_and_offers_control() {
+    let mut b = bench(TRAINER).await;
+    assert!(
+        b.device
+            .capabilities()
+            .contains(&Capability::TrainerControl)
+    );
+    assert_eq!(b.device.power_range().unwrap().maximum, Watts(1800));
+    let events = run(&mut b.events, 10).await;
+    // Both Indoor Bike Data and Cycling Power arrive raw; one is used.
+    let raw = events
+        .iter()
+        .filter(|e| matches!(e, DeviceEvent::Raw { .. }))
+        .count();
+    let count = powers(&events).len();
+    assert!((9..=12).contains(&count), "{count}");
+    assert!(raw >= 2 * count - 1, "{raw}");
+    assert!(
+        readings(&events)
+            .iter()
+            .any(|r| matches!(r, Reading::Speed(_)))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn pedals_report_power_balance_cadence_and_temperature() {
+    let mut b = bench(PEDALS).await;
+    assert!(b.device.trainer().is_none());
+    let events = run(&mut b.events, 10).await;
+    let all = readings(&events);
+    assert!(
+        all.iter()
+            .any(|r| matches!(r, Reading::Balance(b) if (48.0..52.0).contains(&b.percent)))
+    );
+    assert!(
+        all.iter()
+            .any(|r| matches!(r, Reading::Temperature(t) if (21.0..22.0).contains(&t.0)))
+    );
+    let cadence = cadences(&events);
+    assert!(cadence.len() > 5);
+    assert!(
+        cadence.iter().all(|c| (85.0..91.0).contains(c)),
+        "{cadence:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn strap_reports_rate_and_intervals() {
+    let mut b = bench(HEART_RATE).await;
+    let all = readings(&run(&mut b.events, 3).await);
+    assert!(
+        all.iter()
+            .any(|r| matches!(r, Reading::HeartRate(h) if h.0 > 100))
+    );
+    assert!(all.iter().any(|r| matches!(r, Reading::RrIntervals(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn same_seed_same_ride() {
+    let mut first = bench(PEDALS).await;
+    let a = powers(&run(&mut first.events, 8).await);
+    let mut second = bench(PEDALS).await;
+    let b = powers(&run(&mut second.events, 8).await);
+    assert!(!a.is_empty());
+    assert_eq!(a, b);
+}
+
+#[tokio::test(start_paused = true)]
+async fn erg_target_is_approached_with_a_lag() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    run(&mut b.events, 2).await;
+    trainer.set_target_power(Watts(250)).await.unwrap();
+    let early = powers(&run(&mut b.events, 1).await);
+    assert!(early.iter().all(|&p| p < 240), "{early:?}");
+    run(&mut b.events, 15).await;
+    let late = powers(&run(&mut b.events, 3).await);
+    assert!(late.iter().all(|p| (245..=255).contains(p)), "{late:?}");
+    // Control is requested before the first command, once.
+    assert_eq!(
+        b.sim.control_writes(TRAINER),
+        [vec![0x00], vec![0x05, 0xFA, 0x00]]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_command_and_result_code() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.request_control().await.unwrap();
+    trainer.start().await.unwrap();
+    trainer
+        .set_simulation(SimulationParameters::default())
+        .await
+        .unwrap();
+    trainer.pause().await.unwrap();
+    trainer.stop().await.unwrap();
+    for (result, error) in [
+        (ResultCode::NotSupported, ControlError::NotSupported),
+        (ResultCode::InvalidParameter, ControlError::InvalidParameter),
+        (ResultCode::Reserved(9), ControlError::UnknownResult(9)),
+    ] {
+        b.sim.answer_next(TRAINER, result);
+        assert_eq!(trainer.set_target_power(Watts(100)).await, Err(error));
+    }
+    assert_eq!(
+        trainer.set_target_power(Watts(5000)).await,
+        Err(ControlError::InvalidParameter)
+    );
+    trainer.release().await.unwrap();
+    assert_eq!(b.sim.control_writes(TRAINER).last(), Some(&vec![0x01]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn refused_control_is_requested_again() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(100)).await.unwrap();
+    b.sim.answer_next(TRAINER, ResultCode::ControlNotPermitted);
+    trainer.set_target_power(Watts(120)).await.unwrap();
+    let writes = b.sim.control_writes(TRAINER);
+    let set = vec![0x05, 120, 0];
+    assert_eq!(&writes[2..], [set.clone(), vec![0x00], set]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_and_unanswered_writes_are_sent_again() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.request_control().await.unwrap();
+    b.sim.fail_writes(TRAINER, 2);
+    trainer.set_target_power(Watts(100)).await.unwrap();
+    b.sim.ignore_writes(TRAINER, 1);
+    trainer.set_target_power(Watts(110)).await.unwrap();
+    b.sim.answer_next(TRAINER, ResultCode::OperationFailed);
+    trainer.set_target_power(Watts(120)).await.unwrap();
+    let writes = b.sim.control_writes(TRAINER);
+    assert_eq!(writes.len(), 1 + 1 + 2 + 2, "{writes:?}");
+    // Answers slower than the timeout are matched by the next attempt.
+    b.sim.delay_responses(TRAINER, Duration::from_secs(6));
+    trainer.set_target_power(Watts(130)).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_that_kept_failing_is_applied_later() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.request_control().await.unwrap();
+    b.sim.fail_writes(TRAINER, 4);
+    assert!(trainer.set_target_power(Watts(140)).await.is_err());
+    let seen = notices(&run(&mut b.events, 10).await);
+    assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
+    assert_eq!(
+        b.sim.control_writes(TRAINER).last(),
+        Some(&vec![0x05, 140, 0])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn restoration_is_retried_until_it_works() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(150)).await.unwrap();
+    b.sim.refuse_control(TRAINER, 3);
+    b.sim.drop_link(TRAINER);
+    let seen = notices(&run(&mut b.events, 40).await);
+    let failures = seen
+        .iter()
+        .filter(|n| matches!(n, Notice::ControlNotRestored(_)))
+        .count();
+    assert_eq!(failures, 3, "{seen:?}");
+    assert_eq!(seen.last(), Some(&Notice::ControlRestored), "{seen:?}");
+    assert_eq!(
+        b.sim.control_writes(TRAINER).last(),
+        Some(&vec![0x05, 150, 0])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn release_without_control_asks_for_it_then_resets() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(150)).await.unwrap();
+    b.sim.refuse_control(TRAINER, 1000);
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 3).await;
+    assert_eq!(
+        trainer.release().await,
+        Err(ControlError::ControlNotPermitted)
+    );
+    b.sim.refuse_control(TRAINER, 0);
+    trainer.release().await.unwrap();
+    let writes = b.sim.control_writes(TRAINER);
+    assert_eq!(&writes[writes.len() - 2..], [vec![0x00], vec![0x01]]);
+    let count = writes.len();
+    run(&mut b.events, 60).await;
+    assert_eq!(b.sim.control_writes(TRAINER).len(), count);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_survives_a_reconnection() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.start().await.unwrap();
+    trainer.set_target_power(Watts(200)).await.unwrap();
+    trainer.pause().await.unwrap();
+    let before = b.sim.control_writes(TRAINER).len();
+    trainer.set_target_power(Watts(210)).await.unwrap();
+    assert_eq!(b.sim.control_writes(TRAINER).len(), before);
+
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 10).await;
+    assert_eq!(&b.sim.control_writes(TRAINER)[before..], [vec![0x00]]);
+
+    trainer.start().await.unwrap();
+    assert_eq!(
+        &b.sim.control_writes(TRAINER)[before + 1..],
+        [vec![0x07], vec![0x05, 210, 0]]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_optional_subscription_that_fails_is_left_out() {
+    let sim = SimTransport::new(1);
+    sim.fail_subscription(PEDALS, ch::TEMPERATURE);
+    let (device, mut events) = open(&sim, PEDALS).await;
+    assert!(!device.capabilities().contains(&Capability::Temperature));
+    let seen = run(&mut events, 3).await;
+    assert!(
+        notices(&seen)
+            .iter()
+            .any(|n| matches!(n, Notice::Unavailable { .. }))
+    );
+    assert!(!powers(&seen).is_empty());
+
+    sim.fail_subscription(TRAINER, ch::FITNESS_MACHINE_CONTROL_POINT);
+    let (device, _events) = open(&sim, TRAINER).await;
+    assert!(device.trainer().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_trainer_without_status_is_still_controlled() {
+    let sim = SimTransport::new(1);
+    sim.fail_subscription(TRAINER, ch::FITNESS_MACHINE_STATUS);
+    let (device, _events) = open(&sim, TRAINER).await;
+    let trainer = device.trainer().unwrap();
+    trainer.set_target_power(Watts(100)).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_with_nothing_usable_does_not_open() {
+    let sim = SimTransport::new(1);
+    sim.fail_subscription(HEART_RATE, ch::HEART_RATE_MEASUREMENT);
+    let transport: Arc<dyn Transport> = Arc::new(sim.clone());
+    let found = find(&sim, &[HEART_RATE.to_owned()], Duration::from_secs(5))
+        .await
+        .unwrap();
+    let (sender, _events) = mpsc::unbounded_channel();
+    let options = DeviceOptions::new(SourceId(0), SessionClock::start());
+    assert!(
+        Device::open(transport, found[0].id.clone(), options, sender)
+            .await
+            .is_err()
+    );
+    assert!(!sim.is_connected(HEART_RATE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_gives_up_a_connection_attempt() {
+    let mut b = bench(TRAINER).await;
+    b.sim.delay_connects(TRAINER, Duration::from_secs(20));
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 3).await;
+    let started = tokio::time::Instant::now();
+    b.device.close().await;
+    assert!(started.elapsed() < Duration::from_secs(2));
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(!b.sim.is_connected(TRAINER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn healthy_devices_raise_no_alarm() {
+    for name in [TRAINER, PEDALS, HEART_RATE] {
+        let mut b = bench(name).await;
+        let seen = notices(&run(&mut b.events, 60).await);
+        assert_eq!(seen, [Notice::Connected], "{name}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn silence_is_reported_and_then_reconnected() {
+    let mut b = bench(PEDALS).await;
+    run(&mut b.events, 3).await;
+    b.sim.mute(PEDALS, true);
+    let seen = notices(&run(&mut b.events, 10).await);
+    assert!(seen.contains(&Notice::Stale(Capability::Power)), "{seen:?}");
+    assert!(seen.contains(&Notice::Stale(Capability::Temperature)));
+    assert!(!seen.contains(&Notice::Lost));
+    b.sim.mute(PEDALS, false);
+    let seen = notices(&run(&mut b.events, 3).await);
+    assert!(
+        seen.contains(&Notice::Resumed(Capability::Power)),
+        "{seen:?}"
+    );
+
+    b.sim.mute(PEDALS, true);
+    let seen = notices(&run(&mut b.events, 40).await);
+    for notice in [Notice::Silent, Notice::Lost, Notice::Reconnected] {
+        assert!(seen.contains(&notice), "{notice:?}: {seen:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_only_temperature_is_polled() {
+    let sim = SimTransport::new(1);
+    sim.make_temperature_read_only(PEDALS);
+    let (device, mut events) = open(&sim, PEDALS).await;
+    assert!(device.capabilities().contains(&Capability::Temperature));
+    let seen = run(&mut events, 35).await;
+    let temperatures = readings(&seen)
+        .iter()
+        .filter(|r| matches!(r, Reading::Temperature(t) if (t.0 - 18.5).abs() < 0.01))
+        .count();
+    assert_eq!(temperatures, 4);
+    assert_eq!(notices(&seen), [Notice::Connected]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn all_traffic_is_reported_for_captures() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(100)).await.unwrap();
+    let events = run(&mut b.events, 2).await;
+    for direction in [
+        Direction::Read,
+        Direction::Write,
+        Direction::Indication,
+        Direction::Notification,
+    ] {
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, DeviceEvent::Raw { direction: d, .. } if *d == direction)),
+            "{direction:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn lost_permission_is_taken_back_with_the_target() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(180)).await.unwrap();
+    b.sim.revoke_control(TRAINER);
+    let seen = notices(&run(&mut b.events, 1).await);
+    assert!(seen.contains(&Notice::ControlLost), "{seen:?}");
+    assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
+    let writes = b.sim.control_writes(TRAINER);
+    assert_eq!(&writes[2..], [vec![0x00], vec![0x05, 180, 0]]);
+
+    // Lost again at once: no tug of war, but it is taken back a little later.
+    b.sim.revoke_control(TRAINER);
+    run(&mut b.events, 1).await;
+    assert_eq!(b.sim.control_writes(TRAINER).len(), 4);
+    let seen = notices(&run(&mut b.events, 5).await);
+    assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
+    assert_eq!(b.sim.control_writes(TRAINER).len(), 6);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unanswered_command_times_out() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.request_control().await.unwrap();
+    b.sim.silence_control(TRAINER, true);
+    assert_eq!(
+        trainer.set_target_power(Watts(100)).await,
+        Err(ControlError::Timeout)
+    );
+    b.sim.silence_control(TRAINER, false);
+    trainer.set_target_power(Watts(100)).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn commands_are_queued_one_at_a_time() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    let (a, c) = tokio::join!(
+        trainer.set_target_power(Watts(100)),
+        trainer.set_target_power(Watts(110))
+    );
+    a.unwrap();
+    c.unwrap();
+    assert_eq!(b.sim.control_writes(TRAINER).len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_link_is_retried_and_control_restored() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(200)).await.unwrap();
+    run(&mut b.events, 3).await;
+
+    b.sim.fail_connects(TRAINER, 2);
+    b.sim.drop_link(TRAINER);
+    let seen = notices(&run(&mut b.events, 1).await);
+    assert!(seen.contains(&Notice::Lost), "{seen:?}");
+    assert_eq!(
+        trainer.set_target_power(Watts(220)).await,
+        Err(ControlError::NotConnected)
+    );
+
+    let events = run(&mut b.events, 20).await;
+    let seen = notices(&events);
+    let failures = seen
+        .iter()
+        .filter(|n| matches!(n, Notice::ReconnectFailed { .. }))
+        .count();
+    assert_eq!(failures, 2, "{seen:?}");
+    assert!(seen.contains(&Notice::Reconnected));
+    assert!(seen.contains(&Notice::ControlRestored));
+    assert!(!powers(&events).is_empty());
+    // The target chosen during the outage is the one restored.
+    assert_eq!(
+        b.sim.control_writes(TRAINER).last(),
+        Some(&vec![0x05, 220, 0])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn cadence_starts_afresh_after_a_reconnection() {
+    let mut b = bench(PEDALS).await;
+    run(&mut b.events, 5).await;
+    b.sim.drop_link(PEDALS);
+    let events = run(&mut b.events, 10).await;
+    let cadence = cadences(&events);
+    assert!(!cadence.is_empty());
+    assert!(
+        cadence.iter().all(|c| (85.0..91.0).contains(c)),
+        "{cadence:?}"
+    );
+    // One fewer cadence than power: the first report is only a baseline.
+    assert_eq!(cadence.len() + 1, powers(&events).len());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_released_trainer_is_not_taken_back() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(200)).await.unwrap();
+    trainer.release().await.unwrap();
+    let writes = b.sim.control_writes(TRAINER).len();
+    b.sim.drop_link(TRAINER);
+    let seen = notices(&run(&mut b.events, 5).await);
+    assert!(seen.contains(&Notice::Reconnected), "{seen:?}");
+    assert_eq!(b.sim.control_writes(TRAINER).len(), writes);
+}
+
+#[tokio::test(start_paused = true)]
+async fn releasing_during_an_outage_says_so() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(200)).await.unwrap();
+    b.sim.fail_connects(TRAINER, 100);
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 1).await;
+    assert_eq!(trainer.release().await, Err(ControlError::NotConnected));
+    // The trainer may still hold the target: it is told as soon as it is back.
+    b.sim.fail_connects(TRAINER, 0);
+    let before = b.sim.control_writes(TRAINER).len();
+    let seen = notices(&run(&mut b.events, 10).await);
+    assert!(
+        seen.contains(&Notice::Released(ReleaseStep::Reset)),
+        "{seen:?}"
+    );
+    assert_eq!(
+        &b.sim.control_writes(TRAINER)[before..],
+        [vec![0x00], vec![0x01]]
+    );
+    // Told once is enough.
+    assert_eq!(trainer.release().await, Ok(Released::NotHeld));
+    assert_eq!(b.sim.control_writes(TRAINER).len(), before + 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_battery_is_reported_where_there_is_one() {
+    for (name, expected) in [(PEDALS, Some(87)), (TRAINER, None)] {
+        let mut b = bench(name).await;
+        let level = run(&mut b.events, 3)
+            .await
+            .iter()
+            .find_map(|event| match event {
+                DeviceEvent::Battery { percent, .. } => Some(*percent),
+                _ => None,
+            });
+        assert_eq!(level, expected, "{name}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rider_who_stops_reads_zero_everywhere() {
+    let mut b = bench(PEDALS).await;
+    run(&mut b.events, 5).await;
+    b.sim.set_cadence(0.0);
+    let seen = run(&mut b.events, 6).await;
+    assert_eq!(cadences(&seen).last(), Some(&0.0));
+    assert!(powers(&seen).iter().skip(1).all(|p| p.abs() <= 4));
+    b.sim.set_cadence(90.0);
+    let seen = run(&mut b.events, 5).await;
+    assert!(cadences(&seen).last().is_some_and(|c| *c > 80.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn losing_the_link_fails_the_command_in_flight() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.request_control().await.unwrap();
+    b.sim.silence_control(TRAINER, true);
+    let (result, ()) = tokio::join!(trainer.set_target_power(Watts(100)), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        b.sim.drop_link(TRAINER);
+    });
+    assert_eq!(result, Err(ControlError::NotConnected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_disconnects_and_a_held_device_is_busy() {
+    let sim = SimTransport::new(1);
+    let (device, _events) = open(&sim, TRAINER).await;
+    assert!(sim.is_connected(TRAINER));
+    let found = find(&sim, &[TRAINER.to_owned()], Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert!(matches!(
+        sim.connect(&found[0].id).await,
+        Err(TransportError::Busy(_))
+    ));
+    device.close().await;
+    assert!(!sim.is_connected(TRAINER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_during_an_outage_returns() {
+    let mut b = bench(TRAINER).await;
+    b.sim.fail_connects(TRAINER, 100);
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 40).await;
+    b.device.close().await;
+}
+
+// ---- Release ---------------------------------------------------------------------
+
+const RESET: u8 = 0x01;
+const SET_POWER: u8 = 0x05;
+const STOP: u8 = 0x08;
+const SIMULATE: u8 = 0x11;
+
+#[tokio::test(start_paused = true)]
+async fn a_release_goes_down_the_ladder_until_a_step_is_accepted() {
+    let refused = ResultCode::NotSupported;
+    let cases: [(&[u8], Result<Released, ControlError>); 5] = [
+        (&[], Ok(Released::By(ReleaseStep::Reset))),
+        (&[RESET], Ok(Released::By(ReleaseStep::Stop))),
+        (&[RESET, STOP], Ok(Released::By(ReleaseStep::LowestPower))),
+        (
+            &[RESET, STOP, SET_POWER],
+            Ok(Released::By(ReleaseStep::LevelRoad)),
+        ),
+        (
+            &[RESET, STOP, SET_POWER, SIMULATE],
+            Err(ControlError::NotSupported),
+        ),
+    ];
+    for (refusals, expected) in cases {
+        let b = bench(TRAINER).await;
+        let trainer = b.device.trainer().unwrap();
+        trainer.set_target_power(Watts(200)).await.unwrap();
+        for &op_code in refusals {
+            b.sim.always_answer(TRAINER, op_code, refused);
+        }
+        assert_eq!(trainer.release().await, expected, "{refusals:?}");
+        let load = b.sim.load().unwrap_or(0);
+        assert_eq!(load, if expected.is_ok() { 0 } else { 200 });
+        // Refused for good is still owed.
+        assert_eq!(trainer.release().await.is_err(), expected.is_err());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_ladder_can_be_put_in_another_order() {
+    let sim = SimTransport::new(1);
+    let (device, _events) = open_with(&sim, TRAINER, |options| {
+        options.control.release_order = vec![ReleaseStep::LevelRoad, ReleaseStep::Reset];
+    })
+    .await;
+    // Says yes to a reset, and keeps its load.
+    sim.always_answer(TRAINER, RESET, ResultCode::Success);
+    let trainer = device.trainer().unwrap();
+    trainer.set_target_power(Watts(200)).await.unwrap();
+    assert_eq!(
+        trainer.release().await,
+        Ok(Released::By(ReleaseStep::LevelRoad))
+    );
+    assert_eq!(sim.load(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_does_not_wait_for_an_answer_that_was_lost() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(150)).await.unwrap();
+    b.sim.ignore_writes(TRAINER, 1);
+    let command = {
+        let trainer = Arc::clone(&trainer);
+        tokio::spawn(async move { trainer.set_target_power(Watts(220)).await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let started = tokio::time::Instant::now();
+    trainer.release().await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(command.await.unwrap(), Err(ControlError::Overtaken));
+    assert_eq!(b.sim.load(), None);
+}
+
+/// Every target power written after the first `from` writes.
+fn targets(sim: &SimTransport, from: usize) -> Vec<Vec<u8>> {
+    sim.control_writes(TRAINER)[from..]
+        .iter()
+        .filter(|write| write[0] == SET_POWER)
+        .cloned()
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_what_is_still_wanted_is_restored() {
+    // Changed while the link is down, and while the trainer that is back takes
+    // its time to give control.
+    for delay in [300, 2500] {
+        for release in [false, true] {
+            let mut b = bench(TRAINER).await;
+            let trainer = b.device.trainer().unwrap();
+            trainer.start().await.unwrap();
+            trainer.set_target_power(Watts(214)).await.unwrap();
+            b.sim.delay_responses(TRAINER, Duration::from_secs(3));
+            let before = b.sim.control_writes(TRAINER).len();
+            b.sim.drop_link(TRAINER);
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            if release {
+                let _ = trainer.release().await;
+            } else {
+                let _ = trainer.set_target_power(Watts(92)).await;
+            }
+            run(&mut b.events, 40).await;
+            let wanted: Vec<Vec<u8>> = targets(&b.sim, before);
+            if release {
+                assert_eq!(wanted, Vec::<Vec<u8>>::new(), "after {delay} ms");
+                assert_eq!(b.sim.load(), None);
+            } else {
+                assert!(wanted.iter().all(|w| w[1] == 92), "{delay} ms: {wanted:?}");
+                assert_eq!(b.sim.load(), Some(92));
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_setting_made_during_a_release_is_kept_for_a_reconnection() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(150)).await.unwrap();
+    b.sim.delay_responses(TRAINER, Duration::from_secs(1));
+    let (released, set) = tokio::join!(trainer.release(), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        trainer.set_target_power(Watts(160)).await
+    });
+    released.unwrap();
+    set.unwrap();
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 20).await;
+    assert_eq!(b.sim.load(), Some(160));
+    assert_eq!(targets(&b.sim, 0).last(), Some(&vec![SET_POWER, 160, 0]));
+}
+
+#[test]
+fn the_default_release_starts_with_the_level_road_and_ends_with_reset() {
+    // A KICKR CORE 2 answers "success" to a reset and keeps its load, so the
+    // step that can be accepted without effect must be the last resort.
+    assert_eq!(
+        ReleaseStep::DEFAULT_ORDER.first(),
+        Some(&ReleaseStep::LevelRoad)
+    );
+    assert_eq!(ReleaseStep::DEFAULT_ORDER.last(), Some(&ReleaseStep::Reset));
+}

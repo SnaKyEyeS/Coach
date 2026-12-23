@@ -1,0 +1,22 @@
+{
+  "description": "A great session for building cycling specific strength both in and out of the saddle.",
+  "duration": 180,
+  "distance": 0.0,
+  "ftp": 280,
+  "lthr": 171,
+  "target": "POWER",
+  "steps": [
+    {
+      "text": "Welcome to the ...",
+      "duration": 180,
+      "warmup": true,
+      "ramp": true,
+      "power": { "start": 35.0, "end": 55.0, "units": "%ftp" },
+      "cadence": { "value": 85.0, "units": "rpm" },
+      "_power": { "value": 126.0, "start": 98.0, "end": 154.0 }
+    }
+  ],
+  "zoneTimes": [],
+  "options": {},
+  "locales": []
+}

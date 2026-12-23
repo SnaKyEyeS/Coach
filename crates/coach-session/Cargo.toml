@@ -1,0 +1,25 @@
+[package]
+name = "coach-session"
+description = "The ride session of Coach: devices, workout engine, power matching and journal wired together. Commands in, snapshots out."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+coach-core.workspace = true
+coach-devices.workspace = true
+coach-record.workspace = true
+futures.workspace = true
+jiff.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "process"] }
+
+[dev-dependencies]
+fitparser.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

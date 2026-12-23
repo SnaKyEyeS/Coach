@@ -1,0 +1,492 @@
+//! `coach ride` and the commands about rides, run as processes on simulated
+//! devices and a fast clock.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+use rustix::termios::{LocalModes, Termios, Winsize, tcgetattr, tcsetwinsize};
+
+const LONG_WAIT: Duration = Duration::from_secs(60);
+
+struct Bench {
+    root: tempfile::TempDir,
+}
+
+impl Bench {
+    fn new() -> Self {
+        Self {
+            root: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    fn rides(&self) -> PathBuf {
+        self.root.path().join("rides")
+    }
+
+    fn log(&self) -> PathBuf {
+        self.root.path().join("capture.jsonl")
+    }
+
+    /// A command about the rides of this bench.
+    fn coach(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_coach"));
+        command
+            .arg("--sim")
+            .args(args)
+            .arg("--rides-dir")
+            .arg(self.rides());
+        command
+    }
+
+    fn ride(&self, workout: &str, speed: &str) -> Command {
+        let mut command = self.coach(&["ride", workout, "--ftp", "190", "--speed", speed]);
+        command.arg("--log").arg(self.log());
+        command
+    }
+
+    fn text(&self, args: &[&str]) -> String {
+        stdout(&self.coach(args).output().unwrap())
+    }
+
+    fn only_ride(&self) -> PathBuf {
+        let rides: Vec<PathBuf> = fs::read_dir(self.rides())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert_eq!(rides.len(), 1, "{rides:?}");
+        rides[0].clone()
+    }
+
+    /// The trainer was engaged, and the last thing it heard is Reset.
+    fn assert_released(&self) {
+        let writes: Vec<String> = fs::read_to_string(self.log())
+            .unwrap()
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|record| record["kind"] == "write")
+            .map(|record| record["data"].as_str().unwrap().to_owned())
+            .collect();
+        assert!(writes.iter().any(|data| data.starts_with("05")));
+        // The default release: a level road without wind.
+        assert_eq!(writes.last().map(String::as_str), Some("11000000000000"));
+    }
+
+    /// Waits until the ride has gone on for so long.
+    fn wait_for_seconds_ridden(&self, seconds: u64) {
+        let started = Instant::now();
+        loop {
+            let reached = fs::read_dir(self.rides())
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| {
+                    fs::read_to_string(entry.ok()?.path().join("journal.jsonl")).ok()
+                })
+                .any(|journal| last_time(&journal) >= seconds * 1000);
+            if reached {
+                return;
+            }
+            assert!(started.elapsed() < LONG_WAIT, "the ride does not advance");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// Session time of the last whole line of a journal.
+fn last_time(journal: &str) -> u64 {
+    journal
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find_map(|entry| entry["t"].as_u64())
+        .unwrap_or(0)
+}
+
+fn stdout(output: &Output) -> String {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+fn signal(child: &Child, name: &str) {
+    let status = Command::new("kill")
+        .args([name, &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn fit_records(ride: &Path) -> usize {
+    fitparser::from_bytes(&fs::read(ride.join("ride.fit")).unwrap())
+        .unwrap()
+        .iter()
+        .filter(|message| message.kind().to_string() == "record")
+        .count()
+}
+
+#[test]
+fn a_whole_session_is_ridden_listed_and_exported_again() {
+    let bench = Bench::new();
+    let text = stdout(&bench.ride("ss1", "2000").output().unwrap());
+    for expected in [
+        "Sweet spot 3 × 10, 60 min at an FTP of 190 W",
+        "SIM Trainer: power",
+        "RIDING",
+        "matched to the power meter",
+        "1:00:00 ridden in 1:00:00",
+        "lap  8",
+        "ride saved in",
+        "trainer released",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    let ride = bench.only_ride();
+    assert_eq!(fit_records(&ride), 3600);
+    bench.assert_released();
+
+    let listed = bench.text(&["rides"]);
+    assert!(listed.contains("saved") && listed.contains("Sweet spot 3 × 10"));
+
+    // The FIT file can be made again, the same.
+    let first = fs::read(ride.join("ride.fit")).unwrap();
+    fs::remove_file(ride.join("ride.fit")).unwrap();
+    let name = ride.file_name().unwrap().to_str().unwrap().to_owned();
+    for selector in ["last", &name, &name[..10]] {
+        assert!(bench.text(&["export", selector]).contains("ride.fit"));
+        assert_eq!(fs::read(ride.join("ride.fit")).unwrap(), first);
+    }
+}
+
+#[test]
+fn a_workout_from_a_file_with_the_options() {
+    let bench = Bench::new();
+    let file = bench.root.path().join("event.json");
+    fs::write(
+        &file,
+        r#"{"name":"From intervals","workout_doc":{"steps":[
+            {"duration":60,"power":{"value":80,"units":"%ftp"}},
+            {"duration":30,"freeride":true}],"ftp":200}}"#,
+    )
+    .unwrap();
+    let output = bench
+        .coach(&["ride", file.to_str().unwrap(), "--speed", "200"])
+        .args(["--device", "trainer", "--device", "pedals"])
+        .args(["--reference", "trainer", "--no-match"])
+        .output()
+        .unwrap();
+    let text = stdout(&output);
+    for expected in [
+        "From intervals, 1 min at an FTP of 200 W",
+        "riding without",
+        "the trainer is the reference",
+        "1:30 ridden",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+}
+
+#[test]
+fn what_cannot_be_ridden_is_said_plainly() {
+    let bench = Bench::new();
+    for (args, expected) in [
+        (&["ride", "SS1"][..], "--ftp"),
+        (&["ride", "SS9", "--ftp", "190"], "neither a session"),
+        (
+            &["ride", "SS1", "--ftp", "190", "--device", "pedals"],
+            "none of these devices is a trainer",
+        ),
+        (
+            &["ride", "SS1", "--ftp", "190", "--reference", "watch"],
+            "no connected device",
+        ),
+        (
+            &[
+                "ride", "SS1", "--ftp", "190", "--device", "kickr", "--wait", "1", "--speed", "100",
+            ],
+            "\"kickr\" not found",
+        ),
+        (&["export", "2020"], "no ride"),
+        (&["export", "last"], "no rides"),
+    ] {
+        let output = bench.coach(args).output().unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {error}");
+        assert!(error.contains(expected), "{args:?}: {error}");
+        assert!(!error.contains("panicked"), "{error}");
+        assert!(!bench.rides().exists(), "{args:?}");
+    }
+}
+
+#[test]
+fn a_signal_or_a_closed_pipe_saves_the_ride() {
+    for ending in ["-INT", "-TERM", "-HUP", "pipe"] {
+        let bench = Bench::new();
+        let mut child = bench
+            .ride("SS1", "60")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut output = child.stdout.take().unwrap();
+        bench.wait_for_seconds_ridden(20);
+        if ending == "pipe" {
+            drop(output);
+            child.wait().unwrap();
+        } else {
+            signal(&child, ending);
+            let mut text = String::new();
+            output.read_to_string(&mut text).unwrap();
+            assert!(child.wait().unwrap().success(), "{ending}: {text}");
+            assert!(text.contains("ride saved"), "{ending}: {text}");
+        }
+        bench.assert_released();
+        assert!(fit_records(&bench.only_ride()) >= 19, "{ending}");
+    }
+}
+
+#[test]
+fn a_killed_ride_is_recovered() {
+    let bench = Bench::new();
+    let mut child = bench
+        .ride("SS1", "60")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    bench.wait_for_seconds_ridden(10);
+    // Not touched while it is being recorded.
+    assert!(bench.text(&["rides"]).contains("being recorded"));
+    assert!(bench.text(&["recover"]).contains("0 unfinished"));
+    bench.wait_for_seconds_ridden(60);
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    assert!(bench.text(&["rides"]).contains("unfinished"));
+    let text = bench.text(&["recover"]);
+    assert!(text.contains(": saved, 1:"), "{text}");
+    assert!(bench.text(&["rides"]).contains("saved"));
+    assert!(fit_records(&bench.only_ride()) >= 59);
+    assert!(bench.text(&["recover"]).contains("0 unfinished"));
+}
+
+// ---- In a terminal ----------------------------------------------------------------
+
+/// A pseudo-terminal with the program in it.
+struct Terminal {
+    keyboard: File,
+    screen: Arc<Mutex<Vec<u8>>>,
+    /// The program's end, kept open to look at its settings.
+    line: OwnedFd,
+    before: Termios,
+    child: Child,
+}
+
+impl Terminal {
+    fn run(command: &mut Command) -> Self {
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        grantpt(&master).unwrap();
+        unlockpt(&master).unwrap();
+        let path = ptsname(&master, Vec::new()).unwrap();
+        let line: OwnedFd = File::options()
+            .read(true)
+            .write(true)
+            .open(path.to_str().unwrap())
+            .unwrap()
+            .into();
+        let size = Winsize {
+            ws_row: 40,
+            ws_col: 100,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        tcsetwinsize(&line, size).unwrap();
+        let before = tcgetattr(&line).unwrap();
+        let end = || Stdio::from(line.try_clone().unwrap());
+        let child = command
+            .stdin(end())
+            .stdout(end())
+            .stderr(end())
+            .spawn()
+            .unwrap();
+        let keyboard = File::from(master);
+        let screen = Arc::new(Mutex::new(Vec::new()));
+        let (mut output, copy) = (keyboard.try_clone().unwrap(), Arc::clone(&screen));
+        std::thread::spawn(move || {
+            let mut buffer = [0; 4096];
+            while let Ok(count @ 1..) = output.read(&mut buffer) {
+                copy.lock().unwrap().extend_from_slice(&buffer[..count]);
+            }
+        });
+        Self {
+            keyboard,
+            screen,
+            line,
+            before,
+            child,
+        }
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.screen.lock().unwrap()).into_owned()
+    }
+
+    fn press(&mut self, keys: &[u8]) {
+        self.keyboard.write_all(keys).unwrap();
+    }
+
+    /// Waits until this has appeared after what was there at `from`; returns
+    /// where the text ends now.
+    fn wait_for(&self, expected: &str, from: usize) -> usize {
+        let started = Instant::now();
+        loop {
+            let text = self.text();
+            if text.get(from..).is_some_and(|new| new.contains(expected)) {
+                return text.len();
+            }
+            assert!(
+                started.elapsed() < LONG_WAIT,
+                "no \"{expected}\" in: {}",
+                text.get(from..).unwrap_or_default()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn is_raw(&self) -> bool {
+        !tcgetattr(&self.line)
+            .unwrap()
+            .local_modes
+            .contains(LocalModes::ICANON)
+    }
+
+    /// Waits for the end, and checks that the terminal is as it was.
+    fn finish(&mut self) -> std::process::ExitStatus {
+        let status = self.child.wait().unwrap();
+        let after = tcgetattr(&self.line).unwrap();
+        assert_eq!(after.local_modes, self.before.local_modes);
+        assert_eq!(after.input_modes, self.before.input_modes);
+        assert_eq!(after.output_modes, self.before.output_modes);
+        assert!(
+            self.text().contains("\u{1b}[?25h"),
+            "the cursor stays hidden"
+        );
+        status
+    }
+}
+
+#[test]
+fn keys_control_the_ride() {
+    let bench = Bench::new();
+    let mut terminal = Terminal::run(&mut bench.ride("SS1", "20"));
+    let at = terminal.wait_for("| RIDING", 0);
+    assert!(terminal.is_raw());
+    terminal.press(b"+");
+    let at = terminal.wait_for("intensity 101 %", at);
+    terminal.press(b"n");
+    let at = terminal.wait_for("step 2/8 Sweet spot 1 of 3", at);
+    terminal.press(b" ");
+    let at = terminal.wait_for("PAUSED: space to go on", at);
+    terminal.press(b" ");
+    let at = terminal.wait_for("RIDING", at);
+    // Asked, and declined.
+    terminal.press(b"q");
+    let at = terminal.wait_for("Finish the ride?", at);
+    terminal.press(b"x");
+    let at = terminal.wait_for("space pause", at);
+    terminal.press(b"q");
+    let at = terminal.wait_for("Finish the ride?", at);
+    terminal.press(b"y");
+    terminal.wait_for("ride saved in", at);
+    assert!(terminal.finish().success());
+    bench.assert_released();
+    assert!(bench.only_ride().join("ride.fit").exists());
+}
+
+#[test]
+fn a_discarded_ride_leaves_no_files() {
+    let bench = Bench::new();
+    let mut terminal = Terminal::run(&mut bench.ride("SS1", "20"));
+    let at = terminal.wait_for("| RIDING", 0);
+    terminal.press(b"q");
+    let at = terminal.wait_for("Finish the ride?", at);
+    terminal.press(b"d");
+    terminal.wait_for("no ride saved", at);
+    assert!(terminal.finish().success());
+    bench.assert_released();
+    assert_eq!(fs::read_dir(bench.rides()).unwrap().count(), 0);
+}
+
+#[test]
+fn the_terminal_is_restored_on_every_way_out() {
+    // Once or twice, as a key or a signal: asking again must not cut the release
+    // short.
+    for ending in ["key", "key twice", "-TERM", "-HUP", "signals"] {
+        let bench = Bench::new();
+        let mut terminal = Terminal::run(&mut bench.ride("SS1", "20"));
+        terminal.wait_for("| RIDING", 0);
+        bench.wait_for_seconds_ridden(5);
+        match ending {
+            "key" => terminal.press(b"\x03"),
+            "key twice" => terminal.press(b"\x03\x03"),
+            "signals" => {
+                signal(&terminal.child, "-TERM");
+                signal(&terminal.child, "-INT");
+            }
+            name => signal(&terminal.child, name),
+        }
+        let status = terminal.finish();
+        assert!(status.success(), "{ending}: {}", terminal.text());
+        assert!(terminal.text().contains("ride saved"), "{ending}");
+        bench.assert_released();
+    }
+}
+
+/// The hidden option that provokes it only exists in debug builds.
+#[cfg(debug_assertions)]
+#[test]
+fn a_defect_in_the_display_still_releases_and_saves() {
+    let bench = Bench::new();
+    let mut command = bench.ride("SS1", "20");
+    let mut terminal = Terminal::run(command.args(["--panic-after", "10"]));
+    let status = terminal.finish();
+    let text = terminal.text();
+    assert_eq!(status.code(), Some(1), "{text}");
+    for expected in [
+        // Printed once the terminal was restored: in raw mode the line would not
+        // return to its start.
+        "asked for by a test\r\n",
+        "trainer released (level-road)",
+        "ride saved in",
+        "a defect in the program",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    bench.assert_released();
+    assert!(fit_records(&bench.only_ride()) >= 9);
+}
+
+#[test]
+fn the_way_of_releasing_can_be_chosen() {
+    let bench = Bench::new();
+    let args = ["--release", "reset,level-road"];
+    let text = stdout(&bench.ride("OPEN", "2000").args(args).output().unwrap());
+    assert!(text.contains("trainer released (reset)"), "{text}");
+    let output = bench
+        .ride("OPEN", "2000")
+        .args(["--release", "kick"])
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("not one of level-road, stop"), "{error}");
+}

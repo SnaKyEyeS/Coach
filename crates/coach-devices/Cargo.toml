@@ -1,0 +1,24 @@
+[package]
+name = "coach-devices"
+description = "Devices of Coach: transport abstraction, Bluetooth and simulated transports, profile drivers, trainer control, connection supervisor."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+btleplug.workspace = true
+coach-core.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

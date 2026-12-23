@@ -1,0 +1,7 @@
+# This laptop has crashed under heavy parallel builds: keep the job count low.
+[build]
+jobs = 4
+
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]

@@ -1,0 +1,108 @@
+//! Things the rider has to know, in words.
+
+use std::sync::Arc;
+
+/// Something out of the ordinary that lasts. It is in the snapshot for as long
+/// as it is true.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Alert {
+    /// The trainer's link is down.
+    TrainerLost {
+        /// Its name.
+        name: Arc<str>,
+    },
+    /// The trainer does not carry out what it is told.
+    TrainerNotObeying {
+        /// What it answered.
+        reason: Arc<str>,
+    },
+    /// The power reference is lost; another meter stands in.
+    ReferenceFallback {
+        /// The meter that should be used.
+        lost: Arc<str>,
+        /// The one that is.
+        using: Arc<str>,
+    },
+    /// The power reference is lost and nothing can stand in.
+    NoPower {
+        /// The meter that should be used.
+        lost: Arc<str>,
+    },
+    /// The power reference does not follow what the trainer is told.
+    TrainerNotFollowing,
+    /// The power reference reads far less than the trainer was told to hold.
+    ReferenceImplausible,
+    /// The load is held back because nothing shows that the cranks turn.
+    LoadHeldBack,
+    /// The heart-rate sensor is silent.
+    HeartRateLost,
+    /// The journal cannot be written.
+    NotRecording {
+        /// Why.
+        reason: Arc<str>,
+    },
+}
+
+impl Alert {
+    /// A few words, for a small space.
+    #[must_use]
+    pub fn title(&self) -> String {
+        match self {
+            Self::TrainerLost { .. } => "Trainer lost, reconnecting".to_owned(),
+            Self::TrainerNotObeying { .. } => "Trainer does not respond".to_owned(),
+            Self::ReferenceFallback { lost, using } => format!("{lost} lost, using {using}"),
+            Self::NoPower { lost } => format!("{lost} lost, no power"),
+            Self::TrainerNotFollowing => "Trainer cannot reach the target".to_owned(),
+            Self::ReferenceImplausible => "Power meter reads too low".to_owned(),
+            Self::LoadHeldBack => "Resistance held back".to_owned(),
+            Self::HeartRateLost => "Heart rate lost".to_owned(),
+            Self::NotRecording { .. } => "The ride is not being recorded".to_owned(),
+        }
+    }
+
+    /// What it means and what the rider can do about it.
+    #[must_use]
+    pub fn explanation(&self) -> String {
+        match self {
+            Self::TrainerLost { name } => format!(
+                "The connection to {name} dropped. The workout waits for it; resume to ride on \
+                 without resistance control."
+            ),
+            Self::TrainerNotObeying { reason } => format!(
+                "The trainer did not take the last command ({reason}). It is tried again. Another \
+                 app or a phone may be controlling it."
+            ),
+            Self::ReferenceFallback { lost, using } => format!(
+                "No power from {lost}: power is now read from {using} until it is back. Turning \
+                 the cranks may wake it."
+            ),
+            Self::NoPower { lost } => {
+                format!("No power from {lost}, and no other meter to use instead.")
+            }
+            Self::TrainerNotFollowing => {
+                "The power meter stays off the target although the trainer was told to change. It \
+                 may be at the least or the most it can hold at this speed: pedal slower for less \
+                 resistance, faster for more."
+                    .to_owned()
+            }
+            Self::ReferenceImplausible => {
+                "The power meter reads far less than the trainer was told to hold, so the \
+                 resistance is no longer corrected by it; the last good correction stays. One \
+                 pedal may be asleep or have a low battery, or the meter needs zeroing."
+                    .to_owned()
+            }
+            Self::LoadHeldBack => {
+                "No sensor shows that the cranks turn, so the resistance is held back. If you are \
+                 pedalling, pause and resume to get it back."
+                    .to_owned()
+            }
+            Self::HeartRateLost => {
+                "Nothing from the heart-rate sensor. The ride goes on; check the strap.".to_owned()
+            }
+            Self::NotRecording { reason } => format!(
+                "The ride file cannot be written ({reason}). The workout goes on, but what \
+                 happens now is lost."
+            ),
+        }
+    }
+}

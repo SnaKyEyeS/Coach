@@ -1,0 +1,31 @@
+{
+  "duration": 4740,
+  "steps": [
+    { "duration": 600, "power": { "value": 43, "units": "%ftp" } },
+    { "duration": 900, "power": { "value": 65, "units": "%ftp" } },
+    {
+      "reps": 6,
+      "text": "6x",
+      "steps": [
+        { "duration": 120, "power": { "value": 98, "units": "%ftp" } },
+        { "duration": 120, "power": { "value": 43, "units": "%ftp" } }
+      ],
+      "duration": 1440
+    },
+    { "duration": 900, "power": { "value": 65, "units": "%ftp" } },
+    { "duration": 900, "power": { "value": 43, "units": "%ftp" } }
+  ],
+  "zoneTimes": [
+    {
+      "id": "Z1",
+      "zone": 1,
+      "name": "Z1",
+      "color": "#009e80",
+      "max": 55,
+      "minWatts": 1,
+      "maxWatts": 129,
+      "percentRange": "0% - 55%",
+      "secs": 2220
+    }
+  ]
+}

@@ -1,0 +1,515 @@
+//! One scripted GATT server.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use coach_core::codec::ftms::{
+    ControlPointCommand, ControlPointResponse, FitnessMachineStatus, ResultCode, StopOrPause,
+};
+use coach_core::gatt::{characteristic as ch, service as svc};
+use tokio::sync::{mpsc, watch};
+use uuid::Uuid;
+
+use super::rider::{Noise, Rider};
+use crate::transport::{
+    Characteristic, CharacteristicId, DeviceId, Discovery, Notifications, Properties, Service,
+    TransportError, uuid16,
+};
+
+/// The pedals read higher than the trainer, after drivetrain losses.
+const PEDAL_GAIN: f64 = 1.03;
+const MAX_TARGET: i16 = 1800;
+/// Usual delay between a control point write and its indication.
+const RESPONSE_DELAY: Duration = Duration::from_millis(20);
+
+const READ: Properties = Properties {
+    read: true,
+    write: false,
+    write_without_response: false,
+    notify: false,
+    indicate: false,
+};
+const NOTIFY: Properties = Properties {
+    read: false,
+    write: false,
+    write_without_response: false,
+    notify: true,
+    indicate: false,
+};
+const CONTROL: Properties = Properties {
+    read: false,
+    write: true,
+    write_without_response: false,
+    notify: false,
+    indicate: true,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Trainer,
+    PowerMeter,
+    HeartRate,
+}
+
+pub(super) struct Indication {
+    generation: u64,
+    id: CharacteristicId,
+    payload: Vec<u8>,
+}
+
+pub(super) struct Peripheral {
+    pub(super) id: DeviceId,
+    pub(super) name: &'static str,
+    kind: Kind,
+    pub(super) services: Vec<Service>,
+    values: HashMap<Uuid, Vec<u8>>,
+    advertised: Vec<Uuid>,
+    noise: Noise,
+    /// Counts connections, so that a stale one cannot act on a new one.
+    pub(super) generation: u64,
+    link: Option<watch::Sender<bool>>,
+    subscribers: HashMap<CharacteristicId, mpsc::UnboundedSender<Vec<u8>>>,
+    has_control: bool,
+    pub(super) control_writes: Vec<Vec<u8>>,
+    pub(super) failing_connects: u32,
+    pub(super) silent_control: bool,
+    pub(super) next_result: Option<ResultCode>,
+    pub(super) refusals: u32,
+    pub(super) ignored_writes: u32,
+    pub(super) failing_writes: u32,
+    /// Commands always answered like this, by op code; with "success", they
+    /// are accepted without any effect.
+    pub(super) fixed_answers: HashMap<u8, ResultCode>,
+    pub(super) response_delay: Duration,
+    pub(super) failing_subscriptions: Vec<u16>,
+    pub(super) muted: bool,
+    pub(super) connect_delay: Duration,
+}
+
+fn service(uuid: u16, characteristics: &[(u16, Properties)]) -> Service {
+    Service {
+        uuid: uuid16(uuid),
+        characteristics: characteristics
+            .iter()
+            .map(|&(uuid, properties)| Characteristic {
+                uuid: uuid16(uuid),
+                properties,
+            })
+            .collect(),
+    }
+}
+
+fn device_information() -> Service {
+    service(
+        svc::DEVICE_INFORMATION,
+        &[
+            (ch::MANUFACTURER_NAME, READ),
+            (ch::MODEL_NUMBER, READ),
+            (ch::FIRMWARE_REVISION, READ),
+        ],
+    )
+}
+
+fn battery() -> Service {
+    service(svc::BATTERY, &[(ch::BATTERY_LEVEL, READ)])
+}
+
+fn base_id(service: u16, characteristic: u16) -> CharacteristicId {
+    CharacteristicId::standard(service, characteristic)
+}
+
+impl Peripheral {
+    fn new(
+        id: &str,
+        name: &'static str,
+        kind: Kind,
+        seed: u64,
+        advertised: &[u16],
+        services: Vec<Service>,
+        values: &[(u16, &[u8])],
+    ) -> Self {
+        let mut values: HashMap<Uuid, Vec<u8>> = values
+            .iter()
+            .map(|&(uuid, value)| (uuid16(uuid), value.to_vec()))
+            .collect();
+        values.insert(uuid16(ch::MANUFACTURER_NAME), b"Coach".to_vec());
+        values.insert(uuid16(ch::MODEL_NUMBER), name.as_bytes().to_vec());
+        values.insert(uuid16(ch::FIRMWARE_REVISION), b"1.0".to_vec());
+        values.insert(uuid16(ch::BATTERY_LEVEL), vec![87]);
+        Self {
+            id: DeviceId(id.to_owned()),
+            name,
+            kind,
+            services,
+            values,
+            advertised: advertised.iter().map(|&u| uuid16(u)).collect(),
+            noise: Noise::new(seed),
+            generation: 0,
+            link: None,
+            subscribers: HashMap::new(),
+            has_control: false,
+            control_writes: Vec::new(),
+            failing_connects: 0,
+            silent_control: false,
+            next_result: None,
+            refusals: 0,
+            ignored_writes: 0,
+            failing_writes: 0,
+            fixed_answers: HashMap::new(),
+            response_delay: RESPONSE_DELAY,
+            failing_subscriptions: Vec::new(),
+            muted: false,
+            connect_delay: Duration::ZERO,
+        }
+    }
+
+    pub(super) fn trainer(id: &str, name: &'static str, seed: u64) -> Self {
+        Self::new(
+            id,
+            name,
+            Kind::Trainer,
+            seed,
+            &[svc::FITNESS_MACHINE, svc::CYCLING_POWER],
+            vec![
+                device_information(),
+                service(
+                    svc::FITNESS_MACHINE,
+                    &[
+                        (ch::FITNESS_MACHINE_FEATURE, READ),
+                        (ch::INDOOR_BIKE_DATA, NOTIFY),
+                        (ch::SUPPORTED_POWER_RANGE, READ),
+                        (ch::FITNESS_MACHINE_CONTROL_POINT, CONTROL),
+                        (ch::FITNESS_MACHINE_STATUS, NOTIFY),
+                    ],
+                ),
+                service(
+                    svc::CYCLING_POWER,
+                    &[
+                        (ch::CYCLING_POWER_MEASUREMENT, NOTIFY),
+                        (ch::CYCLING_POWER_FEATURE, READ),
+                    ],
+                ),
+            ],
+            &[
+                // Cadence, power; power target and simulation.
+                (
+                    ch::FITNESS_MACHINE_FEATURE,
+                    &[0x02, 0x40, 0, 0, 0x08, 0x20, 0, 0],
+                ),
+                (ch::SUPPORTED_POWER_RANGE, &[0, 0, 0x08, 0x07, 1, 0]),
+                (ch::CYCLING_POWER_FEATURE, &[0x08, 0, 0, 0]),
+            ],
+        )
+    }
+
+    pub(super) fn power_meter(id: &str, name: &'static str, seed: u64) -> Self {
+        Self::new(
+            id,
+            name,
+            Kind::PowerMeter,
+            seed,
+            &[svc::CYCLING_POWER],
+            vec![
+                device_information(),
+                battery(),
+                service(
+                    svc::CYCLING_POWER,
+                    &[
+                        (ch::CYCLING_POWER_MEASUREMENT, NOTIFY),
+                        (ch::CYCLING_POWER_FEATURE, READ),
+                    ],
+                ),
+                // Whether real pedals offer this is an open question; the
+                // simulated ones do, to exercise the temperature path.
+                service(svc::ENVIRONMENTAL_SENSING, &[(ch::TEMPERATURE, NOTIFY)]),
+            ],
+            &[(ch::CYCLING_POWER_FEATURE, &[0x09, 0, 0, 0])],
+        )
+    }
+
+    pub(super) fn heart_rate(id: &str, name: &'static str, seed: u64) -> Self {
+        Self::new(
+            id,
+            name,
+            Kind::HeartRate,
+            seed,
+            &[svc::HEART_RATE],
+            vec![
+                device_information(),
+                battery(),
+                service(svc::HEART_RATE, &[(ch::HEART_RATE_MEASUREMENT, NOTIFY)]),
+            ],
+            &[],
+        )
+    }
+
+    pub(super) fn make_temperature_read_only(&mut self) {
+        let uuid = uuid16(ch::TEMPERATURE);
+        for characteristic in self
+            .services
+            .iter_mut()
+            .flat_map(|s| &mut s.characteristics)
+        {
+            if characteristic.uuid == uuid {
+                characteristic.properties = READ;
+            }
+        }
+        self.values.insert(uuid, 1850i16.to_le_bytes().to_vec());
+    }
+
+    pub(super) fn discovery(&self) -> Discovery {
+        Discovery {
+            id: self.id.clone(),
+            name: Some(self.name.to_owned()),
+            rssi: Some(-55),
+            services: self.advertised.clone(),
+        }
+    }
+
+    pub(super) fn is_connected(&self) -> bool {
+        self.link.is_some()
+    }
+
+    pub(super) fn open(&mut self) -> Result<(u64, watch::Receiver<bool>), TransportError> {
+        if self.failing_connects > 0 {
+            self.failing_connects -= 1;
+            return Err(TransportError::ConnectionFailed("simulated failure".into()));
+        }
+        if self.is_connected() {
+            return Err(TransportError::Busy("already connected".into()));
+        }
+        let (sender, receiver) = watch::channel(true);
+        self.generation += 1;
+        self.link = Some(sender);
+        Ok((self.generation, receiver))
+    }
+
+    pub(super) fn close(&mut self) {
+        self.subscribers.clear();
+        self.has_control = false;
+        if let Some(link) = self.link.take() {
+            link.send_replace(false);
+        }
+    }
+
+    fn characteristic(&self, id: CharacteristicId) -> Result<Properties, TransportError> {
+        self.services
+            .iter()
+            .filter(|s| s.uuid == id.service)
+            .flat_map(|s| &s.characteristics)
+            .find(|c| c.uuid == id.characteristic)
+            .map(|c| c.properties)
+            .ok_or_else(|| {
+                TransportError::NotSupported(format!("no characteristic {}", id.characteristic))
+            })
+    }
+
+    pub(super) fn read(&self, id: CharacteristicId) -> Result<Vec<u8>, TransportError> {
+        if !self.characteristic(id)?.read {
+            return Err(TransportError::NotSupported("not readable".into()));
+        }
+        Ok(self
+            .values
+            .get(&id.characteristic)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    pub(super) fn subscribe(
+        &mut self,
+        id: CharacteristicId,
+    ) -> Result<Notifications, TransportError> {
+        if self
+            .failing_subscriptions
+            .iter()
+            .any(|&c| uuid16(c) == id.characteristic)
+        {
+            return Err(TransportError::Backend(
+                "insufficient authentication".into(),
+            ));
+        }
+        if !self.characteristic(id)?.can_subscribe() {
+            return Err(TransportError::NotSupported("cannot subscribe".into()));
+        }
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.subscribers.insert(id, sender);
+        Ok(receiver)
+    }
+
+    fn notify(&self, id: CharacteristicId, payload: Vec<u8>) {
+        if let Some(subscriber) = self.subscribers.get(&id) {
+            let _ = subscriber.send(payload);
+        }
+    }
+
+    pub(super) fn deliver(&mut self, indication: Indication) {
+        if indication.generation == self.generation {
+            self.notify(indication.id, indication.payload);
+        }
+    }
+
+    fn status(&self, status: &FitnessMachineStatus) {
+        self.notify(
+            base_id(svc::FITNESS_MACHINE, ch::FITNESS_MACHINE_STATUS),
+            status.encode(),
+        );
+    }
+
+    pub(super) fn revoke_control(&mut self) {
+        self.has_control = false;
+        self.status(&FitnessMachineStatus::ControlPermissionLost);
+    }
+
+    fn execute(&mut self, command: ControlPointCommand, rider: &mut Rider) -> ResultCode {
+        use ControlPointCommand as C;
+        if command == C::RequestControl {
+            if self.refusals > 0 {
+                self.refusals -= 1;
+                return ResultCode::ControlNotPermitted;
+            }
+            self.has_control = true;
+            return ResultCode::Success;
+        }
+        if let Some(result) = self.next_result.take() {
+            if result == ResultCode::ControlNotPermitted {
+                self.has_control = false;
+            }
+            return result;
+        }
+        if !self.has_control {
+            return ResultCode::ControlNotPermitted;
+        }
+        if let Some(&answer) = self.fixed_answers.get(&command.op_code()) {
+            return answer;
+        }
+        match command {
+            C::RequestControl => {}
+            C::Reset => {
+                rider.target = None;
+                self.has_control = false;
+                self.status(&FitnessMachineStatus::Reset);
+            }
+            C::SetTargetPower(watts) => {
+                if !(0..=MAX_TARGET).contains(&watts.0) {
+                    return ResultCode::InvalidParameter;
+                }
+                rider.target = Some(watts.0);
+            }
+            C::StartOrResume => {}
+            C::StopOrPause(StopOrPause::Stop) => rider.target = None,
+            C::StopOrPause(StopOrPause::Pause) => {}
+            C::SetSimulation(_) => rider.target = None,
+        }
+        ResultCode::Success
+    }
+
+    /// Accepts a control point write; returns the indication to send later.
+    pub(super) fn write(
+        &mut self,
+        id: CharacteristicId,
+        data: &[u8],
+        rider: &mut Rider,
+    ) -> Result<Option<Indication>, TransportError> {
+        if id != base_id(svc::FITNESS_MACHINE, ch::FITNESS_MACHINE_CONTROL_POINT)
+            || self.characteristic(id).is_err()
+        {
+            return Err(TransportError::NotSupported("not writable".into()));
+        }
+        if !self.subscribers.contains_key(&id) {
+            return Err(TransportError::Backend(
+                "client characteristic configuration improperly configured".into(),
+            ));
+        }
+        if self.failing_writes > 0 {
+            self.failing_writes -= 1;
+            return Err(TransportError::Backend("write failed".into()));
+        }
+        self.control_writes.push(data.to_vec());
+        if self.ignored_writes > 0 {
+            self.ignored_writes -= 1;
+            return Ok(None);
+        }
+        if self.silent_control {
+            return Ok(None);
+        }
+        let (request, result) = match ControlPointCommand::parse(data) {
+            Ok(command) => (command.op_code(), self.execute(command, rider)),
+            Err(_) => (
+                data.first().copied().unwrap_or_default(),
+                ResultCode::NotSupported,
+            ),
+        };
+        let response = ControlPointResponse {
+            request,
+            result,
+            parameter: Vec::new(),
+        };
+        Ok(Some(Indication {
+            generation: self.generation,
+            id,
+            payload: response.encode(),
+        }))
+    }
+
+    /// Sends one round of sensor notifications.
+    pub(super) fn tick(&mut self, rider: &Rider) {
+        if self.muted {
+            return;
+        }
+        match self.kind {
+            Kind::Trainer => self.tick_trainer(rider),
+            Kind::PowerMeter => self.tick_power_meter(rider),
+            Kind::HeartRate => self.tick_heart_rate(rider),
+        }
+    }
+
+    fn tick_trainer(&mut self, rider: &Rider) {
+        let power = (rider.power.round() as i16).saturating_add(self.noise.jitter(3));
+        // Speed, cadence and power.
+        let speed = (rider.power.max(0.0).cbrt() * 1.9 * 360.0).round() as u16;
+        let cadence = (rider.cadence * 2.0).round() as u16;
+        let mut data = 0x0044u16.to_le_bytes().to_vec();
+        data.extend(speed.to_le_bytes());
+        data.extend(cadence.to_le_bytes());
+        data.extend(power.to_le_bytes());
+        self.notify(base_id(svc::FITNESS_MACHINE, ch::INDOOR_BIKE_DATA), data);
+        let mut data = 0x0000u16.to_le_bytes().to_vec();
+        data.extend(power.to_le_bytes());
+        self.notify(
+            base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
+            data,
+        );
+    }
+
+    fn tick_power_meter(&mut self, rider: &Rider) {
+        let power =
+            ((rider.power * PEDAL_GAIN).round() as i16).saturating_add(self.noise.jitter(4));
+        let balance = (99 + self.noise.jitter(2)) as u8;
+        let (revolutions, time) = rider.crank();
+        // Balance with left reference, crank data.
+        let mut data = 0x0023u16.to_le_bytes().to_vec();
+        data.extend(power.to_le_bytes());
+        data.push(balance);
+        data.extend(revolutions.to_le_bytes());
+        data.extend(time.to_le_bytes());
+        self.notify(
+            base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
+            data,
+        );
+        let temperature = 2150 + self.noise.jitter(5);
+        self.notify(
+            base_id(svc::ENVIRONMENTAL_SENSING, ch::TEMPERATURE),
+            temperature.to_le_bytes().to_vec(),
+        );
+    }
+
+    fn tick_heart_rate(&mut self, rider: &Rider) {
+        let bpm = (90.0 + rider.power / 4.0).clamp(40.0, 200.0).round() as u8;
+        let rr = (60.0 / f64::from(bpm) * 1024.0).round() as u16;
+        // Contact supported and detected, one RR interval.
+        let jitter = self.noise.jitter(1) as i8;
+        let mut data = vec![0x16, bpm.saturating_add_signed(jitter)];
+        data.extend(rr.to_le_bytes());
+        self.notify(base_id(svc::HEART_RATE, ch::HEART_RATE_MEASUREMENT), data);
+    }
+}

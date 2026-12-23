@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "reps": 5,
+      "text": "5x",
+      "steps": [
+        { "power": { "units": "w", "value": 500 }, "duration": 10 },
+        { "power": { "units": "w", "value": 100 }, "duration": 10 }
+      ],
+      "distance": 0,
+      "duration": 100
+    },
+    { "text": "Percentage of FTP", "power": { "units": "%ftp", "value": 50 }, "duration": 60 },
+    {
+      "text": "Percentage of FTP Range",
+      "power": { "end": 55, "start": 45, "units": "%ftp" },
+      "duration": 60
+    },
+    { "power": { "units": "w", "value": 275 }, "duration": 120 },
+    { "text": "270 to", "power": { "end": 280, "start": 270, "units": "w" }, "duration": 150 },
+    { "text": "90RPM 1m", "cadence": { "units": "rpm", "value": 90 }, "duration": 60 },
+    { "text": "RPM Range", "cadence": { "end": 95, "start": 85, "units": "rpm" }, "duration": 60 },
+    {
+      "ramp": true,
+      "text": "Cooldown Ramp",
+      "power": { "end": 150, "start": 250, "units": "w" },
+      "cooldown": true,
+      "duration": 300,
+      "intensity": "cooldown"
+    }
+  ]
+}

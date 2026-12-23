@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+## What this is
+
+A personal project, private use only: a native indoor-cycling trainer app to replace Zwift / Rouvy / the Wahoo app, with training planned by a Claude coach. It is unrelated to the PhD work in `~/Documents/PhD`; keep the two apart (no shared memory, no shared conventions unless stated here).
+
+## Status
+
+Design phase, no code yet (2026-12-23). **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
+
+## The `.plans/` folder
+
+Same method as in murphy, by the user's request. It is ignored by git and is where agents leave what the next one needs:
+
+- `decisions.md`: status and the decision log. Append a dated entry for every decision; do not rewrite old ones.
+- One file per topic or piece of work, `<topic>[-<date>].md`: status line first, then what the user asked and decided, the design, a progress table, what was verified and how, what was not.
+- Mark every claim that was not checked as unverified.
+
+## Roles
+
+The user delegated the architecture: Claude designs it, supervises the work and may use subagents freely. Engineering choices are made and recorded in `.plans/decisions.md`; product choices (what the app does, where data lives, what gets published) and outward-facing actions stay with the user.
+
+## Design principles
+
+- Quality target set by the user: clean, maintainable, bug-free, easily extensible. Refactor to keep it so.
+- General, not tied to this hardware: model devices by capability (power source, heart-rate source, controllable trainer, ...) and platforms by a common sync interface, so other trainers, sensors, head units and platforms can be added.
+- Use existing standards wherever one exists (Bluetooth FTMS, Cycling Power, Heart Rate, Environmental Sensing; FIT files; standard workout formats); keep vendor specifics in small separate adapters.
+
+## Hardware
+
+- Trainer: Wahoo Kickr Core v2
+- Power meter: Favero Assioma pedals
+- Heart rate: Polar H10 (the user wrote "HRM10"; H10 is an assumption)
+- Head unit for outdoor rides: Bryton Rider S510 (the user's recollection of the model)
+- Development machine: Linux laptop (NixOS, NVIDIA GPU). A later iOS/iPadOS port is a possibility, not a commitment.
+
+## Requirements stated by the user
+
+- Nice native interface (not a daemon serving a web page); no "real-world road" video needed.
+- The product is 100 % a graphical interface: nothing a rider does may require a terminal. The CLI is a development and test harness only.
+- Plans are data, never code: the RVV plan is one example. New plans are designed with Claude through the app's own MCP server, which must work with a Claude subscription (no API key).
+- A rider profile (weight, height, FTP, max and threshold HR, ...) editable in the app; the app proposes updates from measured values, never applies them silently.
+- Power matching works from the pedals' power; the trainer's reported power is not trusted.
+- Live monitoring: heart rate, power, temperature (nice-to-have), speed, climbed metres.
+- ERG mode first; free rides and simulated climbs later.
+- Power reference switchable between pedals and trainer, pedals by default, one able to drive the other's target.
+- intervals.icu is the source of truth for rides, plan and history; Strava is for publishing only, when the user wants to publish a ride.
+- Training programmed in the app, with Claude as the coach; goal event is RVV (We Ride Flanders 160 km, 2027-04-03). The training plan is a Claude doc, linked from `.plans/decisions.md`.
+
+## Design direction
+
+- One native Rust process: UI-agnostic core crate (protocol parsing, workout engine, ERG controller, metrics, FIT recording) + Bluetooth + a GPUI front end (version pinned). Being checked against research on 2026-12-23; see `.plans/`.
+- The FIT files the app records are kept locally as well as uploaded.
+- First step: a terminal-only Bluetooth spike against the three real devices.
+
+## Machine notes
+
+- NixOS: dependencies come from a flake dev shell.
+- Heavy parallel builds have crashed this laptop before; cap build parallelism (cargo `-j`), do not use all cores.
+- The user tests on the bike; an agent has no Bluetooth hardware in the loop, so device code needs a simulated-device layer and recorded-session replay.
+- Commit only when the user asks.

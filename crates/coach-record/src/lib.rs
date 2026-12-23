@@ -1,0 +1,82 @@
+//! Recording a ride: the journal that is the master record of it, the summary
+//! derived from the journal, and the FIT file made from it.
+//!
+//! ```text
+//! session ──entries──▶ JournalWriter ──▶ rides/<start>/journal.jsonl
+//!                                              │
+//!                                  JournalReader → Ride ──▶ RideSummary
+//!                                                      └──▶ fit::encode ──▶ ride.fit
+//! ```
+//!
+//! Everything is derived from the journal alone, so a summary or a FIT file made
+//! after a crash is the one that would have been made at the end of the ride.
+//! Only [`store`] and [`recover`] touch the file system; the rest works on
+//! [`std::io::Read`] and [`std::io::Write`].
+//!
+//! # The journal format
+//!
+//! Text, one JSON object per line. The first line is the [`journal::Header`],
+//! marked by `"format":"coach-journal"` and a `version`. Every further line is
+//! an [`journal::Entry`]: `t`, the session time in milliseconds, `k`, the kind,
+//! and the fields of that kind:
+//!
+//! ```text
+//! {"format":"coach-journal","version":1,"app_version":"0.1.0","started_at":"2026-12-22T17:00:00Z","origin_ms":0,"athlete":{"ftp_w":190,"weight_kg":60.0},"devices":[…]}
+//! {"t":0,"k":"start"}
+//! {"t":0,"k":"step_started","step":0}
+//! {"t":0,"k":"target","mode":"erg","watts":86}
+//! {"t":1000,"k":"power","src":1,"w":84}
+//! {"t":1000,"k":"rr","src":3,"ms":[612.3,608.4]}
+//! ```
+//!
+//! | `k` | Fields | Meaning |
+//! |---|---|---|
+//! | `power`, `cadence`, `heart_rate`, `speed`, `temperature` | `src`, `w` / `rpm` / `bpm` / `mps` / `c` | A sample of one device. The `speed` of a trainer is that of its flywheel, not of the ride |
+//! | `balance` | `src`, `percent`, `leg` (`left`, `right`, `unknown`) | Left/right split |
+//! | `rr` | `src`, `ms` (array, oldest first) | Beat-to-beat intervals |
+//! | `start`, `resume` | | Timer runs |
+//! | `pause` | `reason` (`user`, `auto`) | Timer stops |
+//! | `step_started` | `step` | A workout step begins |
+//! | `lap` | `index`, `step`, `timer_ms`, `elapsed_ms`, `end` | A lap ends |
+//! | `intensity` | `percent` | Intensity adjustment changed |
+//! | `step_extended` | `ms` | The step was made longer |
+//! | `finished` | `reason` (`completed`, `stopped`, `recovered`) | The ride is over |
+//! | `target` | `mode` (`erg`, `free_ride`, `none`), `watts` | The target from this moment |
+//! | `command` | `cmd` (`target_power`, `erg_off`, `gradient`), `watts` / `percent` | Sent to the trainer |
+//! | `answer` | as `command`, `result` (`done`, `kept`, `failed`), `how`, `error`, `count` | What became of a command; none if a later one overtook it |
+//! | `control` | `src`, `state` (`lost`, `restored`, `released`, `not_restored`), `detail` | Control lost or put back without a command |
+//! | `controller` | `state` (`coach_core::control::MatchState::name`), `target`, `commanded`, averages of the last comparison, `gain`, `offset_w`, `uncertainty_w`, `response_ms`, `correction`, `easing` | Power matching, once a second while it is on |
+//! | `diagnostic` | `message` | Anything worth knowing later |
+//! | `device` | `source`, `id`, `name`, `capabilities`, `roles` | A device joined or changed (does not change the reference once there is one) |
+//! | `reference` | `src`, `reason` (`user`, `fallback`, `restored`) | Another device is the power reference |
+//! | `link` | `src`, `state`, `capability` | Device connected, lost, stale, resumed |
+//! | `position` | `distance_m`, `altitude_m`, `gradient_pct`, `lat`, `lon`, `speed_mps` | Where on the course |
+//! | `travel` | `distance_m`, `speed_mps` | Simulated speed and distance without a course |
+//! | `suspended` | `ms` | The computer slept for so long; session time goes on |
+//! | `marker` | `text` | A note |
+//!
+//! ## Rules
+//!
+//! - Entries are written in the order the session processed them; that order is
+//!   the truth, `t` may go back by a little (an engine boundary found by a late
+//!   tick). Time never runs backwards in a replay.
+//! - A reader skips and counts what it cannot use: a kind it does not know (a
+//!   newer writer), a broken line, a last line torn by a crash. New fields in
+//!   an existing kind are ignored. A change that old readers must not ignore
+//!   raises the version.
+//! - `controller` entries changed meaning on 2026-12-23 without a new version,
+//!   as no ride had been matched before: with `command_average`, `gain` and
+//!   `offset_w` are the reference against the command; without it, against what
+//!   the trainer reported. `offset`, `flat_readings` and `trainer_measures` are
+//!   no longer written, and ignored when read.
+//! - Values are never `null` or non-finite where a number is expected.
+
+pub mod fit;
+pub mod journal;
+pub mod recover;
+mod replay;
+pub mod store;
+mod summary;
+
+pub use replay::{HOLD_SECONDS, LapSpan, Position, Replay, ReplayError, Ride, Second, TimerChange};
+pub use summary::{LapSummary, RideSummary, summarise};

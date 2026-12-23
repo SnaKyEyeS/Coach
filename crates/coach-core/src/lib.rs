@@ -1,0 +1,16 @@
+//! Pure domain logic of Coach.
+//!
+//! Nothing in this crate performs I/O, reads a clock or needs an async runtime:
+//! bytes or events go in, values or commands come out, and time is always an
+//! argument. That is what makes every part of it testable without a device.
+
+pub mod codec;
+pub mod control;
+pub mod course;
+pub mod engine;
+pub mod gatt;
+pub mod metrics;
+pub mod physics;
+pub mod sample;
+pub mod units;
+pub mod workout;

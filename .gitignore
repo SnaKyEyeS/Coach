@@ -1,0 +1,14 @@
+# Working notes for agents (decisions, research, handoffs): local only, same as murphy
+.plans/
+
+# Rust
+/target/
+
+# Nix
+/result
+/.direnv/
+
+# Secrets and local data (API keys, OAuth tokens, recorded rides)
+.env
+*.secret
+/data/
