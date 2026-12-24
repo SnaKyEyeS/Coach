@@ -226,35 +226,50 @@ pub fn a_group(races: u32) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Five equal riders, one of them on the trainer: whether the row in which one starts decides
-/// who wins, at distances that end at different moments of their turns.
-pub fn starting_rows(races: u32) -> Result<(), Failure> {
+/// Equal riders, one of them on the trainer: whether the row in which one starts decides who
+/// wins. Five stand one behind another; the distances end at different moments of their turns.
+pub fn starting_rows_of_five(races: u32) -> Result<(), Failure> {
     for metres in [10_000.0, 10_500.0, 20_000.0] {
-        let (mut by_row, mut own) = ([0; 5], 0);
-        for seed in 0..races {
-            let mut race = race(bots(4, 100.0, Style::Steady), &flat(metres)?, seed)?;
-            // The foremost comes first in it.
-            let line_up: Vec<RiderId> = race.ranking().iter().map(|r| r.rider).collect();
-            ride(&mut race, &mut one_more(seed), |_| {});
-            let first = race.ranking().first().map(|first| first.rider);
-            own += usize::from(first == Some(RiderId::Human));
-            if let Some(row) = line_up.iter().position(|rider| Some(*rider) == first) {
-                by_row[row] += 1;
-            }
-        }
-        row(
-            &format!(
-                "5 equal riders, {} km: wins by row, from the front",
-                metres / 1000.0
-            ),
-            &format!(
-                "chi² {:.1} {by_row:?}, the person {:.0} %",
-                chi_squared(&by_row),
-                percent(own, races)
-            ),
-            "below 9.5 (5 % at 4 degrees); 20 %",
-        );
+        starting_rows(5, 1, metres, races)?;
     }
+    Ok(())
+}
+
+/// The same for twelve, who stand two abreast.
+pub fn starting_rows_of_twelve(races: u32) -> Result<(), Failure> {
+    starting_rows(12, 2, 10_000.0, races)
+}
+
+fn starting_rows(riders: usize, abreast: usize, metres: f64, races: u32) -> Result<(), Failure> {
+    let (mut by_row, mut own) = (vec![0; riders / abreast], 0);
+    for seed in 0..races {
+        let bots = bots(riders - 1, 100.0, Style::Steady);
+        let mut race = race(bots, &flat(metres)?, seed)?;
+        // The foremost comes first in it.
+        let line_up: Vec<RiderId> = race.ranking().iter().map(|r| r.rider).collect();
+        ride(&mut race, &mut one_more(seed), |_| {});
+        let first = race.ranking().first().map(|first| first.rider);
+        own += usize::from(first == Some(RiderId::Human));
+        if let Some(place) = line_up.iter().position(|rider| Some(*rider) == first) {
+            by_row[place / abreast] += 1;
+        }
+    }
+    let limit = match by_row.len() {
+        5 => "9.5 (5 % at 4",
+        _ => "11.1 (5 % at 5",
+    };
+    row(
+        &format!(
+            "{riders} equal riders, {} km: wins by row, from the front",
+            metres / 1000.0
+        ),
+        &format!(
+            "chi² {:.1} {by_row:?}, the person {:.0} %",
+            chi_squared(&by_row),
+            percent(own, races)
+        ),
+        &format!("below {limit} degrees); {:.0} %", 100.0 / riders as f64),
+    );
     Ok(())
 }
 
