@@ -20,14 +20,18 @@ vec3 lin(vec3 c) {
 
 vec3 canyon_light(vec3 col, vec3 n, vec3 wp) {
 	float d = dot(n, normalize(light_dir));
+	// Down in the gorge the far walls throw light back: shade stays readable.
+	float back = smoothstep(-50.0, -90.0, wp.y);
+	vec3 shade = mix(shade_tint, light_tint, 0.3 * back);
+	vec3 gloom = mix(deep_tint, shade_tint, 0.8 * back);
 	if (d > 0.62) {
 		col *= light_tint * high;
 	} else if (d > 0.2) {
 		col *= light_tint;
 	} else if (d > -0.2) {
-		col *= shade_tint;
+		col *= shade;
 	} else {
-		col *= deep_tint;
+		col *= gloom;
 	}
 	if (shadow_level > -399.0) {
 		float edge = shadow_level + (vnoise(wp.xz / 120.0) - 0.5) * 50.0;

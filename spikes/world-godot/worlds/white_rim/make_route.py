@@ -76,7 +76,7 @@ def shelf_z(x, y):
 def edge_road_z(x):
     wild = 48.0 * math.sin(x / 520.0 + 0.6) + 20.0 * math.sin(x / 173.0) + 9.0 * math.sin(x / 47.0)
     # The overlook: the road climbs out south-east onto a point of the White Rim.
-    point = smooth(500.0, 1500.0, x) * (1.0 - smooth(1650.0, 2300.0, x))
+    point = smooth(640.0, 1700.0, x) * (1.0 - smooth(1760.0, 2300.0, x))
     return 1150.0 + wild * (1.0 - point) + 330.0 * point
 
 
@@ -302,7 +302,7 @@ def excursion(y0):
     round the loop, and out by the east. Returns [x, z, y] about every 6 m and
     the metres at which the river reach begins and ends."""
     # Clear of the lip however it wanders between two points.
-    wall = lambda x, off: [x, max(edge_z(x + d) for d in range(-60, 61, 10)) + off]
+    wall = lambda x, off: [x, max(edge_z(x + d) for d in range(-60, 61, 10)) + off - 18]
     down = [[2250, edge_road_z(2250)], [2305, 1160], [2300, 1205]]
     down += [wall(x, 26) for x in range(2200, 949, -90)]
     down += [[820, 1600], [850, 1900], [1100, 2350], [1500, 2750], [1950, 3150], [2350, 3380]]
@@ -314,6 +314,12 @@ def excursion(y0):
     line = Road()
     spline(line, [ctrl[0]] + [c + [0.0] for c in ctrl] + [ctrl[-1]], 6.0)
     pts = [p[:2] for p in line.pts]
+    # Clear of the lip everywhere but where the road crosses it: push out what
+    # the spline let back, over a stretch long enough to leave no kink.
+    push = [max(edge_z(x) + 14.0 - z, 0.0) if 60 < i < len(pts) - 90 and z - edge_z(x) > -40.0 else 0.0
+            for i, (x, z) in enumerate(pts)]
+    wide = [max(push[max(i - 8, 0):i + 9]) for i in range(len(push))]
+    pts = [[x, z + sum(wide[max(i - 8, 0):i + 9]) / len(wide[max(i - 8, 0):i + 9])] for i, (x, z) in enumerate(pts)]
     along = [0.0]
     for a, b in zip(pts, pts[1:]):
         along.append(along[-1] + math.dist(a, b))

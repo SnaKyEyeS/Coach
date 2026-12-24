@@ -65,6 +65,29 @@ void fragment() {
 		// Dust on the tops of ledges.
 		col = mix(col, col * 1.13 + vec3(0.03), flat_);
 	}
+	// The ledges under the overlook: joints and crust on the treads; and the
+	// hill's faces in blocks of several tones.
+	if (wp.x > 440.0 && wp.x < 2100.0 && wp.z > 1150.0 && wp.y > 12.0 && wp.y < 90.0 && COLOR.r < 0.25) {
+		if (flat_ > 0.5) {
+			float tone = 0.0;
+			float crack = dist < 250.0 ? plates(wp.xz, 1.8, tone) : 0.0;
+			col *= (0.93 + tone * 0.35) * (1.0 - 0.3 * crack);
+			col *= 1.0 - 0.18 * step(0.66, facet(wp.xz / 1.1 + 7.0)) * near;
+		} else {
+			float q = wp.x + wp.z * 0.55;
+			col *= 1.15 + 0.5 * facet(vec2(q / 8.0, wp.y / 2.4));
+			col = mix(col, vec3(0.80, 0.48, 0.32), step(0.66, facet(vec2(q / 17.0, wp.y / 1.3 + 9.0))));
+		}
+	}
+	// The shelf road's own faces: beds of unequal tone, with pale hard ledges.
+	if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ < 0.5) {
+		float q = wp.x + wp.z * 0.55;
+		float y = wp.y + (vnoise(vec2(q / 31.0, 2.0)) - 0.5) * 3.0;
+		float bed = facet(vec2(q / 60.0, y / 3.2));
+		col *= 0.78 + 0.5 * bed;
+		col = mix(col, vec3(0.80, 0.50, 0.34), step(0.82, fract(y / 9.0)) * step(0.35, facet(vec2(q / 13.0, floor(y / 9.0)))));
+		col = mix(col, vec3(0.30, 0.12, 0.12), step(fract(y / 9.0), 0.07));
+	}
 	// Fresh cuts down in the gorge catch what light there is.
 	if (wp.y < -62.0 && COLOR.b > 0.5) {
 		col *= vec3(1.3, 1.2, 1.12);

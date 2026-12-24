@@ -25,14 +25,14 @@ const NEAR := [[0.0, -278.0], [16.0, -276.0], [26.0, -250.0], [70.0, -246.0], [7
 const CEILING := [[0.0, -68.0], [18.0, -70.0], [22.0, -108.0], [92.0, -114.0], [98.0, -150.0], [230.0, -160.0],
 	[238.0, -202.0], [700.0, -214.0], [1300.0, -208.0], [1800.0, 40.0]]
 ## Columns of the mesh: [from x, to x, cell]; rows: [from z, to z, cell].
-const CELLS_X := [[-7000.0, -1800.0, 80.0], [-1800.0, 400.0, 36.0], [400.0, 700.0, 20.0], [700.0, 4400.0, 9.0],
+const CELLS_X := [[-7000.0, -1800.0, 80.0], [-1800.0, 400.0, 36.0], [400.0, 700.0, 22.0], [700.0, 4400.0, 13.0],
 	[4400.0, 9000.0, 80.0]]
-const CELLS_Z := [[950.0, 1100.0, 20.0], [1100.0, 3400.0, 9.0], [3400.0, 4500.0, 24.0], [4500.0, 5500.0, 70.0]]
+const CELLS_Z := [[950.0, 1100.0, 20.0], [1100.0, 3400.0, 14.0], [3400.0, 4500.0, 24.0], [4500.0, 5500.0, 70.0]]
 const OVERLOOK := Vector2(1350, 1450)
-## The ground under and beside the river road.
-const FLOOR := 12.0  ## m level each side of its middle: wider than a cell's diagonal less the track
-const FILL := 1.6  ## m down per m out, the debris under it
-const CUT_FACE := 2.4  ## m up per m out, the rock cut over it
+## The river road: its shelf is a mesh of its own (shelf.gd).
+const TRACK := 4.5  ## m each side that count as the road's floor
+const CLEAR := 17.0  ## m each side the grid is sunk out of the shelf's way
+const SUNK := 14.0
 const ROAD_BUCKET := 100.0
 const BUCKET := 300.0
 const REACH := 2  ## buckets searched each way: beyond that the profile is level
@@ -110,11 +110,8 @@ static func _profile(table: Array, t: float) -> float:
 	return table[-1][1]
 
 
-## The ground at (x, z), `natural` there, shaped to carry the river road:
-## [height, mark] with mark 1 on the road's floor, -0.75 on rock cut over it,
-## -0.3 on debris under it, 0 untouched.
-func shaped(x: float, z: float, natural: float) -> Vector2:
-	var p := Vector2(x, z)
+## [m to the river road's middle, its height there]: far if it is not near.
+func near_road(p: Vector2) -> Vector2:
 	var best := 1e12
 	var y := 0.0
 	for i: int in _road_buckets.get(Vector2i((p / ROAD_BUCKET).floor()), PackedInt32Array()):
@@ -124,22 +121,21 @@ func shaped(x: float, z: float, natural: float) -> Vector2:
 		var d := p.distance_squared_to(a.lerp(b, t))
 		if d < best:
 			best = d
-			y = lerpf(_road[i].y, _road[i + 1].y, t) - 0.3
-	var out := sqrt(best) - FLOOR
-	if out <= 0.0:
-		return Vector2(y, 1.0)
-	if natural < y:
-		# Debris just under the road; further down it is the rock's own face.
-		var fill := y - out * FILL
-		if fill <= natural:
-			return Vector2(natural, 0.0)
-		return Vector2(fill, -0.3 if out * FILL < 12.0 else 0.0)
-	var face := y + out * CUT_FACE
-	return Vector2(face, -0.75) if face < natural else Vector2(natural, 0.0)
+			y = lerpf(_road[i].y, _road[i + 1].y, t)
+	return Vector2(sqrt(best), y)
 
 
+## What a thing stands on.
 func height(x: float, z: float) -> float:
-	return shaped(x, z, _natural(x, z)).x
+	var road := near_road(Vector2(x, z))
+	return road.y - 0.3 if road.x < TRACK else _natural(x, z)
+
+
+## What the grid draws: under the shelf it keeps out of the way.
+func ground(x: float, z: float) -> float:
+	var road := near_road(Vector2(x, z))
+	var natural := _natural(x, z)
+	return minf(natural, road.y - SUNK) if road.x < CLEAR else natural
 
 
 func _natural(x: float, z: float) -> float:
@@ -204,7 +200,7 @@ func _vertex(x: float, z: float, cell: float) -> Vector3:
 	var q := nearest(p)
 	var d := p.distance_to(q) - HALF_WIDTH
 	var table: Array = NECK if Geometry2D.is_point_in_polygon(p, neck) else (NEAR if _ours(p, q) else FAR)
-	if d > -cell and d < table[-1][0] + cell and shaped(x, z, 1e6).y == 0.0 and shaped(x, z, -1e6).y == 0.0:
+	if d > -cell and d < table[-1][0] + cell and near_road(p).x > CLEAR + cell:
 		var best := cell * 0.55
 		var knot := NAN
 		for e: Array in table:
@@ -213,7 +209,7 @@ func _vertex(x: float, z: float, cell: float) -> Vector3:
 				knot = e[0]
 		if not is_nan(knot):
 			p = q + (p - q).normalized() * (knot + HALF_WIDTH + (0.05 if knot > 0.0 else -0.05))
-	return Vector3(p.x, height(p.x, p.y), p.y)
+	return Vector3(p.x, ground(p.x, p.y), p.y)
 
 
 ## The columns `from` to `to` of the grid: terrain.gd's job.
@@ -240,23 +236,7 @@ func piece(from: int, to: int) -> Array:
 				kind = 1.0 if at.y > -1.8 and at.y < -1.2 else 0.5
 			# COLOR.g here: in the shadow of the near wall.
 			var shade := 1.0 if at.y < -62.0 and at.z - lip < 62.0 + _noise(Vector2(at.x, 0) / 70.0, 7) * 60.0 else 0.0
-			# A shaped vertex carries the road's marks instead (see the shader).
-			var mark := 0.0
-			if not under:
-				# Read off the height itself: on the floor, or the face or
-				# debris it was shaped to.
-				var road := shaped(at.x, at.z, 1e6)
-				var low := shaped(at.x, at.z, -1e6)
-				if road.y > 0.0:
-					mark = 1.0
-				elif absf(road.x - at.y) < 0.05:
-					mark = road.y
-				elif absf(low.x - at.y) < 0.05:
-					mark = low.y
-			if mark > 0.0:
-				col.append(Color(1.0, 1.0, 0.0, 1.0))
-			else:
-				col.append(Color(kind, shade if mark == 0.0 else 0.0, -mark, 1.0))
+			col.append(Color(kind, shade, 0.0, 1.0))
 	for i in to - from:
 		for j in rows - 1:
 			var a := i * rows + j
@@ -303,33 +283,44 @@ func river(kit: MeshKit) -> void:
 		var away := signf(side[i].dot(water[i] - OVERLOOK))
 		if away == 0.0:
 			away = 1.0
-		# The sky lies on the far half of each reach, the near bank shades it.
-		var sheen := func(k: int) -> Array:
-			var inner: float = HALF_WIDTH * (0.05 + float(noise.call(k, 2)) * 0.45)
-			return [away * inner, away * (HALF_WIDTH - 4.0)]
-		band.call(sheen.call(i), sheen.call(i + 1), WATER + 0.1, Color("#b9c9c4"))
-		var dark := func(k: int) -> Array:
-			var wide: float = 8.0 + float(noise.call(k, 4)) * 18.0
-			return [-away * (HALF_WIDTH - wide), -away * HALF_WIDTH]
-		band.call(dark.call(i), dark.call(i + 1), WATER + 0.2, Color("#3f4a45"))
-		# Tan sand in a crescent on the inside of the bend.
-		var turn := func(k: int) -> Array:
-			var amount := clampf(absf(bend[k]) * 1.6, 0.0, 1.0)
-			return [signf(bend[k]), amount]
-		var one: Array = turn.call(i)
-		var two: Array = turn.call(i + 1)
-		if one[1] > 0.15 or two[1] > 0.15:
-			var bar := func(t: Array) -> Array:
-				return [t[0] * (HALF_WIDTH - 52.0 * clampf(t[1] - 0.15, 0.0, 0.75)), t[0] * (HALF_WIDTH + 3.0)]
-			band.call(bar.call(one), bar.call(two), WATER + 0.4, Color("#c9a97c"))
-		# A soft edge: wet mud, then a thin dark line of tamarisk and willow.
+		var fine := func(k: int, seed_: int) -> float:
+			var a_ := float(hash(Vector2i(k >> 1, seed_)) % 1000) / 1000.0
+			var b_ := float(hash(Vector2i((k >> 1) + 1, seed_)) % 1000) / 1000.0
+			return lerpf(a_, b_, (k & 1) * 0.5)
+		# The deeper channel wanders from bank to bank.
+		var channel := func(k: int) -> Array:
+			var mid: float = (float(noise.call(k, 4)) - 0.5) * 60.0 + (float(fine.call(k, 14)) - 0.5) * 14.0
+			var half: float = 3.0 + float(noise.call(k, 8)) * 10.0
+			return [mid - half, mid + half]
+		band.call(channel.call(i), channel.call(i + 1), WATER + 0.1, Color("#566e66"))
+		# The sky lies on it in patches that thicken and die away.
+		for patch: int in 3:
+			var sheen := func(k: int) -> Array:
+				var thick := maxf(float(fine.call(k + patch * 7, 20 + patch)) - 0.5, 0.0) * 30.0
+				var mid: float = away * (-10.0 + patch * 18.0) + (float(noise.call(k, 30 + patch)) - 0.5) * 30.0
+				return [mid - thick * 0.5, mid + thick * 0.5]
+			var one_: Array = sheen.call(i)
+			var two_: Array = sheen.call(i + 1)
+			if one_[1] - one_[0] > 0.5 or two_[1] - two_[0] > 0.5:
+				band.call(one_, two_, WATER + 0.2 + patch * 0.02, Color("#9fb6ae") if patch != 1 else Color("#b9c9c4"))
+		# Each bank: bays and bars of sand reaching into the water, more on the
+		# inside of a bend, then willow and tamarisk where they have taken hold.
 		for s: float in [-1.0, 1.0]:
-			var mud := func(k: int) -> float:
-				return HALF_WIDTH - 3.0 - float(noise.call(k, 11 + int(s))) * 9.0
-			band.call([s * mud.call(i), s * HALF_WIDTH], [s * mud.call(i + 1), s * HALF_WIDTH], WATER + 0.5, Color("#8a7453"))
-			var wide := func(k: int) -> float:
-				var w: float = noise.call(k, 5 + int(s))
-				return maxf(w - 0.4, 0.0) * 14.0
-			band.call([s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i))],
-				[s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i + 1))], WATER + 0.7,
-				Color("#3c4a2c") if noise.call(i, 9) > 0.45 else Color("#4f5c36"))
+			var bar := func(k: int) -> float:
+				var w: float = noise.call(k, 40 + int(s))
+				var inside := clampf(bend[k] * s * 1.6, 0.0, 1.0)
+				return HALF_WIDTH + 2.0 - maxf(w - 0.45, 0.0) * 30.0 - float(fine.call(k, 50 + int(s))) * 9.0 - inside * 11.0
+			var back := func(k: int) -> float:
+				return HALF_WIDTH + 4.0 + float(fine.call(k, 60 + int(s))) * 12.0
+			band.call([s * bar.call(i), s * back.call(i)], [s * bar.call(i + 1), s * back.call(i + 1)],
+				WATER + 1.3, Color("#c3a174") if fine.call(i, 45 + int(s)) > 0.5 else Color("#a98a62"))
+			band.call([s * (bar.call(i) - 2.0), s * bar.call(i)], [s * (bar.call(i + 1) - 2.0), s * bar.call(i + 1)],
+				WATER + 0.5, Color("#77684b"))
+			var green := func(k: int) -> Array:
+				var w := maxf(float(fine.call(k, 70 + int(s))) - 0.45, 0.0) * 24.0
+				var from: float = HALF_WIDTH - 3.0 + float(noise.call(k, 80 + int(s))) * 7.0
+				return [s * from, s * (from + w)]
+			var a1: Array = green.call(i)
+			var a2: Array = green.call(i + 1)
+			if absf(a1[1] - a1[0]) > 0.5 or absf(a2[1] - a2[0]) > 0.5:
+				band.call(a1, a2, WATER + 1.6, Color("#55603a") if noise.call(i, 9) > 0.45 else Color("#67703f"))
