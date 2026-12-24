@@ -12,7 +12,7 @@ use coach_core::units::{GradePercent, Watts};
 
 use crate::field::FTP;
 
-/// How long his turn at the front is, in seconds: as long as that of the bots.
+/// How long his turns at the front are on average, in seconds: as long as those of the bots.
 const TURN_S: u32 = 45;
 
 /// How he rides.
@@ -39,6 +39,8 @@ pub struct Person {
     pace: f64,
     /// For how many seconds he has been at the front.
     leads_s: u32,
+    /// How long his next turn there is.
+    turn_s: u32,
     /// What he has made up his mind to give, in watts, and what he gives by now.
     wanted_w: f64,
     given_w: f64,
@@ -56,6 +58,7 @@ impl Person {
             sprint_s: latest + (earliest - latest) * share,
             pace: 0.0,
             leads_s: 0,
+            turn_s: TURN_S,
             wanted_w: 0.0,
             given_w: 0.0,
         }
@@ -121,8 +124,15 @@ impl Person {
         };
         let is_at_the_front = me.wheel.is_none() && me.stance == Stance::Free;
         // Nobody likes to lead the others to the line.
-        let turn_s = if left_s < 75.0 { 6 } else { TURN_S };
-        self.leads_s = if is_at_the_front { self.leads_s + 1 } else { 0 };
+        let turn_s = if left_s < 75.0 { 6 } else { self.turn_s };
+        if is_at_the_front {
+            self.leads_s += 1;
+        } else if self.leads_s > 0 {
+            // The next one is another length, as those of the bots are.
+            let share = f64::from((self.leads_s + self.turn_s).wrapping_mul(2_654_435_761) >> 16);
+            self.turn_s = (f64::from(TURN_S) * (0.3 + 1.4 * share / 65_536.0)) as u32;
+            self.leads_s = 0;
+        }
         if me.stance == Stance::FallingBack
             && let Some(wanted) = back_to_the_end(mine, &riders, me.gradient)
         {
