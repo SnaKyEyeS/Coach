@@ -28,7 +28,7 @@ use super::legs::Legs;
 use super::plan::Style;
 use super::race::STEP_S;
 use super::resolve::{ResolvedAttack, ResolvedBot};
-use super::road::{Road, by_gradient};
+use super::road::{EDGE, Road, by_gradient};
 use super::shelter::BICYCLE_LENGTH;
 use super::sight::{Seen, Sight};
 use super::style::Traits;
@@ -140,6 +140,51 @@ impl Bot {
             turn_until_s: None,
             let_go: Vec::new(),
         }
+    }
+
+    /// Whether this may be a bot among so many riders `now_s` seconds into a race of so many
+    /// metres: as it is read from a file.
+    pub(super) fn is_sound(&self, riders: usize, finish_m: f64, now_s: f64) -> bool {
+        // Nothing that a bot has in mind is further away than this, in seconds.
+        const LONGEST: f64 = 3700.0;
+        let is_time = |seconds: f64| (0.0..=now_s + LONGEST).contains(&seconds);
+        let is_past = |seconds: f64| (0.0..=now_s).contains(&seconds);
+        let is_rider = |index: usize| index < riders;
+        let is_line = |metres: f64| (-EDGE..=EDGE).contains(&metres);
+        let is_power = |watts: f64| (0.0..=1e5).contains(&watts);
+        let is_intent = match self.intent {
+            Intent::ComeThrough { until_s, file_m } => is_time(until_s) && is_line(file_m),
+            Intent::Attack {
+                power_w, until_s, ..
+            } => is_power(power_w) && is_time(until_s),
+            Intent::Answer { rider, until_s } => is_rider(rider) && is_time(until_s),
+            Intent::Ride | Intent::FallBack | Intent::Away | Intent::Sprint | Intent::Home => true,
+        };
+        let is_order = |order: &ResolvedAttack| {
+            (0.0..=finish_m).contains(&order.start_m) && is_power(order.power_w)
+        };
+        let traits = self.traits();
+        is_intent
+            && self.ftp_w > 0.0
+            && self.legs.is_sound()
+            && self.legs.are_those_of(&traits.legs(self.ftp_w))
+            && self.orders.iter().all(is_order)
+            && (traits.sprint_s.0..=traits.sprint_s.1).contains(&self.sprint_s)
+            && (0.0..=2.0).contains(&self.gap_m)
+            && self.wheel.is_none_or(is_rider)
+            && self.leader.is_none_or(is_rider)
+            && is_line(self.line_m)
+            && is_line(self.file_m)
+            && is_past(self.leader_since_s)
+            && is_power(self.given_w)
+            && is_power(self.tempo_w)
+            && (-1.0..=1.0).contains(&self.strength)
+            && self.turn_since_s.is_none_or(is_past)
+            && self.turn_until_s.is_none_or(is_time)
+            && self
+                .let_go
+                .iter()
+                .all(|(rider, until_s)| is_rider(*rider) && is_time(*until_s))
     }
 
     fn traits(&self) -> &'static Traits {

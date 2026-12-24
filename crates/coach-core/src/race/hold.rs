@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bot::{BESIDE_THE_BUNCH, Moment};
 use super::drive::Wheel;
+use super::road::EDGE;
 use super::sight::Wheels;
 
 /// The most that the account holds, in joules: a second and a half of riding.
@@ -154,6 +155,26 @@ impl Hold {
 
     pub(super) fn stance(&self) -> Stance {
         self.stance
+    }
+
+    /// Whether this may be the state of it among so many riders: as it is read from a file.
+    pub(super) fn is_sound(&self, riders: usize) -> bool {
+        // More than any power: also what it would take to follow somebody who takes off.
+        const MOST: f64 = 1e6;
+        let powers = [
+            self.power_w,
+            self.usual_w,
+            self.need_w,
+            self.wind_w,
+            self.takes_w,
+        ];
+        self.wheel.is_none_or(|wheel| wheel < riders)
+            && (0.0..=MOST_KEPT).contains(&self.kept_j)
+            && powers.iter().all(|watts| (0.0..=MOST).contains(watts))
+            && [self.more_s, self.less_s]
+                .iter()
+                .all(|seconds| (0.0..=10.0).contains(seconds))
+            && (-EDGE..=EDGE).contains(&self.line_m)
     }
 
     /// Whether he rides without a wheel, or goes past one.

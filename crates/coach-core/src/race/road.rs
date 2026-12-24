@@ -113,6 +113,27 @@ impl Road {
     }
 }
 
+/// A number that is another one for another course: from every point of it, and what comes
+/// after its end. (FNV-1a, 64 bits.)
+pub(super) fn digest(course: &Course) -> u64 {
+    let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut take = |bits: u64| {
+        for byte in bits.to_le_bytes() {
+            digest = (digest ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    take(match course.after_the_end() {
+        AfterTheEnd::Over => 0,
+        AfterTheEnd::Loop => 1,
+        AfterTheEnd::Again => 2,
+    });
+    for point in course.points() {
+        take(point.distance.0.to_bits());
+        take(point.altitude.0.to_bits());
+    }
+    digest
+}
+
 /// What a rider with this FTP can hold on the level for so many seconds, in watts.
 pub(super) fn held_for(ftp_w: f64, seconds: f64) -> f64 {
     let fading = (seconds / 3600.0).max(1.0).powf(-FADING);

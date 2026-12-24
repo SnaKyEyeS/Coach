@@ -32,6 +32,11 @@ const REFILL_BASE_S: f64 = 288.0;
 /// The share of W′ / (CP - P) in τ. The same figure: 0.79, with 0.59 to 1.26.
 const REFILL_SHARE: f64 = 0.79;
 
+/// Nobody has more than this, in watts and in joules: beyond it a saved race is damaged. A bot
+/// of 200 kg with 8 W/kg stays below.
+const MOST_POWER: f64 = 10_000.0;
+const MOST_RESERVE: f64 = 200_000.0;
+
 /// A finite value of at least 0; 0 for anything else.
 fn sane(value: f64) -> f64 {
     if value.is_finite() {
@@ -62,6 +67,19 @@ impl Reserve {
             full_j,
             left_j: full_j,
         }
+    }
+
+    /// Whether this is a reserve that a rider may have: as it is read from a file.
+    pub(super) fn is_sound(&self) -> bool {
+        let is_power = (0.0..=MOST_POWER).contains(&self.critical_power_w);
+        is_power
+            && (0.0..=MOST_RESERVE).contains(&self.full_j)
+            && (0.0..=self.full_j).contains(&self.left_j)
+    }
+
+    /// Whether this is the reserve of the same rider, however much is left of it.
+    pub(super) fn is_that_of(&self, fresh: &Self) -> bool {
+        self.critical_power_w == fresh.critical_power_w && self.full_j == fresh.full_j
     }
 
     /// The power that can be held without spending any of it, in watts.
@@ -142,6 +160,14 @@ impl BestPowers {
             one_minute_w,
             five_minutes_w: sane(five_minutes_w).min(one_minute_w),
         }
+    }
+
+    /// Whether these are powers that a rider may have, and in order.
+    pub(super) fn is_sound(&self) -> bool {
+        self.five_seconds_w <= MOST_POWER
+            && self.five_minutes_w >= 0.0
+            && self.one_minute_w <= self.five_seconds_w
+            && self.five_minutes_w <= self.one_minute_w
     }
 
     /// The most this rider can hold for an effort of this length, in watts.

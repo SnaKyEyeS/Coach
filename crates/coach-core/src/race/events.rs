@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::groups::Groups;
+use super::race::LINE_UP;
 use super::result::RiderId;
 use super::sight::Seen;
 
@@ -25,6 +26,21 @@ pub struct Event {
     pub rider: RiderId,
     /// What.
     pub kind: EventKind,
+}
+
+impl Event {
+    /// Whether it may have happened in a race of so many riders and metres until `now_s`: as it
+    /// is read from a file.
+    pub(super) fn is_sound(&self, riders: usize, finish_m: f64, now_s: f64) -> bool {
+        let is_rank = match self.kind {
+            EventKind::Finished(rank) => (1..=riders).contains(&rank),
+            _ => true,
+        };
+        is_rank
+            && self.rider.index() < riders
+            && (0.0..=now_s).contains(&self.time_s)
+            && (-LINE_UP..=finish_m).contains(&self.distance_m)
+    }
 }
 
 /// What can happen to a rider. The bunch is all riders at the start, and from then on where
@@ -86,8 +102,9 @@ impl Watch {
         }
     }
 
-    pub(super) fn len(&self) -> usize {
-        self.riders.len()
+    /// Whether it watched so many riders: as it is read from a file.
+    pub(super) fn is_sound(&self, riders: usize) -> bool {
+        self.riders.len() == riders && self.riders.iter().all(|known| known.changed_for < LASTING)
     }
 
     /// Looks at the road, once a second, and tells what is new.

@@ -24,6 +24,18 @@ impl FirstBy {
         }
     }
 
+    /// Whether this may be how a race of so many metres went until `now_s`: as it is read from a
+    /// file.
+    pub(super) fn is_sound(&self, finish_m: f64, now_s: f64) -> bool {
+        let passed = (self.last_m / APART_M).floor() + 1.0;
+        (0.0..=finish_m).contains(&self.last_m)
+            && self.times_s.first() == Some(&0.0)
+            && self.times_s.len() as f64 == passed
+            && self.times_s.is_sorted()
+            && self.times_s.last().is_some_and(|last| *last <= self.last_s)
+            && self.last_s <= now_s
+    }
+
     /// The first of the race is there now. Going back does not count.
     pub(super) fn reach(&mut self, along_m: f64, time_s: f64) {
         if along_m <= self.last_m || !along_m.is_finite() {

@@ -208,12 +208,40 @@ impl VirtualBike {
         }
     }
 
-    /// The bicycle that [`state`](Self::state) told of. A speed out of range is put within
-    /// it.
-    #[must_use]
-    pub fn from_state(state: BikeState) -> Self {
-        let most = f64::from(state.max_speed_mps.max(0.0));
-        Self {
+    /// The bicycle that [`state`](Self::state) told of.
+    ///
+    /// # Errors
+    /// [`NoBicycle`] if there cannot be such a one: a mass, a density or a highest speed that
+    /// is not above 0, a resistance below 0, an efficiency that is not above 0 and at most 1, a
+    /// speed below 0 or above the highest, or anything that is not a finite number.
+    pub fn from_state(state: BikeState) -> Result<Self, NoBicycle> {
+        let is_above_zero = |value: f64| value.is_finite() && value > 0.0;
+        let is_at_least_zero = |value: f64| value.is_finite() && value >= 0.0;
+        let most = f64::from(state.max_speed_mps);
+        let is_one = [
+            state.mass_kg,
+            state.air_density_kg_m3,
+            state.efficiency,
+            most,
+        ]
+        .into_iter()
+        .all(is_above_zero)
+            && [
+                state.rolling_resistance,
+                state.drag_area_m2,
+                state.wheel_mass_kg,
+                state.climbed_m,
+                state.speed_mps,
+            ]
+            .into_iter()
+            .all(is_at_least_zero)
+            && state.efficiency <= 1.0
+            && state.speed_mps <= most
+            && state.distance_m.is_finite();
+        if !is_one {
+            return Err(NoBicycle);
+        }
+        Ok(Self {
             parameters: RidingParameters {
                 mass: state.mass_kg,
                 rolling_resistance: state.rolling_resistance,
@@ -223,11 +251,10 @@ impl VirtualBike {
                 wheel_mass: state.wheel_mass_kg,
                 max_speed: MetresPerSecond(state.max_speed_mps),
             },
-            // In this order NaN becomes 0.
-            speed: state.speed_mps.max(0.0).min(most),
+            speed: state.speed_mps,
             distance: state.distance_m,
             climbed: state.climbed_m,
-        }
+        })
     }
 
     /// Rider, bicycle and air.
@@ -380,6 +407,11 @@ pub struct BikeState {
     pub climbed_m: f64,
 }
 
+/// Why a [`BikeState`] is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("there is no bicycle with these numbers")]
+pub struct NoBicycle;
+
 impl serde::Serialize for VirtualBike {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.state().serialize(serializer)
@@ -388,7 +420,8 @@ impl serde::Serialize for VirtualBike {
 
 impl<'de> serde::Deserialize<'de> for VirtualBike {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        BikeState::deserialize(deserializer).map(Self::from_state)
+        let state = BikeState::deserialize(deserializer)?;
+        Self::from_state(state).map_err(serde::de::Error::custom)
     }
 }
 
@@ -711,14 +744,45 @@ mod tests {
     }
 
     #[test]
-    fn a_state_that_makes_no_sense_stands_still() {
-        for (speed_mps, found) in [(f64::NAN, 0.0), (-3.0, 0.0), (90.0, 22.0)] {
-            let state = BikeState {
-                speed_mps,
-                ..at_speed(0.0).state()
-            };
-            assert_eq!(VirtualBike::from_state(state).speed, found);
+    fn a_state_that_makes_no_sense_is_refused() {
+        let good = at_speed(7.0).state();
+        assert_eq!(VirtualBike::from_state(good), Ok(at_speed(7.0)));
+        type Damage = fn(&mut BikeState, f64);
+        let above_zero: [Damage; 4] = [
+            |state, value| state.mass_kg = value,
+            |state, value| state.air_density_kg_m3 = value,
+            |state, value| state.efficiency = value,
+            |state, value| state.max_speed_mps = value as f32,
+        ];
+        let at_least_zero: [Damage; 5] = [
+            |state, value| state.rolling_resistance = value,
+            |state, value| state.drag_area_m2 = value,
+            |state, value| state.wheel_mass_kg = value,
+            |state, value| state.climbed_m = value,
+            |state, value| state.speed_mps = value,
+        ];
+        let refuses = |damage: Damage, value| {
+            let mut state = good;
+            damage(&mut state, value);
+            VirtualBike::from_state(state).is_err()
+        };
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+            assert!(
+                above_zero
+                    .iter()
+                    .chain(&at_least_zero)
+                    .all(|damage| refuses(*damage, value))
+            );
         }
+        assert!(above_zero.iter().all(|damage| refuses(*damage, 0.0)));
+        assert!(!at_least_zero.iter().any(|damage| refuses(*damage, 0.0)));
+        assert!(refuses(|state, value| state.efficiency = value, 1.01));
+        assert!(refuses(|state, value| state.speed_mps = value, 22.1));
+        assert!(refuses(|state, value| state.distance_m = value, f64::NAN));
+        // And as it is read from a file.
+        let json = serde_json::to_string(&good).unwrap_or_default();
+        let json = json.replace("\"mass_kg\":80.0", "\"mass_kg\":-80.0");
+        assert!(serde_json::from_str::<VirtualBike>(&json).is_err());
     }
 
     proptest! {

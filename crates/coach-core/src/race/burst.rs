@@ -40,6 +40,12 @@ impl Burst {
             };
     }
 
+    /// Whether these are powers that somebody gives: as they are read from a file.
+    pub(super) fn is_sound(&self, now_s: f64) -> bool {
+        let is_power = |watts: f64| (0.0..=f64::from(i16::MAX)).contains(&watts);
+        is_power(self.quick_w) && is_power(self.steady_w) && (self.seconds - now_s).abs() < 1.0
+    }
+
     pub(super) fn is_on(&self) -> bool {
         self.is_on
     }

@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 use proptest::prelude::*;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
@@ -430,6 +431,11 @@ fn a_race_goes_on_only_where_it_was() {
     let state = race.state().clone();
     let other = Race::resume(state.clone(), road(&[(500.0, 0.0)]));
     assert_eq!(other, Err(ResumeError::OtherCourse));
+    // As long as the other, and not the same road.
+    let flat = road(&[(hill().length().0, 0.0)]);
+    assert_eq!(flat.length(), hill().length());
+    let other = Race::resume(state.clone(), flat);
+    assert_eq!(other, Err(ResumeError::OtherCourse));
     let mut broken = state;
     broken.bots.pop();
     assert_eq!(Race::resume(broken, hill()), Err(ResumeError::Broken));
@@ -832,4 +838,94 @@ fn nobody_waits_behind_one_who_does_not_start() {
         assert!(gap < 60.0, "seed {seed}: the last one is {gap} m behind");
         assert_eq!(views[4].ranked.rider, RiderId::Human);
     }
+}
+
+/// The path of every number in a saved race.
+fn numbers(value: &Value, path: &str, found: &mut Vec<String>) {
+    match value {
+        Value::Number(_) => found.push(path.to_owned()),
+        Value::Array(values) => {
+            for (index, value) in values.iter().enumerate() {
+                numbers(value, &format!("{path}/{index}"), found);
+            }
+        }
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                numbers(value, &format!("{path}/{name}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every number of a saved race is replaced by nonsense, one after another. Either it is
+/// refused, or it makes no difference that matters: the race goes on, nobody gives more than
+/// a rider can, and he is where he would be.
+#[test]
+fn a_damaged_race_is_refused_or_does_no_harm() {
+    let course = hill().repeating();
+    let mut bots: Vec<_> = (0..2).map(|n| bot(n, 3.5, STYLES[n])).collect();
+    bots[0].orders.push(Order::Attack(Attack {
+        start: AttackStart::DistanceM(3000.0),
+        strength_percent_own_ftp: 150.0,
+        duration_s: 30,
+    }));
+    let plan = RacePlan {
+        laps: 2,
+        ..plan(5, bots)
+    };
+    let mut race = start(&plan, &course);
+    race.advance(Watts(200), Duration::from_millis(95_030));
+    let good: Value = serde_json::from_str(&written(&race)).unwrap();
+    let before = me(&race).place.along_m;
+    race.advance(Watts(200), 4 * SECOND);
+    let expected = me(&race).place.along_m - before;
+    let mut paths = Vec::new();
+    numbers(&good, "", &mut paths);
+    assert!(paths.len() > 100);
+    let nonsense = [
+        json!(0),
+        json!(-1),
+        json!(3),
+        json!(1e300),
+        json!(-1e300),
+        json!(1e15),
+        json!(u64::MAX),
+    ];
+    let mut refused = 0;
+    for (path, value) in paths
+        .iter()
+        .flat_map(|path| nonsense.iter().map(move |v| (path, v)))
+    {
+        let mut damaged = good.clone();
+        *damaged.pointer_mut(path).unwrap() = value.clone();
+        let read = serde_json::from_str::<RaceState>(&damaged.to_string());
+        let resumed = read
+            .ok()
+            .and_then(|state| Race::resume(state, course.clone()).ok());
+        let Some(mut race) = resumed else {
+            refused += 1;
+            continue;
+        };
+        let before = me(&race).place.along_m;
+        race.advance(Watts(200), 4 * SECOND);
+        let gone = me(&race).place.along_m - before;
+        assert!((gone - expected).abs() < 30.0, "{path} = {value}: {gone} m");
+        assert!(
+            (0.0..=300.0).contains(&race.human().kept_j),
+            "{path} = {value}"
+        );
+        for view in race.riders() {
+            let numbers = [view.speed, view.gap_m, view.gap_s, view.shelter];
+            assert!(
+                numbers.iter().all(|number| number.is_finite()),
+                "{path} = {value}"
+            );
+            assert!(view.power.0 < 1500, "{path} = {value}: {:?}", view.power);
+        }
+    }
+    println!("{} cases, {refused} refused", paths.len() * nonsense.len());
+    // Most of them; what is left is, for one, where a rider is on the road.
+    let share = f64::from(refused) / (paths.len() * nonsense.len()) as f64;
+    assert!(share > 0.7, "{share}");
 }

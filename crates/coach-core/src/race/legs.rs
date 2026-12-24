@@ -34,6 +34,21 @@ impl Legs {
         }
     }
 
+    /// Whether these are legs that somebody may have: as they are read from a file.
+    pub(super) fn is_sound(&self) -> bool {
+        self.reserve.is_sound()
+            && self.best.is_sound()
+            && self.effort.is_sound(self.reserve.critical_power_w())
+            && self
+                .sprint
+                .is_sound(self.best.over(Duration::from_secs(60)))
+    }
+
+    /// Whether these are the legs of the same rider, however tired.
+    pub(super) fn are_those_of(&self, fresh: &Self) -> bool {
+        self.best == fresh.best && self.reserve.is_that_of(&fresh.reserve)
+    }
+
     /// The highest power that they give for `duration` from now on, in watts. They have
     /// nothing after it.
     #[must_use]
@@ -100,6 +115,16 @@ impl Effort {
             seconds: 0.0,
             work_j: 0.0,
         }
+    }
+
+    /// Whether it may have come out of [`ride`](Self::ride) with this mark.
+    fn is_sound(&self, mark_w: f64) -> bool {
+        // Longer than any race.
+        const LONGEST: f64 = 1e7;
+        self.mark_w == mark_w
+            && (0.0..=LONGEST).contains(&self.seconds)
+            && (0.0..=LONGEST * f64::from(i16::MAX)).contains(&self.work_j)
+            && self.work_j >= mark_w * self.seconds
     }
 
     /// The power for so many seconds more with which its mean is the best there is for so

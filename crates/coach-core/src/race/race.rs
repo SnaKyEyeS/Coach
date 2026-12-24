@@ -29,14 +29,15 @@ use super::gaps::FirstBy;
 use super::groups::Groups;
 use super::hold::{Hold, Stance};
 use super::moves;
+use super::plan::MOST_BOTS;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
-use super::road::{FILE, Road, files};
+use super::road::{EDGE, FILE, Road, digest, files};
 use super::shelter::{BICYCLE_LENGTH, Place, shelter};
 use super::sight::{Seen, Sight};
-use crate::course::Course;
-use crate::physics::{RidingParameters, VirtualBike};
-use crate::units::{GradePercent, Watts};
+use crate::course::{AfterTheEnd, Course};
+use crate::physics::{LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
+use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
 pub use view::{HumanView, RiderView, WheelView};
 
@@ -50,6 +51,10 @@ const STEPS_PER_THOUGHT: u64 = 10;
 pub const LONGEST_CALL: Duration = Duration::from_secs(3600);
 /// Nobody further away than this, in metres, gives any shelter.
 const SHELTER_WITHIN: f64 = 25.0;
+/// Nobody starts further behind the line than this, in metres.
+pub(super) const LINE_UP: f64 = 30.0;
+/// No race goes on for longer: twenty days.
+const MOST_STEPS: u64 = 20 * 24 * 3600 * 10;
 /// Between two rows at the start, from front wheel to front wheel, in metres.
 const ROWS: f64 = BICYCLE_LENGTH + 0.7;
 /// Who is slower than this, in m/s, stands; at the start everybody does, and it counts only
@@ -71,8 +76,8 @@ pub struct Race {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RaceState {
-    /// The length of a lap, to know the course by.
-    lap_m: f64,
+    /// To know the course by.
+    course_digest: u64,
     finish_m: f64,
     steps: u64,
     is_ended: bool,
@@ -143,9 +148,9 @@ impl Race {
                 along_m: 0.0,
                 aside_m: FILE,
             });
-            let mut state = VirtualBike::new(parameters).state();
-            state.distance_m = place.along_m;
-            Rider::at(VirtualBike::from_state(state), place.aside_m)
+            let (still, start) = (MetresPerSecond(0.0), Metres(place.along_m));
+            let bike = VirtualBike::moving(parameters, still, start, Metres(0.0));
+            Rider::at(bike, place.aside_m)
         };
         let human_rider = line_up(human);
         let hold = Hold::new(human_rider.aside_m);
@@ -158,7 +163,7 @@ impl Race {
             riders.push(rider);
         }
         let state = RaceState {
-            lap_m: course.length().0,
+            course_digest: digest(&course),
             finish_m: race.finish_m,
             steps: 0,
             is_ended: false,
@@ -183,11 +188,10 @@ impl Race {
     /// # Errors
     /// [`ResumeError`] if it was on another course, or does not fit together.
     pub fn resume(state: RaceState, course: Course) -> Result<Self, ResumeError> {
-        if state.lap_m.to_bits() != course.length().0.to_bits() {
+        if state.course_digest != digest(&course) {
             return Err(ResumeError::OtherCourse);
         }
-        let count = state.riders.len();
-        if count != state.bots.len() + 1 || count != state.watch.len() || state.waiting >= STEP {
+        if !state.is_sound(&course) {
             return Err(ResumeError::Broken);
         }
         Ok(Self {
@@ -334,6 +338,25 @@ impl Rider {
         }
     }
 
+    /// Whether he may be there `now_s` seconds into a race of so many metres. That his bicycle
+    /// is one was seen when it was read.
+    fn is_sound(&self, finish_m: f64, now_s: f64) -> bool {
+        let state = self.bike.state();
+        let most_m = f64::from(state.max_speed_mps) * now_s;
+        // Gravity and the brakes together change a speed by less than this in a step.
+        const MOST_GAINED: f64 = 1000.0;
+        (-LINE_UP..=most_m).contains(&state.distance_m)
+            && state.climbed_m <= most_m
+            && (-EDGE..=EDGE).contains(&self.aside_m)
+            && self.power_w >= 0
+            && (LEAST_SHELTER..=MOST_SHELTER).contains(&self.shelter)
+            && self.gaining.abs() <= MOST_GAINED
+            && match self.finished_s {
+                Some(time_s) => (0.0..=now_s).contains(&time_s) && state.distance_m >= finish_m,
+                None => state.distance_m < finish_m,
+            }
+    }
+
     fn place(&self) -> Place {
         Place {
             along_m: self.bike.distance().0,
@@ -360,7 +383,10 @@ impl Rider {
             let share = (after.distance_m - before.distance_m) / wanted;
             after.speed_mps = after.speed_mps.min(wanted * share / STEP_S);
             after.climbed_m = before.climbed_m + (after.climbed_m - before.climbed_m) * share;
-            self.bike = VirtualBike::from_state(after);
+            // It was one before, and it is slower and further back.
+            if let Ok(held_up) = VirtualBike::from_state(after) {
+                self.bike = held_up;
+            }
         }
         self.gaining = (after.speed_mps - before.speed_mps) / STEP_S;
     }
@@ -369,6 +395,39 @@ impl Rider {
 impl RaceState {
     fn now_s(&self) -> f64 {
         self.steps as f64 * STEP_S
+    }
+
+    /// Whether everything in it fits together, on its course: it may have been read from a
+    /// damaged file. What cannot be is refused, so that nothing further on has to ask.
+    fn is_sound(&self, course: &Course) -> bool {
+        let (count, now_s, finish_m) = (self.riders.len(), self.now_s(), self.finish_m);
+        let laps = finish_m / course.length().0;
+        let is_whole = (laps - laps.round()).abs() < 1e-9 * laps && laps.round() >= 1.0;
+        let is_once = course.after_the_end() == AfterTheEnd::Over;
+        let most_work = i64::from(self.waiting.subsec_nanos()) * i64::from(i16::MAX);
+        is_whole
+            && (!is_once || laps.round() == 1.0)
+            && self.steps < MOST_STEPS
+            && self.waiting < STEP
+            && (0..=most_work).contains(&self.waiting_work)
+            && count == self.bots.len() + 1
+            && count <= MOST_BOTS as usize + 1
+            && self.watch.is_sound(count)
+            && self.burst.is_sound(now_s)
+            && self.hold.is_sound(count)
+            && self.first_by.is_sound(finish_m, now_s)
+            && self
+                .riders
+                .iter()
+                .all(|rider| rider.is_sound(finish_m, now_s))
+            && self
+                .bots
+                .iter()
+                .all(|bot| bot.is_sound(count, finish_m, now_s))
+            && self
+                .events
+                .iter()
+                .all(|event| event.is_sound(count, finish_m, now_s))
     }
 
     /// The road as everybody sees it.
