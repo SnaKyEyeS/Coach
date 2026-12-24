@@ -1,4 +1,13 @@
 {
+  "applied": {
+    "applied": {
+      "changes": [
+        "Tue 29 Dec: Endurance 60 min moves to Wed 30 Dec"
+      ],
+      "message": "Your coach made this change without asking. You can undo it.",
+      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+    }
+  },
   "conversations": {
     "conversations": [
       {
@@ -11,8 +20,10 @@
   },
   "failed": {
     "failed": {
-      "kind": "not_logged_in",
-      "message": "Claude Code is not logged in."
+      "kind": "usage_limit",
+      "message": "You have reached the limit of your Claude subscription.",
+      "remedy": "wait",
+      "retry_at_unix_ms": 1798010000000
     }
   },
   "message": {
@@ -41,6 +52,66 @@
           ],
           "speaker": "coach",
           "text": "Yes: to Friday."
+        }
+      ]
+    }
+  },
+  "preview": {
+    "preview": {
+      "plan": {
+        "first": "2027-01-05",
+        "goal": "Gran Fondo: Sat 3 Apr",
+        "last": "2027-01-30",
+        "name": "Spring",
+        "phases": [
+          {
+            "end": "2027-01-31",
+            "name": "Base",
+            "start": "2027-01-04"
+          }
+        ],
+        "sessions": 16
+      },
+      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f",
+      "sessions": [
+        {
+          "change": "added",
+          "date": "2027-01-05",
+          "day": "Tue 5 Jan",
+          "duration": {
+            "s": 3600.0,
+            "text": "1 h 00"
+          },
+          "from_day": null,
+          "load": 70.0,
+          "title": "Sweet spot 3 × 10"
+        }
+      ],
+      "sessions_not_listed": 12,
+      "summary": [
+        "16 sessions are added."
+      ],
+      "weeks": [
+        {
+          "after": {
+            "duration": {
+              "s": 21600.0,
+              "text": "6 h 00"
+            },
+            "load": 310.0,
+            "sessions": 4
+          },
+          "before": {
+            "duration": {
+              "s": 0.0,
+              "text": "0 s"
+            },
+            "load": 0.0,
+            "sessions": 0
+          },
+          "label": "Mon 4 Jan",
+          "monday": "2027-01-04",
+          "phase": "Base"
         }
       ]
     }

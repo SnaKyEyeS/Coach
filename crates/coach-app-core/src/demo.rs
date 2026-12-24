@@ -59,7 +59,8 @@ pub struct DemoData {
 }
 
 impl App {
-    /// Fills an app without plans and rides with example data. Takes some seconds.
+    /// Fills an app without plans and rides with example data. Takes some seconds. Not
+    /// with an account connected: what is invented must not get there.
     pub fn fill_with_demo(&self) -> Reply<DemoData> {
         self.submit(fill)
     }
@@ -72,6 +73,11 @@ fn fill(core: &Arc<Core>) -> Result<DemoData> {
     if !is_empty {
         return Err(AppError::NotNow(
             "There are plans or rides already: example data only goes where there is nothing.",
+        ));
+    }
+    if core.sync.is_connected() {
+        return Err(AppError::NotNow(
+            "An account of intervals.icu is connected: example data must not get there.",
         ));
     }
     let now = core.now();

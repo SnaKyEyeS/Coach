@@ -129,6 +129,7 @@ mod reply;
 pub mod review;
 pub mod ride;
 pub mod rider;
+mod sentence;
 pub mod settings;
 pub mod sync;
 pub mod system;

@@ -389,6 +389,7 @@ fn show(core: &Core, states: &[DeviceState]) {
         shown.status = status;
     });
     prepare::show(core);
+    crate::launch::show_devices(core);
 }
 
 fn show_readings(core: &Core, states: &[DeviceState]) {

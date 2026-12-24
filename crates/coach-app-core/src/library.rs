@@ -266,24 +266,27 @@ fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<FileImport> {
     match read_workout(bytes, stem) {
         Ok(import) => add_workout(core, import.workout, texts(import.left_out)),
         // A FIT file is a workout or a ride.
-        Err(_) if format == Some(WorkoutFormat::Fit) => {
-            let options = ImportOptions {
-                zone: core.now().time_zone().clone(),
-                ..ImportOptions::default()
-            };
-            Ok(match import_ride(&core.store, bytes, name, &options)? {
-                Imported::New(record) => FileImport::Ride {
-                    ride: record.id,
-                    is_known: false,
-                },
-                Imported::Known { ride, .. } => FileImport::Ride {
-                    ride,
-                    is_known: true,
-                },
-            })
-        }
+        Err(_) if format == Some(WorkoutFormat::Fit) => take_in_ride(core, bytes, name),
         Err(problems) => Err(file(problems)),
     }
+}
+
+/// Takes in a file that is to be a ride and nothing else.
+pub(crate) fn take_in_ride(core: &Core, bytes: &[u8], name: &str) -> Result<FileImport> {
+    let options = ImportOptions {
+        zone: core.now().time_zone().clone(),
+        ..ImportOptions::default()
+    };
+    Ok(match import_ride(&core.store, bytes, name, &options)? {
+        Imported::New(record) => FileImport::Ride {
+            ride: record.id,
+            is_known: false,
+        },
+        Imported::Known { ride, .. } => FileImport::Ride {
+            ride,
+            is_known: true,
+        },
+    })
 }
 
 fn add_workout(core: &Core, workout: Workout, left_out: Vec<String>) -> Result<FileImport> {

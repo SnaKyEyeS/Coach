@@ -3,8 +3,11 @@
 use std::sync::Arc;
 
 use coach_core::model::Source;
-use coach_core::model::settings::{Setting, SettingKind, SettingType, SettingValue, ZOOM};
+use coach_core::model::settings::{
+    STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue, ZOOM,
+};
 use coach_store::Reader;
+use coach_sync::strava;
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
@@ -40,6 +43,8 @@ pub struct SettingItem {
     pub value: SettingValue,
     /// Whether that was chosen, or is only the default.
     pub is_set: bool,
+    /// Why it has no effect yet, in words; none if it has.
+    pub unavailable: Option<String>,
 }
 
 /// What values a setting takes.
@@ -119,6 +124,12 @@ impl SettingsState {
     }
 }
 
+/// Why a setting has no effect yet.
+fn unavailable(key: &str) -> Option<String> {
+    let why = strava::unavailable().filter(|_| key == STRAVA_PUBLISH.spec.key);
+    why.map(str::to_owned)
+}
+
 pub(crate) fn load(reader: &Reader<'_>) -> Result<SettingsState> {
     let items = reader
         .settings()?
@@ -132,6 +143,7 @@ pub(crate) fn load(reader: &Reader<'_>) -> Result<SettingsState> {
             default: state.spec.default_value(),
             value: state.value,
             is_set: state.is_set,
+            unavailable: unavailable(state.spec.key),
         })
         .collect();
     Ok(SettingsState { items })

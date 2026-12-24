@@ -134,6 +134,9 @@ pub struct RunReport {
     pub done: usize,
     /// Things given up, with the reason in their state.
     pub refused: usize,
+    /// Sessions left alone, because they are different there: to be compared and put to
+    /// the rider.
+    pub held: usize,
     /// Things that failed and wait.
     pub failed: usize,
     /// Why it ended early.
@@ -150,13 +153,15 @@ pub struct RunReport {
 pub struct SyncQueue {
     store: Store,
     target: Arc<dyn SyncTarget>,
+    /// See [`SyncQueue::key`].
+    key: Arc<str>,
     running: Arc<Mutex<()>>,
 }
 
 impl std::fmt::Debug for SyncQueue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SyncQueue")
-            .field("target", &self.target.name())
+            .field("target", &self.key)
             .finish_non_exhaustive()
     }
 }
@@ -187,21 +192,33 @@ enum Sent {
     Ride(SentRide),
     Session(Box<Agreed>, RemoteSession),
     Deleted,
+    /// It is different there, and nothing was done.
+    Held,
 }
 
 impl SyncQueue {
     /// The queue of `target`.
     #[must_use]
     pub fn new(store: Store, target: Arc<dyn SyncTarget>) -> Self {
+        let key = match target.account() {
+            Some(account) => format!("{}/{account}", target.name()),
+            None => target.name().to_owned(),
+        };
         Self {
             store,
             target,
+            key: key.into(),
             running: Arc::default(),
         }
     }
 
-    fn name(&self) -> &'static str {
-        self.target.name()
+    /// What its states are stored under ([`SyncState::target`]): the platform, and the
+    /// account if it has several. So everything that waits, and every identifier the
+    /// platform gave, belongs to the account it was for: with another one connected it
+    /// is not seen and not sent, and it is still there when the first comes back.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
     }
 
     /// Where something stands.
@@ -209,7 +226,7 @@ impl SyncQueue {
     /// # Errors
     /// [`coach_store::Error`].
     pub fn status(&self, entity: EntityLink) -> Result<SyncStatus, coach_store::Error> {
-        let state = self.store.read(|r| r.sync_state(self.name(), entity))?;
+        let state = self.store.read(|r| r.sync_state(self.key(), entity))?;
         Ok(SyncStatus::of(state.map(|record| record.data).as_ref()))
     }
 
@@ -225,7 +242,7 @@ impl SyncQueue {
                 return Ok(());
             }
             // Known from the ride's own files, if the database was made anew.
-            if let Some(upload) = dir.state().uploads.remove(self.name()) {
+            if let Some(upload) = dir.state().uploads.remove(self.key()) {
                 state.remote_id = upload.remote_id;
                 state.last_sync = Some(upload.at);
                 state.pending = None;
@@ -237,8 +254,30 @@ impl SyncQueue {
         })
     }
 
-    /// Notes that a planned session is to be sent, or sent as it is now. That also
-    /// puts our version in place of a different one there.
+    /// Notes that a ride came from the platform, where it is called so: it need not be
+    /// sent there.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn came_from_there(
+        &self,
+        ride: Id<Ride>,
+        remote_id: &str,
+    ) -> Result<(), coach_store::Error> {
+        self.store.write(|writer| {
+            writer.get(ride)?;
+            let mut state = self.state(writer, EntityLink::Ride(ride))?;
+            state.remote_id = Some(remote_id.to_owned());
+            state.last_sync = Some(writer.now());
+            state.pending = None;
+            state.last_error = None;
+            writer.set_sync_state(state)?;
+            Ok(())
+        })
+    }
+
+    /// Notes that a planned session is to be sent, or sent as it is now. One that is
+    /// different there is left alone: see [`keep_ours`](Self::keep_ours).
     ///
     /// # Errors
     /// [`coach_store::Error`].
@@ -252,53 +291,70 @@ impl SyncQueue {
 
     /// Notes that something is not to be there. A session is deleted there, a ride is
     /// only not sent any more: what the rider has published he takes back himself.
-    /// To be called for a session that was deleted here, too;
-    /// [`send_calendar`](Self::send_calendar) finds those by itself.
+    /// For a session that was deleted here, only when the rider wants that: see
+    /// [`Difference::DeletedHere`].
     ///
     /// # Errors
     /// [`coach_store::Error`].
     pub fn withdraw(&self, entity: EntityLink) -> Result<(), coach_store::Error> {
-        self.store.write(|writer| self.withdraw_in(writer, entity))
-    }
-
-    fn withdraw_in(
-        &self,
-        writer: &mut Writer<'_>,
-        entity: EntityLink,
-    ) -> Result<(), coach_store::Error> {
-        let Some(record) = writer.sync_state(self.name(), entity)? else {
-            return Ok(());
-        };
-        let mut state = record.data;
-        let was_tried = state.pending.as_ref().is_some_and(|p| p.attempts > 0);
-        let is_there = state.remote_id.is_some() || was_tried;
-        if matches!(entity, EntityLink::Session(_)) && is_there {
-            return enqueue(writer, state, SyncOperation::Remove);
-        }
-        if state.last_sync.is_none() {
-            return writer.delete(record.id);
-        }
-        state.pending = None;
-        state.last_error = None;
-        writer.set_sync_state(state)?;
-        Ok(())
+        self.store.write(|writer| {
+            let Some(record) = writer.sync_state(self.key(), entity)? else {
+                return Ok(());
+            };
+            let mut state = record.data;
+            let was_tried = state.pending.as_ref().is_some_and(|p| p.attempts > 0);
+            let is_there = state.remote_id.is_some() || was_tried;
+            if matches!(entity, EntityLink::Session(_)) && is_there {
+                return enqueue(writer, state, SyncOperation::Remove);
+            }
+            if state.last_sync.is_none() {
+                return writer.delete(record.id);
+            }
+            state.pending = None;
+            state.last_error = None;
+            writer.set_sync_state(state)?;
+            Ok(())
+        })
     }
 
     /// Notes everything that has to be sent for the calendar there to be as it is here,
-    /// from one day to another: sessions that are new or have changed, and those that
-    /// were deleted here. Sessions done or skipped stay there as they are. Returns how
-    /// many were noted.
+    /// from one day to another: sessions that are new or have changed. Sessions done or
+    /// skipped stay there as they are, and so do those that were deleted here. Returns
+    /// how many were noted.
     ///
     /// # Errors
     /// [`coach_store::Error`].
     pub fn send_calendar(&self, first: Date, last: Date) -> Result<usize, coach_store::Error> {
+        self.send_calendar_but(first, last, &[])
+    }
+
+    /// As [`send_calendar`](Self::send_calendar), without the sessions that are
+    /// different there: what waits of those is held back, too, until the rider has
+    /// decided.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn send_calendar_but(
+        &self,
+        first: Date,
+        last: Date,
+        differences: &[Difference],
+    ) -> Result<usize, coach_store::Error> {
+        let is_held = |id| differences.iter().any(|d| d.session() == id);
         self.store.write(|writer| {
             let mut count = 0;
             for session in writer.sessions_between(first, last)? {
                 if session.data.status != SessionStatus::Planned {
                     continue;
                 }
-                let state = self.state(writer, EntityLink::Session(session.id))?;
+                let mut state = self.state(writer, EntityLink::Session(session.id))?;
+                if is_held(session.id) {
+                    if state.pending.take().is_some() {
+                        state.last_error = None;
+                        writer.set_sync_state(state)?;
+                    }
+                    continue;
+                }
                 // What was refused is not tried again until it changes: its hash is
                 // kept for that.
                 let known = state
@@ -310,23 +366,19 @@ impl SyncQueue {
                     count += 1;
                 }
             }
-            for state in writer.all::<SyncState>()? {
-                let state = state.data;
-                let is_removed = state
-                    .pending
-                    .as_ref()
-                    .is_some_and(|pending| pending.operation == SyncOperation::Remove);
-                if state.target == self.name()
-                    && matches!(state.entity, EntityLink::Session(_))
-                    && !is_removed
-                    && !writer.exists(&state.entity)?
-                {
-                    self.withdraw_in(writer, state.entity)?;
-                    count += 1;
-                }
-            }
             Ok(count)
         })
+    }
+
+    /// Whether anything of the calendar waits.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn has_waiting_sessions(&self) -> Result<bool, coach_store::Error> {
+        let waiting = self.store.read(|r| r.sync_waiting(self.key()))?;
+        let is_session =
+            |state: &Record<SyncState>| matches!(state.data.entity, EntityLink::Session(_));
+        Ok(waiting.iter().any(is_session))
     }
 
     fn state(
@@ -334,10 +386,10 @@ impl SyncQueue {
         reader: &Reader<'_>,
         entity: EntityLink,
     ) -> Result<SyncState, coach_store::Error> {
-        let known = reader.sync_state(self.name(), entity)?;
+        let known = reader.sync_state(self.key(), entity)?;
         Ok(known.map_or_else(
             || SyncState {
-                target: self.name().to_owned(),
+                target: self.key().to_owned(),
                 entity,
                 remote_id: None,
                 content_hash: None,
@@ -356,10 +408,31 @@ impl SyncQueue {
     /// [`coach_store::Error`]. What the platform says is no error of the run, but in the
     /// report and in the states.
     pub fn run(&self) -> Result<RunReport, coach_store::Error> {
+        self.run_only(|_| true)
+    }
+
+    /// As [`run`](Self::run), but only for the things that are wanted; the others go on
+    /// waiting. It is asked again before each, so that a rider who changes his mind, or
+    /// his account, stops what is under way.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn run_only(
+        &self,
+        is_wanted: impl Fn(EntityLink) -> bool,
+    ) -> Result<RunReport, coach_store::Error> {
         let _running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         let mut report = RunReport::default();
         let mut failures = 0;
-        for waiting in self.store.read(|r| r.sync_waiting(self.name()))? {
+        let waiting = || -> Result<Vec<Record<SyncState>>, coach_store::Error> {
+            let mut waiting = self.store.read(|r| r.sync_waiting(self.key()))?;
+            waiting.retain(|state| is_wanted(state.data.entity));
+            Ok(waiting)
+        };
+        for waiting in waiting()? {
+            if !is_wanted(waiting.data.entity) {
+                continue;
+            }
             let Some(job) = self.begin(&waiting)? else {
                 continue;
             };
@@ -385,6 +458,7 @@ impl SyncQueue {
             match self.finish(&job, result)? {
                 Outcome::Done => report.done += 1,
                 Outcome::Refused => report.refused += 1,
+                Outcome::Held => report.held += 1,
                 Outcome::Failed => report.failed += 1,
             }
             if halt.is_some() {
@@ -392,8 +466,7 @@ impl SyncQueue {
                 break;
             }
         }
-        let waiting = self.store.read(|r| r.sync_waiting(self.name()))?;
-        report.next = waiting
+        report.next = waiting()?
             .iter()
             .filter_map(|state| state.data.pending.as_ref()?.not_before)
             .min();
@@ -413,6 +486,20 @@ impl SyncQueue {
                 return Ok(None);
             };
             if pending.not_before.is_some_and(|time| time > now) {
+                return Ok(None);
+            }
+            // A session deleted here since: whether it is to go there, too, is the
+            // rider's to say.
+            if pending.operation == SyncOperation::Push
+                && matches!(state.entity, EntityLink::Session(_))
+                && !writer.exists(&state.entity)?
+            {
+                if pending.attempts == 0 && state.remote_id.is_none() {
+                    writer.delete(record.id)?;
+                } else {
+                    state.pending = None;
+                    writer.set_sync_state(state)?;
+                }
                 return Ok(None);
             }
             let may_exist = pending.attempts > 0;
@@ -439,8 +526,7 @@ impl SyncQueue {
                     session: record.data,
                     may_exist,
                 },
-                // Deleted here since.
-                None => Task::Delete,
+                None => Task::Nothing,
             },
             (EntityLink::Ride(id), SyncOperation::Push) => match reader.find(id)? {
                 Some(ride) => {
@@ -448,7 +534,7 @@ impl SyncQueue {
                     let session = match session {
                         Some(session) => {
                             let link = EntityLink::Session(session.id);
-                            reader.sync_state(self.name(), link)?
+                            reader.sync_state(self.key(), link)?
                         }
                         None => None,
                     };
@@ -487,6 +573,9 @@ impl SyncQueue {
                 self.target.push_ride(&ride).map(Sent::Ride)
             }
             Task::Session { session, may_exist } => {
+                if self.is_different_there(&job.state, Some(session))? {
+                    return Ok(Sent::Held);
+                }
                 let remote = self.target.upsert_session(&SessionUpload {
                     external_id: &external_id,
                     id,
@@ -499,6 +588,9 @@ impl SyncQueue {
                 ))
             }
             Task::Delete => {
+                if self.is_different_there(&job.state, None)? {
+                    return Ok(Sent::Held);
+                }
                 let session = SessionRef {
                     external_id: &external_id,
                     id,
@@ -522,10 +614,10 @@ impl SyncQueue {
                 at: self.store.write(|writer| Ok(writer.now()))?,
                 remote_id: sent.id.clone(),
             };
-            let _ = dir.mark_uploaded(self.name(), upload);
+            let _ = dir.mark_uploaded(self.key(), upload);
         }
         self.store.write(|writer| {
-            let Some(record) = writer.sync_state(self.name(), job.state.entity)? else {
+            let Some(record) = writer.sync_state(self.key(), job.state.entity)? else {
                 return Ok(Outcome::Done);
             };
             let mut state = record.data;
@@ -533,6 +625,12 @@ impl SyncQueue {
             let sent_operation = job.state.pending.as_ref().map(|pending| pending.operation);
             let is_changed_mind = state.pending.as_ref().map(|p| p.operation) != sent_operation;
             let outcome = match result {
+                Ok(Sent::Held) => {
+                    if !is_changed_mind {
+                        state.pending = None;
+                    }
+                    Outcome::Held
+                }
                 Ok(Sent::Deleted) => {
                     if !is_changed_mind {
                         writer.delete(record.id)?;
@@ -567,8 +665,13 @@ impl SyncQueue {
                     let outcome = fail(&mut state, &error, now);
                     if let (Outcome::Refused, Task::Session { session, .. }) = (outcome, &job.task)
                     {
-                        // See `send_calendar`.
-                        state.content_hash = Some(hash_of(session));
+                        // See `send_calendar`. What is known of theirs stays known.
+                        let ours = hash_of(session);
+                        let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
+                        state.content_hash = Some(match agreed {
+                            Some(agreed) => agreed.with_ours(ours).to_string(),
+                            None => ours,
+                        });
                     }
                     writer.set_sync_state(state)?;
                     return Ok(outcome);
@@ -587,6 +690,7 @@ impl SyncQueue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Done,
+    Held,
     Refused,
     Failed,
 }

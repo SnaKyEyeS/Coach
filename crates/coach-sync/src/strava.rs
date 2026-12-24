@@ -34,6 +34,13 @@ use crate::platform::{
 /// The name under which its sync states are stored.
 pub const NAME: &str = "Strava";
 
+/// Why nothing can be published there, for the rider; `None` once it can. Nobody is
+/// asked whether to publish before.
+#[must_use]
+pub fn unavailable() -> Option<&'static str> {
+    Some("Publishing to Strava is not available yet. You can upload the FIT file on strava.com.")
+}
+
 /// Strava, not connected.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Strava;

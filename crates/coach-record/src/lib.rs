@@ -83,6 +83,7 @@ pub mod store;
 mod summary;
 
 pub use replay::{
-    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, Second, TimerChange,
+    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, SHORTEST_RIDE, Second,
+    TimerChange,
 };
 pub use summary::{LapSummary, RideSummary, summarise};

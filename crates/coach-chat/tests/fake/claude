@@ -27,7 +27,8 @@ for argument in "$@"; do
     previous=$argument
 done
 if [ "$resumed" = "gone" ]; then
-    echo "No conversation found with session ID: gone" >&2
+    # As Claude Code 2.1.357 does it: a failed result, and no beginning.
+    echo '{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: gone"]}'
     exit 1
 fi
 session=${resumed:-session-1}
@@ -39,6 +40,12 @@ init() {
 }
 say() {
     printf '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"%s"}}}\n' "$1"
+}
+# A turn the service refused: the category, the status and the text.
+refused() {
+    init
+    printf '{"type":"assistant","error":"%s","message":{"content":[]}}\n' "$1"
+    printf '{"type":"result","subtype":"success","is_error":true,"api_error_status":%s,"result":"API Error: %s"}\n' "$2" "$3"
 }
 result() {
     echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"usage":{"input_tokens":7,"output_tokens":3}}'
@@ -91,6 +98,32 @@ while IFS= read -r line; do
         init "$tools,\"Bash\""
         say "I have a shell"
         result
+        ;;
+    *fake:no-plan*)
+        refused authentication_failed 403 "403 Please upgrade your plan."
+        ;;
+    *fake:no-model*)
+        refused model_not_found 404 "no such model"
+        ;;
+    *fake:limit*)
+        echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":1800000000}}'
+        refused rate_limit 429 "rejected"
+        ;;
+    *fake:busy*)
+        refused server_error 529 "Overloaded"
+        ;;
+    *fake:long-wait*)
+        init
+        echo '{"type":"system","subtype":"api_retry","attempt":1,"error":"rate_limit","error_status":429,"retry_delay_ms":3600000}'
+        exec sleep 600
+        ;;
+    *fake:endless*)
+        init
+        while sleep 0.05; do say "more "; done
+        ;;
+    *fake:noise*)
+        init
+        while sleep 0.05; do echo 'noise'; echo '{"no":"type"}'; done
         ;;
     *fake:logged-out*)
         init

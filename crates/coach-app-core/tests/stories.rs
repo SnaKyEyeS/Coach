@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use coach_app_core::AppError;
 use coach_app_core::calendar::CardStatus;
+use coach_app_core::command::CarryOnFrom;
+use coach_app_core::devices::Connection;
 use coach_app_core::devices::DeviceUse;
 use coach_app_core::library::FileImport;
 use coach_app_core::prepare::{Place, RideChoice, RideKind};
@@ -110,6 +112,7 @@ async fn from_the_first_launch_to_a_session_done() {
     let review = app.review().latest().ride().cloned().unwrap();
     assert_eq!(Some(review.id), end.ride);
     let against = review.planned.clone().unwrap();
+    assert_eq!(against.verdict_text, "done as planned");
     assert_eq!(against.session, next.id);
     assert_eq!(against.planned.duration.unwrap().text, "1 h 00");
     assert_eq!(review.figures.duration.text, "1:00:00");
@@ -245,6 +248,40 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
         ride.reached
     );
 
+    // What the screen says about carrying on.
+    assert_eq!(
+        ride.efforts_text.as_deref(),
+        Some("1 of 3, the second not finished")
+    );
+    assert_eq!(
+        ride.discard_question,
+        "Discard 26 minutes of riding? This cannot be undone."
+    );
+    let on = ride.carrying_on.as_ref().unwrap();
+    let from: Vec<CarryOnFrom> = on.places.iter().map(|place| place.from).collect();
+    assert_eq!(from, [CarryOnFrom::SameSecond, CarryOnFrom::StepStart]);
+    assert!(on.places[0].label.starts_with("At 26:"), "{on:?}");
+    assert!(
+        on.places[1]
+            .text
+            .starts_with("\"Sweet spot\" is ridden again"),
+        "{on:?}"
+    );
+    // Not before the trainer is there, which the state follows.
+    assert_eq!(on.missing.len(), 1, "{on:?}");
+    assert!(on.missing[0].contains("is not connected yet"), "{on:?}");
+    let mut launched = app.launched();
+    let ready = launched.until(|state| {
+        let on = state.unfinished[0].carrying_on.as_ref().unwrap();
+        on.missing.is_empty()
+            && on
+                .devices
+                .iter()
+                .all(|device| device.connection == Some(Connection::Connected))
+    });
+    let ready = tokio::time::timeout(Duration::from_secs(60), ready).await;
+    assert!(ready.is_ok());
+
     // Without being asked, the app frees the trainer.
     tokio::time::sleep(Duration::from_secs(5)).await;
     bench.assert_trainer_is_free();
@@ -292,6 +329,9 @@ async fn an_interrupted_ride_is_saved_or_discarded() {
     let app = open(&copies[0], &SimTransport::new(3), clock(TODAY));
     let ride = app.launched().latest().unfinished[0].clone();
     assert_eq!((&*ride.title, ride.efforts_planned), ("Free ride", 0));
+    assert_eq!(ride.efforts_text, None);
+    // There is no step to begin again.
+    assert_eq!(ride.carrying_on.as_ref().unwrap().places.len(), 1);
     let id = app.save_unfinished(&ride.directory).await.unwrap();
     assert!(app.launched().latest().unfinished.is_empty());
     let calendar = app.calendar().latest();

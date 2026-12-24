@@ -219,7 +219,10 @@ impl Core {
 
     /// Makes the states again that depend on what was touched.
     fn refresh(self: &Arc<Self>) {
-        use Area::{Bikes, Calendar, Courses, Library, Profile, Proposals, Rides, Settings, Sync};
+        use Area::{
+            Bikes, Calendar, CoachingLog, Courses, Library, Profile, Proposals, Rides, Settings,
+            Sync,
+        };
         let touched = std::mem::take(&mut *lock(&self.touched));
         if touched.is_empty() {
             return;
@@ -242,14 +245,16 @@ impl Core {
         if is_any(&[Library, Courses, Profile, Calendar]) {
             self.show(&states.library, |reader| library::load(self, reader));
         }
-        if is_any(&[Calendar, Rides, Profile]) {
+        if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
+        }
+        if is_any(&[Calendar, Rides, Profile]) {
             self.show(&states.plan, |reader| plan::load(self, reader));
         }
         if is_any(&[Rides]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));
         }
-        if is_any(&[Sync, Settings]) {
+        if is_any(&[Sync, Settings, Calendar, Rides, Profile, Proposals]) {
             self.show(&states.sync, |reader| sync::load(self, reader));
         }
         if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
@@ -496,9 +501,11 @@ impl App {
     }
 
     /// Ends the app: a ride in progress is ended and saved, the trainer released,
-    /// every device disconnected and what was asked for before is done.
+    /// every device disconnected and what was asked for before is done. Nothing more is
+    /// sent anywhere: what waits is sent when the app runs again.
     pub async fn close(&self) {
         self.stop_search();
+        self.core.sync.stop();
         self.end_ride_and_wait().await;
         self.core.hub.close().await;
         // Behind everything that was queued.

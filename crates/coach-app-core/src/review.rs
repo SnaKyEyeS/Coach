@@ -6,14 +6,14 @@ use std::time::Duration;
 use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
 use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{
-    EntityLink, Id, JournalStamp, LogEntry, PlannedSession, Proposal, Record, Ride,
-    RideAnnotations, RideOrigin, RiderOn, SyncState,
+    EntityLink, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
+    RideOrigin, RiderOn, SyncState,
 };
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
 use coach_sync::queue::SyncStatus;
-use coach_sync::{intervals_icu, strava};
+use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,7 @@ use crate::rider::zone_reference;
 use crate::sync;
 use crate::view::chart::round_up;
 use crate::view::format::when;
-use crate::wire::{Span, Stored};
+use crate::wire::Span;
 
 /// Points of the chart of a ride: about one for every two pixels of a wide one.
 const CHART_POINTS: usize = 600;
@@ -130,6 +130,8 @@ pub struct RideReview {
     /// That in words: "Uploaded to intervals.icu · 18:42". None if it is not there and
     /// not meant to be.
     pub upload_text: Option<String>,
+    /// Its page at intervals.icu, to open in the browser; none before it is there.
+    pub upload_page: Option<String>,
     /// Whether the rider is to be asked to send it there
     /// ([`App::answer_upload`]).
     pub asks_to_upload: bool,
@@ -150,6 +152,61 @@ pub struct AgainstPlan {
     pub title: String,
     /// What was planned.
     pub planned: CardNumbers,
+    /// How the ride met it.
+    pub verdict: PlanVerdict,
+    /// That in words: "done as planned", "done, 2 of 3 efforts".
+    pub verdict_text: String,
+}
+
+/// How a ride met its session. The first that fits, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanVerdict {
+    /// Efforts of the workout were left out or broken off.
+    EffortsMissing,
+    /// It took less than nine tenths of the time.
+    Shorter,
+    /// Its load is less than four fifths of what was planned.
+    Easier,
+    /// It took more than a quarter longer.
+    Longer,
+    /// Its load is more than a third higher.
+    Harder,
+    /// None of these.
+    AsPlanned,
+}
+
+impl PlanVerdict {
+    /// Judges a ride. The limits are ours.
+    fn of(planned: &CardNumbers, ridden: &RideFigures, efforts: &[Effort]) -> (Self, String) {
+        let done = efforts.iter().filter(|effort| effort.is_completed).count();
+        if done < efforts.len() {
+            let text = format!("done, {done} of {} efforts", efforts.len());
+            return (Self::EffortsMissing, text);
+        }
+        let share = |ridden: Option<f64>, planned: Option<f64>| {
+            let planned = planned.filter(|planned| *planned > 0.0)?;
+            Some(ridden? / planned)
+        };
+        let time = planned.duration.as_ref().map(|span| span.s);
+        let time = share(Some(ridden.duration.s), time).unwrap_or(1.0);
+        // What is left to the rider has no load beforehand.
+        let is_told = efforts.iter().all(|effort| effort.target_w.is_some());
+        let load = planned.load.filter(|_| is_told && !efforts.is_empty());
+        let load = share(ridden.load, load).unwrap_or(1.0);
+        let (verdict, text) = if time < 0.9 {
+            (Self::Shorter, "done, shorter than planned")
+        } else if load < 0.8 {
+            (Self::Easier, "done, easier than planned")
+        } else if time > 1.25 {
+            (Self::Longer, "done, longer than planned")
+        } else if load > 4.0 / 3.0 {
+            (Self::Harder, "done, harder than planned")
+        } else {
+            (Self::AsPlanned, "done as planned")
+        };
+        (verdict, text.to_owned())
+    }
 }
 
 /// The numbers of a ride; each only if it was measured.
@@ -273,6 +330,8 @@ pub enum Publication {
         /// Whether publishing is the default.
         suggested: bool,
     },
+    /// Nothing can be published there yet. Why, for the rider, who is not asked.
+    NotAvailable(String),
     /// He does not want to publish it.
     Declined,
     /// He wants to: this is how far it is.
@@ -427,7 +486,14 @@ pub(crate) fn test_result(core: &Core, record: &Ride, ride: &Replayed) -> Option
     protocol.evaluate(&by_step(ride))
 }
 
-fn publication(state: Option<&SyncState>, suggested: bool) -> Publication {
+fn publication(
+    state: Option<&SyncState>,
+    suggested: bool,
+    unavailable: Option<&str>,
+) -> Publication {
+    if let Some(why) = unavailable {
+        return Publication::NotAvailable(why.to_owned());
+    }
     match (state, SyncStatus::of(state)) {
         (None, _) => Publication::Open { suggested },
         // Neither waiting nor sent: the answer was no.
@@ -458,7 +524,7 @@ pub(crate) fn review(
     let rider = core.rider(reader)?;
     let on_the_day = rider.profile.on(data.facts.date);
     let link = EntityLink::Ride(record.id);
-    let state_on = |platform| -> Result<Option<SyncState>> {
+    let state_on = |platform: &str| -> Result<Option<SyncState>> {
         let state = reader.sync_state(platform, link)?;
         Ok(state.map(|record| record.data))
     };
@@ -473,7 +539,12 @@ pub(crate) fn review(
         .workout
         .as_ref()
         .map(|workout| unplanned(workout, &on_the_day.power_zones, &by_step(ride)));
-    let upload = SyncStatus::of(state_on(intervals_icu::NAME)?.as_ref());
+    let figures = figures(data, ride, &efforts);
+    let upload_state = match core.sync.key() {
+        Some(key) => state_on(&key)?,
+        None => None,
+    };
+    let upload = SyncStatus::of(upload_state.as_ref());
     let now = core.now();
     let session = reader.session_of_ride(record.id)?;
     let about = reader.all::<Proposal>()?;
@@ -489,12 +560,18 @@ pub(crate) fn review(
         started_at,
         ended_at,
         is_imported: data.origin == RideOrigin::Import,
-        planned: session.map(|session| AgainstPlan {
-            session: session.id,
-            planned: session_numbers(core, &session.data, &rider),
-            title: session.data.title,
+        planned: session.map(|session| {
+            let planned = session_numbers(core, &session.data, &rider);
+            let (verdict, verdict_text) = PlanVerdict::of(&planned, &figures, &efforts);
+            AgainstPlan {
+                session: session.id,
+                title: session.data.title,
+                planned,
+                verdict,
+                verdict_text,
+            }
         }),
-        figures: figures(data, ride, &efforts),
+        figures,
         efforts,
         unplanned_efforts: unplanned_efforts.unwrap_or_default(),
         series: series(ride, points),
@@ -508,6 +585,7 @@ pub(crate) fn review(
             .map(|proposal| proposal.id)
             .collect(),
         upload_text: sync::upload_text(&upload, &now),
+        upload_page: upload_state.as_ref().and_then(sync::page_of),
         upload: upload.into(),
         asks_to_upload: sync::asks(core, reader, record.id)?,
         saved_at_unix_ms: record.created_at.as_millisecond(),
@@ -515,7 +593,11 @@ pub(crate) fn review(
             "Saved on this computer · {}",
             sync::moment(record.created_at, &now)
         ),
-        publication: publication(state_on(strava::NAME)?.as_ref(), publishes == "always"),
+        publication: publication(
+            state_on(strava::NAME)?.as_ref(),
+            publishes == "always",
+            strava::unavailable(),
+        ),
     })
 }
 
@@ -616,16 +698,19 @@ impl App {
     }
 
     /// The rider's answer to "publish to Strava?". Yes puts the ride among what
-    /// waits to be sent; whether anything is sent is up to the synchronisation.
+    /// waits to be sent. Refused as long as nothing can be published there.
     pub fn answer_publication(&self, id: Id<Ride>, publish: bool) -> Reply<()> {
         self.submit(move |core| {
+            if let Some(why) = strava::unavailable() {
+                return Err(AppError::NotNow(why));
+            }
             let entity = EntityLink::Ride(id);
             core.store.write(|writer| {
                 // Fails if there is no such ride.
                 writer.get(id)?;
                 let known = writer.sync_state(strava::NAME, entity)?;
                 let mut state =
-                    known.map_or_else(|| new_state(strava::NAME, entity), |known| known.data);
+                    known.map_or_else(|| sync::new_state(strava::NAME, entity), |known| known.data);
                 state.pending = (publish && state.remote_id.is_none()).then(|| {
                     coach_core::model::PendingOperation {
                         operation: coach_core::model::SyncOperation::Push,
@@ -673,37 +758,30 @@ impl App {
             Ok(())
         })
     }
-
-    /// The notes of the coaching log about these days.
-    pub fn coach_log(&self, first: Date, last: Date) -> Reply<Vec<Stored<LogEntry>>> {
-        self.submit(move |core| {
-            let entries = core.store.read(|reader| reader.log_between(first, last))?;
-            Ok(entries.into_iter().map(Stored::from).collect())
-        })
-    }
-
-    /// Adds a note to the coaching log.
-    pub fn add_log_entry(
-        &self,
-        source: coach_core::model::Source,
-        entry: LogEntry,
-    ) -> Reply<Id<LogEntry>> {
-        self.submit(move |core| {
-            let record = core.store.write(|writer| writer.insert(source, entry))?;
-            Ok(record.id)
-        })
-    }
 }
 
-/// A thing that a platform has never heard of.
-pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
-    SyncState {
-        target: platform.to_owned(),
-        entity,
-        remote_id: None,
-        content_hash: None,
-        last_sync: None,
-        pending: None,
-        last_error: None,
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_is_asked_about_what_cannot_be_published() {
+        let entity = EntityLink::Ride(Id::derived(jiff::Timestamp::UNIX_EPOCH, "ride"));
+        let declined = sync::new_state(strava::NAME, entity);
+        for state in [None, Some(&declined)] {
+            assert_eq!(
+                publication(state, true, Some("not yet")),
+                Publication::NotAvailable("not yet".to_owned())
+            );
+        }
+        // Once it can be, it is as it was made to be.
+        assert_eq!(
+            publication(None, true, None),
+            Publication::Open { suggested: true }
+        );
+        assert_eq!(
+            publication(Some(&declined), true, None),
+            Publication::Declined
+        );
     }
 }

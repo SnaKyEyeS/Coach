@@ -34,8 +34,8 @@ impl Writer<'_> {
         self.create(source, draft.into())
     }
 
-    /// Carries a proposal out and marks it accepted. What it changes counts as
-    /// made by whoever proposed it.
+    /// Carries a proposal out and marks it accepted: the rider has said yes. What it
+    /// changes counts as made by whoever proposed it.
     ///
     /// # Errors
     /// [`Error::NotPending`]; [`Error::Stale`] or [`Error::NotFound`] if what it
@@ -46,15 +46,36 @@ impl Writer<'_> {
         id: Id<Proposal>,
         note: impl Into<String>,
     ) -> Result<Record<Proposal>, Error> {
+        let decision = Decision {
+            note: note.into(),
+            ..self.decision()
+        };
+        self.settle(id, decision)
+    }
+
+    /// As [`accept`](Self::accept), without the rider having been asked: whoever made it
+    /// has his leave for such changes. That is noted.
+    ///
+    /// # Errors
+    /// As [`accept`](Self::accept).
+    pub fn accept_without_asking(&mut self, id: Id<Proposal>) -> Result<Record<Proposal>, Error> {
+        let decision = Decision {
+            without_asking: true,
+            ..self.decision()
+        };
+        self.settle(id, decision)
+    }
+
+    /// Carries it out, with how that came about.
+    fn settle(&mut self, id: Id<Proposal>, decision: Decision) -> Result<Record<Proposal>, Error> {
         let record = self.pending(id)?;
         let outer = self.reversal.replace(Vec::new());
         let created = self.carry_out(record.source, &record.data.draft);
         let reversal = std::mem::replace(&mut self.reversal, outer).unwrap_or_default();
         let decision = Decision {
-            note: note.into(),
             created: created?,
             reversal,
-            ..self.decision()
+            ..decision
         };
         self.decide(record, ProposalStatus::Accepted, decision)
     }
@@ -74,6 +95,24 @@ impl Writer<'_> {
             ..self.decision()
         };
         self.decide(record, ProposalStatus::Declined, decision)
+    }
+
+    /// Closes a proposal that nobody has decided on, because it makes no sense any more.
+    /// It counts as expired, not as declined: the rider has said nothing.
+    ///
+    /// # Errors
+    /// [`Error::NotPending`], or another [`Error`].
+    pub fn close_proposal(
+        &mut self,
+        id: Id<Proposal>,
+        because: impl Into<String>,
+    ) -> Result<Record<Proposal>, Error> {
+        let record = self.pending(id)?;
+        let decision = Decision {
+            closed_because: because.into(),
+            ..self.decision()
+        };
+        self.decide(record, ProposalStatus::Expired, decision)
     }
 
     /// Takes back what accepting a proposal has changed, all of it or nothing, and
@@ -264,6 +303,8 @@ impl Writer<'_> {
         Decision {
             at: self.now(),
             note: String::new(),
+            closed_because: String::new(),
+            without_asking: false,
             created: Vec::new(),
             reversal: Vec::new(),
             undone_at: None,

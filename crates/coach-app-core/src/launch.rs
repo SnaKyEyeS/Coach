@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::metrics::mean;
-use coach_core::model::{Id, Ride};
+use coach_core::model::{DeviceRole, Id, Ride};
 use coach_core::sample::Capability;
 use coach_core::units::Watts;
 use coach_devices::hub::{DeviceState, Link};
@@ -22,13 +22,16 @@ use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
 use crate::app::{App, Core, lock};
+use crate::command::CarryOnFrom;
 use crate::context::RideContext;
-use crate::efforts;
+use crate::efforts::{self, Effort};
 use crate::error::{AppError, Result};
+use crate::prepare::{DeviceReadiness, readiness, usual_source};
+use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
 use crate::review::by_step;
 use crate::ride::take_in;
-use crate::view::format::when;
+use crate::view::format::{clock, length as in_words, when};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::Span;
 
@@ -72,8 +75,38 @@ pub struct UnfinishedRide {
     pub strip: Arc<[Block]>,
     /// How far along the strip the ride had come, 0 to 1.
     pub reached: f32,
+    /// The efforts in words: "2 of 3, the third not started". None without any.
+    pub efforts_text: Option<String>,
     /// Why it cannot be carried on; none if it can.
     pub cannot_carry_on: Option<String>,
+    /// What carrying it on means; none if it cannot be.
+    pub carrying_on: Option<CarryingOn>,
+    /// What to ask before it is discarded: "Discard 41 minutes of riding? This cannot
+    /// be undone."
+    pub discard_question: String,
+}
+
+/// What carrying an interrupted ride on means.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CarryingOn {
+    /// Where the ride can go on, the usual place first.
+    pub places: Vec<CarryOnPlace>,
+    /// The devices it would use, as before any ride.
+    pub devices: Arc<[DeviceReadiness]>,
+    /// Which of them have to be there first, a sentence each. The others may come
+    /// later. Nothing: it can go on now.
+    pub missing: Arc<[String]>,
+}
+
+/// Where a ride can go on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CarryOnPlace {
+    /// What the command takes.
+    pub from: CarryOnFrom,
+    /// It on a button: "At 41:12, where it stopped".
+    pub label: String,
+    /// What happens then, for the rider.
+    pub text: String,
 }
 
 /// Starts all of it in the background.
@@ -131,11 +164,13 @@ fn find_unfinished(app: &App) {
                 trainer = trainer.or(commanded);
             }
             // Not a second was ridden: as a ride that ends so, it leaves nothing.
-            Ok(None) => {
-                if let Err(error) = delete(&dir) {
-                    core.notice(error.to_string());
-                }
-            }
+            Ok(None) => match delete(&dir) {
+                Ok(()) => core.notice(
+                    "The app stopped before a second of a ride was recorded, so nothing of it \
+                     was kept.",
+                ),
+                Err(error) => core.notice(error.to_string()),
+            },
             Err(error) => {
                 let name = name_of(&dir);
                 core.notice(format!(
@@ -190,7 +225,8 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<(UnfinishedRide, Option<
     let interrupted_at = at(ride.ended_at);
     let since = core.now().timestamp().duration_since(interrupted_at);
     let longest = SignedDuration::try_from(LONGEST_GAP).unwrap_or(SignedDuration::MAX);
-    let cannot_carry_on = if RideContext::of(dir).is_none() {
+    let context = RideContext::of(dir);
+    let cannot_carry_on = if context.is_none() {
         Some("It is not known what was ridden.".to_owned())
     } else if since > longest {
         Some("It was interrupted more than a day ago.".to_owned())
@@ -229,10 +265,122 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<(UnfinishedRide, Option<
             efforts_planned: efforts.len(),
             strip: blocks(&strip, Watts(ride.ftp()), &zones).into(),
             reached: reached(&ride, steps, planned),
+            efforts_text: efforts_text(&efforts),
+            carrying_on: cannot_carry_on.is_none().then(|| CarryingOn {
+                places: places(&ride, steps),
+                ..carrying_on(core, needs_trainer(context.as_ref(), ride.ftp()))
+            }),
             cannot_carry_on,
+            discard_question: format!(
+                "Discard {} of riding? This cannot be undone.",
+                in_minutes(ride.timer)
+            ),
         },
         trainer,
     )))
+}
+
+fn needs_trainer(context: Option<&RideContext>, ftp: i16) -> bool {
+    context
+        .and_then(|context| context.workout.as_ref())
+        .and_then(|workout| resolve(workout, Watts(ftp)).ok())
+        .is_none_or(|workout| asks_for_power(&workout))
+}
+
+/// The devices of an interrupted ride as they are now.
+fn carrying_on(core: &Core, needs_trainer: bool) -> CarryingOn {
+    let states = Arc::clone(&core.hub.states().borrow());
+    let (devices, missing) = readiness(&states, needs_trainer, usual_source(core));
+    CarryingOn {
+        places: Vec::new(),
+        devices: devices.into(),
+        missing: missing.into(),
+    }
+}
+
+/// Shows the interrupted rides with the devices as they are now.
+pub(crate) fn show_devices(core: &Core) {
+    let is_trainer = |device: &DeviceReadiness| device.role == DeviceRole::Trainer;
+    core.states.launch.change(|state| {
+        if state
+            .unfinished
+            .iter()
+            .all(|ride| ride.carrying_on.is_none())
+        {
+            return;
+        }
+        let shown = state.unfinished.iter().cloned().map(|mut ride| {
+            if let Some(shown) = &mut ride.carrying_on {
+                let trainer = shown.devices.iter().find(|device| is_trainer(device));
+                let now = carrying_on(core, trainer.is_none_or(|trainer| trainer.is_required));
+                (shown.devices, shown.missing) = (now.devices, now.missing);
+            }
+            ride
+        });
+        state.unfinished = shown.collect();
+    });
+}
+
+/// Where it can go on. The words are those of `coach_session`'s `restore`: the time in
+/// between is a pause of the same ride, and the power comes back as after any pause.
+fn places(ride: &Replayed, steps: &[StepRecord]) -> Vec<CarryOnPlace> {
+    let at = clock(ride.timer);
+    let mut places = vec![CarryOnPlace {
+        from: CarryOnFrom::SameSecond,
+        label: format!("At {at}, where it stopped"),
+        text: format!(
+            "The ride goes on where the recording stops, {at} in, once you say so, and the power \
+             comes back gently. The time in between is kept as a pause in the same ride."
+        ),
+    }];
+    let last = ride.laps().last();
+    let step = last.and_then(|lap| Some((lap, steps.get(lap.step?)?)));
+    if let Some((lap, step)) = step {
+        let name = step.cue.as_deref().unwrap_or("the step");
+        places.push(CarryOnPlace {
+            from: CarryOnFrom::StepStart,
+            label: "At the beginning of the step".to_owned(),
+            text: format!(
+                "\"{name}\" is ridden again from its beginning, {} in full. The {} already ridden \
+                 of it stay in the ride.",
+                in_words(length(step)),
+                clock(lap.timer)
+            ),
+        });
+    }
+    places
+}
+
+/// "2 of 3, the third not started".
+fn efforts_text(efforts: &[Effort]) -> Option<String> {
+    const ORDINALS: [&str; 10] = [
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+        "tenth",
+    ];
+    let done = efforts.iter().filter(|effort| effort.is_completed).count();
+    let count = format!("{done} of {}", efforts.len());
+    // The last one that was begun, or the first that was not.
+    let next = efforts.iter().position(|effort| !effort.is_completed);
+    let Some(next) = next else {
+        return (!efforts.is_empty()).then_some(count);
+    };
+    let which = ORDINALS.get(next).map_or_else(
+        || format!("number {}", next + 1),
+        |ordinal| format!("the {ordinal}"),
+    );
+    let how = match efforts[next].start_s {
+        Some(_) => "not finished",
+        None => "not started",
+    };
+    Some(format!("{count}, {which} {how}"))
+}
+
+fn in_minutes(time: Duration) -> String {
+    match time.as_secs() / 60 {
+        0 => format!("{} seconds", time.as_secs()),
+        1 => "1 minute".to_owned(),
+        minutes => format!("{minutes} minutes"),
+    }
 }
 
 fn length(step: &StepRecord) -> Duration {
@@ -363,4 +511,50 @@ pub(crate) fn decided(core: &Core, dir: &RideDir) {
             .filter(|ride| ride.directory != name);
         state.unfinished = left.cloned().collect();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_and_efforts_are_told_as_a_rider_would() {
+        let minutes = |minutes: u64| in_minutes(Duration::from_secs(minutes * 60 + 12));
+        assert_eq!(
+            (&*minutes(41), &*minutes(1), &*minutes(0)),
+            ("41 minutes", "1 minute", "12 seconds")
+        );
+        let effort = |start_s: Option<f64>, is_completed| Effort {
+            name: String::new(),
+            start_s,
+            ridden: Span::default(),
+            planned: Span::default(),
+            is_completed,
+            target_w: None,
+            average_power_w: None,
+            average_heart_rate: None,
+            max_heart_rate: None,
+            average_cadence: None,
+            on_target: None,
+        };
+        let (done, begun, not) = (
+            effort(Some(1.0), true),
+            effort(Some(2.0), false),
+            effort(None, false),
+        );
+        let text = |efforts: &[&Effort]| {
+            let efforts: Vec<Effort> = efforts.iter().copied().cloned().collect();
+            efforts_text(&efforts)
+        };
+        assert_eq!(text(&[]), None);
+        assert_eq!(
+            text(&[&done, &done, &not]).as_deref(),
+            Some("2 of 3, the third not started")
+        );
+        assert_eq!(
+            text(&[&done, &begun]).as_deref(),
+            Some("1 of 2, the second not finished")
+        );
+        assert_eq!(text(&[&done]).as_deref(), Some("1 of 1"));
+    }
 }

@@ -29,7 +29,9 @@ pub fn brief() -> &'static str {
      - One proposal for one decision: reshuffling a week is one proposal with several changes, \
      with its reason in a sentence or two.\n\
      - Note decisions and their reasons with `add_log_entry`, so that you remember them next \
-     time.\n\
+     time. Its first paragraph is shown to the rider on the home screen: one or two plain \
+     sentences to him (what went well or what changes next), no headings or lists; details \
+     after an empty line.\n\
      - Answer briefly and plainly. The rider reads you beside his calendar."
 }
 

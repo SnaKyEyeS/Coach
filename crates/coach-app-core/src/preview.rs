@@ -12,6 +12,7 @@ use coach_core::workout::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::sentence;
 use crate::view::format::length;
 use crate::view::strip::{Block, Stretch, ZoneNumber, blocks};
 use crate::wire::Span;
@@ -82,6 +83,9 @@ pub struct WorkoutPreview {
     pub blocks: Arc<[Block]>,
     /// The steps in words.
     pub lines: Arc<[StepLine]>,
+    /// What it is about in a sentence: "3 × 12 min at 167–175 W with 5 min easy
+    /// between". Empty if it has no steps.
+    pub sentence: String,
     /// Why it cannot be ridden by this rider, if so.
     pub problem: Option<String>,
 }
@@ -94,6 +98,7 @@ impl WorkoutPreview {
         let base = Self {
             duration: Span::length(workout.duration()),
             lines,
+            sentence: sentence::of(&workout.steps, judge.ftp, intensity),
             ..Self::default()
         };
         let resolved = match workout.resolve(ftp, &Limits::default()) {
@@ -216,7 +221,7 @@ fn line(step: &Step, times: u32, ftp: Option<Watts>, intensity: u16) -> StepLine
 }
 
 /// A target in watts, or in percent if the FTP is not known.
-fn target(target: Target, ftp: Option<Watts>, intensity: u16) -> String {
+pub(crate) fn target(target: Target, ftp: Option<Watts>, intensity: u16) -> String {
     let share = f64::from(intensity) / 100.0;
     let value = |value: f64, unit: PowerUnit| match (unit, ftp) {
         (PowerUnit::Watts, _) => value * share,

@@ -3,9 +3,7 @@
 
 use std::time::Duration;
 
-use coach_core::model::{
-    Change, Draft, EntityLink, Id, ProfileEntry, ProfileField, ProfileValue, Ride, RiderOn,
-};
+use coach_core::model::{Change, Draft, EntityLink, Id, ProfileEntry, ProfileValue, Ride, RiderOn};
 use coach_core::units::{Bpm, Watts};
 use jiff::civil::Date;
 
@@ -142,14 +140,6 @@ fn draft(value: ProfileValue, reason: &str, evidence: String, ride: Id<Ride>, da
         evidence: vec![evidence],
         about: Some(EntityLink::Ride(ride)),
         expires_at: None,
-    }
-}
-
-/// The figure a proposal of the app is about.
-pub(crate) fn field_of(draft: &Draft) -> Option<ProfileField> {
-    match draft.changes.as_slice() {
-        [Change::SetProfile(entry)] => Some(entry.value.field()),
-        _ => None,
     }
 }
 

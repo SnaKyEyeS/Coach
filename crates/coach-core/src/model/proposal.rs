@@ -225,7 +225,8 @@ pub enum ProposalStatus {
     Accepted,
     /// The rider said no.
     Declined,
-    /// Nobody decided in time.
+    /// Nobody decided while it could be decided on: its time has passed, or it was
+    /// closed ([`Decision::closed_because`]).
     Expired,
 }
 
@@ -282,6 +283,13 @@ pub struct Decision {
     /// What the rider said to it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// Why the app closed it before the rider decided: "replaced by a newer proposal".
+    /// Empty if he decided or its time has passed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub closed_because: String,
+    /// Whether it was carried out without asking, in the freedom the rider had given.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_asking: bool,
     /// What was made by carrying it out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<EntityLink>,

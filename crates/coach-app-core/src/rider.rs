@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
 use crate::error::Result;
-use crate::ftp_test::FtpProtocol;
+use crate::ftp_test::{self, FtpProtocol, TestOffer};
 use crate::reply::{Reply, Watch};
 use crate::view::format::day;
 use crate::view::strip::ZoneNumber;
@@ -50,6 +50,8 @@ pub struct RiderState {
     pub bike: Option<Bike>,
     /// The next FTP test in the calendar.
     pub next_test: Option<NextTest>,
+    /// The FTP tests there are, and which of them can be ridden.
+    pub tests: Arc<[TestOffer]>,
 }
 
 impl RiderState {
@@ -303,6 +305,7 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             date: session.data.date,
             day: day(session.data.date),
         }),
+        tests: ftp_test::offers().into(),
     })
 }
 
@@ -349,9 +352,10 @@ impl App {
                 is_default: true,
                 ..bike
             };
-            core.store.write(|writer| match default_bike(writer) {
-                Ok(Some(known)) => writer.update(known.id, bike, None),
-                _ => writer.insert(Source::User, bike),
+            let known = core.store.read(|reader| Ok(default_bike(reader)))??;
+            core.store.write(|writer| match known {
+                Some(known) => writer.update(known.id, bike, None),
+                None => writer.insert(Source::User, bike),
             })?;
             Ok(())
         })

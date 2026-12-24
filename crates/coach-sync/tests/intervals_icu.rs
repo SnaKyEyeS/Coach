@@ -185,7 +185,9 @@ fn activities_from_strava_are_known_to_be_withheld() {
         {"id": "21000000001", "icu_athlete_id": "i7", "start_date_local": "2026-12-23T16:49:38",
          "source": "STRAVA", "_note": "STRAVA activities are not available via the API"},
         {"id": "i55", "start_date_local": "2026-12-21T09:00:00", "source": "UPLOAD", "name": "Sweet spot",
-         "elapsed_time": 3610, "distance": 30500.5, "icu_training_load": 62, "external_id": "coach-ride-1", "extra": [1]}
+         "elapsed_time": 3610, "distance": 30500.5, "icu_training_load": 62, "external_id": "coach-ride-1", "extra": [1]},
+        {"id": "i56", "start_date_local": "2026-12-20T09:00:00", "type": "Run", "name": "Run"},
+        {"id": "i57", "start_date_local": "2026-12-19T09:00:00", "type": "GravelRide"}
     ]"#;
     let server = Server::new(&[json(answer)]);
     let activities = server
@@ -210,12 +212,28 @@ fn activities_from_strava_are_known_to_be_withheld() {
         activities[1].content,
         ActivityContent::Open {
             name: "Sweet spot".to_owned(),
+            is_ride: true,
             external_id: Some("coach-ride-1".to_owned()),
             elapsed_s: Some(3610),
             distance_m: Some(30_500.5),
             load: Some(62.0),
         }
     );
+    let is_ride =
+        |content: &ActivityContent| matches!(content, ActivityContent::Open { is_ride: true, .. });
+    assert!(!is_ride(&activities[2].content) && is_ride(&activities[3].content));
+}
+
+#[test]
+fn the_page_of_a_ride_is_only_made_of_what_can_be_an_identifier() {
+    let page = coach_sync::intervals_icu::activity_page;
+    assert_eq!(
+        page("i99").as_deref(),
+        Some("https://intervals.icu/activities/i99")
+    );
+    for wrong in ["", "../settings", "i9?x=1"] {
+        assert_eq!(page(wrong), None, "{wrong}");
+    }
 }
 
 #[test]

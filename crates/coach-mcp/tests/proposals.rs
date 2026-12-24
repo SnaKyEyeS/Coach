@@ -8,6 +8,7 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_app_core::coach::SessionChange;
 use coach_app_core::proposals::ProposalCard;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
 use coach_core::model::{ProfileField, ProfileValue};
@@ -363,4 +364,108 @@ async fn a_call_that_is_given_up_leaves_the_proposal_to_the_rider() {
     });
     waiting.await.unwrap();
     assert_eq!(day_of(&bench, &session).await, date);
+}
+
+#[tokio::test]
+async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    let plans = bench.get("list_plans", json!({})).await;
+    let old = plans["plans"][0]["id"].clone();
+    let easy = json!({"duration_s": 3600, "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}});
+    let sessions: Vec<Value> = (0..8)
+        .map(|week| {
+            let date = jiff::civil::date(2027, 1, 5).saturating_add(jiff::Span::new().weeks(week));
+            json!({"date": date.to_string(), "workout": "E"})
+        })
+        .collect();
+    let plan = json!({
+        "name": "New",
+        "phases": [{"name": "Base", "start": "2027-01-04", "end": "2027-01-31"}],
+        "workouts": [{"code": "E", "workout": {"name": "Easy", "steps": [easy]}}],
+        "sessions": sessions
+    });
+    // Beside the plan that is there.
+    let told = bench
+        .get("propose_plan", json!({"reason": "r", "plan": plan}))
+        .await;
+    let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+    let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
+    let outline = preview.plan.as_ref().unwrap();
+    assert_eq!((outline.name.as_str(), outline.sessions), ("New", 8));
+    assert_eq!(preview.sessions.len(), 3, "the first weeks: {preview:?}");
+    assert_eq!(preview.sessions_not_listed, 5);
+    let week = &preview.weeks[0];
+    assert_eq!(week.phase.as_deref(), Some("Base"));
+    assert_eq!(week.after.sessions, week.before.sessions + 1);
+    assert_eq!(week.after.load, week.before.load + 36.0);
+    assert!((week.after.duration.s - week.before.duration.s - 3600.0).abs() < 1.0);
+    let summary = preview.summary.join(" ");
+    assert!(summary.contains("8 sessions are added."), "{summary}");
+    assert!(summary.contains("come on top"), "{summary}");
+
+    // In its place.
+    let told = bench
+        .get(
+            "propose_plan",
+            json!({"reason": "r", "plan": plan, "replaces_plan_id": old}),
+        )
+        .await;
+    let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+    let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
+    let summary = preview.summary.join(" ");
+    assert!(
+        summary.contains("is removed with its workouts"),
+        "{summary}"
+    );
+    assert!(!summary.contains("come on top"), "{summary}");
+    assert!(
+        preview
+            .weeks
+            .iter()
+            .any(|week| week.after.sessions < week.before.sessions)
+    );
+    bench.app.accept(id).await.unwrap();
+    assert!(bench.app.proposal_preview(id).await.unwrap().is_none());
+    let plans = bench.get("list_plans", json!({})).await;
+    let names: Vec<&str> = plans["plans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|plan| plan["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["New"]);
+}
+
+#[tokio::test]
+async fn several_changes_are_previewed_and_what_was_done_stays() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    let (session, _, _) = next_session(&bench).await;
+    let arguments = json!({"reason": "Write to me@example.org.", "changes": [
+        {"move_session": {"id": session, "to": "2027-02-01"}},
+        {"create_session": {"date": "2027-02-03", "title": "Outdoors", "duration_s": 3600}},
+    ]});
+    let told = bench.get("propose", arguments).await;
+    let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+    let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
+    assert!(preview.plan.is_none());
+    let changes: Vec<_> = preview.sessions.iter().map(|one| one.change).collect();
+    assert_eq!(changes, [SessionChange::Changed, SessionChange::Added]);
+    assert!(preview.sessions[0].from_day.is_some());
+    // The week it leaves and the week it comes to.
+    assert_eq!(preview.weeks.len(), 2, "{preview:?}");
+    let (left, joined) = (&preview.weeks[0], &preview.weeks[1]);
+    assert_eq!(left.after.sessions + 1, left.before.sessions);
+    assert_eq!(joined.after.sessions, joined.before.sessions + 2);
+    assert_eq!(
+        preview.summary[0],
+        "1 session is added, 1 session is changed."
+    );
+    // No address is kept.
+    let listed = bench.get("list_proposals", json!({})).await;
+    assert!(
+        listed.to_string().contains("Write to [address]."),
+        "{listed}"
+    );
+    let calls = bench.app.coach_calls(5).await.unwrap();
+    assert!(calls.iter().all(|call| !call.arguments.contains('@')));
 }

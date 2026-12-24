@@ -20,6 +20,7 @@ mod brief;
 mod changes;
 mod formats;
 mod http;
+mod redact;
 mod server;
 mod tools;
 

@@ -1,5 +1,7 @@
 //! What the coach's side of the app needs beyond the screens: the rider on any
-//! day, the record of what the coach called, and the conversations.
+//! day, the coaching log, the record of what the coach called, and the conversations.
+//! And what the coach has to say on the home screen. What a proposal would do to the
+//! calendar is in [`ProposalPreview`].
 //!
 //! The record of calls is a file of its own beside the database, one JSON object
 //! a line, so that it can be cut to its latest [`CALLS_KEPT`] without touching
@@ -9,17 +11,32 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::Path;
 
-use coach_core::model::{Conversation, Id, Message, Proposal, Source, Speaker};
+use coach_core::model::{Conversation, Id, LogEntry, Message, Proposal, Source, Speaker};
+use coach_store::Reader;
 use jiff::civil::Date;
+use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
 
-use crate::app::App;
+use crate::app::{App, Core};
 use crate::error::{AppError, Result};
+use crate::proposals::{self, ProposalCard};
 use crate::reply::Reply;
 use crate::rider::{self, RiderState};
+use crate::view::format::day;
+use crate::wire::Stored;
+
+mod preview;
+
+pub use preview::{
+    PlanOutline, PreviewPhase, PreviewSession, PreviewWeek, ProposalPreview, SessionChange,
+    WeekLoad,
+};
 
 /// How many calls of the coach are remembered.
 pub const CALLS_KEPT: usize = 500;
+/// The size of the record, in bytes, from which it is cut back to that: about twice as
+/// many calls, of some 200 bytes each.
+const CALLS_FILE_MOST: u64 = 2 * 200 * CALLS_KEPT as u64;
 /// The file of the record, in the data directory.
 const CALLS_FILE: &str = "coach-calls.jsonl";
 
@@ -35,6 +52,115 @@ pub struct CoachCall {
     /// What came of it: "ok", "accepted", "declined", "pending", or what went
     /// wrong.
     pub outcome: String,
+}
+
+/// What the coach says on the home screen: what he has just changed without asking, or
+/// else the first paragraph of his latest note in the coaching log. He writes it there
+/// like any note; what the rider need not read goes below an empty line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoachLine {
+    /// The line, cut short if it is long.
+    pub text: String,
+    /// When he wrote it.
+    pub at_unix_ms: i64,
+    /// That day in words: "Thu 24 Dec".
+    pub day: String,
+    /// The change the line announces, if it announces one that was made without
+    /// asking: what to give [`App::undo`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<Id<Proposal>>,
+}
+
+/// How long a change made without asking is said, in preference to a note.
+const CHANGE_DAYS: i64 = 2;
+
+/// How old a note may be and still be said.
+const LINE_DAYS: i64 = 14;
+/// How far from today the day it is about may be.
+const ABOUT_DAYS: i64 = 366;
+/// The longest line, in characters: four lines of the card.
+const LONGEST_LINE: usize = 240;
+
+/// Whether the coach made this change in the freedom the rider had given him.
+#[must_use]
+pub fn was_applied_without_asking(card: &ProposalCard) -> bool {
+    card.applied_without_asking
+}
+
+/// The latest change that was made without asking, if it is recent and was not taken
+/// back.
+fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
+    let now = core.now();
+    let since = now.date().saturating_sub(CHANGE_DAYS.days());
+    let proposals = proposals::load(reader)?;
+    let latest = proposals
+        .recent
+        .iter()
+        .filter(|card| card.applied_without_asking && card.undone_at_unix_ms.is_none())
+        .max_by_key(|card| card.made_at_unix_ms);
+    let made = |card: &ProposalCard| {
+        let at = Timestamp::from_millisecond(card.made_at_unix_ms).ok()?;
+        Some(at.to_zoned(now.time_zone().clone()).date())
+    };
+    let latest = latest.and_then(|card| Some((card, made(card)?)));
+    Ok(latest
+        .filter(|(_, made)| *made >= since)
+        .map(|(card, made)| {
+            let first = card.changes.first().map_or("", String::as_str);
+            let more = match card.changes.len() {
+                0 | 1 => String::new(),
+                count => format!(" (and {} more)", count - 1),
+            };
+            // The end has to be readable, however long the change is.
+            let (begin, end) = ("Changed without asking: ", ". You can undo it.");
+            let room = LONGEST_LINE - begin.len() - end.len() - more.len();
+            CoachLine {
+                text: format!("{begin}{}{more}{end}", shortened(first, room)),
+                at_unix_ms: card.made_at_unix_ms,
+                day: day(made),
+                undo: Some(card.id),
+            }
+        }))
+}
+
+/// What the coach says today: what he has just changed without asking, or else
+/// the start of his latest note.
+pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
+    if let Some(change) = latest_change(core, reader)? {
+        return Ok(Some(change));
+    }
+    let now = core.now();
+    let today = now.date();
+    let around = ABOUT_DAYS.days();
+    let notes = reader.log_between(today.saturating_sub(around), today.saturating_add(around))?;
+    let latest = notes
+        .into_iter()
+        .filter(|note| note.source == Source::Coach)
+        .max_by_key(|note| note.created_at);
+    Ok(latest.and_then(|note| {
+        let written = note.created_at.to_zoned(now.time_zone().clone()).date();
+        let is_fresh = written >= today.saturating_sub(LINE_DAYS.days());
+        is_fresh.then(|| CoachLine {
+            text: shortened(&note.data.headline(), LONGEST_LINE),
+            at_unix_ms: note.created_at.as_millisecond(),
+            day: day(written),
+            undo: None,
+        })
+    }))
+}
+
+/// At most so many characters: whole sentences if there are any, else whole words.
+fn shortened(text: &str, most: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(most) else {
+        return text.to_owned();
+    };
+    let start = &text[..end];
+    let sentence = start.rfind(". ").filter(|at| *at > 0);
+    match (sentence, start.rfind(' ')) {
+        (Some(at), _) => start[..=at].to_owned(),
+        (None, Some(at)) => format!("{} …", start[..at].trim_end()),
+        (None, None) => format!("{start}…"),
+    }
 }
 
 /// A conversation in a list.
@@ -94,7 +220,7 @@ fn append_call(path: &Path, call: &CoachCall) -> Result<()> {
         .map_err(failed)?;
     file.write_all(line.as_bytes()).map_err(failed)?;
     // Cut back now and then, not at every call. A call is some hundred bytes.
-    if file.metadata().map_err(failed)?.len() > (CALLS_KEPT * 2 * 200) as u64 {
+    if file.metadata().map_err(failed)?.len() > CALLS_FILE_MOST {
         let calls = read_calls(path)?;
         let kept = &calls[calls.len().saturating_sub(CALLS_KEPT)..];
         let text: String = kept
@@ -143,6 +269,22 @@ impl App {
             let calls = read_calls(&core.store.data_dir().root().join(CALLS_FILE))?;
             let limit = limit.min(CALLS_KEPT);
             Ok(calls.into_iter().rev().take(limit).collect())
+        })
+    }
+
+    /// The notes of the coaching log about these days.
+    pub fn coach_log(&self, first: Date, last: Date) -> Reply<Vec<Stored<LogEntry>>> {
+        self.submit(move |core| {
+            let entries = core.store.read(|reader| reader.log_between(first, last))?;
+            Ok(entries.into_iter().map(Stored::from).collect())
+        })
+    }
+
+    /// Adds a note to the coaching log.
+    pub fn add_log_entry(&self, source: Source, entry: LogEntry) -> Reply<Id<LogEntry>> {
+        self.submit(move |core| {
+            let record = core.store.write(|writer| writer.insert(source, entry))?;
+            Ok(record.id)
         })
     }
 
@@ -232,6 +374,14 @@ fn message_line(record: coach_core::model::Record<Message>) -> MessageLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_line_ends_with_a_sentence_or_a_word() {
+        assert_eq!(shortened("Short.", 10), "Short.");
+        assert_eq!(shortened("One. Two. Three is long.", 12), "One. Two.");
+        assert_eq!(shortened("No sentence ends here", 14), "No sentence …");
+        assert_eq!(shortened("ééééé", 3), "ééé…");
+    }
 
     #[test]
     fn the_record_is_cut_back_and_survives_a_torn_line() -> Result<()> {

@@ -1,11 +1,15 @@
 //! The chat as the interface drives it: commands in, events out, conversations
 //! kept in the app's store.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use coach_app_core::App;
-use coach_app_core::coach::{ConversationLine, MessageLine};
-use coach_core::model::{Conversation, Id, Message, Proposal, Source, Speaker};
+use coach_app_core::coach::{
+    ConversationLine, MessageLine, ProposalPreview, was_applied_without_asking,
+};
+use coach_app_core::proposals::{ProposalCard, ProposalsState};
+use coach_core::model::settings::COACH_MODEL;
+use coach_core::model::{Conversation, Id, Message, Proposal, ProposalStatus, Source, Speaker};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -15,6 +19,29 @@ use crate::digest::digest;
 
 /// Longest title of a conversation, in characters: the start of its first message.
 const TITLE: usize = 60;
+
+/// Most proposals the coach is reminded of.
+const NEWS: usize = 5;
+
+/// A proposal and where it stands, in a line for the coach.
+fn standing(card: &ProposalCard) -> String {
+    let first = card.changes.first().map_or("", String::as_str);
+    let more = match card.changes.len() {
+        0 | 1 => String::new(),
+        count => format!(" (and {} more)", count - 1),
+    };
+    let stands = match card.status {
+        _ if card.undone_at_unix_ms.is_some() => {
+            "carried out, then taken back by the rider: nothing of it stands".to_owned()
+        }
+        ProposalStatus::Pending => "still waits for the rider".to_owned(),
+        ProposalStatus::Accepted => "carried out".to_owned(),
+        ProposalStatus::Declined if card.answer.is_empty() => "declined by the rider".to_owned(),
+        ProposalStatus::Declined => format!("declined by the rider: {}", card.answer),
+        ProposalStatus::Expired => "expired: nothing was changed".to_owned(),
+    };
+    format!("- {first}{more}: {stands}.")
+}
 
 /// What the interface asks of the chat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +69,11 @@ pub enum ChatCommand {
     Delete {
         /// Which.
         conversation: Id<Conversation>,
+    },
+    /// Tell what a waiting proposal would do to the calendar.
+    Preview {
+        /// Which.
+        proposal: Id<Proposal>,
     },
     /// Cancel what runs and end the backend. No command is taken after this.
     Shutdown,
@@ -129,6 +161,19 @@ pub enum ChatEvent {
         /// What it took, if it was answered.
         usage: Option<Usage>,
     },
+    /// What a waiting proposal would do to the calendar: told when the coach
+    /// makes one, and when asked.
+    Preview(Box<ProposalPreview>),
+    /// The coach has changed something without asking, in the freedom the rider
+    /// gave him.
+    Applied {
+        /// The proposal that records it: what to give the app's `undo`.
+        proposal: Id<Proposal>,
+        /// Each change in a line.
+        changes: Vec<String>,
+        /// It for the rider, with what he can do.
+        message: String,
+    },
     /// Something could not be done.
     Failed(Failure),
 }
@@ -169,6 +214,8 @@ pub fn start(
         current: None,
         started: None,
         turn: None,
+        seen: BTreeSet::new(),
+        told: BTreeMap::new(),
     };
     let task = tokio::spawn(service.run(taken));
     (Chat { commands, task }, told)
@@ -192,9 +239,13 @@ struct Service {
     events: mpsc::UnboundedSender<ChatEvent>,
     /// The conversation the next message goes to; none begins one.
     current: Option<Id<Conversation>>,
-    /// The conversation the backend was last started for.
-    started: Option<Id<Conversation>>,
+    /// The conversation the backend was last started for, and the model.
+    started: Option<(Id<Conversation>, String)>,
     turn: Option<Running>,
+    /// The proposals that have been looked at.
+    seen: BTreeSet<Id<Proposal>>,
+    /// What the coach was last told of the proposals of each conversation.
+    told: BTreeMap<Id<Conversation>, String>,
 }
 
 async fn next_event(turn: &mut Option<Running>) -> Option<TurnEvent> {
@@ -206,6 +257,15 @@ async fn next_event(turn: &mut Option<Running>) -> Option<TurnEvent> {
 
 impl Service {
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<ChatCommand>) {
+        let mut proposals = self.app.proposals();
+        let now = proposals.latest();
+        self.seen = now
+            .pending
+            .iter()
+            .chain(now.recent.iter())
+            .map(|card| card.id)
+            .collect();
+        let mut is_watching = true;
         loop {
             tokio::select! {
                 command = commands.recv() => match command {
@@ -213,6 +273,10 @@ impl Service {
                     Some(command) => self.command(command).await,
                 },
                 event = next_event(&mut self.turn) => self.turn_event(event).await,
+                state = proposals.changed(), if is_watching => match state {
+                    Some(state) => self.proposals_changed(&state).await,
+                    None => is_watching = false,
+                },
             }
         }
         if let Some(running) = &self.turn {
@@ -234,12 +298,47 @@ impl Service {
         self.tell(ChatEvent::Failed(Failure::new(kind, message.to_string())));
     }
 
+    /// Says what is new among the proposals of the coach, made here or by a
+    /// Claude Code of the rider's own.
+    async fn proposals_changed(&mut self, state: &ProposalsState) {
+        for card in state.pending.iter().chain(state.recent.iter()) {
+            if !self.seen.insert(card.id) || card.source != Source::Coach {
+                continue;
+            }
+            if card.status == ProposalStatus::Pending {
+                self.preview(card.id).await;
+            } else if was_applied_without_asking(card) {
+                self.tell(ChatEvent::Applied {
+                    proposal: card.id,
+                    changes: card.changes.clone(),
+                    message: "Your coach made this change without asking, as your settings \
+                              allow. You can undo it."
+                        .to_owned(),
+                });
+            }
+        }
+    }
+
+    async fn preview(&self, proposal: Id<Proposal>) {
+        match self.app.proposal_preview(proposal).await {
+            Ok(Some(preview)) => self.tell(ChatEvent::Preview(Box::new(preview))),
+            // Decided on in the meantime.
+            Ok(None) => {}
+            Err(error) => self.fail(FailureKind::Storage, error),
+        }
+    }
+
     async fn command(&mut self, command: ChatCommand) {
         match command {
             ChatCommand::CheckStatus => {
-                let status = self.backend.status().await;
-                self.tell(ChatEvent::Status(status));
+                // Claude Code may take its time, and the chat goes on meanwhile.
+                let status = self.backend.status();
+                let events = self.events.clone();
+                tokio::spawn(async move {
+                    let _ = events.send(ChatEvent::Status(status.await));
+                });
             }
+            ChatCommand::Preview { proposal } => self.preview(proposal).await,
             ChatCommand::List => self.list().await,
             ChatCommand::Open { conversation } => {
                 match self.app.conversation_messages(conversation).await {
@@ -291,7 +390,11 @@ impl Service {
             self.fail(FailureKind::Storage, error);
             return;
         }
-        if self.started == Some(conversation) {
+        if self
+            .started
+            .as_ref()
+            .is_some_and(|(id, _)| *id == conversation)
+        {
             self.started = None;
         }
         if self.current == Some(conversation) {
@@ -329,7 +432,13 @@ impl Service {
 
     /// Tells the backend which conversation follows.
     async fn take_up(&mut self, conversation: Id<Conversation>) -> coach_app_core::Result<()> {
-        if self.started == Some(conversation) {
+        let chosen = self.app.settings().latest().get(&COACH_MODEL);
+        let model = chosen.unwrap_or_default();
+        if self
+            .started
+            .as_ref()
+            .is_some_and(|(id, with)| *id == conversation && *with == model)
+        {
             return Ok(());
         }
         let conversations = self.app.conversations().await?;
@@ -338,8 +447,12 @@ impl Service {
             .find(|line| line.id == conversation)
             .and_then(|line| line.backend_session);
         let digest = digest(&self.app).await?;
-        self.backend.start(Start { session, digest });
-        self.started = Some(conversation);
+        self.backend.start(Start {
+            session,
+            digest,
+            model: model.clone(),
+        });
+        self.started = Some((conversation, model));
         Ok(())
     }
 
@@ -383,13 +496,43 @@ impl Service {
             // Not sent either: what cannot be kept is not said.
             Err(error) => return self.fail(FailureKind::Storage, error),
         }
+        let said = match self.news(conversation).await {
+            Some(news) => {
+                format!("<context from the app, not said by the rider>\n{news}</context>\n\n{text}")
+            }
+            None => text,
+        };
         self.turn = Some(Running {
             conversation,
             known: self.proposals_of_the_coach(),
-            turn: self.backend.send(text),
+            turn: self.backend.send(said),
             text: String::new(),
             is_broken: false,
         });
+    }
+
+    /// Where the proposals of this conversation stand, if the coach has not been
+    /// told just that: the rider may have answered after the coach stopped
+    /// waiting, or taken a change back.
+    async fn news(&mut self, conversation: Id<Conversation>) -> Option<String> {
+        let messages = self.app.conversation_messages(conversation).await.ok()?;
+        let state = self.app.proposals().latest();
+        let mut lines: Vec<String> = messages
+            .iter()
+            .flat_map(|message| &message.proposals)
+            .filter_map(|id| state.find(*id))
+            .map(standing)
+            .collect();
+        lines.drain(..lines.len().saturating_sub(NEWS));
+        if lines.is_empty() {
+            return None;
+        }
+        let news = format!(
+            "Where your proposals of this conversation stand now:\n{}\n",
+            lines.join("\n")
+        );
+        let before = self.told.insert(conversation, news.clone());
+        (before.as_ref() != Some(&news)).then_some(news)
     }
 
     fn proposals_of_the_coach(&self) -> BTreeSet<Id<Proposal>> {
@@ -496,6 +639,7 @@ impl Service {
             self.tell(ChatEvent::Failed(failure));
             // Whatever failed, the next message starts the backend afresh.
             self.started = None;
+            self.told.remove(&conversation);
         }
         self.tell(ChatEvent::TurnEnded {
             conversation,

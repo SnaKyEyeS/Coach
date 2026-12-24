@@ -370,6 +370,24 @@ pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
     "min",
 );
 
+/// Which of Claude's models the coach in the app is. The values are the short names
+/// that Claude Code takes, and it takes each to the latest model of the name.
+///
+/// To confirm with the owner: the default.
+pub static COACH_MODEL: Setting<String> = Setting::choice(
+    "coach.model",
+    "The coach's model",
+    "A larger model thinks more about your training and uses more of your Claude \
+     subscription.",
+    "sonnet",
+    &[
+        option("haiku", "Haiku: quickest, uses the least"),
+        option("sonnet", "Sonnet"),
+        option("opus", "Opus: uses more"),
+        option("fable", "Fable: the largest, uses the most"),
+    ],
+);
+
 /// What happens with a finished ride and Strava (decision 14).
 pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
     "strava.publish",
@@ -520,6 +538,7 @@ pub static ALL: &[&SettingSpec] = &[
     &THEME.spec,
     &ZOOM.spec,
     &COACH_ANSWER_WAIT.spec,
+    &COACH_MODEL.spec,
 ];
 
 #[cfg(test)]

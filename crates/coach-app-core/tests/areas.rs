@@ -10,16 +10,17 @@ use std::time::{Duration, Instant};
 
 use coach_app_core::calendar::CardStatus;
 use coach_app_core::devices::{Connection, DeviceUse, DevicesState, LiveValue};
+use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::library::{FileImport, LibraryFilter};
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideKind};
-use coach_app_core::review::{Annotation, Publication, ReviewState, Transfer};
+use coach_app_core::review::{Annotation, PlanVerdict, Publication, ReviewState, Transfer};
 use coach_app_core::ride::{RideAction, RideStage, TrainerEnd};
 use coach_app_core::settings::Zoom;
 use coach_app_core::{App, AppError, CourseChoice, DataDir, DeviceSource, Options};
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
 use coach_core::model::{
-    Bike, Change, DeviceRole, Draft, Id, PlannedSession, ProfileField, ProfileValue,
-    ProposalStatus, Ride, Source,
+    Bike, Change, DeviceRole, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileField,
+    ProfileValue, ProposalStatus, Ride, Source,
 };
 use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
@@ -333,7 +334,7 @@ async fn a_ride_is_rated_published_and_deleted() {
         review().when
     );
     assert_eq!(review().upload, Transfer::NotSent);
-    assert_eq!(review().publication, Publication::Open { suggested: false });
+    assert!(matches!(review().publication, Publication::NotAvailable(_)));
     assert_eq!(review().figures.best_20_minutes_w, None);
     assert!(review().figures.best_minute_w.is_some());
     // Without a threshold there are no zones for the heart.
@@ -359,13 +360,33 @@ async fn a_ride_is_rated_published_and_deleted() {
     let calendar = app.calendar().latest();
     assert_eq!(calendar.day(TODAY).unwrap().cards[0].title, "Test ride");
 
-    app.answer_publication(ride, false).await.unwrap();
-    assert_eq!(review().publication, Publication::Declined);
-    app.answer_publication(ride, true).await.unwrap();
-    assert!(matches!(
-        review().publication,
-        Publication::Wanted(Transfer::Waiting { .. })
-    ));
+    // Nothing can be published yet: the setting says so too, and an answer is refused
+    // instead of waiting for ever.
+    let settings = app.settings().latest();
+    let strava = settings
+        .items
+        .iter()
+        .find(|i| i.key == "strava.publish")
+        .unwrap();
+    assert!(
+        strava
+            .unavailable
+            .as_ref()
+            .unwrap()
+            .contains("not available yet")
+    );
+    assert_eq!(
+        settings
+            .items
+            .iter()
+            .filter(|i| i.unavailable.is_some())
+            .count(),
+        1
+    );
+    for answer in [true, false] {
+        let refused = app.answer_publication(ride, answer).await.unwrap_err();
+        assert_eq!(Some(&refused.to_string()), strava.unavailable.as_ref());
+    }
 
     app.delete_ride(ride).await.unwrap();
     assert_eq!(*app.review().latest(), ReviewState::Closed);
@@ -828,5 +849,402 @@ async fn the_settings_page_knows_the_data_and_the_coach() {
         (state.zoom_percent, &state.coach),
         (110, &CoachConnection::NotSignedIn)
     );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_coach_says_on_the_home_screen_what_he_noted_last() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let line = || app.calendar().latest().coach_line.clone();
+    assert_eq!(line(), None);
+    let note = |source, date, text: &str| {
+        let text = text.to_owned();
+        let links = Vec::new();
+        app.add_log_entry(source, LogEntry { date, text, links })
+    };
+    note(Source::Coach, TODAY, "The week went well.")
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    // The latest counts, whatever day it is about; and only the coach's.
+    let text = "Friday goes to 3 × 12.\n\nHeart rate drift was 2 % on Monday.";
+    note(Source::Coach, date(2026, 12, 20), text).await.unwrap();
+    note(Source::User, TODAY, "Slept badly.").await.unwrap();
+    let said = line().unwrap();
+    assert_eq!(
+        (&*said.text, &*said.day),
+        ("Friday goes to 3 × 12.", "Tue 22 Dec")
+    );
+    app.close().await;
+
+    // Nobody wants to read it weeks later.
+    let later = open(&bench.root, &bench.sim, clock(date(2027, 1, 10)));
+    assert_eq!(later.calendar().latest().coach_line, None);
+    later.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_without_notes_is_described_by_its_workout() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let sentence = &next.workout.as_ref().unwrap().sentence;
+    assert_eq!(sentence, "3 × 10 min at 165–175 W with 5 min easy between");
+    let with_notes = |notes: &str| {
+        let mut session = PlannedSession::new(TODAY, "Mine");
+        session.notes = notes.to_owned();
+        session
+    };
+    // The example has notes of its own on some; these are ours.
+    let workout = app.library().latest().workouts[2].clone();
+    let made = app.schedule(workout.id, TODAY).await.unwrap();
+    let card = |id| {
+        let calendar = app.calendar().latest();
+        let day = calendar.day(TODAY).unwrap().clone();
+        day.cards
+            .into_iter()
+            .find(|card| card.session == Some(id))
+            .unwrap()
+    };
+    assert_eq!(
+        (&*card(made).notes, &card(made).description),
+        ("", &workout.preview.sentence)
+    );
+    app.choose(RideChoice::Session(made)).await.unwrap();
+    let chosen = app.preparation().latest().ride.clone().unwrap();
+    assert_eq!(chosen.description, workout.preview.sentence);
+    let made = app
+        .propose_as_coach(Draft {
+            changes: vec![Change::CreateSession(with_notes("Easy, with a friend."))],
+            reason: "You asked.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap();
+    // A proposal has the day of each change apart.
+    let line = app.proposals().latest().find(made.id).unwrap().lines[0].clone();
+    assert_eq!(
+        (line.date, line.day.as_deref()),
+        (Some(TODAY), Some("Tue 22 Dec"))
+    );
+    assert_eq!(line.text, "Mine is added");
+    app.accept(made.id).await.unwrap();
+    let calendar = app.calendar().latest();
+    let cards = &calendar.day(TODAY).unwrap().cards;
+    let mine = cards.iter().find(|card| card.title == "Mine").unwrap();
+    assert_eq!(mine.description, "Easy, with a friend.");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_long_test_says_why_it_cannot_be_ridden() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    let rider = app.rider().latest();
+    let [ramp, long] = &*rider.tests else {
+        panic!("{:?}", rider.tests);
+    };
+    assert_eq!(
+        (ramp.protocol, &ramp.unavailable),
+        (FtpProtocol::Ramp, &None)
+    );
+    assert!(
+        long.unavailable
+            .as_ref()
+            .unwrap()
+            .contains("Ride the ramp test")
+    );
+    app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
+        .await
+        .unwrap();
+    assert!(app.preparation().latest().can_start);
+    app.choose(RideChoice::FtpTest(FtpProtocol::TwentyMinutes))
+        .await
+        .unwrap();
+    let preparation = app.preparation().latest();
+    assert!(!preparation.can_start);
+    assert_eq!(Some(&preparation.missing[0]), long.unavailable.as_ref());
+    assert!(matches!(app.start_ride().await, Err(AppError::NotReady(_))));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_service_that_does_not_work_is_told_until_it_does() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let told = || {
+        let system = app.system().latest();
+        system
+            .unavailable
+            .iter()
+            .map(|f| f.text.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(told().is_empty());
+    app.set_service_failure("chat", "The coach", Some("it did not start in time"));
+    app.set_service_failure("chat", "The coach", Some("Claude Code did not answer."));
+    assert_eq!(
+        told(),
+        ["The coach is unavailable: Claude Code did not answer."]
+    );
+    app.set_service_failure("chat", "The coach", None);
+    assert!(told().is_empty());
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_cut_short_is_not_done_as_planned() {
+    let bench = planned().await;
+    let app = &bench.app;
+    bench.connect().await;
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    app.choose(RideChoice::Session(next)).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(24 * 60)).await;
+    app.act(RideAction::Save);
+    bench.end().await;
+    let review = app.review().latest().ride().cloned().unwrap();
+    let against = review.planned.as_ref().unwrap();
+    assert_eq!(against.verdict, PlanVerdict::EffortsMissing);
+    assert_eq!(against.verdict_text, "done, 1 of 3 efforts");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_what_cannot_hold_beside_a_newer_proposal_is_closed() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let calendar = app.calendar().latest();
+    let planned: Vec<Id<PlannedSession>> = calendar
+        .weeks
+        .iter()
+        .flat_map(|week| &week.days)
+        .filter(|day| day.date >= TODAY)
+        .flat_map(|day| &day.cards)
+        .filter_map(|card| card.session)
+        .collect();
+    let propose = |changes: Vec<Change>| {
+        app.propose_as_coach(Draft {
+            changes,
+            reason: "Because.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+    };
+    let to = |id, to| Change::MoveSession {
+        id,
+        revision: None,
+        to,
+    };
+    let ftp = |watts| {
+        Change::SetProfile(ProfileEntry {
+            from: TODAY,
+            value: ProfileValue::Ftp(watts),
+            note: String::new(),
+        })
+    };
+    let friday = date(2026, 12, 25);
+    let first = propose(vec![to(planned[0], friday)]).await.unwrap().id;
+    let other = propose(vec![to(planned[1], friday)]).await.unwrap().id;
+    let figure = propose(vec![ftp(200)]).await.unwrap().id;
+    let added = propose(vec![Change::CreateSession(PlannedSession::new(
+        friday, "Easy",
+    ))])
+    .await
+    .unwrap()
+    .id;
+    let pending = || {
+        let state = app.proposals().latest();
+        state.pending.iter().map(|card| card.id).collect::<Vec<_>>()
+    };
+    // About different things: side by side.
+    assert_eq!(pending(), [first, other, figure, added]);
+
+    // The same session, and the same figure among others.
+    let saturday = date(2026, 12, 26);
+    let newer = propose(vec![to(planned[0], saturday)]).await.unwrap().id;
+    assert_eq!(pending(), [other, figure, added, newer]);
+    let both = propose(vec![ftp(205), to(planned[2], saturday)])
+        .await
+        .unwrap()
+        .id;
+    assert_eq!(pending(), [other, added, newer, both]);
+    for id in [first, figure] {
+        let card = app.proposals().latest().find(id).unwrap().clone();
+        assert_eq!(card.status, ProposalStatus::Expired);
+        assert_eq!(
+            card.closed_because.as_deref(),
+            Some("replaced by a newer proposal")
+        );
+        assert_eq!(card.answer, "");
+        assert!(app.accept(id).await.is_err());
+    }
+    // What the rider declines, he has declined.
+    app.decline(other, "No.").await.unwrap();
+    let card = app.proposals().latest().find(other).unwrap().clone();
+    assert_eq!(
+        (card.status, card.closed_because),
+        (ProposalStatus::Declined, None)
+    );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_of_less_than_a_second_does_not_vanish_without_a_word() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    let begin = async || {
+        app.choose(RideChoice::Free).await.unwrap();
+        app.start_ride().await.unwrap();
+    };
+    begin().await;
+    app.act(RideAction::Save);
+    let end = bench.end().await;
+    assert_eq!(end.ride, None);
+    let said = end.nothing_kept.clone().unwrap();
+    assert!(
+        said.contains("before a second of it was recorded"),
+        "{said}"
+    );
+    let notices = app.notices().latest();
+    assert_eq!(notices.notices.len(), 1, "{notices:?}");
+    assert_eq!(
+        (&notices.notices[0].text, notices.notices[0].is_urgent),
+        (&said, false)
+    );
+    // Discarded, it is no news.
+    begin().await;
+    app.act(RideAction::Discard);
+    assert_eq!(bench.end().await.nothing_kept, None);
+    // Nor when there is a ride.
+    begin().await;
+    bench.ride_for(Duration::from_secs(5)).await;
+    app.act(RideAction::Save);
+    let end = bench.end().await;
+    assert!(end.ride.is_some() && end.nothing_kept.is_none());
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_that_was_made_still_says_where_it_began() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let (friday, saturday) = (date(2026, 12, 25), date(2026, 12, 26));
+    let propose = |to| {
+        app.propose_as_coach(Draft {
+            changes: vec![Change::MoveSession {
+                id: next.id,
+                revision: None,
+                to,
+            }],
+            reason: "Rest first.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+    };
+    let card = |id| app.proposals().latest().find(id).unwrap().clone();
+    let moves = |from: &str, to: &str| [format!("{from}: {} moves to {to}", next.title)];
+
+    // Accepted, undone, and after the session has gone on elsewhere.
+    let made = propose(friday).await.unwrap().id;
+    let text = moves("Tue 22 Dec", "Fri 25 Dec");
+    assert_eq!(card(made).changes, text);
+    app.accept(made).await.unwrap();
+    assert_eq!(card(made).changes, text);
+    assert_eq!(card(made).lines[0].date, Some(TODAY));
+    // At the same moment, and yet it was the rider who said yes.
+    assert!(!card(made).applied_without_asking);
+    app.undo(made).await.unwrap();
+    assert_eq!(card(made).changes, text);
+    assert!(!card(made).applied_without_asking);
+
+    // In the coach's freedom.
+    let freedom = SettingValue::Text("sessions".to_owned());
+    app.set_setting(COACH_FREEDOM.spec.key, freedom)
+        .await
+        .unwrap();
+    let free = propose(friday).await.unwrap();
+    assert_eq!(free.status, ProposalStatus::Accepted);
+    assert!(card(free.id).applied_without_asking);
+    assert_eq!(card(free.id).changes, text);
+    app.move_session(next.id, saturday).await.unwrap();
+    assert_eq!(card(free.id).changes, text);
+    let line = app.calendar().latest().coach_line.clone().unwrap();
+    assert_eq!(line.undo, Some(free.id));
+    assert_eq!(
+        line.text,
+        format!("Changed without asking: {}. You can undo it.", text[0])
+    );
+
+    // Removed, it still has its name and its day.
+    let removed = app
+        .propose_as_coach(Draft {
+            changes: vec![Change::RemoveSession {
+                id: next.id,
+                revision: None,
+            }],
+            reason: "Rest.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap()
+        .id;
+    assert_eq!(
+        card(removed).changes,
+        [format!("Sat 26 Dec: {} is removed", next.title)]
+    );
+    // Taken back, the line goes back to what was changed before.
+    app.undo(removed).await.unwrap();
+    let line = app.calendar().latest().coach_line.clone().unwrap();
+    assert_eq!(line.undo, Some(free.id));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_proposal_is_previewed_as_it_would_be_carried_out() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let plan = app.plan().latest().active.clone().unwrap().id;
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    // Skipped, it is not among those that go with their plan.
+    app.skip_session(next).await.unwrap();
+    let proposed = app
+        .propose_as_coach(Draft {
+            changes: vec![Change::RemovePlan {
+                id: plan,
+                revision: None,
+            }],
+            reason: "A new goal.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap()
+        .id;
+    let preview = app.proposal_preview(proposed).await.unwrap().unwrap();
+    assert!(preview.sessions.iter().all(|session| session.date != TODAY));
+    let removed = preview.sessions.len() + preview.sessions_not_listed as usize;
+    let count = || {
+        let sessions = app.store().read(|reader| reader.all::<PlannedSession>());
+        sessions.unwrap().len()
+    };
+    let before = count();
+    assert_eq!(
+        preview.summary[1],
+        format!("{removed} sessions are removed.")
+    );
+    assert!(preview.weeks.iter().all(|week| week.after.sessions == 0));
+    app.accept(proposed).await.unwrap();
+    assert_eq!(before - count(), removed);
+    assert_eq!(app.proposal_preview(proposed).await.unwrap(), None);
     app.close().await;
 }

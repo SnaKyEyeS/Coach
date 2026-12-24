@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    Chat, ChatCommand, ChatEvent, Failure, FailureKind, ScriptedBackend, Sent, TurnEvent,
+    Chat, ChatCommand, ChatEvent, Failure, FailureKind, Remedy, ScriptedBackend, Sent, TurnEvent,
     TurnOutcome, Usage,
 };
+use coach_core::model::settings::{COACH_FREEDOM, COACH_MODEL, SettingValue};
 use coach_core::model::{Change, Conversation, Draft, Id, ProfileEntry, ProfileValue, Speaker};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -238,6 +239,8 @@ async fn a_failure_is_told_and_kept_and_the_backend_starts_afresh() {
     let failure = Failure {
         kind: FailureKind::NotLoggedIn,
         message: "Log in.".to_owned(),
+        remedy: Remedy::SignIn,
+        retry_at_unix_ms: None,
     };
     let backend = ScriptedBackend::new().events(
         Duration::from_millis(5),
@@ -294,5 +297,159 @@ async fn proposals_made_in_a_turn_go_with_its_message() {
         matches!(event, ChatEvent::Message { message, .. } if message.proposals == [proposed.id])
     });
     assert!(attached, "{events:?}");
+    bench.chat.shutdown().await;
+}
+
+fn move_the_next_session(app: &App) -> Draft {
+    let calendar = app.calendar().latest();
+    let today = jiff::Zoned::now().date();
+    let session = calendar
+        .weeks
+        .iter()
+        .flat_map(|week| &week.days)
+        .filter(|day| day.date > today)
+        .flat_map(|day| &day.cards)
+        .find_map(|card| card.session)
+        .expect("a session to come");
+    Draft {
+        changes: vec![Change::MoveSession {
+            id: session,
+            revision: None,
+            to: today.tomorrow().unwrap(),
+        }],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    }
+}
+
+fn said_to_the_coach(bench: &Bench) -> Vec<String> {
+    let sent = bench.sent.lock().unwrap();
+    let messages = sent.iter().filter_map(|sent| match sent {
+        Sent::Message(text) => Some(text.clone()),
+        _ => None,
+    });
+    messages.collect()
+}
+
+#[tokio::test]
+async fn an_answer_that_comes_late_reaches_the_coach_with_the_next_message() {
+    let turn = || {
+        vec![
+            TurnEvent::Text("Proposed.".to_owned()),
+            TurnEvent::Ended(Usage::default()),
+        ]
+    };
+    let backend = ScriptedBackend::new().events(Duration::from_millis(300), turn());
+    let mut bench = Bench::new(backend).await;
+    bench.send("Well?");
+    while !matches!(bench.next().await, ChatEvent::Message { .. }) {}
+    let draft = move_the_next_session(&bench.app);
+    let proposed = bench.app.propose_as_coach(draft).await.unwrap();
+    let events = bench.turn().await;
+    // The panel is told what it would do, and again when it asks.
+    let preview = events.iter().find_map(|event| match event {
+        ChatEvent::Preview(preview) => Some(preview.clone()),
+        _ => None,
+    });
+    let preview = preview.expect("a preview");
+    assert_eq!(preview.proposal, proposed.id);
+    bench.chat.command(ChatCommand::Preview {
+        proposal: proposed.id,
+    });
+    assert_eq!(bench.next().await, ChatEvent::Preview(preview));
+
+    bench.app.decline(proposed.id, "Not then.").await.unwrap();
+    bench.send("And now?");
+    bench.turn().await;
+    bench.send("Thanks.");
+    bench.turn().await;
+    let said = said_to_the_coach(&bench);
+    assert!(
+        said[1].contains("declined by the rider: Not then."),
+        "{said:?}"
+    );
+    assert!(said[1].ends_with("And now?"), "{said:?}");
+    // Once is enough.
+    assert_eq!(said[2], "Thanks.");
+    // What is kept is what the rider said.
+    let conversation = bench.app.conversations().await.unwrap()[0].id;
+    let kept = bench.app.conversation_messages(conversation).await.unwrap();
+    // The echo of the script repeats what it was sent; the rider's words are his.
+    let mut riders = kept
+        .iter()
+        .filter(|message| message.speaker == Speaker::Rider);
+    assert!(riders.all(|message| !message.text.contains("<context")));
+    bench.chat.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_change_made_without_asking_is_announced_and_can_be_undone() {
+    let mut bench = Bench::new(ScriptedBackend::new()).await;
+    bench
+        .app
+        .set_setting(
+            COACH_FREEDOM.spec.key,
+            SettingValue::Text("sessions".to_owned()),
+        )
+        .await
+        .unwrap();
+    let draft = move_the_next_session(&bench.app);
+    let proposed = bench.app.propose_as_coach(draft).await.unwrap();
+    let ChatEvent::Applied {
+        proposal,
+        changes,
+        message,
+    } = bench.next().await
+    else {
+        panic!("not announced")
+    };
+    assert_eq!(proposal, proposed.id);
+    assert_eq!(changes.len(), 1);
+    assert!(message.contains("undo"));
+    // The home card says it until it is taken back.
+    let calendar = bench.app.calendar().latest();
+    let line = calendar.coach_line.as_ref().unwrap();
+    assert!(
+        line.text.starts_with("Changed without asking: "),
+        "{}",
+        line.text
+    );
+    assert_eq!(line.undo, Some(proposed.id));
+    bench.app.undo(proposed.id).await.unwrap();
+    let calendar = bench.app.calendar().latest();
+    assert!(
+        calendar
+            .coach_line
+            .as_ref()
+            .is_none_or(|line| line.undo.is_none())
+    );
+    bench.chat.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_model_the_rider_chooses_is_used_from_the_next_message() {
+    let mut bench = Bench::new(ScriptedBackend::new()).await;
+    bench.send("one");
+    bench.turn().await;
+    bench
+        .app
+        .set_setting(COACH_MODEL.spec.key, SettingValue::Text("opus".to_owned()))
+        .await
+        .unwrap();
+    bench.send("two");
+    bench.turn().await;
+    let models: Vec<String> = bench
+        .sent
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|sent| match sent {
+            Sent::Start(start) => Some(start.model.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(models, ["sonnet", "opus"]);
     bench.chat.shutdown().await;
 }

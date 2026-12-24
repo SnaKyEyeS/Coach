@@ -18,6 +18,8 @@ pub struct Start {
     /// What the coach is told when it has no memory of the conversation: for a
     /// new one, and if the earlier one cannot be taken up.
     pub digest: String,
+    /// The model the rider has chosen, by its short name.
+    pub model: String,
 }
 
 /// What a turn yields. The last event of every turn is [`Ended`](Self::Ended),
@@ -91,8 +93,33 @@ pub struct Quota {
 pub struct Failure {
     /// What kind, for whoever has to react.
     pub kind: FailureKind,
-    /// It in a sentence or two for the rider.
+    /// It in a sentence or two for the rider: what is wrong and what he can do.
     pub message: String,
+    /// What the interface can offer him.
+    pub remedy: Remedy,
+    /// For a limit that is reached: when it starts afresh, if that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at_unix_ms: Option<i64>,
+}
+
+/// What the rider can do about a failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Remedy {
+    /// Send the message again.
+    TryAgain,
+    /// Come back later.
+    Wait,
+    /// Install Claude Code, then look again. Today that needs a terminal.
+    Install,
+    /// Sign in to Claude Code, then look again. Today that needs a terminal.
+    SignIn,
+    /// See the Claude account's plan and billing.
+    CheckAccount,
+    /// Choose another model in the settings.
+    ChooseModel,
+    /// Nothing but telling whoever looks after the app.
+    Report,
 }
 
 /// The kinds of failure.
@@ -103,11 +130,15 @@ pub enum FailureKind {
     NotInstalled,
     /// Claude Code is not logged in, or its login is no good any more.
     NotLoggedIn,
+    /// The account's plan or billing does not allow it.
+    NoPlan,
+    /// The chosen model cannot be used with this account.
+    NoModel,
     /// The subscription's limit is reached.
     UsageLimit,
     /// The service answered with an error, or cannot be reached.
     Service,
-    /// Nothing was heard of Claude Code for too long.
+    /// Claude Code has not finished in the time there is for it.
     Stalled,
     /// Claude Code stopped.
     Stopped,
@@ -121,25 +152,42 @@ pub enum FailureKind {
     Storage,
 }
 
+impl FailureKind {
+    fn remedy(self) -> Remedy {
+        match self {
+            Self::NotInstalled => Remedy::Install,
+            Self::NotLoggedIn => Remedy::SignIn,
+            Self::NoPlan => Remedy::CheckAccount,
+            Self::NoModel => Remedy::ChooseModel,
+            Self::UsageLimit | Self::Busy => Remedy::Wait,
+            Self::Service | Self::Stalled | Self::Stopped | Self::NoTools => Remedy::TryAgain,
+            Self::NotIsolated | Self::Storage => Remedy::Report,
+        }
+    }
+}
+
 impl Failure {
     pub(crate) fn new(kind: FailureKind, message: impl Into<String>) -> Self {
         Self {
             kind,
             message: message.into(),
+            remedy: kind.remedy(),
+            retry_at_unix_ms: None,
         }
     }
 
     pub(crate) fn not_installed() -> Self {
         Self::new(
             FailureKind::NotInstalled,
-            "Claude Code is not installed on this computer. Install it and log in, then try again.",
+            "Claude Code is not installed on this computer. Install it, sign in, and try again.",
         )
     }
 
     pub(crate) fn not_logged_in() -> Self {
         Self::new(
             FailureKind::NotLoggedIn,
-            "Claude Code is not logged in. Run \"claude\" once, log in, and try again.",
+            "You are not signed in to Claude. In a terminal, run \"claude auth login\", then \
+             try again.",
         )
     }
 }

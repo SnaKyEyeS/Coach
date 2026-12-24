@@ -23,10 +23,25 @@ pub struct SystemState {
     pub data_size: Option<String>,
     /// Whether the coach can be reached.
     pub coach: CoachConnection,
+    /// The parts of the app that do not work, and why. Empty: all do.
+    pub unavailable: Vec<ServiceFailure>,
     /// The size of the interface.
     pub zoom_percent: i64,
     /// The colours of the interface: "system", "dark" or "light".
     pub theme: String,
+}
+
+/// A part of the app beside the rides that does not work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceFailure {
+    /// Which, by the name its host gives it.
+    pub service: String,
+    /// What the rider calls it: "The coach".
+    pub called: String,
+    /// Why it does not work.
+    pub why: String,
+    /// It in a sentence: "The coach is unavailable: Claude Code did not start."
+    pub text: String,
 }
 
 /// Whether the coach can be reached. Set by whoever runs the chat
@@ -125,6 +140,27 @@ impl App {
             .states
             .system
             .change(|state| state.coach = coach);
+    }
+}
+
+impl App {
+    /// Notes that a part of the app beside the rides does not work, or with `None` that
+    /// it does again. For whoever starts those parts: `service` is its own name for it,
+    /// `called` what the rider calls it, with a capital: "The coach". `why` is read by
+    /// the rider, too.
+    pub fn set_service_failure(&self, service: &str, called: &str, why: Option<&str>) {
+        self.core().states.system.change(|state| {
+            state.unavailable.retain(|known| known.service != service);
+            let Some(why) = why.map(|why| why.trim().trim_end_matches('.')) else {
+                return;
+            };
+            state.unavailable.push(ServiceFailure {
+                service: service.to_owned(),
+                called: called.to_owned(),
+                why: why.to_owned(),
+                text: format!("{called} is unavailable: {why}."),
+            });
+        });
     }
 }
 

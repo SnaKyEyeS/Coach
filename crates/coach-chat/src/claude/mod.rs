@@ -13,7 +13,8 @@
 //! - A turn is cancelled by an interrupt; a child that does not answer it in
 //!   [`ClaudeConfig::interrupt_limit`] is killed.
 //! - A child from which nothing is heard for [`ClaudeConfig::silence_limit`], or
-//!   for [`ClaudeConfig::tool_limit`] while a tool waits for the rider, is killed.
+//!   for [`ClaudeConfig::tool_limit`] while a tool waits for the rider, is killed;
+//!   so is one whose turn takes longer than [`ClaudeConfig::turn_limit`].
 //!
 //! # Isolation
 //!
@@ -42,7 +43,7 @@ pub struct ClaudeConfig {
     /// The `claude` to run; none looks for it on the `PATH` and in
     /// `~/.local/bin`.
     pub program: Option<PathBuf>,
-    /// The model, as `--model` takes it.
+    /// The model, as `--model` takes it, unless the rider has chosen one.
     pub model: String,
     /// A directory of the app's own, outside any repository: the child runs in an
     /// empty one inside it. Claude Code files its sessions under that path, so
@@ -60,6 +61,8 @@ pub struct ClaudeConfig {
     pub tool_limit: Duration,
     /// How long an interrupt may take.
     pub interrupt_limit: Duration,
+    /// Longest turn, whatever is heard: nothing waits without end.
+    pub turn_limit: Duration,
 }
 
 impl ClaudeConfig {
@@ -74,7 +77,9 @@ impl ClaudeConfig {
             server,
             silence_limit: Duration::from_secs(180),
             tool_limit: Duration::from_secs(3600),
-            interrupt_limit: Duration::from_secs(5),
+            // The host gives a service five seconds to stop.
+            interrupt_limit: Duration::from_secs(2),
+            turn_limit: Duration::from_secs(2 * 3600),
         }
     }
 }

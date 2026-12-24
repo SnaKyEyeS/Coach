@@ -27,7 +27,7 @@ use crate::reply::Reply;
 use crate::review::{Annotation, RideLine, RideReview};
 use crate::ride::{RideAction, RideTrace};
 use crate::settings::Zoom;
-use crate::sync::Secret;
+use crate::sync::{DifferenceAction, Secret, Settled};
 use crate::wire::Stored;
 
 /// Where an interrupted ride goes on.
@@ -225,6 +225,10 @@ pub enum Command {
         send: bool,
     },
     PullProfile,
+    SettleDifference {
+        id: String,
+        action: DifferenceAction,
+    },
     // Worlds and data.
     ReloadWorlds,
     MeasureData,
@@ -309,7 +313,8 @@ pub enum Answer {
     Log(Vec<Stored<LogEntry>>),
     /// What the coach called lately, the latest first.
     CoachCalls(Vec<CoachCall>),
-    /// What became of a proposal of the coach.
+    /// What became of a proposal of the coach, or of what is taken over from
+    /// intervals.icu.
     Proposed(Proposed),
     /// The proposal made from what intervals.icu has; none if it has the same.
     Pulled(Option<Proposed>),
@@ -514,6 +519,14 @@ impl App {
             C::SyncNow => self.answer(self.sync_now(), done),
             C::AnswerUpload { id, send } => self.answer(self.answer_upload(id, send), done),
             C::PullProfile => self.answer(self.pull_profile(), Answer::Pulled),
+            C::SettleDifference { id, action } => self.answer(
+                self.settle_difference(id, action),
+                |settled| match settled {
+                    Settled::Done => Answer::Done,
+                    Settled::Proposed(proposed) => Answer::Proposed(proposed),
+                    Settled::TakenIn(ride) => Answer::Imported(ride),
+                },
+            ),
             C::ReloadWorlds => self.answer(self.reload_worlds(), done),
             C::MeasureData => self.answer(self.measure_data(), done),
             C::Choose { ride } => self.answer(self.choose(ride), done),

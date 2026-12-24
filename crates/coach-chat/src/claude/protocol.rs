@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::backend::{Failure, FailureKind, Quota, TurnEvent, Usage};
 
-/// Longest message of the service that is passed on, in characters.
-const LONGEST_REASON: usize = 300;
+/// The longest wait before another try that is worth sitting out, in milliseconds.
+const LONGEST_RETRY_MS: u64 = 30_000;
 
 /// The line that says what the rider said.
 pub(super) fn user_line(text: &str) -> String {
@@ -86,22 +86,56 @@ fn check_start(line: &Value) -> Result<(), Failure> {
     Ok(())
 }
 
+/// A failed turn in words for the rider. What the child says itself names things
+/// he does not know, so it is only sorted, never shown.
 fn failure(category: &str, status: Option<u64>, message: &str) -> Failure {
-    if category == "authentication_failed"
-        || matches!(status, Some(401 | 403))
-        || message.contains("/login")
+    let has = |words: &[&str]| {
+        let message = message.to_lowercase();
+        words.iter().any(|word| message.contains(word))
+    };
+    // A refusal of the plan also counts as failed authentication: it goes first.
+    if matches!(status, Some(402 | 403))
+        || matches!(category, "billing_error" | "oauth_org_not_allowed")
+        || has(&["credit balance", "upgrade your plan"])
+    {
+        Failure::new(
+            FailureKind::NoPlan,
+            "Your Claude account does not allow this. The coach needs a plan that includes \
+             Claude Code.",
+        )
+    } else if category == "authentication_failed"
+        || status == Some(401)
+        || has(&["/login", "not logged in"])
     {
         Failure::not_logged_in()
-    } else if category == "rate_limit" || status == Some(429) {
+    } else if category == "model_not_found" || status == Some(404) {
+        Failure::new(
+            FailureKind::NoModel,
+            "The coach's model is not available with your account. Choose another in the \
+             settings.",
+        )
+    } else if category == "rate_limit"
+        || status == Some(429)
+        || has(&[
+            "usage limit",
+            "hit your limit",
+            "session limit",
+            "weekly limit",
+        ])
+    {
         Failure::new(
             FailureKind::UsageLimit,
-            "The limit of the Claude subscription is reached. Try again later.",
+            "You have reached the limit of your Claude subscription for now. Try again later.",
         )
-    } else {
-        let reason: String = message.chars().take(LONGEST_REASON).collect();
+    } else if matches!(category, "overloaded" | "server_error") {
         Failure::new(
             FailureKind::Service,
-            format!("The coach cannot be reached: {reason}"),
+            "Claude is too busy to answer just now. Try again in a moment.",
+        )
+    } else {
+        Failure::new(
+            FailureKind::Service,
+            "The coach cannot be reached. Check the connection to the internet and try again.",
         )
     }
 }
@@ -120,6 +154,14 @@ fn usage(line: &Value, quota: Option<Quota>) -> Usage {
 }
 
 impl Reading {
+    fn failed(&self, status: Option<u64>, message: &str) -> Failure {
+        let mut failure = failure(&self.category, status, message);
+        if failure.kind == FailureKind::UsageLimit {
+            failure.retry_at_unix_ms = self.quota.as_ref().and_then(|q| q.resets_at_unix_ms);
+        }
+        failure
+    }
+
     /// The events one line stands for. The turn is over after one that
     /// [is last](TurnEvent::is_last).
     pub(super) fn read(&mut self, line: &Value) -> Vec<TurnEvent> {
@@ -137,9 +179,16 @@ impl Reading {
             ("system", "api_retry") => {
                 self.category = text(&line["error"]).to_owned();
                 let attempt = line["attempt"].as_u64().unwrap_or(1);
-                events.push(TurnEvent::Retrying(format!(
-                    "The coach cannot be reached; trying again ({attempt})."
-                )));
+                events.push(
+                    if line["retry_delay_ms"].as_u64().unwrap_or(0) > LONGEST_RETRY_MS {
+                        let status = line["error_status"].as_u64();
+                        TurnEvent::Failed(self.failed(status, ""))
+                    } else {
+                        TurnEvent::Retrying(format!(
+                            "The coach cannot be reached; trying again ({attempt})."
+                        ))
+                    },
+                );
             }
             ("rate_limit_event", _) => {
                 let info = &line["rate_limit_info"];
@@ -192,7 +241,7 @@ impl Reading {
                             .join("; ");
                     }
                     let status = line["api_error_status"].as_u64();
-                    TurnEvent::Failed(failure(&self.category, status, &message))
+                    TurnEvent::Failed(self.failed(status, &message))
                 } else {
                     TurnEvent::Ended(usage(line, self.quota.clone()))
                 });
@@ -261,7 +310,20 @@ mod tests {
                 FailureKind::NotLoggedIn,
             ),
             (result(json!(429), "slow down"), FailureKind::UsageLimit),
-            (result(json!(404), "no such model"), FailureKind::Service),
+            (result(json!(404), "no such model"), FailureKind::NoModel),
+            (
+                result(json!(403), "Please upgrade your plan."),
+                FailureKind::NoPlan,
+            ),
+            (
+                result(json!(400), "Credit balance is too low"),
+                FailureKind::NoPlan,
+            ),
+            (result(json!(529), "Overloaded"), FailureKind::Service),
+            (
+                result(Value::Null, "You've hit your limit"),
+                FailureKind::UsageLimit,
+            ),
         ];
         for (line, kind_expected) in expected {
             assert_eq!(kind(&line), Some(kind_expected), "{line}");

@@ -17,6 +17,7 @@ pub(super) const SPORT: &str = "Ride";
 
 #[derive(Deserialize)]
 pub(super) struct Athlete {
+    id: Option<Identifier>,
     weight: Option<f64>,
     icu_weight: Option<f64>,
     sex: Option<String>,
@@ -54,6 +55,7 @@ impl From<Athlete> for RemoteRider {
             .unwrap_or_default();
         let threshold = cycling.lthr.filter(|bpm| *bpm > 0.0);
         Self {
+            id: athlete.id.map(|id| id.0),
             weight_kg: athlete.icu_weight.or(athlete.weight).filter(|kg| *kg > 0.0),
             birth_year: athlete
                 .icu_date_of_birth
@@ -129,6 +131,8 @@ pub(super) struct Activity {
     source: Option<String>,
     #[serde(rename = "_note")]
     note: Option<String>,
+    #[serde(rename = "type")]
+    sport: Option<String>,
     name: Option<String>,
     external_id: Option<String>,
     elapsed_time: Option<f64>,
@@ -151,6 +155,11 @@ impl From<Activity> for RemoteActivity {
             } else {
                 ActivityContent::Open {
                     name: activity.name.unwrap_or_default(),
+                    // `Ride`, `VirtualRide`, `GravelRide`, ... One that does not say
+                    // is taken for one.
+                    is_ride: activity
+                        .sport
+                        .is_none_or(|sport| sport.ends_with("Ride") || sport == "Cyclocross"),
                     external_id: activity.external_id,
                     elapsed_s: activity
                         .elapsed_time

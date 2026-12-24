@@ -134,6 +134,10 @@ pub struct Ride {
     pub(crate) items: Vec<Item>,
 }
 
+/// A recording with less than this ridden is no ride: it has no second to show. It is
+/// not kept.
+pub const SHORTEST_RIDE: Duration = Duration::from_secs(1);
+
 /// There is no ride to make anything of.
 #[derive(Debug, thiserror::Error)]
 pub enum ReplayError {
@@ -459,7 +463,7 @@ impl Replay {
     /// # Errors
     /// [`ReplayError::NothingRecorded`].
     pub fn finish(mut self) -> Result<Ride, ReplayError> {
-        if self.phase == Phase::Ready || self.closed_seconds == 0 {
+        if self.phase == Phase::Ready || self.closed_seconds < SHORTEST_RIDE.as_secs() {
             return Err(ReplayError::NothingRecorded);
         }
         let finished = match self.phase {

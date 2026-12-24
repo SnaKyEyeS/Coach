@@ -39,15 +39,31 @@ pub fn with_backend(
         name: CHAT,
         start: Box::new(|app, events| {
             Box::pin(async {
-                let server = coach_mcp::serve(app.clone(), ServeOptions::default()).await?;
+                // The chat cannot be without its tools: one failure for both.
+                let server = match coach_mcp::serve(app.clone(), ServeOptions::default()).await {
+                    Ok(server) => server,
+                    Err(error) => {
+                        unavailable(&app, Some(NO_TOOLS));
+                        return Err(error.into());
+                    }
+                };
+                unavailable(&app, None);
                 let backend = backend(server.endpoint().clone());
                 let (chat, told) = coach_chat::start(app.clone(), backend);
                 let is_answering = Arc::new(AtomicBool::new(false));
-                tokio::spawn(pass_on(app, told, events, Arc::clone(&is_answering)));
+                let is_stopping = Arc::new(AtomicBool::new(false));
+                tokio::spawn(pass_on(
+                    app,
+                    told,
+                    events,
+                    Arc::clone(&is_answering),
+                    Arc::clone(&is_stopping),
+                ));
                 Ok(Box::new(Coach {
                     chat: Mutex::new(Some(chat)),
                     server,
                     is_answering,
+                    is_stopping,
                 }) as Box<dyn Service>)
             })
         }),
@@ -59,6 +75,8 @@ struct Coach {
     chat: Mutex<Option<Chat>>,
     server: Handle,
     is_answering: Arc<AtomicBool>,
+    /// The chat is ended on purpose.
+    is_stopping: Arc<AtomicBool>,
 }
 
 #[async_trait]
@@ -82,6 +100,7 @@ impl Service for Coach {
     }
 
     async fn stop(&self) {
+        self.is_stopping.store(true, Ordering::Relaxed);
         let chat = self
             .chat
             .lock()
@@ -101,10 +120,15 @@ async fn pass_on(
     mut told: mpsc::UnboundedReceiver<ChatEvent>,
     events: Events,
     is_answering: Arc<AtomicBool>,
+    is_stopping: Arc<AtomicBool>,
 ) {
     while let Some(event) = told.recv().await {
         match &event {
             ChatEvent::Status(status) => app.set_coach_connection(connection(status)),
+            // A turn that finds the coach gone says more than the last look did.
+            ChatEvent::Failed(failure) if is_about_the_connection(failure.kind) => {
+                app.set_coach_connection(connection(&Status::Unavailable(failure.clone())));
+            }
             ChatEvent::Text { .. } | ChatEvent::ToolStarted { .. } | ChatEvent::Retrying { .. } => {
                 is_answering.store(true, Ordering::Relaxed);
             }
@@ -113,6 +137,27 @@ async fn pass_on(
         }
         events.send(&event);
     }
+    // The chat tells until it ends: unasked, that is a defect of its own.
+    if !is_stopping.load(Ordering::Relaxed) {
+        is_answering.store(false, Ordering::Relaxed);
+        unavailable(&app, Some(CHAT_ENDED));
+    }
+}
+
+/// Why the rider has no coach, as he reads it, with what he can do.
+const NO_TOOLS: &str = "its tools could not be started on this computer. Close Coach and open \
+                        it again";
+const CHAT_ENDED: &str = "its chat stopped unexpectedly. Close Coach and open it again";
+
+fn unavailable(app: &App, why: Option<&str>) {
+    app.set_service_failure(CHAT, "The coach", why);
+}
+
+fn is_about_the_connection(kind: FailureKind) -> bool {
+    matches!(
+        kind,
+        FailureKind::NotInstalled | FailureKind::NotLoggedIn | FailureKind::NoPlan
+    )
 }
 
 fn connection(status: &Status) -> CoachConnection {

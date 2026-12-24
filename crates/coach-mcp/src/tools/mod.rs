@@ -453,7 +453,11 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "add_log_entry",
             label: "Writing in the coaching log",
             description: "A dated note in your own coaching log: what was decided and why. No \
-                          approval needed.",
+                          approval needed. The first paragraph of your latest note is what the \
+                          rider reads on the home screen for two weeks: make it one or two plain \
+                          sentences to him (what went well, or what changes next), without \
+                          headings or lists. After an empty line, write what you want to \
+                          remember.",
             writes: true,
             schema: log::add_schema,
             run: tool!(log::add_log_entry),

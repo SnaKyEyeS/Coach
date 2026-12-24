@@ -16,7 +16,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
 use crate::tools::{self, Call};
-use crate::{SERVER_NAME, ServeOptions, brief};
+use crate::{SERVER_NAME, ServeOptions, brief, redact};
 
 /// Longest record of what a tool was given, in characters.
 const ARGUMENTS_KEPT: usize = 300;
@@ -42,9 +42,12 @@ impl CoachServer {
     async fn run(
         &self,
         name: &str,
-        arguments: Value,
+        mut arguments: Value,
         cancelled: CancellationToken,
     ) -> CallToolResult {
+        // What the coach writes is kept, and may be sent to the rider's other
+        // services. Claude Code tells it the account's address: none goes in.
+        redact::addresses(&mut arguments);
         let brief = short(&arguments.to_string(), ARGUMENTS_KEPT);
         let (result, outcome) = match tools::find(name) {
             Some(tool) => {

@@ -316,6 +316,12 @@
       "value": 110
     }
   },
+  "settle_difference": {
+    "settle_difference": {
+      "action": "take_theirs",
+      "id": "figure:ftp_w"
+    }
+  },
   "show_fitness": {
     "show_fitness": {
       "days": 90

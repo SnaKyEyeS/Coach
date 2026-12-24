@@ -19,7 +19,7 @@ use super::protocol::{Reading, interrupt_line, qualified, user_line};
 use crate::backend::{Failure, FailureKind, Start, Status, TurnEvent};
 
 /// How long a child has to end once its input is closed.
-const PATIENCE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(2);
 /// How long `claude --version` and `claude auth status` may take.
 const QUESTION_LIMIT: Duration = Duration::from_secs(20);
 /// What of the environment the child gets: what a program needs, and where the
@@ -38,7 +38,8 @@ const PASSED_ON: [&str; 8] = [
 /// What the chat coach is told beyond the brief.
 const PANEL: &str = "\n\nYou answer in a narrow chat panel: keep it short, without headings or \
                      tables. A call that proposes something waits until the rider has answered, so \
-                     say what you propose before you call it.";
+                     say what you propose before you call it. Your context may name the \
+                     account's e-mail address: never repeat it, and never write it anywhere.";
 
 struct Running {
     child: Child,
@@ -52,6 +53,8 @@ pub(super) struct State {
     child: Option<Running>,
     session: Option<String>,
     digest: String,
+    /// The rider's choice; empty for the configured one.
+    model: String,
     /// The child has not been told the digest it needs.
     needs_digest: bool,
 }
@@ -116,7 +119,13 @@ fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
         .current_dir(workspace)
         .env_clear()
         .envs(passed)
+        // No notes of earlier sessions, no instruction files, and nothing about
+        // this computer, whose paths hold the rider's name.
         .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+        .env("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1")
+        .env("CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO", "1")
+        // A rider does not wait through ten tries.
+        .env("CLAUDE_CODE_MAX_RETRIES", "3")
         .env("DISABLE_AUTOUPDATER", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -138,7 +147,12 @@ fn cannot_start(error: &io::Error) -> Failure {
     }
 }
 
-fn spawn(config: &ClaudeConfig, session: Option<&str>) -> Result<Running, Failure> {
+fn spawn(config: &ClaudeConfig, model: &str, session: Option<&str>) -> Result<Running, Failure> {
+    let model = if model.is_empty() {
+        &config.model
+    } else {
+        model
+    };
     let mut command = command(config)?;
     let servers = write_secret(config).map_err(|error| cannot_start(&error))?;
     let allowed: Vec<String> = coach_mcp::tools()
@@ -157,7 +171,7 @@ fn spawn(config: &ClaudeConfig, session: Option<&str>) -> Result<Running, Failur
         // Anything not allowed here is refused, never asked about.
         .args(["--permission-mode", "dontAsk"])
         .args(["--allowedTools", &allowed.join(",")])
-        .args(["--model", &config.model])
+        .args(["--model", model])
         .args(["--system-prompt", &format!("{}{PANEL}", coach_mcp::brief())])
         .stdin(Stdio::piped());
     if let Some(session) = session {
@@ -207,6 +221,7 @@ impl State {
         self.stop().await;
         self.session = start.session;
         self.digest = start.digest;
+        self.model = start.model;
     }
 
     pub(super) async fn stop(&mut self) {
@@ -258,7 +273,7 @@ impl State {
         if self.child.is_none() {
             is_resuming = self.session.is_some();
             self.needs_digest = !is_resuming;
-            match spawn(config, self.session.as_deref()) {
+            match spawn(config, &self.model, self.session.as_deref()) {
                 Ok(child) => self.child = Some(child),
                 Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
             }
@@ -274,11 +289,13 @@ impl State {
         } else {
             text.to_owned()
         };
-        // If it is gone, the end of its output tells.
-        let _ = child.write(&user_line(&message)).await;
+        // If it is gone, the end of its output tells; if it does not read, the
+        // silence does.
+        let _ = timeout(PATIENCE, child.write(&user_line(&message))).await;
 
         let mut reading = Reading::default();
         let mut heard = Instant::now();
+        let end = heard + config.turn_limit;
         let mut interrupted: Option<Instant> = None;
         loop {
             let limit = if reading.calls.is_empty() {
@@ -286,11 +303,12 @@ impl State {
             } else {
                 config.tool_limit
             };
-            let deadline = interrupted.map_or(heard + limit, |at| at + config.interrupt_limit);
+            let deadline = interrupted
+                .map_or_else(|| end.min(heard + limit), |at| at + config.interrupt_limit);
             let line = tokio::select! {
                 line = child.lines.next_line() => line,
                 () = cancel.cancelled(), if interrupted.is_none() => {
-                    let _ = child.write(&interrupt_line()).await;
+                    let _ = timeout(PATIENCE, child.write(&interrupt_line())).await;
                     interrupted = Some(Instant::now());
                     continue;
                 }
@@ -301,7 +319,7 @@ impl State {
                     } else {
                         TurnEvent::Failed(Failure::new(
                             FailureKind::Stalled,
-                            "Claude Code said nothing for too long, so the app stopped it.",
+                            "The coach did not finish in time. Try again.",
                         ))
                     });
                 }
@@ -320,11 +338,14 @@ impl State {
                     () => Attempt::Over(TurnEvent::Failed(stopped(status))),
                 };
             };
-            heard = Instant::now();
-            // Anything else it prints is passed over.
+            // Anything that is not a line of the protocol is passed over, and is no
+            // sign of life.
             let Ok(line) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
+            if line["type"].is_string() {
+                heard = Instant::now();
+            }
             let is_begun = reading.is_begun;
             for event in reading.read(&line) {
                 if let TurnEvent::Session(session) = &event {
@@ -358,7 +379,7 @@ fn stopped(status: Option<std::process::ExitStatus>) -> Failure {
     let how = status.map_or_else(String::new, |status| format!(" ({status})"));
     Failure::new(
         FailureKind::Stopped,
-        format!("Claude Code stopped without an answer{how}."),
+        format!("Claude Code stopped without an answer{how}. Try again."),
     )
 }
 

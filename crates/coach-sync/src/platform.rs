@@ -108,10 +108,31 @@ pub struct RemoteSession {
     pub description: String,
 }
 
+impl RemoteSession {
+    /// Whether it has the day and the name of ours. A name may be missing there.
+    #[must_use]
+    pub fn is_named_as(&self, ours: &PlannedSession) -> bool {
+        let title = self.title.trim();
+        self.date == ours.date && (title.is_empty() || title == ours.title.trim())
+    }
+}
+
 /// Rides and planned sessions can be sent there.
 pub trait SyncTarget: Send + Sync {
     /// The platform's name. It is stored: never change it.
     fn name(&self) -> &'static str;
+
+    /// Whose account it is there, if the platform has several. What is queued for one
+    /// and what is known of it is kept under it, and never reaches another.
+    fn account(&self) -> Option<&str> {
+        None
+    }
+
+    /// Itself, if its planned sessions can be read, too. Then each is looked at right
+    /// before it is replaced or deleted, and left alone if it is not what it was.
+    fn session_source(&self) -> Option<&dyn SessionSource> {
+        None
+    }
 
     /// Sends a ride. Sending the same file again must not make a second ride.
     ///
@@ -166,6 +187,9 @@ pub enum ActivityContent {
     Open {
         /// Its name.
         name: String,
+        /// Whether it was ridden, on a road or indoors: other sports are none of the
+        /// app's business.
+        is_ride: bool,
         /// The app's identifier, if the app sent it.
         external_id: Option<String>,
         /// Seconds from start to end.
@@ -215,6 +239,8 @@ pub struct FitnessDay {
 /// The rider's figures as a platform has them.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RemoteRider {
+    /// What the platform calls him.
+    pub id: Option<String>,
     /// Body mass in kg.
     pub weight_kg: Option<f64>,
     /// Year of birth.

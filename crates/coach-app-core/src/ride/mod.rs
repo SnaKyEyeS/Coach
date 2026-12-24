@@ -1,36 +1,40 @@
-//! The ride: started from what was prepared, shown as it happens, and brought
-//! home at the end.
+//! The ride: started from what was prepared, shown as it happens (`drawn`), and
+//! brought home at the end (`home`).
+
+mod drawn;
+mod home;
 
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::model::{Id, Ride, RiderOn, SessionStatus};
+use coach_core::model::{Id, Ride};
 use coach_core::units::Watts;
-use coach_devices::control::{Load, Released};
+use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, KeepAwake, Outcome, PauseCause, Resumption, RideCommand, RideSnapshot, RideState,
-    Session, Setup, StepTarget,
+    Beginning, KeepAwake, PauseCause, Resumption, RideCommand, RideSnapshot, RideState, Session,
+    Setup,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, watch};
 
 use crate::app::{App, Core, lock};
-use crate::calendar::fulfil;
-use crate::context::{CourseChoice, RideContext};
-use crate::course::{Ahead, CourseView, Loaded, ahead};
+use crate::context::RideContext;
+use crate::course::{Ahead, CourseView};
 use crate::error::{AppError, Result};
 use crate::prepare::{self, Launch, Origin, RideKind};
-use crate::preview::{ZoneTime, zone_times};
+use crate::preview::ZoneTime;
 use crate::reply::{Reply, Watch};
-use crate::rider::zone_reference;
-use crate::view::adherence::{Adherence, adherence};
-use crate::view::format::length;
-use crate::view::strip::{Block, Stretch, ZoneNumber, blocks, power_zone};
-use crate::view::zone_bar::{Segment, position, segments};
+use crate::view::adherence::Adherence;
+use crate::view::strip::{Block, ZoneNumber};
+use crate::view::zone_bar::Segment;
 use crate::wire::Span;
-use crate::{measure, proposals, review};
+
+use drawn::Stage;
+use home::bring_home;
+
+pub(crate) use home::take_in;
 
 /// Where the ride is.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -69,6 +73,9 @@ pub struct RideEnd {
     pub trainer: TrainerEnd,
     /// What went wrong, the most important first. Also among the notices.
     pub problems: Vec<String>,
+    /// Why there is no ride, in a sentence, if the rider did not discard it: it ended
+    /// within its first second. Also among the notices.
+    pub nothing_kept: Option<String>,
 }
 
 /// What became of the trainer at the end of a ride.
@@ -298,170 +305,6 @@ enum Begin {
         how: Resumption,
         as_prepared: bool,
     },
-}
-
-/// Turns what the session says into what the screen draws.
-struct Stage {
-    rider: RiderOn,
-    course: Option<Loaded>,
-}
-
-impl Stage {
-    fn setup(&self, launch: &Launch, snapshot: &RideSnapshot) -> RideSetup {
-        let zones = &launch.config.zones;
-        let stretches: Vec<Stretch> = snapshot
-            .steps
-            .iter()
-            .map(|step| Stretch {
-                duration: step.duration,
-                watts: match step.target {
-                    StepTarget::Power { from, to } => Some((from, to)),
-                    StepTarget::FreeRide => None,
-                },
-            })
-            .collect();
-        let planned = coach_session::total_duration(&snapshot.steps);
-        RideSetup {
-            title: launch.title.clone(),
-            kind: launch.context.kind(),
-            ftp_w: snapshot.ftp.0,
-            planned: (!planned.is_zero()).then(|| Span::length(planned)),
-            strip: blocks(&stretches, snapshot.ftp, zones).into(),
-            steps: snapshot.steps.iter().map(|s| s.name.to_string()).collect(),
-            zone_bar: segments(snapshot.ftp, zones).to_vec(),
-            course: self.course.as_ref().map(|course| Arc::clone(&course.view)),
-            world: launch.context.world.clone(),
-        }
-    }
-
-    fn live(&self, ride: &RideSnapshot) -> LiveRide {
-        let zones = &self.rider.power_zones;
-        let on_bar = |watts: Watts| position(watts, ride.ftp, zones);
-        let zone = |watts: Watts| power_zone(zones, watts.as_f64(), ride.ftp);
-        let pedalled = ride.power_3s.filter(|watts| watts.0 > 0);
-        let planned = coach_session::total_duration(&ride.steps);
-        let has_workout = !ride.steps.is_empty();
-        let heart_rate_zone =
-            ride.heart_rate
-                .zip(zone_reference(&self.rider))
-                .map(|(bpm, reference)| {
-                    let zones = &self.rider.heart_rate_zones;
-                    zones.index_of(f64::from(bpm.0), reference) as ZoneNumber + 1
-                });
-        // Past the end of the course the road goes on, but not the course.
-        let place = self.course.as_ref().map(|course| {
-            let length = course.view.length_m;
-            let (_, done) = course.course.lap_at(ride.distance.unwrap_or_default());
-            (done.0, length, ahead(&course.course, done.0))
-        });
-        let laps = ride.course.filter(|_| {
-            let course = self.course.as_ref();
-            course.is_some_and(|course| course.view.is_repeating)
-        });
-        let (step, next) = (ride.current_step(), ride.next_step());
-        LiveRide {
-            progress: progress(ride.state),
-            elapsed: Span::ridden(ride.elapsed),
-            remaining: has_workout.then(|| Span::left(ride.remaining)),
-            strip_position: if has_workout {
-                ride.position().div_duration_f32(planned)
-            } else {
-                0.0
-            },
-            step: ride.step.map(|step| step.index),
-            step_name: step.map(|step| step.name.to_string()),
-            step_target: step.map(|step| target_text(ride, step.target, true)),
-            step_left: ride.step.map(|step| Span::left(step.remaining)),
-            next_name: next.map(|step| step.name.to_string()),
-            next_target: next.map(|step| {
-                let target = target_text(ride, step.target, false);
-                format!("{} · {target}", length(step.duration))
-            }),
-            power_3s_w: ride.power_3s.map(|watts| watts.0),
-            power_w: ride.power.watts.map(|watts| watts.0),
-            power_source: ride.power.source.to_string(),
-            second_power_w: ride
-                .second_power
-                .as_ref()
-                .and_then(|power| Some(power.watts?.0)),
-            second_power_source: ride.second_power.as_ref().map(|p| p.source.to_string()),
-            step_average_w: ride.step_average.map(|watts| watts.0),
-            target_w: ride.target.map(|watts| watts.0),
-            adherence: pedalled
-                .zip(ride.target)
-                .map(|(power, target)| adherence(power, target)),
-            power_zone: pedalled.and_then(zone),
-            target_zone: ride.target.and_then(zone),
-            needle: ride.power_3s.map(on_bar),
-            target_mark: ride.target.map(on_bar),
-            zone_times: zone_times(&ride.time_in_zones),
-            heart_rate: ride.heart_rate.map(|bpm| bpm.0),
-            heart_rate_zone,
-            cadence_rpm: ride.cadence.map(|rpm| rpm.0),
-            speed_kmh: ride.speed.map(|speed| speed.0 * 3.6),
-            speed_mps: ride.speed.map(|speed| speed.0),
-            distance_m: ride.distance.map(|metres| metres.0),
-            lap: laps.map(|course| course.lap),
-            lap_distance_m: ride.course.map(|course| course.distance_in_lap.0),
-            temperature_c: ride.temperature.map(|celsius| celsius.0),
-            intensity_percent: ride.intensity_percent,
-            resistance: ride.resistance.and_then(|r| r.held).map(load_text),
-            matching: ride.control.map(|control| control.describe().to_owned()),
-            course_position: place
-                .as_ref()
-                .map(|(done, length, _)| (done / length) as f32),
-            to_go_m: place.as_ref().map(|(done, length, _)| length - done),
-            climbed_m: ride.course.map(|course| course.climbed.0),
-            altitude_m: ride.course.map(|course| course.altitude.0),
-            gradient_percent: ride.course.map(|course| course.gradient.0),
-            ahead: place.map(|(_, _, ahead)| ahead).unwrap_or_default(),
-            alerts: ride
-                .alerts
-                .iter()
-                .map(|alert| AlertText {
-                    title: alert.title(),
-                    explanation: alert.explanation(),
-                })
-                .collect(),
-        }
-    }
-}
-
-fn progress(state: RideState) -> Progress {
-    match state {
-        RideState::Ready => Progress::Ready,
-        RideState::Riding => Progress::Riding,
-        RideState::Paused(PauseCause::Rider) => Progress::Paused,
-        RideState::Paused(PauseCause::NotPedalling) => Progress::PausedNotPedalling,
-        RideState::Paused(PauseCause::TrainerLost) => Progress::PausedTrainerLost,
-        RideState::Finished => Progress::Finished,
-    }
-}
-
-/// A target at the intensity of the ride, if wanted with its share of FTP.
-fn target_text(ride: &RideSnapshot, target: StepTarget, with_share: bool) -> String {
-    let StepTarget::Power { from, to } = target else {
-        return "your choice".to_owned();
-    };
-    let (from, to) = (ride.at_intensity(from).0, ride.at_intensity(to).0);
-    if from != to {
-        return format!("{from} → {to} W");
-    }
-    if with_share && ride.ftp.0 > 0 {
-        let share = f64::from(from) / ride.ftp.as_f64() * 100.0;
-        format!("{from} W · {share:.0} % FTP")
-    } else {
-        format!("{from} W")
-    }
-}
-
-/// What a trainer holds, in words.
-fn load_text(load: Load) -> String {
-    match load {
-        Load::Power(watts) => format!("{} W", watts.0),
-        Load::Road(road) => format!("{:.1} %", road.grade.0),
-        Load::Level(level) => format!("level {:.0} %", level.as_percent()),
-    }
 }
 
 impl App {
@@ -753,6 +596,7 @@ async fn accompany(
     states.ride_setup.publish(RideSetupState {
         ride: Some(stage.setup(&launch, &session.snapshot())),
     });
+    let mut was_discarded = false;
     let gives_up = launch.protocol.and_then(|protocol| protocol.gives_up());
     loop {
         let snapshot = Arc::clone(&snapshots.borrow_and_update());
@@ -767,7 +611,10 @@ async fn accompany(
         tokio::select! {
             biased;
             // The other end is in the core, which this task keeps alive.
-            Some(command) = commands.recv() => session.send(command),
+            Some(command) = commands.recv() => {
+                was_discarded |= matches!(command, RideCommand::Discard);
+                session.send(command);
+            }
             changed = snapshots.changed() => if changed.is_err() { break },
         }
     }
@@ -775,7 +622,10 @@ async fn accompany(
     let dir = session.dir().clone();
     let outcome = session.outcome().await;
     drop(held);
-    let end = app.submit(move |core| Ok(bring_home(core, outcome, &dir, &launch.context)));
+    let end = app.submit(move |core| {
+        let context = &launch.context;
+        Ok(bring_home(core, outcome, &dir, context, was_discarded))
+    });
     // Told only when every state has it.
     let stage = match end.await {
         Ok(end) => RideStage::Over(Arc::new(end)),
@@ -806,103 +656,4 @@ fn given_up((steps, next): &(Range<usize>, usize), ride: &RideSnapshot) -> Optio
     let has_stopped = ride.state == RideState::Paused(PauseCause::NotPedalling);
     let is_within = ride.step.is_some_and(|step| steps.contains(&step.index));
     (has_stopped && is_within).then_some(*next)
-}
-
-/// What is left to do with a ride that is over: the index, the session it was for,
-/// what it says about the rider.
-fn bring_home(core: &Arc<Core>, outcome: Outcome, dir: &RideDir, context: &RideContext) -> RideEnd {
-    let mut end = RideEnd {
-        ride: None,
-        directory: None,
-        trainer: TrainerEnd::NotReleased,
-        problems: Vec::new(),
-    };
-    match outcome.trainer {
-        Ok(Released::By(step)) => end.trainer = TrainerEnd::ReleasedBy(step.name().to_owned()),
-        Ok(Released::NotHeld) => end.trainer = TrainerEnd::WasFree,
-        // First: it matters most to somebody on the bike.
-        Err(error) => end.problems.push(format!(
-            "THE TRAINER MAY STILL HOLD THE LAST POWER, it could not be released: {error}. \
-             Unplug it for a moment."
-        )),
-    }
-    match outcome.ride {
-        Ok(Some(_)) => {
-            end.directory = Some(dir.path().display().to_string());
-            match take_in(core, dir, Some(context)) {
-                Ok(ride) => {
-                    end.ride = Some(ride);
-                    core.looks().review = Some(review::Open { id: ride });
-                }
-                Err(error) => end.problems.push(error.to_string()),
-            }
-        }
-        Ok(None) => {
-            if let Err(error) = RideContext::delete(dir) {
-                end.problems.push(error.to_string());
-            }
-        }
-        Err(error) => end.problems.push(error.to_string()),
-    }
-    for problem in &end.problems {
-        core.urgent(problem.clone());
-    }
-    end
-}
-
-/// Takes a finished ride into the index and draws the conclusions from it.
-pub(crate) fn take_in(
-    core: &Arc<Core>,
-    dir: &RideDir,
-    context: Option<&RideContext>,
-) -> Result<Id<Ride>> {
-    let record = core.store.index_ride(dir)?;
-    let id = record.id;
-    if let Some(context) = context {
-        core.store.write(|writer| {
-            let mut annotations = writer.get(id)?.data.annotations;
-            annotations.world.clone_from(&context.world);
-            // A course may have been deleted meanwhile.
-            annotations.course = match &context.course {
-                Some(CourseChoice::Library(course)) => writer.find(*course)?.map(|c| c.id),
-                _ => None,
-            };
-            writer.annotate_ride(id, annotations)?;
-            // So may the session, or it was done by another ride.
-            if let Some(session) = context.session
-                && let Some(session) = writer.find(session)?
-                && session.data.status != SessionStatus::Done
-            {
-                fulfil(writer, session.id, id)?;
-            }
-            Ok(())
-        })?;
-    }
-    if let Err(error) = crate::sync::ride_saved(core, id) {
-        core.notice(error.to_string());
-    }
-    // The ride is saved: what cannot be concluded from it is no failure of that.
-    if let Err(error) = propose(core, id) {
-        core.notice(error.to_string());
-    }
-    Ok(id)
-}
-
-/// Proposes what the ride has measured about the rider.
-fn propose(core: &Arc<Core>, id: Id<Ride>) -> Result<()> {
-    let record = core.store.read(|reader| reader.get(id))?;
-    let ride = review::replay(core, &record.data)?;
-    let date = record.data.facts.date;
-    let rider = core.store.read(|reader| reader.profile())?.on(date);
-    let heart_rates: Vec<_> = ride.seconds().map(|second| second.heart_rate).collect();
-    let test = review::test_result(core, &record.data, &ride);
-    let drafts = [
-        test.and_then(|result| measure::ftp(&result, &rider, id, date)),
-        measure::maximum_heart_rate(&heart_rates, &rider, id, date),
-    ];
-    for draft in drafts.into_iter().flatten() {
-        core.store
-            .write(|writer| proposals::propose_measured(writer, draft))?;
-    }
-    Ok(())
 }

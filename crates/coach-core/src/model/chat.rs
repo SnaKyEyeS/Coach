@@ -20,6 +20,18 @@ pub struct LogEntry {
     pub links: Vec<EntityLink>,
 }
 
+impl LogEntry {
+    /// What the note says first: its first paragraph, in one line. As with a commit
+    /// message, that is for whoever does not read on. Of the coach's latest note it is
+    /// what the rider reads on the home screen.
+    #[must_use]
+    pub fn headline(&self) -> String {
+        let lines = self.text.trim().lines().map(str::trim);
+        let first: Vec<&str> = lines.take_while(|line| !line.is_empty()).collect();
+        first.join(" ")
+    }
+}
+
 impl Validate for LogEntry {
     fn check(&self, report: &mut Report) {
         report.title("text", &self.text, NOTE);
@@ -83,5 +95,27 @@ impl Validate for Message {
             "text",
             "must not be empty",
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_headline_is_the_first_paragraph() {
+        let of = |text: &str| {
+            let entry = LogEntry {
+                date: jiff::civil::date(2026, 12, 24),
+                text: text.to_owned(),
+                links: Vec::new(),
+            };
+            entry.headline()
+        };
+        assert_eq!(
+            of("\n Friday goes\n  to 3 × 12. \n\nWhy: ..."),
+            "Friday goes to 3 × 12."
+        );
+        assert_eq!(of("One line."), "One line.");
     }
 }

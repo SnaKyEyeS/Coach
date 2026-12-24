@@ -81,6 +81,33 @@ pub struct FtpResult {
     pub reasoning: String,
 }
 
+/// A test as it is put to the rider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestOffer {
+    /// Which.
+    pub protocol: FtpProtocol,
+    /// Its name.
+    pub name: String,
+    /// What it is like, and how the result is found.
+    pub description: String,
+    /// How long it takes at most.
+    pub duration: Span,
+    /// Why it cannot be ridden, in words; none if it can.
+    pub unavailable: Option<String>,
+}
+
+/// Every test, those that cannot be ridden included.
+pub(crate) fn offers() -> Vec<TestOffer> {
+    let offer = |protocol: FtpProtocol| TestOffer {
+        protocol,
+        name: protocol.name().to_owned(),
+        description: protocol.description().to_owned(),
+        duration: Span::length(protocol.workout().duration()),
+        unavailable: protocol.unavailable().map(str::to_owned),
+    };
+    FtpProtocol::ALL.into_iter().map(offer).collect()
+}
+
 impl FtpProtocol {
     /// Every protocol.
     pub const ALL: [Self; 2] = [Self::Ramp, Self::TwentyMinutes];
@@ -125,6 +152,20 @@ impl FtpProtocol {
                  during the hard efforts: you choose the power with cadence and gears. FTP is \
                  taken as 95 % of your 20-minute average."
             }
+        }
+    }
+
+    /// Why it cannot be ridden, in words; `None` if it can. See "What the long test
+    /// needs from a trainer" above.
+    #[must_use]
+    pub fn unavailable(self) -> Option<&'static str> {
+        match self {
+            Self::Ramp => None,
+            Self::TwentyMinutes => Some(
+                "The 20-minute test cannot be ridden here yet: in its hard efforts you choose the \
+                 power yourself, and without virtual gears the trainer gives you nothing to push \
+                 against. Ride the ramp test instead.",
+            ),
         }
     }
 

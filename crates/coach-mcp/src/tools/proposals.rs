@@ -2,14 +2,17 @@
 
 use std::time::Duration;
 
+use coach_app_core::coach::was_applied_without_asking;
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_ANSWER_WAIT;
-use coach_core::model::{Change, Draft, EntityLink, Id, PlanFile, Proposal, ProposalStatus, Ride};
+use coach_core::model::{
+    Change, Draft, EntityLink, Id, Plan, PlanFile, Proposal, ProposalStatus, Ride,
+};
 use coach_core::problem::Validate as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Call, Done, ToolError, object, without_nulls};
+use super::{Call, Done, ToolError, object, plan_names, without_nulls};
 use crate::changes::{self, ChangeInput};
 
 /// Most pending proposals in one answer.
@@ -37,6 +40,11 @@ pub(super) fn propose_plan_schema() -> Value {
         json!({
             "reason": {"type": "string", "description": "Why, in a sentence or two."},
             "plan": {"type": "object", "description": "See get_format with kind plan."},
+            "replaces_plan_id": {
+                "type": "string",
+                "description": "A plan this one takes the place of: it is removed with its \
+                                workouts and its sessions still to do; what was ridden stays.",
+            },
             "evidence": {"type": "array", "items": {"type": "string"}},
         }),
         &["reason", "plan"],
@@ -53,6 +61,7 @@ fn card(card: &ProposalCard) -> Value {
         "rider_comment": (!card.answer.is_empty()).then_some(&card.answer),
         // Accepted, then taken back by the rider: what it changed is as before.
         "undone": card.undone_at_unix_ms.map(|_| true),
+        "applied_without_asking": was_applied_without_asking(card).then_some(true),
     }))
 }
 
@@ -95,6 +104,7 @@ pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
     struct Arguments {
         reason: String,
         plan: Value,
+        replaces_plan_id: Option<Id<Plan>>,
         #[serde(default)]
         evidence: Vec<String>,
     }
@@ -110,8 +120,19 @@ pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
     })?;
     plan.validate()
         .map_err(|problems| ToolError::new(format!("plan: {problems}")))?;
+    let mut changes = Vec::new();
+    if let Some(id) = arguments.replaces_plan_id {
+        if !plan_names(&call.app).contains_key(&id) {
+            return Err(ToolError::new(format!(
+                "replaces_plan_id: there is no plan {id}"
+            )));
+        }
+        // First, so that the codes of its workouts are free again.
+        changes.push(Change::RemovePlan { id, revision: None });
+    }
+    changes.push(Change::CreatePlan(plan));
     let draft = Draft {
-        changes: vec![Change::CreatePlan(plan)],
+        changes,
         reason: arguments.reason,
         evidence: arguments.evidence,
         about: None,
@@ -163,8 +184,8 @@ async fn put(call: Call, draft: Draft) -> Result<Done, ToolError> {
     let card = decided.or_else(|| call.app.proposals().latest().find(id).cloned());
     let meaning = match outcome {
         "applied" => {
-            "The rider lets you make this kind of change without asking: it is done, and he can \
-             see it among the proposals."
+            "The rider lets you make this kind of change without asking: it is done. The app \
+             tells him, and he can undo it. Say what you changed."
         }
         "accepted" => "The rider accepted: it is done.",
         "declined" => "The rider said no: nothing was changed. Do not propose it again unasked.",

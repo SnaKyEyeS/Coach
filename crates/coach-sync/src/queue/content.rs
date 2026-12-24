@@ -22,12 +22,25 @@ pub(super) struct Agreed {
 
 impl Agreed {
     pub(super) fn new(ours: &PlannedSession, theirs: &RemoteSession) -> Self {
-        let head = json!([theirs.date, theirs.title]);
         Self {
             ours: hash_of(ours),
+            ..Self::of_theirs(theirs)
+        }
+    }
+
+    /// Only theirs is known; ours is still to be sent.
+    pub(super) fn of_theirs(theirs: &RemoteSession) -> Self {
+        let head = json!([theirs.date, theirs.title]);
+        Self {
+            ours: "unsent".to_owned(),
             head: short(head.to_string().as_bytes()),
             text: short(theirs.description.as_bytes()),
         }
+    }
+
+    /// The same with this hash of ours.
+    pub(super) fn with_ours(self, ours: String) -> Self {
+        Self { ours, ..self }
     }
 
     pub(super) fn parse(text: &str) -> Option<Self> {
@@ -43,6 +56,16 @@ impl Agreed {
     /// Whether theirs is no longer what it was.
     pub(super) fn is_changed_there(&self, now: &Self) -> bool {
         self.head != now.head || self.is_text_changed(now)
+    }
+
+    /// Whether ours now has the day and the name that were changed there.
+    pub(super) fn is_taken_over(
+        &self,
+        now: &Self,
+        ours: &PlannedSession,
+        theirs: &RemoteSession,
+    ) -> bool {
+        self.head != now.head && theirs.is_named_as(ours)
     }
 
     pub(super) fn is_text_changed(&self, now: &Self) -> bool {

@@ -13,6 +13,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, Rider};
+use crate::coach::{self, CoachLine};
 use crate::error::{AppError, Result};
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
@@ -62,6 +63,8 @@ pub struct CalendarState {
     pub next: Option<NextSession>,
     /// Whether something planned for today has been done.
     pub is_today_done: bool,
+    /// What the coach says; none if he has written nothing lately.
+    pub coach_line: Option<CoachLine>,
 }
 
 impl CalendarState {
@@ -148,6 +151,8 @@ pub struct CalendarCard {
     pub blocks: Arc<[Block]>,
     /// Notes on the session.
     pub notes: String,
+    /// What to say about it: its notes, or without any its workout in a sentence.
+    pub description: String,
     /// The day it was first planned for, if it was moved.
     pub moved_from: Option<Date>,
     /// Whether the ride was recorded elsewhere and taken in.
@@ -182,10 +187,20 @@ pub struct NextSession {
     pub title: String,
     /// Notes on it.
     pub notes: String,
+    /// What to say about it: its notes, or without any its workout in a sentence.
+    pub description: String,
     /// Its planned length.
     pub duration: Option<Span>,
     /// Its workout; none for a ride that is up to the rider.
     pub workout: Option<Arc<WorkoutPreview>>,
+}
+
+/// What to say about a session: its notes, or without any its workout in a sentence.
+pub(crate) fn describe(notes: &str, workout: Option<&WorkoutPreview>) -> String {
+    match (notes.trim(), workout) {
+        ("", Some(workout)) => workout.sentence.clone(),
+        (notes, _) => notes.to_owned(),
+    }
 }
 
 fn seconds(seconds: u32) -> Duration {
@@ -243,9 +258,11 @@ fn session_card(
         SessionStatus::Planned => CardStatus::Planned,
     };
     let judge = rider.judge_on(session.date.min(rider.today));
-    let blocks = match (ride, &session.workout) {
+    let workout = session.workout.as_ref();
+    let preview = workout.map(|planned| core.preview(&planned.workout, &judge));
+    let blocks = match (ride, &preview) {
         (Some(ride), _) => ride_blocks(&ride.data.facts, rider),
-        (None, Some(planned)) => Arc::clone(&core.preview(&planned.workout, &judge).blocks),
+        (None, Some(preview)) => Arc::clone(&preview.blocks),
         (None, None) => Arc::default(),
     };
     CalendarCard {
@@ -258,6 +275,7 @@ fn session_card(
         numbers: ride.map_or_else(|| planned.clone(), |ride| ride_numbers(&ride.data.facts)),
         planned: ride.map(|_| planned),
         blocks,
+        description: describe(&session.notes, preview.as_deref()),
         notes: session.notes.clone(),
         moved_from: session.moved_from,
         is_imported: ride.is_some_and(|ride| ride.data.origin == RideOrigin::Import),
@@ -275,6 +293,7 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         planned: None,
         blocks: ride_blocks(&ride.facts, rider),
         notes: String::new(),
+        description: String::new(),
         moved_from: None,
         is_imported: ride.origin == RideOrigin::Import,
     }
@@ -384,24 +403,26 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
     let next = to_come
         .into_iter()
         .find(|session| session.data.status == SessionStatus::Planned)
-        .map(|record| NextSession {
-            id: record.id,
-            date: record.data.date,
-            day: day(record.data.date),
-            duration: record.data.planned_duration().map(Span::length),
-            workout: record
-                .data
-                .workout
-                .as_ref()
-                .map(|planned| core.preview(&planned.workout, &rider.judge())),
-            title: record.data.title,
-            notes: record.data.notes,
+        .map(|record| {
+            let workout = record.data.workout.as_ref();
+            let workout = workout.map(|planned| core.preview(&planned.workout, &rider.judge()));
+            NextSession {
+                id: record.id,
+                date: record.data.date,
+                day: day(record.data.date),
+                duration: record.data.planned_duration().map(Span::length),
+                description: describe(&record.data.notes, workout.as_deref()),
+                workout,
+                title: record.data.title,
+                notes: record.data.notes,
+            }
         });
     Ok(CalendarState {
         today,
         weeks: weeks(core, reader, range.monday, range.weeks)?.into(),
         next,
         is_today_done,
+        coach_line: coach::line(core, reader)?,
     })
 }
 

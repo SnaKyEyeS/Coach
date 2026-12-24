@@ -23,7 +23,7 @@ use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage};
 use coach_app_core::settings::Zoom;
-use coach_app_core::sync::Secret;
+use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_core::model::settings::SettingValue;
@@ -232,6 +232,10 @@ fn commands() -> Vec<Command> {
             send: true,
         },
         C::PullProfile,
+        C::SettleDifference {
+            id: "figure:ftp_w".to_owned(),
+            action: DifferenceAction::TakeTheirs,
+        },
         C::ReloadWorlds,
         C::MeasureData,
         C::CoachCalls { limit: 20 },
@@ -335,7 +339,7 @@ fn every_command_and_choice_can_be_sent() {
     }
 }
 
-/// A platform that knows one rider and accepts nothing.
+/// A platform that knows one rider and his rides and accepts nothing.
 fn platform() -> String {
     use std::io::{Read as _, Write as _};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -345,11 +349,19 @@ fn platform() -> String {
             let mut stream = stream.unwrap();
             let mut buffer = [0; 65536];
             let count = stream.read(&mut buffer).unwrap_or(0);
-            let is_rider = buffer[..count].starts_with(b"GET /api/v1/athlete/i7 ");
-            let (status, body) = if is_rider {
+            let is = |beginning: &[u8]| buffer[..count].starts_with(beginning);
+            let (status, body) = if is(b"GET /api/v1/athlete/i7 ") {
                 (
                     200,
                     r#"{"sportSettings": [{"types": ["Ride"], "ftp": 220}]}"#,
+                )
+            } else if is(b"GET /api/v1/athlete/i7/activities") {
+                (
+                    200,
+                    r#"[{"id": "i55", "start_date_local": "2026-12-13T09:00:00", "type": "Ride",
+                         "name": "Sunday ride", "elapsed_time": 7300},
+                        {"id": "1", "start_date_local": "2026-12-12T09:00:00", "source": "STRAVA",
+                         "_note": "not available"}]"#,
                 )
             } else {
                 (422, "{}")
@@ -384,6 +396,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
             // The later ones only show what is new in them.
             let is_kept = match name {
                 "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
+                "changed without asking" => ["proposals", "calendar"].contains(&&*area),
                 "in a world" => ["live_ride", "ride_setup", "preparation"].contains(&&*area),
                 _ => true,
             };
@@ -475,6 +488,13 @@ async fn every_state_answer_and_failure_can_be_sent() {
     bench.ride_for(Duration::from_secs(700)).await;
     ask(Command::RideTrace).await;
     take("in the ride");
+    let copy = tempfile::tempdir().unwrap();
+    common::copy(bench.root.path(), copy.path());
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let other = common::open(&copy, &sim, common::clock(TODAY));
+    let mut crashed = round_trip(&other.snapshot(Area::Launch));
+    other.close().await;
+    shorten(&mut crashed);
     ask(Command::Act {
         action: RideAction::Save,
     })
@@ -497,6 +517,10 @@ async fn every_state_answer_and_failure_can_be_sent() {
     };
     app.accept(pulled.id).await.unwrap();
     ask(Command::Undo { id: pulled.id }).await;
+    app.set_service_failure("chat", "The coach", Some("Claude Code did not start"));
+    app.set_setting("sync.calendar", SettingValue::Bool(true))
+        .await
+        .unwrap();
     let mut sync = app.sync();
     sync.until(|state| state.refused > 0 && !state.is_busy)
         .await
@@ -506,6 +530,23 @@ async fn every_state_answer_and_failure_can_be_sent() {
         subscription: Some("Team".to_owned()),
     });
     take("connected");
+    // The coach has his freedom and uses it.
+    let freedom = SettingValue::Text("sessions".to_owned());
+    app.set_setting("coach.freedom", freedom).await.unwrap();
+    let moved = app.calendar().latest().next.clone().unwrap();
+    let draft = Draft {
+        changes: vec![Change::MoveSession {
+            id: moved.id,
+            revision: None,
+            to: moved.date.tomorrow().unwrap(),
+        }],
+        reason: "You have ridden hard today.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    app.propose_as_coach(draft).await.unwrap();
+    take("changed without asking");
 
     // An interrupted ride, as another run of the app finds it.
     ask(Command::Choose {
@@ -527,6 +568,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let mut json = round_trip(&snapshot);
     shorten(&mut json);
     states.insert("launch, after a crash".to_owned(), json);
+    states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();
     let saved = other
         .dispatch(Command::SaveUnfinished { directory })

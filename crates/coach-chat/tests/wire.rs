@@ -8,8 +8,14 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::path::PathBuf;
 
-use coach_app_core::coach::{ConversationLine, MessageLine};
-use coach_chat::{ChatCommand, ChatEvent, Failure, FailureKind, Quota, Status, TurnOutcome, Usage};
+use coach_app_core::coach::{
+    ConversationLine, MessageLine, PlanOutline, PreviewPhase, PreviewSession, PreviewWeek,
+    ProposalPreview, SessionChange, WeekLoad,
+};
+use coach_app_core::wire::Span;
+use coach_chat::{
+    ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, TurnOutcome, Usage,
+};
 use coach_core::model::{Id, Speaker};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -17,6 +23,48 @@ use serde_json::Value;
 
 fn id<T>(name: &str) -> Id<T> {
     Id::derived("2026-12-22T17:00:00Z".parse().unwrap(), name)
+}
+
+fn preview() -> ProposalPreview {
+    let day = |d| jiff::civil::date(2027, 1, d);
+    let week = |sessions, hours: u64, load| WeekLoad {
+        sessions,
+        duration: Span::length(std::time::Duration::from_secs(hours * 3600)),
+        load,
+    };
+    ProposalPreview {
+        proposal: id("proposal"),
+        plan: Some(PlanOutline {
+            name: "Spring".to_owned(),
+            goal: Some("Gran Fondo: Sat 3 Apr".to_owned()),
+            phases: vec![PreviewPhase {
+                name: "Base".to_owned(),
+                start: day(4),
+                end: day(31),
+            }],
+            first: Some(day(5)),
+            last: Some(day(30)),
+            sessions: 16,
+        }),
+        summary: vec!["16 sessions are added.".to_owned()],
+        weeks: vec![PreviewWeek {
+            monday: day(4),
+            label: "Mon 4 Jan".to_owned(),
+            phase: Some("Base".to_owned()),
+            before: week(0, 0, 0.0),
+            after: week(4, 6, 310.0),
+        }],
+        sessions: vec![PreviewSession {
+            date: day(5),
+            day: "Tue 5 Jan".to_owned(),
+            title: "Sweet spot 3 × 10".to_owned(),
+            duration: Some(Span::length(std::time::Duration::from_secs(3600))),
+            load: Some(70.0),
+            change: SessionChange::Added,
+            from_day: None,
+        }],
+        sessions_not_listed: 12,
+    }
 }
 
 fn name(value: &Value) -> String {
@@ -76,6 +124,9 @@ fn every_command_can_be_sent() {
             ChatCommand::Cancel,
             ChatCommand::Delete {
                 conversation: id("conversation"),
+            },
+            ChatCommand::Preview {
+                proposal: id("proposal"),
             },
             ChatCommand::Shutdown,
         ],
@@ -147,9 +198,17 @@ fn every_event_can_be_sent() {
                     }),
                 }),
             },
+            ChatEvent::Preview(Box::new(preview())),
+            ChatEvent::Applied {
+                proposal: id("proposal"),
+                changes: vec!["Tue 29 Dec: Endurance 60 min moves to Wed 30 Dec".to_owned()],
+                message: "Your coach made this change without asking. You can undo it.".to_owned(),
+            },
             ChatEvent::Failed(Failure {
-                kind: FailureKind::NotLoggedIn,
-                message: "Claude Code is not logged in.".to_owned(),
+                kind: FailureKind::UsageLimit,
+                message: "You have reached the limit of your Claude subscription.".to_owned(),
+                remedy: Remedy::Wait,
+                retry_at_unix_ms: Some(1_798_010_000_000),
             }),
         ],
     );

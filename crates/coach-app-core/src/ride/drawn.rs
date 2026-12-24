@@ -1,0 +1,183 @@
+//! What the session says, as the screen draws it.
+
+use std::sync::Arc;
+
+use coach_core::model::RiderOn;
+use coach_core::units::Watts;
+use coach_devices::control::Load;
+use coach_session::{PauseCause, RideSnapshot, RideState, StepTarget};
+
+use super::{AlertText, LiveRide, Progress, RideSetup};
+use crate::course::{Loaded, ahead};
+use crate::prepare::Launch;
+use crate::preview::zone_times;
+use crate::rider::zone_reference;
+use crate::view::adherence::adherence;
+use crate::view::format::length;
+use crate::view::strip::{Stretch, ZoneNumber, blocks, power_zone};
+use crate::view::zone_bar::{position, segments};
+use crate::wire::Span;
+
+/// Turns what the session says into what the screen draws.
+pub(super) struct Stage {
+    pub(super) rider: RiderOn,
+    pub(super) course: Option<Loaded>,
+}
+
+impl Stage {
+    pub(super) fn setup(&self, launch: &Launch, snapshot: &RideSnapshot) -> RideSetup {
+        let zones = &launch.config.zones;
+        let stretches: Vec<Stretch> = snapshot
+            .steps
+            .iter()
+            .map(|step| Stretch {
+                duration: step.duration,
+                watts: match step.target {
+                    StepTarget::Power { from, to } => Some((from, to)),
+                    StepTarget::FreeRide => None,
+                },
+            })
+            .collect();
+        let planned = coach_session::total_duration(&snapshot.steps);
+        RideSetup {
+            title: launch.title.clone(),
+            kind: launch.context.kind(),
+            ftp_w: snapshot.ftp.0,
+            planned: (!planned.is_zero()).then(|| Span::length(planned)),
+            strip: blocks(&stretches, snapshot.ftp, zones).into(),
+            steps: snapshot.steps.iter().map(|s| s.name.to_string()).collect(),
+            zone_bar: segments(snapshot.ftp, zones).to_vec(),
+            course: self.course.as_ref().map(|course| Arc::clone(&course.view)),
+            world: launch.context.world.clone(),
+        }
+    }
+
+    pub(super) fn live(&self, ride: &RideSnapshot) -> LiveRide {
+        let zones = &self.rider.power_zones;
+        let on_bar = |watts: Watts| position(watts, ride.ftp, zones);
+        let zone = |watts: Watts| power_zone(zones, watts.as_f64(), ride.ftp);
+        let pedalled = ride.power_3s.filter(|watts| watts.0 > 0);
+        let planned = coach_session::total_duration(&ride.steps);
+        let has_workout = !ride.steps.is_empty();
+        let heart_rate_zone =
+            ride.heart_rate
+                .zip(zone_reference(&self.rider))
+                .map(|(bpm, reference)| {
+                    let zones = &self.rider.heart_rate_zones;
+                    zones.index_of(f64::from(bpm.0), reference) as ZoneNumber + 1
+                });
+        // Past the end of the course the road goes on, but not the course.
+        let place = self.course.as_ref().map(|course| {
+            let length = course.view.length_m;
+            let (_, done) = course.course.lap_at(ride.distance.unwrap_or_default());
+            (done.0, length, ahead(&course.course, done.0))
+        });
+        let laps = ride.course.filter(|_| {
+            let course = self.course.as_ref();
+            course.is_some_and(|course| course.view.is_repeating)
+        });
+        let (step, next) = (ride.current_step(), ride.next_step());
+        LiveRide {
+            progress: progress(ride.state),
+            elapsed: Span::ridden(ride.elapsed),
+            remaining: has_workout.then(|| Span::left(ride.remaining)),
+            strip_position: if has_workout {
+                ride.position().div_duration_f32(planned)
+            } else {
+                0.0
+            },
+            step: ride.step.map(|step| step.index),
+            step_name: step.map(|step| step.name.to_string()),
+            step_target: step.map(|step| target_text(ride, step.target, true)),
+            step_left: ride.step.map(|step| Span::left(step.remaining)),
+            next_name: next.map(|step| step.name.to_string()),
+            next_target: next.map(|step| {
+                let target = target_text(ride, step.target, false);
+                format!("{} · {target}", length(step.duration))
+            }),
+            power_3s_w: ride.power_3s.map(|watts| watts.0),
+            power_w: ride.power.watts.map(|watts| watts.0),
+            power_source: ride.power.source.to_string(),
+            second_power_w: ride
+                .second_power
+                .as_ref()
+                .and_then(|power| Some(power.watts?.0)),
+            second_power_source: ride.second_power.as_ref().map(|p| p.source.to_string()),
+            step_average_w: ride.step_average.map(|watts| watts.0),
+            target_w: ride.target.map(|watts| watts.0),
+            adherence: pedalled
+                .zip(ride.target)
+                .map(|(power, target)| adherence(power, target)),
+            power_zone: pedalled.and_then(zone),
+            target_zone: ride.target.and_then(zone),
+            needle: ride.power_3s.map(on_bar),
+            target_mark: ride.target.map(on_bar),
+            zone_times: zone_times(&ride.time_in_zones),
+            heart_rate: ride.heart_rate.map(|bpm| bpm.0),
+            heart_rate_zone,
+            cadence_rpm: ride.cadence.map(|rpm| rpm.0),
+            speed_kmh: ride.speed.map(|speed| speed.0 * 3.6),
+            speed_mps: ride.speed.map(|speed| speed.0),
+            distance_m: ride.distance.map(|metres| metres.0),
+            lap: laps.map(|course| course.lap),
+            lap_distance_m: ride.course.map(|course| course.distance_in_lap.0),
+            temperature_c: ride.temperature.map(|celsius| celsius.0),
+            intensity_percent: ride.intensity_percent,
+            resistance: ride.resistance.and_then(|r| r.held).map(load_text),
+            matching: ride.control.map(|control| control.describe().to_owned()),
+            course_position: place
+                .as_ref()
+                .map(|(done, length, _)| (done / length) as f32),
+            to_go_m: place.as_ref().map(|(done, length, _)| length - done),
+            climbed_m: ride.course.map(|course| course.climbed.0),
+            altitude_m: ride.course.map(|course| course.altitude.0),
+            gradient_percent: ride.course.map(|course| course.gradient.0),
+            ahead: place.map(|(_, _, ahead)| ahead).unwrap_or_default(),
+            alerts: ride
+                .alerts
+                .iter()
+                .map(|alert| AlertText {
+                    title: alert.title(),
+                    explanation: alert.explanation(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn progress(state: RideState) -> Progress {
+    match state {
+        RideState::Ready => Progress::Ready,
+        RideState::Riding => Progress::Riding,
+        RideState::Paused(PauseCause::Rider) => Progress::Paused,
+        RideState::Paused(PauseCause::NotPedalling) => Progress::PausedNotPedalling,
+        RideState::Paused(PauseCause::TrainerLost) => Progress::PausedTrainerLost,
+        RideState::Finished => Progress::Finished,
+    }
+}
+
+/// A target at the intensity of the ride, if wanted with its share of FTP.
+fn target_text(ride: &RideSnapshot, target: StepTarget, with_share: bool) -> String {
+    let StepTarget::Power { from, to } = target else {
+        return "your choice".to_owned();
+    };
+    let (from, to) = (ride.at_intensity(from).0, ride.at_intensity(to).0);
+    if from != to {
+        return format!("{from} → {to} W");
+    }
+    if with_share && ride.ftp.0 > 0 {
+        let share = f64::from(from) / ride.ftp.as_f64() * 100.0;
+        format!("{from} W · {share:.0} % FTP")
+    } else {
+        format!("{from} W")
+    }
+}
+
+/// What a trainer holds, in words.
+fn load_text(load: Load) -> String {
+    match load {
+        Load::Power(watts) => format!("{} W", watts.0),
+        Load::Road(road) => format!("{:.1} %", road.grade.0),
+        Load::Level(level) => format!("level {:.0} %", level.as_percent()),
+    }
+}

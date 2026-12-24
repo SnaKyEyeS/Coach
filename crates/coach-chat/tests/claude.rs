@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use coach_chat::{
-    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Start, Status, Turn, TurnEvent,
+    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Remedy, Start, Status, Turn,
+    TurnEvent,
 };
 use coach_mcp::Endpoint;
 use tempfile::TempDir;
@@ -90,6 +91,7 @@ fn start(session: Option<&str>) -> Start {
     Start {
         session: session.map(str::to_owned),
         digest: "FTP 210 W.".to_owned(),
+        model: String::new(),
     }
 }
 
@@ -165,6 +167,9 @@ async fn the_child_is_given_nothing_but_our_tools() {
         "XDG_CONFIG_HOME",
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+        "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO",
+        "CLAUDE_CODE_MAX_RETRIES",
         "DISABLE_AUTOUPDATER",
         "PWD",
         "SHLVL",
@@ -319,4 +324,59 @@ async fn another_conversation_has_another_child() {
     // It remembers: no digest.
     assert!(!bench.file("input.txt").contains("FTP 210 W."));
     assert_eq!(bench.starts(), 2);
+}
+
+#[tokio::test]
+async fn what_the_service_refuses_is_told_in_words_with_what_to_do() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    let cases = [
+        ("fake:no-plan", FailureKind::NoPlan, Remedy::CheckAccount),
+        ("fake:no-model", FailureKind::NoModel, Remedy::ChooseModel),
+        ("fake:limit", FailureKind::UsageLimit, Remedy::Wait),
+        ("fake:busy", FailureKind::Service, Remedy::TryAgain),
+        ("fake:long-wait", FailureKind::UsageLimit, Remedy::Wait),
+    ];
+    for (word, kind, remedy) in cases {
+        let events = finish(backend.send(word.to_owned())).await;
+        let Some(TurnEvent::Failed(failure)) = events.last() else {
+            panic!("{word}: {events:?}")
+        };
+        assert_eq!((failure.kind, failure.remedy), (kind, remedy), "{word}");
+        assert!(
+            !failure.message.contains("API Error"),
+            "{}",
+            failure.message
+        );
+        if word == "fake:limit" {
+            assert_eq!(failure.retry_at_unix_ms, Some(1_800_000_000_000));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_turn_without_end_is_ended_and_noise_is_no_sign_of_life() {
+    let mut bench = Bench::new();
+    bench.config.turn_limit = Duration::from_secs(1);
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:endless".to_owned())).await;
+    assert_eq!(failure(&events), Some(FailureKind::Stalled));
+
+    bench.config.turn_limit = Duration::from_secs(600);
+    bench.config.silence_limit = Duration::from_millis(500);
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:noise".to_owned())).await;
+    assert_eq!(failure(&events), Some(FailureKind::Stalled));
+}
+
+#[tokio::test]
+async fn the_rider_s_model_is_the_one_run() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    backend.start(Start {
+        model: "opus".to_owned(),
+        ..start(None)
+    });
+    finish(backend.send("Hi".to_owned())).await;
+    assert!(bench.file("args.txt").contains("--model\nopus"));
 }

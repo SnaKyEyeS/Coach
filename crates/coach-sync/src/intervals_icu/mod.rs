@@ -40,6 +40,15 @@ use crate::platform::{
 /// The name under which its sync states are stored.
 pub const NAME: &str = "intervals.icu";
 const SERVER: &str = "https://intervals.icu";
+
+/// The page of a ride there, for the rider's browser. `id` is what the platform calls
+/// the ride; `None` if it can be no such thing.
+#[must_use]
+pub fn activity_page(id: &str) -> Option<String> {
+    let id = checked(id).ok()?;
+    Some(format!("{SERVER}/activities/{id}"))
+}
+
 /// Days between which every entry of a calendar lies.
 const ALWAYS: (&str, &str) = ("2000-01-01", "2100-01-01");
 
@@ -87,6 +96,9 @@ impl fmt::Debug for Account {
 #[derive(Clone)]
 pub struct IntervalsIcu {
     http: Http,
+    /// Whose account it is.
+    athlete_id: String,
+    /// His part of every address.
     athlete: String,
 }
 
@@ -111,6 +123,7 @@ impl IntervalsIcu {
         Self {
             http: Http::new(&format!("{server}/api/v1"), format!("Basic {login}")),
             athlete: format!("/athlete/{}", account.athlete_id),
+            athlete_id: account.athlete_id.clone(),
         }
     }
 
@@ -156,6 +169,14 @@ fn checked(id: &str) -> Result<&str, PlatformError> {
 impl SyncTarget for IntervalsIcu {
     fn name(&self) -> &'static str {
         NAME
+    }
+
+    fn account(&self) -> Option<&str> {
+        Some(&self.athlete_id)
+    }
+
+    fn session_source(&self) -> Option<&dyn SessionSource> {
+        Some(self)
     }
 
     fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {

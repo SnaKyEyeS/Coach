@@ -1,24 +1,24 @@
 //! Before the ride: what is chosen, whether everything is there for it, and what
 //! the ride is started with.
 
+mod readiness;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::model::settings::{AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE};
-use coach_core::model::{DeviceRole, Id, LibraryWorkout, PlannedSession, RiderOn};
-use coach_core::sample::Capability;
+use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
-use coach_devices::hub::DeviceState;
 use coach_session::{RideConfig, RideMode, Roles};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
+use crate::calendar::describe;
 use crate::context::{CourseChoice, Resistance, RideContext};
 use crate::course::{self, CourseView, Loaded};
-use crate::devices::{Connection, connection, display_name, holder};
 use crate::error::{AppError, Result};
 use crate::ftp_test::FtpProtocol;
 use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve};
@@ -26,6 +26,10 @@ use crate::reply::{Reply, Watch};
 use crate::rider::default_bike;
 use crate::view::format::day;
 use crate::worlds;
+
+pub use readiness::DeviceReadiness;
+pub(crate) use readiness::readiness;
+use readiness::{power_device, remark};
 
 /// What the intensity can be, in percent: what a ride can be changed to.
 const INTENSITIES: std::ops::RangeInclusive<u16> = 50..=150;
@@ -130,6 +134,9 @@ pub struct ChosenRide {
     pub kind: RideKind,
     /// Its name.
     pub title: String,
+    /// What to say about it: the notes of the session, what the workout says of
+    /// itself, or the workout in a sentence. Empty for a ride without a plan.
+    pub description: String,
     /// The session it would fulfil.
     pub session: Option<Id<PlannedSession>>,
     /// The day that is planned for.
@@ -182,23 +189,6 @@ impl Default for PreparationState {
     }
 }
 
-/// A device of the ride to come.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeviceReadiness {
-    /// What for.
-    pub role: DeviceRole,
-    /// Which; none if none is remembered that could do it.
-    pub device: Option<String>,
-    /// How it is connected.
-    pub connection: Option<Connection>,
-    /// What it does in the ride, or what to do to get it.
-    pub text: String,
-    /// Charge of its battery in percent.
-    pub battery_percent: Option<u8>,
-    /// Whether the ride cannot do without.
-    pub is_required: bool,
-}
-
 /// The choices, and what was made of them.
 #[derive(Default)]
 pub(crate) struct Prepared {
@@ -242,6 +232,7 @@ pub(crate) struct Launch {
 struct Meaning {
     context: RideContext,
     title: String,
+    notes: String,
     date: Option<Date>,
 }
 
@@ -273,10 +264,12 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
     let plain = |resistance, title: &str| Meaning {
         context: context.clone()(resistance, None),
         title: title.to_owned(),
+        notes: String::new(),
         date: None,
     };
     let of_workout = |workout: Workout| Meaning {
         title: workout.name.clone(),
+        notes: workout.description.clone(),
         context: context.clone()(Resistance::Workout, Some(workout)),
         date: None,
     };
@@ -292,6 +285,7 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
             };
             Meaning {
                 title: session.title,
+                notes: session.notes,
                 date: Some(session.date),
                 context: RideContext {
                     session: Some(*id),
@@ -383,6 +377,10 @@ fn make(core: &Core) -> Result<Made> {
     }
     let workout = context.workout.as_ref();
     let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
+    let protocol = workout.and_then(FtpProtocol::of);
+    if let Some(why) = protocol.and_then(FtpProtocol::unavailable) {
+        made.problems.push(why.to_owned());
+    }
     if let Some(problem) = preview
         .as_ref()
         .and_then(|preview| preview.problem.as_ref())
@@ -416,6 +414,7 @@ fn make(core: &Core) -> Result<Made> {
         planned_for: meaning.date,
         planned_day: meaning.date.map(day),
         title: meaning.title,
+        description: describe(&meaning.notes, preview.as_deref()),
         workout: preview,
     }));
     Ok(made)
@@ -445,6 +444,12 @@ fn course_of(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
     Ok(loaded)
 }
 
+/// Whose power counts unless something else is chosen.
+pub(crate) fn usual_source(core: &Core) -> PowerSource {
+    let source = lock(&core.prepared).made.default_source;
+    source.unwrap_or(PowerSource::PowerMeter)
+}
+
 /// Shows the choices with the devices as they are now.
 pub(crate) fn show(core: &Core) {
     let states = Arc::clone(&core.hub.states().borrow());
@@ -472,120 +477,6 @@ pub(crate) fn show(core: &Core) {
     };
     drop(prepared);
     core.states.preparation.publish(state);
-}
-
-/// Which device gives the power with this source.
-fn power_device(states: &[DeviceState], source: PowerSource) -> Option<&DeviceState> {
-    let trainer =
-        || holder(states, DeviceRole::Trainer).filter(|trainer| trainer.can(Capability::Power));
-    match source {
-        PowerSource::Trainer => trainer().or_else(|| holder(states, DeviceRole::PowerReference)),
-        PowerSource::PowerMeter => holder(states, DeviceRole::PowerReference),
-    }
-}
-
-/// The devices, and what of them is missing.
-fn readiness(
-    states: &[DeviceState],
-    needs_trainer: bool,
-    source: PowerSource,
-) -> (Vec<DeviceReadiness>, Vec<String>) {
-    let is_there = |state: &DeviceState| {
-        matches!(
-            connection(state),
-            Connection::Connected | Connection::Silent
-        )
-    };
-    let row = |role, device: Option<&DeviceState>, does: &str, wake: &str, is_required| {
-        let battery = device.and_then(|device| device.known.battery_percent);
-        DeviceReadiness {
-            role,
-            device: device.map(display_name),
-            connection: device.map(connection),
-            text: match device {
-                None => "None is remembered: search for it among the devices.".to_owned(),
-                Some(device) if is_there(device) => {
-                    battery.map_or_else(|| does.to_owned(), |b| format!("{does} · battery {b} %"))
-                }
-                Some(_) => format!("Not seen yet. {wake}"),
-            },
-            battery_percent: battery,
-            is_required,
-        }
-    };
-    let trainer = holder(states, DeviceRole::Trainer);
-    let power = power_device(states, source);
-    let rows = vec![
-        row(
-            DeviceRole::Trainer,
-            trainer,
-            "Sets the resistance",
-            "Plug it in, and close other apps that use it.",
-            needs_trainer,
-        ),
-        row(
-            DeviceRole::PowerReference,
-            power,
-            "Reference for the targets",
-            "Turn the cranks to wake it.",
-            // Another meter stands in for it until it is there.
-            false,
-        ),
-        row(
-            DeviceRole::HeartRate,
-            holder(states, DeviceRole::HeartRate),
-            "Shown and recorded",
-            "Wet the strap and put it on.",
-            false,
-        ),
-    ];
-    let mut missing = Vec::new();
-    if needs_trainer {
-        match trainer {
-            None => missing
-                .push("No trainer is remembered: search for it among the devices.".to_owned()),
-            Some(trainer) if !is_there(trainer) => missing.push(format!(
-                "{} is not connected yet: plug it in, and close other apps that use it.",
-                display_name(trainer)
-            )),
-            Some(_) => {}
-        }
-    }
-    let has_power = states
-        .iter()
-        .any(|state| state.can(Capability::Power) && is_there(state));
-    if !has_power && missing.is_empty() {
-        missing.push(match power {
-            Some(power) => format!(
-                "Nothing measures your power yet: turn the cranks to wake {}.",
-                display_name(power)
-            ),
-            None => "Nothing that measures power is remembered: search for it among the devices."
-                .to_owned(),
-        });
-    }
-    (rows, missing)
-}
-
-/// What to say about a device that is not there and not needed.
-fn remark(device: &DeviceReadiness) -> Option<String> {
-    let name = device.device.as_ref()?;
-    let is_there = matches!(
-        device.connection,
-        Some(Connection::Connected | Connection::Silent)
-    );
-    if is_there || device.is_required {
-        return None;
-    }
-    match device.role {
-        DeviceRole::HeartRate => Some(format!(
-            "You can start without {name}; it joins the ride when it appears."
-        )),
-        DeviceRole::PowerReference => Some(format!(
-            "{name} is not there yet: until it is, the trainer's power stands in."
-        )),
-        DeviceRole::Trainer | DeviceRole::Cadence => None,
-    }
 }
 
 /// How an interrupted ride is taken up: as it was started, or as what is chosen

@@ -17,10 +17,12 @@ use coach_app_core::prepare::RideChoice;
 use coach_app_core::review::Transfer;
 use coach_app_core::ride::RideAction;
 use coach_app_core::sync::{AccountState, Secret};
+use coach_app_core::sync::{DifferenceAction, DifferenceKind, SyncDifference, SyncOverview};
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{Id, ProfileField, ProfileValue, ProposalStatus, Ride, Source};
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, options};
+use serde_json::{Value, json};
 
 const KEY: &str = "not-a-real-key";
 
@@ -31,6 +33,61 @@ struct Behaviour {
     status: AtomicU32,
     /// The first line of every request.
     requests: Mutex<Vec<String>>,
+    /// Its calendar.
+    events: Mutex<Vec<Value>>,
+    /// Its rides, as it lists them.
+    activities: Mutex<Vec<Value>>,
+    /// The file of each of them.
+    file: Mutex<Vec<u8>>,
+}
+
+impl Behaviour {
+    /// What it says to a request that is as it should be.
+    fn reply(&self, line: &str, number: usize, body: &[u8]) -> (u32, Vec<u8>) {
+        let mut parts = line.split(' ');
+        let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
+        let path = path.split('?').next().unwrap();
+        let json = |value: Value| value.to_string().into_bytes();
+        if path.ends_with("/file") {
+            return (200, self.file.lock().unwrap().clone());
+        }
+        if path.ends_with("/activities") {
+            return match method {
+                "GET" => (200, json(self.activities.lock().unwrap().clone().into())),
+                _ => (
+                    201,
+                    json(json!({"id": "i99", "activities": [{"id": "i99"}]})),
+                ),
+            };
+        }
+        let Some((_, id)) = path.split_once("/events") else {
+            // Whoever is asked for.
+            let id = path.rsplit('/').next().unwrap();
+            return (200, RIDER.replace("i7", id).into_bytes());
+        };
+        let id: Option<usize> = id.trim_start_matches('/').parse().ok();
+        let mut events = self.events.lock().unwrap();
+        let known = events.iter().position(|event| event["id"] == json!(id));
+        match (method, id, known) {
+            ("GET", None, _) => (200, json(events.clone().into())),
+            ("POST", ..) => {
+                let mut event: Value = serde_json::from_slice(body).unwrap();
+                event["id"] = number.into();
+                events.push(event.clone());
+                (200, json(event))
+            }
+            (_, _, None) => (404, b"{}".to_vec()),
+            ("PUT", _, Some(at)) => {
+                let changes: Value = serde_json::from_slice(body).unwrap();
+                for (key, value) in changes.as_object().unwrap() {
+                    events[at][key] = value.clone();
+                }
+                (200, json(events[at].clone()))
+            }
+            ("DELETE", _, Some(at)) => (200, json(events.remove(at))),
+            (_, _, Some(at)) => (200, json(events[at].clone())),
+        }
+    }
 }
 
 /// A server that answers as intervals.icu does, as far as the app asks.
@@ -58,6 +115,12 @@ impl Server {
 
     fn says(&self, status: u32) {
         self.behaviour.status.store(status, Ordering::Relaxed);
+    }
+
+    /// Changes the event of a session, as the rider can on the platform's own page.
+    fn edit(&self, title: &str, change: impl FnOnce(&mut Value)) {
+        let mut events = self.behaviour.events.lock().unwrap();
+        change(events.iter_mut().find(|e| e["name"] == title).unwrap());
     }
 
     fn requests(&self, beginning: &str) -> usize {
@@ -103,28 +166,16 @@ fn answer(stream: &mut TcpStream, behaviour: &Behaviour) {
         requests.len()
     };
     let status = behaviour.status.load(Ordering::Relaxed);
-    let (status, body) = if status != 0 {
-        (status, "{}".to_owned())
-    } else if line.contains("/activities") {
-        (
-            201,
-            r#"{"id": "i99", "activities": [{"id": "i99"}]}"#.to_owned(),
-        )
-    } else if line.contains("/events") && line.starts_with("DELETE") {
-        (200, "{}".to_owned())
-    } else if line.contains("/events") {
-        let mut event: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        event["id"] = number.into();
-        (200, event.to_string())
-    } else {
-        (200, RIDER.to_owned())
+    let (status, body) = match status {
+        0 => behaviour.reply(&line, number, &body),
+        status => (status, b"{}".to_vec()),
     };
-    let answer = format!(
+    let head = format!(
         "HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Type: application/json\r\n\
-         Content-Length: {}\r\n\r\n{body}",
+         Content-Length: {}\r\n\r\n",
         body.len()
     );
-    let _ = stream.write_all(answer.as_bytes());
+    let _ = stream.write_all(&[head.as_bytes(), &body].concat());
 }
 
 fn bench(server: &Server) -> Bench {
@@ -204,6 +255,9 @@ async fn an_account_is_tried_kept_apart_and_forgotten() {
 
     server.says(0);
     assert_eq!(app.dispatch(command).await.unwrap(), Answer::Done);
+    // Nothing that is invented may get there.
+    let invented = Failure::from(&app.fill_with_demo().await.unwrap_err());
+    assert_eq!(invented.kind, FailureKind::NotNow);
     assert_eq!(app.sync().latest().account, AccountState::Connected);
     let mode = std::fs::metadata(&file).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
@@ -272,8 +326,47 @@ async fn the_calendar_is_mirrored_as_it_changes() {
         .await
         .unwrap();
     until_in_sync(app).await;
+    // Deleted here, it is still there: the rider says what becomes of that.
+    let still = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionStillThere).cloned();
+    let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
+    assert!(
+        shown.text.ends_with("was deleted here and is still there."),
+        "{shown:?}"
+    );
+    let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
+    assert_eq!(labels, ["Delete it there too", "Leave it there"]);
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(server.requests("DELETE"), 0);
+    app.settle_difference(&*shown.id, DifferenceAction::KeepMine)
+        .await
+        .unwrap();
+    assert!(still(&app.sync().latest()).is_none());
+    until(app, |s| s.is_busy).await;
+    until_in_sync(app).await;
     assert_eq!(server.requests("DELETE /api/v1/athlete/i7/events/"), 1);
     assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), sent);
+
+    // A whole plan is told in one, and can be left there.
+    let plan = app.plan().latest().active.clone().unwrap().id;
+    app.delete_plan(plan).await.unwrap();
+    let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
+    assert!(
+        shown
+            .text
+            .contains("sessions that were deleted here are still there"),
+        "{shown:?}"
+    );
+    app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs)
+        .await
+        .unwrap();
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(still(&app.sync().latest()).is_none());
+    assert_eq!(server.requests("DELETE"), 1);
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    until(app, |s| s.waiting > 0 || s.is_busy).await;
+    until_in_sync(app).await;
 
     // Switched off, nothing more goes there.
     let off = SettingValue::Bool(false);
@@ -328,6 +421,7 @@ async fn a_ride_goes_there_when_the_rider_says_so() {
     assert!(!review().asks_to_upload);
     let text = review().upload_text.clone().unwrap();
     assert_eq!(text, "Waiting to be sent to intervals.icu");
+    assert_eq!(review().upload_page, None);
     let mut shown = app.review();
     let sent = shown.until(|state| {
         state
@@ -341,6 +435,11 @@ async fn a_ride_goes_there_when_the_rider_says_so() {
         "{text}"
     );
     assert_eq!(server.requests("POST /api/v1/athlete/i7/activities"), 1);
+    let page = review().upload_page.clone();
+    assert_eq!(
+        page.as_deref(),
+        Some("https://intervals.icu/activities/i99")
+    );
 
     // No.
     let id = ride(&bench).await;
@@ -395,7 +494,7 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
     server.says(422);
     app.sync_now().await.unwrap();
     let state = sync.until(|s| s.refused == 1 && !s.is_busy).await.unwrap();
-    assert_eq!(state.waiting, 0);
+    assert_eq!((state.waiting, &*state.status), (0, "1 refused"));
     upload_says(app, "Refused by intervals.icu: ").await;
     app.close().await;
 
@@ -446,5 +545,360 @@ async fn the_profile_there_is_only_a_proposal_here() {
     assert_eq!(app.pull_profile().await.unwrap(), None);
     app.undo(again.id).await.unwrap();
     assert_eq!(ftp(), Some(ProfileValue::Ftp(190)));
+    app.close().await;
+}
+
+/// Waits for an overview like this, for a while.
+async fn until(app: &App, is_wanted: impl Fn(&SyncOverview) -> bool) -> Arc<SyncOverview> {
+    let mut sync = app.sync();
+    let wait = tokio::time::timeout(Duration::from_secs(600), sync.until(is_wanted));
+    match wait.await {
+        Ok(state) => state.unwrap(),
+        Err(_) => panic!("{:?}", app.sync().latest()),
+    }
+}
+
+/// The rider with the figures that the server has.
+async fn same_rider(bench: &Bench) {
+    bench.set_rider(200).await;
+    let value = ProfileValue::MaxHeartRate(191);
+    bench.app.set_figure(value, None).await.unwrap();
+}
+
+fn of_kind(state: &SyncOverview, kind: DifferenceKind) -> Option<&SyncDifference> {
+    state.differences.iter().find(|d| d.kind == kind)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = || app.calendar().latest().next.clone().unwrap();
+    let ours = next();
+    let is_changed = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChanged).is_some();
+
+    server.edit(&ours.title, |event| {
+        event["start_date_local"] = "2026-12-23T00:00:00".into();
+        event["name"] = "Moved by hand".into();
+    });
+    app.sync_now().await.unwrap();
+    let state = until(app, is_changed).await;
+    let shown = of_kind(&state, DifferenceKind::SessionChanged)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        shown.text,
+        format!(
+            "{}, Tue 22 Dec: it is on Wed 23 Dec and is called \"Moved by hand\" there.",
+            ours.title
+        )
+    );
+    assert_eq!(shown.choices.len(), 2);
+    assert_eq!(next().title, ours.title);
+
+    // Taken over it is a proposal, and nothing has changed yet.
+    let take = Command::SettleDifference {
+        id: shown.id.clone(),
+        action: DifferenceAction::TakeTheirs,
+    };
+    let Answer::Proposed(made) = app.dispatch(take.clone()).await.unwrap() else {
+        panic!("no proposal");
+    };
+    assert_eq!(made.status, ProposalStatus::Pending);
+    assert_eq!(next().title, ours.title);
+    let state = app.sync().latest();
+    let waiting = of_kind(&state, DifferenceKind::SessionChanged).unwrap();
+    assert_eq!(
+        (waiting.proposal, waiting.choices.len()),
+        (Some(made.id), 1)
+    );
+    let again = Failure::from(&app.dispatch(take).await.unwrap_err());
+    assert_eq!(again.kind, FailureKind::NotNow);
+    app.accept(made.id).await.unwrap();
+    assert_eq!(next().title, "Moved by hand");
+    assert_eq!(next().date, TODAY.tomorrow().unwrap());
+    let is_settled =
+        |s: &SyncOverview| s.differences.is_empty() && s.status == "in sync" && !s.is_busy;
+    until(app, is_settled).await;
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    until(app, is_settled).await;
+
+    // Deleted there, and kept.
+    let sent = server.requests("POST");
+    server
+        .behaviour
+        .events
+        .lock()
+        .unwrap()
+        .retain(|e| e["name"] != "Moved by hand");
+    app.sync_now().await.unwrap();
+    let state = until(app, |s| {
+        of_kind(s, DifferenceKind::SessionDeleted).is_some()
+    })
+    .await;
+    let shown = of_kind(&state, DifferenceKind::SessionDeleted).unwrap();
+    assert_eq!(shown.text, "Moved by hand, Wed 23 Dec, was deleted there.");
+    assert_eq!(server.requests("POST"), sent);
+    app.settle_difference(&*shown.id, DifferenceAction::KeepMine)
+        .await
+        .unwrap();
+    until(app, is_settled).await;
+    server.edit("Moved by hand", |_| {});
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_was_changed_on_both_sides_is_not_replaced_unasked() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    connect(app).await;
+    until_in_sync(app).await;
+    let ours = app.calendar().latest().next.clone().unwrap();
+    server.edit(&ours.title, |event| {
+        event["start_date_local"] = "2026-12-24T00:00:00".into();
+    });
+    app.move_session(ours.id, TODAY.tomorrow().unwrap())
+        .await
+        .unwrap();
+    let both = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).cloned();
+    let shown = both(&*until(app, |s| both(s).is_some() && !s.is_busy).await).unwrap();
+    assert_eq!(
+        shown.text,
+        format!(
+            "{}, Wed 23 Dec, was changed here, and there as well: it is on Thu 24 Dec there.",
+            ours.title
+        )
+    );
+    // However long it takes, and also for another run of the app.
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(7200)).await;
+    assert_eq!(server.requests("PUT"), 0);
+    app.close().await;
+    // Closed, it leaves the rest to the next one, though it is still held here.
+    let closed = server.requests("");
+    app.move_session(ours.id, TODAY.tomorrow().unwrap())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(7200)).await;
+    assert_eq!(server.requests(""), closed);
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(server.address.clone());
+    let app = &App::attach(again).unwrap();
+    let shown = both(&*until(app, |s| both(s).is_some() && !s.is_busy).await).unwrap();
+    assert_eq!(server.requests("PUT"), 0);
+
+    app.settle_difference(&*shown.id, DifferenceAction::KeepMine)
+        .await
+        .unwrap();
+    until(app, |s| {
+        s.differences.is_empty() && s.waiting == 0 && server.requests("PUT") == 1
+    })
+    .await;
+    server.edit(&ours.title, |event| {
+        let date = event["start_date_local"].as_str().unwrap();
+        assert!(date.starts_with("2026-12-23"), "{date}");
+    });
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_of_one_account_reaches_another() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    connect(app).await;
+    until_in_sync(app).await;
+    let review = || app.review().latest().ride().cloned().unwrap();
+    // One ride is there; another, and a session, wait for the server to come back.
+    let sent = ride(&bench).await;
+    app.answer_upload(sent, true).await.unwrap();
+    until(app, |s| {
+        s.waiting == 0 && server.requests("POST /api/v1/athlete/i7/activities") == 1
+    })
+    .await;
+    app.pull_profile().await.unwrap().unwrap();
+    server.says(503);
+    let waiting = ride(&bench).await;
+    app.answer_upload(waiting, true).await.unwrap();
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    app.move_session(next, TODAY.tomorrow().unwrap())
+        .await
+        .unwrap();
+    until(app, |s| s.waiting > 0 && s.problem.is_some() && !s.is_busy).await;
+
+    // Another one, as somebody types it who does not know what the platform calls him.
+    app.set_setting("sync.calendar", SettingValue::Bool(false))
+        .await
+        .unwrap();
+    server.says(0);
+    app.connect_intervals("i8", Secret::new(KEY)).await.unwrap();
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    let state = app.sync().latest();
+    assert_eq!(
+        (state.waiting, state.refused, &state.last_sync),
+        (0, 0, &None)
+    );
+    for id in [sent, waiting] {
+        app.open_ride(id).await.unwrap();
+        assert_eq!(review().upload, Transfer::NotSent);
+        assert_eq!(
+            (review().upload_text.clone(), review().upload_page.clone()),
+            (None, None)
+        );
+        assert!(review().asks_to_upload);
+    }
+    for writing in ["POST", "PUT", "DELETE"] {
+        assert_eq!(server.requests(&format!("{writing} /api/v1/athlete/i8")), 0);
+    }
+    // What the first one's profile said is not proposed for the second any more.
+    let proposals = app.proposals().latest();
+    assert!(proposals.pending.is_empty());
+    let because = proposals.recent[0].closed_because.as_deref();
+    assert_eq!(because, Some("its account is no longer connected"));
+
+    // Without an account there is nothing either.
+    app.disconnect_intervals().await.unwrap();
+    assert_eq!(app.sync().latest().waiting, 0);
+    assert!(review().upload_text.is_none() && !review().asks_to_upload);
+
+    // The first comes back: his ride goes to him, and what was there is known.
+    let before = server.requests("POST /api/v1/athlete/i7/events");
+    connect(app).await;
+    until_in_sync(app).await;
+    assert_eq!(
+        server.requests("POST /api/v1/athlete/i7/activities"),
+        3,
+        "one of them failed"
+    );
+    assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), before);
+    assert!(review().upload_page.is_some());
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn figures_and_rides_there_are_told_without_changing_anything() {
+    // A ride that another recorder has sent there.
+    let elsewhere = Bench::ready().await;
+    let there = ride(&elsewhere).await;
+    let path = elsewhere.app.fit_file(there).await.unwrap();
+    let file = std::fs::read(path).unwrap();
+    elsewhere.app.close().await;
+
+    let server = Server::new();
+    *server.behaviour.file.lock().unwrap() = file;
+    *server.behaviour.activities.lock().unwrap() = vec![
+        json!({"id": "i55", "start_date_local": "2026-12-22T17:30:00", "type": "Ride",
+            "name": "Evening ride", "elapsed_time": 2700}),
+        json!({"id": "i56", "start_date_local": "2026-12-20T09:00:00", "type": "Run",
+            "name": "A run"}),
+        json!({"id": "1", "start_date_local": "2026-12-19T09:00:00", "source": "STRAVA",
+            "_note": "STRAVA activities are not available via the API"}),
+        json!({"id": "i57", "start_date_local": "2026-12-18T09:00:00", "type": "Ride",
+            "name": "Deleted here", "external_id": "coach-ride-1"}),
+    ];
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    // Not mirrored: looking only reads.
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let state = until(app, |s| s.compared_unix_ms.is_some()).await;
+    let texts: Vec<&str> = state.differences.iter().map(|d| &*d.text).collect();
+    assert_eq!(
+        texts,
+        [
+            "FTP: 200 W there, 190 W here.",
+            "Maximum heart rate: 191 bpm there, not set here.",
+            "Evening ride, Tue 22 Dec, 17:30 (45 min), is there and not here.",
+            "1 ride of the last 30 days came there from a service that does not let other apps \
+             read them, such as Strava. To have them here, import their files.",
+        ]
+    );
+    assert!(app.proposals().latest().pending.is_empty());
+
+    let settle = |id: &str| app.settle_difference(id, DifferenceAction::TakeTheirs);
+    settle("figure:ftp_w").await.unwrap();
+    let ftp = || bench.rider_value(ProfileField::Ftp);
+    assert_eq!(ftp(), Some(ProfileValue::Ftp(190)));
+    let pending = app.proposals().latest().pending[0].clone();
+    assert_eq!(pending.changes, ["FTP 190 → 200 W"]);
+    app.accept(pending.id).await.unwrap();
+    assert_eq!(ftp(), Some(ProfileValue::Ftp(200)));
+    assert!(
+        !app.sync()
+            .latest()
+            .differences
+            .iter()
+            .any(|d| d.id == "figure:ftp_w")
+    );
+    assert!(settle("figure:ftp_w").await.is_err());
+    assert!(settle("withheld").await.is_err());
+
+    settle("ride:i55").await.unwrap();
+    assert!(of_kind(&app.sync().latest(), DifferenceKind::Ride).is_none());
+    let today = app.calendar().latest().day(TODAY).unwrap().clone();
+    let id = today.cards[0].ride.unwrap();
+    app.open_ride(id).await.unwrap();
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert!(!review.asks_to_upload);
+    assert_eq!(
+        review.upload_page.as_deref(),
+        Some("https://intervals.icu/activities/i55")
+    );
+    for writing in ["POST", "PUT", "DELETE"] {
+        assert_eq!(server.requests(writing), 0);
+    }
+    // Every hour again, and no oftener.
+    let looked = server.requests("GET");
+    tokio::time::sleep(Duration::from_secs(3000)).await;
+    assert_eq!(server.requests("GET"), looked);
+    tokio::time::sleep(Duration::from_secs(1200)).await;
+    assert!(server.requests("GET") > looked);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_the_mirror_on_and_off_counts_at_once() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    let mirror = |on| app.set_setting("sync.calendar", SettingValue::Bool(on));
+
+    // Everything is noted, the server is down, and the rider thinks better of it.
+    server.says(503);
+    mirror(true).await.unwrap();
+    until(app, |s| s.waiting > 60 && s.problem.is_some() && !s.is_busy).await;
+    let tried = server.requests("POST");
+    server.says(0);
+    mirror(false).await.unwrap();
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1000)).await;
+    assert_eq!(server.requests("POST"), tried);
+    assert_eq!(app.sync().latest().waiting, 0);
+
+    // Turned on it goes there without waiting for the next change.
+    mirror(true).await.unwrap();
+    until(app, |s| {
+        s.waiting == 0 && s.last_sync.is_some() && !s.is_busy
+    })
+    .await;
+    assert!(server.requests("POST") > tried + 60);
     app.close().await;
 }
