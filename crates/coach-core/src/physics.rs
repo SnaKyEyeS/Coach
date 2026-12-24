@@ -44,6 +44,19 @@ pub const LEAST_SHELTER: f64 = -0.07;
 /// The most that a shelter may be: no air at all. Nobody comes near it.
 pub const MOST_SHELTER: f64 = 1.0;
 
+/// Rider and bicycle, in kg: more than twice the heaviest rider of a profile, with luggage.
+const HEAVIEST: f64 = 500.0;
+/// The air, in kg/m³: at -60 °C at sea level it is 1.66.
+const DENSEST_AIR: f64 = 2.0;
+/// Rolling resistance coefficient: beyond this one pushes the bicycle; loose sand has some 0.3.
+const ROUGHEST_ROAD: f64 = 1.0;
+/// Drag area, in m²: ten times that of an upright rider, as with a parachute.
+const LARGEST_DRAG_AREA: f64 = 5.0;
+/// In m/s: nobody has ridden a bicycle faster, not even behind a car (some 82 m/s).
+const FASTEST: f64 = 100.0;
+/// In metres, ridden or climbed: 25 times around the earth.
+const FURTHEST: f64 = 1e9;
+
 /// Rider, bicycle and air.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RidingParameters {
@@ -221,33 +234,33 @@ impl VirtualBike {
     /// The bicycle that [`state`](Self::state) told of.
     ///
     /// # Errors
-    /// [`NoBicycle`] if there cannot be such a one: a mass, a density or a highest speed that
-    /// is not above 0, a resistance below 0, an efficiency that is not above 0 and at most 1, a
-    /// speed below 0 or above the highest, or anything that is not a finite number.
+    /// [`NoBicycle`] if there cannot be such a one: a mass, a density, an efficiency or a
+    /// highest speed that is not above 0, any other number but the distance below 0, one above
+    /// its limit ([`HEAVIEST`] and those after it), a speed above the highest, or anything that
+    /// is not a finite number.
     pub fn from_state(state: BikeState) -> Result<Self, NoBicycle> {
-        let is_above_zero = |value: f64| value.is_finite() && value > 0.0;
-        let is_at_least_zero = |value: f64| value.is_finite() && value >= 0.0;
         let most = f64::from(state.max_speed_mps);
-        let is_one = [
-            state.mass_kg,
-            state.air_density_kg_m3,
-            state.efficiency,
-            most,
-        ]
-        .into_iter()
-        .all(is_above_zero)
-            && [
-                state.rolling_resistance,
-                state.drag_area_m2,
-                state.wheel_mass_kg,
-                state.climbed_m,
-                state.speed_mps,
-            ]
+        let above_zero = [
+            (state.mass_kg, HEAVIEST),
+            (state.air_density_kg_m3, DENSEST_AIR),
+            (state.efficiency, 1.0),
+            (most, FASTEST),
+        ];
+        let at_least_zero = [
+            (state.rolling_resistance, ROUGHEST_ROAD),
+            (state.drag_area_m2, LARGEST_DRAG_AREA),
+            (state.wheel_mass_kg, HEAVIEST),
+            (state.climbed_m, FURTHEST),
+            (state.speed_mps, most),
+            (state.distance_m.abs(), FURTHEST),
+        ];
+        // What is not a number is within no limits.
+        let is_one = above_zero
             .into_iter()
-            .all(is_at_least_zero)
-            && state.efficiency <= 1.0
-            && state.speed_mps <= most
-            && state.distance_m.is_finite();
+            .all(|(value, limit)| value > 0.0 && value <= limit)
+            && at_least_zero
+                .into_iter()
+                .all(|(value, limit)| (0.0..=limit).contains(&value));
         if !is_one {
             return Err(NoBicycle);
         }
@@ -802,6 +815,16 @@ mod tests {
         }
         assert!(above_zero.iter().all(|damage| refuses(*damage, 0.0)));
         assert!(!at_least_zero.iter().any(|damage| refuses(*damage, 0.0)));
+        // Everything has a limit.
+        for value in [1e10, 1e300] {
+            assert!(
+                above_zero
+                    .iter()
+                    .chain(&at_least_zero)
+                    .all(|damage| refuses(*damage, value))
+            );
+        }
+        assert!(refuses(|state, value| state.distance_m = value, -1e10));
         assert!(refuses(|state, value| state.efficiency = value, 1.01));
         assert!(refuses(|state, value| state.speed_mps = value, 22.1));
         assert!(refuses(|state, value| state.distance_m = value, f64::NAN));
