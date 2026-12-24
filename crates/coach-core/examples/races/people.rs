@@ -72,6 +72,82 @@ pub fn a_very_long_race(races: u32) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Whether bots ever get stuck behind somebody or one another, in small fields.
+pub fn few_crawl(races: u32) -> Result<(), Failure> {
+    nobody_crawls(&[2, 3, 4, 5, 6], races)
+}
+
+/// The same in fields of some size.
+pub fn some_crawl(races: u32) -> Result<(), Failure> {
+    nobody_crawls(&[7, 8, 9, 11], races)
+}
+
+/// The same in large fields.
+pub fn many_crawl(races: u32) -> Result<(), Failure> {
+    nobody_crawls(&[13, 16, 20], races)
+}
+
+/// So many races, the sizes one after another, and in turn with a person who does not ride, who
+/// rides slowly, sensibly and hard.
+fn nobody_crawls(sizes: &[usize], races: u32) -> Result<(), Failure> {
+    /// Slower than this on a level road, in m/s, is crawling; for longer than so many seconds,
+    /// and not in the first ones, it is being stuck.
+    const CRAWLING: f64 = 4.0;
+    const LONGEST: u32 = 5;
+    const START: u32 = 60;
+    let manners = [
+        Manner::Absent,
+        Manner::Constant(140),
+        Manner::Sensible,
+        Manner::Constant(300),
+    ];
+    let (mut stuck, mut never, mut longest) = (Vec::new(), 0, 0);
+    for seed in 0..races {
+        let count = sizes[seed as usize % sizes.len()];
+        let manner = manners[seed as usize / sizes.len() % manners.len()];
+        let mut race = race(bots(count, 100.0, Style::Steady), &flat(10_000.0)?, seed)?;
+        let mut person = Person::new(manner, seed);
+        let mut crawled = vec![0; count];
+        let mut worst = 0;
+        let mut is_racing = true;
+        // Nobody needs as long as this.
+        for tenths in 0..24_000 {
+            if !is_racing {
+                break;
+            }
+            let power = person.power(tenths, &race);
+            race.advance(power, Duration::from_millis(100));
+            if tenths % 10 != 0 || tenths < 10 * START {
+                continue;
+            }
+            is_racing = false;
+            for view in race.riders() {
+                let RiderId::Bot(bot) = view.ranked.rider else {
+                    continue;
+                };
+                let is_home = view.ranked.time_s.is_some();
+                is_racing |= !is_home;
+                let is_slow = !is_home && view.speed < CRAWLING;
+                crawled[bot] = if is_slow { crawled[bot] + 1 } else { 0 };
+                worst = worst.max(crawled[bot]);
+            }
+        }
+        never += usize::from(is_racing);
+        longest = longest.max(worst);
+        if worst > LONGEST {
+            stuck.push(format!("{seed}/{count}/{manner:?}"));
+        }
+    }
+    let count = stuck.len();
+    stuck.truncate(8);
+    row(
+        &format!("{sizes:?} bots, 10 km, {races} races: some crawl"),
+        &format!("in {count}, at the longest {longest} s; do not come home in {never}"),
+        &format!("0 and 0 {stuck:?}"),
+    );
+    Ok(())
+}
+
 /// The one whom the owner may well be: somewhat more than a wheel takes, and all the time.
 pub fn steady_200(races: u32) -> Result<(), Failure> {
     among_equals("200 W", Manner::Constant(200), 11, races)

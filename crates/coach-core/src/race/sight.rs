@@ -9,11 +9,10 @@ use super::road::{EDGE, FILE};
 use super::shelter::{BICYCLE_LENGTH, Place};
 
 /// Two riders who are level are at least so far apart, in metres: the width of a handlebar
-/// and a little air.
+/// and a little air. Who is less far aside is in the way of one who comes from behind. It is
+/// the same number that [`moves`](super::moves) holds him up by: whoever is stopped by another
+/// must see him, or he pushes against him for ever.
 pub(super) const APART: f64 = 0.5;
-/// Who is less far aside than this is in the way of one who comes from behind, in metres. A
-/// little less than [`APART`], so that one who rides beside another is not held up by him.
-const IN_THE_WAY: f64 = 0.45;
 /// Who is less far aside than this rides in the same line, in metres.
 const SAME_LINE: f64 = 0.35;
 /// The place behind a wheel is taken by whoever is there with a gap of less than this, in
@@ -145,12 +144,12 @@ impl<'a> Sight<'a> {
             .max_by(|a, b| a.place.along_m.total_cmp(&b.place.along_m))
     }
 
-    /// The last one of his group, those who fall back not counted.
-    pub(super) fn last(&self) -> Option<&'a Seen> {
+    /// The speed of the fastest of his group, those who fall back not counted.
+    pub(super) fn fastest(&self) -> Option<f64> {
         self.group()
-            .map(|(_, other)| other)
-            .filter(|other| !other.falls_back)
-            .min_by(|a, b| a.place.along_m.total_cmp(&b.place.along_m))
+            .filter(|(_, other)| !other.falls_back)
+            .map(|(_, other)| other.speed)
+            .max_by(f64::total_cmp)
     }
 
     /// How many of his group are ahead of him, those who fall back not counted.
@@ -240,9 +239,7 @@ impl<'a> Sight<'a> {
         self.others()
             .filter(|(_, other)| {
                 let ahead = self.ahead(other);
-                ahead > 0.0
-                    && ahead < LOOKING_AHEAD
-                    && (other.place.aside_m - line_m).abs() < IN_THE_WAY
+                ahead > 0.0 && ahead < LOOKING_AHEAD && (other.place.aside_m - line_m).abs() < APART
             })
             .min_by(|(_, a), (_, b)| a.place.along_m.total_cmp(&b.place.along_m))
     }
@@ -264,7 +261,7 @@ impl<'a> Sight<'a> {
                 }
             });
             let beside = self.others().any(|(_, other)| {
-                let (low, high) = (here.min(line) - IN_THE_WAY, here.max(line) + IN_THE_WAY);
+                let (low, high) = (here.min(line) - APART, here.max(line) + APART);
                 self.ahead(other).abs() < BICYCLE_LENGTH + 0.1
                     && (low..high).contains(&other.place.aside_m)
             });

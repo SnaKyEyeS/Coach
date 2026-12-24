@@ -486,17 +486,77 @@ fn a_bot_attacks_when_it_is_told_to() {
     assert_eq!(race.ranking()[0].rider, RiderId::Bot(2));
 }
 
+/// Turns are drawn by lot and some are short, so one race says little: over several of them
+/// everybody works who is there.
 #[test]
 fn everybody_takes_his_turn_in_the_wind() {
-    let mut race = equal(8, 5, &road(&[(9000.0, 0.0)]));
     let mut led = [0; 6];
-    for _ in 0..500 {
-        race.advance(Watts(0), SECOND);
-        led[race.ranking()[0].rider.index()] += 1;
+    let (mut idle, mut together) = (0, 0);
+    for seed in 0..8 {
+        let mut race = equal(seed, 5, &road(&[(6000.0, 0.0)]));
+        let mut here = [0; 6];
+        for _ in 0..300 {
+            race.advance(Watts(0), SECOND);
+            here[race.ranking()[0].rider.index()] += 1;
+        }
+        let views = race.riders();
+        let bots = views
+            .iter()
+            .filter(|view| view.ranked.rider != RiderId::Human);
+        for view in bots.filter(|view| view.gap_m < 25.0) {
+            together += 1;
+            idle += usize::from(here[view.ranked.rider.index()] < 5);
+        }
+        for (all, here) in led.iter_mut().zip(here) {
+            *all += here;
+        }
     }
-    assert!(led[1..].iter().all(|seconds| *seconds > 20), "{led:?}");
-    // And most of them are still together.
-    assert!(race.groups().iter().any(|group| group.len() >= 4));
+    // 480 s for each on average.
+    assert!(led[1..].iter().all(|seconds| *seconds > 240), "{led:?}");
+    assert!(
+        together >= 30 && 4 * idle < together,
+        "{idle} of {together}"
+    );
+}
+
+/// Nobody gets stuck behind another, or behind one who does not ride: on a level road all are
+/// soon faster than walking and stay so, and all come home. `examples/races` looks at
+/// thousands of races, rows `crawl-few` to `crawl-many`.
+#[test]
+fn nobody_crawls() {
+    // 4 m/s; no more than so many seconds, and not at the start.
+    const LONGEST: u32 = 5;
+    // Those after the first ones got stuck before 2026-12-24.
+    let stuck = [125, 173, 266, 1179, 1380, 1397, 1444, 1940];
+    for seed in (0..24).chain(stuck) {
+        let count = [2, 3, 4, 5, 5, 8, 11, 20][seed as usize % 8];
+        // One who never starts, one who is slow, and one who does what his wheel takes.
+        let rides = |race: &Race| match seed / 8 % 3 {
+            0 => 0.0,
+            1 => 140.0,
+            _ => race
+                .human()
+                .wheel
+                .map_or(230.0, |wheel| wheel.power_w)
+                .min(500.0),
+        };
+        let mut race = equal(seed, count, &road(&[(2500.0, 0.0)]));
+        let mut slow = vec![0; count + 1];
+        for second in 0..500 {
+            race.advance(Watts(rides(&race) as i16), SECOND);
+            for (slow, rider) in slow.iter_mut().zip(&race.state.riders).skip(1) {
+                let speed = rider.bike.state().speed_mps;
+                let is_slow = second > 60 && rider.finished_s.is_none() && speed < 4.0;
+                *slow = if is_slow { *slow + 1 } else { 0 };
+                assert!(*slow <= LONGEST, "seed {seed}, {count} bots, {second} s");
+            }
+        }
+        let bots = &race.state.riders[1..];
+        assert!(
+            bots.iter().all(|bot| bot.finished_s.is_some()),
+            "seed {seed}, {count} bots"
+        );
+    }
 }
 
 #[test]
@@ -804,7 +864,8 @@ fn shelter_does_not_end_at_the_line() {
             }
         }
     }
-    assert!(largest < 0.1, "{largest}");
+    // Riders who go aside change it by as much as this in a step; the line changed it by 0.5.
+    assert!(largest < 0.2, "{largest}");
 }
 
 /// Who stands where at the start is drawn by lot, for the person too, and nobody starts ahead

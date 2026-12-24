@@ -357,9 +357,10 @@ impl Bot {
         let aside = sight.mine().place.aside_m;
         let most = self.in_the_wind(at);
         let is_out_of_the_way = aside.abs() > BESIDE_THE_BUNCH - 0.5;
-        let drive = match sight.last().filter(|_| is_out_of_the_way) {
-            Some(last) => {
-                let gain = reach(at.rolling.speed, (last.speed - FALLING_BACK).max(1.0));
+        // Slower than whoever rides freely, and not than one who is held up, perhaps by himself.
+        let drive = match sight.fastest().filter(|_| is_out_of_the_way) {
+            Some(bunch) => {
+                let gain = reach(at.rolling.speed, (bunch - FALLING_BACK).max(1.0));
                 at.rolling.gain(gain).at_most(most)
             }
             None => Drive::power(most),
