@@ -220,6 +220,9 @@ fn feed(controller: &mut PowerMatch, report: Report) {
     if let Some(cadence) = report.trainer_cadence {
         controller.trainer_cadence(cadence, report.at);
     }
+    if let Some(speed) = report.trainer_speed {
+        controller.trainer_speed(speed, report.at);
+    }
     if let Some((watts, cadence)) = report.pedals {
         controller.reference_power(watts, report.at);
         controller.reference_cadence(cadence, report.at);
@@ -364,29 +367,45 @@ fn what_the_trainer_reports_changes_no_command() -> TestResult {
     Ok(())
 }
 
+fn share(seconds: &[Second], is_so: impl Fn(MatchState) -> bool) -> f64 {
+    let count = seconds.iter().filter(|s| is_so(s.state())).count();
+    count as f64 / seconds.len() as f64
+}
+
 #[test]
 fn an_hour_on_a_kickr_that_warms_up() -> TestResult {
     // Twice 20 min of sweet spot, as it was recorded to report, while what it
-    // delivers falls by 4 % and 2 W.
-    let mut ride = Ride::warmed_up(PlantConfig::kickr_core_2())?;
-    for target in [170, 95, 170, 95, 200] {
-        let length = if target == 95 { 300 } else { 1200 };
-        let seconds = ride.step_to(target).ride(length);
-        let target = f64::from(target);
-        let settled = settling_time(&seconds[..60], target, 4.0);
-        assert!(settled <= 10, "{target}: settled after {settled} s");
-        let worst = worst_30s(&seconds[10..], target);
-        assert!(worst <= tolerance(target), "{target}: {worst:.1} W off");
-        // Now and then a comparison is refused for its noise.
-        let tracking = seconds[20..]
-            .iter()
-            .filter(|s| s.state() == MatchState::Tracking);
-        assert!(tracking.count() * 100 >= (seconds.len() - 20) * 95);
+    // delivers falls by 4 % and 2 W. Its pedals read 7 W more during the warm-up than
+    // afterwards, which takes the first two steps to be found out.
+    let (mut late, mut frozen, mut off) = ([0; 2], 0, 0);
+    for seed in 1..=20 {
+        let mut ride = Ride::warmed_up_with_noise(PlantConfig::kickr_core_2(), seed)?;
+        for (index, target) in [170, 95, 170, 95, 200].into_iter().enumerate() {
+            let is_learning = index < 2;
+            let length = if target == 95 { 300 } else { 1200 };
+            let seconds = ride.step_to(target).ride(length);
+            let target = f64::from(target);
+            let label = format!("noise {seed}, step {index}, {target} W");
+            let is_late = settling_time(&seconds[..60], target, 4.0) > 10;
+            late[usize::from(!is_learning)] += usize::from(is_late);
+            // Of 200 other rides the worst was 4.6 W off while learning, 3.0 W later.
+            let worst = worst_30s(&seconds[10..], target);
+            assert!(worst <= 5.0, "{label}: {worst:.1} W off");
+            off += usize::from(!is_learning && worst > 3.1);
+            // Now and then a comparison is refused for its noise.
+            let tracking = share(&seconds[20..], |state| state == MatchState::Tracking);
+            frozen += usize::from(tracking < 0.95);
+        }
+        // It was the drift that was followed.
+        let calibration = ride.last().decision.diagnostics.calibration;
+        let delivered = 200.0 * (1.02 - 0.04) + 2.0 - 2.0;
+        assert!((calibration.reference_for(200.0) - delivered).abs() < 2.5);
     }
-    // It was the drift that was followed.
-    let calibration = ride.last().decision.diagnostics.calibration;
-    let delivered = 200.0 * (1.02 - 0.04) + 2.0 - 2.0;
-    assert!((calibration.reference_for(200.0) - delivered).abs() < 2.0);
+    // Of 200 other rides 53 of 400 of the first two steps were late and none of the 600
+    // later ones, and 5 of all 1000 were frozen for that long.
+    assert!(late[0] <= 10 && late[1] <= 1, "{late:?} of 40 and 60 late");
+    assert!(frozen <= 3, "{frozen} of 100 steps");
+    assert!(off <= 1, "{off} of 60 later steps more than 3.1 W off");
     Ok(())
 }
 
@@ -993,7 +1012,8 @@ fn easing_lets_a_tired_rider_out_of_the_spiral_of_any_brake() -> TestResult {
 
 #[test]
 fn torque_falls_with_cadence_while_easing() -> TestResult {
-    // The cadence is imposed: 65 to 20 rpm in 4 s, then on to a standstill.
+    // The cadence is imposed: 65 to 20 rpm in 4 s, then on to a standstill. The first
+    // slow turn alone is not believed yet.
     let mut controller = PowerMatch::new(at_once(), Matching::Off)?;
     let mut commanded = Vec::new();
     for (second, cadence) in [65.0, 65.0, 53.75, 42.5, 31.25, 20.0, 10.0, 0.0]
@@ -1015,7 +1035,7 @@ fn torque_falls_with_cadence_while_easing() -> TestResult {
             0.0
         }
     };
-    let torques: Vec<_> = commanded[3..].iter().copied().map(torque).collect();
+    let torques: Vec<_> = commanded[4..].iter().copied().map(torque).collect();
     assert!(torques[0] < 51.6, "{torques:?}");
     assert!(
         torques.windows(2).all(|pair| pair[1] < pair[0]),

@@ -110,6 +110,12 @@ impl Window {
             .map_or(0.0, |cadence| cadence.high - cadence.low)
     }
 
+    /// The cadence at its beginning and at its end, in rpm.
+    pub(super) fn cadence_change(&self) -> Option<(f64, f64)> {
+        self.cadence
+            .map(|cadence| (f64::from(cadence.first), f64::from(cadence.last)))
+    }
+
     /// Whether the rider stopped pedalling for a part of it: power that comes and
     /// goes says nothing about the meters. No power at all is another matter, as
     /// cadence shows that the cranks turn.

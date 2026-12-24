@@ -92,6 +92,9 @@ fn ride(
             if let Some(cadence) = report.trainer_cadence {
                 controller.trainer_cadence(cadence, report.at);
             }
+            if let Some(speed) = report.trainer_speed {
+                controller.trainer_speed(speed, report.at);
+            }
             if let Some((watts, cadence)) = report.pedals {
                 controller.reference_power(watts, report.at);
                 controller.reference_cadence(cadence, report.at);
