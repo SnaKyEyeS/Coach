@@ -626,7 +626,8 @@ async fn a_race_is_prepared_like_any_ride_and_cannot_start_yet() {
     assert_eq!(state["start_offer"]["refused_text"], NOT_YET);
     assert_eq!(refused(app, json!("start_ride")).await, NOT_YET);
     let way = offer(&state["ride_offers"], "Race");
-    assert_eq!(way["refused_text"], NOT_YET);
+    // Its page can be looked at all the same.
+    assert_eq!(way["refused_text"], Value::Null);
     assert_eq!(way["command"], json!({"choose": {"ride": "race"}}));
     app.close().await;
 }

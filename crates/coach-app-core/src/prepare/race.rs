@@ -13,8 +13,7 @@ use crate::error::Result;
 use crate::worlds;
 
 /// Why no race can be ridden, whatever is chosen; none once the ride knows them. This is the
-/// only place that says so: with `None` here the start of a race and the way to its page are
-/// offered like any other.
+/// only place that says so: with `None` here a race can be started like any other ride.
 pub(super) const NOT_YET: Option<&str> =
     Some("Races cannot be ridden yet: so far they can only be prepared.");
 

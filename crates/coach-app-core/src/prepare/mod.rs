@@ -593,7 +593,7 @@ fn ride_offers(core: &Core) -> Vec<Offer> {
     let ride = RideChoice::Free;
     let free = Offer::new(Action::Ride, "Free ride", Command::Choose { ride });
     let ride = RideChoice::Race;
-    let race = Offer::new(Action::Ride, "Race", Command::Choose { ride }).unless(race::NOT_YET);
+    let race = Offer::new(Action::Ride, "Race", Command::Choose { ride });
     let workout = Offer::to_ask(Action::Ride, "Choose a workout");
     next.into_iter().chain([free, race, workout]).collect()
 }

@@ -11809,7 +11809,7 @@
             "is_advised": false,
             "is_chosen": false,
             "label": "Race",
-            "refused_text": "Races cannot be ridden yet: so far they can only be prepared."
+            "refused_text": null
           }
         ],
         "start_offer": {
@@ -12136,7 +12136,7 @@
             "is_advised": false,
             "is_chosen": false,
             "label": "Race",
-            "refused_text": "Races cannot be ridden yet: so far they can only be prepared."
+            "refused_text": null
           }
         ],
         "start_offer": {
@@ -12284,7 +12284,7 @@
             "is_advised": false,
             "is_chosen": false,
             "label": "Race",
-            "refused_text": "Races cannot be ridden yet: so far they can only be prepared."
+            "refused_text": null
           },
           {
             "about_text": null,
@@ -12501,7 +12501,7 @@
             "is_advised": false,
             "is_chosen": false,
             "label": "Race",
-            "refused_text": "Races cannot be ridden yet: so far they can only be prepared."
+            "refused_text": null
           }
         ],
         "start_offer": {
@@ -12828,7 +12828,7 @@
             "is_advised": false,
             "is_chosen": false,
             "label": "Race",
-            "refused_text": "Races cannot be ridden yet: so far they can only be prepared."
+            "refused_text": null
           }
         ],
         "start_offer": {
