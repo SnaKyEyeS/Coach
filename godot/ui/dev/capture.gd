@@ -23,6 +23,7 @@ var _shots := {
 	"rider-applied": ["mockup", "ready", _rider_applied],
 	"home-coach": ["mockup", "ready", _coach.bind("answer")],
 	"home-coach-open": ["mockup", "ready", _coach.bind("open")],
+	"home-coach-ride-menu": ["mockup", "ready", _ride_menu],
 	"home-coach-missing": ["mockup", "ready", _coach.bind("not_installed")],
 	"home-coach-signed-out": ["mockup", "ready", _coach.bind("not_logged_in")],
 	"home-coach-connecting": ["mockup", "ready", _coach.bind("connecting")],
@@ -233,7 +234,7 @@ func _over(stage: Stage, world_id: String, state: String) -> void:
 			var still: Dictionary = stage.core.object("live_ride").duplicate(true)
 			still.ride.progress = "paused"
 			still.ride.is_paused = true
-			still.ride.standstill = {"title": "Paused", "explanation": "Press Space or Resume to go on."}
+			still.ride.standstill = {"title": "Paused", "explanation": "The clock waits until you go on."}
 			replay.set_area("live_ride", still)
 		"last10":
 			var live: Dictionary = stage.core.object("live_ride").duplicate(true)
@@ -338,6 +339,14 @@ func _coach(stage: Stage, state: String) -> void:
 	if state == "preview":
 		await stage.frames(3)
 		stage.press("See what it changes")
+
+
+## Saves a picture of each state on the way; the last one, the core lost, is the
+## shot itself.
+func _ride_menu(stage: Stage) -> void:
+	await _coach(stage, "open")
+	await stage.frames(3)
+	stage.shell.open_ride_menu(true)
 
 
 ## Saves a picture of each state on the way; the last one, the core lost, is the

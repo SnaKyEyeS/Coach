@@ -63,7 +63,7 @@ func test_closing_in_a_ride_ends_and_saves_it() -> void:
 	stage.shell.request_close()
 	await stage.frames(5)
 	check(says("Keep riding in the background"), "asked")
-	press("End and save")
+	press("save")
 	await until(func() -> bool: return closed[0], "saved, then closed", 30.0)
 
 

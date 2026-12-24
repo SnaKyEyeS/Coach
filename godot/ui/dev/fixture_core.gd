@@ -19,7 +19,11 @@ const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_rid
 	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync", "system",
 	"worlds"]
 
+## The core's words for what a ride not yet begun refuses.
+const NOT_STARTED := "The ride has not started yet: it begins when you pedal."
+
 ## Every command sent, for tests.
+
 var sent: Array[Dictionary] = []
 ## The next commands fail with this message.
 var fail_with := ""
@@ -367,7 +371,7 @@ func start_ride(with_world: bool, world_id := "larch_climb") -> void:
 	var setup: Dictionary = _data.ride_setup.duplicate(true)
 	if with_world:
 		setup.world = world_id
-	setup.offers = _ride_offers(false)
+	setup.offers = _ride_offers("riding")
 	_content.ride_setup = {"ride": setup}
 	_content.live_ride = {"ride": null}
 	_revisions.ride_setup = revision("ride_setup") + 1
@@ -379,17 +383,36 @@ func start_ride(with_world: bool, world_id := "larch_climb") -> void:
 	set_process(true)
 
 
-## What the core offers in a ride under way, or in a pause asked for.
-func _ride_offers(paused: bool) -> Array:
+## What the core offers in a ride at `progress`, as `ride/offers.rs` words it.
+func _ride_offers(progress: String) -> Array:
+	var is_ready := progress == "ready"
+	var finished := progress == "finished"
 	var offers: Array = []
-	for entry: Array in [["go_on", "Resume", "resume"] if paused else ["pause", "Pause", "pause"],
-			["skip", "Skip to Easy · 95 W", "skip_step"], ["back", "Back", "back"],
-			["extend", "+1 min", {"extend_step": 60}], ["easier", "Easier", {"harder": -1}],
-			["harder", "Harder", {"harder": 1}], ["switch_power", "Trainer power", "switch_power_source"],
-			["save", "Save the ride", "save"]]:
-		offers.append({"action": entry[0], "label": entry[1], "command": {"act": {"action": entry[2]}},
-			"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false, "is_chosen": false})
+	if is_ready:
+		offers.append(_offer("start", "Start now", "start",
+			{"about_text": "Your first pedal strokes do it as well."}))
+	elif progress.begins_with("paused"):
+		offers.append(_offer("go_on", "Carry on", "resume", {"is_advised": true}))
+	elif not finished:
+		offers.append(_offer("pause", "Pause", "pause"))
+	if not finished:
+		var waiting := {"refused_text": NOT_STARTED} if is_ready else {}
+		offers.append_array([_offer("skip", "Skip to Easy · 95 W", "skip_step", waiting),
+			_offer("back", "Back", "back", waiting), _offer("extend", "1 min more", {"extend_step": 60}, waiting),
+			_offer("easier", "Easier", {"harder": -1}), _offer("harder", "Harder", {"harder": 1}),
+			_offer("switch_power", "Use the trainer's power", "switch_power_source")])
+	offers.append(_offer("save", "Save ride", "save",
+		{"is_advised": finished, "refused_text": NOT_STARTED if is_ready else null}))
+	offers.append(_offer("discard", "Discard ride", "discard", {} if is_ready else
+		{"confirm_text": "Discard this ride? Nothing of it is kept, and this cannot be undone."}))
 	return offers
+
+
+func _offer(action: String, label: String, act: Variant, more := {}) -> Dictionary:
+	var offer := {"action": action, "label": label, "command": {"act": {"action": act}},
+		"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false, "is_chosen": false}
+	offer.merge(more, true)
+	return offer
 
 
 ## Shows one snapshot of the recording and stays there.
@@ -398,7 +421,20 @@ func show_snapshot(index: int, overrides := {}) -> void:
 	var live: Dictionary = _data.replay[_replay_index].live.duplicate(true)
 	live.merge(overrides, true)
 	_say(live)
+	_offer_for(str(live.progress))
 	set_area("live_ride", {"ride": live})
+
+
+## The set-up's offers follow the ride.
+func _offer_for(progress: String) -> void:
+	var set_up: Variant = _content.get("ride_setup", {}).get("ride")
+	if not set_up:
+		return
+	var offers := _ride_offers(progress)
+	if set_up.offers != offers:
+		var setup: Dictionary = set_up.duplicate(true)
+		setup.offers = offers
+		set_area("ride_setup", {"ride": setup})
 
 
 func hold() -> void:
@@ -439,9 +475,7 @@ func _act(action: Variant) -> void:
 				"directory": "2026-12-23T16-00-00Z" if saved else null, "problems": problems,
 				"trainer": {"released_by": "level-road"}}})
 			return
-	var setup: Dictionary = _content.ride_setup.ride.duplicate(true)
-	setup.offers = _ride_offers(live.progress == "paused")
-	set_area("ride_setup", {"ride": setup})
+	_offer_for(str(live.progress))
 	_say(live)
 	set_process(live.progress == "riding")
 	set_area("live_ride", {"ride": live})

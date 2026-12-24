@@ -56,8 +56,11 @@ func _run() -> void:
 	await _popovers()
 	_stage.shell.go("home")
 	await _stage.frames(5)
-	if not _press("Ride"):
+	var ride := _stage.find_text("Ride", _stage.shell.screen) as BaseButton
+	if not ride:
+		_press("Ride")
 		return
+	ride.pressed.emit()
 	await _until("the start screen", func() -> bool: return _stage.shell.screen_name == "start")
 	if not await _until("Start can be pressed", func() -> bool:
 			var button := _stage.find_text("Start") as BaseButton

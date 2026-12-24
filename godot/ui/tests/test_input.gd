@@ -23,7 +23,7 @@ func _open_at(zoom: int, screen := "home") -> Stage:
 ## The sweep is only worth something if the engine finds what lies on top.
 func test_the_pointer_finds_what_covers_a_button() -> void:
 	var stage := await _open_at(100)
-	var button := stage.find_text("Ride") as Control
+	var button := stage.find_text("Ride", stage.shell.screen) as Control
 	var middle := button.get_global_rect().get_center()
 	_hover(stage, middle)
 	equal(stage.gui_get_hovered_control(), button, "uncovered")
@@ -100,7 +100,7 @@ func test_coach_panel_typed_into_and_closed() -> void:
 func test_start_screen() -> void:
 	for zoom in ZOOMS:
 		var stage := await _open_at(zoom)
-		await _click_on(stage, stage.find_text("Ride"))
+		await _click_on(stage, stage.find_text("Ride", stage.shell.screen))
 		equal(stage.shell.screen_name, "start", "a click on Ride")
 		await stage.frames(4)
 		await _sweep(stage, stage.shell, "before the ride")
@@ -143,14 +143,14 @@ func test_ride_screen_by_keys_and_pointer() -> void:
 		await stage.frames(6)
 		stage.key(KEY_SPACE)
 		await stage.frames(4)
-		check(stage.find_text("Resume") != null, "Space pauses at %d %%" % zoom)
+		check(stage.find_text("Carry on") != null, "Space pauses at %d %%" % zoom)
 		await _sweep(stage, stage.shell.screen, "paused ride")
-		await _click_on(stage, stage.find_text("Resume"))
+		await _click_on(stage, stage.find_text("Carry on"))
 		await stage.frames(4)
-		check(stage.find_text("Resume") == null, "a click resumes at %d %%" % zoom)
+		check(stage.find_text("Carry on") == null, "a click resumes at %d %%" % zoom)
 		stage.key(KEY_ESCAPE)
 		await stage.frames(4)
-		check(stage.find_text("Resume") != null, "Escape pauses")
+		check(stage.find_text("Carry on") != null, "Escape pauses")
 		await _click_on(stage, stage.find_text("End ride"))
 		await stage.frames(4)
 		check(stage.find_text("Save ride") != null, "End ride asks")

@@ -1,0 +1,111 @@
+extends TestCase
+## A ride without a planned session is always within reach: "Ride" in the top
+## bar, and R.
+
+
+func _button(stage: Stage, focus_key: String) -> BaseButton:
+	for node in stage.shell.find_children("*", "BaseButton", true, false):
+		if str(node.get_meta("focus_key", "")) == focus_key and node.is_visible_in_tree():
+			return node
+	return null
+
+
+func _with_the_coach() -> Stage:
+	var stage := await open()
+	stage.fixture.chat().delay = 0.0
+	stage.press("How was last week?")
+	await stage.frames(5)
+	check(stage.find_text("Free ride", stage.shell.screen) == null, "the card is away under the coach")
+	return stage
+
+
+func _open_menu(stage: Stage) -> void:
+	var button := _button(stage, "ride menu")
+	check(button != null, "Ride in the top bar")
+	if button:
+		button.pressed.emit()
+	await stage.frames(5)
+
+
+func test_it_is_there_with_the_coach_open() -> void:
+	var stage := await _with_the_coach()
+	await _open_menu(stage)
+	check(stage.shell.popover != null, "the menu")
+	for key in ["ride next", "ride free"]:
+		check(_button(stage, key) != null, key)
+	var menu := stage.shell.popover.panel_rect()
+	var from := _button(stage, "ride menu").get_global_rect()
+	check(menu.position.y >= from.end.y and absf(menu.end.x - from.end.x) <= 2.0,
+		"under its button: %s from %s" % [menu, from])
+
+
+func test_it_is_on_every_page_and_not_over_a_ride() -> void:
+	var stage := await open()
+	for screen in ["rider", "devices", "settings", "workouts"]:
+		stage.shell.go(screen)
+		await stage.frames(4)
+		check(_button(stage, "ride menu") != null, screen)
+	stage.fixture.start_ride(false)
+	await stage.frames(8)
+	equal(stage.shell.screen_name, "ride", "riding")
+	check(_button(stage, "ride menu") == null, "not in a ride")
+	stage.key(KEY_R)
+	await stage.frames(3)
+	check(stage.shell.popover == null, "nor by its key")
+
+
+func test_each_entry_sends_what_the_card_sends() -> void:
+	for pair in [["Ride", "ride next"], ["Free ride", "ride free"]]:
+		var card := await open()
+		(card.find_text(pair[0], card.shell.screen) as BaseButton).pressed.emit()
+		await card.frames(5)
+		var sent: Array = card.fixture.sent.duplicate()
+		close()
+		var stage := await open()
+		stage.shell.go("rider")
+		await stage.frames(4)
+		await _open_menu(stage)
+		var before: int = stage.fixture.sent.size()
+		_button(stage, pair[1]).pressed.emit()
+		await stage.frames(5)
+		equal(stage.fixture.sent.slice(before), sent, pair[1])
+		equal(stage.shell.screen_name, "start", pair[1] + ": before the ride")
+		check(stage.shell.popover == null, "the menu is gone")
+		close()
+
+
+## The Workouts screen is not built: nothing leads there but its page's name.
+func test_nothing_offers_a_workout_to_choose_yet() -> void:
+	var stage := await open()
+	check(stage.find_text("Another workout", stage.shell.screen) == null, "not the card")
+	await _open_menu(stage)
+	check(_button(stage, "ride workouts") == null, "not the menu")
+
+
+func test_r_opens_and_closes_it() -> void:
+	var stage := await open()
+	stage.key(KEY_R)
+	await stage.frames(5)
+	check(stage.shell.popover != null, "R opens it")
+	equal(stage.gui_get_focus_owner(), _button(stage, "ride next"), "the first entry has the keyboard")
+	stage.key(KEY_R)
+	await stage.frames(3)
+	check(stage.shell.popover == null, "R closes it")
+	stage.key(KEY_R)
+	await stage.frames(3)
+	stage.key(KEY_ESCAPE)
+	await stage.frames(3)
+	check(stage.shell.popover == null, "so does Escape")
+
+
+func test_an_r_that_is_typed_opens_nothing() -> void:
+	var stage := await _with_the_coach()
+	var inputs := stage.shell.screen.find_children("*", "TextEdit", true, false) \
+		+ stage.shell.screen.find_children("*", "LineEdit", true, false)
+	check(not inputs.is_empty(), "the coach's input")
+	if inputs.is_empty():
+		return
+	(inputs[0] as Control).grab_focus()
+	stage.key(KEY_R)
+	await stage.frames(3)
+	check(stage.shell.popover == null, "it is a letter")

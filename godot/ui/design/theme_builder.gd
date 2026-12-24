@@ -142,6 +142,7 @@ static func _panels(theme: Theme) -> void:
 		"Effort": [clear, Tokens.c("line_modal"), 8, inset, inset - 2],
 		"Bubble": [Tokens.c("card_head"), clear, 12, inset, inset - 2],
 		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 10, 1, 1],
+		"Menu": [Tokens.c("panel"), Tokens.c("line_modal"), 10, 10, 10],
 		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog, dialog],
 		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
 		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],

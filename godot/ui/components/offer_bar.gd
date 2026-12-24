@@ -8,6 +8,8 @@ extends VBoxContainer
 
 ## The rider has to give something first: `action` is a word of `CoreTypes.Action`.
 signal wanted(action: String)
+## The command of `action` is about to be sent.
+signal sending(action: String)
 
 var _offers: Array[CoreTypes.Offer]
 var _core: CoreProxy
@@ -15,6 +17,10 @@ var _about := ""
 var _asking: Dictionary
 var _enabled := true
 var _answered: Callable
+## Above 0, the buttons stand one under another, this high: a dialog's.
+var _tall := 0.0
+## The action that stands out when the core advises none.
+var _lead := ""
 
 
 ## `about` tells apart the buttons of one bar from those of another: an address.
@@ -34,6 +40,16 @@ func _init(offers: Array[CoreTypes.Offer], core: CoreProxy, about := "", asking 
 	_compose()
 
 
+## Lays the buttons out as a dialog's, one under another, and gives the lead to
+## `lead` if the core advises none of them.
+func stacked(height: float, lead := "") -> OfferBar:
+	_tall = height
+	_lead = lead
+	add_theme_constant_override("separation", 12)
+	_remake()
+	return self
+
+
 ## The name the keyboard and the tests know a button by.
 static func key_of(offer: CoreTypes.Offer, about: String) -> String:
 	var parts := PackedStringArray([offer.action])
@@ -45,27 +61,51 @@ static func key_of(offer: CoreTypes.Offer, about: String) -> String:
 
 
 func _compose() -> void:
+	if _tall > 0.0:
+		_compose_stacked()
+		return
 	var buttons := UI.flow(8)
 	add_child(buttons)
 	for offer in _offers:
-		var key := key_of(offer, _about)
-		var variation := "Primary" if offer.is_advised else "NavCurrent" if offer.is_chosen else ""
-		var button := UI.button(offer.label, variation, _press.bind(offer))
-		button.set_meta("focus_key", key)
-		button.disabled = not _enabled or offer.refused_text != null
-		# The one that already holds has nothing to send.
-		if offer.is_chosen:
-			button.mouse_default_cursor_shape = Control.CURSOR_ARROW
-		buttons.add_child(button)
+		buttons.add_child(_button(offer))
 	for offer in _offers:
-		for sentence: Variant in [offer.about_text, offer.refused_text]:
-			if sentence != null:
-				var line := UI.paragraph(str(sentence), "SmallMuted", 1.4)
-				if offer.is_advised:
-					line.add_theme_color_override("font_color", Tokens.c("warning"))
-				add_child(line)
+		_tell(offer)
 		if _asking.get(key_of(offer, _about), false):
 			add_child(_question(offer))
+
+
+## Each with its own sentences under it; its question takes its place.
+func _compose_stacked() -> void:
+	for offer in _offers:
+		if _asking.get(key_of(offer, _about), false):
+			add_child(_question(offer))
+		else:
+			add_child(_button(offer))
+			_tell(offer, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _button(offer: CoreTypes.Offer) -> Button:
+	var advised := _offers.any(func(one: CoreTypes.Offer) -> bool: return one.is_advised)
+	var is_first := offer.is_advised or not advised and offer.action == _lead
+	var variation := "Primary" if is_first else "NavCurrent" if offer.is_chosen else ""
+	var button := UI.button(offer.label, variation, _press.bind(offer),
+		_tall if _tall > 0.0 else Tokens.TARGET)
+	button.set_meta("focus_key", key_of(offer, _about))
+	button.disabled = not _enabled or offer.refused_text != null
+	# The one that already holds has nothing to send.
+	if offer.is_chosen:
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	return button
+
+
+func _tell(offer: CoreTypes.Offer, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	for sentence: Variant in [offer.about_text, offer.refused_text]:
+		if sentence != null:
+			var line := UI.paragraph(str(sentence), "SmallMuted", 1.4)
+			line.horizontal_alignment = align
+			if offer.is_advised:
+				line.add_theme_color_override("font_color", Tokens.c("warning"))
+			add_child(line)
 
 
 func _question(offer: CoreTypes.Offer) -> Control:
@@ -103,6 +143,7 @@ func _send(offer: CoreTypes.Offer) -> void:
 	if offer.command == null:
 		wanted.emit(offer.action)
 	else:
+		sending.emit(offer.action)
 		_carry_out(_core, offer.command, offer.action, _answered)
 
 

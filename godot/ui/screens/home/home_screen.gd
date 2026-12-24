@@ -109,15 +109,9 @@ func _connect_side(side: SideColumn) -> void:
 		if text:
 			shell.chat.draft = text
 		toggle_coach(true))
-	side.ride_wanted.connect(_prepare)
+	side.ride_wanted.connect(shell.prepare_ride)
 	side.screen_wanted.connect(func(to: String) -> void: shell.go(to))
 	side.workouts_wanted.connect(func() -> void: shell.go("workouts"))
-
-
-func _prepare(choice: Variant) -> void:
-	var result: Dictionary = await core.act("choose", {"ride": choice})
-	if result.get("ok", false) and is_inside_tree():
-		shell.go("start")
 
 
 func toggle_coach(open: bool) -> void:
@@ -170,7 +164,7 @@ func open_planned(card: Dictionary, date: String) -> void:
 	body.close_wanted.connect(shell.close_popover)
 	body.ride_wanted.connect(func(session: String) -> void:
 		shell.close_popover()
-		_prepare({"session": session}))
+		shell.prepare_ride({"session": session}))
 	body.command_wanted.connect(func(name_: String, arguments: Dictionary) -> void:
 		shell.close_popover()
 		core.act(name_, arguments))

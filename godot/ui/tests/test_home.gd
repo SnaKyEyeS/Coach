@@ -83,7 +83,7 @@ func test_a_planned_card_opens_its_session() -> void:
 
 func test_ride_leads_to_before_the_ride() -> void:
 	var stage := await open()
-	check(stage.press("Ride"), "the Ride button")
+	(stage.find_text("Ride", stage.shell.screen) as BaseButton).pressed.emit()
 	await stage.frames()
 	equal(stage.shell.screen_name, "start", "the screen")
 	equal(stage.fixture.sent[0].keys()[0], "choose", "the session is chosen first")

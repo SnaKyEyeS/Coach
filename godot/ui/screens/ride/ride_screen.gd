@@ -42,6 +42,7 @@ func _on_changed(area: String) -> void:
 	elif area == "ride_setup" and layout is WorldLayout and _same_world():
 		last_setup = core.object("ride_setup").ride
 		layout.show_setup(last_setup)
+		_apply_offers()
 	elif area == "review":
 		# Only the screen after the ride shows it.
 		if core.content("ride") is Dictionary:
@@ -75,8 +76,8 @@ func compose() -> Control:
 		waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return waiting
 	overlay = Overlay.new()
-	overlay.has_steps = not (last_setup.get("steps", []) as Array).is_empty()
-	overlay.act.connect(act)
+	overlay.core = core
+	_apply_offers()
 	if _has_world():
 		var id := Format.text(last_setup, "world")
 		var over := WorldLayout.new(shell.world_for(id, _world_name(id), Format.text(core.object("worlds"), "quality")),
@@ -145,6 +146,10 @@ func _has_world() -> bool:
 	return false
 
 
+func _apply_offers() -> void:
+	overlay.show_offers(CoreTypes.RideSetup.new(last_setup).offers)
+
+
 func _apply() -> void:
 	var live: Variant = core.object("live_ride").get("ride")
 	if live:
@@ -156,10 +161,6 @@ func _apply() -> void:
 	var connected: bool = core.status() == "ready"
 	layout.set_stale(not connected)
 	overlay.show_state(last_live, core.status())
-
-
-func act(action: Variant) -> void:
-	core.act("act", {"action": action})
 
 
 ## Sends what the core offers for `action`, as it is. Nothing happens if it

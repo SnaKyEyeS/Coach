@@ -36,6 +36,8 @@ var popover: Popover
 var closing_box: CloseQuestion
 ## Forces dark or light whatever the settings say (captures).
 var forced_theme := ""
+## The top bar, while a screen has one.
+var _top_bar: TopBar
 
 ## The 3D world behind the ride screen, while there is one.
 var world: WorldSlot
@@ -127,6 +129,43 @@ func go(to: String, args := {}) -> void:
 	refresh_chrome()
 
 
+## Asks for `choice` to be ridden and shows the screen before the ride.
+func prepare_ride(choice: Variant) -> void:
+	var from := screen
+	var result: Dictionary = await core.act("choose", {"ride": choice})
+	if result.get("ok", false) and screen == from:
+		go("start")
+
+
+## The menu of the top bar's "Ride"; nothing over a ride or without the core.
+func open_ride_menu(by_key := false) -> void:
+	if not _top_bar or not is_ready_for_commands():
+		return
+	var layer := Popover.new(_ride_menu(by_key), 300.0)
+	layer.set_meta("ride_menu", true)
+	layer.drop_from(_top_bar.ride_button.get_global_rect().end - _layers.global_position + Vector2(0, 4))
+	open_popover(layer)
+
+
+func _ride_menu(take_focus := false) -> RideMenu:
+	var menu := RideMenu.new(core.object("calendar"), take_focus)
+	menu.picked.connect(func(choice: Variant) -> void:
+		close_popover()
+		prepare_ride(choice))
+	menu.workouts_wanted.connect(func() -> void: go("workouts"))
+	return menu
+
+
+func _has_ride_menu() -> bool:
+	return popover != null and popover.has_meta("ride_menu")
+
+
+## Whether a letter typed now is for a text and not a shortcut.
+func _is_typing() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	return focus is LineEdit or focus is TextEdit
+
+
 ## The world of the ride, behind everything but the plain background. It stays
 ## while the ride screen is made anew.
 func world_for(id: String, title: String, quality := "") -> WorldSlot:
@@ -159,11 +198,13 @@ func refresh_chrome() -> void:
 	var full := screen_name in FULL
 	UI.clear(_top)
 	UI.clear(_foot)
+	_top_bar = null
 	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
-		var bar := TopBar.new(screen_name, screen.top_bar_extra())
-		bar.chosen.connect(func(to: String) -> void: go(to))
-		_top.add_child(bar)
+		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands())
+		_top_bar.chosen.connect(func(to: String) -> void: go(to))
+		_top_bar.ride_wanted.connect(open_ride_menu)
+		_top.add_child(_top_bar)
 		_add_status()
 	_refresh_banner()
 	_refresh_notices()
@@ -378,6 +419,8 @@ func _on_changed(area: String) -> void:
 		"calendar":
 			# The month in the top bar is the calendar's.
 			refresh_chrome()
+			if _has_ride_menu():
+				popover.set_content(_ride_menu())
 		"notices":
 			_on_notices()
 		"settings":
@@ -486,6 +529,13 @@ func _input(event: InputEvent) -> void:
 			screen.escape()
 	elif screen_name == "ride" and screen.handle_key(key):
 		pass
+	elif key.keycode == KEY_R and not key.alt_pressed and not key.meta_pressed \
+			and (_has_ride_menu() or popover == null and _top_bar != null and not _is_typing()):
+		if not key.echo:
+			if _has_ride_menu():
+				close_popover()
+			else:
+				open_ride_menu(true)
 	elif key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
 		var first := _first_focusable(closing_box if closing_box else (popover if popover else self))
 		if first:

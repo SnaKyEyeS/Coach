@@ -1,7 +1,8 @@
 class_name Popover
 extends Control
 ## A dialog above a darkened page, in the middle of the window, at most `width`
-## wide. Escape and a click beside it close it.
+## wide; or, as a menu, under the button that opened it, the page left as it is
+## (`drop_from`). Escape and a click beside it close it.
 
 ## A click beside it; the shell closes it then.
 signal close_requested
@@ -14,6 +15,9 @@ const EDGE := 12.0
 var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
 var _width := 960.0
+var _scrim := Button.new()
+## Where the menu's right edge and top go; `Vector2.INF` for a dialog.
+var _corner := Vector2.INF
 ## Keeps the content clear of the scroll bar while there is one.
 var _gutter := MarginContainer.new()
 
@@ -21,15 +25,14 @@ var _gutter := MarginContainer.new()
 func _init(content: Control, width := 960.0) -> void:
 	_width = width
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var scrim := Button.new()
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scrim.focus_mode = Control.FOCUS_NONE
+	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scrim.focus_mode = Control.FOCUS_NONE
 	var dim := ThemeBuilder.box(Tokens.c("scrim"), Color.TRANSPARENT, 0)
 	for state in ["normal", "hover", "pressed"]:
-		scrim.add_theme_stylebox_override(state, dim)
-	scrim.pressed.connect(func() -> void: close_requested.emit())
-	scrim.name = "Scrim"
-	add_child(scrim)
+		_scrim.add_theme_stylebox_override(state, dim)
+	_scrim.pressed.connect(func() -> void: close_requested.emit())
+	_scrim.name = "Scrim"
+	add_child(_scrim)
 	_panel.theme_type_variation = "Modal"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -44,6 +47,14 @@ func _init(content: Control, width := 960.0) -> void:
 
 func _ready() -> void:
 	_place.call_deferred()
+
+
+## Hangs it as a menu whose top right corner is at `corner`.
+func drop_from(corner: Vector2) -> void:
+	_corner = corner
+	_panel.theme_type_variation = "Menu"
+	for state in ["normal", "hover", "pressed"]:
+		_scrim.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 
 func set_content(content: Control) -> void:
@@ -71,5 +82,9 @@ func _place() -> void:
 	var tall := content.get_combined_minimum_size().y + padding
 	var high := minf(tall, size.y - 2.0 * EDGE)
 	_panel.position = ((size - Vector2(wide, high)) / 2.0).round()
+	if _corner != Vector2.INF:
+		high = minf(tall, size.y - _corner.y - EDGE)
+		_panel.position = Vector2(clampf(_corner.x - wide, EDGE, maxf(EDGE, size.x - wide - EDGE)),
+			_corner.y).round()
 	_panel.size = Vector2(wide, high)
 	_gutter.add_theme_constant_override("margin_right", 14 if tall > _panel.size.y else 0)
