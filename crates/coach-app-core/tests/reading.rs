@@ -167,16 +167,28 @@ const ONLY_INFORM: &[&str] = &[
     "written_text",
 ];
 
-/// Whether a text says what no field beside it does.
-fn stands_alone(field: &str, siblings: &BTreeSet<&str>) -> bool {
-    let Some(fact) = field.strip_suffix("_text") else {
-        return false;
-    };
-    let is_of_it = |other: &&str| {
-        let rest = other.strip_prefix(fact);
-        **other != *field && rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
-    };
-    !ONLY_INFORM.contains(&field) && !siblings.iter().any(is_of_it)
+/// The rule a text breaks whose fact is not beside it: 2, or 1 if what is there of the same name
+/// has a text of its own, so that this is a second one.
+fn alone(field: &str, siblings: &BTreeSet<&str>) -> Option<u8> {
+    let fact = field.strip_suffix("_text")?;
+    if ONLY_INFORM.contains(&field) || siblings.contains(fact) {
+        return None;
+    }
+    let of_it: Vec<_> = siblings
+        .iter()
+        .filter(|other| !other.ends_with("_text"))
+        .filter(|other| {
+            other
+                .strip_prefix(fact)
+                .is_some_and(|rest| rest.starts_with('_'))
+        })
+        .collect();
+    let has_own = |other: &&&str| siblings.contains(format!("{other}_text").as_str());
+    match of_it.len() {
+        0 => Some(2),
+        _ if of_it.iter().all(has_own) => Some(1),
+        _ => None,
+    }
 }
 
 /// The rule a field breaks, if one that can be told from its name and its kind.
@@ -204,9 +216,9 @@ fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
             Some(3)
         }
         Kind::Text if field == "text" && siblings.contains("s") && owner != "Span" => Some(3),
-        Kind::Text if stands_alone(field, siblings) => Some(2),
         // Two texts for one fact.
         Kind::Text if has_text => Some(1),
+        Kind::Text if alone(field, siblings).is_some() => alone(field, siblings),
         _ if field.starts_with("can_") || field.starts_with("cannot_") => Some(7),
         _ => named.map(|(_, rule)| *rule),
     }
@@ -259,6 +271,10 @@ fn a_fact_with_its_text_inside_and_a_text_alone_are_noticed() {
     let race = siblings(&["attacks_text", "level_text", "level_min_percent"]);
     assert_eq!(breach("RaceSetup.attacks_text", &text, &race), Some(2));
     assert_eq!(breach("RaceSetup.level_text", &text, &race), None);
+    // The number has its text: another one is a second.
+    let twice = siblings(&["attack_count", "attack_count_text", "attack_text"]);
+    assert_eq!(breach("RaceSetup.attack_text", &text, &twice), Some(1));
+    assert_eq!(breach("RaceSetup.attack_count_text", &text, &twice), None);
 }
 
 /// How many there were when the list was begun, and four of the virtual gears that were
