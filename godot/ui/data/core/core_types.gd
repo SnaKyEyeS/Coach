@@ -1208,7 +1208,7 @@ class DeviceCard:
 		get:
 			return raw["problem"]
 
-	## Why it cannot be connected, once that was tried. A text, or null.
+	## Why it cannot be connected, once that was tried, or what may keep it silent. A text, or null.
 	var problem_text: Variant:
 		get:
 			return raw["problem_text"]

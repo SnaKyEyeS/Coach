@@ -324,7 +324,7 @@ pub struct DeviceCard {
     pub connection_text: String,
     /// As `problem_text`.
     pub problem: Option<String>,
-    /// Why it cannot be connected, once that was tried.
+    /// Why it cannot be connected, once that was tried, or what may keep it silent.
     pub problem_text: Option<String>,
     /// What it is used for.
     pub used_as: DeviceUse,
@@ -417,11 +417,33 @@ pub(crate) fn holder(states: &[DeviceState], role: DeviceRole) -> Option<&Device
 
 pub(crate) fn connection(state: &DeviceState) -> Connection {
     match state.link {
-        Link::Connected if state.stale.is_empty() => Connection::Connected,
-        Link::Connected => Connection::Silent,
+        Link::Connected if state.missing().is_none() => Connection::Connected,
+        Link::Connected | Link::Mute => Connection::Silent,
         Link::Lost => Connection::Lost,
         Link::Connecting | Link::Off => Connection::Searching,
     }
+}
+
+/// What to say of a device that connects and does not give what it is there for; none
+/// if that is not the trouble. The causes cannot be told apart from here.
+pub(crate) fn silence(state: &DeviceState) -> Option<String> {
+    if connection(state) != Connection::Silent {
+        return None;
+    }
+    let (what, cure) = match state.missing() {
+        Some(Capability::HeartRate) => (
+            "no heart rate",
+            "Wear the strap with its electrodes wet; your",
+        ),
+        Some(Capability::Power | Capability::Cadence) => {
+            ("no power", "Turn the cranks to wake it; your")
+        }
+        _ => ("nothing", "Your"),
+    };
+    Some(format!(
+        "It connects, but {what} arrives. {cure} system may also be asking you to accept a \
+         pairing request."
+    ))
 }
 
 pub(crate) fn display_name(state: &DeviceState) -> String {
@@ -518,7 +540,7 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         .iter()
         .map(|capability| capability_label(*capability).to_owned())
         .collect();
-    let problem = state.error.as_ref().map(ToString::to_string);
+    let problem = silence(state).or_else(|| state.error.as_ref().map(ToString::to_string));
     DeviceCard {
         address: known.address.clone(),
         name: display_name(state),
@@ -776,6 +798,7 @@ impl App {
     /// by themselves and need no search.
     pub fn search_devices(&self) {
         self.stop_search();
+        self.core().hub.try_now();
         let core = Arc::downgrade(self.core());
         let Some(this) = core.upgrade() else { return };
         this.states.devices.change(|state| {

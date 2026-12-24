@@ -177,6 +177,7 @@ fn message(notice: &Notice) -> String {
         Notice::Reconnected => "reconnected".to_owned(),
         Notice::Lost => "connection lost, reconnecting".to_owned(),
         Notice::Silent => "nothing received for too long".to_owned(),
+        Notice::Mute => "it connects but says nothing; tried less and less often".to_owned(),
         Notice::Stale(capability) => format!("no {capability:?} data any more"),
         Notice::Resumed(capability) => format!("{capability:?} data is back"),
         Notice::ControlUnavailable(error) => {

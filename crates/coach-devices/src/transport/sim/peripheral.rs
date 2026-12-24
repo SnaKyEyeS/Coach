@@ -9,6 +9,7 @@ use coach_core::codec::ftms::{
 };
 use coach_core::gatt::{characteristic as ch, service as svc};
 use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::rider::{Noise, Rider};
@@ -90,6 +91,11 @@ pub(super) struct Peripheral {
     /// What the crank counter reads for good.
     pub(super) stuck_crank: Option<(u16, u16)>,
     pub(super) muted: bool,
+    /// It waits to be paired: it sends nothing and drops the link after this long.
+    pub(super) unpaired: Option<Duration>,
+    /// The heart rate a trainer has from a strap paired with it.
+    pub(super) relayed: Option<u8>,
+    connected_at: Option<Instant>,
     pub(super) connect_delay: Duration,
 }
 
@@ -167,6 +173,9 @@ impl Peripheral {
             failing_subscriptions: HashMap::new(),
             stuck_crank: None,
             muted: false,
+            unpaired: None,
+            relayed: None,
+            connected_at: None,
             connect_delay: Duration::ZERO,
         }
     }
@@ -198,6 +207,8 @@ impl Peripheral {
                         (ch::CYCLING_POWER_FEATURE, READ),
                     ],
                 ),
+                // As real ones: there without a strap paired with it as well.
+                service(svc::HEART_RATE, &[(ch::HEART_RATE_MEASUREMENT, NOTIFY)]),
             ],
             &[
                 // Cadence, power; resistance and power targets, simulation.
@@ -291,6 +302,7 @@ impl Peripheral {
         let (sender, receiver) = watch::channel(true);
         self.generation += 1;
         self.link = Some(sender);
+        self.connected_at = Some(Instant::now());
         Ok((self.generation, receiver))
     }
 
@@ -474,6 +486,12 @@ impl Peripheral {
 
     /// Sends one round of sensor notifications.
     pub(super) fn tick(&mut self, rider: &Rider) {
+        if let Some(patience) = self.unpaired {
+            if self.connected_at.is_some_and(|at| at.elapsed() >= patience) {
+                self.close();
+            }
+            return;
+        }
         if self.muted {
             return;
         }
@@ -500,6 +518,10 @@ impl Peripheral {
             base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
             data,
         );
+        if let Some(bpm) = self.relayed {
+            let id = base_id(svc::HEART_RATE, ch::HEART_RATE_MEASUREMENT);
+            self.notify(id, vec![0, bpm]);
+        }
     }
 
     fn tick_power_meter(&mut self, rider: &Rider) {

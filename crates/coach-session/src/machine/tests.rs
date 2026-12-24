@@ -1120,6 +1120,35 @@ fn a_lost_strap_only_shows() -> TestResult {
 }
 
 #[test]
+fn a_strap_that_connects_but_says_nothing_is_silent_not_lost() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.strap = None;
+    bench.notice(STRAP, Notice::Mute);
+    bench.run(30);
+    let snapshot = bench.machine.snapshot();
+    assert_eq!(snapshot.heart_rate, None);
+    assert_eq!(snapshot.devices[2].link, LinkState::Silent);
+    assert_eq!(bench.alerts(), [Alert::HeartRateLost]);
+    bench.notice(
+        STRAP,
+        Notice::ReconnectFailed {
+            attempt: 1,
+            error: TransportError::NotConnected,
+        },
+    );
+    assert_eq!(bench.machine.snapshot().devices[2].link, LinkState::Lost);
+    bench.notice(STRAP, Notice::Mute);
+    bench.strap = Some(118);
+    bench.notice(STRAP, Notice::Reconnected);
+    bench.run(1);
+    let snapshot = bench.machine.snapshot();
+    assert_eq!(snapshot.heart_rate, Some(Bpm(118)));
+    assert_eq!(snapshot.devices[2].link, LinkState::Connected);
+    assert_eq!(bench.alerts(), []);
+    Ok(())
+}
+
+#[test]
 fn roles_can_be_pinned() -> TestResult {
     let roles = Roles {
         power_reference: Some(TRAINER),
@@ -1189,6 +1218,7 @@ fn every_change_of_a_link_is_recorded() -> TestResult {
             link(LinkStatus::Resumed, power),
         ),
         (Notice::Lost, link(LinkStatus::Lost, None)),
+        (Notice::Mute, link(LinkStatus::Lost, None)),
         (Notice::Reconnected, link(LinkStatus::Connected, None)),
     ] {
         bench.notice(PEDALS, notice);

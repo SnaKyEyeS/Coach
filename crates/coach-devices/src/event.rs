@@ -19,6 +19,11 @@ pub enum Notice {
     Lost,
     /// Nothing at all has arrived for too long; the link will be remade.
     Silent,
+    /// It connects, but gave no reading for as long as the link was up. It is tried
+    /// again less and less often, and nothing more is told of that until it says
+    /// something ([`Reconnected`](Self::Reconnected)) or is not even there any more
+    /// ([`ReconnectFailed`](Self::ReconnectFailed)).
+    Mute,
     /// The link is up but a quantity has stopped arriving.
     Stale(Capability),
     /// A stale quantity arrives again.

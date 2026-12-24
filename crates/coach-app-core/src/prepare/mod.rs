@@ -687,7 +687,9 @@ impl App {
     }
 
     /// Chooses what to ride, with the usual power source, at 100 %.
+    /// Its devices are tried at once.
     pub fn choose(&self, choice: RideChoice) -> Reply<()> {
+        self.core().hub.try_now();
         self.prepare(move |prepared| {
             prepared.choice = Some(choice);
             prepared.power_source = None;

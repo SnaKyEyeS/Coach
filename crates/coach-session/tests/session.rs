@@ -482,6 +482,34 @@ fn targets(commands: &[ControlPointCommand]) -> Vec<i16> {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_strap_that_falls_silent_is_told_until_it_is_back() {
+    let bench = Bench::new();
+    let session = bench.ride(&sweet_spot()).await;
+    session.send(RideCommand::Start);
+    seconds(60).await;
+    assert_eq!(session.snapshot().alerts[..], []);
+    bench.sim.mute(HEART_RATE, true);
+    seconds(7).await;
+    for passed in 0..300 {
+        let snapshot = session.snapshot();
+        assert_eq!(
+            snapshot.alerts[..],
+            [Alert::HeartRateLost],
+            "after {passed} s"
+        );
+        assert_eq!(snapshot.state, RideState::Riding);
+        seconds(1).await;
+    }
+    bench.sim.mute(HEART_RATE, false);
+    seconds(35).await;
+    let snapshot = session.snapshot();
+    assert_eq!(snapshot.alerts[..], []);
+    assert!(snapshot.heart_rate.is_some());
+    session.send(RideCommand::Discard);
+    let _ = session.outcome().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_lost_trainer_is_waited_for_and_controlled_again() {
     let bench = Bench::new();
     let session = bench.ride(&short()).await;
