@@ -240,8 +240,8 @@ pub struct RideSnapshot {
     pub steps: Arc<[Step]>,
     /// The current step; `None` once the workout is over, or without one.
     pub step: Option<StepPosition>,
-    /// Functional threshold power.
-    pub ftp: Watts,
+    /// Functional threshold power. `None` if it is not known: there are no zones then.
+    pub ftp: Option<Watts>,
     /// No target goes above this, whatever the intensity.
     pub max_power: Watts,
     /// Intensity applied to every target, in percent (100 = as planned).
@@ -317,7 +317,8 @@ impl RideSnapshot {
     /// The zone the workout asks for now: steady, unlike the measured power.
     #[must_use]
     pub fn target_zone(&self) -> Option<Zone> {
-        self.target.map(|watts| Zone::of(watts.as_f64(), self.ftp))
+        let (target, ftp) = self.target.zip(self.ftp)?;
+        Some(Zone::of(target.as_f64(), ftp))
     }
 
     /// The zone being ridden, from the 3 s power; `None` when not pedalling.
@@ -325,7 +326,8 @@ impl RideSnapshot {
     pub fn power_zone(&self) -> Option<Zone> {
         self.power_3s
             .filter(|watts| watts.0 > 0)
-            .map(|watts| Zone::of(watts.as_f64(), self.ftp))
+            .zip(self.ftp)
+            .map(|(watts, ftp)| Zone::of(watts.as_f64(), ftp))
     }
 
     /// Whether quitting now would interrupt a ride.

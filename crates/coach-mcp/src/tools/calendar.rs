@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use coach_app_core::App;
 use coach_app_core::calendar::{CalendarCard, CardNumbers};
 use coach_app_core::preview::WorkoutPreview;
+use coach_core::ftp_test::FtpProtocol;
+use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{Id, LibraryWorkout, Plan, PlannedSession};
 use coach_core::workout::Workout;
 use serde::Deserialize;
@@ -78,6 +80,12 @@ async fn summary(app: &App, workout: &Workout) -> Value {
     }))
 }
 
+/// How the rider rides an FTP test that a session asks for.
+fn chosen_protocol(app: &App) -> FtpProtocol {
+    let chosen = app.settings().latest().get(&FTP_TEST);
+    FtpProtocol::from_setting(&chosen.unwrap_or_default())
+}
+
 async fn card(app: &App, card: &CalendarCard) -> Result<Value, ToolError> {
     let mut value = json!({
         "status": card.status,
@@ -95,10 +103,11 @@ async fn card(app: &App, card: &CalendarCard) -> Result<Value, ToolError> {
         value["plan_id"] = json!(session.data.plan);
         // What was ridden tells of itself; what is to do is told in full.
         if card.ride.is_none()
-            && let Some(planned) = &session.data.workout
+            && let Some(workout) = session.data.workout_by(chosen_protocol(app))
         {
-            value["workout"] = summary(app, &planned.workout).await;
+            value["workout"] = summary(app, &workout).await;
         }
+        value["test"] = json!(session.data.test);
     }
     Ok(without_nulls(value))
 }

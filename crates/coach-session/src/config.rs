@@ -80,8 +80,8 @@ pub struct RideConfig {
     pub equipment_kg: f64,
     /// The rider's power zones, for the time in each. Default: Coggan's.
     pub zones: PowerZones,
-    /// The rider's FTP. A ride without a workout needs it; a workout brings the
-    /// one it was made with.
+    /// The rider's FTP, if it is known. Without it a ride without a workout has no
+    /// zones and no load; a workout brings the one it was made with.
     pub ftp: Option<Watts>,
 }
 

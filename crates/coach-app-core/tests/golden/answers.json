@@ -189,9 +189,9 @@
   "imported": {
     "imported": {
       "plan": {
-        "plan": "01a2a3bc-f740-7728-9fc4-23a6657b2b68",
+        "plan": "01a2a3bc-f740-7647-a15e-d70bd742d704",
         "sessions": 81,
-        "workouts": 12
+        "workouts": 13
       }
     }
   },
@@ -207,20 +207,20 @@
           ],
           "text": "The first two weeks went well: heart rate stays steady across the sweet-spot efforts. The long ride may grow by a quarter of an hour."
         },
-        "id": "01a29e96-9b40-7628-8335-a415d7dee6dd",
+        "id": "01a29e96-9b40-7269-a677-8b40e13ed20e",
         "revision": 1,
         "source": "coach"
       }
     ]
   },
   "made_log_entry": {
-    "made_log_entry": "01a29e96-9b40-71b9-a51b-c1f3bc635fd0"
+    "made_log_entry": "01a29e96-9b40-7664-9575-e76c065a790f"
   },
   "made_session": {
-    "made_session": "01a29e96-9b40-7248-8254-120134318503"
+    "made_session": "01a29e96-9b40-75d1-92e2-dfff9b14ebe2"
   },
   "path": {
-    "path": "/tmp/nix-shell.K39pox/.tmpuVnRcA/data/rides/2026-12-08T16-30-00Z/ride.fit"
+    "path": "/tmp/nix-shell.u2uXpw/.tmpTGIUjK/data/rides/2026-12-08T16-30-00Z/ride.fit"
   },
   "plan": {
     "plan": {
@@ -232,8 +232,8 @@
         "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
       },
       "goal_text": "Sat 3 Apr 2027 · in 102 days",
-      "highest_load": 293.57738002221754,
-      "id": "01a29e96-9b40-73c3-b33b-e720c46467ae",
+      "highest_load": 482.3646393306551,
+      "id": "01a29e96-9b40-76fa-9670-c24b26e3e9f1",
       "name": "Ronde van Vlaanderen 160 km",
       "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
       "phases": [
@@ -274,16 +274,16 @@
           "label": "7 Dec",
           "monday": "2026-12-07",
           "totals": {
-            "done_distance_m": 118241.26771735969,
-            "done_load": 184.0937777814843,
+            "done_distance_m": 120057.75198434446,
+            "done_load": 182.0911620541259,
             "done_time": {
-              "s": 14400.0,
-              "text": "4 h 00"
+              "s": 14700.0,
+              "text": "4 h 05"
             },
-            "planned_load": 95.83390256959208,
+            "planned_load": 181.52735254458094,
             "planned_time": {
-              "s": 14400.0,
-              "text": "4 h 00"
+              "s": 14700.0,
+              "text": "4 h 05"
             }
           }
         },
@@ -291,16 +291,16 @@
           "label": "14 Dec",
           "monday": "2026-12-14",
           "totals": {
-            "done_distance_m": 171272.94134256645,
-            "done_load": 293.57738002221754,
+            "done_distance_m": 172931.37157199273,
+            "done_load": 290.17754000156947,
             "done_time": {
-              "s": 20700.0,
-              "text": "5 h 45"
+              "s": 21000.0,
+              "text": "5 h 50"
             },
-            "planned_load": 229.0232356868512,
+            "planned_load": 323.8832455107287,
             "planned_time": {
-              "s": 25200.0,
-              "text": "7 h 00"
+              "s": 25500.0,
+              "text": "7 h 05"
             }
           }
         },
@@ -314,10 +314,10 @@
               "s": 0.0,
               "text": "0 s"
             },
-            "planned_load": 229.0232356868512,
+            "planned_load": 334.5300834887048,
             "planned_time": {
-              "s": 26100.0,
-              "text": "7 h 15"
+              "s": 26400.0,
+              "text": "7 h 20"
             }
           }
         }
@@ -326,13 +326,13 @@
   },
   "proposed": {
     "proposed": {
-      "id": "01a29e96-9b40-7721-bc9d-442a9b070cc2",
+      "id": "01a29e96-9b40-75b2-8799-abac7f462b42",
       "status": "pending"
     }
   },
   "pulled": {
     "pulled": {
-      "id": "01a29ea8-d738-7184-aaf1-7ba89859e1bf",
+      "id": "01a29ea8-cf68-73d2-9716-f0a98256cc3c",
       "status": "pending"
     }
   },
@@ -343,13 +343,13 @@
       "can_publish": false,
       "efforts": [
         {
-          "average_cadence": 88.11466002146403,
-          "average_heart_rate": 157.53833333333333,
-          "average_power_w": 187.87166666666667,
+          "average_cadence": 88.07993001302083,
+          "average_heart_rate": 157.74666666666667,
+          "average_power_w": 187.97833333333332,
           "is_completed": true,
           "max_heart_rate": 160.0,
           "name": "Sweet spot 1",
-          "on_target": 0.9916666666666667,
+          "on_target": 0.9933333333333333,
           "planned": {
             "s": 600.0,
             "text": "10:00"
@@ -358,16 +358,16 @@
             "s": 600.0,
             "text": "10:00"
           },
-          "start_s": 600.0,
+          "start_s": 720.0,
           "target_w": [
             183.0,
             193.0
           ]
         },
         {
-          "average_cadence": 87.99157341003418,
-          "average_heart_rate": 157.21166666666667,
-          "average_power_w": 187.67,
+          "average_cadence": 88.0144468307495,
+          "average_heart_rate": 157.73666666666668,
+          "average_power_w": 187.75166666666667,
           "is_completed": true,
           "max_heart_rate": 161.0,
           "name": "Sweet spot 2",
@@ -380,65 +380,66 @@
             "s": 600.0,
             "text": "10:00"
           },
-          "start_s": 1500.0,
+          "start_s": 1620.0,
           "target_w": [
             183.0,
             193.0
           ]
         }
       ],
-      "ended_at": "2026-12-08T18:15:00",
-      "facts_text": "Tue 8 Dec 2026, 17:30 to 18:15 · indoor · done as planned",
+      "ended_at": "2026-12-08T18:20:00",
+      "facts_text": "Tue 8 Dec 2026, 17:30 to 18:20 · indoor · done as planned",
       "figures": {
         "ascent_m": null,
-        "average_heart_rate": 140.5909596146721,
-        "average_power_w": 146.57428677287885,
-        "best_20_minutes_w": 167.275,
-        "best_minute_w": 188.9,
-        "cadence_rpm": 87.98085216452961,
-        "distance_m": 22447.616090426003,
+        "average_heart_rate": 140.6862287429143,
+        "average_power_w": 146.26675558519506,
+        "best_20_minutes_w": 170.08083333333335,
+        "best_minute_w": 188.98333333333332,
+        "cadence_rpm": 87.99387792095656,
+        "distance_m": 24974.479950014902,
         "duration": {
-          "s": 2700.0,
-          "text": "45:00"
+          "s": 3000.0,
+          "text": "50:00"
         },
         "elapsed": {
-          "s": 2700.0,
-          "text": "45:00"
+          "s": 3000.0,
+          "text": "50:00"
         },
         "ftp_w": 210,
-        "intensity": 0.7621003677044976,
-        "intensity_text": "76 % of FTP",
-        "load": 43.543639534970474,
+        "intensity": 0.7533378381294692,
+        "intensity_text": "75 % of FTP",
+        "load": 47.2773938103997,
         "max_heart_rate": 161.0,
-        "max_power_w": 194.0,
-        "normalized_power_w": 160.0410772179445,
-        "on_target": 0.9908333333333333,
-        "speed_kmh": 29.93015478723467,
+        "max_power_w": 193.0,
+        "no_ftp_text": null,
+        "normalized_power_w": 158.20094600718852,
+        "on_target": 0.9916666666666667,
+        "speed_kmh": 29.969375940017883,
         "temperature_c": null,
-        "work_kj": 395.604
+        "work_kj": 438.654
       },
       "heart_rate_zones": [
         {
-          "share": 0.034827713,
+          "share": 0.023341114,
           "time": {
-            "s": 94.0,
-            "text": "1:34"
+            "s": 70.0,
+            "text": "1:10"
           },
           "zone": 1
         },
         {
-          "share": 0.512412,
+          "share": 0.5605202,
           "time": {
-            "s": 1383.0,
-            "text": "23:03"
+            "s": 1681.0,
+            "text": "28:01"
           },
           "zone": 2
         },
         {
-          "share": 0.2782512,
+          "share": 0.22840947,
           "time": {
-            "s": 751.0,
-            "text": "12:31"
+            "s": 685.0,
+            "text": "11:25"
           },
           "zone": 3
         }
@@ -450,39 +451,39 @@
           "average_heart_rate": null,
           "distance_m": null,
           "duration": {
-            "s": 2700.0,
-            "text": "45 min"
+            "s": 3000.0,
+            "text": "50 min"
           },
-          "load": 43.56255835368538,
+          "load": 47.258374428880565,
           "normalized_power_w": null
         },
-        "session": "01a29e96-9b40-74ab-8810-e7eaffb23c9d",
+        "session": "01a29e96-9b40-74f7-bcca-80b7468faf21",
         "title": "Sweet spot 2 × 10",
         "verdict": "as_planned",
         "verdict_text": "done as planned"
       },
       "power_zones": [
         {
-          "share": 0.3653205,
+          "share": 0.28309438,
           "time": {
-            "s": 986.0,
-            "text": "16:26"
+            "s": 849.0,
+            "text": "14:09"
           },
           "zone": 1
         },
         {
-          "share": 0.19007039,
+          "share": 0.31677225,
           "time": {
-            "s": 513.0,
-            "text": "8:33"
+            "s": 950.0,
+            "text": "15:50"
           },
           "zone": 2
         },
         {
-          "share": 0.3323453,
+          "share": 0.2967656,
           "time": {
-            "s": 897.0,
-            "text": "14:57"
+            "s": 890.0,
+            "text": "14:50"
           },
           "zone": 3
         }
@@ -501,14 +502,14 @@
           null
         ],
         "cadence_rpm": [
-          87.838745,
-          87.944664,
-          88.08222
+          87.91866,
+          87.800995,
+          88.1942
         ],
         "heart_rate": [
-          94.0,
-          97.55556,
-          101.0
+          94.22222,
+          99.0,
+          103.3
         ],
         "heart_rate_scale": [
           90.0,
@@ -516,15 +517,15 @@
         ],
         "power_scale_w": 200.0,
         "power_w": [
-          79.0,
-          95.333336,
-          95.888885
+          85.666664,
+          104.8,
+          105.2
         ],
-        "step_s": 9,
+        "step_s": 10,
         "target_w": [
-          95.333336,
-          96.0,
-          97.0
+          105.1,
+          106.0,
+          106.4
         ]
       },
       "started_at": "2026-12-08T17:30:00",
@@ -534,7 +535,7 @@
       "upload": "not_sent",
       "upload_page": null,
       "upload_text": null,
-      "when": "Tue 8 Dec 2026, 17:30 to 18:15"
+      "when": "Tue 8 Dec 2026, 17:30 to 18:20"
     }
   },
   "rides": {
@@ -544,14 +545,14 @@
         "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
         "is_imported": false,
         "numbers": {
-          "average_heart_rate": 140.5909596146721,
-          "distance_m": 22447.616090426003,
+          "average_heart_rate": 140.6862287429143,
+          "distance_m": 24974.479950014902,
           "duration": {
-            "s": 2700.0,
-            "text": "45 min"
+            "s": 3000.0,
+            "text": "50 min"
           },
-          "load": 43.543639534970474,
-          "normalized_power_w": 160.0410772179445
+          "load": 47.2773938103997,
+          "normalized_power_w": 158.20094600718852
         },
         "started_at_unix_ms": 1796747400000,
         "title": "Sweet spot 2 × 10"
@@ -561,14 +562,14 @@
         "id": "01a25ba3-ef40-726c-a2ba-d6318fa7726f",
         "is_imported": false,
         "numbers": {
-          "average_heart_rate": 136.62302733940876,
-          "distance_m": 36636.251169196425,
+          "average_heart_rate": 136.7497221604801,
+          "distance_m": 36671.726455514014,
           "duration": {
             "s": 4500.0,
             "text": "1 h 15"
           },
-          "load": 52.69899648067242,
-          "normalized_power_w": 136.36839251836557
+          "load": 52.80440513745194,
+          "normalized_power_w": 136.50470657830954
         },
         "started_at_unix_ms": 1796833800000,
         "title": "Endurance"
@@ -578,33 +579,33 @@
         "id": "01a26b17-0340-7dde-8c8b-202b275b6145",
         "is_imported": false,
         "numbers": {
-          "average_heart_rate": 139.4136685650785,
-          "distance_m": 59157.40045773726,
+          "average_heart_rate": 137.49770801500208,
+          "distance_m": 58411.545578815545,
           "duration": {
             "s": 7200.0,
             "text": "2 h 00"
           },
-          "load": 87.85114176584142,
-          "normalized_power_w": 139.190041218145
+          "load": 82.00936310627428,
+          "normalized_power_w": 134.48262508797043
         },
         "started_at_unix_ms": 1797093000000,
-        "title": "Free ride"
+        "title": "Long ride"
       }
     ]
   },
   "saved_ride": {
-    "saved_ride": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea"
+    "saved_ride": "01a29ea8-d760-7ad1-a55b-d204c16fb2f1"
   },
   "session": {
     "session": {
       "data": {
         "date": "2026-12-22",
-        "plan": "01a29e96-9b40-73c3-b33b-e720c46467ae",
+        "plan": "01a29e96-9b40-76fa-9670-c24b26e3e9f1",
         "status": "planned",
         "title": "Sweet spot 3 × 10",
         "workout": {
           "origin": {
-            "id": "01a29e96-9b40-73cb-8aa4-6cd5def8c25d",
+            "id": "01a29e96-9b40-76fa-9670-c24e0010b136",
             "revision": 1
           },
           "workout": {
@@ -613,9 +614,9 @@
             "steps": [
               {
                 "cue": "Warm-up",
-                "duration_s": 600,
+                "duration_s": 720,
                 "target": {
-                  "from": 45,
+                  "from": 50,
                   "to": 70,
                   "type": "ramp",
                   "unit": "percent_ftp"
@@ -640,16 +641,16 @@
                     "target": {
                       "type": "steady",
                       "unit": "percent_ftp",
-                      "value": 50
+                      "value": 55
                     }
                   }
                 ]
               },
               {
                 "cue": "Cool-down",
-                "duration_s": 300,
+                "duration_s": 480,
                 "target": {
-                  "from": 65,
+                  "from": 60,
                   "to": 45,
                   "type": "ramp",
                   "unit": "percent_ftp"
@@ -662,13 +663,13 @@
           }
         }
       },
-      "id": "01a29e96-9b40-72c7-ad96-dc06785b3ebb",
+      "id": "01a29e96-9b40-7020-8dc4-ecf31691721a",
       "revision": 1,
       "source": "coach"
     }
   },
   "text": {
-    "text": "{\n  \"format\": \"coach-plan\",\n  \"version\": 1,\n  \"name\": \"Ronde van Vlaanderen 160 km\",\n  \"goal\": {\n    \"name\": \"We Ride Flanders 160 km\",\n    \"date\": \"2027-04-03\",\n    \"notes\": \"About 1,800 m of climbing. Finish comfortably and not empty.\"\n  },\n  \"phases\": [\n    {\n      \"name\": \"Restart\",\n      \"start\": \"2026-12-07\",\n      \"end\": \"2027-01-03\",\n      \"notes\": \"Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.\"\n    },\n    {\n      \"name\": \"Base\",\n      \"start\": \"2027-01-04\",\n      \"end\": \"2027-01-31\",\n      \"notes\": \"Longer sweet-spot sets, a long ride growing to 3 h 15.\"\n    },\n    {\n      \"name\": \"Build\",\n      \"start\": \"2027-02-01\",\n      \"end\": \"2027-02-28\",\n      \"notes\": \"Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.\"\n    },\n    {\n      \"name\": \"Specific\",\n      \"start\": \"2027-03-01\",\n      \"end\": \"2027-03-21\",\n      \"notes\": \"Climbing efforts, long rides on hilly roads, up to 5 h 30.\"\n    },\n    {\n      \"name\": \"Taper\",\n      \"start\": \"2027-03-22\",\n      \"end\": \"2027-04-03\",\n      \"notes\": \"Less volume, some intensity kept, arrive fresh.\"\n    }\n  ],\n  \"notes\": \"Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.\",\n  \"workouts\": [\n    {\n      \"code\": \"E\",\n      \"workout\": {\n        \"name\": \"Endurance\",\n        \"description\": \"Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 3600,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"E+T\",\n      \"workout\": {\n        \"name\": \"Endurance with tempo\",\n        \"description\": \"Zone 2 with three tempo blocks.\",\n        \"tags\": [\n          \"endurance\",\n          \"tempo\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 76,\n                  \"high\": 84,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Tempo\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 61,\n                  \"high\": 71,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Endurance\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"SS1\",\n      \"workout\": {\n        \"name\": \"Sweet spot 3 × 10\",\n        \"description\": \"Hard but steady.\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 87,\n                  \"high\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"SS2\",\n      \"workout\": {\n        \"name\": \"Sweet spot 3 × 15\",\n        \"description\": \"Hard but steady.\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 900,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 87,\n                  \"high\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"SS3\",\n      \"workout\": {\n        \"name\": \"Sweet spot 2 × 20\",\n        \"description\": \"Hard but steady.\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 2,\n            \"steps\": [\n              {\n                \"duration_s\": 1200,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 89,\n                  \"high\": 94,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"T1\",\n      \"workout\": {\n        \"name\": \"Threshold 3 × 10\",\n        \"tags\": [\n          \"threshold\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 95,\n                  \"high\": 100,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Threshold\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"T2\",\n      \"workout\": {\n        \"name\": \"Threshold 2 × 15\",\n        \"tags\": [\n          \"threshold\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 2,\n            \"steps\": [\n              {\n                \"duration_s\": 900,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 97,\n                  \"high\": 103,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Threshold\"\n              },\n              {\n                \"duration_s\": 480,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 240,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"OU\",\n      \"workout\": {\n        \"name\": \"Over-unders 3 × 9\",\n        \"description\": \"Two minutes just under threshold, one above, three times over.\",\n        \"tags\": [\n          \"threshold\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"repeat\": 3,\n                \"steps\": [\n                  {\n                    \"duration_s\": 120,\n                    \"target\": {\n                      \"type\": \"steady\",\n                      \"value\": 92,\n                      \"unit\": \"percent_ftp\"\n                    },\n                    \"cue\": \"Under\"\n                  },\n                  {\n                    \"duration_s\": 60,\n                    \"target\": {\n                      \"type\": \"steady\",\n                      \"value\": 108,\n                      \"unit\": \"percent_ftp\"\n                    },\n                    \"cue\": \"Over\"\n                  }\n                ]\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 180,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"B1\",\n      \"workout\": {\n        \"name\": \"Short climbs 8 × 1\",\n        \"description\": \"Bergs, seated, at a low cadence.\",\n        \"tags\": [\n          \"climbing\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 8,\n            \"steps\": [\n              {\n                \"duration_s\": 60,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 137,\n                  \"high\": 147,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Climb, seated\",\n                \"cadence_rpm\": {\n                  \"low\": 60,\n                  \"high\": 70\n                }\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 180,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"B2\",\n      \"workout\": {\n        \"name\": \"Short climbs 6 × 2\",\n        \"description\": \"Bergs.\",\n        \"tags\": [\n          \"climbing\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 6,\n            \"steps\": [\n              {\n                \"duration_s\": 120,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 121,\n                  \"high\": 132,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Climb\"\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"OPEN\",\n      \"workout\": {\n        \"name\": \"Openers\",\n        \"description\": \"Zone 2 with three short efforts, before an event.\",\n        \"tags\": [\n          \"openers\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 60,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 116,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Opener\"\n              },\n              {\n                \"duration_s\": 240,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 61,\n                  \"high\": 71,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Endurance\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"E60\",\n      \"workout\": {\n        \"name\": \"Endurance 60 min\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 2700,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    }\n  ],\n  \"sessions\": [\n    {\n      \"date\": \"2026-12-08\",\n      \"workout\": {\n        \"name\": \"Sweet spot 2 × 10\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 2,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 87,\n                  \"high\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"date\": \"2026-12-09\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2026-12-10\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2026-12-12\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 7200,\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2026-12-15\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2026-12-16\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2026-12-17\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2026-12-19\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 8100,\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2026-12-20\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2026-12-22\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2026-12-23\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2026-12-24\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2026-12-26\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 9000,\n      \"notes\": \"Zone 2, outdoors when possible. Christmas: move days around freely.\"\n    },\n    {\n      \"date\": \"2026-12-27\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2026-12-29\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2026-12-30\",\n      \"workout\": \"E60\",\n      \"notes\": \"Easy: the test is tomorrow.\"\n    },\n    {\n      \"date\": \"2026-12-31\",\n      \"title\": \"FTP test\",\n      \"duration_s\": 2700,\n      \"notes\": \"Ramp test or 20 min test, after an easy day. Update the FTP afterwards.\"\n    },\n    {\n      \"date\": \"2026-12-31\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2027-01-02\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 6300,\n      \"notes\": \"Zone 2, outdoors when possible. Easy week.\"\n    },\n    {\n      \"date\": \"2027-01-03\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-05\",\n      \"workout\": \"SS2\"\n    },\n    {\n      \"date\": \"2027-01-06\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-07\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2027-01-09\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 9900,\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-01-10\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-12\",\n      \"workout\": \"SS2\"\n    },\n    {\n      \"date\": \"2027-01-13\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-14\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2027-01-16\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 10800,\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-01-17\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-19\",\n      \"workout\": \"SS3\"\n    },\n    {\n      \"date\": \"2027-01-20\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-21\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2027-01-23\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 11700,\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-01-24\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-26\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2027-01-27\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-28\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2027-01-30\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 7200,\n      \"notes\": \"Zone 2, outdoors when possible. Easy week.\"\n    },\n    {\n      \"date\": \"2027-01-31\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-02\",\n      \"workout\": \"T1\"\n    },\n    {\n      \"date\": \"2027-02-03\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-02-04\",\n      \"workout\": \"B2\"\n    },\n    {\n      \"date\": \"2027-02-06\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 12600,\n      \"notes\": \"Zone 2, outdoors when possible. Start eating 60 g of carbohydrates per hour.\"\n    },\n    {\n      \"date\": \"2027-02-07\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-09\",\n      \"workout\": \"T1\"\n    },\n    {\n      \"date\": \"2027-02-10\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-02-11\",\n      \"workout\": \"B1\"\n    },\n    {\n      \"date\": \"2027-02-13\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 14400,\n      \"notes\": \"Zone 2, outdoors when possible. Outdoors if the weather allows.\"\n    },\n    {\n      \"date\": \"2027-02-14\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-16\",\n      \"workout\": \"T2\"\n    },\n    {\n      \"date\": \"2027-02-17\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-02-18\",\n      \"workout\": \"B2\"\n    },\n    {\n      \"date\": \"2027-02-20\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 15300,\n      \"notes\": \"Zone 2, outdoors when possible. Raise fuelling towards 80 g/h.\"\n    },\n    {\n      \"date\": \"2027-02-21\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-23\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2027-02-24\",\n      \"workout\": \"E60\",\n      \"notes\": \"Easy: the test is tomorrow.\"\n    },\n    {\n      \"date\": \"2027-02-25\",\n      \"title\": \"FTP test\",\n      \"duration_s\": 2700,\n      \"notes\": \"Ramp test or 20 min test, after an easy day. Update the FTP afterwards.\"\n    },\n    {\n      \"date\": \"2027-02-27\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 9000,\n      \"notes\": \"Zone 2, outdoors when possible. Easy week.\"\n    },\n    {\n      \"date\": \"2027-02-28\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-02\",\n      \"workout\": \"OU\"\n    },\n    {\n      \"date\": \"2027-03-03\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-04\",\n      \"workout\": \"B1\"\n    },\n    {\n      \"date\": \"2027-03-06\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 16200,\n      \"notes\": \"Zone 2, outdoors when possible. Include 5 to 6 bergs in the last 2 h.\"\n    },\n    {\n      \"date\": \"2027-03-07\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-09\",\n      \"workout\": \"T2\"\n    },\n    {\n      \"date\": \"2027-03-10\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-11\",\n      \"workout\": \"B2\"\n    },\n    {\n      \"date\": \"2027-03-13\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 18000,\n      \"notes\": \"Zone 2, outdoors when possible. Ride the event kit, tyres and food.\"\n    },\n    {\n      \"date\": \"2027-03-14\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-16\",\n      \"workout\": \"OU\"\n    },\n    {\n      \"date\": \"2027-03-17\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-18\",\n      \"workout\": \"B1\"\n    },\n    {\n      \"date\": \"2027-03-20\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 19800,\n      \"notes\": \"Zone 2, outdoors when possible. Dress rehearsal, about 130 to 140 km on a hilly local loop, with short steep climbs in the last 2 h, at event pace and fuelling. Bad weather: 3 h indoors with 6 × 2 min climbs in the last hour, and 2 h 30 of Zone 2 on Sunday.\"\n    },\n    {\n      \"date\": \"2027-03-21\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-23\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2027-03-24\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-25\",\n      \"workout\": {\n        \"name\": \"Short climbs 4 × 1\",\n        \"tags\": [\n          \"climbing\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 4,\n            \"steps\": [\n              {\n                \"duration_s\": 60,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 137,\n                  \"high\": 147,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Climb, seated\",\n                \"cadence_rpm\": {\n                  \"low\": 60,\n                  \"high\": 70\n                }\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 50,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 180,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"date\": \"2027-03-27\",\n      \"title\": \"Long ride\",\n      \"duration_s\": 10800,\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-03-30\",\n      \"workout\": {\n        \"name\": \"Endurance with 3 × 3\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 45,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 61,\n                  \"high\": 71,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Endurance\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 720,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 65,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"date\": \"2027-03-31\",\n      \"title\": \"Easy ride\",\n      \"duration_s\": 2700,\n      \"notes\": \"Easy. Rest on Friday.\"\n    },\n    {\n      \"date\": \"2027-04-01\",\n      \"workout\": \"OPEN\"\n    }\n  ]\n}"
+    "text": "{\n  \"format\": \"coach-plan\",\n  \"version\": 1,\n  \"name\": \"Ronde van Vlaanderen 160 km\",\n  \"goal\": {\n    \"name\": \"We Ride Flanders 160 km\",\n    \"date\": \"2027-04-03\",\n    \"notes\": \"About 1,800 m of climbing. Finish comfortably and not empty.\"\n  },\n  \"phases\": [\n    {\n      \"name\": \"Restart\",\n      \"start\": \"2026-12-07\",\n      \"end\": \"2027-01-03\",\n      \"notes\": \"Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.\"\n    },\n    {\n      \"name\": \"Base\",\n      \"start\": \"2027-01-04\",\n      \"end\": \"2027-01-31\",\n      \"notes\": \"Longer sweet-spot sets, a long ride growing to 3 h 15.\"\n    },\n    {\n      \"name\": \"Build\",\n      \"start\": \"2027-02-01\",\n      \"end\": \"2027-02-28\",\n      \"notes\": \"Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.\"\n    },\n    {\n      \"name\": \"Specific\",\n      \"start\": \"2027-03-01\",\n      \"end\": \"2027-03-21\",\n      \"notes\": \"Climbing efforts, long rides on hilly roads, up to 5 h 30.\"\n    },\n    {\n      \"name\": \"Taper\",\n      \"start\": \"2027-03-22\",\n      \"end\": \"2027-04-03\",\n      \"notes\": \"Less volume, some intensity kept, arrive fresh.\"\n    }\n  ],\n  \"notes\": \"Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.\",\n  \"workouts\": [\n    {\n      \"code\": \"E\",\n      \"workout\": {\n        \"name\": \"Endurance\",\n        \"description\": \"Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 3600,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"E+T\",\n      \"workout\": {\n        \"name\": \"Endurance with tempo\",\n        \"description\": \"Zone 2 with three tempo blocks.\",\n        \"tags\": [\n          \"endurance\",\n          \"tempo\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 76,\n                  \"high\": 84,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Tempo\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 62,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Endurance\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"SS1\",\n      \"workout\": {\n        \"name\": \"Sweet spot 3 × 10\",\n        \"description\": \"Hard but steady.\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 720,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 87,\n                  \"high\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 480,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"SS2\",\n      \"workout\": {\n        \"name\": \"Sweet spot 3 × 15\",\n        \"description\": \"Hard but steady.\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 720,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 900,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 87,\n                  \"high\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"SS3\",\n      \"workout\": {\n        \"name\": \"Sweet spot 2 × 20\",\n        \"description\": \"Hard but steady.\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 2,\n            \"steps\": [\n              {\n                \"duration_s\": 1200,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 89,\n                  \"high\": 94,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"T1\",\n      \"workout\": {\n        \"name\": \"Threshold 3 × 10\",\n        \"tags\": [\n          \"threshold\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 95,\n                  \"high\": 100,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Threshold\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"T2\",\n      \"workout\": {\n        \"name\": \"Threshold 2 × 15\",\n        \"tags\": [\n          \"threshold\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 2,\n            \"steps\": [\n              {\n                \"duration_s\": 900,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 97,\n                  \"high\": 103,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Threshold\"\n              },\n              {\n                \"duration_s\": 480,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 840,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"OU\",\n      \"workout\": {\n        \"name\": \"Over-unders 3 × 9\",\n        \"description\": \"Two minutes just under threshold, one above, three times over.\",\n        \"tags\": [\n          \"threshold\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"repeat\": 3,\n                \"steps\": [\n                  {\n                    \"duration_s\": 120,\n                    \"target\": {\n                      \"type\": \"steady\",\n                      \"value\": 92,\n                      \"unit\": \"percent_ftp\"\n                    },\n                    \"cue\": \"Under\"\n                  },\n                  {\n                    \"duration_s\": 60,\n                    \"target\": {\n                      \"type\": \"steady\",\n                      \"value\": 108,\n                      \"unit\": \"percent_ftp\"\n                    },\n                    \"cue\": \"Over\"\n                  }\n                ]\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"B1\",\n      \"workout\": {\n        \"name\": \"Short climbs 8 × 1\",\n        \"description\": \"Bergs, seated, at a low cadence.\",\n        \"tags\": [\n          \"climbing\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 8,\n            \"steps\": [\n              {\n                \"duration_s\": 60,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 137,\n                  \"high\": 147,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Climb, seated\",\n                \"cadence_rpm\": {\n                  \"low\": 60,\n                  \"high\": 70\n                }\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 780,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"B2\",\n      \"workout\": {\n        \"name\": \"Short climbs 6 × 2\",\n        \"description\": \"Bergs.\",\n        \"tags\": [\n          \"climbing\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 6,\n            \"steps\": [\n              {\n                \"duration_s\": 120,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 121,\n                  \"high\": 132,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Climb\"\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"OPEN\",\n      \"workout\": {\n        \"name\": \"Openers\",\n        \"description\": \"Zone 2 with three short efforts, before an event.\",\n        \"tags\": [\n          \"openers\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 60,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 116,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Opener\"\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 480,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"E60\",\n      \"workout\": {\n        \"name\": \"Endurance 60 min\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 2700,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"code\": \"REC\",\n      \"workout\": {\n        \"name\": \"Recovery spin\",\n        \"description\": \"Very easy, legs only. For a day on which a planned ride would be too much.\",\n        \"tags\": [\n          \"recovery\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 2400,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 50,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Very easy\"\n          }\n        ]\n      }\n    }\n  ],\n  \"sessions\": [\n    {\n      \"date\": \"2026-12-08\",\n      \"workout\": {\n        \"name\": \"Sweet spot 2 × 10\",\n        \"tags\": [\n          \"sweet spot\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 720,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 2,\n            \"steps\": [\n              {\n                \"duration_s\": 600,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 87,\n                  \"high\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 300,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 480,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"date\": \"2026-12-09\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2026-12-10\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2026-12-12\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 5700,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2026-12-15\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2026-12-16\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2026-12-17\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2026-12-19\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 6600,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2026-12-20\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2026-12-22\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2026-12-23\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2026-12-24\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2026-12-26\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 7500,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Christmas: move days around freely.\"\n    },\n    {\n      \"date\": \"2026-12-27\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2026-12-29\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2026-12-30\",\n      \"workout\": \"E60\",\n      \"notes\": \"Easy: the test is tomorrow.\"\n    },\n    {\n      \"date\": \"2026-12-31\",\n      \"test\": \"ftp\",\n      \"notes\": \"After an easy day. The settings say which test. The app proposes the new FTP afterwards.\"\n    },\n    {\n      \"date\": \"2026-12-31\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2027-01-02\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 4800,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Easy week.\"\n    },\n    {\n      \"date\": \"2027-01-03\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-05\",\n      \"workout\": \"SS2\"\n    },\n    {\n      \"date\": \"2027-01-06\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-07\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2027-01-09\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 8400,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-01-10\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-12\",\n      \"workout\": \"SS2\"\n    },\n    {\n      \"date\": \"2027-01-13\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-14\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2027-01-16\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 9300,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-01-17\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-19\",\n      \"workout\": \"SS3\"\n    },\n    {\n      \"date\": \"2027-01-20\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-21\",\n      \"workout\": \"E+T\"\n    },\n    {\n      \"date\": \"2027-01-23\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 10200,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-01-24\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-01-26\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2027-01-27\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-01-28\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2027-01-30\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 5700,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Easy week.\"\n    },\n    {\n      \"date\": \"2027-01-31\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-02\",\n      \"workout\": \"T1\"\n    },\n    {\n      \"date\": \"2027-02-03\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-02-04\",\n      \"workout\": \"B2\"\n    },\n    {\n      \"date\": \"2027-02-06\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 11100,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Start eating 60 g of carbohydrates per hour.\"\n    },\n    {\n      \"date\": \"2027-02-07\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-09\",\n      \"workout\": \"T1\"\n    },\n    {\n      \"date\": \"2027-02-10\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-02-11\",\n      \"workout\": \"B1\"\n    },\n    {\n      \"date\": \"2027-02-13\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 12900,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Outdoors if the weather allows.\"\n    },\n    {\n      \"date\": \"2027-02-14\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-16\",\n      \"workout\": \"T2\"\n    },\n    {\n      \"date\": \"2027-02-17\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-02-18\",\n      \"workout\": \"B2\"\n    },\n    {\n      \"date\": \"2027-02-20\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 13800,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Raise fuelling towards 80 g/h.\"\n    },\n    {\n      \"date\": \"2027-02-21\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-02-23\",\n      \"workout\": \"E60\"\n    },\n    {\n      \"date\": \"2027-02-24\",\n      \"workout\": \"E60\",\n      \"notes\": \"Easy: the test is tomorrow.\"\n    },\n    {\n      \"date\": \"2027-02-25\",\n      \"test\": \"ftp\",\n      \"notes\": \"After an easy day. The settings say which test. The app proposes the new FTP afterwards.\"\n    },\n    {\n      \"date\": \"2027-02-27\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 7500,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Easy week.\"\n    },\n    {\n      \"date\": \"2027-02-28\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-02\",\n      \"workout\": \"OU\"\n    },\n    {\n      \"date\": \"2027-03-03\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-04\",\n      \"workout\": \"B1\"\n    },\n    {\n      \"date\": \"2027-03-06\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 14700,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Include 5 to 6 bergs in the last 2 h.\"\n    },\n    {\n      \"date\": \"2027-03-07\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-09\",\n      \"workout\": \"T2\"\n    },\n    {\n      \"date\": \"2027-03-10\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-11\",\n      \"workout\": \"B2\"\n    },\n    {\n      \"date\": \"2027-03-13\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 16500,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Ride the event kit, tyres and food.\"\n    },\n    {\n      \"date\": \"2027-03-14\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-16\",\n      \"workout\": \"OU\"\n    },\n    {\n      \"date\": \"2027-03-17\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-18\",\n      \"workout\": \"B1\"\n    },\n    {\n      \"date\": \"2027-03-20\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 18300,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible. Dress rehearsal, about 130 to 140 km on a hilly local loop, with short steep climbs in the last 2 h, at event pace and fuelling. Bad weather: 3 h indoors with 6 × 2 min climbs in the last hour, and 2 h 30 of Zone 2 on Sunday.\"\n    },\n    {\n      \"date\": \"2027-03-21\",\n      \"workout\": \"E\",\n      \"notes\": \"Optional.\"\n    },\n    {\n      \"date\": \"2027-03-23\",\n      \"workout\": \"SS1\"\n    },\n    {\n      \"date\": \"2027-03-24\",\n      \"workout\": \"E\"\n    },\n    {\n      \"date\": \"2027-03-25\",\n      \"workout\": {\n        \"name\": \"Short climbs 4 × 1\",\n        \"tags\": [\n          \"climbing\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 4,\n            \"steps\": [\n              {\n                \"duration_s\": 60,\n                \"target\": {\n                  \"type\": \"range\",\n                  \"low\": 137,\n                  \"high\": 147,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Climb, seated\",\n                \"cadence_rpm\": {\n                  \"low\": 60,\n                  \"high\": 70\n                }\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 840,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"date\": \"2027-03-27\",\n      \"workout\": {\n        \"name\": \"Long ride\",\n        \"tags\": [\n          \"endurance\",\n          \"long ride\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 9300,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 65,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Zone 2, outdoors when possible.\"\n    },\n    {\n      \"date\": \"2027-03-30\",\n      \"workout\": {\n        \"name\": \"Endurance with 3 × 3\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 900,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"repeat\": 3,\n            \"steps\": [\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 92,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Sweet spot\"\n              },\n              {\n                \"duration_s\": 180,\n                \"target\": {\n                  \"type\": \"steady\",\n                  \"value\": 55,\n                  \"unit\": \"percent_ftp\"\n                },\n                \"cue\": \"Easy\"\n              }\n            ]\n          },\n          {\n            \"duration_s\": 1020,\n            \"target\": {\n              \"type\": \"steady\",\n              \"value\": 62,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      }\n    },\n    {\n      \"date\": \"2027-03-31\",\n      \"workout\": {\n        \"name\": \"Easy ride\",\n        \"tags\": [\n          \"endurance\"\n        ],\n        \"steps\": [\n          {\n            \"duration_s\": 600,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 50,\n              \"to\": 70,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Warm-up\"\n          },\n          {\n            \"duration_s\": 1800,\n            \"target\": {\n              \"type\": \"range\",\n              \"low\": 61,\n              \"high\": 71,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Endurance\"\n          },\n          {\n            \"duration_s\": 300,\n            \"target\": {\n              \"type\": \"ramp\",\n              \"from\": 60,\n              \"to\": 45,\n              \"unit\": \"percent_ftp\"\n            },\n            \"cue\": \"Cool-down\"\n          }\n        ]\n      },\n      \"notes\": \"Easy. Rest on Friday.\"\n    },\n    {\n      \"date\": \"2027-04-01\",\n      \"workout\": \"OPEN\"\n    }\n  ]\n}"
   },
   "trace": {
     "trace": {
@@ -678,19 +679,19 @@
         102.0
       ],
       "heart_rate": [
-        114,
         116,
-        116
+        118,
+        118
       ],
       "power_w": [
-        103,
-        105,
-        105
+        110,
+        111,
+        111
       ],
       "target_w": [
-        104,
-        104,
-        104
+        111,
+        111,
+        111
       ]
     }
   },
@@ -748,23 +749,23 @@
                 "blocks": [
                   {
                     "left": 0.0,
-                    "left_height": 0.5733333,
-                    "right": 0.22222221,
-                    "right_height": 0.5733333,
+                    "left_height": 0.5971429,
+                    "right": 0.24,
+                    "right_height": 0.5971429,
                     "zone": 2
                   },
                   {
-                    "left": 0.22222221,
-                    "left_height": 0.8947619,
-                    "right": 0.44444442,
-                    "right_height": 0.8947619,
+                    "left": 0.24,
+                    "left_height": 0.8952381,
+                    "right": 0.44,
+                    "right_height": 0.8952381,
                     "zone": 3
                   },
                   {
-                    "left": 0.44444442,
-                    "left_height": 0.50285715,
-                    "right": 0.5555555,
-                    "right_height": 0.50285715,
+                    "left": 0.44,
+                    "left_height": 0.5542857,
+                    "right": 0.53999996,
+                    "right_height": 0.5542857,
                     "zone": 1
                   }
                 ],
@@ -773,27 +774,27 @@
                 "moved_from": null,
                 "notes": "",
                 "numbers": {
-                  "average_heart_rate": 140.5909596146721,
-                  "distance_m": 22447.616090426003,
+                  "average_heart_rate": 140.6862287429143,
+                  "distance_m": 24974.479950014902,
                   "duration": {
-                    "s": 2700.0,
-                    "text": "45 min"
+                    "s": 3000.0,
+                    "text": "50 min"
                   },
-                  "load": 43.543639534970474,
-                  "normalized_power_w": 160.0410772179445
+                  "load": 47.2773938103997,
+                  "normalized_power_w": 158.20094600718852
                 },
                 "planned": {
                   "average_heart_rate": null,
                   "distance_m": null,
                   "duration": {
-                    "s": 2700.0,
-                    "text": "45 min"
+                    "s": 3000.0,
+                    "text": "50 min"
                   },
-                  "load": 43.56255835368538,
+                  "load": 47.258374428880565,
                   "normalized_power_w": null
                 },
                 "ride": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
-                "session": "01a29e96-9b40-74ab-8810-e7eaffb23c9d",
+                "session": "01a29e96-9b40-74f7-bcca-80b7468faf21",
                 "status": "done",
                 "status_text": "Done",
                 "title": "Sweet spot 2 × 10"
@@ -811,9 +812,9 @@
                 "blocks": [
                   {
                     "left": 0.0,
-                    "left_height": 0.5733333,
+                    "left_height": 0.5971429,
                     "right": 0.13333333,
-                    "right_height": 0.5733333,
+                    "right_height": 0.5971429,
                     "zone": 2
                   },
                   {
@@ -825,10 +826,10 @@
                   },
                   {
                     "left": 0.93333334,
-                    "left_height": 0.55523807,
+                    "left_height": 0.52666664,
                     "right": 1.0,
-                    "right_height": 0.55523807,
-                    "zone": 2
+                    "right_height": 0.52666664,
+                    "zone": 1
                   }
                 ],
                 "description": "1 h 00 at 128–149 W",
@@ -836,14 +837,14 @@
                 "moved_from": null,
                 "notes": "",
                 "numbers": {
-                  "average_heart_rate": 136.62302733940876,
-                  "distance_m": 36636.251169196425,
+                  "average_heart_rate": 136.7497221604801,
+                  "distance_m": 36671.726455514014,
                   "duration": {
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
-                  "load": 52.69899648067242,
-                  "normalized_power_w": 136.36839251836557
+                  "load": 52.80440513745194,
+                  "normalized_power_w": 136.50470657830954
                 },
                 "planned": {
                   "average_heart_rate": null,
@@ -852,11 +853,11 @@
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
-                  "load": 52.2713442159067,
+                  "load": 52.39283191262981,
                   "normalized_power_w": null
                 },
                 "ride": "01a25ba3-ef40-726c-a2ba-d6318fa7726f",
-                "session": "01a29e96-9b40-74ab-8810-e7eb2acdcb56",
+                "session": "01a29e96-9b40-74f7-bcca-80b84f8aaba4",
                 "status": "done",
                 "status_text": "Done",
                 "title": "Endurance"
@@ -868,16 +869,16 @@
         ],
         "monday": "2026-12-07",
         "totals": {
-          "done_distance_m": 118241.26771735969,
-          "done_load": 184.0937777814843,
+          "done_distance_m": 120057.75198434446,
+          "done_load": 182.0911620541259,
           "done_time": {
-            "s": 14400.0,
-            "text": "4 h 00"
+            "s": 14700.0,
+            "text": "4 h 05"
           },
-          "planned_load": 95.83390256959208,
+          "planned_load": 181.52735254458094,
           "planned_time": {
-            "s": 14400.0,
-            "text": "4 h 00"
+            "s": 14700.0,
+            "text": "4 h 05"
           }
         }
       },
@@ -897,23 +898,23 @@
                 "blocks": [
                   {
                     "left": 0.0,
-                    "left_height": 0.5733333,
-                    "right": 0.16666666,
-                    "right_height": 0.5733333,
+                    "left_height": 0.59761906,
+                    "right": 0.18461539,
+                    "right_height": 0.59761906,
                     "zone": 2
                   },
                   {
-                    "left": 0.16666666,
+                    "left": 0.18461539,
                     "left_height": 0.8952381,
-                    "right": 0.3333333,
+                    "right": 0.33846155,
                     "right_height": 0.8952381,
                     "zone": 3
                   },
                   {
-                    "left": 0.3333333,
-                    "left_height": 0.50238097,
-                    "right": 0.4166667,
-                    "right_height": 0.50238097,
+                    "left": 0.33846155,
+                    "left_height": 0.5547619,
+                    "right": 0.41538462,
+                    "right_height": 0.5547619,
                     "zone": 1
                   }
                 ],
@@ -922,27 +923,27 @@
                 "moved_from": null,
                 "notes": "",
                 "numbers": {
-                  "average_heart_rate": 142.70436232286747,
-                  "distance_m": 30230.09142841595,
+                  "average_heart_rate": 143.05103872787893,
+                  "distance_m": 32844.72877197664,
                   "duration": {
-                    "s": 3600.0,
-                    "text": "1 h 00"
+                    "s": 3900.0,
+                    "text": "1 h 05"
                   },
-                  "load": 60.40077640156917,
-                  "normalized_power_w": 163.23033892042395
+                  "load": 64.37484851665256,
+                  "normalized_power_w": 161.9019343428113
                 },
                 "planned": {
                   "average_heart_rate": null,
                   "distance_m": null,
                   "duration": {
-                    "s": 3600.0,
-                    "text": "1 h 00"
+                    "s": 3900.0,
+                    "text": "1 h 05"
                   },
-                  "load": 60.35054918052395,
+                  "load": 64.33225153560105,
                   "normalized_power_w": null
                 },
                 "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
-                "session": "01a29e96-9b40-74ab-8810-e7ee92ddce10",
+                "session": "01a29e96-9b40-7020-8dc4-eceed8b03a8e",
                 "status": "done",
                 "status_text": "Done",
                 "title": "Sweet spot 3 × 10"
@@ -962,7 +963,7 @@
                 "blocks": [
                   {
                     "left": 0.0,
-                    "left_height": 0.45238096,
+                    "left_height": 0.5,
                     "right": 0.13333333,
                     "right_height": 0.7,
                     "zone": 2
@@ -976,7 +977,7 @@
                   },
                   {
                     "left": 0.93333334,
-                    "left_height": 0.65238094,
+                    "left_height": 0.6,
                     "right": 1.0,
                     "right_height": 0.45238096,
                     "zone": 1
@@ -993,12 +994,12 @@
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
-                  "load": 52.2713442159067,
+                  "load": 52.39283191262981,
                   "normalized_power_w": null
                 },
                 "planned": null,
                 "ride": null,
-                "session": "01a29e96-9b40-74ab-8810-e7ef85b1469e",
+                "session": "01a29e96-9b40-7020-8dc4-ecef6bd07b5d",
                 "status": "missed",
                 "status_text": "Missed",
                 "title": "Endurance"
@@ -1010,16 +1011,16 @@
         ],
         "monday": "2026-12-14",
         "totals": {
-          "done_distance_m": 171272.94134256645,
-          "done_load": 293.57738002221754,
+          "done_distance_m": 172931.37157199273,
+          "done_load": 290.17754000156947,
           "done_time": {
-            "s": 20700.0,
-            "text": "5 h 45"
+            "s": 21000.0,
+            "text": "5 h 50"
           },
-          "planned_load": 229.0232356868512,
+          "planned_load": 323.8832455107287,
           "planned_time": {
-            "s": 25200.0,
-            "text": "7 h 00"
+            "s": 25500.0,
+            "text": "7 h 05"
           }
         }
       }
@@ -1029,16 +1030,16 @@
     "workout": {
       "data": {
         "code": "SS1",
-        "plan": "01a29e96-9b40-73c3-b33b-e720c46467ae",
+        "plan": "01a29e96-9b40-76fa-9670-c24b26e3e9f1",
         "workout": {
           "description": "Hard but steady.",
           "name": "Sweet spot 3 × 10",
           "steps": [
             {
               "cue": "Warm-up",
-              "duration_s": 600,
+              "duration_s": 720,
               "target": {
-                "from": 45,
+                "from": 50,
                 "to": 70,
                 "type": "ramp",
                 "unit": "percent_ftp"
@@ -1063,16 +1064,16 @@
                   "target": {
                     "type": "steady",
                     "unit": "percent_ftp",
-                    "value": 50
+                    "value": 55
                   }
                 }
               ]
             },
             {
               "cue": "Cool-down",
-              "duration_s": 300,
+              "duration_s": 480,
               "target": {
-                "from": 65,
+                "from": 60,
                 "to": 45,
                 "type": "ramp",
                 "unit": "percent_ftp"
@@ -1084,7 +1085,7 @@
           ]
         }
       },
-      "id": "01a29e96-9b40-73cb-8aa4-6cd5def8c25d",
+      "id": "01a29e96-9b40-76fa-9670-c24e0010b136",
       "revision": 1,
       "source": "coach"
     }

@@ -534,6 +534,19 @@ pub static ZONE_BAR: Setting<String> = Setting::choice(
     ],
 );
 
+/// Which FTP test the sessions of a plan mean that ask for one (decision 316).
+pub static FTP_TEST: Setting<String> = Setting::choice(
+    "ride.ftp_test",
+    "FTP test",
+    "Which test is ridden when your plan asks for one. It also decides how long that session \
+     counts in the calendar.",
+    "ramp",
+    &[
+        option("ramp", "Ramp test"),
+        option("twenty_minutes", "20-minute test"),
+    ],
+);
+
 /// The colours of the interface.
 pub static THEME: Setting<String> = Setting::choice(
     "interface.theme",
@@ -565,6 +578,7 @@ pub static ALL: &[&SettingSpec] = &[
     &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,
     &GRADIENT_FELT.spec,
+    &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
     &WORLDS_DIRECTORY.spec,

@@ -1797,6 +1797,43 @@ fn climb() -> Result<Arc<Course>, Box<dyn core::error::Error>> {
 }
 
 #[test]
+fn a_ride_without_a_workout_needs_no_ftp() -> TestResult {
+    let config = RideConfig {
+        ftp: None,
+        ..RideConfig::default()
+    };
+    let modes = [
+        RideMode::free(),
+        slope(3.0),
+        RideMode::level(ResistanceLevel::percent(30.0)),
+        RideMode::route(climb()?),
+    ];
+    for mode in modes {
+        let mut bench = on(mode.clone(), config.clone())?;
+        bench.run(60);
+        let snapshot = bench.machine.snapshot();
+        assert_eq!(snapshot.state, RideState::Riding);
+        assert_eq!(snapshot.power.watts, Some(Watts(103)));
+        assert_eq!(snapshot.time_in_zones, [Duration::ZERO; 7]);
+        assert_eq!(
+            (snapshot.power_zone(), snapshot.target_zone()),
+            (None, None)
+        );
+        // It is carried on as what it was, also if the rider has one by now.
+        let header = head(&bench.machine)?;
+        let now = bench.now + 60_000;
+        let later = RideConfig {
+            ftp: Some(Watts(200)),
+            ..config.clone()
+        };
+        let (machine, _) = carried_on(&mode, &later, &written(&bench), &header, now)?;
+        assert_eq!(essence(&machine), essence(&bench.machine));
+        assert_eq!(machine.snapshot().ftp, snapshot.ftp);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_route_rolls_on_with_legs_at_rest_while_the_bicycle_moves() -> TestResult {
     let hill = [(300.0, 0.0), (2000.0, -5.0), (5000.0, 0.0)];
     let hill = hill.map(|(length, grade)| (Metres(length), GradePercent(grade)));
@@ -1941,10 +1978,6 @@ fn a_mode_that_makes_no_sense_is_refused() -> TestResult {
         position: PositionSource::Road,
     };
     assert_eq!(build(nowhere, config()), Some(SetupError::NoCourse));
-    assert_eq!(
-        build(RideMode::free(), RideConfig::default()),
-        Some(SetupError::NoFtp)
-    );
     let absurd = RideConfig {
         ftp: Some(Watts(9)),
         ..RideConfig::default()
@@ -1972,7 +2005,7 @@ fn written(bench: &Bench) -> Vec<Entry> {
 
 fn head(machine: &RideMachine) -> Result<journal::Header, Box<dyn core::error::Error>> {
     let athlete = journal::Athlete {
-        ftp_w: machine.ftp().0,
+        ftp_w: machine.ftp().map_or(0, |ftp| ftp.0),
         weight_kg: machine.weight_kg(),
     };
     Ok(journal::Header {

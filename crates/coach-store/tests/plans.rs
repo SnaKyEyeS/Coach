@@ -6,7 +6,7 @@ mod common;
 
 use coach_core::model::{
     Document, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession,
-    SessionStatus, Source, WorkoutRef,
+    PlannedTest, SessionStatus, Source, WorkoutRef,
 };
 use coach_core::workout::{CadenceTarget, Step, Target, Workout};
 use coach_store::{Error, files};
@@ -195,11 +195,13 @@ proptest! {
             .into_iter()
             .map(|(day, which, notes)| {
                 let workout = workouts.get(which).map(|_| WorkoutRef::Code(format!("W{which}")));
+                let test = (which == 4 && workout.is_none()).then_some(PlannedTest::Ftp);
                 PlanSession {
                     date: first.saturating_add(jiff::Span::new().days(day)),
-                    title: workout.is_none().then(|| "Ride".to_owned()),
+                    title: (workout.is_none() && test.is_none()).then(|| "Ride".to_owned()),
                     duration_s: None,
                     workout,
+                    test,
                     notes,
                 }
             })

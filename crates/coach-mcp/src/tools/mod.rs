@@ -466,10 +466,11 @@ pub(crate) fn all() -> &'static [Tool] {
                           accepted, declined (with his comment if any), applied (he lets you make \
                           this kind of change without asking) or pending (look later with \
                           list_proposals). Each change is an object with one field:\n\
-                          create_session {date, title?, workout?, duration_s?, notes?, plan_id?} \
-                          - workout is a library id or code, or a whole workout; without one, \
+                          create_session {date, title?, workout?, test?, duration_s?, notes?, plan_id?} \
+                          - workout is a library id or code, or a whole workout; test: \"ftp\" \
+                          is an FTP test by the protocol the rider has chosen; without either, \
                           title is needed\n\
-                          change_session {id, date?, title?, workout?, duration_s?, notes?, revision?}\n\
+                          change_session {id, date?, title?, workout?, test?, duration_s?, notes?, revision?}\n\
                           move_session {id, to, revision?}\n\
                           remove_session {id, revision?}\n\
                           create_workout {workout, code?, plan_id?}\n\

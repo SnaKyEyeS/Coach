@@ -114,15 +114,18 @@ pub struct RideSetup {
     pub title: String,
     /// What kind it is.
     pub kind: RideKind,
-    /// The rider's FTP in this ride.
-    pub ftp_w: i16,
+    /// The rider's FTP in this ride; none if it is not known.
+    pub ftp_w: Option<i16>,
+    /// What is missing without it, and what to do: in the place of the zones. None if
+    /// it is known.
+    pub no_ftp_text: Option<String>,
     /// The length of its workout, if it has one.
     pub planned: Option<Span>,
     /// The strip of the workout, a block for each step; empty without one.
     pub strip: Arc<[Block]>,
     /// The names of the steps, as the rider counts them.
     pub steps: Vec<String>,
-    /// The zone bar: the rider's zones on a scale of power.
+    /// The zone bar: the rider's zones on a scale of power. Empty without an FTP.
     pub zone_bar: Vec<Segment>,
     /// The course, if it goes along one.
     pub course: Option<Arc<CourseView>>,
@@ -256,7 +259,8 @@ pub struct LiveRide {
     pub needle: Option<f32>,
     /// Where the target is on it.
     pub target_mark: Option<f32>,
-    /// The other view of the bar: the time spent in each zone so far.
+    /// The other view of the bar: the time spent in each zone so far. Empty without
+    /// an FTP.
     pub zone_times: Vec<ZoneTime>,
     /// Heart rate.
     pub heart_rate: Option<u16>,
@@ -628,7 +632,7 @@ fn started_as(dir: &RideDir) -> Result<Origin> {
         .read_journal()
         .map_err(|error| AppError::Ride(error.to_string()))?;
     let ftp = Watts(journal.header().athlete.ftp_w);
-    Ok(Origin::Started(context, ftp))
+    Ok(Origin::Started(context, Some(ftp).filter(|ftp| ftp.0 > 0)))
 }
 
 /// Shows the ride and passes commands on until it is over, then brings it home.

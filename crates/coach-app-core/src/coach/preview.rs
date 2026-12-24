@@ -173,9 +173,11 @@ fn planned(file: &PlanFile) -> impl Iterator<Item = PlannedSession> + '_ {
         let title = session
             .title
             .clone()
-            .or_else(|| Some(workout.as_ref()?.name.clone()));
+            .or_else(|| Some(workout.as_ref()?.name.clone()))
+            .or_else(|| Some(session.test?.name().to_owned()));
         PlannedSession {
             workout: workout.map(PlannedWorkout::from),
+            test: session.test,
             duration_s: session.duration_s,
             ..PlannedSession::new(session.date, title.unwrap_or_default())
         }

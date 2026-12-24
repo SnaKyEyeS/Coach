@@ -1,8 +1,8 @@
 //! Plans and planned sessions.
 
 use coach_core::model::{
-    Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession, PlannedWorkout,
-    Record, Ride, SessionStatus, Source, WorkoutRef,
+    Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession, PlannedTest,
+    PlannedWorkout, Record, Ride, SessionStatus, Source, WorkoutRef,
 };
 use coach_core::problem::Validate as _;
 use jiff::civil::Date;
@@ -57,10 +57,10 @@ fn export_session(session: PlannedSession, library: &[PlanWorkout]) -> PlanSessi
     let workout = session.workout.map(|planned| planned.workout);
     PlanSession {
         date: session.date,
+        // Left out where it is what the reader would call it anyway.
         title: Some(session.title).filter(|title| {
-            workout
-                .as_ref()
-                .is_none_or(|workout| workout.name != *title)
+            let name = workout.as_ref().map(|workout| &*workout.name);
+            name.or(session.test.map(PlannedTest::name)) != Some(title)
         }),
         workout: workout.map(|workout| {
             // By code only if the session's copy is still the same.
@@ -71,6 +71,7 @@ fn export_session(session: PlannedSession, library: &[PlanWorkout]) -> PlanSessi
                     WorkoutRef::Code(known.code.clone())
                 })
         }),
+        test: session.test,
         duration_s: session.duration_s,
         notes: session.notes,
     }
@@ -115,10 +116,12 @@ impl Writer<'_> {
             let title = session
                 .title
                 .clone()
-                .or_else(|| Some(workout.as_ref()?.workout.name.clone()));
+                .or_else(|| Some(workout.as_ref()?.workout.name.clone()))
+                .or_else(|| Some(session.test?.name().to_owned()));
             let session = PlannedSession {
                 plan: Some(plan),
                 workout,
+                test: session.test,
                 duration_s: session.duration_s,
                 notes: session.notes.clone(),
                 ..PlannedSession::new(session.date, title.unwrap_or_default())

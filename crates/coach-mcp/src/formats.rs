@@ -44,14 +44,15 @@ pub(crate) const PLAN: &str = r#"A plan is a JSON object, for `propose_plan`:
   ],
   "sessions": [
     {"date": "2027-01-05", "workout": "SS1"},
-    {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."}
+    {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."},
+    {"date": "2027-01-28", "test": "ftp"}
   ]
 }
 ```
 
 - `name` is required. Phases are in order and do not overlap.
 - A workout of the plan has a `code` of 1 to 16 letters, digits and +-_. and is written as `get_format` with kind `workout` says.
-- A session names its workout by code, or carries a whole workout instead; without a workout it needs a `title`, and may have a `duration_s`.
+- A session names its workout by code, or carries a whole workout instead. An FTP test is `"test": "ftp"` in place of a workout: the rider chooses the protocol, and it decides the length. A session with neither needs a `title`, and may have a `duration_s`.
 - Any other field is an error.
 "#;
 
@@ -74,6 +75,6 @@ mod tests {
             Ok(4)
         );
         let plan = PlanFile::from_json(example(PLAN));
-        assert_eq!(plan.map(|plan| plan.sessions.len()), Ok(2));
+        assert_eq!(plan.map(|plan| plan.sessions.len()), Ok(3));
     }
 }

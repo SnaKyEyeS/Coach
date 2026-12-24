@@ -209,7 +209,7 @@ async fn ride_with(
         .map(|selector| reference(&app.hub().states().borrow(), selector))
         .transpose()?;
     app.override_ride(RideOverrides {
-        ftp_w: Some(asked.ftp.0),
+        ftp_w: asked.ftp.map(|ftp| ftp.0),
         weight_kg: args.weight,
         matching: args.no_match.then_some(false),
         auto_pause: args.no_auto_pause.then_some(false),

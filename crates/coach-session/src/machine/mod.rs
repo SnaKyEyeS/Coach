@@ -212,9 +212,6 @@ pub enum SetupError {
     /// The resistance is to follow a course, and there is none.
     #[error("the resistance follows a course, but no course is ridden")]
     NoCourse,
-    /// A ride without a workout, and no FTP.
-    #[error("the rider's FTP is not known")]
-    NoFtp,
     /// The FTP makes no sense.
     #[error(transparent)]
     Ftp(#[from] WorkoutError),
@@ -333,8 +330,8 @@ impl RideMachine {
                 (Engine::new(workout, config.engine), steps, Some(name))
             }
             _ => {
-                let ftp = config.ftp.ok_or(SetupError::NoFtp)?;
-                check_ftp(ftp)?;
+                config.ftp.map_or(Ok(()), check_ftp)?;
+                let ftp = config.ftp.unwrap_or(Watts(0));
                 (Engine::open_ended(ftp, config.engine), Arc::from([]), None)
             }
         };
@@ -415,10 +412,10 @@ impl RideMachine {
         self.engine.workout()
     }
 
-    /// The rider's FTP in this ride.
+    /// The rider's FTP in this ride, if it was known when it began.
     #[must_use]
-    pub fn ftp(&self) -> Watts {
-        self.engine.ftp()
+    pub fn ftp(&self) -> Option<Watts> {
+        Some(self.engine.ftp()).filter(|ftp| ftp.0 > 0)
     }
 
     /// The rider's body mass, if known.

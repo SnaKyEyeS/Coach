@@ -8,9 +8,10 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use coach_core::model::settings::{FTP_TEST, SettingValue};
 use coach_core::model::{
-    Change, Draft, EntityLink, Id, PlannedSession, Proposal, Record, Ride, SessionStatus, Source,
-    SyncOperation, SyncState,
+    Change, Draft, EntityLink, Id, PlannedSession, PlannedTest, Proposal, Record, Ride,
+    SessionStatus, Source, SyncOperation, SyncState,
 };
 use coach_core::units::Instant;
 use coach_core::workout::{Step, Target, Workout};
@@ -52,6 +53,8 @@ struct Fake {
     faults: Mutex<VecDeque<Fault>>,
     sessions: Mutex<BTreeMap<String, RemoteSession>>,
     rides: Mutex<Vec<KeptRide>>,
+    /// The names of the workouts of the sessions it was sent.
+    workouts: Mutex<Vec<Option<String>>>,
     /// Requests, in order.
     log: Mutex<Vec<String>>,
     /// Done while the next request is under way.
@@ -132,6 +135,9 @@ impl SyncTarget for Fake {
 
     fn upsert_session(&self, upload: &SessionUpload<'_>) -> Result<RemoteSession, PlatformError> {
         let title = &upload.session.title;
+        let workout = upload.session.workout.as_ref();
+        let workout = workout.map(|planned| planned.workout.name.clone());
+        self.workouts.lock().unwrap().push(workout);
         self.serve(format!("session {title}"), || {
             if title == "Refused" {
                 return Err(PlatformError::Refused("bad title".to_owned()));
@@ -1124,4 +1130,38 @@ fn what_changes_there_after_the_comparison_is_not_overwritten() {
     bench.queue.keep_ours(&differences[0]).unwrap();
     assert_eq!(bench.run().done, 1);
     assert!(bench.fake.sessions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_test_session_goes_there_as_the_test_the_rider_has_chosen() {
+    let bench = Bench::new();
+    let session = PlannedSession {
+        test: Some(PlannedTest::Ftp),
+        notes: "After an easy day.".to_owned(),
+        ..PlannedSession::new(DAY, "FTP test")
+    };
+    let insert = |w: &mut coach_store::Writer<'_>| w.insert(Source::User, session.clone());
+    bench.store.write(insert).unwrap();
+    let choose = |protocol: &str| {
+        let value = SettingValue::Text(protocol.to_owned());
+        let set = |w: &mut coach_store::Writer<'_>| {
+            w.set_setting(Source::User, FTP_TEST.spec.key, &value)
+        };
+        bench.store.write(set).unwrap();
+    };
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.run().done, 1);
+    let told = |bench: &Bench| bench.fake.workouts.lock().unwrap().pop().unwrap();
+    assert_eq!(told(&bench).as_deref(), Some("Ramp test"));
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.run(), RunReport::default());
+    // Another choice is a change of the session, and the same choice again is none.
+    choose("ramp");
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+    choose("twenty_minutes");
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(told(&bench).as_deref(), Some("20-minute test"));
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.fake.sessions.lock().unwrap().len(), 1);
 }

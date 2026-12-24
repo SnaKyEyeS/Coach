@@ -32,7 +32,7 @@ use coach_store::{Reader, Writer};
 use jiff::civil::Date;
 
 use super::content::{Agreed, hash_of};
-use super::{SyncQueue, enqueue};
+use super::{SyncQueue, as_told, enqueue, told_sessions};
 use crate::platform::{PlatformError, RemoteSession, SessionSource};
 
 /// A planned session that is not the same on both sides.
@@ -194,7 +194,7 @@ impl SyncQueue {
         last: Date,
     ) -> Result<Vec<Known>, coach_store::Error> {
         let mut known = Vec::new();
-        for session in reader.sessions_between(first, last)? {
+        for session in told_sessions(reader, first, last)? {
             let state = reader.sync_state(self.key(), EntityLink::Session(session.id))?;
             let Some(state) = state.map(|record| record.data) else {
                 continue;
@@ -368,7 +368,7 @@ impl SyncQueue {
         let now = Agreed::of_theirs(theirs);
         let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
         let agreed = agreed.unwrap_or_else(|| now.clone());
-        let ours = writer.get(session)?.data;
+        let ours = as_told(writer, writer.get(session)?.data)?;
         let is_changed_here = hash_of(&ours) != agreed.ours;
         state.pending = None;
         state.last_error = None;
@@ -390,7 +390,7 @@ impl SyncQueue {
         })?;
         let mut agreed = agreed.with_head_of(theirs);
         if !is_changed_here {
-            agreed = agreed.with_ours(hash_of(&ours.data));
+            agreed = agreed.with_ours(hash_of(&as_told(writer, ours.data)?));
         }
         state.content_hash = Some(agreed.to_string());
         // What else was changed here is still to be sent, unless the text is in question.

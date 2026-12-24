@@ -655,3 +655,32 @@ async fn an_old_proposal_runs_out_and_the_same_creation_is_not_asked_twice() {
     let days = (second.expires_at_unix_ms.unwrap() - second.made_at_unix_ms) / 86_400_000;
     assert!((13..=15).contains(&days), "{days}");
 }
+
+#[tokio::test]
+async fn an_ftp_test_is_planned_without_saying_which() {
+    let bench = Bench::new().await;
+    let create = json!([{"create_session": {"date": "2027-02-11", "test": "ftp"}}]);
+    let told = accepted(&bench, create).await;
+    assert_eq!(told["outcome"], "accepted", "{told}");
+    let arguments = json!({"from": "2027-02-11", "to": "2027-02-11"});
+    let calendar = bench.get("get_calendar", arguments).await;
+    let text = calendar.to_string();
+    assert!(text.contains("\"test\":\"ftp\""), "{text}");
+    assert!(text.contains("\"name\":\"Ramp test\""), "{text}");
+
+    // One that is planned already becomes a test, and one again.
+    let (session, _, _) = next_session(&bench).await;
+    let change = json!([{"change_session": {"id": session, "test": "ftp"}}]);
+    accepted(&bench, change).await;
+    let changed = stored(&bench, &session).await;
+    assert!(changed.test.is_some() && changed.workout.is_none());
+    let change = json!([{"change_session": {"id": session, "workout": "E60"}}]);
+    accepted(&bench, change).await;
+    let changed = stored(&bench, &session).await;
+    assert!(changed.test.is_none() && changed.workout.is_some());
+    let both = json!({"reason": "r", "changes": [
+        {"create_session": {"date": "2027-02-12", "test": "ftp", "duration_s": 2700}}]});
+    let told = bench.call("propose", both).await;
+    let error = told.error();
+    assert!(error.contains("the test says how long it takes"), "{error}");
+}

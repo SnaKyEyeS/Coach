@@ -357,7 +357,8 @@ impl RideMachine {
     ) -> Result<(Self, Vec<Effect>), ResumeError> {
         check(&mode, header)?;
         let config = RideConfig {
-            ftp: Some(Watts(header.athlete.ftp_w)),
+            // One he has set since is not that of this ride.
+            ftp: Some(Watts(header.athlete.ftp_w)).filter(|ftp| ftp.0 > 0),
             weight_kg: header.athlete.weight_kg.or(config.weight_kg),
             ..config
         };

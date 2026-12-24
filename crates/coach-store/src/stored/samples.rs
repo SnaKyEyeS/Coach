@@ -10,9 +10,10 @@ use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
     EntityLink, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, LibraryWorkout,
     LogEntry, Message, PendingOperation, Phase, Plan, PlanFile, PlanSession, PlanWorkout,
-    PlannedSession, PlannedWorkout, ProfileEntry, ProfileValue, Proposal, ProposalStatus, Reversal,
-    Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus, SettingChange, Sex,
-    Source, Speaker, SyncOperation, SyncState, WorkoutOrigin, WorkoutRef, ZoneBasis,
+    PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal,
+    ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus,
+    SettingChange, Sex, Source, Speaker, SyncOperation, SyncState, WorkoutOrigin, WorkoutRef,
+    ZoneBasis,
 };
 use coach_core::sample::Capability;
 use coach_core::workout::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
@@ -175,6 +176,7 @@ fn session(title: &str) -> PlannedSession {
             }),
             workout: workout("Sweet spot"),
         }),
+        test: None,
         duration_s: None,
         notes: "Indoors.".to_owned(),
         status: SessionStatus::Planned,
@@ -208,6 +210,7 @@ fn plan_file() -> PlanFile {
         date: date(2027, 1, 2),
         title: title.map(str::to_owned),
         workout,
+        test: None,
         duration_s,
         notes: "Steady.".to_owned(),
     };
@@ -230,6 +233,10 @@ fn plan_file() -> PlanFile {
                 None,
             ),
             session(None, Some("Outdoors"), Some(5400)),
+            PlanSession {
+                test: Some(PlannedTest::Ftp),
+                ..session(None, None, None)
+            },
         ],
     }
 }
@@ -510,6 +517,12 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         ..session("Skipped")
     };
     put(writer, "session skipped", User, skipped)?;
+    let test = PlannedSession {
+        workout: None,
+        test: Some(PlannedTest::Ftp),
+        ..session("FTP test")
+    };
+    put(writer, "session test", User, test)?;
 
     for (name, status) in [
         ("proposal", ProposalStatus::Pending),

@@ -413,7 +413,7 @@ fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
                         let planned = session.workout.as_ref();
                         planned.map(|planned| planned.workout.clone())
                     };
-                    known.title == new.title && steps(known) == steps(new)
+                    known.title == new.title && known.test == new.test && steps(known) == steps(new)
                 };
                 let there = reader.sessions_between(new.date, new.date)?;
                 if there.iter().any(|known| is_twin(&known.data)) {

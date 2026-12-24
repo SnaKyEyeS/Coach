@@ -28,7 +28,7 @@ impl RideMachine {
             workout_name: self.workout_name.clone(),
             steps: Arc::clone(&self.steps),
             step: self.step_position(),
-            ftp: self.engine.ftp(),
+            ftp: self.ftp(),
             max_power: self
                 .engine
                 .workout()

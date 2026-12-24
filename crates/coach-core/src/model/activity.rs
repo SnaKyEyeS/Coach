@@ -107,7 +107,8 @@ pub struct RideFacts {
     /// enough.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub best_powers: Vec<BestPower>,
-    /// The FTP that intensity, load and zones are based on, in watts.
+    /// The FTP that intensity, load and zones are based on, in watts. Zero if there was
+    /// none: then there is no intensity, no load and no time in zones.
     pub ftp_w: i16,
     /// The rider's mass that speed and distance are based on, in kg.
     #[serde(default, skip_serializing_if = "Option::is_none")]

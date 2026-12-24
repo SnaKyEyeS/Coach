@@ -78,6 +78,8 @@
 //!   in a `diagnostic`. A ride whose `start` is not there is still a ride: the
 //!   replay concludes when it began. Nobody deletes a journal with samples of
 //!   somebody riding in it but the rider ([`recover`]).
+//! - `athlete.ftp_w` is absent if the rider had none when the ride began. Such a ride
+//!   has no zones, no intensity and no load, also after he has set one.
 //! - Values are never `null` or non-finite where a number is expected.
 
 pub mod fit;

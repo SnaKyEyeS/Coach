@@ -9,7 +9,7 @@ use coach_session::{PauseCause, RideSnapshot, RideState, StepTarget};
 
 use super::{AlertText, LiveRide, Progress, RideSetup};
 use crate::course::{Loaded, ahead};
-use crate::prepare::{Launch, PowerSource};
+use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
 use crate::view::adherence::{Adherence, adherence};
@@ -42,11 +42,23 @@ impl Stage {
         RideSetup {
             title: launch.title.clone(),
             kind: launch.context.kind(),
-            ftp_w: snapshot.ftp.0,
+            ftp_w: snapshot.ftp.map(|ftp| ftp.0),
+            no_ftp_text: snapshot
+                .ftp
+                .is_none()
+                .then(|| RIDDEN_WITHOUT_FTP.to_owned()),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
-            strip: blocks(&stretches, snapshot.ftp, zones).into(),
+            // Only a workout has one, and with it an FTP.
+            strip: snapshot
+                .ftp
+                .map(|ftp| blocks(&stretches, ftp, zones))
+                .unwrap_or_default()
+                .into(),
             steps: snapshot.steps.iter().map(|s| s.name.to_string()).collect(),
-            zone_bar: segments(snapshot.ftp, zones).to_vec(),
+            zone_bar: snapshot
+                .ftp
+                .map(|ftp| segments(ftp, zones).to_vec())
+                .unwrap_or_default(),
             course: self.course.as_ref().map(|course| Arc::clone(&course.view)),
             world: launch.context.world.clone(),
         }
@@ -54,8 +66,8 @@ impl Stage {
 
     pub(super) fn live(&self, ride: &RideSnapshot) -> LiveRide {
         let zones = &self.rider.power_zones;
-        let on_bar = |watts: Watts| position(watts, ride.ftp, zones);
-        let zone = |watts: Watts| power_zone(zones, watts.as_f64(), ride.ftp);
+        let on_bar = |watts: Watts| Some(position(watts, ride.ftp?, zones));
+        let zone = |watts: Watts| power_zone(zones, watts.as_f64(), ride.ftp?);
         let pedalled = ride.power_3s.filter(|watts| watts.0 > 0);
         let planned = coach_session::total_duration(&ride.steps);
         let has_workout = !ride.steps.is_empty();
@@ -133,9 +145,12 @@ impl Stage {
             adherence_text: adherence.map(Adherence::text),
             power_zone: pedalled.and_then(zone),
             target_zone: ride.target.and_then(zone),
-            needle: ride.power_3s.map(on_bar),
-            target_mark: ride.target.map(on_bar),
-            zone_times: zone_times(&ride.time_in_zones),
+            needle: ride.power_3s.and_then(on_bar),
+            target_mark: ride.target.and_then(on_bar),
+            zone_times: match ride.ftp {
+                Some(_) => zone_times(&ride.time_in_zones),
+                None => Vec::new(),
+            },
             heart_rate: ride.heart_rate.map(|bpm| bpm.0),
             heart_rate_zone,
             cadence_rpm: ride.cadence.map(|rpm| rpm.0),
@@ -190,11 +205,12 @@ fn target_text(ride: &RideSnapshot, target: StepTarget, with_share: bool) -> Str
     if from != to {
         return format!("{from} → {to} W");
     }
-    if with_share && ride.ftp.0 > 0 {
-        let share = f64::from(from) / ride.ftp.as_f64() * 100.0;
-        format!("{from} W · {share:.0} % FTP")
-    } else {
-        format!("{from} W")
+    match ride.ftp.filter(|_| with_share) {
+        Some(ftp) => {
+            let share = f64::from(from) / ftp.as_f64() * 100.0;
+            format!("{from} W · {share:.0} % FTP")
+        }
+        None => format!("{from} W"),
     }
 }
 

@@ -489,7 +489,7 @@ impl Actor {
 /// The head of a new ride's journal.
 fn header(machine: &RideMachine, now: Instant, wall_clock: &WallClock) -> Header {
     let athlete = Athlete {
-        ftp_w: machine.ftp().0,
+        ftp_w: machine.ftp().map_or(0, |ftp| ftp.0),
         weight_kg: machine.weight_kg(),
     };
     Header {

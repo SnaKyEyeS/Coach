@@ -327,12 +327,15 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
             average_power_w: mean(&powers),
             efforts_done: efforts.iter().filter(|e| e.is_completed).count(),
             efforts_planned: efforts.len(),
-            strip: blocks(&strip, Watts(ride.ftp()), &zones).into(),
+            strip: blocks(&strip, Watts(ride.ftp().unwrap_or(0)), &zones).into(),
             reached: reached(&ride, steps, planned),
             efforts_text: efforts_text(&efforts),
             carrying_on: cannot_carry_on.is_none().then(|| CarryingOn {
                 places: places(&ride, steps),
-                ..carrying_on(core, needs_trainer(context.as_ref(), ride.ftp()))
+                ..carrying_on(
+                    core,
+                    needs_trainer(context.as_ref(), ride.ftp().unwrap_or(0)),
+                )
             }),
             cannot_carry_on,
             discard_question: format!(

@@ -297,7 +297,7 @@ impl Engine {
         }
     }
 
-    /// The rider's FTP.
+    /// The rider's FTP. Zero in a ride without a workout if it is not known.
     #[must_use]
     pub fn ftp(&self) -> Watts {
         match &self.program {

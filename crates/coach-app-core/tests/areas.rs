@@ -171,7 +171,7 @@ async fn sessions_are_moved_skipped_and_restored() {
     app.skip_session(session).await.unwrap();
     assert_eq!(status(app), CardStatus::Skipped);
     let less = app.calendar().latest().weeks[1].totals.planned_time.s;
-    assert_eq!(whole_week - less, 3600.0);
+    assert_eq!(whole_week - less, 3900.0);
     app.restore_session(session).await.unwrap();
     assert_eq!(status(app), CardStatus::Planned);
     app.delete_session(session).await.unwrap();
@@ -212,7 +212,7 @@ async fn files_of_every_kind_are_taken_in() {
     let card = library.workout(workout).unwrap();
     assert_eq!((&*card.name, card.source), ("Tempo blocks", Source::Import));
     assert_eq!(card.preview.lines[0].target, "152 W");
-    assert_eq!(library.workouts.len(), 13);
+    assert_eq!(library.workouts.len(), 14);
 
     let filter = |text: &str, tag: Option<&str>| LibraryFilter {
         text: text.to_owned(),

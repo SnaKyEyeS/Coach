@@ -321,8 +321,9 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
                 return Ok(None);
             };
             let session = session.data;
-            let base = match session.workout {
-                Some(planned) => of_workout(planned.workout),
+            let rider = core.store.read(|reader| Ok(core.rider(reader)))??;
+            let base = match core.workout_of(&session, &rider) {
+                Some(workout) => of_workout(workout.into_owned()),
                 None => plain(free, ""),
             };
             Meaning {
@@ -424,10 +425,14 @@ fn make(core: &Core) -> Result<Made> {
              Its zones and its load mean little."
         ));
     }
-    if judge.ftp.is_none() {
-        made.problems.push(NO_FTP.to_owned());
-    }
     let workout = context.workout.as_ref();
+    if judge.ftp.is_none() {
+        // Only a workout has targets that need one.
+        match workout {
+            Some(_) => made.problems.push(NO_FTP.to_owned()),
+            None => made.remarks.push(RIDDEN_WITHOUT_FTP.to_owned()),
+        }
+    }
     let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
     if let Some(why) = protocol.and_then(FtpProtocol::unavailable) {
         made.problems.push(why.to_owned());
@@ -532,12 +537,16 @@ pub(crate) fn show(core: &Core) {
     core.states.preparation.publish(state);
 }
 
+/// Said before and during a ride without a workout of a rider without an FTP.
+pub(crate) const RIDDEN_WITHOUT_FTP: &str = "Your FTP is not set: this ride has no power zones and no load. Set it on the Rider page to have \
+     them from the next ride on.";
+
 /// How an interrupted ride is taken up: as it was started, or as what is chosen
 /// now.
 pub(crate) enum Origin {
     Prepared,
-    /// With the FTP it was ridden at.
-    Started(RideContext, Watts),
+    /// With the FTP it was ridden at, if there was one.
+    Started(RideContext, Option<Watts>),
 }
 
 /// Puts together what a ride is started with.
@@ -559,7 +568,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             (
                 context,
                 title.unwrap_or_else(|| "Free ride".to_owned()),
-                Some(ftp),
+                ftp,
             )
         }
         Origin::Prepared => {
@@ -582,21 +591,21 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
     let (rider, bike, (matching, auto_pause, default_source, felt)) = on;
     let rider = rider?;
     let today = rider.profile.on(rider.today);
-    let ftp = ftp
-        .or_else(|| today.ftp_indoors())
-        .or_else(|| {
-            let protocol = context.workout.as_ref().and_then(FtpProtocol::of)?;
-            protocol.assumed_ftp()
-        })
-        .ok_or_else(|| AppError::NotReady(vec![NO_FTP.to_owned()]))?;
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
+    let ftp = if is_carried_on {
+        // One he has set since is not that of this ride.
+        ftp
+    } else {
+        ftp.or_else(|| today.ftp_indoors())
+            .or_else(|| protocol?.assumed_ftp())
+    };
     let base = &core.options.ride;
     let mut config = RideConfig {
         matching: overrides.matching.unwrap_or(base.matching && matching),
         weight_kg: overrides
             .weight_kg
             .or_else(|| today.weight_kg.map(|kg| kg as f32)),
-        ftp: Some(ftp),
+        ftp,
         zones: today.power_zones,
         ..base.clone()
     };
@@ -636,10 +645,11 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
     })
 }
 
-fn mode(context: &RideContext, ftp: Watts, course: Option<&Loaded>) -> Result<RideMode> {
+fn mode(context: &RideContext, ftp: Option<Watts>, course: Option<&Loaded>) -> Result<RideMode> {
     let cannot = |why: String| AppError::NotReady(vec![format!("It cannot be ridden: {why}.")]);
     let mode = match (context.resistance, &context.workout) {
         (Resistance::Workout, Some(workout)) => {
+            let ftp = ftp.ok_or_else(|| AppError::NotReady(vec![NO_FTP.to_owned()]))?;
             let workout = resolve(workout, ftp).map_err(|error| cannot(error.to_string()))?;
             RideMode::workout(workout)
         }

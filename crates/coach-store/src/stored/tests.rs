@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     Bike, Conversation, CourseInfo, Device, LibraryWorkout, LogEntry, Message, Plan,
-    PlannedSession, ProfileEntry, Proposal, Ride, SyncState,
+    PlannedSession, PlannedTest, ProfileEntry, Proposal, Ride, SyncState,
 };
+use coach_core::problem::Validate as _;
 use jiff::{Timestamp, ToSpan as _};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -21,6 +22,11 @@ const NEXT: Migration = Migration {
     name: "next",
     sql: "UPDATE plan SET data = json_set(data, '$.name', 'Migrated')",
 };
+
+/// What this version knows, and one more.
+fn and_next() -> Vec<Migration> {
+    MIGRATIONS.iter().copied().chain([NEXT]).collect()
+}
 
 /// The database that version `version` of the app wrote, with [`samples`] in it.
 fn fixture(version: usize) -> PathBuf {
@@ -453,17 +459,17 @@ fn a_copy_can_take_the_place_of_the_database() {
 
 #[test]
 fn a_copy_that_cannot_be_made_is_told_and_no_migration_goes_without() {
-    let root = directory_of(1);
+    let root = directory_of(MIGRATIONS.len());
     let path = root.path();
     fs::write(path.join("backups"), "in the way").unwrap();
     let store = open(path);
     assert!(store.backup_problem().is_some());
     drop(store);
     let before = rows(&path.join("coach.db"));
-    let two = [MIGRATIONS[0], NEXT];
+    let known = and_next();
     let next = || {
         let clock = Arc::new(samples::now);
-        Store::open_with_migrations(DataDir::at(path), clock, &two)
+        Store::open_with_migrations(DataDir::at(path), clock, &known)
     };
     assert!(matches!(next(), Err(Error::Io { .. })));
     assert_eq!(rows(&path.join("coach.db")), before);
@@ -476,8 +482,8 @@ fn a_copy_that_cannot_be_made_is_told_and_no_migration_goes_without() {
     assert_eq!(
         all,
         [
-            "2026-12-24T18-00-00Z-before-version-2.db",
-            "2026-12-24T18-00-00Z.db"
+            format!("2026-12-24T18-00-00Z-before-version-{}.db", known.len()),
+            "2026-12-24T18-00-00Z.db".to_owned()
         ]
     );
     // What was before: the app of that day can go on with it.
@@ -487,19 +493,51 @@ fn a_copy_that_cannot_be_made_is_told_and_no_migration_goes_without() {
 /// The owner starts yesterday's Coach on today's data.
 #[test]
 fn the_data_of_a_newer_app_is_left_alone() {
-    let root = directory_of(1);
+    let root = directory_of(MIGRATIONS.len());
     let path = root.path();
     let clock = Arc::new(samples::now);
-    let two = [MIGRATIONS[0], NEXT];
-    drop(Store::open_with_migrations(DataDir::at(path), clock, &two).unwrap());
+    let next = and_next();
+    drop(Store::open_with_migrations(DataDir::at(path), clock, &next).unwrap());
     let files = || (copies(path), rows(&path.join("coach.db")));
     let before = files();
     let refused = Store::open(DataDir::at(path)).unwrap_err();
+    let now = MIGRATIONS.len() as u32;
     assert!(matches!(
         refused,
-        Error::NewerDatabase { found: 2, known: 1 }
+        Error::NewerDatabase { found, known } if (found, known) == (now + 1, now)
     ));
     let words = refused.to_string();
     assert!(words.contains("newer Coach"), "{words}");
     assert_eq!(files(), before);
+}
+
+/// Version 1 took a session without a workout for an FTP test by its name.
+#[test]
+fn a_test_session_of_version_1_becomes_one_that_says_so() {
+    let root = directory_of(1);
+    alter(root.path(), "planned_session", |data| {
+        let object = data.as_object_mut().unwrap();
+        object.remove("workout");
+        object.insert("duration_s".to_owned(), json!(2700));
+        let title = match object["status"].as_str().unwrap() {
+            "planned" => "My FTP test",
+            // What is done stays as it was.
+            "done" => "FTP test",
+            _ => "Outdoors",
+        };
+        object.insert("title".to_owned(), json!(title));
+    });
+    let store = open(root.path());
+    let sessions = store.read(|reader| reader.all::<PlannedSession>()).unwrap();
+    assert_eq!(sessions.len(), 3);
+    for session in sessions.into_iter().map(|record| record.data) {
+        let is_test = session.title == "My FTP test";
+        assert_eq!(
+            session.test,
+            is_test.then_some(PlannedTest::Ftp),
+            "{session:?}"
+        );
+        assert_eq!(session.duration_s, (!is_test).then_some(2700));
+        assert_eq!(session.validate(), Ok(()));
+    }
 }
