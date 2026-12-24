@@ -34,6 +34,17 @@ static func rounded(on: CanvasItem, rect: Rect2, fill: Color, radius := 0.0, edg
 	on.draw_style_box(style, rect)
 
 
+## The outline of a rectangle with rounded corners, to clip with.
+static func rounded_points(rect: Rect2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var centres := [rect.end - Vector2(radius, radius), Vector2(rect.position.x + radius, rect.end.y - radius),
+		rect.position + Vector2(radius, radius), Vector2(rect.end.x - radius, rect.position.y + radius)]
+	for corner in 4:
+		for step in 5:
+			points.append(centres[corner] + Vector2.from_angle((corner + step / 4.0) * PI / 2.0) * radius)
+	return points
+
+
 ## A rectangle with its corners rounded one by one: top left, top right, bottom
 ## right, bottom left.
 static func corners(on: CanvasItem, rect: Rect2, fill: Color, radii: Array) -> void:

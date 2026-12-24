@@ -129,6 +129,12 @@ static func expand(node: Control, ratio := 1.0) -> Control:
 	return node
 
 
+## As `expand`, downwards.
+static func expand_down(node: Control) -> Control:
+	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return node
+
+
 static func spacer() -> Control:
 	var node := Control.new()
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL

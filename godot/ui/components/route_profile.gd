@@ -1,7 +1,8 @@
 class_name RouteProfile
 extends Control
 ## The heights of a route from its start to its end, as the preview's slices say
-## them, with its climbs in the colours of their gradient.
+## them, coloured in its bands, with the names of its places above the road. It
+## is a lap, or the whole of a road that has none.
 
 const FOOT := 16.0
 const HEAD := 14.0
@@ -30,23 +31,20 @@ func _draw() -> void:
 		top.append(Vector2(size.x * i / slices.size(), base - 3.0 - slices[i].from * (tall - 3.0)))
 	top.append(Vector2(size.x, base - 3.0 - slices[-1].to * (tall - 3.0)))
 	_fill(top, 0.0, 1.0, base, Color(Tokens.c("text"), 0.12))
-	for climb in _preview.climbs:
-		for stretch in climb.stretches:
-			var colour := Tokens.ramp(CoreTypes.Steepness.EASY if stretch.steepness == CoreTypes.Steepness.DOWNHILL
-				else stretch.steepness)
-			_fill(top, stretch.from_m / _preview.length_m, stretch.to_m / _preview.length_m, base, Color(colour, 0.85))
+	for band in _preview.bands:
+		_fill(top, band.from, band.to, base, Color(Tokens.ramp(band.steepness), 0.85))
 	draw_polyline(top, Tokens.c("text_soft"), 1.5, true)
 	var font := Fonts.face("regular")
 	var small := Tokens.size("tiny")
 	var ink := Tokens.c("muted")
 	_draw_landmarks(top, base)
 	draw_string(font, Vector2(0, HEAD - 3.0), _preview.highest_text, HORIZONTAL_ALIGNMENT_RIGHT, size.x, small, ink)
-	draw_string(font, Vector2(0, size.y - 3.0), "0 km", HORIZONTAL_ALIGNMENT_LEFT, -1, small, ink)
-	draw_string(font, Vector2(0, size.y - 3.0), _preview.length_text, HORIZONTAL_ALIGNMENT_RIGHT, size.x, small, ink)
+	draw_string(font, Vector2(0, size.y - 3.0), _preview.start_text, HORIZONTAL_ALIGNMENT_LEFT, -1, small, ink)
+	draw_string(font, Vector2(0, size.y - 3.0), _preview.end_text, HORIZONTAL_ALIGNMENT_RIGHT, size.x, small, ink)
 
 
-## A hair from the road up to each place's name; a name that would cover the
-## one before it, or the highest point's figure, is left out.
+## A hair from the road up to each place's name; a place whose name would cover
+## the one before it, or the highest point's figure, is left out.
 func _draw_landmarks(top: PackedVector2Array, base: float) -> void:
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
@@ -56,12 +54,12 @@ func _draw_landmarks(top: PackedVector2Array, base: float) -> void:
 	for one in _preview.landmarks:
 		var share := one.at_m / _preview.length_m
 		var x := clampf(share, 0.0, 1.0) * size.x
-		draw_line(Vector2(x, _height(top, share)), Vector2(x, HEAD), Color(Tokens.c("text"), 0.4), 1.0)
 		var wide := font.get_string_size(one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var from := clampf(x - wide / 2.0, 0.0, maxf(size.x - wide, 0.0))
 		if from < free_from or from + wide > free_to:
 			continue
 		free_from = from + wide + 10.0
+		draw_line(Vector2(x, _height(top, share)), Vector2(x, HEAD), Color(Tokens.c("text"), 0.4), 1.0)
 		draw_string(font, Vector2(from, HEAD - 3.0), one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
 			Tokens.c("text_soft"))
 

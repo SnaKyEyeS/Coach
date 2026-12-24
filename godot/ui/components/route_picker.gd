@@ -114,12 +114,9 @@ func _show_route() -> void:
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview.add_child(map)
 	_preview.add_child(RouteProfile.new(seen))
-	var per_lap := " per lap" if seen.is_loop else ""
 	var figures := UI.hbox(12)
-	for pair: Array in [[seen.length_text, "distance" + per_lap], [seen.ascent_text, "climbing" + per_lap],
-			[seen.highest_text, "highest point"], ["%d %%" % roundi(seen.steepest_percent), "steepest 100 m"],
-			[str(seen.climb_count), "climb" if seen.climb_count == 1 else "climbs"]]:
-		figures.add_child(UI.expand(UI.vbox(0, [UI.label(pair[0], "Title"), UI.label(pair[1], "TinyMuted")])))
+	for figure in seen.figures:
+		figures.add_child(UI.expand(UI.vbox(0, [UI.label(figure.text, "Title"), UI.label(figure.name, "TinyMuted")])))
 	_preview.add_child(figures)
 	if one.reach != null:
 		_preview.add_child(UI.paragraph(one.reach.text, ""))

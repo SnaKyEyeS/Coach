@@ -15,8 +15,8 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan",
-	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_picker", "settings",
+const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan",
+	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
@@ -86,6 +86,9 @@ func load_scenario(scenario: String) -> void:
 		var recorded := ReplayCore.new("empty")
 		_content.gearing = recorded.state("gearing").gearing
 		recorded.free()
+	if not scenario.begins_with("golden:"):
+		_content.chosen_route = {"route": _shown_route()}
+		_content.route_map = {"map": null}
 	for area in AREAS:
 		_revisions[area] = 1 if _content.has(area) else 0
 
@@ -206,6 +209,11 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("route_picker", {"worlds": null})
 		"choose_route":
 			_choose_route(arguments.world_id, str(arguments.route_id))
+		"open_route_map":
+			set_area("route_map", {"map": _mapped_route(str(arguments.route_id), int(arguments.width_px),
+				int(arguments.height_px))})
+		"close_route_map":
+			set_area("route_map", {"map": null})
 		"delete_course":
 			_remove_route(str(arguments.id))
 		"import_file":
@@ -414,7 +422,7 @@ func set_setting(key: String, value: Variant) -> void:
 func _choose(ride: Variant) -> void:
 	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
 	if ride is String and ride == "free":
-		preparation.ride = {"kind": "free", "ride_kind": "free", "title": "Free ride", "session": null,
+		preparation.ride = {"kind": "free", "ride_kind": "slope", "title": "Free ride", "session": null,
 			"planned_for": null, "planned_day": null, "planned_date": null, "planned_date_text": null,
 			"protocol": null, "slope_percent": null, "level_percent": null, "workout": null}
 	else:
@@ -441,6 +449,69 @@ func _routes() -> Array:
 	return _data.get("route_worlds", [])
 
 
+## The worlds' own files, where the interface has them: given as paths, as the
+## core gives them.
+static func _world_file(world_id: String, name_of: String) -> Variant:
+	var path := ProjectSettings.globalize_path("res://world/worlds/%s/%s" % [world_id, name_of])
+	return path if FileAccess.file_exists(path) else null
+
+
+func _with_files(preview: Variant, world_id: Variant) -> Variant:
+	if preview == null or preview.get("backdrop") == null:
+		return preview
+	var seen: Dictionary = preview.duplicate(true)
+	for side in ["dark_path", "light_path"]:
+		seen.backdrop[side] = _world_file(str(world_id), str(seen.backdrop[side]).get_file())
+	if seen.backdrop.dark_path == null or seen.backdrop.light_path == null:
+		seen.backdrop = null
+	return seen
+
+
+## The content of `chosen_route` for what `preparation` has chosen.
+func _shown_route() -> Variant:
+	var place: Dictionary = _content.get("preparation", {}).get("chosen_place", {})
+	for world: Dictionary in _routes():
+		if world.id != place.get("world_id"):
+			continue
+		for route: Dictionary in world.routes:
+			if route.id != place.get("route_id"):
+				continue
+			var own: bool = world.id == null
+			var about: String = world.about_text
+			if own:
+				about = "Your route, without a world" if route.remove != null else \
+					"A flat road, no scenery. Choose a world or one of your routes to see it here."
+			return {"world_id": world.id, "route_id": route.id, "title": route.name if own else world.name,
+				"about_text": about, "picture_path": null if own else _world_file(world.id, "picture.webp"),
+				"preview": _with_files(route.preview, world.id), "problem_text": null}
+	return null
+
+
+## One of the imported routes in a picture of this size, without tiles.
+func _mapped_route(id: String, width: int, height: int) -> Variant:
+	for route: Dictionary in _routes()[0].routes:
+		if route.id != id or route.preview == null or route.preview.track == null:
+			continue
+		var seen: Dictionary = route.preview
+		var bounds := Rect2(Vector2(seen.map[0][0], -seen.map[0][1]), Vector2.ZERO)
+		for point: Array in seen.map:
+			bounds = bounds.expand(Vector2(point[0], -point[1]))
+		var scale_to := 0.86 * minf(width / maxf(bounds.size.x, 1.0), height / maxf(bounds.size.y, 1.0))
+		var size := Vector2(width, height)
+		var spot := func(x: float, y: float) -> Vector2:
+			return (size / 2.0 + (Vector2(x, -y) - bounds.get_center()) * scale_to) / size
+		return {"route_id": id, "name": route.name, "width_px": width, "height_px": height,
+			"line": seen.map.map(func(p: Array) -> Array:
+				var at: Vector2 = spot.call(p[0], p[1])
+				return [at.x, at.y]),
+			"landmarks": seen.landmarks.map(func(one: Dictionary) -> Dictionary:
+				var at: Vector2 = spot.call(one.x, one.y)
+				return {"name": one.name, "left": at.x, "top": at.y}),
+			"tiles": [], "scale_share": 2000.0 * scale_to / width, "scale_text": "2 km", "is_loading": false,
+			"attribution_text": "© OpenStreetMap contributors", "report_url": null, "problem_text": null}
+	return null
+
+
 func _open_routes() -> void:
 	if _routes().is_empty():
 		return
@@ -449,6 +520,7 @@ func _open_routes() -> void:
 	for world: Dictionary in found:
 		world.is_chosen = world.id == place.get("world_id")
 		for route: Dictionary in world.routes:
+			route.preview = _with_files(route.preview, world.id)
 			route.is_chosen = world.is_chosen and route.id == place.get("route_id")
 			route.choose.is_chosen = route.is_chosen
 	set_area("route_picker", {"worlds": found})
@@ -462,7 +534,10 @@ func _choose_route(world_id: Variant, route_id: String) -> void:
 			if route.id == route_id:
 				_set_field("preparation", "chosen_place", {"world_id": world_id, "world_name": world.name,
 					"route_id": route_id, "route_name": route.name})
-	_open_routes()
+				set_area("chosen_route", {"route": _shown_route()})
+	# The pickers hear of it only while one is open.
+	if object_of("route_picker").get("worlds") != null:
+		_open_routes()
 
 
 func _remove_route(id: String) -> void:

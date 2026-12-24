@@ -127,6 +127,8 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "Dropdown", {"edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
 		"hover": Tokens.c("panel"), "pressed": press}, text, text, 14)
 	_button(theme, "Back", {"radius": 6, "hover": wash}, muted, text, 0)
+	# A small way elsewhere at the head of a card.
+	_button(theme, "Link", {"radius": 6, "hover": wash}, Tokens.c("accent"), text, 6)
 	# A card or a row that stands for one of several to choose.
 	_button(theme, "Choice", {"edge": Tokens.c("line"), "normal": Tokens.c("card"),
 		"hover": Tokens.c("card_hover")}, text, text, 0)

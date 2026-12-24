@@ -497,7 +497,11 @@ def distance_text(metres):
     return f"{metres:.0f} m" if metres < 1000 else f"{metres / 1000:.1f} km"
 
 
-def preview(points, loop, track=None, landmarks=()):
+def ascent_of(points):
+    return sum(max(0.0, b[2] - a[2]) for a, b in zip(points, points[1:]))
+
+
+def preview(points, loop, track=None, landmarks=(), world_map=None):
     """What a route looks like, from [x east, z south, elevation] points."""
     every = max(1, len(points) // 250)
     thin = lambda all_: all_[:-1:every] + all_[-1:]
@@ -554,20 +558,44 @@ def preview(points, loop, track=None, landmarks=()):
                            "steepest_percent": steepest, "steepest_text": f"{steepest:.1f} %",
                            "text": f"{distance_text(end - start_m)} at {average:.1f} %, {gain:.0f} m up",
                            "stretches": stretches})
-    ascent = sum(max(0.0, b[2] - a[2]) for a, b in zip(points, points[1:]))
+    ascent = ascent_of(points)
     steepest = max((height((i + 1) * step) - height(i * step)) / step * 100 for i in range(max(count, 1)))
     marks = []
     for name, share in landmarks:
         x, z = where(along * share)
-        marks.append({"name": name, "at_m": along * share, "x": x, "y": -z})
+        marks.append({"name": name, "at_m": along * share, "at_text": distance_text(along * share),
+                      "position": share, "x": x, "y": -z})
     n = len(climbs)
+    bands = []
+    for climb in climbs:
+        for one in climb["stretches"]:
+            band = {"from": one["from_m"] / along, "to": one["to_m"] / along, "steepness": one["steepness"],
+                    "text": one["text"]}
+            last = bands[-1] if bands else None
+            if last and last["steepness"] == band["steepness"] and abs(last["to"] - band["from"]) < 1e-9:
+                last["to"] = band["to"]
+            else:
+                bands.append(band)
+    a_lap = " a lap" if loop else ""
+    figures = [{"key": key, "name": name, "value": value, "text": text} for key, name, value, text in (
+        ("distance", "distance" + a_lap, along, distance_text(along)),
+        ("climbing", "climbing" + a_lap, ascent_of(points), f"{ascent_of(points):.0f} m"),
+        ("highest", "highest point", highest, f"{highest:.0f} m"),
+        ("steepest", "steepest 100 m", steepest, f"{steepest:.0f} %"),
+        ("climbs", "climb" if n == 1 else "climbs", n, str(n)))]
+    backdrop = None
+    if world_map:
+        backdrop = {"dark_path": world_map["dark"], "light_path": world_map["light"],
+                    "dark_paper": world_map["paper"]["dark"], "light_paper": world_map["paper"]["light"],
+                    **{side: world_map[side] for side in ("west", "east", "south", "north")}}
     return {"length_m": along, "length_text": distance_text(along), "ascent_m": ascent,
             "ascent_text": f"{ascent:.0f} m", "highest_m": highest, "highest_text": f"{highest:.0f} m",
             "lowest_m": lowest, "lowest_text": f"{lowest:.0f} m", "steepest_percent": steepest,
             "steepest_text": f"{steepest:.1f} %", "climb_count": n,
             "climbs_text": "No climb" if n == 0 else "1 climb" if n == 1 else f"{n} climbs",
             "climbs": climbs, "slices": slices, "map": [[x, -z] for x, z, _ in points],
-            "track": track, "is_loop": loop, "landmarks": marks}
+            "track": track, "is_loop": loop, "landmarks": marks, "figures": figures, "bands": bands,
+            "start_text": "0 km", "end_text": distance_text(along), "map_unit_m": 1.0, "backdrop": backdrop}
 
 
 def reach(seen, minutes=70, speed=8.6):
@@ -627,7 +655,7 @@ def route_worlds():
     for path in found:
         one, line = json.loads((path / "world.json").read_text()), road(path)
         marks = [(m["name"], m["at_m"] / max(one["length_m"], 1)) for m in one.get("landmarks", [])]
-        seen = preview(line["points"], line.get("loop", True), landmarks=marks)
+        seen = preview(line["points"], line.get("loop", True), landmarks=marks, world_map=one.get("map"))
         worlds_.append({"id": one["id"], "name": one["name"], "about_text": one["description"],
                         "picture_path": None, "is_chosen": False,
                         "routes": [route_choice(one["id"], "main", "The loop", "Virtual road", seen)]})
