@@ -2,6 +2,9 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## Heart rate and cadence, small, with a line of other numbers under them.
 
 const SIZE := Vector2(384, 140)
+## The rows the gear and its limit add.
+const GEAR := 54.0
+const LIMIT := 22.0
 
 var heart := ""
 ## 0 if it has no zone.
@@ -9,18 +12,28 @@ var heart_zone := 0
 var cadence := ""
 ## [value, unit] pairs, as many as fit; a third is a mark's colour before them.
 var stats: Array = []
+## The core's word on the gear, or {} in a ride without gears.
+var gears := {}
 ## Where in the world the rider is, in the core's one line.
 var place := ""
 
 
 func design_height() -> float:
-	return SIZE.y + (26.0 if place else 0.0)
+	return _below_gear() + (26.0 if place else 0.0)
+
+
+func _below_gear() -> float:
+	if gears.is_empty():
+		return SIZE.y
+	return SIZE.y + GEAR + (LIMIT if gears.limit_text != null else 0.0)
 
 
 func paint() -> void:
 	panel(box(0, 0, SIZE.x, design_height()))
 	if place:
-		words(20, SIZE.y + 14, fit(place, 14, px(SIZE.x - 32)), 14, "soft")
+		words(20, _below_gear() + 14, fit(place, 14, px(SIZE.x - 32)), 14, "soft")
+	if not gears.is_empty():
+		_paint_gear()
 	words(20, 28, "HEART RATE", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
 	words(228, 28, "CADENCE", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
 	figure(20, 84, heart, "", 54)
@@ -38,3 +51,17 @@ func paint() -> void:
 			x += mark
 		x += write(Vector2(x, px(124)), pair[0], 18, ink("ink"), "medium") + px(5)
 		x += write(Vector2(x, px(124)), pair[1], 18, ink("muted")) + px(18)
+
+
+## Under the cadence, as on a bicycle: chainring by sprocket, where it stands
+## among the gears, and how it is shifted.
+func _paint_gear() -> void:
+	draw_rect(box(16, SIZE.y - 2, SIZE.x - 32, 1), Tokens.ride("edge"))
+	words(20, SIZE.y + 22, "GEAR", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+	words(20, SIZE.y + 42, str(gears.mode_text), 14, "soft")
+	words(228, SIZE.y + 34, str(gears.text), 34, "ink", "medium")
+	if gears.index != null and gears.count != null:
+		position_bar(box(228, SIZE.y + 42, 136, 5), int(gears.index), int(gears.count),
+			Color(ink("ink"), 0.16), ink("ink"))
+	if gears.limit_text != null:
+		words(20, SIZE.y + GEAR + 12, fit(str(gears.limit_text), 14, px(SIZE.x - 32)), 14, "soft")

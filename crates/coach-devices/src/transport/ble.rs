@@ -1,6 +1,6 @@
 //! Bluetooth Low Energy through `btleplug`. The only module that knows it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -170,6 +170,7 @@ async fn describe(peripheral: &Peripheral) -> Option<Discovery> {
         name: properties.advertisement_name.or(properties.local_name),
         rssi: properties.rssi,
         services: properties.services,
+        maker_data: properties.manufacturer_data.into_iter().collect(),
     })
 }
 
@@ -209,6 +210,7 @@ impl Transport for BleTransport {
                     let news = reported.get(&discovery.id).is_none_or(|previous| {
                         previous.name != discovery.name
                             || previous.services != discovery.services
+                            || previous.maker_data != discovery.maker_data
                             || previous.rssi.is_some() != discovery.rssi.is_some()
                     });
                     if news {
@@ -281,6 +283,8 @@ type Routes = Arc<Mutex<Option<HashMap<CharacteristicId, mpsc::UnboundedSender<V
 
 struct BleConnection {
     peripheral: Peripheral,
+    /// As last heard; the system remembers it for a device it knows.
+    maker_data: BTreeMap<u16, Vec<u8>>,
     routes: Routes,
     link: Arc<watch::Sender<bool>>,
     dispatcher: JoinHandle<()>,
@@ -296,6 +300,12 @@ impl BleConnection {
             .map_err(|_| TransportError::Timeout("service discovery"))?
             .map_err(translate)?;
         let notifications = bounded("notifications", peripheral.notifications()).await?;
+        let advertised = bounded("properties", peripheral.properties()).await;
+        let maker_data = match advertised {
+            Ok(Some(properties)) => properties.manufacturer_data.into_iter().collect(),
+            // Nothing that a connection has to fail for.
+            Ok(None) | Err(_) => BTreeMap::new(),
+        };
         let routes: Routes = Arc::new(Mutex::new(Some(HashMap::new())));
         let link = Arc::new(watch::Sender::new(true));
         let dispatcher = tokio::spawn(dispatch(
@@ -307,6 +317,7 @@ impl BleConnection {
         ));
         Ok(Self {
             peripheral,
+            maker_data,
             routes,
             link,
             dispatcher,
@@ -418,6 +429,10 @@ impl Connection for BleConnection {
                     .collect(),
             })
             .collect()
+    }
+
+    fn maker_data(&self, company: u16) -> Option<Vec<u8>> {
+        self.maker_data.get(&company).cloned()
     }
 
     async fn read(&self, id: CharacteristicId) -> Result<Vec<u8>, TransportError> {

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::control::{FreezeReason, MatchState, Matching};
+use coach_core::gears::GearStatus;
 use coach_core::metrics::ZONE_COUNT;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
@@ -243,8 +244,13 @@ impl ControlStatus {
             MatchState::Frozen(FreezeReason::Settling | FreezeReason::Collecting) => "settling",
             MatchState::Frozen(FreezeReason::LowCadence) => "eased for a slow cadence",
             MatchState::Frozen(FreezeReason::UnsteadyCadence) => "waiting for a steady cadence",
-            MatchState::Frozen(FreezeReason::TrainerNotFollowing) => "trainer at its limit",
-            MatchState::Frozen(FreezeReason::ReferenceUnexpected) => "power meter off, waiting",
+            MatchState::Frozen(FreezeReason::Interrupted) => "waiting for steady pedalling",
+            MatchState::Frozen(FreezeReason::TrainerNotFollowing) => {
+                "power does not follow the trainer"
+            }
+            MatchState::Frozen(FreezeReason::ReferenceUnexpected) => {
+                "power meter differs, checking"
+            }
             MatchState::ReferenceLost => "power meter lost, correction kept",
             MatchState::ReferenceImplausible => "power meter too low, correction kept",
         }
@@ -312,6 +318,8 @@ pub struct RideSnapshot {
     pub devices: Arc<[DeviceStatus]>,
     /// What the trainer is asked to hold; `None` if none is controlled.
     pub resistance: Option<ResistanceStatus>,
+    /// The virtual gear. `None` where there are none: in a step with a power target too.
+    pub gears: Option<GearStatus>,
     /// What the power matching of a workout is doing; `None` in other rides and
     /// without a trainer.
     pub control: Option<ControlStatus>,

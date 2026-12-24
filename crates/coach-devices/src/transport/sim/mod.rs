@@ -1,6 +1,7 @@
 //! An in-memory transport with scripted peripherals: a trainer, a power meter
 //! and a heart-rate strap ridden by one simulated rider. Deterministic for a
-//! given seed (under tokio's paused time). Hooks let tests break things.
+//! given seed (under tokio's paused time). Hooks let tests break things. On request
+//! there are shifters as well.
 
 mod peripheral;
 mod rider;
@@ -17,7 +18,9 @@ use super::{
     CharacteristicId, Connection, DeviceId, Discovery, LinkState, Notifications, Scan, Service,
     Transport, TransportError, WriteKind, uuid16,
 };
+use crate::button::Button;
 use crate::control::Load;
+use crate::zwift::Model;
 use peripheral::Peripheral;
 use rider::Rider;
 
@@ -27,6 +30,13 @@ pub const TRAINER: &str = "SIM Trainer";
 pub const PEDALS: &str = "SIM Pedals";
 /// Name of the simulated heart-rate strap.
 pub const HEART_RATE: &str = "SIM HR Strap";
+
+/// Name of the simulated Zwift Click.
+pub const CLICK: &str = "SIM Click";
+/// Name of the simulated right pod of a Zwift Click v2.
+pub const CLICK_RIGHT: &str = "SIM Click right";
+/// Name of the simulated left one.
+pub const CLICK_LEFT: &str = "SIM Click left";
 
 /// How the address of every simulated device begins, and that of no real one.
 const PREFIX: &str = "SIM:";
@@ -88,6 +98,46 @@ impl SimTransport {
         Self {
             world: Arc::new(Mutex::new(world)),
         }
+    }
+
+    /// On a road the trainer behaves like one with a single gear and a flywheel, and the
+    /// rider makes a constant power: the cadence tells the road and the virtual gear.
+    #[must_use]
+    pub fn with_one_gear(self) -> Self {
+        lock(&self.world).rider.has_one_gear = true;
+        self
+    }
+
+    /// Adds a Zwift Click and both pods of a v2.
+    #[must_use]
+    pub fn with_shifters(self) -> Self {
+        let shifters = [
+            ("SIM:00:00:00:00:04", CLICK, Model::Click),
+            ("SIM:00:00:00:00:05", CLICK_RIGHT, Model::V2Right),
+            ("SIM:00:00:00:00:06", CLICK_LEFT, Model::V2Left),
+        ]
+        .map(|(address, name, model)| Peripheral::shifter(address, name, 0, model));
+        lock(&self.world).peripherals.extend(shifters);
+        self
+    }
+
+    /// Test hook: the rider holds a button of a shifter, or lets it go.
+    /// The left pod of a v2 passes on what is pressed on the right one.
+    pub fn press(&self, name: &str, button: Button, is_held: bool) {
+        self.with(name, |p| p.press(button, is_held));
+        if name == CLICK_RIGHT {
+            self.with(CLICK_LEFT, |p| p.hold(button, is_held));
+        }
+    }
+
+    /// Test hook: Zwift has unlocked the left pod.
+    pub fn unlock(&self, name: &str) {
+        self.with(name, |p| p.is_unlocked = true);
+    }
+
+    /// Test hook: the right pod falls asleep although the left one is there.
+    pub fn make_sleepy(&self, name: &str) {
+        self.with(name, |p| p.is_sleepy = true);
     }
 
     fn with(&self, name: &str, change: impl FnOnce(&mut Peripheral)) {
@@ -220,10 +270,7 @@ impl SimTransport {
     pub fn set_cadence(&self, rpm: f64) {
         let mut world = lock(&self.world);
         world.rider.advance(tokio::time::Instant::now());
-        world.rider.cadence = rpm.max(0.0);
-        if rpm <= 0.0 {
-            world.rider.power = 0.0;
-        }
+        world.rider.set_cadence(rpm);
     }
 
     /// Test hook: connecting takes this long.
@@ -288,8 +335,14 @@ impl Transport for SimTransport {
                 let mut guard = lock(&world);
                 let World { rider, peripherals } = &mut *guard;
                 rider.advance(tokio::time::Instant::now());
+                let has_left = peripherals
+                    .iter()
+                    .any(|p| p.name == CLICK_LEFT && p.is_connected());
                 match peripherals.iter_mut().find(|p| p.id == device) {
-                    Some(p) if p.generation == generation && p.is_connected() => p.tick(rider),
+                    Some(p) if p.generation == generation && p.is_connected() => {
+                        p.has_company = has_left;
+                        p.tick(rider);
+                    }
                     _ => break,
                 }
             }
@@ -335,6 +388,11 @@ impl Connection for SimConnection {
             .peripheral(&self.id)
             .map(|p| p.services.clone())
             .unwrap_or_default()
+    }
+
+    fn maker_data(&self, company: u16) -> Option<Vec<u8>> {
+        let mut world = lock(&self.world);
+        world.peripheral(&self.id)?.maker_data().remove(&company)
     }
 
     async fn read(&self, id: CharacteristicId) -> Result<Vec<u8>, TransportError> {

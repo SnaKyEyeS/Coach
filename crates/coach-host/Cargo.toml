@@ -19,6 +19,7 @@ clap.workspace = true
 coach-app-core.workspace = true
 coach-chat.workspace = true
 coach-core.workspace = true
+coach-devices.workspace = true
 coach-mcp.workspace = true
 coach-record.workspace = true
 futures.workspace = true
@@ -34,7 +35,6 @@ tokio = { workspace = true, features = ["io-util", "net"] }
 sha2.workspace = true
 
 [dev-dependencies]
-coach-devices.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "test-util"] }

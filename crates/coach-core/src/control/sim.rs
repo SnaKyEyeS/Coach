@@ -153,6 +153,9 @@ impl PlantConfig {
     /// up to a first target of 120 W, then reports the target within 1 W, or 0
     /// while the rider coasts.
     ///
+    /// The inertia of its flywheel is that of the first ride with pedals, of
+    /// 2026-12-24, in the gear used then, rounded.
+    ///
     /// Assumed, for want of a recording: that later steps follow with the lag of
     /// 1.5 s, that the real power rises as the reading does, and that it differs
     /// from the command by a few percent that change as the trainer warms up.
@@ -164,6 +167,7 @@ impl PlantConfig {
             trainer_offset: 2.0,
             drift_gain: -0.04,
             drift_offset: -2.0,
+            flywheel_inertia: 30.0,
             trainer_reading: TrainerReading::Smoothed,
             trainer_cadence: true,
             pedal_gain: 1.0,
@@ -275,6 +279,18 @@ impl Plant {
     /// during the ride can do.
     pub fn set_pedal_gain(&mut self, gain: f64) {
         self.config.pedal_gain = gain;
+    }
+
+    /// Changes the inertia of the flywheel at the cranks, in kg·m², as a shift of
+    /// gear does.
+    pub fn set_flywheel_inertia(&mut self, inertia: f64) {
+        self.config.flywheel_inertia = inertia;
+    }
+
+    /// Changes the constant of the pedal reading, in watts, as pedals or a trainer
+    /// at another temperature do.
+    pub fn set_pedal_offset(&mut self, watts: f64) {
+        self.config.pedal_offset = watts;
     }
 
     /// Caps the power whatever the trainer asks for: a gear in which the brake

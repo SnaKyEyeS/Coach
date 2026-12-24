@@ -56,6 +56,9 @@ pub(crate) struct RideArgs {
     /// Do not correct the trainer to the power reference.
     #[arg(long)]
     no_match: bool,
+    /// Ride a road without virtual gears.
+    #[arg(long)]
+    no_gears: bool,
     /// Do not stop the timer when the legs stop.
     #[arg(long)]
     no_auto_pause: bool,
@@ -212,6 +215,7 @@ async fn ride_with(
         ftp_w: asked.ftp.map(|ftp| ftp.0),
         weight_kg: args.weight,
         matching: args.no_match.then_some(false),
+        gears: args.no_gears.then_some(false),
         auto_pause: args.no_auto_pause.then_some(false),
         power_reference,
     })

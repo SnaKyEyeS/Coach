@@ -25,6 +25,8 @@
 //!   the trainer is gone: its control remembers the last wish and sees to it when
 //!   the link is back. Only after a failure the next load waits a moment; the
 //!   source is made to forget it, so that it asks again. A release never waits.
+//! - **Virtual gears** are felt where a road is: in a ride without power targets, and in
+//!   the free steps of a workout. The gear shows in the load only, never in the speed.
 //! - **Speed and place** come from the power and the gradient of the road, also in
 //!   a workout: a climb slows the rider down, whatever the trainer holds.
 //! - **A ride carried on** after a crash is rebuilt from its journal and waits in
@@ -46,11 +48,13 @@ use std::time::Duration;
 
 use coach_core::control::{ConfigError, Matching};
 use coach_core::engine::{self, Engine, EventKind, PauseReason, Phase};
+use coach_core::gears::ShiftMode;
 use coach_core::metrics::{MetricsConfig, RideMetrics};
 use coach_core::physics::RidingParameters;
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
+use coach_devices::button::Shift;
 use coach_devices::control::Load;
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
@@ -113,6 +117,13 @@ pub enum RideCommand {
     AdjustSlope(f32),
     /// Turn the brake up by so many percent points, in a ride at a fixed level.
     AdjustLevel(f32),
+    /// Shift by so many virtual gears, up if positive.
+    Shift(i8),
+    /// Go to a larger chainring, or a smaller one if negative. Only where the rider shifts
+    /// chainrings and sprockets apart.
+    ShiftFront(i8),
+    /// Choose who decides on the virtual gear.
+    SetShifting(ShiftMode),
     /// Use this device as the power reference.
     SetReference(SourceId),
     /// Use the next power meter as the reference.
@@ -315,6 +326,7 @@ impl RideMachine {
         let resistance = Resistance::new(
             &mode.resistance,
             &config.resistance,
+            config.gears.clone(),
             &riding,
             power_match,
             matching_mode(assigned.power_reference, trainer, matching),
@@ -643,6 +655,20 @@ impl RideMachine {
                 self.resistance.adjust_level(by)?;
                 self.record_target();
             }
+            RideCommand::Shift(by) => {
+                let gears = self.resistance.gears(&self.engine);
+                gears.ok_or(Refusal::NoGears)?.shift(by)?;
+                self.record_gears();
+            }
+            RideCommand::ShiftFront(by) => {
+                let gears = self.resistance.gears(&self.engine);
+                gears.ok_or(Refusal::NoGears)?.shift_front(by)?;
+                self.record_gears();
+            }
+            RideCommand::SetShifting(mode) => {
+                self.resistance.set_shift_mode(mode)?;
+                self.record_gears();
+            }
             RideCommand::SetReference(source) => return self.set_reference(source),
             RideCommand::SwitchReference => return self.switch_reference(),
             RideCommand::ToggleMatching if !self.resistance.follows_workout() => {
@@ -799,6 +825,11 @@ impl RideMachine {
         }
         match event {
             DeviceEvent::Raw { .. } => {}
+            DeviceEvent::Button { change, .. } => match change.shift() {
+                Some(Shift::Up) => self.shift_pressed(1),
+                Some(Shift::Down) => self.shift_pressed(-1),
+                None => {}
+            },
             DeviceEvent::Sample(sample) => self.sample(sample),
             DeviceEvent::Notice { notice, .. } => self.notice(source, notice),
             DeviceEvent::Battery { percent, .. } => {
@@ -806,6 +837,15 @@ impl RideMachine {
                     device.battery = Some(*percent);
                 }
             }
+        }
+    }
+
+    /// The rider shifts with a button on a device: what [`RideCommand::Shift`] does.
+    /// Where there is nothing to shift the press is nothing at all, as there is nobody to
+    /// tell.
+    fn shift_pressed(&mut self, by: i8) {
+        if self.carry_out(RideCommand::Shift(by)).is_ok() {
+            self.control(true);
         }
     }
 
@@ -834,6 +874,9 @@ impl RideMachine {
                 self.update_reference();
                 if source == self.reference {
                     self.recent_power.push(watts, at);
+                    if source == self.chosen {
+                        self.resistance.ride_power(watts, at);
+                    }
                     if let Some(metrics) = &mut self.metrics {
                         metrics.power(watts, at);
                     }
@@ -846,6 +889,9 @@ impl RideMachine {
                 let is_used = self
                     .cadence_source()
                     .is_some_and(|device| device.info.source == source);
+                if is_used {
+                    self.resistance.ride_cadence(rpm, at);
+                }
                 if let Some(metrics) = self.metrics.as_mut().filter(|_| is_used) {
                     metrics.cadence(rpm, at);
                 }
@@ -858,10 +904,12 @@ impl RideMachine {
                     metrics.heart_rate(bpm, at);
                 }
             }
-            Reading::Balance(_)
-            | Reading::RrIntervals(_)
-            | Reading::Speed(_)
-            | Reading::Temperature(_) => {}
+            Reading::Speed(speed) => {
+                if Some(source) == self.trainer {
+                    self.resistance.trainer_speed(speed, at);
+                }
+            }
+            Reading::Balance(_) | Reading::RrIntervals(_) | Reading::Temperature(_) => {}
         }
     }
 
@@ -930,6 +978,8 @@ impl RideMachine {
         self.record(body);
         if is_trainer {
             match notice {
+                // Whatever is wanted when it comes back, it is told at once then.
+                Notice::Lost => self.control(true),
                 // Without a load there is nothing to take from it: the rider notices
                 // nothing, and it is asked for again before the next one.
                 Notice::ControlLost if self.held.is_some() => {
@@ -1148,6 +1198,7 @@ impl RideMachine {
             is_pedalling: self.is_pedalling(),
             is_trainer_lost: self.is_trainer_lost(),
             gradient: self.gradient(),
+            speed: self.road.as_ref().map_or(MetresPerSecond(0.0), Road::speed),
             now: self.now,
         };
         let order = match self.resistance.decide(&self.engine, &situation, force) {
@@ -1155,9 +1206,13 @@ impl RideMachine {
             Decision::Unchanged => None,
             Decision::Tell(order) => Some(order),
         };
+        self.record_gears();
         let sent = order.filter(|&order| {
-            // Taking the load off never waits.
-            order == Order::Release || self.now >= self.commands_held_until
+            // Taking the load off never waits. Nor does what a lost trainer is to
+            // hold on its return: that goes no further than its control.
+            order == Order::Release
+                || self.is_trainer_lost()
+                || self.now >= self.commands_held_until
         });
         if let Some(order) = sent {
             self.held = match order {
@@ -1175,18 +1230,28 @@ impl RideMachine {
         }
     }
 
+    fn record_gears(&mut self) {
+        for body in self.resistance.gear_records() {
+            self.record(body);
+        }
+    }
+
     fn trainer_answer(&mut self, answer: Answer) {
         let (result, how, error) = match answer.reply {
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
+                self.resistance.command_taken(answer.order);
                 match answer.order {
                     Order::Hold(_) => self.has_trainer_back(),
                     Order::Release => self.taken = None,
                 }
                 (AnswerResult::Done, how, None)
             }
-            Reply::Kept => (AnswerResult::Kept, None, None),
+            Reply::Kept => {
+                self.resistance.command_taken(answer.order);
+                (AnswerResult::Kept, None, None)
+            }
             Reply::Failed(reason) => {
                 self.failures += 1;
                 self.resistance.forget_command();
@@ -1237,6 +1302,8 @@ impl From<Order> for TrainerCommand {
             Order::Hold(Load::Power(watts)) => Self::TargetPower { watts: watts.0 },
             Order::Hold(Load::Road(road)) => Self::Gradient {
                 percent: road.grade.0,
+                rolling: road.rolling_resistance,
+                wind: road.wind_resistance,
             },
             Order::Hold(Load::Level(level)) => Self::Level {
                 percent: level.as_percent(),

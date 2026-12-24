@@ -75,6 +75,9 @@ impl RideMachine {
                 aim: self.resistance.aim(&self.engine, self.gradient()),
                 held: self.held,
             }),
+            gears: self
+                .trainer
+                .and_then(|_| self.resistance.gear_status(&self.engine)),
             control: self.control_status(),
             alerts: self.alerts().into(),
             history: self.history.shared(),

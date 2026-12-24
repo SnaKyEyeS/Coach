@@ -1,0 +1,83 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Power matching test, short",
+  "description": "16 easy minutes that show how the trainer and the pedals agree: two steady loads, a change of cadence, two steps to 140 W and a stop. Zero the pedals before the start, not during the ride.",
+  "tags": [
+    "test"
+  ],
+  "steps": [
+    {
+      "duration_s": 180,
+      "target": {
+        "type": "steady",
+        "value": 80,
+        "unit": "watts"
+      },
+      "cue": "Even, natural cadence"
+    },
+    {
+      "duration_s": 180,
+      "target": {
+        "type": "steady",
+        "value": 110,
+        "unit": "watts"
+      },
+      "cue": "Even, natural cadence"
+    },
+    {
+      "duration_s": 60,
+      "target": {
+        "type": "steady",
+        "value": 110,
+        "unit": "watts"
+      },
+      "cue": "Up to 95 rpm, take 20 s for it"
+    },
+    {
+      "duration_s": 60,
+      "target": {
+        "type": "steady",
+        "value": 110,
+        "unit": "watts"
+      },
+      "cue": "Down to 80 rpm, take 20 s for it"
+    },
+    {
+      "duration_s": 120,
+      "target": {
+        "type": "steady",
+        "value": 140,
+        "unit": "watts"
+      },
+      "cue": "Natural cadence"
+    },
+    {
+      "duration_s": 120,
+      "target": {
+        "type": "steady",
+        "value": 80,
+        "unit": "watts"
+      },
+      "cue": "Natural cadence"
+    },
+    {
+      "duration_s": 120,
+      "target": {
+        "type": "steady",
+        "value": 140,
+        "unit": "watts"
+      },
+      "cue": "Natural cadence"
+    },
+    {
+      "duration_s": 90,
+      "target": {
+        "type": "steady",
+        "value": 80,
+        "unit": "watts"
+      },
+      "cue": "Stop for 10 s, then go on"
+    }
+  ]
+}

@@ -10,8 +10,9 @@ use crate::units::{Rpm, Watts};
 const MAX_DURATION: Duration = Duration::from_secs(24 * 3600);
 
 /// Constants of [`PowerMatch`](super::PowerMatch). The defaults come from the
-/// simulated plant and from the first recordings of a KICKR CORE 2 in ERG mode;
-/// none has been tuned on a ride with power matching yet.
+/// simulated plant and from the first recordings of a KICKR CORE 2 in ERG mode.
+/// The first ride with power matching showed that the flywheel must be allowed
+/// for; no constant has been tuned on it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PowerMatchConfig {
     /// Length of the averages in which the reference is compared with the
@@ -21,9 +22,8 @@ pub struct PowerMatchConfig {
     pub window: Duration,
     /// Fewest samples of the reference for such an average. Default 3.
     pub min_samples: u32,
-    /// Most that cadence may move during a comparison, in rpm. Speeding a
-    /// flywheel up takes power that the trainer was not told to ask for. Default
-    /// 6.
+    /// Most that cadence may move during a comparison, in rpm. What speeding the
+    /// flywheel up takes is allowed for, but not exactly. Default 6.
     pub cadence_range: f32,
     /// The reference is compared with the command in force this long before:
     /// the trainer's reaction and the reports take that time. Default 2 s.
@@ -34,14 +34,22 @@ pub struct PowerMatchConfig {
     /// How much they differ by a constant, as a standard deviation in watts.
     /// Default 3.
     pub offset_spread: f64,
-    /// Standard deviation of one average of the reference, in watts. Default 3.
+    /// Inertia of the flywheel as felt at the cranks, in kg·m², until the ride has
+    /// shown it. It depends on the trainer and on the gear. Default 20.
+    pub inertia: f64,
+    /// How far from that it may be, as a standard deviation. Default 20: from
+    /// next to nothing to a heavy flywheel in a high gear.
+    pub inertia_spread: f64,
+    /// Least standard deviation of one average of the reference, in watts; a
+    /// larger one is measured during the ride. Default 3.
     pub measurement_noise: f64,
     /// A comparison further than this many standard deviations from what was
-    /// learned so far is not used at once. Default 3.
+    /// learned so far is a surprise, and counts the less the further it is.
+    /// Default 2.5: one in a hundred of those that only scatter.
     pub surprise_limit: f64,
-    /// If comparisons stay that far off for this long, interruptions not counted,
-    /// something has really changed (the pedals were zeroed, say) and it is
-    /// learned anew. Default 60 s.
+    /// If comparisons stay on one side of what was learned for this long,
+    /// interruptions not counted, something has really changed (the pedals were
+    /// zeroed, say) and it is learned anew. Default 60 s.
     pub relearn_time: Duration,
     /// Time over which old comparisons fade; it sets the bandwidth of the loop.
     /// Default 2 min: slow enough to leave 0.4 W of the pedals' noise in the
@@ -118,8 +126,10 @@ impl Default for PowerMatchConfig {
             response_lag: Duration::from_secs(2),
             gain_spread: 0.05,
             offset_spread: 3.0,
+            inertia: 20.0,
+            inertia_spread: 20.0,
             measurement_noise: 3.0,
-            surprise_limit: 3.0,
+            surprise_limit: 2.5,
             relearn_time: Duration::from_secs(60),
             memory: Duration::from_secs(120),
             max_correction_rate: 1.0,
@@ -172,6 +182,7 @@ impl PowerMatchConfig {
         for (value, field) in [
             (self.gain_spread, "gain_spread"),
             (self.offset_spread, "offset_spread"),
+            (self.inertia_spread, "inertia_spread"),
             (self.measurement_noise, "measurement_noise"),
             (self.surprise_limit, "surprise_limit"),
             (self.max_command_step, "max_command_step"),
@@ -181,6 +192,7 @@ impl PowerMatchConfig {
             check(value > 0.0 && value.is_finite(), field, "a positive number")?;
         }
         for (value, field) in [
+            (self.inertia, "inertia"),
             (self.max_correction_rate, "max_correction_rate"),
             (self.max_correction, "max_correction"),
             (self.max_correction_share, "max_correction_share"),
@@ -232,13 +244,22 @@ impl PowerMatchConfig {
         )
     }
 
+    /// Comparisons in [`relearn_time`](Self::relearn_time).
+    pub(super) fn persistence(&self) -> usize {
+        let count = self.relearn_time.div_duration_f64(self.window).ceil();
+        // A window may be very short; an hour of 5 s is enough to look back on.
+        count.clamp(1.0, 720.0) as usize
+    }
+
     pub(super) fn uncertainty(&self) -> Uncertainty {
         Uncertainty {
             gain: self.gain_spread,
             offset: self.offset_spread,
+            inertia: (self.inertia, self.inertia_spread),
             measurement: self.measurement_noise,
             surprise: self.surprise_limit,
             memory: (-self.window.div_duration_f64(self.memory)).exp(),
+            persistence: self.persistence(),
         }
     }
 }

@@ -159,6 +159,11 @@ impl Frame {
                 at: self.time(at),
                 percent,
             },
+            DeviceEvent::Button { at, change, .. } => DeviceEvent::Button {
+                source,
+                at: self.time(at),
+                change,
+            },
         })
     }
 

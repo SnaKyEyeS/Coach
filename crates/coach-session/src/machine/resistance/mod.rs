@@ -3,12 +3,14 @@
 
 mod direct;
 mod erg;
+mod geared;
 
 use coach_core::control::{ConfigError, Diagnostics, Matching, PowerMatchConfig};
 use coach_core::engine::{self, Engine};
-use coach_core::units::{GradePercent, Instant, Rpm, Watts};
+use coach_core::gears::{GearStatus, GearsConfig, ShiftMode};
+use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::Load;
-use coach_record::journal::{ControllerRecord, Setpoint};
+use coach_record::journal::{Body, ControllerRecord, GearRecord, Setpoint};
 
 use super::Order;
 use crate::alert::Alert;
@@ -17,6 +19,7 @@ use crate::mode::ResistanceSource;
 use crate::refusal::Refusal;
 use direct::{Direct, Scale};
 use erg::Erg;
+use geared::Geared;
 
 /// How often a decision is taken when nothing special happens: the pace the
 /// controller was tuned for.
@@ -38,6 +41,8 @@ pub(super) struct Situation {
     pub(super) is_trainer_lost: bool,
     /// Gradient of the course here.
     pub(super) gradient: GradePercent,
+    /// Speed of the simulated bicycle.
+    pub(super) speed: MetresPerSecond,
     pub(super) now: Instant,
 }
 
@@ -57,6 +62,7 @@ pub(super) enum Decision {
 pub(super) enum Resistance {
     Erg(Box<Erg>),
     Direct(Direct),
+    Geared(Box<Geared>),
     None,
 }
 
@@ -64,19 +70,29 @@ impl Resistance {
     pub(super) fn new(
         source: &ResistanceSource,
         config: &ResistanceConfig,
+        gears: Option<GearsConfig>,
         riding: &coach_core::physics::RidingParameters,
         power_match: PowerMatchConfig,
         matching: Matching,
         now: Instant,
     ) -> Result<Self, ConfigError> {
-        let direct = |scale, wish| Self::Direct(Direct::new(scale, wish, *config, riding, now));
+        let direct = |scale, wish| Direct::new(scale, wish, *config, riding, now);
+        let geared = |road, gears| Geared::new(road, gears, riding, now);
+        let road = |wish| match gears.clone() {
+            Some(gears) => Self::Geared(Box::new(geared(direct(Scale::Slope, wish), gears))),
+            None => Self::Direct(direct(Scale::Slope, wish)),
+        };
         Ok(match *source {
             ResistanceSource::Workout(_) => {
-                Self::Erg(Box::new(Erg::new(power_match, matching, now)?))
+                let free = gears.clone();
+                let free = free.map(|gears| geared(direct(Scale::Slope, None), gears));
+                Self::Erg(Box::new(Erg::new(power_match, matching, free, now)?))
             }
-            ResistanceSource::Slope(gradient) => direct(Scale::Slope, Some(gradient.0)),
-            ResistanceSource::Course => direct(Scale::Slope, None),
-            ResistanceSource::Level(level) => direct(Scale::Level, Some(level.as_percent())),
+            ResistanceSource::Slope(gradient) => road(Some(gradient.0)),
+            ResistanceSource::Course => road(None),
+            ResistanceSource::Level(level) => {
+                Self::Direct(direct(Scale::Level, Some(level.as_percent())))
+            }
             ResistanceSource::None => Self::None,
         })
     }
@@ -90,8 +106,9 @@ impl Resistance {
         force: bool,
     ) -> Decision {
         match self {
-            Self::Erg(erg) => erg.decide(engine, situation.now, force),
+            Self::Erg(erg) => erg.decide(engine, situation, force),
             Self::Direct(direct) => direct.decide(engine, situation, force),
+            Self::Geared(geared) => geared.decide(engine, situation, force),
             Self::None => Decision::NotDue,
         }
     }
@@ -101,16 +118,40 @@ impl Resistance {
     pub(super) fn report(&mut self, is_told: bool) -> Option<ControllerRecord> {
         match self {
             Self::Erg(erg) => erg.report(is_told),
-            Self::Direct(_) | Self::None => None,
+            Self::Direct(_) | Self::Geared(_) | Self::None => None,
         }
     }
 
     /// The trainer may not have got what it was told: it is to be told again.
     pub(super) fn forget_command(&mut self) {
         match self {
-            Self::Erg(erg) => erg.controller.forget_command(),
+            Self::Erg(erg) => {
+                erg.controller.forget_command();
+                if let Some(free) = erg.free.as_mut().filter(|free| free.is_engaged()) {
+                    free.forget_command();
+                }
+            }
             Self::Direct(direct) => direct.forget_command(),
+            Self::Geared(geared) => geared.forget_command(),
             Self::None => {}
+        }
+    }
+
+    /// The trainer holds what it was told, or will as soon as it is back. The load
+    /// grows from there.
+    pub(super) fn command_taken(&mut self, order: Order) {
+        match (self, order) {
+            (Self::Erg(erg), Order::Hold(Load::Power(watts))) => {
+                erg.controller.command_taken(watts);
+            }
+            (Self::Erg(erg), Order::Hold(Load::Road(_))) => {
+                if let Some(free) = &mut erg.free {
+                    free.command_taken();
+                }
+            }
+            (Self::Direct(direct), Order::Hold(_)) => direct.command_taken(),
+            (Self::Geared(geared), Order::Hold(_)) => geared.command_taken(),
+            _ => {}
         }
     }
 
@@ -129,6 +170,75 @@ impl Resistance {
                 Meter::Trainer => erg.controller.trainer_cadence(rpm, at),
                 Meter::Reference => erg.controller.reference_cadence(rpm, at),
             }
+        }
+    }
+
+    // ---- Virtual gears ---------------------------------------------------------------
+
+    /// The virtual gears of the ride, whether or not they are ridden now.
+    fn all_gears(&mut self) -> Option<&mut Geared> {
+        match self {
+            Self::Erg(erg) => erg.free.as_mut(),
+            Self::Geared(geared) => Some(geared),
+            Self::Direct(_) | Self::None => None,
+        }
+    }
+
+    /// The same where they mean something: not in a step with a power target.
+    pub(super) fn gears(&mut self, engine: &Engine) -> Option<&mut Geared> {
+        let is_road = !self.follows_workout()
+            || engine.planned_setpoint() == Some(engine::Setpoint::FreeRide);
+        self.all_gears().filter(|_| is_road)
+    }
+
+    pub(super) fn gear_status(&self, engine: &Engine) -> Option<GearStatus> {
+        match self {
+            Self::Erg(erg) => erg
+                .free
+                .as_ref()
+                .filter(|_| engine.planned_setpoint() == Some(engine::Setpoint::FreeRide))
+                .map(Geared::status),
+            Self::Geared(geared) => Some(geared.status()),
+            Self::Direct(_) | Self::None => None,
+        }
+    }
+
+    pub(super) fn set_shift_mode(&mut self, mode: ShiftMode) -> Result<(), Refusal> {
+        self.all_gears().ok_or(Refusal::NoGears)?.set_mode(mode);
+        Ok(())
+    }
+
+    pub(super) fn restore_gear(&mut self, record: GearRecord) {
+        if let Some(geared) = self.all_gears() {
+            geared.restore(record);
+        }
+    }
+
+    /// What the gears have for the journal.
+    pub(super) fn gear_records(&mut self) -> Vec<Body> {
+        self.all_gears()
+            .map(Geared::take_records)
+            .unwrap_or_default()
+    }
+
+    /// The power that counts for the ride, from the meter that was chosen.
+    pub(super) fn ride_power(&mut self, watts: Watts, at: Instant) {
+        if let Some(geared) = self.all_gears() {
+            geared.gears.power(watts, at);
+        }
+    }
+
+    /// The cadence that counts for the ride.
+    pub(super) fn ride_cadence(&mut self, rpm: Rpm, at: Instant) {
+        if let Some(geared) = self.all_gears() {
+            geared.gears.cadence(rpm, at);
+        }
+    }
+
+    /// The speed of the trainer's wheel.
+    pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
+        if let Some(geared) = self.all_gears() {
+            geared.gears.trainer_speed(speed, at);
         }
     }
 
@@ -154,6 +264,7 @@ impl Resistance {
     fn adjust(&mut self, scale: Scale, by: f32) -> Result<(), Refusal> {
         match self {
             Self::Direct(direct) => direct.adjust(scale, by),
+            Self::Geared(geared) => geared.road.adjust(scale, by),
             Self::Erg(_) | Self::None => Err(Refusal::NotUpToTheRider),
         }
     }
@@ -162,6 +273,7 @@ impl Resistance {
     pub(super) fn slope(&self) -> GradePercent {
         match self {
             Self::Direct(direct) => direct.slope(),
+            Self::Geared(geared) => geared.road.slope(),
             Self::Erg(_) | Self::None => GradePercent(0.0),
         }
     }
@@ -170,25 +282,29 @@ impl Resistance {
     pub(super) fn setpoint(&self, engine: Option<engine::Setpoint>) -> Setpoint {
         match (self, engine) {
             (Self::Direct(direct), Some(_)) => direct.setpoint(),
+            (Self::Geared(geared), Some(_)) => geared.road.setpoint(),
             (_, engine) => engine.into(),
         }
     }
 
     /// Takes up the rider's wish from a journal.
     pub(super) fn restore(&mut self, setpoint: Setpoint) {
-        if let Self::Direct(direct) = self {
-            direct.restore(setpoint);
+        match self {
+            Self::Direct(direct) => direct.restore(setpoint),
+            Self::Geared(geared) => geared.road.restore(setpoint),
+            Self::Erg(_) | Self::None => {}
         }
     }
 
     /// What it aims at now, whether or not the timer runs.
     pub(super) fn aim(&self, engine: &Engine, gradient: GradePercent) -> Option<Load> {
         match self {
-            Self::Erg(_) => match engine.planned_setpoint()? {
+            Self::Erg(erg) => match engine.planned_setpoint()? {
                 engine::Setpoint::Power(watts) => Some(Load::Power(watts)),
-                engine::Setpoint::FreeRide => None,
+                engine::Setpoint::FreeRide => Some(erg.free.as_ref()?.aim(gradient)),
             },
             Self::Direct(direct) => Some(direct.aim(gradient)),
+            Self::Geared(geared) => Some(geared.aim(gradient)),
             Self::None => None,
         }
     }
@@ -196,7 +312,7 @@ impl Resistance {
     pub(super) fn diagnostics(&self) -> Option<Diagnostics> {
         match self {
             Self::Erg(erg) => erg.diagnostics,
-            Self::Direct(_) | Self::None => None,
+            Self::Direct(_) | Self::Geared(_) | Self::None => None,
         }
     }
 
@@ -204,6 +320,7 @@ impl Resistance {
         match self {
             Self::Erg(erg) => erg.alerts(now, alerts),
             Self::Direct(direct) => direct.alerts(now, alerts),
+            Self::Geared(geared) => geared.alerts(now, alerts),
             Self::None => {}
         }
     }

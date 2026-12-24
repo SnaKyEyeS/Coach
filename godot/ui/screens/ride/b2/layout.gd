@@ -350,7 +350,8 @@ func _draw_vitals() -> void:
 	if climb != null:
 		stats.append([climb.to_top_text if climb.stage == CoreTypes.ClimbStage.CLIMBING else climb.text, ""])
 	var place_line := "" if _live.place_line == null or road != null or climb != null else str(_live.place_line)
-	if not _is_new("vitals", [_live.heart_rate, _live.heart_rate_zone, _live.cadence_rpm, stats, place_line]):
+	var gears: Variant = _live.raw.get("gears")
+	if not _is_new("vitals", [_live.heart_rate, _live.heart_rate_zone, _live.cadence_rpm, stats, place_line, gears]):
 		return
 	var was := vitals.design_height()
 	vitals.heart = Format.whole(_live.heart_rate)
@@ -358,6 +359,7 @@ func _draw_vitals() -> void:
 	vitals.cadence = Format.whole(_live.cadence_rpm)
 	vitals.stats = stats
 	vitals.place = place_line
+	vitals.gears = gears if gears is Dictionary else {}
 	vitals.changed()
 	if vitals.design_height() != was:
 		_arrange()
@@ -413,10 +415,13 @@ func _draw_controls() -> void:
 	if pause == null:
 		pause = _offer(CoreTypes.Action.PAUSE)
 	var caption := "Intensity %d %%" % _live.intensity_percent
-	var key := [caption, _set_up.raw.get("offers")]
+	var gears: Variant = _live.raw.get("gears")
+	var shifting := str(gears.mode) if gears is Dictionary else ""
+	var key := [caption, _set_up.raw.get("offers"), shifting]
 	if not _is_new("controls", key):
 		return
 	controls.caption = caption
+	controls.shifting = shifting
 	controls.pause.text = pause.label if pause != null else ""
 	controls.pause.set_meta("offered", pause != null)
 	_offered(controls.easier, CoreTypes.Action.EASIER)

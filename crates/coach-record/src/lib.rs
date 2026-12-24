@@ -42,7 +42,7 @@
 //! | `step_extended` | `ms` | The step was made longer |
 //! | `finished` | `reason` (`completed`, `stopped`, `recovered`) | The ride is over |
 //! | `target` | `mode` (`erg`, `slope`, `level`, `free_ride`, `none`), `watts` / `percent` | The target from this moment |
-//! | `command` | `cmd` (`target_power`, `gradient`, `level`, `erg_off`), `watts` / `percent` | Sent to the trainer |
+//! | `command` | `cmd` (`target_power`, `gradient`, `level`, `erg_off`), `watts` / `percent`, and `rolling`, `wind` with a gradient | Sent to the trainer |
 //! | `answer` | as `command`, `result` (`done`, `kept`, `failed`), `how`, `error`, `count` | What became of a command; none if a later one overtook it |
 //! | `control` | `src`, `state` (`lost`, `restored`, `released`, `not_restored`), `detail` | Control lost or put back without a command |
 //! | `controller` | `state` (`coach_core::control::MatchState::name`), `target`, `commanded`, averages of the last comparison, `gain`, `offset_w`, `uncertainty_w`, `response_ms`, `correction`, `easing` | Power matching, once a second while it is on |
@@ -54,6 +54,8 @@
 //! | `travel` | `distance_m`, `speed_mps` | Simulated speed and distance without a course |
 //! | `suspended` | `ms` | The computer slept for so long; session time goes on |
 //! | `marker` | `text` | A note |
+//! | `gear` | `front`, `rear`, `mode` (`manual`, `synchro`), `reason` (`start`, `rider`, `mode`) | The virtual gear from this moment |
+//! | `gear_trim` | `expected_w`, `measured_w`, `trim`, `applied`, `development_m` | The trainer against the road of the gear, every 5 s of steady riding |
 //! | `matching` | `on` | The rider turned power matching on or off |
 //!
 //! ## Rules

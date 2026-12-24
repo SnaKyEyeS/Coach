@@ -484,6 +484,35 @@ pub static ROUTES_FOLDER: Setting<String> = Setting::text(
     "",
 );
 
+/// Whether the app makes the gears (decision 53). The gears themselves are those of the
+/// bicycle: [`Bike::gearing`](super::Bike::gearing).
+pub static VIRTUAL_GEARS: Setting<bool> = Setting::toggle(
+    "ride.virtual_gears",
+    "Virtual gears",
+    "The trainer makes you feel the gears of your bicycle on a road: for a trainer with a \
+     single sprocket. Turn it off if you shift real gears on the trainer. Workouts keep their \
+     targets either way.",
+    true,
+);
+
+/// Who decides on the virtual gear when a ride begins (the owner, 2026-12-24).
+pub static SHIFTING_MODE: Setting<String> = Setting::choice(
+    "ride.shifting_mode",
+    "Shifting",
+    "How the virtual gears are shifted. It can be changed during the ride.",
+    "synchro",
+    &[
+        option(
+            "synchro",
+            "Synchro: you shift up or down, the chainring follows",
+        ),
+        option(
+            "manual",
+            "Manual: you shift chainrings and sprockets separately",
+        ),
+    ],
+);
+
 /// Whether imported routes are shown over a map (the owner, 2026-12-24).
 pub static MAPS_SHOWN: Setting<bool> = Setting::toggle(
     "maps.shown",
@@ -623,6 +652,8 @@ pub static ALL: &[&SettingSpec] = &[
     &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,
     &GRADIENT_FELT.spec,
+    &VIRTUAL_GEARS.spec,
+    &SHIFTING_MODE.spec,
     &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,

@@ -25,10 +25,14 @@
 //! 1. the target has not just changed, the load is not eased or still growing,
 //!    and cadence is steady;
 //! 2. the pedals are alive and read what healthy pedals can;
-//! 3. the reading is in line with what was learned, or has been out of line for
-//!    a minute;
-//! 4. the pedals still follow the command. If they do not, the trainer is at a
-//!    limit: what was learned since the target was last met is dropped.
+//! 3. the pedals still follow the command. If they do not, the trainer is at a
+//!    limit or the meter is wrong: what was learned since the target was last met
+//!    is dropped. Healthy meters that differ by much can look the same, so the
+//!    correction is changed a little after a while, to see whether they follow.
+//!
+//! What a changing cadence puts into the flywheel, or takes out of it, is
+//! allowed for. A reading out of line with what was learned counts for less, and
+//! in full once a minute of readings leans to the same side.
 //!
 //! The first condition that fails is reported in [`Diagnostics::state`].
 //! Whatever happens, the correction stays within a share of the target and moves
@@ -40,16 +44,21 @@
 //! When ERG is taken up again, the load starts low and grows to the target
 //! within seconds, but only once something shows that the cranks turn: a full
 //! target on legs at rest would lock them. A slow cadence is eased at once.
+//!
+//! Within a step the load rises by limited steps, counted from the least that the
+//! trainer may be holding: what it is known to have
+//! [taken](PowerMatch::command_taken), or less if less was asked for since. So
+//! nothing that fails, hangs in the link or is answered late ends in a jump.
 
 use core::time::Duration;
 
-use super::calibration::{Calibration, Learner};
-use super::campaign::{Campaign, Progress, RECENT};
+use super::calibration::{Calibration, Learned, Learner};
+use super::campaign::{Campaign, JUDGED, Progress, RECENT, enough};
 use super::command_log::CommandLog;
 use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
 use super::response::ResponseTime;
-use super::window::{Comparison, Window};
+use super::window::{CadenceFrom, Comparison, Window};
 use crate::units::{Instant, Rpm, Watts};
 use crate::workout::CadenceTarget;
 
@@ -57,10 +66,34 @@ use crate::workout::CadenceTarget;
 /// on from where it was instead of leaping.
 const MAX_UPDATE_STEP: Duration = Duration::from_secs(2);
 
+/// The growth of the load at the start is given in steps of a second or so. A
+/// command that takes longer does not make the next one larger than this.
+const LONGEST_START_STEP: Duration = Duration::from_millis(1250);
+
 /// A change of command between two steps that the pedals must show, in watts,
 /// and the least share of it.
 const LEVEL_CHANGE: f64 = 25.0;
 const LEVEL_SHARE: f64 = 0.3;
+
+/// Windows in a row in which the reference read zero now and then, although the
+/// cranks turned, before it is taken to be broken: 30 s of 5 s.
+const INTERRUPTED_FOR: u32 = 6;
+
+/// Change of the correction, in watts, that shows whether the reference follows.
+/// Enough to tell within half a minute or so, too little to trouble the rider.
+const TRIAL: f64 = 10.0;
+/// Comparisons after which a trial that shows nothing ends: 2 min of 5 s.
+const LONGEST_TRIAL: u32 = 24;
+
+/// How far the correction may move, in watts, from where the target was last met
+/// before the reference has shown that it follows. Healthy meters stay within it
+/// once the target was met; a trainer that is a little short would otherwise be
+/// told more and more, as long as the scatter hides that nothing comes of it.
+const UNSHOWN: f64 = 12.0;
+
+/// The wait before trying again whether the reference follows is doubled each
+/// time in vain, up to this many times the first.
+const LONGEST_WAIT: u32 = 8;
 
 /// Whether and how the trainer is corrected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -83,13 +116,18 @@ pub enum FreezeReason {
     LowCadence,
     /// Cadence is changing.
     UnsteadyCadence,
+    /// The reference read zero for a part of the last average: the rider coasted,
+    /// or the meter drops out.
+    Interrupted,
     /// The averages are not complete yet.
     Collecting,
     /// The pedals do not follow what the trainer is told, or not enough: it is at
-    /// the lowest or highest power it can hold at this speed, or does not obey.
+    /// the lowest or highest power it can hold at this speed, or does not obey, or
+    /// the meter is stuck or reads far too much. It is tried again after a while,
+    /// and this stays until the target is met.
     TrainerNotFollowing,
-    /// The pedals read something else than before for the same command. If it
-    /// lasts, it is learned anew.
+    /// The pedals read something else than before for the same command. It counts
+    /// for little; if it lasts, it is learned anew.
     ReferenceUnexpected,
 }
 
@@ -123,6 +161,7 @@ impl MatchState {
             Self::Frozen(FreezeReason::Settling) => "frozen_settling",
             Self::Frozen(FreezeReason::LowCadence) => "frozen_low_cadence",
             Self::Frozen(FreezeReason::UnsteadyCadence) => "frozen_unsteady_cadence",
+            Self::Frozen(FreezeReason::Interrupted) => "frozen_interrupted",
             Self::Frozen(FreezeReason::Collecting) => "frozen_collecting",
             Self::Frozen(FreezeReason::TrainerNotFollowing) => "frozen_trainer_not_following",
             Self::Frozen(FreezeReason::ReferenceUnexpected) => "frozen_reference_unexpected",
@@ -193,6 +232,33 @@ enum Told {
     Power(Watts, Instant),
 }
 
+/// Whether the reference follows the command.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Following {
+    Yes,
+    /// It did not. Nothing is learned for `wait` comparisons, of which there have
+    /// been `waited`.
+    No {
+        waited: u32,
+        wait: u32,
+    },
+    /// The correction is changed by `by` watts to see whether it does, for
+    /// `tried` comparisons so far, after a wait of `waited`.
+    Trying {
+        by: f64,
+        tried: u32,
+        waited: u32,
+    },
+}
+
+/// On which side a reading is further from the command than healthy devices can
+/// be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beyond {
+    Below,
+    Above,
+}
+
 /// How far the load has come since ERG was taken up.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Onset {
@@ -215,21 +281,34 @@ pub struct PowerMatch {
     learner: Learner,
     /// As it was when the reference last read the target.
     proven: Learner,
+    /// It has read the target at least once.
+    has_proof: bool,
+    /// How far the correction may be from where it was then: [`UNSHOWN`], and as
+    /// much again each time the reference has shown that it follows.
+    leeway: f64,
+    /// Comparisons for which it has been held there.
+    held: u32,
     campaign: Campaign,
     response: ResponseTime,
     /// The comparison in progress.
     window: Option<Window>,
     /// The last complete comparison.
     comparison: Option<Comparison>,
+    /// The last one that says something about the reference.
+    usable: Option<Comparison>,
+    /// Windows in a row in which the reference read zero now and then.
+    interrupted: u32,
     /// What came of it.
     verdict: MatchState,
     /// Nothing has been compared yet since the last large change of target.
     is_first_since_step: bool,
+    /// The reference reads too little to be followed, or drops out. While
+    /// `following` says that it does not.
     is_implausible: bool,
-    is_not_following: bool,
-    /// Comparisons refused in a row, however long ago the first was: a minute of
-    /// stops and starts is no minute of steady riding.
-    unexpected: u32,
+    /// Which of the last two usable comparisons were beyond what is plausible,
+    /// the latest first.
+    beyond: [Option<Beyond>; 2],
+    following: Following,
     /// Samples received before this moment are not representative.
     settled_at: Instant,
 
@@ -240,12 +319,22 @@ pub struct PowerMatch {
 
     easing: f64,
     onset: Onset,
+    is_trainer_lost: bool,
     /// The last command was still part of the start.
     is_starting: bool,
     correction: f64,
     demand: Option<Demand>,
     updated_at: Option<Instant>,
     told: Told,
+    /// The last power asked for, taken by the trainer or not; `None` once it was
+    /// released.
+    asked: Option<Watts>,
+    /// The least the trainer may be holding: of the last power that it is known to
+    /// have taken and all that were asked for since, the lowest.
+    least_held: Option<Watts>,
+    /// The corrected target before easing and the growth at a start: what the
+    /// trainer would be told once the load is there.
+    full: f64,
     commands: CommandLog,
 }
 
@@ -272,16 +361,21 @@ impl PowerMatch {
             config,
             matching,
             proven: learner.clone(),
+            has_proof: false,
+            leeway: UNSHOWN,
+            held: 0,
             learner,
-            campaign: Campaign::new(config.measurement_noise),
+            campaign: Campaign::default(),
             response: ResponseTime::default(),
             window: None,
             comparison: None,
+            usable: None,
+            interrupted: 0,
             verdict: COLLECTING,
             is_first_since_step: true,
             is_implausible: false,
-            is_not_following: false,
-            unexpected: 0,
+            beyond: [None; 2],
+            following: Following::Yes,
             settled_at: Instant::default(),
             trainer_power: None,
             reference_power: None,
@@ -289,11 +383,15 @@ impl PowerMatch {
             trainer_cadence: None,
             easing: 1.0,
             onset: Onset::Waiting,
+            is_trainer_lost: false,
             is_starting: false,
             correction: 0.0,
             demand: None,
             updated_at: None,
             told: Told::Unknown,
+            asked: None,
+            least_held: None,
+            full: 0.0,
             commands: CommandLog::default(),
         })
     }
@@ -305,13 +403,16 @@ impl PowerMatch {
         self.matching = matching;
         self.learner = Learner::new(self.config.uncertainty());
         self.proven = self.learner.clone();
+        self.has_proof = false;
         self.correction = 0.0;
         self.reference_power = None;
         self.reference_cadence = None;
         self.is_implausible = false;
-        self.is_not_following = false;
-        self.unexpected = 0;
+        self.beyond = [None; 2];
+        self.following = Following::Yes;
         self.comparison = None;
+        self.usable = None;
+        self.interrupted = 0;
         self.response = ResponseTime::default();
         self.campaign.clear();
         self.discard_window();
@@ -319,9 +420,43 @@ impl PowerMatch {
 
     /// Forgets what the trainer was told, so that the next update tells it
     /// again, a release included. Call it when a command failed or the trainer
-    /// reconnected.
+    /// reconnected. The load goes on from the last power that was
+    /// [taken](Self::command_taken).
     pub fn forget_command(&mut self) {
         self.told = Told::Unknown;
+    }
+
+    /// The trainer is gone, or back. Nobody knows what load it has kept, and it is
+    /// told the last command as soon as it is back. So that command is a light
+    /// one while it is gone, and the load then grows as at a start.
+    pub fn set_trainer_lost(&mut self, is_lost: bool) {
+        if self.is_trainer_lost == is_lost {
+            return;
+        }
+        self.is_trainer_lost = is_lost;
+        self.onset = Onset::Waiting;
+        self.response.cancel();
+        // A release stands: the trainer's control sees to it.
+        if matches!(self.told, Told::Power(..)) {
+            self.told = Told::Unknown;
+        }
+        self.asked = None;
+        self.least_held = None;
+    }
+
+    /// The trainer has taken a command. Call it for each one: within a step the
+    /// load rises only from what the trainer is known to hold, or a link that is
+    /// stuck for some seconds would end in a jump.
+    pub fn command_taken(&mut self, watts: Watts) {
+        let Some(asked) = self.asked else {
+            return;
+        };
+        self.least_held = Some(if watts == asked {
+            watts
+        } else {
+            // An answer to an earlier command: a later one may have arrived too.
+            self.least_held.map_or(watts, |least| least.min(watts))
+        });
     }
 
     /// Takes a power sample of the trainer. It is recorded, and shows that the
@@ -372,17 +507,21 @@ impl PowerMatch {
             // low.
             self.easing = 1.0;
             self.onset = Onset::Waiting;
+            self.interrupted = 0;
             let command = if self.told == Told::Released {
                 Command::Hold
             } else {
                 self.told = Told::Released;
+                self.asked = None;
+                self.least_held = None;
                 Command::Release
             };
             return self.decision(command, MatchState::Idle, now);
         };
 
         self.easing = self.easing(demand.cadence, now);
-        if self.onset == Onset::Waiting && self.do_cranks_turn(now) {
+        let may_grow = !self.is_trainer_lost && self.do_cranks_turn(now);
+        if self.onset == Onset::Waiting && may_grow {
             self.onset = Onset::Since(now);
         }
         let start = self.start_share(demand.target, now);
@@ -393,22 +532,35 @@ impl PowerMatch {
         let is_new_segment = previous.is_none_or(|p| p.segment != demand.segment);
         if is_new_segment {
             // At another power the trainer may well follow again.
-            self.is_not_following = false;
+            self.following = Following::Yes;
+            let before = previous.map(|previous| previous.target.as_f64());
+            if before.is_some_and(|target| self.is_in_vain(target)) {
+                // What was learned from a trainer that is short of the target
+                // does not hold for the next one.
+                self.give_up();
+            }
         }
         // While the legs or the trainer are catching up, the reference says
         // nothing about the calibration. The same goes for a trainer that has to
         // be told again: nobody knows what it held meanwhile.
         let is_told = matches!(self.told, Told::Power(..));
-        if is_step || !is_told || self.easing < 1.0 || start < 1.0 {
+        let is_loaded = is_told && !self.is_trainer_lost;
+        if is_step || !is_loaded || self.easing < 1.0 || start < 1.0 {
             self.discard_window();
             self.campaign.clear();
+            // It counts the comparisons that were just dropped.
+            self.held = 0;
             self.is_first_since_step |= is_step;
             self.settled_at = later(now, self.settle_time());
         }
         let state = self.compare(demand.target, now);
         self.correct(demand.target, is_step || is_new_segment, step);
 
-        let command = self.command(demand, start, is_new_segment, target_change > 0.0, now);
+        let full = self.full(demand);
+        // What the workout itself adds comes at once, with the load that is there.
+        let planned = is_new_segment.then_some(full - self.full);
+        self.full = full;
+        let command = self.command(start, planned, target_change > 0.0, now);
         self.is_starting = start < 1.0;
         if let Command::SetPower(watts) = command {
             self.note_command(watts, now);
@@ -430,6 +582,9 @@ impl PowerMatch {
             }
         }
         self.told = Told::Power(watts, now);
+        self.asked = Some(watts);
+        // It may arrive although nothing is heard of it.
+        self.least_held = self.least_held.map(|least| least.min(watts));
         self.commands.push(watts.as_f64(), now);
     }
 
@@ -454,11 +609,18 @@ impl PowerMatch {
 
     /// The cadence to rely on.
     fn cadence(&self, now: Instant) -> Option<Rpm> {
-        [self.reference_cadence, self.trainer_cadence]
-            .into_iter()
-            .flatten()
-            .find(|&(_, at)| elapsed(at, now) <= self.config.sample_timeout)
-            .map(|(cadence, _)| cadence)
+        self.cadence_from(now).map(|(_, cadence)| cadence)
+    }
+
+    /// The cadence to rely on, and whose it is.
+    fn cadence_from(&self, now: Instant) -> Option<(CadenceFrom, Rpm)> {
+        let recent = |received: Received<Rpm>| {
+            received
+                .filter(|&(_, at)| elapsed(at, now) <= self.config.sample_timeout)
+                .map(|(cadence, _)| cadence)
+        };
+        let reference = recent(self.reference_cadence).map(|c| (CadenceFrom::Reference, c));
+        reference.or_else(|| recent(self.trainer_cadence).map(|c| (CadenceFrom::Trainer, c)))
     }
 
     /// Whether anything shows that the cranks turn: a cadence, or where none is
@@ -533,6 +695,8 @@ impl PowerMatch {
             return MatchState::ReferenceLost;
         }
         if self.easing < 1.0 {
+            // The rider really stops now and then.
+            self.interrupted = 0;
             return MatchState::Frozen(FreezeReason::LowCadence);
         }
         if now < self.settled_at {
@@ -541,7 +705,7 @@ impl PowerMatch {
         self.advance_window(target, now);
         if self.is_implausible {
             MatchState::ReferenceImplausible
-        } else if self.is_not_following {
+        } else if self.following != Following::Yes {
             NOT_FOLLOWING
         } else {
             self.verdict
@@ -549,16 +713,19 @@ impl PowerMatch {
     }
 
     fn advance_window(&mut self, target: Watts, now: Instant) {
-        let cadence = self.cadence(now);
-        let window = self.window.get_or_insert(Window::starting(now));
-        if let Some(cadence) = cadence {
-            window.cadence(cadence.0);
+        let cadence = self.cadence_from(now).map(|(from, rpm)| (from, rpm.0));
+        let window = self.window.get_or_insert(Window::starting(now, cadence));
+        if window.cadence_from != cadence.map(|(from, _)| from) {
+            *window = Window::starting(now, cadence);
+        }
+        if let Some((_, rpm)) = cadence {
+            window.cadence(rpm);
         }
         if elapsed(window.started_at, now) < self.config.window {
             return;
         }
         let window = *window;
-        self.window = Some(Window::starting(now));
+        self.window = Some(Window::starting(now, cadence));
         let lagged = |at: Instant| {
             let lag = self.config.response_lag.as_millis() as u64;
             Instant(at.0.saturating_sub(lag))
@@ -575,18 +742,34 @@ impl PowerMatch {
             target: target.as_f64(),
             command,
             reference,
+            kinetic: window.kinetic_power(now),
             trainer: window.trainer_average(),
         };
-        let before = self.comparison.replace(comparison);
-        self.verdict = if window.cadence_range() > self.config.cadence_range {
+        self.comparison = Some(comparison);
+        self.verdict = if window.is_interrupted() {
+            self.interrupted += 1;
+            if self.interrupted >= INTERRUPTED_FOR {
+                self.is_implausible = true;
+                self.stop_following();
+            }
+            MatchState::Frozen(FreezeReason::Interrupted)
+        } else if window.cadence_range() > self.config.cadence_range {
             MatchState::Frozen(FreezeReason::UnsteadyCadence)
         } else {
+            self.interrupted = 0;
+            let before = self.usable.replace(comparison);
             self.judge(comparison, before)
         };
     }
 
     /// Learns from a comparison unless there is a reason not to.
     fn judge(&mut self, comparison: Comparison, before: Option<Comparison>) -> MatchState {
+        let reading = comparison.reading();
+        let steady = |comparison: Comparison| Comparison {
+            reference: self.learner.steady(comparison.reading()),
+            ..comparison
+        };
+        let (comparison, before) = (steady(comparison), before.map(steady));
         let Comparison {
             target,
             command,
@@ -597,59 +780,166 @@ impl PowerMatch {
         let plausible = self.config.plausible_difference + self.config.plausible_share * command;
         // Against the target too: a correction in vain widens the gap to the
         // command by itself.
-        self.is_implausible = reference < command.min(target) - plausible;
-        if self.is_implausible {
-            // The last comparisons may have caught the beginning of it.
-            self.give_up();
-            return MatchState::ReferenceImplausible;
-        }
+        let beyond = if reference < command.min(target) - plausible {
+            Some(Beyond::Below)
+        } else if reference > command.max(target) + plausible {
+            Some(Beyond::Above)
+        } else {
+            None
+        };
+        // One alone may be the flywheel in a gear just shifted to; that changes
+        // sides with the cadence.
+        let is_sure = beyond.is_some() && self.beyond.contains(&beyond);
+        self.beyond = [beyond, self.beyond[0]];
         let has_not_moved = before.filter(|_| is_first).is_some_and(|before| {
             let told = command - before.command;
             told.abs() >= LEVEL_CHANGE && (reference - before.reference) / told < LEVEL_SHARE
         });
-        if reference > command.max(target) + plausible || has_not_moved {
-            self.is_not_following = true;
-            self.give_up();
-            return NOT_FOLLOWING;
+        if is_sure || has_not_moved {
+            self.is_implausible = beyond == Some(Beyond::Below);
+            return self.stop_following();
         }
-        let progress = self.campaign.add(comparison);
-        if self.is_not_following {
-            // One good reading may be chance.
-            let follows_again = progress == Progress::Met
-                || self.campaign.recent().is_some_and(|(command, reference)| {
-                    self.learner.agrees(command, reference, RECENT)
-                });
-            if !follows_again {
-                return NOT_FOLLOWING;
-            }
-            self.is_not_following = false;
+        if beyond.is_some() {
+            return MatchState::Frozen(FreezeReason::ReferenceUnexpected);
         }
+        let progress = self.campaign.add(comparison, self.learner.noise());
         if progress == Progress::NotFollowing {
-            self.is_not_following = true;
-            self.give_up();
+            return self.stop_following();
+        }
+        if self.following != Following::Yes && !self.follows_again(progress) {
             return NOT_FOLLOWING;
         }
-        if !self.learner.learn(command, reference) {
-            self.unexpected += 1;
-            if self.config.window * self.unexpected < self.config.relearn_time {
-                return MatchState::Frozen(FreezeReason::ReferenceUnexpected);
-            }
-            self.learner.relearn(command, reference);
+        self.is_implausible = false;
+        let learned = self.learner.learn(reading);
+        if learned == Learned::Anew {
             // What was read before the change says nothing about following now.
-            self.campaign.keep_last(self.unexpected as usize);
+            self.campaign.keep_last(self.config.persistence());
         }
-        self.unexpected = 0;
-        if progress == Progress::Met {
+        let noise = self.learner.noise();
+        if self.campaign.is_surely_met(target, noise) {
             self.proven = self.learner.clone();
+            self.has_proof = true;
+            self.leeway = UNSHOWN;
+            self.held = 0;
+        } else if self.has_proof && self.correction_wanted(target).abs() >= self.leeway {
+            self.held += 1;
+            match self.is_worth_more() {
+                Some(true) => {
+                    self.leeway += UNSHOWN;
+                    self.held = 0;
+                }
+                Some(false) => return self.stop_following(),
+                None => {}
+            }
         }
-        MatchState::Tracking
+        if learned == Learned::Surprising {
+            MatchState::Frozen(FreezeReason::ReferenceUnexpected)
+        } else {
+            MatchState::Tracking
+        }
+    }
+
+    /// Whether the correction may go further than where it is held, by the better
+    /// guess after a while. If the command has hardly moved since the last step
+    /// there is nothing to guess from, and waiting brings nothing: only going
+    /// further shows whether the reference follows.
+    fn is_worth_more(&self) -> Option<bool> {
+        let noise = self.learner.noise();
+        let held = self.held as usize;
+        match self.campaign.guess(noise) {
+            Some(guess) => (held >= enough(noise).min(LONGEST_TRIAL as usize)).then_some(guess),
+            None => (held >= JUDGED).then_some(true),
+        }
+    }
+
+    /// Whether the correction has moved towards `target` since it was last met,
+    /// and nothing came of it.
+    fn is_in_vain(&self, target: f64) -> bool {
+        let moved = self.correction_wanted(target);
+        self.has_proof
+            && moved.abs() >= UNSHOWN * 2.0 / 3.0
+            && self.campaign.is_in_vain(moved, self.learner.noise())
+    }
+
+    /// How far the correction for `target` has to move, by what was learned, from
+    /// where the target was last met.
+    fn correction_wanted(&self, target: f64) -> f64 {
+        let command = |learner: &Learner| learner.estimate().command_for(target);
+        command(&self.learner) - command(&self.proven)
+    }
+
+    /// Whether the reference follows the command after all: it reads the target,
+    /// or what was learned, or it moves with the command. If nothing has shown
+    /// it for long enough, tries.
+    fn follows_again(&mut self, progress: Progress) -> bool {
+        // One good reading may be chance.
+        let agrees = self
+            .campaign
+            .recent()
+            .is_some_and(|(command, reference)| self.learner.agrees(command, reference, RECENT));
+        // The command also moves when the correction is dropped.
+        let is_answered = self.campaign.is_answered(self.learner.noise());
+        self.following = match self.following {
+            _ if progress == Progress::Met || agrees || is_answered => Following::Yes,
+            Following::No { waited, wait } if waited + 1 < wait => Following::No {
+                waited: waited + 1,
+                wait,
+            },
+            Following::No { wait, .. } => {
+                self.campaign.keep_last(enough(self.learner.noise()));
+                Following::Trying {
+                    by: TRIAL.copysign(self.campaign.recent_lack()),
+                    tried: 0,
+                    waited: wait,
+                }
+            }
+            Following::Trying { tried, .. } if tried >= LONGEST_TRIAL => {
+                self.stop_following();
+                return false;
+            }
+            Following::Trying { by, tried, waited } => Following::Trying {
+                by,
+                tried: tried + 1,
+                waited,
+            },
+            Following::Yes => Following::Yes,
+        };
+        self.following == Following::Yes
+    }
+
+    /// The reference does not follow the command, as far as can be seen.
+    ///
+    /// A trainer at its limit may stay there, but healthy meters that differ by
+    /// much can look the same for a moment, and would then never be matched. So it
+    /// is tried again: after as long as a surprise must last, then less and less
+    /// often.
+    fn stop_following(&mut self) -> MatchState {
+        let first = self.config.persistence();
+        let first = u32::try_from(first).unwrap_or(u32::MAX);
+        self.following = match self.following {
+            Following::Yes => Following::No {
+                waited: 0,
+                wait: first,
+            },
+            Following::Trying { waited, .. } => Following::No {
+                waited: 0,
+                wait: waited
+                    .saturating_mul(2)
+                    .min(first.saturating_mul(LONGEST_WAIT)),
+            },
+            // The wait is for readings that could be those of healthy devices.
+            Following::No { wait, .. } => Following::No { waited: 0, wait },
+        };
+        self.give_up();
+        NOT_FOLLOWING
     }
 
     /// Goes back to what was learned while the target was met.
     fn give_up(&mut self) {
-        self.learner = self.proven.clone();
+        self.learner.restore_calibration(&self.proven);
         self.campaign.clear();
-        self.unexpected = 0;
+        self.leeway = UNSHOWN;
+        self.held = 0;
     }
 
     fn correction_limit(&self, target: f64) -> f64 {
@@ -658,7 +948,9 @@ impl PowerMatch {
     }
 
     /// Moves the correction towards what was learned. `is_step` means that the
-    /// target jumps: the correction for the new power is then right at once.
+    /// target jumps: the correction for the new power is then right at once, but
+    /// for what was learned or dropped a moment before. No jump of the target can
+    /// hide more than the largest step of a command.
     fn correct(&mut self, target: Watts, is_step: bool, step: Duration) {
         if self.matching != Matching::On {
             self.correction = 0.0;
@@ -666,53 +958,102 @@ impl PowerMatch {
         }
         let target = target.as_f64();
         let limit = self.correction_limit(target);
-        let learned = (self.learner.estimate().command_for(target) - target).clamp(-limit, limit);
-        if is_step {
-            self.correction = learned;
-        } else {
-            let change = self.config.max_correction_rate * step.as_secs_f64();
-            self.correction += (learned - self.correction).clamp(-change, change);
+        let trial = match self.following {
+            Following::Trying { by, .. } => by,
+            Following::Yes | Following::No { .. } => 0.0,
+        };
+        let correction = |learner: &Learner| learner.estimate().command_for(target) - target;
+        let mut learned = correction(&self.learner);
+        if self.has_proof {
+            let proven = correction(&self.proven);
+            learned = learned.clamp(proven - self.leeway, proven + self.leeway);
         }
+        let learned = (learned + trial).clamp(-limit, limit);
+        let change = if is_step {
+            self.config.max_command_step
+        } else {
+            self.config.max_correction_rate * step.as_secs_f64()
+        };
+        // The limit follows the target, so it may cut off more than that.
+        self.correction = (self.correction + (learned - self.correction).clamp(-change, change))
+            .clamp(-limit, limit);
     }
 
+    /// The corrected target, within what may be asked for at all.
+    fn full(&self, demand: Demand) -> f64 {
+        let highest = self.config.max_command.min(demand.max_power);
+        (demand.target.as_f64() + self.correction).min(highest.as_f64().max(0.0))
+    }
+
+    /// What to tell the trainer. `planned` is what a new step adds to the load,
+    /// `None` within a step.
     fn command(
         &self,
-        demand: Demand,
         start: f64,
-        is_new_segment: bool,
+        planned: Option<f64>,
         target_moved: bool,
         now: Instant,
     ) -> Command {
         let config = &self.config;
-        let highest = config.max_command.min(demand.max_power).as_f64().max(0.0);
-        let wanted = ((demand.target.as_f64() + self.correction) * self.easing * start)
-            .max(config.min_command.as_f64())
-            .min(highest);
-        let Told::Power(told, told_at) = self.told else {
-            return Command::SetPower(Watts::rounded(wanted));
-        };
-        let last = told.as_f64();
+        let wanted = (self.full * self.easing * start).max(config.min_command.as_f64());
         // A rider in trouble must be relieved now, whatever the limits for
         // comfort.
-        let is_giving_way = self.easing < 1.0 && wanted < last;
-        let command = if is_new_segment || is_giving_way {
-            Watts::rounded(wanted)
-        } else if elapsed(told_at, now) < config.command_interval {
-            return Command::Hold;
-        } else if start < 1.0 || self.is_starting {
-            // The ramp is its own limit, up to its end.
+        let last = self.asked.map(Watts::as_f64);
+        let is_giving_way = self.easing < 1.0 && last.is_none_or(|last| wanted < last);
+        let command = if is_giving_way {
             Watts::rounded(wanted)
         } else {
-            let limit = config.max_command_step;
-            Watts::rounded(last + (wanted - last).clamp(-limit, limit))
+            self.limited(wanted, start, planned, now)
         };
-        let change = (command.as_f64() - last).abs();
-        let is_worth_it = is_new_segment || target_moved || change >= config.min_command_change;
+        let Told::Power(told, told_at) = self.told else {
+            return Command::SetPower(command);
+        };
+        let is_free = planned.is_some() || is_giving_way;
+        if !is_free && elapsed(told_at, now) < config.command_interval {
+            return Command::Hold;
+        }
+        let change = (command.as_f64() - told.as_f64()).abs();
+        let is_worth_it = planned.is_some() || target_moved || change >= config.min_command_change;
         if change > 0.0 && is_worth_it {
             Command::SetPower(command)
         } else {
             Command::Hold
         }
+    }
+
+    /// What may be asked for of `wanted`: no more than a limited change from the
+    /// least that the trainer may be holding, or what it was asked for already.
+    /// Nothing limits the first power after a release.
+    ///
+    /// A new step may add what is planned, but no more: a load that is still
+    /// growing goes on doing so. And it may take off as much as it likes.
+    fn limited(&self, wanted: f64, start: f64, planned: Option<f64>, now: Instant) -> Watts {
+        let Some(asked) = self.asked.map(Watts::as_f64) else {
+            return Watts::rounded(wanted);
+        };
+        let config = &self.config;
+        let is_starting = start < 1.0 || self.is_starting;
+        let limit = if is_starting {
+            // The growth of the load at the start is its own limit, up to its end.
+            let since = match self.told {
+                Told::Power(_, at) => elapsed(at, now).min(LONGEST_START_STEP),
+                Told::Unknown | Told::Released => Duration::ZERO,
+            };
+            let pace = self.full / config.start_ramp.as_secs_f64().max(1.0);
+            (pace * since.as_secs_f64()).max(config.max_command_step)
+        } else {
+            config.max_command_step
+        };
+        let rise = match planned {
+            Some(planned) if !is_starting => limit.max(planned * self.easing),
+            _ => limit,
+        };
+        let (low, high) = self.least_held.map_or((asked, asked), |least| {
+            let least = least.as_f64();
+            (asked.min(least - limit), asked.max(least + rise))
+        });
+        let low = if planned.is_some() { 0.0 } else { low };
+        Watts::rounded(wanted.max(low).min(high))
     }
 
     fn decision(&self, command: Command, state: MatchState, now: Instant) -> Decision {

@@ -6,12 +6,13 @@ use coach_core::control::{
     Command, ConfigError, Demand, Diagnostics, FreezeReason, MatchState, Matching, PowerMatch,
     PowerMatchConfig,
 };
-use coach_core::engine::Engine;
+use coach_core::engine::{Engine, Setpoint};
 use coach_core::units::Instant;
 use coach_devices::control::Load;
 use coach_record::journal::ControllerRecord;
 
-use super::{Decision, Order, PERIOD_MS};
+use super::geared::Geared;
+use super::{Decision, Order, PERIOD_MS, Situation};
 use crate::alert::Alert;
 use crate::device::elapsed;
 
@@ -41,12 +42,16 @@ pub(in crate::machine) struct Erg {
     due: Instant,
     not_following_since: Option<Instant>,
     held_back_since: Option<Instant>,
+    /// The road of the free steps, with virtual gears. Without them such a step releases
+    /// the trainer (decision 61).
+    pub(super) free: Option<Geared>,
 }
 
 impl Erg {
     pub(super) fn new(
         config: PowerMatchConfig,
         matching: Matching,
+        free: Option<Geared>,
         now: Instant,
     ) -> Result<Self, ConfigError> {
         Ok(Self {
@@ -57,10 +62,17 @@ impl Erg {
             due: now,
             not_following_since: None,
             held_back_since: None,
+            free,
         })
     }
 
-    pub(super) fn decide(&mut self, engine: &Engine, now: Instant, force: bool) -> Decision {
+    pub(super) fn decide(
+        &mut self,
+        engine: &Engine,
+        situation: &Situation,
+        force: bool,
+    ) -> Decision {
+        let now = situation.now;
         let demand = Demand::from_engine(engine);
         let segment = demand.map(|demand| demand.segment);
         if !force && segment == self.segment && now < self.due {
@@ -68,6 +80,7 @@ impl Erg {
         }
         self.segment = segment;
         self.due = Instant(now.0 + PERIOD_MS);
+        self.controller.set_trainer_lost(situation.is_trainer_lost);
         let decision = self.controller.update(demand, now);
         let diagnostics = decision.diagnostics;
         self.diagnostics = Some(diagnostics);
@@ -75,11 +88,22 @@ impl Erg {
         keep(&mut self.not_following_since, is_stuck, now);
         let is_held_back = diagnostics.easing < 1.0 && diagnostics.cadence.is_none();
         keep(&mut self.held_back_since, is_held_back, now);
-        match decision.command {
+        let decision = match decision.command {
             Command::Hold => Decision::Unchanged,
             Command::SetPower(watts) => Decision::Tell(Order::Hold(Load::Power(watts))),
             Command::Release => Decision::Tell(Order::Release),
+        };
+        let Some(free) = &mut self.free else {
+            return decision;
+        };
+        if engine.snapshot().setpoint == Some(Setpoint::FreeRide) {
+            // The controller has let go; the road takes its place.
+            return free.decide(engine, situation, true);
         }
+        if free.is_engaged() && free.let_go() && decision == Decision::Unchanged {
+            return Decision::Tell(Order::Release);
+        }
+        decision
     }
 
     /// The controller's view: at every decision while it matches, else when it
@@ -104,6 +128,9 @@ impl Erg {
         }
         if lasts(self.held_back_since, HELD_BACK_ALERT) {
             alerts.push(Alert::LoadHeldBack);
+        }
+        if let Some(free) = &self.free {
+            free.alerts(now, alerts);
         }
     }
 }

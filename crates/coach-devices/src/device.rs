@@ -24,8 +24,11 @@ use crate::clock::SessionClock;
 use crate::control::{
     ControlFactory, ControlSettings, GattControl, TrainerControl, standard_controls,
 };
-use crate::profile::{Arbiter, DriverFactory, ProfileDriver, capability_of, standard_drivers};
+use crate::profile::{
+    Arbiter, DriverFactory, Heard, ProfileDriver, capability_of, standard_drivers,
+};
 use crate::record::recorded;
+use crate::shared::Shared;
 use crate::staleness::Staleness;
 use crate::transport::{Connection, DeviceId, LinkState, Notifications, Transport, TransportError};
 
@@ -64,6 +67,9 @@ pub struct DeviceOptions {
     pub is_trainer: bool,
     /// Has it tried at once instead of later, for whoever learns that it is around.
     pub wake: Arc<Notify>,
+    /// What its drivers have in common with those of other devices: the same store for
+    /// all that may work together.
+    pub shared: Shared,
 }
 
 impl DeviceOptions {
@@ -80,6 +86,7 @@ impl DeviceOptions {
             silent_after: Duration::from_secs(30),
             is_trainer: false,
             wake: Arc::default(),
+            shared: Shared::default(),
         }
     }
 }
@@ -216,6 +223,7 @@ impl Supervisor {
             let Some(mut driver) = factory(&services) else {
                 continue;
             };
+            driver.join(&self.options.shared, &self.options.wake);
             match driver.connect(connection).await {
                 Ok(payloads) => {
                     forward(drivers.len(), payloads, queue.clone());
@@ -359,6 +367,9 @@ impl Supervisor {
             is_on_trial,
         };
         let is_trainer = session.control.is_some();
+        // Shifters that nobody presses say nothing, and that is as it should be.
+        let is_quiet =
+            !session.drivers.is_empty() && !session.drivers.iter().any(|d| d.is_talkative());
         let start = self.reporter.now();
         // Until when the first reading may take.
         let mut patience = self.options.stale_after;
@@ -404,7 +415,8 @@ impl Supervisor {
                         }
                     }
                     let silence = Duration::from_millis(now.millis_since(heard));
-                    if !session.drivers.is_empty() && silence > self.options.silent_after {
+                    let is_watched = !session.drivers.is_empty() && !is_quiet;
+                    if is_watched && silence > self.options.silent_after {
                         if hearing.has_read || !is_on_trial {
                             self.reporter.notice(Notice::Silent);
                         }
@@ -418,7 +430,7 @@ impl Supervisor {
         Self::close_connection(&session.connection, session.control.as_ref()).await;
         if stopping {
             Ended::Stopped
-        } else if hearing.has_read || is_trainer {
+        } else if hearing.has_read || is_trainer || is_quiet {
             // Of a trainer every loss and return counts: its load hangs on them.
             Ended::Lost {
                 fell_silent: fell_silent && !is_trainer,
@@ -440,14 +452,27 @@ impl Supervisor {
         let at = self.reporter.now();
         match driver.decode(payload, at) {
             Ok(readings) => {
-                for reading in readings {
-                    if !hearing.arbiter.admit(rank, &reading, at) {
+                for heard in readings {
+                    if let Heard::Reading(reading) = &heard
+                        && !hearing.arbiter.admit(rank, reading, at)
+                    {
                         continue;
                     }
                     let is_first = !std::mem::replace(&mut hearing.has_read, true);
                     if is_first && hearing.is_on_trial {
                         self.reporter.notice(Notice::Reconnected);
                     }
+                    let reading = match heard {
+                        Heard::Reading(reading) => reading,
+                        Heard::Button(change) => {
+                            self.reporter.button(at, change);
+                            continue;
+                        }
+                        Heard::Battery(percent) => {
+                            self.reporter.battery(percent);
+                            continue;
+                        }
+                    };
                     let capability = capability_of(&reading);
                     if hearing.staleness.seen(capability, at) {
                         self.reporter.notice(Notice::Resumed(capability));

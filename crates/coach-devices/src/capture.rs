@@ -223,7 +223,9 @@ impl<W: Write> CaptureWriter<W> {
                 };
                 self.link(*at, device, kind)?;
             }
-            DeviceEvent::Sample(_) | DeviceEvent::Battery { .. } => return Ok(false),
+            DeviceEvent::Sample(_) | DeviceEvent::Battery { .. } | DeviceEvent::Button { .. } => {
+                return Ok(false);
+            }
         }
         Ok(true)
     }

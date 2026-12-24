@@ -36,6 +36,9 @@ pub(crate) async fn run(
         for &uuid in &device.services {
             say(format_args!("    {}", describe::service(uuid)))?;
         }
+        for (company, data) in &device.maker_data {
+            say(format_args!("    maker 0x{company:04X}: {data:02X?}"))?;
+        }
     }
     say(format_args!("{} device(s)", found.len()))?;
     Ok(())

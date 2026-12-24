@@ -58,7 +58,7 @@ impl Alert {
             Self::TrainerTakenBack => "Coach has the trainer again".to_owned(),
             Self::ReferenceFallback { lost, using } => format!("{lost} lost, using {using}"),
             Self::NoPower { lost } => format!("{lost} lost, no power"),
-            Self::TrainerNotFollowing => "Trainer cannot reach the target".to_owned(),
+            Self::TrainerNotFollowing => "Power does not follow the trainer".to_owned(),
             Self::ReferenceImplausible => "Power meter reads too low".to_owned(),
             Self::LoadHeldBack => "Resistance held back".to_owned(),
             Self::HeartRateLost => "No heart rate".to_owned(),
@@ -96,14 +96,15 @@ impl Alert {
                 format!("No power from {lost}, and no other meter to use instead.")
             }
             Self::TrainerNotFollowing => {
-                "The power meter stays off the target although the trainer was told to change. It \
-                 may be at the least or the most it can hold at this speed: pedal slower for less \
-                 resistance, faster for more."
+                "The power meter does not show what the trainer is told to hold. The trainer may be \
+                 at the least or the most it can hold at this speed: pedal slower for less \
+                 resistance, faster for more. If that changes nothing, the meter may be wrong: \
+                 zero it."
                     .to_owned()
             }
             Self::ReferenceImplausible => {
-                "The power meter reads far less than the trainer was told to hold, so the \
-                 resistance is no longer corrected by it; the last good correction stays. One \
+                "The power meter reads far less than the trainer was told to hold, or drops \
+                 to zero, so the resistance is no longer corrected by it; the last good correction stays. One \
                  pedal may be asleep or have a low battery, or the meter needs zeroing."
                     .to_owned()
             }

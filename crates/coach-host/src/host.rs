@@ -33,6 +33,7 @@ use crate::notes::Notes;
 use crate::place::{Endpoint, Holder, HostAddress, InstanceLock, LockError, RuntimeDir, plain};
 use crate::protocol::{CLIENT_SILENCE, Farewell, PROTOCOL, Welcome};
 use crate::service::{Services, StartService};
+use crate::shifters;
 use crate::watch::{self as standing, Limits, Sight, Verdict, Watch};
 
 /// How long a host with nobody to serve and no ride waits before it goes.
@@ -222,6 +223,8 @@ impl Host {
     /// Serves until `stop` or until nobody needs the host any more, then ends the
     /// ride and everything else.
     pub async fn run(mut self, stop: impl Future<Output = ()>) -> Farewell {
+        // Ends with the devices of the app.
+        tokio::spawn(shifters::watch(self.app.hub().listen()));
         let mut connections = JoinSet::new();
         let serving = self.serve(stop, &mut connections);
         // A defect in here must not leave somebody on a trainer that holds its load.

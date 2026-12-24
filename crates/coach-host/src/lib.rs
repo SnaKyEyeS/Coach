@@ -35,6 +35,7 @@ mod notes;
 pub mod place;
 pub mod protocol;
 pub mod service;
+mod shifters;
 pub mod start;
 mod watch;
 

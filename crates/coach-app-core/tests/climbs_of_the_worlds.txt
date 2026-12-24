@@ -20,3 +20,7 @@ The Larch Climb 6740
   0 to 3150, 197 m, 6.3 %
 The Old Forest 10550
   8860 to 9780, 48 m, 5.2 %
+White Rim Road 28382
+  6588 to 7508, 64 m, 7.0 %
+  17188 to 20818, 271 m, 7.5 %
+  22028 to 27218, 340 m, 6.6 %

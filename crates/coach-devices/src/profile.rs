@@ -21,14 +21,32 @@ use coach_core::codec::heart_rate::HeartRateMeasurement;
 use coach_core::gatt::{characteristic as ch, service as svc};
 use coach_core::sample::{Capability, Reading};
 use coach_core::units::Instant;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 
+use crate::button::ButtonChange;
+use crate::shared::Shared;
 use crate::transport::{
     CharacteristicId, Connection, Discovery, Notifications, Service, TransportError, uuid16,
 };
+use crate::vendors;
 
 /// How often a characteristic that cannot notify is read.
 pub const POLL_PERIOD: Duration = Duration::from_secs(10);
+
+/// What a payload tells.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    /// A measured value.
+    Reading(Reading),
+    /// A button was pressed or let go.
+    Button(ButtonChange),
+    /// The charge of the battery in percent, where it comes with the rest.
+    Battery(u8),
+}
+
+fn measured(readings: Vec<Reading>) -> Vec<Heard> {
+    readings.into_iter().map(Heard::Reading).collect()
+}
 
 /// Turns what one characteristic says into readings.
 #[async_trait]
@@ -46,10 +64,20 @@ pub trait ProfileDriver: Send + Sync {
         self.capabilities()
     }
 
+    /// Whether it says something all the time, so that silence means trouble.
+    fn is_talkative(&self) -> bool {
+        true
+    }
+
     /// How often payloads are expected.
     fn interval(&self) -> Duration {
         Duration::from_secs(1)
     }
+
+    /// Called before [`connect`](Self::connect), for a device that works together with
+    /// others: `shared` holds what their drivers have in common, `wake` has this device
+    /// tried at once when it has no link. By default, does nothing.
+    fn join(&mut self, _shared: &Shared, _wake: &Arc<Notify>) {}
 
     /// Sets the device up and returns the payloads to decode. By default,
     /// subscribes to the characteristic.
@@ -69,18 +97,19 @@ pub trait ProfileDriver: Send + Sync {
     /// # Errors
     ///
     /// If the payload is malformed.
-    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Reading>, CodecError>;
+    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Heard>, CodecError>;
 }
 
 /// Builds a driver if a peripheral's services call for it.
 pub type DriverFactory = fn(&[Service]) -> Option<Box<dyn ProfileDriver>>;
 
-/// The standard drivers, the preferred first: when two report the same
-/// quantity (a trainer usually offers both Fitness Machine and Cycling Power),
-/// the earlier one wins.
+/// The standard drivers and those of the vendors, the preferred first: when two
+/// report the same quantity (a trainer usually offers both Fitness Machine and
+/// Cycling Power), the earlier one wins.
 #[must_use]
 pub fn standard_drivers() -> Vec<DriverFactory> {
-    vec![indoor_bike, cycling_power, heart_rate, temperature]
+    let standard: [DriverFactory; 4] = [indoor_bike, cycling_power, heart_rate, temperature];
+    [&standard[..], &vendors::DRIVERS].concat()
 }
 
 /// Services that a device worth connecting to advertises: those the standard
@@ -96,6 +125,7 @@ const ADVERTISED: [u16; 4] = [
 #[must_use]
 pub fn is_usable(discovery: &Discovery) -> bool {
     ADVERTISED.iter().any(|&short| discovery.advertises(short))
+        || vendors::name(discovery).is_some()
 }
 
 struct IndoorBike(CharacteristicId);
@@ -125,8 +155,8 @@ impl ProfileDriver for IndoorBike {
         &[Capability::Power]
     }
 
-    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Reading>, CodecError> {
-        Ok(IndoorBikeData::parse(payload)?.readings())
+    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Heard>, CodecError> {
+        Ok(measured(IndoorBikeData::parse(payload)?.readings()))
     }
 }
 
@@ -159,13 +189,13 @@ impl ProfileDriver for CyclingPower {
         &[Capability::Power]
     }
 
-    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Reading>, CodecError> {
+    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Heard>, CodecError> {
         let measurement = CyclingPowerMeasurement::parse(payload)?;
         let mut readings = measurement.readings();
         if let Some(crank) = measurement.crank {
             readings.extend(self.cadence.update(crank, at).map(Reading::Cadence));
         }
-        Ok(readings)
+        Ok(measured(readings))
     }
 }
 
@@ -186,8 +216,8 @@ impl ProfileDriver for HeartRate {
         &[Capability::HeartRate]
     }
 
-    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Reading>, CodecError> {
-        Ok(HeartRateMeasurement::parse(payload)?.readings())
+    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Heard>, CodecError> {
+        Ok(measured(HeartRateMeasurement::parse(payload)?.readings()))
     }
 }
 
@@ -282,8 +312,8 @@ impl ProfileDriver for Thermometer {
         }
     }
 
-    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Reading>, CodecError> {
-        Ok(Temperature::parse(payload)?.readings())
+    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Heard>, CodecError> {
+        Ok(measured(Temperature::parse(payload)?.readings()))
     }
 }
 

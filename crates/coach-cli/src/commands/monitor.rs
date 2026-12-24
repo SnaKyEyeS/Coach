@@ -162,6 +162,21 @@ pub(crate) fn tell(hub: &DeviceHub, event: &DeviceEvent) -> Result<()> {
         DeviceEvent::Battery { percent, .. } => {
             say(format_args!("{}: battery {percent} %", name()?))?;
         }
+        DeviceEvent::Button { change, .. } => {
+            let what = if change.is_pressed {
+                "pressed"
+            } else {
+                "let go"
+            };
+            let shift = change.shift().map_or_else(String::new, |shift| {
+                format!(": shift {shift:?}").to_lowercase()
+            });
+            say(format_args!(
+                "{}: {:?} {what}{shift}",
+                name()?,
+                change.button
+            ))?;
+        }
         DeviceEvent::Notice { notice, .. } if *notice != Notice::Connected => {
             say(format_args!("! {}: {}", name()?, message(notice)))?;
         }
