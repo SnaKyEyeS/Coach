@@ -4,5 +4,6 @@
 	"description": "The Old Forest",
 	"route": "route.json",
 	"length_m": 10550,
-	"climb_m": 131
+	"climb_m": 131,
+	"panel_colour": "#0e2228"
 }

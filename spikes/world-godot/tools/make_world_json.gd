@@ -1,8 +1,9 @@
 extends SceneTree
 ## Writes each world's `world.json`, the descriptor the application core reads
 ## (.plans/app-core-2026-12-24.md, "Worlds"): id, name, description, the route
-## file, and the lap's length and climb as the route itself gives them. A name or
-## description already in the file is kept. With --check nothing is written and
+## file, the lap's length and climb as the route itself gives them, and the
+## world's PANEL_COLOUR (the app's panels over it). A name or description
+## already in the file is kept. With --check nothing is written and
 ## the exit code is 1 if a file is missing or out of step.
 ##
 ## Usage: godot --headless --path . -s tools/make_world_json.gd [-- --check]
@@ -38,6 +39,9 @@ func _init() -> void:
 			"length_m": roundi(route.length),
 			"climb_m": roundi(_climb(route)),
 		}
+		var panel: Variant = _constant(world.get_script(), "PANEL_COLOUR", old.get("panel_colour"))
+		if panel:
+			card["panel_colour"] = panel
 		var text := JSON.stringify(card, "\t", false) + "\n"
 		if FileAccess.get_file_as_string(path) == text:
 			continue
@@ -48,6 +52,16 @@ func _init() -> void:
 			FileAccess.open(path, FileAccess.WRITE).store_string(text)
 			print("wrote %s: %d m, %d m of climbing" % [id, card.length_m, card.climb_m])
 	quit(1 if stale and check else 0)
+
+
+## A constant of the world's script or of the kit it extends.
+func _constant(script: Script, name: String, fallback: Variant) -> Variant:
+	while script:
+		var constants := script.get_script_constant_map()
+		if constants.has(name):
+			return constants[name]
+		script = script.get_base_script()
+	return fallback
 
 
 ## The words before the colon of the world script's opening comment.

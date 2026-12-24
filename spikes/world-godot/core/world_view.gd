@@ -15,6 +15,8 @@ enum State { EMPTY, PREPARING, RIDING }
 ## The picture is laid out 1080 high and as wide as the view's shape asks; it is
 ## drawn at the view's size in screen pixels, up to this height.
 const MAX_HEIGHT := 1080
+const HANG_MS := 6  ## of a frame, for putting a built world into the scene
+const HANG_NODES := 48  ## and no more than this many of them in one
 ## How far into an open route the rider is drawn at its start.
 const LEAD := 8.0
 ## The second tier, for a machine or a world that cannot hold the first.
@@ -57,6 +59,7 @@ var cache_path := ""
 var stages := {}  ## where the build time went, ms
 
 var _root: Node3D
+var _content: Node3D  ## what the world built, under _root
 var _screen: TextureRect
 var _layer: CanvasLayer
 var _fade: ColorRect
@@ -72,12 +75,10 @@ var _cadence := -1.0
 var _quiet := 0.0
 var _minutes := 0.0
 var _clock_due := 0.0
-var _lapped := 0
 var _job := 0  ## bumped by every prepare and release; an older build gives up
-var _terrain: Terrain
-var _terrain_open := false  ## its threads are not yet collected
-var _group := -1  ## the scatter's thread group, while it runs
-var _writing := -1  ## the cache's writing task
+var _build: WorldBuild  ## the one under way, or the one shown
+var _builder: Thread
+var _retired: Array = []  ## [thread, build] of builds given up, until they end
 
 
 func _init() -> void:
@@ -88,104 +89,114 @@ func _init() -> void:
 
 ## Builds `world_id` over its own route or `route_file`, at quality "full" or
 ## "igpu", with the rider `from` metres in. Takes some frames: await it, or
-## wait for `world_ready` or `error`. A second call replaces the first.
+## wait for `world_ready` or `error`. A second call replaces the first. The work
+## is done on a thread; the caller's frames go on.
 func prepare(world_id: String, route_file := "", quality := "full", from := 0.0) -> void:
 	release()
 	var job := _job
 	state = State.PREPARING
 	var t0 := Time.get_ticks_msec()
 	stages = {}
-	_lapped = t0
 	progress.emit(0.0)
 	await get_tree().process_frame
+	# A build given up must end first: two would share the engine's caches.
+	while job == _job and not _retired.is_empty():
+		await get_tree().process_frame
+		_reap()
 	if job != _job:
 		return
 	var opts := options.duplicate()
 	if quality == "igpu":
 		opts.merge(IGPU)
-	world = World.load_world(world_id)
-	if not world:
-		_fail("cannot load world " + world_id)
-		return
-	world.route_override = route_file
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(world.route_path()))
-	if not data is Dictionary or data.get("points", []).size() < 2:
-		_fail("cannot read route " + world.route_path())
-		return
-	route = Route.load_file(world.route_path())
-	_s = clampf(from, 0.0, route.length)
-	var detail := float(opts.get("density", "1"))
-	if opts.has("no-fades") or opts.has("no-batch"):
-		opts["no-cache"] = "1"  # its cells are cut differently
-	cache_path = WorldCache.path(world, detail)
-	var cache := {} if opts.has("no-cache") else WorldCache.read(cache_path)
-	Landscape.pending = cache.get("land", {})
-	_stage_done("read")
-	land = world.make_land(route)
-	_stage_done("land")
-	Landscape.pending = {}
-	settings = world.settings(opts.get("time", ""))
-	_terrain = world.make_terrain(land)
-	_terrain.batch = not opts.has("no-batch")
-	_terrain.begin(cache.get("terrain", []))
-	_terrain_open = true
-	while not _terrain.done():
-		progress.emit(0.05 + 0.25 * _terrain.progress())
+	var build := WorldBuild.new(world_id, route_file, quality, opts, cache_only)
+	_build = build
+	_builder = Thread.new()
+	_builder.start(build.run)
+	while _builder.is_alive():
+		progress.emit(build.progress)
 		await get_tree().process_frame
 		if job != _job:
 			return
-	if cache_only:
-		# Nothing is shown, but finishing also makes things worth keeping.
-		_finish_terrain(null)
-	else:
-		_stage(opts)
-		_finish_terrain(_root)
-		_tag("(terrain)")
-	_stage_done("terrain")
-	planting = Planting.new(land, world)
-	planting.detail = detail
-	planting.batch = not opts.has("no-batch")
-	planting.fades = not opts.has("no-fades")
-	planting.reach = float(opts.get("range", "1"))
-	planting.rules = world.quality_rules(quality)
-	var cells: Array = cache.get("cells", [])
-	if cells.is_empty():
-		var jobs := world.plant_jobs()
-		var forks: Array[Planting] = []
-		for k in jobs.size():
-			forks.append(planting.fork(k))
-		_group = WorkerThreadPool.add_group_task(func(k: int) -> void: jobs[k].call(forks[k]), jobs.size())
-		while not WorkerThreadPool.is_group_task_completed(_group):
-			progress.emit(0.3 + 0.6 * WorkerThreadPool.get_group_processed_element_count(_group) / jobs.size())
-			await get_tree().process_frame
-			if job != _job:
-				return
-		WorkerThreadPool.wait_for_group_task_completion(_group)
-		_group = -1
-		for f in forks:
-			planting.merge(f)
-		cells = planting.bake()
-		if not opts.has("no-cache"):
-			var kept := {"land": land.snapshot(), "terrain": _terrain.arrays(), "cells": cells}
-			_writing = WorkerThreadPool.add_task(WorldCache.write.bind(cache_path, world.id, kept))
-	_stage_done("scatter")
-	progress.emit(0.92)
+	_builder.wait_to_finish()
+	_builder = null
+	stages = build.stages
+	cache_path = build.cache_path
+	if build.error:
+		_fail(build.error)
+		return
+	world = build.world
+	route = build.route
+	land = build.land
+	settings = build.settings
+	planting = build.planting
+	_s = clampf(from, 0.0, route.length)
 	if cache_only:
 		_wait_tasks()
+		_build = null
 		state = State.EMPTY
 	else:
-		planting.spawn(_root, cells)
-		if not opts.has("no-extras"):
-			_stage_done("spawn")
-			world.extras(_root, planting)
-			_tag("(extras)")
-		_stage_done("extras")
+		var t := Time.get_ticks_msec()
+		_stage(opts)
+		await get_tree().process_frame
+		if job != _job:
+			return
+		# The camera first, then the world a little at a time in front of it,
+		# drawn but not yet shown: what the first sight of each thing costs the
+		# GPU is spread over those frames too.
+		var waiting := build.content.get_children()
+		for n in waiting:
+			build.content.remove_child(n)
+		_content = build.content
+		_root.add_child(_content)
+		build.content = null
+		rider = build.rider
+		build.rider = null
 		_finish_stage(opts)
+		_place(0.0, true)
+		if not await _hang(job, waiting):
+			return
+		_screen.visible = true
 		state = State.RIDING
 		_place(0.0, true)
+		stages["stage"] = Time.get_ticks_msec() - t
 	build_seconds = (Time.get_ticks_msec() - t0) / 1000.0
 	progress.emit(1.0)
 	world_ready.emit({"world": world_id, "length": route.length, "loop": route.loop, "build_s": build_seconds})
+
+
+## Puts the built nodes into the scene a few a frame: entering the tree and
+## being drawn for the first time are the main thread's work. False if this
+## prepare has been given up.
+func _hang(job: int, waiting: Array[Node]) -> bool:
+	var i := 0
+	while i < waiting.size():
+		var until := Time.get_ticks_usec() + HANG_MS * 1000
+		var most := mini(i + HANG_NODES, waiting.size())
+		while i < most and Time.get_ticks_usec() < until:
+			_content.add_child(waiting[i])
+			i += 1
+		progress.emit(0.95 + 0.04 * i / waiting.size())
+		await get_tree().process_frame
+		if job != _job:
+			for n: Node in waiting.slice(i):
+				n.free()
+			return false
+	# The last ones are drawn before anything is shown.
+	for k in 3:
+		await get_tree().process_frame
+		if job != _job:
+			return false
+	return true
+
+
+## Ends the threads of builds that were given up.
+func _reap() -> void:
+	for i in range(_retired.size() - 1, -1, -1):
+		var thread: Thread = _retired[i][0]
+		if not thread.is_alive():
+			thread.wait_to_finish()
+			(_retired[i][1] as WorldBuild).discard()
+			_retired.remove_at(i)
 
 
 ## The latest reading of the ride: speed m/s; cadence rev/min (below 0 unknown,
@@ -232,18 +243,28 @@ func resume() -> void:
 
 
 ## Frees the scene and everything built for it, also in the middle of
-## `prepare`. The node itself stays and can prepare again.
+## `prepare`. The node itself stays and can prepare again. A build still
+## running is told to stop and is collected when it has.
 func release() -> void:
 	_job += 1
+	if _builder:
+		_build.cancelled = true
+		_retired.append([_builder, _build])
+		_builder = null
+		_build = null
 	_wait_tasks()
 	state = State.EMPTY
 	for n: Node in [scene, _screen]:
 		if n:
 			remove_child(n)
 			n.free()
+	if _build:
+		_build.discard()
+		_build = null
 	scene = null
 	_screen = null
 	_root = null
+	_content = null
 	_layer = null
 	_fade = null
 	_sun = null
@@ -251,7 +272,6 @@ func release() -> void:
 	rider = null
 	camera = null
 	planting = null
-	_terrain = null
 	land = null
 	route = null
 	world = null
@@ -262,41 +282,17 @@ func release() -> void:
 
 func _exit_tree() -> void:
 	release()
-
-
-## Names what is not yet named under the scene, for --stats.
-func _tag(owner_name: String) -> void:
-	for n: Node in _root.find_children("*", "GeometryInstance3D", true, false):
-		if not n.has_meta("kind"):
-			n.set_meta("kind", owner_name)
-
-
-func _stage_done(name: String) -> void:
-	var now := Time.get_ticks_msec()
-	stages[name] = now - _lapped
-	_lapped = now
+	# The last chance to join: a thread waiting on the renderer is let through.
+	while not _retired.is_empty():
+		RenderingServer.force_sync()
+		OS.delay_msec(2)
+		_reap()
 
 
 func _wait_tasks() -> void:
-	if _terrain_open:
-		while not _terrain.done():
-			OS.delay_msec(2)
-		_finish_terrain(null)
-	if _group >= 0:
-		WorkerThreadPool.wait_for_group_task_completion(_group)
-		_group = -1
-	if _writing >= 0:
-		WorkerThreadPool.wait_for_task_completion(_writing)
-		_writing = -1
-
-
-## Collects the terrain's threads into `parent`, or into nothing.
-func _finish_terrain(parent: Node3D) -> void:
-	var spare := Node3D.new() if not parent else null
-	_terrain.finish(parent if parent else spare)
-	_terrain_open = false
-	if spare:
-		spare.free()
+	if _build and _build.writing >= 0:
+		WorkerThreadPool.wait_for_task_completion(_build.writing)
+		_build.writing = -1
 
 
 func _fail(message: String) -> void:
@@ -357,7 +353,6 @@ func _stage(opts: Dictionary) -> void:
 
 ## The rider, the camera, and the picture on the control.
 func _finish_stage(opts: Dictionary) -> void:
-	rider = Rider.new(world)
 	rider.cadence = _cadence
 	_root.add_child(rider)
 	camera = Camera3D.new()
@@ -379,6 +374,7 @@ func _finish_stage(opts: Dictionary) -> void:
 	_layer.add_child(_fade)
 
 	_screen = TextureRect.new()
+	_screen.visible = false
 	_screen.texture = scene.get_texture()
 	_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_screen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -419,6 +415,8 @@ func frame_rects() -> Array:
 
 
 func _process(delta: float) -> void:
+	if not _retired.is_empty():
+		_reap()
 	if state != State.RIDING:
 		return
 	_fit()
@@ -458,6 +456,15 @@ func advance(distance: float, delta: float) -> void:
 	_move_clock(delta)
 	rider.advance(distance, delta)
 	_place(delta, false)
+
+
+## One frame at `s`, the camera where it would be there: for a lap ridden
+## faster than the rider could.
+func glide(s: float, delta: float) -> void:
+	jump(s)
+	_move_clock(delta)
+	rider.advance(_speed * delta, delta)
+	_place(delta, true)
 
 
 ## Puts the rider at `s` in the posture he would have there.

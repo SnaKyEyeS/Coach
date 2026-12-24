@@ -4,5 +4,6 @@
 	"description": "A sunken Flemish lane in deep summer",
 	"route": "route.json",
 	"length_m": 11168,
-	"climb_m": 165
+	"climb_m": 165,
+	"panel_colour": "#13241b"
 }

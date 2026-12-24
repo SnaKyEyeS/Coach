@@ -32,6 +32,7 @@ varying vec4 broad;
 varying float rise;
 varying float stones;
 varying vec3 shapes;  // gully run, pasture, snowdrift
+varying float east;  // how far the morning has come here
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -42,6 +43,12 @@ void vertex() {
 	stones = vnoise(wp.xz * vec2(0.02, 0.006));
 	shapes = vec3(vnoise(vec2(wp.x / 62.0 + 2.2 * vnoise(wp.xz / 140.0), wp.y / 230.0)),
 		vnoise(wp.xz / vec2(120.0, 55.0) + 3.0), vnoise(wp.xz / vec2(38.0, 70.0) + 9.0) + 0.35 * vnoise(wp.xz / 11.0));
+	east = smoothstep(east_from, east_from + 350.0, wp.x);
+	if (east_from < 1e8) {
+		// And over the col, and along the floor towards home.
+		east = max(east, smoothstep(-200.0, 100.0, wp.x) * (1.0 - smoothstep(-1400.0, -1300.0, wp.z)));
+		east = max(east, smoothstep(80.0, 260.0, wp.x) * smoothstep(1100.0, 1500.0, wp.z));
+	}
 }
 
 void fragment() {
@@ -57,28 +64,24 @@ void fragment() {
 
 	float far = length(wp - CAMERA_POSITION_WORLD);
 
-	float east = smoothstep(east_from, east_from + 350.0, wp.x);
-	if (east_from < 1e8) {
-		// And over the col, and along the floor towards home.
-		east = max(east, smoothstep(-200.0, 100.0, wp.x) * (1.0 - smoothstep(-1400.0, -1300.0, wp.z)));
-		east = max(east, smoothstep(-150.0, 100.0, wp.x) * smoothstep(1100.0, 1500.0, wp.z));
-	}
 	if (east > 0.0) {
 		float level_ground = smoothstep(0.88, 0.95, n.y) * (1.0 - smoothstep(130.0, 210.0, h));
 		vec3 warm = mix(east_grass, east_gold, smoothstep(90.0, 300.0, h) * 0.8);
 		warm *= lit > 0.1 ? 1.12 : 0.78;
 		col = mix(col, warm, east * (1.0 - woodness * 0.8) * 0.62);
-		vec2 f = mat2(vec2(0.92, 0.39), vec2(-0.39, 0.92)) * wp.xz / vec2(58.0, 38.0);
-		f.x += 0.5 * step(0.5, fract(f.y * 0.5));
-		vec2 plot = floor(f);
-		float pick = hash21(plot + 41.0);
-		vec3 crop = pick < 0.3 ? east_gold : pick < 0.45 ? east_rose : pick < 0.75 ? east_grass : col;
-		vec2 in_plot = fract(f);
-		// Rows along each plot, and a dark hedge line round it.
-		crop *= 1.0 - 0.14 * stripe(in_plot.y * 9.0 + pick, 0.45) * drawable(f.y * 9.0);
-		float edge = max(1.0 - smoothstep(0.02, 0.05, in_plot.x), 1.0 - smoothstep(0.03, 0.08, in_plot.y));
-		crop = mix(crop, wood, edge * 0.8 * drawable(f.x * 8.0));
-		col = mix(col, crop, east * level_ground * (1.0 - woodness));
+		if (level_ground > 0.0) {
+			vec2 f = mat2(vec2(0.92, 0.39), vec2(-0.39, 0.92)) * wp.xz / vec2(58.0, 38.0);
+			f.x += 0.5 * step(0.5, fract(f.y * 0.5));
+			vec2 plot = floor(f);
+			float pick = hash21(plot + 41.0);
+			vec3 crop = pick < 0.3 ? east_gold : pick < 0.45 ? east_rose : pick < 0.75 ? east_grass : col;
+			vec2 in_plot = fract(f);
+			// Rows along each plot, and a dark hedge line round it.
+			crop *= 1.0 - 0.14 * stripe(in_plot.y * 9.0 + pick, 0.45) * drawable(f.y * 9.0);
+			float edge = max(1.0 - smoothstep(0.02, 0.05, in_plot.x), 1.0 - smoothstep(0.03, 0.08, in_plot.y));
+			crop = mix(crop, wood, edge * 0.8 * drawable(f.x * 8.0));
+			col = mix(col, crop, east * level_ground * (1.0 - woodness));
+		}
 	}
 
 	// Gullies down the flank and the ribs between them, pastures and snow:

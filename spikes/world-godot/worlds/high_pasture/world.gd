@@ -13,6 +13,7 @@ const Hour := preload("../../kits/paintedsky/hour.gd")
 const Batch := preload("../../kits/paintedsky/batch.gd")
 var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
+const PANEL_COLOUR := "#1d2a35"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 248.0
 const SUN_ELEVATION := 37.0
 
@@ -142,15 +143,21 @@ func _sky_colours() -> Dictionary:
 		"sky_horizon": Color("#cdd6cf")}
 
 
+## One sky, asked for by core and by extras (which paints the clouds into it),
+## in either order.
 func sky_material() -> Material:
-	_sky = _material("sky", _sky_colours())
+	if not _sky:
+		_sky = _material("sky", _sky_colours())
 	return _sky
 
 
 func ground_material(_l: Landscape) -> Material:
-	return _material(World.root().path_join("worlds/high_pasture/meadow.gdshader"), {"grass_dark": Color("#56682c"), "grass": Color("#83913f"),
+	var m := _material(World.root().path_join("worlds/high_pasture/meadow.gdshader"), {"grass_dark": Color("#56682c"), "grass": Color("#83913f"),
 		"grass_light": Color("#c4b954"), "straw": Color("#b5a654"), "stone": Color("#87857e"),
 		"stone_light": Color("#bdb8a8"), "pink": Color("#b5546b"), "to_sun": _to_sun()})
+	# Drawn after what stands on it, so that hidden ground is not shaded.
+	m.render_priority = 1
+	return m
 
 
 func road_material(surface: int) -> Material:
@@ -820,7 +827,7 @@ func _paint_clouds(root: Node3D) -> void:
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	far.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	Cloudscape.bake(root, near, far, {"lit": Color("#f4edd6"), "half_lit": Color("#e0dccd"), "shaded": Color("#b4b9ba"),
-		"belly": Color("#748698")}, [_sky] + _lake_materials())
+		"belly": Color("#748698")}, [sky_material()] + _lake_materials())
 
 
 func _lake_materials() -> Array:

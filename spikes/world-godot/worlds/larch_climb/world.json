@@ -4,5 +4,6 @@
 	"description": "A rough lane up through larch wood towards three snow peaks",
 	"route": "route.json",
 	"length_m": 6740,
-	"climb_m": 197
+	"climb_m": 197,
+	"panel_colour": "#15261f"
 }

@@ -4,5 +4,6 @@
 	"description": "A shelf road cut into warm rock above a deep valley",
 	"route": "route.json",
 	"length_m": 13042,
-	"climb_m": 331
+	"climb_m": 331,
+	"panel_colour": "#2a2236"
 }

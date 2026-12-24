@@ -12,6 +12,7 @@ const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
+const PANEL_COLOUR := "#2a2236"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 46.0  ## the disc in the sky, right of where the clock tile stands
 const SUN_ELEVATION := 21.0
 ## The painted light that decides which faces are lit: from the south-east, so

@@ -11,6 +11,7 @@ const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
+const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 262.0
 const SUN_ELEVATION := 9.0
 const LIGHT := Vector3(-0.8, 0.45, 0.32)

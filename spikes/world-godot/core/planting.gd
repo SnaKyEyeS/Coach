@@ -277,16 +277,24 @@ func _thin(buffer: PackedFloat32Array, keep: float) -> PackedFloat32Array:
 
 func _count(kind: String, mm: MultiMesh) -> void:
 	if not stats.has(kind):
-		var verts := 0
-		var tris := 0
-		for i in mm.mesh.get_surface_count():
-			var a := mm.mesh.surface_get_arrays(i)
-			verts += (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-			var index: Variant = a[Mesh.ARRAY_INDEX]
-			tris += (index.size() if index != null and index.size() > 0 else a[Mesh.ARRAY_VERTEX].size()) / 3
-		stats[kind] = {"cells": 0, "instances": 0, "surfaces": mm.mesh.get_surface_count(), "verts": verts,
-			"per": tris, "tris": 0}
+		stats[kind] = {"cells": 0, "instances": 0, "surfaces": mm.mesh.get_surface_count(), "mesh": mm.mesh}
 	var s: Dictionary = stats[kind]
 	s.cells += 1
 	s.instances += mm.instance_count
-	s.tris += s.per * mm.instance_count
+
+
+## `stats` with each kind's vertices and triangles. Reading a mesh back waits
+## for the renderer, so it is left out of the building.
+func table() -> Dictionary:
+	for s: Dictionary in stats.values():
+		var mesh: Mesh = s.mesh
+		var verts := 0
+		var tris := 0
+		for i in mesh.get_surface_count():
+			var a := mesh.surface_get_arrays(i)
+			verts += (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var index: Variant = a[Mesh.ARRAY_INDEX]
+			tris += (index.size() if index != null and index.size() > 0 else a[Mesh.ARRAY_VERTEX].size()) / 3
+		s.verts = verts
+		s.tris = tris * s.instances
+	return stats

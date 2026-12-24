@@ -4,5 +4,6 @@
 	"description": "Open alpine grass in flower, cold tarns and summits",
 	"route": "route.json",
 	"length_m": 10118,
-	"climb_m": 301
+	"climb_m": 301,
+	"panel_colour": "#1d2a35"
 }

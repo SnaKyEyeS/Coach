@@ -39,9 +39,9 @@ vec3 haze(vec3 col, vec3 wp, vec3 eye) {
 	float d = length(to);
 	float f = smoothstep(haze_near, haze_far, d) * haze_max;
 	float low = (1.0 - smoothstep(0.0, mist_top, wp.y)) * smoothstep(120.0, 500.0, d) * mist_amount;
-	float toward = max(dot(normalize(to.xz), normalize(light_dir.xz)), 0.0);
+	float sunward = dot(normalize(to.xz), normalize(light_dir.xz));
+	float toward = max(sunward, 0.0);
 	vec3 air = mix(haze_colour, glow_colour, toward * toward * toward * 0.7);
-	float away = max(-dot(normalize(to.xz), normalize(light_dir.xz)), 0.0);
-	air = mix(air, away_air.rgb, away_air.a * smoothstep(0.0, 0.7, away));
+	air = mix(air, away_air.rgb, away_air.a * smoothstep(0.0, 0.7, -sunward));
 	return mix(col * light_tint, air, clamp(f + low, 0.0, 0.92));
 }

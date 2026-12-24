@@ -63,3 +63,17 @@
 
 - **A field `panel_colour` in `worlds/<id>/world.json`**, a string such as `"#13241b"`: the colour of the ride screen's panels over that world (the art review, `.plans/world-review-2026-12-24.md`, "The tiles over the worlds": the world's deepest shadow, darkened to a lightness under 15 of 100). The interface draws it at 0.90 opacity; without the field it draws its neutral panel, as it does now. The review's values: holloway `#13241b`, larch_climb `#15261f`, flemish_sky `#1b2733`, high_pasture `#1d2a35`, balcony_road `#2a2236`, hairpins `#0e2228`. `tools/make_world_json.gd` writes only the keys it knows and would drop the field: it has to carry it over, as it does the name. `godot/world/` links to `core/`, `kits/`, `worlds/` and `world_view.tscn` here, so the app reads the files as they are.
 - core/main.gd _bench: --from METRES holds every stretch of the run at that place (worst-place frame time); nothing changes without it. (worlds builder) 2026-12-24 04:15
+
+## A view freed while it builds can hang the app (2026-12-24, interface)
+
+`WorldView._exit_tree` waits for its retired build threads with `delay_msec` on
+the main loop, and the build thread can be waiting for that loop: freeing a view
+about 2.5 s into the build of `larch_climb` never returns (seen with
+`real-core.sh`, reproduced twice with a small script; freeing after 0.3 s returns
+after 2.5 s). `release()` alone is fine, and `prepare` reaps the old thread
+while the loop runs. The interface now keeps one view in the tree for as long as
+it lives. What is left: closing the app while a world is building.
+- core/world_build.gd (new), core/world_view.gd: the world is built on a thread, then hung in the scene a few nodes a frame before it is shown; release() no longer waits. World code up to extras() now runs off the main thread: nothing that needs the scene tree. (core owner) 2026-12-24 05:20
+- core/planting.gd, core/main.gd: stats' vertices and triangles are read by table(), not while spawning (each read waited for a frame). (core owner)
+- core/main.gd: --bench without --from had been holding every stretch at 0 m since 04:15 (the default "0" read as given): every figure taken with it since then is of the start line only. Fixed; --worst FILE, --lap, --first-frame new; BENCH lines carry mode, at_m, first_frame_s. (core owner)
+- worlds/*/world.gd: const PANEL_COLOUR; tools/make_world_json.gd writes panel_colour; tools/bench_all.{sh,py} new. (core owner)

@@ -4,5 +4,6 @@
 	"description": "Poster Country",
 	"route": "route.json",
 	"length_m": 12060,
-	"climb_m": 268
+	"climb_m": 268,
+	"panel_colour": "#2a2236"
 }

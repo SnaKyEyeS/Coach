@@ -4,12 +4,44 @@ extends Control
 ## and checks the API. Prints "ok"/"FAIL" lines; exit code 1 on a failure.
 
 const WORLD := preload("res://vendor/coach-world/world_view.tscn")
+## The longest a world being prepared may hold one of the interface's frames, ms.
+const HELD_MS := 30.0
 
 var view: Control
 var failed: Array[String] = []
 var laps := 0
 var errors: Array[String] = []
 var values: Array[float] = []
+var measuring := false
+var last_frame := 0
+var longest := 0.0
+var longest_at := 0.0  ## the progress reported when it was
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	if measuring and last_frame:
+		var ms := (now - last_frame) / 1000.0
+		if ms > longest:
+			longest = ms
+			longest_at = values[-1] if values else 0.0
+	last_frame = now
+
+
+func _measure() -> void:
+	longest = 0.0
+	last_frame = 0
+	measuring = true
+
+
+## Ends a measure and holds it to HELD_MS. A machine with more work than cores
+## stalls any program: then the figure is printed and not held.
+func _held(name: String) -> void:
+	measuring = false
+	var load1 := FileAccess.open("/proc/loadavg", FileAccess.READ).get_line().to_float()
+	var busy := load1 > OS.get_processor_count() * 0.6
+	check(name + (" (machine busy: not held)" if busy else ""), busy or longest <= HELD_MS,
+		"longest frame %.1f ms at progress %.2f, load %.1f" % [longest, longest_at, load1])
 
 
 func check(name: String, good: bool, got: Variant) -> void:
@@ -58,7 +90,12 @@ func _run(button: Button) -> void:
 
 	var mode := get_window().mode
 	var title := get_window().title
+	_measure()
 	await view.prepare("holloway", "", "igpu")
+	_held("preparing holds no frame long")
+	_measure()
+	await _wait(1.0)
+	_held("the first second of the new world holds none")
 	check("prepare reports progress to 1", values.size() > 2 and values[-1] == 1.0, values.size())
 	check("world ready", view.route_length > 100.0, view.route_length)
 	view.set_free_rect(Rect2(0, 120, size.x, size.y - 442))
@@ -96,11 +133,18 @@ func _run(button: Button) -> void:
 	# Given up in the middle, then asked for again.
 	view.prepare("larch_climb")
 	await _wait(0.3)
+	_measure()
 	view.release()
 	await _wait(0.5)
+	_held("release during prepare holds no frame long")
 	check("release during prepare", view.get_child_count() == 0 and errors.size() == 1, errors)
+	values.clear()
+	_measure()
 	await view.prepare("larch_climb", "", "igpu", 500.0)
+	_held("a second world holds no frame long")
 	check("prepares again after that", view.route_length > 100.0 and absf(view.ride_position - 500.0) < 1.0, view.ride_position)
 	view.queue_free()
 	await _wait(0.5)
 	check("freed with the node", not is_instance_valid(view), "")
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	check("no node left over", orphans == 0, orphans)

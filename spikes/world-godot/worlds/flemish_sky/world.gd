@@ -12,6 +12,7 @@ const Polder := preload("polder.gd")
 const Structures := preload("structures.gd")
 var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
+const PANEL_COLOUR := "#1b2733"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 252.0
 const SUN_ELEVATION := 36.0
 
@@ -163,8 +164,11 @@ func _sky_colours() -> Dictionary:
 		"sky_horizon": Color("#dbdccb")}
 
 
+## One sky, asked for by core and by extras (which paints the clouds into it),
+## in either order.
 func sky_material() -> Material:
-	_sky = _material("sky", _sky_colours())
+	if not _sky:
+		_sky = _material("sky", _sky_colours())
 	return _sky
 
 
@@ -175,7 +179,11 @@ func _field_colours() -> Dictionary:
 
 
 func far_material() -> Material:
-	return _material("land", _field_colours())
+	var m := _material("land", _field_colours())
+	# The ground is drawn after what stands on it, the far plane after that,
+	# so that hidden ground is not shaded.
+	m.render_priority = 2
+	return m
 
 
 func ground_material(_land: Landscape) -> Material:
@@ -184,6 +192,7 @@ func ground_material(_land: Landscape) -> Material:
 		params.merge({"grass_dark": Color("#465222"), "grass": Color("#6f7a33"), "grass_light": Color("#bcab4e"),
 			"mud": Color("#4d4230")})
 		_materials.bank = _material("bank", params)
+		_materials.bank.render_priority = 1
 	return _materials.bank
 
 
@@ -713,7 +722,7 @@ func _paint_clouds(root: Node3D) -> void:
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	far.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	Cloudscape.bake(root, near, far, {"lit": Color("#f6eed6"), "half_lit": Color("#e2ddcd"), "shaded": Color("#b9bcb8"),
-		"belly": Color("#7c8c9b")}, [_sky, water_material(), ditch_material()])
+		"belly": Color("#7c8c9b")}, [sky_material(), water_material(), ditch_material()])
 
 
 func _add_church(root: Node3D) -> void:

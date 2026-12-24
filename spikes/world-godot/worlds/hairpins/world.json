@@ -4,5 +4,6 @@
 	"description": "A high pass at first light: eight hairpins to the col",
 	"route": "route.json",
 	"length_m": 14698,
-	"climb_m": 429
+	"climb_m": 429,
+	"panel_colour": "#0e2228"
 }

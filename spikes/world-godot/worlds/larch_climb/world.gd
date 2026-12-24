@@ -5,6 +5,7 @@ extends "../../kits/leafpaint/world.gd"
 const Peaks := preload("../../kits/leafpaint/peaks.gd")
 const Props := preload("props.gd")
 
+const PANEL_COLOUR := "#15261f"  ## the app's panels over this world (world.json)
 ## [kind, metres along, side (+1 right), metres from the lane's centre, turn
 ## from facing the lane (rad), cleared radius, scale, [shadow radius, height]]
 const LANDMARKS := [
@@ -213,6 +214,10 @@ func plant_jobs() -> Array[Callable]:
 	for i in 16:
 		jobs.append(_forest.bind(i / 16.0, (i + 1) / 16.0))
 	jobs.append(_torrent)
+	# The mountains are shaped here too, so that preparing a ride ahead of time
+	# has them on disk and no start waits for them.
+	for spec: Dictionary in _peak_specs():
+		jobs.append(func(_p: Planting) -> void: Peaks.shaped(spec))
 	return jobs
 
 
@@ -396,15 +401,14 @@ func _forest(p: Planting, from: float, to: float) -> void:
 	_batch(p)
 
 
+func _peak_specs() -> Array:
+	return (RANGE + SPURS).map(func(spec: Dictionary) -> Dictionary: return spec.merged({"foot": FOOT}))
+
+
 func extras(root: Node3D, p: Planting) -> void:
 	_landmarks(root, p)
-	var specs := []
-	var materials := []
-	for spec: Dictionary in RANGE + SPURS:
-		var full := spec.duplicate()
-		full["foot"] = FOOT
-		specs.append(full)
-		materials.append(_peak_material(spec))
+	var specs := _peak_specs()
+	var materials := specs.map(_peak_material)
 	Peaks.build_all(root, specs, materials)
 	# A cloud across the west flank of the great peak, another under the saw,
 	# and snow blowing off the summit: they give the range its size.

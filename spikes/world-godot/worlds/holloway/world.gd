@@ -11,6 +11,7 @@ const RAMPS := {
 	"grass": ["#14321f", "#255231", "#3c7236", "#5f9639", "#8cb244", "#bccf66"],
 	"fern": ["#102c1d", "#1d472b", "#2f6632", "#4b8a37", "#74a83f", "#b6cc58"],
 }
+const PANEL_COLOUR := "#13241b"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 95.0
 const SUN_ELEVATION := 32.0
 
@@ -116,7 +117,7 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"flower_yellow": kit = Kit.flowers(kind, 11, 0.24, 0.042, variant)
 		"flower_coral": kit = Kit.flowers(kind, 5, 0.5, 0.05, variant)
 		"puff0": kit = Kit.puff(2, variant)
-		"puff1": kit = Kit.puff(0, 0)
+		"puff1": kit = Kit.puff(0, 0, 2)  # the far country: 60 triangles
 		"apple":
 			kit = MeshKit.new()
 			kit.blob("apple_red", Vector3.ZERO, Vector3.ONE, 0, 0.05, RandomNumberGenerator.new(), 0.8)
@@ -698,6 +699,40 @@ func extras(root: Node3D, p: Planting) -> void:
 	_shade_map(root, p, {"field_trunk": [0.3, 2.5, 3.0, 4.5], "trunk": [0.26, 5.0, 1.8, 7.0], "post": [0.08, 1.4, 0.0, 0.0]})
 	_beams(root, p, Color("#e9f09a"), 0.14, 0.75)
 	_air(root, p, [["motes", 220, Color("#fdf3c4")], ["falling", 24, Color("#c9d45e")]])
+	_ground_of = p.land
+	_far.clear()
+	_far_cut = FAR
+	for n: Node in root.get_children():
+		if n is MultiMeshInstance3D and n.get_meta("kind", "") == "puff1":
+			_far.append([n, (n as MultiMeshInstance3D).visibility_range_end])
+
+
+## Deep in the lane the leaves close in front and nothing of the far country
+## shows, yet its thousands of bushes and tree heads were two fifths of the
+## triangles: they are drawn only as far as they could be seen. The reach moves
+## over the 150 m before an opening, while the lane still hides it.
+func update(s: float, canopy: float) -> void:
+	super(s, canopy)
+	if not _ground_of:
+		return
+	var shut := 1.0
+	for ahead: float in [0.0, 50.0, 100.0, 150.0]:
+		shut = minf(shut, smoothstep(0.6, 0.95, _ground_of.canopy(fposmod(s + ahead, _ground_of.route.length))))
+	var cut := lerpf(FAR, NEAR_ONLY, shut)
+	if absf(cut - _far_cut) < 20.0:
+		return
+	_far_cut = cut
+	for e: Array in _far:
+		(e[0] as MultiMeshInstance3D).visibility_range_end = minf(e[1], cut)
+
+
+## How far the country is drawn: in the open, and from deep in the lane.
+const FAR := 2600.0
+const NEAR_ONLY := 200.0
+
+var _far: Array = []  ## [the country's cells, their own reach]
+var _ground_of: Landscape
+var _far_cut := FAR
 
 
 ## The side lane of a crossroads, and the water across the lane at a ford.

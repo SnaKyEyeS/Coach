@@ -16,16 +16,24 @@ static func _dir(rng: RandomNumberGenerator) -> Vector3:
 ## An almond from `root` along `axis`, lying in the plane facing `normal`.
 ## COLOR: r = the leaf's own tone, g = height in its mass, a = sway.
 static func leaf(kit: MeshKit, mat: String, root: Vector3, axis: Vector3, normal: Vector3, length: float,
-		width: float, col: Color, lit: Vector3) -> void:
+		width: float, col: Color, lit: Vector3, outline := ALMOND) -> void:
 	var u := axis.normalized()
 	var v := normal.cross(u).normalized() * width * 0.5
 	var bend := normal.normalized() * length * 0.08
 	var i := kit.vertex(mat, root, lit, col)
-	for k: Vector2 in [Vector2(0.18, 0.8), Vector2(0.55, 1.02), Vector2(0.88, 0.62),
-			Vector2(1.0, 0.0), Vector2(0.88, -0.62), Vector2(0.55, -1.02), Vector2(0.18, -0.8)]:
+	for k: Vector2 in outline:
 		kit.vertex(mat, root + u * length * k.x + v * k.y + bend * (1.0 - absf(k.x - 0.6) * 1.6), lit, col)
-	for k in range(1, 7):
+	for k in range(1, outline.size()):
 		kit.index(mat, i, i + k, i + k + 1)
+
+
+## Outlines of a flat leaf after its stalk, [along, across]: in full, for a
+## mass in the middle distance, and for one so far that a leaf is a few pixels.
+const ALMOND: Array[Vector2] = [Vector2(0.18, 0.8), Vector2(0.55, 1.02), Vector2(0.88, 0.62), Vector2(1.0, 0.0),
+	Vector2(0.88, -0.62), Vector2(0.55, -1.02), Vector2(0.18, -0.8)]
+const HEXAGON: Array[Vector2] = [Vector2(0.24, 0.94), Vector2(0.74, 0.9), Vector2(1.0, 0.0), Vector2(0.74, -0.9),
+	Vector2(0.24, -0.94)]
+const DIAMOND: Array[Vector2] = [Vector2(0.5, 1.18), Vector2(1.04, 0.0), Vector2(0.5, -1.18)]
 
 
 ## A leaf with a fold along its midrib: two halves in two tones and a pointed
@@ -65,7 +73,8 @@ static func clump(count: int, length: float, radius: float, seed_: int, near := 
 		if near:
 			folded(kit, "leaf", p - axis * size * 0.4, axis, normal, size, size * 0.6, col, (dir + Vector3.UP * 0.3).normalized())
 		else:
-			leaf(kit, "leaf", p - axis * size * 0.4, axis, normal, size, size * 0.62, col, (dir + Vector3.UP * 0.3).normalized())
+			leaf(kit, "leaf", p - axis * size * 0.4, axis, normal, size, size * 0.62, col, (dir + Vector3.UP * 0.3).normalized(),
+				HEXAGON if count > 12 else DIAMOND)
 	if core > 0.0:
 		# Shade 1 everywhere: COLOR.b = 1 tells the shader it is the body.
 		kit.blob("leaf", Vector3.ZERO, Vector3(core, core * 0.75, core), 1 if near else 0, 0.22, rng, 1.0)
@@ -248,12 +257,12 @@ static func trunk(seed_: int, habit := 0) -> MeshKit:
 
 
 ## A far tree or bush: rounded masses, smooth, nothing to flicker.
-static func puff(fine: int, seed_: int) -> MeshKit:
+static func puff(fine: int, seed_: int, bumps := 4) -> MeshKit:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 600 + seed_
 	var kit := MeshKit.new()
 	kit.blob("puff", Vector3(0, 0, 0), Vector3(1.0, 0.9, 1.0), maxi(fine, 0), 0.12, rng, 0.55)
-	for i in 4:
+	for i in bumps:
 		var d := _dir(rng) * Vector3(0.75, 0.55, 0.75)
 		kit.blob("puff", d + Vector3(0, 0.15, 0), Vector3.ONE * rng.randf_range(0.45, 0.62), maxi(fine - 1, 0), 0.12, rng, 0.7)
 	return kit
@@ -491,6 +500,6 @@ static func rock(seed_: int) -> MeshKit:
 	var kit := MeshKit.new()
 	kit.blob("stone", Vector3(0, 0.1, 0), Vector3(0.9, 0.78, 0.8), 2, 0.13, rng, 0.0)
 	kit.blob("stone", Vector3(0.62, -0.12, 0.28), Vector3(0.6, 0.46, 0.55), 2, 0.13, rng, 0.0)
-	kit.blob("moss", Vector3(-0.08, 0.66, 0.02), Vector3(0.66, 0.26, 0.6), 2, 0.12, rng, 0.3)
+	kit.blob("moss", Vector3(-0.08, 0.66, 0.02), Vector3(0.66, 0.26, 0.6), 1, 0.12, rng, 0.3)
 	kit.blob("moss", Vector3(0.68, 0.22, 0.3), Vector3(0.4, 0.15, 0.38), 1, 0.15, rng, 0.3)
 	return kit

@@ -11,14 +11,34 @@ extends RefCounted
 ## the gullies, glacier: [Vector3, ...] centre line with half widths in
 ## `widths`, teeth: height of the tree line along the crests}.
 
+## `shape`, kept on disk: the mountains took seconds at every start. The name
+## carries the spec and this script, so that a change to either shapes anew.
+static func shaped(spec: Dictionary) -> Array:
+	var script := (load(World.root().path_join("kits/leafpaint/peaks.gd")) as Script)
+	var path := "%s/peak-%s.bin" % [WorldCache.DIR, (var_to_str(spec) + script.source_code).md5_text()]
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f:
+		var kept: Variant = f.get_var()
+		if kept is Array:
+			return kept
+	var parts := shape(spec)
+	DirAccess.make_dir_recursive_absolute(WorldCache.DIR)
+	f = FileAccess.open_compressed(path + ".part", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f:
+		f.store_var(parts)
+		f.close()
+		DirAccess.rename_absolute(path + ".part", path)
+	return parts
+
+
 ## Shapes all the mountains, one to a worker thread, and hangs them in the scene.
 static func build_all(parent: Node3D, specs: Array, materials: Array) -> void:
-	var shaped := []
-	shaped.resize(specs.size())
-	var group := WorkerThreadPool.add_group_task(func(k: int) -> void: shaped[k] = shape(specs[k]), specs.size())
+	var made := []
+	made.resize(specs.size())
+	var group := WorkerThreadPool.add_group_task(func(k: int) -> void: made[k] = shaped(specs[k]), specs.size())
 	WorkerThreadPool.wait_for_group_task_completion(group)
 	for k in specs.size():
-		for part: Array in shaped[k]:
+		for part: Array in made[k]:
 			_add(parent, specs[k], materials[k], part)
 
 

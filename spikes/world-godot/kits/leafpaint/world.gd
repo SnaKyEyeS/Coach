@@ -5,6 +5,7 @@ extends World
 ## `look` in its _init and supplies its meshes and scatter rules.
 
 const Kit := preload("kit.gd")
+const Land := preload("land.gd")
 var SHADERS := World.root().path_join("kits/leafpaint/shaders") + "/"
 
 ## Level-of-detail bands: [from, to], metres. The core grows and shrinks each
@@ -161,7 +162,7 @@ func update(_s: float, canopy: float) -> void:
 
 func make_land(route: Route) -> Landscape:
 	_route = route
-	return super(route)
+	return Land.new(route, land_rules())
 
 
 # --- planting ---------------------------------------------------------------
@@ -229,9 +230,20 @@ func _shade_map(root: Node3D, p: Planting, casts: Dictionary, stands := []) -> v
 		var kind := key.get_slice("/", 0)
 		if casts.has(kind):
 			by_mesh[p._meshes[key]] = casts[kind]
-	for node in root.get_children():
-		if not (node is MultiMeshInstance3D and by_mesh.has(node.multimesh.mesh)):
-			continue
+	var casters := root.get_children().filter(func(n: Node) -> bool:
+		return n is MultiMeshInstance3D and by_mesh.has(n.multimesh.mesh))
+	# Painted once and kept: reading every caster's instances back from the GPU
+	# took up to 18 s of each start on a busy machine.
+	var key := [w, h, lo, casts, stands, sun, (get_script() as Script).source_code.md5_text(),
+		casters.map(func(n: MultiMeshInstance3D) -> Array: return [n.position, n.multimesh.instance_count])]
+	var path := "%s/shade-%s.bin" % [WorldCache.DIR, var_to_str(key).md5_text()]
+	var kept := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if kept:
+		var bytes: Variant = kept.get_var()
+		if bytes is PackedByteArray and bytes.size() == w * h:
+			_apply_shade(bytes, w, h, lo, TEXEL)
+			return
+	for node: MultiMeshInstance3D in casters:
 		var c: Array = by_mesh[node.multimesh.mesh]
 		var buffer: PackedFloat32Array = node.multimesh.buffer
 		for i in node.multimesh.instance_count:
@@ -257,10 +269,19 @@ func _shade_map(root: Node3D, p: Planting, casts: Dictionary, stands := []) -> v
 	for e: Array in stands:
 		var centre: Vector2 = Vector2(e[0].x, e[0].z) + fall * e[2] * 1.3
 		_stamp(map, w, h, lo, TEXEL, centre, fall, side, e[1] + e[2] * 0.9, e[1], 200)
+	DirAccess.make_dir_recursive_absolute(WorldCache.DIR)
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f:
+		f.store_var(map)
+		f.close()
+	_apply_shade(map, w, h, lo, TEXEL)
+
+
+func _apply_shade(map: PackedByteArray, w: int, h: int, lo: Vector2, texel: float) -> void:
 	var texture := ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_R8, map))
 	for m in _lit:
 		m.set_shader_parameter("shade_map", texture)
-		m.set_shader_parameter("shade_area", Vector4(lo.x, lo.y, 1.0 / (w * TEXEL), 1.0 / (h * TEXEL)))
+		m.set_shader_parameter("shade_area", Vector4(lo.x, lo.y, 1.0 / (w * texel), 1.0 / (h * texel)))
 
 
 ## A soft-edged ellipse of shadow, half length `a` along `u`, half width `b`.

@@ -7,8 +7,9 @@ extends Node
 ## to the sender; see README), --speed-file PATH, --free x,y,w,h, --gap x,y,w,h,
 ## --hud (draw the tiles), --clock MINUTES, --clock-rate MINUTES_PER_SECOND,
 ## --capture DIR [--shots 1234], --film DIR [--frames N], --sheet DIR
-## [--every 100], --bench SECONDS [--report FILE], --stats, --prepare (fill the
-## geometry cache and quit; works headless).
+## [--every 100], --bench SECONDS [--worst FILE] [--lap] [--report FILE],
+## --first-frame (quit once a frame is up, to time a start), --stats, --prepare
+## (fill the geometry cache and quit; works headless).
 ## Cost knobs: --range, --density, --scale, --msaa 0|2|4, --smaa, --no-glow,
 ## --no-shadows, --no-extras, --no-fades, --no-batch, --no-cache, --time NAME.
 
@@ -24,6 +25,7 @@ var view: WorldView
 var _udp: PacketPeerUDP
 var _events: PacketPeerUDP
 var _event_due := 0.0
+var _first_frame := 0.0
 var _speed := 0.0
 var _progress: ProgressBar
 
@@ -60,7 +62,7 @@ func _load(id: String) -> void:
 	if opts.has("gap"):
 		view.set_gap(_local(RideCamera.rect(opts.gap, RideCamera.GAP)))
 	view.set_clock(float(opts.get("clock", "0")))
-	await view.prepare(id, opts.get("route", ""), opts.get("quality", "full"), float(opts.from))
+	await view.prepare(id, opts.get("route", ""), opts.get("quality", "full"), float(opts.get("from", "0")))
 	_progress.hide()
 	if not view.route:
 		return
@@ -70,10 +72,14 @@ func _load(id: String) -> void:
 		get_tree().quit()
 		return
 	await RenderingServer.frame_post_draw
-	print("first frame at %.2f s after engine start" % (Time.get_ticks_msec() / 1000.0))
+	_first_frame = Time.get_ticks_msec() / 1000.0
+	print("first frame at %.2f s after engine start" % _first_frame)
 	print("built %s in %.1f s, route %.0f m, %d instances" % [id, view.build_seconds, view.route_length, view.planting.instances])
 	_tell({"event": "ready", "world": id, "length": view.route_length, "loop": view.route.loop,
 		"build_s": view.build_seconds})
+	if opts.has("first-frame"):
+		get_tree().quit()
+		return
 	if opts.has("hud"):
 		_hud()
 	view.silence_timeout = 3.0 if opts.has("udp") else 0.0
@@ -107,7 +113,7 @@ func _local(r: Rect2) -> Rect2:
 
 
 func _parse_args() -> void:
-	opts = {"world": "holloway", "speed": "0", "from": "0"}
+	opts = {"world": "holloway", "speed": "0"}
 	var args := OS.get_cmdline_user_args()
 	var i := 0
 	while i < args.size():
@@ -275,7 +281,7 @@ func _film() -> void:
 	var speed := _speed if _speed > 0.0 else 8.0
 	var cadence := float(opts.get("cadence", "-1"))
 	view.set_motion(speed, cadence)
-	view.settle(float(opts.from))
+	view.settle(float(opts.get("from", "0")))
 	await _frames(10)
 	for i in int(opts.get("frames", "90")):
 		if opts.has("clock-rate"):
@@ -288,7 +294,7 @@ func _film() -> void:
 
 ## What each kind of plant costs: cells are draw calls at most, per surface.
 func _stats() -> void:
-	var table := view.planting.stats
+	var table := view.planting.table()
 	var names := table.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return table[a].tris > table[b].tris)
 	print("%-18s %7s %9s %5s %7s %9s" % ["kind", "cells", "instances", "surf", "verts", "Mtris all"])
@@ -339,27 +345,33 @@ func _bill() -> void:
 			print("%-20s %6d %8.2f" % [g, draws[g], tris[g] / 1e6])
 
 
-## Rides stretches of the whole route with vsync off, records frame times and
-## holds them to the budget. Exit code 1 if the world is over it.
+## Frame times with vsync off, held to the budget; exit code 1 if the world is
+## over it. Over eight equal stretches of the route, so that a short run covers
+## all of it; or held at --from METRES, or at the worst place of the lap with
+## --worst FILE (found once, kept in FILE); --lap adds the whole lap, ridden
+## once in SECONDS. One BENCH line a pass.
 func _bench() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var seconds := float(opts.bench)
-	var rid := view.scene.get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(rid, true)
-	var speed := _speed if _speed > 0.0 else 8.0
-	view.set_motion(speed)
+	RenderingServer.viewport_set_measure_render_time(view.scene.get_viewport_rid(), true)
+	view.set_motion(_speed if _speed > 0.0 else 8.0)
 	view.silence_timeout = 0.0
-	# Jump through the route in equal stretches so a short run covers all of it.
-	var stretches := 8
-	# --from holds the whole run at one place, to time the worst of a lap.
-	var held := float(opts.get("from", "-1"))
-	var times := PackedFloat32Array()
-	var gpu := 0.0
-	var cpu := 0.0
-	var draws := 0
-	var tris := 0
 	await _frames(60)
+	var held := float(opts.get("from", "-1"))
+	var mode := "held" if held >= 0.0 else "stretches"
+	if opts.has("worst"):
+		held = await _worst(opts.worst)
+		mode = "worst"
+	var within := _report(await _ride_stretches(seconds, held), mode, held)
+	if opts.has("lap"):
+		within = _report(await _ride_lap(seconds), "lap", -1.0) and within
+	get_tree().quit(0 if within else 1)
+
+
+func _ride_stretches(seconds: float, held: float) -> Dictionary:
+	var stretches := 8
+	var samples := _samples()
 	for k in stretches:
 		view.settle(held if held >= 0.0 else view.route_length * (k + 0.25) / stretches)
 		view.manual = false
@@ -369,27 +381,100 @@ func _bench() -> void:
 		while Time.get_ticks_usec() - start < seconds / stretches * 1e6:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
-			times.append((now - last) / 1000.0)
+			_sample(samples, (now - last) / 1000.0)
 			last = now
-			gpu += RenderingServer.viewport_get_measured_render_time_gpu(rid)
-			cpu += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
-			draws = maxi(draws, _info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
-			tris = maxi(tris, _info(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
 		view.manual = true
+	return samples
+
+
+## The whole lap once, however long it is, in `seconds`: the rider and camera
+## are put where they would be at each frame.
+func _ride_lap(seconds: float) -> Dictionary:
+	var samples := _samples()
+	view.manual = true
+	view.settle(0.0)
+	await _frames(20)
+	var start := Time.get_ticks_usec()
+	var last := start
+	while last - start < seconds * 1e6:
+		view.glide(view.route_length * minf((last - start) / (seconds * 1e6), 0.999), 1.0 / 60.0)
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		_sample(samples, (now - last) / 1000.0)
+		last = now
+	return samples
+
+
+func _samples() -> Dictionary:
+	return {"times": PackedFloat32Array(), "gpu": 0.0, "cpu": 0.0, "draws": 0, "tris": 0}
+
+
+func _sample(into: Dictionary, ms: float) -> void:
+	into.times.append(ms)
+	into.gpu += _gpu_ms()
+	into.cpu += _cpu_ms()
+	into.draws = maxi(into.draws, _info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
+	into.tris = maxi(into.tris, _info(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
+
+
+func _gpu_ms() -> float:
+	return RenderingServer.viewport_get_measured_render_time_gpu(view.scene.get_viewport_rid())
+
+
+func _cpu_ms() -> float:
+	return RenderingServer.viewport_get_measured_render_time_cpu(view.scene.get_viewport_rid()) \
+		+ RenderingServer.get_frame_setup_time_cpu()
+
+
+## Where on the lap a frame costs most (GPU and render CPU time), looking every
+## 100 m, or 160 places if that is fewer. Kept in `file` for this world as it is
+## built now (the geometry cache's name carries its sources).
+func _worst(file: String) -> float:
+	var key: String = view.cache_path.get_file()
+	var known: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
+	if not known is Dictionary:
+		known = {}
+	if known.has(key):
+		return known[key]
+	view.manual = true
+	var places := clampi(ceili(view.route_length / 100.0), 1, 160)
+	var worst := 0.0
+	var most := 0.0
+	for i in places:
+		var s := view.route_length * i / places
+		view.settle(s)
+		await _frames(6)
+		var costs: Array[float] = []
+		for f in 5:
+			await _frames(1)
+			costs.append(_gpu_ms() + _cpu_ms())
+		costs.sort()
+		if costs[2] > most:
+			most = costs[2]
+			worst = s
+	known[key] = roundf(worst)
+	FileAccess.open(file, FileAccess.WRITE).store_string(JSON.stringify(known, "\t"))
+	print("worst place %.0f m (%.1f ms)" % [worst, most])
+	return known[key]
+
+
+## Prints one pass; true if within the budget.
+func _report(samples: Dictionary, mode: String, at: float) -> bool:
+	var times: PackedFloat32Array = samples.times
 	var n := times.size()
 	var sum := 0.0
 	for t in times:
 		sum += t
 	times.sort()
 	var result := {
-		"world": view.world.id, "method": RenderingServer.get_current_rendering_method(),
+		"world": view.world.id, "mode": mode, "at_m": roundf(at), "method": RenderingServer.get_current_rendering_method(),
 		"gpu": RenderingServer.get_video_adapter_name(), "frames": n,
 		"fps": 1000.0 * n / sum, "ms_mean": sum / n, "ms_p50": times[n / 2], "ms_p95": times[n * 95 / 100],
-		"ms_p99": times[n * 99 / 100], "gpu_ms": gpu / n, "cpu_render_ms": cpu / n,
-		"max_draws": draws, "max_tris": tris,
+		"ms_p99": times[n * 99 / 100], "gpu_ms": samples.gpu / n, "cpu_render_ms": samples.cpu / n,
+		"max_draws": samples.draws, "max_tris": samples.tris,
 		"video_mem_mb": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0,
 		"static_mem_mb": OS.get_static_memory_usage() / 1048576.0,
-		"build_s": view.build_seconds, "instances": view.planting.instances,
+		"build_s": view.build_seconds, "first_frame_s": _first_frame, "instances": view.planting.instances,
 		"args": " ".join(OS.get_cmdline_user_args())}
 	var line := JSON.stringify(result)
 	print("BENCH ", line)
@@ -402,10 +487,10 @@ func _bench() -> void:
 		if result[key] > BUDGET[key]:
 			over.append("%s %s > %s" % [key, str(snappedf(result[key], 0.1)), str(BUDGET[key])])
 	if over.is_empty():
-		print("BUDGET %s: within" % view.world.id)
+		print("BUDGET %s (%s): within" % [view.world.id, mode])
 	else:
-		printerr("BUDGET %s: OVER  %s" % [view.world.id, ", ".join(over)])
-	get_tree().quit(0 if over.is_empty() else 1)
+		printerr("BUDGET %s (%s): OVER  %s" % [view.world.id, mode, ", ".join(over)])
+	return over.is_empty()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

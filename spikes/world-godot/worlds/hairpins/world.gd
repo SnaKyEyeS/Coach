@@ -13,6 +13,7 @@ const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
+const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 14.0  ## behind the peaks, a little east of the col
 const SUN_ELEVATION := 7.0
 ## The painted light on the near things: low, from the east.
