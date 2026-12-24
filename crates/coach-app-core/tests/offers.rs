@@ -517,7 +517,7 @@ async fn the_open_ride_words_its_figures_and_offers_what_can_be_done() {
         (&ride["fit_file"], &ride["upload_state"]),
         (&json!("made"), &json!("not_sent"))
     );
-    assert_eq!(actions(ride), ["rename", "delete"]);
+    assert_eq!(actions(ride), ["publish", "rename", "delete"]);
     let question = asks(offer(ride, "delete"));
     assert!(question.contains("cannot be undone"), "{question}");
     press(&bench, offer(ride, "delete")).await;

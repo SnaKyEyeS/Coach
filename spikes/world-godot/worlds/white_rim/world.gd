@@ -17,6 +17,10 @@ const Scatter := preload("scatter.gd")
 var SHADERS := World.root().path_join("worlds/white_rim/shaders") + "/"
 
 const PANEL_COLOUR := "#241018"  ## the app's panels over this world (world.json)
+## The foot of the first descent lies at the junction with the Shafer Trail and Potash Road
+## (38.459278, -109.79472 by Wikipedia's "White Rim Road"), and the rim runs south-south-west
+## from there, as the real road does.
+const ANCHOR := {"place": "White Rim Road, Canyonlands", "lat": 38.45253, "lon": -109.78974, "north_deg": 70}
 const SUN_AZIMUTH := 108.0  ## at the start; clock_keys() moves it
 const SUN_ELEVATION := 23.0
 

@@ -4,11 +4,10 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingSpec, SettingType,
-    SettingValue, WORLDS_DIRECTORY, ZOOM,
+    ChoiceOption, MIRROR_CALENDAR, Setting, SettingKind, SettingSpec, SettingType, SettingValue,
+    WORLDS_DIRECTORY, ZOOM,
 };
 use coach_store::Reader;
-use coach_sync::strava;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
@@ -208,16 +207,6 @@ impl SettingsState {
     }
 }
 
-/// Why a setting has no effect yet.
-fn unavailable(core: &Core, key: &str) -> Option<String> {
-    let why = if key == STRAVA_PUBLISH.spec.key {
-        strava::unavailable()
-    } else {
-        sync::wish_unavailable(core, key)
-    };
-    why.map(str::to_owned)
-}
-
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
     let in_use = worlds::in_use(core, reader)?;
     let confirm = sync::confirm_mirror(core, reader)?;
@@ -248,7 +237,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 max,
                 unit: unit.to_owned(),
                 value_text: value_text(kind, &value),
-                unavailable_text: unavailable(core, key),
+                unavailable_text: sync::wish_unavailable(core, key).map(str::to_owned),
                 confirm_text: confirm.clone(),
                 in_use_text: in_use.clone(),
                 key: key.to_owned(),
@@ -260,7 +249,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 default: state.spec.default_value(),
                 value,
                 is_set,
-                unavailable: unavailable(core, key),
+                unavailable: sync::wish_unavailable(core, key).map(str::to_owned),
                 confirm,
                 in_use,
             }

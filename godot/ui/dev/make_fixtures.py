@@ -337,7 +337,7 @@ def worlds():
         one = json.loads(path.read_text())
         found.append({"id": one["id"], "name": one["name"], "description": one["description"],
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
-                      "route": "route.json", "picture": None})
+                      "route": "route.json", "picture": None, "place_text": None})
     return {"directory": None, "directory_from": "launch", "directory_text": "Given when the app was started.",
             "quality": "full", "problems": [], "worlds": found}
 
@@ -431,7 +431,9 @@ def core_words(data):
         verdict = one["planned"]["verdict_text"] if one["planned"] else None
         one["facts_text"] = " · ".join(filter(None, [one["when"], "indoor", verdict]))
         one["publication_text"] = "Not published to Strava"
-        one["can_publish"] = True
+        # He makes it ready with an offer, and uploads it himself.
+        one["can_publish"] = False
+        one["publication_question"] = None
 
     states["sync"].update({"account_text": "Connected", "differences_text": None})
     states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
@@ -749,7 +751,7 @@ def step6(data):
                 ("load", "Load", figures["load"], amount(figures["load"]))]
         one.update({"figure_list": [{"key": k, "name": n, "value": v, "text": t} for k, n, v, t in rows],
                     "fit_file": "made", "upload_state": one["upload"], "upload_page_url": None,
-                    "publication_state": "not_available", "saved_unix_ms": one["saved_at_unix_ms"],
+                    "publication_state": "open", "saved_unix_ms": one["saved_at_unix_ms"],
                     "when_text": one["when"], "offers": review_offers(one)})
         if one["planned"]:
             say_numbers(one["planned"]["planned"])

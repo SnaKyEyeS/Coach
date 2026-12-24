@@ -55,7 +55,7 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, launch, library, maps, notices, plan, prepare,
-    proposals, review, ride, rider, settings, sync, system, worlds,
+    proposals, review, ride, rider, settings, strava_post, sync, system, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -256,6 +256,8 @@ areas! {
     /// The ride as it is now: the only area that changes several times a second
     /// ([`ride`]).
     LiveRide(ride::LiveRideState) = live_ride,
+    /// The ride that is made ready for Strava ([`strava_post`]).
+    StravaPost(strava_post::StravaPostState) = strava_post,
     /// The rider ([`rider`]).
     Rider(rider::RiderState) = rider,
     /// The settings ([`settings`]).

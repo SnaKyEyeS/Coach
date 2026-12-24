@@ -28,12 +28,6 @@
       "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
-  "answer_publication": {
-    "answer_publication": {
-      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
-      "publish": false
-    }
-  },
   "answer_upload": {
     "answer_upload": {
       "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
@@ -92,6 +86,7 @@
   "close_ride": "close_ride",
   "close_route_map": "close_route_map",
   "close_routes": "close_routes",
+  "close_strava_post": "close_strava_post",
   "coach_calls": {
     "coach_calls": {
       "limit": 20
@@ -231,6 +226,12 @@
       "name": "My pedals"
     }
   },
+  "note_publication": {
+    "note_publication": {
+      "is_published": true,
+      "ride_id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
   "open_ride": {
     "open_ride": {
       "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
@@ -264,6 +265,11 @@
   "planned_session": {
     "planned_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+    }
+  },
+  "prepare_strava_post": {
+    "prepare_strava_post": {
+      "ride_id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
   "propose_as_coach": {

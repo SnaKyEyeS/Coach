@@ -12102,23 +12102,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "5.3 km",
-              "value": 5256.507422939181
+              "value": 5256.636751556909
             },
             {
               "key": "ascent",
               "name": "Climbed",
               "text": "10 m",
-              "value": 10.267627477653733
+              "value": 10.274713814385656
             }
           ],
           "figures": {
-            "ascent_m": 10.267627477653733,
+            "ascent_m": 10.274713814385656,
             "average_heart_rate": 120.35857142857142,
-            "average_power_w": 125.35142857142857,
+            "average_power_w": 125.37,
             "best_20_minutes_w": null,
             "best_minute_w": 143.96666666666667,
             "cadence_rpm": 87.99773402622768,
-            "distance_m": 5256.507422939181,
+            "distance_m": 5256.636751556909,
             "duration": {
               "s": 701.0,
               "text": "11:41"
@@ -12128,17 +12128,17 @@
               "text": "11:41"
             },
             "ftp_w": 210,
-            "intensity": 0.6041340747275725,
+            "intensity": 0.6042019812596429,
             "intensity_text": "60 % of FTP",
-            "load": 7.09679406035717,
+            "load": 7.098389553073736,
             "max_heart_rate": 126.0,
             "max_power_w": 149.0,
             "no_ftp_text": null,
-            "normalized_power_w": 126.86815569279022,
+            "normalized_power_w": 126.882416064525,
             "on_target": null,
-            "speed_kmh": 26.99490259997297,
+            "speed_kmh": 26.99556676976444,
             "temperature_c": 21.500371428898404,
-            "work_kj": 87.746
+            "work_kj": 87.759
           },
           "fit_file": "made",
           "heart_rate_zones": [
@@ -12170,6 +12170,20 @@
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
           "is_imported": false,
           "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
             {
               "about_text": null,
               "action": "rename",
@@ -12218,18 +12232,18 @@
           },
           "power_zones": [
             {
-              "share": 0.2857143,
+              "share": 0.28428572,
               "time": {
-                "s": 200.0,
-                "text": "3:20"
+                "s": 199.0,
+                "text": "3:19"
               },
               "zone": 1
             },
             {
-              "share": 0.71428573,
+              "share": 0.7157143,
               "time": {
-                "s": 500.0,
-                "text": "8:20"
+                "s": 501.0,
+                "text": "8:21"
               },
               "zone": 2
             },
@@ -12244,13 +12258,49 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
-          "saved_at_unix_ms": 1797957702000,
+          "publication_question": {
+            "offers": [
+              {
+                "about_text": null,
+                "action": "keep_here",
+                "command": {
+                  "note_publication": {
+                    "is_published": false,
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "Do not publish",
+                "refused_text": null
+              },
+              {
+                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare for Strava",
+                "refused_text": null
+              }
+            ],
+            "text": "Publish to Strava?"
+          },
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
+          "saved_at_unix_ms": 1797957708000,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957702000,
+          "saved_unix_ms": 1797957708000,
           "series": {
             "altitude_m": [
               25.0,
@@ -12366,23 +12416,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "25 km",
-              "value": 24974.479950014902
+              "value": 24973.964454273584
             },
             {
               "key": "speed",
               "name": "Average speed",
               "text": "30.0 km/h",
-              "value": 29.969375940017883
+              "value": 29.968757345128303
             }
           ],
           "figures": {
             "ascent_m": null,
-            "average_heart_rate": 140.6862287429143,
-            "average_power_w": 146.26675558519506,
+            "average_heart_rate": 140.68356118706237,
+            "average_power_w": 146.26142047349117,
             "best_20_minutes_w": 170.08083333333335,
             "best_minute_w": 188.98333333333332,
             "cadence_rpm": 87.99387792095656,
-            "distance_m": 24974.479950014902,
+            "distance_m": 24973.964454273584,
             "duration": {
               "s": 3000.0,
               "text": "50:00"
@@ -12392,33 +12442,33 @@
               "text": "50:00"
             },
             "ftp_w": 210,
-            "intensity": 0.7533378381294692,
+            "intensity": 0.7533315927078109,
             "intensity_text": "75 % of FTP",
-            "load": 47.2773938103997,
+            "load": 47.276609922958045,
             "max_heart_rate": 161.0,
             "max_power_w": 193.0,
             "no_ftp_text": null,
-            "normalized_power_w": 158.20094600718852,
+            "normalized_power_w": 158.19963446864028,
             "on_target": 0.9916666666666667,
-            "speed_kmh": 29.969375940017883,
+            "speed_kmh": 29.968757345128303,
             "temperature_c": null,
-            "work_kj": 438.654
+            "work_kj": 438.638
           },
           "fit_file": "made",
           "heart_rate_zones": [
             {
-              "share": 0.023341114,
+              "share": 0.024008002,
               "time": {
-                "s": 70.0,
-                "text": "1:10"
+                "s": 72.0,
+                "text": "1:12"
               },
               "zone": 1
             },
             {
-              "share": 0.5605202,
+              "share": 0.55985326,
               "time": {
-                "s": 1681.0,
-                "text": "28:01"
+                "s": 1679.0,
+                "text": "27:59"
               },
               "zone": 2
             },
@@ -12434,6 +12484,20 @@
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
           "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
             {
               "about_text": null,
               "action": "rename",
@@ -12508,10 +12572,13 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
+          "publication_question": null,
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
           "saved_unix_ms": 1797957000000,
@@ -12654,23 +12721,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "5.3 km",
-              "value": 5256.507422939181
+              "value": 5256.636751556909
             },
             {
               "key": "ascent",
               "name": "Climbed",
               "text": "10 m",
-              "value": 10.267627477653733
+              "value": 10.274713814385656
             }
           ],
           "figures": {
-            "ascent_m": 10.267627477653733,
+            "ascent_m": 10.274713814385656,
             "average_heart_rate": 120.35857142857142,
-            "average_power_w": 125.35142857142857,
+            "average_power_w": 125.37,
             "best_20_minutes_w": null,
             "best_minute_w": 143.96666666666667,
             "cadence_rpm": 87.99773402622768,
-            "distance_m": 5256.507422939181,
+            "distance_m": 5256.636751556909,
             "duration": {
               "s": 701.0,
               "text": "11:41"
@@ -12680,17 +12747,17 @@
               "text": "11:41"
             },
             "ftp_w": 210,
-            "intensity": 0.6041340747275725,
+            "intensity": 0.6042019812596429,
             "intensity_text": "60 % of FTP",
-            "load": 7.09679406035717,
+            "load": 7.098389553073736,
             "max_heart_rate": 126.0,
             "max_power_w": 149.0,
             "no_ftp_text": null,
-            "normalized_power_w": 126.86815569279022,
+            "normalized_power_w": 126.882416064525,
             "on_target": null,
-            "speed_kmh": 26.99490259997297,
+            "speed_kmh": 26.99556676976444,
             "temperature_c": 21.500371428898404,
-            "work_kj": 87.746
+            "work_kj": 87.759
           },
           "fit_file": "made",
           "heart_rate_zones": [
@@ -12753,13 +12820,17 @@
               "refused_text": null
             },
             {
-              "about_text": null,
-              "action": "rename",
-              "command": null,
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                }
+              },
               "confirm_text": null,
               "is_advised": false,
               "is_chosen": false,
-              "label": "Rename",
+              "label": "Prepare for Strava",
               "refused_text": null
             }
           ],
@@ -12786,18 +12857,18 @@
           },
           "power_zones": [
             {
-              "share": 0.2857143,
+              "share": 0.28428572,
               "time": {
-                "s": 200.0,
-                "text": "3:20"
+                "s": 199.0,
+                "text": "3:19"
               },
               "zone": 1
             },
             {
-              "share": 0.71428573,
+              "share": 0.7157143,
               "time": {
-                "s": 500.0,
-                "text": "8:20"
+                "s": 501.0,
+                "text": "8:21"
               },
               "zone": 2
             },
@@ -12812,13 +12883,16 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
-          "saved_at_unix_ms": 1797957702000,
+          "publication_question": null,
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
+          "saved_at_unix_ms": 1797957708000,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957702000,
+          "saved_unix_ms": 1797957708000,
           "series": {
             "altitude_m": [
               25.0,
@@ -12940,23 +13014,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "25 km",
-              "value": 24974.479950014902
+              "value": 24973.964454273584
             },
             {
               "key": "speed",
               "name": "Average speed",
               "text": "30.0 km/h",
-              "value": 29.969375940017883
+              "value": 29.968757345128303
             }
           ],
           "figures": {
             "ascent_m": null,
-            "average_heart_rate": 140.6862287429143,
-            "average_power_w": 146.26675558519506,
+            "average_heart_rate": 140.68356118706237,
+            "average_power_w": 146.26142047349117,
             "best_20_minutes_w": 170.08083333333335,
             "best_minute_w": 188.98333333333332,
             "cadence_rpm": 87.99387792095656,
-            "distance_m": 24974.479950014902,
+            "distance_m": 24973.964454273584,
             "duration": {
               "s": 3000.0,
               "text": "50:00"
@@ -12966,33 +13040,33 @@
               "text": "50:00"
             },
             "ftp_w": 210,
-            "intensity": 0.7533378381294692,
+            "intensity": 0.7533315927078109,
             "intensity_text": "75 % of FTP",
-            "load": 47.2773938103997,
+            "load": 47.276609922958045,
             "max_heart_rate": 161.0,
             "max_power_w": 193.0,
             "no_ftp_text": null,
-            "normalized_power_w": 158.20094600718852,
+            "normalized_power_w": 158.19963446864028,
             "on_target": 0.9916666666666667,
-            "speed_kmh": 29.969375940017883,
+            "speed_kmh": 29.968757345128303,
             "temperature_c": null,
-            "work_kj": 438.654
+            "work_kj": 438.638
           },
           "fit_file": "made",
           "heart_rate_zones": [
             {
-              "share": 0.023341114,
+              "share": 0.024008002,
               "time": {
-                "s": 70.0,
-                "text": "1:10"
+                "s": 72.0,
+                "text": "1:12"
               },
               "zone": 1
             },
             {
-              "share": 0.5605202,
+              "share": 0.55985326,
               "time": {
-                "s": 1681.0,
-                "text": "28:01"
+                "s": 1679.0,
+                "text": "27:59"
               },
               "zone": 2
             },
@@ -13008,6 +13082,20 @@
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
           "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
             {
               "about_text": null,
               "action": "rename",
@@ -13082,10 +13170,13 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
+          "publication_question": null,
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
           "saved_unix_ms": 1797957000000,
@@ -13376,23 +13467,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "5.3 km",
-              "value": 5256.507422939181
+              "value": 5256.636751556909
             },
             {
               "key": "ascent",
               "name": "Climbed",
               "text": "10 m",
-              "value": 10.267627477653733
+              "value": 10.274713814385656
             }
           ],
           "figures": {
-            "ascent_m": 10.267627477653733,
+            "ascent_m": 10.274713814385656,
             "average_heart_rate": 120.35857142857142,
-            "average_power_w": 125.35142857142857,
+            "average_power_w": 125.37,
             "best_20_minutes_w": null,
             "best_minute_w": 143.96666666666667,
             "cadence_rpm": 87.99773402622768,
-            "distance_m": 5256.507422939181,
+            "distance_m": 5256.636751556909,
             "duration": {
               "s": 701.0,
               "text": "11:41"
@@ -13402,17 +13493,17 @@
               "text": "11:41"
             },
             "ftp_w": 210,
-            "intensity": 0.6041340747275725,
+            "intensity": 0.6042019812596429,
             "intensity_text": "60 % of FTP",
-            "load": 7.09679406035717,
+            "load": 7.098389553073736,
             "max_heart_rate": 126.0,
             "max_power_w": 149.0,
             "no_ftp_text": null,
-            "normalized_power_w": 126.86815569279022,
+            "normalized_power_w": 126.882416064525,
             "on_target": null,
-            "speed_kmh": 26.99490259997297,
+            "speed_kmh": 26.99556676976444,
             "temperature_c": 21.500371428898404,
-            "work_kj": 87.746
+            "work_kj": 87.759
           },
           "fit_file": "made",
           "heart_rate_zones": [
@@ -13444,6 +13535,20 @@
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
           "is_imported": false,
           "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
             {
               "about_text": null,
               "action": "rename",
@@ -13492,18 +13597,18 @@
           },
           "power_zones": [
             {
-              "share": 0.2857143,
+              "share": 0.28428572,
               "time": {
-                "s": 200.0,
-                "text": "3:20"
+                "s": 199.0,
+                "text": "3:19"
               },
               "zone": 1
             },
             {
-              "share": 0.71428573,
+              "share": 0.7157143,
               "time": {
-                "s": 500.0,
-                "text": "8:20"
+                "s": 501.0,
+                "text": "8:21"
               },
               "zone": 2
             },
@@ -13518,13 +13623,49 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
-          "saved_at_unix_ms": 1797957702000,
+          "publication_question": {
+            "offers": [
+              {
+                "about_text": null,
+                "action": "keep_here",
+                "command": {
+                  "note_publication": {
+                    "is_published": false,
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "Do not publish",
+                "refused_text": null
+              },
+              {
+                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare for Strava",
+                "refused_text": null
+              }
+            ],
+            "text": "Publish to Strava?"
+          },
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
+          "saved_at_unix_ms": 1797957708000,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957702000,
+          "saved_unix_ms": 1797957708000,
           "series": {
             "altitude_m": [
               25.0,
@@ -13642,23 +13783,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "25 km",
-              "value": 24974.479950014902
+              "value": 24973.964454273584
             },
             {
               "key": "speed",
               "name": "Average speed",
               "text": "30.0 km/h",
-              "value": 29.969375940017883
+              "value": 29.968757345128303
             }
           ],
           "figures": {
             "ascent_m": null,
-            "average_heart_rate": 140.6862287429143,
-            "average_power_w": 146.26675558519506,
+            "average_heart_rate": 140.68356118706237,
+            "average_power_w": 146.26142047349117,
             "best_20_minutes_w": 170.08083333333335,
             "best_minute_w": 188.98333333333332,
             "cadence_rpm": 87.99387792095656,
-            "distance_m": 24974.479950014902,
+            "distance_m": 24973.964454273584,
             "duration": {
               "s": 3000.0,
               "text": "50:00"
@@ -13668,33 +13809,33 @@
               "text": "50:00"
             },
             "ftp_w": 210,
-            "intensity": 0.7533378381294692,
+            "intensity": 0.7533315927078109,
             "intensity_text": "75 % of FTP",
-            "load": 47.2773938103997,
+            "load": 47.276609922958045,
             "max_heart_rate": 161.0,
             "max_power_w": 193.0,
             "no_ftp_text": null,
-            "normalized_power_w": 158.20094600718852,
+            "normalized_power_w": 158.19963446864028,
             "on_target": 0.9916666666666667,
-            "speed_kmh": 29.969375940017883,
+            "speed_kmh": 29.968757345128303,
             "temperature_c": null,
-            "work_kj": 438.654
+            "work_kj": 438.638
           },
           "fit_file": "made",
           "heart_rate_zones": [
             {
-              "share": 0.023341114,
+              "share": 0.024008002,
               "time": {
-                "s": 70.0,
-                "text": "1:10"
+                "s": 72.0,
+                "text": "1:12"
               },
               "zone": 1
             },
             {
-              "share": 0.5605202,
+              "share": 0.55985326,
               "time": {
-                "s": 1681.0,
-                "text": "28:01"
+                "s": 1679.0,
+                "text": "27:59"
               },
               "zone": 2
             },
@@ -13710,6 +13851,20 @@
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
           "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
             {
               "about_text": null,
               "action": "rename",
@@ -13784,10 +13939,13 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
+          "publication_question": null,
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
           "saved_unix_ms": 1797957000000,
@@ -13918,23 +14076,23 @@
               "key": "distance",
               "name": "Distance",
               "text": "25 km",
-              "value": 24974.479950014902
+              "value": 24973.964454273584
             },
             {
               "key": "speed",
               "name": "Average speed",
               "text": "30.0 km/h",
-              "value": 29.969375940017883
+              "value": 29.968757345128303
             }
           ],
           "figures": {
             "ascent_m": null,
-            "average_heart_rate": 140.6862287429143,
-            "average_power_w": 146.26675558519506,
+            "average_heart_rate": 140.68356118706237,
+            "average_power_w": 146.26142047349117,
             "best_20_minutes_w": 170.08083333333335,
             "best_minute_w": 188.98333333333332,
             "cadence_rpm": 87.99387792095656,
-            "distance_m": 24974.479950014902,
+            "distance_m": 24973.964454273584,
             "duration": {
               "s": 3000.0,
               "text": "50:00"
@@ -13944,33 +14102,33 @@
               "text": "50:00"
             },
             "ftp_w": 210,
-            "intensity": 0.7533378381294692,
+            "intensity": 0.7533315927078109,
             "intensity_text": "75 % of FTP",
-            "load": 47.2773938103997,
+            "load": 47.276609922958045,
             "max_heart_rate": 161.0,
             "max_power_w": 193.0,
             "no_ftp_text": null,
-            "normalized_power_w": 158.20094600718852,
+            "normalized_power_w": 158.19963446864028,
             "on_target": 0.9916666666666667,
-            "speed_kmh": 29.969375940017883,
+            "speed_kmh": 29.968757345128303,
             "temperature_c": null,
-            "work_kj": 438.654
+            "work_kj": 438.638
           },
           "fit_file": "made",
           "heart_rate_zones": [
             {
-              "share": 0.023341114,
+              "share": 0.024008002,
               "time": {
-                "s": 70.0,
-                "text": "1:10"
+                "s": 72.0,
+                "text": "1:12"
               },
               "zone": 1
             },
             {
-              "share": 0.5605202,
+              "share": 0.55985326,
               "time": {
-                "s": 1681.0,
-                "text": "28:01"
+                "s": 1679.0,
+                "text": "27:59"
               },
               "zone": 2
             },
@@ -13986,6 +14144,20 @@
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
           "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
             {
               "about_text": null,
               "action": "rename",
@@ -14060,10 +14232,13 @@
           ],
           "proposals": [],
           "publication": {
-            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
+            "open": {
+              "suggested": false
+            }
           },
-          "publication_state": "not_available",
-          "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
+          "publication_question": null,
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
           "saved_unix_ms": 1797957000000,
@@ -17211,6 +17386,109 @@
       }
     }
   },
+  "strava_post, after the ride": {
+    "revision": 1,
+    "state": {
+      "strava_post": {
+        "post": null
+      }
+    }
+  },
+  "strava_post, before the ride": {
+    "revision": 1,
+    "state": {
+      "strava_post": {
+        "post": null
+      }
+    }
+  },
+  "strava_post, empty": {
+    "revision": 1,
+    "state": {
+      "strava_post": {
+        "post": null
+      }
+    }
+  },
+  "strava_post, in the ride": {
+    "revision": 1,
+    "state": {
+      "strava_post": {
+        "post": null
+      }
+    }
+  },
+  "strava_post, made ready": {
+    "revision": 2,
+    "state": {
+      "strava_post": {
+        "post": {
+          "altitudes_m": [
+            0.1482897,
+            0.15079162,
+            0.15079162
+          ],
+          "description": "Indoor ride at Muziekberg, Flemish Ardennes\n1:10 · 0.3 km · 17 m climbed\nAverage 245 W, normalized 256 W",
+          "file_name": "2026-12-22 The Round Hill.fit",
+          "file_path": "/home/rider/Downloads/2026-12-22 The Round Hill.fit",
+          "folder_path": "/home/rider/Downloads",
+          "map": [
+            [
+              0.6742093,
+              0.0
+            ],
+            [
+              0.664154,
+              0.00015772054
+            ],
+            [
+              0.6512154,
+              0.0005818699
+            ]
+          ],
+          "notes": [
+            "It is not known yet what Strava makes of such a file. Let only yourself see it at first, and look whether it is called a Virtual Ride.",
+            "Strava may look up its own heights for the place, and then shows another profile and another climb than yours."
+          ],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "yes",
+              "command": {
+                "note_publication": {
+                  "is_published": true,
+                  "ride_id": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "It is on Strava",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "keep_here",
+              "command": {
+                "note_publication": {
+                  "is_published": false,
+                  "ride_id": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Not published",
+              "refused_text": null
+            }
+          ],
+          "ride_id": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea",
+          "title": "The Round Hill",
+          "upload_url": "https://www.strava.com/upload/select"
+        }
+      }
+    }
+  },
   "sync, after the ride": {
     "revision": 2,
     "state": {
@@ -17655,6 +17933,7 @@
             "length_text": "500 m",
             "name": "The Climb",
             "picture": null,
+            "place_text": null,
             "route": "/home/rider/coach/worlds/climb/route.json",
             "route_path": "/home/rider/coach/worlds/climb/route.json"
           },
@@ -17670,6 +17949,7 @@
             "length_text": "940 m",
             "name": "The Round Hill",
             "picture": null,
+            "place_text": "Muziekberg, Flemish Ardennes",
             "route": "/home/rider/coach/worlds/round_hill/route.json",
             "route_path": "/home/rider/coach/worlds/round_hill/route.json"
           }
@@ -17704,6 +17984,7 @@
             "length_text": "500 m",
             "name": "The Climb",
             "picture": null,
+            "place_text": null,
             "route": "/home/rider/coach/worlds/climb/route.json",
             "route_path": "/home/rider/coach/worlds/climb/route.json"
           },
@@ -17719,6 +18000,7 @@
             "length_text": "940 m",
             "name": "The Round Hill",
             "picture": null,
+            "place_text": "Muziekberg, Flemish Ardennes",
             "route": "/home/rider/coach/worlds/round_hill/route.json",
             "route_path": "/home/rider/coach/worlds/round_hill/route.json"
           }
@@ -17753,6 +18035,7 @@
             "length_text": "500 m",
             "name": "The Climb",
             "picture": null,
+            "place_text": null,
             "route": "/home/rider/coach/worlds/climb/route.json",
             "route_path": "/home/rider/coach/worlds/climb/route.json"
           },
@@ -17768,6 +18051,7 @@
             "length_text": "940 m",
             "name": "The Round Hill",
             "picture": null,
+            "place_text": "Muziekberg, Flemish Ardennes",
             "route": "/home/rider/coach/worlds/round_hill/route.json",
             "route_path": "/home/rider/coach/worlds/round_hill/route.json"
           }
@@ -17802,6 +18086,7 @@
             "length_text": "500 m",
             "name": "The Climb",
             "picture": null,
+            "place_text": null,
             "route": "/home/rider/coach/worlds/climb/route.json",
             "route_path": "/home/rider/coach/worlds/climb/route.json"
           },
@@ -17817,6 +18102,7 @@
             "length_text": "940 m",
             "name": "The Round Hill",
             "picture": null,
+            "place_text": "Muziekberg, Flemish Ardennes",
             "route": "/home/rider/coach/worlds/round_hill/route.json",
             "route_path": "/home/rider/coach/worlds/round_hill/route.json"
           }

@@ -45,7 +45,7 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, launch, library, maps, plan, prepare,
-    proposals, review, ride, rider, settings, sync, worlds,
+    proposals, review, ride, rider, settings, strava_post, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -95,6 +95,9 @@ pub struct Options {
     pub worlds: Option<PathBuf>,
     /// What says that they are there, for the rider. Default: whoever started the app.
     pub worlds_from: WorldsFrom,
+    /// Where files for the rider go: his folder for downloads. Default: a folder of its own
+    /// in the data directory, so that nothing but the app itself writes to his.
+    pub downloads: Option<PathBuf>,
     /// Another address for intervals.icu, for tests.
     pub intervals_server: Option<String>,
     /// Tells when the computer slept.
@@ -116,6 +119,7 @@ impl Options {
             index_rides: true,
             worlds: None,
             worlds_from: WorldsFrom::Launch,
+            downloads: None,
             intervals_server: None,
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
@@ -303,6 +307,7 @@ impl Core {
         }
         if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
             review::refresh(self);
+            strava_post::refresh(self);
         }
         if is_any(&[Calendar, Courses, Library, Profile, Bikes, Settings]) {
             prepare::refresh(self);

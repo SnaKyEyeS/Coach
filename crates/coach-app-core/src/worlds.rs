@@ -20,6 +20,10 @@
 //! shown is what the route gives, and a figure that is far from it is reported.
 //! Fields that are not known are ignored, as the rest is the renderer's business.
 //!
+//! `anchor` is the real place it is laid at, if it has one: `{"place", "lat", "lon",
+//! "north_deg"}`, where the start of the route is and where the top of its plan points to.
+//! Rides there have positions, for a map of them elsewhere.
+//!
 //! The route has `points`, each `[x east, z south, elevation]` in metres, and `loop`,
 //! which says that the last point leads to the first.
 //!
@@ -43,6 +47,7 @@ use coach_core::units::Metres;
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 
+use crate::anchor::Anchor;
 use crate::app::{App, Core, lock};
 use crate::course::{self, Loaded};
 use crate::error::Result;
@@ -160,6 +165,8 @@ pub struct WorldCard {
     pub route_path: String,
     /// The path of a still picture of it; none if it has none.
     pub picture: Option<String>,
+    /// The real place it is laid at: "Lac de Roselend, Beaufortain"; none if it has none.
+    pub place_text: Option<String>,
 }
 
 /// The worlds with their roads.
@@ -183,6 +190,9 @@ struct Descriptor {
     /// What along its road has a name.
     #[serde(default)]
     landmarks: Vec<Named>,
+    /// Read by itself: a world is worth more than its place.
+    #[serde(default)]
+    anchor: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -214,8 +224,8 @@ fn spline(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
         + (3.0 * b - 3.0 * c + d - a) * t * t * t)
 }
 
-/// Builds the road as the renderer does (`Route._build`).
-fn road(route: &Route) -> std::result::Result<Road, String> {
+/// Builds the road as the renderer does (`Route._build`), and lays it at its place.
+fn road(route: &Route, anchor: Option<&Anchor>) -> std::result::Result<Road, String> {
     let points = &route.points;
     let count = points.len();
     let least = if route.is_loop { 3 } else { 2 };
@@ -254,12 +264,14 @@ fn road(route: &Route) -> std::result::Result<Road, String> {
     {
         samples.pop();
     }
+    let start = samples.first().copied().unwrap_or_default();
+    let lay = |[x, z, _]: &[f64; 3]| anchor.map(|anchor| anchor.lay(x - start[0], z - start[1]));
     let mut road: Vec<CoursePoint> = (0..)
         .zip(&samples)
         .map(|(index, sample)| CoursePoint {
             distance: Metres(f64::from(index) * STEP),
             altitude: Metres(sample[2]),
-            position: None,
+            position: lay(sample),
         })
         .collect();
     if route.is_loop
@@ -363,7 +375,21 @@ fn world(
     }
     let path = directory.join(file);
     let route: Route = read(&path).map_err(|why| format!("{}: {why}", descriptor.route))?;
-    let road = road(&route).map_err(|why| format!("{}: {why}", descriptor.route))?;
+    let anchor = match &descriptor.anchor {
+        serde_json::Value::Null => None,
+        said => {
+            let anchor = Anchor::deserialize(said).ok().filter(Anchor::is_usable);
+            if anchor.is_none() {
+                problems.push(format!(
+                    "{} is laid at a place that is none: rides there have no positions.",
+                    descriptor.name
+                ));
+            }
+            anchor
+        }
+    };
+    let road =
+        road(&route, anchor.as_ref()).map_err(|why| format!("{}: {why}", descriptor.route))?;
     let course = road.course;
     let (length_m, climb_m) = (course.length().0, course.ascent().0);
     for (what, said, is) in [
@@ -393,6 +419,7 @@ fn world(
         route: path.display().to_string(),
         route_path: path.display().to_string(),
         picture,
+        place_text: anchor.map(|anchor| anchor.place),
     };
     let named = descriptor
         .landmarks
@@ -549,7 +576,7 @@ mod tests {
 
     #[test]
     fn a_loop_is_as_long_as_it_is_and_closes() -> std::result::Result<(), String> {
-        let road = road(&circle(200.0, 30.0))?;
+        let road = road(&circle(200.0, 30.0), None)?;
         let around = std::f64::consts::TAU * 200.0;
         let length = road.course.length().0;
         assert!((length - around).abs() < 5.0, "{length} {around}");
@@ -571,7 +598,7 @@ mod tests {
                 .collect(),
             is_loop: false,
         };
-        let road = road(&climb)?;
+        let road = road(&climb, None)?;
         // The renderer's last sample lies before the last point.
         assert_eq!(road.course.length(), Metres(998.0));
         assert_eq!(road.course.after_the_end(), AfterTheEnd::Again);
@@ -586,9 +613,9 @@ mod tests {
     #[test]
     fn what_is_no_road_is_refused() {
         let route = |points: Vec<[f64; 3]>, is_loop| Route { points, is_loop };
-        assert!(road(&route(vec![[0.0; 3]], false)).is_err());
-        assert!(road(&route(vec![[0.0; 3], [f64::NAN, 0.0, 0.0]], false)).is_err());
+        assert!(road(&route(vec![[0.0; 3]], false), None).is_err());
+        assert!(road(&route(vec![[0.0; 3], [f64::NAN, 0.0, 0.0]], false), None).is_err());
         // All in one place.
-        assert!(road(&route(vec![[1.0; 3]; 5], true)).is_err());
+        assert!(road(&route(vec![[1.0; 3]; 5], true), None).is_err());
     }
 }

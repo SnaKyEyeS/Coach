@@ -22,6 +22,7 @@ coach-core.workspace = true
 coach-devices.workspace = true
 coach-mcp.workspace = true
 coach-record.workspace = true
+dirs.workspace = true
 futures.workspace = true
 jiff.workspace = true
 rustix = { workspace = true, features = ["process", "time"] }

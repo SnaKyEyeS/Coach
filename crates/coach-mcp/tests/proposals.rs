@@ -260,7 +260,7 @@ async fn freedom_applies_at_once_but_never_to_figures_and_settings() {
     let ftp = bench.app.rider().latest().value(ProfileField::Ftp).cloned();
     for change in [
         json!({"set_profile": {"value": {"ftp_w": 230}}}),
-        json!({"set_setting": {"key": "strava.publish", "value": "always"}}),
+        json!({"set_setting": {"key": "strava.publish", "value": "never"}}),
     ] {
         let arguments = json!({"reason": "r", "changes": [change]});
         let told = bench.get("propose", arguments).await;

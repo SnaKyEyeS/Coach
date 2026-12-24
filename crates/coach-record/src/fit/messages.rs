@@ -41,6 +41,7 @@ struct Builder<'a> {
     ride: &'a Ride,
     summary: RideSummary,
     has_power2: bool,
+    sub_sport: typedef::SubSport,
     messages: Vec<Message>,
 }
 
@@ -49,6 +50,13 @@ pub(super) fn build(ride: &Ride) -> Vec<Message> {
         ride,
         summary: ride.summary(),
         has_power2: ride.seconds().any(|second| second.power2.is_some()),
+        // A ride that was somewhere, in a world or along a route, is a virtual one: platforms
+        // hide the map of those that are only indoors.
+        sub_sport: if ride.has_places() {
+            typedef::SubSport::VIRTUAL_ACTIVITY
+        } else {
+            typedef::SubSport::INDOOR_CYCLING
+        },
         messages: Vec::new(),
     };
     builder.preamble();
@@ -72,7 +80,6 @@ impl Builder<'_> {
         file_id.product = ids::PRODUCT;
         file_id.serial_number = ids::SERIAL;
         file_id.time_created = start;
-        file_id.product_name = ids::PRODUCT_NAME.into();
         push(&mut self.messages, file_id);
 
         if self.has_power2 {
@@ -98,7 +105,6 @@ impl Builder<'_> {
         creator.manufacturer = typedef::Manufacturer::DEVELOPMENT;
         creator.product = ids::PRODUCT;
         creator.serial_number = ids::SERIAL;
-        creator.product_name = ids::PRODUCT_NAME.into();
         push(&mut self.messages, creator);
 
         // Index 255 is reserved.
@@ -224,7 +230,7 @@ impl Builder<'_> {
             typedef::LapTrigger::MANUAL
         };
         message.sport = typedef::Sport::CYCLING;
-        message.sub_sport = typedef::SubSport::INDOOR_CYCLING;
+        message.sub_sport = self.sub_sport;
         if let Some(step) = lap.span.step
             && self.ride.header.workout.is_some()
         {
@@ -283,7 +289,7 @@ impl Builder<'_> {
         session.event_type = typedef::EventType::STOP;
         session.trigger = typedef::SessionTrigger::ACTIVITY_END;
         session.sport = typedef::Sport::CYCLING;
-        session.sub_sport = typedef::SubSport::INDOOR_CYCLING;
+        session.sub_sport = self.sub_sport;
         session.total_elapsed_time = duration(summary.elapsed);
         session.total_timer_time = duration(summary.timer);
         session.first_lap_index = 0;
