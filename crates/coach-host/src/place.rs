@@ -7,6 +7,9 @@
 //! $XDG_RUNTIME_DIR/coach/<key>.sock    the socket
 //! ```
 //!
+//! macOS has no `$XDG_RUNTIME_DIR`: there it is `run` in `~/Library/Application
+//! Support/Coach`.
+//!
 //! `<key>` is made from the path of the data directory ([`key`]), so a client that
 //! knows the one finds the other. The lock is the kernel's: it is gone with the
 //! process, however that ended. What a killed host leaves in the run-time directory
@@ -60,16 +63,38 @@ pub struct RuntimeDir {
 #[error("XDG_RUNTIME_DIR is not set: there is no place for the socket")]
 pub struct NoRuntimeDir;
 
+/// Where it is in the user's home on a system that has no variable for it. Not in the
+/// temporary directory: macOS clears that of what is three days old. A socket's name
+/// has 103 bytes there, of which this leaves 36 for the name of the user.
+const IN_HOME: Option<&str> = if cfg!(target_os = "macos") {
+    Some("Library/Application Support/Coach/run")
+} else {
+    None
+};
+
 impl RuntimeDir {
-    /// `$XDG_RUNTIME_DIR/coach`.
+    /// `$XDG_RUNTIME_DIR/coach`; on macOS, where that is not set, `run` in `~/Library/
+    /// Application Support/Coach`.
     ///
     /// # Errors
-    /// If the variable is not set, or relative.
+    /// If the variable is not set, or relative, and the system has no other place.
     pub fn of_user() -> Result<Self, NoRuntimeDir> {
-        std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .map(|path| Self::at(path.join("coach")))
+        Self::from_variables(|name| std::env::var_os(name), IN_HOME)
+    }
+
+    fn from_variables(
+        variable: impl Fn(&str) -> Option<OsString>,
+        in_home: Option<&str>,
+    ) -> Result<Self, NoRuntimeDir> {
+        let absolute = |name| {
+            variable(name)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+        };
+        absolute("XDG_RUNTIME_DIR")
+            .map(|path| path.join("coach"))
+            .or_else(|| Some(absolute("HOME")?.join(in_home?)))
+            .map(Self::at)
             .ok_or(NoRuntimeDir)
     }
 
@@ -144,7 +169,7 @@ impl RuntimeDir {
 
 /// Where the virtual worlds are: `named` on the command line, else `$COACH_WORLDS_DIR`
 /// (`variable`), else `share/coach/worlds` beside the directory of the program, as it
-/// is packaged, if that is there. An empty value names nothing. The rider's setting,
+/// is packaged, or `Resources/worlds` in the bundle of macOS, if that is there. An empty value names nothing. The rider's setting,
 /// if he has set it, wins over all of them; that is the application's part. With it goes
 /// which of them it was, for the rider to read.
 #[must_use]
@@ -156,8 +181,10 @@ pub fn worlds_directory(
     let given = |path: &PathBuf| !path.as_os_str().is_empty();
     let packaged = || {
         let prefix = program?.parent()?.parent()?;
-        let worlds = prefix.join("share/coach/worlds");
-        worlds.is_dir().then_some(worlds)
+        ["share/coach/worlds", "Resources/worlds"]
+            .into_iter()
+            .map(|worlds| prefix.join(worlds))
+            .find(|worlds| worlds.is_dir())
     };
     let given = named
         .filter(given)
@@ -348,6 +375,37 @@ fn publish(runtime: &RuntimeDir, address: &HostAddress, file: &Path) -> io::Resu
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_run_time_directory_is_the_systems_or_else_in_the_home() {
+        let of = |variables: &[(&str, &str)], in_home| {
+            let variable = |name: &str| {
+                let (_, value) = variables.iter().find(|(known, _)| *known == name)?;
+                Some(OsString::from(value))
+            };
+            RuntimeDir::from_variables(variable, in_home).map(|runtime| runtime.path)
+        };
+        let xdg = ("XDG_RUNTIME_DIR", "/run/user/1");
+        let home = ("HOME", "/Users/x");
+        let there = Some("Library/Coach/run");
+        assert_eq!(of(&[xdg, home], None), Ok("/run/user/1/coach".into()));
+        assert_eq!(of(&[xdg, home], there), Ok("/run/user/1/coach".into()));
+        assert_eq!(of(&[home], there), Ok("/Users/x/Library/Coach/run".into()));
+        assert_eq!(of(&[home], None), Err(NoRuntimeDir));
+        assert_eq!(of(&[], there), Err(NoRuntimeDir));
+    }
+
+    #[test]
+    fn a_bundle_of_macos_has_its_worlds_among_the_resources() {
+        let contents = tempfile::tempdir().unwrap();
+        let worlds = contents.path().join("Resources/worlds");
+        fs::create_dir_all(&worlds).unwrap();
+        let program = contents.path().join("MacOS/coach-host");
+        assert_eq!(
+            worlds_directory(None, None, Some(&program)),
+            Some((worlds, WorldsFrom::App))
+        );
+    }
 
     #[test]
     fn the_worlds_are_where_they_are_named_first_and_the_packaged_ones_last() {

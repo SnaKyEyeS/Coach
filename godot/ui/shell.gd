@@ -531,7 +531,7 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key or not key.pressed:
 		return
-	if key.ctrl_pressed:
+	if key.is_command_or_control_pressed():
 		match key.keycode:
 			KEY_PLUS, KEY_EQUAL, KEY_KP_ADD:
 				_zoom("in")

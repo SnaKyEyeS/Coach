@@ -5,6 +5,12 @@ use std::path::{Path, PathBuf};
 
 /// Names the directory outright, for tests and second installations.
 const OVERRIDE: &str = "COACH_DATA_DIR";
+/// Where it is in the user's home if no variable says otherwise.
+const IN_HOME: &str = if cfg!(target_os = "macos") {
+    "Library/Application Support/Coach"
+} else {
+    ".local/share/coach"
+};
 
 /// Coach's data directory.
 ///
@@ -54,7 +60,7 @@ impl DataDir {
     }
 
     /// The user's: `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else
-    /// `~/.local/share/coach`.
+    /// `~/.local/share/coach`, or `~/Library/Application Support/Coach` on macOS.
     ///
     /// # Errors
     /// [`DataDirError`].
@@ -74,8 +80,9 @@ impl DataDir {
         // The XDG specification says to ignore a relative path.
         let absolute = |name| path(name).filter(|path| path.is_absolute());
         absolute("XDG_DATA_HOME")
-            .or_else(|| Some(absolute("HOME")?.join(".local/share")))
-            .map(|data| Self::at(data.join("coach")))
+            .map(|data| data.join("coach"))
+            .or_else(|| Some(absolute("HOME")?.join(IN_HOME)))
+            .map(Self::at)
             .ok_or(DataDirError::NoHome)
     }
 
@@ -140,13 +147,12 @@ mod tests {
     fn the_first_variable_that_says_something_wins() {
         let home = ("HOME", "/home/x");
         let xdg = ("XDG_DATA_HOME", "/data");
+        let in_home = Path::new("/home/x").join(IN_HOME);
+        let in_home = in_home.to_str().unwrap_or_default();
         for (variables, root) in [
-            (&[home][..], "/home/x/.local/share/coach"),
+            (&[home][..], in_home),
             (&[home, xdg], "/data/coach"),
-            (
-                &[home, ("XDG_DATA_HOME", "data")],
-                "/home/x/.local/share/coach",
-            ),
+            (&[home, ("XDG_DATA_HOME", "data")], in_home),
             (&[home, xdg, (OVERRIDE, "/tmp/c")], "/tmp/c"),
             (&[home, xdg, (OVERRIDE, "")], "/data/coach"),
         ] {

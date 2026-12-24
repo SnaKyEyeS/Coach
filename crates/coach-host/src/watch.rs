@@ -4,10 +4,16 @@ use std::time::Duration;
 
 use rustix::time::{ClockId, clock_gettime};
 
+/// The clock that goes on while the computer sleeps. On macOS that is the monotonic one.
+#[cfg(not(target_os = "macos"))]
+const CLOCK: ClockId = ClockId::Boottime;
+#[cfg(target_os = "macos")]
+const CLOCK: ClockId = ClockId::Monotonic;
+
 /// The time since the computer was started, the time it slept included: a ride that was
 /// left in the morning has been left for the whole day, though the lid was closed.
 pub(crate) fn now() -> Duration {
-    Duration::try_from(clock_gettime(ClockId::Boottime)).unwrap_or_default()
+    Duration::try_from(clock_gettime(CLOCK)).unwrap_or_default()
 }
 
 /// How long something has been so without a break.

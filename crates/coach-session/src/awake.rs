@@ -90,8 +90,8 @@ const PATIENCE: Duration = Duration::from_secs(3);
 
 /// Holds the computer awake until it is dropped, or the process ends in any way.
 ///
-/// The lock of systemd-logind belongs to a small helper process, which lives for
-/// as long as the pipe to it is open.
+/// The lock of systemd-logind, or what `caffeinate` asks of macOS, belongs to a small
+/// helper process, which lives for as long as the pipe to it is open.
 #[derive(Debug)]
 pub struct KeepAwake {
     _helper: Child,
@@ -112,6 +112,10 @@ impl KeepAwake {
         };
         Ok(Some(match what {
             Wakefulness::None => return Ok(None),
+            // No program can keep a Mac awake whose lid is closed. `-s` holds only
+            // while it is plugged in.
+            Wakefulness::NoIdling if IS_MAC => held(caffeinate("-di").await?, false),
+            Wakefulness::Full if IS_MAC => held(caffeinate("-dis").await?, false),
             Wakefulness::NoIdling => held(inhibit("idle").await?, false),
             Wakefulness::Full => match inhibit("idle:sleep:handle-lid-switch").await {
                 Ok(helper) => held(helper, true),
@@ -125,6 +129,16 @@ impl KeepAwake {
     pub fn covers_lid(&self) -> bool {
         self.covers_lid
     }
+}
+
+const IS_MAC: bool = cfg!(target_os = "macos");
+
+/// The same on macOS: the display and the computer stay on for as long as the program
+/// it runs does.
+async fn caffeinate(what: &str) -> io::Result<Child> {
+    let mut command = Command::new("/usr/bin/caffeinate");
+    command.args([what, "/bin/cat"]);
+    hold(command).await
 }
 
 async fn inhibit(what: &str) -> io::Result<Child> {
