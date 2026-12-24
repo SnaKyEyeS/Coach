@@ -52,15 +52,6 @@ vec3 painted(vec3 col) {
 			} else if (r < 1.2) {
 				col = vec3(0.90, 0.56, 0.34) * (0.85 + 0.3 * grain);
 			}
-		} else if (kind == 3) {
-			// Rubble spilt from a notch, down to the road.
-			float half_w = 3.0 + max(27.0 - ry, 0.0) * 1.4;
-			if (ry < 29.0 && abs(ru) < half_w) {
-				float stone = facet(wp.xy / 1.3 + 31.0);
-				col = mix(vec3(0.62, 0.36, 0.24), vec3(0.96, 0.70, 0.48), stone) * (abs(ru) > half_w - 2.0 ? 0.6 : 1.0) * (lit * 0.6 + 0.4);
-			} else if (ry >= 26.0 && abs(ru + (ry - 26.0) * 0.3) < 3.0) {
-				col *= 0.45;
-			}
 		} else if (kind == 4) {
 			// Beds of another colour: cream over maroon.
 			float w = u / 100.0;

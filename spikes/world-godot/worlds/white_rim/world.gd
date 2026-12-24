@@ -68,7 +68,7 @@ func settings(_time: String) -> Dictionary:
 
 
 ## At the brink and along the lip of the overlook the eye rises a little and
-## looks a little towards what lies below, then settles back (route.json "geo"
+## looks a little towards what lies below, then settles back (geo.json
 ## "lift" says where and how much).
 func camera(s: float, eye: Vector3, target: Vector3) -> Array:
 	if OS.has_environment("WHITE_RIM_NO_LIFT"):
@@ -99,19 +99,24 @@ func camera_rig() -> Dictionary:
 func clock_keys() -> Array:
 	return [
 		_hour(0.0, 108.0, 23.0, "#ffe9c8", ["#3d6c9e", "#83b0c8", "#f3e2c4", "#b09aa2"],
-				Color(1.04, 0.96, 0.87), Color(0.71, 0.66, 0.79), Color(0.53, 0.48, 0.66), Color("#b4b2c6"), -225.0),
+				Color(1.04, 0.96, 0.87), Color(0.71, 0.66, 0.79), Color(0.53, 0.48, 0.66), Color("#b4b2c6"), -225.0,
+				Color(0.78, 0.69, 0.84), Color(1.1, 1.05, 1.0), 0.95),
 		_hour(32.0, 178.0, 56.0, "#fffaf0", ["#23558c", "#5f9ac2", "#dfe0d4", "#a3939e"],
-				Color(1.0, 0.98, 0.95), Color(0.78, 0.69, 0.74), Color(0.61, 0.50, 0.62), Color("#a9aec2"), -400.0),
+				Color(1.0, 0.98, 0.95), Color(0.78, 0.69, 0.74), Color(0.61, 0.50, 0.62), Color("#a9aec2"), -400.0,
+				Color(0.78, 0.69, 0.84), Color(1.0, 1.0, 1.0), 1.0),
 		_hour(72.0, 246.0, 15.0, "#ffc98a", ["#31527f", "#8a8fae", "#f6c78e", "#b0838a"],
-				Color(1.13, 0.90, 0.70), Color(0.69, 0.55, 0.68), Color(0.51, 0.40, 0.59), Color("#c49a98"), -150.0),
+				Color(1.13, 0.90, 0.70), Color(0.69, 0.55, 0.68), Color(0.51, 0.40, 0.59), Color("#c49a98"), -150.0,
+				Color(0.90, 0.73, 0.72), Color(1.6, 1.28, 1.1), 0.95),
 	]
 
 
 static func _hour(minute: float, azimuth: float, elevation: float, sun: String, sky: Array, light: Color,
-		shade: Color, deep: Color, haze: Color, shadow: float) -> Dictionary:
+		shade: Color, deep: Color, haze: Color, shadow: float, shadow_tint: Color, bounce: Color,
+		water: float) -> Dictionary:
 	return {"minute": minute, "sun": {"azimuth": azimuth, "elevation": elevation, "colour": Color(sun)},
 		"top": Color(sky[0]), "middle": Color(sky[1]), "horizon": Color(sky[2]), "below": Color(sky[3]),
-		"light": light, "shade": shade, "deep": deep, "haze": haze, "shadow": shadow}
+		"light": light, "shade": shade, "deep": deep, "haze": haze, "shadow": shadow,
+		"shadow_tint": shadow_tint, "bounce": bounce, "water": water}
 
 
 func apply_clock(state: Dictionary) -> void:
@@ -121,7 +126,9 @@ func apply_clock(state: Dictionary) -> void:
 		if not m.has_meta("far"):
 			m.set_shader_parameter("light_dir", to_sun)
 		for k: Array in [["light_tint", state.light], ["shade_tint", state.shade],
-				["deep_tint", state.deep], ["haze_colour", state.haze], ["shadow_level", state.shadow]]:
+				["deep_tint", state.deep], ["haze_colour", state.haze], ["shadow_level", state.shadow], ["shadow_tint", state.shadow_tint],
+				["bounce", Vector3(state.bounce.r, state.bounce.g, state.bounce.b)],
+				["reflected", state.middle.lerp(state.horizon, 0.2)], ["glow", state.water]]:
 			m.set_shader_parameter(k[0], k[1])
 	if _sky:
 		for k: String in ["top", "middle", "horizon", "below"]:
@@ -217,7 +224,7 @@ func mesh(kind: String, variant: int) -> Mesh:
 func extras(root: Node3D, _p: Planting) -> void:
 	var far := _material("flat", {"air": 0.35, "haze_far": 30000.0, "light_dir": Vector3(-0.4, 0.8, 0.0)})
 	far.set_meta("far", true)
-	Landmarks.build(root, _land, _material("rock"), far)
+	Landmarks.build(root, _land, _material("rock"), far, _material("water", {"haze_far": 30000.0}))
 	var paintings: Array = Climb.paintings(_land)
 	for m: ShaderMaterial in _painted:
 		m.set_shader_parameter("painted_at", paintings[0])

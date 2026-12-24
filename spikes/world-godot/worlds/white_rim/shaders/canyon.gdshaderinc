@@ -13,6 +13,9 @@ uniform float haze_far = 7500.0;
 uniform float haze_max = 0.78;
 uniform float shadow_level = -400.0;  // below this height the sun is gone
 uniform vec3 shadow_tint : source_color = vec3(0.78, 0.69, 0.84);
+// Down in the gorge, what the lit wall opposite throws onto the faces turned
+// from the sun; a factor, white for none.
+uniform vec3 bounce = vec3(1.0);
 
 vec3 lin(vec3 c) {
 	return pow(c, vec3(2.2));
@@ -34,6 +37,9 @@ vec3 canyon_light(vec3 col, vec3 n, vec3 wp) {
 		col *= shade;
 	} else {
 		col *= gloom;
+	}
+	if (d <= 0.2) {
+		col *= mix(vec3(1.0), bounce, smoothstep(-60.0, -130.0, wp.y));
 	}
 	if (shadow_level > -399.0) {
 		float edge = shadow_level + (vnoise(wp.xz / 120.0) - 0.5) * 50.0;

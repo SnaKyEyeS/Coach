@@ -11,6 +11,14 @@
 			"at_m": 0
 		},
 		{
+			"name": "The domes",
+			"at_m": 320
+		},
+		{
+			"name": "Standing rocks",
+			"at_m": 700
+		},
+		{
 			"name": "The brink",
 			"at_m": 936
 		},

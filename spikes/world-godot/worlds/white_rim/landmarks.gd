@@ -116,7 +116,7 @@ static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> 
 	root.add_child(mi)
 
 
-static func build(root: Node3D, land: Land, rock: Material, far: Material) -> void:
+static func build(root: Node3D, land: Land, rock: Material, far: Material, water: Material) -> void:
 	# [x, z, summit, crown radius]: the island in the sky's outliers, out in
 	# the basin and beyond the river.
 	var seed_ := 3
@@ -166,7 +166,7 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 		fin.append(butte_fin(at, rng.randf_range(-112.0, -88.0), rng.randf_range(30.0, 48.0), -150.0, seed_))
 		seed_ += 1
 	_instance(root, mesh_of(fin), rock, "fin")
-	_river(root, land, far)
+	_river(root, land, water)
 	_mountains(root, far)
 	_ways(root, land)
 	_berm(root, land, rock)
@@ -255,7 +255,7 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 			var off := rng.randf_range(14.0, 26.0) * side
 			var at := Vector2(p.x + right.x * off + rng.randf_range(-3, 3), p.z + right.z * off + rng.randf_range(-3, 3))
 			var y := land.height(at.x, at.y)
-			if y < -277.0 or y > p.y + 1.5:
+			if y < -275.8 or y > p.y + 1.5:
 				continue
 			var tall := rng.randf_range(7.0, 10.0) * size
 			var r := tall * rng.randf_range(0.32, 0.4)
@@ -277,11 +277,11 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 		var off := rng.randf_range(11.0, 36.0) * side
 		var at := Vector2(p.x + right.x * off, p.z + right.z * off)
 		var y := land.height(at.x, at.y)
-		if y < -277.0 or y > -266.0 or y > p.y + 1.5:
+		if y < -275.8 or y > -266.0 or y > p.y + 1.5:
 			continue
 		for c in rng.randi_range(2, 5):
 			var r := rng.randf_range(0.7, 1.7)
-			crowns[0].append(_crown(at + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2)), y + r * 1.3, r, 2000 + crowns[0].size()))
+			crowns[0].append(_crown(at + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2)), y + r * 0.9, r, 2000 + crowns[0].size()))
 	# Scrub on the sand between the road and the water.
 	var scrub: Array = [[], []]
 	s = float(land.geo.river_s[0])
@@ -295,7 +295,7 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 		var off := rng.randf_range(9.0, 40.0) * side
 		var at := Vector2(p.x + right.x * off, p.z + right.z * off)
 		var y := land.height(at.x, at.y)
-		if y < -276.9 or y > p.y + 1.5:
+		if y < -275.8 or y > p.y + 1.5:
 			continue
 		for c in rng.randi_range(1, 4):
 			var r := rng.randf_range(0.25, 0.8)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes route.json: White Rim Road. The road and the canyon it is cut into
+"""Writes route.json and geo.json: White Rim Road. The road and the canyon it is cut into
 come from the same numbers, written here and read by land.gd: the wall's rim
 line, the layers' profile, the White Rim's edge and the river.
 
@@ -523,7 +523,6 @@ def main():
         "surfaces": [{"from": 0, "to": 99999, "surface": "earth"}],
         "scenery": scenery,
         "water": [],
-        "geo": geo,
         # The named places of the lap, in the order they are ridden.
         "landmarks": [{"name": n, "at_m": round(a)} for n, a in sorted([
             ("The rim", 0), ("The brink", brink), ("The drop", brink + 520), ("The cove", s_of(-100, edge_road_z(-100), foot)),
@@ -535,10 +534,13 @@ def main():
                 ("Varnish wall", 0.65), ("The alcove", 0.27), ("Talus fan", 0.46), ("The white band", 0.07),
                 ("Hanging garden", 0.83), ]]
             + [("Lone butte", climb_foot - 450), ("The spring", climb_foot - 80), ("Toadstools", brink + 4550), ("The dry wash", brink + 4950),
+               ("The domes", 320), ("Standing rocks", 700),
                ("Black streaks", reach[1] + 2900)], key=lambda e: e[1])],
         "capture": [{"name": n, "at": round(a)} for n, a in capture],
     }
     Path(__file__).with_name("route.json").write_text(json.dumps(data) + "\n")
+    # What the land is made of, for land.gd: nothing the kit reads of a route.
+    Path(__file__).with_name("geo.json").write_text(json.dumps(geo) + "\n")
     climbed = sum(max(b[2] - a[2], 0) for a, b in zip(out, out[1:] + out[:1]))
     print("points", len(out), "length", round(total), "climb", round(climbed))
     print("brink", round(brink), "drop foot", round(foot), "hogback", round(hog_up), round(hog_down),

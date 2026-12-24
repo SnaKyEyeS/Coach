@@ -1,7 +1,7 @@
 extends RefCounted
 ## The inner canyon: everything beyond the White Rim's foot, down to the river
 ## and up the far side. Height is a function of the distance to the river's
-## middle (route.json "geo"), so the terraces follow every bend as contour
+## middle (geo.json), so the terraces follow every bend as contour
 ## lines do; the ground the gooseneck holds has steps of its own, and below the
 ## road's side a ceiling keeps the fall under the White Rim.
 ##

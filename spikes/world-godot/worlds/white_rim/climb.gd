@@ -69,6 +69,43 @@ static func pieces(land: Land, solid := false) -> Array:
 					parts.append(Landmarks.tower(Vector2(at.x, at.z), [[y + tall, r * 0.6], [y + tall * 0.9, r * 1.15],
 						[y + tall * 0.72, r], [y + tall * 0.66, r * 0.42], [y + tall * 0.25, r * 0.55],
 						[y - 2.0, r * 1.05]], 8, 500 + i, 0.3, r * 0.15))
+			"The domes":
+				var humps: Array = []
+				# Whalebacks of the top sandstone beside the road: humps run
+				# together in threes, none like the next.
+				for i in 8:
+					var off := rng.randf_range(16.0, 36.0) * (1.0 if i % 2 == 0 else -1.0)
+					var at := p + right * off + land.route.forward(s) * (i * 22.0 - 80.0)
+					var size := rng.randf_range(3.5, 7.0)
+					for k in 3:
+						var q := Vector2(at.x, at.z) + Vector2.from_angle(rng.randf() * TAU) * size * 0.75 * float(k > 0)
+						var r := size * (1.0 if k == 0 else rng.randf_range(0.5, 0.8))
+						var y := land.height(q.x, q.y)
+						var tall := r * rng.randf_range(0.45, 0.75)
+						humps.append(Landmarks.tower(q, [[y + tall, r * 0.42], [y + tall * 0.9, r * 0.68],
+								[y + tall * 0.65, r * 0.88], [y + tall * 0.3, r], [y - 2.0, r * 1.06]],
+								9, rng.randi() % 1000, 0.24, r * 0.2))
+				out.append(_piece(humps, Color(0.0, 0.0, 0.0)))
+			"Standing rocks", "Spire bench":
+				# Thin spires of unequal height, a few stumps among them.
+				var high := 1.0 if mark.name == "Spire bench" else 0.6
+				for i in 14:
+					var off := rng.randf_range(10.0, 42.0) * (1.0 if i % 4 == 0 else -1.0)
+					var at := land.route.point(s + i * 9.0 - 60.0) + right * off
+					var y := land.height(at.x, at.z)
+					if y < p.y - 3.0:
+						continue
+					var tall := rng.randf_range(4.0, 17.0) * high
+					var r := rng.randf_range(1.0, 2.0)
+					parts.append(Landmarks.tower(Vector2(at.x, at.z), [[y + tall, r * 0.35], [y + tall * 0.9, r * 0.8],
+							[y + tall * 0.8, r * 0.5], [y + tall * 0.45, r * 0.9], [y + tall * 0.2, r * 0.85],
+							[y - 2.0, r * 1.7]], 7, 800 + i, 0.3, r * 0.3))
+			"The cove":
+				# One balanced rock, big enough to be seen from a long way.
+				var at := p - right * side * 13.0
+				var y := land.height(at.x, at.z)
+				parts.append(Landmarks.tower(Vector2(at.x, at.z), [[y + 13.0, 2.0], [y + 11.5, 4.6], [y + 7.8, 4.2],
+						[y + 6.6, 1.2], [y + 4.0, 1.5], [y + 1.5, 2.8], [y - 2.0, 3.6]], 9, 31, 0.28, 0.6))
 			"The spring", "The dry wash":
 				# A seep: cottonwoods round it.
 				for i in (16 if mark.name == "The spring" else 24):
@@ -86,15 +123,25 @@ static func pieces(land: Land, solid := false) -> Array:
 				parts.append(_boulder(p + right * 7.2, p.y, 3.4, 11.0, rng))
 				parts.append(_boulder(p - right * 7.2, p.y, 3.2, 8.0, rng))
 			"Talus fan":
-				# Broken rock spilt off the wall as far as the verge.
-				for i in 60:
-					var along := rng.randf_range(-1.0, 1.0)
-					var at := land.route.point(s + along * 24.0)
-					var off := rng.randf_range(4.8, 5.5 + 9.0 * (1.0 - absf(along)))
-					var q := at - land.route.right(s + along * 24.0) * side * off
-					var r := rng.randf_range(0.4, 1.7)
-					var y := clampf(land.height(q.x, q.z), at.y - 0.5, at.y + (off - 4.5) * 0.7)
-					parts.append(_boulder(q, y, r, r * 1.2, rng))
+				# A spill of pale broken rock down whatever rises beside the
+				# road: narrow at its head, wide where it reaches the verge.
+				var pale: Array = []
+				var out_to := -side
+				for i in 260:
+					var high := pow(rng.randf(), 1.6)  # 0 at the verge, 1 at the head
+					var along := rng.randf_range(-1.0, 1.0) * lerpf(26.0, 3.0, high)
+					var at := land.route.point(s + along)
+					var off := lerpf(4.8, 20.0, high) + rng.randf_range(-0.8, 0.8)
+					var q := at + land.route.right(s + along) * out_to * off
+					var y := land.height(q.x, q.z)
+					if y < at.y - 1.0 or y > at.y + 30.0:
+						continue
+					# Mostly rubble, here and there a block.
+					var r := (0.2 + 1.3 * pow(rng.randf(), 3.0)) * (1.0 - high * 0.4)
+					pale.append(Landmarks.tower(Vector2(q.x, q.z), [[y + r * rng.randf_range(0.35, 0.8), r * 0.75],
+							[y + r * 0.15, r * 1.15], [y - 3.0, r * 0.8]], 5, rng.randi() % 1000, 0.6, r * 0.4))
+				if pale:
+					out.append(_piece(pale, Color(0.0, 0.0, 0.0, 0.45)))
 		if parts:
 			out.append(_piece(parts))
 		if leaves:
@@ -120,7 +167,7 @@ static func _piece(parts: Array, colour := Color(0.0, 0.3, 0.0)) -> Array:
 
 
 ## What is painted on the wall itself, by the landmark of the same name.
-const PAINTED := {"Varnish wall": 1, "The alcove": 2, "Talus fan": 3, "The white band": 4,
+const PAINTED := {"Varnish wall": 1, "The alcove": 2, "The white band": 4,
 		"Hanging garden": 5, "Black streaks": 1}
 
 

@@ -35,7 +35,7 @@ var _lines := {}
 
 func _init(r: Route, p_rules: Dictionary) -> void:
 	super(r, p_rules)
-	geo = r.data.geo
+	geo = JSON.parse_string(FileAccess.get_file_as_string(World.root().path_join("worlds/white_rim/geo.json")))
 	_cove = geo.cove
 	gorge = Gorge.new(geo, edge_z)
 	for p: Array in geo.profile:
@@ -426,6 +426,9 @@ func line(x: float) -> Array:
 			[0.5, -60.0, 1.0]]:
 		rest.append(Vector4(ze + e[0] + col_out * e[2] + slab * (1.0 - e[2]), e[1], 0.5 if e[1] > -12.1 else 0.0, 0.0))
 	rest.append(Vector4(ze + 3.0 + col_out, -68.0, 0.0, 0.0))
+	# Back under the lip and down: where the gorge's grid is sunk out of a
+	# road's way, the sky would show between it and the cliff.
+	rest.append(Vector4(ze - 8.0, -140.0, 0.0, 0.0))
 	parts.append(rest)
 	# The far wall, standing back on the plateau beyond the river.
 	var far := PackedVector4Array()
