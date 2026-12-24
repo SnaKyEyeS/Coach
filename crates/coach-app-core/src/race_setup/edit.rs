@@ -1,11 +1,11 @@
 //! Changing the race that is prepared. Each change is kept at once; those of the riders and
 //! their attacks make the race one that was changed by hand.
 
+use coach_core::model::{KeptBot, MOST_ATTACKS};
 use coach_core::race::plan::{
-    Attack, AttackStart, BotPlan, DURATION_S, Level, MASS_KG, MOST_BOTS, Order, RIDER_FTP_PERCENT,
-    STRENGTH_PERCENT, Style,
+    Attack, AttackStart, DURATION_S, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, STRENGTH_PERCENT, Style,
 };
-use coach_core::race::presets::{FieldLevel, MOST_LAPS, Preset, Temper, attack};
+use coach_core::race::presets::{FieldLevel, MOST_LAPS, Preset, Temper};
 use serde::{Deserialize, Serialize};
 
 use super::{RaceMark, Setup, view};
@@ -13,10 +13,12 @@ use crate::app::App;
 use crate::error::{AppError, Result};
 use crate::reply::Reply;
 
-/// Most attacks that one rider can be given here.
-pub(super) const MOST_ATTACKS: usize = 5;
 /// Said to whoever takes the last rider out.
 pub(super) const LAST_ONE: &str = "Somebody has to be there to race against.";
+/// Said to whoever plans more attacks for a rider than [`MOST_ATTACKS`].
+pub(super) const ENOUGH: &str = "A rider can have five attacks at most.";
+/// Said to whoever adds a rider to as many as there can be.
+pub(super) const FULL: &str = "There can be 20 riders at most.";
 /// Where a new attack is put if no climb is free, as shares of the race, the best first.
 const PLACES: [f64; 6] = [0.83, 0.72, 0.6, 0.45, 0.3, 0.15];
 /// Attacks closer together than this share of the race are at the same place.
@@ -28,7 +30,7 @@ const LONGEST_NAME: usize = 40;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BotChange {
-    /// His name, by which commands name him from then on.
+    /// His name. Nobody else has the same: that is how the riders are told apart by who reads.
     Name(String),
     /// How he rides.
     Style(Style),
@@ -48,11 +50,6 @@ pub enum AttackChange {
     StrengthPercent(u32),
 }
 
-/// What commands name an attack by: the rider, and which of his it is.
-pub(super) fn attack_id(bot: &str, index: usize) -> String {
-    format!("{bot}/{}", index + 1)
-}
-
 fn gone(what: &str) -> AppError {
     AppError::Conflict(format!("This {what} is not there any more."))
 }
@@ -70,26 +67,16 @@ fn within(value: u32, limits: (f64, f64), what: &str, unit: &str) -> Result<()> 
 }
 
 impl Setup {
-    fn bot(&mut self, id: &str) -> Result<&mut BotPlan> {
-        let mut bots = self.last.plan.bots.iter_mut();
-        bots.find(|bot| bot.name == id).ok_or_else(|| gone("rider"))
-    }
-
-    /// The rider an attack belongs to, and which of his orders it is.
-    fn attack_of(&mut self, id: &str) -> Result<(&mut BotPlan, usize)> {
-        let known =
-            |bot: &BotPlan| (0..bot.orders.len()).find(|at| attack_id(&bot.name, *at) == id);
-        let mut bots = self.last.plan.bots.iter_mut();
-        bots.find_map(|bot| known(bot).map(|index| (bot, index)))
-            .ok_or_else(|| gone("attack"))
+    fn bot(&mut self, id: &str) -> Result<&mut KeptBot> {
+        let mut bots = self.last.bots.iter_mut();
+        bots.find(|bot| bot.id == id).ok_or_else(|| gone("rider"))
     }
 
     fn attack(&mut self, id: &str) -> Result<&mut Attack> {
-        let (bot, index) = self.attack_of(id)?;
-        match bot.orders.get_mut(index) {
-            Some(Order::Attack(attack)) => Ok(attack),
-            None => Err(gone("attack")),
-        }
+        let mut attacks = self.last.bots.iter_mut().flat_map(|bot| &mut bot.attacks);
+        let kept = attacks.find(|kept| kept.id == id);
+        kept.map(|kept| &mut kept.attack)
+            .ok_or_else(|| gone("attack"))
     }
 
     /// Why nobody can be given an attack on this road; none if one can.
@@ -113,10 +100,9 @@ impl Setup {
     /// yet, else to the end of the race, or before that where there is room.
     fn free_place(&self) -> f64 {
         let finish = self.laps.finish_m();
-        let bots = self.last.plan.bots.iter();
-        let taken: Vec<f64> = bots
-            .flat_map(|bot| &bot.orders)
-            .filter_map(|Order::Attack(attack)| self.laps.place(attack.start).ok())
+        let attacks = self.last.bots.iter().flat_map(|bot| &bot.attacks);
+        let taken: Vec<f64> = attacks
+            .filter_map(|kept| self.laps.place(kept.attack.start).ok())
             .collect();
         let is_free = |at: &f64| {
             taken
@@ -144,8 +130,8 @@ impl Setup {
                     )));
                 }
                 let same =
-                    |other: &BotPlan| other.name.trim().to_lowercase() == name.to_lowercase();
-                let mut others = self.last.plan.bots.iter().filter(|other| other.name != id);
+                    |other: &KeptBot| other.name.trim().to_lowercase() == name.to_lowercase();
+                let mut others = self.last.bots.iter().filter(|other| other.id != id);
                 if others.any(same) {
                     return Err(AppError::Invalid(format!(
                         "Somebody else is called {name} already."
@@ -161,7 +147,7 @@ impl Setup {
                     "The level is",
                     "% of your FTP",
                 )?;
-                self.bot(id)?.level = Level::PercentRiderFtp(percent.into());
+                self.bot(id)?.level_percent = percent.into();
             }
             BotChange::MassKg(mass) => {
                 if let Some(mass) = mass {
@@ -196,14 +182,11 @@ impl Setup {
 
     fn add_attack(&mut self, id: &str, at_m: Option<f64>) -> Result<String> {
         let start = self.start_near(at_m.unwrap_or_else(|| self.free_place()))?;
-        let bot = self.bot(id)?;
-        if bot.orders.len() >= MOST_ATTACKS {
-            return Err(AppError::Conflict(format!(
-                "Nobody attacks more than {MOST_ATTACKS} times."
-            )));
+        if self.bot(id)?.attacks.len() >= MOST_ATTACKS {
+            return Err(AppError::Conflict(ENOUGH.to_owned()));
         }
-        bot.orders.push(Order::Attack(attack(bot.style, start)));
-        Ok(attack_id(&bot.name, bot.orders.len() - 1))
+        let added = self.last.add_attack(id, start);
+        added.ok_or_else(|| gone("rider"))
     }
 
     /// The mark of an attack that was just put somewhere.
@@ -233,16 +216,11 @@ impl App {
     pub fn set_race_bots(&self, count: u32) -> Reply<()> {
         self.change_race(move |setup| {
             within(count, (1.0, MOST_BOTS.into()), "There can be", "riders")?;
-            let last = &mut setup.last;
-            if last.is_customized {
-                last.plan.bots.truncate(count as usize);
-                while last.plan.bots.len() < count as usize {
-                    let one = last.preset.another(&last.plan);
-                    last.plan.bots.push(one);
-                }
+            if setup.last.is_customized {
+                setup.last.bots.truncate(count as usize);
+                while setup.last.bots.len() < count as usize && setup.last.add_bot() {}
             } else {
-                let preset = last.preset;
-                setup.make_anew(preset, count);
+                setup.make_anew(setup.last.preset, count);
             }
             Ok(())
         })
@@ -260,7 +238,8 @@ impl App {
 
     fn make_race(&self, choose: impl FnOnce(Preset) -> Preset + Send + 'static) -> Reply<()> {
         self.change_race(move |setup| {
-            setup.make_anew(choose(setup.last.preset), setup.bots());
+            let bots = setup.last.bots.len() as u32;
+            setup.make_anew(choose(setup.last.preset), bots);
             Ok(())
         })
     }
@@ -269,11 +248,8 @@ impl App {
     /// as far as the rider does the same.
     pub fn shuffle_race(&self) -> Reply<()> {
         self.change_race(|setup| {
-            let last = &mut setup.last;
-            last.plan.seed = last.plan.seed.wrapping_add(1);
-            if !last.is_customized {
-                setup.make_anew(setup.last.preset, setup.bots());
-            }
+            let road = setup.road().cloned();
+            setup.last.shuffle(road.as_ref());
             Ok(())
         })
     }
@@ -281,15 +257,11 @@ impl App {
     /// Adds a rider, who can be changed then.
     pub fn add_race_bot(&self) -> Reply<()> {
         self.edit_race(|setup| {
-            let last = &mut setup.last;
-            if last.plan.bots.len() >= MOST_BOTS as usize {
-                return Err(AppError::Conflict(format!(
-                    "There are {MOST_BOTS} at most."
-                )));
+            if setup.last.add_bot() {
+                Ok(())
+            } else {
+                Err(AppError::Conflict(FULL.to_owned()))
             }
-            let one = last.preset.another(&last.plan);
-            last.plan.bots.push(one);
-            Ok(())
         })
     }
 
@@ -302,11 +274,11 @@ impl App {
     pub fn remove_race_bot(&self, bot_id: String) -> Reply<()> {
         self.edit_race(move |setup| {
             setup.bot(&bot_id)?;
-            let bots = &mut setup.last.plan.bots;
+            let bots = &mut setup.last.bots;
             if bots.len() <= 1 {
                 return Err(AppError::Conflict(LAST_ONE.to_owned()));
             }
-            bots.retain(|bot| bot.name != bot_id);
+            bots.retain(|bot| bot.id != bot_id);
             Ok(())
         })
     }
@@ -339,8 +311,10 @@ impl App {
     /// Takes an attack out.
     pub fn remove_race_attack(&self, attack_id: String) -> Reply<()> {
         self.edit_race(move |setup| {
-            let (bot, index) = setup.attack_of(&attack_id)?;
-            bot.orders.remove(index);
+            setup.attack(&attack_id)?;
+            for bot in &mut setup.last.bots {
+                bot.attacks.retain(|kept| kept.id != attack_id);
+            }
             Ok(())
         })
     }
@@ -351,9 +325,9 @@ impl App {
         edit: impl FnOnce(&mut Setup) -> Result<T> + Send + 'static,
     ) -> Reply<T> {
         self.change_race(move |setup| {
-            let before = setup.last.plan.clone();
+            let before = setup.last.bots.clone();
             let answer = edit(setup)?;
-            setup.last.is_customized |= setup.last.plan != before;
+            setup.last.is_customized |= setup.last.bots != before;
             Ok(answer)
         })
     }

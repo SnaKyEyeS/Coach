@@ -505,8 +505,17 @@ async fn record() -> Vec<Scene> {
     host.send(Command::Choose { ride }).await;
     let is_timed = |setup: &Value| setup["race"]["duration"].is_object();
     host.state("race_setup", is_timed).await;
+    let anna = {
+        let said = host.said.lock().unwrap();
+        let mut setups = said
+            .iter()
+            .rev()
+            .filter_map(|said| in_line(&said.what, "race_setup"));
+        let id = &setups.next().unwrap()["race"]["bots"][0]["id"];
+        id.as_str().unwrap().to_owned()
+    };
     host.send(Command::AddRaceAttack {
-        bot_id: "Anna".to_owned(),
+        bot_id: anna,
         at_m: Some(8200.0),
     })
     .await;

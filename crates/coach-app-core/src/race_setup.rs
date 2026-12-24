@@ -18,8 +18,8 @@ use std::sync::Arc;
 
 use coach_core::model::LastRace;
 use coach_core::race::laps::Laps;
-use coach_core::race::plan::{Order, RacePlan, Style};
-use coach_core::race::presets::{FieldLevel, Preset, Temper};
+use coach_core::race::plan::{RacePlan, Style};
+use coach_core::race::presets::Preset;
 use coach_core::race::resolve::ResolvedRace;
 use serde::{Deserialize, Serialize};
 
@@ -34,15 +34,6 @@ use crate::wire::Span;
 pub use edit::{AttackChange, BotChange};
 use times::Question;
 pub(crate) use times::{Times, close};
-
-/// The first race of all.
-const FIRST: Preset = Preset {
-    level: FieldLevel::Even,
-    temper: Temper::Mixed,
-};
-const FIRST_BOTS: u32 = 11;
-const FIRST_LAPS: u32 = 2;
-const FIRST_SEED: u32 = 1;
 
 /// The race that is prepared.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -113,7 +104,7 @@ pub struct Amount {
 /// A simulated rider before the race.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RaceBot {
-    /// What commands name him by.
+    /// What commands name him by, whatever he is called. Nobody else ever has it.
     pub id: String,
     /// His name.
     pub name: String,
@@ -139,8 +130,8 @@ pub struct RaceBot {
 /// An attack that is planned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RaceAttack {
-    /// What commands name it by. It counts within the rider: once one of his attacks is taken
-    /// out, those after it move up.
+    /// What commands name it by. It stays when the attack is moved or changed, and no other one
+    /// ever has it.
     pub id: String,
     /// Where it starts, in metres from the beginning of the course; none if this road has no
     /// such place.
@@ -208,54 +199,42 @@ impl Setup {
             return Ok(None);
         };
         let last = core.store.read(|reader| reader.last_race())?;
-        let wanted = last.as_ref().map_or(FIRST_LAPS, |last| last.plan.laps);
-        let laps = Laps::new(&ground.course, if ground.is_loop() { wanted } else { 1 });
-        let last = last.unwrap_or_else(|| made(FIRST, FIRST_BOTS, wanted, FIRST_SEED, &laps));
-        let mut setup = Self { last, ground, laps };
+        let mut last = last.unwrap_or_else(|| LastRace::first(None));
+        let laps = Laps::new(&ground.course, if ground.is_loop() { last.laps } else { 1 });
         // As long as the road cannot be read the race stays that of the one before.
-        if !setup.last.is_customized && setup.ground.problem.is_none() {
-            setup.make_anew(setup.last.preset, setup.bots());
-        }
-        Ok(Some(setup))
+        last = last.on(ground.problem.is_none().then_some(&laps));
+        Ok(Some(Self { last, ground, laps }))
     }
 
-    /// Puts the race in its place that this level and temper make with so many riders. Its
-    /// laps and its seed stay.
-    fn make_anew(&mut self, preset: Preset, bots: u32) {
-        let plan = &self.last.plan;
-        self.last = made(preset, bots, plan.laps, plan.seed, &self.laps);
+    /// The road; none if it cannot be read.
+    fn road(&self) -> Option<&Laps> {
+        self.ground.problem.is_none().then_some(&self.laps)
     }
 
     /// Changes how many laps are wanted. A race that was not changed by hand has other
     /// attacks then.
     fn set_laps(&mut self, count: u32) {
-        self.last.plan.laps = count;
+        self.last.laps = count;
         self.laps = Laps::new(&self.ground.course, count);
-        if !self.last.is_customized {
-            self.make_anew(self.last.preset, self.bots());
-        }
+        self.last = self.last.clone().on(self.road());
     }
 
-    /// How many riders there are besides the rider: 20 at most.
-    fn bots(&self) -> u32 {
-        self.last.plan.bots.len() as u32
+    /// Has a preset make the riders and their attacks.
+    fn make_anew(&mut self, preset: Preset, bots: u32) {
+        let road = self.road().cloned();
+        self.last.make_anew(preset, bots, road.as_ref());
     }
 
-    /// How many there are with him.
+    /// How many riders there are with the rider himself.
     fn riders(&self) -> usize {
-        self.last.plan.bots.len() + 1
+        self.last.bots.len() + 1
     }
 
-    /// The race as it can be ridden here: with the laps of this road, and without the orders
+    /// The race as it can be ridden here: with the laps of this road, and without the attacks
     /// that do not fit it.
     fn fitting(&self) -> RacePlan {
-        let mut plan = self.last.plan.clone();
-        plan.laps = self.laps.count();
-        for bot in &mut plan.bots {
-            bot.orders
-                .retain(|Order::Attack(attack)| self.laps.place(attack.start).is_ok());
-        }
-        plan
+        let is_there = |start| self.laps.place(start).is_ok();
+        self.last.plan(self.laps.count(), is_there)
     }
 
     /// That in plain numbers, or why it cannot be ridden, in a sentence.
@@ -272,19 +251,6 @@ impl Setup {
 /// Said of a race in which the riders have no room to line up.
 const TOO_SHORT: &str = "This race is hardly longer than the rows its riders line up in. Choose \
                          more laps, fewer riders or a longer road.";
-
-/// The race that these words make on these laps, and which is kept with so many of them for a
-/// road where they can be chosen.
-fn made(preset: Preset, bots: u32, wanted_laps: u32, seed: u32, laps: &Laps) -> LastRace {
-    LastRace {
-        preset,
-        is_customized: false,
-        plan: RacePlan {
-            laps: wanted_laps,
-            ..preset.plan(bots, laps, seed)
-        },
-    }
-}
 
 /// Shows the race as it is now, and asks how long it takes. Gives what keeps it from being
 /// ridden, a sentence each, as far as the choice of the road does not say it.

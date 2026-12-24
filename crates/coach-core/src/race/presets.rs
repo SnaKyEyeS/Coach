@@ -192,23 +192,50 @@ pub struct Preset {
     pub temper: Temper,
 }
 
+/// A rider as a preset makes him.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PresetRider {
+    /// His name.
+    pub name: &'static str,
+    /// His FTP, in whole percent of that of the person on the trainer.
+    pub percent: f64,
+    /// How he rides.
+    pub style: Style,
+}
+
 impl Preset {
-    /// A race against so many riders, 1 to [`MOST_BOTS`], over these laps. The strongest is
-    /// the first in the list. Every rider has the body mass of the person on the trainer.
+    /// So many riders, 1 to [`MOST_BOTS`], the strongest first. Each has the body mass of the
+    /// person on the trainer.
+    #[must_use]
+    pub fn riders(self, count: u32) -> Vec<PresetRider> {
+        let count = count.clamp(1, MOST_BOTS) as usize;
+        (0..)
+            .zip(self.temper.styles(count))
+            .zip(NAMES)
+            .map(|((index, style), name)| PresetRider {
+                name,
+                percent: self.level.percent_of(index, count),
+                style,
+            })
+            .collect()
+    }
+
+    /// A race against these [`riders`](Self::riders) over these laps.
     ///
     /// On a course too short for anybody to attack, no attack is planned.
     #[must_use]
     pub fn plan(self, riders: u32, laps: &Laps, seed: u32) -> RacePlan {
-        let riders = riders.clamp(1, MOST_BOTS) as usize;
-        let styles = self.temper.styles(riders);
-        let mut bots: Vec<BotPlan> = (0..)
-            .zip(styles)
-            .zip(NAMES)
-            .map(|((index, style), name)| {
-                rider(name.to_owned(), self.level.percent_of(index, riders), style)
+        let riders = self.riders(riders).into_iter();
+        let mut bots: Vec<BotPlan> = riders
+            .map(|rider| BotPlan {
+                name: rider.name.to_owned(),
+                level: Level::PercentRiderFtp(rider.percent),
+                mass_kg: None,
+                style: rider.style,
+                orders: Vec::new(),
             })
             .collect();
-        for (start, first) in self.starts(laps, riders, seed) {
+        for (start, first) in self.starts(laps, bots.len(), seed) {
             let free = |bot: &&mut BotPlan| bot.orders.is_empty();
             let rank = |bot: &&mut BotPlan| {
                 let is_it = |style: &Style| *style == bot.style;
@@ -227,23 +254,22 @@ impl Preset {
         }
     }
 
-    /// One more rider for this race, in the middle of the level, with a name that nobody has.
+    /// One more rider beside those with these names, in the middle of the level, with a name
+    /// that nobody has. None if there are [`MOST_BOTS`].
     #[must_use]
-    pub fn another(self, race: &RacePlan) -> BotPlan {
-        let is_free = |name: &&str| {
-            let is_it = |known: &str| known.trim().eq_ignore_ascii_case(name);
-            let mut known = race.bots.iter().map(|bot| &*bot.name);
-            let mut groups = race.groups.iter().map(|group| &*group.name);
-            !known.any(is_it) && !groups.any(is_it)
+    pub fn another(self, names: &[&str]) -> Option<PresetRider> {
+        let is_free = |name: &&&str| {
+            let mut known = names.iter().map(|known| known.trim());
+            !known.any(|known| known.eq_ignore_ascii_case(name))
         };
-        // There are as many names as riders.
-        let name = NAMES.iter().copied().find(is_free).unwrap_or("Another");
-        let style = self.temper.styles(race.bots.len() + 1).pop();
-        rider(
-            name.to_owned(),
-            self.level.percent_of(0, 1),
-            style.unwrap_or(Style::Steady),
-        )
+        if names.len() >= MOST_BOTS as usize {
+            return None;
+        }
+        Some(PresetRider {
+            name: NAMES.iter().find(is_free)?,
+            percent: self.level.percent_of(0, 1),
+            style: self.temper.styles(names.len() + 1).pop()?,
+        })
     }
 
     /// Where the attacks start, each with the styles that it suits best. The first half at the
@@ -280,16 +306,6 @@ impl Preset {
             (AttackStart::BeforeFinishM(before), LATE)
         });
         feet.chain(places).collect()
-    }
-}
-
-fn rider(name: String, percent: f64, style: Style) -> BotPlan {
-    BotPlan {
-        name,
-        level: Level::PercentRiderFtp(percent),
-        mass_kg: None,
-        style,
-        orders: Vec::new(),
     }
 }
 
@@ -459,18 +475,17 @@ mod tests {
     }
 
     #[test]
-    fn whoever_comes_later_has_a_name_of_his_own() -> TestResult {
-        let laps = Laps::new(&course(&[(5000.0, 0.0)])?, 1);
+    fn whoever_comes_later_has_a_name_of_his_own() {
         for preset in all() {
-            let mut plan = preset.plan(3, &laps, 1);
-            plan.bots.remove(1);
-            while plan.bots.len() < MOST_BOTS as usize {
-                plan.bots.push(preset.another(&plan));
-                plan.validate()?;
+            let riders = preset.riders(3);
+            let mut names: Vec<&str> = riders.iter().map(|rider| rider.name).collect();
+            names.remove(1);
+            while let Some(one) = preset.another(&names) {
+                assert!(!names.contains(&one.name) && NAMES.contains(&one.name));
+                names.push(one.name);
             }
-            assert!(plan.bots.iter().all(|bot| NAMES.contains(&&*bot.name)));
+            assert_eq!(names.len(), MOST_BOTS as usize);
         }
-        Ok(())
     }
 
     #[test]

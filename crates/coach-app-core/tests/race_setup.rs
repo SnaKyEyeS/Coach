@@ -109,6 +109,13 @@ fn figure(race: &RaceSetup, key: &str) -> (f64, String) {
     (figure.value, figure.text.clone())
 }
 
+/// What the rider of this name is known by.
+fn id_of(app: &App, name: &str) -> String {
+    let bots = race(app).bots;
+    let bot = bots.into_iter().find(|bot| bot.name == name);
+    bot.expect(name).id
+}
+
 fn labels(race: &RaceSetup) -> Vec<(&str, &str)> {
     let marks = race.marks.iter();
     marks.map(|m| (&*m.label, &*m.at_text)).collect()
@@ -186,16 +193,25 @@ async fn every_offer_can_be_sent() {
     }
     let bench = ready().await;
     let app = &bench.app;
-    let mut all = Vec::new();
-    offers(&seen(app), &mut all);
-    assert!(all.len() > 80, "{}", all.len());
-    let ready = all.iter().filter(|offer| offer["command"].is_object());
-    // Each on the race as it was.
-    for offer in ready.filter(|offer| offer["refused_text"].is_null()) {
+    let count = {
+        let mut all = Vec::new();
+        offers(&seen(app), &mut all);
+        all.len()
+    };
+    assert!(count > 80, "{count}");
+    // Each on the same race.
+    for index in 0..count {
+        send(app, json!({"choose_race_level": {"level": "even"}})).await;
         send(app, json!({"choose_race_temper": {"temper": "mixed"}})).await;
         send(app, json!({"set_race_bots": {"count": 11}})).await;
-        press(app, offer).await;
-        assert_eq!(race(app).problem_text, None, "{offer}");
+        let mut all = Vec::new();
+        offers(&seen(app), &mut all);
+        assert_eq!(all.len(), count);
+        let offer = &all[index];
+        if offer["command"].is_object() && offer["refused_text"].is_null() {
+            press(app, offer).await;
+            assert_eq!(race(app).problem_text, None, "{offer}");
+        }
     }
     app.close().await;
 }
@@ -211,11 +227,12 @@ async fn a_race_changed_by_hand_asks_before_it_is_made_anew() {
     assert_eq!(race(app).level_text, "100 to 115 % of your FTP");
     // What changes nothing is no change by hand.
     let style = race(app).bots[1].style;
-    let same = json!({"edit_race_bot": {"bot_id": "Ben", "change": {"style": style}}});
+    let id = id_of(app, "Ben");
+    let same = json!({"edit_race_bot": {"bot_id": id, "change": {"style": style}}});
     send(app, same).await;
     assert!(!race(app).is_customized);
 
-    let edit = |change: Value| json!({"edit_race_bot": {"bot_id": "Ben", "change": change}});
+    let edit = |change: Value| json!({"edit_race_bot": {"bot_id": id, "change": change}});
     send(app, edit(json!({"style": "wheel_sucker"}))).await;
     send(app, edit(json!({"level_percent": 80}))).await;
     send(app, edit(json!({"mass_kg": 80}))).await;
@@ -237,18 +254,22 @@ async fn a_race_changed_by_hand_asks_before_it_is_made_anew() {
     assert_eq!((more.bots.len(), &more.bots[1]), (14, ben));
     assert_eq!(more.bots[13].level.value, 108);
     send(app, json!({"set_race_bots": {"count": 2}})).await;
-    assert_eq!(race(app).bots[1].id, "Ben");
-    // Another name is another identifier.
+    // Whatever he is called, he is the same one.
     send(app, edit(json!({"name": " Bert "}))).await;
-    assert_eq!(race(app).bots[1].id, "Bert");
-    let gone = refused(app, edit(json!({"mass_kg": null}))).await;
-    assert_eq!(gone, "This rider is not there any more.");
+    let bert = race(app).bots[1].clone();
+    assert_eq!((&*bert.name, &bert.id), ("Bert", &id));
+    send(app, edit(json!({"mass_kg": null}))).await;
+    assert_eq!(race(app).bots[1].mass.text, "as you");
 
     press(app, &offer(&seen(app)["levels"], "Easier")).await;
     let anew = race(app);
     assert!(!anew.is_customized);
     assert_eq!((anew.bots.len(), &*anew.bots[1].name), (2, "Ben"));
     assert_eq!(chosen(&seen(app)["levels"]), ["Easier"]);
+    // The new one is another rider, also with the name of the old one.
+    let gone = refused(app, edit(json!({"mass_kg": 90}))).await;
+    assert_eq!(gone, "This rider is not there any more.");
+    assert_eq!(race(app), anew);
     app.close().await;
 }
 
@@ -269,17 +290,19 @@ async fn an_attack_is_planned_moved_and_taken_out() {
         other => panic!("{other:?}"),
     };
     // Where the core thinks best: at the last climb.
-    let mark = place(json!({"add_race_attack": {"bot_id": "Carl", "at_m": null}})).await;
-    assert_eq!((&*mark.id, &*mark.at_text), ("Carl/1", "Lap 12, climb 1"));
+    let carl = id_of(app, "Carl");
+    let mark = place(json!({"add_race_attack": {"bot_id": carl, "at_m": null}})).await;
+    assert_eq!(mark.at_text, "Lap 12, climb 1");
+    let id = mark.id.clone();
     assert_eq!((&*mark.label, mark.is_movable), ("Carl", true));
     let shown = race(app);
     assert!(shown.marks.contains(&mark) && shown.is_customized);
     let foot = mark.at_m - 11.0 * lap_m;
 
     // Dragged near another climb it goes to its foot, else where it is dropped.
-    let to = |at_m: f64| json!({"move_race_attack": {"attack_id": "Carl/1", "at_m": at_m}});
+    let to = |at_m: f64| json!({"move_race_attack": {"attack_id": id, "at_m": at_m}});
     let mark = place(to(4.0 * lap_m + foot + 30.0)).await;
-    assert_eq!(mark.at_text, "Lap 5, climb 1");
+    assert_eq!((&*mark.at_text, &mark.id), ("Lap 5, climb 1", &id));
     assert!((mark.at_m - 4.0 * lap_m - foot).abs() < 1e-6);
     let mark = place(to(5.0 * lap_m - 100.0)).await;
     assert_eq!(mark.at_text, "After 4.6 km");
@@ -290,8 +313,7 @@ async fn an_attack_is_planned_moved_and_taken_out() {
 
     let attack = &race(app).bots[2].attacks[0];
     assert_eq!(attack.strength_text, "160 % of Carl's own FTP");
-    let edit =
-        |change: Value| json!({"edit_race_attack": {"attack_id": "Carl/1", "change": change}});
+    let edit = |change: Value| json!({"edit_race_attack": {"attack_id": id, "change": change}});
     send(app, edit(json!({"duration_s": 60}))).await;
     send(app, edit(json!({"strength_percent": 200}))).await;
     let attack = serde_json::to_value(&race(app).bots[2].attacks[0]).unwrap();
@@ -299,28 +321,67 @@ async fn an_attack_is_planned_moved_and_taken_out() {
     assert_eq!(chosen(&attack["durations"]), ["1 min"]);
     assert_eq!(chosen(&attack["strengths"]), ["200 %"]);
 
-    // Whatever a rider is called, no two marks have the same identifier.
-    let rename = json!({"edit_race_bot": {"bot_id": "Dora", "change": {"name": "lap"}}});
-    send(app, rename).await;
-    for _ in 0..3 {
-        place(json!({"add_race_attack": {"bot_id": "lap", "at_m": null}})).await;
+    // Pressed twice, one goes, and the others stay what they are.
+    let second = place(json!({"add_race_attack": {"bot_id": carl, "at_m": 2000}})).await;
+    let third = place(json!({"add_race_attack": {"bot_id": carl, "at_m": 5000}})).await;
+    let remove = offer(&attack["offers"], "Remove")["command"].clone();
+    let (one, other) = tokio::join!(try_send(app, remove.clone()), try_send(app, remove.clone()));
+    assert_eq!(one, Ok(Answer::Done));
+    let gone = "This attack is not there any more.";
+    assert_eq!(other.unwrap_err().message, gone);
+    let left = || -> Vec<String> {
+        let attacks = race(app).bots[2].attacks.clone().into_iter();
+        attacks.map(|attack| attack.id).collect()
+    };
+    assert_eq!(left(), [&*second.id, &*third.id]);
+    // One that comes later is another one.
+    let fourth = place(json!({"add_race_attack": {"bot_id": carl, "at_m": null}})).await;
+    for command in [remove, to(5000.0), edit(json!({"duration_s": 30}))] {
+        assert_eq!(refused(app, command).await, gone);
     }
-    let mut ids: Vec<_> = race(app).marks.into_iter().map(|mark| mark.id).collect();
-    ids.sort();
-    let count = ids.len();
-    ids.dedup();
-    assert_eq!((ids.len(), count), (15, 15));
+    assert_eq!(left(), [&*second.id, &*third.id, &*fourth.id]);
 
-    // Another one goes elsewhere; the first one out, it moves up.
-    let second = place(json!({"add_race_attack": {"bot_id": "Carl", "at_m": null}})).await;
-    assert_eq!(second.id, "Carl/2");
-    press(app, &offer(&attack["offers"], "Remove")).await;
-    let left = &race(app).bots[2].attacks;
-    assert_eq!((left.len(), &*left[0].id), (1, "Carl/1"));
-    assert_eq!(left[0].at_text, second.at_text);
-    send(app, json!({"remove_race_attack": {"attack_id": "Carl/1"}})).await;
-    let gone = refused(app, json!({"remove_race_attack": {"attack_id": "Carl/1"}})).await;
-    assert_eq!(gone, "This attack is not there any more.");
+    // Five are enough.
+    for _ in 0..2 {
+        place(json!({"add_race_attack": {"bot_id": carl, "at_m": null}})).await;
+    }
+    let add = offer(&seen(app)["bots"][2]["offers"], "Add an attack");
+    let enough = "A rider can have five attacks at most.";
+    assert_eq!(add["refused_text"], enough);
+    assert_eq!(refused(app, add["command"].clone()).await, enough);
+    assert_eq!(left().len(), 5);
+    app.close().await;
+}
+
+/// A rider who leaves takes his identifier along: whoever comes later with his name is not
+/// changed by what was meant for him.
+#[tokio::test]
+async fn a_command_for_a_rider_who_is_gone_finds_nobody() {
+    let bench = ready().await;
+    let app = &bench.app;
+    let anna = id_of(app, "Anna");
+    send(app, json!({"remove_race_bot": {"bot_id": anna}})).await;
+    send(app, json!("add_race_bot")).await;
+    assert_ne!(id_of(app, "Anna"), anna);
+    // Two swap their names; who was seen under an old one is still meant.
+    let (ben, carl) = (id_of(app, "Ben"), id_of(app, "Carl"));
+    for (id, name) in [(&ben, "Tmp"), (&carl, "Ben"), (&ben, "Carl")] {
+        let change = json!({"edit_race_bot": {"bot_id": id, "change": {"name": name}}});
+        send(app, change).await;
+    }
+    send(app, json!({"remove_race_bot": {"bot_id": ben}})).await;
+    assert_eq!(id_of(app, "Ben"), carl);
+    let before = race(app);
+    for command in [
+        json!({"remove_race_bot": {"bot_id": anna}}),
+        json!({"remove_race_bot": {"bot_id": ben}}),
+        json!({"edit_race_bot": {"bot_id": anna, "change": {"style": "steady"}}}),
+        json!({"add_race_attack": {"bot_id": ben, "at_m": null}}),
+    ] {
+        let sentence = refused(app, command).await;
+        assert_eq!(sentence, "This rider is not there any more.");
+    }
+    assert_eq!(race(app), before);
     app.close().await;
 }
 
@@ -339,7 +400,8 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     assert!(places.iter().all(|mark| mark.at_text.ends_with(" to go")));
 
     go_to(app, "round_hill", "main").await;
-    let add = json!({"add_race_attack": {"bot_id": "Dora", "at_m": null}});
+    let dora = id_of(app, "Dora");
+    let add = json!({"add_race_attack": {"bot_id": dora, "at_m": null}});
     send(app, add).await;
     let by_hand = race(app);
     assert_eq!(by_hand.laps.value, 7);
@@ -363,7 +425,11 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     assert!(laps.starts_with("This road is no loop"), "{laps}");
     // It is timed without them, and changed as anywhere.
     timed(app).await;
-    send(app, json!({"remove_race_bot": {"bot_id": "Anna"}})).await;
+    send(
+        app,
+        json!({"remove_race_bot": {"bot_id": id_of(app, "Anna")}}),
+    )
+    .await;
 
     // Back on the first one everything is there again.
     go_to(app, "round_hill", "main").await;
@@ -439,7 +505,11 @@ async fn a_road_that_cannot_be_raced_says_why() {
             .all(|a| a.at_m.is_none())
     );
     // The riders can be changed all the same, and are there on the next road.
-    send(app, json!({"remove_race_bot": {"bot_id": "Anna"}})).await;
+    send(
+        app,
+        json!({"remove_race_bot": {"bot_id": id_of(app, "Anna")}}),
+    )
+    .await;
     go_to(app, "round_hill", "main").await;
     assert_eq!((race(app).bots.len(), race(app).problem_text), (10, None));
     app.close().await;
@@ -546,7 +616,8 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
     let bench = ready().await;
     let app = &bench.app;
     let before = race(app);
-    let ben = |change: Value| json!({"edit_race_bot": {"bot_id": "Ben", "change": change}});
+    let id = id_of(app, "Ben");
+    let ben = |change: Value| json!({"edit_race_bot": {"bot_id": id, "change": change}});
     for (command, sentence) in [
         (
             json!({"set_race_laps": {"laps": 0}}),
@@ -597,10 +668,10 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
     assert_eq!(refused(app, remove["command"].clone()).await, sentence);
     send(app, json!({"set_race_bots": {"count": 20}})).await;
     let add = offer(&seen(app)["offers"], "Add a rider");
-    assert_eq!(add["refused_text"], "There are 20 at most.");
+    assert_eq!(add["refused_text"], "There can be 20 riders at most.");
     assert_eq!(
         refused(app, add["command"].clone()).await,
-        "There are 20 at most."
+        "There can be 20 riders at most."
     );
     app.close().await;
 }

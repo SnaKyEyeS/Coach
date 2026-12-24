@@ -43,7 +43,7 @@ pub use profile::{
 pub use proposal::{
     Change, Decision, Draft, Fallen, Former, Proposal, ProposalStatus, Reversal, SettingChange,
 };
-pub use race::LastRace;
+pub use race::{KeptAttack, KeptBot, LastRace, MOST_ATTACKS};
 pub use record::{EntityLink, Record, Source};
 pub use sync::{PendingOperation, SyncOperation, SyncState};
 

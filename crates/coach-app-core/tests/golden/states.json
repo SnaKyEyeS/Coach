@@ -14455,7 +14455,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Anna/1",
+                          "attack_id": "a2",
                           "change": {
                             "duration_s": 15
                           }
@@ -14472,7 +14472,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Anna/1",
+                          "attack_id": "a2",
                           "change": {
                             "duration_s": 30
                           }
@@ -14489,7 +14489,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Anna/1",
+                          "attack_id": "a2",
                           "change": {
                             "duration_s": 45
                           }
@@ -14502,14 +14502,14 @@
                       "refused_text": null
                     }
                   ],
-                  "id": "Anna/1",
+                  "id": "a2",
                   "offers": [
                     {
                       "about_text": null,
                       "action": "remove",
                       "command": {
                         "remove_race_attack": {
-                          "attack_id": "Anna/1"
+                          "attack_id": "a2"
                         }
                       },
                       "confirm_text": null,
@@ -14528,7 +14528,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Anna/1",
+                          "attack_id": "a2",
                           "change": {
                             "strength_percent": 110
                           }
@@ -14545,7 +14545,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Anna/1",
+                          "attack_id": "a2",
                           "change": {
                             "strength_percent": 120
                           }
@@ -14562,7 +14562,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Anna/1",
+                          "attack_id": "a2",
                           "change": {
                             "strength_percent": 130
                           }
@@ -14579,7 +14579,7 @@
                 }
               ],
               "ftp_w": 220.5,
-              "id": "Anna",
+              "id": "r1-1",
               "level": {
                 "least": 30,
                 "most": 200,
@@ -14600,7 +14600,7 @@
                   "command": {
                     "add_race_attack": {
                       "at_m": null,
-                      "bot_id": "Anna"
+                      "bot_id": "r1-1"
                     }
                   },
                   "confirm_text": null,
@@ -14624,7 +14624,7 @@
                   "action": "remove",
                   "command": {
                     "remove_race_bot": {
-                      "bot_id": "Anna"
+                      "bot_id": "r1-1"
                     }
                   },
                   "confirm_text": null,
@@ -14642,7 +14642,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Anna",
+                      "bot_id": "r1-1",
                       "change": {
                         "style": "steady"
                       }
@@ -14659,7 +14659,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Anna",
+                      "bot_id": "r1-1",
                       "change": {
                         "style": "climber"
                       }
@@ -14676,7 +14676,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Anna",
+                      "bot_id": "r1-1",
                       "change": {
                         "style": "sprinter"
                       }
@@ -14705,7 +14705,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Ben/1",
+                          "attack_id": "a1-1-2497e41907a354cf",
                           "change": {
                             "duration_s": 15
                           }
@@ -14722,7 +14722,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Ben/1",
+                          "attack_id": "a1-1-2497e41907a354cf",
                           "change": {
                             "duration_s": 30
                           }
@@ -14739,7 +14739,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Ben/1",
+                          "attack_id": "a1-1-2497e41907a354cf",
                           "change": {
                             "duration_s": 45
                           }
@@ -14752,14 +14752,14 @@
                       "refused_text": null
                     }
                   ],
-                  "id": "Ben/1",
+                  "id": "a1-1-2497e41907a354cf",
                   "offers": [
                     {
                       "about_text": null,
                       "action": "remove",
                       "command": {
                         "remove_race_attack": {
-                          "attack_id": "Ben/1"
+                          "attack_id": "a1-1-2497e41907a354cf"
                         }
                       },
                       "confirm_text": null,
@@ -14778,7 +14778,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Ben/1",
+                          "attack_id": "a1-1-2497e41907a354cf",
                           "change": {
                             "strength_percent": 110
                           }
@@ -14795,7 +14795,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Ben/1",
+                          "attack_id": "a1-1-2497e41907a354cf",
                           "change": {
                             "strength_percent": 120
                           }
@@ -14812,7 +14812,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Ben/1",
+                          "attack_id": "a1-1-2497e41907a354cf",
                           "change": {
                             "strength_percent": 130
                           }
@@ -14829,7 +14829,7 @@
                 }
               ],
               "ftp_w": 218.4,
-              "id": "Ben",
+              "id": "r1-2",
               "level": {
                 "least": 30,
                 "most": 200,
@@ -14850,7 +14850,7 @@
                   "command": {
                     "add_race_attack": {
                       "at_m": null,
-                      "bot_id": "Ben"
+                      "bot_id": "r1-2"
                     }
                   },
                   "confirm_text": null,
@@ -14874,7 +14874,7 @@
                   "action": "remove",
                   "command": {
                     "remove_race_bot": {
-                      "bot_id": "Ben"
+                      "bot_id": "r1-2"
                     }
                   },
                   "confirm_text": null,
@@ -14892,7 +14892,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Ben",
+                      "bot_id": "r1-2",
                       "change": {
                         "style": "steady"
                       }
@@ -14909,7 +14909,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Ben",
+                      "bot_id": "r1-2",
                       "change": {
                         "style": "climber"
                       }
@@ -14926,7 +14926,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Ben",
+                      "bot_id": "r1-2",
                       "change": {
                         "style": "sprinter"
                       }
@@ -14955,7 +14955,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Carl/1",
+                          "attack_id": "a1-2-2497e41907a354cf",
                           "change": {
                             "duration_s": 15
                           }
@@ -14972,7 +14972,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Carl/1",
+                          "attack_id": "a1-2-2497e41907a354cf",
                           "change": {
                             "duration_s": 30
                           }
@@ -14989,7 +14989,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Carl/1",
+                          "attack_id": "a1-2-2497e41907a354cf",
                           "change": {
                             "duration_s": 45
                           }
@@ -15002,14 +15002,14 @@
                       "refused_text": null
                     }
                   ],
-                  "id": "Carl/1",
+                  "id": "a1-2-2497e41907a354cf",
                   "offers": [
                     {
                       "about_text": null,
                       "action": "remove",
                       "command": {
                         "remove_race_attack": {
-                          "attack_id": "Carl/1"
+                          "attack_id": "a1-2-2497e41907a354cf"
                         }
                       },
                       "confirm_text": null,
@@ -15028,7 +15028,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Carl/1",
+                          "attack_id": "a1-2-2497e41907a354cf",
                           "change": {
                             "strength_percent": 110
                           }
@@ -15045,7 +15045,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Carl/1",
+                          "attack_id": "a1-2-2497e41907a354cf",
                           "change": {
                             "strength_percent": 120
                           }
@@ -15062,7 +15062,7 @@
                       "action": "choose",
                       "command": {
                         "edit_race_attack": {
-                          "attack_id": "Carl/1",
+                          "attack_id": "a1-2-2497e41907a354cf",
                           "change": {
                             "strength_percent": 130
                           }
@@ -15078,12 +15078,12 @@
                   "text": "560 m to go · 50 s"
                 }
               ],
-              "ftp_w": 214.20000000000002,
-              "id": "Carl",
+              "ftp_w": 214.2,
+              "id": "r1-3",
               "level": {
                 "least": 30,
                 "most": 200,
-                "text": "102 % · 3.2 W/kg",
+                "text": "102 % · 3.1 W/kg",
                 "value": 102
               },
               "mass": {
@@ -15100,7 +15100,7 @@
                   "command": {
                     "add_race_attack": {
                       "at_m": null,
-                      "bot_id": "Carl"
+                      "bot_id": "r1-3"
                     }
                   },
                   "confirm_text": null,
@@ -15124,7 +15124,7 @@
                   "action": "remove",
                   "command": {
                     "remove_race_bot": {
-                      "bot_id": "Carl"
+                      "bot_id": "r1-3"
                     }
                   },
                   "confirm_text": null,
@@ -15142,7 +15142,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Carl",
+                      "bot_id": "r1-3",
                       "change": {
                         "style": "steady"
                       }
@@ -15159,7 +15159,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Carl",
+                      "bot_id": "r1-3",
                       "change": {
                         "style": "climber"
                       }
@@ -15176,7 +15176,7 @@
                   "action": "choose",
                   "command": {
                     "edit_race_bot": {
-                      "bot_id": "Carl",
+                      "bot_id": "r1-3",
                       "change": {
                         "style": "sprinter"
                       }
@@ -15282,7 +15282,7 @@
             {
               "at_m": 1000.0,
               "at_text": "Lap 2, climb 1",
-              "id": "Ben/1",
+              "id": "a1-1-2497e41907a354cf",
               "is_movable": true,
               "kind": "attack",
               "label": "Ben"
@@ -15290,7 +15290,7 @@
             {
               "at_m": 1304.0,
               "at_text": "580 m to go",
-              "id": "Anna/1",
+              "id": "a2",
               "is_movable": true,
               "kind": "attack",
               "label": "Anna"

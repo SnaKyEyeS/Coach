@@ -23,7 +23,7 @@
   "add_race_attack": {
     "add_race_attack": {
       "at_m": 9500.0,
-      "bot_id": "Anna"
+      "bot_id": "r1-1"
     }
   },
   "add_race_bot": "add_race_bot",
@@ -176,7 +176,7 @@
   },
   "edit_race_attack": {
     "edit_race_attack": {
-      "attack_id": "Anna/1",
+      "attack_id": "a7",
       "change": {
         "duration_s": 60
       }
@@ -184,7 +184,7 @@
   },
   "edit_race_bot": {
     "edit_race_bot": {
-      "bot_id": "Anna",
+      "bot_id": "r1-1",
       "change": {
         "style": "wheel_sucker"
       }
@@ -250,7 +250,7 @@
   "move_race_attack": {
     "move_race_attack": {
       "at_m": 12400.0,
-      "attack_id": "Anna/1"
+      "attack_id": "a7"
     }
   },
   "move_session": {
@@ -352,12 +352,12 @@
   },
   "remove_race_attack": {
     "remove_race_attack": {
-      "attack_id": "Anna/1"
+      "attack_id": "a7"
     }
   },
   "remove_race_bot": {
     "remove_race_bot": {
-      "bot_id": "Anna"
+      "bot_id": "r1-1"
     }
   },
   "reset_setting": {

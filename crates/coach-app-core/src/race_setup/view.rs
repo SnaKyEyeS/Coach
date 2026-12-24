@@ -2,14 +2,13 @@
 
 use std::time::Duration;
 
+use coach_core::model::{KeptAttack, KeptBot, MOST_ATTACKS};
 use coach_core::race::laps::{Laps, Misplaced};
-use coach_core::race::plan::{
-    Attack, AttackStart, BotPlan, Level, MASS_KG, MOST_BOTS, Order, RIDER_FTP_PERCENT, Style,
-};
+use coach_core::race::plan::{AttackStart, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, Style};
 use coach_core::race::presets::{FieldLevel, MOST_LAPS, Temper};
 use coach_core::race::resolve::ResolvedRace;
 
-use super::edit::{AttackChange, BotChange, MOST_ATTACKS, attack_id};
+use super::edit::{AttackChange, BotChange, ENOUGH, FULL};
 use super::times::Time;
 use super::{Amount, MarkKind, RaceAttack, RaceBot, RaceMark, RaceSetup, Setup};
 use crate::command::Command;
@@ -32,18 +31,8 @@ pub(super) fn of(setup: &Setup, resolved: &Result<ResolvedRace, String>, time: T
     let (last, laps) = (&setup.last, &setup.laps);
     let has_road = setup.ground.problem.is_none();
     let is_loop = setup.ground.is_loop();
-    let percents: Vec<f64> = last.plan.bots.iter().map(|b| percent(setup, b)).collect();
-    let watts = |index: usize| {
-        let race = resolved.as_ref().ok()?;
-        Some(race.bots.get(index)?.ftp_w)
-    };
-    let bots: Vec<RaceBot> = last
-        .plan
-        .bots
-        .iter()
-        .enumerate()
-        .map(|(index, plan)| bot(setup, plan, percents[index], watts(index)))
-        .collect();
+    let percents: Vec<f64> = last.bots.iter().map(|bot| bot.level_percent).collect();
+    let bots: Vec<RaceBot> = last.bots.iter().map(|kept| bot(setup, kept)).collect();
     let attacks = bots.iter().map(|bot| bot.attacks.len()).sum();
     let count = bots.len() as u32;
     let (level_text, temper_text) = (level_text(&percents), attacks_text(attacks));
@@ -126,7 +115,7 @@ pub(super) fn of(setup: &Setup, resolved: &Result<ResolvedRace, String>, time: T
         is_customized: last.is_customized,
         offers: vec![
             Offer::new(Action::Add, "Add a rider", Command::AddRaceBot)
-                .unless((count >= MOST_BOTS).then(|| format!("There are {MOST_BOTS} at most."))),
+                .unless((count >= MOST_BOTS).then_some(FULL)),
             Offer {
                 about_text: Some(
                     "The same riders, and other events. Without it the race is the same one again."
@@ -251,26 +240,18 @@ fn tempers(setup: &Setup) -> Vec<Offer> {
     Temper::ALL.map(offer).into()
 }
 
-/// How strong he is, in percent of the rider's FTP; 0 if that is not known.
-fn percent(setup: &Setup, bot: &BotPlan) -> f64 {
-    match bot.level {
-        Level::PercentRiderFtp(percent) => percent,
-        Level::WattsPerKg(watts) => {
-            let mass = bot.mass_kg.unwrap_or(setup.ground.mass_kg);
-            let ftp = setup.ground.ftp.map(|ftp| ftp.as_f64());
-            ftp.map_or(0.0, |ftp| watts * mass / ftp * 100.0)
-        }
-    }
-}
-
 fn whole(range: &std::ops::RangeInclusive<f64>) -> (u32, u32) {
     (range.start().round() as u32, range.end().round() as u32)
 }
 
-fn bot(setup: &Setup, plan: &BotPlan, percent: f64, ftp_w: Option<f64>) -> RaceBot {
-    let mass = plan.mass_kg.unwrap_or(setup.ground.mass_kg);
+fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
+    let (percent, mass) = (
+        plan.level_percent,
+        plan.mass_kg.unwrap_or(setup.ground.mass_kg),
+    );
+    let ftp_w = setup.ground.ftp.map(|ftp| ftp.as_f64() * percent / 100.0);
     let edit = |change: BotChange| Command::EditRaceBot {
-        bot_id: plan.name.clone(),
+        bot_id: plan.id.clone(),
         change,
     };
     let style = |style: Style| Offer {
@@ -279,14 +260,14 @@ fn bot(setup: &Setup, plan: &BotPlan, percent: f64, ftp_w: Option<f64>) -> RaceB
     };
     let ((level_least, level_most), (mass_least, mass_most)) =
         (whole(&RIDER_FTP_PERCENT), whole(&MASS_KG));
-    let is_last = setup.last.plan.bots.len() <= 1;
-    let bot_id = || plan.name.clone();
+    let is_last = setup.last.bots.len() <= 1;
+    let bot_id = || plan.id.clone();
     let add = Command::AddRaceAttack {
         bot_id: bot_id(),
         at_m: None,
     };
-    let no_attack = if plan.orders.len() >= MOST_ATTACKS {
-        Some(format!("Nobody attacks more than {MOST_ATTACKS} times."))
+    let no_attack = if plan.attacks.len() >= MOST_ATTACKS {
+        Some(ENOUGH.to_owned())
     } else {
         setup.no_attack()
     };
@@ -316,10 +297,9 @@ fn bot(setup: &Setup, plan: &BotPlan, percent: f64, ftp_w: Option<f64>) -> RaceB
             },
         },
         attacks: plan
-            .orders
+            .attacks
             .iter()
-            .enumerate()
-            .map(|(index, Order::Attack(attack))| self::attack(setup, plan, index, attack, ftp_w))
+            .map(|kept| attack(setup, plan, kept, ftp_w))
             .collect(),
         offers: vec![
             Offer::new(Action::Add, "Add an attack", add).unless(no_attack),
@@ -341,14 +321,8 @@ fn with_present<T: PartialOrd + Copy>(offered: &[T], present: T) -> Vec<T> {
     before.chain([&present]).chain(after).copied().collect()
 }
 
-fn attack(
-    setup: &Setup,
-    bot: &BotPlan,
-    index: usize,
-    attack: &Attack,
-    ftp_w: Option<f64>,
-) -> RaceAttack {
-    let id = attack_id(&bot.name, index);
+fn attack(setup: &Setup, bot: &KeptBot, kept: &KeptAttack, ftp_w: Option<f64>) -> RaceAttack {
+    let (id, attack) = (kept.id.clone(), &kept.attack);
     let edit = |change: AttackChange| Command::EditRaceAttack {
         attack_id: id.clone(),
         change,
@@ -437,7 +411,6 @@ fn marks(setup: &Setup, bots: &[RaceBot]) -> Vec<RaceMark> {
     let laps = (2..=setup.laps.count()).map(|lap| {
         let at_m = setup.laps.lap_m() * f64::from(lap - 1);
         RaceMark {
-            // An attack has a stroke in its identifier, and this has none.
             id: format!("lap {lap}"),
             at_m,
             at_text: road_length(at_m),
@@ -465,9 +438,11 @@ fn marks(setup: &Setup, bots: &[RaceBot]) -> Vec<RaceMark> {
 
 /// The mark of an attack, as it is shown.
 pub(super) fn mark_of(setup: &Setup, attack_id: &str) -> Option<RaceMark> {
-    let bots = setup.last.plan.bots.iter();
-    let bots: Vec<_> = bots
-        .map(|plan| bot(setup, plan, percent(setup, plan), None))
+    let bots: Vec<_> = setup
+        .last
+        .bots
+        .iter()
+        .map(|kept| bot(setup, kept))
         .collect();
     let mut marks = marks(setup, &bots).into_iter();
     marks.find(|mark| mark.kind == MarkKind::Attack && mark.id == attack_id)

@@ -264,7 +264,7 @@
     "placed_attack": {
       "at_m": 1304.0,
       "at_text": "580 m to go",
-      "id": "Anna/1",
+      "id": "a2",
       "is_movable": true,
       "kind": "attack",
       "label": "Anna"

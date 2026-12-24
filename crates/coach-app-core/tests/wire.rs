@@ -330,26 +330,26 @@ fn commands() -> Vec<Command> {
         C::ShuffleRace,
         C::AddRaceBot,
         C::EditRaceBot {
-            bot_id: "Anna".to_owned(),
+            bot_id: "r1-1".to_owned(),
             change: BotChange::Style(Style::WheelSucker),
         },
         C::RemoveRaceBot {
-            bot_id: "Anna".to_owned(),
+            bot_id: "r1-1".to_owned(),
         },
         C::AddRaceAttack {
-            bot_id: "Anna".to_owned(),
+            bot_id: "r1-1".to_owned(),
             at_m: Some(9500.0),
         },
         C::EditRaceAttack {
-            attack_id: "Anna/1".to_owned(),
+            attack_id: "a7".to_owned(),
             change: AttackChange::DurationS(60),
         },
         C::MoveRaceAttack {
-            attack_id: "Anna/1".to_owned(),
+            attack_id: "a7".to_owned(),
             at_m: 12_400.0,
         },
         C::RemoveRaceAttack {
-            attack_id: "Anna/1".to_owned(),
+            attack_id: "a7".to_owned(),
         },
         C::StartRide,
         C::Act {
@@ -785,8 +785,11 @@ async fn every_state_answer_and_failure_can_be_sent() {
     // A race there, with an attack that was put by hand.
     let race = RideChoice::Race;
     ask(Command::Choose { ride: race }).await;
+    let bot_id = app.race_setup().latest().race.as_ref().unwrap().bots[0]
+        .id
+        .clone();
     ask(Command::AddRaceAttack {
-        bot_id: "Anna".to_owned(),
+        bot_id,
         at_m: Some(1300.0),
     })
     .await;

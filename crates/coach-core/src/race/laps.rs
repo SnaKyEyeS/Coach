@@ -1,7 +1,7 @@
 //! The laps of a course, one after another, and where on them an attack may start.
 
 use super::plan::AttackStart;
-use super::road::line_up_m;
+use super::road::{digest, digest_of, line_up_m};
 use crate::course::Course;
 
 /// Closer to the line than this, in metres, everybody sprints and nobody attacks: judgement.
@@ -21,6 +21,8 @@ const STEP_M: f64 = 10.0;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Laps {
     count: u32,
+    /// To know the course by.
+    course: u64,
     lap_m: f64,
     /// Where the climbs of one lap begin.
     feet_m: Vec<f64>,
@@ -83,6 +85,7 @@ impl Laps {
     pub fn new(course: &Course, count: u32) -> Self {
         Self {
             count,
+            course: digest(course),
             lap_m: course.length().0,
             feet_m: course.climbs().iter().map(|climb| climb.start.0).collect(),
         }
@@ -92,6 +95,13 @@ impl Laps {
     #[must_use]
     pub fn count(&self) -> u32 {
         self.count
+    }
+
+    /// A number that is another one for another course, for more laps or fewer, and for
+    /// another seed.
+    #[must_use]
+    pub fn digest(&self, seed: u32) -> u64 {
+        digest_of([self.course, self.count.into(), seed.into()].into_iter())
     }
 
     /// The length of one, in metres.
