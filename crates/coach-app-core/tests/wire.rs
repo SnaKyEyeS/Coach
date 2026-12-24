@@ -185,9 +185,13 @@ fn commands() -> Vec<Command> {
             id: id("ride"),
             annotation: Annotation::Effort(Some(7)),
         },
-        C::AnswerPublication {
-            id: id("ride"),
-            publish: false,
+        C::PrepareStravaPost {
+            ride_id: id("ride"),
+        },
+        C::CloseStravaPost,
+        C::NotePublication {
+            ride_id: id("ride"),
+            is_published: true,
         },
         C::FitFile { id: id("ride") },
         C::MakeFitFile { id: id("ride") },
@@ -727,6 +731,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
         "left": 0.25, "top": -0.125, "width": 0.25, "height": 0.375,
     }]);
     ask(Command::CloseRouteMap).await;
+    ask(Command::CloseStravaPost).await;
     // A folder with a route in it, and one that comes.
     let downloads = bench.root.path().join("Downloads");
     std::fs::create_dir_all(&downloads).unwrap();
@@ -752,7 +757,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let copy = tempfile::tempdir().unwrap();
     common::copy(bench.root.path(), copy.path());
     let sim = coach_devices::transport::sim::SimTransport::new(3);
-    let other = common::open(&copy, &sim, common::clock(TODAY.tomorrow().unwrap()));
+    let mut options = common::options(&copy, &sim, common::clock(TODAY.tomorrow().unwrap()));
+    options.worlds = Some(copy.path().join("worlds"));
+    let other = coach_app_core::App::attach(options).unwrap();
     let snapshot = other.snapshot(Area::Launch);
     let mut json = round_trip(&snapshot);
     shorten(&mut json);
@@ -767,6 +774,19 @@ async fn every_state_answer_and_failure_can_be_sent() {
         .unwrap();
     let json = round_trip(&saved);
     answers.insert(name(&json), json);
+    // That ride made ready for Strava.
+    let rides = other.rides_between(TODAY, TODAY).await.unwrap();
+    let ride_id = rides.last().unwrap().id;
+    let prepare = Command::PrepareStravaPost { ride_id };
+    other.dispatch(prepare).await.unwrap();
+    let mut ready = round_trip(&other.snapshot(Area::StravaPost));
+    shorten(&mut ready);
+    let post = &mut ready["state"]["strava_post"]["post"];
+    let folder = "/home/rider/Downloads";
+    let file = post["file_name"].as_str().unwrap();
+    post["file_path"] = format!("{folder}/{file}").into();
+    post["folder_path"] = folder.into();
+    states.insert("strava_post, made ready".to_owned(), ready);
     let path = common::EXAMPLE_PLAN.to_owned();
     let imported = other.dispatch(Command::ImportFile { path }).await.unwrap();
     let json = round_trip(&imported);

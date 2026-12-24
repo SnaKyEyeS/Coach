@@ -163,6 +163,10 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
         app.worlds = Some(worlds);
         app.worlds_from = from;
     }
+    // What is ridden on simulated devices stays with its data.
+    if !settled.is_simulated {
+        app.downloads = dirs::download_dir();
+    }
     let host = Host::start(HostOptions {
         grace: Duration::from_secs(settled.grace),
         services: services(&settled.data, &settled.runtime),

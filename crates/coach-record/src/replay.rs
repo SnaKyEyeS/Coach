@@ -170,6 +170,29 @@ pub enum ReplayError {
 }
 
 impl Ride {
+    /// Whether it was anywhere on Earth, be it in a virtual world laid there.
+    #[must_use]
+    pub fn has_places(&self) -> bool {
+        self.seconds().any(|second| {
+            let position = second.position;
+            position.is_some_and(|position| position.lat.is_some() && position.lon.is_some())
+        })
+    }
+
+    /// The same ride without them; the altitudes stay.
+    #[must_use]
+    pub fn without_places(&self) -> Self {
+        let mut ride = self.clone();
+        for item in &mut ride.items {
+            if let Item::Second(second) = item
+                && let Some(position) = &mut second.position
+            {
+                (position.lat, position.lon) = (None, None);
+            }
+        }
+        ride
+    }
+
     /// The ride's seconds, in order.
     pub fn seconds(&self) -> impl Iterator<Item = &Second> {
         self.items.iter().filter_map(|item| match item {

@@ -1,10 +1,15 @@
 //! Strava: the place for it, and nothing that talks to it.
 //!
-//! The app publishes there only, one ride at a time, when the rider says so
-//! (decisions 14 and 25). Uploading through the API needs a paid subscription, which
-//! the owner does not have, so for now the app shows the FIT file and the rider
-//! uploads it by hand. [`Strava`] is there so that the rest of the app can already
-//! treat it as a target; everything it is asked for is refused with that reason.
+//! The app publishes there only, one ride at a time, when the rider says so (decisions 14
+//! and 25). Uploading through the API needs a paid subscription, which the owner does not
+//! have: the app prepares the file and the words, and he uploads them himself on
+//! [`UPLOAD_PAGE`]. That goes past the queue: nothing waits to be sent.
+//!
+//! [`Strava`] keeps the place for a client that uploads by itself, for a rider with a
+//! subscription. Until then everything it is asked for is refused with that reason. Such a
+//! client is one more [`SyncTarget`]: [`RideUpload`] has the name, the description and the
+//! file that are prepared now, and lacks only the kind of sport, should Strava not read it
+//! from the file. The setting `strava.publish` gets its "always" back with it.
 //!
 //! # What an implementation needs
 //!
@@ -34,12 +39,8 @@ use crate::platform::{
 /// The name under which its sync states are stored.
 pub const NAME: &str = "Strava";
 
-/// Why nothing can be published there, for the rider; `None` once it can. Nobody is
-/// asked whether to publish before.
-#[must_use]
-pub fn unavailable() -> Option<&'static str> {
-    Some("Publishing to Strava is not available yet. You can upload the FIT file on strava.com.")
-}
+/// Where a file is uploaded by hand.
+pub const UPLOAD_PAGE: &str = "https://www.strava.com/upload/select";
 
 /// Strava, not connected.
 #[derive(Debug, Clone, Copy, Default)]

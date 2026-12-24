@@ -399,7 +399,11 @@ fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
                 name: card.name.clone(),
                 about_text: None,
                 reach: pace.map(|pace| pace.reach(Some(&loaded.course))),
-                preview: Some(Arc::new(preview(&loaded))),
+                preview: Some(Arc::new(RoutePreview {
+                    // It is only laid there, and no map of that place shows it.
+                    track: None,
+                    ..preview(&loaded)
+                })),
                 is_chosen,
                 choose: choose(Some(&card.id), MAIN, &card.name, is_chosen),
                 source_text: "Virtual road".to_owned(),

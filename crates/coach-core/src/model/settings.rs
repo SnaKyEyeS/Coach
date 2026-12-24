@@ -422,16 +422,17 @@ pub static COACH_EFFORT: Setting<String> = Setting::choice(
     ],
 );
 
-/// What happens with a finished ride and Strava (decision 14).
+/// What happens with a finished ride and Strava (decision 14). "Always" comes back with a
+/// client that can upload: by hand, nothing is published without the rider.
 pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
     "strava.publish",
     "Publish rides to Strava",
-    "What happens when a ride has been saved.",
+    "What happens when a ride has been saved. The app prepares the file and the words; you \
+     upload it yourself.",
     "ask",
     &[
         option("ask", "Ask after each ride"),
-        option("always", "Always"),
-        option("never", "Never"),
+        option("never", "Never ask"),
     ],
 );
 
@@ -693,7 +694,7 @@ mod tests {
         assert!(check("strava.publish", &text("never")).is_ok());
         assert_eq!(
             check("strava.publish", &text("maybe")).map_err(|error| error.to_string()),
-            Err("strava.publish must be one of ask, always, never, not \"maybe\"".to_owned())
+            Err("strava.publish must be one of ask, never, not \"maybe\"".to_owned())
         );
         assert_eq!(
             check("coach.effort", &text("heroic")).map_err(|error| error.to_string()),

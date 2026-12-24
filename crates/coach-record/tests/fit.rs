@@ -78,6 +78,13 @@ fn a_synthetic_ride_is_a_complete_activity() -> Result<(), AnyError> {
     );
     assert_eq!(text(&messages[0], "type"), "activity");
     assert_eq!(text(&messages[0], "manufacturer"), "development");
+    // The file goes to others: the app does not put its name on it.
+    for name in ["Coach", "coach"] {
+        let is_there = bytes
+            .windows(name.len())
+            .any(|bytes| bytes == name.as_bytes());
+        assert!(!is_there, "{name}");
+    }
     assert_eq!(text(&messages[2], "field_name"), "Power2");
     assert_eq!(text(&messages[2], "units"), "watts");
     assert_eq!(text(&messages[4], "product_name"), "Simulated pedals");
@@ -300,6 +307,11 @@ fn a_course_gives_altitude_grade_position_and_ascent() -> Result<(), AnyError> {
     assert!((latitude - 50.8).abs() < 1e-6);
     assert!(field(last, "power").is_none());
     let session = of(&messages, MesgNum::Session)[0];
+    // It was somewhere, and not outdoors.
+    for message in of(&messages, MesgNum::Lap).into_iter().chain([session]) {
+        assert_eq!(text(message, "sport"), "cycling");
+        assert_eq!(text(message, "sub_sport"), "virtual_activity");
+    }
     assert_eq!(get(session, "total_ascent")?, 12.0);
     assert_eq!(get(session, "total_distance")?, 295.0);
     assert!(field(session, "avg_power").is_none());

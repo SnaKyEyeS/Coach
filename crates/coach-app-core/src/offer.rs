@@ -78,7 +78,7 @@ pub enum Action {
     Upload,
     /// Keep it here, and do not send it.
     KeepHere,
-    /// Publish it to Strava.
+    /// Make it ready for Strava.
     Publish,
     /// Make the file that is missing.
     MakeFile,

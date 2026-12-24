@@ -1,11 +1,10 @@
-//! How Coach identifies itself in a FIT file.
+//! How Coach identifies itself in a FIT file: by numbers. Its name is not in there, as the
+//! file may be published (the owner, 2026-12-24).
 
 /// Product number under the `development` manufacturer.
 pub const PRODUCT: u16 = 1;
 /// Serial number: one rider, one installation.
 pub const SERIAL: u32 = 1;
-/// Name shown for the recording device.
-pub const PRODUCT_NAME: &str = "Coach";
 /// Identifies the app as the author of its developer fields. A fixed random
 /// UUID; changing it makes platforms see a different field.
 pub const APPLICATION_ID: [u8; 16] = [

@@ -111,6 +111,12 @@
 			"at_m": 26700
 		}
 	],
+	"panel_colour": "#241018",
 	"picture": "picture.webp",
-	"panel_colour": "#241018"
+	"anchor": {
+		"place": "White Rim Road, Canyonlands",
+		"lat": 38.45253,
+		"lon": -109.78974,
+		"north_deg": 70
+	}
 }

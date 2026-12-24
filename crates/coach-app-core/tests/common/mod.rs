@@ -232,7 +232,9 @@ pub fn make_worlds(directory: &std::path::Path) {
     write(
         "round_hill",
         r#"{"id": "round_hill", "name": "The Round Hill", "description": "Up and down",
-            "route": "route.json", "length_m": 942, "climb_m": 24, "light": "evening"}"#,
+            "route": "route.json", "length_m": 942, "climb_m": 24, "light": "evening",
+            "anchor": {"place": "Muziekberg, Flemish Ardennes", "lat": 50.766, "lon": 3.644,
+            "north_deg": 90}}"#,
         &route.to_string(),
     );
     let climb: Vec<[f64; 3]> = (0..11)

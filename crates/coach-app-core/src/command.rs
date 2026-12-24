@@ -139,9 +139,13 @@ pub enum Command {
         id: Id<Ride>,
         annotation: Annotation,
     },
-    AnswerPublication {
-        id: Id<Ride>,
-        publish: bool,
+    PrepareStravaPost {
+        ride_id: Id<Ride>,
+    },
+    CloseStravaPost,
+    NotePublication {
+        ride_id: Id<Ride>,
+        is_published: bool,
     },
     FitFile {
         id: Id<Ride>,
@@ -521,9 +525,14 @@ impl App {
             C::AnnotateRide { id, annotation } => {
                 self.answer(self.annotate_ride(id, annotation), done)
             }
-            C::AnswerPublication { id, publish } => {
-                self.answer(self.answer_publication(id, publish), done)
+            C::PrepareStravaPost { ride_id } => {
+                self.answer(self.prepare_strava_post(ride_id), done)
             }
+            C::CloseStravaPost => self.answer(self.close_strava_post(), done),
+            C::NotePublication {
+                ride_id,
+                is_published,
+            } => self.answer(self.note_publication(ride_id, is_published), done),
             C::FitFile { id } => self.answer(self.fit_file(id), |path| {
                 Answer::Path(path.display().to_string())
             }),

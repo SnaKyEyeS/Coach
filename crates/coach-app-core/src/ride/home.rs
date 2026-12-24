@@ -70,7 +70,10 @@ pub(super) fn bring_home(
             match take_in(core, dir, Some(context)) {
                 Ok(ride) => {
                     end.ride = Some(ride);
-                    core.looks().review = Some(review::Open { id: ride });
+                    core.looks().review = Some(review::Open {
+                        id: ride,
+                        is_new: true,
+                    });
                     match saved.fit {
                         Ok(()) => {
                             has_file(core, ride);

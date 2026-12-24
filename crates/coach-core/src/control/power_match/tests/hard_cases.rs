@@ -65,11 +65,6 @@ fn inertia(controller: &PowerMatch) -> f64 {
     })
 }
 
-fn share(seconds: &[Second], is_so: impl Fn(MatchState) -> bool) -> f64 {
-    let count = seconds.iter().filter(|s| is_so(s.state())).count();
-    count as f64 / seconds.len() as f64
-}
-
 // Matching that must not give up
 
 #[test]
@@ -342,6 +337,107 @@ fn another_meters_cadence_is_no_change_of_speed() -> TestResult {
     Ok(())
 }
 
+// What the first rides showed
+
+/// Trainer and pedals as on the owner's rides, under a rider whose cadence wanders.
+fn as_ridden(cadence_wander: f64) -> PlantConfig {
+    PlantConfig {
+        cadence_wander,
+        ..PlantConfig::kickr_core_2()
+    }
+}
+
+#[test]
+fn an_early_shift_of_the_meters_is_followed_in_the_end() -> TestResult {
+    let mut late = 0;
+    for seed in 1..=100 {
+        let mut ride = Ride::with_noise(as_ridden(1.5), Matching::On, seed)?;
+        ride.step_to(80).ride(150);
+        // The pedals come to read 7 W less from 220 to 240 s on. In some rides that is
+        // first taken for a trainer that does not follow.
+        let seconds = ride.step_to(110).ride(450);
+        late += usize::from(settling_time(&seconds[90..], 110.0, 4.0) > 300);
+    }
+    // 26 of 400 other rides.
+    assert!(late <= 12, "{late} of 100 later than 5 min");
+    Ok(())
+}
+
+#[test]
+fn a_short_coast_takes_no_load_off() -> TestResult {
+    for (coast, phase) in [900, 2000, 3000]
+        .into_iter()
+        .flat_map(|coast| (0..10).map(move |phase| (coast, phase)))
+    {
+        let mut ride = Ride::new(as_ridden(0.0), Matching::On)?;
+        ride.step_to(110).ride(60);
+        let before = ride.last().commanded();
+        ride.plant.advance(Instant(60_000 + 100 * phase));
+        ride.plant.coast(Duration::from_millis(coast));
+        let seconds = ride.ride(12);
+        let least = seconds.iter().map(Second::commanded).fold(1e3, f64::min);
+        assert!(
+            least > before - 5.0,
+            "{coast} ms, phase {phase}: {before} to {least}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn legs_that_do_slow_down_are_relieved() -> TestResult {
+    // The trainer agrees, or a second turn does. One that has never counted says nothing.
+    for (trainer, after) in [(Some(38.0), 1), (Some(90.0), 2), (Some(0.0), 2), (None, 2)] {
+        let mut ride = Imposed::new(1)?;
+        ride.healthy(200, 30);
+        let mut told = Vec::new();
+        for _ in 0..3 {
+            let at = Instant(ride.now + 1000);
+            if let Some(rpm) = trainer {
+                ride.controller.trainer_cadence(Rpm(rpm), at);
+            }
+            ride.second(200, 40.0, ride.told);
+            told.push(ride.told);
+        }
+        let first = told.iter().position(|&watts| watts < 150.0);
+        assert_eq!(first, Some(after - 1), "trainer {trainer:?}: {told:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_slow_turn_followed_by_nothing_and_a_standstill_are_relieved() -> TestResult {
+    // The legs grind to a halt, and no further turn is reported.
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(200, 30);
+    ride.second(200, 30.0, 200.0);
+    assert!(ride.told > 180.0, "{}", ride.told);
+    let at = Instant(ride.now + 2000);
+    let after = ride.controller.update(Some(demand(200, 0)), at);
+    let told = after.diagnostics.commanded;
+    assert!(told.is_some_and(|watts| watts.0 < 100), "{told:?}");
+    // Pedals that say zero have waited long enough for a turn.
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(200, 30);
+    ride.second(200, 0.0, 0.0);
+    assert!(ride.told < 10.0, "{}", ride.told);
+    Ok(())
+}
+
+#[test]
+fn a_slow_first_turn_after_a_pause_is_met_with_a_light_load() -> TestResult {
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(200, 30);
+    // Not a word from the pedals for 20 s, and their last cadence was a good one.
+    for _ in 0..20 {
+        ride.now += 1000;
+        ride.controller.update(None, Instant(ride.now));
+    }
+    ride.second(200, 18.0, 20.0);
+    assert!(ride.told < 30.0, "{}", ride.told);
+    Ok(())
+}
+
 // Meters that are broken, riders that coast
 
 #[test]
@@ -578,6 +674,7 @@ fn a_new_step_is_no_way_around_the_growth() -> TestResult {
 fn a_new_step_at_a_slow_cadence_adds_its_eased_share() -> TestResult {
     let mut ride = Imposed::new(1)?;
     ride.healthy(100, 60);
+    ride.second(100, 5.0, ride.told);
     ride.second(100, 5.0, ride.told);
     let held = ride.told;
     assert!(held < 5.0, "{held}");

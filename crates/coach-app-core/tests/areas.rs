@@ -380,7 +380,7 @@ async fn a_ride_is_rated_published_and_deleted() {
         review().when
     );
     assert_eq!(review().upload, Transfer::NotSent);
-    assert!(matches!(review().publication, Publication::NotAvailable(_)));
+    assert!(matches!(review().publication, Publication::Open { .. }));
     assert_eq!(review().figures.best_20_minutes_w, None);
     assert!(review().figures.best_minute_w.is_some());
     // Without a threshold there are no zones for the heart.
@@ -406,36 +406,15 @@ async fn a_ride_is_rated_published_and_deleted() {
     let calendar = app.calendar().latest();
     assert_eq!(calendar.day(TODAY).unwrap().cards[0].title, "Test ride");
 
-    // Nothing can be published yet: the setting says so too, and an answer is refused
-    // instead of waiting for ever.
+    // Only what belongs to an account cannot be set while none is connected.
     let settings = app.settings().latest();
-    let strava = settings
-        .items
-        .iter()
-        .find(|i| i.key == "strava.publish")
-        .unwrap();
-    assert!(
-        strava
-            .unavailable
-            .as_ref()
-            .unwrap()
-            .contains("not available yet")
-    );
-    // Beside it only what belongs to an account, while none is connected.
     let unavailable: Vec<&str> = settings
         .items
         .iter()
         .filter(|item| item.unavailable.is_some())
         .map(|item| &*item.key)
         .collect();
-    assert_eq!(
-        unavailable,
-        ["sync.rides", "sync.calendar", "strava.publish"]
-    );
-    for answer in [true, false] {
-        let refused = app.answer_publication(ride, answer).await.unwrap_err();
-        assert_eq!(Some(&refused.to_string()), strava.unavailable.as_ref());
-    }
+    assert_eq!(unavailable, ["sync.rides", "sync.calendar"]);
 
     app.delete_ride(ride).await.unwrap();
     assert_eq!(*app.review().latest(), ReviewState::Closed);
@@ -1381,8 +1360,7 @@ async fn nothing_is_left_for_the_interface_to_word() {
         "{}",
         review.facts_text
     );
-    assert!(!review.can_publish);
-    assert!(review.publication_text.contains("not available yet"));
+    assert_eq!(review.publication_text, "Not published to Strava");
     let calendar = app.calendar().latest();
     let card = &calendar.day(TODAY).unwrap().cards[0];
     assert_eq!(card.status_text, "Done");

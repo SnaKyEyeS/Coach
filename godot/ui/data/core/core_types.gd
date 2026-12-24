@@ -184,6 +184,13 @@ static func live_ride(core: Node) -> LiveRideState:
 	return null if from.is_empty() else LiveRideState.new(from)
 
 
+## The ride that is made ready for Strava.
+## Null before the core has said it.
+static func strava_post(core: Node) -> StravaPostState:
+	var from: Dictionary = core.object("strava_post")
+	return null if from.is_empty() else StravaPostState.new(from)
+
+
 ## The rider.
 ## Null before the core has said it.
 static func rider(core: Node) -> RiderState:
@@ -295,7 +302,7 @@ class Action:
 	const UPLOAD := "upload"
 	## Keep it here, and do not send it.
 	const KEEP_HERE := "keep_here"
-	## Publish it to Strava.
+	## Make it ready for Strava.
 	const PUBLISH := "publish"
 	## Make the file that is missing.
 	const MAKE_FILE := "make_file"
@@ -700,7 +707,7 @@ class ProposalTopic:
 class PublicationWord:
 	## The rider has not answered.
 	const OPEN := "open"
-	## Nothing can be published there yet.
+	## It is not from here: whoever recorded it publishes it.
 	const NOT_AVAILABLE := "not_available"
 	## He does not want to.
 	const DECLINED := "declined"
@@ -4488,6 +4495,24 @@ class ProposalsState:
 			return all
 
 
+## What is asked once a ride is saved.
+class PublicationQuestion:
+	extends Read
+
+	## The question: "Publish to Strava?"
+	var text: String:
+		get:
+			return raw["text"]
+
+	## The answers. No is chosen already: going on without a word means it.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
 ## How far the workout that is chosen gets on a route.
 class Reach:
 	extends Read
@@ -4999,11 +5024,18 @@ class RideReview:
 		get:
 			return raw["publication_text"]
 
-	## Whether the rider can say now that it is to be published (`App::answer_publication`). Old:
-	## read `RideReview.offers`.
+	## Whether it can be sent there without him: never yet. He makes it ready with the offer to
+	## publish, and uploads it himself. Old: read `RideReview.offers`.
 	var can_publish: bool:
 		get:
 			return raw["can_publish"]
+
+	## What to ask him about it now that it has been saved; none once he has answered or gone on, or
+	## if he does not want to be asked. May be null.
+	var publication_question: PublicationQuestion:
+		get:
+			var value: Variant = raw["publication_question"]
+			return PublicationQuestion.new(value) if value is Dictionary else null
 
 	## The line under its name: when, where, and how it met the plan: "Mon 21 Dec 2026, 17:31 to
 	## 18:36 · indoor · done as planned".
@@ -6146,6 +6178,81 @@ class Stored:
 			return CourseInfo.new(raw["data"])
 
 
+## What there is to upload, and to paste.
+class StravaPost:
+	extends Read
+
+	## Which ride.
+	var ride_id: String:
+		get:
+			return raw["ride_id"]
+
+	## The title: "The Hairpins · Sweet spot 3 × 12".
+	var title: String:
+		get:
+			return raw["title"]
+
+	## The description, in a few lines.
+	var description: String:
+		get:
+			return raw["description"]
+
+	## The path of the file.
+	var file_path: String:
+		get:
+			return raw["file_path"]
+
+	## Its name.
+	var file_name: String:
+		get:
+			return raw["file_name"]
+
+	## The path of its folder.
+	var folder_path: String:
+		get:
+			return raw["folder_path"]
+
+	## The page to upload it on, to open in the browser.
+	var upload_url: String:
+		get:
+			return raw["upload_url"]
+
+	## What to know before, each in a sentence or two.
+	var notes: Array:
+		get:
+			return raw["notes"]
+
+	## The ride seen from above, as it is in the file: to the east and to the north, between 0 and
+	## 1, both in the same scale. Empty if the file has no positions.
+	var map: Array:
+		get:
+			return raw["map"]
+
+	## The altitudes in the file, at even distances; empty without a road.
+	var altitudes_m: Array:
+		get:
+			return raw["altitudes_m"]
+
+	## What he says of it afterwards: it is there, or it is not. One of them holds.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
+## The ride that is made ready for Strava.
+class StravaPostState:
+	extends Read
+
+	## It; none if none is. May be null.
+	var post: StravaPost:
+		get:
+			var value: Variant = raw["post"]
+			return StravaPost.new(value) if value is Dictionary else null
+
+
 ## Something that is not the same at intervals.icu and here.
 class SyncDifference:
 	extends Read
@@ -6981,6 +7088,12 @@ class WorldCard:
 	var picture: Variant:
 		get:
 			return raw["picture"]
+
+	## The real place it is laid at: "Lac de Roselend, Beaufortain"; none if it has none. A text, or
+	## null.
+	var place_text: Variant:
+		get:
+			return raw["place_text"]
 
 
 ## A world to ride in, or none.

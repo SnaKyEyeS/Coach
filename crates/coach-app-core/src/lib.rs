@@ -108,6 +108,7 @@
 //! depends on, or a task that publishes it, and its commands as methods of [`App`]
 //! and variants of [`Command`](command::Command).
 
+mod anchor;
 mod app;
 mod bluetooth;
 pub mod calendar;
@@ -139,6 +140,7 @@ pub mod ride;
 pub mod rider;
 mod sentence;
 pub mod settings;
+pub mod strava_post;
 pub mod sync;
 pub mod system;
 pub mod view;

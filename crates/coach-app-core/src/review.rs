@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
-use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{
     EntityLink, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
     RideOrigin, RiderOn, SyncState,
@@ -29,6 +28,7 @@ use crate::offer::{Action, Offer};
 use crate::preview::{ZoneTime, zone_times};
 use crate::reply::{Reply, Watch};
 use crate::rider::zone_reference;
+use crate::strava_post::{self, PublicationQuestion};
 use crate::sync;
 use crate::view::chart::round_up;
 use crate::view::format::{distance, heart_rate, height, power, when, whole};
@@ -139,7 +139,7 @@ impl From<&Transfer> for TransferWord {
 pub enum PublicationWord {
     /// The rider has not answered.
     Open,
-    /// Nothing can be published there yet.
+    /// It is not from here: whoever recorded it publishes it.
     NotAvailable,
     /// He does not want to.
     Declined,
@@ -248,9 +248,12 @@ pub struct RideReview {
     pub publication: Publication,
     /// That in words: "Published to Strava".
     pub publication_text: String,
-    /// Whether the rider can say now that it is to be published
-    /// ([`App::answer_publication`]).
+    /// Whether it can be sent there without him: never yet. He makes it ready with the offer
+    /// to publish, and uploads it himself.
     pub can_publish: bool,
+    /// What to ask him about it now that it has been saved; none once he has answered or gone
+    /// on, or if he does not want to be asked.
+    pub publication_question: Option<PublicationQuestion>,
     /// The line under its name: when, where, and how it met the plan: "Mon 21 Dec 2026,
     /// 17:31 to 18:36 · indoor · done as planned".
     pub facts_text: String,
@@ -365,9 +368,8 @@ fn offers(
         ));
         offers.push(Offer::new(Action::KeepHere, "Keep it here", answer(false)));
     }
-    if publication.can_be_asked() {
-        let publish = Command::AnswerPublication { id, publish: true };
-        offers.push(Offer::new(Action::Publish, "Publish to Strava", publish));
+    if !matches!(publication, Publication::NotAvailable(_)) {
+        offers.push(strava_post::prepare(id));
     }
     if fit_file == FitFile::Missing {
         let make = Command::MakeFitFile { id };
@@ -574,10 +576,10 @@ pub enum Publication {
     /// The rider has not been asked, or not answered. `suggested` says what his
     /// setting would do.
     Open {
-        /// Whether publishing is the default.
+        /// Whether publishing is the default: never yet.
         suggested: bool,
     },
-    /// Nothing can be published there yet. Why, for the rider, who is not asked.
+    /// It is not from here. Who publishes it, for the rider, who is not asked.
     NotAvailable(String),
     /// He does not want to publish it.
     Declined,
@@ -588,6 +590,8 @@ pub enum Publication {
 /// The ride that is looked at.
 pub(crate) struct Open {
     pub(crate) id: Id<Ride>,
+    /// It has just been ridden, and he has not looked away since.
+    pub(crate) is_new: bool,
 }
 
 /// The ride last read: opening it takes a while, and every note the rider makes
@@ -765,24 +769,21 @@ impl Publication {
             Self::Wanted(Transfer::Refused(why)) => format!("Strava refused it: {why}"),
         }
     }
-
-    /// Whether the rider can say now that it is to be published.
-    fn can_be_asked(&self) -> bool {
-        matches!(self, Self::Open { .. } | Self::Declined)
-    }
 }
 
-fn publication(
-    state: Option<&SyncState>,
-    suggested: bool,
-    unavailable: Option<&str>,
-) -> Publication {
-    if let Some(why) = unavailable {
+/// Why a ride is not published from here, if so.
+pub(crate) fn is_from_elsewhere(ride: &Ride) -> Option<&'static str> {
+    (ride.origin == RideOrigin::Import)
+        .then_some("This ride was recorded elsewhere, and is published from there.")
+}
+
+fn publication(state: Option<&SyncState>, elsewhere: Option<&str>) -> Publication {
+    if let Some(why) = elsewhere {
         return Publication::NotAvailable(why.to_owned());
     }
     match (state, SyncStatus::of(state)) {
-        (None, _) => Publication::Open { suggested },
-        // Neither waiting nor sent: the answer was no.
+        (None, _) => Publication::Open { suggested: false },
+        // Not said to be there: the answer was no.
         (Some(_), SyncStatus::NotSent) => Publication::Declined,
         (Some(_), status) => Publication::Wanted(status.into()),
     }
@@ -831,11 +832,19 @@ pub(crate) fn review(
         None => None,
     };
     let upload = SyncStatus::of(upload_state.as_ref());
-    let publication = publication(
-        state_on(strava::NAME)?.as_ref(),
-        reader.setting(&STRAVA_PUBLISH)? == "always",
-        strava::unavailable(),
-    );
+    let on_strava = state_on(strava::NAME)?;
+    let publication = publication(on_strava.as_ref(), is_from_elsewhere(data));
+    let is_new = core
+        .looks()
+        .review
+        .as_ref()
+        .is_some_and(|open| open.is_new && open.id == record.id);
+    let is_open = matches!(publication, Publication::Open { .. });
+    let publication_question = if is_new && is_open {
+        strava_post::question(reader, record.id)?
+    } else {
+        None
+    };
     let now = core.now();
     let session = reader.session_of_ride(record.id)?;
     let about = reader.all::<Proposal>()?;
@@ -917,7 +926,8 @@ pub(crate) fn review(
             sync::moment(record.created_at, &now)
         ),
         publication_text: publication.text(),
-        can_publish: publication.can_be_asked(),
+        can_publish: false,
+        publication_question,
         publication,
         facts_text,
     })
@@ -933,11 +943,25 @@ fn fit_path(core: &Core, ride: &Ride) -> Option<std::path::PathBuf> {
 
 /// Reads a ride and everything about it.
 fn read(core: &Core, id: Id<Ride>, points: usize) -> Result<RideReview> {
+    read_whole(core, id, points).map(|(_, _, review)| review)
+}
+
+/// A ride with its recording, and what is shown of it.
+type Whole = (Record<Ride>, Arc<Replayed>, RideReview);
+
+fn read_whole(core: &Core, id: Id<Ride>, points: usize) -> Result<Whole> {
     let record = core.store.read(|reader| reader.get(id))?;
     // Not while the store is locked: it takes a while.
     let ride = replay(core, &record.data)?;
-    core.store
-        .read(|reader| Ok(review(core, reader, &record, &ride, points)))?
+    let review = core
+        .store
+        .read(|reader| Ok(review(core, reader, &record, &ride, points)))??;
+    Ok((record, ride, review))
+}
+
+/// What a post about a ride is made of.
+pub(crate) fn for_post(core: &Core, id: Id<Ride>) -> Result<Whole> {
+    read_whole(core, id, 1)
 }
 
 /// Shows the open ride as it is now.
@@ -1002,7 +1026,7 @@ impl App {
 
     fn look_at(&self, id: Option<Id<Ride>>) -> Reply<()> {
         self.submit(move |core| {
-            core.looks().review = id.map(|id| Open { id });
+            core.looks().review = id.map(|id| Open { id, is_new: false });
             refresh(core);
             Ok(())
         })
@@ -1035,34 +1059,6 @@ impl App {
                     Annotation::Note(note) => annotations.note = note,
                 }
                 writer.annotate_ride(id, annotations)
-            })?;
-            Ok(())
-        })
-    }
-
-    /// The rider's answer to "publish to Strava?". Yes puts the ride among what
-    /// waits to be sent. Refused as long as nothing can be published there.
-    pub fn answer_publication(&self, id: Id<Ride>, publish: bool) -> Reply<()> {
-        self.submit(move |core| {
-            if let Some(why) = strava::unavailable() {
-                return Err(AppError::NotNow(why));
-            }
-            let entity = EntityLink::Ride(id);
-            core.store.write(|writer| {
-                // Fails if there is no such ride.
-                writer.get(id)?;
-                let known = writer.sync_state(strava::NAME, entity)?;
-                let mut state =
-                    known.map_or_else(|| sync::new_state(strava::NAME, entity), |known| known.data);
-                state.pending = (publish && state.remote_id.is_none()).then(|| {
-                    coach_core::model::PendingOperation {
-                        operation: coach_core::model::SyncOperation::Push,
-                        since: writer.now(),
-                        attempts: 0,
-                        not_before: None,
-                    }
-                });
-                writer.set_sync_state(state)
             })?;
             Ok(())
         })
@@ -1104,24 +1100,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nobody_is_asked_about_what_cannot_be_published() {
+    fn nobody_is_asked_about_what_is_not_from_here() {
         let entity = EntityLink::Ride(Id::derived(jiff::Timestamp::UNIX_EPOCH, "ride"));
         let declined = sync::new_state(strava::NAME, entity);
         for state in [None, Some(&declined)] {
             assert_eq!(
-                publication(state, true, Some("not yet")),
-                Publication::NotAvailable("not yet".to_owned())
+                publication(state, Some("not from here")),
+                Publication::NotAvailable("not from here".to_owned())
             );
         }
-        // Once it can be, it is as it was made to be.
         assert_eq!(
-            publication(None, true, None),
-            Publication::Open { suggested: true }
+            publication(None, None),
+            Publication::Open { suggested: false }
         );
-        assert!(publication(None, true, None).can_be_asked());
-        assert_eq!(
-            publication(Some(&declined), true, None),
-            Publication::Declined
-        );
+        assert_eq!(publication(Some(&declined), None), Publication::Declined);
     }
 }

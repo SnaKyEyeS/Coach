@@ -10,6 +10,8 @@
 //! - The pedals read the delivered power times a gain plus an offset, with the
 //!   noise of pedal strokes, plus what it takes to speed the flywheel up. They
 //!   can drop out, together or on one side.
+//! - Short coasts: the wheel slows down, the pedals read a turn that is too slow, and the
+//!   legs push the wheel on again.
 //! - The rider holds a preferred cadence as long as the torque asked for is
 //!   within their strength; beyond it cadence falls, which in ERG mode asks for
 //!   more torque still.
@@ -20,7 +22,7 @@ use core::f64::consts::TAU;
 use core::time::Duration;
 use std::collections::VecDeque;
 
-use crate::units::{Instant, Rpm, Watts};
+use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
 
 /// Integration step in milliseconds.
 const STEP_MS: u64 = 50;
@@ -29,6 +31,13 @@ const STEP_MS: u64 = 50;
 const INERTIA: f64 = 20.0;
 /// Time constant with which the rider goes to the preferred cadence, s.
 const CADENCE_TIME_CONSTANT: f64 = 2.0;
+
+/// How long the trainer goes on reading a cadence after the legs have stopped, and how
+/// long the pedals do, which wait for the next turn. As recorded on 2026-12-24.
+const TRAINER_HOLDS_MS: u64 = 1500;
+const PEDALS_HOLD_MS: u64 = 4000;
+/// Time over which the early shift goes away.
+const SHIFT_MS: f64 = 20_000.0;
 
 /// What there is to push against at 88 rpm when the trainer is free, in watts:
 /// a KICKR CORE 2 showed 60 to 120 W at 90 to 100 rpm.
@@ -85,8 +94,13 @@ pub struct PlantConfig {
     /// drives the flywheel after the rider stopped. Default zero.
     pub flywheel: Duration,
     /// Inertia of the flywheel as felt at the cranks, in kg·m². The trainer does
-    /// not count the power that speeds it up, the pedals do. Default 0.
+    /// not count the power that speeds it up, the pedals do. Default 0. This is what is
+    /// felt in ERG mode; a KICKR CORE 2 simulating a road feels twice as heavy, see
+    /// [`gears::sim`](crate::gears::sim).
     pub flywheel_inertia: f64,
+    /// Metres that the trainer's wheel goes in a turn of the cranks: it reports its speed.
+    /// Default none: it reports none.
+    pub development: Option<f64>,
     /// What the trainer reports as its power. Default measured.
     pub trainer_reading: TrainerReading,
     /// Whether the trainer reports cadence. Default no.
@@ -106,6 +120,17 @@ pub struct PlantConfig {
     pub pedal_offset: f64,
     /// Largest error of a pedal report as a share of the power. Default 0.08.
     pub pedal_noise: f64,
+    /// Largest error of a pedal report in watts, the same at any power. Default 0.
+    pub pedal_scatter: f64,
+    /// Length of the average the pedals report. Default zero: their present power.
+    pub pedal_average: Duration,
+    /// How late they report it. Default zero.
+    pub pedal_delay: Duration,
+    /// How many watts more the pedals read at first than later, by whatever cause.
+    /// Default 0.
+    pub early_shift: f64,
+    /// When that is over; it goes away within 20 s. Default 4 min.
+    pub early_shift_ends: Duration,
     /// Cadence the rider aims for. Default 88 rpm.
     pub cadence: Rpm,
     /// How far the rider's cadence wanders around it, in rpm. Default 0.
@@ -131,6 +156,7 @@ impl Default for PlantConfig {
             drift_time: Duration::from_secs(1200),
             flywheel: Duration::ZERO,
             flywheel_inertia: 0.0,
+            development: None,
             trainer_reading: TrainerReading::Measured,
             trainer_cadence: false,
             trainer_noise: 3.0,
@@ -140,6 +166,11 @@ impl Default for PlantConfig {
             pedal_gain: 1.03,
             pedal_offset: 4.0,
             pedal_noise: 0.08,
+            pedal_scatter: 0.0,
+            pedal_average: Duration::ZERO,
+            pedal_delay: Duration::ZERO,
+            early_shift: 0.0,
+            early_shift_ends: Duration::from_secs(240),
             cadence: Rpm(88.0),
             cadence_wander: 0.0,
             strength: 45.0,
@@ -153,8 +184,10 @@ impl PlantConfig {
     /// up to a first target of 120 W, then reports the target within 1 W, or 0
     /// while the rider coasts.
     ///
-    /// The inertia of its flywheel is that of the first ride with pedals, of
-    /// 2026-12-24, in the gear used then, rounded.
+    /// From the two rides with pedals of 2026-12-24, in ERG mode and one gear: the
+    /// inertia of its flywheel, by the speed of its wheel; the development; pedals that
+    /// read the power of a second or two ago, scatter by the same watts at 80 and at
+    /// 140 W, and read some watts more in the first minutes than afterwards.
     ///
     /// Assumed, for want of a recording: that later steps follow with the lag of
     /// 1.5 s, that the real power rises as the reading does, and that it differs
@@ -167,11 +200,17 @@ impl PlantConfig {
             trainer_offset: 2.0,
             drift_gain: -0.04,
             drift_offset: -2.0,
-            flywheel_inertia: 30.0,
+            flywheel_inertia: 38.0,
+            development: Some(7.4),
             trainer_reading: TrainerReading::Smoothed,
             trainer_cadence: true,
             pedal_gain: 1.0,
             pedal_offset: 0.0,
+            pedal_noise: 0.0,
+            pedal_scatter: 18.0,
+            pedal_average: Duration::from_secs(1),
+            pedal_delay: Duration::from_secs(1),
+            early_shift: 7.0,
             cadence_wander: 1.5,
             ..Self::default()
         }
@@ -187,8 +226,19 @@ pub struct Report {
     pub trainer: Option<Watts>,
     /// Cadence according to the trainer, if it reports any.
     pub trainer_cadence: Option<Rpm>,
+    /// Speed of its wheel, if it reports any.
+    pub trainer_speed: Option<MetresPerSecond>,
     /// Power and cadence according to the pedals; `None` during a dropout.
     pub pedals: Option<(Watts, Rpm)>,
+}
+
+/// Legs at rest while the wheel goes on.
+#[derive(Debug, Clone, Copy)]
+struct Coast {
+    since: u64,
+    until: u64,
+    /// The cadence before.
+    cadence: Rpm,
 }
 
 /// The simulated devices and rider.
@@ -219,6 +269,9 @@ pub struct Plant {
     acceleration: f64,
     /// Recent power, one value per step, for the trainer's smoothing.
     history: VecDeque<f64>,
+    /// What the pedals measured of late, one value per step: power and cadence.
+    pedalled: VecDeque<(f64, Rpm)>,
+    coast: Option<Coast>,
     pedals_connected: bool,
     one_sided: bool,
     in_flight: VecDeque<Report>,
@@ -243,6 +296,8 @@ impl Plant {
             crank_speed: f64::from(config.cadence.0) * TAU / 60.0,
             acceleration: 0.0,
             history: VecDeque::new(),
+            pedalled: VecDeque::new(),
+            coast: None,
             pedals_connected: true,
             one_sided: false,
             in_flight: VecDeque::new(),
@@ -285,6 +340,23 @@ impl Plant {
     /// gear does.
     pub fn set_flywheel_inertia(&mut self, inertia: f64) {
         self.config.flywheel_inertia = inertia;
+    }
+
+    /// Shifts to a gear in which the wheel goes so many metres in a turn of the cranks.
+    /// The flywheel stays the same, so its inertia at the cranks changes.
+    pub fn shift_to(&mut self, development: f64) {
+        if let Some(before) = self.config.development.replace(development) {
+            self.config.flywheel_inertia *= (development / before).powi(2);
+        }
+    }
+
+    /// Stops the legs for a moment; then they push the wheel on again.
+    pub fn coast(&mut self, time: Duration) {
+        self.coast = Some(Coast {
+            since: self.now,
+            until: self.now + time.as_millis() as u64,
+            cadence: self.cadence(),
+        });
     }
 
     /// Changes the constant of the pedal reading, in watts, as pedals or a trainer
@@ -399,14 +471,74 @@ impl Plant {
         let to_wanted = (wanted - self.crank_speed) / CADENCE_TIME_CONSTANT;
         let to_limit = (config.strength - torque) / INERTIA;
         let before = self.crank_speed;
-        self.crank_speed = (before + to_wanted.min(to_limit) * dt).max(0.0);
+        let change = if self.is_coasting() {
+            // The brake takes its power from the flywheel.
+            -torque / config.flywheel_inertia.max(1.0)
+        } else {
+            to_wanted.min(to_limit)
+        };
+        self.crank_speed = (before + change * dt).max(0.0);
         self.acceleration = (self.crank_speed - before) / dt;
+
+        self.pedalled.push_back(self.pedal());
+        let kept = config.pedal_average + config.pedal_delay;
+        let kept = (kept.as_millis() as u64 / STEP_MS).max(1);
+        while self.pedalled.len() as u64 > kept {
+            self.pedalled.pop_front();
+        }
 
         self.history.push_back(self.measured);
         let kept = (config.trainer_smoothing.as_millis() as u64 / STEP_MS).max(1);
         while self.history.len() as u64 > kept {
             self.history.pop_front();
         }
+    }
+
+    fn is_coasting(&self) -> bool {
+        self.coast.is_some_and(|coast| self.now < coast.until)
+    }
+
+    /// What the pedals measure now, without their scatter.
+    fn pedal(&self) -> (f64, Rpm) {
+        let config = self.config;
+        if self.power <= 0.0 || self.is_coasting() {
+            return (0.0, self.pedal_cadence());
+        }
+        let left = config.early_shift_ends.as_millis() as f64 - self.now as f64;
+        let shift = config.early_shift * (left / SHIFT_MS).clamp(0.0, 1.0);
+        let speeding_up = config.flywheel_inertia * self.acceleration * self.crank_speed;
+        let watts = (self.power + speeding_up) * config.pedal_gain + config.pedal_offset;
+        (watts + shift, self.pedal_cadence())
+    }
+
+    /// The pedals time whole turns: they repeat the last one until the next is made, and
+    /// that one has the coast in it.
+    fn pedal_cadence(&self) -> Rpm {
+        let Some(coast) = self.coast else {
+            return self.cadence();
+        };
+        let turn_ms = (60_000.0 / f64::from(coast.cadence.0.max(1.0))) as u64;
+        if self.now < coast.until + turn_ms {
+            let is_forgotten = self.now >= coast.since + PEDALS_HOLD_MS;
+            return if is_forgotten {
+                Rpm(0.0)
+            } else {
+                coast.cadence
+            };
+        }
+        let slow = coast.until - coast.since + turn_ms;
+        if self.now < coast.until + 2 * turn_ms.max(500) {
+            Rpm(60_000.0 / slow as f32)
+        } else {
+            self.cadence()
+        }
+    }
+
+    fn trainer_reads_cadence(&self) -> Rpm {
+        let stands = self
+            .coast
+            .is_some_and(|coast| self.is_coasting() && self.now >= coast.since + TRAINER_HOLDS_MS);
+        if stands { Rpm(0.0) } else { self.cadence() }
     }
 
     /// Moves the regulation towards the command.
@@ -441,11 +573,22 @@ impl Plant {
             (TrainerReading::Smoothed, Some(_)) if self.cadence().0 < 20.0 => Some(0.0),
             (TrainerReading::Smoothed, Some(_)) => Some(self.regulated + 1.4 * noise),
         };
-        let is_pedalling = self.power > 0.0;
-        let speeding_up = config.flywheel_inertia * self.acceleration * self.crank_speed;
-        let pedals = if is_pedalling {
-            ((self.power + speeding_up) * config.pedal_gain + config.pedal_offset)
-                * (1.0 + config.pedal_noise * self.noise.next_signed())
+        let average = (config.pedal_average.as_millis() as u64 / STEP_MS).max(1) as usize;
+        let read = self.pedalled.iter().take(average);
+        let count = read.len().max(1) as f64;
+        let watts = read.map(|(watts, _)| watts).sum::<f64>() / count;
+        let cadence = self
+            .pedalled
+            .front()
+            .map_or(Rpm(0.0), |&(_, cadence)| cadence);
+        let pedals = if watts > 0.0 {
+            let share = 1.0 + config.pedal_noise * self.noise.next_signed();
+            let scatter = if config.pedal_scatter > 0.0 {
+                config.pedal_scatter * self.noise.next_signed()
+            } else {
+                0.0
+            };
+            watts * share + scatter
         } else {
             0.0
         };
@@ -453,10 +596,13 @@ impl Plant {
         Report {
             at: Instant(self.now + config.report_delay.as_millis() as u64),
             trainer: trainer.map(|watts| Watts::rounded(watts.max(0.0))),
-            trainer_cadence: config.trainer_cadence.then(|| self.cadence()),
+            trainer_cadence: config.trainer_cadence.then(|| self.trainer_reads_cadence()),
+            trainer_speed: config
+                .development
+                .map(|metres| MetresPerSecond((self.crank_speed / TAU * metres) as f32)),
             pedals: self
                 .pedals_connected
-                .then(|| (Watts::rounded(pedals.max(0.0)), self.cadence())),
+                .then(|| (Watts::rounded(pedals.max(0.0)), cadence)),
         }
     }
 }
@@ -598,7 +744,8 @@ mod tests {
         let config = PlantConfig {
             drift_time: Duration::from_secs(600),
             cadence_wander: 0.0,
-            pedal_noise: 0.0,
+            pedal_scatter: 0.0,
+            early_shift: 0.0,
             ..PlantConfig::kickr_core_2()
         };
         let mut plant = Plant::new(config, 1);
@@ -612,6 +759,126 @@ mod tests {
         // 200 × 1.02 + 2, and 200 × 0.98.
         let pedals = [cold, warm].map(|report| report.pedals.map(|(watts, _)| watts.0));
         assert_eq!(pedals, [Some(206), Some(196)]);
+    }
+
+    /// Mean and standard deviation of what the pedals read from one second to another.
+    fn pedals_read(reports: &[Report], from: u64, to: u64) -> (f64, f64) {
+        let read: Vec<_> = reports
+            .iter()
+            .filter(|report| (from * 1000..to * 1000).contains(&report.at.0))
+            .filter_map(|report| report.pedals.map(|(watts, _)| f64::from(watts.0)))
+            .collect();
+        let count = read.len() as f64;
+        let mean = read.iter().sum::<f64>() / count;
+        let varies = read.iter().map(|watts| (watts - mean).powi(2)).sum::<f64>();
+        (mean, (varies / count).sqrt())
+    }
+
+    #[test]
+    fn the_pedals_read_more_at_first_and_scatter_alike_at_any_power() {
+        let config = PlantConfig {
+            cadence_wander: 0.0,
+            ..PlantConfig::kickr_core_2()
+        };
+        let read = |watts: i16| {
+            let mut plant = Plant::new(config, 1);
+            plant.command(Watts(watts));
+            let reports = plant.advance(Instant(600_000));
+            let (early, _) = pedals_read(&reports, 60, 210);
+            let (late, scatter) = pedals_read(&reports, 260, 600);
+            (early - late, scatter)
+        };
+        let (shift, at_100) = read(100);
+        let (_, at_250) = read(250);
+        assert!((shift - 7.0).abs() < 2.5, "{shift}");
+        assert!(
+            (at_100 - 7.4).abs() < 0.5 && (at_100 / at_250 - 1.0).abs() < 0.15,
+            "{at_100} {at_250}"
+        );
+    }
+
+    #[test]
+    fn the_pedals_read_what_was_a_moment_ago() {
+        let config = PlantConfig {
+            pedal_average: Duration::from_secs(1),
+            pedal_delay: Duration::from_secs(1),
+            ..PlantConfig::default()
+        };
+        let until_told = |config: PlantConfig| {
+            let config = PlantConfig {
+                pedal_noise: 0.0,
+                ..config
+            };
+            let mut plant = Plant::new(config, 1);
+            plant.command(Watts(100));
+            plant.advance(Instant(30_000));
+            plant.command(Watts(200));
+            let after = plant.advance(Instant(45_000));
+            let is_there = |r: &Report| r.pedals.is_some_and(|(watts, _)| watts.0 >= 150);
+            after.iter().position(is_there)
+        };
+        let (late, prompt) = (until_told(config), until_told(PlantConfig::default()));
+        assert!(
+            late.zip(prompt).is_some_and(|(l, p)| l > p),
+            "{late:?} {prompt:?}"
+        );
+    }
+
+    #[test]
+    fn a_short_coast_reads_as_one_slow_turn() {
+        // As recorded: the trainer keeps its cadence, the pedals read one turn at 39 rpm,
+        // and the legs push the wheel on.
+        let config = PlantConfig {
+            pedal_scatter: 0.0,
+            early_shift: 0.0,
+            cadence_wander: 0.0,
+            ..PlantConfig::kickr_core_2()
+        };
+        let mut plant = Plant::new(config, 1);
+        plant.command(Watts(100));
+        plant.advance(Instant(30_000));
+        plant.coast(Duration::from_millis(900));
+        let after = plant.advance(Instant(38_000));
+        let pedals = || after.iter().filter_map(|report| report.pedals);
+        let slow = pedals().filter(|(_, cadence)| cadence.0 < 50.0);
+        assert_eq!(slow.count(), 1, "{after:?}");
+        assert!(pedals().any(|(watts, _)| watts.0 < 60));
+        assert!(pedals().any(|(watts, _)| watts.0 > 115), "{after:?}");
+        assert!(
+            after
+                .iter()
+                .all(|report| report.trainer_cadence.is_some_and(|rpm| rpm.0 > 80.0))
+        );
+        // A real stop: the trainer knows first.
+        plant.coast(Duration::from_secs(20));
+        let stop = plant.advance(Instant(44_000));
+        let first = |stands: &dyn Fn(&Report) -> bool| stop.iter().position(stands);
+        let trainer = first(&|r| r.trainer_cadence == Some(Rpm(0.0)));
+        let pedals = first(&|r| r.pedals.is_some_and(|(_, rpm)| rpm.0 <= 0.0));
+        assert!(
+            trainer.zip(pedals).is_some_and(|(t, p)| p >= t + 2),
+            "{trainer:?} {pedals:?}"
+        );
+    }
+
+    #[test]
+    fn the_wheel_tells_the_flywheel_in_every_gear() {
+        let mut plant = Plant::new(PlantConfig::kickr_core_2(), 1);
+        let inertia_at_the_wheel = |plant: &Plant| {
+            let per_radian = plant.config.development.unwrap_or(1.0) / TAU;
+            plant.config.flywheel_inertia / per_radian.powi(2)
+        };
+        let before = inertia_at_the_wheel(&plant);
+        assert!((before - 27.4).abs() < 0.1, "{before}");
+        plant.command(Watts(100));
+        let slow = plant.advance(Instant(20_000))[19].trainer_speed;
+        plant.shift_to(9.0);
+        let fast = plant.advance(Instant(21_000))[0].trainer_speed;
+        assert!(
+            slow.zip(fast)
+                .is_some_and(|(slow, fast)| fast.0 > slow.0 * 1.15)
+        );
+        assert!((inertia_at_the_wheel(&plant) - before).abs() < 1e-9);
     }
 
     #[test]
