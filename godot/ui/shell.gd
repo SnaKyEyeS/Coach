@@ -16,7 +16,7 @@ const SCREENS := {
 	"rider": "res://ui/screens/rider/rider_screen.gd",
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
-	"workouts": "res://ui/screens/placeholder_screen.gd",
+	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
 	"devices": "res://ui/screens/devices/devices_screen.gd",
 	"settings": "res://ui/screens/settings/settings_screen.gd",
 }

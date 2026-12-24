@@ -55,7 +55,7 @@ var _shots := {
 	"start-road-list": ["mockup", "ready", _road.bind("list")],
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
-	"workouts": ["mockup", "ready", _page.bind("workouts")],
+	"workouts": ["mockup", "ready", _workouts],
 	"b2-riding": ["replay:ride", "ready", _over.bind("flemish_sky", "")],
 	"b2-controls": ["replay:ride", "ready", _over.bind("holloway", "controls")],
 	"b2-zone-time": ["replay:ride", "ready", _over.bind("larch_climb", "time")],
@@ -341,8 +341,18 @@ func _coach(stage: Stage, state: String) -> void:
 		stage.press("See what it changes")
 
 
-## Saves a picture of each state on the way; the last one, the core lost, is the
-## shot itself.
+## The library of the core's example states.
+func _workouts(stage: Stage) -> void:
+	var states: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/states.json"))
+	for name_of: String in states:
+		if states[name_of].state.has("library") and not states[name_of].state.library.workouts.is_empty():
+			stage.fixture.set_area("library", states[name_of].state.library)
+			break
+	stage.shell.go("workouts")
+
+
+## The menu of "Ride" over the coach's panel.
 func _ride_menu(stage: Stage) -> void:
 	await _coach(stage, "open")
 	await stage.frames(3)

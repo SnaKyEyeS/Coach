@@ -96,3 +96,20 @@ func test_discard_is_asked_about_in_the_core_s_words() -> void:
 	await stage.frames(3)
 	press("yes discard")
 	await until(func() -> bool: return says("Ride discarded"), "discarded", 30.0)
+
+
+## The library of a real core: what it holds is listed, and "Ride" leads on.
+func test_a_workout_of_the_library_is_ridden_from_the_workouts() -> void:
+	var stage := await open_real("workouts")
+	await stage.core.act("set_figure", {"from": "2026-01-01", "value": {"ftp_w": 220}})
+	stage.shell.go("workouts")
+	await until(func() -> bool: return not stage.core.object("library").is_empty(), "the library is there")
+	await stage.frames(5)
+	var count: int = stage.core.object("library").workouts.size()
+	print("      library of a new data directory: %d workouts" % count)
+	if count == 0:
+		check(says("There are no workouts yet"), "said")
+		return
+	var ride := stage.shell.screen.find_child("Ride", true, false) as Button
+	ride.pressed.emit()
+	await until(func() -> bool: return stage.shell.screen_name == "start", "before the ride", 20.0)

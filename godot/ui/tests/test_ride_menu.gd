@@ -31,7 +31,7 @@ func test_it_is_there_with_the_coach_open() -> void:
 	var stage := await _with_the_coach()
 	await _open_menu(stage)
 	check(stage.shell.popover != null, "the menu")
-	for key in ["ride next", "ride free"]:
+	for key in ["ride next", "ride free", "ride workouts"]:
 		check(_button(stage, key) != null, key)
 	var menu := stage.shell.popover.panel_rect()
 	var from := _button(stage, "ride menu").get_global_rect()
@@ -74,12 +74,13 @@ func test_each_entry_sends_what_the_card_sends() -> void:
 		close()
 
 
-## The Workouts screen is not built: nothing leads there but its page's name.
-func test_nothing_offers_a_workout_to_choose_yet() -> void:
+func test_choosing_a_workout_goes_to_the_workouts() -> void:
 	var stage := await open()
-	check(stage.find_text("Another workout", stage.shell.screen) == null, "not the card")
 	await _open_menu(stage)
-	check(_button(stage, "ride workouts") == null, "not the menu")
+	_button(stage, "ride workouts").pressed.emit()
+	await stage.frames(5)
+	equal(stage.shell.screen_name, "workouts", "there")
+	check(stage.shell.popover == null, "the menu is gone")
 
 
 func test_r_opens_and_closes_it() -> void:

@@ -8,10 +8,6 @@ extends VBoxContainer
 signal picked(choice: Variant)
 signal workouts_wanted
 
-## Whether there is a Workouts screen to choose from. Until there is, nothing
-## offers to go to one.
-const HAS_WORKOUTS := false
-
 var _take_focus := false
 
 
@@ -29,11 +25,10 @@ func _init(calendar: Dictionary, take_focus := false) -> void:
 			words.append(duration)
 		_entry(" · ".join(words), "next", func() -> void: picked.emit({"session": next.id}), "Primary")
 	_entry("Free ride", "free", func() -> void: picked.emit("free"))
-	if HAS_WORKOUTS:
-		_entry("Choose a workout…", "workouts", func() -> void: workouts_wanted.emit())
+	_entry("Choose a workout…", "workouts", func() -> void: workouts_wanted.emit())
 
 
-func _entry(text: String, key: String, pressed: Callable, variation := "") -> void:
+func _entry(text: String, key: String, pressed: Callable, variation := "Quiet") -> void:
 	var button := UI.button(text, variation, pressed, Tokens.BAR_BUTTON)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
