@@ -930,6 +930,8 @@ impl RideMachine {
         self.record(body);
         if is_trainer {
             match notice {
+                // Whatever is wanted when it comes back, it is told at once then.
+                Notice::Lost => self.control(true),
                 // Without a load there is nothing to take from it: the rider notices
                 // nothing, and it is asked for again before the next one.
                 Notice::ControlLost if self.held.is_some() => {
@@ -1156,8 +1158,11 @@ impl RideMachine {
             Decision::Tell(order) => Some(order),
         };
         let sent = order.filter(|&order| {
-            // Taking the load off never waits.
-            order == Order::Release || self.now >= self.commands_held_until
+            // Taking the load off never waits. Nor does what a lost trainer is to
+            // hold on its return: that goes no further than its control.
+            order == Order::Release
+                || self.is_trainer_lost()
+                || self.now >= self.commands_held_until
         });
         if let Some(order) = sent {
             self.held = match order {
@@ -1180,13 +1185,17 @@ impl RideMachine {
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
+                self.resistance.command_taken(answer.order);
                 match answer.order {
                     Order::Hold(_) => self.has_trainer_back(),
                     Order::Release => self.taken = None,
                 }
                 (AnswerResult::Done, how, None)
             }
-            Reply::Kept => (AnswerResult::Kept, None, None),
+            Reply::Kept => {
+                self.resistance.command_taken(answer.order);
+                (AnswerResult::Kept, None, None)
+            }
             Reply::Failed(reason) => {
                 self.failures += 1;
                 self.resistance.forget_command();
