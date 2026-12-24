@@ -120,6 +120,7 @@ func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String, figures: Ar
 		add_child(_problem(str(shown.problem_text)))
 	var drawing := RouteMap.new(RouteMap.SHAPE, true)
 	drawing.name = "Drawing"
+	drawing.whole = true
 	drawing.custom_minimum_size.y = PANES
 	drawing.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(drawing)

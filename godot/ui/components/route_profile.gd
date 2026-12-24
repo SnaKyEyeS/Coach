@@ -222,17 +222,23 @@ func _draw_flags(flags: Array[Dictionary], base: float) -> void:
 	for flag in flags:
 		var mark: CoreTypes.RaceMark = flag.mark
 		var is_chosen := _movable and has_focus() and mark.id == chosen
-		var ink := Tokens.c("accent" if is_chosen else "warning")
-		var x := roundf(flag.x) + 0.5
+		var ink := Tokens.c("warning")
+		var x := roundf(flag.x)
 		var y: float = flag.row * ROW + 3.0
 		var way := -1.0 if flag.left else 1.0
-		draw_line(Vector2(x, y), Vector2(x, base), ink, 2.0 if is_chosen else 1.0)
+		# The one the keys move stands in a band of the accent; the flags
+		# themselves are all alike.
+		if is_chosen:
+			draw_line(Vector2(x, y - 2.0), Vector2(x, base), Color(Tokens.c("accent"), 0.45), 8.0)
+		draw_line(Vector2(x, y), Vector2(x, base), ink, 2.0)
 		draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x + way * CLOTH, y + 4.0),
 			Vector2(x, y + 8.0)]), ink)
 		if flag.name:
 			var from: float = flag.from if flag.left else flag.x + BESIDE
 			draw_string(font, Vector2(from, y + 8.0), flag.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
 				Tokens.c("accent" if is_chosen else "text"))
+		if is_chosen:
+			draw_arc(Vector2(x, base), 4.0, 0.0, TAU, 16, Tokens.c("accent"), 2.0, true)
 
 
 ## The flag at a point: its pole or its name; with `movable` only one that can
