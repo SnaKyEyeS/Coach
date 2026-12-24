@@ -1148,8 +1148,11 @@ impl RideMachine {
             Decision::Tell(order) => Some(order),
         };
         let sent = order.filter(|&order| {
-            // Taking the load off never waits.
-            order == Order::Release || self.now >= self.commands_held_until
+            // Taking the load off never waits. Nor does what a lost trainer is to
+            // hold on its return: that goes no further than its control.
+            order == Order::Release
+                || self.is_trainer_lost()
+                || self.now >= self.commands_held_until
         });
         if let Some(order) = sent {
             self.held = match order {

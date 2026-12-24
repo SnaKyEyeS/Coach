@@ -9,7 +9,7 @@ const LENGTH: usize = 60;
 /// Comparisons averaged to say whether the target is met, at least. Six of 5 s
 /// bring a scatter of 3 W to about 1 W; with fewer, a lucky average now and then
 /// would hide a trainer that stays 5 W short. Pedals that scatter more need more.
-const JUDGED: usize = 6;
+pub(super) const JUDGED: usize = 6;
 /// Comparisons averaged to find a small lack: 2 min, noise 0.6 W.
 const JUDGED_FOR_LONG: usize = 24;
 /// Comparisons averaged to say whether the pedals follow again.
@@ -20,10 +20,10 @@ const MET: (f64, f64) = (1.0, 0.004);
 /// average. The learner trails a trainer that warms up by 1.5 W at most.
 const MISSED: f64 = 3.5;
 const MISSED_FOR_LONG: f64 = 2.3;
-/// Healthy pedals gain about 1 W per watt of command; a trainer at a limit
-/// gains none. Below this it does not follow.
 /// Scatter for which [`JUDGED`] comparisons are enough, in watts.
 const JUDGED_NOISE: f64 = 3.0;
+/// Healthy pedals gain about 1 W per watt of command; a trainer at a limit
+/// gains none. Below this it does not follow.
 const LEAST_SLOPE: f64 = 0.4;
 /// Accuracy to which the slope must be known before it is believed.
 const SLOPE_ERROR: f64 = 0.3;
@@ -131,7 +131,7 @@ impl Campaign {
         let by_chance = 2.0 * noise / (count as f64).sqrt();
         missing.abs() >= MISSED_FOR_LONG.max(by_chance)
             && moved * missing > 0.0
-            && !self.seems_answered()
+            && self.guess(noise) == Some(false)
     }
 
     /// Whether the reference surely moves with the command: closer to as much as
@@ -142,10 +142,12 @@ impl Campaign {
             .is_some_and(|slope| slope > f64::midpoint(1.0, LEAST_SLOPE))
     }
 
-    /// The better guess, however unsure: whether it moves with the command.
-    pub(super) fn seems_answered(&self) -> bool {
+    /// The better guess, however unsure: whether it moves with the command. None
+    /// while the command has moved by less than the scatter can show: that says
+    /// nothing against the reference.
+    pub(super) fn guess(&self, noise: f64) -> Option<bool> {
         let all = self.last(self.comparisons.len());
-        all.together > all.spread / 2.0
+        (all.spread >= noise * noise).then(|| all.together > all.spread / 2.0)
     }
 
     /// Command and reference averaged over the last comparisons, once there are

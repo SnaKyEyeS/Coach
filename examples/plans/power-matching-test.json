@@ -1,0 +1,23 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Power matching test",
+  "description": "38 minutes that show how the trainer and the pedals agree. One gear until the last block, 200 W at most. Zero the pedals before the start, not during the ride.",
+  "tags": ["test"],
+  "steps": [
+    {"duration_s": 300, "target": {"type": "steady", "value": 100, "unit": "watts"}, "cue": "Even, natural cadence"},
+    {"duration_s": 300, "target": {"type": "steady", "value": 150, "unit": "watts"}, "cue": "Even, natural cadence"},
+    {"duration_s": 300, "target": {"type": "steady", "value": 100, "unit": "watts"}, "cue": "Even, natural cadence"},
+    {"duration_s": 72, "target": {"type": "steady", "value": 150, "unit": "watts"}, "cadence_rpm": {"low": 78, "high": 82}, "cue": "Go to 80 rpm over 20 s"},
+    {"duration_s": 72, "target": {"type": "steady", "value": 150, "unit": "watts"}, "cadence_rpm": {"low": 93, "high": 97}, "cue": "Up to 95 rpm over 20 s"},
+    {"duration_s": 72, "target": {"type": "steady", "value": 150, "unit": "watts"}, "cadence_rpm": {"low": 78, "high": 82}, "cue": "Down to 80 rpm over 20 s"},
+    {"duration_s": 72, "target": {"type": "steady", "value": 150, "unit": "watts"}, "cadence_rpm": {"low": 93, "high": 97}, "cue": "Up to 95 rpm over 20 s"},
+    {"duration_s": 72, "target": {"type": "steady", "value": 150, "unit": "watts"}, "cadence_rpm": {"low": 78, "high": 82}, "cue": "Down to 80 rpm over 20 s"},
+    {"duration_s": 180, "target": {"type": "steady", "value": 200, "unit": "watts"}, "cue": "Natural cadence"},
+    {"duration_s": 180, "target": {"type": "steady", "value": 100, "unit": "watts"}, "cue": "Natural cadence"},
+    {"duration_s": 180, "target": {"type": "steady", "value": 200, "unit": "watts"}, "cue": "Natural cadence"},
+    {"duration_s": 300, "target": {"type": "steady", "value": 100, "unit": "watts"}, "cue": "Even, natural cadence"},
+    {"duration_s": 90, "target": {"type": "steady", "value": 100, "unit": "watts"}, "cue": "Shift 2 or 3 cogs, once"},
+    {"duration_s": 90, "target": {"type": "steady", "value": 100, "unit": "watts"}, "cue": "Stop for 10 s, then go on"}
+  ]
+}

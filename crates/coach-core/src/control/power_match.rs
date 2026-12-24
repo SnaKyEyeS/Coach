@@ -53,7 +53,7 @@
 use core::time::Duration;
 
 use super::calibration::{Calibration, Learned, Learner};
-use super::campaign::{Campaign, Progress, RECENT, enough};
+use super::campaign::{Campaign, JUDGED, Progress, RECENT, enough};
 use super::command_log::CommandLog;
 use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
@@ -332,6 +332,9 @@ pub struct PowerMatch {
     /// The least the trainer may be holding: of the last power that it is known to
     /// have taken and all that were asked for since, the lowest.
     least_held: Option<Watts>,
+    /// The corrected target before easing and the growth at a start: what the
+    /// trainer would be told once the load is there.
+    full: f64,
     commands: CommandLog,
 }
 
@@ -388,6 +391,7 @@ impl PowerMatch {
             told: Told::Unknown,
             asked: None,
             least_held: None,
+            full: 0.0,
             commands: CommandLog::default(),
         })
     }
@@ -544,13 +548,19 @@ impl PowerMatch {
         if is_step || !is_loaded || self.easing < 1.0 || start < 1.0 {
             self.discard_window();
             self.campaign.clear();
+            // It counts the comparisons that were just dropped.
+            self.held = 0;
             self.is_first_since_step |= is_step;
             self.settled_at = later(now, self.settle_time());
         }
         let state = self.compare(demand.target, now);
         self.correct(demand.target, is_step || is_new_segment, step);
 
-        let command = self.command(demand, start, is_new_segment, target_change > 0.0, now);
+        let full = self.full(demand);
+        // What the workout itself adds comes at once, with the load that is there.
+        let planned = is_new_segment.then_some(full - self.full);
+        self.full = full;
+        let command = self.command(start, planned, target_change > 0.0, now);
         self.is_starting = start < 1.0;
         if let Command::SetPower(watts) = command {
             self.note_command(watts, now);
@@ -830,10 +840,16 @@ impl PowerMatch {
     }
 
     /// Whether the correction may go further than where it is held, by the better
-    /// guess after a while.
+    /// guess after a while. If the command has hardly moved since the last step
+    /// there is nothing to guess from, and waiting brings nothing: only going
+    /// further shows whether the reference follows.
     fn is_worth_more(&self) -> Option<bool> {
-        let while_held = enough(self.learner.noise()).min(LONGEST_TRIAL as usize);
-        (self.held as usize >= while_held).then(|| self.campaign.seems_answered())
+        let noise = self.learner.noise();
+        let held = self.held as usize;
+        match self.campaign.guess(noise) {
+            Some(guess) => (held >= enough(noise).min(LONGEST_TRIAL as usize)).then_some(guess),
+            None => (held >= JUDGED).then_some(true),
+        }
     }
 
     /// Whether the correction has moved towards `target` since it was last met,
@@ -963,37 +979,41 @@ impl PowerMatch {
             .clamp(-limit, limit);
     }
 
+    /// The corrected target, within what may be asked for at all.
+    fn full(&self, demand: Demand) -> f64 {
+        let highest = self.config.max_command.min(demand.max_power);
+        (demand.target.as_f64() + self.correction).min(highest.as_f64().max(0.0))
+    }
+
+    /// What to tell the trainer. `planned` is what a new step adds to the load,
+    /// `None` within a step.
     fn command(
         &self,
-        demand: Demand,
         start: f64,
-        is_new_segment: bool,
+        planned: Option<f64>,
         target_moved: bool,
         now: Instant,
     ) -> Command {
         let config = &self.config;
-        let highest = config.max_command.min(demand.max_power).as_f64().max(0.0);
-        let wanted = ((demand.target.as_f64() + self.correction) * self.easing * start)
-            .max(config.min_command.as_f64())
-            .min(highest);
+        let wanted = (self.full * self.easing * start).max(config.min_command.as_f64());
         // A rider in trouble must be relieved now, whatever the limits for
         // comfort.
         let last = self.asked.map(Watts::as_f64);
         let is_giving_way = self.easing < 1.0 && last.is_none_or(|last| wanted < last);
-        let command = if is_new_segment || is_giving_way {
+        let command = if is_giving_way {
             Watts::rounded(wanted)
         } else {
-            self.limited(wanted, demand.target, start, now)
+            self.limited(wanted, start, planned, now)
         };
         let Told::Power(told, told_at) = self.told else {
             return Command::SetPower(command);
         };
-        let is_free = is_new_segment || is_giving_way;
+        let is_free = planned.is_some() || is_giving_way;
         if !is_free && elapsed(told_at, now) < config.command_interval {
             return Command::Hold;
         }
         let change = (command.as_f64() - told.as_f64()).abs();
-        let is_worth_it = is_new_segment || target_moved || change >= config.min_command_change;
+        let is_worth_it = planned.is_some() || target_moved || change >= config.min_command_change;
         if change > 0.0 && is_worth_it {
             Command::SetPower(command)
         } else {
@@ -1001,29 +1021,38 @@ impl PowerMatch {
         }
     }
 
-    /// What may be asked for of `wanted` within a step: no more than a limited
-    /// change from the least that the trainer may be holding, or what it was asked
-    /// for already. Nothing limits the first power after a release.
-    fn limited(&self, wanted: f64, target: Watts, start: f64, now: Instant) -> Watts {
+    /// What may be asked for of `wanted`: no more than a limited change from the
+    /// least that the trainer may be holding, or what it was asked for already.
+    /// Nothing limits the first power after a release.
+    ///
+    /// A new step may add what is planned, but no more: a load that is still
+    /// growing goes on doing so. And it may take off as much as it likes.
+    fn limited(&self, wanted: f64, start: f64, planned: Option<f64>, now: Instant) -> Watts {
         let Some(asked) = self.asked.map(Watts::as_f64) else {
             return Watts::rounded(wanted);
         };
         let config = &self.config;
-        let limit = if start < 1.0 || self.is_starting {
+        let is_starting = start < 1.0 || self.is_starting;
+        let limit = if is_starting {
             // The growth of the load at the start is its own limit, up to its end.
             let since = match self.told {
                 Told::Power(_, at) => elapsed(at, now).min(LONGEST_START_STEP),
                 Told::Unknown | Told::Released => Duration::ZERO,
             };
-            let pace = target.as_f64() / config.start_ramp.as_secs_f64().max(1.0);
+            let pace = self.full / config.start_ramp.as_secs_f64().max(1.0);
             (pace * since.as_secs_f64()).max(config.max_command_step)
         } else {
             config.max_command_step
         };
+        let rise = match planned {
+            Some(planned) if !is_starting => limit.max(planned * self.easing),
+            _ => limit,
+        };
         let (low, high) = self.least_held.map_or((asked, asked), |least| {
             let least = least.as_f64();
-            (asked.min(least - limit), asked.max(least + limit))
+            (asked.min(least - limit), asked.max(least + rise))
         });
+        let low = if planned.is_some() { 0.0 } else { low };
         Watts::rounded(wanted.max(low).min(high))
     }
 

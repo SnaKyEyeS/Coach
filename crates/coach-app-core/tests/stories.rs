@@ -446,6 +446,30 @@ async fn a_course_is_ridden_with_and_without_a_workout() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_power_matching_test_is_taken_in_chosen_and_started() {
+    const TEST: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/plans/power-matching-test.json"
+    );
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    app.import_file(TEST).await.unwrap();
+    let library = app.library().latest();
+    // On its own: it makes no plan beside the rider's.
+    let found = library.workouts.iter().find(|w| w.plan.is_none());
+    let found = found.unwrap();
+    assert_eq!(found.name, "Power matching test");
+    app.choose(RideChoice::Workout(found.id)).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(6)).await;
+    // In the second step, whatever the FTP.
+    assert_eq!(bench.live().target_w, Some(150));
+    app.act(RideAction::Save);
+    bench.end().await;
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_start_that_fails_leaves_everything_as_it_was() {
     let bench = Bench::ready().await;
     let app = &bench.app;
