@@ -86,10 +86,8 @@ impl Road {
 
     /// What it asks of the rider here: all that the resistance is made from.
     pub(super) fn load(&self) -> RoadLoad {
-        RoadLoad {
-            gradient: self.gradient().unwrap_or_default(),
-            shelter: self.shelter.at(self.timer.as_secs_f64()),
-        }
+        let shelter = self.shelter.at(self.timer.as_secs_f64());
+        RoadLoad::new(self.gradient().unwrap_or_default(), shelter)
     }
 
     /// Whether the end of the course has been reached. One that repeats has none.

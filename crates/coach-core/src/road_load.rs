@@ -13,38 +13,60 @@ pub const LEAST_SHELTER: f64 = -0.07;
 /// The most: no air at all. Nobody comes near it.
 pub const MOST_SHELTER: f64 = 1.0;
 
+/// The share of the air drag that is left of all behind this shelter. The one place where what is
+/// saved becomes what is left. A shelter out of range is put within it, and what is not a
+/// number is none.
+#[must_use]
+pub fn air_left(shelter: f64) -> f64 {
+    1.0 - within_range(shelter)
+}
+
+fn within_range(shelter: f64) -> f64 {
+    if shelter.is_nan() {
+        0.0
+    } else {
+        shelter.clamp(LEAST_SHELTER, MOST_SHELTER)
+    }
+}
+
 /// The load of the road at one place.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RoadLoad {
     /// The gradient.
     pub gradient: GradePercent,
-    /// Share of the air drag that others save the rider: 0 alone, 0.35 close behind a wheel,
-    /// from [`LEAST_SHELTER`] to [`MOST_SHELTER`].
-    pub shelter: f64,
+    /// Within its range, and a number.
+    shelter: f64,
 }
 
 impl RoadLoad {
-    /// The road of a rider on his own.
+    /// This gradient behind this shelter: the share of the air drag that others save the
+    /// rider, 0 alone, 0.35 close behind a wheel. One out of range is put within it, and what
+    /// is not a number is none.
     #[must_use]
-    pub fn alone(gradient: GradePercent) -> Self {
+    pub fn new(gradient: GradePercent, shelter: f64) -> Self {
         Self {
             gradient,
-            shelter: 0.0,
+            shelter: within_range(shelter),
         }
     }
 
-    /// Rider and bicycle as the air finds them behind this shelter. The one place where what
-    /// is saved becomes what is left; everything that has to do with the air is worked out from
-    /// the result. A shelter out of range is put within it, and what is not a number is none.
+    /// The road of a rider on his own.
+    #[must_use]
+    pub fn alone(gradient: GradePercent) -> Self {
+        Self::new(gradient, 0.0)
+    }
+
+    /// The shelter, from [`LEAST_SHELTER`] to [`MOST_SHELTER`].
+    #[must_use]
+    pub fn shelter(&self) -> f64 {
+        self.shelter
+    }
+
+    /// Rider and bicycle as the air finds them behind it.
     #[must_use]
     pub fn sheltered(&self, riding: &RidingParameters) -> RidingParameters {
-        let shelter = if self.shelter.is_nan() {
-            0.0
-        } else {
-            self.shelter.clamp(LEAST_SHELTER, MOST_SHELTER)
-        };
         RidingParameters {
-            drag_area: riding.drag_area * (1.0 - shelter),
+            drag_area: riding.drag_area * air_left(self.shelter),
             ..*riding
         }
     }
@@ -101,10 +123,7 @@ mod tests {
     fn a_shelter_is_the_share_of_the_drag_that_is_saved() {
         let riding = RidingParameters::default();
         let left = |shelter| {
-            let load = RoadLoad {
-                gradient: GradePercent(3.0),
-                shelter,
-            };
+            let load = RoadLoad::new(GradePercent(3.0), shelter);
             load.sheltered(&riding).drag_area / riding.drag_area
         };
         for (shelter, expected) in [(0.35, 0.65), (-0.07, 1.07), (1.0, 0.0), (-3.0, 1.07)] {

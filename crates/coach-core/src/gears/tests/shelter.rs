@@ -34,10 +34,7 @@ fn the_wind_of_a_lost_wheel_waits_for_legs_that_slow_down() {
     let mut tell = |rpm: f32, shelter: f64| {
         at += 1000;
         gears.cadence(Rpm(rpm), Instant(at));
-        let load = RoadLoad {
-            gradient: GradePercent(0.0),
-            shelter,
-        };
+        let load = RoadLoad::new(GradePercent(0.0), shelter);
         let on = Riding {
             load,
             is_light: false,
@@ -63,4 +60,225 @@ fn the_wind_of_a_lost_wheel_waits_for_legs_that_slow_down() {
     }
     let eased = tell(35.0, 0.0);
     assert!(power_at(&eased, 35.0) < power_at(&whole, 35.0) * 0.55);
+}
+
+/// One in which the wind is worth 200 W at the speed of these tests.
+fn in_a_hard_gear() -> VirtualGears {
+    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    gears.restore(
+        Gear {
+            front: 50,
+            rear: 13,
+        },
+        ShiftMode::Synchro,
+    );
+    gears
+}
+
+fn legs_and_wheel(rpm: Option<f32>, wheel: f32) -> impl Fn(&mut VirtualGears, u64) {
+    move |gears, at| {
+        if let Some(rpm) = rpm {
+            gears.cadence(Rpm(rpm), Instant(at));
+        }
+        gears.trainer_speed(MetresPerSecond(wheel), Instant(at));
+    }
+}
+
+fn road_after(
+    gears: &mut VirtualGears,
+    at: u64,
+    shelter: f64,
+    is_light: bool,
+) -> SimulationParameters {
+    let load = RoadLoad::new(GradePercent(0.0), shelter);
+    let on = Riding {
+        load,
+        is_light,
+        is_pending: false,
+    };
+    let road = gears.road(on, Instant(at));
+    gears.road_taken();
+    road
+}
+
+/// A coast in which nothing changes is told as it always was, whatever the trainer says of its
+/// wheel: only what came up meanwhile is held back.
+#[test]
+fn a_coast_without_a_change_holds_nothing_back() {
+    let ride = |tells_speed: bool, shelter: f64| {
+        let mut gears = in_a_hard_gear();
+        let mut roads = Vec::new();
+        for second in 1..60_u64 {
+            let rests = (30..36).contains(&second);
+            let rpm = if rests { 0.0 } else { 85.0 };
+            gears.cadence(Rpm(rpm), Instant(second * 1000));
+            if tells_speed {
+                gears.trainer_speed(MetresPerSecond(10.625), Instant(second * 1000));
+            }
+            roads.push(road_after(&mut gears, second * 1000, shelter, rests));
+        }
+        roads
+    };
+    for shelter in [0.0, 0.35] {
+        assert_eq!(ride(true, shelter), ride(false, shelter));
+    }
+}
+
+/// While the legs turn more slowly than the wheel runs on, or nobody tells, the wind comes at
+/// the pace of any load, at the speed of the wheel. A trainer that does not tell that either is
+/// taken to run as at a usual cadence.
+#[test]
+fn wind_comes_at_the_speed_of_the_wheel_and_not_of_the_legs() {
+    let wheel = 10.625;
+    for (rpm, tells) in [(Some(60.0), true), (None, true), (None, false)] {
+        let mut gears = in_a_hard_gear();
+        for second in 1..20 {
+            legs_and_wheel(Some(85.0), wheel)(&mut gears, second * 1000);
+            road_after(&mut gears, second * 1000, 0.65, false);
+        }
+        // Until the last cadence is out of date, or the legs turn steadily again.
+        let steady = if rpm.is_some() { 23 } else { 26 };
+        for second in 20..steady {
+            if tells {
+                legs_and_wheel(rpm, wheel)(&mut gears, second * 1000);
+            }
+            road_after(&mut gears, second * 1000, 0.65, false);
+        }
+        let mut before = road_after(&mut gears, steady * 1000, 0.65, false);
+        let mut risen = 0.0;
+        for second in steady + 1..steady + 5 {
+            if tells {
+                legs_and_wheel(rpm, wheel)(&mut gears, second * 1000);
+            }
+            let road = road_after(&mut gears, second * 1000, 0.0, false);
+            let rise = power_at(&road, 85.0) - power_at(&before, 85.0);
+            assert!(rise < 66.0, "{rise} W, {rpm:?} {tells}");
+            risen += rise;
+            before = road;
+        }
+        assert!(risen > 100.0, "{risen} W, {rpm:?} {tells}");
+    }
+}
+
+/// Wind that the trainer did not take is not built upon, where only its wheel tells the speed.
+#[test]
+fn wind_that_was_not_taken_is_owed_again() {
+    let mut gears = in_a_hard_gear();
+    for second in 1..20 {
+        legs_and_wheel(Some(85.0), 10.625)(&mut gears, second * 1000);
+        road_after(&mut gears, second * 1000, 0.65, false);
+    }
+    let mut last = SimulationParameters::default();
+    for second in 20..30 {
+        legs_and_wheel(None, 10.625)(&mut gears, second * 1000);
+        last = road_after(&mut gears, second * 1000, 0.65, false);
+    }
+    for second in 30..40 {
+        legs_and_wheel(None, 10.625)(&mut gears, second * 1000);
+        let load = RoadLoad::new(GradePercent(0.0), 0.0);
+        let on = Riding {
+            load,
+            is_light: false,
+            is_pending: false,
+        };
+        let road = gears.road(on, Instant(second * 1000));
+        gears.road_lost();
+        assert!(power_at(&road, 85.0) < power_at(&last, 85.0) + 66.0);
+    }
+}
+
+/// What was earned before a pause does not count after it.
+#[test]
+fn a_ride_that_goes_on_has_earned_nothing_yet() {
+    let mut gears = in_a_hard_gear();
+    for second in 1..30 {
+        legs_and_wheel(Some(85.0), 10.625)(&mut gears, second * 1000);
+        road_after(&mut gears, second * 1000, 0.65, false);
+    }
+    let held = road_after(&mut gears, 30_000, 0.65, false);
+    let load = RoadLoad::new(GradePercent(0.0), 0.0);
+    gears.begin(load, MetresPerSecond(8.0), Instant(30_000));
+    let road = road_after(&mut gears, 30_000, 0.0, false);
+    assert!(power_at(&road, 85.0) < power_at(&held, 85.0) + 5.0);
+}
+
+#[test]
+fn the_gear_to_start_in_is_harder_behind_a_wheel() {
+    let start = |shelter: f64| {
+        let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+        let load = RoadLoad::new(GradePercent(0.0), shelter);
+        gears.begin(load, MetresPerSecond(0.0), Instant(0));
+        gears.status().gear.ratio()
+    };
+    assert!(start(0.65) > start(0.0) * 1.2);
+}
+
+/// What the wind has grown by where the legs are too slow for the wheel is felt, and not taken
+/// off again: once all of it is there the road is that of a rider who was never sheltered.
+#[test]
+fn wind_that_has_come_is_not_taken_off_the_slope() {
+    let ride = |sheltered_until: u64| {
+        let mut gears = in_a_hard_gear();
+        let mut road = SimulationParameters::default();
+        for second in 1..32 {
+            // Turning steadily, but not as fast as the wheel, for the last seconds.
+            let rpm = if second < 24 { 85.0 } else { 70.0 };
+            legs_and_wheel(Some(rpm), 10.625)(&mut gears, second * 1000);
+            let shelter = if second < sheltered_until { 0.65 } else { 0.0 };
+            road = road_after(&mut gears, second * 1000, shelter, false);
+        }
+        road
+    };
+    let (alone, lost) = (ride(0), ride(27));
+    let short = power_at(&alone, 70.0) - power_at(&lost, 70.0);
+    assert!(short.abs() < 4.0, "{short} W missing: {alone:?} {lost:?}");
+}
+
+/// After a pause nothing is held any more, and so nothing is owed: the ride goes on lightly in
+/// the wind that there is.
+#[test]
+fn a_pause_settles_what_was_owed() {
+    let mut gears = in_a_hard_gear();
+    for second in 1..20 {
+        legs_and_wheel(Some(85.0), 10.625)(&mut gears, second * 1000);
+        road_after(&mut gears, second * 1000, 0.65, false);
+    }
+    // Lost while they rest.
+    for second in 20..24 {
+        legs_and_wheel(Some(0.0), 10.0)(&mut gears, second * 1000);
+        road_after(&mut gears, second * 1000, 0.0, true);
+    }
+    let alone = RoadLoad::new(GradePercent(0.0), 0.0);
+    gears.begin(alone, MetresPerSecond(8.0), Instant(24_000));
+    let road = road_after(&mut gears, 24_000, 0.0, true);
+    let mut fresh = in_a_hard_gear();
+    fresh.begin(alone, MetresPerSecond(8.0), Instant(0));
+    let whole = road_after(&mut fresh, 0, 0.0, true).wind_resistance;
+    assert!(
+        (road.wind_resistance / whole - 1.0).abs() < 0.05,
+        "{road:?} {whole}"
+    );
+}
+
+/// What slow legs are spared is no wind that is owed: a gear that has been ridden for a while,
+/// if only slowly, is not lighter after a coast than before.
+#[test]
+fn what_slow_legs_are_spared_is_not_owed() {
+    let mut gears = in_a_hard_gear();
+    let mut before = SimulationParameters::default();
+    for second in 1..20 {
+        if second == 5 {
+            assert!(gears.shift(1));
+        }
+        legs_and_wheel(Some(42.0), 5.25)(&mut gears, second * 1000);
+        before = road_after(&mut gears, second * 1000, 0.0, false);
+    }
+    for second in 20..23 {
+        legs_and_wheel(Some(0.0), 5.0)(&mut gears, second * 1000);
+        let road = road_after(&mut gears, second * 1000, 0.0, true);
+        assert_eq!(
+            road.wind_resistance.to_bits(),
+            before.wind_resistance.to_bits()
+        );
+    }
 }

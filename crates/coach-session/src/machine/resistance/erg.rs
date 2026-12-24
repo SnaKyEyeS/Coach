@@ -76,7 +76,13 @@ impl Erg {
         let demand = Demand::from_engine(engine);
         let segment = demand.map(|demand| demand.segment);
         if !force && segment == self.segment && now < self.due {
-            return Decision::NotDue;
+            // In a free step the road does not wait where it would not without a workout.
+            let is_free = engine.snapshot().setpoint == Some(Setpoint::FreeRide);
+            let road = self.free.as_mut().filter(|_| is_free);
+            return match road.filter(|road| road.is_due_at_once(situation)) {
+                Some(road) => road.decide(engine, situation, true),
+                None => Decision::NotDue,
+            };
         }
         self.segment = segment;
         self.due = Instant(now.0 + PERIOD_MS);

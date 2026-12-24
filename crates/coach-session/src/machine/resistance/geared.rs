@@ -76,15 +76,15 @@ impl Geared {
     ) -> Decision {
         let now = situation.now;
         let is_running = engine.snapshot().phase == Phase::Running;
-        let is_early = now.millis_since(self.decided_at) < PERIOD_MS
-            && !is_sudden(situation.road, self.decided_for, self.is_pending);
+        let is_early =
+            now.millis_since(self.decided_at) < PERIOD_MS && !self.is_due_at_once(situation);
         if !force && is_running == self.is_running && is_early {
             return Decision::NotDue;
         }
         let has_begun = is_running && !self.is_running;
         self.is_running = is_running;
         self.decided_at = now;
-        self.decided_for = situation.road.shelter;
+        self.decided_for = situation.road.shelter();
         if !is_running {
             return if self.let_go() {
                 Decision::Tell(Order::Release)
@@ -114,6 +114,11 @@ impl Geared {
         self.told = Told::Road(road);
         self.is_pending = true;
         Decision::Tell(Order::Hold(Load::Road(road)))
+    }
+
+    /// Whether the wind has changed too much to wait for the next decision.
+    pub(super) fn is_due_at_once(&self, situation: &Situation) -> bool {
+        is_sudden(situation.road, self.decided_for, self.is_pending)
     }
 
     /// Nothing is held from now on. Returns whether the trainer has to be told.

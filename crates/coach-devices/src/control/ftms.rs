@@ -32,6 +32,12 @@ pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// How many times a command that failed or went unanswered is sent.
 const ATTEMPTS: u32 = 4;
 const RETRY_DELAY: Duration = Duration::from_millis(500);
+/// In this time a setting that is sent is answered or given up, all attempts together.
+pub const SETTING_ANSWERED_WITHIN: Duration = Duration::from_millis(
+    ATTEMPTS as u64 * (DEFAULT_COMMAND_TIMEOUT.as_millis() as u64 + RETRY_DELAY.as_millis() as u64),
+);
+/// The same for a release: control asked for, then every step of the ladder.
+pub const RELEASE_ANSWERED_WITHIN: Duration = Duration::from_secs(40);
 /// How often a step of a release is tried when it cannot even be written. One
 /// that is refused or goes unanswered is not repeated: the next may work.
 const RELEASE_ATTEMPTS: u32 = 3;
@@ -48,13 +54,38 @@ const LAST_RESTORE_RETRY: Duration = Duration::from_secs(30);
 
 const START: ControlPointCommand = ControlPointCommand::StartOrResume;
 
+/// A load that was asked for. Counted, not told apart by its value: the same may be asked for
+/// twice.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Setting {
+    number: u64,
+    command: ControlPointCommand,
+}
+
+/// Something to tell the trainer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Task {
+    /// Worth sending whatever comes after it.
+    Plain(ControlPointCommand),
+    /// Worth sending only while it is the newest.
+    Set(Setting),
+}
+
+impl Task {
+    fn command(self) -> ControlPointCommand {
+        match self {
+            Self::Plain(command) | Self::Set(Setting { command, .. }) => command,
+        }
+    }
+}
+
 /// What the caller asked for.
 #[derive(Debug, Default)]
 struct Intent {
     control: bool,
     started: bool,
     paused: bool,
-    setpoint: Option<ControlPointCommand>,
+    setpoint: Option<Setting>,
 }
 
 #[derive(Debug, Default)]
@@ -68,11 +99,36 @@ struct State {
     applied: u64,
     /// The last release failed: the trainer may still hold what it was told.
     release_owed: bool,
+    /// The value of `required` since the trainer last took control away. Until `applied` has
+    /// come so far, the caller has not been told that control is back.
+    lost: u64,
+    /// How many settings were asked for, and the last one that the trainer took.
+    settings: u64,
+    taken: Option<Setting>,
+    /// How many of them were asked for before the load was last taken off: those count no
+    /// more, whatever becomes of them.
+    over: u64,
     /// Counts connections, to end the tasks of earlier ones.
     connection: u64,
     restored_at: Option<Instant>,
     power_range: Option<SupportedPowerRange>,
     resistance_range: Option<SupportedResistanceRange>,
+}
+
+impl State {
+    /// The trainer has taken this setting.
+    fn took(&mut self, setting: Setting) {
+        if setting.number > self.over {
+            self.taken = Some(setting);
+        }
+    }
+
+    /// No load is wanted any more.
+    fn forget_settings(&mut self) {
+        self.intent.setpoint = None;
+        self.taken = None;
+        self.over = self.settings;
+    }
 }
 
 struct Link {
@@ -112,15 +168,6 @@ pub(super) fn factory(
         ch::FITNESS_MACHINE_CONTROL_POINT,
     )
     .map(|_| Arc::new(FtmsControl::new(settings)) as _)
-}
-
-fn is_setpoint(command: ControlPointCommand) -> bool {
-    matches!(
-        command,
-        ControlPointCommand::SetTargetResistance(_)
-            | ControlPointCommand::SetTargetPower(_)
-            | ControlPointCommand::SetSimulation(_)
-    )
 }
 
 /// Whether sending the same command again may succeed.
@@ -205,25 +252,30 @@ impl FtmsControl {
         tokio::time::sleep(OVERTAKE_GRACE).await;
     }
 
-    /// Whether a command is no longer worth sending.
-    fn superseded(&self, command: ControlPointCommand, releases: u64) -> bool {
+    /// Whether it is no longer worth sending.
+    fn superseded(&self, task: Task, releases: u64) -> bool {
         let state = self.state();
-        *self.releases.borrow() != releases
-            || (is_setpoint(command)
-                && (state.intent.paused || state.intent.setpoint != Some(command)))
+        let is_outdated = match task {
+            Task::Plain(_) => false,
+            Task::Set(setting) => state.intent.paused || state.intent.setpoint != Some(setting),
+        };
+        is_outdated || *self.releases.borrow() != releases
     }
 
     /// Sends a command, again if it fails or goes unanswered. Given up when a
-    /// release is asked for that `releases` does not know of.
+    /// release is asked for that `releases` does not know of, and not begun when a
+    /// newer setting has come while it waited: of those that wait only the newest
+    /// is sent.
     async fn execute(
         &self,
         link: &mut Link,
-        command: ControlPointCommand,
+        task: Task,
         releases: u64,
     ) -> Result<(), ControlError> {
+        let command = task.command();
         let mut attempt = 1;
         loop {
-            if *self.releases.borrow() != releases {
+            if self.superseded(task, releases) {
                 return Err(ControlError::Overtaken);
             }
             let result = tokio::select! {
@@ -238,7 +290,7 @@ impl FtmsControl {
             if link.responses.is_closed() {
                 return Err(ControlError::NotConnected);
             }
-            if self.superseded(command, releases) {
+            if self.superseded(task, releases) {
                 return result;
             }
             attempt += 1;
@@ -246,8 +298,12 @@ impl FtmsControl {
     }
 
     async fn acquire(&self, link: &mut Link, releases: u64) -> Result<(), ControlError> {
-        self.execute(link, ControlPointCommand::RequestControl, releases)
-            .await?;
+        self.execute(
+            link,
+            Task::Plain(ControlPointCommand::RequestControl),
+            releases,
+        )
+        .await?;
         self.state().granted = true;
         Ok(())
     }
@@ -257,30 +313,30 @@ impl FtmsControl {
     async fn controlled(
         &self,
         link: &mut Link,
-        command: ControlPointCommand,
+        task: Task,
         releases: u64,
     ) -> Result<(), ControlError> {
         let granted = self.state().granted;
         if !granted {
             self.acquire(link, releases).await?;
         }
-        match self.execute(link, command, releases).await {
+        match self.execute(link, task, releases).await {
             Err(ControlError::ControlNotPermitted) => {
                 self.state().granted = false;
                 self.acquire(link, releases).await?;
-                self.execute(link, command, releases).await
+                self.execute(link, task, releases).await
             }
             result => result,
         }
     }
 
     /// One command on the current link.
-    async fn command(&self, command: ControlPointCommand) -> Result<(), ControlError> {
+    async fn command(&self, task: Task) -> Result<(), ControlError> {
         // Before queueing: a release that comes while this waits overtakes it.
         let releases = *self.releases.borrow();
         let mut link = self.link.lock().await;
         let link = link.as_mut().ok_or(ControlError::NotConnected)?;
-        self.controlled(link, command, releases).await
+        self.controlled(link, task, releases).await
     }
 
     /// What this step of a release tells the trainer.
@@ -371,31 +427,60 @@ impl FtmsControl {
     /// link is down or paused is the one applied. A rejected value is
     /// forgotten.
     async fn setpoint(&self, command: ControlPointCommand) -> Result<(), ControlError> {
-        let (previous, required) = {
+        let setting = {
             let mut state = self.state();
             state.intent.control = true;
             // The new setting takes the place of whatever was to be released.
             state.release_owed = false;
-            let previous = state.intent.setpoint.replace(command);
+            state.settings += 1;
+            let setting = Setting {
+                number: state.settings,
+                command,
+            };
+            state.intent.setpoint = Some(setting);
             if state.intent.paused {
                 return Ok(());
             }
-            (previous, state.required)
+            setting
         };
-        let result = self.command(command).await;
+        self.send(setting).await
+    }
+
+    /// Sends a setting that is remembered, unless a newer one has taken its place.
+    async fn send(&self, setting: Setting) -> Result<(), ControlError> {
+        let required = self.state().required;
+        let result = self.command(Task::Set(setting)).await;
         match &result {
             Ok(()) => {
                 let mut state = self.state();
-                state.applied = state.applied.max(required);
+                state.took(setting);
+                // Control that was taken away is put back, and told to be, by the
+                // restoring task: whoever gave this order may not know of the loss yet.
+                if state.lost <= state.applied {
+                    state.applied = state.applied.max(required);
+                }
             }
             Err(ControlError::InvalidParameter | ControlError::NotSupported) => {
-                self.state().intent.setpoint = previous;
+                self.refused(setting);
             }
             // Restored on reconnection anyway, or no longer wanted.
             Err(ControlError::NotConnected | ControlError::Overtaken) => {}
             Err(_) => self.require_restore(),
         }
         result
+    }
+
+    /// The trainer does not take this setting. If there is no newer one, the last that it did
+    /// take is wanted again; one that was never sent is not.
+    fn refused(&self, setting: Setting) {
+        let mut state = self.state();
+        if state.taken == Some(setting) {
+            // It took it once, and does no more.
+            state.taken = None;
+        }
+        if state.intent.setpoint == Some(setting) {
+            state.intent.setpoint = state.taken;
+        }
     }
 
     fn needs_restore(&self) -> bool {
@@ -405,17 +490,17 @@ impl FtmsControl {
 
     /// What to restore next, as wanted at this moment. `done` holds what this
     /// restoration has already sent.
-    fn next_to_restore(&self, done: &[ControlPointCommand]) -> Option<ControlPointCommand> {
+    fn next_to_restore(&self, done: &[Task]) -> Option<Task> {
         let state = self.state();
         // While paused, nothing that loads the rider.
         if !state.intent.control || state.intent.paused {
             return None;
         }
-        let start = state.intent.started.then_some(START);
-        [start, state.intent.setpoint]
+        let start = state.intent.started.then_some(Task::Plain(START));
+        [start, state.intent.setpoint.map(Task::Set)]
             .into_iter()
             .flatten()
-            .find(|command| !done.contains(command))
+            .find(|task| !done.contains(task))
     }
 
     /// Puts the intent back once. Returns what to tell about it, if there was
@@ -442,18 +527,32 @@ impl FtmsControl {
         } else {
             self.acquire(link, releases).await?;
             let mut done = Vec::new();
-            while let Some(command) = self.next_to_restore(&done) {
-                match self.execute(link, command, releases).await {
-                    Ok(()) => {}
+            let mut refusal = None;
+            while let Some(task) = self.next_to_restore(&done) {
+                match (self.execute(link, task, releases).await, task) {
+                    (Ok(()), Task::Set(setting)) => self.state().took(setting),
+                    (Ok(()), Task::Plain(_)) => {}
                     // What an already started machine answers.
-                    Err(ControlError::OperationFailed) if command == START => {}
-                    Err(error) => return Err(error),
+                    (Err(ControlError::OperationFailed), Task::Plain(_)) => {}
+                    // The one before it may do.
+                    (
+                        Err(error @ (ControlError::InvalidParameter | ControlError::NotSupported)),
+                        Task::Set(setting),
+                    ) => {
+                        self.refused(setting);
+                        refusal = Some(error);
+                    }
+                    (Err(error), _) => return Err(error),
                 }
-                done.push(command);
+                done.push(task);
+            }
+            if let Some(error) = refusal {
+                return Err(error);
             }
             Notice::ControlRestored
         };
         let mut state = self.state();
+        // Control may have been taken away again meanwhile: then this is not all.
         state.applied = state.applied.max(required);
         Ok(Some(notice))
     }
@@ -519,8 +618,13 @@ impl FtmsControl {
             match FitnessMachineStatus::parse(&payload) {
                 Ok(FitnessMachineStatus::ControlPermissionLost) => {
                     reporter.notice(Notice::ControlLost);
-                    self.state().granted = false;
-                    self.require_restore();
+                    {
+                        let mut state = self.state();
+                        state.granted = false;
+                        state.required += 1;
+                        state.lost = state.required;
+                    }
+                    self.wake.notify_one();
                 }
                 Ok(_) => {}
                 Err(error) => reporter.notice(Notice::Malformed {
@@ -640,18 +744,22 @@ impl TrainerControl for FtmsControl {
     }
 
     async fn start(&self) -> Result<(), ControlError> {
-        let (resuming, setpoint) = {
+        let (resuming, setting) = {
             let mut state = self.state();
             state.intent.control = true;
             state.intent.started = true;
             let resuming = std::mem::take(&mut state.intent.paused);
             (resuming, state.intent.setpoint)
         };
-        let result = self.command(START).await;
-        match (&result, setpoint) {
+        let result = self.command(Task::Plain(START)).await;
+        match (&result, setting) {
             // What was held back during the pause.
-            (Ok(()) | Err(ControlError::OperationFailed), Some(setpoint)) if resuming => {
-                self.setpoint(setpoint).await
+            (Ok(()) | Err(ControlError::OperationFailed), Some(setting)) if resuming => {
+                match self.send(setting).await {
+                    // A newer one is on its way.
+                    Err(ControlError::Overtaken) => Ok(()),
+                    result => result,
+                }
             }
             (Ok(()) | Err(ControlError::OperationFailed | ControlError::NotConnected), _) => result,
             (Err(_), _) => {
@@ -666,10 +774,12 @@ impl TrainerControl for FtmsControl {
             let mut state = self.state();
             state.intent.started = false;
             state.intent.paused = false;
-            state.intent.setpoint = None;
+            state.forget_settings();
         }
-        self.command(ControlPointCommand::StopOrPause(StopOrPause::Stop))
-            .await
+        self.command(Task::Plain(ControlPointCommand::StopOrPause(
+            StopOrPause::Stop,
+        )))
+        .await
     }
 
     async fn pause(&self) -> Result<(), ControlError> {
@@ -678,8 +788,10 @@ impl TrainerControl for FtmsControl {
             state.intent.started = false;
             state.intent.paused = true;
         }
-        self.command(ControlPointCommand::StopOrPause(StopOrPause::Pause))
-            .await
+        self.command(Task::Plain(ControlPointCommand::StopOrPause(
+            StopOrPause::Pause,
+        )))
+        .await
     }
 
     async fn release(&self) -> Result<Released, ControlError> {
@@ -689,7 +801,7 @@ impl TrainerControl for FtmsControl {
             state.applied = state.required;
             state.intent.started = false;
             state.intent.paused = false;
-            state.intent.setpoint = None;
+            state.forget_settings();
             let is_held = state.intent.control || state.granted || state.release_owed;
             // Until it has succeeded; also if the caller gives up waiting.
             state.release_owed = is_held;

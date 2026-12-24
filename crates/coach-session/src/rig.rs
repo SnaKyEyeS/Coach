@@ -78,8 +78,8 @@ async fn carry_out_orders(
 ) {
     let newest = AtomicU64::new(0);
     let mut is_engaged = false;
-    // Several may be under way: the control queues them in the order they are
-    // first polled, and gives up an earlier one when it sees a later one.
+    // Several may be under way: the control sends one at a time. A release overtakes
+    // what is under way, and of the settings that wait only the newest is sent.
     let mut running = FuturesUnordered::new();
     loop {
         tokio::select! {
@@ -99,7 +99,8 @@ async fn carry_out_orders(
     }
 }
 
-/// Carries out one order. `None` if a newer one has made it pointless.
+/// Carries out one order. `None` if a newer one has made it pointless before the trainer said
+/// anything to it. The newest is always answered: the ride waits for it.
 async fn carry_out(
     control: &dyn TrainerControl,
     order: Order,
@@ -131,12 +132,73 @@ async fn carry_out(
         // The control remembers what is wanted, and sees to it when the link is
         // back.
         Err(ControlError::NotConnected) => Reply::Kept,
-        Err(ControlError::Overtaken) => return None,
+        Err(ControlError::Overtaken) if is_overtaken() => return None,
         Err(error) => Reply::Failed(error.to_string()),
     };
-    (!is_overtaken()).then_some(Answer {
+    Some(Answer {
         number,
         order,
         reply,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use coach_core::sample::SourceId;
+    use coach_core::units::Watts;
+    use coach_devices::clock::SessionClock;
+    use coach_devices::control::Load;
+    use coach_devices::device::{Device, DeviceOptions};
+    use coach_devices::select::find;
+    use coach_devices::transport::Transport;
+    use coach_devices::transport::sim::{SimTransport, TRAINER};
+
+    use super::*;
+
+    /// What the trainer has answered is told, also if a newer order has come meanwhile; what it
+    /// was never asked is not. The newest is always answered, also if somebody else takes the
+    /// trainer's load off under it.
+    #[tokio::test(start_paused = true)]
+    async fn every_order_that_was_sent_is_answered_and_the_newest_always()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let sim = SimTransport::new(1);
+        let transport: Arc<dyn Transport> = Arc::new(sim.clone());
+        let scan = transport.scan().await?;
+        let found = find(scan, &[TRAINER.to_owned()], Duration::from_secs(5)).await?;
+        let (events, _heard) = mpsc::unbounded_channel();
+        let options = DeviceOptions::new(SourceId(1), SessionClock::start());
+        let device = Device::open(transport, found[0].id.clone(), options, events).await?;
+        let trainer = device.trainer().ok_or("no trainer")?;
+        sim.delay_responses(TRAINER, Duration::from_millis(1700));
+
+        let (give, orders) = mpsc::unbounded_channel();
+        let (answers, mut answered) = mpsc::unbounded_channel();
+        let give_orders = async {
+            let hold = |watts| Order::Hold(Load::Power(Watts(watts)));
+            // The third and the fourth come while the second is under way.
+            for (number, watts, then_wait_ms) in [
+                (1, 100, 8000),
+                (2, 110, 300),
+                (3, 120, 300),
+                (4, 130, 8000),
+                (5, 140, 300),
+            ] {
+                give.send((number, hold(watts)))?;
+                tokio::time::sleep(Duration::from_millis(then_wait_ms)).await;
+            }
+            trainer.release().await?;
+            drop(give);
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        let (given, ()) = tokio::join!(give_orders, carry_out_orders(&*trainer, orders, answers));
+        given?;
+        let heard: Vec<(u64, bool)> = std::iter::from_fn(|| answered.try_recv().ok())
+            .map(|answer| (answer.number, matches!(answer.reply, Reply::Done(_))))
+            .collect();
+        assert_eq!(heard, [(1, true), (2, true), (4, true), (5, false)]);
+        Ok(())
+    }
 }
