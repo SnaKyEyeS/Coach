@@ -14,7 +14,7 @@
 use core::fmt::Write as _;
 use core::time::Duration;
 
-use crate::workout::{CadenceTarget, PowerUnit, Step, Target, Workout};
+use crate::workout::{CadenceTarget, Limits, Node, PowerUnit, Repeat, Step, Target, Workout};
 
 /// Words that have a meaning to the server's parser anywhere in a line.
 const KEYWORDS: [&str; 6] = [
@@ -26,8 +26,8 @@ const KEYWORDS: [&str; 6] = [
     "lap",
 ];
 
-/// Why a workout cannot be written. Steps are numbered from 1, repeats
-/// expanded.
+/// Why a workout cannot be written. Steps are numbered from 1, repeats laid
+/// out.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TextError {
     /// The cue contains something the server would read as a duration, a target
@@ -53,66 +53,99 @@ pub enum TextError {
         /// Which step.
         step: usize,
     },
+    /// Nobody can ride so many steps.
+    #[error("the workout has {count} steps, more than the {max} allowed")]
+    TooManySteps {
+        /// Steps once the repeats are laid out.
+        count: usize,
+        /// The limit.
+        max: usize,
+    },
 }
 
-/// Writes the steps of `workout`, folding repeats back. Its name is not part of
-/// the text.
+/// Writes the steps of `workout`. Its name is not part of the text. The syntax
+/// has no repeats within repeats: the outer one is written out, which rides the
+/// same.
 ///
 /// Percentages are rounded to 0.1, watts and cadence to whole numbers.
 ///
 /// # Errors
 /// [`TextError`] if a step cannot be expressed.
 pub fn to_text(workout: &Workout) -> Result<String, TextError> {
-    let steps = &workout.steps;
-    let mut text = String::new();
-    let mut index = 0;
-    let mut after_repeat = false;
-    while index < steps.len() {
-        let block = repeat_at(&steps[index..]);
-        if (block.is_some() || after_repeat) && !text.is_empty() {
-            text.push('\n');
-        }
-        let (iterations, length) = block.unwrap_or((1, 1));
-        if block.is_some() {
-            // Writing to a string cannot fail.
-            let _ = writeln!(text, "{iterations}x");
-        }
-        for (offset, step) in steps[index..index + length].iter().enumerate() {
-            text.push_str(&line(index + offset + 1, step)?);
-            text.push('\n');
-        }
-        index += iterations * length;
-        after_repeat = block.is_some();
+    let (count, max) = (workout.step_count(), Limits::default().max_steps);
+    if count > max {
+        return Err(TextError::TooManySteps { count, max });
     }
-    Ok(text)
+    let mut writer = Writer::default();
+    writer.nodes(&workout.steps)?;
+    Ok(writer.text)
 }
 
-/// If `steps` starts with a complete repeat block whose repetitions are
-/// identical, its repeat count and length. Anything else (an edited repetition,
-/// a block cut short) is written out step by step, which rides the same.
-fn repeat_at(steps: &[Step]) -> Option<(usize, usize)> {
-    let position = steps.first()?.repeat?;
-    let (iterations, length) = (position.iterations as usize, position.steps as usize);
-    if length == 0 || iterations < 2 {
-        return None;
+#[derive(Default)]
+struct Writer {
+    text: String,
+    /// Steps written so far, repeats laid out.
+    steps: usize,
+    /// The last thing written was a repeat, which must be set apart.
+    after_repeat: bool,
+}
+
+impl Writer {
+    fn nodes(&mut self, nodes: &[Node]) -> Result<(), TextError> {
+        for node in nodes {
+            match node {
+                Node::Step(step) => {
+                    self.separate(false);
+                    self.step(step)?;
+                }
+                Node::Repeat(repeat) => self.repeat(repeat)?,
+            }
+        }
+        Ok(())
     }
-    let steps = steps.get(..iterations.checked_mul(length)?)?;
-    let block = &steps[..length];
-    let is_whole = steps.iter().enumerate().all(|(index, step)| {
-        let expected = &block[index % length];
-        let in_place = step.repeat.is_some_and(|r| {
-            r.iterations == position.iterations
-                && r.steps == position.steps
-                && r.iteration as usize == index / length + 1
-                && r.step as usize == index % length + 1
-        });
-        in_place
-            && step.duration == expected.duration
-            && step.target == expected.target
-            && step.cue == expected.cue
-            && step.cadence == expected.cadence
-    });
-    is_whole.then_some((iterations, length))
+
+    fn repeat(&mut self, repeat: &Repeat) -> Result<(), TextError> {
+        let plain: Option<Vec<&Step>> = repeat
+            .steps
+            .iter()
+            .map(|node| match node {
+                Node::Step(step) => Some(step),
+                Node::Repeat(_) => None,
+            })
+            .collect();
+        let Some(block) = plain.filter(|block| repeat.times > 1 && !block.is_empty()) else {
+            if !repeat.steps.is_empty() {
+                for _ in 0..repeat.times {
+                    self.nodes(&repeat.steps)?;
+                }
+            }
+            return Ok(());
+        };
+        self.separate(true);
+        // Writing to a string cannot fail.
+        let _ = writeln!(self.text, "{}x", repeat.times);
+        for step in &block {
+            self.step(step)?;
+        }
+        self.steps += block.len() * (repeat.times as usize - 1);
+        self.after_repeat = true;
+        Ok(())
+    }
+
+    /// Leaves the blank line that a repeat needs before and after it.
+    fn separate(&mut self, is_repeat: bool) {
+        if (is_repeat || self.after_repeat) && !self.text.is_empty() {
+            self.text.push('\n');
+        }
+        self.after_repeat = false;
+    }
+
+    fn step(&mut self, step: &Step) -> Result<(), TextError> {
+        self.steps += 1;
+        self.text.push_str(&line(self.steps, step)?);
+        self.text.push('\n');
+        Ok(())
+    }
 }
 
 fn line(number: usize, step: &Step) -> Result<String, TextError> {
@@ -334,24 +367,40 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_repetition_is_written_out() {
-        let mut workout =
-            Workout::new("w").repeat(2, &[Step::new(seconds(60), Target::percent(100.0))]);
-        workout.steps[1].target = Target::percent(105.0);
-        assert_eq!(to_text(&workout).as_deref(), Ok("- 1m 100%\n- 1m 105%\n"));
-        workout.steps.pop();
-        assert_eq!(to_text(&workout).as_deref(), Ok("- 1m 100%\n"));
+    fn an_inner_repeat_is_kept_and_the_outer_one_written_out() {
+        let easy = Step::new(seconds(60), Target::percent(50.0));
+        let hard = Step::new(seconds(30), Target::percent(120.0));
+        let inner = Repeat {
+            times: 2,
+            steps: vec![hard.into()],
+        };
+        let nested = |times, last: Step| {
+            to_text(&Workout::new("w").nest(times, vec![inner.clone().into(), last.into()]))
+        };
+        assert_eq!(
+            nested(2, easy.clone()).as_deref(),
+            Ok("2x\n- 30s 120%\n\n- 1m 50%\n\n2x\n- 30s 120%\n\n- 1m 50%\n")
+        );
+        // Steps are counted as ridden.
+        assert_eq!(
+            nested(2, easy.clone().with_cue("50%")).map_err(|error| error.to_string()),
+            Err(TextError::AmbiguousCue {
+                step: 3,
+                cue: "50%".to_owned()
+            }
+            .to_string())
+        );
+        assert!(matches!(
+            nested(u32::MAX, easy),
+            Err(TextError::TooManySteps { .. })
+        ));
     }
 
     #[test]
-    fn an_inner_repeat_is_kept_when_the_outer_one_cannot_be() {
-        let easy = Step::new(seconds(60), Target::percent(50.0));
-        let hard = Step::new(seconds(30), Target::percent(120.0));
-        let mut set = Workout::new("").repeat(2, &[hard]).steps;
-        set.push(easy);
-        assert_eq!(
-            to_text(&Workout::new("w").repeat(2, &set)).as_deref(),
-            Ok("2x\n- 30s 120%\n\n- 1m 50%\n\n2x\n- 30s 120%\n\n- 1m 50%\n")
-        );
+    fn a_block_ridden_once_or_never_is_no_repeat() {
+        let step = Step::new(seconds(60), Target::percent(50.0));
+        let times = |times| to_text(&Workout::new("w").repeat(times, core::slice::from_ref(&step)));
+        assert_eq!(times(1).as_deref(), Ok("- 1m 50%\n"));
+        assert_eq!(times(0).as_deref(), Ok(""));
     }
 }

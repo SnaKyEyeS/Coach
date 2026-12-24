@@ -17,6 +17,7 @@ use super::{
     CharacteristicId, Connection, DeviceId, Discovery, LinkState, Notifications, Scan, Service,
     Transport, TransportError, WriteKind,
 };
+use crate::control::Load;
 use peripheral::Peripheral;
 use rider::Rider;
 
@@ -114,11 +115,11 @@ impl SimTransport {
         });
     }
 
-    /// Test hook: the power the trainer makes the rider hold; `None` when it is
-    /// free.
+    /// Test hook: what the trainer makes the rider push against; `None` when it
+    /// is free.
     #[must_use]
-    pub fn load(&self) -> Option<i16> {
-        lock(&self.world).rider.target
+    pub fn load(&self) -> Option<Load> {
+        lock(&self.world).rider.load
     }
 
     /// Test hook: the next `count` requests for control are refused.

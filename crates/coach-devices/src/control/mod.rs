@@ -5,7 +5,9 @@
 //! services; another protocol (a vendor's, FE-C over Bluetooth) is one more
 //! factory, not a change to the device supervisor.
 
+pub(crate) mod command;
 mod ftms;
+mod load;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,6 +20,7 @@ use crate::event::Reporter;
 use crate::transport::{Connection, Service, TransportError};
 
 pub use ftms::{DEFAULT_COMMAND_TIMEOUT, FtmsControl};
+pub use load::{Load, ResistanceLevel};
 
 /// Why a command failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -133,6 +136,18 @@ pub trait TrainerControl: Send + Sync {
     /// Simulates a road. Held back while paused, like a target power.
     async fn set_simulation(&self, parameters: SimulationParameters) -> Result<(), ControlError>;
 
+    /// Brakes at a fixed level. Held back while paused, like a target power.
+    async fn set_resistance(&self, level: ResistanceLevel) -> Result<(), ControlError>;
+
+    /// Holds a load of any kind; the last one asked for counts.
+    async fn hold(&self, load: Load) -> Result<(), ControlError> {
+        match load {
+            Load::Power(power) => self.set_target_power(power).await,
+            Load::Road(parameters) => self.set_simulation(parameters).await,
+            Load::Level(level) => self.set_resistance(level).await,
+        }
+    }
+
     /// Starts or resumes a training session.
     async fn start(&self) -> Result<(), ControlError>;
 
@@ -151,6 +166,22 @@ pub trait TrainerControl: Send + Sync {
 
     /// The target powers the trainer says it accepts.
     fn power_range(&self) -> Option<SupportedPowerRange>;
+
+    /// Its virtual gears, if it has any.
+    fn gearing(&self) -> Option<&dyn Gearing> {
+        None
+    }
+}
+
+/// Virtual gears of a trainer that has a single real one.
+///
+/// Only the place where they will go: nothing offers this yet. FTMS has no
+/// gears, so either a control protocol of a vendor implements it, or the ride
+/// scales the road it asks for ([`Load::Road`]) by the gear.
+#[async_trait]
+pub trait Gearing: Send + Sync {
+    /// Makes one turn of the cranks turn the wheel so many times.
+    async fn set_ratio(&self, ratio: f64) -> Result<(), ControlError>;
 }
 
 /// Trainer control over a GATT connection. One instance lives as long as the

@@ -1,0 +1,132 @@
+//! Where everything is kept.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+/// Names the directory outright, for tests and second installations.
+const OVERRIDE: &str = "COACH_DATA_DIR";
+
+/// Coach's data directory.
+///
+/// ```text
+/// <root>/coach.db      the database, with coach.db-wal and coach.db-shm in use
+/// <root>/rides/        recorded rides, one directory each (coach-record)
+/// <root>/sim-rides/    the same for simulated ones, which are never mixed in
+/// <root>/courses/      course files
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataDir {
+    root: PathBuf,
+}
+
+/// Why there is no telling where the data is.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DataDirError {
+    /// The override is there and unusable. It is not ignored: whoever set it
+    /// does not want the real data touched.
+    #[error("COACH_DATA_DIR must be an absolute path, not \"{}\"", .0.display())]
+    NotAbsolute(PathBuf),
+    /// No variable says where the user's home is.
+    #[error("there is no home directory: set COACH_DATA_DIR")]
+    NoHome,
+}
+
+impl DataDir {
+    /// This directory. It need not exist yet.
+    #[must_use]
+    pub fn at(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// The user's: `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else
+    /// `~/.local/share/coach`.
+    ///
+    /// # Errors
+    /// [`DataDirError`].
+    pub fn of_user() -> Result<Self, DataDirError> {
+        Self::from_variables(|name| std::env::var_os(name))
+    }
+
+    fn from_variables(variable: impl Fn(&str) -> Option<OsString>) -> Result<Self, DataDirError> {
+        let path = |name| variable(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+        if let Some(root) = path(OVERRIDE) {
+            return if root.is_absolute() {
+                Ok(Self { root })
+            } else {
+                Err(DataDirError::NotAbsolute(root))
+            };
+        }
+        // The XDG specification says to ignore a relative path.
+        let absolute = |name| path(name).filter(|path| path.is_absolute());
+        absolute("XDG_DATA_HOME")
+            .or_else(|| Some(absolute("HOME")?.join(".local/share")))
+            .map(|data| Self::at(data.join("coach")))
+            .ok_or(DataDirError::NoHome)
+    }
+
+    /// The directory itself.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The database.
+    #[must_use]
+    pub fn database(&self) -> PathBuf {
+        self.root.join("coach.db")
+    }
+
+    /// Recorded rides.
+    #[must_use]
+    pub fn rides(&self) -> PathBuf {
+        self.root.join("rides")
+    }
+
+    /// Simulated rides.
+    #[must_use]
+    pub fn simulated_rides(&self) -> PathBuf {
+        self.root.join("sim-rides")
+    }
+
+    /// Course files.
+    #[must_use]
+    pub fn courses(&self) -> PathBuf {
+        self.root.join("courses")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resolve(variables: &[(&str, &str)]) -> Result<PathBuf, DataDirError> {
+        let variable = |name: &str| {
+            let (_, value) = variables.iter().find(|(known, _)| *known == name)?;
+            Some(OsString::from(value))
+        };
+        DataDir::from_variables(variable).map(|dir| dir.root)
+    }
+
+    #[test]
+    fn the_first_variable_that_says_something_wins() {
+        let home = ("HOME", "/home/x");
+        let xdg = ("XDG_DATA_HOME", "/data");
+        for (variables, root) in [
+            (&[home][..], "/home/x/.local/share/coach"),
+            (&[home, xdg], "/data/coach"),
+            (
+                &[home, ("XDG_DATA_HOME", "data")],
+                "/home/x/.local/share/coach",
+            ),
+            (&[home, xdg, (OVERRIDE, "/tmp/c")], "/tmp/c"),
+            (&[home, xdg, (OVERRIDE, "")], "/data/coach"),
+        ] {
+            assert_eq!(resolve(variables), Ok(root.into()), "{variables:?}");
+        }
+        assert_eq!(resolve(&[]), Err(DataDirError::NoHome));
+        assert_eq!(
+            resolve(&[home, (OVERRIDE, "tmp")]),
+            Err(DataDirError::NotAbsolute("tmp".into()))
+        );
+    }
+}

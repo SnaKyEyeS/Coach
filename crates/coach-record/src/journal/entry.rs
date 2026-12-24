@@ -209,11 +209,12 @@ impl Body {
             Self::Rr { ms, .. } => ms.iter().all(|v| v.is_finite()),
             Self::Speed { mps, .. } => mps.is_finite(),
             Self::Temperature { c, .. } => c.is_finite(),
-            Self::Command(TrainerCommand::Gradient { percent })
-            | Self::Answer(AnswerRecord {
-                command: TrainerCommand::Gradient { percent },
-                ..
-            }) => percent.is_finite(),
+            Self::Command(command) | Self::Answer(AnswerRecord { command, .. }) => {
+                command.is_finite()
+            }
+            Self::Target(Setpoint::Slope { percent } | Setpoint::Level { percent }) => {
+                percent.is_finite()
+            }
             Self::Controller(c) => all(&[
                 c.command_average,
                 c.reference_average,
@@ -288,7 +289,7 @@ pub enum FinishCause {
 }
 
 /// The target in force.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum Setpoint {
     /// ERG at this power.
@@ -296,8 +297,18 @@ pub enum Setpoint {
         /// Watts.
         watts: i16,
     },
-    /// ERG off.
+    /// ERG off, or the road of a course.
     FreeRide,
+    /// A road of this gradient.
+    Slope {
+        /// Percent.
+        percent: f32,
+    },
+    /// The brake at a fixed level.
+    Level {
+        /// Percent of what the trainer can do.
+        percent: f32,
+    },
     /// No target: paused or not running.
     None,
 }
@@ -318,6 +329,20 @@ pub enum TrainerCommand {
         /// Percent.
         percent: f32,
     },
+    /// The brake at a fixed level.
+    Level {
+        /// Percent of what the trainer can do.
+        percent: f32,
+    },
+}
+
+impl TrainerCommand {
+    fn is_finite(&self) -> bool {
+        match self {
+            Self::TargetPower { .. } | Self::ErgOff => true,
+            Self::Gradient { percent } | Self::Level { percent } => percent.is_finite(),
+        }
+    }
 }
 
 /// What became of a command to the trainer.

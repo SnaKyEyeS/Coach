@@ -19,12 +19,10 @@ use core::time::Duration;
 use serde::Deserialize;
 
 use crate::units::{Rpm, Watts};
-use crate::workout::model::push_repeat;
-use crate::workout::{CadenceTarget, PowerUnit, Step, Target, Workout};
+use crate::workout::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
 
-/// Bound on the steps produced by expanding repeats, so that a corrupt repeat
-/// count cannot exhaust memory. [`Limits`](crate::workout::Limits) decides what
-/// is reasonable to ride.
+/// Bound on the steps once repeats are laid out: more is a corrupt repeat count.
+/// [`Limits`](crate::workout::Limits) decides what is reasonable to ride.
 const MAX_EXPANDED_STEPS: usize = 10_000;
 
 /// Why a `workout_doc` cannot be turned into a workout. `step` is the position
@@ -138,21 +136,27 @@ impl WorkoutDoc {
         self.ftp.map(Watts::rounded)
     }
 
-    /// Converts to our model, expanding repeats. The name is a field of the
-    /// event, not of the document.
+    /// Converts to our model. The name is a field of the event, not of the
+    /// document.
     ///
     /// # Errors
     /// Any [`DocError`] but [`DocError::Json`].
     pub fn to_workout(&self, name: impl Into<String>) -> Result<Workout, DocError> {
-        Ok(Workout {
-            name: name.into(),
-            steps: expand(&self.steps, "")?,
-        })
+        let workout = Workout {
+            steps: nodes(&self.steps, "")?,
+            ..Workout::new(name)
+        };
+        if workout.step_count() > MAX_EXPANDED_STEPS {
+            return Err(DocError::TooManySteps {
+                max: MAX_EXPANDED_STEPS,
+            });
+        }
+        Ok(workout)
     }
 }
 
-fn expand(steps: &[DocStep], parent: &str) -> Result<Vec<Step>, DocError> {
-    let mut expanded = Vec::new();
+fn nodes(steps: &[DocStep], parent: &str) -> Result<Vec<Node>, DocError> {
+    let mut nodes = Vec::new();
     for (index, step) in steps.iter().enumerate() {
         let path = format!("{parent}{}", index + 1);
         let children = step.steps.as_deref().unwrap_or_default();
@@ -160,30 +164,41 @@ fn expand(steps: &[DocStep], parent: &str) -> Result<Vec<Step>, DocError> {
             if step.reps.is_some() {
                 return Err(DocError::EmptyRepeat { step: path });
             }
-            expanded.push(convert(step, path)?);
+            nodes.push(convert(step, path)?.into());
+            continue;
+        }
+        let times = step.reps.unwrap_or(1);
+        if times == 0 {
+            return Err(DocError::EmptyRepeat { step: path });
+        }
+        let mut block = self::nodes(children, &format!("{path}."))?;
+        // As intervals.icu shows it: the block's title names its first step
+        // unless that step has a text of its own.
+        if let Some(first) = first_step(&mut block)
+            && first.cue.is_none()
+        {
+            first.cue = step.text.as_deref().and_then(block_title);
+        }
+        if times == 1 {
+            nodes.append(&mut block);
         } else {
-            let iterations = step.reps.unwrap_or(1);
-            if iterations == 0 {
-                return Err(DocError::EmptyRepeat { step: path });
-            }
-            let mut block = expand(children, &format!("{path}."))?;
-            // As intervals.icu shows it: the block's title names its first step
-            // unless that step has a text of its own.
-            if let Some(first) = block.first_mut()
-                && first.cue.is_none()
-            {
-                first.cue = step.text.as_deref().and_then(block_title);
-            }
-            let added = block.len().saturating_mul(iterations as usize);
-            if expanded.len().saturating_add(added) > MAX_EXPANDED_STEPS {
-                return Err(DocError::TooManySteps {
-                    max: MAX_EXPANDED_STEPS,
-                });
-            }
-            push_repeat(&mut expanded, iterations, &block);
+            nodes.push(
+                Repeat {
+                    times,
+                    steps: block,
+                }
+                .into(),
+            );
         }
     }
-    Ok(expanded)
+    Ok(nodes)
+}
+
+fn first_step(nodes: &mut [Node]) -> Option<&mut Step> {
+    match nodes.first_mut()? {
+        Node::Step(step) => Some(step),
+        Node::Repeat(repeat) => first_step(&mut repeat.steps),
+    }
 }
 
 /// "Main set 6x" gives "Main set"; "6x" gives nothing.
@@ -291,6 +306,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::workout::model::lay_out;
     use crate::workout::{Limits, ResolvedTarget};
 
     /// From a real response with every unit; its zone, MMP and heart-rate
@@ -312,22 +328,25 @@ mod tests {
         parse(&format!(r#"{{"steps":[{step}]}}"#))
     }
 
+    fn steps(workout: &Workout) -> Vec<Step> {
+        lay_out(&workout.steps)
+    }
+
     fn target_of(step: &str) -> Result<Target, String> {
         parse_step(step)
-            .map(|w| w.steps[0].target)
+            .map(|w| steps(&w)[0].target)
             .map_err(|e| e.to_string())
     }
 
     #[test]
     fn reads_every_unit_of_a_real_response() -> Result<(), DocError> {
         let workout = parse(ALL_UNITS)?;
-        assert_eq!(workout.steps.len(), 5 * 2 + 7);
-        assert_eq!(workout.steps[8].target, Target::watts(500.0));
-        assert_eq!(
-            workout.steps[9].repeat.map(|r| (r.iteration, r.step)),
-            Some((5, 2))
-        );
-        let rest: Vec<_> = workout.steps[10..]
+        assert_eq!(workout.steps.len(), 1 + 7);
+        let steps = steps(&workout);
+        assert_eq!(steps.len(), 5 * 2 + 7);
+        assert_eq!(steps[8].target, Target::watts(500.0));
+        assert_eq!(steps[9].repeat.map(|r| (r.iteration, r.step)), Some((5, 2)));
+        let rest: Vec<_> = steps[10..]
             .iter()
             .map(|s| (s.cue.as_deref(), s.target, s.cadence))
             .collect();
@@ -376,7 +395,7 @@ mod tests {
         let doc = WorkoutDoc::from_json(RESOLVED_RAMP)?;
         assert_eq!(doc.ftp(), Some(Watts(280)));
         let workout = doc.to_workout("Big Gear Grinds")?;
-        let step = &workout.steps[0];
+        let step = &steps(&workout)[0];
         assert_eq!(step.target, Target::percent_ramp(35.0, 55.0));
         assert_eq!(step.cadence, Some(CadenceTarget::exactly(85.0)));
         // Our watts agree with the server's `_power` of that response.
@@ -394,7 +413,7 @@ mod tests {
     #[test]
     fn repeats_add_up_to_the_documented_duration() -> Result<(), DocError> {
         let workout = parse(REPEATS)?;
-        assert_eq!(workout.steps.len(), 2 + 12 + 2);
+        assert_eq!(steps(&workout).len(), 2 + 12 + 2);
         assert_eq!(workout.duration(), Duration::from_secs(4740));
         Ok(())
     }
@@ -409,7 +428,7 @@ mod tests {
             ))
         };
         let cues = |workout: Workout| -> Vec<Option<String>> {
-            workout.steps.into_iter().map(|s| s.cue).collect()
+            steps(&workout).into_iter().map(|s| s.cue).collect()
         };
         let main_set = Some("Main set".to_owned());
         assert_eq!(
@@ -430,8 +449,8 @@ mod tests {
             r#"{"reps":1,"text":"1X","steps":[{"duration":600,"power":{"start":65,"end":80,"units":"%ftp"}}]}"#,
         )?;
         assert_eq!(workout.steps.len(), 1);
-        assert_eq!(workout.steps[0].repeat, None);
-        assert_eq!(workout.steps[0].cue, None);
+        assert_eq!(steps(&workout)[0].repeat, None);
+        assert_eq!(steps(&workout)[0].cue, None);
         Ok(())
     }
 
@@ -439,7 +458,7 @@ mod tests {
     fn warm_up_and_cool_down_flags_name_a_nameless_step() -> Result<(), DocError> {
         for (flag, name) in [("warmup", "Warm-up"), ("cooldown", "Cool-down")] {
             let workout = parse_step(&format!(r#"{{"duration":60,"{flag}":true}}"#))?;
-            assert_eq!(workout.steps[0].cue.as_deref(), Some(name));
+            assert_eq!(steps(&workout)[0].cue.as_deref(), Some(name));
         }
         Ok(())
     }
@@ -539,11 +558,12 @@ mod tests {
     }
 
     #[test]
-    fn nested_repeats_are_expanded_although_undocumented() -> Result<(), DocError> {
+    fn nested_repeats_are_kept_although_undocumented() -> Result<(), DocError> {
         let workout = parse_step(
             r#"{"reps":2,"steps":[{"reps":3,"steps":[{"duration":30},{"duration":15}]},{"duration":300}]}"#,
         )?;
-        assert_eq!(workout.steps.len(), 14);
+        assert_eq!(workout.steps.len(), 1);
+        assert_eq!(workout.step_count(), 14);
         Ok(())
     }
 

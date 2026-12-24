@@ -1,14 +1,16 @@
 //! Workouts: what the rider is asked to do.
 //!
-//! A [`Workout`] is written relative to the rider's FTP, with repeats already
-//! expanded. [`Workout::resolve`] turns it into a [`ResolvedWorkout`] in
-//! watts, once and explicitly, checking it against [`Limits`] on the way. The
-//! engine only accepts a resolved workout, so nothing unchecked can be ridden.
+//! A [`Workout`] is a tree of steps and repeats, written relative to the rider's
+//! FTP. That is the form it is edited and kept in, as [JSON](json).
+//! [`Workout::resolve`] turns it into a [`ResolvedWorkout`]: repeats laid out,
+//! in watts, once and explicitly, checking it against [`Limits`] on the way.
+//! The engine only accepts a resolved workout, so nothing unchecked can be
+//! ridden.
 
 pub mod intervals_icu;
-pub mod library;
+pub mod json;
 mod model;
 mod resolve;
 
-pub use model::{CadenceTarget, PowerUnit, RepeatPosition, Step, Target, Workout};
-pub use resolve::{Limits, ResolvedTarget, ResolvedWorkout, WorkoutError};
+pub use model::{CadenceTarget, Node, PowerUnit, Repeat, RepeatPosition, Step, Target, Workout};
+pub use resolve::{Limits, ResolvedTarget, ResolvedWorkout, StepError, WorkoutError};

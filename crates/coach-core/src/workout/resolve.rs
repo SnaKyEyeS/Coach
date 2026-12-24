@@ -3,7 +3,7 @@
 
 use core::time::Duration;
 
-use super::model::{PowerUnit, Step, Target, Workout, total};
+use super::model::{CadenceTarget, PowerUnit, Step, Target, Workout, lay_out, total};
 use crate::units::Watts;
 
 /// What a workout may ask for. A mistake in a plan (a percentage typed as
@@ -41,7 +41,7 @@ impl Default for Limits {
     }
 }
 
-/// Why a workout cannot be ridden. Steps are numbered from 1, repeats expanded.
+/// Why a workout cannot be ridden.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum WorkoutError {
     /// It has no steps.
@@ -50,7 +50,7 @@ pub enum WorkoutError {
     /// It has more steps than allowed.
     #[error("the workout has {count} steps, more than the {max} allowed")]
     TooManySteps {
-        /// Steps after expansion.
+        /// Steps once the repeats are laid out.
         count: usize,
         /// The limit.
         max: usize,
@@ -65,11 +65,28 @@ pub enum WorkoutError {
         /// Highest accepted.
         max: Watts,
     },
-    /// A step is too short (or empty) or too long.
-    #[error("step {step} lasts {duration:?}, outside {min:?} to {max:?}")]
-    StepDuration {
-        /// Which step.
+    /// The whole workout is too long.
+    #[error("the workout lasts longer than {} h", max.as_secs_f64() / 3600.0)]
+    TooLong {
+        /// The limit.
+        max: Duration,
+    },
+    /// A step cannot be ridden.
+    #[error("step {step} {error}")]
+    Step {
+        /// Which step, from 1, repeats laid out.
         step: usize,
+        /// What is wrong with it.
+        error: StepError,
+    },
+}
+
+/// Why a step cannot be ridden, as the rest of a sentence about it.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum StepError {
+    /// It is too short (or empty) or too long.
+    #[error("lasts {} s, outside {} to {} s", duration.as_secs_f64(), min.as_secs_f64(), max.as_secs_f64())]
+    Duration {
         /// Its duration.
         duration: Duration,
         /// Shortest accepted.
@@ -77,46 +94,31 @@ pub enum WorkoutError {
         /// Longest accepted.
         max: Duration,
     },
-    /// The whole workout is too long.
-    #[error("the workout lasts longer than {max:?}")]
-    TooLong {
-        /// The limit.
-        max: Duration,
-    },
     /// A power is negative or not a number.
-    #[error("step {step} has an invalid power target ({value})")]
+    #[error("has an invalid power target ({value})")]
     InvalidPower {
-        /// Which step.
-        step: usize,
         /// The value.
         value: f64,
     },
     /// A range has its lower bound above its upper bound.
-    #[error("step {step} has a range from {low} down to {high}")]
+    #[error("has a range from {low} down to {high}")]
     InvertedRange {
-        /// Which step.
-        step: usize,
         /// Lower bound as given.
         low: f64,
         /// Upper bound as given.
         high: f64,
     },
     /// A target is above the cap.
-    #[error("step {step} asks for {percent:.0} % of FTP, above the cap of {max:.0} %")]
+    #[error("asks for {percent:.0} % of FTP, above the cap of {max:.0} %")]
     AboveCap {
-        /// Which step.
-        step: usize,
         /// The highest value of the step, in percent of FTP.
         percent: f64,
         /// The cap.
         max: f64,
     },
     /// A cadence is not positive, not a number, or an inverted range.
-    #[error("step {step} has an invalid cadence")]
-    InvalidCadence {
-        /// Which step.
-        step: usize,
-    },
+    #[error("has an invalid cadence")]
+    InvalidCadence,
 }
 
 /// A [`Target`] in watts, whole: what is shown, sent to the trainer and
@@ -205,20 +207,16 @@ impl ResolvedWorkout {
 }
 
 impl Workout {
-    /// Computes the watts for `ftp`, refusing a workout that breaks `limits`.
+    /// Lays the repeats out and computes the watts for `ftp`, refusing a workout
+    /// that breaks `limits`.
     ///
     /// # Errors
-    /// The first [`WorkoutError`] found, in step order.
+    /// The first [`WorkoutError`] found, in step order. [`Validate`] finds them
+    /// all, but knows no FTP.
+    ///
+    /// [`Validate`]: crate::problem::Validate
     pub fn resolve(&self, ftp: Watts, limits: &Limits) -> Result<ResolvedWorkout, WorkoutError> {
-        if self.steps.is_empty() {
-            return Err(WorkoutError::Empty);
-        }
-        if self.steps.len() > limits.max_steps {
-            return Err(WorkoutError::TooManySteps {
-                count: self.steps.len(),
-                max: limits.max_steps,
-            });
-        }
+        self.check_size(limits)?;
         if ftp < limits.min_ftp || ftp > limits.max_ftp || ftp.0 <= 0 {
             return Err(WorkoutError::ImplausibleFtp {
                 ftp,
@@ -226,17 +224,16 @@ impl Workout {
                 max: limits.max_ftp,
             });
         }
-        let steps = self
-            .steps
-            .iter()
-            .enumerate()
-            .map(|(index, step)| resolve_step(index + 1, step, ftp, limits))
+        let steps = (1..)
+            .zip(lay_out(&self.steps))
+            .map(|(number, step)| {
+                resolve_step(step, ftp, limits).map_err(|error| WorkoutError::Step {
+                    step: number,
+                    error,
+                })
+            })
             .collect::<Result<Vec<_>, _>>()?;
-        if total(&steps) > limits.max_total {
-            return Err(WorkoutError::TooLong {
-                max: limits.max_total,
-            });
-        }
+        self.check_length(limits)?;
         Ok(ResolvedWorkout {
             name: self.name.clone(),
             ftp,
@@ -244,50 +241,73 @@ impl Workout {
             steps,
         })
     }
+
+    /// Whether there is something to ride, and not too many steps of it.
+    pub(super) fn check_size(&self, limits: &Limits) -> Result<(), WorkoutError> {
+        match self.step_count() {
+            0 => Err(WorkoutError::Empty),
+            count if count > limits.max_steps => Err(WorkoutError::TooManySteps {
+                count,
+                max: limits.max_steps,
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the whole is not too long.
+    pub(super) fn check_length(&self, limits: &Limits) -> Result<(), WorkoutError> {
+        if self.duration() > limits.max_total {
+            return Err(WorkoutError::TooLong {
+                max: limits.max_total,
+            });
+        }
+        Ok(())
+    }
 }
 
-fn resolve_step(
-    number: usize,
-    step: &Step,
-    ftp: Watts,
-    limits: &Limits,
-) -> Result<Step<ResolvedTarget>, WorkoutError> {
-    if step.duration < limits.min_step || step.duration > limits.max_step || step.duration.is_zero()
-    {
-        return Err(WorkoutError::StepDuration {
-            step: number,
-            duration: step.duration,
+/// Whether a step may last so long.
+pub(super) fn check_duration(duration: Duration, limits: &Limits) -> Result<(), StepError> {
+    if duration < limits.min_step || duration > limits.max_step || duration.is_zero() {
+        return Err(StepError::Duration {
+            duration,
             min: limits.min_step,
             max: limits.max_step,
         });
     }
-    if step
-        .cadence
-        .is_some_and(|cadence| !cadence.is_well_formed())
-    {
-        return Err(WorkoutError::InvalidCadence { step: number });
+    Ok(())
+}
+
+/// Whether a cadence can be ridden.
+pub(super) fn check_cadence(cadence: Option<CadenceTarget>) -> Result<(), StepError> {
+    if cadence.is_some_and(|cadence| !cadence.is_well_formed()) {
+        return Err(StepError::InvalidCadence);
     }
-    let watts = |value: f64, unit: PowerUnit| -> Result<Watts, WorkoutError> {
+    Ok(())
+}
+
+/// The target in watts.
+pub(super) fn resolve_target(
+    target: Target,
+    ftp: Watts,
+    limits: &Limits,
+) -> Result<ResolvedTarget, StepError> {
+    let watts = |value: f64, unit: PowerUnit| -> Result<Watts, StepError> {
         if !value.is_finite() || value < 0.0 {
-            return Err(WorkoutError::InvalidPower {
-                step: number,
-                value,
-            });
+            return Err(StepError::InvalidPower { value });
         }
         let (percent, watts) = match unit {
             PowerUnit::PercentFtp => (value, value / 100.0 * ftp.as_f64()),
             PowerUnit::Watts => (value / ftp.as_f64() * 100.0, value),
         };
         if percent > limits.max_percent_ftp {
-            return Err(WorkoutError::AboveCap {
-                step: number,
+            return Err(StepError::AboveCap {
                 percent,
                 max: limits.max_percent_ftp,
             });
         }
         Ok(Watts::rounded(watts))
     };
-    let target = match step.target {
+    Ok(match target {
         Target::Steady { value, unit } => ResolvedTarget::Steady(watts(value, unit)?),
         Target::Range { low, high, unit } => {
             let resolved = ResolvedTarget::Range {
@@ -295,11 +315,7 @@ fn resolve_step(
                 high: watts(high, unit)?,
             };
             if low > high {
-                return Err(WorkoutError::InvertedRange {
-                    step: number,
-                    low,
-                    high,
-                });
+                return Err(StepError::InvertedRange { low, high });
             }
             resolved
         }
@@ -308,11 +324,20 @@ fn resolve_step(
             to: watts(to, unit)?,
         },
         Target::FreeRide => ResolvedTarget::FreeRide,
-    };
+    })
+}
+
+fn resolve_step(
+    step: Step,
+    ftp: Watts,
+    limits: &Limits,
+) -> Result<Step<ResolvedTarget>, StepError> {
+    check_duration(step.duration, limits)?;
+    check_cadence(step.cadence)?;
     Ok(Step {
         duration: step.duration,
-        target,
-        cue: step.cue.clone(),
+        target: resolve_target(step.target, ftp, limits)?,
+        cue: step.cue,
         cadence: step.cadence,
         repeat: step.repeat,
     })
@@ -321,7 +346,6 @@ fn resolve_step(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workout::CadenceTarget;
 
     const FTP: Watts = Watts(190);
 
@@ -331,6 +355,14 @@ mod tests {
 
     fn resolve(workout: &Workout) -> Result<ResolvedWorkout, WorkoutError> {
         workout.resolve(FTP, &Limits::default())
+    }
+
+    /// What is wrong with the first step.
+    fn step_error<T>(result: Result<T, WorkoutError>) -> Option<StepError> {
+        match result {
+            Err(WorkoutError::Step { step: 1, error }) => Some(error),
+            _ => None,
+        }
     }
 
     fn target_of(target: Target) -> Result<ResolvedTarget, WorkoutError> {
@@ -384,16 +416,16 @@ mod tests {
         assert!(target_of(Target::percent(200.0)).is_ok());
         assert!(target_of(Target::watts(380.0)).is_ok());
         assert!(matches!(
-            target_of(Target::percent(201.0)),
-            Err(WorkoutError::AboveCap { step: 1, .. })
+            step_error(target_of(Target::percent(201.0))),
+            Some(StepError::AboveCap { .. })
         ));
         assert!(matches!(
-            target_of(Target::watts(400.0)),
-            Err(WorkoutError::AboveCap { step: 1, .. })
+            step_error(target_of(Target::watts(400.0))),
+            Some(StepError::AboveCap { .. })
         ));
         assert!(matches!(
-            target_of(Target::percent_ramp(100.0, 250.0)),
-            Err(WorkoutError::AboveCap { .. })
+            step_error(target_of(Target::percent_ramp(100.0, 250.0))),
+            Some(StepError::AboveCap { .. })
         ));
     }
 
@@ -402,19 +434,19 @@ mod tests {
         assert_eq!(resolve(&Workout::new("w")), Err(WorkoutError::Empty));
         for seconds in [0, 7 * 3600] {
             assert!(matches!(
-                resolve(&one(seconds, Target::FreeRide)),
-                Err(WorkoutError::StepDuration { step: 1, .. })
+                step_error(resolve(&one(seconds, Target::FreeRide))),
+                Some(StepError::Duration { .. })
             ));
         }
         for value in [-1.0, f64::NAN, f64::INFINITY] {
             assert!(matches!(
-                target_of(Target::percent(value)),
-                Err(WorkoutError::InvalidPower { .. })
+                step_error(target_of(Target::percent(value))),
+                Some(StepError::InvalidPower { .. })
             ));
         }
         assert!(matches!(
-            target_of(Target::percent_range(90.0, 80.0)),
-            Err(WorkoutError::InvertedRange { .. })
+            step_error(target_of(Target::percent_range(90.0, 80.0))),
+            Some(StepError::InvertedRange { .. })
         ));
         for cadence in [
             CadenceTarget::exactly(0.0),
@@ -425,8 +457,8 @@ mod tests {
             let workout = Workout::new("w")
                 .step(Step::new(Duration::from_secs(60), Target::FreeRide).with_cadence(cadence));
             assert_eq!(
-                resolve(&workout),
-                Err(WorkoutError::InvalidCadence { step: 1 })
+                step_error(resolve(&workout)),
+                Some(StepError::InvalidCadence)
             );
         }
     }

@@ -13,8 +13,8 @@ pub use entry::{
     TrainerCommand, TravelRecord,
 };
 pub use header::{
-    Athlete, Capability, DeviceRecord, FORMAT, Header, Role, StepRecord, TargetRecord, VERSION,
-    WorkoutRecord,
+    Athlete, Capability, DeviceRecord, FORMAT, Header, ModeRecord, ResistanceKind, Role,
+    StepRecord, TargetRecord, VERSION, WorkoutRecord,
 };
 pub use reader::{JournalReader, ReadError, ReadStats};
 pub use writer::{DEFAULT_SYNC_INTERVAL, JournalWriter, Sink, WriteError};

@@ -1,10 +1,11 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 use coach_core::codec::ftms::SupportedPowerRange;
-use coach_core::control::PowerMatchConfig;
+use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
 use coach_core::units::{GradePercent, Metres, MetresPerSecond};
 use coach_core::workout::{self, Limits, Target, Workout};
+use coach_devices::control::ResistanceLevel;
 use coach_devices::transport::TransportError;
 use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
@@ -76,7 +77,16 @@ impl Bench {
         config: RideConfig,
     ) -> Result<Self, Box<dyn core::error::Error>> {
         let workout = workout.resolve(Watts(200), &Limits::default())?;
-        let machine = RideMachine::new(workout, devices, roles, config, Instant(0))?;
+        Self::in_mode(RideMode::workout(workout), devices, roles, config)
+    }
+
+    fn in_mode(
+        mode: RideMode,
+        devices: Vec<DeviceInfo>,
+        roles: Roles,
+        config: RideConfig,
+    ) -> Result<Self, Box<dyn core::error::Error>> {
+        let machine = RideMachine::new(mode, devices, roles, config, Instant(0))?;
         let mut bench = Self {
             machine,
             now: 0,
@@ -216,7 +226,7 @@ impl Bench {
         self.run(7);
         let orders = self.new_orders();
         assert!(
-            matches!(orders.first(), Some(Order::SetPower(first)) if first.0 <= 55),
+            matches!(orders.first(), Some(Order::Hold(Load::Power(first))) if first.0 <= 55),
             "{orders:?}"
         );
         assert!(is_power(orders.last(), watts), "{orders:?}");
@@ -255,6 +265,10 @@ impl Bench {
 
 const RELEASED: Order = Order::Release;
 
+fn power(watts: i16) -> Order {
+    Order::Hold(Load::Power(Watts(watts)))
+}
+
 fn failed(order: Order, reason: &str) -> Input {
     Input::TrainerAnswer(Answer {
         order,
@@ -272,7 +286,7 @@ fn done() -> Input {
 /// Whether it asks for about this power: the bench's meters differ by 6 %, which
 /// the controller corrects.
 fn is_power(order: Option<&Order>, watts: i16) -> bool {
-    matches!(order, Some(Order::SetPower(w)) if w.0.abs_diff(watts) <= watts.unsigned_abs() / 14)
+    matches!(order, Some(Order::Hold(Load::Power(w))) if w.0.abs_diff(watts) <= watts.unsigned_abs() / 14)
 }
 
 // ---- Commands in every state ---------------------------------------------------
@@ -357,7 +371,7 @@ fn every_command_in_every_state() -> TestResult {
             // told exactly once.
             if to != Riding {
                 assert!(
-                    !matches!(bench.orders().last(), Some(Order::SetPower(_))),
+                    !matches!(bench.orders().last(), Some(Order::Hold(_))),
                     "{command:?} when {from:?}"
                 );
             }
@@ -515,7 +529,8 @@ fn intensity_acts_at_once_and_stops_at_every_limit() -> TestResult {
     bench.run(30);
     assert_eq!(bench.machine.snapshot().target, Some(Watts(400)));
     assert!(bench.orders().iter().all(|order| match order {
-        Order::SetPower(watts) => *watts <= Watts(350),
+        Order::Hold(Load::Power(watts)) => *watts <= Watts(350),
+        Order::Hold(_) => false,
         Order::Release => true,
     }));
     Ok(())
@@ -525,7 +540,7 @@ fn intensity_acts_at_once_and_stops_at_every_limit() -> TestResult {
 fn a_failed_command_is_given_again_and_told_to_the_rider() -> TestResult {
     let mut bench = Bench::riding(0)?;
     assert_eq!(bench.new_orders().len(), 1);
-    bench.input(failed(Order::SetPower(Watts(100)), "busy"));
+    bench.input(failed(power(100), "busy"));
     assert_eq!(
         bench.alerts(),
         [Alert::TrainerNotObeying {
@@ -537,7 +552,7 @@ fn a_failed_command_is_given_again_and_told_to_the_rider() -> TestResult {
     bench.run(6);
     assert!(is_power(bench.new_orders().last(), 100));
     // Every failure is recorded, and counted.
-    bench.input(failed(Order::SetPower(Watts(100)), "busy"));
+    bench.input(failed(power(100), "busy"));
     assert!(matches!(
         &bench.records()[..],
         [Body::Answer(AnswerRecord { count: Some(2), error: Some(reason), .. })] if reason == "busy"
@@ -845,7 +860,7 @@ fn a_fallback_keeps_what_was_learned() -> TestResult {
     // A trainer that follows its command, pedals that read 6 W more.
     let follow = |bench: &mut Bench| {
         for second in 0..60 {
-            if let Some(Order::SetPower(watts)) = bench.orders().last() {
+            if let Some(Order::Hold(Load::Power(watts))) = bench.orders().last() {
                 let noise = [2, -2, 0][second % 3];
                 bench.trainer = Some((watts.0 + noise, 85.0));
                 if bench.pedals.is_some() {
@@ -1125,7 +1140,7 @@ fn a_trainer_at_its_limit_is_explained() -> TestResult {
 fn a_meter_that_reads_half_is_reported() -> TestResult {
     let mut bench = Bench::riding(0)?;
     for second in 0..60 {
-        if let Some(Order::SetPower(watts)) = bench.orders().last() {
+        if let Some(Order::Hold(Load::Power(watts))) = bench.orders().last() {
             bench.trainer = Some((watts.0 + [2, -2][second % 2], 85.0));
             // One pedal asleep.
             bench.pedals = Some((watts.0 / 2, 85.0));
@@ -1202,10 +1217,10 @@ fn the_snapshot_follows_the_ride() -> TestResult {
     assert_eq!(snapshot.history.len(), 100);
     // At 103 W a rider of 70 kg gets close to 26 km/h, not the 32 km/h of the
     // trainer's flywheel.
-    let kmh = snapshot.speed.0 * 3.6;
+    let kmh = snapshot.speed.unwrap_or_default().0 * 3.6;
     assert!((25.0..27.0).contains(&kmh), "{kmh}");
     assert!(
-        (550.0..700.0).contains(&snapshot.distance.0),
+        (550.0..700.0).contains(&snapshot.distance.unwrap_or_default().0),
         "{snapshot:?}"
     );
     assert_eq!(snapshot.course, None);
@@ -1231,16 +1246,15 @@ fn the_snapshot_follows_the_ride() -> TestResult {
 #[test]
 fn a_course_gives_position_and_climbing() -> TestResult {
     let hill = Course::from_gradients(&[(Metres(5000.0), GradePercent(5.0))])?;
-    let config = RideConfig {
-        course: Some(hill.into()),
-        ..RideConfig::default()
-    };
-    let mut bench = Bench::with(&workout(), devices(), Roles::default(), config)?;
+    let workout = workout().resolve(Watts(200), &Limits::default())?;
+    let mode = RideMode::workout(workout).along(hill.into());
+    let mut bench = Bench::in_mode(mode, devices(), Roles::default(), RideConfig::default())?;
     bench.run(61);
     let snapshot = bench.machine.snapshot();
     let course = snapshot.course.ok_or("no course")?;
-    assert!(snapshot.distance.0 > 50.0);
-    let share = course.climbed.0 / snapshot.distance.0;
+    let distance = snapshot.distance.ok_or("no distance")?.0;
+    assert!(distance > 50.0);
+    let share = course.climbed.0 / distance;
     assert!((share - 0.05).abs() < 0.001, "{share}");
     assert!((course.altitude.0 - course.climbed.0).abs() < 0.1);
     let positions = bench
@@ -1257,7 +1271,7 @@ fn an_unusable_setup_is_refused() -> TestResult {
     let workout = workout().resolve(Watts(200), &Limits::default())?;
     let build = |devices, config| {
         RideMachine::new(
-            workout.clone(),
+            RideMode::workout(workout.clone()),
             devices,
             Roles::default(),
             config,
@@ -1319,7 +1333,7 @@ fn resuming_by_hand_without_any_cadence_starts_light() -> TestResult {
     assert!(
         orders
             .iter()
-            .all(|order| matches!(order, Order::SetPower(watts) if watts.0 <= 50)),
+            .all(|order| matches!(order, Order::Hold(Load::Power(watts)) if watts.0 <= 50)),
         "{orders:?}"
     );
     assert!(bench.alerts().contains(&Alert::LoadHeldBack));
@@ -1329,7 +1343,7 @@ fn resuming_by_hand_without_any_cadence_starts_light() -> TestResult {
 #[test]
 fn a_release_is_given_during_the_hold_after_a_failure() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
-    bench.input(failed(Order::SetPower(Watts(100)), "timeout"));
+    bench.input(failed(power(100), "timeout"));
     bench.command(RideCommand::AdjustIntensity(10));
     assert_eq!(bench.new_orders(), []);
     bench.command(RideCommand::Pause);
@@ -1457,7 +1471,7 @@ fn a_real_smoothed_trainer_is_matched_to_the_pedals() -> TestResult {
     let mut pedals = Vec::new();
     let steadily = READINGS[34..].iter().cycle();
     for (second, &(watts, rpm)) in READINGS.iter().chain(steadily).take(300).enumerate() {
-        let Some(Order::SetPower(command)) = bench.orders().last().copied() else {
+        let Some(Order::Hold(Load::Power(command))) = bench.orders().last().copied() else {
             return Err("not in ERG".into());
         };
         let is_coasting = watts == 0;
@@ -1517,7 +1531,7 @@ fn speed_and_distance_come_from_the_power_alone() -> TestResult {
     };
     let mut bench = ride(60.0)?;
     let before = bench.machine.snapshot();
-    assert!(before.speed.0 > ride(90.0)?.machine.snapshot().speed.0);
+    assert!(before.speed > ride(90.0)?.machine.snapshot().speed);
     // Flat road: no course to show or to record.
     assert_eq!(before.course, None);
     let records = bench.records();
@@ -1537,7 +1551,493 @@ fn speed_and_distance_come_from_the_power_alone() -> TestResult {
     bench.command(RideCommand::Pause);
     bench.run(60);
     let paused = bench.machine.snapshot();
-    assert_eq!(paused.speed, MetresPerSecond(0.0));
+    assert_eq!(paused.speed, Some(MetresPerSecond(0.0)));
     assert_eq!(paused.distance, before.distance);
+    Ok(())
+}
+
+// ---- Other sources of resistance -------------------------------------------------
+
+/// With an FTP, which rides without a workout need.
+fn config() -> RideConfig {
+    RideConfig {
+        ftp: Some(Watts(200)),
+        ..RideConfig::default()
+    }
+}
+
+/// A ride in this mode, started by command.
+fn on(mode: RideMode, config: RideConfig) -> Result<Bench, Box<dyn core::error::Error>> {
+    let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+    bench.command(RideCommand::Start);
+    Ok(bench)
+}
+
+/// The gradients asked for since the last call.
+fn grades(bench: &mut Bench) -> Vec<f32> {
+    bench
+        .new_orders()
+        .into_iter()
+        .filter_map(|order| match order {
+            Order::Hold(Load::Road(road)) => Some(road.grade.0),
+            _ => None,
+        })
+        .collect()
+}
+
+fn slope(percent: f32) -> RideMode {
+    RideMode::slope(GradePercent(percent))
+}
+
+#[test]
+fn a_slope_grows_to_its_gradient_and_falls_at_once() -> TestResult {
+    let mut bench = on(slope(5.0), config())?;
+    bench.run(6);
+    assert_eq!(grades(&mut bench), [0.0, 2.0, 4.0, 5.0]);
+    bench.run(60);
+    assert!(grades(&mut bench).is_empty());
+    bench.command(RideCommand::AdjustSlope(-6.5));
+    assert_eq!(grades(&mut bench), [-1.5]);
+    // Never beyond what may be asked for.
+    for _ in 0..10 {
+        bench.command(RideCommand::AdjustSlope(9.0));
+    }
+    bench.run(30);
+    assert_eq!(grades(&mut bench).last(), Some(&20.0));
+    bench.command(RideCommand::Pause);
+    assert_eq!(bench.new_orders(), [RELEASED]);
+    bench.run(30);
+    assert_eq!(bench.new_orders(), []);
+    // The road is felt as the simulated bicycle would feel it.
+    bench.command(RideCommand::Resume);
+    let orders = bench.new_orders();
+    assert!(
+        matches!(orders[..], [Order::Hold(Load::Road(road))]
+            if road.grade.0 == 0.0 && road.rolling_resistance > 0.0 && road.wind_resistance > 0.3),
+        "{orders:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn legs_at_rest_meet_no_slope() -> TestResult {
+    // The cranks do not turn.
+    let mut bench = Bench::in_mode(slope(8.0), devices(), Roles::default(), config())?;
+    bench.stop_pedalling();
+    bench.run(2);
+    bench.command(RideCommand::Start);
+    bench.run(8);
+    assert_eq!(grades(&mut bench), [0.0]);
+    bench.pedal();
+    bench.run(6);
+    assert_eq!(grades(&mut bench), [2.0, 4.0, 6.0, 8.0]);
+
+    // Nobody knows whether they turn.
+    (bench.trainer, bench.pedals) = (None, None);
+    bench.run(8);
+    assert_eq!(grades(&mut bench), [0.0]);
+    bench.run(12);
+    assert!(bench.alerts().contains(&Alert::LoadHeldBack));
+    bench.pedal();
+    bench.run(6);
+    assert!(!bench.alerts().contains(&Alert::LoadHeldBack));
+
+    // The trainer is gone: its control is left with a light load to put back.
+    bench.new_orders();
+    bench.lose(TRAINER);
+    bench.run(3);
+    assert_eq!(grades(&mut bench), [0.0]);
+    bench.trainer = Some((97, 85.0));
+    bench.notice(TRAINER, Notice::Reconnected);
+    bench.run(6);
+    assert_eq!(grades(&mut bench), [2.0, 4.0, 6.0, 8.0]);
+    Ok(())
+}
+
+#[test]
+fn a_failed_slope_is_asked_for_again() -> TestResult {
+    let mut bench = on(slope(5.0), config())?;
+    bench.run(6);
+    let last = *bench.new_orders().last().ok_or("no order")?;
+    bench.input(failed(last, "busy"));
+    assert!(matches!(
+        bench.alerts()[..],
+        [Alert::TrainerNotObeying { .. }]
+    ));
+    bench.run(1);
+    assert_eq!(bench.new_orders(), []);
+    bench.run(3);
+    assert_eq!(bench.new_orders(), [last]);
+    Ok(())
+}
+
+#[test]
+fn a_level_grows_too() -> TestResult {
+    let mode = RideMode::level(ResistanceLevel::percent(25.0));
+    let mut bench = on(mode, config())?;
+    bench.run(5);
+    let levels: Vec<Load> = [0.0, 10.0, 20.0, 25.0]
+        .map(|percent| Load::Level(ResistanceLevel::percent(percent)))
+        .to_vec();
+    let orders: Vec<Order> = levels.iter().copied().map(Order::Hold).collect();
+    assert_eq!(bench.new_orders(), orders);
+    // What is up to the rider here is not the slope.
+    bench.command(RideCommand::AdjustSlope(3.0));
+    bench.command(RideCommand::AdjustLevel(-5.0));
+    bench.run(2);
+    let level = Load::Level(ResistanceLevel::percent(20.0));
+    assert_eq!(bench.new_orders(), [Order::Hold(level)]);
+    assert!(bench.records().is_empty());
+    let shown = bench.machine.snapshot().resistance;
+    assert_eq!(shown.and_then(|r| r.held), Some(level));
+    Ok(())
+}
+
+fn climb() -> Result<Arc<Course>, Box<dyn core::error::Error>> {
+    let stretches = [(100.0, 0.0), (400.0, 10.0), (200.0, -30.0)];
+    let stretches = stretches.map(|(length, grade)| (Metres(length), GradePercent(grade)));
+    Ok(Arc::new(Course::from_gradients(&stretches)?))
+}
+
+#[test]
+fn a_course_is_felt_as_configured() -> TestResult {
+    for (share, uphill) in [(1.0, 10.0), (0.5, 5.0)] {
+        let mut config = config();
+        config.resistance.gradient_share = share;
+        let mut bench = on(RideMode::route(climb()?), config)?;
+        (bench.trainer, bench.pedals) = (Some((200, 85.0)), Some((200, 85.0)));
+        bench.run(400);
+        let asked = grades(&mut bench);
+        let steepest = asked.iter().copied().fold(0.0, f32::max);
+        assert!((steepest - uphill).abs() < 0.11, "{steepest}");
+        // Recorded courses have steps that no road has.
+        let lowest = asked.iter().copied().fold(0.0, f32::min);
+        assert!(
+            (lowest - (-30.0 * share).max(-20.0)).abs() < 0.11,
+            "{lowest}"
+        );
+        // Past the end the road is level, and the ride goes on.
+        assert_eq!(asked.last(), Some(&0.0));
+        let snapshot = bench.machine.snapshot();
+        assert_eq!(snapshot.state, RideState::Riding);
+        assert!(snapshot.distance > Some(Metres(800.0)));
+        // The whole climb was climbed, whatever share of it was felt.
+        let climbed = snapshot.course.ok_or("no course")?.climbed.0;
+        // Less a little where the top is rounded.
+        assert!((climbed - 39.8).abs() < 1.0, "{climbed}");
+    }
+    Ok(())
+}
+
+/// The owner's own remark (decision 133).
+#[test]
+fn in_a_workout_a_climb_changes_the_speed_and_not_the_target() -> TestResult {
+    let workout = workout().resolve(Watts(200), &Limits::default())?;
+    let hill: Arc<Course> = Course::from_gradients(&[(Metres(5000.0), GradePercent(6.0))])?.into();
+    let ride = |mode| -> Result<Bench, Box<dyn core::error::Error>> {
+        let mut bench = on(mode, RideConfig::default())?;
+        bench.run(120);
+        Ok(bench)
+    };
+    let flat = ride(RideMode::workout(workout.clone()))?;
+    let uphill = ride(RideMode::workout(workout).along(hill))?;
+    assert_eq!(flat.orders(), uphill.orders());
+    let speed = |bench: &Bench| bench.machine.snapshot().speed.unwrap_or_default().0;
+    assert!(speed(&uphill) < speed(&flat) / 2.5);
+    Ok(())
+}
+
+#[test]
+fn a_slope_decides_the_speed_as_well() -> TestResult {
+    let speed = |percent| -> Result<f32, Box<dyn core::error::Error>> {
+        let mut bench = on(slope(percent), config())?;
+        bench.run(120);
+        Ok(bench.machine.snapshot().speed.unwrap_or_default().0)
+    };
+    assert!(speed(5.0)? < speed(0.0)? / 2.0);
+    Ok(())
+}
+
+#[test]
+fn commands_about_a_workout_mean_nothing_without_one() -> TestResult {
+    let mut bench = on(slope(2.0), config())?;
+    bench.run(30);
+    bench.effects.clear();
+    for command in [
+        RideCommand::SkipStep,
+        RideCommand::Back,
+        RideCommand::ExtendStep(minutes(5)),
+        RideCommand::AdjustIntensity(10),
+        RideCommand::ToggleMatching,
+        RideCommand::AdjustLevel(10.0),
+    ] {
+        bench.command(command.clone());
+        assert!(bench.effects.is_empty(), "{command:?}: {:?}", bench.effects);
+    }
+    let snapshot = bench.machine.snapshot();
+    assert_eq!(snapshot.state, RideState::Riding);
+    assert_eq!(snapshot.intensity_percent, 100);
+    assert_eq!(snapshot.workout_name, None);
+    assert_eq!(snapshot.remaining, Duration::ZERO);
+    assert_eq!(snapshot.position(), Duration::ZERO);
+    assert_eq!(bench.machine.workout(), None);
+    bench.command(RideCommand::Finish);
+    assert_eq!(bench.machine.end(), Some(End::Finished));
+    Ok(())
+}
+
+#[test]
+fn a_mode_that_makes_no_sense_is_refused() -> TestResult {
+    let build = |mode, config| {
+        RideMachine::new(mode, devices(), Roles::default(), config, Instant(0)).err()
+    };
+    let nowhere = RideMode {
+        resistance: ResistanceSource::Course,
+        position: PositionSource::Road,
+    };
+    assert_eq!(build(nowhere, config()), Some(SetupError::NoCourse));
+    assert_eq!(
+        build(RideMode::free(), RideConfig::default()),
+        Some(SetupError::NoFtp)
+    );
+    let absurd = RideConfig {
+        ftp: Some(Watts(9)),
+        ..RideConfig::default()
+    };
+    assert!(matches!(
+        build(RideMode::free(), absurd),
+        Some(SetupError::Ftp(_))
+    ));
+    Ok(())
+}
+
+// ---- Carrying on -----------------------------------------------------------------
+
+/// What the ride has written so far.
+fn written(bench: &Bench) -> Vec<Entry> {
+    bench
+        .effects
+        .iter()
+        .filter_map(|(_, effect)| match effect {
+            Effect::Record(entry) => Some(entry.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn head(machine: &RideMachine) -> Result<journal::Header, Box<dyn core::error::Error>> {
+    let athlete = journal::Athlete {
+        ftp_w: machine.ftp().0,
+        weight_kg: machine.weight_kg(),
+    };
+    Ok(journal::Header {
+        workout: machine.workout().map(Into::into),
+        mode: Some(machine.mode()),
+        devices: machine.device_records(),
+        ..journal::Header::new("test", "2026-12-26T17:00:00Z".parse()?, athlete)
+    })
+}
+
+fn carried_on(
+    mode: &RideMode,
+    config: &RideConfig,
+    entries: &[Entry],
+    header: &journal::Header,
+    now: u64,
+) -> Result<(RideMachine, Vec<Effect>), ResumeError> {
+    RideMachine::carry_on(
+        mode.clone(),
+        devices(),
+        Roles::default(),
+        config.clone(),
+        (header, entries),
+        Instant(now),
+        Resumption::default(),
+    )
+}
+
+/// What of a ride has to survive an interruption.
+fn essence(machine: &RideMachine) -> impl PartialEq + core::fmt::Debug + use<> {
+    let snapshot = machine.snapshot();
+    (
+        (snapshot.elapsed, snapshot.remaining, snapshot.step),
+        (snapshot.intensity_percent, snapshot.target),
+        snapshot.step_average,
+        snapshot.distance,
+        snapshot.resistance.map(|r| r.aim),
+        snapshot.history,
+    )
+}
+
+#[test]
+fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
+    let workout = || workout().resolve(Watts(200), &Limits::default());
+    let modes = [
+        RideMode::workout(workout()?),
+        RideMode::workout(workout()?).along(climb()?),
+        slope(3.0),
+        RideMode::route(climb()?),
+        RideMode {
+            resistance: ResistanceSource::Level(ResistanceLevel::percent(30.0)),
+            position: PositionSource::None,
+        },
+    ];
+    // One after the other, seven seconds apart.
+    let commands = [
+        RideCommand::AdjustIntensity(7),
+        RideCommand::SkipStep,
+        RideCommand::Back,
+        RideCommand::Pause,
+        RideCommand::SkipStep,
+        RideCommand::Back,
+        RideCommand::Resume,
+        RideCommand::AdjustSlope(1.5),
+        RideCommand::AdjustLevel(5.0),
+        RideCommand::ExtendStep(Duration::from_secs(30)),
+        RideCommand::SwitchReference,
+        RideCommand::Back,
+        RideCommand::Back,
+        RideCommand::Mark("note".to_owned()),
+    ];
+    for mode in modes {
+        let config = config();
+        let mut bench = on(mode.clone(), config.clone())?;
+        let header = head(&bench.machine)?;
+        let mut moments = 0;
+        'ride: for command in commands.iter().cycle().take(42) {
+            for _ in 0..7 {
+                bench.run(1);
+                if bench.state() == RideState::Finished {
+                    break 'ride;
+                }
+                moments += 1;
+                if mode.position == PositionSource::None {
+                    // Nothing tells the time every second here.
+                    bench.command(RideCommand::Mark("now".to_owned()));
+                }
+                let (machine, first) = carried_on(
+                    &mode,
+                    &config,
+                    &written(&bench),
+                    &header,
+                    bench.now + 60_000,
+                )?;
+                assert_eq!(
+                    essence(&machine),
+                    essence(&bench.machine),
+                    "{:?} at {} ms",
+                    mode.resistance,
+                    bench.now
+                );
+                assert_eq!(machine.snapshot().state, RIDER);
+                // Whatever it was doing, it is stopped where the journal ends.
+                assert!(
+                    first
+                        .iter()
+                        .all(|effect| matches!(effect, Effect::Record(_)))
+                );
+            }
+            bench.command(command.clone());
+        }
+        assert!(moments > 100, "{moments}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_ride_carried_on_starts_like_any_other_after_a_pause() -> TestResult {
+    let mode = RideMode::workout(workout().resolve(Watts(200), &Limits::default())?);
+    let mut bench = on(mode.clone(), RideConfig::default())?;
+    // In the last step, at 200 W.
+    bench.run(430);
+    let header = head(&bench.machine)?;
+    let now = bench.now + 3_600_000;
+    let entries = written(&bench);
+    let (machine, first) = carried_on(&mode, &RideConfig::default(), &entries, &header, now)?;
+    let recorded: Vec<(u64, Body)> = first
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::Record(entry) => Some((entry.at.0, entry.body)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        recorded[..2],
+        [
+            (
+                430_000,
+                Body::Pause {
+                    reason: Pause::User
+                }
+            ),
+            (430_000, Body::Target(journal::Setpoint::None)),
+        ]
+    );
+    assert!(matches!(recorded[2..], [(at, Body::Diagnostic { .. })] if at == now));
+
+    let mut resumed = Bench {
+        machine,
+        now,
+        effects: Vec::new(),
+        ..bench
+    };
+    for source in [TRAINER, PEDALS, STRAP] {
+        resumed.notice(source, Notice::Connected);
+    }
+    // Pedalling is not enough, and nothing is held.
+    resumed.run(20);
+    assert_eq!(resumed.state(), RIDER);
+    assert!(resumed.new_orders().iter().all(|order| *order == RELEASED));
+    resumed.command(RideCommand::Resume);
+    resumed.assert_load_grows_to(200);
+    let step = resumed.machine.snapshot().step.ok_or("no step")?;
+    assert_eq!((step.index, step.elapsed.as_secs()), (2, 17));
+    Ok(())
+}
+
+#[test]
+fn a_journal_that_does_not_add_up_is_refused() -> TestResult {
+    let mode = RideMode::workout(workout().resolve(Watts(200), &Limits::default())?);
+    let config = RideConfig::default();
+    let mut bench = on(mode.clone(), config.clone())?;
+    bench.run(60);
+    bench.command(RideCommand::SkipStep);
+    bench.run(60);
+    let header = head(&bench.machine)?;
+    let entries = written(&bench);
+    let refused = |entries: &[Entry], after: u64| {
+        carried_on(&mode, &config, entries, &header, 120_000 + after).err()
+    };
+    assert_eq!(refused(&entries, 0), None);
+    // Lines were lost.
+    let holed: Vec<Entry> = entries
+        .iter()
+        .filter(|entry| !matches!(entry.body, Body::Lap { .. }))
+        .cloned()
+        .collect();
+    assert!(matches!(
+        refused(&holed, 0),
+        Some(ResumeError::Damaged {
+            at: Instant(60_000)
+        })
+    ));
+    assert_eq!(refused(&[], 0), Some(ResumeError::NothingRidden));
+    let day = 24 * 3_600_000;
+    assert_eq!(refused(&entries, day), None);
+    assert_eq!(refused(&entries, day + 1), Some(ResumeError::TooLongAgo));
+    bench.command(RideCommand::Finish);
+    let finished = written(&bench);
+    assert_eq!(refused(&finished, 0), Some(ResumeError::Finished));
+    // Interrupted right after the last step, before that was written.
+    let mut bench = on(mode.clone(), config.clone())?;
+    bench.run(720);
+    assert_eq!(bench.state(), RideState::Finished);
+    let mut entries = written(&bench);
+    let last = entries
+        .iter()
+        .rposition(|e| matches!(e.body, Body::Lap { .. }));
+    entries.truncate(last.ok_or("no lap")?);
+    entries.push(Entry::new(Instant(720_100), Body::Power { src: 0, w: 1 }));
+    assert_eq!(refused(&entries, 720_000), Some(ResumeError::Finished));
     Ok(())
 }

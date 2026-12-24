@@ -8,11 +8,13 @@ use coach_core::engine::{PauseReason, Phase, Setpoint};
 use coach_core::sample::Capability;
 use coach_core::units::{MetresPerSecond, Watts};
 
-use super::{HELD_BACK_ALERT, NOT_FOLLOWING_ALERT, RideMachine};
+use super::RideMachine;
+use super::road::Road;
 use crate::alert::Alert;
-use crate::device::{Device, elapsed};
+use crate::device::Device;
 use crate::snapshot::{
-    ControlStatus, DeviceStatus, HistorySample, PauseCause, PowerReading, RideSnapshot, RideState,
+    ControlStatus, DeviceStatus, HistorySample, PauseCause, PowerReading, ResistanceStatus,
+    RideSnapshot, RideState,
 };
 
 impl RideMachine {
@@ -23,14 +25,18 @@ impl RideMachine {
         let workout = self.engine.workout();
         RideSnapshot {
             state: self.state(),
-            workout_name: Arc::clone(&self.workout_name),
+            workout_name: self.workout_name.clone(),
             steps: Arc::clone(&self.steps),
-            step: self.step_position(),
+            step: self.step_position().filter(|_| self.has_workout()),
             ftp: workout.ftp(),
             max_power: workout.max_power(),
             intensity_percent: engine.intensity,
             elapsed: engine.timer,
-            remaining: engine.time_left,
+            remaining: if self.has_workout() {
+                engine.time_left
+            } else {
+                Duration::ZERO
+            },
             target: self.target(),
             power: PowerReading {
                 source: self
@@ -47,18 +53,24 @@ impl RideMachine {
                 .map(Watts::rounded),
             cadence: self.cadence(),
             heart_rate: self.heart_rate(),
-            speed: if engine.phase == Phase::Running {
-                self.road.speed()
-            } else {
-                MetresPerSecond(0.0)
-            },
-            distance: self.road.distance(),
-            course: self.road.progress(),
+            speed: self.road.as_ref().map(|road| {
+                if engine.phase == Phase::Running {
+                    road.speed()
+                } else {
+                    MetresPerSecond(0.0)
+                }
+            }),
+            distance: self.road.as_ref().map(Road::distance),
+            course: self.road.as_ref().and_then(Road::progress),
             temperature: self
                 .devices
                 .iter()
                 .find_map(|device| device.temperature(self.now)),
             devices: self.devices.iter().map(|d| self.device_status(d)).collect(),
+            resistance: self.trainer.map(|_| ResistanceStatus {
+                aim: self.resistance.aim(&self.engine, self.gradient()),
+                held: self.held,
+            }),
             control: self.control_status(),
             alerts: self.alerts().into(),
             history: self.history.shared(),
@@ -139,8 +151,11 @@ impl RideMachine {
 
     fn control_status(&self) -> Option<ControlStatus> {
         self.trainer?;
+        if !self.has_workout() {
+            return None;
+        }
         let matching = self.matching_mode();
-        Some(self.diagnostics.map_or(
+        Some(self.resistance.diagnostics().map_or(
             ControlStatus {
                 matching,
                 state: MatchState::Idle,
@@ -191,22 +206,7 @@ impl RideMachine {
                 lost: self.name_of(self.reference),
             });
         }
-        let state = self.diagnostics.map(|diagnostics| diagnostics.state);
-        if self
-            .not_following_since
-            .is_some_and(|since| elapsed(since, self.now) >= NOT_FOLLOWING_ALERT)
-        {
-            alerts.push(Alert::TrainerNotFollowing);
-        }
-        if state == Some(MatchState::ReferenceImplausible) {
-            alerts.push(Alert::ReferenceImplausible);
-        }
-        if self
-            .held_back_since
-            .is_some_and(|since| elapsed(since, self.now) >= HELD_BACK_ALERT)
-        {
-            alerts.push(Alert::LoadHeldBack);
-        }
+        self.resistance.alerts(self.now, alerts);
         let mut straps = self
             .heart_rate_devices()
             .filter(|device| Some(device.info.source) != self.trainer)

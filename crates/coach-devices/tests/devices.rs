@@ -8,9 +8,9 @@ use std::time::Duration;
 use coach_core::codec::ftms::{ResultCode, SimulationParameters};
 use coach_core::gatt::characteristic as ch;
 use coach_core::sample::{Capability, Reading, SourceId};
-use coach_core::units::Watts;
+use coach_core::units::{GradePercent, Watts};
 use coach_devices::clock::SessionClock;
-use coach_devices::control::{ControlError, ReleaseStep, Released};
+use coach_devices::control::{ControlError, Load, ReleaseStep, Released, ResistanceLevel};
 use coach_devices::device::{Device, DeviceEvent, DeviceOptions, Direction, Notice};
 use coach_devices::select::find;
 use coach_devices::transport::sim::{HEART_RATE, PEDALS, SimTransport, TRAINER};
@@ -33,7 +33,8 @@ async fn open_with(
     change: impl FnOnce(&mut DeviceOptions),
 ) -> (Device, mpsc::UnboundedReceiver<DeviceEvent>) {
     let transport: Arc<dyn Transport> = Arc::new(sim.clone());
-    let found = find(&*transport, &[name.to_owned()], Duration::from_secs(5))
+    let scan = transport.scan().await.unwrap();
+    let found = find(scan, &[name.to_owned()], Duration::from_secs(5))
         .await
         .unwrap();
     let (sender, events) = mpsc::unbounded_channel();
@@ -364,9 +365,13 @@ async fn a_device_with_nothing_usable_does_not_open() {
     let sim = SimTransport::new(1);
     sim.fail_subscription(HEART_RATE, ch::HEART_RATE_MEASUREMENT);
     let transport: Arc<dyn Transport> = Arc::new(sim.clone());
-    let found = find(&sim, &[HEART_RATE.to_owned()], Duration::from_secs(5))
-        .await
-        .unwrap();
+    let found = find(
+        sim.scan().await.unwrap(),
+        &[HEART_RATE.to_owned()],
+        Duration::from_secs(5),
+    )
+    .await
+    .unwrap();
     let (sender, _events) = mpsc::unbounded_channel();
     let options = DeviceOptions::new(SourceId(0), SessionClock::start());
     assert!(
@@ -640,9 +645,13 @@ async fn closing_disconnects_and_a_held_device_is_busy() {
     let sim = SimTransport::new(1);
     let (device, _events) = open(&sim, TRAINER).await;
     assert!(sim.is_connected(TRAINER));
-    let found = find(&sim, &[TRAINER.to_owned()], Duration::from_secs(5))
-        .await
-        .unwrap();
+    let found = find(
+        sim.scan().await.unwrap(),
+        &[TRAINER.to_owned()],
+        Duration::from_secs(5),
+    )
+    .await
+    .unwrap();
     assert!(matches!(
         sim.connect(&found[0].id).await,
         Err(TransportError::Busy(_))
@@ -691,8 +700,14 @@ async fn a_release_goes_down_the_ladder_until_a_step_is_accepted() {
             b.sim.always_answer(TRAINER, op_code, refused);
         }
         assert_eq!(trainer.release().await, expected, "{refusals:?}");
-        let load = b.sim.load().unwrap_or(0);
-        assert_eq!(load, if expected.is_ok() { 0 } else { 200 });
+        let held = expected.is_err().then_some(Load::Power(Watts(200)));
+        // The simulated trainer takes the lowest power, 0 W, for a target.
+        let is_free = [None, Some(Load::Power(Watts(0)))].contains(&b.sim.load());
+        assert!(if held.is_some() {
+            b.sim.load() == held
+        } else {
+            is_free
+        });
         // Refused for good is still owed.
         assert_eq!(trainer.release().await.is_err(), expected.is_err());
     }
@@ -769,7 +784,7 @@ async fn only_what_is_still_wanted_is_restored() {
                 assert_eq!(b.sim.load(), None);
             } else {
                 assert!(wanted.iter().all(|w| w[1] == 92), "{delay} ms: {wanted:?}");
-                assert_eq!(b.sim.load(), Some(92));
+                assert_eq!(b.sim.load(), Some(Load::Power(Watts(92))));
             }
         }
     }
@@ -789,7 +804,7 @@ async fn a_setting_made_during_a_release_is_kept_for_a_reconnection() {
     set.unwrap();
     b.sim.drop_link(TRAINER);
     run(&mut b.events, 20).await;
-    assert_eq!(b.sim.load(), Some(160));
+    assert_eq!(b.sim.load(), Some(Load::Power(Watts(160))));
     assert_eq!(targets(&b.sim, 0).last(), Some(&vec![SET_POWER, 160, 0]));
 }
 
@@ -802,4 +817,59 @@ fn the_default_release_starts_with_the_level_road_and_ends_with_reset() {
         Some(&ReleaseStep::LevelRoad)
     );
     assert_eq!(ReleaseStep::DEFAULT_ORDER.last(), Some(&ReleaseStep::Reset));
+}
+
+// ---- Loads other than a power ------------------------------------------------------
+
+const SET_LEVEL: u8 = 0x04;
+
+fn slope(percent: f32) -> SimulationParameters {
+    SimulationParameters {
+        grade: GradePercent(percent),
+        rolling_resistance: 0.004,
+        wind_resistance: 0.39,
+        ..SimulationParameters::default()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_kind_of_load_is_held_and_released() {
+    let level = Load::Level(ResistanceLevel::percent(40.0));
+    for (load, op_code) in [
+        (Load::Power(Watts(180)), SET_POWER),
+        (Load::Road(slope(4.0)), SIMULATE),
+        // A flat road is a load too, unlike the level road of a release.
+        (Load::Road(slope(0.0)), SIMULATE),
+        (level, SET_LEVEL),
+    ] {
+        let mut b = bench(TRAINER).await;
+        let trainer = b.device.trainer().unwrap();
+        trainer.hold(load).await.unwrap();
+        assert_eq!(b.sim.load(), Some(load));
+        assert_eq!(b.sim.control_writes(TRAINER)[1][0], op_code);
+        // Put back like a power after an outage.
+        b.sim.drop_link(TRAINER);
+        run(&mut b.events, 5).await;
+        assert_eq!(b.sim.load(), Some(load));
+        assert_eq!(b.sim.control_writes(TRAINER).len(), 4, "{load:?}");
+        trainer.release().await.unwrap();
+        assert_eq!(b.sim.load(), None);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_load_asked_for_counts() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.hold(Load::Power(Watts(180))).await.unwrap();
+    b.sim.fail_connects(TRAINER, 1);
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 1).await;
+    assert_eq!(
+        trainer.hold(Load::Road(slope(3.0))).await,
+        Err(ControlError::NotConnected)
+    );
+    run(&mut b.events, 10).await;
+    assert_eq!(b.sim.load(), Some(Load::Road(slope(3.0))));
+    assert_eq!(targets(&b.sim, 2), Vec::<Vec<u8>>::new());
 }

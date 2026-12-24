@@ -1,12 +1,15 @@
 //! Power zones.
 
+use serde::{Deserialize, Serialize};
+
 use crate::units::Watts;
 
 /// Number of power zones.
 pub const ZONE_COUNT: usize = 7;
 
 /// The boundaries of the seven power zones, in percent of FTP.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "[f64; ZONE_COUNT - 1]", into = "[f64; ZONE_COUNT - 1]")]
 pub struct PowerZones {
     upper_percent: [f64; ZONE_COUNT - 1],
 }
@@ -24,6 +27,20 @@ impl Default for PowerZones {
         Self {
             upper_percent: [55.0, 75.0, 90.0, 105.0, 120.0, 150.0],
         }
+    }
+}
+
+impl TryFrom<[f64; ZONE_COUNT - 1]> for PowerZones {
+    type Error = InvalidZones;
+
+    fn try_from(upper_percent: [f64; ZONE_COUNT - 1]) -> Result<Self, InvalidZones> {
+        Self::new(upper_percent)
+    }
+}
+
+impl From<PowerZones> for [f64; ZONE_COUNT - 1] {
+    fn from(zones: PowerZones) -> Self {
+        zones.upper_percent
     }
 }
 

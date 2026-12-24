@@ -40,8 +40,10 @@ use channel::{Channel, Latest, Mean};
 
 /// Seconds without a sample during which the last value is repeated.
 pub const HOLD_SECONDS: u32 = coach_core::metrics::DEFAULT_HOLD_SECONDS;
-/// Longest jump in time between two entries that is believed.
-const MAX_JUMP_MS: u64 = 24 * 3600 * 1000;
+/// Longest jump in time between two entries that is believed; so a ride cannot
+/// be carried on after a longer interruption.
+pub const LONGEST_GAP: Duration = Duration::from_secs(24 * 3600);
+const MAX_JUMP_MS: u64 = LONGEST_GAP.as_secs() * 1000;
 /// Longest ride, in seconds of timer time.
 const MAX_SECONDS: u64 = 48 * 3600;
 

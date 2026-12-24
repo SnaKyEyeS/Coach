@@ -2,10 +2,14 @@
 
 use core::time::Duration;
 
+use serde::Serialize;
+
+use super::json;
 use crate::units::Rpm;
 
 /// What the numbers of a [`Target`] mean.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PowerUnit {
     /// Percent of FTP: 100.0 is FTP. Percent rather than a fraction because
     /// plans are written that way, and whole percents stay exact.
@@ -16,11 +20,13 @@ pub enum PowerUnit {
 
 /// The power asked for during a step. One unit covers both ends of a range or
 /// ramp, so a mixed one cannot be expressed.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum Target {
     /// One value for the whole step.
     Steady {
         /// The value.
+        #[serde(serialize_with = "json::number")]
         value: f64,
         /// Its unit.
         unit: PowerUnit,
@@ -28,8 +34,10 @@ pub enum Target {
     /// Anywhere between two values. ERG aims at the middle.
     Range {
         /// Lower bound.
+        #[serde(serialize_with = "json::number")]
         low: f64,
         /// Upper bound.
+        #[serde(serialize_with = "json::number")]
         high: f64,
         /// Unit of both.
         unit: PowerUnit,
@@ -37,8 +45,10 @@ pub enum Target {
     /// A linear change over the step, up or down.
     Ramp {
         /// Value at the start.
+        #[serde(serialize_with = "json::number")]
         from: f64,
         /// Value at the end.
+        #[serde(serialize_with = "json::number")]
         to: f64,
         /// Unit of both.
         unit: PowerUnit,
@@ -146,7 +156,9 @@ pub struct Step<T = Target> {
     pub cue: Option<String>,
     /// Suggested cadence, if any.
     pub cadence: Option<CadenceTarget>,
-    /// Position in a repeat block, if the step came from one.
+    /// Position in a repeat block. Set by [`Workout::resolve`] when it lays the
+    /// repeats out; in a plan, where the [`Repeat`] around the step says it, it
+    /// is `None`.
     pub repeat: Option<RepeatPosition>,
 }
 
@@ -193,13 +205,48 @@ impl Step {
     }
 }
 
-/// A planned workout.
+/// Steps ridden several times over.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Repeat {
+    /// How many times.
+    pub times: u32,
+    /// What is repeated, which may hold repeats itself.
+    pub steps: Vec<Node>,
+}
+
+/// A part of a workout.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    /// One step.
+    Step(Step),
+    /// A repeated block.
+    Repeat(Repeat),
+}
+
+impl From<Step> for Node {
+    fn from(step: Step) -> Self {
+        Self::Step(step)
+    }
+}
+
+impl From<Repeat> for Node {
+    fn from(repeat: Repeat) -> Self {
+        Self::Repeat(repeat)
+    }
+}
+
+/// A planned workout: a tree of steps and repeats, as it is written, edited and
+/// stored. [`Workout::resolve`] lays it out for riding.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Workout {
     /// Its name.
     pub name: String,
-    /// The steps in riding order, repeats expanded.
-    pub steps: Vec<Step>,
+    /// What it is for and how to ride it; may be empty.
+    pub description: String,
+    /// Words to find it by.
+    pub tags: Vec<String>,
+    /// The steps and repeats in riding order.
+    pub steps: Vec<Node>,
 }
 
 impl Workout {
@@ -208,29 +255,59 @@ impl Workout {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            steps: Vec::new(),
+            ..Self::default()
         }
     }
 
     /// Appends a step.
     #[must_use]
     pub fn step(mut self, step: Step) -> Self {
-        self.steps.push(step);
+        self.steps.push(step.into());
         self
     }
 
-    /// Appends `block` `iterations` times.
+    /// Appends a block of plain steps ridden `times` times.
     #[must_use]
-    pub fn repeat(mut self, iterations: u32, block: &[Step]) -> Self {
-        push_repeat(&mut self.steps, iterations, block);
+    pub fn repeat(self, times: u32, block: &[Step]) -> Self {
+        self.nest(times, block.iter().cloned().map(Node::Step).collect())
+    }
+
+    /// Appends a block ridden `times` times that may hold repeats itself.
+    #[must_use]
+    pub fn nest(mut self, times: u32, steps: Vec<Node>) -> Self {
+        self.steps.push(Repeat { times, steps }.into());
         self
     }
 
     /// Total planned duration.
     #[must_use]
     pub fn duration(&self) -> Duration {
-        total(&self.steps)
+        planned(&self.steps)
     }
+
+    /// How many steps there are to ride once the repeats are laid out.
+    #[must_use]
+    pub fn step_count(&self) -> usize {
+        count(&self.steps)
+    }
+}
+
+fn planned(nodes: &[Node]) -> Duration {
+    nodes.iter().fold(Duration::ZERO, |sum, node| {
+        sum.saturating_add(match node {
+            Node::Step(step) => step.duration,
+            Node::Repeat(repeat) => planned(&repeat.steps).saturating_mul(repeat.times),
+        })
+    })
+}
+
+fn count(nodes: &[Node]) -> usize {
+    nodes.iter().fold(0, |sum: usize, node| {
+        sum.saturating_add(match node {
+            Node::Step(_) => 1,
+            Node::Repeat(repeat) => count(&repeat.steps).saturating_mul(repeat.times as usize),
+        })
+    })
 }
 
 pub(super) fn total<T>(steps: &[Step<T>]) -> Duration {
@@ -239,24 +316,42 @@ pub(super) fn total<T>(steps: &[Step<T>]) -> Duration {
     })
 }
 
-/// Appends `block` `iterations` times, marking each step's position. A block
-/// ridden once is not a repeat. A step that already belongs to an inner block
-/// keeps the inner position, which is the one the rider counts.
-pub(super) fn push_repeat(steps: &mut Vec<Step>, iterations: u32, block: &[Step]) {
-    for iteration in 1..=iterations {
-        for (index, step) in block.iter().enumerate() {
-            let mut step = step.clone();
-            if iterations > 1 {
-                step.repeat.get_or_insert(RepeatPosition {
-                    iteration,
-                    iterations,
-                    step: index as u32 + 1,
-                    steps: block.len() as u32,
-                });
+/// Lays the repeats out, marking each step's position. A block ridden once is
+/// not a repeat. A step in a repeat within a repeat has its position in the
+/// inner one, which is the one the rider counts.
+///
+/// The result has [`Workout::step_count`] steps: check that first.
+pub(super) fn lay_out(nodes: &[Node]) -> Vec<Step> {
+    let mut steps = Vec::new();
+    for node in nodes {
+        match node {
+            Node::Step(step) => steps.push(Step {
+                repeat: None,
+                ..step.clone()
+            }),
+            Node::Repeat(repeat) => {
+                let block = lay_out(&repeat.steps);
+                if block.is_empty() {
+                    continue;
+                }
+                for iteration in 1..=repeat.times {
+                    steps.extend((1..).zip(&block).map(|(number, step)| {
+                        let mut step = step.clone();
+                        if repeat.times > 1 {
+                            step.repeat.get_or_insert(RepeatPosition {
+                                iteration,
+                                iterations: repeat.times,
+                                step: number,
+                                steps: block.len() as u32,
+                            });
+                        }
+                        step
+                    }));
+                }
             }
-            steps.push(step);
         }
     }
+    steps
 }
 
 #[cfg(test)]
@@ -267,8 +362,18 @@ mod tests {
         Duration::from_secs(minutes * 60)
     }
 
+    fn positions(workout: &Workout) -> Vec<Option<(u32, u32, u32, u32)>> {
+        lay_out(&workout.steps)
+            .iter()
+            .map(|s| {
+                s.repeat
+                    .map(|r| (r.iteration, r.iterations, r.step, r.steps))
+            })
+            .collect()
+    }
+
     #[test]
-    fn repeats_are_expanded_and_numbered() {
+    fn repeats_are_laid_out_and_numbered() {
         let workout = Workout::new("w")
             .step(Step::new(minutes(10), Target::percent(60.0)))
             .repeat(
@@ -278,16 +383,8 @@ mod tests {
                     Step::new(minutes(2), Target::percent(50.0)),
                 ],
             );
-        let positions: Vec<_> = workout
-            .steps
-            .iter()
-            .map(|s| {
-                s.repeat
-                    .map(|r| (r.iteration, r.iterations, r.step, r.steps))
-            })
-            .collect();
         assert_eq!(
-            positions,
+            positions(&workout),
             [
                 None,
                 Some((1, 2, 1, 2)),
@@ -296,24 +393,55 @@ mod tests {
                 Some((2, 2, 2, 2)),
             ]
         );
+        assert_eq!(workout.steps.len(), 2);
+        assert_eq!(workout.step_count(), 5);
         assert_eq!(workout.duration(), minutes(20));
     }
 
     #[test]
     fn a_block_ridden_once_is_not_a_repeat() {
         let workout = Workout::new("w").repeat(1, &[Step::new(minutes(1), Target::FreeRide)]);
-        assert_eq!(workout.steps[0].repeat, None);
+        assert_eq!(positions(&workout), [None]);
     }
 
     #[test]
-    fn nested_steps_keep_the_inner_position() {
-        let inner = Workout::new("").repeat(3, &[Step::new(minutes(1), Target::FreeRide)]);
-        let outer = Workout::new("").repeat(2, &inner.steps);
-        assert_eq!(outer.steps.len(), 6);
+    fn nested_steps_have_the_inner_position() {
+        let minute = Step::new(minutes(1), Target::FreeRide);
+        let inner = Repeat {
+            times: 3,
+            steps: vec![minute.clone().into()],
+        };
+        let workout = Workout::new("w").nest(2, vec![inner.into(), minute.into()]);
+        assert_eq!(workout.step_count(), 8);
+        assert_eq!(workout.duration(), minutes(8));
         assert_eq!(
-            outer.steps[4].repeat.map(|r| (r.iteration, r.iterations)),
-            Some((2, 3))
+            positions(&workout)[4..],
+            [
+                Some((1, 3, 1, 1)),
+                Some((2, 3, 1, 1)),
+                Some((3, 3, 1, 1)),
+                Some((2, 2, 4, 4))
+            ]
         );
+    }
+
+    #[test]
+    fn absurd_repeats_are_counted_without_being_laid_out() {
+        let endless = |mut steps: Vec<Node>| {
+            for _ in 0..10 {
+                let times = u32::MAX;
+                steps = vec![Repeat { times, steps }.into()];
+            }
+            Workout {
+                steps,
+                ..Workout::default()
+            }
+        };
+        let workout = endless(vec![Step::new(minutes(1), Target::FreeRide).into()]);
+        assert_eq!(workout.step_count(), usize::MAX);
+        assert_eq!(workout.duration(), Duration::MAX);
+        // Nothing, however often, is nothing: and it does not take for ever.
+        assert_eq!(lay_out(&endless(Vec::new()).steps), []);
     }
 
     #[test]

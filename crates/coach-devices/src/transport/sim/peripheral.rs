@@ -4,13 +4,16 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use coach_core::codec::ftms::{
-    ControlPointCommand, ControlPointResponse, FitnessMachineStatus, ResultCode, StopOrPause,
+    ControlPointCommand, ControlPointResponse, FitnessMachineStatus, ResultCode,
+    SimulationParameters, StopOrPause,
 };
 use coach_core::gatt::{characteristic as ch, service as svc};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
 use super::rider::{Noise, Rider};
+use crate::control::Load;
+use crate::control::command::{Command, ResistanceRange};
 use crate::transport::{
     Characteristic, CharacteristicId, DeviceId, Discovery, Notifications, Properties, Service,
     TransportError, uuid16,
@@ -19,6 +22,8 @@ use crate::transport::{
 /// The pedals read higher than the trainer, after drivetrain losses.
 const PEDAL_GAIN: f64 = 1.03;
 const MAX_TARGET: i16 = 1800;
+/// Resistance levels 0 to 20 in steps of 0.1.
+const LEVELS: &[u8] = &[0, 0, 200, 0, 1, 0];
 /// Usual delay between a control point write and its indication.
 const RESPONSE_DELAY: Duration = Duration::from_millis(20);
 
@@ -178,6 +183,7 @@ impl Peripheral {
                         (ch::FITNESS_MACHINE_FEATURE, READ),
                         (ch::INDOOR_BIKE_DATA, NOTIFY),
                         (ch::SUPPORTED_POWER_RANGE, READ),
+                        (ch::SUPPORTED_RESISTANCE_LEVEL_RANGE, READ),
                         (ch::FITNESS_MACHINE_CONTROL_POINT, CONTROL),
                         (ch::FITNESS_MACHINE_STATUS, NOTIFY),
                     ],
@@ -191,11 +197,12 @@ impl Peripheral {
                 ),
             ],
             &[
-                // Cadence, power; power target and simulation.
+                // Cadence, power; resistance and power targets, simulation.
                 (
                     ch::FITNESS_MACHINE_FEATURE,
-                    &[0x02, 0x40, 0, 0, 0x08, 0x20, 0, 0],
+                    &[0x02, 0x40, 0, 0, 0x0C, 0x20, 0, 0],
                 ),
+                (ch::SUPPORTED_RESISTANCE_LEVEL_RANGE, LEVELS),
                 (ch::SUPPORTED_POWER_RANGE, &[0, 0, 0x08, 0x07, 1, 0]),
                 (ch::CYCLING_POWER_FEATURE, &[0x08, 0, 0, 0]),
             ],
@@ -360,9 +367,9 @@ impl Peripheral {
         self.status(&FitnessMachineStatus::ControlPermissionLost);
     }
 
-    fn execute(&mut self, command: ControlPointCommand, rider: &mut Rider) -> ResultCode {
+    fn execute(&mut self, command: Command, rider: &mut Rider) -> ResultCode {
         use ControlPointCommand as C;
-        if command == C::RequestControl {
+        if command == Command::Standard(C::RequestControl) {
             if self.refusals > 0 {
                 self.refusals -= 1;
                 return ResultCode::ControlNotPermitted;
@@ -382,10 +389,21 @@ impl Peripheral {
         if let Some(&answer) = self.fixed_answers.get(&command.op_code()) {
             return answer;
         }
+        let command = match command {
+            Command::Standard(command) => command,
+            Command::Resistance(tenths) => {
+                let range = ResistanceRange::parse(LEVELS).unwrap_or_default();
+                let Some(level) = range.level(tenths) else {
+                    return ResultCode::InvalidParameter;
+                };
+                rider.load = Some(Load::Level(level));
+                return ResultCode::Success;
+            }
+        };
         match command {
             C::RequestControl => {}
             C::Reset => {
-                rider.target = None;
+                rider.load = None;
                 self.has_control = false;
                 self.status(&FitnessMachineStatus::Reset);
             }
@@ -393,12 +411,16 @@ impl Peripheral {
                 if !(0..=MAX_TARGET).contains(&watts.0) {
                     return ResultCode::InvalidParameter;
                 }
-                rider.target = Some(watts.0);
+                rider.load = Some(Load::Power(watts));
             }
             C::StartOrResume => {}
-            C::StopOrPause(StopOrPause::Stop) => rider.target = None,
+            C::StopOrPause(StopOrPause::Stop) => rider.load = None,
             C::StopOrPause(StopOrPause::Pause) => {}
-            C::SetSimulation(_) => rider.target = None,
+            // Without gradient, wind and friction there is nothing to push
+            // against.
+            C::SetSimulation(road) => {
+                rider.load = (road != SimulationParameters::default()).then_some(Load::Road(road));
+            }
         }
         ResultCode::Success
     }
@@ -432,9 +454,9 @@ impl Peripheral {
         if self.silent_control {
             return Ok(None);
         }
-        let (request, result) = match ControlPointCommand::parse(data) {
-            Ok(command) => (command.op_code(), self.execute(command, rider)),
-            Err(_) => (
+        let (request, result) = match Command::parse(data) {
+            Some(command) => (command.op_code(), self.execute(command, rider)),
+            None => (
                 data.first().copied().unwrap_or_default(),
                 ResultCode::NotSupported,
             ),

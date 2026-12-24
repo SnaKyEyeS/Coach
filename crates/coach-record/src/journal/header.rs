@@ -31,6 +31,10 @@ pub struct Header {
     /// The workout being ridden, resolved to watts; none for a free ride.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workout: Option<WorkoutRecord>,
+    /// What sets the resistance and where the ride goes. Absent in journals
+    /// before 2026-12-24, which are all workouts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ModeRecord>,
     /// Devices known at the start. Later ones come as `device` entries.
     pub devices: Vec<DeviceRecord>,
 }
@@ -49,6 +53,7 @@ impl Header {
             utc_offset_s: None,
             athlete,
             workout: None,
+            mode: None,
             devices: Vec::new(),
         }
     }
@@ -130,6 +135,32 @@ open_enum!(
         ControlledTrainer = "controlled_trainer",
     }
 );
+
+open_enum!(
+    /// What decides how hard the trainer brakes.
+    ResistanceKind {
+        /// The workout's power targets.
+        Workout = "workout",
+        /// A constant slope.
+        Slope = "slope",
+        /// The gradient of the course.
+        Course = "course",
+        /// A fixed level of the brake.
+        Level = "level",
+        /// Nothing: no trainer is controlled.
+        None = "none",
+    }
+);
+
+/// The kind of ride.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ModeRecord {
+    /// What decides the resistance.
+    pub resistance: ResistanceKind,
+    /// Length of the course in metres, if there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course_m: Option<f64>,
+}
 
 impl From<sample::Capability> for Capability {
     fn from(capability: sample::Capability) -> Self {

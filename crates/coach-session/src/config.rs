@@ -1,12 +1,43 @@
 //! How a ride behaves.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::control::PowerMatchConfig;
-use coach_core::course::Course;
 use coach_core::engine::EngineConfig;
 use coach_core::physics::RidingParameters;
+use coach_core::units::{GradePercent, Watts};
+
+/// How a slope, a course or a level of the brake is passed on to the trainer. A
+/// workout's power targets have [`PowerMatchConfig`] instead.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResistanceConfig {
+    /// Share of a course's gradient that the trainer simulates. Speed always
+    /// follows the whole of it. Default 1.
+    pub gradient_share: f32,
+    /// Steepest climb asked for, also where a recorded course is steeper.
+    /// Default 20 %.
+    pub max_gradient: GradePercent,
+    /// Steepest descent asked for. Default −20 %.
+    pub min_gradient: GradePercent,
+    /// How fast the gradient may rise, in percent per second. It falls at once.
+    /// Default 2.
+    pub gradient_rise: f32,
+    /// How fast the level of the brake may rise, in percent per second. It falls
+    /// at once. Default 10.
+    pub level_rise: f32,
+}
+
+impl Default for ResistanceConfig {
+    fn default() -> Self {
+        Self {
+            gradient_share: 1.0,
+            max_gradient: GradePercent(20.0),
+            min_gradient: GradePercent(-20.0),
+            gradient_rise: 2.0,
+            level_rise: 10.0,
+        }
+    }
+}
 
 /// Behaviour of a ride that a user may want to change.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,7 +50,7 @@ pub struct RideConfig {
     /// Whether the trainer is corrected so that the power reference reads the
     /// target. Default yes; can be changed while riding.
     pub matching: bool,
-    /// Whether pedalling starts the workout. Default yes.
+    /// Whether pedalling starts the ride. Default yes.
     pub auto_start: bool,
     /// How long the rider must have been seen not pedalling before the timer
     /// stops; `None` never stops it. Default 2 s, on top of the 3 s sensors take
@@ -32,14 +63,19 @@ pub struct RideConfig {
     pub stale_after: Duration,
     /// How much history snapshots carry. Default 10 min.
     pub history: Duration,
-    /// The course ridden, if any. It gives position and climbing; the workout
-    /// still decides the resistance. Without one the road is flat.
-    pub course: Option<Arc<Course>>,
+    /// Slopes, courses and levels of the brake.
+    pub resistance: ResistanceConfig,
+    /// Whether the ride ends where the course does. Default no: it goes on along
+    /// a flat road until the rider ends it.
+    pub finish_at_course_end: bool,
     /// The simulated bicycle, which gives speed and distance.
     pub riding: RidingParameters,
     /// Body mass of the rider in kg, for the simulated bicycle and the journal.
     /// Unknown, the journal says nothing and `riding` is taken as it is.
     pub weight_kg: Option<f32>,
+    /// The rider's FTP. A ride without a workout needs it; a workout brings the
+    /// one it was made with.
+    pub ftp: Option<Watts>,
 }
 
 impl Default for RideConfig {
@@ -53,9 +89,11 @@ impl Default for RideConfig {
             trainer_grace: Duration::from_secs(10),
             stale_after: Duration::from_secs(5),
             history: Duration::from_secs(600),
-            course: None,
+            resistance: ResistanceConfig::default(),
+            finish_at_course_end: false,
             riding: RidingParameters::default(),
             weight_kg: None,
+            ftp: None,
         }
     }
 }

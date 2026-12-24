@@ -1,5 +1,6 @@
 //! One module per subcommand.
 
+pub(crate) mod devices;
 pub(crate) mod dump;
 pub(crate) mod erg;
 pub(crate) mod monitor;
@@ -15,11 +16,10 @@ use std::time::Duration;
 use clap::Args;
 use coach_devices::capture::{CaptureWriter, CapturedDevice, open_for_append};
 use coach_devices::control::{ControlSettings, ReleaseStep, Released};
-use coach_devices::device::{Device, DeviceEvent};
+use coach_devices::device::DeviceEvent;
 use coach_devices::select::find;
-use coach_devices::transport::{Discovery, Transport};
+use coach_devices::transport::{Discovery, Scan};
 use futures::FutureExt;
-use tokio::task::JoinSet;
 
 use crate::Result;
 use crate::interrupt::Interrupt;
@@ -75,15 +75,6 @@ pub(crate) async fn guarded<T>(work: impl Future<Output = T>) -> Result<T> {
 /// terminal), there is nothing to report.
 pub(crate) fn last_word(line: impl std::fmt::Display) {
     let _ = say(line);
-}
-
-/// Closes devices all at once, so that a slow one does not delay the others.
-pub(crate) async fn close_all(devices: Vec<Device>) {
-    let mut closing: JoinSet<()> = JoinSet::new();
-    for device in devices {
-        closing.spawn(device.close());
-    }
-    while closing.join_next().await.is_some() {}
 }
 
 /// A capture being written.
@@ -143,12 +134,12 @@ pub(crate) async fn unless_interrupted<T>(
 
 /// The single device a selector names, or `None` if stopped first.
 pub(crate) async fn find_one(
-    transport: &dyn Transport,
+    scan: Scan,
     selector: &str,
     interrupt: &mut Interrupt,
 ) -> Result<Option<Discovery>> {
     let selectors = [selector.to_owned()];
-    let search = find(transport, &selectors, FIND_TIMEOUT);
+    let search = find(scan, &selectors, FIND_TIMEOUT);
     match unless_interrupted(search, interrupt).await {
         Some(found) => Ok(found?.into_iter().next()),
         None => Ok(None),

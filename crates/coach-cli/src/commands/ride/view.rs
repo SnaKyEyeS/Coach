@@ -1,5 +1,6 @@
 //! A ride in a few lines of text.
 
+use coach_devices::control::Load;
 use coach_session::format::{clock, countdown};
 use coach_session::{Alert, PauseCause, RideSnapshot, RideState, Step, StepTarget, Zone};
 
@@ -45,21 +46,57 @@ fn position(snapshot: &RideSnapshot) -> String {
             step.name,
             countdown(position.remaining)
         ),
+        _ if snapshot.steps.is_empty() => "free ride".to_owned(),
         _ => "ride over".to_owned(),
     }
+}
+
+/// What the trainer holds, or is to hold.
+fn load(load: Load) -> String {
+    match load {
+        Load::Power(watts) => format!("{} W", watts.0),
+        Load::Road(road) => format!("{:.1} %", road.grade.0),
+        Load::Level(level) => format!("level {:.0} %", level.as_percent()),
+    }
+}
+
+/// How the ride is going, in time.
+fn time(snapshot: &RideSnapshot) -> String {
+    let ridden = clock(snapshot.elapsed);
+    if snapshot.steps.is_empty() {
+        format!("{ridden} ridden, FTP {} W", snapshot.ftp.0)
+    } else {
+        format!(
+            "{ridden} ridden, {} left, intensity {} %, FTP {} W",
+            countdown(snapshot.remaining),
+            snapshot.intensity_percent,
+            snapshot.ftp.0
+        )
+    }
+}
+
+/// Speed and place, as far as the ride has them.
+fn place(snapshot: &RideSnapshot) -> Option<String> {
+    let (speed, distance) = snapshot.speed.zip(snapshot.distance)?;
+    let mut text = format!("{:.1} km/h, {:.2} km", speed.0 * 3.6, distance.0 / 1000.0);
+    if let Some(course) = snapshot.course {
+        text += &format!(
+            ", gradient {:.1} %, climbed {:.0} m",
+            course.gradient.0, course.climbed.0
+        );
+    }
+    Some(text)
 }
 
 /// The live view, redrawn in place.
 pub(super) fn lines(snapshot: &RideSnapshot, width: usize) -> Vec<String> {
     let mut lines = vec![
-        format!("{} | {}", snapshot.workout_name, state(snapshot)),
         format!(
-            "{} ridden, {} left, intensity {} %, FTP {} W",
-            clock(snapshot.elapsed),
-            countdown(snapshot.remaining),
-            snapshot.intensity_percent,
-            snapshot.ftp.0
+            "{} | {}",
+            snapshot.workout_name.as_deref().unwrap_or("Free ride"),
+            state(snapshot)
         ),
+        time(snapshot),
         match snapshot.next_step() {
             Some(next) => format!(
                 "{} (next: {}, {}, {})",
@@ -85,17 +122,23 @@ pub(super) fn lines(snapshot: &RideSnapshot, width: usize) -> Vec<String> {
         lines.push(format!("  {}: {watts} W", second.source));
     }
     lines.push(format!(
-        "  cadence {:>3} rpm   heart rate {:>3} bpm   {} km/h",
+        "  cadence {:>3} rpm   heart rate {:>3} bpm",
         or_dash(snapshot.cadence.map(|c| c.0.round())),
         or_dash(snapshot.heart_rate.map(|h| h.0)),
-        format_args!("{:.1}", snapshot.speed.0 * 3.6),
     ));
+    lines.extend(place(snapshot).map(|place| format!("  {place}")));
     if let Some(control) = &snapshot.control {
         lines.push(format!(
             "  resistance {:>4} W, {} ({:+.0} W)",
             or_dash(control.commanded.map(|w| w.0)),
             control.describe(),
             control.correction
+        ));
+    } else if let Some(resistance) = &snapshot.resistance {
+        lines.push(format!(
+            "  resistance {:>7}, aiming at {}",
+            or_dash(resistance.held.map(load)),
+            or_dash(resistance.aim.map(load))
         ));
     }
     let batteries: Vec<String> = snapshot
@@ -121,7 +164,12 @@ pub(super) fn line(snapshot: &RideSnapshot) -> String {
         clock(snapshot.elapsed),
         state(snapshot).to_owned(),
         position(snapshot),
-        format!("target {} W", or_dash(snapshot.target.map(|w| w.0))),
+        match (&snapshot.control, &snapshot.resistance) {
+            (None, Some(resistance)) => {
+                format!("resistance {}", or_dash(resistance.held.map(load)))
+            }
+            _ => format!("target {} W", or_dash(snapshot.target.map(|w| w.0))),
+        },
         format!("3 s {} W", or_dash(snapshot.power_3s.map(|w| w.0))),
     ];
     if let Some(second) = &snapshot.second_power {
@@ -133,6 +181,7 @@ pub(super) fn line(snapshot: &RideSnapshot) -> String {
         or_dash(snapshot.cadence.map(|c| c.0.round()))
     ));
     fields.push(format!("{} bpm", or_dash(snapshot.heart_rate.map(|h| h.0))));
+    fields.extend(place(snapshot).filter(|_| snapshot.control.is_none()));
     if let Some(control) = &snapshot.control {
         fields.push(control.describe().to_owned());
     }

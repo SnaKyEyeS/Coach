@@ -1,14 +1,14 @@
 //! Making the files of a ride from its journal, also after a crash.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufReader};
 
 use crate::fit::{self, FitError};
 use crate::journal::{
     Body, Entry, FinishCause, JournalReader, JournalWriter, ReadError, ReadStats, WriteError,
 };
 use crate::replay::{Replay, ReplayError, Ride};
-use crate::store::{RideDir, lock, write_atomically};
+use crate::store::{RideDir, ends_mid_line, lock, write_atomically};
 use crate::summary::RideSummary;
 
 /// A ride that has been made into a FIT file.
@@ -125,10 +125,8 @@ fn export_locked(ride: &RideDir, file: &mut File) -> Result<Finalised, FinaliseE
 
 /// Appends an entry to a journal that may end in a torn line.
 fn append(file: &mut File, entry: &Entry) -> io::Result<()> {
-    file.seek(SeekFrom::End(-1))?;
-    let mut last = [0];
-    file.read_exact(&mut last)?;
-    let mut writer = JournalWriter::resume(file, entry.at, last != *b"\n");
+    let is_line_open = ends_mid_line(file)?;
+    let mut writer = JournalWriter::resume(file, entry.at, is_line_open);
     writer.append(entry).map_err(|error| match error {
         WriteError::Io(error) => error,
         WriteError::Unreadable => io::ErrorKind::InvalidInput.into(),

@@ -6,17 +6,15 @@ use std::time::Duration;
 
 use coach_core::sample::SourceId;
 use coach_core::units::Watts;
-use coach_devices::clock::SessionClock;
 use coach_devices::control::{ControlError, ControlSettings, TrainerControl};
-use coach_devices::device::{Device, DeviceEvent, DeviceOptions, Notice};
+use coach_devices::hub::{DeviceHub, HubError, HubOptions};
 use coach_devices::transport::Transport;
-use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
 
-use super::monitor::{Latest, message};
+use super::devices::{Recording, connect};
+use super::monitor::{print_values, tell};
 use super::{
-    Capture, capture, describe_release, find_one, guarded, last_word, open_log, record, say,
-    time_limit,
+    describe_release, find_one, guarded, last_word, open_log, say, time_limit, unless_interrupted,
 };
 use crate::Result;
 use crate::interrupt::Interrupt;
@@ -39,79 +37,67 @@ pub(crate) async fn run(
     log: Option<PathBuf>,
     interrupt: &mut Interrupt,
 ) -> Result<()> {
-    let Some(target) = find_one(&*transport, selector, interrupt).await? else {
+    let hub = DeviceHub::new(transport, HubOptions { control });
+    let Some(target) = find_one(hub.scan().await?, selector, interrupt).await? else {
         return Ok(());
     };
-    let name = target.name.unwrap_or_else(|| target.id.to_string());
-    let file = open_log(log.as_deref())?;
-    let id = target.id.0.clone();
-    let mut capture = capture(file, [(id.clone(), name.clone())])?;
-    let clock = SessionClock::start();
-    let (events, mut incoming) = mpsc::unbounded_channel();
-    let options = DeviceOptions {
-        control,
-        ..DeviceOptions::new(SourceId(0), clock.clone())
+    let targets = [target];
+    let recording = Recording::start(&hub, open_log(log.as_deref())?, &targets)?;
+    let result = match unless_interrupted(connect(&hub, &targets), interrupt).await {
+        Some(Ok(sources)) => match sources.first() {
+            Some(&source) => command(&hub, source, targets[0].label(), order, interrupt).await,
+            None => Ok(()),
+        },
+        Some(Err(error)) => Err(error),
+        None => Ok(()),
     };
-    let device = Device::open(transport, target.id, options, events).await?;
-    let result = match device.trainer() {
-        Some(trainer) => {
-            interrupt.set_holds_trainer(true);
-            let held = guarded(hold(
-                &device,
-                &*trainer,
-                Watts(order.watts),
-                &clock,
-                &mut incoming,
-                (capture.as_mut(), &id),
-                order.seconds,
-                interrupt,
-            ))
-            .await
-            .flatten();
-            // Release whatever happened above, before any printing.
-            let released = trainer.release().await;
-            interrupt.set_holds_trainer(false);
-            match (released, held) {
-                (Ok(released), held) => {
-                    last_word(describe_release(released));
-                    let limit = Some(order.after).filter(|&after| after > 0 && held.is_ok());
-                    if limit.is_some() {
-                        say("the resistance should be gone now: is it?")?;
-                        let log = (capture.as_mut(), id.as_str());
-                        watch(&clock, &mut incoming, log, limit, interrupt).await?;
-                    }
-                    held
-                }
-                (Err(error), Ok(())) => {
-                    Err(format!("could not release the trainer: {error}").into())
-                }
-                (Err(error), Err(held)) => {
-                    Err(format!("{held}; and the trainer could not be released: {error}").into())
-                }
-            }
-        }
-        None => Err(format!("{name} offers no standard (FTMS) trainer control").into()),
-    };
-    device.close().await;
-    // The release and the last answers belong in the capture too.
-    while let Ok(event) = incoming.try_recv() {
-        record(capture.as_mut(), &id, &event)?;
-    }
+    recording.finish(hub).await;
     result
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn hold(
-    device: &Device,
-    trainer: &dyn TrainerControl,
-    watts: Watts,
-    clock: &SessionClock,
-    incoming: &mut mpsc::UnboundedReceiver<DeviceEvent>,
-    log: (Option<&mut Capture>, &str),
-    seconds: Option<u64>,
+/// Takes the trainer, holds the power and gives it back.
+async fn command(
+    hub: &DeviceHub,
+    source: SourceId,
+    name: &str,
+    order: Order,
     interrupt: &mut Interrupt,
 ) -> Result<()> {
-    if let Some(range) = device.power_range() {
+    let lease = hub.lease(source).await.map_err(|error| match error {
+        HubError::NotATrainer => format!("{name} offers no standard (FTMS) trainer control"),
+        error => format!("{name}: {error}"),
+    })?;
+    interrupt.set_holds_trainer(true);
+    let held = guarded(hold(hub, lease.control(), order, interrupt))
+        .await
+        .flatten();
+    // Release whatever happened above, before any printing.
+    let released = lease.release().await;
+    interrupt.set_holds_trainer(false);
+    match (released, held) {
+        (Ok(released), held) => {
+            last_word(describe_release(released));
+            if order.after > 0 && held.is_ok() {
+                say("the resistance should be gone now: is it?")?;
+                watch(hub, Some(order.after), interrupt).await?;
+            }
+            held
+        }
+        (Err(error), Ok(())) => Err(format!("could not release the trainer: {error}").into()),
+        (Err(error), Err(held)) => {
+            Err(format!("{held}; and the trainer could not be released: {error}").into())
+        }
+    }
+}
+
+async fn hold(
+    hub: &DeviceHub,
+    trainer: &dyn TrainerControl,
+    order: Order,
+    interrupt: &mut Interrupt,
+) -> Result<()> {
+    let watts = Watts(order.watts);
+    if let Some(range) = trainer.power_range() {
         say(format_args!(
             "trainer accepts {} to {} W in steps of {} W",
             range.minimum.0, range.maximum.0, range.increment
@@ -132,18 +118,12 @@ async fn hold(
         "target set to {} W (Ctrl-C to release)",
         watts.0
     ))?;
-    watch(clock, incoming, log, seconds, interrupt).await
+    watch(hub, order.seconds, interrupt).await
 }
 
-/// Shows and captures what the trainer says, for so long or until interrupted.
-async fn watch(
-    clock: &SessionClock,
-    incoming: &mut mpsc::UnboundedReceiver<DeviceEvent>,
-    (mut capture, id): (Option<&mut Capture>, &str),
-    seconds: Option<u64>,
-    interrupt: &mut Interrupt,
-) -> Result<()> {
-    let mut latest = Latest::default();
+/// Shows what the trainer says, for so long or until interrupted.
+async fn watch(hub: &DeviceHub, seconds: Option<u64>, interrupt: &mut Interrupt) -> Result<()> {
+    let mut events = hub.listen();
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let limit = time_limit(seconds);
@@ -152,20 +132,8 @@ async fn watch(
         tokio::select! {
             () = interrupt.wait() => break,
             () = &mut limit => break,
-            Some(event) = incoming.recv() => {
-                record(capture.as_deref_mut(), id, &event)?;
-                match event {
-                    DeviceEvent::Sample(sample) => latest.take(sample.at, &sample.reading),
-                    DeviceEvent::Notice { notice, .. } if notice != Notice::Connected => {
-                        say(format_args!("! {}", message(&notice)))?;
-                    }
-                    _ => {}
-                }
-            }
-            _ = tick.tick() => {
-                let now = clock.now();
-                say(format_args!("{:>5} s | {}", now.0 / 1000, latest.line(now)))?;
-            }
+            Some(event) = events.recv() => tell(hub, &event)?,
+            _ = tick.tick() => print_values(hub)?,
         }
     }
     Ok(())

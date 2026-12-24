@@ -2,6 +2,7 @@
 //! with services and characteristics that can be read, written and subscribed.
 
 mod ble;
+pub mod replay;
 pub mod sim;
 
 use std::fmt;

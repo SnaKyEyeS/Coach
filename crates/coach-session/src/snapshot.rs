@@ -6,6 +6,7 @@ use std::time::Duration;
 use coach_core::control::{FreezeReason, MatchState, Matching};
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{self, CadenceTarget, ResolvedTarget};
+use coach_devices::control::Load;
 
 use crate::alert::Alert;
 use crate::zone::Zone;
@@ -163,7 +164,7 @@ pub struct PowerReading {
     pub watts: Option<Watts>,
 }
 
-/// Where the rider is on the course. A plain ERG workout has none.
+/// Where the rider is on the course.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CourseProgress {
     /// Metres climbed so far.
@@ -211,16 +212,26 @@ impl ControlStatus {
     }
 }
 
+/// What the trainer is asked to hold, whatever kind of load it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResistanceStatus {
+    /// What the ride asks for now, whether or not the timer runs; `None` in a
+    /// free-ride step of a workout.
+    pub aim: Option<Load>,
+    /// What the trainer was last told to hold; `None` when it is free.
+    pub held: Option<Load>,
+}
+
 /// Everything there is to show at one moment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RideSnapshot {
     /// Waiting, running, paused or finished.
     pub state: RideState,
-    /// Name of the workout.
-    pub workout_name: Arc<str>,
-    /// The workout's steps.
+    /// Name of the workout, if there is one.
+    pub workout_name: Option<Arc<str>>,
+    /// The workout's steps; none in a ride without a workout.
     pub steps: Arc<[Step]>,
-    /// The current step; `None` once the workout is over.
+    /// The current step; `None` once the workout is over, or without one.
     pub step: Option<StepPosition>,
     /// Functional threshold power.
     pub ftp: Watts,
@@ -230,7 +241,7 @@ pub struct RideSnapshot {
     pub intensity_percent: u16,
     /// Time ridden, pauses excluded.
     pub elapsed: Duration,
-    /// Time left in the workout.
+    /// Time left in the workout; zero without one.
     pub remaining: Duration,
     /// Target power now, intensity applied; shown during a pause too. `None` in
     /// a free ride.
@@ -247,18 +258,21 @@ pub struct RideSnapshot {
     pub cadence: Option<Rpm>,
     /// Heart rate.
     pub heart_rate: Option<Bpm>,
-    /// Speed of the simulated bicycle, from the reference power: on the course,
-    /// or on a flat road. Zero unless riding.
-    pub speed: MetresPerSecond,
+    /// Speed of the simulated bicycle, from the reference power and the gradient.
+    /// Zero unless riding; `None` in a ride that goes nowhere.
+    pub speed: Option<MetresPerSecond>,
     /// Distance the simulated bicycle has covered.
-    pub distance: Metres,
+    pub distance: Option<Metres>,
     /// Where the rider is on the course, if there is one.
     pub course: Option<CourseProgress>,
     /// Temperature, if a device reports it.
     pub temperature: Option<Celsius>,
     /// The devices of the ride.
     pub devices: Arc<[DeviceStatus]>,
-    /// What the trainer is being told and why; `None` without a trainer.
+    /// What the trainer is asked to hold; `None` if none is controlled.
+    pub resistance: Option<ResistanceStatus>,
+    /// What the power matching of a workout is doing; `None` in other rides and
+    /// without a trainer.
     pub control: Option<ControlStatus>,
     /// What the rider has to know now, the most important first.
     pub alerts: Arc<[Alert]>,
@@ -320,16 +334,30 @@ impl RideSnapshot {
 
 #[cfg(test)]
 mod tests {
-    use coach_core::workout::library::SessionCode;
     use coach_core::workout::{Limits, Target, Workout, WorkoutError};
 
     use super::*;
 
+    /// An hour: three intervals of 10 min between a warm-up and a cool-down.
+    fn sweet_spot() -> Workout {
+        let step = |cue: &str, length: u64, target| {
+            workout::Step::new(Duration::from_secs(length * 60), target).with_cue(cue)
+        };
+        Workout::new("Sweet spot 3 × 10")
+            .step(step("Warm-up", 10, Target::percent_ramp(45.0, 70.0)))
+            .repeat(
+                3,
+                &[
+                    step("Sweet spot", 10, Target::percent_range(87.0, 92.0)),
+                    step("Easy", 5, Target::percent(50.0)),
+                ],
+            )
+            .step(step("Cool-down", 5, Target::percent_ramp(65.0, 45.0)))
+    }
+
     #[test]
     fn steps_are_named_as_the_rider_counts_them() -> Result<(), WorkoutError> {
-        let workout = SessionCode::Ss1
-            .workout()
-            .resolve(Watts(190), &Limits::default())?;
+        let workout = sweet_spot().resolve(Watts(190), &Limits::default())?;
         let steps: Vec<Step> = workout.steps().iter().map(Step::from).collect();
         let names: Vec<&str> = steps.iter().map(|step| &*step.name).collect();
         assert_eq!(

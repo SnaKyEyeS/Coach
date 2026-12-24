@@ -1,33 +1,36 @@
-//! `coach ride`: a workout from start to finish.
+//! `coach ride`: a ride from start to finish.
 
 mod gather;
 mod keys;
+mod mode;
 mod plan;
 mod view;
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 use coach_core::physics::DEFAULT_RIDER_MASS;
 use coach_core::units::Watts;
-use coach_devices::device::DeviceEvent;
+use coach_devices::hub::{DeviceHub, HubOptions};
 use coach_devices::transport::Transport;
 use coach_record::store::RideStore;
 use coach_session::{
-    Alert, Gathered, KeepAwake, Outcome, RideCommand, RideConfig, RideSnapshot, Roles, Session,
-    Setup, SystemSleep, WallClock,
+    Alert, Beginning, KeepAwake, Outcome, ResumeFrom, Resumption, RideCommand, RideConfig,
+    RideMode, RideSnapshot, Roles, Session, Setup, SystemSleep, WallClock,
 };
-use tokio::sync::mpsc;
 
+use super::devices::Recording;
 use super::rides::{print_summary, store};
-use super::{ControlArgs, capture, describe_release, guarded, last_word, open_log, record, say};
+use super::{ControlArgs, describe_release, guarded, last_word, open_log, say, unless_interrupted};
 use crate::Result;
 use crate::interrupt::Interrupt;
 use crate::terminal::Live;
-use gather::{Wanted, gather, reference};
+use gather::{Wanted, gather, reference, search};
 use keys::{Action, HINTS, Keys, QUESTION};
+use mode::ModeArgs;
 
 /// How often the view is redrawn, in real time.
 const REFRESH: Duration = Duration::from_secs(1);
@@ -35,9 +38,8 @@ const REFRESH: Duration = Duration::from_secs(1);
 /// Options of `coach ride`.
 #[derive(Args)]
 pub(crate) struct RideArgs {
-    /// A session of the plan (SS1, T1, OU, ...), or a file with an intervals.icu
-    /// workout_doc.
-    workout: String,
+    #[command(flatten)]
+    mode: ModeArgs,
     /// Functional threshold power in watts. Default: the one in the file.
     #[arg(long, value_parser = clap::value_parser!(i16).range(1..=2000))]
     ftp: Option<i16>,
@@ -59,6 +61,14 @@ pub(crate) struct RideArgs {
     /// power.
     #[arg(long, value_parser = parse_weight)]
     weight: Option<f32>,
+    /// End the ride after so many seconds ridden.
+    #[arg(long)]
+    seconds: Option<u64>,
+    /// Carry on the last ride that was interrupted, in the same second or at the
+    /// start of the interrupted step. The other options must be those it was
+    /// started with.
+    #[arg(long, value_enum, num_args = 0..=1, default_missing_value = "second")]
+    carry_on: Option<From>,
     /// A note for the ride file, such as a setting that is being tried.
     #[arg(long)]
     note: Option<String>,
@@ -80,6 +90,13 @@ pub(crate) struct RideArgs {
     #[cfg(debug_assertions)]
     #[arg(long, hide = true)]
     panic_after: Option<u64>,
+}
+
+/// Where an interrupted ride goes on.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum From {
+    Second,
+    Step,
 }
 
 fn parse_weight(text: &str) -> std::result::Result<f32, String> {
@@ -113,58 +130,81 @@ pub(crate) async fn run(
         return Err("--speed only works with --sim".into());
     }
     // Everything that can be wrong without a device is found out first.
-    let workout = plan::load(&args.workout, args.ftp.map(Watts))?;
+    let ftp = args.ftp.map(Watts);
+    let (mode, needs_trainer) = args.mode.mode(ftp)?;
     let store = store(args.rides_dir.as_deref(), is_simulated)?;
     let log = open_log(args.log.as_deref())?;
-    say(format_args!(
-        "{}, {} min at an FTP of {} W",
-        workout.name(),
-        workout.duration().as_secs() / 60,
-        workout.ftp().0
-    ))?;
+    say(mode::describe(&mode, ftp))?;
     if args.weight.is_none() {
         say(format_args!(
             "no --weight given: speed and distance are those of a rider of {DEFAULT_RIDER_MASS} kg"
         ))?;
     }
-    hint_at_unfinished(&store)?;
+    let beginning = beginning(&store, args.carry_on)?;
 
     let wanted = Wanted {
         selectors: &args.devices,
-        trainer: plan::needs_trainer(&workout),
+        trainer: needs_trainer,
         patience: Duration::from_secs(args.wait),
-        control: args.control.settings(),
     };
-    let Some(mut gathered) = gather(transport, &wanted, interrupt).await? else {
+    let hub = DeviceHub::new(
+        transport,
+        HubOptions {
+            control: args.control.settings(),
+        },
+    );
+    let Some(found) = unless_interrupted(search(&hub, &wanted), interrupt).await else {
         return Ok(());
     };
-    let roles = match prepare(&mut gathered, &args, log) {
-        Ok(roles) => roles,
-        Err(error) => {
-            for connected in gathered.devices {
-                connected.device.close().await;
-            }
-            return Err(error);
+    let found = found?;
+    let recording = Recording::start(&hub, log, &found)?;
+    let result = match unless_interrupted(gather(&hub, &found, &wanted), interrupt).await {
+        Some(Ok(())) => {
+            let what = (mode, beginning, store);
+            ride_with(&hub, what, args, is_simulated, interrupt).await
         }
+        Some(Err(error)) => Err(error),
+        None => Ok(()),
+    };
+    recording.finish(hub).await;
+    result
+}
+
+/// Rides with the devices of the hub.
+async fn ride_with(
+    hub: &DeviceHub,
+    (mode, beginning, store): (RideMode, Beginning, RideStore),
+    args: RideArgs,
+    is_simulated: bool,
+    interrupt: &mut Interrupt,
+) -> Result<()> {
+    let roles = Roles {
+        power_reference: args
+            .reference
+            .as_deref()
+            .map(|selector| reference(&hub.states().borrow(), selector))
+            .transpose()?,
+        ..Roles::default()
     };
     let mut config = RideConfig {
         matching: !args.no_match,
         weight_kg: args.weight,
+        ftp: args.ftp.map(Watts),
         ..RideConfig::default()
     };
     if args.no_auto_pause {
         config.auto_pause = None;
     }
-    let session = Session::start(Setup {
-        workout,
-        gathered,
+    let setup = Setup {
+        beginning,
+        mode,
         roles,
         config,
         wall_clock: WallClock::read(),
         sleep: Arc::new(SystemSleep),
         store,
-    })
-    .await?;
+    };
+    let session = Session::start(hub, setup).await?;
     interrupt.set_holds_trainer(true);
     if let Some(note) = args.note {
         session.send(RideCommand::Mark(note));
@@ -178,12 +218,46 @@ pub(crate) async fn run(
     let panic_after = args.panic_after;
     #[cfg(not(debug_assertions))]
     let panic_after = None;
-    let shown = guarded(ride(&session, interrupt, panic_after)).await;
+    let limits = Limits {
+        seconds: args.seconds,
+        panic_after,
+    };
+    let shown = guarded(ride(&session, interrupt, limits)).await;
     session.send(RideCommand::Finish);
     last_word("saving the ride and releasing the trainer...");
     let outcome = session.outcome().await;
     interrupt.set_holds_trainer(false);
     conclude(outcome).and(shown)
+}
+
+/// A new ride, or the last one that was interrupted.
+fn beginning(store: &RideStore, carry_on: Option<From>) -> Result<Beginning> {
+    let mut unfinished = store.unfinished()?;
+    let Some(from) = carry_on else {
+        if !unfinished.is_empty() {
+            say(format_args!(
+                "{} earlier ride(s) were not finished: `coach recover` saves them, --carry-on \
+                 goes on with the last",
+                unfinished.len()
+            ))?;
+        }
+        return Ok(Beginning::New);
+    };
+    let ride = unfinished
+        .pop()
+        .ok_or("no ride was interrupted: there is nothing to carry on")?;
+    say(format_args!("carrying on {}", ride.path().display()))?;
+    Ok(Beginning::CarryOn {
+        ride,
+        how: Resumption {
+            from: match from {
+                From::Second => ResumeFrom::SameSecond,
+                From::Step => ResumeFrom::StepStart,
+            },
+            // Without a keyboard nobody could say when.
+            pedalling_resumes: !std::io::stdin().is_terminal(),
+        },
+    })
 }
 
 /// Keeps the computer from sleeping during the ride, or says that it may.
@@ -207,62 +281,15 @@ async fn keep_awake() -> Option<KeepAwake> {
     }
 }
 
-/// Mentions rides that a crash left behind.
-fn hint_at_unfinished(store: &RideStore) -> Result<()> {
-    let count = store.unfinished()?.len();
-    if count > 0 {
-        say(format_args!(
-            "{count} earlier ride(s) were not finished: `coach recover` saves them"
-        ))?;
-    }
-    Ok(())
-}
-
-/// Settles the roles and starts the capture.
-fn prepare(gathered: &mut Gathered, args: &RideArgs, log: Option<std::fs::File>) -> Result<Roles> {
-    let power_reference = args
-        .reference
-        .as_deref()
-        .map(|selector| reference(&gathered.devices, selector))
-        .transpose()?;
-    if log.is_some() {
-        tee(gathered, log)?;
-    }
-    Ok(Roles {
-        power_reference,
-        ..Roles::default()
-    })
-}
-
-/// Has every event written to the capture on its way to the session.
-fn tee(gathered: &mut Gathered, log: Option<std::fs::File>) -> Result<()> {
-    let ids: Vec<String> = gathered.devices.iter().map(|d| d.id.clone()).collect();
-    let names = gathered
-        .devices
-        .iter()
-        .map(|d| (d.id.clone(), d.name.clone()));
-    let mut capture = capture(log, names)?;
-    let (sender, receiver) = mpsc::unbounded_channel::<DeviceEvent>();
-    let mut incoming = std::mem::replace(&mut gathered.events, receiver);
-    tokio::spawn(async move {
-        while let Some(event) = incoming.recv().await {
-            let index = usize::try_from(event.source().0).unwrap_or(usize::MAX);
-            if let Some(id) = ids.get(index)
-                && let Err(error) = record(capture.as_mut(), id, &event)
-            {
-                // The ride matters more than its capture.
-                last_word(error);
-                capture = None;
-            }
-            // Goes on after the session: the release belongs in the capture.
-            let _ = sender.send(event);
-        }
-    });
-    Ok(())
+/// When the ride is to end other than by the rider, in seconds ridden.
+struct Limits {
+    seconds: Option<u64>,
+    /// For the tests.
+    panic_after: Option<u64>,
 }
 
 /// Shows the ride and passes the keys on until it is over.
-async fn ride(session: &Session, interrupt: &mut Interrupt, panic_after: Option<u64>) {
+async fn ride(session: &Session, interrupt: &mut Interrupt, limits: Limits) {
     let mut screen = match Live::open() {
         Ok(Some(live)) => Screen::Live(live),
         // Without a terminal, or one that cannot do this: lines of text.
@@ -283,8 +310,7 @@ async fn ride(session: &Session, interrupt: &mut Interrupt, panic_after: Option<
                 session.send(RideCommand::Finish);
             }
             key = screen.key() => {
-                let in_progress = session.snapshot().is_in_progress();
-                match keys.press(key, in_progress) {
+                match keys.press(key, &session.snapshot()) {
                     Action::None => {}
                     Action::Ride(command) => session.send(command),
                     Action::Interrupt => interrupt.press(),
@@ -297,11 +323,20 @@ async fn ride(session: &Session, interrupt: &mut Interrupt, panic_after: Option<
                 }
             }
         }
+        let ridden = session.snapshot().elapsed;
+        let is_enough = |limit| ridden >= Duration::from_secs(limit);
+        if limits.seconds.is_some_and(is_enough) && !is_stopping {
+            is_stopping = true;
+            session.send(RideCommand::Finish);
+        }
         if is_due {
             shown_at = Some(Instant::now());
             let snapshot = Arc::clone(&snapshots.borrow_and_update());
             let is_over = |limit| snapshot.elapsed >= Duration::from_secs(limit);
-            assert!(!panic_after.is_some_and(is_over), "asked for by a test");
+            assert!(
+                !limits.panic_after.is_some_and(is_over),
+                "asked for by a test"
+            );
             if screen.show(&snapshot, &keys).is_err() && !is_stopping {
                 // Nobody is watching any more: the terminal was closed.
                 is_stopping = true;

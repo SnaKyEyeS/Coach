@@ -5,23 +5,26 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::workout::ResolvedWorkout;
-use coach_devices::clock::SessionClock;
+use coach_core::units::Instant;
 use coach_devices::control::{ControlError, Released};
-use coach_devices::device::DeviceEvent;
+use coach_devices::hub::{ControlLease, DeviceHub, HubError, Listener};
 use coach_record::journal::{Athlete, Header, WriteError};
 use coach_record::recover::{FinaliseError, Finalised, finalise};
-use coach_record::store::{RideDir, RideStore};
+use coach_record::store::{ReopenError, Reopened, RideDir, RideStore};
 use jiff::Timestamp;
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::MissedTickBehavior;
 
 use crate::config::RideConfig;
-use crate::connect::{ConnectedDevice, Gathered};
-use crate::machine::{Effect, End, Input, RideCommand, RideMachine, SetupError};
+use crate::device::DeviceInfo;
+use crate::frame::Frame;
+use crate::machine::{
+    Effect, End, Input, ResumeError, Resumption, RideCommand, RideMachine, SetupError,
+};
+use crate::mode::RideMode;
 use crate::recorder::{Closed, Recorder};
-use crate::rig::{Freed, Rig, close_all};
+use crate::rig::{Freed, Rig};
 use crate::roles::Roles;
 use crate::sleep::SleepMeter;
 use crate::snapshot::RideSnapshot;
@@ -53,13 +56,33 @@ impl WallClock {
     }
 }
 
-/// Everything a session needs.
+/// Whether a session begins a ride or goes on with one.
+#[derive(Debug, Clone, Default)]
+pub enum Beginning {
+    /// A new ride.
+    #[default]
+    New,
+    /// A ride that a crash or a power cut interrupted
+    /// ([`RideStore::unfinished`]). It goes on in its own journal and becomes one
+    /// ride with a pause in it. [`Setup::mode`] must be what it was; the figures
+    /// of the rider are taken from the ride.
+    CarryOn {
+        /// The ride.
+        ride: RideDir,
+        /// Where and how it goes on.
+        how: Resumption,
+    },
+}
+
+/// Everything a session needs, besides the hub.
 pub struct Setup {
-    /// The workout, in watts.
-    pub workout: ResolvedWorkout,
-    /// The devices, connected.
-    pub gathered: Gathered,
-    /// The user's wishes for the roles.
+    /// A new ride, or which one goes on.
+    pub beginning: Beginning,
+    /// The kind of ride.
+    pub mode: RideMode,
+    /// Who does what, in the hub's numbers; see [`Roles::of`]. The devices of the
+    /// ride are all those of the hub that are wanted and have ever been
+    /// connected.
     pub roles: Roles,
     /// How the ride behaves.
     pub config: RideConfig,
@@ -67,19 +90,38 @@ pub struct Setup {
     pub wall_clock: WallClock,
     /// Tells when the computer slept.
     pub sleep: Arc<dyn SleepMeter>,
-    /// Where rides are kept.
+    /// Where new rides are kept.
     pub store: RideStore,
 }
 
-/// A session cannot start. The devices have been disconnected.
+/// A session cannot start. The devices are as they were; an interrupted ride
+/// too.
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
     /// The ride makes no sense with these devices or settings.
     #[error(transparent)]
     Setup(#[from] SetupError),
+    /// The trainer cannot be had.
+    #[error(transparent)]
+    Trainer(#[from] HubError),
     /// The journal cannot be created.
     #[error("cannot create the ride's files: {0}")]
     Journal(#[from] WriteError),
+    /// The files of the interrupted ride cannot be used.
+    #[error("the ride cannot be carried on: {0}")]
+    Reopen(#[from] ReopenError),
+    /// The interrupted ride cannot be carried on like this.
+    #[error("the ride cannot be carried on: {0}")]
+    Resume(ResumeError),
+}
+
+impl From<ResumeError> for StartError {
+    fn from(error: ResumeError) -> Self {
+        match error {
+            ResumeError::Setup(error) => Self::Setup(error),
+            error => Self::Resume(error),
+        }
+    }
 }
 
 /// A ride on disk.
@@ -139,86 +181,98 @@ pub struct Session {
 }
 
 impl Session {
-    /// Starts recording and waits for the rider.
+    /// Starts recording and waits for the rider. Borrows from the hub what the
+    /// devices say and, if the ride commands a trainer, its control.
     ///
     /// # Errors
     /// [`StartError`].
-    pub async fn start(setup: Setup) -> Result<Self, StartError> {
-        let Gathered {
-            devices,
-            events,
-            clock,
-        } = setup.gathered;
-        let now = clock.now();
-        let infos = devices.iter().map(|connected| connected.info()).collect();
-        let weight_kg = setup.config.weight_kg;
-        let prepared = RideMachine::new(setup.workout, infos, setup.roles, setup.config, now)
-            .map_err(StartError::from)
-            .and_then(|machine| {
-                let workout = machine.workout();
-                let athlete = Athlete {
-                    ftp_w: workout.ftp().0,
-                    weight_kg,
-                };
-                let version = env!("CARGO_PKG_VERSION");
-                let header = Header {
-                    origin_ms: now.0,
-                    utc_offset_s: setup.wall_clock.utc_offset_s,
-                    workout: Some(workout.into()),
-                    devices: machine.device_records(),
-                    ..Header::new(version, setup.wall_clock.now, athlete)
-                };
-                let (dir, journal) = setup.store.create(&header)?;
-                let (recorder, closed) = Recorder::start(journal).map_err(WriteError::Io)?;
-                Ok((machine, dir, recorder, closed))
-            });
-        let (machine, dir, recorder, closed) = match prepared {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                close_all(devices).await;
-                return Err(error);
+    pub async fn start(hub: &DeviceHub, setup: Setup) -> Result<Self, StartError> {
+        // Before the devices are looked at, so that nothing falls in between.
+        let events = hub.listen();
+        let devices: Vec<DeviceInfo> = hub
+            .states()
+            .borrow()
+            .iter()
+            .filter(|device| device.is_wanted && !device.known.capabilities.is_empty())
+            .map(DeviceInfo::of)
+            .collect();
+        let clock = hub.clock().clone();
+        let (frame, machine, first, files) = match setup.beginning {
+            Beginning::New => {
+                let frame = Frame::new(clock, &devices);
+                let now = frame.now();
+                let machine =
+                    RideMachine::new(setup.mode, devices, setup.roles, setup.config, now)?;
+                (frame, machine, Vec::new(), None)
+            }
+            Beginning::CarryOn { ride, how } => {
+                let Reopened {
+                    header,
+                    entries,
+                    writer,
+                } = ride.reopen()?;
+                let wall = setup.wall_clock.now;
+                let frame = Frame::resuming(clock, &devices, &header, &entries, wall);
+                let (machine, first) = RideMachine::carry_on(
+                    setup.mode,
+                    frame.devices(devices),
+                    frame.roles(setup.roles),
+                    setup.config,
+                    (&header, &entries),
+                    frame.now(),
+                    how,
+                )?;
+                (frame, machine, first, Some((ride, writer)))
             }
         };
+        // Before any file is made; given back by itself if one cannot be.
+        let lease = match machine.trainer().and_then(|t| frame.at_the_hub(t)) {
+            Some(trainer) => Some(hub.lease(trainer).await?),
+            None => None,
+        };
+        let (dir, writer) = match files {
+            Some(files) => files,
+            None => {
+                let header = header(&machine, frame.now(), &setup.wall_clock);
+                setup.store.create(&header)?
+            }
+        };
+        let recorder = Recorder::start(writer).map_err(WriteError::Io)?;
         Ok(Self::launch(
-            machine,
-            devices,
-            events,
-            clock,
+            (machine, first),
+            lease,
+            (frame, events),
             setup.sleep,
-            (recorder, closed),
+            recorder,
             dir,
         ))
     }
 
-    /// Starts the tasks of a session that has everything it needs.
+    /// Starts the tasks of a session that has everything it needs. `first` is what
+    /// the machine wants done before anything happens.
     fn launch(
-        machine: RideMachine,
-        devices: Vec<ConnectedDevice>,
-        events: mpsc::UnboundedReceiver<DeviceEvent>,
-        clock: SessionClock,
+        (machine, first): (RideMachine, Vec<Effect>),
+        lease: Option<ControlLease>,
+        (frame, events): (Frame, Listener),
         sleep: Arc<dyn SleepMeter>,
         (recorder, journal_closed): (Recorder, Closed),
         dir: RideDir,
     ) -> Self {
-        let control = machine.trainer().and_then(|trainer| {
-            devices
-                .iter()
-                .find(|connected| connected.device.source() == trainer)
-                .and_then(|connected| connected.device.trainer())
-        });
-        let (rig, freed) = Rig::new(devices, control);
+        // Something to do before anything has happened: a ride carried on.
+        let (rig, freed) = Rig::new(lease, !first.is_empty());
         let (commands, incoming) = mpsc::unbounded_channel();
         let (publish, snapshots) = watch::channel(Arc::new(machine.snapshot()));
-        let actor = Actor {
+        let mut actor = Actor {
             slept: sleep.slept(),
             sleep,
             machine,
             rig,
             recorder,
             recorder_health: Ok(()),
-            clock,
+            frame,
             snapshots: publish,
         };
+        actor.carry_out(first);
         Self {
             commands,
             snapshots,
@@ -257,22 +311,21 @@ impl Session {
     }
 
     /// Stops the session at once, without finishing the ride. The trainer is
-    /// released and the devices are disconnected; the journal is left as after a
-    /// crash.
+    /// released; the journal is left as after a crash.
     pub fn abort(&self) {
         self.task.abort();
     }
 
     /// Waits for the end of the ride: by the workout, or by a command. Returns
-    /// when the ride is saved, the trainer released and every device
-    /// disconnected.
+    /// when the ride is saved and the trainer released. The devices are back with
+    /// the hub, connected.
     pub async fn outcome(self) -> Outcome {
         // Keeps the ride going: a closed channel would end it.
         let _commands = self.commands;
         let ride = self.task.await.map_err(SessionError::Stopped).flatten();
         // Also after an abort, when the task did not wait for it.
         self.journal_closed.wait().await;
-        // The task that frees the hardware does not depend on the other. If it
+        // The task that frees the trainer does not depend on the other. If it
         // died, the trainer was not told.
         let trainer = self.freed.await.unwrap_or(Err(ControlError::NotConnected));
         Outcome { ride, trainer }
@@ -286,7 +339,7 @@ struct Actor {
     recorder: Recorder,
     /// What the machine knows of the journal.
     recorder_health: Result<(), String>,
-    clock: SessionClock,
+    frame: Frame,
     sleep: Arc<dyn SleepMeter>,
     /// Sleep already accounted for.
     slept: Duration,
@@ -297,7 +350,7 @@ impl Actor {
     async fn run(
         mut self,
         mut commands: mpsc::UnboundedReceiver<RideCommand>,
-        mut events: mpsc::UnboundedReceiver<DeviceEvent>,
+        mut events: Listener,
     ) -> End {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -308,10 +361,16 @@ impl Actor {
                 biased;
                 // Whoever gave the commands is gone: end the ride, keeping it.
                 command = commands.recv() => {
-                    Input::Command(command.unwrap_or(RideCommand::Finish))
+                    let command = command.unwrap_or(RideCommand::Finish);
+                    let Some(command) = self.frame.command(command) else { continue };
+                    Input::Command(command)
                 }
                 answer = self.rig.answer() => Input::TrainerAnswer(answer),
-                Some(event) = events.recv() => Input::Device(event),
+                // Ends only with the hub; the ride goes on without.
+                Some(event) = events.recv() => {
+                    let Some(event) = self.frame.event(event) else { continue };
+                    Input::Device(event)
+                }
                 _ = tick.tick() => Input::Tick,
             };
             self.account_for_sleep();
@@ -330,13 +389,13 @@ impl Actor {
         if gap >= SHORTEST_SLEEP {
             self.slept += gap;
             self.process(Input::Slept(gap));
-            self.clock.put_forward(gap);
+            self.frame.clock().put_forward(gap);
         }
     }
 
     /// Handles one input and shows the result.
     fn process(&mut self, input: Input) -> Option<End> {
-        let now = self.clock.now();
+        let now = self.frame.now();
         if input == Input::Tick {
             self.recorder.tick(now);
             let health = self.recorder.health();
@@ -345,9 +404,17 @@ impl Actor {
                 self.machine.handle(Input::Journal(health), now);
             }
         }
+        let effects = self.machine.handle(input, now);
+        let end = self.carry_out(effects);
+        self.snapshots
+            .send_replace(Arc::new(self.machine.snapshot()));
+        end
+    }
+
+    fn carry_out(&mut self, effects: Vec<Effect>) -> Option<End> {
         let mut end = None;
         let mut entries = Vec::new();
-        for effect in self.machine.handle(input, now) {
+        for effect in effects {
             match effect {
                 // The trainer first: the rider feels it.
                 Effect::Trainer(order) => self.rig.order(order),
@@ -358,9 +425,23 @@ impl Actor {
         for entry in entries {
             self.recorder.record(entry);
         }
-        self.snapshots
-            .send_replace(Arc::new(self.machine.snapshot()));
         end
+    }
+}
+
+/// The head of a new ride's journal.
+fn header(machine: &RideMachine, now: Instant, wall_clock: &WallClock) -> Header {
+    let athlete = Athlete {
+        ftp_w: machine.ftp().0,
+        weight_kg: machine.weight_kg(),
+    };
+    Header {
+        origin_ms: now.0,
+        utc_offset_s: wall_clock.utc_offset_s,
+        workout: machine.workout().map(Into::into),
+        mode: Some(machine.mode()),
+        devices: machine.device_records(),
+        ..Header::new(env!("CARGO_PKG_VERSION"), wall_clock.now, athlete)
     }
 }
 
@@ -401,13 +482,11 @@ mod tests {
     use std::sync::atomic::Ordering;
 
     use coach_core::units::Watts;
-    use coach_core::workout::Limits;
-    use coach_core::workout::library::SessionCode;
-    use coach_devices::transport::Transport;
+    use coach_core::workout::{Limits, Step, Target, Workout};
+    use coach_devices::hub::{HubOptions, found};
     use coach_devices::transport::sim::{SimTransport, TRAINER};
 
     use super::*;
-    use crate::connect::Connector;
     use crate::recorder::tests::Disk;
     use crate::sleep::SystemSleep;
 
@@ -415,36 +494,35 @@ mod tests {
     async fn a_disk_that_hangs_does_not_delay_the_release() -> Result<(), Box<dyn std::error::Error>>
     {
         let sim = SimTransport::new(1);
-        let transport: Arc<dyn Transport> = Arc::new(sim.clone());
-        let mut scan = transport.scan().await?;
-        let mut connector = Connector::new(transport);
+        let hub = DeviceHub::new(Arc::new(sim.clone()), HubOptions::default());
+        let mut scan = hub.scan().await?;
         for _ in 0..3 {
-            let found = scan.recv().await.ok_or("nothing found")?;
-            connector.connect(&found).await?;
+            let discovery = scan.recv().await.ok_or("nothing found")?;
+            hub.remember(found(&discovery));
         }
-        let Gathered {
-            devices,
-            events,
-            clock,
-        } = connector.finish();
-        let workout = SessionCode::T1
-            .workout()
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let workout = Workout::new("Threshold")
+            .step(Step::new(
+                Duration::from_secs(15 * 60),
+                Target::percent_ramp(45.0, 70.0),
+            ))
             .resolve(Watts(190), &Limits::default())?;
-        let infos = devices.iter().map(ConnectedDevice::info).collect();
+        let devices: Vec<DeviceInfo> = hub.states().borrow().iter().map(DeviceInfo::of).collect();
+        let frame = Frame::new(hub.clock().clone(), &devices);
         let machine = RideMachine::new(
-            workout,
-            infos,
+            RideMode::workout(workout),
+            devices,
             Roles::default(),
             RideConfig::default(),
-            clock.now(),
+            frame.now(),
         )?;
+        let trainer = machine.trainer().ok_or("no trainer")?;
         let disk = Disk::default();
         let root = tempfile::tempdir()?;
         let session = Session::launch(
-            machine,
-            devices,
-            events,
-            clock,
+            (machine, Vec::new()),
+            Some(hub.lease(trainer).await?),
+            (frame, hub.listen()),
             Arc::new(SystemSleep),
             Recorder::start(disk.writer()?)?,
             RideDir::open(root.path().join("ride")),
@@ -464,7 +542,9 @@ mod tests {
         session.send(RideCommand::Finish);
         tokio::time::sleep(Duration::from_secs(5)).await;
         assert_eq!(sim.load(), None);
-        assert!(!sim.is_connected(TRAINER));
+        // The trainer is back with the hub, not cut off.
+        assert!(sim.is_connected(TRAINER));
+        assert!(hub.lease(trainer).await.is_ok());
         disk.hangs.store(false, Ordering::Relaxed);
         Ok(())
     }

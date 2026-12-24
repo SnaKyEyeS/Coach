@@ -1,0 +1,486 @@
+//! Every setting of the app, described well enough for a screen to show it and
+//! for the coach to explain it.
+//!
+//! A setting is a constant of this module. The constant says its type, so code
+//! reads it without a cast; [`ALL`] lists the descriptions, so a settings screen
+//! needs no code per setting. To add one: a constant and its line in [`ALL`].
+//! Keys and the values of a choice are stored: never rename or reuse one.
+
+use core::fmt;
+use core::marker::PhantomData;
+
+use serde::{Deserialize, Serialize};
+
+/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice,
+/// `String`.
+#[derive(Debug)]
+pub struct Setting<T> {
+    /// Its description.
+    pub spec: SettingSpec,
+    value: PhantomData<fn() -> T>,
+}
+
+/// The description of a setting.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SettingSpec {
+    /// What it is stored under. The part before the dot is its group.
+    pub key: &'static str,
+    /// What it is called on the screen.
+    pub label: &'static str,
+    /// What it does, in a sentence or two.
+    pub help: &'static str,
+    /// What values it takes.
+    pub kind: SettingKind,
+}
+
+/// What values a setting takes, and which it has until it is set.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SettingKind {
+    /// On or off.
+    Toggle {
+        /// The value until it is set.
+        default: bool,
+    },
+    /// A whole number.
+    Integer {
+        /// The value until it is set.
+        default: i64,
+        /// Lowest value.
+        min: i64,
+        /// Highest value.
+        max: i64,
+        /// Its unit; empty if it has none.
+        unit: &'static str,
+    },
+    /// Any number.
+    Number {
+        /// The value until it is set.
+        default: f64,
+        /// Lowest value.
+        min: f64,
+        /// Highest value.
+        max: f64,
+        /// Its unit; empty if it has none.
+        unit: &'static str,
+    },
+    /// One of several.
+    Choice {
+        /// The value until it is set.
+        default: &'static str,
+        /// The values.
+        options: &'static [ChoiceOption],
+    },
+}
+
+/// One value of a choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ChoiceOption {
+    /// What is stored.
+    pub value: &'static str,
+    /// What the screen shows.
+    pub label: &'static str,
+}
+
+/// The value of any setting.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SettingValue {
+    /// Of a toggle.
+    Bool(bool),
+    /// Of an integer.
+    Integer(i64),
+    /// Of a number.
+    Number(f64),
+    /// Of a choice.
+    Text(String),
+}
+
+impl fmt::Display for SettingValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bool(value) => value.fmt(f),
+            Self::Integer(value) => value.fmt(f),
+            Self::Number(value) => value.fmt(f),
+            Self::Text(value) => write!(f, "\"{value}\""),
+        }
+    }
+}
+
+/// A type a setting can have.
+pub trait SettingType: Sized {
+    /// Takes the value out, if it is of this type.
+    fn from_value(value: SettingValue) -> Option<Self>;
+}
+
+impl SettingType for bool {
+    fn from_value(value: SettingValue) -> Option<Self> {
+        match value {
+            SettingValue::Bool(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+impl SettingType for i64 {
+    fn from_value(value: SettingValue) -> Option<Self> {
+        match value {
+            SettingValue::Integer(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+impl SettingType for f64 {
+    fn from_value(value: SettingValue) -> Option<Self> {
+        match value {
+            SettingValue::Integer(value) => Some(value as Self),
+            SettingValue::Number(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+impl SettingType for String {
+    fn from_value(value: SettingValue) -> Option<Self> {
+        match value {
+            SettingValue::Text(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+/// Why a setting does not take a value.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SettingError {
+    /// There is no such setting.
+    #[error("there is no setting \"{0}\"")]
+    Unknown(String),
+    /// It is not one of its values.
+    #[error("{key} must be {expected}, not {found}")]
+    Invalid {
+        /// The setting.
+        key: &'static str,
+        /// What it takes.
+        expected: String,
+        /// What it was given.
+        found: String,
+    },
+}
+
+impl SettingSpec {
+    /// The value until it is set.
+    #[must_use]
+    pub fn default_value(&self) -> SettingValue {
+        match self.kind {
+            SettingKind::Toggle { default } => SettingValue::Bool(default),
+            SettingKind::Integer { default, .. } => SettingValue::Integer(default),
+            SettingKind::Number { default, .. } => SettingValue::Number(default),
+            SettingKind::Choice { default, .. } => SettingValue::Text(default.to_owned()),
+        }
+    }
+
+    /// The group it belongs to on the screen: the key up to the dot.
+    #[must_use]
+    pub fn group(&self) -> &'static str {
+        self.key
+            .split_once('.')
+            .map_or(self.key, |(group, _)| group)
+    }
+
+    /// Checks a value.
+    ///
+    /// # Errors
+    /// [`SettingError::Invalid`].
+    pub fn check(&self, value: &SettingValue) -> Result<(), SettingError> {
+        let (is_right, expected) = match (self.kind, value) {
+            (SettingKind::Toggle { .. }, value) => (
+                matches!(value, SettingValue::Bool(_)),
+                "true or false".to_owned(),
+            ),
+            (SettingKind::Integer { min, max, .. }, value) => (
+                matches!(value, SettingValue::Integer(value) if (min..=max).contains(value)),
+                format!("a whole number from {min} to {max}"),
+            ),
+            (SettingKind::Number { min, max, .. }, value) => (
+                f64::from_value(value.clone()).is_some_and(|value| (min..=max).contains(&value)),
+                format!("a number from {min} to {max}"),
+            ),
+            (SettingKind::Choice { options, .. }, value) => {
+                let values: Vec<&str> = options.iter().map(|option| option.value).collect();
+                (
+                    matches!(value, SettingValue::Text(text) if values.contains(&text.as_str())),
+                    format!("one of {}", values.join(", ")),
+                )
+            }
+        };
+        if is_right {
+            Ok(())
+        } else {
+            Err(SettingError::Invalid {
+                key: self.key,
+                expected,
+                found: value.to_string(),
+            })
+        }
+    }
+}
+
+/// The setting stored under `key`.
+#[must_use]
+pub fn find(key: &str) -> Option<&'static SettingSpec> {
+    ALL.iter().copied().find(|spec| spec.key == key)
+}
+
+/// Checks a value for the setting stored under `key`.
+///
+/// # Errors
+/// [`SettingError`].
+pub fn check(key: &str, value: &SettingValue) -> Result<&'static SettingSpec, SettingError> {
+    let spec = find(key).ok_or_else(|| SettingError::Unknown(key.to_owned()))?;
+    spec.check(value)?;
+    Ok(spec)
+}
+
+impl Setting<bool> {
+    const fn toggle(
+        key: &'static str,
+        label: &'static str,
+        help: &'static str,
+        default: bool,
+    ) -> Self {
+        Self::new(key, label, help, SettingKind::Toggle { default })
+    }
+}
+
+impl Setting<i64> {
+    const fn integer(
+        key: &'static str,
+        label: &'static str,
+        help: &'static str,
+        default: i64,
+        (min, max): (i64, i64),
+        unit: &'static str,
+    ) -> Self {
+        let kind = SettingKind::Integer {
+            default,
+            min,
+            max,
+            unit,
+        };
+        Self::new(key, label, help, kind)
+    }
+}
+
+impl Setting<String> {
+    const fn choice(
+        key: &'static str,
+        label: &'static str,
+        help: &'static str,
+        default: &'static str,
+        options: &'static [ChoiceOption],
+    ) -> Self {
+        Self::new(key, label, help, SettingKind::Choice { default, options })
+    }
+}
+
+impl<T> Setting<T> {
+    const fn new(
+        key: &'static str,
+        label: &'static str,
+        help: &'static str,
+        kind: SettingKind,
+    ) -> Self {
+        Self {
+            spec: SettingSpec {
+                key,
+                label,
+                help,
+                kind,
+            },
+            value: PhantomData,
+        }
+    }
+}
+
+const fn option(value: &'static str, label: &'static str) -> ChoiceOption {
+    ChoiceOption { value, label }
+}
+
+/// How much the coach may change without asking.
+///
+/// To confirm with the owner: he asked for a setting (decision 81), not for
+/// these steps.
+pub static COACH_FREEDOM: Setting<String> = Setting::choice(
+    "coach.freedom",
+    "What the coach may change without asking",
+    "Whatever is not covered here comes as a proposal that you accept or decline. The rider \
+     profile and the settings always do.",
+    "nothing",
+    &[
+        option("nothing", "Nothing: always ask"),
+        option("sessions", "Sessions of the calendar"),
+        option("plan", "Sessions, workouts and plans"),
+    ],
+);
+
+/// Whether the coach is told of a ride while it is ridden (decision 103).
+pub static COACH_SEES_LIVE_RIDE: Setting<bool> = Setting::toggle(
+    "coach.sees_live_ride",
+    "Let the coach follow the ride",
+    "The coach can read power, heart rate and the step of the workout while you ride.",
+    false,
+);
+
+/// What happens with a finished ride and Strava (decision 14).
+pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
+    "strava.publish",
+    "Publish rides to Strava",
+    "What happens when a ride has been saved.",
+    "ask",
+    &[
+        option("ask", "Ask after each ride"),
+        option("always", "Always"),
+        option("never", "Never"),
+    ],
+);
+
+/// Whether the timer follows the legs.
+pub static AUTO_PAUSE: Setting<bool> = Setting::toggle(
+    "ride.auto_pause",
+    "Pause when you stop pedalling",
+    "The timer stops when the legs do and goes on with them.",
+    true,
+);
+
+/// Whether the trainer is corrected to the power reference.
+pub static POWER_MATCHING: Setting<bool> = Setting::toggle(
+    "ride.power_matching",
+    "Match the trainer to the power meter",
+    "In ERG mode the trainer is corrected until the power meter reads the target.",
+    true,
+);
+
+/// How much the altitudes of a route file are smoothed.
+pub static ROUTE_SMOOTHING: Setting<i64> = Setting::integer(
+    "route.smoothing",
+    "Smoothing of routes",
+    "Over how many metres to either side the altitudes of a route are evened out. \
+     Low values keep every ramp and the errors of the recording, high values make \
+     short climbs gentler.",
+    75,
+    (0, 300),
+    "m",
+);
+
+/// What the bar of zones on the ride screen shows (decisions 112, 113).
+pub static ZONE_BAR: Setting<String> = Setting::choice(
+    "ride.zone_bar",
+    "Zone bar",
+    "Where your power is among the zones, or how long you have been in each.",
+    "power",
+    &[
+        option("power", "Power scale"),
+        option("time", "Time in each zone"),
+    ],
+);
+
+/// The colours of the interface.
+pub static THEME: Setting<String> = Setting::choice(
+    "interface.theme",
+    "Theme",
+    "The colours of the app.",
+    "system",
+    &[
+        option("system", "As the desktop"),
+        option("dark", "Dark"),
+        option("light", "Light"),
+    ],
+);
+
+/// The size of the interface (decision 84).
+pub static ZOOM: Setting<i64> = Setting::integer(
+    "interface.zoom",
+    "Zoom",
+    "The size of everything on the screen.",
+    100,
+    (50, 300),
+    "%",
+);
+
+/// Every setting, in the order of the settings screen.
+pub static ALL: &[&SettingSpec] = &[
+    &COACH_FREEDOM.spec,
+    &COACH_SEES_LIVE_RIDE.spec,
+    &AUTO_PAUSE.spec,
+    &POWER_MATCHING.spec,
+    &ROUTE_SMOOTHING.spec,
+    &ZONE_BAR.spec,
+    &STRAVA_PUBLISH.spec,
+    &THEME.spec,
+    &ZOOM.spec,
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_setting_is_described_and_its_default_valid() {
+        for (index, spec) in ALL.iter().enumerate() {
+            assert_eq!(spec.check(&spec.default_value()), Ok(()), "{}", spec.key);
+            assert!(!spec.label.is_empty() && !spec.help.is_empty());
+            assert!(spec.key.split('.').count() == 2, "{}", spec.key);
+            assert!(ALL[..index].iter().all(|other| other.key != spec.key));
+        }
+        assert_eq!(ZOOM.spec.group(), "interface");
+    }
+
+    #[test]
+    fn only_its_values_are_taken() {
+        let text = |text: &str| SettingValue::Text(text.to_owned());
+        assert!(check("strava.publish", &text("never")).is_ok());
+        assert_eq!(
+            check("strava.publish", &text("maybe")).map_err(|error| error.to_string()),
+            Err("strava.publish must be one of ask, always, never, not \"maybe\"".to_owned())
+        );
+        assert!(check("interface.zoom", &SettingValue::Integer(301)).is_err());
+        assert!(check("interface.zoom", &SettingValue::Number(100.0)).is_err());
+        assert!(check("ride.auto_pause", &SettingValue::Integer(1)).is_err());
+        assert_eq!(
+            check("nope", &text("")),
+            Err(SettingError::Unknown("nope".to_owned()))
+        );
+        let number = SettingSpec {
+            key: "a.b",
+            label: "",
+            help: "",
+            kind: SettingKind::Number {
+                default: 1.0,
+                min: 0.5,
+                max: 2.0,
+                unit: "",
+            },
+        };
+        assert!(number.check(&SettingValue::Integer(2)).is_ok());
+        assert!(number.check(&SettingValue::Number(f64::NAN)).is_err());
+    }
+
+    #[test]
+    fn the_schema_can_be_shown_to_others() -> Result<(), serde_json::Error> {
+        assert_eq!(
+            serde_json::to_string(&ZOOM.spec.kind)?,
+            r#"{"type":"integer","default":100,"min":50,"max":300,"unit":"%"}"#
+        );
+        for (json, value) in [
+            ("true", SettingValue::Bool(true)),
+            ("3", SettingValue::Integer(3)),
+            ("3.5", SettingValue::Number(3.5)),
+            ("\"x\"", SettingValue::Text("x".to_owned())),
+        ] {
+            assert_eq!(serde_json::from_str::<SettingValue>(json)?, value);
+            assert_eq!(serde_json::to_string(&value)?, json);
+        }
+        Ok(())
+    }
+}

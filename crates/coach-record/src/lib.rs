@@ -41,8 +41,8 @@
 //! | `intensity` | `percent` | Intensity adjustment changed |
 //! | `step_extended` | `ms` | The step was made longer |
 //! | `finished` | `reason` (`completed`, `stopped`, `recovered`) | The ride is over |
-//! | `target` | `mode` (`erg`, `free_ride`, `none`), `watts` | The target from this moment |
-//! | `command` | `cmd` (`target_power`, `erg_off`, `gradient`), `watts` / `percent` | Sent to the trainer |
+//! | `target` | `mode` (`erg`, `slope`, `level`, `free_ride`, `none`), `watts` / `percent` | The target from this moment |
+//! | `command` | `cmd` (`target_power`, `gradient`, `level`, `erg_off`), `watts` / `percent` | Sent to the trainer |
 //! | `answer` | as `command`, `result` (`done`, `kept`, `failed`), `how`, `error`, `count` | What became of a command; none if a later one overtook it |
 //! | `control` | `src`, `state` (`lost`, `restored`, `released`, `not_restored`), `detail` | Control lost or put back without a command |
 //! | `controller` | `state` (`coach_core::control::MatchState::name`), `target`, `commanded`, averages of the last comparison, `gain`, `offset_w`, `uncertainty_w`, `response_ms`, `correction`, `easing` | Power matching, once a second while it is on |
@@ -57,6 +57,10 @@
 //!
 //! ## Rules
 //!
+//! - A ride that was interrupted may be carried on in the same journal
+//!   ([`store::RideDir::reopen`]). The interruption is then a `pause` at the time
+//!   of the last entry before it; session time goes on with the time of day.
+//!   Devices keep their number; new ones come as `device` entries.
 //! - Entries are written in the order the session processed them; that order is
 //!   the truth, `t` may go back by a little (an engine boundary found by a late
 //!   tick). Time never runs backwards in a replay.
@@ -78,5 +82,7 @@ mod replay;
 pub mod store;
 mod summary;
 
-pub use replay::{HOLD_SECONDS, LapSpan, Position, Replay, ReplayError, Ride, Second, TimerChange};
+pub use replay::{
+    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, Second, TimerChange,
+};
 pub use summary::{LapSummary, RideSummary, summarise};

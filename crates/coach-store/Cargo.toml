@@ -1,0 +1,24 @@
+[package]
+name = "coach-store"
+description = "What Coach keeps: the SQLite database of the domain entities, the index of recorded rides, settings, and plans and workouts as files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+coach-core.workspace = true
+coach-record.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

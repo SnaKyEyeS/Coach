@@ -1,6 +1,7 @@
 //! What the keys do during a ride.
 
-use coach_session::RideCommand;
+use coach_devices::control::Load;
+use coach_session::{RideCommand, RideSnapshot};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// The keys, for the last line of the view.
@@ -11,7 +12,7 @@ pub(super) const QUESTION: &str =
     "Finish the ride?  y save it   d delete it   any other key: go on";
 
 /// What a key asks for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Action {
     /// Nothing, or only the view changed.
     None,
@@ -32,8 +33,8 @@ impl Keys {
         self.asking
     }
 
-    /// Takes a key. `in_progress`: there is a ride that ending would cut short.
-    pub(super) fn press(&mut self, key: KeyEvent, in_progress: bool) -> Action {
+    /// Takes a key, pressed when the ride looked like this.
+    pub(super) fn press(&mut self, key: KeyEvent, ride: &RideSnapshot) -> Action {
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return if key.code == KeyCode::Char('c') {
                 Action::Interrupt
@@ -52,13 +53,13 @@ impl Keys {
             KeyCode::Char(' ') => RideCommand::TogglePause,
             KeyCode::Char('n') => RideCommand::SkipStep,
             KeyCode::Char('b') => RideCommand::Back,
-            KeyCode::Char('+' | '=') => RideCommand::AdjustIntensity(1),
-            KeyCode::Char('-') => RideCommand::AdjustIntensity(-1),
-            KeyCode::Up => RideCommand::AdjustIntensity(5),
-            KeyCode::Down => RideCommand::AdjustIntensity(-5),
+            KeyCode::Char('+' | '=') => harder(ride, 1),
+            KeyCode::Char('-') => harder(ride, -1),
+            KeyCode::Up => harder(ride, 5),
+            KeyCode::Down => harder(ride, -5),
             KeyCode::Char('r') => RideCommand::SwitchReference,
             KeyCode::Char('m') => RideCommand::ToggleMatching,
-            KeyCode::Char('q') if !in_progress => RideCommand::Finish,
+            KeyCode::Char('q') if !ride.is_in_progress() => RideCommand::Finish,
             KeyCode::Char('q') => {
                 self.asking = true;
                 return Action::None;
@@ -68,9 +69,45 @@ impl Keys {
     }
 }
 
+/// What makes this kind of ride harder. One step is a percent of a workout or of
+/// the brake, or a tenth of a slope.
+fn harder(ride: &RideSnapshot, steps: i16) -> RideCommand {
+    match ride.resistance.and_then(|resistance| resistance.aim) {
+        Some(Load::Road(_)) => RideCommand::AdjustSlope(f32::from(steps) / 10.0),
+        Some(Load::Level(_)) => RideCommand::AdjustLevel(f32::from(steps)),
+        Some(Load::Power(_)) | None => RideCommand::AdjustIntensity(steps),
+    }
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
+    use coach_core::sample::{Capability, SourceId};
+    use coach_core::units::{GradePercent, Instant, Watts};
+    use coach_session::{DeviceInfo, Input, RideConfig, RideMachine, RideMode, Roles};
+
     use super::*;
+
+    /// A ride on a slope, started or not.
+    fn ride(is_started: bool) -> RideSnapshot {
+        let trainer = [Capability::Power, Capability::TrainerControl];
+        let config = RideConfig {
+            ftp: Some(Watts(200)),
+            ..RideConfig::default()
+        };
+        let mut machine = RideMachine::new(
+            RideMode::slope(GradePercent(3.0)),
+            vec![DeviceInfo::new(SourceId(0), "t", "Trainer", &trainer)],
+            Roles::default(),
+            config,
+            Instant(0),
+        )
+        .unwrap();
+        if is_started {
+            machine.handle(Input::Command(RideCommand::Start), Instant(0));
+        }
+        machine.snapshot()
+    }
 
     fn key(code: char) -> KeyEvent {
         KeyEvent::new(KeyCode::Char(code), KeyModifiers::NONE)
@@ -86,14 +123,14 @@ mod tests {
             (' ', Action::None),
         ] {
             let mut keys = Keys::default();
-            assert_eq!(keys.press(key('q'), true), Action::None);
+            assert_eq!(keys.press(key('q'), &ride(true)), Action::None);
             assert!(keys.is_asking());
-            assert_eq!(keys.press(key(answer), true), action, "{answer}");
+            assert_eq!(keys.press(key(answer), &ride(true)), action, "{answer}");
             assert!(!keys.is_asking());
         }
         // Nothing to lose before the start.
         assert_eq!(
-            Keys::default().press(key('q'), false),
+            Keys::default().press(key('q'), &ride(false)),
             Action::Ride(RideCommand::Finish)
         );
     }
@@ -104,13 +141,13 @@ mod tests {
         for (code, command) in [
             (' ', RideCommand::TogglePause),
             ('n', RideCommand::SkipStep),
-            ('+', RideCommand::AdjustIntensity(1)),
-            ('-', RideCommand::AdjustIntensity(-1)),
+            ('+', RideCommand::AdjustSlope(0.1)),
+            ('-', RideCommand::AdjustSlope(-0.1)),
         ] {
-            assert_eq!(keys.press(key(code), true), Action::Ride(command));
+            assert_eq!(keys.press(key(code), &ride(true)), Action::Ride(command));
         }
-        assert_eq!(keys.press(key('x'), true), Action::None);
+        assert_eq!(keys.press(key('x'), &ride(true)), Action::None);
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-        assert_eq!(keys.press(ctrl_c, true), Action::Interrupt);
+        assert_eq!(keys.press(ctrl_c, &ride(true)), Action::Interrupt);
     }
 }

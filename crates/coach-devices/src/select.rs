@@ -8,10 +8,11 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use coach_core::gatt::service as svc;
 use tokio::time::{Instant, timeout_at};
 
 use crate::profile::is_usable;
-use crate::transport::{DeviceId, Discovery, Transport, TransportError};
+use crate::transport::{DeviceId, Discovery, Scan};
 
 /// How long to keep listening once every selector matches, to notice that a
 /// name is ambiguous.
@@ -36,9 +37,23 @@ pub enum SelectError {
         /// Name and id of each match.
         matches: Vec<String>,
     },
-    /// The scan failed.
-    #[error(transparent)]
-    Transport(#[from] TransportError),
+    /// Several devices of one kind are around, and none was named.
+    #[error("several {kind} found: {}", .found.join(", "))]
+    SeveralOfAKind {
+        /// The kind, in the plural.
+        kind: &'static str,
+        /// Name and id of each.
+        found: Vec<String>,
+    },
+}
+
+/// Name and id, for a message.
+fn describe(discovery: &Discovery) -> String {
+    format!(
+        "{} [{}]",
+        discovery.name.as_deref().unwrap_or("?"),
+        discovery.id
+    )
 }
 
 fn is_id(discovery: &Discovery, selector: &str) -> bool {
@@ -75,26 +90,18 @@ fn resolve(seen: &[&Discovery], selector: &str) -> Result<Discovery, SelectError
         [only] => Ok((*only).clone()),
         several => Err(SelectError::Ambiguous {
             selector: selector.to_owned(),
-            matches: several
-                .iter()
-                .map(|d| format!("{} [{}]", d.name.as_deref().unwrap_or("?"), d.id))
-                .collect(),
+            matches: several.iter().map(|d| describe(d)).collect(),
         }),
     }
 }
 
-/// Scans for up to `limit` and returns the latest news of every peripheral.
-/// Stops early if `done` says so.
-///
-/// # Errors
-///
-/// If scanning cannot start.
+/// Listens to a scan for up to `limit` and returns the latest news of every
+/// peripheral. Stops early if `done` says so, after the time it gives.
 pub async fn scan_for(
-    transport: &dyn Transport,
+    mut scan: Scan,
     limit: Duration,
     done: impl Fn(&BTreeMap<DeviceId, Discovery>) -> Option<Duration>,
-) -> Result<Vec<Discovery>, TransportError> {
-    let mut scan = transport.scan().await?;
+) -> Vec<Discovery> {
     let mut seen = BTreeMap::new();
     let end = Instant::now() + limit;
     let mut stop = end;
@@ -104,20 +111,20 @@ pub async fn scan_for(
             stop = stop.min(Instant::now() + grace);
         }
     }
-    Ok(seen.into_values().collect())
+    seen.into_values().collect()
 }
 
 /// One peripheral per selector, in the order given.
 ///
 /// # Errors
 ///
-/// If scanning fails, or a selector matches nothing or too much.
+/// If a selector matches nothing or too much.
 pub async fn find(
-    transport: &dyn Transport,
+    scan: Scan,
     selectors: &[String],
     limit: Duration,
 ) -> Result<Vec<Discovery>, SelectError> {
-    let seen = scan_for(transport, limit, |seen| {
+    let seen = scan_for(scan, limit, |seen| {
         // An exact id needs no waiting; a name may match something not yet heard.
         if selectors.iter().all(|s| seen.values().any(|d| is_id(d, s))) {
             Some(Duration::ZERO)
@@ -135,15 +142,50 @@ pub async fn find(
             }
         }
     })
-    .await?;
+    .await;
     let seen: Vec<_> = seen.iter().collect();
     selectors.iter().map(|s| resolve(&seen, s)).collect()
+}
+
+/// One trainer, one other power meter and one heart-rate sensor among what was
+/// just heard; as many of the three as there are. A choice between two of a kind
+/// is not made: one may be the neighbour's.
+///
+/// # Errors
+///
+/// [`SelectError::SeveralOfAKind`].
+pub fn one_of_each_kind(found: Vec<Discovery>) -> Result<Vec<Discovery>, SelectError> {
+    type Kind = (&'static str, fn(&Discovery) -> bool);
+    let kinds: [Kind; 3] = [
+        ("trainers", |d| d.advertises(svc::FITNESS_MACHINE)),
+        ("power meters", |d| {
+            d.advertises(svc::CYCLING_POWER) && !d.advertises(svc::FITNESS_MACHINE)
+        }),
+        ("heart-rate sensors", |d| {
+            d.advertises(svc::HEART_RATE)
+                && !d.advertises(svc::FITNESS_MACHINE)
+                && !d.advertises(svc::CYCLING_POWER)
+        }),
+    ];
+    let mut found = found;
+    found.retain(|d| d.rssi.is_some() && kinds.iter().any(|(_, is_one)| is_one(d)));
+    for (kind, is_one) in kinds {
+        let of_kind: Vec<String> = found.iter().filter(|d| is_one(d)).map(describe).collect();
+        if of_kind.len() > 1 {
+            return Err(SelectError::SeveralOfAKind {
+                kind,
+                found: of_kind,
+            });
+        }
+    }
+    Ok(found)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::transport::Transport;
     use crate::transport::sim::{self, SimTransport};
     use crate::transport::uuid16;
 
@@ -182,9 +224,46 @@ mod tests {
         assert_eq!(resolve(&[&first, &absent], "meter"), Ok(first));
     }
 
+    /// What the owner's scan showed on 2026-12-23.
+    #[test]
+    fn one_device_of_each_kind_is_chosen() {
+        let found = vec![
+            seen("KICKR CORE 82E5", &[0x1818, 0x1826, 0xFC82], true),
+            seen("Polar H10 03D14D3D", &[0x180D, 0xFEEE], true),
+            seen("AssiomaPRO49858L", &[0x1818], true),
+            seen("AssiomaPRO49859R", &[], true),
+            seen("Television", &[0x180F], true),
+            // Only remembered by the system: not a second strap.
+            seen("Old strap", &[0x180D], false),
+        ];
+        let chosen = one_of_each_kind(found).unwrap();
+        let names: Vec<&str> = chosen.iter().map(Discovery::label).collect();
+        assert_eq!(
+            names,
+            ["KICKR CORE 82E5", "Polar H10 03D14D3D", "AssiomaPRO49858L"]
+        );
+    }
+
+    #[test]
+    fn two_of_a_kind_are_not_chosen_between() {
+        let straps = vec![
+            seen("Strap A", &[0x180D], true),
+            seen("Strap B", &[0x180D], true),
+        ];
+        assert!(matches!(
+            one_of_each_kind(straps),
+            Err(SelectError::SeveralOfAKind { found, .. }) if found.len() == 2
+        ));
+    }
+
     async fn find_one(selector: &str) -> Result<Vec<Discovery>, SelectError> {
         let transport = SimTransport::new(0);
-        find(&transport, &[selector.to_owned()], Duration::from_secs(5)).await
+        find(
+            transport.scan().await.unwrap(),
+            &[selector.to_owned()],
+            Duration::from_secs(5),
+        )
+        .await
     }
 
     #[tokio::test(start_paused = true)]

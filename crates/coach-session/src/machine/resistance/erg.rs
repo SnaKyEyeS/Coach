@@ -1,0 +1,109 @@
+//! The workout's power targets, corrected by the power-match controller.
+
+use std::time::Duration;
+
+use coach_core::control::{
+    Command, ConfigError, Demand, Diagnostics, FreezeReason, MatchState, Matching, PowerMatch,
+    PowerMatchConfig,
+};
+use coach_core::engine::Engine;
+use coach_core::units::Instant;
+use coach_devices::control::Load;
+use coach_record::journal::ControllerRecord;
+
+use super::{Decision, Order, PERIOD_MS};
+use crate::alert::Alert;
+use crate::device::elapsed;
+
+/// How long the reference must not have followed the trainer before the rider is
+/// told. What passes by itself is not worth a warning.
+const NOT_FOLLOWING_ALERT: Duration = Duration::from_secs(10);
+/// How long the load must have been held back without a known cadence before the
+/// rider is told. Every start does so for some seconds.
+pub(super) const HELD_BACK_ALERT: Duration = Duration::from_secs(10);
+
+/// Since when something has been true.
+pub(super) fn keep(since: &mut Option<Instant>, is_true: bool, now: Instant) {
+    if is_true {
+        since.get_or_insert(now);
+    } else {
+        *since = None;
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(in crate::machine) struct Erg {
+    pub(super) controller: PowerMatch,
+    pub(super) diagnostics: Option<Diagnostics>,
+    /// The state recorded last.
+    reported: Option<MatchState>,
+    segment: Option<u32>,
+    due: Instant,
+    not_following_since: Option<Instant>,
+    held_back_since: Option<Instant>,
+}
+
+impl Erg {
+    pub(super) fn new(
+        config: PowerMatchConfig,
+        matching: Matching,
+        now: Instant,
+    ) -> Result<Self, ConfigError> {
+        Ok(Self {
+            controller: PowerMatch::new(config, matching)?,
+            diagnostics: None,
+            reported: None,
+            segment: None,
+            due: now,
+            not_following_since: None,
+            held_back_since: None,
+        })
+    }
+
+    pub(super) fn decide(&mut self, engine: &Engine, now: Instant, force: bool) -> Decision {
+        let demand = Demand::from_engine(engine);
+        let segment = demand.map(|demand| demand.segment);
+        if !force && segment == self.segment && now < self.due {
+            return Decision::NotDue;
+        }
+        self.segment = segment;
+        self.due = Instant(now.0 + PERIOD_MS);
+        let decision = self.controller.update(demand, now);
+        let diagnostics = decision.diagnostics;
+        self.diagnostics = Some(diagnostics);
+        let is_stuck = diagnostics.state == MatchState::Frozen(FreezeReason::TrainerNotFollowing);
+        keep(&mut self.not_following_since, is_stuck, now);
+        let is_held_back = diagnostics.easing < 1.0 && diagnostics.cadence.is_none();
+        keep(&mut self.held_back_since, is_held_back, now);
+        match decision.command {
+            Command::Hold => Decision::Unchanged,
+            Command::SetPower(watts) => Decision::Tell(Order::Hold(Load::Power(watts))),
+            Command::Release => Decision::Tell(Order::Release),
+        }
+    }
+
+    /// The controller's view: at every decision while it matches, else when it
+    /// commands or changes state.
+    pub(super) fn report(&mut self, is_told: bool) -> Option<ControllerRecord> {
+        let diagnostics = self.diagnostics.as_ref()?;
+        let state = diagnostics.state;
+        let is_matching = !matches!(state, MatchState::Idle | MatchState::PassThrough);
+        let has_changed = self.reported.replace(state) != Some(state);
+        (is_matching || is_told || has_changed).then(|| diagnostics.into())
+    }
+
+    pub(super) fn alerts(&self, now: Instant, alerts: &mut Vec<Alert>) {
+        let lasts = |since: Option<Instant>, limit| {
+            since.is_some_and(|since: Instant| elapsed(since, now) >= limit)
+        };
+        if lasts(self.not_following_since, NOT_FOLLOWING_ALERT) {
+            alerts.push(Alert::TrainerNotFollowing);
+        }
+        if self.diagnostics.map(|d| d.state) == Some(MatchState::ReferenceImplausible) {
+            alerts.push(Alert::ReferenceImplausible);
+        }
+        if lasts(self.held_back_since, HELD_BACK_ALERT) {
+            alerts.push(Alert::LoadHeldBack);
+        }
+    }
+}

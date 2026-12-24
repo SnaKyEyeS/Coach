@@ -28,7 +28,7 @@ pub(crate) async fn run(
     log: Option<PathBuf>,
     interrupt: &mut Interrupt,
 ) -> Result<()> {
-    let Some(device) = find_one(transport, selector, interrupt).await? else {
+    let Some(device) = find_one(transport.scan().await?, selector, interrupt).await? else {
         return Ok(());
     };
     say(format_args!(

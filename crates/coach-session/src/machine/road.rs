@@ -1,5 +1,5 @@
 //! The simulated bicycle: how fast and how far the rider's power goes, on the
-//! course or on a flat road.
+//! course or on a road without places.
 //!
 //! Never the trainer's own speed. That is the speed of a flywheel in whatever
 //! gear: a trainer with one cog read 40 km/h at 120 W.
@@ -17,14 +17,22 @@ use crate::snapshot::CourseProgress;
 /// Stretch of road over which the gradient is averaged.
 const SMOOTHING: Metres = Metres(20.0);
 
-/// Where the rider is on the course.
+/// Where the rider is.
 #[derive(Debug, Clone)]
 pub(super) struct Road {
-    /// None is a flat road: speed and distance, but no place on a course.
+    /// Without one there are speed and distance, but no place.
     course: Option<Arc<Course>>,
     bike: VirtualBike,
     /// Ride time up to which the bicycle has moved.
     timer: Duration,
+    /// What was ridden before the bicycle set off: in a ride carried on.
+    before: Before,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(super) struct Before {
+    pub(super) distance: f64,
+    pub(super) climbed: f64,
 }
 
 impl Road {
@@ -33,20 +41,40 @@ impl Road {
             course,
             bike: VirtualBike::new(parameters),
             timer: Duration::ZERO,
+            before: Before::default(),
         }
     }
 
-    /// Rides on at `power` until the ride time is `timer`.
-    pub(super) fn advance(&mut self, power: Watts, timer: Duration) {
-        let passed = timer.saturating_sub(self.timer);
+    /// Goes on from where a ride had come, at a standstill.
+    pub(super) fn restore(&mut self, before: Before, timer: Duration) {
+        self.before = before;
         self.timer = timer;
-        self.bike.advance(power, self.gradient(), passed);
     }
 
-    fn gradient(&self) -> GradePercent {
-        self.course.as_ref().map_or(GradePercent(0.0), |course| {
-            course.gradient_at(self.bike.distance(), SMOOTHING)
+    /// Rides on at `power` until the ride time is `timer`. `slope` is the
+    /// gradient where there is no course.
+    pub(super) fn advance(&mut self, power: Watts, slope: GradePercent, timer: Duration) {
+        let passed = timer.saturating_sub(self.timer);
+        self.timer = timer;
+        let gradient = self.gradient().unwrap_or(slope);
+        self.bike.advance(power, gradient, passed);
+    }
+
+    /// Gradient of the course here; level past its end.
+    pub(super) fn gradient(&self) -> Option<GradePercent> {
+        let course = self.course.as_ref()?;
+        Some(if self.is_over() {
+            GradePercent(0.0)
+        } else {
+            course.gradient_at(self.distance(), SMOOTHING)
         })
+    }
+
+    /// Whether the end of the course has been reached.
+    pub(super) fn is_over(&self) -> bool {
+        self.course
+            .as_ref()
+            .is_some_and(|course| self.distance() >= course.length())
     }
 
     pub(super) fn speed(&self) -> MetresPerSecond {
@@ -54,20 +82,20 @@ impl Road {
     }
 
     pub(super) fn distance(&self) -> Metres {
-        self.bike.distance()
+        Metres(self.before.distance + self.bike.distance().0)
     }
 
     pub(super) fn progress(&self) -> Option<CourseProgress> {
         let course = self.course.as_ref()?;
         Some(CourseProgress {
-            climbed: self.bike.climbed(),
-            altitude: course.altitude_at(self.bike.distance()),
-            gradient: self.gradient(),
+            climbed: Metres(self.before.climbed + self.bike.climbed().0),
+            altitude: course.altitude_at(self.distance()),
+            gradient: self.gradient()?,
         })
     }
 
     pub(super) fn record(&self) -> Body {
-        let distance = self.bike.distance();
+        let distance = self.distance();
         let Some(course) = &self.course else {
             return Body::Travel(TravelRecord {
                 distance_m: distance.0,
@@ -78,7 +106,7 @@ impl Road {
         Body::Position(PositionRecord {
             distance_m: distance.0,
             altitude_m: course.altitude_at(distance).0,
-            gradient_pct: self.gradient().0,
+            gradient_pct: self.gradient().unwrap_or_default().0,
             lat: position.map(|p| p.latitude),
             lon: position.map(|p| p.longitude),
             speed_mps: Some(self.speed().0),

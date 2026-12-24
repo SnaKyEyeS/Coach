@@ -1,66 +1,55 @@
-//! The hardware of a ride: carries out orders to the trainer, and gives
-//! everything back at the end.
+//! The ride's hold on the trainer: carries out its orders, and gives the control
+//! back at the end.
 //!
-//! A task of its own, for two reasons. A command may take many seconds (a
-//! trainer that does not answer is asked again), and the ride must not wait for
-//! it. And cleaning up must not depend on how the ride ends: whenever the
-//! [`Rig`] is dropped, be it by a normal end, an error, a panic or a cancelled
-//! task, this task frees the trainer and disconnects every device. There is no
-//! other way out.
+//! A task of its own, for two reasons. A command may take many seconds (a trainer
+//! that does not answer is asked again), and the ride must not wait for it. And
+//! letting go must not depend on how the ride ends: whenever the [`Rig`] is
+//! dropped, be it by a normal end, an error, a panic or a cancelled task, this
+//! task gives the [`ControlLease`] back, which releases the trainer. Should this
+//! task itself die, the lease does so by itself. The devices stay connected.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use coach_devices::control::{ControlError, Released, TrainerControl};
+use coach_devices::hub::ControlLease;
 use futures::stream::{FuturesUnordered, StreamExt};
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinSet;
-use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-use crate::connect::ConnectedDevice;
 use crate::machine::{Answer, Order, Reply};
 
-/// How long freeing the trainer is tried. Long enough for a link that has just
-/// dropped to come back, and to go down the whole ladder of a trainer that does
-/// not answer.
-const RELEASE_LIMIT: Duration = Duration::from_secs(25);
-const RELEASE_RETRY: Duration = Duration::from_secs(1);
-/// How long disconnecting may take.
-const CLOSE_LIMIT: Duration = Duration::from_secs(10);
-
-/// The ride's hold on the hardware.
+/// The ride's hold on the trainer.
 pub(crate) struct Rig {
     orders: mpsc::UnboundedSender<Order>,
     answers: mpsc::UnboundedReceiver<Answer>,
 }
 
-/// Tells when the hardware is free, and whether the trainer took its release.
+/// Tells when the trainer is free, and whether it took its release.
 pub(crate) type Freed = oneshot::Receiver<Result<Released, ControlError>>;
 
 impl Rig {
-    /// Takes charge of the devices. `control` is the trainer that gets the
-    /// orders.
-    pub(crate) fn new(
-        devices: Vec<ConnectedDevice>,
-        control: Option<Arc<dyn TrainerControl>>,
-    ) -> (Self, Freed) {
-        let (orders, incoming) = mpsc::unbounded_channel();
+    /// Takes charge of the trainer, if there is one to be controlled.
+    /// `may_be_loaded`: another run of the app may have left it holding
+    /// something. Then control is taken at once, so that the first release is
+    /// told and not thought needless.
+    pub(crate) fn new(lease: Option<ControlLease>, may_be_loaded: bool) -> (Self, Freed) {
+        let (orders, mut incoming) = mpsc::unbounded_channel();
         let (outgoing, answers) = mpsc::unbounded_channel();
         let (done, freed) = oneshot::channel();
         tokio::spawn(async move {
-            let result = match control {
-                Some(control) => {
-                    carry_out_orders(&*control, incoming, outgoing).await;
-                    release(&*control).await
+            let result = match lease {
+                Some(lease) => {
+                    if may_be_loaded {
+                        // If it is refused now, the release asks for it again.
+                        let _ = lease.control().request_control().await;
+                    }
+                    carry_out_orders(lease.control(), incoming, outgoing).await;
+                    lease.release().await
                 }
                 None => {
-                    let mut incoming = incoming;
                     while incoming.recv().await.is_some() {}
                     Ok(Released::NotHeld)
                 }
             };
-            close_all(devices).await;
             // Nobody may be waiting any more.
             let _ = done.send(result);
         });
@@ -100,8 +89,8 @@ async fn carry_out_orders(
                 let Some(order) = order else { return };
                 number += 1;
                 newest.store(number, Ordering::Relaxed);
-                let engages = matches!(order, Order::SetPower(_)) && !is_engaged;
-                is_engaged = matches!(order, Order::SetPower(_));
+                let engages = matches!(order, Order::Hold(_)) && !is_engaged;
+                is_engaged = matches!(order, Order::Hold(_));
                 running.push(carry_out(control, order, engages, number, &newest));
             }
             Some(answer) = running.next(), if !running.is_empty() => {
@@ -123,17 +112,17 @@ async fn carry_out(
 ) -> Option<Answer> {
     let is_overtaken = || newest.load(Ordering::Relaxed) != number;
     let result = match order {
-        Order::SetPower(watts) => {
+        Order::Hold(load) => {
             if engages {
                 // Some machines want a started session before they take a
                 // target; others have no such notion, or say it has started
-                // already. If it matters, setting the power fails as well.
+                // already. If it matters, setting the load fails as well.
                 let _ = control.start().await;
                 if is_overtaken() {
                     return None;
                 }
             }
-            control.set_target_power(watts).await.map(|()| None)
+            control.hold(load).await.map(|()| None)
         }
         Order::Release => control.release().await.map(|released| match released {
             Released::By(step) => Some(step.name()),
@@ -149,35 +138,4 @@ async fn carry_out(
         Err(error) => Reply::Failed(error.to_string()),
     };
     (!is_overtaken()).then_some(Answer { order, reply })
-}
-
-/// Frees the trainer, trying again for a while if it cannot be told.
-async fn release(control: &dyn TrainerControl) -> Result<Released, ControlError> {
-    let deadline = Instant::now() + RELEASE_LIMIT;
-    let mut failure = ControlError::Timeout;
-    loop {
-        match timeout_at(deadline, control.release()).await {
-            Ok(Ok(released)) => return Ok(released),
-            Ok(Err(error)) => failure = error,
-            Err(_) => return Err(failure),
-        }
-        if Instant::now() + RELEASE_RETRY >= deadline {
-            return Err(failure);
-        }
-        sleep(RELEASE_RETRY).await;
-    }
-}
-
-/// Disconnects devices all at once, so that a slow one does not delay the
-/// others.
-pub(crate) async fn close_all(devices: Vec<ConnectedDevice>) {
-    let mut closing: JoinSet<()> = JoinSet::new();
-    for connected in devices {
-        closing.spawn(connected.device.close());
-    }
-    // One that hangs is left to the end of the process.
-    let _ = timeout(CLOSE_LIMIT, async {
-        while closing.join_next().await.is_some() {}
-    })
-    .await;
 }

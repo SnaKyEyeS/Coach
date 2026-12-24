@@ -4,8 +4,15 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::control::Load;
+
 /// Power without any trainer command.
 const FREE_RIDE_WATTS: f64 = 150.0;
+/// What a percent of gradient, or of the brake, adds to it.
+const WATTS_PER_GRADE: f64 = 20.0;
+const WATTS_PER_LEVEL: f64 = 2.0;
+/// The most the rider can do against a road or a brake.
+const STRONGEST: f64 = 500.0;
 /// Time constant of the approach to the target power.
 const LAG_SECONDS: f64 = 2.0;
 /// Cadence held by the rider.
@@ -14,8 +21,8 @@ const CADENCE_RPM: f64 = 88.0;
 /// The rider's effort over time.
 pub(super) struct Rider {
     updated: Instant,
-    /// Set by the trainer in ERG mode.
-    pub(super) target: Option<i16>,
+    /// What the trainer makes the rider push against; `None` when it is free.
+    pub(super) load: Option<Load>,
     pub(super) power: f64,
     pub(super) cadence: f64,
     /// Crank revolutions since the start, fractional.
@@ -29,7 +36,7 @@ impl Rider {
     pub(super) fn new() -> Self {
         Self {
             updated: Instant::now(),
-            target: None,
+            load: None,
             power: FREE_RIDE_WATTS,
             cadence: CADENCE_RPM,
             revolutions: 0.0,
@@ -47,7 +54,7 @@ impl Rider {
         self.elapsed += step;
         let seconds = step.as_secs_f64();
         if self.cadence > 0.0 {
-            let target = self.target.map_or(FREE_RIDE_WATTS, f64::from);
+            let target = self.effort();
             self.power += (target - self.power) * (1.0 - (-seconds / LAG_SECONDS).exp());
         } else {
             // Legs at rest make no power, whatever the trainer asks for.
@@ -59,6 +66,17 @@ impl Rider {
             let since = (self.revolutions - whole) * 60.0 / self.cadence;
             let at = (self.elapsed.as_secs_f64() - since) * 1024.0;
             self.last_event = (whole as u64, at.round() as u64);
+        }
+    }
+
+    /// The power this rider settles at.
+    fn effort(&self) -> f64 {
+        let against = |watts: f64| (FREE_RIDE_WATTS + watts).clamp(0.0, STRONGEST);
+        match self.load {
+            None => FREE_RIDE_WATTS,
+            Some(Load::Power(watts)) => watts.as_f64(),
+            Some(Load::Road(road)) => against(f64::from(road.grade.0) * WATTS_PER_GRADE),
+            Some(Load::Level(level)) => against(f64::from(level.as_percent()) * WATTS_PER_LEVEL),
         }
     }
 

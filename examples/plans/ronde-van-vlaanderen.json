@@ -1,0 +1,424 @@
+{
+  "format": "coach-plan",
+  "version": 1,
+  "name": "Ronde van Vlaanderen 160 km",
+  "goal": {"name": "We Ride Flanders 160 km", "date": "2027-04-03", "notes": "About 1,800 m of climbing. Finish comfortably and not empty."},
+  "phases": [
+    {
+      "name": "Restart",
+      "start": "2026-12-07",
+      "end": "2027-01-03",
+      "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end."
+    },
+    {"name": "Base", "start": "2027-01-04", "end": "2027-01-31", "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15."},
+    {
+      "name": "Build",
+      "start": "2027-02-01",
+      "end": "2027-02-28",
+      "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end."
+    },
+    {"name": "Specific", "start": "2027-03-01", "end": "2027-03-21", "notes": "Climbing efforts, long rides on hilly roads, up to 5 h 30."},
+    {"name": "Taper", "start": "2027-03-22", "end": "2027-04-03", "notes": "Less volume, some intensity kept, arrive fresh."}
+  ],
+  "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
+  "workouts": [
+    {
+      "code": "E",
+      "workout": {
+        "name": "Endurance",
+        "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+        "tags": ["endurance"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 3600, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "E+T",
+      "workout": {
+        "name": "Endurance with tempo",
+        "description": "Zone 2 with three tempo blocks.",
+        "tags": ["endurance", "tempo"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 3,
+            "steps": [
+              {"duration_s": 600, "target": {"type": "range", "low": 76, "high": 84, "unit": "percent_ftp"}, "cue": "Tempo"},
+              {"duration_s": 300, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"}
+            ]
+          },
+          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "SS1",
+      "workout": {
+        "name": "Sweet spot 3 × 10",
+        "description": "Hard but steady.",
+        "tags": ["sweet spot"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 3,
+            "steps": [
+              {"duration_s": 600, "target": {"type": "range", "low": 87, "high": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
+              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "SS2",
+      "workout": {
+        "name": "Sweet spot 3 × 15",
+        "description": "Hard but steady.",
+        "tags": ["sweet spot"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 3,
+            "steps": [
+              {"duration_s": 900, "target": {"type": "range", "low": 87, "high": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
+              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "SS3",
+      "workout": {
+        "name": "Sweet spot 2 × 20",
+        "description": "Hard but steady.",
+        "tags": ["sweet spot"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 2,
+            "steps": [
+              {"duration_s": 1200, "target": {"type": "range", "low": 89, "high": 94, "unit": "percent_ftp"}, "cue": "Sweet spot"},
+              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "T1",
+      "workout": {
+        "name": "Threshold 3 × 10",
+        "tags": ["threshold"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 3,
+            "steps": [
+              {"duration_s": 600, "target": {"type": "range", "low": 95, "high": 100, "unit": "percent_ftp"}, "cue": "Threshold"},
+              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "T2",
+      "workout": {
+        "name": "Threshold 2 × 15",
+        "tags": ["threshold"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 2,
+            "steps": [
+              {"duration_s": 900, "target": {"type": "range", "low": 97, "high": 103, "unit": "percent_ftp"}, "cue": "Threshold"},
+              {"duration_s": 480, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 240, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "OU",
+      "workout": {
+        "name": "Over-unders 3 × 9",
+        "description": "Two minutes just under threshold, one above, three times over.",
+        "tags": ["threshold"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 3,
+            "steps": [
+              {
+                "repeat": 3,
+                "steps": [
+                  {"duration_s": 120, "target": {"type": "steady", "value": 92, "unit": "percent_ftp"}, "cue": "Under"},
+                  {"duration_s": 60, "target": {"type": "steady", "value": 108, "unit": "percent_ftp"}, "cue": "Over"}
+                ]
+              },
+              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "B1",
+      "workout": {
+        "name": "Short climbs 8 × 1",
+        "description": "Bergs, seated, at a low cadence.",
+        "tags": ["climbing"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 8,
+            "steps": [
+              {
+                "duration_s": 60,
+                "target": {"type": "range", "low": 137, "high": 147, "unit": "percent_ftp"},
+                "cue": "Climb, seated",
+                "cadence_rpm": {"low": 60, "high": 70}
+              },
+              {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "B2",
+      "workout": {
+        "name": "Short climbs 6 × 2",
+        "description": "Bergs.",
+        "tags": ["climbing"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 6,
+            "steps": [
+              {"duration_s": 120, "target": {"type": "range", "low": 121, "high": 132, "unit": "percent_ftp"}, "cue": "Climb"},
+              {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "OPEN",
+      "workout": {
+        "name": "Openers",
+        "description": "Zone 2 with three short efforts, before an event.",
+        "tags": ["openers"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 600, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {
+            "repeat": 3,
+            "steps": [
+              {"duration_s": 60, "target": {"type": "steady", "value": 116, "unit": "percent_ftp"}, "cue": "Opener"},
+              {"duration_s": 240, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"}
+            ]
+          },
+          {"duration_s": 300, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {
+      "code": "E60",
+      "workout": {
+        "name": "Endurance 60 min",
+        "tags": ["endurance"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 2700, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    }
+  ],
+  "sessions": [
+    {
+      "date": "2026-12-08",
+      "workout": {
+        "name": "Sweet spot 2 × 10",
+        "tags": ["sweet spot"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 2,
+            "steps": [
+              {"duration_s": 600, "target": {"type": "range", "low": 87, "high": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
+              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {"date": "2026-12-09", "workout": "E"},
+    {"date": "2026-12-10", "workout": "E60"},
+    {"date": "2026-12-12", "title": "Long ride", "duration_s": 7200, "notes": "Zone 2, outdoors when possible."},
+    {"date": "2026-12-15", "workout": "SS1"},
+    {"date": "2026-12-16", "workout": "E"},
+    {"date": "2026-12-17", "workout": "E+T"},
+    {"date": "2026-12-19", "title": "Long ride", "duration_s": 8100, "notes": "Zone 2, outdoors when possible."},
+    {"date": "2026-12-20", "workout": "E", "notes": "Optional."},
+    {"date": "2026-12-22", "workout": "SS1"},
+    {"date": "2026-12-23", "workout": "E"},
+    {"date": "2026-12-24", "workout": "E+T"},
+    {"date": "2026-12-26", "title": "Long ride", "duration_s": 9000, "notes": "Zone 2, outdoors when possible. Christmas: move days around freely."},
+    {"date": "2026-12-27", "workout": "E", "notes": "Optional."},
+    {"date": "2026-12-29", "workout": "E60"},
+    {"date": "2026-12-30", "workout": "E60", "notes": "Easy: the test is tomorrow."},
+    {
+      "date": "2026-12-31",
+      "title": "FTP test",
+      "duration_s": 2700,
+      "notes": "Ramp test or 20 min test, after an easy day. Update the FTP afterwards."
+    },
+    {"date": "2027-01-02", "title": "Long ride", "duration_s": 6300, "notes": "Zone 2, outdoors when possible. Easy week."},
+    {"date": "2027-01-03", "workout": "E", "notes": "Optional."},
+    {"date": "2027-01-05", "workout": "SS2"},
+    {"date": "2027-01-06", "workout": "E"},
+    {"date": "2027-01-07", "workout": "E+T"},
+    {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Zone 2, outdoors when possible."},
+    {"date": "2027-01-10", "workout": "E", "notes": "Optional."},
+    {"date": "2027-01-12", "workout": "SS2"},
+    {"date": "2027-01-13", "workout": "E"},
+    {"date": "2027-01-14", "workout": "E+T"},
+    {"date": "2027-01-16", "title": "Long ride", "duration_s": 10800, "notes": "Zone 2, outdoors when possible."},
+    {"date": "2027-01-17", "workout": "E", "notes": "Optional."},
+    {"date": "2027-01-19", "workout": "SS3"},
+    {"date": "2027-01-20", "workout": "E"},
+    {"date": "2027-01-21", "workout": "E+T"},
+    {"date": "2027-01-23", "title": "Long ride", "duration_s": 11700, "notes": "Zone 2, outdoors when possible."},
+    {"date": "2027-01-24", "workout": "E", "notes": "Optional."},
+    {"date": "2027-01-26", "workout": "SS1"},
+    {"date": "2027-01-27", "workout": "E"},
+    {"date": "2027-01-28", "workout": "E60"},
+    {"date": "2027-01-30", "title": "Long ride", "duration_s": 7200, "notes": "Zone 2, outdoors when possible. Easy week."},
+    {"date": "2027-01-31", "workout": "E", "notes": "Optional."},
+    {"date": "2027-02-02", "workout": "T1"},
+    {"date": "2027-02-03", "workout": "E"},
+    {"date": "2027-02-04", "workout": "B2"},
+    {
+      "date": "2027-02-06",
+      "title": "Long ride",
+      "duration_s": 12600,
+      "notes": "Zone 2, outdoors when possible. Start eating 60 g of carbohydrates per hour."
+    },
+    {"date": "2027-02-07", "workout": "E", "notes": "Optional."},
+    {"date": "2027-02-09", "workout": "T1"},
+    {"date": "2027-02-10", "workout": "E"},
+    {"date": "2027-02-11", "workout": "B1"},
+    {"date": "2027-02-13", "title": "Long ride", "duration_s": 14400, "notes": "Zone 2, outdoors when possible. Outdoors if the weather allows."},
+    {"date": "2027-02-14", "workout": "E", "notes": "Optional."},
+    {"date": "2027-02-16", "workout": "T2"},
+    {"date": "2027-02-17", "workout": "E"},
+    {"date": "2027-02-18", "workout": "B2"},
+    {"date": "2027-02-20", "title": "Long ride", "duration_s": 15300, "notes": "Zone 2, outdoors when possible. Raise fuelling towards 80 g/h."},
+    {"date": "2027-02-21", "workout": "E", "notes": "Optional."},
+    {"date": "2027-02-23", "workout": "E60"},
+    {"date": "2027-02-24", "workout": "E60", "notes": "Easy: the test is tomorrow."},
+    {
+      "date": "2027-02-25",
+      "title": "FTP test",
+      "duration_s": 2700,
+      "notes": "Ramp test or 20 min test, after an easy day. Update the FTP afterwards."
+    },
+    {"date": "2027-02-27", "title": "Long ride", "duration_s": 9000, "notes": "Zone 2, outdoors when possible. Easy week."},
+    {"date": "2027-02-28", "workout": "E", "notes": "Optional."},
+    {"date": "2027-03-02", "workout": "OU"},
+    {"date": "2027-03-03", "workout": "E"},
+    {"date": "2027-03-04", "workout": "B1"},
+    {
+      "date": "2027-03-06",
+      "title": "Long ride",
+      "duration_s": 16200,
+      "notes": "Zone 2, outdoors when possible. Include 5 to 6 bergs in the last 2 h."
+    },
+    {"date": "2027-03-07", "workout": "E", "notes": "Optional."},
+    {"date": "2027-03-09", "workout": "T2"},
+    {"date": "2027-03-10", "workout": "E"},
+    {"date": "2027-03-11", "workout": "B2"},
+    {"date": "2027-03-13", "title": "Long ride", "duration_s": 18000, "notes": "Zone 2, outdoors when possible. Ride the event kit, tyres and food."},
+    {"date": "2027-03-14", "workout": "E", "notes": "Optional."},
+    {"date": "2027-03-16", "workout": "OU"},
+    {"date": "2027-03-17", "workout": "E"},
+    {"date": "2027-03-18", "workout": "B1"},
+    {
+      "date": "2027-03-20",
+      "title": "Long ride",
+      "duration_s": 19800,
+      "notes": "Zone 2, outdoors when possible. Dress rehearsal, about 130 to 140 km on a hilly local loop, with short steep climbs in the last 2 h, at event pace and fuelling. Bad weather: 3 h indoors with 6 × 2 min climbs in the last hour, and 2 h 30 of Zone 2 on Sunday."
+    },
+    {"date": "2027-03-21", "workout": "E", "notes": "Optional."},
+    {"date": "2027-03-23", "workout": "SS1"},
+    {"date": "2027-03-24", "workout": "E"},
+    {
+      "date": "2027-03-25",
+      "workout": {
+        "name": "Short climbs 4 × 1",
+        "tags": ["climbing"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {
+            "repeat": 4,
+            "steps": [
+              {
+                "duration_s": 60,
+                "target": {"type": "range", "low": 137, "high": 147, "unit": "percent_ftp"},
+                "cue": "Climb, seated",
+                "cadence_rpm": {"low": 60, "high": 70}
+              },
+              {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+            ]
+          },
+          {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {"date": "2027-03-27", "title": "Long ride", "duration_s": 10800, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2027-03-30",
+      "workout": {
+        "name": "Endurance with 3 × 3",
+        "tags": ["endurance"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {
+            "repeat": 3,
+            "steps": [
+              {"duration_s": 180, "target": {"type": "steady", "value": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
+              {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"}
+            ]
+          },
+          {"duration_s": 720, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      }
+    },
+    {"date": "2027-03-31", "title": "Easy ride", "duration_s": 2700, "notes": "Easy. Rest on Friday."},
+    {"date": "2027-04-01", "workout": "OPEN"}
+  ]
+}

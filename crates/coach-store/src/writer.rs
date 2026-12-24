@@ -1,0 +1,330 @@
+//! Writing: the rules that hold for every kind of record. What is particular to
+//! one part of the data is in the module of that part.
+
+use std::collections::BTreeSet;
+use std::ops::Deref;
+
+use coach_core::model::settings::{self, SettingValue};
+use coach_core::model::{Conversation, Id, Message, ProfileEntry, Record, Source, SyncState};
+use coach_core::problem::Report;
+use jiff::Timestamp;
+use rusqlite::Connection;
+use uuid::Uuid;
+
+use crate::entity::{Editable, Entity};
+use crate::reader::source_to_text;
+use crate::{Area, Error, Reader};
+
+/// A transaction: everything written through one writer is kept, or nothing.
+/// Obtained from [`Store::write`](crate::Store::write). It reads what it has
+/// written.
+#[derive(Debug)]
+pub struct Writer<'a> {
+    reader: Reader<'a>,
+    now: Timestamp,
+    touched: BTreeSet<Area>,
+}
+
+impl<'a> Deref for Writer<'a> {
+    type Target = Reader<'a>;
+
+    fn deref(&self) -> &Reader<'a> {
+        &self.reader
+    }
+}
+
+impl<'a> Writer<'a> {
+    pub(crate) fn new(connection: &'a Connection, now: Timestamp) -> Self {
+        Self {
+            reader: Reader::new(connection),
+            now,
+            touched: BTreeSet::new(),
+        }
+    }
+
+    /// The time of this transaction.
+    #[must_use]
+    pub fn now(&self) -> Timestamp {
+        self.now
+    }
+
+    pub(crate) fn touched(&self) -> &BTreeSet<Area> {
+        &self.touched
+    }
+
+    /// Stores something new.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`], [`Error::Duplicate`], or another [`Error`].
+    pub fn insert<T: Editable>(&mut self, source: Source, data: T) -> Result<Record<T>, Error> {
+        self.create(source, data)
+    }
+
+    /// Puts new content in place of the old. `seen` is the revision the change
+    /// was made for, if it matters that nothing has happened since.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], [`Error::Stale`], [`Error::Invalid`],
+    /// [`Error::Duplicate`], or another [`Error`].
+    pub fn update<T: Editable>(
+        &mut self,
+        id: Id<T>,
+        data: T,
+        seen: Option<u32>,
+    ) -> Result<Record<T>, Error> {
+        self.replace(id, data, seen)
+    }
+
+    /// Changes part of the content.
+    ///
+    /// # Errors
+    /// As [`update`](Self::update).
+    pub fn edit<T: Editable>(
+        &mut self,
+        id: Id<T>,
+        change: impl FnOnce(&mut T),
+    ) -> Result<Record<T>, Error> {
+        let mut data = self.get(id)?.data;
+        change(&mut data);
+        self.replace(id, data, None)
+    }
+
+    /// Deletes a record. What that means for others is told where each kind is
+    /// written about: [`Writer::import_plan`] for plans.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], or another [`Error`].
+    pub fn delete<T: Editable>(&mut self, id: Id<T>) -> Result<(), Error> {
+        self.remove(id)
+    }
+
+    /// [`insert`](Self::insert) for every kind.
+    pub(crate) fn create<T: Entity>(
+        &mut self,
+        source: Source,
+        data: T,
+    ) -> Result<Record<T>, Error> {
+        // The last ten bytes of a fresh UUID of version 7 are random, and ascend
+        // within a millisecond.
+        let mut random = [0; 10];
+        random.copy_from_slice(&Uuid::now_v7().as_bytes()[6..]);
+        self.create_as(Id::from_parts(self.now, random), source, data)
+    }
+
+    /// As [`create`](Self::create), under an identifier that is given.
+    pub(crate) fn create_as<T: Entity>(
+        &mut self,
+        id: Id<T>,
+        source: Source,
+        data: T,
+    ) -> Result<Record<T>, Error> {
+        self.check(id, &data, None)?;
+        let record = Record {
+            id,
+            source,
+            created_at: self.now,
+            updated_at: self.now,
+            revision: 1,
+            data,
+        };
+        let sql = format!(
+            "INSERT INTO {} (id, key, source, revision, created_ms, updated_ms, data)
+             VALUES (?1, ?2, ?3, 1, ?4, ?4, ?5)",
+            T::TABLE
+        );
+        self.connection().prepare_cached(&sql)?.execute((
+            id.to_string(),
+            record.data.key(),
+            source_to_text(source)?,
+            self.now.as_millisecond(),
+            to_json(&record)?,
+        ))?;
+        self.touched.insert(T::AREA);
+        T::settle(&record, self)?;
+        Ok(record)
+    }
+
+    /// [`update`](Self::update) for every kind.
+    pub(crate) fn replace<T: Entity>(
+        &mut self,
+        id: Id<T>,
+        data: T,
+        seen: Option<u32>,
+    ) -> Result<Record<T>, Error> {
+        let old = self.get(id)?;
+        check_revision::<T>(seen, old.revision)?;
+        if data == old.data {
+            return Ok(old);
+        }
+        self.check(id, &data, Some(&old.data))?;
+        let record = Record {
+            updated_at: self.now,
+            revision: old.revision + 1,
+            data,
+            ..old
+        };
+        let sql = format!(
+            "UPDATE {} SET key = ?2, revision = ?3, updated_ms = ?4, data = ?5 WHERE id = ?1",
+            T::TABLE
+        );
+        self.connection().prepare_cached(&sql)?.execute((
+            id.to_string(),
+            record.data.key(),
+            record.revision,
+            self.now.as_millisecond(),
+            to_json(&record)?,
+        ))?;
+        self.touched.insert(T::AREA);
+        T::settle(&record, self)?;
+        Ok(record)
+    }
+
+    /// [`delete`](Self::delete) for every kind.
+    pub(crate) fn remove<T: Entity>(&mut self, id: Id<T>) -> Result<(), Error> {
+        self.get(id)?;
+        T::release(id, self)?;
+        self.connection()
+            .prepare_cached(&format!("DELETE FROM {} WHERE id = ?1", T::TABLE))?
+            .execute([id.to_string()])?;
+        self.touched.insert(T::AREA);
+        Ok(())
+    }
+
+    /// Everything that has to hold before `data` is stored under `id`.
+    fn check<T: Entity>(&self, id: Id<T>, data: &T, old: Option<&T>) -> Result<(), Error> {
+        let mut report = Report::default();
+        data.check(&mut report);
+        // What was already named may have gone since: that is no fault of this
+        // change.
+        let known = old.map(T::links).unwrap_or_default();
+        for (place, link) in data.links() {
+            if !known.contains(&(place, link)) && !self.exists(&link)? {
+                report.field(place, |report| report.problem("does not exist"));
+            }
+        }
+        report.finish().map_err(|problems| Error::Invalid {
+            what: T::NAME,
+            problems,
+        })?;
+        if let Some(key) = data.key()
+            && self.by_key::<T>(&key)?.is_some_and(|other| other.id != id)
+        {
+            return Err(Error::Duplicate { what: T::NAME, key });
+        }
+        Ok(())
+    }
+
+    /// Carries `attempt` out and undoes it again: tells whether it would work.
+    pub(crate) fn rehearse<R>(
+        &mut self,
+        attempt: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        let touched = self.touched.clone();
+        self.connection().execute_batch("SAVEPOINT rehearsal")?;
+        let result = attempt(self);
+        self.connection()
+            .execute_batch("ROLLBACK TO rehearsal; RELEASE rehearsal")?;
+        self.touched = touched;
+        result
+    }
+
+    /// Gives a figure of the profile a value from a day on. A value it already
+    /// has from that very day is replaced.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`], or another [`Error`].
+    pub fn set_profile(
+        &mut self,
+        source: Source,
+        entry: ProfileEntry,
+    ) -> Result<Record<ProfileEntry>, Error> {
+        let key = entry.key().unwrap_or_default();
+        match self.by_key::<ProfileEntry>(&key)? {
+            Some(old) => self.replace(old.id, entry, None),
+            None => self.create(source, entry),
+        }
+    }
+
+    /// Stores where something stands on a platform, in place of what was known.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`], or another [`Error`].
+    pub fn set_sync_state(&mut self, state: SyncState) -> Result<Record<SyncState>, Error> {
+        match self.sync_state(&state.target, state.entity)? {
+            Some(old) => self.replace(old.id, state, None),
+            None => self.create(Source::App, state),
+        }
+    }
+
+    /// Gives a setting a value.
+    ///
+    /// # Errors
+    /// [`Error::Setting`], or another [`Error`].
+    pub fn set_setting(
+        &mut self,
+        source: Source,
+        key: &str,
+        value: &SettingValue,
+    ) -> Result<(), Error> {
+        settings::check(key, value)?;
+        let json = serde_json::to_string(value).map_err(unwritable)?;
+        self.connection()
+            .prepare_cached(
+                "INSERT INTO setting (key, value, source, updated_ms) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (key) DO UPDATE
+                 SET value = excluded.value, source = excluded.source,
+                     updated_ms = excluded.updated_ms",
+            )?
+            .execute((
+                key,
+                json,
+                source_to_text(source)?,
+                self.now.as_millisecond(),
+            ))?;
+        self.touched.insert(Area::Settings);
+        Ok(())
+    }
+
+    /// Gives a setting its default value again.
+    ///
+    /// # Errors
+    /// [`Error::Setting`] if there is no such setting, or another [`Error`].
+    pub fn reset_setting(&mut self, key: &str) -> Result<(), Error> {
+        let spec =
+            settings::find(key).ok_or_else(|| settings::SettingError::Unknown(key.to_owned()))?;
+        self.connection()
+            .execute("DELETE FROM setting WHERE key = ?1", [spec.key])?;
+        self.touched.insert(Area::Settings);
+        Ok(())
+    }
+
+    /// The messages go with the conversation.
+    pub(crate) fn release_conversation(&mut self, id: Id<Conversation>) -> Result<(), Error> {
+        for message in self.messages(id)? {
+            self.remove::<Message>(message.id)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether a change that was made for revision `seen` still applies.
+pub(crate) fn check_revision<T: Entity>(seen: Option<u32>, current: u32) -> Result<(), Error> {
+    match seen {
+        Some(seen) if seen != current => Err(Error::Stale {
+            what: T::NAME,
+            seen,
+            current,
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn to_json<T: Entity>(record: &Record<T>) -> Result<String, Error> {
+    serde_json::to_string(&record.data).map_err(unwritable)
+}
+
+/// The types of the model are all texts, numbers and lists of them, which cannot
+/// fail to be written.
+fn unwritable(error: serde_json::Error) -> Error {
+    rusqlite::Error::ToSqlConversionFailure(error.into()).into()
+}

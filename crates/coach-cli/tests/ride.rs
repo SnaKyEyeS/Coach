@@ -16,6 +16,19 @@ use rustix::termios::{LocalModes, Termios, Winsize, tcgetattr, tcsetwinsize};
 
 const LONG_WAIT: Duration = Duration::from_secs(60);
 
+/// A workout of the example plan.
+macro_rules! example {
+    ($code:literal) => {
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/plans/ronde-van-vlaanderen.json#",
+            $code
+        )
+    };
+}
+const SS1: &str = example!("SS1");
+const OPEN: &str = example!("OPEN");
+
 struct Bench {
     root: tempfile::TempDir,
 }
@@ -99,14 +112,18 @@ impl Bench {
     }
 }
 
-/// Session time of the last whole line of a journal.
+/// Time from the start of the recording to the last whole line of a journal, in
+/// milliseconds.
 fn last_time(journal: &str) -> u64 {
-    journal
+    let parse = |line| serde_json::from_str::<serde_json::Value>(line).ok();
+    let origin = journal.lines().next().and_then(parse);
+    let origin = origin.and_then(|header| header["origin_ms"].as_u64());
+    let last = journal
         .lines()
         .rev()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .find_map(|entry| entry["t"].as_u64())
-        .unwrap_or(0)
+        .filter_map(parse)
+        .find_map(|entry| entry["t"].as_u64());
+    last.zip(origin).map_or(0, |(last, origin)| last - origin)
 }
 
 fn stdout(output: &Output) -> String {
@@ -137,7 +154,7 @@ fn fit_records(ride: &Path) -> usize {
 #[test]
 fn a_whole_session_is_ridden_listed_and_exported_again() {
     let bench = Bench::new();
-    let text = stdout(&bench.ride("ss1", "2000").output().unwrap());
+    let text = stdout(&bench.ride(example!("ss1"), "2000").output().unwrap());
     for expected in [
         "Sweet spot 3 × 10, 60 min at an FTP of 190 W",
         "SIM Trainer: power",
@@ -179,7 +196,7 @@ fn a_workout_from_a_file_with_the_options() {
     )
     .unwrap();
     let output = bench
-        .coach(&["ride", file.to_str().unwrap(), "--speed", "200"])
+        .coach(&["ride", file.to_str().unwrap(), "--speed", "40"])
         .args(["--device", "trainer", "--device", "pedals"])
         .args(["--reference", "trainer", "--no-match"])
         .output()
@@ -199,19 +216,22 @@ fn a_workout_from_a_file_with_the_options() {
 fn what_cannot_be_ridden_is_said_plainly() {
     let bench = Bench::new();
     for (args, expected) in [
-        (&["ride", "SS1"][..], "--ftp"),
-        (&["ride", "SS9", "--ftp", "190"], "neither a session"),
+        (&["ride", SS1][..], "--ftp"),
         (
-            &["ride", "SS1", "--ftp", "190", "--device", "pedals"],
+            &["ride", example!("SS9"), "--ftp", "190"],
+            "no workout \"SS9\"",
+        ),
+        (
+            &["ride", SS1, "--ftp", "190", "--device", "pedals"],
             "none of these devices is a trainer",
         ),
         (
-            &["ride", "SS1", "--ftp", "190", "--reference", "watch"],
+            &["ride", SS1, "--ftp", "190", "--reference", "watch"],
             "no connected device",
         ),
         (
             &[
-                "ride", "SS1", "--ftp", "190", "--device", "kickr", "--wait", "1", "--speed", "100",
+                "ride", SS1, "--ftp", "190", "--device", "kickr", "--wait", "1", "--speed", "100",
             ],
             "\"kickr\" not found",
         ),
@@ -232,7 +252,7 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
     for ending in ["-INT", "-TERM", "-HUP", "pipe"] {
         let bench = Bench::new();
         let mut child = bench
-            .ride("SS1", "60")
+            .ride(SS1, "60")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -259,7 +279,7 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
 fn a_killed_ride_is_recovered() {
     let bench = Bench::new();
     let mut child = bench
-        .ride("SS1", "60")
+        .ride(SS1, "60")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .spawn()
@@ -268,7 +288,8 @@ fn a_killed_ride_is_recovered() {
     // Not touched while it is being recorded.
     assert!(bench.text(&["rides"]).contains("being recorded"));
     assert!(bench.text(&["recover"]).contains("0 unfinished"));
-    bench.wait_for_seconds_ridden(60);
+    // The ride itself begins with the first sign of pedalling, a little later.
+    bench.wait_for_seconds_ridden(63);
     child.kill().unwrap();
     child.wait().unwrap();
 
@@ -388,7 +409,7 @@ impl Terminal {
 #[test]
 fn keys_control_the_ride() {
     let bench = Bench::new();
-    let mut terminal = Terminal::run(&mut bench.ride("SS1", "20"));
+    let mut terminal = Terminal::run(&mut bench.ride(SS1, "20"));
     let at = terminal.wait_for("| RIDING", 0);
     assert!(terminal.is_raw());
     terminal.press(b"+");
@@ -416,7 +437,7 @@ fn keys_control_the_ride() {
 #[test]
 fn a_discarded_ride_leaves_no_files() {
     let bench = Bench::new();
-    let mut terminal = Terminal::run(&mut bench.ride("SS1", "20"));
+    let mut terminal = Terminal::run(&mut bench.ride(SS1, "20"));
     let at = terminal.wait_for("| RIDING", 0);
     terminal.press(b"q");
     let at = terminal.wait_for("Finish the ride?", at);
@@ -433,7 +454,7 @@ fn the_terminal_is_restored_on_every_way_out() {
     // short.
     for ending in ["key", "key twice", "-TERM", "-HUP", "signals"] {
         let bench = Bench::new();
-        let mut terminal = Terminal::run(&mut bench.ride("SS1", "20"));
+        let mut terminal = Terminal::run(&mut bench.ride(SS1, "20"));
         terminal.wait_for("| RIDING", 0);
         bench.wait_for_seconds_ridden(5);
         match ending {
@@ -457,7 +478,7 @@ fn the_terminal_is_restored_on_every_way_out() {
 #[test]
 fn a_defect_in_the_display_still_releases_and_saves() {
     let bench = Bench::new();
-    let mut command = bench.ride("SS1", "20");
+    let mut command = bench.ride(SS1, "20");
     let mut terminal = Terminal::run(command.args(["--panic-after", "10"]));
     let status = terminal.finish();
     let text = terminal.text();
@@ -480,13 +501,150 @@ fn a_defect_in_the_display_still_releases_and_saves() {
 fn the_way_of_releasing_can_be_chosen() {
     let bench = Bench::new();
     let args = ["--release", "reset,level-road"];
-    let text = stdout(&bench.ride("OPEN", "2000").args(args).output().unwrap());
+    let text = stdout(&bench.ride(OPEN, "2000").args(args).output().unwrap());
     assert!(text.contains("trainer released (reset)"), "{text}");
     let output = bench
-        .ride("OPEN", "2000")
+        .ride(OPEN, "2000")
         .args(["--release", "kick"])
         .output()
         .unwrap();
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("not one of level-road, stop"), "{error}");
+}
+
+// ---- Rides without a workout -------------------------------------------------------
+
+/// The control-point writes of a capture that set something, by op code.
+fn writes_of(bench: &Bench, op_code: &str) -> Vec<String> {
+    fs::read_to_string(bench.log())
+        .unwrap()
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|record| record["kind"] == "write")
+        .map(|record| record["data"].as_str().unwrap().to_owned())
+        .filter(|data| data.starts_with(op_code))
+        .collect()
+}
+
+fn free_ride(bench: &Bench, args: &[&str]) -> String {
+    let mut command = bench.coach(&["ride", "--ftp", "190", "--seconds", "120", "--speed", "60"]);
+    let log = bench.log();
+    stdout(&command.args(args).arg("--log").arg(log).output().unwrap())
+}
+
+#[test]
+fn free_slope_level_and_course_rides() {
+    // Gradient in hundredths, little-endian, after the wind; rolling resistance
+    // and wind resistance after it.
+    for (args, op_code, held, expected) in [
+        (
+            &["--free"][..],
+            "11",
+            "11000000002827",
+            "free ride, slope 0 %",
+        ),
+        (
+            &["--slope", "6"],
+            "11",
+            "11000058022827",
+            "resistance 6.0 %",
+        ),
+        (&["--level", "50"], "04", "0464", "resistance level 50 %"),
+        (
+            &["--course", "200:0,3000:4"],
+            "11",
+            "11000090012827",
+            "along 3.2 km with 120 m of climbing",
+        ),
+    ] {
+        let bench = Bench::new();
+        let text = free_ride(&bench, args);
+        for expected in [expected, "ride saved in", "trainer released (level-road)"] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+        let writes = writes_of(&bench, op_code);
+        assert!(
+            writes.iter().any(|data| data == held),
+            "{args:?}: {writes:?}"
+        );
+        // Freed at the end, whatever it held.
+        let all = writes_of(&bench, "");
+        assert_eq!(all.last().map(String::as_str), Some("11000000000000"));
+        assert!(fit_records(&bench.only_ride()) >= 119);
+        assert!(bench.text(&["rides"]).contains("free ride"));
+    }
+}
+
+#[test]
+fn a_workout_along_a_course_stays_a_workout() {
+    let bench = Bench::new();
+    let args = ["--course", "20000:6", "--seconds", "120"];
+    let text = stdout(&bench.ride(SS1, "60").args(args).output().unwrap());
+    assert!(text.contains("along 20.0 km"), "{text}");
+    assert!(text.contains("matched to the power meter"), "{text}");
+    // The only roads it hears of are those of a release.
+    let roads = writes_of(&bench, "11");
+    assert!(
+        roads.iter().all(|data| data == "11000000000000"),
+        "{roads:?}"
+    );
+    bench.assert_released();
+}
+
+#[test]
+fn what_to_ride_has_to_be_clear() {
+    let bench = Bench::new();
+    for (args, expected) in [
+        (&["ride", "--ftp", "190"][..], "say what to ride"),
+        (&["ride", "--free"], "--ftp"),
+        (&["ride", SS1, "--free"], "cannot be used with"),
+        (
+            &["ride", "--slope", "2", "--level", "3"],
+            "cannot be used with",
+        ),
+        (&["ride", "--course", "5"], "LENGTH:GRADIENT"),
+        (
+            &["ride", "--free", "--ftp", "190", "--carry-on"],
+            "nothing to carry on",
+        ),
+    ] {
+        let output = bench.coach(args).output().unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(error.contains(expected), "{args:?}: {error}");
+    }
+}
+
+#[test]
+fn a_killed_ride_is_carried_on() {
+    let bench = Bench::new();
+    let mut child = bench
+        .ride(SS1, "60")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    bench.wait_for_seconds_ridden(60);
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    // Not with something else.
+    let other = bench.ride(OPEN, "60").arg("--carry-on").output().unwrap();
+    let error = String::from_utf8_lossy(&other.stderr);
+    assert!(error.contains("another workout"), "{error}");
+    assert!(bench.text(&["rides"]).contains("unfinished"));
+
+    let args = ["--carry-on", "--seconds", "120"];
+    let output = bench
+        .ride(SS1, "200")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = stdout(&output);
+    assert!(text.contains("carrying on"), "{text}");
+    let ride = bench.only_ride();
+    assert!((119..125).contains(&fit_records(&ride)), "{text}");
+    assert!(bench.text(&["rides"]).contains("saved"));
+    bench.assert_released();
 }

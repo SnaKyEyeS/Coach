@@ -1,0 +1,167 @@
+//! Rides, as the calendar and the analysis need them.
+
+use jiff::Timestamp;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use super::{CourseInfo, Id, LINE, NOTE};
+use crate::metrics::ZONE_COUNT;
+use crate::problem::{Report, Validate};
+
+/// How a ride came here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RideOrigin {
+    /// Recorded by the app.
+    App,
+    /// Imported from a file of another recorder.
+    Import,
+}
+
+/// Size and date of a journal, to see whether it has changed since it was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JournalStamp {
+    /// Its size.
+    pub bytes: u64,
+    /// When it was last written.
+    pub modified: Timestamp,
+}
+
+/// The numbers of a ride, all derived from its journal and replaceable by
+/// reading that again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RideFacts {
+    /// When it started.
+    pub started_at: Timestamp,
+    /// The day it started, where the rider was.
+    pub date: Date,
+    /// Name of the workout ridden, if one was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workout: Option<String>,
+    /// Seconds from start to end.
+    pub elapsed_s: u32,
+    /// Seconds ridden, pauses left out.
+    pub timer_s: u32,
+    /// Distance in metres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_m: Option<f64>,
+    /// Metres climbed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ascent_m: Option<f64>,
+    /// Mechanical work in kJ.
+    pub work_kj: f64,
+    /// Average power in watts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_power_w: Option<f64>,
+    /// Normalized power in watts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normalized_power_w: Option<f64>,
+    /// Highest power of one second, in watts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_power_w: Option<f64>,
+    /// Average heart rate in bpm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_heart_rate: Option<f64>,
+    /// Highest heart rate in bpm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_heart_rate: Option<f64>,
+    /// Average cadence while pedalling, in rpm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_cadence: Option<f64>,
+    /// Normalized power over FTP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intensity: Option<f64>,
+    /// Training load as defined in [`crate::metrics::Summary::load`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load: Option<f64>,
+    /// Seconds in each power zone, zone 1 first.
+    pub zone_seconds: [u32; ZONE_COUNT],
+    /// The FTP that intensity, load and zones are based on, in watts.
+    pub ftp_w: i16,
+    /// The rider's mass that speed and distance are based on, in kg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_kg: Option<f64>,
+}
+
+/// What the rider adds to a ride. Kept when its numbers are made again.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RideAnnotations {
+    /// A name of its own, in place of the workout's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Perceived exertion, 1 (nothing at all) to 10 (everything).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpe: Option<u8>,
+    /// How it felt, 1 (bad) to 5 (very good).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feel: Option<u8>,
+    /// Whatever there is to say about it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// The course ridden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course: Option<Id<CourseInfo>>,
+    /// The virtual world ridden in, by its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
+}
+
+impl Validate for RideAnnotations {
+    fn check(&self, report: &mut Report) {
+        for (name, text) in [("title", &self.title), ("world", &self.world)] {
+            if let Some(text) = text {
+                report.title(name, text, LINE);
+            }
+        }
+        for (name, value, most) in [("rpe", self.rpe, 10_u8), ("feel", self.feel, 5)] {
+            if let Some(value) = value {
+                report.within(name, value.into(), 1.0, most.into());
+            }
+        }
+        report.text("note", &self.note, NOTE);
+    }
+}
+
+/// A ride in the index. The ride itself is the journal in its directory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ride {
+    /// Its directory, by its name among the rides.
+    pub directory: String,
+    /// How it came here.
+    pub origin: RideOrigin,
+    /// The journal its numbers were made from.
+    pub journal: JournalStamp,
+    /// Its numbers.
+    pub facts: RideFacts,
+    /// What the rider added.
+    #[serde(default)]
+    pub annotations: RideAnnotations,
+}
+
+impl Ride {
+    /// What to call it: the rider's name for it, or the workout's.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        self.annotations
+            .title
+            .as_deref()
+            .or(self.facts.workout.as_deref())
+            .unwrap_or("Free ride")
+    }
+}
+
+impl Validate for Ride {
+    fn check(&self, report: &mut Report) {
+        report.title("directory", &self.directory, LINE);
+        // JSON has no way to write a number that is none, so it could not be read
+        // again. The other figures are optional and would only be lost.
+        report.field("facts", |report| {
+            report.within("work_kj", self.facts.work_kj, 0.0, 1e6);
+        });
+        report.field("annotations", |report| self.annotations.check(report));
+    }
+}

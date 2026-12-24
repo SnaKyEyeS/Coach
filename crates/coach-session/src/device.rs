@@ -6,6 +6,7 @@ use std::time::Duration;
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, Celsius, Instant, Rpm, Watts};
+use coach_devices::hub::DeviceState;
 
 use crate::snapshot::LinkState;
 
@@ -18,8 +19,8 @@ pub struct DeviceInfo {
     pub id: String,
     /// Its name.
     pub name: String,
-    /// What to call it next to its power, e.g. "Pedals". Without one the
-    /// controlled trainer is "Trainer" and any other meter "Power meter".
+    /// What to call it next to its power, e.g. "Pedals". Without one a trainer is
+    /// "Trainer" and any other meter "Power meter".
     pub label: Option<String>,
     /// What it can do.
     pub capabilities: Vec<Capability>,
@@ -46,6 +47,22 @@ impl DeviceInfo {
         }
     }
 
+    /// What the hub knows of a device.
+    #[must_use]
+    pub fn of(state: &DeviceState) -> Self {
+        let known = &state.known;
+        Self {
+            label: known.label.clone(),
+            power_range: state.power_range,
+            ..Self::new(
+                state.source,
+                known.address.clone(),
+                known.name.clone(),
+                &known.capabilities,
+            )
+        }
+    }
+
     /// Whether it can do this.
     #[must_use]
     pub fn can(&self, capability: Capability) -> bool {
@@ -54,7 +71,7 @@ impl DeviceInfo {
 }
 
 /// A value older than this is not shown or used any more.
-const LIFETIME: Duration = Duration::from_secs(4);
+pub(crate) const LIFETIME: Duration = Duration::from_secs(4);
 
 /// The last value received of a quantity.
 #[derive(Debug, Clone, Copy)]
@@ -121,7 +138,8 @@ pub(crate) struct Device {
 }
 
 impl Device {
-    pub(crate) fn new(info: DeviceInfo, is_trainer: bool) -> Self {
+    pub(crate) fn new(info: DeviceInfo) -> Self {
+        let is_trainer = info.can(Capability::TrainerControl);
         let label =
             info.label
                 .as_deref()

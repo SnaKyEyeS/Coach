@@ -7,7 +7,7 @@ use std::fs;
 use coach_core::units::Instant;
 use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header, JournalReader};
 use coach_record::recover::{FinaliseError, finalise};
-use coach_record::store::{RideDir, RideStore, Upload};
+use coach_record::store::{ReopenError, RideDir, RideStore, Upload};
 use coach_record::{Ride, fit};
 use common::AnyError;
 use proptest::prelude::*;
@@ -153,5 +153,45 @@ fn a_ride_with_nothing_in_it_is_dismissed() -> Result<(), AnyError> {
     }
     assert!(store.unfinished()?.is_empty());
     assert_eq!(store.rides()?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn an_interrupted_ride_can_be_opened_again_and_goes_on_in_the_same_file() -> Result<(), AnyError> {
+    let root = tempfile::tempdir()?;
+    let store = RideStore::new(root.path());
+    let dir = crashed(&store, 20)?;
+    let before = fs::read(dir.journal_path())?;
+    let mut reopened = dir.reopen()?;
+    assert_eq!(reopened.header, header()?);
+    assert_eq!(reopened.entries.len(), 21);
+    // Nobody else may touch it meanwhile.
+    assert!(matches!(dir.reopen(), Err(ReopenError::StillRecording)));
+    assert!(store.unfinished()?.is_empty());
+    let last = reopened.entries.last().ok_or("no entry")?.at;
+    for body in [
+        Body::Pause {
+            reason: coach_record::journal::PauseCause::User,
+        },
+        Body::Resume,
+    ] {
+        let at = Instant(last.0 + if body == Body::Resume { 600_000 } else { 0 });
+        reopened.writer.append(&Entry::new(at, body))?;
+    }
+    for second in 1..=10 {
+        let at = Instant(last.0 + 600_000 + second * 1000);
+        let power = Body::Power { src: 1, w: 200 };
+        reopened.writer.append(&Entry::new(at, power))?;
+    }
+    drop(reopened);
+    // Only added to; the line cut off by the crash is skipped.
+    assert!(fs::read(dir.journal_path())?.starts_with(&before));
+    let finalised = finalise(&dir)?;
+    let summary = &finalised.summary;
+    assert_eq!(finalised.skipped.corrupt_lines, 1);
+    assert_eq!((summary.elapsed - summary.timer).as_secs(), 600);
+    assert_eq!(summary.timer.as_secs(), 29);
+    // Now it is over.
+    assert!(matches!(dir.reopen(), Err(ReopenError::Finished)));
     Ok(())
 }

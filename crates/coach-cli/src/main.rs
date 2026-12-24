@@ -81,7 +81,8 @@ enum Command {
         #[command(flatten)]
         control: commands::ControlArgs,
     },
-    /// Ride a workout: trainer in ERG mode, live values, everything recorded.
+    /// Ride: a workout, a slope, a course or just so. Live values, everything
+    /// recorded.
     Ride(commands::ride::RideArgs),
     #[command(flatten)]
     Files(commands::rides::FilesCommand),
@@ -95,9 +96,7 @@ async fn run(cli: Cli) -> Result<()> {
         Arc::new(BleTransport::new().await?)
     };
     match cli.command {
-        Command::Scan { seconds } => {
-            commands::scan::run(&*transport, seconds, &mut interrupt).await
-        }
+        Command::Scan { seconds } => commands::scan::run(transport, seconds, &mut interrupt).await,
         Command::Dump {
             device,
             listen,

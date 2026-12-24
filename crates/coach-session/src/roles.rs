@@ -2,6 +2,7 @@
 //! from who made them.
 
 use coach_core::sample::{Capability, SourceId};
+use coach_devices::hub::{DeviceRole, DeviceState};
 
 use crate::device::DeviceInfo;
 
@@ -53,6 +54,24 @@ pub enum RoleError {
 }
 
 impl Roles {
+    /// The roles the rider gave to devices of the hub, where the device was
+    /// ever seen to be up to it.
+    #[must_use]
+    pub fn of(devices: &[DeviceState]) -> Self {
+        let with = |role: DeviceRole| {
+            devices
+                .iter()
+                .find(|device| device.known.roles.contains(&role) && device.can(role.capability()))
+                .map(|device| device.source)
+        };
+        Self {
+            power_reference: with(DeviceRole::PowerReference),
+            trainer: with(DeviceRole::Trainer),
+            cadence: with(DeviceRole::Cadence),
+            heart_rate: with(DeviceRole::HeartRate),
+        }
+    }
+
     /// Assigns the roles.
     ///
     /// # Errors

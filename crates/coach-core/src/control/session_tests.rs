@@ -7,13 +7,19 @@ use super::sim::{Plant, PlantConfig};
 use super::{Command, Demand, Matching, PowerMatch, PowerMatchConfig};
 use crate::engine::{Engine, EngineConfig, EventKind, Input, Phase};
 use crate::metrics::{MetricsConfig, RideMetrics, Summary};
+use crate::model::PlanFile;
 use crate::units::{Instant, Watts};
-use crate::workout::library::SessionCode;
 use crate::workout::{Limits, Step, Target, Workout};
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
 
 const FTP: Watts = Watts(190);
+
+/// Real sessions to ride: those of the example plan.
+fn sessions() -> Result<PlanFile, Box<dyn core::error::Error>> {
+    let plan = include_str!("../../../../examples/plans/ronde-van-vlaanderen.json");
+    Ok(PlanFile::from_json(plan)?)
+}
 
 /// A lap: its step, the watts planned at its middle, and the numbers according
 /// to the pedals.
@@ -107,15 +113,16 @@ fn worst_error(laps: &[RiddenLap], watts: f64) -> f64 {
 
 #[test]
 fn long_intervals_are_ridden_on_target() -> TestResult {
-    for session in [SessionCode::Ss1, SessionCode::Ss3, SessionCode::T1] {
-        let workout = session.workout();
-        let (laps, _) = ride(&workout, Matching::On, &[])?;
-        assert_eq!(laps.len(), workout.steps.len());
+    let sessions = sessions()?;
+    for code in ["SS1", "SS3", "T1"] {
+        let workout = sessions.workout(code).ok_or(code)?;
+        let (laps, _) = ride(workout, Matching::On, &[])?;
+        assert_eq!(laps.len(), workout.step_count());
         let matched = worst_error(&laps, 160.0);
-        assert!(matched < 2.0, "{}: {matched} W", session.code());
-        let (laps, _) = ride(&workout, Matching::Off, &[])?;
+        assert!(matched < 2.0, "{code}: {matched} W");
+        let (laps, _) = ride(workout, Matching::Off, &[])?;
         let unmatched = worst_error(&laps, 160.0);
-        assert!(unmatched > 7.0, "{}: {unmatched} W", session.code());
+        assert!(unmatched > 7.0, "{code}: {unmatched} W");
     }
     Ok(())
 }
@@ -126,7 +133,9 @@ fn one_minute_climbs_come_close() -> TestResult {
     // measurement and the lap it is counted in cost 175 W · 2.5 s / 60 s =
     // 7.3 W of the average. The target itself is right: see the controller's
     // own tests.
-    let (laps, _) = ride(&SessionCode::B1.workout(), Matching::On, &[])?;
+    let sessions = sessions()?;
+    let climbs = sessions.workout("B1").ok_or("B1")?;
+    let (laps, _) = ride(climbs, Matching::On, &[])?;
     let error = worst_error(&laps, 200.0);
     assert!(error < 8.5, "{error} W");
     Ok(())
@@ -173,11 +182,11 @@ fn erg_is_released_for_free_rides_and_pauses_and_taken_up_again() -> TestResult 
 #[ignore = "prints a table for tuning, asserts nothing"]
 fn behaviour_in_sessions() -> TestResult {
     println!("\nsession | worst interval error with matching, W | without");
-    for session in SessionCode::ALL {
-        let workout = session.workout();
+    for session in sessions()?.workouts {
+        let workout = session.workout;
         println!(
             "{:7} | {:4.1} | {:4.1}",
-            session.code(),
+            session.code,
             worst_error(&ride(&workout, Matching::On, &[])?.0, 140.0),
             worst_error(&ride(&workout, Matching::Off, &[])?.0, 140.0),
         );

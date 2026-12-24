@@ -12,13 +12,14 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, BufReader, Write};
+use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use coach_core::units::Instant;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::journal::{Header, JournalReader, JournalWriter, ReadError, WriteError};
+use crate::journal::{Body, Entry, Header, JournalReader, JournalWriter, ReadError, WriteError};
 
 /// File name of the journal.
 pub const JOURNAL: &str = "journal.jsonl";
@@ -137,7 +138,67 @@ impl RideStore {
     }
 }
 
+/// A ride that was interrupted, opened to be carried on. It counts as being
+/// recorded for as long as the writer lives.
+#[derive(Debug)]
+pub struct Reopened {
+    /// The journal's header.
+    pub header: Header,
+    /// Everything recorded so far, in order.
+    pub entries: Vec<Entry>,
+    /// Appends to the journal.
+    pub writer: JournalWriter<File>,
+}
+
+/// An interrupted ride cannot be carried on. Its files are as they were.
+#[derive(Debug, thiserror::Error)]
+pub enum ReopenError {
+    /// It has been ended.
+    #[error("the ride is finished")]
+    Finished,
+    /// Someone is recording it.
+    #[error("the ride is being recorded")]
+    StillRecording,
+    /// Its journal cannot be read.
+    #[error(transparent)]
+    Read(#[from] ReadError),
+    /// The storage failed.
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
 impl RideDir {
+    /// Opens the journal of an interrupted ride to go on with it.
+    ///
+    /// # Errors
+    /// [`ReopenError`].
+    pub fn reopen(&self) -> Result<Reopened, ReopenError> {
+        let mut file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(self.journal_path())?;
+        lock(&file).map_err(|error| match error.kind() {
+            io::ErrorKind::WouldBlock => ReopenError::StillRecording,
+            _ => ReopenError::Io(error),
+        })?;
+        let mut journal = JournalReader::new(BufReader::new(&file))?;
+        let entries = (&mut journal).collect::<io::Result<Vec<Entry>>>()?;
+        let header = journal.header().clone();
+        drop(journal);
+        let is_finished = |entry: &Entry| matches!(entry.body, Body::Finished { .. });
+        if self.state().finished || entries.iter().any(is_finished) {
+            return Err(ReopenError::Finished);
+        }
+        let latest = entries.iter().map(|entry| entry.at).max();
+        let latest = latest.unwrap_or(Instant(header.origin_ms));
+        let is_line_open = ends_mid_line(&mut file)?;
+        Ok(Reopened {
+            header,
+            entries,
+            writer: JournalWriter::resume(file, latest, is_line_open),
+        })
+    }
+
     /// The ride in this directory.
     #[must_use]
     pub fn open(path: impl Into<PathBuf>) -> Self {
@@ -232,6 +293,14 @@ impl RideDir {
         state.uploads.insert(target.to_owned(), upload);
         self.write_state(&state)
     }
+}
+
+/// Whether the last line of a journal was cut off.
+pub(crate) fn ends_mid_line(file: &mut File) -> io::Result<bool> {
+    file.seek(SeekFrom::End(-1))?;
+    let mut last = [0];
+    file.read_exact(&mut last)?;
+    Ok(last != *b"\n")
 }
 
 /// Takes the writer's lock.

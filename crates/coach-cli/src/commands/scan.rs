@@ -1,7 +1,9 @@
 //! `coach scan`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use coach_devices::hub::{DeviceHub, HubOptions};
 use coach_devices::select::scan_for;
 use coach_devices::transport::Transport;
 
@@ -10,16 +12,16 @@ use crate::interrupt::Interrupt;
 use crate::{Result, describe};
 
 pub(crate) async fn run(
-    transport: &dyn Transport,
+    transport: Arc<dyn Transport>,
     seconds: u64,
     interrupt: &mut Interrupt,
 ) -> Result<()> {
     say(format_args!("scanning for {seconds} s..."))?;
-    let search = scan_for(transport, Duration::from_secs(seconds), |_| None);
-    let Some(found) = unless_interrupted(search, interrupt).await else {
+    let hub = DeviceHub::new(transport, HubOptions::default());
+    let search = scan_for(hub.scan().await?, Duration::from_secs(seconds), |_| None);
+    let Some(mut found) = unless_interrupted(search, interrupt).await else {
         return Ok(());
     };
-    let mut found = found?;
     // Strongest first; devices only remembered by the system last.
     found.sort_by_key(|d| std::cmp::Reverse(d.rssi.unwrap_or(i16::MIN)));
     for device in &found {

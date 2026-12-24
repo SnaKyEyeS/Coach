@@ -1,0 +1,109 @@
+//! What can go wrong.
+
+use std::io;
+use std::path::PathBuf;
+
+use coach_core::model::ProposalStatus;
+use coach_core::model::settings::SettingError;
+use coach_core::problem::Problems;
+
+/// Why the store did not do as asked. Nothing was changed then.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The value is not one that can be kept.
+    #[error("{what} is not valid: {problems}")]
+    Invalid {
+        /// What kind of thing it is.
+        what: &'static str,
+        /// Everything that is wrong with it.
+        problems: Problems,
+    },
+    /// There is no such thing, or not any more.
+    #[error("there is no {what} {id}")]
+    NotFound {
+        /// What kind of thing.
+        what: &'static str,
+        /// Its identifier.
+        id: String,
+    },
+    /// Another one already goes by the same code, address, day or the like.
+    #[error("there is already a {what} for \"{key}\"")]
+    Duplicate {
+        /// What kind of thing.
+        what: &'static str,
+        /// What they share.
+        key: String,
+    },
+    /// It has changed since it was looked at.
+    #[error("the {what} has changed: revision {seen} was seen, it is at {current} now")]
+    Stale {
+        /// What kind of thing.
+        what: &'static str,
+        /// The revision the change was meant for.
+        seen: u32,
+        /// The revision it has.
+        current: u32,
+    },
+    /// The proposal has been decided on, or its time has passed.
+    #[error("the proposal is {0:?} already")]
+    NotPending(ProposalStatus),
+    /// A setting does not exist or does not take the value.
+    #[error(transparent)]
+    Setting(#[from] SettingError),
+    /// What was stored cannot be read. It was valid when it was written, so
+    /// either the database is damaged or the app forgot a migration.
+    #[error("the stored {what} {id} cannot be read: {reason}")]
+    Unreadable {
+        /// What kind of thing.
+        what: &'static str,
+        /// Its identifier.
+        id: String,
+        /// Why.
+        reason: String,
+    },
+    /// The database was made by a newer version of the app.
+    #[error(
+        "the database is of version {found} and this app knows version {known}: it needs a newer app"
+    )]
+    NewerDatabase {
+        /// The version found.
+        found: u32,
+        /// The newest version known.
+        known: u32,
+    },
+    /// A ride's journal cannot be read.
+    #[error("the ride in {directory} cannot be read: {reason}")]
+    Ride {
+        /// Its directory.
+        directory: String,
+        /// Why.
+        reason: String,
+    },
+    /// A plan or workout file is not one.
+    #[error("{}: {problems}", path.display())]
+    Document {
+        /// The file.
+        path: PathBuf,
+        /// Everything that is wrong with it.
+        problems: Problems,
+    },
+    /// A file or directory cannot be read or written.
+    #[error("{}: {source}", path.display())]
+    Io {
+        /// Which.
+        path: PathBuf,
+        /// Why.
+        source: io::Error,
+    },
+    /// The database failed.
+    #[error("the database failed: {0}")]
+    Database(#[from] rusqlite::Error),
+}
+
+impl Error {
+    /// Makes an I/O error about `path`.
+    pub(crate) fn io(path: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
+        let path = path.into();
+        move |source| Self::Io { path, source }
+    }
+}

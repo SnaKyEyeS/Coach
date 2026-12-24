@@ -13,16 +13,24 @@
 //!   by themselves; the first only when the rider asks. A rider who resumes
 //!   while the trainer is gone rides on without it. The timer never goes on by
 //!   itself without a sign that the cranks turn.
-//! - **Resistance.** Whatever the controller commands is passed on, also while
+//! - **Resistance.** What the trainer is asked to do comes from the source chosen
+//!   for the ride (see `resistance`): a workout's targets, a slope, the course, a
+//!   level, or nothing. Whatever it is, the trainer is free unless the timer runs,
+//!   and no heavy load meets legs at rest. Every order is passed on, also while
 //!   the trainer is gone: its control remembers the last wish and sees to it when
-//!   the link is back. Only after a failure the next target waits a moment; the
-//!   controller is made to forget it, so that it commands again. A release never
-//!   waits.
+//!   the link is back. Only after a failure the next load waits a moment; the
+//!   source is made to forget it, so that it asks again. A release never waits.
+//! - **Speed and place** come from the power and the gradient of the road, also in
+//!   a workout: a climb slows the rider down, whatever the trainer holds.
+//! - **A ride carried on** after a crash is rebuilt from its journal and waits in
+//!   a pause (see `restore`).
 //! - **Sleep of the computer.** It stops the timer, like legs that stop.
 //! - **Journal.** Everything received, decided and commanded is recorded in the
 //!   order it was handled.
 
 mod history;
+mod resistance;
+mod restore;
 mod road;
 #[cfg(test)]
 mod tests;
@@ -31,30 +39,30 @@ mod view;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::control::{
-    Command, ConfigError, Demand, Diagnostics, FreezeReason, MatchState, Matching, PowerMatch,
-};
+use coach_core::control::{ConfigError, Matching};
 use coach_core::engine::{self, Engine, EventKind, PauseReason, Phase};
 use coach_core::metrics::{MetricsConfig, RideMetrics};
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
-use coach_core::units::{Bpm, Instant, Rpm, Watts};
-use coach_core::workout::ResolvedWorkout;
+use coach_core::units::{Bpm, GradePercent, Instant, Rpm, Watts};
+use coach_core::workout::{ResolvedWorkout, WorkoutError};
+use coach_devices::control::Load;
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
     self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, LinkStatus,
-    ReferenceReason, Role, TrainerCommand,
+    ModeRecord, ReferenceReason, Role, TrainerCommand,
 };
 
 use crate::config::RideConfig;
 use crate::device::{Device, DeviceInfo, elapsed};
+use crate::mode::{PositionSource, ResistanceSource, RideMode, open_ended};
 use crate::roles::{RoleError, Roles};
 use crate::snapshot::{Step, StepPosition};
 use history::{History, Recent};
+use resistance::{Decision, Meter, Resistance, Situation};
 use road::Road;
 
-/// How often the controller decides when nothing special happens: the pace it
-/// was tuned for.
-const CONTROL_PERIOD_MS: u64 = 1000;
+pub use restore::{ResumeError, ResumeFrom, Resumption};
+
 /// After a command failed, how long until the next target is given.
 const COMMAND_RETRY_MS: u64 = 2000;
 /// After the rider starts or resumes by hand, how long pedalling may take to
@@ -64,17 +72,11 @@ const PEDALLING_GRACE_MS: u64 = 10_000;
 /// before: the key was on its way when the step ended by itself, or was pressed
 /// twice.
 const SKIP_GUARD_MS: u64 = 1000;
-/// How long the reference must not have followed the trainer before the rider is
-/// told. What passes by itself is not worth a warning.
-const NOT_FOLLOWING_ALERT: Duration = Duration::from_secs(10);
-/// How long the load must have been held back without a known cadence before the
-/// rider is told. Every start does so for some seconds.
-const HELD_BACK_ALERT: Duration = Duration::from_secs(10);
 
 /// What the rider can ask for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RideCommand {
-    /// Start the workout without waiting for the first pedal stroke.
+    /// Start the ride without waiting for the first pedal stroke.
     Start,
     /// Stop the timer.
     Pause,
@@ -82,7 +84,8 @@ pub enum RideCommand {
     Resume,
     /// Start, pause or resume, whichever makes sense now.
     TogglePause,
-    /// Go to the next step.
+    /// Go to the next step. This and the next three do nothing in a ride without
+    /// a workout.
     SkipStep,
     /// Restart the step, or go to the previous one if it has just begun.
     Back,
@@ -90,6 +93,11 @@ pub enum RideCommand {
     ExtendStep(Duration),
     /// Change the intensity by this many percent points.
     AdjustIntensity(i16),
+    /// Make the slope steeper by so many percent points, in a ride on a slope
+    /// that is up to the rider.
+    AdjustSlope(f32),
+    /// Turn the brake up by so many percent points, in a ride at a fixed level.
+    AdjustLevel(f32),
     /// Use this device as the power reference.
     SetReference(SourceId),
     /// Use the next power meter as the reference.
@@ -123,21 +131,17 @@ pub enum Input {
 }
 
 /// What the trainer is to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Order {
-    /// Hold this power.
-    SetPower(Watts),
-    /// Hold nothing: in pauses, at the end, and for now in a free-ride step too.
-    ///
-    /// For a pause that is right. A free ride should feel like a road instead:
-    /// on a trainer with a single cog a release leaves next to nothing to push
-    /// against. That takes a simulated gradient with virtual gears (decision 53),
-    /// and an order of its own.
+    /// Hold this load.
+    Hold(Load),
+    /// Hold nothing: in pauses, at the end, and in a free-ride step of a workout
+    /// too (decision 61).
     Release,
 }
 
 /// What became of an order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
     /// The order.
     pub order: Order,
@@ -180,7 +184,7 @@ pub enum Effect {
 }
 
 /// A ride cannot be set up.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum SetupError {
     /// The devices cannot fill the roles.
     #[error(transparent)]
@@ -188,6 +192,15 @@ pub enum SetupError {
     /// A constant of the controller is unusable.
     #[error("power matching: {0}")]
     Controller(#[from] ConfigError),
+    /// The resistance is to follow a course, and there is none.
+    #[error("the resistance follows a course, but no course is ridden")]
+    NoCourse,
+    /// A ride without a workout, and no FTP.
+    #[error("the rider's FTP is not known")]
+    NoFtp,
+    /// The FTP makes no sense.
+    #[error(transparent)]
+    Ftp(#[from] WorkoutError),
 }
 
 /// A ride in progress.
@@ -196,12 +209,15 @@ pub struct RideMachine {
     config: RideConfig,
     roles: Roles,
     engine: Engine,
+    /// None without a workout: the engine then only keeps the time.
     steps: Arc<[Step]>,
-    workout_name: Arc<str>,
-    controller: PowerMatch,
+    workout_name: Option<Arc<str>>,
+    mode: ModeRecord,
+    resistance: Resistance,
     /// From the start of the ride.
     metrics: Option<RideMetrics>,
     devices: Vec<Device>,
+    /// The trainer that is commanded.
     trainer: Option<SourceId>,
     /// The power reference the rider wants.
     chosen: SourceId,
@@ -215,16 +231,13 @@ pub struct RideMachine {
     end: Option<End>,
 
     recorded_target: journal::Setpoint,
-    diagnostics: Option<Diagnostics>,
-    controlled_segment: Option<u32>,
-    control_due: Instant,
+    /// What the trainer was last told to hold.
+    held: Option<Load>,
     commands_held_until: Instant,
     /// Why the trainer did not do what it was told.
     refusal: Option<Arc<str>>,
     /// Commands failed in a row.
     failures: u32,
-    not_following_since: Option<Instant>,
-    held_back_since: Option<Instant>,
     step_began: Instant,
 
     still_since: Option<Instant>,
@@ -234,7 +247,8 @@ pub struct RideMachine {
 
     recent_power: Recent,
     history: History,
-    road: Road,
+    /// None if the ride goes nowhere.
+    road: Option<Road>,
     journal_failure: Option<Arc<str>>,
 }
 
@@ -244,14 +258,19 @@ impl RideMachine {
     /// # Errors
     /// [`SetupError`].
     pub fn new(
-        workout: ResolvedWorkout,
+        mode: RideMode,
         devices: Vec<DeviceInfo>,
         roles: Roles,
         config: RideConfig,
         now: Instant,
     ) -> Result<Self, SetupError> {
         let assigned = roles.assign(&devices)?;
-        let trainer = assigned.trainer;
+        let trainer = assigned
+            .trainer
+            .filter(|_| mode.resistance != ResistanceSource::None);
+        if mode.resistance == ResistanceSource::Course && mode.course().is_none() {
+            return Err(SetupError::NoCourse);
+        }
         let range = devices
             .iter()
             .find(|device| Some(device.source) == trainer)
@@ -267,20 +286,36 @@ impl RideMachine {
             None => config.riding,
         };
         let matching = config.matching;
-        let mode = matching_mode(assigned.power_reference, trainer, matching);
+        let resistance = Resistance::new(
+            &mode.resistance,
+            &config.resistance,
+            &riding,
+            power_match,
+            matching_mode(assigned.power_reference, trainer, matching),
+            now,
+        )?;
+        let record = mode.record();
+        let road = (mode.position != PositionSource::None)
+            .then(|| Road::new(mode.course().cloned(), riding));
+        let (workout, steps, workout_name) = match mode.resistance {
+            ResistanceSource::Workout(workout) => {
+                let steps = workout.steps().iter().map(Step::from).collect();
+                let name = workout.name().into();
+                (workout, steps, Some(name))
+            }
+            _ => {
+                let ftp = config.ftp.ok_or(SetupError::NoFtp)?;
+                (open_ended(ftp)?, Arc::from([]), None)
+            }
+        };
         Ok(Self {
-            controller: PowerMatch::new(power_match, mode)?,
-            steps: workout.steps().iter().map(Step::from).collect(),
-            workout_name: workout.name().into(),
+            resistance,
+            steps,
+            workout_name,
+            mode: record,
             engine: Engine::new(workout, config.engine),
             metrics: None,
-            devices: devices
-                .into_iter()
-                .map(|info| {
-                    let is_trainer = Some(info.source) == trainer;
-                    Device::new(info, is_trainer)
-                })
-                .collect(),
+            devices: devices.into_iter().map(Device::new).collect(),
             trainer,
             chosen: assigned.power_reference,
             reference: assigned.power_reference,
@@ -290,21 +325,17 @@ impl RideMachine {
             effects: Vec::new(),
             end: None,
             recorded_target: journal::Setpoint::None,
-            diagnostics: None,
-            controlled_segment: None,
-            control_due: now,
+            held: None,
             commands_held_until: now,
             refusal: None,
             failures: 0,
-            not_following_since: None,
-            held_back_since: None,
             step_began: now,
             still_since: None,
             pedalling_due: now,
             rides_without_trainer: false,
             recent_power: Recent::default(),
             history: History::new(config.history),
-            road: Road::new(config.course.clone(), riding),
+            road,
             journal_failure: None,
             config,
             roles,
@@ -347,10 +378,32 @@ impl RideMachine {
         self.trainer
     }
 
-    /// The workout being ridden.
+    /// The workout being ridden, if there is one.
     #[must_use]
-    pub fn workout(&self) -> &ResolvedWorkout {
-        self.engine.workout()
+    pub fn workout(&self) -> Option<&ResolvedWorkout> {
+        self.has_workout().then(|| self.engine.workout())
+    }
+
+    /// The rider's FTP in this ride.
+    #[must_use]
+    pub fn ftp(&self) -> Watts {
+        self.engine.workout().ftp()
+    }
+
+    /// The rider's body mass, if known.
+    #[must_use]
+    pub fn weight_kg(&self) -> Option<f32> {
+        self.config.weight_kg
+    }
+
+    /// The kind of ride, for the head of the journal.
+    #[must_use]
+    pub fn mode(&self) -> ModeRecord {
+        self.mode
+    }
+
+    fn has_workout(&self) -> bool {
+        !self.steps.is_empty()
     }
 
     /// How the ride ended, once it has.
@@ -401,29 +454,25 @@ impl RideMachine {
         let mut is_over = false;
         for event in &update.events {
             self.effects.push(Effect::Record(Entry::from_event(event)));
-            match (event.kind, &mut self.metrics) {
-                (EventKind::Started, metrics) => {
-                    let config = MetricsConfig::new(self.engine.workout().ftp());
-                    *metrics = Some(RideMetrics::new(config, event.at));
-                }
-                (EventKind::StepStarted(_), _) => self.step_began = event.at,
-                (EventKind::Finished(_), _) => is_over = true,
-                (EventKind::LapCompleted(_), Some(metrics)) => {
-                    metrics.lap(event.at);
-                }
-                (EventKind::Paused(_), Some(metrics)) => metrics.pause(event.at),
-                (EventKind::Resumed, Some(metrics)) => metrics.resume(event.at),
+            follow(&mut self.metrics, self.engine.workout().ftp(), event);
+            match event.kind {
+                EventKind::StepStarted(_) => self.step_began = event.at,
+                EventKind::Finished(_) => is_over = true,
                 _ => {}
             }
         }
-        let target = update.snapshot.setpoint.into();
-        if target != self.recorded_target {
-            self.recorded_target = target;
-            self.record(Body::Target(target));
-        }
+        self.record_target();
         if is_over {
             self.control(true);
             self.finish(End::Finished);
+        }
+    }
+
+    fn record_target(&mut self) {
+        let target = self.resistance.setpoint(self.engine.snapshot().setpoint);
+        if target != self.recorded_target {
+            self.recorded_target = target;
+            self.record(Body::Target(target));
         }
     }
 
@@ -435,13 +484,26 @@ impl RideMachine {
         metrics.advance(self.now);
         let timer = self.engine.snapshot().timer;
         let power = self.recent_power.latest(self.now).unwrap_or_default();
-        self.road.advance(power, timer);
+        if let Some(road) = &mut self.road {
+            road.advance(power, self.resistance.slope(), timer);
+        }
         if !self.history.is_due(timer) {
             return;
         }
         let sample = self.history_sample(timer);
         self.history.push(sample);
-        self.record(self.road.record());
+        let Some(road) = &self.road else { return };
+        let is_over = road.is_over();
+        self.record(road.record());
+        if is_over && self.config.finish_at_course_end {
+            self.drive(engine::Input::Stop);
+        }
+    }
+
+    /// Gradient of the course here; level without one.
+    fn gradient(&self) -> GradePercent {
+        let gradient = self.road.as_ref().and_then(Road::gradient);
+        gradient.unwrap_or_default()
     }
 
     fn finish(&mut self, end: End) {
@@ -463,6 +525,11 @@ impl RideMachine {
                 Phase::Paused(_) => self.resume(),
                 Phase::Finished(_) => {}
             },
+            RideCommand::SkipStep
+            | RideCommand::Back
+            | RideCommand::ExtendStep(_)
+            | RideCommand::AdjustIntensity(_)
+                if !self.has_workout() => {}
             RideCommand::SkipStep => {
                 if self.now.millis_since(self.step_began) >= SKIP_GUARD_MS {
                     self.drive(engine::Input::Skip);
@@ -478,11 +545,20 @@ impl RideMachine {
                     .saturating_add_signed(delta);
                 self.drive(engine::Input::SetIntensity(intensity));
             }
+            RideCommand::AdjustSlope(by) => {
+                self.resistance.adjust_slope(by);
+                self.record_target();
+            }
+            RideCommand::AdjustLevel(by) => {
+                self.resistance.adjust_level(by);
+                self.record_target();
+            }
             RideCommand::SetReference(source) => self.set_reference(source),
             RideCommand::SwitchReference => self.switch_reference(),
+            RideCommand::ToggleMatching if !self.resistance.follows_workout() => {}
             RideCommand::ToggleMatching => {
                 self.matching = !self.matching;
-                self.controller.set_matching(self.matching_mode());
+                self.resistance.set_matching(self.matching_mode());
                 let state = if self.matching { "on" } else { "off" };
                 self.record(Body::Diagnostic {
                     message: format!("power matching turned {state}"),
@@ -644,14 +720,15 @@ impl RideMachine {
         // The trainer's own readings and those of a separate reference go to the
         // controller. A meter that only stands in for the reference does not:
         // what was learned is about the other one.
-        let is_trainer = Some(source) == self.trainer;
-        let is_separate_reference = source == self.chosen && !is_trainer;
+        let meter = if Some(source) == self.trainer {
+            Some(Meter::Trainer)
+        } else {
+            (source == self.chosen).then_some(Meter::Reference)
+        };
         match sample.reading {
             Reading::Power(watts) => {
-                if is_trainer {
-                    self.controller.trainer_power(watts, at);
-                } else if is_separate_reference {
-                    self.controller.reference_power(watts, at);
+                if let Some(meter) = meter {
+                    self.resistance.power(meter, watts, at);
                 }
                 // May be the sign of life that makes it the reference again.
                 self.update_reference();
@@ -663,10 +740,8 @@ impl RideMachine {
                 }
             }
             Reading::Cadence(rpm) => {
-                if is_trainer {
-                    self.controller.trainer_cadence(rpm, at);
-                } else if is_separate_reference {
-                    self.controller.reference_cadence(rpm, at);
+                if let Some(meter) = meter {
+                    self.resistance.cadence(meter, rpm, at);
                 }
                 let is_used = self
                     .cadence_source()
@@ -746,7 +821,7 @@ impl RideMachine {
                 Notice::ControlRestored | Notice::Released(_) => self.refusal = None,
                 Notice::ControlNotRestored(reason) => {
                     // Tried again by its control, and commanded again as well.
-                    self.controller.forget_command();
+                    self.resistance.forget_command();
                     self.refusal = Some(reason.as_str().into());
                 }
                 _ => {}
@@ -825,7 +900,7 @@ impl RideMachine {
             .is_some_and(|device| device.info.can(Capability::Power));
         if can && source != self.chosen {
             self.chosen = source;
-            self.controller.set_matching(self.matching_mode());
+            self.resistance.set_matching(self.matching_mode());
             self.use_reference(source, ReferenceReason::User);
             self.update_reference();
         }
@@ -884,62 +959,40 @@ impl RideMachine {
 
     // ---- Resistance ---------------------------------------------------------
 
-    /// Lets the controller decide, at its own pace or at once when the step
-    /// changed, the timer stopped or started, or `force` says so.
+    /// Lets the source of the resistance decide, at its own pace or at once when
+    /// `force` says so.
     fn control(&mut self, force: bool) {
         if self.trainer.is_none() || self.engine.snapshot().phase == Phase::Ready {
             return;
         }
-        let demand = Demand::from_engine(&self.engine);
-        let segment = demand.map(|demand| demand.segment);
-        if !force && segment == self.controlled_segment && self.now < self.control_due {
-            return;
-        }
-        self.controlled_segment = segment;
-        self.control_due = Instant(self.now.0 + CONTROL_PERIOD_MS);
-        let decision = self.controller.update(demand, self.now);
-        let order = match decision.command {
-            Command::Hold => None,
-            Command::SetPower(watts) => Some(Order::SetPower(watts)),
-            Command::Release => Some(Order::Release),
+        let situation = Situation {
+            is_pedalling: self.is_pedalling(),
+            is_trainer_lost: self.is_trainer_lost(),
+            gradient: self.gradient(),
+            now: self.now,
+        };
+        let order = match self.resistance.decide(&self.engine, &situation, force) {
+            Decision::NotDue => return,
+            Decision::Unchanged => None,
+            Decision::Tell(order) => Some(order),
         };
         let sent = order.filter(|&order| {
             // Taking the load off never waits.
             order == Order::Release || self.now >= self.commands_held_until
         });
         if let Some(order) = sent {
+            self.held = match order {
+                Order::Hold(load) => Some(load),
+                Order::Release => None,
+            };
             self.record(Body::Command(order.into()));
             self.effects.push(Effect::Trainer(order));
         } else if order.is_some() {
-            // Not told: it has to be commanded again.
-            self.controller.forget_command();
+            // Not told: it has to be asked for again.
+            self.resistance.forget_command();
         }
-        self.note_diagnostics(decision.diagnostics, sent.is_some());
-    }
-
-    /// Records the controller's view: at every decision while it matches, else
-    /// when it commands or changes state.
-    fn note_diagnostics(&mut self, diagnostics: Diagnostics, commanded: bool) {
-        let is_matching = !matches!(
-            diagnostics.state,
-            MatchState::Idle | MatchState::PassThrough
-        );
-        let has_changed = self
-            .diagnostics
-            .is_none_or(|before| before.state != diagnostics.state);
-        self.diagnostics = Some(diagnostics);
-        if is_matching || commanded || has_changed {
-            self.record(Body::Controller((&diagnostics).into()));
-        }
-        if diagnostics.state == MatchState::Frozen(FreezeReason::TrainerNotFollowing) {
-            self.not_following_since.get_or_insert(self.now);
-        } else {
-            self.not_following_since = None;
-        }
-        if diagnostics.easing < 1.0 && diagnostics.cadence.is_none() {
-            self.held_back_since.get_or_insert(self.now);
-        } else {
-            self.held_back_since = None;
+        if let Some(record) = self.resistance.report(sent.is_some()) {
+            self.record(Body::Controller(record));
         }
     }
 
@@ -953,7 +1006,7 @@ impl RideMachine {
             Reply::Kept => (AnswerResult::Kept, None, None),
             Reply::Failed(reason) => {
                 self.failures += 1;
-                self.controller.forget_command();
+                self.resistance.forget_command();
                 self.commands_held_until = Instant(self.now.0 + COMMAND_RETRY_MS);
                 // A lost link explains itself.
                 if !self.is_trainer_lost() {
@@ -993,9 +1046,30 @@ impl RideMachine {
 impl From<Order> for TrainerCommand {
     fn from(order: Order) -> Self {
         match order {
-            Order::SetPower(watts) => Self::TargetPower { watts: watts.0 },
+            Order::Hold(Load::Power(watts)) => Self::TargetPower { watts: watts.0 },
+            Order::Hold(Load::Road(road)) => Self::Gradient {
+                percent: road.grade.0,
+            },
+            Order::Hold(Load::Level(level)) => Self::Level {
+                percent: level.as_percent(),
+            },
             Order::Release => Self::ErgOff,
         }
+    }
+}
+
+/// Has the metrics follow what the engine says.
+fn follow(metrics: &mut Option<RideMetrics>, ftp: Watts, event: &engine::Event) {
+    match (event.kind, metrics) {
+        (EventKind::Started, metrics) => {
+            *metrics = Some(RideMetrics::new(MetricsConfig::new(ftp), event.at));
+        }
+        (EventKind::LapCompleted(_), Some(metrics)) => {
+            metrics.lap(event.at);
+        }
+        (EventKind::Paused(_), Some(metrics)) => metrics.pause(event.at),
+        (EventKind::Resumed, Some(metrics)) => metrics.resume(event.at),
+        _ => {}
     }
 }
 

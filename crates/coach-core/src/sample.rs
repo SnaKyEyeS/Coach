@@ -4,11 +4,14 @@
 //! the rest of the app as a [`Sample`]: a [`Reading`] stamped with its source
 //! and its receive time.
 
+use serde::{Deserialize, Serialize};
+
 use crate::units::{Bpm, Celsius, Instant, LeftBalancePercent, MetresPerSecond, Rpm, Watts};
 
 /// Something a device can do. Roles (which power source is the reference, which
 /// trainer is controlled) are assigned by capability, never by brand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Capability {
     /// Reports power.
     Power,

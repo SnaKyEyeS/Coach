@@ -10,9 +10,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Dates and instants as values; the core never asks what time it is.
+jiff.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# float_roundtrip: what is written and read back is the same number.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+# Says where in a document something is wrong, not only what.
+serde_path_to_error.workspace = true
 thiserror.workspace = true
+uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 proptest.workspace = true
