@@ -14,6 +14,9 @@ const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
 const PANEL_COLOUR := "#2a2236"  ## the app's panels over this world (world.json)
+const PICTURE_AT := 986.0  ## m along the route: the place of picture.webp
+## The named places of the lap, m along the road, for the app's plan of it.
+const PLAN_PLACES := [["Avenue", 360], ["Village", 1600], ["Wheat", 3100], ["Sunflowers", 4500], ["Windmills", 5700], ["Orchard", 7500], ["Farm", 11300]]
 const SUN_AZIMUTH := 283.0  ## low in the west, ahead of the long southern side
 const SUN_ELEVATION := 6.0
 ## The painted light on the near things: from the sun's side, higher.

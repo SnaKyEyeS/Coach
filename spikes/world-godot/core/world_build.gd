@@ -18,6 +18,7 @@ extends RefCounted
 ## loaded beforehand (sources()).
 
 const QUIT_PATIENCE_MS := 30000  ## then the engine's own end is left to happen
+const High := preload("high.gd")
 
 ## Builds given up whose threads have not ended.
 static var _retired: Array[WorldBuild] = []
@@ -236,6 +237,9 @@ func run() -> void:
 		world.extras(content, planting)
 		_tag("(extras)")
 	_stage_done("extras")
+	if _opts.has("sun-shadows") and not cancelled:
+		High.sunlit(content, settings.get("high", {}))
+		_stage_done("sunlit")
 	if cancelled:
 		return
 	progress = 0.94

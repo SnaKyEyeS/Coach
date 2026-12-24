@@ -81,7 +81,7 @@ func _load(id: String) -> void:
 	if opts.has("first-frame"):
 		if opts.has("watch"):
 			await _watch(float(opts.watch))
-		get_tree().quit()
+		_end()
 		return
 	if opts.has("hud"):
 		_hud()
@@ -97,7 +97,7 @@ func _load(id: String) -> void:
 		print("stages ms ", view.stages)
 		_stats()
 		await _bill()
-		get_tree().quit()
+		_end()
 		return
 	if opts.has("capture"):
 		_capture()
@@ -256,7 +256,19 @@ func _sheet() -> void:
 		await _frames(8)
 		(await _image()).save_jpg("%s/at-%05d.jpg" % [dir, roundi(mark)], 0.9)
 		mark += every
-	get_tree().quit()
+	_end()
+
+
+## Ends a harness run. Godot 4.7.2 on Wayland can hang for good while it quits:
+## ~DisplayServerWayland joins its event thread, which sleeps in poll() on a
+## compositor with nothing more to say (seen off-screen, two runs in four). All
+## is written by then, so a watcher ends a process that lingers.
+func _end(code := 0) -> void:
+	if OS.get_name() == "Linux" and DisplayServer.get_name() == "Wayland":
+		var pid := OS.get_process_id()
+		OS.create_process("sh", ["-c", ("exec >/dev/null 2>&1 </dev/null; sleep 6; "
+			+ "grep -qa godot /proc/%d/cmdline && kill -9 %d") % [pid, pid]])
+	get_tree().quit(code)
 
 
 ## Stills at the points named in the route file.
@@ -273,7 +285,7 @@ func _capture() -> void:
 		(await _image()).save_png(path)
 		print("saved ", path, " draws=", _info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
 			" tris=", _info(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
-	get_tree().quit()
+	_end()
 
 
 ## A ride from --from at --speed as numbered frames, 30 to the second, to judge
@@ -292,7 +304,7 @@ func _film() -> void:
 		view.ride(1.0 / 30.0)
 		await _frames(1)
 		(await _image()).save_jpg("%s/%04d.jpg" % [dir, i], 0.92)
-	get_tree().quit()
+	_end()
 
 
 ## What each kind of plant costs: cells are draw calls at most, per surface.
@@ -411,7 +423,7 @@ func _bench() -> void:
 	var within := _report(await _ride_stretches(seconds, held), mode, held)
 	if opts.has("lap"):
 		within = _report(await _ride_lap(seconds), "lap", -1.0) and within
-	get_tree().quit(0 if within else 1)
+	_end(0 if within else 1)
 
 
 func _ride_stretches(seconds: float, held: float) -> Dictionary:

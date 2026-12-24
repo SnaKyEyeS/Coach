@@ -12,6 +12,9 @@ const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
+const PICTURE_AT := 300.0  ## m along the route: the place of picture.webp
+## The named places of the lap, m along the road, for the app's plan of it.
+const PLAN_PLACES := [["Cathedral", 300], ["Glade", 1780], ["Hollow", 2900], ["Lanterns", 5500], ["Boulders", 8300], ["The rise", 9600]]
 const SUN_AZIMUTH := 262.0
 const SUN_ELEVATION := 9.0
 const LIGHT := Vector3(-0.8, 0.45, 0.32)

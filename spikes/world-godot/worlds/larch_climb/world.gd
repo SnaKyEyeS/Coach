@@ -6,6 +6,9 @@ const Peaks := preload("../../kits/leafpaint/peaks.gd")
 const Props := preload("props.gd")
 
 const PANEL_COLOUR := "#15261f"  ## the app's panels over this world (world.json)
+const PICTURE_AT := 1620.0  ## m along the route: the place of picture.webp
+## The named places of the lap, m along the road, for the app's plan of it.
+const PLAN_PLACES := [["Larch wood", 240], ["Alp", 1650], ["Tree line", 2900], ["Meadow", 4200]]
 ## [kind, metres along, side (+1 right), metres from the lane's centre, turn
 ## from facing the lane (rad), cleared radius, scale, [shadow radius, height]]
 const LANDMARKS := [

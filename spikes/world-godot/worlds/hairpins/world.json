@@ -5,5 +5,28 @@
 	"route": "route.json",
 	"length_m": 14698,
 	"climb_m": 429,
-	"panel_colour": "#0e2228"
+	"panel_colour": "#0e2228",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "Pine wood",
+			"at_m": 1700
+		},
+		{
+			"name": "First hairpin",
+			"at_m": 2600
+		},
+		{
+			"name": "The col",
+			"at_m": 7950
+		},
+		{
+			"name": "Descent",
+			"at_m": 10400
+		},
+		{
+			"name": "Larch wood",
+			"at_m": 12300
+		}
+	]
 }

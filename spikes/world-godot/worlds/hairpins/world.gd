@@ -14,6 +14,9 @@ const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
+const PICTURE_AT := 7950.0  ## m along the route: the place of picture.webp
+## The named places of the lap, m along the road, for the app's plan of it.
+const PLAN_PLACES := [["Pine wood", 1700], ["First hairpin", 2600], ["The col", 7950], ["Descent", 10400], ["Larch wood", 12300]]
 const SUN_AZIMUTH := 14.0  ## behind the peaks, a little east of the col
 const SUN_ELEVATION := 7.0
 ## The painted light on the near things: low, from the east.

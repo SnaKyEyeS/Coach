@@ -12,6 +12,7 @@ and a sky, and a rider rides it at a speed given from outside.
     ./run.sh --capture DIR [--shots 1234]      # the world's four stills at 1920x1080
     ./run.sh --film DIR --from 1270 --frames 90 --speed 5   # JPG frames at 30 per second
     ./run.sh --quality igpu                    # the cheaper look
+    ENGINE="--gpu-index 0 --rendering-method forward_plus" ./run.sh --quality high   # the dedicated card's
     ./run.sh --bench 16 [--report FILE]        # frame times over the whole route
     tools/bench_all.sh [--seconds N] [--out FILE] [WORLD...]   # every world, quiet machine
     tools/bench.py GODOT_BINARY                # the whole measurement matrix
@@ -56,6 +57,12 @@ time under 12 ms, at most 1200 draw calls in a frame, 3 million triangles, 300,0
 - the second tier (`--quality igpu`) draws less dense and less far, without glow; a world can drop or
   thin whole kinds for it: `quality_rules(quality)` returns `{"drop": ["moss*"], "range":
   {"tuft*": 0.6}, "keep": {"flower*": 0.5}}`.
+- the tier above (`--quality high`, for a dedicated card) is the same world with 4x MSAA, a real
+  sun shadow and, under Forward+ only, lit haze under the leaves
+  (`core/high.gd`). Painted shaders are given a lit twin at build time, which shows their own colours
+  in the sun. A world tunes it with `"high"` in `settings()`: `shade`, `leaf_shade` (what a shadow
+  multiplies by, linear), `elevation` (of the shadowing sun, degrees, at least), `reach` (m), `air`
+  (`density`, `colour`, `sun`).
 
 **Fades and the eye.** A shader that draws planted things includes `core/shaders/plants.gdshaderinc`
 and multiplies in `vertex()`:
@@ -152,7 +159,7 @@ path, and checks what follows.
 
 | member | what it does |
 |---|---|
-| `prepare(world, route := "", quality := "full", from := 0.0)` | builds, over some frames. Ends in `world_ready` or `error`. Calling it again replaces the world. `quality`: `"full"` or `"igpu"` |
+| `prepare(world, route := "", quality := "full", from := 0.0)` | builds, over some frames. Ends in `world_ready` or `error`. Calling it again replaces the world. `quality`: `"high"`, `"full"` or `"igpu"` |
 | `set_motion(speed, cadence := -1.0, grade := NAN, distance := NAN)` | m/s; rev/min (below 0 unknown, 0 coasting); rise over run on the trainer (posture only); metres since the route's start, laps included. A distance error is eased out, above 30 m jumped. Silent for `silence_timeout` (3 s), the rider stops |
 | `set_free_rect(rect)`, `set_gap(rect)` | the band the tiles leave clear and the hole for the wheels, in the view's own coordinates; call on every layout or zoom change. Defaults: the ride screen's, scaled |
 | `set_clock(minutes)` | the ride's minutes, for a world whose light moves (the view counts by itself from there) |
@@ -214,6 +221,12 @@ the app's last `distance` if it sends one. The embed test stalls frames on purpo
 shadow, lightness under 15 of 100); `tools/make_world_json.gd` writes it to `world.json` as
 `panel_colour`. The app draws its panels over that world in it, 0.90 opaque, and in its neutral
 colour without it.
+
+**The picker's picture.** `tools/make_pictures.gd` (needs a window) writes each world's
+`picture.webp`, 960x540, at the place its `world.gd` names in `const PICTURE_AT`; then
+`tools/make_world_json.gd` names it in `world.json` as `picture`. Run both after a change to how a
+world looks. `const PLAN_PLACES := [[name, metres], ...]` names the places of the lap; it goes to
+`world.json` as `landmarks`, `[{"name", "at_m"}]`. The picture is read with `Image.load_from_file` on its path on disk: no import step.
 
 ## The stand-alone harness
 
