@@ -3,7 +3,8 @@ extends VBoxContainer
 ## efforts. Reads the `review` area.
 
 signal close_wanted
-signal publish_wanted(id: String)
+## An offer's command, to be sent as it is.
+signal command_wanted(command: Variant)
 signal coach_wanted(title: String)
 signal upload_answered(id: String, send: bool)
 
@@ -194,13 +195,24 @@ func _actions(ride: Dictionary) -> Control:
 		open.pressed.connect(func() -> void: OS.shell_open(page))
 	else:
 		open.tooltip_text = "This ride is not on intervals.icu."
-	var publish := UI.button("Publish to Strava", "", func() -> void: publish_wanted.emit(str(ride.id)))
-	publish.disabled = not ride.get("can_publish", false)
 	var coach := UI.button("Ask the coach about this ride", "",
 		func() -> void: coach_wanted.emit(str(ride.title)))
-	var row := UI.flow(10, [open, publish, coach])
+	var row := UI.flow(10, [open, coach])
 	# How far publishing is, or why it cannot be: said where it is read.
-	return UI.vbox(8, [row, UI.paragraph(str(ride.publication_text), "SmallMuted", 1.4)])
+	var words := str(ride.publication_text)
+	for offer: Dictionary in ride.get("offers", []):
+		if offer.action != CoreTypes.Action.PUBLISH:
+			continue
+		var prepare := UI.button(str(offer.label), "", func() -> void: command_wanted.emit(offer.command))
+		prepare.disabled = offer.refused_text != null
+		row.add_child(prepare)
+		row.move_child(prepare, 1)
+		# Until it is on its way there, what preparing does is what is to say.
+		if offer.refused_text != null:
+			words = str(offer.refused_text)
+		elif offer.about_text != null and str(ride.publication_state) in ["open", "declined"]:
+			words = str(offer.about_text)
+	return UI.vbox(8, [row, UI.paragraph(words, "SmallMuted", 1.4)])
 
 
 ## A figure with its unit on the same baseline.

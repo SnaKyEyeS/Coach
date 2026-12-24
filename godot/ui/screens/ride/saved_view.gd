@@ -4,6 +4,8 @@ extends CenterContainer
 
 signal done
 signal upload_answered(id: String, send: bool)
+## The answer to the question about Strava: an offer's command, as it is.
+signal command_wanted(command: Variant)
 ## To make the FIT file of the ride again.
 signal fit_wanted(id: String)
 
@@ -53,8 +55,29 @@ func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}, ha
 			var upload := UploadLine.new(ride)
 			upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
 			list.add_child(upload)
+		if ride.get("publication_question") != null:
+			list.add_child(_publication(ride.publication_question))
 	var button := UI.button("Back to the calendar", "Primary", func() -> void: done.emit(), 46)
 	list.add_child(button)
 	button.ready.connect(func() -> void: button.grab_focus(true))
 	list.custom_minimum_size.x = 420
 	add_child(UI.panel("Modal", list))
+
+
+## What the core asks about Strava once a ride is saved, in its words. "No" is
+## marked as chosen already, and can still be said: that ends the question.
+func _publication(question: Dictionary) -> Control:
+	var box := UI.vbox(10, [UI.paragraph(str(question.text), "", 1.4)])
+	var buttons := UI.flow(10)
+	box.add_child(buttons)
+	for offer: Dictionary in question.offers:
+		var button := UI.button(str(offer.label), "NavCurrent" if offer.is_chosen else "",
+			func() -> void: command_wanted.emit(offer.command))
+		button.disabled = offer.refused_text != null
+		button.set_meta("focus_key", "strava " + str(offer.action))
+		buttons.add_child(button)
+	for offer: Dictionary in question.offers:
+		for words: Variant in [offer.about_text, offer.refused_text]:
+			if words != null:
+				box.add_child(UI.paragraph(str(words), "SmallMuted", 1.4))
+	return box

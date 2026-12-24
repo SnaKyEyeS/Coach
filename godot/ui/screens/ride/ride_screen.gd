@@ -72,6 +72,7 @@ func compose() -> Control:
 		saved.fit_wanted.connect(_make_fit)
 		saved.upload_answered.connect(func(id: String, send: bool) -> void:
 			core.act("answer_upload", {"id": id, "send": send}))
+		saved.command_wanted.connect(shell.carry_out)
 		return saved
 	if last_setup.is_empty():
 		var text := "Starting the ride…" if core.status() == "ready" else "Connecting to the core…"

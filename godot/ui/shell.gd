@@ -32,6 +32,13 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## The files being imported, or the last that were.
+var imports := ImportRun.new()
+## The pop-up of the ride made ready for Strava, while it is up.
+var _post: Popover
+## How its words are copied, and its folder and page opened; tests stand in.
+var copy_text := DisplayServer.clipboard_set
+var open_outside := OS.shell_open
 ## The question that closing the window in a ride asks, while it is asked.
 var closing_box: CloseQuestion
 ## Forces dark or light whatever the settings say (captures).
@@ -99,6 +106,7 @@ func _ready() -> void:
 	screen_name = "home"
 	_apply_theme()
 	_follow_ride()
+	_follow_post()
 
 
 func setting(key: String, otherwise: Variant) -> Variant:
@@ -280,6 +288,58 @@ func close_popover() -> void:
 		was.queue_free()
 
 
+## Sends a command the core offered, as it is; a refusal is said in the notices.
+func carry_out(command: Variant) -> void:
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+
+
+## The ride the core has made ready for Strava is shown while there is one.
+func _follow_post() -> void:
+	var post: Variant = core.object("strava_post").get("post")
+	var is_up := _post != null and popover == _post
+	if not post is Dictionary:
+		if is_up:
+			close_popover()
+		return
+	var when := ""
+	var ride: Variant = core.object("review").get("open")
+	if ride is Dictionary and str(ride.id) == str(post.ride_id):
+		when = Format.text(ride, "when_text")
+	if is_up:
+		# The same words and drawings, and what he has just said of it.
+		var focus := get_viewport().gui_get_focus_owner()
+		var key: Variant = focus.get_meta("focus_key") if focus and focus.has_meta("focus_key") else null
+		var content := _post_content(post, _post.get_meta("when") if when.is_empty() else when)
+		_post.set_content(content)
+		if key != null:
+			for node: Control in content.find_children("*", "Button", true, false):
+				if node.get_meta("focus_key", "") == key:
+					node.grab_focus.call_deferred()
+		return
+	# What gives way to it is closed as if by the rider: its ride is let go.
+	close_popover()
+	_post = Popover.new(_post_content(post, when), StravaPostView.WIDTH)
+	_post.set_meta("when", when)
+	_post.closed.connect(func() -> void:
+		_post = null
+		if core.object("strava_post").get("post") is Dictionary:
+			core.act("close_strava_post"))
+	open_popover(_post)
+
+
+func _post_content(post: Dictionary, when: String) -> StravaPostView:
+	var view := StravaPostView.new(post, when)
+	view.close_wanted.connect(close_popover)
+	view.command_wanted.connect(carry_out)
+	view.copy_wanted.connect(func(text: String) -> void: copy_text.call(text))
+	view.open_wanted.connect(func(what: String) -> void: open_outside.call(what))
+	return view
+
+
 ## `text` empty takes the line away. Not over a ride.
 func say_preparing(text: String) -> void:
 	_preparing.text = text
@@ -362,11 +422,7 @@ static func _answers(question: Dictionary) -> Array:
 func _answer_question(command: Variant) -> void:
 	if _asking:
 		close_popover()
-	var proxy := core
-	var result: Dictionary = await proxy.send(command)
-	if not result.get("ok", false):
-		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+	await carry_out(command)
 
 
 ## Asks it over the screen as soon as it is there, with "no" already chosen. Closed
@@ -447,6 +503,8 @@ func _on_changed(area: String) -> void:
 				_renew_ride_menu()
 		"notices":
 			_on_notices()
+		"strava_post":
+			_follow_post()
 		"settings":
 			_apply_zoom()
 			if _wanted_dark() != Tokens.dark:

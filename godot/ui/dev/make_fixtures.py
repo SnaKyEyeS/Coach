@@ -828,10 +828,33 @@ def step6(data):
             "speed_text": f"{live_['speed_kmh']:.1f} km/h", "speed_number_text": f"{live_['speed_kmh']:.1f}"})
 
 
+def publish_offer(ride_id):
+    return offer("publish", "Prepare for Strava", {"prepare_strava_post": {"ride_id": ride_id}},
+                 about_text="Puts a file in your downloads and writes the words. You upload it yourself.")
+
+
+def strava_post():
+    """A ride made ready for Strava; the fixture core gives it the ride's id, a road
+    and the answers."""
+    folder = "/home/rider/Downloads"
+    name = "2026-12-21 The Hairpins.fit"
+    return {"ride_id": "", "title": "The Hairpins · Sweet spot 3 × 10 min",
+            "description": "Indoor ride\n1:04 · 31.0 km · 612 m climbed\nWorkout: 3 × 10 min at 183–193 W\n"
+                           "Average 148 W, normalized 151 W",
+            "file_path": f"{folder}/{name}", "file_name": name, "folder_path": folder,
+            "upload_url": "https://www.strava.com/upload/select",
+            "notes": ["It is not known yet what Strava makes of such a file. Let only yourself see it at "
+                      "first, and look whether it is called a Virtual Ride.",
+                      "Strava may look up its own heights for the place, and then shows another profile and "
+                      "another climb than yours."],
+            "map": [], "altitudes_m": [], "offers": []}
+
+
 def review_offers(ride):
     rid = {"id": ride["id"]}
     offers = [offer("rename", "Rename", None),
               offer("delete", "Delete", {"delete_ride": rid}, confirm_text=f'Delete "{ride["title"]}"?')]
+    offers.insert(0, publish_offer(ride["id"]))
     if ride["asks_to_upload"]:
         offers += [offer("upload", "Send to intervals.icu", {"answer_upload": {**rid, "send": True}}),
                    offer("keep_here", "Keep it here", {"answer_upload": {**rid, "send": False}})]
@@ -900,6 +923,8 @@ def main():
               confirm_text=unfinished["discard_question"]),
     ]
     step6(data)
+    data["states"]["strava_post"] = {"post": None}
+    data["strava_post"] = strava_post()
     out = HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")

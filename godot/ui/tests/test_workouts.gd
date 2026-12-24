@@ -98,7 +98,8 @@ func test_a_file_is_imported_once_and_said() -> void:
 	var dialog: FileDialog = stage.shell.screen.get("file_dialog")
 	check(dialog.filters[-1].ends_with("All files"), "any file may be chosen")
 	var before := stage.fixture.sent.size()
-	dialog.file_selected.emit("/home/rider/Openers.zwo")
+	equal(dialog.file_mode, FileDialog.FILE_MODE_OPEN_FILES, "several may be chosen")
+	dialog.files_selected.emit(PackedStringArray(["/home/rider/Openers.zwo"]))
 	await stage.frames(8)
 	equal(stage.fixture.sent.slice(before), [{"import_file": {"path": "/home/rider/Openers.zwo"}}], "sent once")
 	check(stage.texts().contains("Imported “Openers”."), "said")
@@ -109,10 +110,84 @@ func test_a_file_is_imported_once_and_said() -> void:
 func test_a_failed_import_says_why() -> void:
 	var stage := await _at_the_workouts(_library())
 	stage.fixture.fail_with = "notes.txt: is not a workout file this app knows"
-	stage.shell.screen.call("import_file", "/home/rider/notes.txt")
+	stage.shell.screen.call("import_files", PackedStringArray(["/home/rider/notes.txt"]))
 	await stage.frames(8)
 	check(stage.texts().contains("is not a workout file this app knows"), "the core's reason")
 	check(not stage.texts().contains("Imported"), "nothing claimed")
+
+
+## The core answers each file for itself; the fixture's answers are given in
+## place of its own.
+class Answers extends Node:
+	var given: Array = []
+	var asked: Array = []
+
+	signal reply(result: Dictionary)
+
+	## The fixture, whose states are still shown.
+	var states: Node
+
+	func state(area: String) -> Dictionary:
+		return states.state(area)
+
+	func send(command: Variant) -> Signal:
+		asked.append(command)
+		(func() -> void: reply.emit(given.pop_front())).call_deferred()
+		return reply
+
+
+static func _came(imported: Dictionary) -> Dictionary:
+	return {"ok": true, "answer": {"imported": imported}}
+
+
+static func _refused(why: String, kind := "bad_file") -> Dictionary:
+	return {"ok": false, "failure": {"kind": kind, "message": why, "details": []}}
+
+
+func test_several_files_are_said_together() -> void:
+	var stage := await _at_the_workouts(_library())
+	var answers := Answers.new()
+	answers.given = [_came({"ride": {"ride": "a", "is_known": false}}), _came({"ride": {"ride": "b", "is_known": true}}),
+		_refused("c.fit: is cut short"), _came({"course": {"course": "d", "has_altitude": false, "left_out": []}}),
+		_came({"ride": {"ride": "e", "is_known": false}})]
+	var proxy: CoreProxy = stage.shell.core
+	var real: Node = proxy.backend
+	answers.states = real
+	proxy.backend = answers
+	var said_to_fail: Array[String] = []
+	proxy.failed.connect(func(message: String) -> void: said_to_fail.append(message))
+	var paths := PackedStringArray(["/r/a.fit", "/r/b.fit", "/r/c.fit", "/r/d.gpx", "/r/e.fit"])
+	stage.shell.screen.call("import_files", paths)
+	await stage.frames(12)
+	var asked: Array = answers.asked.duplicate()
+	proxy.backend = real
+	answers.free()
+	equal(asked.map(func(command: Dictionary) -> String: return command.import_file.path),
+		Array(paths), "one command a file, in order")
+	for line: String in ["Imported 3 of 5 files: 2 rides, 1 route.", "1 ride was there already.",
+			"d.gpx has no altitude, so its route is flat.", "1 file was refused:", "c.fit: is cut short"]:
+		check(stage.texts().contains(line), "said: " + line)
+	equal(said_to_fail, [] as Array[String], "no notice a file")
+
+
+func test_a_lost_core_ends_an_import_and_it_outlives_the_screen() -> void:
+	var stage := await _at_the_workouts(_library())
+	var answers := Answers.new()
+	answers.given = [_came({"ride": {"ride": "a", "is_known": false}}),
+		_refused("The core is not connected.", "disconnected")]
+	var proxy: CoreProxy = stage.shell.core
+	var real: Node = proxy.backend
+	answers.states = real
+	proxy.backend = answers
+	stage.shell.screen.call("import_files", PackedStringArray(["/r/a.fit", "/r/b.fit", "/r/c.fit"]))
+	stage.shell.go("home")
+	await stage.frames(12)
+	var tried := answers.asked.size()
+	proxy.backend = real
+	answers.free()
+	equal(tried, 2, "the third is not tried")
+	equal(stage.shell.imports.refused, PackedStringArray(["Stopped at b.fit: The core is not connected."]), "said")
+	check(not stage.shell.imports.is_running(), "over")
 
 
 func test_what_else_a_file_may_hold_is_said() -> void:

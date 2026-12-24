@@ -17,6 +17,7 @@ var _shots := {
 	"home-planned": ["mockup", "ready", _planned.bind(false)],
 	"home-planned-move": ["mockup", "ready", _planned.bind(true)],
 	"home-popover-upload": ["mockup", "ready", _popover_upload],
+	"home-strava-post": ["mockup", "ready", _strava_post],
 	"recover": ["mockup", "ready", _recover.bind(false)],
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
@@ -377,6 +378,13 @@ func _popover_upload(stage: Stage) -> void:
 			"target_w": 105.0, "average_power_w": 512.0, "max_power_w": 724.0,
 			"max_heart_rate": 171.0, "average_cadence": 104.0}]}, true)
 	stage.fixture.set_area("review", review)
+
+
+## The past ride made ready for Strava.
+func _strava_post(stage: Stage) -> void:
+	await _popover(stage)
+	await stage.frames()
+	stage.press("Prepare for Strava")
 
 
 func _recover(stage: Stage, sure: bool) -> void:

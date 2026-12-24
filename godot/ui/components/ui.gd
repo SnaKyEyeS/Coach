@@ -64,6 +64,14 @@ static func file_dialog(title: String, filters: PackedStringArray, chosen: Calla
 	return node
 
 
+## As `file_dialog`, for several files at once: `chosen` gets their paths.
+static func files_dialog(title: String, filters: PackedStringArray, chosen: Callable) -> FileDialog:
+	var node := file_dialog(title, filters, func(_path: String) -> void: pass)
+	node.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	node.files_selected.connect(chosen)
+	return node
+
+
 static func vbox(gap: int, children: Array = []) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", gap)
