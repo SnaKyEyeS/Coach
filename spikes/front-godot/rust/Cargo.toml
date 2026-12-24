@@ -1,0 +1,19 @@
+# Detached from the main workspace on purpose (spike).
+[workspace]
+
+[package]
+name = "coach-front-godot"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+coach-core = { path = "../../../crates/coach-core" }
+godot = "0.5"
+jiff = "0.2"
+
+[profile.release]
+debug = 0

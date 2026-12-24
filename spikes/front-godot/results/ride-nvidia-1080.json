@@ -1,0 +1,64 @@
+{
+ "tag": "ride-nvidia-1080",
+ "size": [
+  1920,
+  1080
+ ],
+ "args": [
+  "--ui-screen",
+  "ride",
+  "--ui-zoom",
+  "1.3333",
+  "--ui-bench",
+  "45"
+ ],
+ "driver": "wayland",
+ "xwayland": false,
+ "first_frame_s": 2.29,
+ "cpu_percent_of_one_core": 6.7,
+ "rss_mb": 721,
+ "pss_mb": 577,
+ "gpu_busy_percent": {},
+ "threads_cpu": {
+  "godot": 6.2
+ },
+ "nvidia": {
+  "sm_percent": "-",
+  "fb_mb": "216"
+ },
+ "other_godot_or_rustc_max": 15,
+ "window": [
+  [
+   "(1920, 1080)",
+   "False"
+  ]
+ ],
+ "screen_on": [
+  true
+ ],
+ "exit": 0,
+ "app": {
+  "drawn": {
+   "count": 2677,
+   "max_ms": 50.5730018615723,
+   "mean_ms": 16.8051124326231,
+   "over_25ms": 13,
+   "p99_ms": 18.6539993286133,
+   "per_second": 59.483584275029
+  },
+  "driver": "Wayland",
+  "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
+  "loop": {
+   "count": 2677,
+   "max_ms": 50.6349983215332,
+   "mean_ms": 16.8051187902143,
+   "over_25ms": 13,
+   "p99_ms": 18.8059997558594,
+   "per_second": 59.483584275029
+  },
+  "window": [
+   1920,
+   1080
+  ]
+ }
+}

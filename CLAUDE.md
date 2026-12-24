@@ -6,7 +6,7 @@ A personal project, private use only: a native indoor-cycling trainer app to rep
 
 ## Status
 
-Design phase, no code yet (2026-12-23). **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
+Core layers built and tested on simulated devices; interface being rebuilt in Godot (2026-12-24). **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
 
 ## The `.plans/` folder
 
@@ -49,9 +49,12 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 
 ## Design direction
 
-- One native Rust process: UI-agnostic core crate (protocol parsing, workout engine, ERG controller, metrics, FIT recording) + Bluetooth + a GPUI front end (version pinned). Being checked against research on 2026-12-23; see `.plans/`.
+- Since 2026-12-24 (decisions in `.plans/decisions.md`; `.plans/architecture.md`, "Version 2"): a Rust core and a Godot 4 interface, as two processes.
+  - Core, UI-agnostic crates: `coach-core` (codecs, workout, engine, control, metrics, physics, domain model), `coach-devices` (Bluetooth, simulator, device hub), `coach-record` (journal, FIT), `coach-session` (one ride), `coach-store` (SQLite + ride directories), `coach-sync` (formats, imports, intervals.icu), `coach-app-core` (the application: commands in, state snapshots out), the MCP server and the coach chat. A host process owns them and serves the interface over a local socket.
+  - Interface and virtual worlds: one Godot 4 window. It draws; it computes no domain numbers. A ride must survive a crash of the interface.
+  - `coach-cli` is a development harness and another client of the same core. `coach-app` (GPUI) is the earlier front end, being retired.
 - The FIT files the app records are kept locally as well as uploaded.
-- First step: a terminal-only Bluetooth spike against the three real devices.
+- Spikes live in `spikes/` (stand-alone projects, not part of the workspace).
 
 ## Machine notes
 

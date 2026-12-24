@@ -1,0 +1,66 @@
+{
+ "tag": "home-idle-nolowproc-1080",
+ "size": [
+  1920,
+  1080
+ ],
+ "args": [
+  "--ui-screen",
+  "home",
+  "--ui-no-lowproc",
+  "--ui-bench",
+  "30"
+ ],
+ "driver": "wayland",
+ "xwayland": false,
+ "first_frame_s": 0.72,
+ "cpu_percent_of_one_core": 9.3,
+ "rss_mb": 312,
+ "pss_mb": 178,
+ "gpu_busy_percent": {
+  "i915:render": 5.6
+ },
+ "threads_cpu": {
+  "godot": 9.1
+ },
+ "nvidia": null,
+ "other_godot_or_rustc_max": 10,
+ "window": [
+  [
+   "(1920, 1080)",
+   "False"
+  ],
+  [
+   "(1920, 1080)",
+   "True"
+  ]
+ ],
+ "screen_on": [
+  true
+ ],
+ "exit": 0,
+ "app": {
+  "drawn": {
+   "count": 1798,
+   "max_ms": 29.6609992980957,
+   "mean_ms": 16.6806657290432,
+   "over_25ms": 1,
+   "p99_ms": 17.2940006256104,
+   "per_second": 59.9167064472942
+  },
+  "driver": "Wayland",
+  "gpu": "Intel(R) Iris(R) Xe Graphics (ADL GT2)",
+  "loop": {
+   "count": 1798,
+   "max_ms": 29.6509990692139,
+   "mean_ms": 16.6806635251963,
+   "over_25ms": 1,
+   "p99_ms": 17.3159999847412,
+   "per_second": 59.9167064472942
+  },
+  "window": [
+   1920,
+   1080
+  ]
+ }
+}

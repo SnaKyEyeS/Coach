@@ -1,0 +1,63 @@
+{
+ "tag": "ride-1200-rerun",
+ "size": [
+  1920,
+  1200
+ ],
+ "args": [
+  "--ui-screen",
+  "ride",
+  "--ui-zoom",
+  "1.3333",
+  "--ui-bench",
+  "60"
+ ],
+ "driver": "wayland",
+ "xwayland": false,
+ "first_frame_s": 2.92,
+ "cpu_percent_of_one_core": 7.7,
+ "rss_mb": 330,
+ "pss_mb": 257,
+ "gpu_busy_percent": {
+  "i915:render": 18.1
+ },
+ "threads_cpu": {
+  "godot": 7.5
+ },
+ "nvidia": null,
+ "other_godot_or_rustc_max": 10,
+ "window": [
+  [
+   "(1920, 1200)",
+   "False"
+  ]
+ ],
+ "screen_on": [
+  true
+ ],
+ "exit": 0,
+ "app": {
+  "drawn": {
+   "count": 3582,
+   "max_ms": 51.015998840332,
+   "mean_ms": 16.7553143503944,
+   "over_25ms": 12,
+   "p99_ms": 17.8010005950928,
+   "per_second": 59.6660142382899
+  },
+  "driver": "Wayland",
+  "gpu": "Intel(R) Iris(R) Xe Graphics (ADL GT2)",
+  "loop": {
+   "count": 3582,
+   "max_ms": 51.0359992980957,
+   "mean_ms": 16.7553207923553,
+   "over_25ms": 12,
+   "p99_ms": 17.8110008239746,
+   "per_second": 59.6660142382899
+  },
+  "window": [
+   1920,
+   1200
+  ]
+ }
+}

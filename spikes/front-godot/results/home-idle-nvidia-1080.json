@@ -1,0 +1,57 @@
+{
+ "tag": "home-idle-nvidia-1080",
+ "size": [
+  1920,
+  1080
+ ],
+ "args": [
+  "--ui-screen",
+  "home",
+  "--ui-bench",
+  "40"
+ ],
+ "driver": "wayland",
+ "xwayland": false,
+ "first_frame_s": 1.33,
+ "cpu_percent_of_one_core": 2.7,
+ "rss_mb": 591,
+ "pss_mb": 453,
+ "gpu_busy_percent": {},
+ "threads_cpu": {
+  "godot": 2.7
+ },
+ "nvidia": {
+  "sm_percent": "-",
+  "fb_mb": "212"
+ },
+ "other_godot_or_rustc_max": 15,
+ "window": [
+  [
+   "(1920, 1080)",
+   "False"
+  ]
+ ],
+ "screen_on": [
+  true
+ ],
+ "exit": 0,
+ "app": {
+  "drawn": {
+   "per_second": 0.0
+  },
+  "driver": "Wayland",
+  "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
+  "loop": {
+   "count": 5797,
+   "max_ms": 11.6920003890991,
+   "mean_ms": 6.89999706761188,
+   "over_25ms": 0,
+   "p99_ms": 7.03000020980835,
+   "per_second": 144.902891441338
+  },
+  "window": [
+   1920,
+   1080
+  ]
+ }
+}
