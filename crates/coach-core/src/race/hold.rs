@@ -65,8 +65,8 @@ const PLAINLY_MORE: f64 = 2.0;
 /// [`TO_PASS`]. Below 1 + [`MORE_IN_THE_WIND`], so that it does not go back and forth.
 const STILL_MORE: f64 = 0.96;
 
-/// Who gives this share less than his speed takes at the front, for so many seconds, wants
-/// to go back.
+/// Who gives this share less than his speed takes at the front, and than he usually gives,
+/// for so many seconds, wants to go back.
 const EASED: f64 = 0.20;
 const TO_FALL_BACK: f64 = 1.5;
 /// A wheel is his again when he is so near behind it, in metres.
@@ -74,7 +74,9 @@ const BACK_WITHIN: f64 = 1.5;
 
 /// Over how long his power is smoothed, in seconds.
 const SMOOTHED_OVER: f64 = 0.6;
-/// The same for what the wheel takes.
+/// Over how long it is taken together to know what he usually gives, in seconds.
+const USUAL_OVER: f64 = 40.0;
+/// [`SMOOTHED_OVER`] for what the wheel takes.
 const NEED_SMOOTHED_OVER: f64 = 1.5;
 
 /// What the rider on the trainer does about the wheel ahead.
@@ -99,6 +101,8 @@ pub(super) struct Hold {
     wheel: Option<usize>,
     kept_j: f64,
     power_w: f64,
+    /// The same over a longer time.
+    usual_w: f64,
     /// What the wheel takes, and what its speed takes in the wind.
     need_w: f64,
     wind_w: f64,
@@ -133,6 +137,7 @@ impl Hold {
             wheel: None,
             kept_j: 0.0,
             power_w: 0.0,
+            usual_w: 0.0,
             need_w: 0.0,
             wind_w: 0.0,
             more_s: 0.0,
@@ -226,6 +231,7 @@ impl Hold {
         step_s: f64,
     ) {
         self.power_w += (power_w - self.power_w) * (step_s / SMOOTHED_OVER).min(1.0);
+        self.usual_w += (power_w - self.usual_w) * (step_s / USUAL_OVER).min(1.0);
         if is_new {
             (self.more_s, self.less_s) = (0.0, 0.0);
         }
@@ -235,7 +241,9 @@ impl Hold {
             let takes = parameters.power_at(rolling.speed, rolling.gradient, 1.0, 0.0);
             let less = (EASED * takes).max(AT_LEAST_W);
             self.more_s = count(self.more_s, self.power_w > takes, step_s);
-            self.less_s = count(self.less_s, self.power_w < takes - less, step_s);
+            // Too little for this speed, and less than he has been giving: he eases off.
+            let eases = self.power_w < takes - less && self.power_w < (1.0 - EASED) * self.usual_w;
+            self.less_s = count(self.less_s, eases, step_s);
             return;
         };
         // At a steady speed: a wheel that slows down for a moment is no reason to pass.

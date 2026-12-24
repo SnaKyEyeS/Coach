@@ -253,3 +253,27 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn who_sprints_does_not_wait() {
+    let mut pair = Pair::new(1.0);
+    pair.ride(30, |_| 180.0);
+    let begun = pair.seconds;
+    while pair.hold.stance() != Stance::Passing && pair.seconds < begun + 5.0 {
+        pair.step(850.0);
+    }
+    let waited = pair.seconds - begun;
+    assert!(waited < 0.8, "{waited}");
+}
+
+#[test]
+fn going_hard_to_close_a_gap_is_not_passing() {
+    let mut pair = Pair::new(8.0);
+    let mut seen = Vec::new();
+    while pair.gap() > THERE_WITHIN && pair.seconds < 60.0 {
+        pair.step(320.0);
+        seen.push(pair.hold.stance());
+    }
+    assert!(pair.seconds < 30.0, "{}", pair.seconds);
+    assert!(!seen.contains(&Stance::Passing));
+}

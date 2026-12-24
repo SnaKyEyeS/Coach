@@ -75,7 +75,7 @@ const STEADY: Traits = Traits {
     uphill: 1.0,
     stays: by_road(1.5, 1.2),
     answers: by_road(0.04, 0.10),
-    attacks: by_road(0.1, 0.3),
+    attacks: by_road(0.05, 0.3),
     attacks_late: 2.0,
     attack_power: 1.6,
     attack_s: 45.0,

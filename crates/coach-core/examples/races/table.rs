@@ -8,7 +8,9 @@ use coach_core::race::plan::{BotPlan, Style};
 use coach_core::race::result::RiderId;
 
 use crate::Failure;
-use crate::field::{attack_at, bot, bots, bots_by_rank, flat, hills, race, ride, summit};
+use crate::field::{
+    attack_at, bot, bots, bots_by_rank, flat, hills, long_hills, race, ride, summit,
+};
 use crate::person::{Manner, Person};
 
 pub fn row(what: &str, found: &str, wanted: &str) {
@@ -251,6 +253,71 @@ pub fn company(races: u32) -> Result<(), Failure> {
         "Steady bots by themselves, 20 km flat, km/h",
         &told.join(", "),
         "3: +5 % or more, 5: +10 % or more",
+    );
+    Ok(())
+}
+
+/// A race of about 90 minutes over hills with bots of all kinds: who wins, how spread out
+/// they are, and what they give.
+pub fn a_long_race(races: u32) -> Result<(), Failure> {
+    const FIELD: [(Style, usize); 5] = [
+        (Style::Steady, 4),
+        (Style::Climber, 2),
+        (Style::Sprinter, 2),
+        (Style::Attacker, 2),
+        (Style::WheelSucker, 2),
+    ];
+    let field = || {
+        let styles = FIELD.iter().flat_map(|(style, count)| vec![*style; *count]);
+        let field = (1..)
+            .zip(styles)
+            .map(|(number, style)| bot(number, 100.0, style));
+        field.collect::<Vec<_>>()
+    };
+    let course = long_hills()?;
+    let (mut wins, mut first_s, mut last_s) = ([0; 5], 0.0, 0.0);
+    let (mut with, mut work_j, mut seconds) = (0, 0.0, 0.0);
+    for seed in 0..races {
+        let mut race = race(field(), &course, seed)?;
+        ride(&mut race, &mut absent(), |race| {
+            let racing = race
+                .riders()
+                .into_iter()
+                .filter(|v| v.ranked.time_s.is_none());
+            for view in racing.filter(|view| view.ranked.rider != RiderId::Human) {
+                work_j += 0.1 * view.power.as_f64();
+                seconds += 0.1;
+            }
+        });
+        let times: Vec<f64> = race.ranking().iter().filter_map(|r| r.time_s).collect();
+        let (first, last) = times.first().zip(times.last()).ok_or("nobody came home")?;
+        first_s += first;
+        last_s += last;
+        with += times.iter().filter(|time| *time - first < 15.0).count();
+        if let Some(winner) = bots_by_rank(&race).first() {
+            let mut before = 0;
+            for (wins, (_, count)) in wins.iter_mut().zip(FIELD) {
+                *wins += usize::from((before..before + count).contains(winner));
+                before += count;
+            }
+        }
+    }
+    let each = f64::from(races);
+    let wins: Vec<String> = wins
+        .iter()
+        .zip(FIELD)
+        .map(|(wins, (style, count))| format!("{count} {style:?} {:.0} %", percent(*wins, races)))
+        .collect();
+    row(
+        "12 of all kinds, 48 km with five climbs",
+        &format!(
+            "{:.0} min, the last {:.1} min later, {:.1} within 15 s, {:.0} W on average",
+            first_s / each / 60.0,
+            (last_s - first_s) / each / 60.0,
+            with as f64 / each,
+            work_j / seconds
+        ),
+        &format!("wins: {}", wins.join(", ")),
     );
     Ok(())
 }

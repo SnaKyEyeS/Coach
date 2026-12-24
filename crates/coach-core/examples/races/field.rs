@@ -72,6 +72,22 @@ pub fn hills() -> Result<Course, Failure> {
     ])?)
 }
 
+/// 48 km with five climbs, the last one 6 km before the line: about an hour and a half.
+pub fn long_hills() -> Result<Course, Failure> {
+    let mut stretches = vec![(Metres(4000.0), GradePercent(0.0))];
+    for _ in 0..4 {
+        stretches.extend([
+            (Metres(2000.0), GradePercent(5.0)),
+            (Metres(3000.0), GradePercent(-3.0)),
+            (Metres(4000.0), GradePercent(0.3)),
+        ]);
+    }
+    stretches.push((Metres(1200.0), GradePercent(6.5)));
+    stretches.push((Metres(2400.0), GradePercent(-3.0)));
+    stretches.push((Metres(4400.0), GradePercent(0.0)));
+    Ok(Course::from_gradients(&stretches)?)
+}
+
 /// A race of these bots at its start.
 pub fn race(bots: Vec<BotPlan>, course: &Course, seed: u32) -> Result<Race, Failure> {
     let plan = RacePlan {

@@ -46,8 +46,8 @@ const HALF_A_WHEEL: f64 = 0.3;
 const ROLLING_OUT: f64 = 0.5;
 
 /// How fast its power rises, as a multiple of its FTP in every second: a sprint takes it
-/// some three seconds to get going, as it does a person.
-const RISING: f64 = 1.0;
+/// some two seconds to get going, as it does a person.
+const RISING: f64 = 1.5;
 /// The most that a bot gives to get to the wheel of one who attacks, as a multiple of its
 /// FTP.
 const ANSWERING: f64 = 2.2;

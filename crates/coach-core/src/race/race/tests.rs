@@ -589,3 +589,50 @@ fn a_race_that_makes_no_sense_does_no_harm() {
         assert!(race.human().gradient_saved.0.is_finite());
     }
 }
+
+/// Who has done his turn at the front eases off, and the others go by; at their end there is
+/// a wheel for him, and he is still one of them.
+#[test]
+fn the_human_can_leave_the_front() {
+    let mut race = equal(3, 11, &road(&[(9000.0, 0.0)]));
+    race.advance(Watts(200), 90 * SECOND);
+    let is_first = |race: &Race| race.ranking()[0].rider == RiderId::Human;
+    while !is_first(&race) && race.elapsed() < 200 * SECOND {
+        race.advance(Watts(380), SECOND);
+    }
+    assert!(is_first(&race));
+    // He eases off a little: enough to be let back, not to be left behind.
+    let (mut fell_back, mut held) = (false, false);
+    for _ in 0..60 {
+        let human = race.human();
+        let watts = if human.wheel.is_some() { 260 } else { 160 };
+        race.advance(Watts(watts), SECOND);
+        fell_back |= race.human().stance == Stance::FallingBack;
+        held |= fell_back && race.human().stance == Stance::Holding;
+    }
+    assert!(fell_back && held, "{:?}", race.human());
+    let group = race
+        .groups()
+        .into_iter()
+        .find(|group| group.contains(&RiderId::Human));
+    assert!(group.is_some_and(|group| group.len() > 3));
+    // Steady power at the front is no sign of that, however slow it is.
+    let mut race = equal(3, 11, &road(&[(9000.0, 0.0)]));
+    for _ in 0..200 {
+        race.advance(Watts(170), SECOND);
+        assert_ne!(race.human().stance, Stance::FallingBack);
+    }
+}
+
+#[test]
+fn a_few_who_share_the_work_are_faster_than_one() {
+    let seconds = |count: usize| {
+        let mut race = equal(2, count, &road(&[(8000.0, 0.0)]));
+        while race.ranking()[0].time_s.is_none() && race.elapsed() < 1500 * SECOND {
+            race.advance(Watts(0), 5 * SECOND);
+        }
+        race.ranking()[0].time_s.unwrap()
+    };
+    let (alone, four) = (seconds(1), seconds(4));
+    assert!(four < 0.96 * alone, "{four} against {alone}");
+}

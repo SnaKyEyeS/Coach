@@ -79,7 +79,7 @@ impl Person {
     /// He looks up once a second, and his legs follow within another one. He knows what the
     /// screen tells him: the wheel ahead, its gap and what it takes, and how far it is.
     fn sensible(&mut self, tenths: u32, race: &Race) -> Watts {
-        if tenths % 10 == 0 {
+        if tenths.is_multiple_of(10) {
             self.wanted_w = self.decide(race);
         }
         self.given_w += (self.wanted_w - self.given_w) * 0.15;

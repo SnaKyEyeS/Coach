@@ -42,7 +42,7 @@ const WORKING: Curve = &[(6.0, 1.0), (11.0, 0.0)];
 const EASY_START: f64 = 0.75;
 const START_S: f64 = 60.0;
 /// How much is added when others have to be caught, or kept away.
-const URGENT: f64 = 0.125;
+const URGENT: f64 = 0.115;
 /// A gap is urgent when it is this share of the time that is left, both in seconds ...
 const URGENT_GAP: f64 = 0.05;
 /// ... and it is given up when it is this share.
@@ -55,9 +55,10 @@ const WAITING: f64 = 0.85;
 const PURSUED: f64 = 45.0;
 /// The share of the drag that somebody at the front is thought to feel.
 const AT_THE_FRONT: f64 = 0.95;
-/// Over how many seconds a bot compares itself with those at the front, and down to which
-/// share of its own power: one who hardly pedals tells nothing.
-const COMPARED_OVER: f64 = 120.0;
+/// Over how many seconds a bot comes to believe that it is stronger than those at the front,
+/// and that it is not; and down to which share of its own power that counts: one who hardly
+/// pedals tells nothing.
+const COMPARED_OVER: (f64, f64) = (600.0, 20.0);
 const MOST_EASY: f64 = 0.7;
 /// Who has led for longer than this, in seconds, is relieved: the person on the trainer
 /// cannot fall back by himself.
@@ -114,7 +115,11 @@ impl Bot {
             .power_at(leader.speed, rolling.gradient, AT_THE_FRONT, 0.0);
         let gives = self.tempo_w * by_gradient(rolling.gradient);
         let more = (gives / takes.max(MOST_EASY * gives) - 1.0).max(-1.0);
-        self.strength += (more - self.strength) / COMPARED_OVER;
+        // One weak rider at the front makes nobody strong: it takes long to believe it, and
+        // the next one who is as good is enough not to.
+        let (up, down) = COMPARED_OVER;
+        let over = if more > self.strength { up } else { down };
+        self.strength += (more - self.strength) / over;
     }
 
     fn reachable_wheel(&self, at: &Moment<'_>) -> Option<usize> {
