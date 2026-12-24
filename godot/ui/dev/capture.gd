@@ -50,9 +50,13 @@ var _shots := {
 	"home-golden": ["golden:after the ride", "ready", _nothing],
 	"start": ["mockup", "ready", _page.bind("start")],
 	"start-empty": ["golden:empty", "ready", _page.bind("start")],
-	"start-road-world": ["mockup", "ready", _road.bind("world")],
-	"start-road-route": ["mockup", "ready", _road.bind("route")],
-	"start-road-list": ["mockup", "ready", _road.bind("list")],
+	"start-road-route": ["mockup", "ready", _road.bind("chosen-route")],
+	"start-road-world": ["mockup", "ready", _road.bind("chosen-world")],
+	"picker-world": ["mockup", "ready", _road.bind("world")],
+	"picker-route": ["mockup", "ready", _road.bind("route")],
+	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
+	"picker-route-world": ["mockup", "ready", _road.bind("in-world")],
+	"picker-route-remove": ["mockup", "ready", _road.bind("remove")],
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
 	"workouts": ["mockup", "ready", _workouts],
@@ -199,22 +203,46 @@ func _no_ftp(stage: Stage, world: bool) -> void:
 
 ## Before a ride with a world chosen, with an imported route chosen, and with
 ## the list of worlds open.
+## Before a ride and in its two pickers. `state`: "chosen-route" and
+## "chosen-world" show the rows; "world", "route", "flat", "in-world" and
+## "remove" open a picker.
 func _road(stage: Stage, state: String) -> void:
-	var library := {"courses": [{"id": "gpx", "data": {"name": "Oude Kwaremont loop", "length_m": 29203.0,
-		"ascent_m": 272.0}}]}
-	stage.fixture.set_area("library", library)
-	var preparation := stage.fixture.object_of("preparation").duplicate(true)
-	if state == "world":
-		var world: Dictionary = stage.fixture.object_of("worlds").worlds[6]
-		preparation.place = {"world": world.id}
-		preparation.course = {"name": world.name}
-	elif state == "route":
-		preparation.place = {"course": {"library": "gpx"}}
-	stage.fixture.set_area("preparation", preparation)
+	var worlds: Array = stage.fixture._data.route_worlds
+	_give_pictures(worlds)
 	stage.shell.go("start")
 	await stage.frames(4)
-	if state == "list":
-		(stage.shell.screen.find_children("*", "OptionButton", true, false)[0] as OptionButton).show_popup()
+	if state == "chosen-route":
+		stage.fixture._choose_route(null, "gpx-kwaremont")
+	elif state in ["chosen-world", "in-world"]:
+		stage.fixture._choose_route("larch_climb", "main")
+	await stage.frames(4)
+	if state.begins_with("chosen"):
+		return
+	stage.shell.screen.call(&"open_picker", WorldPicker if state == "world" else RoutePicker)
+	await stage.frames(8)
+	if state in ["route", "remove"]:
+		(stage.shell.popover.find_children("*", "VBoxContainer", true, false).filter(
+			func(n: Node) -> bool: return n is Picker)[0] as Picker).select(
+				"gpx-kwaremont" if state == "route" else "gpx-paterberg")
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if button.theme_type_variation == &"ChoiceChosen":
+				button.grab_focus()
+	if state == "remove":
+		await stage.frames(3)
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if button.text == "Remove":
+				button.pressed.emit()
+
+
+## The worlds' own pictures, as the core would give their paths.
+func _give_pictures(worlds: Array) -> void:
+	for world: Dictionary in worlds:
+		if world.id == null:
+			continue
+		var folder := "res://world/worlds/" + str(world.id)
+		var said: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder + "/world.json"))
+		if said is Dictionary and said.has("picture"):
+			world.picture_path = ProjectSettings.globalize_path(folder.path_join(said.picture))
 
 
 ## The ride over a world, on the states a real core said. `state` adds what a

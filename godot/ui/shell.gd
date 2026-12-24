@@ -148,12 +148,21 @@ func open_ride_menu(by_key := false) -> void:
 
 
 func _ride_menu(take_focus := false) -> RideMenu:
-	var menu := RideMenu.new(core.object("calendar"), take_focus)
+	var menu := RideMenu.new(core.object("preparation").get("ride_offers", []), take_focus)
 	menu.picked.connect(func(choice: Variant) -> void:
 		close_popover()
 		prepare_ride(choice))
 	menu.workouts_wanted.connect(func() -> void: go("workouts"))
 	return menu
+
+
+## Only when the offers have changed: the keyboard's place stays otherwise.
+func _renew_ride_menu() -> void:
+	var offers: Array = core.object("preparation").get("ride_offers", [])
+	for node in popover.find_children("*", "VBoxContainer", true, false):
+		if node is RideMenu and (node as RideMenu).offered != offers:
+			popover.set_content(_ride_menu())
+			return
 
 
 func _has_ride_menu() -> bool:
@@ -324,8 +333,9 @@ func _refresh_notices() -> void:
 	var question := _question()
 	if not question.is_empty():
 		entries.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
-			"actions": [[question.no, "Primary", _answer_question.bind(false)],
-				[question.yes, "", _answer_question.bind(true)]]})
+			"actions": _answers(question).map(func(offer: Dictionary) -> Array:
+				return [str(offer.label), "Primary" if offer.is_advised else "",
+					_answer_question.bind(offer.command)])})
 	var listed: Array = core.object("notices").get("notices", []).duplicate()
 	listed.reverse()
 	for notice in listed:
@@ -342,10 +352,21 @@ func _question() -> Dictionary:
 	return question if question is Dictionary else {}
 
 
-func _answer_question(yes: bool) -> void:
+## What can be answered, the advised one first: it is chosen already.
+static func _answers(question: Dictionary) -> Array:
+	var offers: Array = question.offers.duplicate()
+	offers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.is_advised and not b.is_advised)
+	return offers
+
+
+func _answer_question(command: Variant) -> void:
 	if _asking:
 		close_popover()
-	core.act("set_setting", {"key": "sync.calendar", "value": yes})
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
 
 
 ## Asks it over the screen as soon as it is there, with "no" already chosen. Closed
@@ -358,11 +379,13 @@ func _follow_question() -> void:
 		_asked = false
 	elif not _asked and not screen_name in FULL:
 		_asked = true
-		var no := UI.button(question.no, "Primary", _answer_question.bind(false))
-		var yes := UI.button(question.yes, "", _answer_question.bind(true))
-		no.ready.connect(func() -> void: no.grab_focus())
+		var buttons: Array = _answers(question).map(func(offer: Dictionary) -> Button:
+			return UI.button(str(offer.label), "Primary" if offer.is_advised else "",
+				_answer_question.bind(offer.command)))
+		var first: Button = buttons[0]
+		first.ready.connect(func() -> void: first.grab_focus())
 		var box := UI.vbox(18, [UI.paragraph(str(question.text), "Lead", 1.4),
-			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, [no, yes])])
+			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, buttons)])
 		var layer := Popover.new(box, 500.0)
 		layer.closed.connect(func() -> void: _asking = false)
 		open_popover(layer)
@@ -419,8 +442,9 @@ func _on_changed(area: String) -> void:
 		"calendar":
 			# The month in the top bar is the calendar's.
 			refresh_chrome()
+		"preparation":
 			if _has_ride_menu():
-				popover.set_content(_ride_menu())
+				_renew_ride_menu()
 		"notices":
 			_on_notices()
 		"settings":

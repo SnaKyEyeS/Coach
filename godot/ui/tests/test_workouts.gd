@@ -68,7 +68,7 @@ func test_arrows_and_enter() -> void:
 func test_why_it_cannot_be_ridden_is_said() -> void:
 	var library := _library()
 	library.workouts[0].preview.load = null
-	library.workouts[0].preview.problem = "Set your FTP to ride this: its targets are a share of it."
+	library.workouts[0].preview.problem_text = "Set your FTP to ride this: its targets are a share of it."
 	var stage := await _at_the_workouts(library)
 	check(stage.texts().contains("Set your FTP to ride this"), "the core's sentence")
 

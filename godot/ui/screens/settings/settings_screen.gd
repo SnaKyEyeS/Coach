@@ -93,18 +93,21 @@ func _setting(item: Dictionary) -> Control:
 	var words := UI.vbox(2, [UI.paragraph(str(item.label), "", 1.3)])
 	if str(item.help):
 		words.add_child(UI.paragraph(str(item.help), "SmallMuted", 1.4))
-	var unavailable := Format.text(item, "unavailable")
+	var unavailable := Format.text(item, "unavailable_text")
 	if unavailable:
 		var why := UI.paragraph(unavailable, "SmallMuted", 1.4)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		words.add_child(why)
 	# What holds while it is empty.
-	var in_use := Format.text(item, "in_use")
+	var in_use := Format.text(item, "in_use_text")
 	if in_use:
 		words.add_child(UI.paragraph("In use: " + in_use, "SmallMuted", 1.4))
 	var control := _control(item)
 	if unavailable:
-		for button: BaseButton in control.find_children("*", "BaseButton", true, false):
+		var buttons := control.find_children("*", "BaseButton", true, false)
+		if control is BaseButton:
+			buttons.append(control)
+		for button: BaseButton in buttons:
 			button.disabled = true
 	words.custom_minimum_size.x = 220
 	var row := UI.flow(10, [UI.expand(words), control])
@@ -114,36 +117,74 @@ func _setting(item: Dictionary) -> Control:
 
 func _control(item: Dictionary) -> Control:
 	var key := str(item.key)
-	var form: Variant = item.form
-	if form is String and form == "toggle":
-		return _segments(key, [["false", "Off"], ["true", "On"]], "true" if item.value else "false",
-			func(value: String) -> void:
-				var ask := Format.text(item, "confirm")
-				if value == "true" and ask and not item.value:
-					_ask(key, ask)
-				else:
-					_give(key, value == "true"))
-	if form is Dictionary and form.has("choice"):
-		var options: Array = []
-		var length := 0
-		for option in form.choice:
-			options.append([str(option.value), str(option.label)])
-			length += str(option.label).length()
-		var choose := func(value: String) -> void: _give(key, value)
-		# Long names stand one under the other.
-		return _radios(key, options, str(item.value), choose) if length > 40 \
-			else _segments(key, options, str(item.value), choose)
-	if form is Dictionary and form.has("integer"):
-		return _number(key, item.value, form.integer, true)
-	if form is Dictionary and form.has("number"):
-		return _number(key, item.value, form.number, false)
-	if form is String and form == "text":
-		var field := TextField.new("", str(item.value), key)
-		(field.get_child(0) as CanvasItem).visible = false
-		field.edit.custom_minimum_size.x = 260
-		field.committed.connect(func(text: String) -> void: _give(key, text))
-		return field
+	match str(item.form_kind):
+		"toggle":
+			return _segments(key, [["false", "Off"], ["true", "On"]], "true" if item.value else "false",
+				func(value: String) -> void:
+					var ask := Format.text(item, "confirm_text")
+					if value == "true" and ask and not item.value:
+						_ask(key, ask)
+					else:
+						_give(key, value == "true"))
+		"choice":
+			return _choice(key, item.options)
+		"integer":
+			return _number(key, item, true)
+		"number":
+			return _number(key, item, false)
+		"text":
+			var field := TextField.new("", str(item.value), key)
+			(field.get_child(0) as CanvasItem).visible = false
+			field.edit.custom_minimum_size.x = 260
+			field.committed.connect(func(text: String) -> void: _give(key, text))
+			return field
 	return UI.label("This version cannot change it", "SmallMuted")
+
+
+## One of the core's offers, each with its own command. More than three go in a
+## list that opens; long names otherwise stand one under the other.
+func _choice(key: String, offers: Array) -> Control:
+	if offers.size() > 3:
+		return _list(key, offers)
+	var options: Array = []
+	var length := 0
+	var current := ""
+	for offer: Dictionary in offers:
+		var value := str(offer.command.set_setting.value)
+		options.append([value, str(offer.label)])
+		length += str(offer.label).length()
+		if offer.is_chosen:
+			current = value
+	var choose := func(value: String) -> void:
+		for offer: Dictionary in offers:
+			if str(offer.command.set_setting.value) == value:
+				_send(offer.command)
+	return _radios(key, options, current, choose) if length > 40 else _segments(key, options, current, choose)
+
+
+func _list(key: String, offers: Array) -> OptionButton:
+	var list := OptionButton.new()
+	list.theme_type_variation = "Dropdown"
+	list.fit_to_longest_item = false
+	list.clip_text = true
+	list.custom_minimum_size = Vector2(260, Tokens.TARGET)
+	list.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	list.set_meta("focus_key", key)
+	for i in offers.size():
+		list.add_item(str(offers[i].label))
+		list.set_item_disabled(i, offers[i].refused_text != null)
+		if offers[i].is_chosen:
+			list.select(i)
+	list.item_selected.connect(func(index: int) -> void: _send(offers[index].command))
+	return list
+
+
+func _send(command: Variant) -> void:
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
 
 
 func _segments(key: String, options: Array, current: String, choose: Callable) -> Control:
@@ -183,7 +224,8 @@ func _radios(key: String, options: Array, current: String, choose: Callable) -> 
 	return frame
 
 
-func _number(key: String, value: Variant, form: Dictionary, whole: bool) -> Control:
+func _number(key: String, form: Dictionary, whole: bool) -> Control:
+	var value: Variant = form.value
 	var span: float = form.max - form.min
 	var step := 1.0 if span <= 20 else 5.0 if span <= 100 else 10.0
 	var put := func(to: float) -> void:
@@ -234,20 +276,24 @@ func _intervals(items: Array) -> Control:
 	var asked: Array = []
 	var question: Variant = sync.get("question")
 	if question is Dictionary:
-		var answer := func(yes: bool) -> void: _give("sync.calendar", yes)
-		var no := UI.button(question.no, "Primary", answer.bind(false))
-		no.set_meta("focus_key", "question no")
-		var yes := UI.button(question.yes, "", answer.bind(true))
-		yes.set_meta("focus_key", "question yes")
+		var answers: Array = []
+		# The advised one first: it is chosen already.
+		var offers: Array = question.offers.duplicate()
+		offers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.is_advised and not b.is_advised)
+		for offer: Dictionary in offers:
+			var button := UI.button(str(offer.label), "Primary" if offer.is_advised else "",
+				_send.bind(offer.command))
+			button.set_meta("focus_key", "question " + str(offer.action))
+			answers.append(button)
 		asked.append(UI.panel("Well", UI.vbox(10, [UI.paragraph(str(question.text), "Lead", 1.4),
-			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, [no, yes])])))
+			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, answers)])))
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if connected else "muted"), not connected)
 	var line := Format.text(sync, "account_text")
-	var status := Format.text(sync, "status")
+	var status := Format.text(sync, "state_text")
 	if connected and status:
 		line += " · " + status
 	var before: Array = [UI.hbox(10, [dot, UI.expand(UI.paragraph(line, "", 1.3))])]
-	var problem := Format.text(sync, "problem", Format.text(sync, "compare_problem"))
+	var problem := Format.text(sync, "problem_text", Format.text(sync, "compare_problem_text"))
 	if problem:
 		var why := UI.paragraph(problem, "SmallMuted", 1.4)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
@@ -290,9 +336,8 @@ func _connect_account() -> void:
 
 
 func _coach(items: Array) -> Control:
-	var coach: Variant = core.object("system").get("coach", "unknown")
-	var ready: bool = coach is Dictionary and coach.has("ready")
-	var said := Format.text(core.object("system"), "coach_text", Format.text(core.object("system"), "coach_status"))
+	var ready := str(core.object("system").get("coach_state", "unknown")) == "ready"
+	var said := Format.text(core.object("system"), "coach_text", Format.text(core.object("system"), "coach_state_text"))
 	var broken := shell.chat.broken()
 	if broken:
 		said = broken
@@ -309,14 +354,14 @@ func _coach(items: Array) -> Control:
 
 func _data() -> Control:
 	var system := core.object("system")
-	var folder := Format.text(system, "data_directory")
+	var folder := Format.text(system, "data_directory_path")
 	var path := LineEdit.new()
 	path.text = folder
 	path.editable = false
 	path.custom_minimum_size.y = Tokens.TARGET
 	path.set_meta("focus_key", "data folder")
 	var about := "Rides, plans, workouts, profile and coach conversations"
-	var taken := Format.text(system, "data_size")
+	var taken := Format.text(system, "data_size_text")
 	if taken:
 		about += " · " + taken
 	var open := UI.button("Open folder", "", func() -> void: OS.shell_open(folder))

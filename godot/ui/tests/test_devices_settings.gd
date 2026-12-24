@@ -57,17 +57,45 @@ func test_a_setting_the_core_adds_appears() -> void:
 	var stage := await _on("settings")
 	var settings := stage.fixture.object_of("settings").duplicate(true)
 	settings.items.append({"key": "bell.loud", "group": "bell", "section": "Bell",
-		"label": "Ring loudly", "help": "", "in_use": null,
-		"form": "toggle", "default": false, "value": false, "is_set": false, "unavailable": "Not on this computer."})
+		"label": "Ring loudly", "help": "", "in_use_text": null,
+		"form_kind": "toggle", "default": false, "value": false, "is_set": false,
+		"unavailable_text": "Not on this computer."})
 	stage.fixture.set_area("settings", settings)
 	await stage.frames(5)
 	check(stage.texts().contains("Ring loudly") and stage.texts().contains("BELL"), "in a card of its group")
 	check(_button(stage, "bell.loud=true").disabled, "and off while it has no effect")
 
 
+func test_a_long_choice_is_a_list_that_sends_the_core_s_command() -> void:
+	var stage := await _on("settings")
+	var lists := {}
+	for list: OptionButton in stage.shell.screen.find_children("*", "OptionButton", true, false):
+		lists[str(list.get_meta("focus_key", ""))] = list
+	check(lists.has("coach.model") and lists.has("coach.effort"), "the model and the effort: %s" % str(lists.keys()))
+	if not lists.has("coach.effort"):
+		return
+	var effort: OptionButton = lists["coach.effort"]
+	equal([effort.item_count, effort.get_item_text(effort.selected)], [5, "Medium"], "the core's words")
+	check(stage.texts().contains("A change counts from your next message"), "the core's sentence")
+	stage.fixture.sent.clear()
+	effort.show_popup()
+	await stage.frames(2)
+	stage.fixture.set_area("settings", stage.fixture.object_of("settings"))
+	await stage.frames(4)
+	check(is_instance_valid(effort) and effort.is_inside_tree(), "an open list is not taken away")
+	effort.get_popup().hide()
+	await stage.frames(5)
+	if not is_instance_valid(effort) or not effort.is_inside_tree():
+		effort = stage.shell.screen.find_children("*", "OptionButton", true, false).filter(
+			func(l: OptionButton) -> bool: return str(l.get_meta("focus_key", "")) == "coach.effort")[0]
+	effort.item_selected.emit(2)
+	await stage.frames(5)
+	equal(stage.fixture.sent, [{"set_setting": {"key": "coach.effort", "value": "high"}}], "as offered")
+
+
 func test_the_account_is_connected_and_the_key_not_kept() -> void:
 	var stage := await _on("settings")
-	stage.fixture.set_area("sync", {"account": "not_connected", "status": "not connected", "differences": []})
+	stage.fixture.set_area("sync", {"account": "not_connected", "state_text": "not connected", "differences": []})
 	await stage.frames(5)
 	var screen := stage.shell.screen
 	var fields := screen.find_children("*", "LineEdit", true, false)

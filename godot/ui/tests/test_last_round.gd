@@ -27,7 +27,8 @@ func test_the_question_after_connecting_cannot_be_missed() -> void:
 	await stage.frames(5)
 	check(stage.shell.popover != null, "asked over the screen")
 	var focused := stage.shell.get_viewport().gui_get_focus_owner()
-	equal((focused as Button).text if focused is Button else "", question.no, "no is chosen already")
+	var advised: Array = question.offers.filter(func(o: Dictionary) -> bool: return o.is_advised)
+	equal((focused as Button).text if focused is Button else "", advised[0].label, "no is chosen already")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(3)
 	check(stage.shell.popover == null, "closed")
@@ -150,7 +151,8 @@ func test_a_card_shows_all_the_core_says_of_each_line() -> void:
 						check(texts.contains(str(line.workout.after.sentence)), "%s: the new workout" % key)
 				for warning in proposal.get("warnings", []):
 					check(texts.contains(str(warning)), "warning")
-				if proposal.get("cannot_undo") != null and proposal.status != "pending":
-					check(texts.contains(str(proposal.cannot_undo)), "why it cannot be undone")
+				for offer: Dictionary in proposal.get("offers", []):
+					if offer.action == "undo" and offer.refused_text != null:
+						check(texts.contains(str(offer.refused_text)), "why it cannot be undone")
 				card.free()
 	check(fields > 0 and workouts > 0, "the golden states have both (%d, %d)" % [fields, workouts])
