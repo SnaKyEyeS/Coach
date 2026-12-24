@@ -1,0 +1,100 @@
+{
+  "conversations": {
+    "conversations": [
+      {
+        "backend_session": null,
+        "id": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+        "started_at_unix_ms": 1798000000000,
+        "title": "Can I move Thursday?"
+      }
+    ]
+  },
+  "failed": {
+    "failed": {
+      "kind": "not_logged_in",
+      "message": "Claude Code is not logged in."
+    }
+  },
+  "message": {
+    "message": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "message": {
+        "at_unix_ms": 1798000000000,
+        "id": "01a29eb2-1280-72cf-bb4d-ef80ec7ed39c",
+        "proposals": [
+          "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+        ],
+        "speaker": "coach",
+        "text": "Yes: to Friday."
+      }
+    }
+  },
+  "opened": {
+    "opened": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "messages": [
+        {
+          "at_unix_ms": 1798000000000,
+          "id": "01a29eb2-1280-72cf-bb4d-ef80ec7ed39c",
+          "proposals": [
+            "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+          ],
+          "speaker": "coach",
+          "text": "Yes: to Friday."
+        }
+      ]
+    }
+  },
+  "retrying": {
+    "retrying": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "message": "The coach cannot be reached; trying again (2)."
+    }
+  },
+  "status": {
+    "status": {
+      "ready": {
+        "version": "2.1.357 (Claude Code)"
+      }
+    }
+  },
+  "text": {
+    "text": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "text": "Yes"
+    }
+  },
+  "tool_finished": {
+    "tool_finished": {
+      "call": "toolu_1",
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "failed": false,
+      "label": "Proposing a change (waiting for you)",
+      "tool": "propose"
+    }
+  },
+  "tool_started": {
+    "tool_started": {
+      "call": "toolu_1",
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "label": "Proposing a change (waiting for you)",
+      "tool": "propose"
+    }
+  },
+  "turn_ended": {
+    "turn_ended": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "outcome": "answered",
+      "usage": {
+        "duration_ms": 2100,
+        "input_tokens": 4200,
+        "output_tokens": 180,
+        "quota": {
+          "resets_at_unix_ms": 1798010000000,
+          "used_share": 0.25,
+          "window": "five_hour"
+        }
+      }
+    }
+  }
+}

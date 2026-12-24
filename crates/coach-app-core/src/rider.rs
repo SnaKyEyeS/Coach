@@ -251,8 +251,13 @@ pub(crate) fn default_bike(reader: &Reader<'_>) -> Result<Option<Record<Bike>>> 
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<RiderState> {
+    let today = core.today();
+    as_of(core, reader, today)
+}
+
+/// The rider as he was, or will be, on a day.
+pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<RiderState> {
     let rider = core.rider(reader)?;
-    let today = rider.today;
     let mut history = reader.all::<ProfileEntry>()?;
     history.sort_by_key(|record| (record.data.from, record.updated_at));
     history.reverse();

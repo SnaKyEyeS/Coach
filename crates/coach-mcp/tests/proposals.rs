@@ -1,0 +1,366 @@
+//! Proposals through the tools: the rider's answers, the coach's freedom, and
+//! what it is refused.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_app_core::proposals::ProposalCard;
+use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
+use coach_core::model::{ProfileField, ProfileValue};
+use common::{Bench, Told, call};
+use serde_json::{Value, json};
+
+/// The next session still to do: its identifier, day and revision.
+async fn next_session(bench: &Bench) -> (Value, String, u64) {
+    let calendar = bench.get("get_calendar", json!({})).await;
+    let weeks = calendar["weeks"].as_array().unwrap();
+    for day in weeks
+        .iter()
+        .flat_map(|week| week["days"].as_array().unwrap())
+    {
+        let date = day["date"].as_str().unwrap();
+        for entry in day["entries"].as_array().unwrap() {
+            if entry["status"] == "planned" && date > "2026-12-22" {
+                let revision = entry["revision"].as_u64().unwrap();
+                return (entry["session_id"].clone(), date.to_owned(), revision);
+            }
+        }
+    }
+    panic!("nothing planned: {calendar}");
+}
+
+async fn day_of(bench: &Bench, session: &Value) -> String {
+    let id = session.as_str().unwrap().parse().unwrap();
+    let stored = bench.app.planned_session(id).await.unwrap();
+    stored.data.date.to_string()
+}
+
+fn move_to(session: &Value, to: &str) -> Value {
+    json!({"reason": "A rest day helps.", "changes": [{"move_session": {"id": session, "to": to}}]})
+}
+
+/// Calls a tool while the rider looks at what comes and answers it.
+async fn answered(
+    bench: &Bench,
+    tool: &str,
+    arguments: Value,
+    answer: impl AsyncFnOnce(Arc<ProposalCard>),
+) -> Told {
+    let mut proposals = bench.app.proposals();
+    let before: Vec<_> = proposals
+        .latest()
+        .pending
+        .iter()
+        .map(|card| card.id)
+        .collect();
+    let rider = async {
+        let state = proposals
+            .until(|state| state.pending.iter().any(|card| !before.contains(&card.id)))
+            .await
+            .unwrap();
+        let card = state
+            .pending
+            .iter()
+            .find(|card| !before.contains(&card.id))
+            .unwrap();
+        answer(Arc::new(card.clone())).await;
+    };
+    let (told, ()) = tokio::join!(call(&bench.client, tool, arguments), rider);
+    told
+}
+
+#[tokio::test]
+async fn accepted_is_applied_and_declined_is_not() {
+    let bench = Bench::new().await;
+    let (session, date, _) = next_session(&bench).await;
+
+    let told = answered(
+        &bench,
+        "propose",
+        move_to(&session, "2027-02-01"),
+        async |card| {
+            assert_eq!(card.reason, "A rest day helps.");
+            bench.app.decline(card.id, "Not this week.").await.unwrap();
+        },
+    )
+    .await
+    .json();
+    assert_eq!(told["outcome"], "declined");
+    assert_eq!(told["rider_comment"], "Not this week.");
+    assert_eq!(day_of(&bench, &session).await, date);
+
+    let told = answered(
+        &bench,
+        "propose",
+        move_to(&session, "2027-02-01"),
+        async |card| {
+            bench.app.accept(card.id).await.unwrap();
+        },
+    )
+    .await
+    .json();
+    assert_eq!(told["outcome"], "accepted");
+    assert!(told["changes"][0].as_str().unwrap().contains("moves to"));
+    assert_eq!(day_of(&bench, &session).await, "2027-02-01");
+
+    let calls = bench.app.coach_calls(5).await.unwrap();
+    let outcomes: Vec<&str> = calls
+        .iter()
+        .filter(|call| call.tool == "propose")
+        .map(|call| call.outcome.as_str())
+        .collect();
+    assert_eq!(outcomes, ["accepted", "declined"]);
+}
+
+#[tokio::test]
+async fn without_an_answer_in_time_it_stays_pending() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    let (session, date, _) = next_session(&bench).await;
+    let told = bench.get("propose", move_to(&session, "2027-02-01")).await;
+    assert_eq!(told["outcome"], "pending");
+    assert_eq!(day_of(&bench, &session).await, date);
+    let listed = bench.get("list_proposals", json!({})).await;
+    let pending = listed["pending"].as_array().unwrap();
+    assert!(pending.iter().any(|one| one["id"] == told["proposal_id"]));
+    // Accepted later, it shows there.
+    let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+    bench.app.accept(id).await.unwrap();
+    let listed = bench.get("list_proposals", json!({})).await;
+    assert_eq!(listed["recent"][0]["status"], "accepted");
+    assert_eq!(day_of(&bench, &session).await, "2027-02-01");
+}
+
+#[tokio::test]
+async fn freedom_applies_at_once_but_never_to_figures_and_settings() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    bench
+        .app
+        .set_setting(
+            COACH_FREEDOM.spec.key,
+            SettingValue::Text("plan".to_owned()),
+        )
+        .await
+        .unwrap();
+    let (session, _, _) = next_session(&bench).await;
+    let told = bench.get("propose", move_to(&session, "2027-02-01")).await;
+    assert_eq!(told["outcome"], "applied");
+    assert_eq!(day_of(&bench, &session).await, "2027-02-01");
+    // It is still recorded.
+    let listed = bench.get("list_proposals", json!({})).await;
+    assert_eq!(listed["recent"][0]["id"], told["proposal_id"]);
+    // The rider takes it back, and the coach sees that he has.
+    let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+    bench.app.undo(id).await.unwrap();
+    assert_ne!(day_of(&bench, &session).await, "2027-02-01");
+    let listed = bench.get("list_proposals", json!({})).await;
+    assert_eq!(listed["recent"][0]["undone"], true);
+
+    let ftp = bench.app.rider().latest().value(ProfileField::Ftp).cloned();
+    for change in [
+        json!({"set_profile": {"value": {"ftp_w": 230}}}),
+        json!({"set_setting": {"key": "strava.publish", "value": "always"}}),
+    ] {
+        let arguments = json!({"reason": "r", "changes": [change]});
+        let told = bench.get("propose", arguments).await;
+        assert_eq!(told["outcome"], "pending", "{told}");
+    }
+    assert_eq!(
+        bench.app.rider().latest().value(ProfileField::Ftp).cloned(),
+        ftp
+    );
+    assert_eq!(ftp, Some(ProfileValue::Ftp(210)));
+
+    let own = json!({"reason": "r", "changes": [{"set_setting": {"key": "coach.freedom", "value": "plan"}}]});
+    assert_eq!(
+        bench.call("propose", own).await.error(),
+        "changes[0]: coach.freedom: only the rider changes how the coach may act; tell him that \
+         it is in the settings"
+    );
+}
+
+#[tokio::test]
+async fn what_cannot_work_is_refused_at_once() {
+    let bench = Bench::new().await;
+    let (session, _, revision) = next_session(&bench).await;
+    // The session changed since the coach looked.
+    let id = session.as_str().unwrap().parse().unwrap();
+    bench.app.skip_session(id).await.unwrap();
+    bench.app.restore_session(id).await.unwrap();
+    let stale = json!({"reason": "r", "changes": [
+        {"move_session": {"id": session, "to": "2027-02-01", "revision": revision}}
+    ]});
+    assert_eq!(
+        bench.call("propose", stale).await.error(),
+        format!(
+            "the planned session has changed: revision {revision} was seen, it is at {} now",
+            revision + 2
+        )
+    );
+
+    let cases = [
+        (
+            json!({"reason": "r", "changes": [{"move_session": {"id": session, "to": "soon"}}]}),
+            "invalid arguments: changes[0].move_session.to: must be a day like 2026-12-31, not \"soon\"",
+        ),
+        (
+            json!({"reason": "r", "changes": [{"create_session": {"date": "2027-01-01"}}]}),
+            "changes[0]: title: is needed without a workout",
+        ),
+        (
+            json!({"reason": "r", "changes": [{"create_session": {"date": "2027-01-01", "workout": {"name": "x", "steps": []}}}]}),
+            "changes[0]: workout: steps: ",
+        ),
+        (
+            json!({"reason": "r", "changes": [{"set_profile": {"value": {"ftp_w": 20}}}]}),
+            "proposal is not valid: changes[0].set_profile.value.ftp_w: must be from 50 to 600, not 20",
+        ),
+        (
+            json!({"reason": "r", "changes": []}),
+            "proposal is not valid: changes: must be 1 to 200 changes, not 0",
+        ),
+    ];
+    for (arguments, expected) in cases {
+        let told = bench.call("propose", arguments).await;
+        assert!(told.error().contains(expected), "{}", told.text);
+    }
+
+    // What was ridden is not planned anew.
+    let calendar = bench.get("get_calendar", json!({})).await;
+    let done = calendar["weeks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|week| week["days"].as_array().unwrap())
+        .flat_map(|day| day["entries"].as_array().unwrap())
+        .find(|entry| entry["status"] == "done" && entry.get("session_id").is_some())
+        .unwrap()["session_id"]
+        .clone();
+    for change in [
+        json!({"remove_session": {"id": done}}),
+        json!({"move_session": {"id": done, "to": "2027-01-01"}}),
+        json!({"change_session": {"id": done, "title": "Other"}}),
+    ] {
+        let arguments = json!({"reason": "r", "changes": [change]});
+        assert_eq!(
+            bench.call("propose", arguments).await.error(),
+            "changes[0]: the session is done: it stays as it was"
+        );
+    }
+    let pending = bench.get("list_proposals", json!({})).await;
+    // Only the one of the demo data.
+    assert_eq!(pending["pending"].as_array().unwrap().len(), 1, "{pending}");
+}
+
+#[tokio::test]
+async fn sessions_and_workouts_are_made_and_changed() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    bench
+        .app
+        .set_setting(
+            COACH_FREEDOM.spec.key,
+            SettingValue::Text("plan".to_owned()),
+        )
+        .await
+        .unwrap();
+    let steps = json!([{"duration_s": 1800, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}}]);
+    let arguments = json!({"reason": "r", "changes": [
+        {"create_workout": {"workout": {"name": "Easy half hour", "steps": steps}, "code": "EZ"}},
+        {"create_session": {"date": "2027-02-02", "workout": "SS1", "notes": "Fan on."}},
+        {"create_session": {"date": "2027-02-03", "title": "Outdoors", "duration_s": 3600}},
+    ]});
+    assert_eq!(bench.get("propose", arguments).await["outcome"], "applied");
+    let workout = bench.get("get_workout", json!({"code": "EZ"})).await;
+    let replace = json!({"reason": "r", "changes": [{"replace_workout": {
+        "id": workout["id"], "workout": {"name": "Easy half hour, renamed", "steps": steps}
+    }}]});
+    assert_eq!(bench.get("propose", replace).await["outcome"], "applied");
+    assert_eq!(
+        bench.get("get_workout", json!({"code": "EZ"})).await["revision"],
+        2
+    );
+
+    let week = json!({"from": "2027-02-01", "to": "2027-02-07"});
+    let calendar = bench.get("get_calendar", week.clone()).await;
+    let entry = entry_with_notes(&calendar, "Fan on.");
+    let change = json!({"reason": "r", "changes": [
+        {"change_session": {"id": entry["session_id"], "title": "Sweet spot, gently"}}
+    ]});
+    assert_eq!(bench.get("propose", change).await["outcome"], "applied");
+    let calendar = bench.get("get_calendar", week).await;
+    let entry = entry_with_notes(&calendar, "Fan on.");
+    assert_eq!(entry["title"], "Sweet spot, gently");
+    // What was not mentioned stays.
+    assert!(entry.get("workout").is_some());
+}
+
+fn entry_with_notes(calendar: &Value, notes: &str) -> Value {
+    calendar["weeks"][0]["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|day| day["entries"].as_array().unwrap())
+        .find(|entry| entry["notes"] == notes)
+        .unwrap_or_else(|| panic!("{calendar}"))
+        .clone()
+}
+
+#[tokio::test]
+async fn a_plan_is_checked_put_to_the_rider_and_imported() {
+    let bench = Bench::new().await;
+    let plan = json!({
+        "name": "Spring",
+        "goal": {"name": "Gran Fondo", "date": "2027-04-03"},
+        "workouts": [{"code": "E", "workout": {"name": "Easy", "steps": [
+            {"duration_s": 600, "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}}
+        ]}}],
+        "sessions": [{"date": "2027-03-01", "workout": "E"}]
+    });
+    let mut bad = plan.clone();
+    bad["sessions"][0]["date"] = json!("March");
+    let told = bench
+        .call("propose_plan", json!({"reason": "r", "plan": bad}))
+        .await;
+    assert!(
+        told.error().starts_with("plan.sessions[0].date: "),
+        "{}",
+        told.text
+    );
+
+    let arguments = json!({"reason": "Towards April.", "plan": plan});
+    let told = answered(&bench, "propose_plan", arguments, async |card| {
+        assert_eq!(
+            card.changes,
+            ["New plan: Spring, 1 sessions and 1 workouts"]
+        );
+        bench.app.accept(card.id).await.unwrap();
+    })
+    .await
+    .json();
+    assert_eq!(told["outcome"], "accepted");
+    let plans = bench.get("list_plans", json!({})).await;
+    assert_eq!(plans["plans"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_call_that_is_given_up_leaves_the_proposal_to_the_rider() {
+    let bench = Bench::new().await;
+    let (session, date, _) = next_session(&bench).await;
+    let Value::Object(arguments) = move_to(&session, "2027-02-01") else {
+        unreachable!()
+    };
+    let request = rmcp::model::CallToolRequestParams::new("propose").with_arguments(arguments);
+    let mut proposals = bench.app.proposals();
+    let before = proposals.latest().pending.len();
+    let waiting = tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::select! {
+            _ = bench.client.call_tool(request) => panic!("nobody has answered"),
+            state = proposals.until(|state| state.pending.len() > before) => assert!(state.is_some()),
+        }
+    });
+    waiting.await.unwrap();
+    assert_eq!(day_of(&bench, &session).await, date);
+}

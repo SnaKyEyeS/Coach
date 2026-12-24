@@ -1,0 +1,346 @@
+//! One host for each data directory, and where to find it.
+//!
+//! ```text
+//! <data directory>/host.lock           locked by the host while it lives; says who it is
+//! <data directory>/host.log            what a detached host says
+//! $XDG_RUNTIME_DIR/coach/<key>.json    the address file: socket, secret, process
+//! $XDG_RUNTIME_DIR/coach/<key>.sock    the socket
+//! ```
+//!
+//! `<key>` is made from the path of the data directory ([`key`]), so a client that
+//! knows the one finds the other. The lock is the kernel's: it is gone with the
+//! process, however that ended. What a killed host leaves in the run-time directory
+//! is replaced by the next one, which is alone once it has the lock.
+
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
+use std::io::{self, Read, Seek, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Component, Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio::net::UnixListener;
+
+use crate::protocol::PROTOCOL;
+
+/// What a client needs to reach a host: the content of the address file. Only the
+/// user can read it. `protocol`, `socket` and `secret` keep their place in every
+/// version to come.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostAddress {
+    /// The version the host speaks.
+    pub protocol: u32,
+    /// The Unix socket it listens at.
+    pub socket: PathBuf,
+    /// What a client has to know to be let in. Another one in each run.
+    pub secret: String,
+    /// The process.
+    pub pid: u32,
+    /// Names this run.
+    pub run: String,
+    /// Whose host it is.
+    pub data_directory: PathBuf,
+}
+
+/// The directory of the address files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeDir {
+    path: PathBuf,
+}
+
+/// There is no run-time directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("XDG_RUNTIME_DIR is not set: there is no place for the socket")]
+pub struct NoRuntimeDir;
+
+impl RuntimeDir {
+    /// `$XDG_RUNTIME_DIR/coach`.
+    ///
+    /// # Errors
+    /// If the variable is not set, or relative.
+    pub fn of_user() -> Result<Self, NoRuntimeDir> {
+        std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .map(|path| Self::at(path.join("coach")))
+            .ok_or(NoRuntimeDir)
+    }
+
+    /// This directory. It need not exist yet.
+    #[must_use]
+    pub fn at(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    /// The directory itself.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The address file of the host of this data directory.
+    #[must_use]
+    pub fn address_file(&self, data: &Path) -> PathBuf {
+        self.path.join(key(data)).with_extension("json")
+    }
+
+    /// The address of the host of this data directory, if there is one, or was one
+    /// that did not end well.
+    ///
+    /// # Errors
+    /// If the file cannot be read, or is none of ours.
+    pub fn address(&self, data: &Path) -> io::Result<Option<HostAddress>> {
+        match fs::read(self.address_file(data)) {
+            Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn create(&self) -> io::Result<()> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&self.path)?;
+        // It may have been there with other rights.
+        fs::set_permissions(&self.path, Permissions::from_mode(0o700))
+    }
+}
+
+/// The path without `.`, `..` and a slash at the end. Links are not followed: a
+/// client in another language has to come to the same text.
+#[must_use]
+pub fn plain(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                plain.pop();
+            }
+            part => plain.push(part),
+        }
+    }
+    plain
+}
+
+/// The name of a data directory's files: the first 16 hexadecimal digits of the
+/// SHA-256 of its [plain] absolute path. The path itself may be longer than a
+/// socket's name can be.
+#[must_use]
+pub fn key(data: &Path) -> String {
+    let digest = Sha256::digest(plain(data).as_os_str().as_encoded_bytes());
+    hex(&digest[..8])
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        // Writing to a string does not fail.
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+/// So many random bytes, as text.
+fn random(bytes: usize) -> io::Result<String> {
+    let mut random = vec![0; bytes];
+    File::open("/dev/urandom")?.read_exact(&mut random)?;
+    Ok(hex(&random))
+}
+
+/// Who holds a data directory, as far as the lock file says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Holder {
+    /// The process.
+    pub pid: u32,
+    /// Its socket.
+    pub socket: PathBuf,
+}
+
+/// Held by the one host of a data directory as long as it lives.
+#[derive(Debug)]
+pub(crate) struct InstanceLock {
+    _file: File,
+}
+
+pub(crate) enum LockError {
+    /// Another host has it. Who, unless it has only just taken it.
+    Held(Option<Holder>),
+    Io(io::Error),
+}
+
+impl From<io::Error> for LockError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl InstanceLock {
+    pub(crate) fn take(data: &Path, socket: &Path) -> Result<Self, LockError> {
+        fs::create_dir_all(data)?;
+        // Not emptied before the lock is had: it says who has it.
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(data.join("host.lock"))?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                let mut text = String::new();
+                file.read_to_string(&mut text)?;
+                return Err(LockError::Held(serde_json::from_str(&text).ok()));
+            }
+            Err(TryLockError::Error(error)) => return Err(error.into()),
+        }
+        let holder = Holder {
+            pid: std::process::id(),
+            socket: socket.to_owned(),
+        };
+        file.set_len(0)?;
+        file.rewind()?;
+        file.write_all(&serde_json::to_vec(&holder).map_err(io::Error::from)?)?;
+        Ok(Self { _file: file })
+    }
+}
+
+/// The socket and the address file, as long as clients are taken in. Dropping it
+/// takes both away.
+pub(crate) struct Endpoint {
+    pub(crate) listener: UnixListener,
+    pub(crate) address: HostAddress,
+    runtime: RuntimeDir,
+    file: PathBuf,
+}
+
+impl Endpoint {
+    /// Where the socket of this data directory's host goes.
+    pub(crate) fn socket(runtime: &RuntimeDir, data: &Path) -> PathBuf {
+        runtime.address_file(data).with_extension("sock")
+    }
+
+    /// Opens the socket and writes the file, in place of what a host that did not
+    /// end well has left. For whoever has the lock.
+    pub(crate) fn open(runtime: &RuntimeDir, data: &Path) -> io::Result<Self> {
+        let address = HostAddress {
+            protocol: PROTOCOL,
+            socket: Self::socket(runtime, data),
+            secret: random(32)?,
+            pid: std::process::id(),
+            run: random(8)?,
+            data_directory: data.to_owned(),
+        };
+        let file = runtime.address_file(data);
+        Ok(Self {
+            listener: publish(runtime, &address, &file)?,
+            address,
+            runtime: runtime.clone(),
+            file,
+        })
+    }
+
+    /// Whether clients can still find the host. The run-time directory is emptied
+    /// when the user logs out, and a host with a ride may live on.
+    pub(crate) fn can_be_found(&self) -> bool {
+        self.file.exists() && self.address.socket.exists()
+    }
+
+    /// Makes the files again. Clients that are connected notice nothing.
+    pub(crate) fn publish_again(&mut self) -> io::Result<()> {
+        self.listener = publish(&self.runtime, &self.address, &self.file)?;
+        Ok(())
+    }
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        // The file first: who has read it finds the socket gone.
+        let _ = fs::remove_file(&self.file);
+        let _ = fs::remove_file(&self.address.socket);
+    }
+}
+
+fn publish(runtime: &RuntimeDir, address: &HostAddress, file: &Path) -> io::Result<UnixListener> {
+    runtime.create()?;
+    match fs::remove_file(&address.socket) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let listener = UnixListener::bind(&address.socket)?;
+    fs::set_permissions(&address.socket, Permissions::from_mode(0o600))?;
+    // Whole or not at all, and never readable by others.
+    let temporary = file.with_extension("tmp");
+    let _ = fs::remove_file(&temporary);
+    let mut written = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temporary)?;
+    written.write_all(&serde_json::to_vec_pretty(address)?)?;
+    fs::rename(temporary, file)?;
+    Ok(listener)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_directory_has_one_key_however_it_is_written() {
+        let expected = key(Path::new("/home/x/.local/share/coach"));
+        assert_eq!(expected.len(), 16);
+        for path in [
+            "/home/x/.local/share/coach/",
+            "/home/x/./.local//share/coach",
+            "/home/x/y/../.local/share/coach",
+        ] {
+            assert_eq!(key(Path::new(path)), expected, "{path}");
+        }
+        assert_ne!(key(Path::new("/home/y/.local/share/coach")), expected);
+    }
+
+    /// `core_client.gd` works the key out by itself and is tested with the same path.
+    #[test]
+    fn the_key_is_the_one_in_the_documentation() {
+        assert_eq!(
+            key(Path::new("/home/rider/.local/share/coach")),
+            "cdd9ec0848c4be00"
+        );
+    }
+
+    #[tokio::test]
+    async fn only_the_user_can_read_the_address_and_it_goes_with_the_host() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = RuntimeDir::at(root.path().join("coach"));
+        let data = root.path().join("data");
+        let endpoint = Endpoint::open(&runtime, &data).unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&runtime.address_file(&data)), 0o600);
+        assert_eq!(mode(&endpoint.address.socket), 0o600);
+        assert_eq!(mode(runtime.path()), 0o700);
+        let read = runtime.address(&data).unwrap().unwrap();
+        assert_eq!(read, endpoint.address);
+        assert_eq!(read.secret.len(), 64);
+        drop(endpoint);
+        assert_eq!(runtime.address(&data).unwrap(), None);
+        assert_eq!(fs::read_dir(runtime.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_second_is_told_who_was_first() {
+        let root = tempfile::tempdir().unwrap();
+        let first = InstanceLock::take(root.path(), Path::new("/run/one.sock"));
+        assert!(first.is_ok());
+        let second = InstanceLock::take(root.path(), Path::new("/run/two.sock"));
+        let Err(LockError::Held(Some(holder))) = second else {
+            panic!("there are two");
+        };
+        assert_eq!(holder.pid, std::process::id());
+        assert_eq!(holder.socket, Path::new("/run/one.sock"));
+        drop(first);
+        assert!(InstanceLock::take(root.path(), Path::new("/run/two.sock")).is_ok());
+    }
+}

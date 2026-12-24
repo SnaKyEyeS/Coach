@@ -42,15 +42,18 @@ pub fn clock(day: Date) -> Clock {
     })
 }
 
-pub fn open(root: &TempDir, sim: &SimTransport, clock: Clock) -> App {
-    let options = Options {
+pub fn options(root: &TempDir, sim: &SimTransport, clock: Clock) -> Options {
+    Options {
         clock,
         ..Options::new(
             DataDir::at(root.path().join("data")),
             DeviceSource::Other(Arc::new(sim.clone())),
         )
-    };
-    App::attach(options).unwrap()
+    }
+}
+
+pub fn open(root: &TempDir, sim: &SimTransport, clock: Clock) -> App {
+    App::attach(options(root, sim, clock)).unwrap()
 }
 
 impl Bench {
@@ -60,6 +63,19 @@ impl Bench {
         let sim = SimTransport::new(3);
         Self {
             app: open(&root, &sim, clock(TODAY)),
+            sim,
+            root,
+        }
+    }
+
+    /// An app started with other options.
+    pub fn with(change: impl FnOnce(&TempDir, &mut Options)) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let sim = SimTransport::new(3);
+        let mut options = options(&root, &sim, clock(TODAY));
+        change(&root, &mut options);
+        Self {
+            app: App::attach(options).unwrap(),
             sim,
             root,
         }
@@ -155,4 +171,48 @@ pub fn copy(from: &std::path::Path, to: &std::path::Path) {
             std::fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+/// Two small worlds: a loop with a hill and an open climb; and two that are wrong.
+pub fn make_worlds(directory: &std::path::Path) {
+    let write = |id: &str, descriptor: &str, route: &str| {
+        let world = directory.join(id);
+        std::fs::create_dir_all(&world).unwrap();
+        std::fs::write(world.join("world.json"), descriptor).unwrap();
+        std::fs::write(world.join("route.json"), route).unwrap();
+    };
+    // Round a circle of 150 m, up 24 m and down again.
+    let loop_points: Vec<[f64; 3]> = (0..24)
+        .map(|i| {
+            let turn = f64::from(i) * std::f64::consts::TAU / 24.0;
+            [
+                150.0 * turn.cos(),
+                150.0 * turn.sin(),
+                12.0 * (1.0 - turn.cos()),
+            ]
+        })
+        .collect();
+    let route = serde_json::json!({"loop": true, "points": loop_points, "trees": 7});
+    write(
+        "round_hill",
+        r#"{"id": "round_hill", "name": "The Round Hill", "description": "Up and down",
+            "route": "route.json", "length_m": 942, "climb_m": 24, "light": "evening"}"#,
+        &route.to_string(),
+    );
+    let climb: Vec<[f64; 3]> = (0..11)
+        .map(|i| [0.0, f64::from(i) * -50.0, f64::from(i) * 4.0])
+        .collect();
+    write(
+        "climb",
+        r#"{"id": "climb", "name": "The Climb", "description": "Only up",
+            "route": "route.json", "length_m": 5000}"#,
+        &serde_json::json!({"points": climb}).to_string(),
+    );
+    write("broken", "{", "{}");
+    write(
+        "leads_out",
+        r#"{"id": "x", "name": "X", "description": "", "route": "../climb/route.json"}"#,
+        "{}",
+    );
+    std::fs::create_dir_all(directory.join("no_world")).unwrap();
 }

@@ -23,10 +23,13 @@ use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage};
 use coach_app_core::settings::Zoom;
+use coach_app_core::sync::Secret;
+use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{Bike, Change, Draft, Id, LogEntry, ProfileEntry, ProfileValue, Source};
 use coach_core::workout::{Step, Target, Workout};
+use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
 use jiff::civil::date;
 use serde::Serialize;
@@ -217,6 +220,21 @@ fn commands() -> Vec<Command> {
             },
         },
         C::CoachLog { first, last },
+        C::Undo { id: id("proposal") },
+        C::ConnectIntervals {
+            athlete_id: "i12345".to_owned(),
+            api_key: Secret::new("the-key"),
+        },
+        C::DisconnectIntervals,
+        C::SyncNow,
+        C::AnswerUpload {
+            id: id("ride"),
+            send: true,
+        },
+        C::PullProfile,
+        C::ReloadWorlds,
+        C::MeasureData,
+        C::CoachCalls { limit: 20 },
         C::AddLogEntry {
             source: Source::User,
             entry: LogEntry {
@@ -317,10 +335,45 @@ fn every_command_and_choice_can_be_sent() {
     }
 }
 
+/// A platform that knows one rider and accepts nothing.
+fn platform() -> String {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut buffer = [0; 65536];
+            let count = stream.read(&mut buffer).unwrap_or(0);
+            let is_rider = buffer[..count].starts_with(b"GET /api/v1/athlete/i7 ");
+            let (status, body) = if is_rider {
+                (
+                    200,
+                    r#"{"sportSettings": [{"types": ["Ride"], "ftp": 220}]}"#,
+                )
+            } else {
+                (422, "{}")
+            };
+            let answer = format!(
+                "HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    address
+}
+
 /// Every state in every stage of a ride, and the answers and failures on the way.
 #[tokio::test(start_paused = true)]
 async fn every_state_answer_and_failure_can_be_sent() {
-    let bench = Bench::new();
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        common::make_worlds(&worlds);
+        options.worlds = Some(worlds);
+        options.intervals_server = Some(platform());
+    });
     let app = &bench.app;
     let mut states: BTreeMap<String, Value> = BTreeMap::new();
     let mut take = |name: &str| {
@@ -328,6 +381,15 @@ async fn every_state_answer_and_failure_can_be_sent() {
             let mut json = round_trip(&snapshot);
             shorten(&mut json);
             let area = self::name(&json["state"]);
+            // The later ones only show what is new in them.
+            let is_kept = match name {
+                "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
+                "in a world" => ["live_ride", "ride_setup", "preparation"].contains(&&*area),
+                _ => true,
+            };
+            if !is_kept {
+                continue;
+            }
             states.insert(format!("{area}, {name}"), json);
         }
     };
@@ -354,6 +416,10 @@ async fn every_state_answer_and_failure_can_be_sent() {
     .await;
     ask(Command::WeeksBetween { first, last }).await;
     ask(Command::CoachLog { first, last }).await;
+    app.record_coach_call("get_rider", "{}", "ok")
+        .await
+        .unwrap();
+    ask(Command::CoachCalls { limit: 20 }).await;
     ask(Command::FitnessBetween { first, last }).await;
     ask(Command::CheckWorkout {
         json: FtpProtocol::Ramp.workout().to_json(),
@@ -416,17 +482,43 @@ async fn every_state_answer_and_failure_can_be_sent() {
     bench.end().await;
     take("after the ride");
 
+    // Connected, and refused; what is there differs; one proposal taken back.
+    // Mirroring the calendar is off until the rider turns it on.
+    app.set_setting("sync.calendar", SettingValue::Bool(true))
+        .await
+        .unwrap();
+    ask(Command::ConnectIntervals {
+        athlete_id: "i7".to_owned(),
+        api_key: Secret::new("a-key"),
+    })
+    .await;
+    let Answer::Pulled(Some(pulled)) = ask(Command::PullProfile).await else {
+        panic!("nothing pulled");
+    };
+    app.accept(pulled.id).await.unwrap();
+    ask(Command::Undo { id: pulled.id }).await;
+    let mut sync = app.sync();
+    sync.until(|state| state.refused > 0 && !state.is_busy)
+        .await
+        .unwrap();
+    app.measure_data().await.unwrap();
+    app.set_coach_connection(CoachConnection::Ready {
+        subscription: Some("Team".to_owned()),
+    });
+    take("connected");
+
     // An interrupted ride, as another run of the app finds it.
     ask(Command::Choose {
         ride: RideChoice::Free,
     })
     .await;
     ask(Command::ChoosePlace {
-        place: Place::Numbers,
+        place: Place::World("round_hill".to_owned()),
     })
     .await;
     ask(Command::StartRide).await;
     bench.ride_for(Duration::from_secs(100)).await;
+    take("in a world");
     let copy = tempfile::tempdir().unwrap();
     common::copy(bench.root.path(), copy.path());
     let sim = coach_devices::transport::sim::SimTransport::new(3);
@@ -510,7 +602,16 @@ async fn every_state_answer_and_failure_can_be_sent() {
     // Every kind but that of an app that is gone.
     let closed = Failure::from(&coach_app_core::AppError::Closed);
     failures.insert("closed".to_owned(), round_trip(&closed));
-    assert_eq!(failures.len(), 9, "{:?}", failures.keys());
+    for error in [
+        PlatformError::Offline("the server cannot be found".to_owned()),
+        PlatformError::Unauthorised,
+        PlatformError::ServerFault(503),
+    ] {
+        let failure = Failure::from(&coach_app_core::AppError::Platform(error));
+        let json = round_trip(&failure);
+        failures.insert(json["kind"].as_str().unwrap().to_owned(), json);
+    }
+    assert_eq!(failures.len(), 12, "{:?}", failures.keys());
     check_golden::<Failure>("failures.json", &failures);
 }
 

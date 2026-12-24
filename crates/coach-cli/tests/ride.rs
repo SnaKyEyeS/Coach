@@ -259,7 +259,8 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
             .spawn()
             .unwrap();
         let mut output = child.stdout.take().unwrap();
-        bench.wait_for_seconds_ridden(20);
+        // The ride itself begins with the first sign of pedalling, a little later.
+        bench.wait_for_seconds_ridden(23);
         if ending == "pipe" {
             drop(output);
             child.wait().unwrap();
@@ -271,7 +272,8 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
             assert!(text.contains("ride saved"), "{ending}: {text}");
         }
         bench.assert_released();
-        assert!(fit_records(&bench.only_ride()) >= 19, "{ending}");
+        let records = fit_records(&bench.only_ride());
+        assert!(records >= 19, "{ending}: {records} records");
     }
 }
 

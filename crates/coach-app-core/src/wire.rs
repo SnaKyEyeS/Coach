@@ -34,7 +34,7 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, devices, fitness, launch, library, notices, plan, prepare, proposals, review, ride,
-    rider, settings,
+    rider, settings, sync, system, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -222,6 +222,12 @@ areas! {
     Rider(rider::RiderState) = rider,
     /// The settings ([`settings`]).
     Settings(settings::SettingsState) = settings,
+    /// The connection to intervals.icu ([`sync`]).
+    Sync(sync::SyncOverview) = sync,
+    /// The data directory and the coach's connection ([`system`]).
+    System(system::SystemState) = system,
+    /// The virtual worlds ([`worlds`]).
+    Worlds(worlds::WorldsState) = worlds,
 }
 
 /// The state of an area with the number of its change.

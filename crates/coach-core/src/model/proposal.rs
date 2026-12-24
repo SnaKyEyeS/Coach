@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::settings::{self, SettingValue};
 use super::{
     EntityLink, Id, LINE, LibraryWorkout, NOTE, Plan, PlanFile, PlannedSession, ProfileEntry,
+    Source,
 };
 use crate::problem::{Report, Validate};
 
@@ -219,12 +220,57 @@ impl Validate for Draft {
 pub enum ProposalStatus {
     /// The rider has not decided.
     Pending,
-    /// The rider said yes, and it was carried out.
+    /// The rider said yes, and it was carried out. It stays so if it is taken back
+    /// later: see [`Decision::undone_at`].
     Accepted,
     /// The rider said no.
     Declined,
     /// Nobody decided in time.
     Expired,
+}
+
+/// What it takes to take back one thing that carrying a proposal out has changed.
+/// The store writes and reads it; nobody else has to know what is in it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Reversal {
+    /// A stored thing was made, changed or deleted.
+    Thing {
+        /// Its kind, as the store calls it.
+        kind: String,
+        /// Its identifier.
+        id: String,
+        /// As it was before; none if it was made.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<Former>,
+        /// The revision it was left at; none if it was deleted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<u32>,
+    },
+    /// A setting was given a value.
+    Setting {
+        /// Its key.
+        key: String,
+        /// The value it had; none if it had its default.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<SettingValue>,
+        /// The value it was given.
+        after: SettingValue,
+    },
+}
+
+/// A stored thing as it was.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Former {
+    /// Who made it.
+    pub source: Source,
+    /// When it was made.
+    pub created_at: Timestamp,
+    /// Its revision then.
+    pub revision: u32,
+    /// Its content.
+    pub data: serde_json::Value,
 }
 
 /// The end of a proposal.
@@ -239,6 +285,13 @@ pub struct Decision {
     /// What was made by carrying it out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<EntityLink>,
+    /// How to take it back, in the order it was done. Empty for one that was not
+    /// carried out, or before this was kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reversal: Vec<Reversal>,
+    /// When it was taken back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone_at: Option<Timestamp>,
 }
 
 /// A suggestion to the rider, by the coach or by the app: who made it is the

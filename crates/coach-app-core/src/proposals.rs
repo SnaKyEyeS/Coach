@@ -81,6 +81,13 @@ pub struct ProposalCard {
     pub status: ProposalStatus,
     /// What the rider said to it.
     pub answer: String,
+    /// When it was decided on.
+    pub decided_at_unix_ms: Option<i64>,
+    /// Whether it may be taken back: it was carried out and nobody has taken it back.
+    /// What it changed may have changed since, which only trying tells.
+    pub can_undo: bool,
+    /// When it was taken back. It still counts as accepted.
+    pub undone_at_unix_ms: Option<i64>,
 }
 
 /// A target now and after a change of the FTP.
@@ -137,6 +144,13 @@ fn card(record: &Record<Proposal>, profile: &Profile, reader: &Reader<'_>) -> Pr
             .as_ref()
             .map(|decision| decision.note.clone())
             .unwrap_or_default(),
+        decided_at_unix_ms: decision.as_ref().map(|d| d.at.as_millisecond()),
+        can_undo: decision
+            .as_ref()
+            .is_some_and(|d| !d.reversal.is_empty() && d.undone_at.is_none()),
+        undone_at_unix_ms: decision
+            .as_ref()
+            .and_then(|d| Some(d.undone_at?.as_millisecond())),
     }
 }
 
@@ -292,6 +306,15 @@ impl App {
         let note = note.into();
         self.submit(move |core| {
             core.store.write(|writer| writer.decline(id, note))?;
+            Ok(())
+        })
+    }
+
+    /// Takes back what an accepted proposal has changed, all of it or nothing. Refused,
+    /// with the reason, if something of it has changed since.
+    pub fn undo(&self, id: Id<Proposal>) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| writer.undo(id))?;
             Ok(())
         })
     }

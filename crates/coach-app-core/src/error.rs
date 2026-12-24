@@ -51,6 +51,12 @@ pub enum AppError {
     /// A ride's files cannot be used.
     #[error("the ride's files cannot be used: {0}")]
     Ride(String),
+    /// The identifier or key of an account cannot be one.
+    #[error("{0}")]
+    Account(String),
+    /// intervals.icu did not answer as hoped.
+    #[error("intervals.icu: {0}")]
+    Platform(coach_sync::platform::PlatformError),
     /// A file cannot be read or written.
     #[error("{name}: {source}")]
     Io {

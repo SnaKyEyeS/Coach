@@ -11,8 +11,11 @@ use core::marker::PhantomData;
 
 use serde::{Deserialize, Serialize};
 
-/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice,
-/// `String`.
+/// Longest value of a text, in characters: more than any path has.
+const LONGEST_TEXT: usize = 4096;
+
+/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice or a
+/// text, `String`.
 #[derive(Debug)]
 pub struct Setting<T> {
     /// Its description.
@@ -64,6 +67,11 @@ pub enum SettingKind {
         /// Its unit; empty if it has none.
         unit: &'static str,
     },
+    /// A line of text, such as a path.
+    Text {
+        /// The value until it is set.
+        default: &'static str,
+    },
     /// One of several.
     Choice {
         /// The value until it is set.
@@ -92,7 +100,7 @@ pub enum SettingValue {
     Integer(i64),
     /// Of a number.
     Number(f64),
-    /// Of a choice.
+    /// Of a choice or a text.
     Text(String),
 }
 
@@ -176,7 +184,9 @@ impl SettingSpec {
             SettingKind::Toggle { default } => SettingValue::Bool(default),
             SettingKind::Integer { default, .. } => SettingValue::Integer(default),
             SettingKind::Number { default, .. } => SettingValue::Number(default),
-            SettingKind::Choice { default, .. } => SettingValue::Text(default.to_owned()),
+            SettingKind::Choice { default, .. } | SettingKind::Text { default } => {
+                SettingValue::Text(default.to_owned())
+            }
         }
     }
 
@@ -205,6 +215,11 @@ impl SettingSpec {
             (SettingKind::Number { min, max, .. }, value) => (
                 f64::from_value(value.clone()).is_some_and(|value| (min..=max).contains(&value)),
                 format!("a number from {min} to {max}"),
+            ),
+            (SettingKind::Text { .. }, value) => (
+                matches!(value, SettingValue::Text(text)
+                    if text.chars().count() <= LONGEST_TEXT && !text.contains(['\n', '\0'])),
+                format!("a line of at most {LONGEST_TEXT} characters"),
             ),
             (SettingKind::Choice { options, .. }, value) => {
                 let values: Vec<&str> = options.iter().map(|option| option.value).collect();
@@ -284,6 +299,17 @@ impl Setting<String> {
     }
 }
 
+impl Setting<String> {
+    const fn text(
+        key: &'static str,
+        label: &'static str,
+        help: &'static str,
+        default: &'static str,
+    ) -> Self {
+        Self::new(key, label, help, SettingKind::Text { default })
+    }
+}
+
 impl<T> Setting<T> {
     const fn new(
         key: &'static str,
@@ -332,6 +358,18 @@ pub static COACH_SEES_LIVE_RIDE: Setting<bool> = Setting::toggle(
     false,
 );
 
+/// How long a tool of the coach waits for the rider's answer to a proposal
+/// before it tells the coach that it is still pending.
+pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
+    "coach.answer_wait",
+    "How long the coach waits for your answer",
+    "After this time the coach goes on and finds your answer later. The proposal \
+     stays open either way.",
+    5,
+    (1, 55),
+    "min",
+);
+
 /// What happens with a finished ride and Strava (decision 14).
 pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
     "strava.publish",
@@ -371,6 +409,51 @@ pub static POWER_SOURCE: Setting<String> = Setting::choice(
         option("power_meter", "Pedals"),
         option("trainer", "Trainer"),
     ],
+);
+
+/// How much of a gradient is felt.
+pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
+    "ride.gradient_felt",
+    "Gradient felt",
+    "How much of a course's or a world's gradient the trainer makes you feel in a free ride. \
+     Speed always follows the whole gradient, and a workout keeps its targets.",
+    100,
+    (0, 100),
+    "%",
+);
+
+/// Where the worlds are.
+pub static WORLDS_DIRECTORY: Setting<String> = Setting::text(
+    "worlds.directory",
+    "Folder of the worlds",
+    "Where the virtual worlds are kept. Empty: where the app has put them.",
+    "",
+);
+
+/// Whether finished rides go to intervals.icu.
+///
+/// To confirm with the owner: whether by themselves or only when he says so.
+pub static UPLOAD_RIDES: Setting<String> = Setting::choice(
+    "sync.rides",
+    "Send rides to intervals.icu",
+    "What happens when a ride has been saved and an account is connected.",
+    "ask",
+    &[
+        option("ask", "Ask after each ride"),
+        option("always", "Always"),
+        option("never", "Never"),
+    ],
+);
+
+/// Whether the calendar is mirrored at intervals.icu.
+///
+/// Off until the rider turns it on: connecting an account must not by itself write
+/// dozens of sessions into it. To confirm with the owner.
+pub static MIRROR_CALENDAR: Setting<bool> = Setting::toggle(
+    "sync.calendar",
+    "Mirror the calendar at intervals.icu",
+    "Planned sessions are sent there when they change, once an account is connected.",
+    false,
 );
 
 /// How much the altitudes of a route file are smoothed.
@@ -427,11 +510,16 @@ pub static ALL: &[&SettingSpec] = &[
     &AUTO_PAUSE.spec,
     &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,
+    &GRADIENT_FELT.spec,
     &ROUTE_SMOOTHING.spec,
+    &WORLDS_DIRECTORY.spec,
     &ZONE_BAR.spec,
+    &UPLOAD_RIDES.spec,
+    &MIRROR_CALENDAR.spec,
     &STRAVA_PUBLISH.spec,
     &THEME.spec,
     &ZOOM.spec,
+    &COACH_ANSWER_WAIT.spec,
 ];
 
 #[cfg(test)]
@@ -477,6 +565,15 @@ mod tests {
         };
         assert!(number.check(&SettingValue::Integer(2)).is_ok());
         assert!(number.check(&SettingValue::Number(f64::NAN)).is_err());
+    }
+
+    #[test]
+    fn a_text_is_one_line() {
+        let text = |text: &str| SettingValue::Text(text.to_owned());
+        let check = |value: &SettingValue| check("worlds.directory", value);
+        assert!(check(&text("")).is_ok() && check(&text("/usr/share/worlds")).is_ok());
+        assert!(check(&text("a\nb")).is_err() && check(&SettingValue::Integer(1)).is_err());
+        assert!(check(&text(&"x".repeat(5000))).is_err());
     }
 
     #[test]

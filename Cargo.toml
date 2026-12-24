@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # The GPUI front end is heavy to build: it is built only when asked for (-p coach-app).
-default-members = ["crates/coach-core", "crates/coach-devices", "crates/coach-app-core", "crates/coach-cli", "crates/coach-record", "crates/coach-session", "crates/coach-store", "crates/coach-sync"]
+default-members = ["crates/coach-core", "crates/coach-devices", "crates/coach-app-core", "crates/coach-chat", "crates/coach-cli", "crates/coach-host", "crates/coach-mcp", "crates/coach-record", "crates/coach-session", "crates/coach-store", "crates/coach-sync"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,13 +12,17 @@ publish = false
 
 [workspace.dependencies]
 coach-app-core = { path = "crates/coach-app-core" }
+coach-chat = { path = "crates/coach-chat" }
+coach-mcp = { path = "crates/coach-mcp" }
 coach-core = { path = "crates/coach-core" }
 coach-devices = { path = "crates/coach-devices" }
+coach-host = { path = "crates/coach-host" }
 coach-record = { path = "crates/coach-record" }
 coach-session = { path = "crates/coach-session" }
 coach-store = { path = "crates/coach-store" }
 coach-sync = { path = "crates/coach-sync" }
 async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23"
 btleplug = "0.13"
 clap = { version = "4", features = ["derive"] }
@@ -29,6 +33,8 @@ fitparser = "0.12"
 futures = "0.3"
 jiff = { version = "0.2", features = ["serde"] }
 proptest = "1"
+# The server and, in tests, the client of the Model Context Protocol.
+rmcp = { version = "=3.17.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustix = { version = "1", features = ["pty", "termios", "time"] }
@@ -40,6 +46,7 @@ sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = "0.7"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 uuid = "1"
 

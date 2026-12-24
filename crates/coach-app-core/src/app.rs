@@ -39,7 +39,7 @@ use crate::reply::Reply;
 use crate::wire::{State, States};
 use crate::{
     calendar, devices, fitness, launch, library, plan, prepare, proposals, review, ride, rider,
-    settings,
+    settings, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -83,6 +83,10 @@ pub struct Options {
     /// Take the rides on disk into the index at the start. Default yes; a tool that
     /// throws its data away afterwards need not read them all.
     pub index_rides: bool,
+    /// Where the virtual worlds are, unless the setting names another place.
+    pub worlds: Option<PathBuf>,
+    /// Another address for intervals.icu, for tests.
+    pub intervals_server: Option<String>,
     /// Tells when the computer slept.
     pub sleep: Arc<dyn SleepMeter>,
     /// What time it is.
@@ -100,6 +104,8 @@ impl Options {
             control: ControlSettings::default(),
             ride: RideConfig::default(),
             index_rides: true,
+            worlds: None,
+            intervals_server: None,
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
         }
@@ -130,6 +136,8 @@ pub(crate) struct Core {
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
     pub(crate) previews: Mutex<library::PreviewCache>,
     pub(crate) replays: Mutex<review::ReplayCache>,
+    pub(crate) worlds: Mutex<worlds::Catalogue>,
+    pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
     jobs: mpsc::UnboundedSender<Job>,
     handle: Handle,
@@ -220,6 +228,10 @@ impl Core {
         let states = &self.states;
         if is_any(&[Settings]) {
             self.show(&states.settings, settings::load);
+            self.show(&states.worlds, |reader| worlds::load(self, reader, false));
+            if let Err(error) = self.store.read(|reader| Ok(self.show_system(reader))) {
+                self.notice(error.to_string());
+            }
         }
         if is_any(&[Profile, Bikes, Calendar]) {
             self.show(&states.rider, |reader| rider::load(self, reader));
@@ -236,6 +248,9 @@ impl Core {
         }
         if is_any(&[Rides]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));
+        }
+        if is_any(&[Sync, Settings]) {
+            self.show(&states.sync, |reader| sync::load(self, reader));
         }
         if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
             review::refresh(self);
@@ -390,6 +405,8 @@ impl App {
             search: Mutex::default(),
             previews: Mutex::default(),
             replays: Mutex::default(),
+            worlds: Mutex::default(),
+            sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,
             handle: Handle::current(),
@@ -397,11 +414,15 @@ impl App {
             hub,
             options,
         });
+        sync::open(&core);
         core.refresh();
         let noticed = Arc::downgrade(&core);
         core.store.on_change(move |areas| {
             if let Some(core) = noticed.upgrade() {
                 lock(&core.touched).extend(areas);
+                if areas.contains(&Area::Calendar) {
+                    core.sync.calendar_has_changed();
+                }
                 // Whoever else writes to the store is noticed as well; after a
                 // command of ours there is nothing left to do.
                 core.enqueue(Box::new(|_| Box::new(|| {})));
@@ -412,6 +433,7 @@ impl App {
         let app = Self { core };
         devices::start(&app)?;
         launch::start(&app);
+        sync::start(&app);
         Ok(app)
     }
 

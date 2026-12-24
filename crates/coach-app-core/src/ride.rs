@@ -204,8 +204,14 @@ pub struct LiveRide {
     pub cadence_rpm: Option<f32>,
     /// Speed.
     pub speed_kmh: Option<f32>,
-    /// Distance ridden.
+    /// The same in metres per second, for whoever moves a scene with it.
+    pub speed_mps: Option<f32>,
+    /// Distance ridden, every lap included.
     pub distance_m: Option<f64>,
+    /// Laps completed, on a road that begins again: in a world.
+    pub lap: Option<u32>,
+    /// Distance along the course in this lap.
+    pub lap_distance_m: Option<f64>,
     /// Temperature.
     pub temperature_c: Option<f32>,
     /// Intensity of the workout.
@@ -215,9 +221,9 @@ pub struct LiveRide {
     pub resistance: Option<String>,
     /// What the matching of trainer and power meter is doing, in words.
     pub matching: Option<String>,
-    /// How far along the course it is, 0 to 1.
+    /// How far along the course it is in this lap, 0 to 1.
     pub course_position: Option<f32>,
-    /// Distance to the end of the course.
+    /// Distance to the end of the course, or of this lap.
     pub to_go_m: Option<f64>,
     /// Metres climbed on it.
     pub climbed_m: Option<f64>,
@@ -345,8 +351,12 @@ impl Stage {
         // Past the end of the course the road goes on, but not the course.
         let place = self.course.as_ref().map(|course| {
             let length = course.view.length_m;
-            let done = ride.distance.unwrap_or_default().0.min(length);
-            (done, length, ahead(&course.course, done))
+            let (_, done) = course.course.lap_at(ride.distance.unwrap_or_default());
+            (done.0, length, ahead(&course.course, done.0))
+        });
+        let laps = ride.course.filter(|_| {
+            let course = self.course.as_ref();
+            course.is_some_and(|course| course.view.is_repeating)
         });
         let (step, next) = (ride.current_step(), ride.next_step());
         LiveRide {
@@ -389,7 +399,10 @@ impl Stage {
             heart_rate_zone,
             cadence_rpm: ride.cadence.map(|rpm| rpm.0),
             speed_kmh: ride.speed.map(|speed| speed.0 * 3.6),
+            speed_mps: ride.speed.map(|speed| speed.0),
             distance_m: ride.distance.map(|metres| metres.0),
+            lap: laps.map(|course| course.lap),
+            lap_distance_m: ride.course.map(|course| course.distance_in_lap.0),
             temperature_c: ride.temperature.map(|celsius| celsius.0),
             intensity_percent: ride.intensity_percent,
             resistance: ride.resistance.and_then(|r| r.held).map(load_text),
@@ -773,6 +786,8 @@ async fn accompany(
             RideStage::Idle
         }
     };
+    let measured = Arc::clone(core);
+    tokio::task::spawn_blocking(move || measured.measure_data());
     *lock(&core.ride) = None;
     core.states.ride_setup.publish(RideSetupState::default());
     core.states.live_ride.publish(LiveRideState::default());
@@ -862,6 +877,9 @@ pub(crate) fn take_in(
             }
             Ok(())
         })?;
+    }
+    if let Err(error) = crate::sync::ride_saved(core, id) {
+        core.notice(error.to_string());
     }
     // The ride is saved: what cannot be concluded from it is no failure of that.
     if let Err(error) = propose(core, id) {

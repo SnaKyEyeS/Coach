@@ -1,0 +1,156 @@
+//! Commands and events of the chat as a host carries them: written as JSON, read
+//! back the same. `tests/golden/` has an example of each; make them again with
+//! `COACH_WRITE_GOLDEN=1 cargo test -p coach-chat --test wire`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::fmt::Debug;
+use std::path::PathBuf;
+
+use coach_app_core::coach::{ConversationLine, MessageLine};
+use coach_chat::{ChatCommand, ChatEvent, Failure, FailureKind, Quota, Status, TurnOutcome, Usage};
+use coach_core::model::{Id, Speaker};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+fn id<T>(name: &str) -> Id<T> {
+    Id::derived("2026-12-22T17:00:00Z".parse().unwrap(), name)
+}
+
+fn name(value: &Value) -> String {
+    match value {
+        Value::String(name) => name.clone(),
+        Value::Object(fields) => fields.keys().next().unwrap().clone(),
+        other => panic!("{other}"),
+    }
+}
+
+/// Holds the examples to the types, and the golden file to the examples.
+fn check<T>(file: &str, all: &[T])
+where
+    T: Serialize + DeserializeOwned + PartialEq + Debug,
+{
+    let mut examples = BTreeMap::new();
+    for value in all {
+        let json = serde_json::to_value(value).unwrap();
+        let read: T = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(read, *value);
+        examples.insert(name(&json), json);
+    }
+    assert_eq!(examples.len(), all.len(), "one example of each");
+    // Serde names every variant it knows when it is given one it does not.
+    let unknown = serde_json::from_str::<T>("\"no_such\"")
+        .unwrap_err()
+        .to_string();
+    assert_eq!(unknown.matches('`').count() / 2 - 1, all.len(), "{unknown}");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(file);
+    let written = serde_json::to_string_pretty(&examples).unwrap() + "\n";
+    if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
+        std::fs::write(&path, &written).unwrap();
+    }
+    let kept = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        kept, written,
+        "{file}: make it again and look at the difference"
+    );
+}
+
+#[test]
+fn every_command_can_be_sent() {
+    check(
+        "commands.json",
+        &[
+            ChatCommand::CheckStatus,
+            ChatCommand::List,
+            ChatCommand::Open {
+                conversation: id("conversation"),
+            },
+            ChatCommand::New,
+            ChatCommand::Send {
+                text: "Can I move Thursday?".to_owned(),
+            },
+            ChatCommand::Cancel,
+            ChatCommand::Delete {
+                conversation: id("conversation"),
+            },
+            ChatCommand::Shutdown,
+        ],
+    );
+}
+
+#[test]
+fn every_event_can_be_sent() {
+    let conversation = id("conversation");
+    let message = MessageLine {
+        id: id("message"),
+        speaker: Speaker::Coach,
+        text: "Yes: to Friday.".to_owned(),
+        proposals: vec![id("proposal")],
+        at_unix_ms: 1_798_000_000_000,
+    };
+    check(
+        "events.json",
+        &[
+            ChatEvent::Status(Status::Ready {
+                version: "2.1.357 (Claude Code)".to_owned(),
+            }),
+            ChatEvent::Conversations(vec![ConversationLine {
+                id: conversation,
+                title: "Can I move Thursday?".to_owned(),
+                started_at_unix_ms: 1_798_000_000_000,
+                backend_session: None,
+            }]),
+            ChatEvent::Opened {
+                conversation: Some(conversation),
+                messages: vec![message.clone()],
+            },
+            ChatEvent::Message {
+                conversation,
+                message,
+            },
+            ChatEvent::Text {
+                conversation,
+                text: "Yes".to_owned(),
+            },
+            ChatEvent::ToolStarted {
+                conversation,
+                call: "toolu_1".to_owned(),
+                tool: "propose".to_owned(),
+                label: "Proposing a change (waiting for you)".to_owned(),
+            },
+            ChatEvent::ToolFinished {
+                conversation,
+                call: "toolu_1".to_owned(),
+                tool: "propose".to_owned(),
+                label: "Proposing a change (waiting for you)".to_owned(),
+                failed: false,
+            },
+            ChatEvent::Retrying {
+                conversation,
+                message: "The coach cannot be reached; trying again (2).".to_owned(),
+            },
+            ChatEvent::TurnEnded {
+                conversation,
+                outcome: TurnOutcome::Answered,
+                usage: Some(Usage {
+                    duration_ms: 2100,
+                    input_tokens: 4200,
+                    output_tokens: 180,
+                    quota: Some(Quota {
+                        window: "five_hour".to_owned(),
+                        used_share: Some(0.25),
+                        resets_at_unix_ms: Some(1_798_010_000_000),
+                    }),
+                }),
+            },
+            ChatEvent::Failed(Failure {
+                kind: FailureKind::NotLoggedIn,
+                message: "Claude Code is not logged in.".to_owned(),
+            }),
+        ],
+    );
+}

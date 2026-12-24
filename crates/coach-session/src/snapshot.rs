@@ -174,6 +174,10 @@ pub struct CourseProgress {
     pub altitude: Metres,
     /// Gradient now.
     pub gradient: GradePercent,
+    /// Laps completed, on a course that repeats.
+    pub lap: u32,
+    /// Distance along the course in this lap.
+    pub distance_in_lap: Metres,
 }
 
 /// What the power-match controller is doing.

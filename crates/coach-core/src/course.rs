@@ -44,11 +44,26 @@ pub enum CourseError {
     TooSteep(usize),
 }
 
+/// What comes after the last point of a course.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AfterTheEnd {
+    /// Nothing: the course is over.
+    #[default]
+    Over,
+    /// The first point, which is the same place: the course is a loop, and goes on
+    /// without a jump.
+    Loop,
+    /// The first point, which is another place: the course starts again there, with
+    /// a jump in altitude and position. The gradient never looks across it.
+    Again,
+}
+
 /// A course, straight between its points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Course {
     /// At least two, distances strictly increasing from zero.
     points: Vec<CoursePoint>,
+    after: AfterTheEnd,
 }
 
 impl Course {
@@ -78,7 +93,59 @@ impl Course {
                 return Err(CourseError::TooSteep(index + 1));
             }
         }
-        Ok(Self { points })
+        Ok(Self {
+            points,
+            after: AfterTheEnd::Over,
+        })
+    }
+
+    /// The same course, which starts again whenever its end is reached. It is a loop
+    /// if its last point lies as high as its first one.
+    ///
+    /// Distances may then be larger than its length: they count every lap.
+    #[must_use]
+    pub fn repeating(self) -> Self {
+        let first = self.points.first().map(|point| point.altitude.0);
+        let last = self.points.last().map(|point| point.altitude.0);
+        let is_closed = first
+            .zip(last)
+            .is_some_and(|(first, last)| (first - last).abs() < 0.01);
+        Self {
+            after: if is_closed {
+                AfterTheEnd::Loop
+            } else {
+                AfterTheEnd::Again
+            },
+            ..self
+        }
+    }
+
+    /// What comes after its end.
+    #[must_use]
+    pub fn after_the_end(&self) -> AfterTheEnd {
+        self.after
+    }
+
+    /// Whether this distance is past the end of a course that does not repeat.
+    #[must_use]
+    pub fn is_over_at(&self, distance: Metres) -> bool {
+        self.after == AfterTheEnd::Over && distance.0 >= self.length().0
+    }
+
+    /// The lap this distance is in, from 0, and how far into it: 0 and the distance
+    /// itself, at most the length, on a course that does not repeat.
+    #[must_use]
+    pub fn lap_at(&self, distance: Metres) -> (u32, Metres) {
+        let length = self.length().0;
+        if self.after == AfterTheEnd::Over || distance.0.is_nan() || distance.0 < 0.0 {
+            return (0, Metres(distance.0.min(length)));
+        }
+        let lap = (distance.0 / length).floor();
+        // Rounding may give the length itself.
+        (
+            lap as u32,
+            Metres((distance.0 - lap * length).clamp(0.0, length)),
+        )
     }
 
     /// A made-up course: stretches of road of constant gradient, starting at
@@ -108,7 +175,7 @@ impl Course {
         &self.points
     }
 
-    /// Total length.
+    /// Total length, of one lap if it repeats.
     #[must_use]
     pub fn length(&self) -> Metres {
         self.points.last().map_or(Metres(0.0), |last| last.distance)
@@ -126,8 +193,8 @@ impl Course {
         )
     }
 
-    /// Altitude at a distance. Before the start and past the end, that of the
-    /// nearest end.
+    /// Altitude at a distance. Before the start, and past the end of a course that
+    /// does not repeat, that of the nearest end.
     #[must_use]
     pub fn altitude_at(&self, distance: Metres) -> Metres {
         let (from, to, share) = self.locate(distance);
@@ -155,10 +222,25 @@ impl Course {
     pub fn gradient_at(&self, distance: Metres, smoothing: Metres) -> GradePercent {
         let length = self.length().0;
         let half = smoothing.0.max(0.0) / 2.0;
-        let start = (distance.0 - half).clamp(0.0, length);
-        let end = (distance.0 + half).clamp(0.0, length);
+        let (_, here) = self.lap_at(distance);
+        let (start, end) = match self.after {
+            // Across the seam as anywhere else; at the start into the lap before.
+            AfterTheEnd::Loop => (here.0 + length - half, here.0 + length + half),
+            AfterTheEnd::Over | AfterTheEnd::Again => (
+                (here.0 - half).clamp(0.0, length),
+                (here.0 + half).clamp(0.0, length),
+            ),
+        };
         let (road, rise) = if end - start > 1e-3 {
-            let rise = self.altitude_at(Metres(end)).0 - self.altitude_at(Metres(start)).0;
+            let altitude = |at: f64| {
+                // The end itself, and not the start of the next lap.
+                if at == length && self.after == AfterTheEnd::Again {
+                    self.points.last().map_or(0.0, |last| last.altitude.0)
+                } else {
+                    self.altitude_at(Metres(at)).0
+                }
+            };
+            let rise = altitude(end) - altitude(start);
             (end - start, rise)
         } else {
             let (from, to, _) = self.locate(distance);
@@ -173,6 +255,7 @@ impl Course {
 
     /// The points around a distance, and how far between them it is (0 to 1).
     fn locate(&self, distance: Metres) -> (&CoursePoint, &CoursePoint, f64) {
+        let (_, distance) = self.lap_at(distance);
         let next = self
             .points
             .partition_point(|point| point.distance.0 <= distance.0)
@@ -343,5 +426,57 @@ mod tests {
                 prop_assert!(altitude <= altitudes.fold(f64::MIN, f64::max) + 1e-9);
             }
         }
+    }
+
+    #[test]
+    fn a_loop_goes_on_without_a_jump() -> Result<(), CourseError> {
+        // Up 50 m and down again, a kilometre each.
+        let hill = [
+            (Metres(1000.0), GradePercent(5.0)),
+            (Metres(1000.0), GradePercent(-5.0)),
+        ];
+        let course = Course::from_gradients(&hill)?.repeating();
+        assert_eq!(course.after_the_end(), AfterTheEnd::Loop);
+        assert_eq!(course.length(), Metres(2000.0));
+        for at in [0.0, 1.0, 500.0, 1999.0] {
+            for lap in 1..4 {
+                let later = Metres(at + 2000.0 * f64::from(lap));
+                assert_eq!(course.lap_at(later), (lap, Metres(at)));
+                let difference = course.altitude_at(later).0 - course.altitude_at(Metres(at)).0;
+                assert!(difference.abs() < 1e-9);
+            }
+        }
+        // Metre by metre over the seam: no step in altitude or gradient.
+        let mut before = course.altitude_at(Metres(1980.0));
+        let mut steepness = course.gradient_at(Metres(1980.0), Metres(20.0)).0;
+        for at in 1981..2020 {
+            let at = Metres(f64::from(at));
+            let (altitude, gradient) = (
+                course.altitude_at(at),
+                course.gradient_at(at, Metres(20.0)).0,
+            );
+            assert!((altitude.0 - before.0).abs() < 0.051);
+            assert!((gradient - steepness).abs() < 0.51, "{at:?}: {gradient}");
+            (before, steepness) = (altitude, gradient);
+        }
+        assert!((steepness - 5.0).abs() < 1e-3);
+        assert!(!course.is_over_at(Metres(1e6)));
+        Ok(())
+    }
+
+    #[test]
+    fn an_open_road_starts_again_and_the_jump_is_no_gradient() -> Result<(), CourseError> {
+        let climb = [(Metres(1000.0), GradePercent(6.0))];
+        let once = Course::from_gradients(&climb)?;
+        assert!(once.is_over_at(Metres(1000.0)));
+        assert_eq!(once.lap_at(Metres(1500.0)), (0, Metres(1000.0)));
+        let course = once.repeating();
+        assert_eq!(course.after_the_end(), AfterTheEnd::Again);
+        assert_eq!(course.lap_at(Metres(1500.0)), (1, Metres(500.0)));
+        for at in [990.0, 999.9, 1000.0, 1005.0, 1990.0] {
+            let gradient = course.gradient_at(Metres(at), Metres(20.0)).0;
+            assert!((gradient - 6.0).abs() < 1e-3, "{at}: {gradient}");
+        }
+        Ok(())
     }
 }

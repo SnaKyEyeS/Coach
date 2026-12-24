@@ -1,13 +1,14 @@
 //! Proposals: made, decided on, carried out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{
-    Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlannedSession, Proposal,
-    ProposalStatus, Record, Source,
+    Change, Decision, Draft, EntityLink, Former, Id, LibraryWorkout, Plan, PlannedSession,
+    ProfileEntry, Proposal, ProposalStatus, Record, Reversal, Source,
 };
 use coach_core::problem::Validate as _;
 
+use crate::entity::Entity;
 use crate::writer::check_revision;
 use crate::{Error, Writer};
 
@@ -46,8 +47,16 @@ impl Writer<'_> {
         note: impl Into<String>,
     ) -> Result<Record<Proposal>, Error> {
         let record = self.pending(id)?;
-        let created = self.carry_out(record.source, &record.data.draft)?;
-        self.decide(record, ProposalStatus::Accepted, note.into(), created)
+        let outer = self.reversal.replace(Vec::new());
+        let created = self.carry_out(record.source, &record.data.draft);
+        let reversal = std::mem::replace(&mut self.reversal, outer).unwrap_or_default();
+        let decision = Decision {
+            note: note.into(),
+            created: created?,
+            reversal,
+            ..self.decision()
+        };
+        self.decide(record, ProposalStatus::Accepted, decision)
     }
 
     /// Marks a proposal declined.
@@ -60,7 +69,163 @@ impl Writer<'_> {
         note: impl Into<String>,
     ) -> Result<Record<Proposal>, Error> {
         let record = self.pending(id)?;
-        self.decide(record, ProposalStatus::Declined, note.into(), Vec::new())
+        let decision = Decision {
+            note: note.into(),
+            ..self.decision()
+        };
+        self.decide(record, ProposalStatus::Declined, decision)
+    }
+
+    /// Takes back what accepting a proposal has changed, all of it or nothing, and
+    /// notes when. The proposal still counts as accepted.
+    ///
+    /// # Errors
+    /// [`Error::CannotUndo`] if it was not carried out, or if something it made or
+    /// changed has been changed or deleted since: undoing would destroy that. Or
+    /// another [`Error`].
+    pub fn undo(&mut self, id: Id<Proposal>) -> Result<Record<Proposal>, Error> {
+        let record = self.get(id)?;
+        let cannot = |why: &str| Error::CannotUndo(why.to_owned());
+        let Proposal {
+            draft,
+            status,
+            decision,
+        } = record.data.clone();
+        if status != ProposalStatus::Accepted {
+            return Err(cannot("it was never carried out"));
+        }
+        if decision.as_ref().is_some_and(|d| d.undone_at.is_some()) {
+            return Err(cannot("it has been already"));
+        }
+        let decision = decision.filter(|decision| !decision.reversal.is_empty());
+        let mut decision = decision
+            .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
+        // What was changed several times is only compared with how it was left.
+        let mut seen = BTreeSet::new();
+        for step in decision.reversal.iter().rev() {
+            match step {
+                Reversal::Thing {
+                    kind,
+                    id,
+                    before,
+                    after,
+                } => {
+                    let is_last = seen.insert(id.clone());
+                    self.take_back(kind, id, before.as_ref(), *after, is_last)?;
+                }
+                Reversal::Setting { key, before, after } => {
+                    let settings = self.settings()?;
+                    let now = settings.iter().find(|state| state.spec.key == *key);
+                    if seen.insert(key.clone()) && now.is_none_or(|now| now.value != *after) {
+                        let label = now.map_or(key.as_str(), |now| now.spec.label);
+                        let why = format!("the setting \"{label}\" has been changed since");
+                        return Err(Error::CannotUndo(why));
+                    }
+                    match before {
+                        Some(value) => self.set_setting(record.source, key, value)?,
+                        None => self.reset_setting(key)?,
+                    }
+                }
+            }
+        }
+        decision.undone_at = Some(self.now());
+        let proposal = Proposal {
+            draft,
+            status,
+            decision: Some(decision),
+        };
+        self.replace(record.id, proposal, Some(record.revision))
+    }
+
+    fn take_back(
+        &mut self,
+        kind: &str,
+        id: &str,
+        before: Option<&Former>,
+        after: Option<u32>,
+        is_last: bool,
+    ) -> Result<(), Error> {
+        let step = Step {
+            id,
+            before,
+            after: after.map(|revision| is_last.then_some(revision)),
+        };
+        match kind {
+            ProfileEntry::TABLE => self.restore::<ProfileEntry>(&step),
+            PlannedSession::TABLE => self.restore::<PlannedSession>(&step),
+            LibraryWorkout::TABLE => self.restore::<LibraryWorkout>(&step),
+            Plan::TABLE => {
+                // What the proposal made for it is gone by now: the plan came first.
+                if before.is_none()
+                    && let Ok(plan) = id.parse::<Id<Plan>>()
+                    && !(self.sessions_of(plan)?.is_empty() && self.workouts_of(plan)?.is_empty())
+                {
+                    let why = "sessions or workouts have been added to its plan since";
+                    return Err(Error::CannotUndo(why.to_owned()));
+                }
+                self.restore::<Plan>(&step)
+            }
+            _ => Err(Error::CannotUndo(format!("a {kind} cannot be restored"))),
+        }
+    }
+
+    /// Makes one thing as it was.
+    fn restore<T: Entity>(&mut self, step: &Step<'_>) -> Result<(), Error> {
+        let unreadable = |reason: String| Error::Unreadable {
+            what: T::NAME,
+            id: step.id.to_owned(),
+            reason,
+        };
+        let id: Id<T> = step
+            .id
+            .parse()
+            .map_err(|e: uuid::Error| unreadable(e.to_string()))?;
+        let data = step
+            .before
+            .map(|former| serde_json::from_value::<T>(former.data.clone()))
+            .transpose()
+            .map_err(|error| unreadable(error.to_string()))?;
+        let current = self.find(id)?;
+        let is_as_left = match (&current, step.after) {
+            (Some(current), Some(revision)) => {
+                revision.is_none_or(|revision| current.revision == revision)
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if !is_as_left {
+            let title = current
+                .as_ref()
+                .map(|record| title(&record.data))
+                .or_else(|| data.as_ref().map(title))
+                .flatten();
+            let what = title.map_or_else(|| T::NAME.to_owned(), |t| format!("\"{t}\""));
+            let fate = if current.is_some() {
+                "changed"
+            } else {
+                "deleted"
+            };
+            return Err(Error::CannotUndo(format!("{what} has been {fate} since")));
+        }
+        match (current, step.before, data) {
+            (Some(_), _, Some(data)) => {
+                self.replace(id, data, None)?;
+            }
+            (Some(_), _, None) => self.remove(id)?,
+            (None, Some(former), Some(data)) => {
+                self.put(Record {
+                    id,
+                    source: former.source,
+                    created_at: former.created_at,
+                    updated_at: self.now(),
+                    // Another one than anybody has seen.
+                    revision: former.revision + 1,
+                    data,
+                })?;
+            }
+            (None, ..) => {}
+        }
+        Ok(())
     }
 
     /// Marks the proposals expired whose time has passed. Returns how many.
@@ -71,7 +236,7 @@ impl Writer<'_> {
         let mut expired = 0;
         for record in self.proposals(ProposalStatus::Pending)? {
             if self.has_expired(&record) {
-                self.decide(record, ProposalStatus::Expired, String::new(), Vec::new())?;
+                self.decide(record, ProposalStatus::Expired, self.decision())?;
                 expired += 1;
             }
         }
@@ -95,20 +260,25 @@ impl Writer<'_> {
         Ok(record)
     }
 
+    fn decision(&self) -> Decision {
+        Decision {
+            at: self.now(),
+            note: String::new(),
+            created: Vec::new(),
+            reversal: Vec::new(),
+            undone_at: None,
+        }
+    }
+
     fn decide(
         &mut self,
         record: Record<Proposal>,
         status: ProposalStatus,
-        note: String,
-        created: Vec<EntityLink>,
+        decision: Decision,
     ) -> Result<Record<Proposal>, Error> {
         let proposal = Proposal {
             status,
-            decision: Some(Decision {
-                at: self.now(),
-                note,
-                created,
-            }),
+            decision: Some(decision),
             ..record.data
         };
         self.replace(record.id, proposal, Some(record.revision))
@@ -192,6 +362,26 @@ impl Writer<'_> {
         }
         Ok(None)
     }
+}
+
+/// One thing to restore.
+struct Step<'a> {
+    id: &'a str,
+    before: Option<&'a Former>,
+    /// The outer: whether it was left at all. The inner: the revision it must still
+    /// have, unless that was looked at already.
+    after: Option<Option<u32>>,
+}
+
+/// What the rider calls a thing, if it has a name: a session's title, the name of a
+/// workout or a plan.
+fn title<T: Entity>(data: &T) -> Option<String> {
+    let value = serde_json::to_value(data).ok()?;
+    let name = value
+        .get("title")
+        .or_else(|| value.get("name"))
+        .or_else(|| value.get("workout")?.get("name"))?;
+    name.as_str().map(str::to_owned)
 }
 
 /// Gives a session the content that was proposed. What became of it is not a

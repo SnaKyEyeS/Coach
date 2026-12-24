@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use coach_core::course::Course;
+use coach_core::course::{AfterTheEnd, Course};
 use coach_core::units::{GradePercent, Metres};
 use coach_sync::route::open_route;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,8 @@ use crate::error::{AppError, Result};
 
 /// Slices of the profile: fine enough for a wide screen.
 const SLICES: usize = 200;
+/// The name of a course that has none.
+const MADE_UP: &str = "Made-up course";
 /// Points of the map.
 const MAP_POINTS: usize = 400;
 /// What is shown of the road ahead, and in which steps, in metres.
@@ -72,6 +74,11 @@ pub struct CourseView {
     pub lowest_m: f32,
     /// Its highest altitude in metres.
     pub highest_m: f32,
+    /// Whether it begins again when it is over: a world. Its length is then that of
+    /// one lap.
+    pub is_repeating: bool,
+    /// Whether its end is its start.
+    pub is_loop: bool,
     /// The profile in slices of equal length.
     pub slices: Vec<Slice>,
     /// The road seen from above: x to the east and y to the north, both from 0 to 1
@@ -102,14 +109,18 @@ fn gradient(course: &Course, from: f64, to: f64) -> GradePercent {
     course.gradient_at(Metres(f64::midpoint(from, to)), Metres(to - from))
 }
 
-/// The next kilometre from here, in steps of 200 m; less near the end.
+/// The next kilometre from here, in steps of 200 m; less near the end of a course
+/// that does not begin again.
 pub(crate) fn ahead(course: &Course, here: f64) -> Vec<Ahead> {
     let end = course.length().0;
     let mut in_m = 0.0;
     let mut road = Vec::new();
-    while in_m < AHEAD_M && here + in_m < end {
+    let is_repeating = course.after_the_end() != AfterTheEnd::Over;
+    while in_m < AHEAD_M && (is_repeating || here + in_m < end) {
         let from = here + in_m;
-        let gradient = gradient(course, from, (from + AHEAD_STEP_M).min(end));
+        let to = from + AHEAD_STEP_M;
+        let to = if is_repeating { to } else { to.min(end) };
+        let gradient = gradient(course, from, to);
         road.push(Ahead {
             in_m,
             gradient_percent: gradient.0,
@@ -136,7 +147,14 @@ fn map(course: &Course) -> Vec<(f32, f32)> {
     // Meridians come closer towards the poles: good enough for a day's ride.
     let shrink = latitude.to_radians().cos();
     let places = places.into_iter().map(|(x, y)| (x * shrink, y));
-    let places: Vec<(f64, f64)> = places.collect();
+    map_of(&places.collect::<Vec<_>>())
+}
+
+/// Places in any one unit, east and north, as a map.
+pub(crate) fn map_of(places: &[(f64, f64)]) -> Vec<(f32, f32)> {
+    if places.is_empty() {
+        return Vec::new();
+    }
     let least = |pick: fn(&(f64, f64)) -> f64| places.iter().map(pick).fold(f64::MAX, f64::min);
     let most = |pick: fn(&(f64, f64)) -> f64| places.iter().map(pick).fold(f64::MIN, f64::max);
     let (west, south) = (least(|p| p.0), least(|p| p.1));
@@ -171,8 +189,21 @@ pub(crate) fn view(name: String, course: &Course) -> CourseView {
         lowest_m,
         highest_m,
         map: map(course),
+        is_repeating: course.after_the_end() != AfterTheEnd::Over,
+        is_loop: course.after_the_end() == AfterTheEnd::Loop,
         slices,
     }
+}
+
+/// What a course is called; `None` if it is not there any more.
+pub(crate) fn name_of(core: &Core, choice: &CourseChoice) -> Result<Option<String>> {
+    Ok(match choice {
+        CourseChoice::Library(id) => {
+            let info = core.store.read(|reader| reader.find(*id))?;
+            info.map(|info| info.data.name)
+        }
+        CourseChoice::MadeUp(_) => Some(MADE_UP.to_owned()),
+    })
 }
 
 /// Reads or makes a course.
@@ -190,7 +221,7 @@ pub(crate) fn load(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
                 .collect();
             let course = Course::from_gradients(&stretches)
                 .map_err(|error| AppError::Ride(error.to_string()))?;
-            ("Made-up course".to_owned(), course)
+            (MADE_UP.to_owned(), course)
         }
     };
     Ok(Loaded {

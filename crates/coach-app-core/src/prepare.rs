@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::model::settings::{AUTO_PAUSE, POWER_MATCHING, POWER_SOURCE};
+use coach_core::model::settings::{AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE};
 use coach_core::model::{DeviceRole, Id, LibraryWorkout, PlannedSession, RiderOn};
 use coach_core::sample::Capability;
 use coach_core::units::{GradePercent, Watts};
@@ -25,6 +25,7 @@ use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
 use crate::rider::default_bike;
 use crate::view::format::day;
+use crate::worlds;
 
 /// What the intensity can be, in percent: what a ride can be changed to.
 const INTENSITIES: std::ops::RangeInclusive<u16> = 50..=150;
@@ -42,7 +43,8 @@ pub enum RideChoice {
     Given(Box<Workout>),
     /// An FTP test.
     FtpTest(FtpProtocol),
-    /// No plan: a road whose slope the rider changes, flat at first.
+    /// No plan: a road whose slope the rider changes, flat at first; or, along a
+    /// course or in a world, the slope of that.
     Free,
     /// The same, beginning with this slope in percent.
     Slope(f32),
@@ -60,8 +62,9 @@ pub enum Place {
     /// Nowhere in particular: the numbers only.
     #[default]
     Numbers,
-    /// A virtual world, by its name. The app only passes it on to whoever draws it,
-    /// and notes it with the ride.
+    /// A virtual world, by its identifier in [`App::worlds`]; its name does as well.
+    /// The ride goes along its road, lap after lap. One that is not in the catalogue
+    /// is passed on to whoever draws it and noted with the ride, but has no hills.
     World(String),
     /// A course.
     Course(CourseChoice),
@@ -215,6 +218,7 @@ pub(crate) struct Prepared {
 #[derive(Default, Clone)]
 struct Made {
     ride: Option<Arc<ChosenRide>>,
+    course: Option<Arc<CourseView>>,
     needs_trainer: bool,
     default_source: Option<PowerSource>,
     problems: Vec<String>,
@@ -251,6 +255,14 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         Place::World(name) => Some(name.clone()),
         Place::Numbers | Place::Course(_) => None,
     };
+    let has_road = course.is_some()
+        || matches!(place, Place::World(world) if worlds::road_of(core, world).is_some());
+    // Without a plan the hills are felt, where there are any.
+    let free = if has_road {
+        Resistance::Course
+    } else {
+        Resistance::Slope(coach_session::FREE_RIDE_SLOPE.0)
+    };
     let context = move |resistance, workout| RideContext {
         resistance,
         session: None,
@@ -276,7 +288,7 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
             let session = session.data;
             let base = match session.workout {
                 Some(planned) => of_workout(planned.workout),
-                None => plain(Resistance::Slope(coach_session::FREE_RIDE_SLOPE.0), ""),
+                None => plain(free, ""),
             };
             Meaning {
                 title: session.title,
@@ -293,13 +305,13 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         },
         RideChoice::Given(workout) => of_workout(Workout::clone(workout)),
         RideChoice::FtpTest(protocol) => of_workout(protocol.workout()),
-        RideChoice::Free => plain(
-            Resistance::Slope(coach_session::FREE_RIDE_SLOPE.0),
-            "Free ride",
-        ),
+        RideChoice::Free => plain(free, "Free ride"),
         RideChoice::Slope(slope) => plain(Resistance::Slope(*slope), "Free ride"),
         RideChoice::Level(level) => plain(Resistance::Level(*level), "Free ride"),
-        RideChoice::Course(_) => plain(Resistance::Course, "Course"),
+        RideChoice::Course(course) => {
+            let title = course::name_of(core, course)?;
+            plain(Resistance::Course, title.as_deref().unwrap_or("Course"))
+        }
     }))
 }
 
@@ -382,11 +394,16 @@ fn make(core: &Core) -> Result<Made> {
         .zip(judge.ftp)
         .and_then(|(workout, ftp)| resolve(workout, ftp).ok())
         .is_none_or(|workout| asks_for_power(&workout));
-    if let Some(course) = &context.course
-        && let Err(error) = course_of(core, course)
-    {
-        made.problems
-            .push(format!("The course cannot be read: {error}."));
+    match road_of(core, context) {
+        Ok(road) => made.course = road.map(|road| road.view),
+        Err(error) => made
+            .problems
+            .push(format!("The course cannot be read: {error}.")),
+    }
+    if let (Some(world), None) = (&context.world, &made.course) {
+        made.remarks.push(format!(
+            "The world \"{world}\" is not among those the app knows: its hills do not count."
+        ));
     }
     if on.profile.on(on.today).weight_kg.is_none() {
         made.remarks.push(
@@ -402,6 +419,15 @@ fn make(core: &Core) -> Result<Made> {
         workout: preview,
     }));
     Ok(made)
+}
+
+/// The road of a ride: its course, or that of its world.
+fn road_of(core: &Core, context: &RideContext) -> Result<Option<Loaded>> {
+    match (&context.course, &context.world) {
+        (Some(course), _) => course_of(core, course).map(Some),
+        (None, Some(world)) => Ok(worlds::road_of(core, world)),
+        (None, None) => Ok(None),
+    }
 }
 
 /// A course, read once for as long as it is chosen and the smoothing stays.
@@ -431,21 +457,12 @@ pub(crate) fn show(core: &Core) {
     let (devices, missing) = readiness(&states, made.needs_trainer, source);
     let mut remarks = made.remarks.clone();
     remarks.extend(devices.iter().filter_map(remark));
-    let has_course = made
-        .ride
-        .as_ref()
-        .is_some_and(|ride| ride.kind == RideKind::Course)
-        || matches!(prepared.place, Place::Course(_));
     let missing: Arc<[String]> = made.problems.iter().cloned().chain(missing).collect();
     let state = PreparationState {
         can_start: made.ride.is_some() && missing.is_empty(),
         ride: made.ride.clone(),
         place: prepared.place.clone(),
-        course: prepared
-            .course
-            .as_ref()
-            .filter(|_| has_course)
-            .map(|(_, _, loaded)| Arc::clone(&loaded.view)),
+        course: made.course.clone(),
         power_source: source,
         intensity_percent: prepared.intensity.unwrap_or(100),
         missing,
@@ -591,6 +608,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             prepared.overrides.clone(),
         )
     };
+    let is_carried_on = matches!(origin, Origin::Started(..));
     let (context, title, ftp) = match origin {
         Origin::Started(context, ftp) => {
             let title = context.workout.as_ref().map(|workout| workout.name.clone());
@@ -613,10 +631,11 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             reader.setting(&POWER_MATCHING)?,
             reader.setting(&AUTO_PAUSE)?,
             reader.setting(&POWER_SOURCE)?,
+            reader.setting(&GRADIENT_FELT)?,
         );
         Ok((core.rider(reader), default_bike(reader), settings))
     })?;
-    let (rider, bike, (matching, auto_pause, default_source)) = on;
+    let (rider, bike, (matching, auto_pause, default_source, felt)) = on;
     let rider = rider?;
     let today = rider.profile.on(rider.today);
     let ftp = ftp
@@ -633,6 +652,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         zones: today.power_zones,
         ..base.clone()
     };
+    config.resistance.gradient_share *= felt as f32 / 100.0;
     if !overrides.auto_pause.unwrap_or(auto_pause) {
         config.auto_pause = None;
     }
@@ -646,11 +666,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         // Without the rider's mass there is still one to move.
         config.riding.mass += coach_core::physics::DEFAULT_RIDER_MASS;
     }
-    let course = context
-        .course
-        .as_ref()
-        .map(|c| course_of(core, c))
-        .transpose()?;
+    let course = road_of(core, &context)?;
     let mode = mode(&context, ftp, course.as_ref())?;
     let source = source.unwrap_or_else(|| PowerSource::from_setting(&default_source));
     Ok(Launch {
@@ -658,7 +674,10 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         mode,
         config,
         title: match (&course, context.resistance) {
-            (Some(course), Resistance::Course) => course.view.name.clone(),
+            // Carried on, it has only what was noted.
+            (Some(course), Resistance::Course) if is_carried_on && context.course.is_some() => {
+                course.view.name.clone()
+            }
             _ => title,
         },
         course,

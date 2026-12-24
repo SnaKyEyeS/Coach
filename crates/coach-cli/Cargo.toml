@@ -18,11 +18,14 @@ clap.workspace = true
 coach-app-core.workspace = true
 coach-core.workspace = true
 coach-devices.workspace = true
+coach-host.workspace = true
 coach-record.workspace = true
 coach-session.workspace = true
 coach-store.workspace = true
 crossterm.workspace = true
 futures.workspace = true
+jiff.workspace = true
+rustix = { workspace = true, features = ["process"] }
 serde_json.workspace = true
 # A ride of the harness has a database of its own, for as long as it lasts.
 tempfile.workspace = true
@@ -33,3 +36,4 @@ uuid.workspace = true
 [dev-dependencies]
 fitparser.workspace = true
 rustix.workspace = true
+tokio = { workspace = true, features = ["process"] }

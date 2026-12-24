@@ -1,0 +1,187 @@
+//! What the service needs of whatever answers in the chat.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+/// Events kept until they are read; a backend waits when there are more.
+pub(crate) const EVENTS: usize = 256;
+
+/// How a conversation is begun or taken up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Start {
+    /// The backend's own name of an earlier conversation, to go on with it.
+    pub session: Option<String>,
+    /// What the coach is told when it has no memory of the conversation: for a
+    /// new one, and if the earlier one cannot be taken up.
+    pub digest: String,
+}
+
+/// What a turn yields. The last event of every turn is [`Ended`](Self::Ended),
+/// [`Cancelled`](Self::Cancelled) or [`Failed`](Self::Failed).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TurnEvent {
+    /// The name under which the backend can take this conversation up again.
+    Session(String),
+    /// More of the answer.
+    Text(String),
+    /// A tool is called.
+    ToolStarted {
+        /// Tells this call from others.
+        call: String,
+        /// The tool's name.
+        tool: String,
+    },
+    /// It has returned.
+    ToolFinished {
+        /// Which call.
+        call: String,
+        /// The tool's name.
+        tool: String,
+        /// Whether it did not do it.
+        failed: bool,
+    },
+    /// Something went wrong on the way and it is tried again.
+    Retrying(String),
+    /// The answer is complete.
+    Ended(Usage),
+    /// The turn was cancelled.
+    Cancelled,
+    /// There is no answer.
+    Failed(Failure),
+}
+
+impl TurnEvent {
+    /// Whether nothing comes after it.
+    #[must_use]
+    pub fn is_last(&self) -> bool {
+        matches!(self, Self::Ended(_) | Self::Cancelled | Self::Failed(_))
+    }
+}
+
+/// What a turn took, as far as the backend tells.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Usage {
+    /// Time from the message to the end of the answer, in milliseconds.
+    pub duration_ms: u64,
+    /// Tokens read, those from the cache included.
+    pub input_tokens: u64,
+    /// Tokens written.
+    pub output_tokens: u64,
+    /// The subscription's limit that is closest, if the backend knows.
+    pub quota: Option<Quota>,
+}
+
+/// How much of a limit of the subscription is used.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Quota {
+    /// Which limit, as the backend names it: "five_hour".
+    pub window: String,
+    /// Share of it that is used, 0 to 1.
+    pub used_share: Option<f64>,
+    /// When it starts afresh.
+    pub resets_at_unix_ms: Option<i64>,
+}
+
+/// Why there is no answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    /// What kind, for whoever has to react.
+    pub kind: FailureKind,
+    /// It in a sentence or two for the rider.
+    pub message: String,
+}
+
+/// The kinds of failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureKind {
+    /// Claude Code is not on this computer.
+    NotInstalled,
+    /// Claude Code is not logged in, or its login is no good any more.
+    NotLoggedIn,
+    /// The subscription's limit is reached.
+    UsageLimit,
+    /// The service answered with an error, or cannot be reached.
+    Service,
+    /// Nothing was heard of Claude Code for too long.
+    Stalled,
+    /// Claude Code stopped.
+    Stopped,
+    /// Claude Code would have been able to use more than the app's tools.
+    NotIsolated,
+    /// Claude Code cannot reach the app's tools.
+    NoTools,
+    /// A turn is running already.
+    Busy,
+    /// The app could not keep or read the conversation.
+    Storage,
+}
+
+impl Failure {
+    pub(crate) fn new(kind: FailureKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn not_installed() -> Self {
+        Self::new(
+            FailureKind::NotInstalled,
+            "Claude Code is not installed on this computer. Install it and log in, then try again.",
+        )
+    }
+
+    pub(crate) fn not_logged_in() -> Self {
+        Self::new(
+            FailureKind::NotLoggedIn,
+            "Claude Code is not logged in. Run \"claude\" once, log in, and try again.",
+        )
+    }
+}
+
+/// Whether the backend is ready, for the settings page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// It can be talked to.
+    Ready {
+        /// What it says of its version.
+        version: String,
+    },
+    /// It cannot; why.
+    Unavailable(Failure),
+}
+
+/// A turn that runs.
+#[derive(Debug)]
+pub struct Turn {
+    /// What happens in it.
+    pub events: mpsc::Receiver<TurnEvent>,
+    /// Cancels it.
+    pub cancel: CancellationToken,
+}
+
+/// A future of a backend.
+pub type Pending<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// Whatever answers in the chat. One turn at a time: the next one is sent when
+/// the last event of the one before has come.
+pub trait ChatBackend: Send + Sync {
+    /// What follows belongs to this conversation. Takes effect with the next
+    /// [`send`](Self::send).
+    fn start(&mut self, start: Start);
+
+    /// Sends the rider's message.
+    fn send(&mut self, text: String) -> Turn;
+
+    /// Looks whether it can be talked to.
+    fn status(&mut self) -> Pending<Status>;
+
+    /// Ends it. It may be started again.
+    fn shutdown(&mut self) -> Pending<()>;
+}

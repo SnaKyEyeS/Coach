@@ -39,7 +39,9 @@ pub use plan_file::{
 pub use profile::{
     HeartRateZones, Profile, ProfileEntry, ProfileField, ProfileValue, RiderOn, Sex, ZoneBasis,
 };
-pub use proposal::{Change, Decision, Draft, Proposal, ProposalStatus, SettingChange};
+pub use proposal::{
+    Change, Decision, Draft, Former, Proposal, ProposalStatus, Reversal, SettingChange,
+};
 pub use record::{EntityLink, Record, Source};
 pub use sync::{PendingOperation, SyncOperation, SyncState};
 

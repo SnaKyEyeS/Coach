@@ -4,6 +4,12 @@
 //! above (the under and over parts of one block are one effort). A workout
 //! without any has its hardest zone for an effort: the steady part of an
 //! endurance ride. Warm-up, recovery and cool-down are none.
+//!
+//! An unplanned effort is one the rider made where none was planned: outside the
+//! efforts, in a step with a target, power averaged over 5 s that is above the top of
+//! zone 4 and at least half more than the step asks for, for 10 s or more. Breaks of
+//! up to 5 s in between do not end it. The change from an effort to an easy step stays
+//! below that: the trainer is there within a few seconds.
 
 use std::ops::Range;
 use std::time::Duration;
@@ -24,6 +30,15 @@ const EFFORT_ZONE: usize = 2;
 const AVERAGE_S: usize = 3;
 /// Share of its length after which an effort counts as completed.
 const COMPLETED: f64 = 0.95;
+
+/// What makes an unplanned effort: see the module's documentation. Conventions of
+/// ours.
+const UNPLANNED_AVERAGE_S: usize = 5;
+const UNPLANNED_ABOVE: f64 = 1.5;
+const UNPLANNED_LEAST_S: usize = 10;
+const UNPLANNED_BREAK_S: usize = 5;
+const SPRINT_S: usize = 60;
+const HEART_LAG_S: usize = 30;
 
 /// One effort of a ride.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,6 +66,27 @@ pub struct Effort {
     /// Share of the time ridden with the power on target, 0 to 1; none without a
     /// target.
     pub on_target: Option<f64>,
+}
+
+/// An effort that was not planned.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnplannedEffort {
+    /// "Sprint" up to a minute, else "Effort", counted if there are several.
+    pub name: String,
+    /// When it began, in ride time.
+    pub start_s: f64,
+    /// How long it was.
+    pub ridden: Span,
+    /// What the workout asked for meanwhile, on average.
+    pub target_w: f64,
+    /// Average power.
+    pub average_power_w: f64,
+    /// Highest power of a second.
+    pub max_power_w: f64,
+    /// Highest heart rate, up to half a minute after it: the heart follows late.
+    pub max_heart_rate: Option<f64>,
+    /// Average cadence.
+    pub average_cadence: Option<f64>,
 }
 
 /// One second of a ride and the step of the workout it belongs to.
@@ -170,6 +206,70 @@ fn of_steps(
     }
 }
 
+/// The efforts that nobody planned.
+pub(crate) fn unplanned(
+    workout: &WorkoutRecord,
+    zones: &PowerZones,
+    seconds: &[StepSecond<'_>],
+) -> Vec<UnplannedEffort> {
+    let planned = find(workout, zones);
+    let is_planned = |step: Option<usize>| {
+        step.is_none_or(|step| planned.iter().any(|steps| steps.contains(&step)))
+    };
+    let [_, _, _, hard, ..] = zones.upper_percent();
+    let hard = hard / 100.0 * f64::from(workout.ftp_w);
+    let is_effort = |at: usize| {
+        let (step, second) = seconds[at];
+        let from = (at + 1).saturating_sub(UNPLANNED_AVERAGE_S);
+        let recent: Vec<_> = seconds[from..=at].iter().map(|(_, s)| s.power).collect();
+        let power = mean(&recent).unwrap_or_default();
+        !is_planned(step)
+            && second
+                .target
+                .is_some_and(|target| power > hard && power >= target * UNPLANNED_ABOVE)
+    };
+    let mut found: Vec<Range<usize>> = Vec::new();
+    for at in (0..seconds.len()).filter(|&at| is_effort(at)) {
+        match found.last_mut() {
+            Some(last) if at - last.end <= UNPLANNED_BREAK_S => last.end = at + 1,
+            _ => found.push(at..at + 1),
+        }
+    }
+    found.retain(|range| range.len() >= UNPLANNED_LEAST_S);
+    let is_one = found.len() == 1;
+    (1..)
+        .zip(found)
+        .filter_map(|(number, range)| {
+            let of = |range: Range<usize>, pick: fn(&Second) -> Option<f64>| {
+                let end = range.end.min(seconds.len());
+                let values = seconds[range.start..end].iter();
+                values.map(|(_, second)| pick(second)).collect::<Vec<_>>()
+            };
+            let highest = |values: Vec<Option<f64>>| values.into_iter().flatten().reduce(f64::max);
+            let name = if range.len() <= SPRINT_S {
+                "Sprint"
+            } else {
+                "Effort"
+            };
+            let powers = of(range.clone(), |s| s.power);
+            Some(UnplannedEffort {
+                name: if is_one {
+                    name.to_owned()
+                } else {
+                    format!("{name} {number}")
+                },
+                start_s: range.start as f64,
+                ridden: Span::ridden(Duration::from_secs(range.len() as u64)),
+                target_w: mean(&of(range.clone(), |s| s.target))?,
+                average_power_w: mean(&powers)?,
+                max_power_w: highest(powers)?,
+                max_heart_rate: highest(of(range.start..range.end + HEART_LAG_S, |s| s.heart_rate)),
+                average_cadence: mean(&of(range, |s| s.cadence)),
+            })
+        })
+        .collect()
+}
+
 /// The share of the time of all efforts that was on target.
 pub(crate) fn on_target(efforts: &[Effort]) -> Option<f64> {
     let judged: Vec<(f64, f64)> = efforts
@@ -283,5 +383,42 @@ pub(crate) mod tests {
         assert!(first.is_completed && !efforts[1].is_completed);
         assert_eq!(efforts[1].on_target, Some(0.0));
         assert_eq!(on_target(&efforts).map(|s| (s * 15.0).round()), Some(8.0));
+    }
+
+    #[test]
+    fn a_sprint_in_the_cool_down_is_told_apart() {
+        let workout = workout(vec![
+            steady(100, 180, "Tempo"),
+            steady(200, 100, "Cool-down"),
+        ]);
+        // Overshoot in the effort, the fall to the easy step, then a sprint of 20 s
+        // with a break in it, a short kick, and a brisk stretch that is none.
+        let power = |at: u64| match at {
+            20..40 => 320.0,
+            0..100 => 180.0,
+            100..104 => 160.0,
+            150..158 | 161..171 => 300.0,
+            200..205 => 400.0,
+            240..280 => 160.0,
+            _ => 100.0,
+        };
+        let ride: Vec<Second> = (0..300)
+            .map(|at| second(at, power(at), Some(if at < 100 { 180.0 } else { 100.0 })))
+            .collect();
+        let seconds: Vec<StepSecond<'_>> = (0..)
+            .zip(&ride)
+            .map(|(at, second)| (Some(usize::from(at >= 100)), second))
+            .collect();
+        let found = unplanned(&workout, &PowerZones::default(), &seconds);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let sprint = &found[0];
+        assert_eq!((&*sprint.name, sprint.target_w), ("Sprint", 100.0));
+        assert!((150.0..155.0).contains(&sprint.start_s), "{sprint:?}");
+        assert!((18.0..=24.0).contains(&sprint.ridden.s), "{sprint:?}");
+        assert!(sprint.average_power_w > 240.0 && sprint.max_power_w == 300.0);
+        // Without a target nothing is above it.
+        let free: Vec<Second> = (0..60).map(|at| second(at, 400.0, None)).collect();
+        let seconds: Vec<StepSecond<'_>> = free.iter().map(|s| (Some(1), s)).collect();
+        assert!(unplanned(&workout, &PowerZones::default(), &seconds).is_empty());
     }
 }

@@ -1,0 +1,157 @@
+# The protocol between Coach's host and its clients
+
+Version 1. The host (`coach-host`) owns the app: devices, ride, recording, store, sync, coach. A client shows it and passes on what the rider wants: the interface (`godot/core/core_client.gd`), the command line (`coach host …`), tests (`coach_host::client`).
+
+The types are in `crates/coach-host/src/protocol.rs` (messages) and `crates/coach-app-core` (`wire.rs`, `command.rs`: states, commands, answers, failures). This page says what they mean to whoever writes a client.
+
+## Finding the host
+
+One host serves one data directory. Its address is in
+
+```text
+$XDG_RUNTIME_DIR/coach/<key>.json
+```
+
+`<key>` is made from the path of the data directory: absolute, without `.`, `..`, double slashes and a slash at the end, links not followed; of its SHA-256 the first 16 hexadecimal digits. For `/home/rider/.local/share/coach` that is `cdd9ec0848c4be00`. The data directory is `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else `~/.local/share/coach`.
+
+```json
+{
+  "protocol": 1,
+  "socket": "/run/user/1000/coach/cdd9ec0848c4be00.sock",
+  "secret": "9f…64 hexadecimal digits…",
+  "pid": 4711,
+  "run": "1c0a55f2b7e39d04",
+  "data_directory": "/home/rider/.local/share/coach"
+}
+```
+
+The file and the socket can only be used by the user (mode 0600, directory 0700). The secret is another one in each run.
+
+No file: no host. A file at whose socket nobody listens: the host was killed. In both cases a client may run
+
+```text
+coach-host start [--data-dir DIR] [--sim]
+```
+
+which returns when a host listens (exit code 0), or fails with a sentence on standard error. It is safe to call at any time and by several at once: there is never more than one host. Then read the file again.
+
+## Transport
+
+A Unix stream socket. Each message is one JSON value in UTF-8 on one line, ended by a line feed (0x0A); inside a message a line feed only appears escaped. A line from a client may be 4 MiB long. There is no limit in the other direction; a few hundred kilobytes occur.
+
+A message is an object with one field, whose name is its kind, or the kind alone as a string if there is nothing to say: `{"command": {…}}`, `"alive"`. **Fields and kinds a client does not know are to be passed over**: they were added later.
+
+## The conversation
+
+```text
+client                                  host
+  hello  ─────────────────────────────▶
+         ◀─────────────────────────────  welcome        (or refused, and the end)
+  subscribe ──────────────────────────▶
+         ◀─────────────────────────────  states         every area asked for
+         ◀─────────────────────────────  states         what has changed, again and again
+  command 7 ──────────────────────────▶
+         ◀─────────────────────────────  states         what the command changed
+         ◀─────────────────────────────  answer 7       (or failure 7)
+  alive  ─────────────────────────────▶
+         ◀─────────────────────────────  alive
+         ◀─────────────────────────────  bye            the host ends
+```
+
+### Client to host
+
+| Kind | Example | Meaning |
+|---|---|---|
+| `hello` | `{"hello":{"protocol":1,"secret":"9f…","client":"interface"}}` | First, once, within 5 s. `client` is for the log |
+| `subscribe` | `{"subscribe":{"areas":["ride","live_ride"],"services":["chat"]}}` | What to be sent from now on, instead of what was asked before. Without `areas`: all. Without `services`: none |
+| `command` | `{"command":{"id":7,"command":{"zoom":{"zoom":"in"}}}}` | Something to do. `id` is any whole number the client has not in use |
+| `tell` | `{"tell":{"service":"chat","message":{"send":{"text":"How was my week?"}}}}` | Something for a service, see below |
+| `alive` | `"alive"` | Nothing to say, but still there |
+
+### Host to client
+
+| Kind | Example | Meaning |
+|---|---|---|
+| `welcome` | `{"welcome":{"protocol":1,"run":"1c0a…","host_version":"0.1.0","data_directory":"/home/…","is_simulated":false,"areas":["calendar",…],"services":["chat"]}}` | The client is let in. `run` is another one after a restart |
+| `refused` | `{"refused":{"reason":"version","message":"This program speaks version 2 …","protocol":1}}` | It is not; the connection ends. `reason`: `version`, `secret`, `no_hello`. `message` is for the rider |
+| `states` | `{"states":[{"revision":42,"state":{"live_ride":{"ride":{…}}}}]}` | Areas as they are now |
+| `answer` | `{"answer":{"id":7,"answer":"done"}}` | The command was carried out |
+| `failure` | `{"failure":{"id":7,"failure":{"kind":"not_now","message":"A ride is in progress.","details":[]}}}` | It was not. `message` is for the rider |
+| `event` | `{"event":{"service":"chat","event":{"text":{"conversation":"01a2…","text":"Well "}}}}` | Something a service tells |
+| `missed` | `{"missed":{"events":120}}` | The client was too slow and has missed so many events of services |
+| `not_understood` | `{"not_understood":{"message":"unknown variant `dance`, …"}}` | A line that is no message, or a `tell` that makes no sense. It was passed over. A defect of the client |
+| `alive` | `"alive"` | Nothing to say, but still there |
+| `bye` | `{"bye":{"reason":"idle"}}` | The host ends in good order. `reason`: `idle` (nobody was there), `stopped` (by a signal), `defect` |
+
+### Payloads
+
+An example of every state, command, answer and failure is in `crates/coach-app-core/tests/golden/` (`states.json`, `commands.json`, `answers.json`, `failures.json`), long lists cut to three. A test compares them with the types. The rules for names, units and times are at the top of `crates/coach-app-core/src/wire.rs`.
+
+- A choice is its name, `"start_ride"`, or an object with one field, `{"zoom":{"zoom":"in"}}`. A name may also be written as `{"start_ride": null}`.
+- Paths in commands (`import_file`) have to be absolute: the host's working directory is another one.
+- Whole numbers have to be written without a point: `5`, not `5.0`. Godot writes the second for a float; `core_client.gd` puts it right.
+- `connect_intervals` holds a key: do not log commands.
+
+## States
+
+- Each area has a revision that counts its changes from 1 **in one run of the host**. After a connection to another `run` they begin again: replace what you have.
+- After `subscribe` the present state of every area asked for comes in one message, then only areas that have changed, whole. A state is not changed in part and never needs the one before.
+- **The areas in one `states` message belong together.** Take all of them in, then act on them. `live_ride` changes about five times a second during a ride, everything else at most once a second.
+- Changes less than 16 ms apart are sent together.
+- A client that attaches during a ride draws it from the first message (`ride`, `ride_setup`, `live_ride`); the chart of the last ten minutes is the answer to `ride_trace`.
+
+## Commands
+
+- Commands of one client are begun in the order they are sent. Answers come as they are ready, perhaps in another order: match them by `id`.
+- Each command has exactly one `answer` or `failure`, unless the connection ends first; then it is not known whether it was carried out. A command goes on when its client is gone.
+- **Whoever has the answer has seen the effect:** changed states that the client asked for are sent before the answer.
+- A command that cannot be read fails with the kind `invalid`, and nothing else is harmed.
+- 64 commands of a client may be without an answer; the host does not read the next line before one of them is answered and taken.
+- While the host ends, commands fail with the kind `closed`.
+
+Client libraries make up one more failure for commands cut off by the end of the connection; `core_client.gd` gives it the kind `disconnected`. The host never sends that.
+
+## Services
+
+Beside the app the host runs services, which define their own messages. The host passes them on and does not read them. `welcome.services` has those that run.
+
+| Service | `tell` | `event` |
+|---|---|---|
+| `chat`, the coach | `ChatCommand` in `crates/coach-chat/src/service.rs` | `ChatEvent`, same file |
+
+Events are sent in order, to those who asked for them in `subscribe`. States that changed before an event are sent before it. The last 4096 are kept for a client that is slow; after `missed` ask the service how things stand (for the chat: `{"open":{"conversation":"…"}}`).
+
+## Who is still there
+
+Each side sends something at least every 3 s, `"alive"` if there is nothing else.
+
+- A client takes a host for gone that says nothing for 15 s. One that ends or is killed closes the socket, which is noticed at once.
+- The host takes a client for gone that says nothing, or takes nothing of what it is sent, for 60 s. It is that patient because an interface that loads a world may not get to its socket for half a minute.
+
+**A slow client** gets fewer states, never old ones: the host remembers which revisions the client was sent and makes the next message from the states of that moment. It slows down neither the host nor another client.
+
+## When a host ends
+
+- Thirty seconds after the last client has gone, if no ride is on and no service is busy.
+- On SIGTERM, SIGINT or SIGHUP, or after a defect. A ride is then ended, saved, and the trainer released. The clients see that in the area `ride`, then hear `bye`.
+- Never because of a client, and never during a ride for want of one.
+
+## Versions
+
+One number, `protocol`, for messages and payloads together.
+
+- It stays when something is added: a field, a kind, an area, a command, an answer, a failure. Clients pass over what they do not know.
+- It goes up when something is renamed, removed or means something else.
+- Host and client have to have the same one. A client with another is refused in words and does not count as a client, so an old host goes half a minute after the old interface was closed, and the next interface starts a new one. During a ride it stays until the ride is over.
+- In every version to come these stay as they are, so that the refusal is always understood: lines of JSON; `hello.protocol`; `refused.message`; `protocol`, `socket` and `secret` in the address file.
+
+## By hand
+
+```text
+coach host status
+coach host state ride live_ride --watch
+coach host send start_ride
+coach host send '{"choose":{"ride":"free"}}'
+```
+
+or, byte by byte, `socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/coach/<key>.sock`.

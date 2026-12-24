@@ -1,0 +1,22 @@
+{
+  "cancel": "cancel",
+  "check_status": "check_status",
+  "delete": {
+    "delete": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194"
+    }
+  },
+  "list": "list",
+  "new": "new",
+  "open": {
+    "open": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194"
+    }
+  },
+  "send": {
+    "send": {
+      "text": "Can I move Thursday?"
+    }
+  },
+  "shutdown": "shutdown"
+}

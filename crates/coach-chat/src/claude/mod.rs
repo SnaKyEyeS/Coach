@@ -1,0 +1,152 @@
+//! The installed, logged-in, unmodified Claude Code as a backend: one long-lived
+//! `claude -p` that reads and writes JSON lines.
+//!
+//! # Life cycle
+//!
+//! - Nothing runs until the first message. Then the child is started, with the
+//!   conversation's session if there is one to resume.
+//! - It stays between turns. Another conversation, a failure or
+//!   [`shutdown`](ChatBackend::shutdown) ends it; the next message starts another.
+//! - A session that cannot be resumed (another account, gone from Claude Code's
+//!   files) is given up once, and the conversation goes on in a fresh one with the
+//!   digest.
+//! - A turn is cancelled by an interrupt; a child that does not answer it in
+//!   [`ClaudeConfig::interrupt_limit`] is killed.
+//! - A child from which nothing is heard for [`ClaudeConfig::silence_limit`], or
+//!   for [`ClaudeConfig::tool_limit`] while a tool waits for the rider, is killed.
+//!
+//! # Isolation
+//!
+//! The child gets no built-in tool, no settings, no project files and no MCP
+//! server but the app's, and a cleared environment. It is checked, not trusted:
+//! if it says at the start of a turn that it can use anything else, it is killed.
+//! The app never reads Claude Code's own files: whether it is logged in is asked
+//! of `claude auth status`, and only the answer yes or no is kept.
+
+mod process;
+mod protocol;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use coach_mcp::Endpoint;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::backend::{ChatBackend, EVENTS, Pending, Start, Status, Turn};
+
+/// How the child is run.
+#[derive(Debug, Clone)]
+pub struct ClaudeConfig {
+    /// The `claude` to run; none looks for it on the `PATH` and in
+    /// `~/.local/bin`.
+    pub program: Option<PathBuf>,
+    /// The model, as `--model` takes it.
+    pub model: String,
+    /// A directory of the app's own, outside any repository: the child runs in an
+    /// empty one inside it. Claude Code files its sessions under that path, so
+    /// keep it the same from run to run.
+    pub directory: PathBuf,
+    /// Where the file with the server's secret goes; readable by the user only,
+    /// and removed when the backend is dropped. Default: the run-time directory,
+    /// or else [`directory`](Self::directory).
+    pub secret_directory: Option<PathBuf>,
+    /// The app's MCP server.
+    pub server: Endpoint,
+    /// Longest silence while the coach answers.
+    pub silence_limit: Duration,
+    /// Longest silence while a tool runs: a proposal waits for the rider.
+    pub tool_limit: Duration,
+    /// How long an interrupt may take.
+    pub interrupt_limit: Duration,
+}
+
+impl ClaudeConfig {
+    /// The usual way to run it.
+    #[must_use]
+    pub fn new(directory: impl Into<PathBuf>, server: Endpoint) -> Self {
+        Self {
+            program: None,
+            model: "sonnet".to_owned(),
+            directory: directory.into(),
+            secret_directory: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
+            server,
+            silence_limit: Duration::from_secs(180),
+            tool_limit: Duration::from_secs(3600),
+            interrupt_limit: Duration::from_secs(5),
+        }
+    }
+}
+
+/// Claude Code, driven as a subprocess.
+pub struct ClaudeCodeBackend {
+    config: Arc<ClaudeConfig>,
+    /// The child, held by the turn that runs.
+    state: Arc<tokio::sync::Mutex<process::State>>,
+    /// A conversation that is to begin with the next message.
+    next: Arc<Mutex<Option<Start>>>,
+    /// Cancels the turn that runs.
+    running: CancellationToken,
+}
+
+impl ClaudeCodeBackend {
+    /// A backend that starts its child with the first message.
+    #[must_use]
+    pub fn new(config: ClaudeConfig) -> Self {
+        Self {
+            config: Arc::new(config),
+            state: Arc::default(),
+            next: Arc::default(),
+            running: CancellationToken::new(),
+        }
+    }
+}
+
+impl ChatBackend for ClaudeCodeBackend {
+    fn start(&mut self, start: Start) {
+        *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Some(start);
+    }
+
+    fn send(&mut self, text: String) -> Turn {
+        let (sender, events) = mpsc::channel(EVENTS);
+        let cancel = CancellationToken::new();
+        self.running = cancel.clone();
+        let config = Arc::clone(&self.config);
+        let state = Arc::clone(&self.state);
+        let next = self
+            .next
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let cancelled = cancel.clone();
+        tokio::spawn(async move {
+            let mut state = state.lock().await;
+            if let Some(start) = next {
+                state.begin(start).await;
+            }
+            let last = state.turn(&config, &text, &cancelled, &sender).await;
+            let _ = sender.send(last).await;
+        });
+        Turn { events, cancel }
+    }
+
+    fn status(&mut self) -> Pending<Status> {
+        let config = Arc::clone(&self.config);
+        Box::pin(async move { process::status(&config).await })
+    }
+
+    fn shutdown(&mut self) -> Pending<()> {
+        self.running.cancel();
+        let state = Arc::clone(&self.state);
+        Box::pin(async move { state.lock().await.stop().await })
+    }
+}
+
+impl Drop for ClaudeCodeBackend {
+    fn drop(&mut self) {
+        self.running.cancel();
+        // The child is killed when its handle is dropped; the secret's file goes.
+        let _ = std::fs::remove_file(process::secret_file(&self.config));
+    }
+}

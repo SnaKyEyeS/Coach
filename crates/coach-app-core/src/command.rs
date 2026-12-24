@@ -9,11 +9,13 @@ use coach_core::model::{
     ProfileValue, Proposal, Ride, Source,
 };
 use coach_session::{ResumeFrom, Resumption};
+use coach_sync::platform::PlatformError;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
 use crate::calendar::Week;
+use crate::coach::CoachCall;
 use crate::devices::DeviceUse;
 use crate::error::AppError;
 use crate::fitness::FitnessState;
@@ -25,6 +27,7 @@ use crate::reply::Reply;
 use crate::review::{Annotation, RideLine, RideReview};
 use crate::ride::{RideAction, RideTrace};
 use crate::settings::Zoom;
+use crate::sync::Secret;
 use crate::wire::Stored;
 
 /// Where an interrupted ride goes on.
@@ -204,6 +207,27 @@ pub enum Command {
         source: Source,
         entry: LogEntry,
     },
+    CoachCalls {
+        limit: u16,
+    },
+    Undo {
+        id: Id<Proposal>,
+    },
+    // intervals.icu.
+    ConnectIntervals {
+        athlete_id: String,
+        api_key: Secret,
+    },
+    DisconnectIntervals,
+    SyncNow,
+    AnswerUpload {
+        id: Id<Ride>,
+        send: bool,
+    },
+    PullProfile,
+    // Worlds and data.
+    ReloadWorlds,
+    MeasureData,
     // Before the ride.
     Choose {
         ride: RideChoice,
@@ -283,8 +307,12 @@ pub enum Answer {
     Plan(Option<Box<PlanOverview>>),
     /// Notes of the coaching log.
     Log(Vec<Stored<LogEntry>>),
+    /// What the coach called lately, the latest first.
+    CoachCalls(Vec<CoachCall>),
     /// What became of a proposal of the coach.
     Proposed(Proposed),
+    /// The proposal made from what intervals.icu has; none if it has the same.
+    Pulled(Option<Proposed>),
     /// The last minutes of the ride.
     Trace(RideTrace),
     /// Fitness over a period.
@@ -328,6 +356,12 @@ pub enum FailureKind {
     Device,
     /// Something could not be read or written.
     Storage,
+    /// There is no connection to the internet, or no answer.
+    Offline,
+    /// The key of an account is not accepted.
+    Unauthorised,
+    /// A platform did not do as asked.
+    Platform,
 }
 
 impl From<&AppError> for Failure {
@@ -344,13 +378,21 @@ impl From<&AppError> for Failure {
             }
             AppError::Store(error) => match error {
                 Store::NotFound { .. } => FailureKind::NotFound,
-                Store::Stale { .. } | Store::NotPending(_) => FailureKind::Conflict,
+                Store::Stale { .. } | Store::NotPending(_) | Store::CannotUndo(_) => {
+                    FailureKind::Conflict
+                }
                 Store::Invalid { .. } | Store::Duplicate { .. } | Store::Setting(_) => {
                     FailureKind::Invalid
                 }
                 _ => FailureKind::Storage,
             },
             AppError::Ride(_) | AppError::Io { .. } => FailureKind::Storage,
+            AppError::Account(_) => FailureKind::Invalid,
+            AppError::Platform(error) => match error {
+                PlatformError::Offline(_) | PlatformError::NoAnswer(_) => FailureKind::Offline,
+                PlatformError::Unauthorised => FailureKind::Unauthorised,
+                _ => FailureKind::Platform,
+            },
         };
         let problems = |problems: &coach_core::problem::Problems| {
             problems.all().iter().map(ToString::to_string).collect()
@@ -460,6 +502,20 @@ impl App {
             C::AddLogEntry { source, entry } => {
                 self.answer(self.add_log_entry(source, entry), Answer::MadeLogEntry)
             }
+            C::CoachCalls { limit } => {
+                self.answer(self.coach_calls(limit.into()), Answer::CoachCalls)
+            }
+            C::Undo { id } => self.answer(self.undo(id), done),
+            C::ConnectIntervals {
+                athlete_id,
+                api_key,
+            } => self.answer(self.connect_intervals(athlete_id, api_key), done),
+            C::DisconnectIntervals => self.answer(self.disconnect_intervals(), done),
+            C::SyncNow => self.answer(self.sync_now(), done),
+            C::AnswerUpload { id, send } => self.answer(self.answer_upload(id, send), done),
+            C::PullProfile => self.answer(self.pull_profile(), Answer::Pulled),
+            C::ReloadWorlds => self.answer(self.reload_worlds(), done),
+            C::MeasureData => self.answer(self.measure_data(), done),
             C::Choose { ride } => self.answer(self.choose(ride), done),
             C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
             C::ChoosePowerSource { source } => self.answer(self.choose_power_source(source), done),

@@ -444,7 +444,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     let ride = app.preparation().latest().ride.clone().unwrap();
     assert_eq!(ride.kind, RideKind::FtpTest(FtpProtocol::Ramp));
     app.start_ride().await.unwrap();
-    // 5 min of warm-up and 15 steps: the last is 46 + 14 × 6 = 130 % of 190 W.
+    // 5 min of warm-up and 15 steps: the last is 46 + 15 × 6 = 136 % of 190 W.
     bench.ride_for(minutes(20)).await;
     bench.sim.set_cadence(0.0);
     tokio::time::sleep(Duration::from_secs(10)).await;
@@ -456,8 +456,8 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     assert!(end.ride.is_some());
     let review = app.review().latest().ride().cloned().unwrap();
     let test = review.test.clone().unwrap();
-    // 75 % of 247 W is 185 W; the first seconds of a step lag behind.
-    assert!((180..=187).contains(&test.ftp_w), "{test:?}");
+    // 75 % of 258 W is 194 W; the first seconds of a step lag behind.
+    assert!((188..=196).contains(&test.ftp_w), "{test:?}");
     let proposals = app.proposals().latest();
     let proposal = &proposals.pending[0];
     assert_eq!(proposal.changes, [format!("FTP 190 → {} W", test.ftp_w)]);

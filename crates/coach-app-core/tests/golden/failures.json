@@ -46,9 +46,24 @@
     "kind": "not_ready",
     "message": "Nothing is chosen yet."
   },
+  "offline": {
+    "details": [],
+    "kind": "offline",
+    "message": "intervals.icu: no connection: the server cannot be found"
+  },
+  "platform": {
+    "details": [],
+    "kind": "platform",
+    "message": "intervals.icu: the server has a fault (status 503)"
+  },
   "storage": {
     "details": [],
     "kind": "storage",
     "message": "nowhere: No such file or directory (os error 2)"
+  },
+  "unauthorised": {
+    "details": [],
+    "kind": "unauthorised",
+    "message": "intervals.icu: the credentials were refused"
   }
 }

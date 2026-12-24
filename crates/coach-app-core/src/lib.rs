@@ -93,6 +93,10 @@
 //! | [`prepare`] | [`App::preparation`] | Before the ride |
 //! | [`ride`] | [`App::ride`], [`App::ride_setup`], [`App::live_ride`] | The ride: its stage, what stands still, what moves |
 //! | [`settings`] | [`App::settings`] | Settings |
+//! | [`coach`] | none; queries and commands | Conversations, the record of the coach's calls |
+//! | [`worlds`] | [`App::worlds`] | The virtual worlds to choose from |
+//! | [`sync`] | [`App::sync`] | The connection to intervals.icu |
+//! | [`system`] | [`App::system`] | The data directory, the coach's connection |
 //! | [`notices`] | [`App::notices`] | What went wrong in the background |
 //!
 //! To add an area: a module with its state, a line in [`wire`]'s list of areas, a
@@ -103,6 +107,7 @@
 mod app;
 mod bluetooth;
 pub mod calendar;
+pub mod coach;
 pub mod command;
 mod context;
 pub mod course;
@@ -125,8 +130,11 @@ pub mod review;
 pub mod ride;
 pub mod rider;
 pub mod settings;
+pub mod sync;
+pub mod system;
 pub mod view;
 pub mod wire;
+pub mod worlds;
 
 pub use app::{App, Clock, DeviceSource, Options, RunningApp};
 pub use coach_store::DataDir;

@@ -21,12 +21,13 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, lock};
 use crate::calendar::{CardNumbers, ride_numbers, session_numbers};
 use crate::context::RideContext;
-use crate::efforts::{Effort, StepSecond, of_ride, on_target};
+use crate::efforts::{Effort, StepSecond, UnplannedEffort, of_ride, on_target, unplanned};
 use crate::error::{AppError, Result};
 use crate::ftp_test::{FtpProtocol, FtpResult};
 use crate::preview::{ZoneTime, zone_times};
 use crate::reply::{Reply, Watch};
 use crate::rider::zone_reference;
+use crate::sync;
 use crate::view::chart::round_up;
 use crate::view::format::when;
 use crate::wire::{Span, Stored};
@@ -108,6 +109,8 @@ pub struct RideReview {
     pub figures: RideFigures,
     /// The efforts of its workout, none without one.
     pub efforts: Vec<Effort>,
+    /// What the rider did besides: a sprint in the cool-down. See [`crate::efforts`].
+    pub unplanned_efforts: Vec<UnplannedEffort>,
     /// Its course over time.
     pub series: RideSeries,
     /// Time in each power zone of the rider that day, easiest first.
@@ -124,6 +127,16 @@ pub struct RideReview {
     pub proposals: Vec<Id<Proposal>>,
     /// Where it stands with the platform the app synchronises with.
     pub upload: Transfer,
+    /// That in words: "Uploaded to intervals.icu · 18:42". None if it is not there and
+    /// not meant to be.
+    pub upload_text: Option<String>,
+    /// Whether the rider is to be asked to send it there
+    /// ([`App::answer_upload`]).
+    pub asks_to_upload: bool,
+    /// When it was saved here.
+    pub saved_at_unix_ms: i64,
+    /// That in words: "Saved on this computer · 18:41".
+    pub saved_text: String,
     /// Where it stands with Strava.
     pub publication: Publication,
 }
@@ -444,18 +457,25 @@ pub(crate) fn review(
     let data = &record.data;
     let rider = core.rider(reader)?;
     let on_the_day = rider.profile.on(data.facts.date);
+    let link = EntityLink::Ride(record.id);
+    let state_on = |platform| -> Result<Option<SyncState>> {
+        let state = reader.sync_state(platform, link)?;
+        Ok(state.map(|record| record.data))
+    };
     let efforts = ride
         .header
         .workout
         .as_ref()
         .map(|workout| of_ride(workout, &on_the_day.power_zones, &by_step(ride)));
     let efforts = efforts.unwrap_or_default();
+    let unplanned_efforts = ride
+        .header
+        .workout
+        .as_ref()
+        .map(|workout| unplanned(workout, &on_the_day.power_zones, &by_step(ride)));
+    let upload = SyncStatus::of(state_on(intervals_icu::NAME)?.as_ref());
+    let now = core.now();
     let session = reader.session_of_ride(record.id)?;
-    let link = EntityLink::Ride(record.id);
-    let state_on = |platform| -> Result<Option<SyncState>> {
-        let state = reader.sync_state(platform, link)?;
-        Ok(state.map(|record| record.data))
-    };
     let about = reader.all::<Proposal>()?;
     let (started_at, ended_at) = local(data, ride);
     let publishes = reader.setting(&STRAVA_PUBLISH)?;
@@ -476,6 +496,7 @@ pub(crate) fn review(
         }),
         figures: figures(data, ride, &efforts),
         efforts,
+        unplanned_efforts: unplanned_efforts.unwrap_or_default(),
         series: series(ride, points),
         power_zones: power_zones(ride, &on_the_day.power_zones),
         heart_rate_zones: heart_rate_zones(ride, &on_the_day),
@@ -486,7 +507,14 @@ pub(crate) fn review(
             .filter(|proposal| proposal.data.draft.about == Some(link))
             .map(|proposal| proposal.id)
             .collect(),
-        upload: SyncStatus::of(state_on(intervals_icu::NAME)?.as_ref()).into(),
+        upload_text: sync::upload_text(&upload, &now),
+        upload: upload.into(),
+        asks_to_upload: sync::asks(core, reader, record.id)?,
+        saved_at_unix_ms: record.created_at.as_millisecond(),
+        saved_text: format!(
+            "Saved on this computer · {}",
+            sync::moment(record.created_at, &now)
+        ),
         publication: publication(state_on(strava::NAME)?.as_ref(), publishes == "always"),
     })
 }
@@ -596,7 +624,8 @@ impl App {
                 // Fails if there is no such ride.
                 writer.get(id)?;
                 let known = writer.sync_state(strava::NAME, entity)?;
-                let mut state = known.map_or_else(|| new_state(entity), |known| known.data);
+                let mut state =
+                    known.map_or_else(|| new_state(strava::NAME, entity), |known| known.data);
                 state.pending = (publish && state.remote_id.is_none()).then(|| {
                     coach_core::model::PendingOperation {
                         operation: coach_core::model::SyncOperation::Push,
@@ -666,9 +695,10 @@ impl App {
     }
 }
 
-fn new_state(entity: EntityLink) -> SyncState {
+/// A thing that a platform has never heard of.
+pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
     SyncState {
-        target: strava::NAME.to_owned(),
+        target: platform.to_owned(),
         entity,
         remote_id: None,
         content_hash: None,

@@ -1,0 +1,227 @@
+//! `coach-host`: the program in the background that the interface talks to.
+//!
+//! - `coach-host` or `coach-host run` serves a data directory until it is told to stop
+//!   or nobody needs it.
+//! - `coach-host start` sees to it that one runs, on its own, and returns.
+//! - `coach-host launch -- INTERFACE...` does that and becomes the interface: what the
+//!   product's icon starts.
+
+use std::ffi::OsString;
+use std::io::Write;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use clap::{Args, Parser, Subcommand};
+use coach_app_core::{DataDir, DeviceSource, Options};
+use coach_host::coach;
+use coach_host::host::{GRACE, Host, HostError, HostOptions};
+use coach_host::place::{HostAddress, RuntimeDir, plain};
+use coach_host::protocol::Farewell;
+use coach_host::service::StartService;
+use coach_host::start::{ALREADY_RUNNING, Starter, ensure};
+use tokio::signal::unix::{SignalKind, signal};
+
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// Says to use simulated devices, like `--sim`: an interface that starts a host hands
+/// it on without knowing of it.
+const SIMULATED: &str = "COACH_SIMULATED";
+const DATA_DIR: &str = "COACH_DATA_DIR";
+
+#[derive(Parser)]
+#[command(name = "coach-host", version, about = "Coach's background program")]
+struct Cli {
+    #[command(flatten)]
+    whose: Whose,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Args)]
+struct Whose {
+    /// Where everything is kept. Default: `$COACH_DATA_DIR`, else `coach` in the
+    /// user's data directory.
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
+    /// Where the socket goes. Default: `$XDG_RUNTIME_DIR/coach`.
+    #[arg(long, global = true)]
+    runtime_dir: Option<PathBuf>,
+    /// Use simulated devices. Only with a data directory that was named, so that
+    /// invented rides do not get among the rider's.
+    #[arg(long, global = true)]
+    sim: bool,
+    /// How many seconds to stay with nobody to serve and no ride.
+    #[arg(long, global = true, default_value_t = GRACE.as_secs())]
+    grace: u64,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Serve until told to stop, or until nobody needs it.
+    Run {
+        /// Leave the terminal: a signal to it is not for this program.
+        #[arg(long)]
+        detached: bool,
+    },
+    /// See to it that a host runs in the background, and say where it listens.
+    Start,
+    /// Do that, then become the interface.
+    Launch {
+        /// The interface with its arguments.
+        #[arg(last = true, required = true)]
+        interface: Vec<OsString>,
+    },
+}
+
+/// What was said on the command line and in the environment.
+struct Settled {
+    data: DataDir,
+    runtime: RuntimeDir,
+    is_simulated: bool,
+    grace: u64,
+}
+
+fn settle(whose: Whose) -> Result<Settled, Error> {
+    let is_named = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let is_simulated = whose.sim || is_named(SIMULATED);
+    if is_simulated && whose.data_dir.is_none() && !is_named(DATA_DIR) {
+        return Err("simulated devices need a data directory of their own: --data-dir".into());
+    }
+    let data = match whose.data_dir {
+        Some(path) => DataDir::at(plain(&std::path::absolute(path)?)),
+        None => DataDir::of_user()?,
+    };
+    let runtime = match whose.runtime_dir {
+        Some(path) => RuntimeDir::at(std::path::absolute(path)?),
+        None => RuntimeDir::of_user()?,
+    };
+    Ok(Settled {
+        data,
+        runtime,
+        is_simulated,
+        grace: whose.grace,
+    })
+}
+
+/// What runs beside the app: a new service gets its line here.
+fn services(data: &DataDir) -> Vec<StartService> {
+    vec![coach::claude_code(data.root())]
+}
+
+async fn run(settled: Settled) -> Result<Farewell, Error> {
+    // From the first moment: a signal while it starts is not lost.
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut hangup = signal(SignalKind::hangup())?;
+    // Asked again it is already ending: only a kill is faster than letting go of the
+    // trainer.
+    let stop = async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+            _ = hangup.recv() => {}
+        }
+    };
+    let devices = if settled.is_simulated {
+        DeviceSource::Simulated { seed: 0 }
+    } else {
+        DeviceSource::Bluetooth
+    };
+    let host = Host::start(HostOptions {
+        grace: Duration::from_secs(settled.grace),
+        services: services(&settled.data),
+        ..HostOptions::new(Options::new(settled.data, devices), settled.runtime)
+    });
+    Ok(host.await?.run(stop).await)
+}
+
+/// Has a host run in the background.
+async fn start(settled: &Settled) -> Result<HostAddress, Error> {
+    let mut arguments: Vec<OsString> = vec!["--grace".into(), settled.grace.to_string().into()];
+    if settled.is_simulated {
+        arguments.push("--sim".into());
+    }
+    let starter = Starter {
+        program: std::env::current_exe()?,
+        arguments,
+    };
+    Ok(ensure(&settled.runtime, settled.data.root(), &starter).await?)
+}
+
+/// Hands the terminal, the surroundings and the process to the interface, which starts
+/// a host itself if this one ends.
+fn become_interface(settled: &Settled, interface: &[OsString]) -> Result<(), Error> {
+    let [program, arguments @ ..] = interface else {
+        return Err("no interface was named".into());
+    };
+    let mut command = std::process::Command::new(program);
+    command
+        .args(arguments)
+        .env(DATA_DIR, settled.data.root())
+        .env("COACH_HOST", std::env::current_exe()?);
+    if settled.is_simulated {
+        command.env(SIMULATED, "1");
+    }
+    // Returns only if it fails.
+    let error = command.exec();
+    Err(format!("{} cannot be started: {error}", program.display()).into())
+}
+
+fn carry_out(cli: Cli) -> Result<ExitCode, Error> {
+    let settled = settle(cli.whose)?;
+    // Before there is any thread.
+    if let Some(Command::Run { detached: true }) = cli.command {
+        // Fails if this process leads a session already, which is as good.
+        let _ = rustix::process::setsid();
+        std::env::set_current_dir("/")?;
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("coach-host")
+        .enable_all()
+        .build()?;
+    match cli.command {
+        None | Some(Command::Run { .. }) => {
+            let farewell = runtime.block_on(run(settled))?;
+            // Whatever still blocks has nothing to lose: the app is closed.
+            runtime.shutdown_background();
+            Ok(match farewell {
+                Farewell::Defect => ExitCode::FAILURE,
+                Farewell::Idle | Farewell::Stopped => ExitCode::SUCCESS,
+            })
+        }
+        Some(Command::Start) => {
+            let address = runtime.block_on(start(&settled))?;
+            let file = settled.runtime.address_file(settled.data.root());
+            let _ = writeln!(
+                std::io::stdout(),
+                "process {} listens at {}\naddress file: {}",
+                address.pid,
+                address.socket.display(),
+                file.display()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Some(Command::Launch { interface }) => {
+            runtime.block_on(start(&settled))?;
+            drop(runtime);
+            become_interface(&settled, &interface)?;
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    match carry_out(Cli::parse()) {
+        Ok(code) => code,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "error: {error}");
+            match error.downcast_ref() {
+                Some(HostError::AlreadyRunning { .. }) => ExitCode::from(ALREADY_RUNNING),
+                _ => ExitCode::FAILURE,
+            }
+        }
+    }
+}

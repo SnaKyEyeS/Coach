@@ -68,6 +68,8 @@ pub enum SettingForm {
     },
     /// One of these.
     Choice(Vec<ChoiceItem>),
+    /// A line of text, such as a path.
+    Text,
 }
 
 /// One value of a choice.
@@ -93,6 +95,7 @@ impl From<SettingKind> for SettingForm {
                 max,
                 unit: unit.to_owned(),
             },
+            SettingKind::Text { .. } => Self::Text,
             SettingKind::Choice { options, .. } => Self::Choice(
                 options
                     .iter()

@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Stands in for Claude Code in tests: speaks enough of the stream-json protocol.
+# What it does with a message is chosen by a word in it that starts with "fake:".
+# It writes what it was given into its working directory, for the test to read.
+
+case "$1" in
+--version)
+    echo "9.9.9 (fake)"
+    exit 0
+    ;;
+auth)
+    echo '{"loggedIn": true, "email": "somebody@example.org"}'
+    exit 0
+    ;;
+esac
+
+printf '%s\n' "$@" >args.txt
+env >env.txt
+echo started >>starts.txt
+
+resumed=""
+allowed=""
+previous=""
+for argument in "$@"; do
+    [ "$previous" = "--resume" ] && resumed=$argument
+    [ "$previous" = "--allowedTools" ] && allowed=$argument
+    previous=$argument
+done
+if [ "$resumed" = "gone" ]; then
+    echo "No conversation found with session ID: gone" >&2
+    exit 1
+fi
+session=${resumed:-session-1}
+tools="\"${allowed//,/\",\"}\""
+
+init() {
+    printf '{"type":"system","subtype":"init","session_id":"%s","tools":[%s],"mcp_servers":[{"name":"coach","status":"connected"}]}\n' \
+        "$session" "${1:-$tools}"
+}
+say() {
+    printf '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"%s"}}}\n' "$1"
+}
+result() {
+    echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"usage":{"input_tokens":7,"output_tokens":3}}'
+}
+
+while IFS= read -r line; do
+    printf '%s\n' "$line" >>input.txt
+    case "$line" in
+    *'"control_request"'*)
+        echo '{"type":"control_response"}'
+        echo '{"type":"result","subtype":"error_during_execution","is_error":true}'
+        ;;
+    *fake:die*)
+        init
+        say "Half an"
+        exit 3
+        ;;
+    *fake:silent*)
+        init
+        say "Thinking"
+        exec sleep 600
+        ;;
+    *fake:deaf*)
+        init
+        say "Not listening"
+        exec sleep 600
+        ;;
+    *fake:wait*)
+        init
+        say "Waiting"
+        ;;
+    *fake:garbage*)
+        echo 'not json at all'
+        echo '{"type":'
+        echo '[1,2,3]'
+        init
+        echo '{"type":"something_new"}'
+        say "still fine"
+        result
+        ;;
+    *fake:tool*)
+        init
+        say "Looking."
+        echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__coach__get_calendar","input":{}}]}}'
+        echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{}"}]}}'
+        say "Done."
+        result
+        ;;
+    *fake:shell*)
+        init "$tools,\"Bash\""
+        say "I have a shell"
+        result
+        ;;
+    *fake:logged-out*)
+        init
+        echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
+        ;;
+    *)
+        init
+        say "Hello."
+        result
+        ;;
+    esac
+done

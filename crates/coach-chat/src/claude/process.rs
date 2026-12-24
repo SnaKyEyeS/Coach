@@ -1,0 +1,396 @@
+//! The child itself: started, fed, watched and ended.
+
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, timeout};
+use tokio_util::sync::CancellationToken;
+
+use super::ClaudeConfig;
+use super::protocol::{Reading, interrupt_line, qualified, user_line};
+use crate::backend::{Failure, FailureKind, Start, Status, TurnEvent};
+
+/// How long a child has to end once its input is closed.
+const PATIENCE: Duration = Duration::from_secs(5);
+/// How long `claude --version` and `claude auth status` may take.
+const QUESTION_LIMIT: Duration = Duration::from_secs(20);
+/// What of the environment the child gets: what a program needs, and where the
+/// login is.
+const PASSED_ON: [&str; 8] = [
+    "HOME",
+    "PATH",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "XDG_RUNTIME_DIR",
+    "XDG_CONFIG_HOME",
+    "CLAUDE_CONFIG_DIR",
+];
+
+/// What the chat coach is told beyond the brief.
+const PANEL: &str = "\n\nYou answer in a narrow chat panel: keep it short, without headings or \
+                     tables. A call that proposes something waits until the rider has answered, so \
+                     say what you propose before you call it.";
+
+struct Running {
+    child: Child,
+    stdin: ChildStdin,
+    lines: Lines<BufReader<ChildStdout>>,
+}
+
+/// The conversation and its child.
+#[derive(Default)]
+pub(super) struct State {
+    child: Option<Running>,
+    session: Option<String>,
+    digest: String,
+    /// The child has not been told the digest it needs.
+    needs_digest: bool,
+}
+
+/// The file that tells the child of the app's server.
+pub(super) fn secret_file(config: &ClaudeConfig) -> PathBuf {
+    let directory = config.secret_directory.as_ref();
+    directory
+        .unwrap_or(&config.directory)
+        .join(format!("coach-mcp-{}.json", std::process::id()))
+}
+
+fn write_secret(config: &ClaudeConfig) -> io::Result<PathBuf> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    let path = secret_file(config);
+    // Made anew, so that the permissions are ours.
+    match fs::remove_file(&path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let servers = json!({"mcpServers": {coach_mcp::SERVER_NAME: {
+        "type": "http",
+        "url": config.server.url,
+        "headers": {"Authorization": format!("Bearer {}", config.server.secret)},
+        // A proposal waits for the rider.
+        "timeout": u64::try_from(config.tool_limit.as_millis()).unwrap_or(u64::MAX),
+    }}});
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
+    file.write_all(servers.to_string().as_bytes())?;
+    Ok(path)
+}
+
+fn program(config: &ClaudeConfig) -> Option<PathBuf> {
+    if let Some(program) = &config.program {
+        return program.is_file().then(|| program.clone());
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
+    std::env::split_paths(&path)
+        .chain(home)
+        .map(|directory| directory.join("claude"))
+        .find(|candidate| candidate.is_file())
+}
+
+/// A `claude` with a cleared environment, in an empty directory of the app's.
+fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
+    let program = program(config).ok_or_else(Failure::not_installed)?;
+    let workspace = config.directory.join("workspace");
+    fs::create_dir_all(&workspace).map_err(|error| cannot_start(&error))?;
+    let passed: Vec<(&str, OsString)> = PASSED_ON
+        .iter()
+        .filter_map(|&key| Some((key, std::env::var_os(key)?)))
+        .collect();
+    let mut command = Command::new(program);
+    command
+        .current_dir(workspace)
+        .env_clear()
+        .envs(passed)
+        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+        .env("DISABLE_AUTOUPDATER", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        // It may name files of the user's; nothing of it is used.
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        // A Ctrl-C in a terminal is for the app, which ends the child itself.
+        .process_group(0);
+    Ok(command)
+}
+
+fn cannot_start(error: &io::Error) -> Failure {
+    match error.kind() {
+        io::ErrorKind::NotFound => Failure::not_installed(),
+        kind => Failure::new(
+            FailureKind::Stopped,
+            format!("Claude Code cannot be started: {kind}."),
+        ),
+    }
+}
+
+fn spawn(config: &ClaudeConfig, session: Option<&str>) -> Result<Running, Failure> {
+    let mut command = command(config)?;
+    let servers = write_secret(config).map_err(|error| cannot_start(&error))?;
+    let allowed: Vec<String> = coach_mcp::tools()
+        .iter()
+        .map(|tool| qualified(tool.name))
+        .collect();
+    command
+        .args(["-p", "--input-format", "stream-json"])
+        .args(["--output-format", "stream-json", "--verbose"])
+        .arg("--include-partial-messages")
+        .arg("--strict-mcp-config")
+        .arg("--mcp-config")
+        .arg(servers)
+        .args(["--setting-sources", "", "--tools", ""])
+        .args(["--disable-slash-commands", "--no-chrome"])
+        // Anything not allowed here is refused, never asked about.
+        .args(["--permission-mode", "dontAsk"])
+        .args(["--allowedTools", &allowed.join(",")])
+        .args(["--model", &config.model])
+        .args(["--system-prompt", &format!("{}{PANEL}", coach_mcp::brief())])
+        .stdin(Stdio::piped());
+    if let Some(session) = session {
+        command.args(["--resume", session]);
+    }
+    let mut child = command.spawn().map_err(|error| cannot_start(&error))?;
+    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        return Err(Failure::new(
+            FailureKind::Stopped,
+            "Claude Code cannot be spoken to.",
+        ));
+    };
+    Ok(Running {
+        child,
+        stdin,
+        lines: BufReader::new(stdout).lines(),
+    })
+}
+
+impl Running {
+    async fn write(&mut self, line: &str) -> io::Result<()> {
+        self.stdin.write_all(line.as_bytes()).await?;
+        self.stdin.flush().await
+    }
+
+    async fn end(self) {
+        let Self {
+            mut child, stdin, ..
+        } = self;
+        drop(stdin);
+        if timeout(PATIENCE, child.wait()).await.is_err() {
+            let _ = child.kill().await;
+        }
+    }
+}
+
+/// How one attempt at a turn went.
+enum Attempt {
+    Over(TurnEvent),
+    /// The session to resume is not there.
+    SessionLost,
+}
+
+impl State {
+    /// Another conversation: the child knows the one before.
+    pub(super) async fn begin(&mut self, start: Start) {
+        self.stop().await;
+        self.session = start.session;
+        self.digest = start.digest;
+    }
+
+    pub(super) async fn stop(&mut self) {
+        if let Some(child) = self.child.take() {
+            child.end().await;
+        }
+    }
+
+    /// Ends the child at once.
+    async fn kill(&mut self) {
+        if let Some(mut running) = self.child.take() {
+            let _ = running.child.kill().await;
+        }
+    }
+
+    /// Sends a message and passes on what comes, up to the last event, which is
+    /// returned.
+    pub(super) async fn turn(
+        &mut self,
+        config: &ClaudeConfig,
+        text: &str,
+        cancel: &CancellationToken,
+        events: &mpsc::Sender<TurnEvent>,
+    ) -> TurnEvent {
+        match self.attempt(config, text, cancel, events).await {
+            Attempt::Over(last) => last,
+            Attempt::SessionLost => {
+                self.session = None;
+                match self.attempt(config, text, cancel, events).await {
+                    Attempt::Over(last) => last,
+                    Attempt::SessionLost => TurnEvent::Failed(stopped(None)),
+                }
+            }
+        }
+    }
+
+    async fn attempt(
+        &mut self,
+        config: &ClaudeConfig,
+        text: &str,
+        cancel: &CancellationToken,
+        events: &mpsc::Sender<TurnEvent>,
+    ) -> Attempt {
+        if cancel.is_cancelled() {
+            return Attempt::Over(TurnEvent::Cancelled);
+        }
+        // Whether a failure before the first word would be the session's.
+        let mut is_resuming = false;
+        if self.child.is_none() {
+            is_resuming = self.session.is_some();
+            self.needs_digest = !is_resuming;
+            match spawn(config, self.session.as_deref()) {
+                Ok(child) => self.child = Some(child),
+                Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
+            }
+        }
+        let Some(child) = self.child.as_mut() else {
+            return Attempt::Over(TurnEvent::Failed(stopped(None)));
+        };
+        let message = if self.needs_digest && !self.digest.is_empty() {
+            format!(
+                "<context from the app, not said by the rider>\n{}</context>\n\n{text}",
+                self.digest
+            )
+        } else {
+            text.to_owned()
+        };
+        // If it is gone, the end of its output tells.
+        let _ = child.write(&user_line(&message)).await;
+
+        let mut reading = Reading::default();
+        let mut heard = Instant::now();
+        let mut interrupted: Option<Instant> = None;
+        loop {
+            let limit = if reading.calls.is_empty() {
+                config.silence_limit
+            } else {
+                config.tool_limit
+            };
+            let deadline = interrupted.map_or(heard + limit, |at| at + config.interrupt_limit);
+            let line = tokio::select! {
+                line = child.lines.next_line() => line,
+                () = cancel.cancelled(), if interrupted.is_none() => {
+                    let _ = child.write(&interrupt_line()).await;
+                    interrupted = Some(Instant::now());
+                    continue;
+                }
+                () = tokio::time::sleep_until(deadline) => {
+                    self.kill().await;
+                    return Attempt::Over(if interrupted.is_some() {
+                        TurnEvent::Cancelled
+                    } else {
+                        TurnEvent::Failed(Failure::new(
+                            FailureKind::Stalled,
+                            "Claude Code said nothing for too long, so the app stopped it.",
+                        ))
+                    });
+                }
+            };
+            let Ok(Some(line)) = line else {
+                let status = match self.child.take() {
+                    Some(mut running) => timeout(PATIENCE, running.child.wait())
+                        .await
+                        .ok()
+                        .and_then(Result::ok),
+                    None => None,
+                };
+                return match () {
+                    () if interrupted.is_some() => Attempt::Over(TurnEvent::Cancelled),
+                    () if is_resuming && !reading.is_begun => Attempt::SessionLost,
+                    () => Attempt::Over(TurnEvent::Failed(stopped(status))),
+                };
+            };
+            heard = Instant::now();
+            // Anything else it prints is passed over.
+            let Ok(line) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let is_begun = reading.is_begun;
+            for event in reading.read(&line) {
+                if let TurnEvent::Session(session) = &event {
+                    self.session = Some(session.clone());
+                    self.needs_digest = false;
+                }
+                if !event.is_last() {
+                    let _ = events.send(event).await;
+                    continue;
+                }
+                let is_over = matches!(event, TurnEvent::Ended(_));
+                if interrupted.is_some() {
+                    // The child answered the interrupt and goes on.
+                    return Attempt::Over(TurnEvent::Cancelled);
+                }
+                if !is_over {
+                    // A child that failed is not trusted to do better, nor to pick
+                    // up a new login.
+                    self.kill().await;
+                    if is_resuming && !is_begun && !reading.is_begun {
+                        return Attempt::SessionLost;
+                    }
+                }
+                return Attempt::Over(event);
+            }
+        }
+    }
+}
+
+fn stopped(status: Option<std::process::ExitStatus>) -> Failure {
+    let how = status.map_or_else(String::new, |status| format!(" ({status})"));
+    Failure::new(
+        FailureKind::Stopped,
+        format!("Claude Code stopped without an answer{how}."),
+    )
+}
+
+/// What `claude` prints to a question.
+async fn ask(config: &ClaudeConfig, arguments: &[&str]) -> Result<Vec<u8>, Failure> {
+    let mut command = command(config)?;
+    command.args(arguments);
+    let output = timeout(QUESTION_LIMIT, command.output())
+        .await
+        .map_err(|_| Failure::new(FailureKind::Stalled, "Claude Code does not answer."))?
+        .map_err(|error| cannot_start(&error))?;
+    Ok(output.stdout)
+}
+
+/// Whether it is there and logged in. Of what `claude auth status` prints, which
+/// includes the account, only `loggedIn` is read.
+pub(super) async fn status(config: &ClaudeConfig) -> Status {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Login {
+        logged_in: bool,
+    }
+    let version = match ask(config, &["--version"]).await {
+        Ok(output) => String::from_utf8_lossy(&output).trim().to_owned(),
+        Err(failure) => return Status::Unavailable(failure),
+    };
+    match ask(config, &["auth", "status", "--json"]).await {
+        Ok(output) => match serde_json::from_slice::<Login>(&output) {
+            Ok(Login { logged_in: false }) => Status::Unavailable(Failure::not_logged_in()),
+            // A version without this command is found out by the first message.
+            _ => Status::Ready { version },
+        },
+        Err(failure) => Status::Unavailable(failure),
+    }
+}

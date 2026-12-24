@@ -76,11 +76,11 @@ impl Road {
         })
     }
 
-    /// Whether the end of the course has been reached.
+    /// Whether the end of the course has been reached. One that repeats has none.
     pub(super) fn is_over(&self) -> bool {
         self.course
             .as_ref()
-            .is_some_and(|course| self.distance() >= course.length())
+            .is_some_and(|course| course.is_over_at(self.distance()))
     }
 
     pub(super) fn speed(&self) -> MetresPerSecond {
@@ -97,6 +97,8 @@ impl Road {
             climbed: self.bike.climbed(),
             altitude: course.altitude_at(self.distance()),
             gradient: self.gradient()?,
+            lap: course.lap_at(self.distance()).0,
+            distance_in_lap: course.lap_at(self.distance()).1,
         })
     }
 

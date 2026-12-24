@@ -1,0 +1,471 @@
+//! The virtual worlds as places to ride: what there is to choose from, and the road
+//! of each as a course, so that the rider's speed follows its hills.
+//!
+//! # A world on disk
+//!
+//! A directory of the catalogue with a `world.json`:
+//!
+//! ```json
+//! {
+//!   "id": "larch_climb",
+//!   "name": "The Larch Climb",
+//!   "description": "Alpine forest",
+//!   "route": "route.json",
+//!   "length_m": 2982,
+//!   "climb_m": 180
+//! }
+//! ```
+//!
+//! `route` is a file beside it. `length_m` and `climb_m` may be left out: what is
+//! shown is what the route gives, and a figure that is far from it is reported.
+//! Fields that are not known are ignored, as the rest is the renderer's business.
+//!
+//! The route has `points`, each `[x east, z south, elevation]` in metres, and `loop`,
+//! which says that the last point leads to the first.
+//!
+//! # The same road as the renderer's
+//!
+//! What the rider feels at a distance must be what he sees there. So the road is
+//! built from the points exactly as `core/route.gd` of the renderer does it: a spline
+//! through them, a sample every 2 m measured on the flat, the elevation smoothed
+//! twice over 42 m. Distances are those of the renderer, on the flat: on a slope of
+//! 10 % that is half a percent less than along the road.
+//!
+//! A loop goes on without a jump. An open route starts again at its beginning, as the
+//! renderer shows it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use coach_core::course::{AfterTheEnd, Course, CourseError, CoursePoint};
+use coach_core::model::settings::WORLDS_DIRECTORY;
+use coach_core::units::Metres;
+use coach_store::Reader;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core, lock};
+use crate::course::{self, Loaded};
+use crate::error::Result;
+use crate::reply::{Reply, Watch};
+
+const DESCRIPTOR: &str = "world.json";
+/// Metres between two samples of the road.
+const STEP: f64 = 2.0;
+/// Points taken from the spline between two points of the route.
+const FINE: u32 = 80;
+/// Samples to either side over which the elevation is smoothed, and how often.
+const REACH: usize = 10;
+const PASSES: usize = 2;
+/// Points of the map, about.
+const MAP_POINTS: usize = 400;
+/// How far a figure of the descriptor may be from the route's.
+const TOLERANCE: f64 = 0.02;
+/// Shorter is no road.
+const SHORTEST_M: f64 = 100.0;
+/// More points than any route has.
+const MOST_POINTS: usize = 100_000;
+
+/// The worlds there are.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct WorldsState {
+    /// Where they were looked for; none if nothing says where.
+    pub directory: Option<String>,
+    /// The worlds, by name.
+    pub worlds: Vec<WorldCard>,
+    /// What is wrong with those that are not among them, or not as they say.
+    pub problems: Vec<String>,
+}
+
+/// A world to choose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorldCard {
+    /// What it is chosen by.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// It in a line.
+    pub description: String,
+    /// Length of its road, of one lap.
+    pub length_m: f64,
+    /// Metres climbed on it, in one lap.
+    pub climb_m: f64,
+    /// Whether it leads back to its start; otherwise it begins again there.
+    pub is_loop: bool,
+    /// The path of its route file.
+    pub route: String,
+}
+
+/// The worlds with their roads.
+#[derive(Default)]
+pub(crate) struct Catalogue {
+    directory: Option<PathBuf>,
+    worlds: Vec<(WorldCard, Loaded)>,
+    problems: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Descriptor {
+    id: String,
+    name: String,
+    description: String,
+    route: String,
+    length_m: Option<f64>,
+    climb_m: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct Route {
+    points: Vec<[f64; 3]>,
+    #[serde(default, rename = "loop")]
+    is_loop: bool,
+}
+
+/// The road of a world.
+struct Road {
+    course: Course,
+    /// East and north of some of its samples.
+    places: Vec<(f64, f64)>,
+}
+
+/// Godot's `cubic_interpolate`: a Catmull-Rom spline from `b` to `c`.
+fn spline(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
+    0.5 * (2.0 * b
+        + (c - a) * t
+        + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
+        + (3.0 * b - 3.0 * c + d - a) * t * t * t)
+}
+
+/// Builds the road as the renderer does (`Route._build`).
+fn road(route: &Route) -> std::result::Result<Road, String> {
+    let points = &route.points;
+    let count = points.len();
+    let least = if route.is_loop { 3 } else { 2 };
+    if !(least..=MOST_POINTS).contains(&count) {
+        return Err(format!("it has {count} points"));
+    }
+    if points.iter().flatten().any(|value| !value.is_finite()) {
+        return Err("a point is not a number".to_owned());
+    }
+    let last = count - 1;
+    let segments = if route.is_loop { count } else { last };
+    let mut dense = Vec::with_capacity(segments * FINE as usize);
+    for i in 0..segments {
+        let [before, from, to, after] = if route.is_loop {
+            [i + last, i, i + 1, i + 2].map(|index| points[index % count])
+        } else {
+            [i.saturating_sub(1), i, i + 1, i + 2].map(|index| points[index.min(last)])
+        };
+        for k in 0..FINE {
+            let t = f64::from(k) / f64::from(FINE);
+            let along = |axis: usize| spline(before[axis], from[axis], to[axis], after[axis], t);
+            dense.push([along(0), along(1), from[2] + (to[2] - from[2]) * t]);
+        }
+    }
+    let mut samples = even(&dense);
+    for _ in 0..PASSES {
+        smooth(&mut samples, route.is_loop);
+    }
+    let apart = |a: &[f64; 3], b: &[f64; 3]| {
+        let squares = a.iter().zip(b).map(|(a, b)| (a - b).powi(2));
+        squares.sum::<f64>().sqrt()
+    };
+    if route.is_loop
+        && samples.len() > 2
+        && apart(&samples[samples.len() - 1], &samples[0]) < STEP / 2.0
+    {
+        samples.pop();
+    }
+    let mut road: Vec<CoursePoint> = (0..)
+        .zip(&samples)
+        .map(|(index, sample)| CoursePoint {
+            distance: Metres(f64::from(index) * STEP),
+            altitude: Metres(sample[2]),
+            position: None,
+        })
+        .collect();
+    if route.is_loop
+        && let (Some(first), Some(last)) = (road.first(), road.last())
+    {
+        // The closing piece counts as one step.
+        road.push(CoursePoint {
+            distance: Metres(last.distance.0 + STEP),
+            ..*first
+        });
+    }
+    let course = Course::new(road).map_err(|error: CourseError| error.to_string())?;
+    let length = course.length().0;
+    if length < SHORTEST_M {
+        return Err(format!("it is only {length} m long"));
+    }
+    Ok(Road {
+        course: course.repeating(),
+        places: samples
+            .iter()
+            .step_by((samples.len() / MAP_POINTS).max(1))
+            .map(|[x, z, _]| (*x, -z))
+            .collect(),
+    })
+}
+
+/// A sample every [`STEP`] metres, measured on the flat.
+fn even(dense: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let mut samples = Vec::new();
+    samples.extend(dense.first().copied());
+    let mut carried = 0.0;
+    for pair in dense.windows(2) {
+        let (mut from, to) = (pair[0], pair[1]);
+        let mut left = (to[0] - from[0]).hypot(to[1] - from[1]);
+        while carried + left >= STEP {
+            let share = (STEP - carried) / left;
+            for axis in 0..3 {
+                from[axis] += (to[axis] - from[axis]) * share;
+            }
+            samples.push(from);
+            left -= STEP - carried;
+            carried = 0.0;
+        }
+        carried += left;
+    }
+    samples
+}
+
+/// The elevation of each sample becomes the mean of those around it.
+fn smooth(samples: &mut [[f64; 3]], is_loop: bool) {
+    let heights: Vec<f64> = samples.iter().map(|sample| sample[2]).collect();
+    let count = heights.len();
+    for (index, sample) in samples.iter_mut().enumerate() {
+        sample[2] = if is_loop {
+            let around = 0..=2 * REACH;
+            // Large enough to stay above zero, whatever the number of samples.
+            let base = index + count * REACH - REACH;
+            let sum: f64 = around.map(|offset| heights[(base + offset) % count]).sum();
+            sum / (2 * REACH + 1) as f64
+        } else {
+            let around = index.saturating_sub(REACH)..(index + REACH + 1).min(count);
+            let length = around.len() as f64;
+            heights[around].iter().sum::<f64>() / length
+        };
+    }
+}
+
+fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> std::result::Result<T, String> {
+    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    serde_json::from_str(&text).map_err(|error| error.to_string())
+}
+
+/// Reads one world; what is not as it says goes to `problems`.
+fn world(
+    directory: &Path,
+    problems: &mut Vec<String>,
+) -> std::result::Result<(WorldCard, Loaded), String> {
+    let descriptor: Descriptor =
+        read(&directory.join(DESCRIPTOR)).map_err(|why| format!("{DESCRIPTOR}: {why}"))?;
+    let is_blank = |text: &str| text.trim().is_empty();
+    if is_blank(&descriptor.id) || is_blank(&descriptor.name) {
+        return Err(format!("{DESCRIPTOR}: the id or the name is empty"));
+    }
+    let file = Path::new(&descriptor.route);
+    // A plain name: a world does not read what is not its own.
+    if file.components().count() != 1 || file.file_name().is_none() {
+        return Err(format!("{DESCRIPTOR}: the route is not the name of a file"));
+    }
+    let path = directory.join(file);
+    let route: Route = read(&path).map_err(|why| format!("{}: {why}", descriptor.route))?;
+    let road = road(&route).map_err(|why| format!("{}: {why}", descriptor.route))?;
+    let course = road.course;
+    let (length_m, climb_m) = (course.length().0, course.ascent().0);
+    for (what, said, is) in [
+        ("long", descriptor.length_m, length_m),
+        ("of climbing", descriptor.climb_m, climb_m),
+    ] {
+        if let Some(said) = said.filter(|said| (said - is).abs() > (is * TOLERANCE).max(5.0)) {
+            problems.push(format!(
+                "{} says that it is {said:.0} m {what}, and its route is {is:.0} m.",
+                descriptor.name
+            ));
+        }
+    }
+    let mut view = course::view(descriptor.name.clone(), &course);
+    view.map = course::map_of(&road.places);
+    let card = WorldCard {
+        id: descriptor.id,
+        name: descriptor.name,
+        description: descriptor.description,
+        length_m,
+        climb_m,
+        is_loop: course.after_the_end() == AfterTheEnd::Loop,
+        route: path.display().to_string(),
+    };
+    let loaded = Loaded {
+        course: Arc::new(course),
+        view: Arc::new(view),
+    };
+    Ok((card, loaded))
+}
+
+fn look_in(directory: PathBuf) -> Catalogue {
+    let mut catalogue = Catalogue::default();
+    match fs::read_dir(&directory) {
+        Ok(entries) => {
+            let mut places: Vec<PathBuf> = entries
+                .filter_map(|entry| Some(entry.ok()?.path()))
+                .filter(|path| path.join(DESCRIPTOR).is_file())
+                .collect();
+            places.sort();
+            for place in places {
+                match world(&place, &mut catalogue.problems) {
+                    Ok((card, _)) if catalogue.find(&card.id).is_some() => {
+                        let id = &card.id;
+                        catalogue.problems.push(format!(
+                            "{}: there is another world \"{id}\"",
+                            place.display()
+                        ));
+                    }
+                    Ok(world) => catalogue.worlds.push(world),
+                    Err(why) => catalogue
+                        .problems
+                        .push(format!("{}: {why}", place.display())),
+                }
+            }
+        }
+        Err(error) => catalogue
+            .problems
+            .push(format!("{}: {error}", directory.display())),
+    }
+    catalogue
+        .worlds
+        .sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
+    catalogue.directory = Some(directory);
+    catalogue
+}
+
+impl Catalogue {
+    /// The world with this identifier, or with this name.
+    fn find(&self, world: &str) -> Option<&(WorldCard, Loaded)> {
+        let is_it = |pick: fn(&WorldCard) -> &str| {
+            self.worlds
+                .iter()
+                .find(|(card, _)| pick(card).eq_ignore_ascii_case(world))
+        };
+        is_it(|card| &card.id).or_else(|| is_it(|card| &card.name))
+    }
+}
+
+/// The road of a world; `None` if it is not in the catalogue.
+pub(crate) fn road_of(core: &Core, world: &str) -> Option<Loaded> {
+    let catalogue = lock(&core.worlds);
+    catalogue.find(world).map(|(_, loaded)| loaded.clone())
+}
+
+/// Looks for the worlds, unless that was done in this directory already.
+pub(crate) fn load(core: &Core, reader: &Reader<'_>, is_forced: bool) -> Result<WorldsState> {
+    let chosen = reader.setting(&WORLDS_DIRECTORY)?;
+    let directory = if chosen.trim().is_empty() {
+        core.options.worlds.clone()
+    } else {
+        Some(PathBuf::from(chosen.trim()))
+    };
+    let mut catalogue = lock(&core.worlds);
+    if is_forced || catalogue.directory != directory {
+        *catalogue = directory.map(look_in).unwrap_or_default();
+    }
+    Ok(WorldsState {
+        directory: catalogue
+            .directory
+            .as_ref()
+            .map(|directory| directory.display().to_string()),
+        worlds: catalogue
+            .worlds
+            .iter()
+            .map(|(card, _)| card.clone())
+            .collect(),
+        problems: catalogue.problems.clone(),
+    })
+}
+
+impl App {
+    /// The worlds to choose from.
+    #[must_use]
+    pub fn worlds(&self) -> Watch<WorldsState> {
+        self.core().states.worlds.watch()
+    }
+
+    /// Looks for the worlds again, after some were added or changed.
+    pub fn reload_worlds(&self) -> Reply<()> {
+        self.submit(|core| {
+            let worlds = core
+                .store
+                .read(|reader| Ok(load(core, reader, true)))
+                .map_err(crate::AppError::from)??;
+            core.states.worlds.publish(worlds);
+            crate::prepare::refresh(core);
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn circle(radius: f64, rise: f64) -> Route {
+        let points = (0..36).map(|i| {
+            let turn = f64::from(i) * std::f64::consts::TAU / 36.0;
+            [
+                radius * turn.cos(),
+                radius * turn.sin(),
+                rise / 2.0 * (1.0 - turn.cos()),
+            ]
+        });
+        Route {
+            points: points.collect(),
+            is_loop: true,
+        }
+    }
+
+    #[test]
+    fn a_loop_is_as_long_as_it_is_and_closes() -> std::result::Result<(), String> {
+        let road = road(&circle(200.0, 30.0))?;
+        let around = std::f64::consts::TAU * 200.0;
+        let length = road.course.length().0;
+        assert!((length - around).abs() < 5.0, "{length} {around}");
+        assert_eq!(length % STEP, 0.0);
+        assert_eq!(road.course.after_the_end(), AfterTheEnd::Loop);
+        // Smoothing takes a little off the top.
+        assert!((29.0..=30.0).contains(&road.course.ascent().0));
+        // The seam is as smooth as the rest.
+        let gradient = |at: f64| road.course.gradient_at(Metres(at), Metres(20.0)).0;
+        assert!((gradient(length - 1.0) - gradient(1.0)).abs() < 0.2);
+        Ok(())
+    }
+
+    #[test]
+    fn an_open_road_begins_again() -> std::result::Result<(), String> {
+        let climb = Route {
+            points: (0..11)
+                .map(|i| [0.0, f64::from(i) * -100.0, f64::from(i) * 5.0])
+                .collect(),
+            is_loop: false,
+        };
+        let road = road(&climb)?;
+        // The renderer's last sample lies before the last point.
+        assert_eq!(road.course.length(), Metres(998.0));
+        assert_eq!(road.course.after_the_end(), AfterTheEnd::Again);
+        let gradient = road.course.gradient_at(Metres(500.0), Metres(20.0)).0;
+        assert!((gradient - 5.0).abs() < 0.05, "{gradient}");
+        // North is up on the map.
+        assert_eq!(road.places.first(), Some(&(0.0, 0.0)));
+        assert!(road.places.last().is_some_and(|(_, north)| *north > 980.0));
+        Ok(())
+    }
+
+    #[test]
+    fn what_is_no_road_is_refused() {
+        let route = |points: Vec<[f64; 3]>, is_loop| Route { points, is_loop };
+        assert!(road(&route(vec![[0.0; 3]], false)).is_err());
+        assert!(road(&route(vec![[0.0; 3], [f64::NAN, 0.0, 0.0]], false)).is_err());
+        // All in one place.
+        assert!(road(&route(vec![[1.0; 3]; 5], true)).is_err());
+    }
+}

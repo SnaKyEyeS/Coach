@@ -1,0 +1,191 @@
+//! Proposals: made by the coach, decided on by the rider.
+
+use std::time::Duration;
+
+use coach_app_core::proposals::{ProposalCard, ProposalsState};
+use coach_core::model::settings::COACH_ANSWER_WAIT;
+use coach_core::model::{Change, Draft, EntityLink, Id, PlanFile, Proposal, ProposalStatus, Ride};
+use coach_core::problem::Validate as _;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Call, Done, ToolError, object, without_nulls};
+use crate::changes::{self, ChangeInput};
+
+/// Most pending proposals in one answer.
+const MOST_PENDING: usize = 30;
+const MOST_RECENT: usize = 10;
+
+pub(super) fn propose_schema() -> Value {
+    object(
+        json!({
+            "reason": {"type": "string", "description": "Why, in a sentence or two."},
+            "changes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "object", "minProperties": 1, "maxProperties": 1},
+            },
+            "evidence": {"type": "array", "items": {"type": "string"}},
+            "ride_id": {"type": "string", "description": "The ride that gave rise to it."},
+        }),
+        &["reason", "changes"],
+    )
+}
+
+pub(super) fn propose_plan_schema() -> Value {
+    object(
+        json!({
+            "reason": {"type": "string", "description": "Why, in a sentence or two."},
+            "plan": {"type": "object", "description": "See get_format with kind plan."},
+            "evidence": {"type": "array", "items": {"type": "string"}},
+        }),
+        &["reason", "plan"],
+    )
+}
+
+fn card(card: &ProposalCard) -> Value {
+    without_nulls(json!({
+        "id": card.id,
+        "by": card.source,
+        "status": card.status,
+        "changes": card.changes,
+        "reason": card.reason,
+        "rider_comment": (!card.answer.is_empty()).then_some(&card.answer),
+        // Accepted, then taken back by the rider: what it changed is as before.
+        "undone": card.undone_at_unix_ms.map(|_| true),
+    }))
+}
+
+pub(super) async fn list_proposals(call: Call) -> Result<Done, ToolError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct None {}
+    let None {} = call.arguments()?;
+    let state = call.app.proposals().latest();
+    let pending: Vec<Value> = state.pending.iter().take(MOST_PENDING).map(card).collect();
+    let recent: Vec<Value> = state.recent.iter().take(MOST_RECENT).map(card).collect();
+    Ok(json!({"pending": pending, "recent": recent}).into())
+}
+
+pub(super) async fn propose(call: Call) -> Result<Done, ToolError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Arguments {
+        reason: String,
+        changes: Vec<ChangeInput>,
+        #[serde(default)]
+        evidence: Vec<String>,
+        ride_id: Option<Id<Ride>>,
+    }
+    let arguments: Arguments = call.arguments()?;
+    let changes = changes::convert(&call.app, call.today(), arguments.changes).await?;
+    let draft = Draft {
+        changes,
+        reason: arguments.reason,
+        evidence: arguments.evidence,
+        about: arguments.ride_id.map(EntityLink::Ride),
+        expires_at: None,
+    };
+    put(call, draft).await
+}
+
+pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Arguments {
+        reason: String,
+        plan: Value,
+        #[serde(default)]
+        evidence: Vec<String>,
+    }
+    let arguments: Arguments = call.arguments()?;
+    let plan: PlanFile = serde_path_to_error::deserialize(&arguments.plan).map_err(|error| {
+        let path = error.path().to_string();
+        let path = if path == "." {
+            String::new()
+        } else {
+            format!(".{path}")
+        };
+        ToolError::new(format!("plan{path}: {}", error.into_inner()))
+    })?;
+    plan.validate()
+        .map_err(|problems| ToolError::new(format!("plan: {problems}")))?;
+    let draft = Draft {
+        changes: vec![Change::CreatePlan(plan)],
+        reason: arguments.reason,
+        evidence: arguments.evidence,
+        about: None,
+        expires_at: None,
+    };
+    put(call, draft).await
+}
+
+/// How long to wait for the rider.
+fn answer_wait(call: &Call) -> Duration {
+    call.options.answer_wait.unwrap_or_else(|| {
+        let minutes = call.app.settings().latest().get(&COACH_ANSWER_WAIT);
+        Duration::from_secs(u64::try_from(minutes.unwrap_or(5)).unwrap_or(5) * 60)
+    })
+}
+
+/// Waits until the rider has decided, the time is up or nobody waits any more.
+async fn decided(call: &Call, id: Id<Proposal>) -> Option<ProposalCard> {
+    let is_open = |state: &ProposalsState| {
+        state
+            .find(id)
+            .is_some_and(|card| card.status == ProposalStatus::Pending)
+    };
+    let mut proposals = call.app.proposals();
+    tokio::select! {
+        state = proposals.until(|state| !is_open(state)) => state?.find(id).cloned(),
+        () = tokio::time::sleep(answer_wait(call)) => None,
+        () = call.cancelled.cancelled() => None,
+        () = call.stopped.cancelled() => None,
+    }
+}
+
+/// Puts a draft to the rider and says what became of it.
+async fn put(call: Call, draft: Draft) -> Result<Done, ToolError> {
+    let proposed = call.app.propose_as_coach(draft).await?;
+    let id = proposed.id;
+    let (outcome, decided) = if proposed.status == ProposalStatus::Accepted {
+        ("applied", call.app.proposals().latest().find(id).cloned())
+    } else {
+        let decided = decided(&call, id).await;
+        let outcome = match decided.as_ref().map(|card| card.status) {
+            Some(ProposalStatus::Accepted) => "accepted",
+            Some(ProposalStatus::Declined) => "declined",
+            Some(ProposalStatus::Expired) => "expired",
+            Some(ProposalStatus::Pending) | None => "pending",
+        };
+        (outcome, decided)
+    };
+    let card = decided.or_else(|| call.app.proposals().latest().find(id).cloned());
+    let meaning = match outcome {
+        "applied" => {
+            "The rider lets you make this kind of change without asking: it is done, and he can \
+             see it among the proposals."
+        }
+        "accepted" => "The rider accepted: it is done.",
+        "declined" => "The rider said no: nothing was changed. Do not propose it again unasked.",
+        "expired" => "Nobody decided in time: nothing was changed.",
+        _ => {
+            "The rider has not answered yet: nothing is changed so far. The proposal stays open; \
+             list_proposals tells later what became of it."
+        }
+    };
+    let result = without_nulls(json!({
+        "outcome": outcome,
+        "meaning": meaning,
+        "proposal_id": id,
+        "changes": card.as_ref().map(|card| &card.changes),
+        "rider_comment": card
+            .as_ref()
+            .filter(|card| !card.answer.is_empty())
+            .map(|card| &card.answer),
+    }));
+    Ok(Done {
+        result,
+        outcome: outcome.to_owned(),
+    })
+}

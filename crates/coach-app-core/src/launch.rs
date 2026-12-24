@@ -97,6 +97,7 @@ pub(crate) fn start(app: &App) {
                 }
                 Err(error) => this.notice(format!("The rides cannot be looked at: {error}")),
             }
+            this.measure_data();
         });
         let _ = indexed.await;
         let Some(this) = core.upgrade() else { return };

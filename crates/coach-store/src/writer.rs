@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use std::ops::Deref;
 
 use coach_core::model::settings::{self, SettingValue};
-use coach_core::model::{Conversation, Id, Message, ProfileEntry, Record, Source, SyncState};
+use coach_core::model::{
+    Conversation, Former, Id, Message, ProfileEntry, Record, Reversal, Source, SyncState,
+};
 use coach_core::problem::Report;
 use jiff::Timestamp;
 use rusqlite::Connection;
@@ -23,6 +25,8 @@ pub struct Writer<'a> {
     reader: Reader<'a>,
     now: Timestamp,
     touched: BTreeSet<Area>,
+    /// How to take back what is written, while somebody wants to know.
+    pub(crate) reversal: Option<Vec<Reversal>>,
 }
 
 impl<'a> Deref for Writer<'a> {
@@ -39,6 +43,7 @@ impl<'a> Writer<'a> {
             reader: Reader::new(connection),
             now,
             touched: BTreeSet::new(),
+            reversal: None,
         }
     }
 
@@ -118,7 +123,6 @@ impl<'a> Writer<'a> {
         source: Source,
         data: T,
     ) -> Result<Record<T>, Error> {
-        self.check(id, &data, None)?;
         let record = Record {
             id,
             source,
@@ -127,19 +131,29 @@ impl<'a> Writer<'a> {
             revision: 1,
             data,
         };
+        self.put(record)
+    }
+
+    /// Stores a record that is not there, as it is.
+    pub(crate) fn put<T: Entity>(&mut self, record: Record<T>) -> Result<Record<T>, Error> {
+        let id = record.id;
+        self.check(id, &record.data, None)?;
         let sql = format!(
             "INSERT INTO {} (id, key, source, revision, created_ms, updated_ms, data)
-             VALUES (?1, ?2, ?3, 1, ?4, ?4, ?5)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             T::TABLE
         );
         self.connection().prepare_cached(&sql)?.execute((
             id.to_string(),
             record.data.key(),
-            source_to_text(source)?,
+            source_to_text(record.source)?,
+            record.revision,
+            record.created_at.as_millisecond(),
             self.now.as_millisecond(),
             to_json(&record)?,
         ))?;
         self.touched.insert(T::AREA);
+        self.note_change::<T>(id, None, Some(record.revision))?;
         T::settle(&record, self)?;
         Ok(record)
     }
@@ -157,6 +171,7 @@ impl<'a> Writer<'a> {
             return Ok(old);
         }
         self.check(id, &data, Some(&old.data))?;
+        self.note_change(id, Some(&old), Some(old.revision + 1))?;
         let record = Record {
             updated_at: self.now,
             revision: old.revision + 1,
@@ -181,12 +196,42 @@ impl<'a> Writer<'a> {
 
     /// [`delete`](Self::delete) for every kind.
     pub(crate) fn remove<T: Entity>(&mut self, id: Id<T>) -> Result<(), Error> {
-        self.get(id)?;
+        let old = self.get(id)?;
         T::release(id, self)?;
         self.connection()
             .prepare_cached(&format!("DELETE FROM {} WHERE id = ?1", T::TABLE))?
             .execute([id.to_string()])?;
         self.touched.insert(T::AREA);
+        self.note_change(id, Some(&old), None)?;
+        Ok(())
+    }
+
+    /// Keeps how to take a change back, if that is wanted.
+    fn note_change<T: Entity>(
+        &mut self,
+        id: Id<T>,
+        before: Option<&Record<T>>,
+        after: Option<u32>,
+    ) -> Result<(), Error> {
+        let Some(reversal) = &mut self.reversal else {
+            return Ok(());
+        };
+        let before = before
+            .map(|old| {
+                Ok::<_, Error>(Former {
+                    source: old.source,
+                    created_at: old.created_at,
+                    revision: old.revision,
+                    data: serde_json::to_value(&old.data).map_err(unwritable)?,
+                })
+            })
+            .transpose()?;
+        reversal.push(Reversal::Thing {
+            kind: T::TABLE.to_owned(),
+            id: id.to_string(),
+            before,
+            after,
+        });
         Ok(())
     }
 
@@ -266,7 +311,19 @@ impl<'a> Writer<'a> {
         key: &str,
         value: &SettingValue,
     ) -> Result<(), Error> {
-        settings::check(key, value)?;
+        let spec = settings::check(key, value)?;
+        if self.reversal.is_some() {
+            let known = self
+                .settings()?
+                .into_iter()
+                .find(|s| s.spec.key == spec.key);
+            let change = Reversal::Setting {
+                key: key.to_owned(),
+                before: known.filter(|state| state.is_set).map(|state| state.value),
+                after: value.clone(),
+            };
+            self.reversal.get_or_insert_default().push(change);
+        }
         let json = serde_json::to_string(value).map_err(unwritable)?;
         self.connection()
             .prepare_cached(

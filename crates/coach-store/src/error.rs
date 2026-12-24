@@ -47,6 +47,9 @@ pub enum Error {
     /// The proposal has been decided on, or its time has passed.
     #[error("the proposal is {0:?} already")]
     NotPending(ProposalStatus),
+    /// A proposal cannot be taken back. Why, as the rest of a sentence.
+    #[error("it cannot be taken back: {0}")]
+    CannotUndo(String),
     /// A setting does not exist or does not take the value.
     #[error(transparent)]
     Setting(#[from] SettingError),

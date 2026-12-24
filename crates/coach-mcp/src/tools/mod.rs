@@ -1,0 +1,462 @@
+//! The tools: their list, and what every one of them needs.
+//!
+//! A tool is a function from a [`Call`] to a JSON result, and an entry in
+//! [`all`] with its name, what the rider reads while it runs, what the coach is
+//! told of it and the shape of its arguments.
+
+mod calendar;
+mod live;
+mod log;
+mod proposals;
+mod rider;
+mod rides;
+
+use std::fmt::Display;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use coach_app_core::{App, AppError};
+use jiff::civil::Date;
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Value, json};
+use tokio_util::sync::CancellationToken;
+
+use crate::ServeOptions;
+
+pub(crate) use calendar::{active_plan, find_workout, plan_names, session};
+pub(crate) use rider::rider_today;
+
+/// One call of a tool.
+pub(crate) struct Call {
+    pub(crate) app: App,
+    pub(crate) options: Arc<ServeOptions>,
+    /// Cancelled when the client gives the call up.
+    pub(crate) cancelled: CancellationToken,
+    /// Cancelled when the server stops.
+    pub(crate) stopped: CancellationToken,
+    pub(crate) arguments: Value,
+}
+
+impl Call {
+    /// The arguments as the tool takes them.
+    pub(crate) fn arguments<T: DeserializeOwned>(&self) -> Result<T, ToolError> {
+        serde_path_to_error::deserialize(&self.arguments).map_err(|error| {
+            let path = error.path().to_string();
+            let problem = error.into_inner();
+            if path == "." {
+                ToolError(format!("invalid arguments: {problem}"))
+            } else {
+                ToolError(format!("invalid arguments: {path}: {problem}"))
+            }
+        })
+    }
+
+    /// The day it is for the app.
+    pub(crate) fn today(&self) -> Date {
+        self.app.calendar().latest().today
+    }
+}
+
+/// What a tool did.
+pub(crate) struct Done {
+    pub(crate) result: Value,
+    /// For the record: "ok", or what became of a proposal.
+    pub(crate) outcome: String,
+}
+
+impl From<Value> for Done {
+    fn from(result: Value) -> Self {
+        Self {
+            result,
+            outcome: "ok".to_owned(),
+        }
+    }
+}
+
+/// Why a tool did not do it, in words for the coach.
+#[derive(Debug)]
+pub(crate) struct ToolError(pub(crate) String);
+
+impl ToolError {
+    pub(crate) fn new(message: impl Display) -> Self {
+        Self(message.to_string())
+    }
+}
+
+/// Only what cannot hold a path or an address of a device is passed on.
+impl From<AppError> for ToolError {
+    fn from(error: AppError) -> Self {
+        use coach_store::Error as Store;
+        match &error {
+            AppError::Store(
+                Store::Invalid { .. }
+                | Store::NotFound { .. }
+                | Store::Stale { .. }
+                | Store::NotPending(_)
+                | Store::Duplicate { .. }
+                | Store::Setting(_),
+            )
+            | AppError::NotNow(_)
+            | AppError::Closed => Self(error.to_string()),
+            AppError::File { problems, .. } => Self(problems.to_string()),
+            _ => Self::new("the app cannot do that: its data or its files cannot be used"),
+        }
+    }
+}
+
+type Running = Pin<Box<dyn Future<Output = Result<Done, ToolError>> + Send>>;
+
+/// A tool.
+pub(crate) struct Tool {
+    pub(crate) name: &'static str,
+    /// What the rider reads while it runs.
+    pub(crate) label: &'static str,
+    /// What the coach is told of it.
+    pub(crate) description: &'static str,
+    /// Whether it can change anything.
+    pub(crate) writes: bool,
+    /// The JSON schema of its arguments.
+    pub(crate) schema: fn() -> Value,
+    pub(crate) run: fn(Call) -> Running,
+}
+
+/// A tool as a client of the server names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToolInfo {
+    /// Its name.
+    pub name: &'static str,
+    /// What the rider reads while it runs.
+    pub label: &'static str,
+    /// Whether it can change anything.
+    pub writes: bool,
+}
+
+/// Every tool there is.
+#[must_use]
+pub fn tools() -> Vec<ToolInfo> {
+    all()
+        .iter()
+        .map(|tool| ToolInfo {
+            name: tool.name,
+            label: tool.label,
+            writes: tool.writes,
+        })
+        .collect()
+}
+
+/// What the rider reads while the tool of this name runs.
+#[must_use]
+pub fn tool_label(name: &str) -> &'static str {
+    find(name).map_or("Working", |tool| tool.label)
+}
+
+pub(crate) fn find(name: &str) -> Option<&'static Tool> {
+    all().iter().find(|tool| tool.name == name)
+}
+
+/// The schema of an object with these properties.
+pub(crate) fn object(properties: Value, required: &[&str]) -> Value {
+    let properties = match properties {
+        Value::Object(properties) => properties,
+        _ => Map::new(),
+    };
+    json!({
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": false,
+    })
+}
+
+pub(crate) fn nothing() -> Value {
+    object(json!({}), &[])
+}
+
+pub(crate) fn date_schema(description: &str) -> Value {
+    json!({"type": "string", "format": "date", "description": description})
+}
+
+/// A day in the arguments, with a message that says how to write one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Day(pub(crate) Date);
+
+impl<'de> Deserialize<'de> for Day {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        match text.parse() {
+            Ok(date) if text.len() == 10 => Ok(Self(date)),
+            _ => Err(D::Error::custom(format!(
+                "must be a day like 2026-12-31, not \"{text}\""
+            ))),
+        }
+    }
+}
+
+/// The days of a period: `from` to `to`, both included, at most `most` of them.
+/// Missing ends are `before` days before and `after` days after today.
+pub(crate) fn period(
+    today: Date,
+    from: Option<Day>,
+    to: Option<Day>,
+    (before, after): (i64, i64),
+    most: i64,
+) -> Result<(Date, Date), ToolError> {
+    use jiff::ToSpan as _;
+    let shift = |date: Date, days: i64| date.saturating_add(days.days());
+    let (first, last) = match (from, to) {
+        (Some(from), Some(to)) => (from.0, to.0),
+        (Some(from), None) => (from.0, shift(from.0, before + after)),
+        (None, Some(to)) => (shift(to.0, -(before + after)), to.0),
+        (None, None) => (shift(today, -before), shift(today, after)),
+    };
+    if first > last {
+        return Err(ToolError::new(format!(
+            "from ({first}) is after to ({last})"
+        )));
+    }
+    let days = first
+        .until(last)
+        .map_or(i64::MAX, |span| i64::from(span.get_days()) + 1);
+    if days > most {
+        return Err(ToolError::new(format!(
+            "the period has {days} days; ask for at most {most} at a time"
+        )));
+    }
+    Ok((first, last))
+}
+
+/// A number with one digit after the point: more only costs the reader.
+pub(crate) fn tenth(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+/// Leaves out what is not there.
+pub(crate) fn without_nulls(mut value: Value) -> Value {
+    if let Value::Object(fields) = &mut value {
+        fields.retain(|_, value| !value.is_null());
+    }
+    value
+}
+
+macro_rules! tool {
+    ($function:path) => {
+        |call| Box::pin($function(call))
+    };
+}
+
+/// Every tool, reading first.
+#[expect(clippy::too_many_lines, reason = "one entry for each tool")]
+pub(crate) fn all() -> &'static [Tool] {
+    &[
+        Tool {
+            name: "get_rider",
+            label: "Looking at your figures",
+            description: "The rider's profile on a date (default today): weight, FTP, heart-rate \
+                          figures with the day each was set, power and heart-rate zones, the bike, \
+                          the next FTP test.",
+            writes: false,
+            schema: || object(json!({"date": date_schema("Default today.")}), &[]),
+            run: tool!(rider::get_rider),
+        },
+        Tool {
+            name: "get_calendar",
+            label: "Reading your calendar",
+            description: "Planned sessions (status, id, revision, workout steps) and rides done, \
+                          day by day with weekly totals. Default: last week and the three from \
+                          this one on. At most 92 days.",
+            writes: false,
+            schema: calendar::period_schema,
+            run: tool!(calendar::get_calendar),
+        },
+        Tool {
+            name: "list_rides",
+            label: "Looking through your rides",
+            description: "Ride summaries of a period (default the last 90 days), the latest first, \
+                          paged.",
+            writes: false,
+            schema: rides::list_schema,
+            run: tool!(rides::list_rides),
+        },
+        Tool {
+            name: "get_ride",
+            label: "Studying a ride",
+            description: "One ride in detail: figures, the efforts against the plan, time in \
+                          zones, the rider's effort (1-10), feel (1-5) and note. With \
+                          series_points, power, heart rate, cadence and target over time, \
+                          averaged over step_s seconds.",
+            writes: false,
+            schema: || {
+                object(
+                    json!({
+                        "id": {"type": "string", "description": "Id from list_rides or get_calendar."},
+                        "series_points": {"type": "integer", "minimum": 0, "maximum": 300,
+                                          "description": "Default 0: no series."},
+                    }),
+                    &["id"],
+                )
+            },
+            run: tool!(rides::get_ride),
+        },
+        Tool {
+            name: "get_fitness",
+            label: "Looking at your fitness",
+            description: "Daily load, fitness (42 days), fatigue (7 days) and form over a period \
+                          (default the last 42 days), from the rides in this app.",
+            writes: false,
+            schema: calendar::period_schema,
+            run: tool!(rides::get_fitness),
+        },
+        Tool {
+            name: "get_power_curve",
+            label: "Looking at your best powers",
+            description: "Best average power by duration over a period (default the last 90 days), \
+                          from the rides in this app.",
+            writes: false,
+            schema: calendar::period_schema,
+            run: tool!(rides::get_power_curve),
+        },
+        Tool {
+            name: "list_plans",
+            label: "Looking at your plans",
+            description: "The training plans with their goal events.",
+            writes: false,
+            schema: nothing,
+            run: tool!(calendar::list_plans),
+        },
+        Tool {
+            name: "get_plan",
+            label: "Reading a plan",
+            description: "A plan: goal, days to it, notes, phases, weeks with planned and done \
+                          load, and the codes of its workouts.",
+            writes: false,
+            schema: || object(json!({"id": {"type": "string"}}), &["id"]),
+            run: tool!(calendar::get_plan),
+        },
+        Tool {
+            name: "list_workouts",
+            label: "Looking through the workouts",
+            description: "The workout library, paged; filter by text (name, code or tag) or tag.",
+            writes: false,
+            schema: || {
+                object(
+                    json!({
+                        "text": {"type": "string"},
+                        "tag": {"type": "string"},
+                        "offset": {"type": "integer", "minimum": 0},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                    }),
+                    &[],
+                )
+            },
+            run: tool!(calendar::list_workouts),
+        },
+        Tool {
+            name: "get_workout",
+            label: "Reading a workout",
+            description: "A library workout as its JSON tree, by id or by code.",
+            writes: false,
+            schema: || {
+                object(
+                    json!({"id": {"type": "string"}, "code": {"type": "string"}}),
+                    &[],
+                )
+            },
+            run: tool!(calendar::get_workout),
+        },
+        Tool {
+            name: "get_format",
+            label: "Reading a file format",
+            description: "How a workout or a plan is written, with an example. Read it before \
+                          writing one.",
+            writes: false,
+            schema: || {
+                object(
+                    json!({"kind": {"type": "string", "enum": ["workout", "plan"]}}),
+                    &["kind"],
+                )
+            },
+            run: tool!(calendar::get_format),
+        },
+        Tool {
+            name: "check_workout",
+            label: "Checking a workout",
+            description: "Dry run of a workout: every mistake with its place, or its duration, \
+                          load and time in zones for this rider. Changes nothing.",
+            writes: false,
+            schema: || object(json!({"workout": {"type": "object"}}), &["workout"]),
+            run: tool!(calendar::check_workout),
+        },
+        Tool {
+            name: "list_proposals",
+            label: "Looking at the proposals",
+            description: "Proposals that wait for the rider, and recent ones with their outcome \
+                          and his comment.",
+            writes: false,
+            schema: nothing,
+            run: tool!(proposals::list_proposals),
+        },
+        Tool {
+            name: "get_coach_log",
+            label: "Reading the coaching log",
+            description: "The coaching log of a period (default the last 60 days), the latest \
+                          first.",
+            writes: false,
+            schema: log::list_schema,
+            run: tool!(log::get_coach_log),
+        },
+        Tool {
+            name: "get_live_ride",
+            label: "Following your ride",
+            description: "The ride in progress: step, power, heart rate, time in zones. Refused \
+                          unless the rider has turned live following on.",
+            writes: false,
+            schema: nothing,
+            run: tool!(live::get_live_ride),
+        },
+        Tool {
+            name: "propose",
+            label: "Proposing a change (waiting for you)",
+            description: "Put one proposal to the rider: a reason in a sentence or two and a list \
+                          of changes, all applied or none. The call returns when he has answered: \
+                          accepted, declined (with his comment if any), applied (he lets you make \
+                          this kind of change without asking) or pending (look later with \
+                          list_proposals). Each change is an object with one field:\n\
+                          create_session {date, title?, workout?, duration_s?, notes?, plan_id?} \
+                          - workout is a library id or code, or a whole workout; without one, \
+                          title is needed\n\
+                          change_session {id, date?, title?, workout?, duration_s?, notes?, revision?}\n\
+                          move_session {id, to, revision?}\n\
+                          remove_session {id, revision?}\n\
+                          create_workout {workout, code?, plan_id?}\n\
+                          replace_workout {id, workout, code?, revision?}\n\
+                          remove_workout {id, revision?}\n\
+                          set_profile {value: {ftp_w|weight_kg|max_heart_rate_bpm|...: n}, from?, note?}\n\
+                          set_setting {key, value}\n\
+                          change_plan {id, name?, goal?, phases?, notes?, is_archived?, revision?}\n\
+                          remove_plan {id, revision?}",
+            writes: true,
+            schema: proposals::propose_schema,
+            run: tool!(proposals::propose),
+        },
+        Tool {
+            name: "propose_plan",
+            label: "Proposing a plan (waiting for you)",
+            description: "Propose a whole new plan (goal, phases, workouts, dated sessions) in \
+                          the plan format of get_format. Same answers as propose.",
+            writes: true,
+            schema: proposals::propose_plan_schema,
+            run: tool!(proposals::propose_plan),
+        },
+        Tool {
+            name: "add_log_entry",
+            label: "Writing in the coaching log",
+            description: "A dated note in your own coaching log: what was decided and why. No \
+                          approval needed.",
+            writes: true,
+            schema: log::add_schema,
+            run: tool!(log::add_log_entry),
+        },
+    ]
+}

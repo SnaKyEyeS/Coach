@@ -24,11 +24,16 @@ impl Fitness {
     /// Where the rider stands a day later, after a day of this load.
     ///
     /// The averages are exponentially weighted: each day keeps the share
-    /// `exp(−1 / days)` of what was and takes the rest from its load. That is
-    /// how intervals.icu computes them, with 42 and 7 days and with the form of
-    /// the same day, according to a post of its developer in its forum (read
-    /// through a search summary, 2026-12-24); `TrainingPeaks` shows the form of
-    /// the day before instead.
+    /// `exp(−1 / days)` of what was and takes the rest from its load. 42 and 7 days
+    /// are the usual constants (`TrainingPeaks`, "A Coach's Guide to ATL, CTL & TSB").
+    ///
+    /// Two ways of writing it are about. This one, with the form of the same day, is
+    /// that of intervals.icu according to a user of its forum, who found his own
+    /// figures to agree with its API once he used it (thread 5788, posts of 2022,
+    /// read on 2026-12-24; not a statement of its developer). The other blends in
+    /// `1 / days` of the load, 1.2 % more for fitness and 7 % for fatigue, and
+    /// `TrainingPeaks` subtracts the averages of the day before (its help page
+    /// 204071764, "Form (TSB)").
     #[must_use]
     pub fn after(self, load: f64) -> Self {
         let blend = |average: f64, days: f64| {

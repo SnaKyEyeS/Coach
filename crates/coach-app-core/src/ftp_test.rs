@@ -1,18 +1,38 @@
 //! FTP tests: the protocols as workouts, and what a finished one says.
 //!
-//! The figures are conventions, not physiology. Read on 2026-12-24:
+//! The figures are conventions, not physiology. Looked up on 2026-12-24:
 //!
-//! - **75 % of the best minute of a ramp**: TrainerRoad's description of its ramp
-//!   test ("We take 75% of your best one-minute power", support.trainerroad.com,
-//!   article 360006903031).
-//! - **95 % of a 20-minute average**, after a warm-up with fast minutes, a hard
-//!   5 minutes and an easy stretch: H. Allen, A. Coggan, S. McGregor, *Training and
-//!   Racing with a Power Meter*, as told by road.cc (through a search summary; the
-//!   book itself was not read). Coaches and studies find the true share anywhere
-//!   from some 86 to 96 %.
-//! - The first step of the ramp (46 % of FTP), its rise (6 % of FTP a minute) and
-//!   the lengths of warm-up and cool-down are UNVERIFIED: from memory, close to the
-//!   mock-up's 90 W and 12 W at an FTP of 190 W.
+//! - **The ramp.** TrainerRoad describes its own test: "Starting with a 5-minute
+//!   warmup", then it "gradually increases power in one-minute steps", from "a low
+//!   percentage of a rider's previous FTP", and "We use 75% of your best one-minute
+//!   power output as your FTP" (trainerroad.com, "Introducing the Group Ramp Test";
+//!   the same in its help pages 360006903031 and 360003910912). Zwift Insider gives
+//!   the same 75 % for Zwift's ramp test, whose steps are 20 W.
+//!   CONFIRMED by the source: 5 min of warm-up, steps of a minute, 75 %.
+//! - **Its size.** TrainerRoad publishes no figures. In its forum (thread 19124) a
+//!   user reads them off the workout: "Starting at 46% of FTP for the warm-up, then
+//!   bumps to 52%, 58%, 64% ... until failure"; a member of its staff remembers 5 or
+//!   6 %. SECOND-HAND, and taken over: before, the warm-up was at 50 % and the first
+//!   step below it, at 46 %. The result does not depend on it, only how long the test
+//!   is.
+//! - **95 % of 20 minutes**, CONFIRMED in the literature: "95% of the mean power
+//!   output during a maximal 20-min effort", after H. Allen and A. Coggan, *Training
+//!   and Racing with a Power Meter* (VeloPress 2010), in a study of 19 trained
+//!   cyclists of whom 17 held the result for an hour (PubMed Central, PMC6886609).
+//!   Its test differs from ours in the warm-up: 20 min at 65 % of FTP, three fast
+//!   minutes, 5 min easy, 5 min at full effort, 10 min easy. Ours has 15 min in place
+//!   of the first 31, as in the mock-up, and is easier in between.
+//! - The length of the cool-down is ours for the ramp; for the long test the study
+//!   has 10 to 15 min.
+//!
+//! # What the long test needs from a trainer
+//!
+//! In its hard efforts the rider chooses the power, so the trainer must resist without
+//! a target. A free-ride step releases the trainer (decision 61), and with one gear
+//! there is then next to nothing to push against. So **it cannot be ridden well yet**
+//! on a trainer with a single cog. It needs those steps ridden on a slope, and virtual
+//! gears to choose the power on it; neither exists inside a workout yet. The ramp is
+//! ridden in ERG mode and needs none of this.
 
 use std::time::Duration;
 
@@ -25,11 +45,12 @@ use crate::efforts::StepSecond;
 use crate::view::format::clock;
 use crate::wire::Span;
 
-const RAMP_START: f64 = 46.0;
+/// The warm-up and, a step above it, the first minute of the ramp.
+const RAMP_WARM_UP: f64 = 46.0;
 const RAMP_RISE: f64 = 6.0;
 /// Up to 196 % of FTP, just under what a workout may ask for: far above anything
 /// a rider whose FTP is roughly right can reach.
-const RAMP_STEPS: u32 = 26;
+const RAMP_STEPS: u32 = 25;
 const RAMP_SHARE: f64 = 0.75;
 const RAMP_BEST_S: u32 = 60;
 const LONG_SHARE: f64 = 0.95;
@@ -117,15 +138,13 @@ impl FtpProtocol {
             tags: vec!["ftp test".to_owned(), self.tag().to_owned()],
             ..Workout::new(self.name())
         };
+        let warm_up = Step::new(minutes(5), Target::percent(RAMP_WARM_UP)).with_cue("Warm-up");
         match self {
-            Self::Ramp => (0..RAMP_STEPS)
-                .fold(
-                    workout.step(easy(minutes(5), "Warm-up")),
-                    |workout, step| {
-                        let target = Target::percent(RAMP_START + RAMP_RISE * f64::from(step));
-                        workout.step(Step::new(minutes(1), target).with_cue("Ramp"))
-                    },
-                )
+            Self::Ramp => (1..=RAMP_STEPS)
+                .fold(workout.step(warm_up), |workout, step| {
+                    let target = Target::percent(RAMP_WARM_UP + RAMP_RISE * f64::from(step));
+                    workout.step(Step::new(minutes(1), target).with_cue("Ramp"))
+                })
                 .step(easy(minutes(5), "Cool-down")),
             Self::TwentyMinutes => workout
                 .step(Step::new(minutes(9), Target::percent_ramp(50.0, 70.0)).with_cue("Warm-up"))
@@ -218,7 +237,7 @@ mod tests {
             .take(3)
             .collect();
         let watts: Vec<_> = watts.iter().map(|step| step.target.watts_at(0.0)).collect();
-        assert_eq!(watts, [Some(87.0), Some(99.0), Some(110.0)]);
+        assert_eq!(watts, [Some(99.0), Some(110.0), Some(122.0)]);
         assert_eq!(FtpProtocol::of(&Workout::new("Ramp test")), None);
     }
 
@@ -250,7 +269,7 @@ mod tests {
                 (0, 300, 95.0),
                 (1, 60, 258.0),
                 (2, 50, 270.0),
-                (27, 300, 95.0),
+                (26, 300, 95.0),
             ],
         );
         let result = result.map(|r| (r.ftp_w, r.best_w.round(), r.at.s, r.reasoning));

@@ -25,6 +25,10 @@ struct Cli {
     /// Use simulated devices instead of Bluetooth.
     #[arg(long, global = true)]
     sim: bool,
+    /// Have the running host do it, on the app's own data (`COACH_DATA_DIR` names
+    /// another). For `rides`, `recover`, `monitor` and `demo`.
+    #[arg(long, global = true)]
+    host: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -93,6 +97,25 @@ enum Command {
         /// directory.
         directory: Option<PathBuf>,
     },
+    /// The background process that the interface talks to.
+    #[command(subcommand)]
+    Host(commands::host::HostCommand),
+}
+
+/// What needs neither devices nor the data here, because the host has them.
+async fn run_through_host(cli: Cli) -> Result<()> {
+    let mut interrupt = interrupt::Interrupt::install()?;
+    match cli.command {
+        Command::Host(command) => commands::host::run(command, cli.sim, &mut interrupt).await,
+        Command::Files(command) => commands::host::files(command).await,
+        Command::Demo { directory: None } => commands::host::demo().await,
+        Command::Monitor {
+            devices,
+            log: None,
+            seconds,
+        } if devices.is_empty() => commands::host::monitor(seconds, &mut interrupt).await,
+        _ => Err("this does not go through the host: leave --host or the options out".into()),
+    }
 }
 
 async fn run(cli: Cli) -> Result<()> {
@@ -133,10 +156,14 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Ride(args) => commands::ride::run(transport, *args, cli.sim, &mut interrupt).await,
         Command::Files(command) => commands::rides::run(&command, cli.sim),
         Command::Demo { directory } => commands::demo::run(directory),
+        Command::Host(command) => commands::host::run(command, cli.sim, &mut interrupt).await,
     }
 }
 
 fn start(cli: Cli) -> Result<()> {
+    if cli.host || matches!(cli.command, Command::Host(_)) {
+        return tokio::runtime::Runtime::new()?.block_on(run_through_host(cli));
+    }
     match &cli.command {
         // Needs neither devices nor a runtime.
         Command::Files(command) => commands::rides::run(command, cli.sim),

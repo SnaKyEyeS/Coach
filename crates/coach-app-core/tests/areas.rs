@@ -690,6 +690,12 @@ async fn example_data_fill_every_screen() {
         review.figures
     );
     assert!(!review.heart_rate_zones.is_empty());
+    assert!(review.unplanned_efforts.is_empty());
+    let last = *made.rides.last().unwrap();
+    let sprint = app.ride_review(last, 100).await.unwrap().unplanned_efforts;
+    assert_eq!(sprint.len(), 1, "{sprint:?}");
+    assert_eq!(sprint[0].name, "Sprint");
+    assert!((36.0..=46.0).contains(&sprint[0].ridden.s), "{sprint:?}");
 
     // The simulator's devices are those of the example, so a ride can start.
     app.choose(RideChoice::Slope(3.0)).await.unwrap();
@@ -752,5 +758,75 @@ async fn lost_pedals_leave_the_trainers_power_and_cadence() {
     assert_eq!(live.power_source, "Trainer");
     assert!(live.power_3s_w.is_some() && live.cadence_rpm.is_some());
     assert!(live.alerts[0].title.contains("using"), "{:?}", live.alerts);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_applied_proposal_is_taken_back_or_says_why_not() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let friday = date(2026, 12, 25);
+    let propose = |to| {
+        app.propose_as_coach(Draft {
+            changes: vec![Change::MoveSession {
+                id: next.id,
+                revision: None,
+                to,
+            }],
+            reason: "Rest first.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+    };
+    let made = propose(friday).await.unwrap();
+    let card = |id| app.proposals().latest().find(id).unwrap().clone();
+    assert!(!card(made.id).can_undo);
+    assert!(app.undo(made.id).await.is_err());
+    app.accept(made.id).await.unwrap();
+    assert!(card(made.id).can_undo && card(made.id).decided_at_unix_ms.is_some());
+    app.undo(made.id).await.unwrap();
+    let undone = card(made.id);
+    assert!(!undone.can_undo && undone.undone_at_unix_ms.is_some());
+    assert_eq!(undone.status, ProposalStatus::Accepted);
+    let session = app.calendar().latest().next.clone().unwrap();
+    assert_eq!((session.id, session.date), (next.id, TODAY));
+
+    let made = propose(friday).await.unwrap();
+    app.accept(made.id).await.unwrap();
+    app.move_session(next.id, date(2026, 12, 28)).await.unwrap();
+    let error = app.undo(made.id).await.unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "it cannot be taken back: \"Sweet spot 3 × 10\" has been changed since"
+    );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_settings_page_knows_the_data_and_the_coach() {
+    use coach_app_core::system::CoachConnection;
+    let bench = planned().await;
+    let app = &bench.app;
+    let mut system = app.system();
+    let state = system
+        .until(|state| state.data_size.is_some())
+        .await
+        .unwrap();
+    assert!(state.data_directory.ends_with("/data"));
+    assert_eq!((state.zoom_percent, &*state.theme), (100, "system"));
+    assert_eq!(state.coach, CoachConnection::Unknown);
+    let before = state.data_size_bytes.unwrap();
+    std::fs::write(bench.root.path().join("data/big"), vec![0; 3_000_000]).unwrap();
+    app.measure_data().await.unwrap();
+    assert!(app.system().latest().data_size_bytes.unwrap() >= before + 2_900_000);
+    app.zoom(Zoom::In).await.unwrap();
+    app.set_coach_connection(CoachConnection::NotSignedIn);
+    let state = app.system().latest();
+    assert_eq!(
+        (state.zoom_percent, &state.coach),
+        (110, &CoachConnection::NotSignedIn)
+    );
     app.close().await;
 }

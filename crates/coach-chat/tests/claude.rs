@@ -1,0 +1,322 @@
+//! The Claude Code backend against a `claude` that is a script: no account, no
+//! network. What can go wrong with the child is made to go wrong.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use coach_chat::{
+    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Start, Status, Turn, TurnEvent,
+};
+use coach_mcp::Endpoint;
+use tempfile::TempDir;
+
+const SECRET: &str = "0123456789abcdef0123456789abcdef";
+
+fn fake(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fake")
+        .join(name)
+}
+
+struct Bench {
+    directory: TempDir,
+    config: ClaudeConfig,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let server = Endpoint {
+            url: "http://127.0.0.1:1/mcp".to_owned(),
+            secret: SECRET.to_owned(),
+        };
+        let mut config = ClaudeConfig::new(directory.path(), server);
+        config.program = Some(fake("claude"));
+        config.secret_directory = Some(directory.path().to_owned());
+        config.silence_limit = Duration::from_secs(20);
+        Self { directory, config }
+    }
+
+    fn backend(&self) -> ClaudeCodeBackend {
+        ClaudeCodeBackend::new(self.config.clone())
+    }
+
+    /// What the child wrote into its directory.
+    fn file(&self, name: &str) -> String {
+        std::fs::read_to_string(self.directory.path().join("workspace").join(name)).unwrap()
+    }
+
+    fn starts(&self) -> usize {
+        self.file("starts.txt").lines().count()
+    }
+}
+
+async fn finish(mut turn: Turn) -> Vec<TurnEvent> {
+    let mut events = Vec::new();
+    let all = async {
+        while let Some(event) = turn.events.recv().await {
+            events.push(event);
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), all)
+        .await
+        .expect("the turn ends");
+    assert!(events.last().is_some_and(TurnEvent::is_last), "{events:?}");
+    assert_eq!(events.iter().filter(|event| event.is_last()).count(), 1);
+    events
+}
+
+fn text(events: &[TurnEvent]) -> String {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn failure(events: &[TurnEvent]) -> Option<FailureKind> {
+    match events.last() {
+        Some(TurnEvent::Failed(failure)) => Some(failure.kind),
+        _ => None,
+    }
+}
+
+fn start(session: Option<&str>) -> Start {
+    Start {
+        session: session.map(str::to_owned),
+        digest: "FTP 210 W.".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_turn_is_answered_by_a_child_that_stays() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    backend.start(start(None));
+    let events = finish(backend.send("Hi".to_owned())).await;
+    assert_eq!(events[0], TurnEvent::Session("session-1".to_owned()));
+    assert_eq!(text(&events), "Hello.");
+    assert!(matches!(events.last(), Some(TurnEvent::Ended(usage)) if usage.output_tokens == 3));
+
+    let events = finish(backend.send("fake:tool".to_owned())).await;
+    assert_eq!(text(&events), "Looking.Done.");
+    let tool = "get_calendar".to_owned();
+    let call = "t1".to_owned();
+    assert!(events.contains(&TurnEvent::ToolStarted {
+        call: call.clone(),
+        tool: tool.clone()
+    }));
+    assert!(events.contains(&TurnEvent::ToolFinished {
+        call,
+        tool,
+        failed: false
+    }));
+    assert_eq!(bench.starts(), 1);
+
+    // The digest is told once, with the first message.
+    let input = bench.file("input.txt");
+    let lines: Vec<&str> = input.lines().collect();
+    assert!(lines[0].contains("FTP 210 W.") && lines[0].contains("Hi"));
+    assert!(!lines[1].contains("FTP 210 W."));
+    backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_child_is_given_nothing_but_our_tools() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    finish(backend.send("Hi".to_owned())).await;
+
+    let arguments = bench.file("args.txt");
+    let lines: Vec<&str> = arguments.lines().collect();
+    for flag in [
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-chrome",
+    ] {
+        assert!(lines.contains(&flag), "{flag}");
+    }
+    let value = |flag: &str| {
+        let at = lines.iter().position(|line| *line == flag).unwrap();
+        lines[at + 1]
+    };
+    assert_eq!(value("--tools"), "");
+    assert_eq!(value("--setting-sources"), "");
+    assert_eq!(value("--permission-mode"), "dontAsk");
+    let allowed: Vec<&str> = value("--allowedTools").split(',').collect();
+    assert_eq!(allowed.len(), coach_mcp::tools().len());
+    assert!(allowed.iter().all(|tool| tool.starts_with("mcp__coach__")));
+    assert!(arguments.contains("You are the rider's cycling coach"));
+    assert!(!arguments.contains(SECRET) && !arguments.contains("--bare"));
+
+    // Its environment holds only what is passed on, and what a shell adds.
+    let known: BTreeSet<&str> = [
+        "HOME",
+        "PATH",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "XDG_RUNTIME_DIR",
+        "XDG_CONFIG_HOME",
+        "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "DISABLE_AUTOUPDATER",
+        "PWD",
+        "SHLVL",
+        "OLDPWD",
+        "_",
+    ]
+    .into();
+    for line in bench.file("env.txt").lines() {
+        if let Some((key, _)) = line.split_once('=') {
+            assert!(known.contains(key), "{key}");
+        }
+    }
+
+    // The secret is in a file that only the user reads, and goes with the backend.
+    let path = PathBuf::from(value("--mcp-config"));
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let servers = std::fs::read_to_string(&path).unwrap();
+    assert!(servers.contains(&format!("Bearer {SECRET}")));
+    backend.shutdown().await;
+    drop(backend);
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn a_child_that_dies_is_reported_and_the_next_turn_resumes() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:die".to_owned())).await;
+    assert_eq!(text(&events), "Half an");
+    assert_eq!(failure(&events), Some(FailureKind::Stopped));
+    let events = finish(backend.send("again".to_owned())).await;
+    assert_eq!(text(&events), "Hello.");
+    assert_eq!(bench.starts(), 2);
+    assert!(bench.file("args.txt").contains("--resume\nsession-1"));
+}
+
+#[tokio::test]
+async fn a_silent_child_is_stopped() {
+    let mut bench = Bench::new();
+    bench.config.silence_limit = Duration::from_millis(500);
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:silent".to_owned())).await;
+    assert_eq!(failure(&events), Some(FailureKind::Stalled));
+    let events = finish(backend.send("again".to_owned())).await;
+    assert_eq!(text(&events), "Hello.");
+}
+
+#[tokio::test]
+async fn garbage_is_passed_over() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:garbage".to_owned())).await;
+    assert_eq!(text(&events), "still fine");
+    assert!(matches!(events.last(), Some(TurnEvent::Ended(_))));
+}
+
+#[tokio::test]
+async fn a_turn_is_cancelled_and_the_child_goes_on() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    let mut turn = backend.send("fake:wait".to_owned());
+    loop {
+        if matches!(turn.events.recv().await, Some(TurnEvent::Text(_))) {
+            break;
+        }
+    }
+    turn.cancel.cancel();
+    assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
+    let events = finish(backend.send("again".to_owned())).await;
+    assert_eq!(text(&events), "Hello.");
+    assert_eq!(bench.starts(), 1);
+}
+
+#[tokio::test]
+async fn a_child_deaf_to_the_interrupt_is_killed() {
+    let mut bench = Bench::new();
+    bench.config.interrupt_limit = Duration::from_millis(300);
+    let mut backend = bench.backend();
+    let mut turn = backend.send("fake:deaf".to_owned());
+    while !matches!(turn.events.recv().await, Some(TurnEvent::Text(_))) {}
+    turn.cancel.cancel();
+    assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
+    let events = finish(backend.send("again".to_owned())).await;
+    assert_eq!(text(&events), "Hello.");
+    assert_eq!(bench.starts(), 2);
+}
+
+#[tokio::test]
+async fn a_child_with_a_shell_is_stopped_before_it_answers() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:shell".to_owned())).await;
+    assert_eq!(failure(&events), Some(FailureKind::NotIsolated));
+    assert_eq!(text(&events), "");
+}
+
+#[tokio::test]
+async fn no_login_and_no_claude_are_told_to_the_rider() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    let events = finish(backend.send("fake:logged-out".to_owned())).await;
+    assert_eq!(failure(&events), Some(FailureKind::NotLoggedIn));
+    assert_eq!(
+        backend.status().await,
+        Status::Ready {
+            version: "9.9.9 (fake)".to_owned()
+        }
+    );
+
+    let mut config = bench.config.clone();
+    config.program = Some(fake("claude-logged-out"));
+    let mut backend = ClaudeCodeBackend::new(config.clone());
+    let kind = |status| match status {
+        Status::Unavailable(failure) => Some(failure.kind),
+        Status::Ready { .. } => None,
+    };
+    assert_eq!(kind(backend.status().await), Some(FailureKind::NotLoggedIn));
+
+    config.program = Some(bench.directory.path().join("no-such-claude"));
+    let mut backend = ClaudeCodeBackend::new(config);
+    assert_eq!(
+        kind(backend.status().await),
+        Some(FailureKind::NotInstalled)
+    );
+    let events = finish(backend.send("Hi".to_owned())).await;
+    assert_eq!(failure(&events), Some(FailureKind::NotInstalled));
+}
+
+#[tokio::test]
+async fn a_conversation_that_cannot_be_resumed_goes_on_afresh() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    backend.start(start(Some("gone")));
+    let events = finish(backend.send("Hi".to_owned())).await;
+    assert_eq!(events[0], TurnEvent::Session("session-1".to_owned()));
+    assert_eq!(text(&events), "Hello.");
+    // Told anew what it cannot remember.
+    assert!(bench.file("input.txt").contains("FTP 210 W."));
+    assert_eq!(bench.starts(), 2);
+}
+
+#[tokio::test]
+async fn another_conversation_has_another_child() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    finish(backend.send("Hi".to_owned())).await;
+    backend.start(start(Some("earlier")));
+    let events = finish(backend.send("Hi".to_owned())).await;
+    assert_eq!(events[0], TurnEvent::Session("earlier".to_owned()));
+    // It remembers: no digest.
+    assert!(!bench.file("input.txt").contains("FTP 210 W."));
+    assert_eq!(bench.starts(), 2);
+}

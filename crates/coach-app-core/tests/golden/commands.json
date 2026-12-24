@@ -34,6 +34,12 @@
       "publish": false
     }
   },
+  "answer_upload": {
+    "answer_upload": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
+      "send": true
+    }
+  },
   "archive_plan": {
     "archive_plan": {
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
@@ -78,10 +84,21 @@
     }
   },
   "close_ride": "close_ride",
+  "coach_calls": {
+    "coach_calls": {
+      "limit": 20
+    }
+  },
   "coach_log": {
     "coach_log": {
       "first": "2026-12-01",
       "last": "2026-12-31"
+    }
+  },
+  "connect_intervals": {
+    "connect_intervals": {
+      "api_key": "the-key",
+      "athlete_id": "i12345"
     }
   },
   "decline": {
@@ -120,6 +137,7 @@
       "directory": "2026-12-22T17-00-00Z"
     }
   },
+  "disconnect_intervals": "disconnect_intervals",
   "dismiss_notice": {
     "dismiss_notice": {
       "id": 1
@@ -164,6 +182,7 @@
       "id": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
     }
   },
+  "measure_data": "measure_data",
   "move_session": {
     "move_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
@@ -222,7 +241,9 @@
       }
     }
   },
+  "pull_profile": "pull_profile",
   "reindex_rides": "reindex_rides",
+  "reload_worlds": "reload_worlds",
   "remember_device": {
     "remember_device": {
       "address": "00:11:22:33:44:55"
@@ -314,6 +335,12 @@
   },
   "start_ride": "start_ride",
   "stop_search": "stop_search",
+  "sync_now": "sync_now",
+  "undo": {
+    "undo": {
+      "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+    }
+  },
   "use_device": {
     "use_device": {
       "address": "00:11:22:33:44:55",
