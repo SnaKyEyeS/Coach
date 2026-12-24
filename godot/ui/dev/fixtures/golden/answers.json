@@ -260,6 +260,16 @@
   "path": {
     "path": "/home/rider/coach/data/rides/2026-12-08T16-30-00Z/ride.fit"
   },
+  "placed_attack": {
+    "placed_attack": {
+      "at_m": 1304.0,
+      "at_text": "580 m to go",
+      "id": "a2",
+      "is_movable": true,
+      "kind": "attack",
+      "label": "Anna"
+    }
+  },
   "plan": {
     "plan": {
       "current_week": 2,

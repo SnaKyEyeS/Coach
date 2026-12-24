@@ -983,25 +983,30 @@ class AlertText:
 class Amount:
 	extends Read
 
-	## It, in the unit of its words.
+	## It.
 	var value: int:
 		get:
 			return int(raw["value"])
 
-	## The least it can be.
-	var least: int:
-		get:
-			return int(raw["least"])
-
-	## The most.
-	var most: int:
-		get:
-			return int(raw["most"])
-
 	## It in words: "3 laps".
-	var text: String:
+	var value_text: String:
 		get:
-			return raw["text"]
+			return raw["value_text"]
+
+	## The lowest value.
+	var min: int:
+		get:
+			return int(raw["min"])
+
+	## The highest value.
+	var max: int:
+		get:
+			return int(raw["max"])
+
+	## Its unit; empty if it has none.
+	var unit: String:
+		get:
+			return raw["unit"]
 
 
 ## A bicycle, real or virtual: what decides how fast a power takes it.
@@ -2331,8 +2336,9 @@ class FigureLine:
 		get:
 			return raw["name"]
 
-	## Its value, in the unit of its words; a time in seconds.
-	var value: float:
+	## Its value, in the unit of its words; a time in seconds. None as long as it is not known: the
+	## words say so. A float, or null.
+	var value: Variant:
 		get:
 			return raw["value"]
 
@@ -4740,8 +4746,8 @@ class PublicationQuestion:
 class RaceAttack:
 	extends Read
 
-	## What commands name it by. It counts within the rider: once one of his attacks is taken out,
-	## those after it move up.
+	## What commands name it by. It stays when the attack is moved or changed, and no other one ever
+	## has it.
 	var id: String:
 		get:
 			return raw["id"]
@@ -4811,7 +4817,7 @@ class RaceAttack:
 class RaceBot:
 	extends Read
 
-	## What commands name him by.
+	## What commands name him by, whatever he is called. Nobody else ever has it.
 	var id: String:
 		get:
 			return raw["id"]
@@ -4839,8 +4845,8 @@ class RaceBot:
 				all.append(Offer.new(one))
 			return all
 
-	## How strong he is, in percent of the rider's FTP, and beside it for his own mass: "98 % · 4.1
-	## W/kg".
+	## How strong he is, in percent of the rider's FTP, and beside it for his own mass, if that is
+	## known: "98 % · 4.1 W/kg".
 	var level: Amount:
 		get:
 			return Amount.new(raw["level"])
@@ -4850,12 +4856,18 @@ class RaceBot:
 		get:
 			return raw["ftp_w"]
 
-	## His body mass in kg: "55 kg", or "as you".
+	## His body mass in kg: "55 kg", or "as you". If the rider has not said his own, that is the
+	## usual one that every ride takes then, as `preparation.remarks` says.
 	var mass: Amount:
 		get:
 			return Amount.new(raw["mass"])
 
-	## The attacks planned for him.
+	## Gives him the body mass of the rider; chosen as long as he has none of his own.
+	var mass_as_you: Offer:
+		get:
+			return Offer.new(raw["mass_as_you"])
+
+	## The attacks planned for him; none is shown as long as the road cannot be read.
 	var attacks: Array[RaceAttack]:
 		get:
 			var all: Array[RaceAttack] = []
@@ -4911,23 +4923,26 @@ class RaceMark:
 class RaceSetup:
 	extends Read
 
-	## It in a line: "Race against 11 riders at 90 to 105 % of your FTP, a few attacks".
+	## It in a line: "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks".
 	var about_text: String:
 		get:
 			return raw["about_text"]
 
-	## The laps. On a road that is no loop there is one, "Start to finish".
+	## The laps. On a road that is no loop there is one, "Start to finish"; none if the road cannot
+	## be read. May be null.
 	var laps: Amount:
 		get:
-			return Amount.new(raw["laps"])
+			var value: Variant = raw["laps"]
+			return Amount.new(value) if value is Dictionary else null
 
 	## Whether the end of the road is its start, so that the laps can be chosen.
 	var is_loop: bool:
 		get:
 			return raw["is_loop"]
 
-	## From the start to the finish, over all laps; 0 if the road cannot be read.
-	var length_m: float:
+	## From the start to the finish, over all laps; none if the road cannot be read. A float, or
+	## null.
+	var length_m: Variant:
 		get:
 			return raw["length_m"]
 
@@ -4938,8 +4953,8 @@ class RaceSetup:
 			return Span.new(value) if value is Dictionary else null
 
 	## The figures of the whole race, in the order they are shown: distance, climbing, time,
-	## steepest 100 m, climbs. As long as the time is not known its words say so, and its value is
-	## 0. There are none if the road cannot be read.
+	## steepest 100 m, climbs. As long as the time is not known its words say so, and it has no
+	## value. There are none if the road cannot be read.
 	var figures: Array[FigureLine]:
 		get:
 			var all: Array[FigureLine] = []
@@ -4947,13 +4962,14 @@ class RaceSetup:
 				all.append(FigureLine.new(one))
 			return all
 
-	## What stands at the start of its profile: "0 km".
-	var start_text: String:
+	## What stands at the start of its profile: "0 km"; none if the road cannot be read. A text, or
+	## null.
+	var start_text: Variant:
 		get:
 			return raw["start_text"]
 
-	## What stands at its end: "28.8 km".
-	var end_text: String:
+	## What stands at its end: "28.8 km". A text, or null.
+	var end_text: Variant:
 		get:
 			return raw["end_text"]
 
@@ -4970,7 +4986,17 @@ class RaceSetup:
 				all.append(Offer.new(one))
 			return all
 
-	## How strong they are: "90 to 105 % of your FTP".
+	## How strong the weakest is, in percent of the rider's FTP.
+	var level_min_percent: float:
+		get:
+			return raw["level_min_percent"]
+
+	## How strong the strongest is.
+	var level_max_percent: float:
+		get:
+			return raw["level_max_percent"]
+
+	## Both in words: "90 to 105 % of your FTP".
 	var level_text: String:
 		get:
 			return raw["level_text"]
@@ -4983,15 +5009,15 @@ class RaceSetup:
 				all.append(Offer.new(one))
 			return all
 
-	## How many attacks are planned, in words: "a few attacks".
-	var temper_text: String:
+	## How many attacks are planned that take place on this road.
+	var attack_count: int:
 		get:
-			return raw["temper_text"]
+			return int(raw["attack_count"])
 
-	## The same as a number: "2 planned".
-	var attacks_text: String:
+	## That in words: "2 planned".
+	var attack_count_text: String:
 		get:
-			return raw["attacks_text"]
+			return raw["attack_count_text"]
 
 	## The riders.
 	var bots: Array[RaceBot]:
