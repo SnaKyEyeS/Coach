@@ -340,7 +340,7 @@ func _verge(p: Planting, side: float) -> void:
 				_put(p, "tuft_far", section.at(s + rng.randf() * 3.0, side, rng.randf_range(2.0, maxf(reach, 2.6))),
 					rng.randf_range(0.8, 1.2), 0.5 + drift * 0.25, 48, 60.0, 170.0)
 		for i in 2:
-			if rng.randf() > (0.52 if drift > -0.2 else 0.18) * p.detail:
+			if rng.randf() > (0.5 if drift > -0.2 else 0.17) * p.detail:
 				continue
 			var pick := _noisy(s + side * 37.0, 0.37)
 			var flower := "flower_white" if pick > 0.35 else "flower_red" if pick > 0.0 else "flower_orange" if pick > -0.35 else "flower_yellow"
@@ -615,7 +615,7 @@ func _fields(p: Planting) -> void:
 ## A built thing that moves or grows as the ride goes: a node of its own.
 func _add(root: Node3D, kit: MeshKit, at: Vector3, yaw: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _props.single(kit.build(part))
+	mi.mesh = _props.single(kit)
 	mi.position = at
 	mi.rotation.y = yaw
 	root.add_child(mi)
@@ -624,7 +624,7 @@ func _add(root: Node3D, kit: MeshKit, at: Vector3, yaw: float) -> MeshInstance3D
 
 ## A built thing that stands still, drawn together with its neighbours.
 func _build(kit: MeshKit, at: Vector3, yaw: float) -> void:
-	_props.add(kit.build(part), Transform3D(Basis(Vector3.UP, yaw), at))
+	_props.add(kit, Transform3D(Basis(Vector3.UP, yaw), at))
 
 
 ## A single tree among the buildings; they are all drawn at the end.
@@ -644,7 +644,7 @@ func extras(root: Node3D, p: Planting) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	_paint_clouds(root)
-	_props = Batch.new(_material("prop", {"to_sun": _to_sun()}), 360.0)
+	_props = Batch.new(part, _material("prop", {"to_sun": _to_sun()}), 360.0)
 	_trees.clear()
 	for place: Dictionary in p.route.data.places:
 		var at := section.at(place.s, place.side, place.d)

@@ -5,8 +5,7 @@ extends Terrain
 
 const Section := preload("section.gd")
 const ROW := 4.0
-const CHUNK_ROWS := 40
-const Batch := preload("../../kits/paintedsky/batch.gd")
+const CHUNK_ROWS := 100
 
 var section: Section
 
@@ -40,10 +39,6 @@ func finish(parent: Node3D) -> void:
 		start += CHUNK_ROWS
 	_road(parent)
 	_side_channels(parent)
-	# Built in short pieces, drawn in long ones: a draw call for each material
-	# in each square, not for every 160 m of bank, water and road.
-	Batch.weld(parent, parent.get_children().filter(func(n: Node) -> bool:
-		return n is MeshInstance3D and n.material_override != null and n.mesh is ArrayMesh), 560.0)
 	_horizon(parent)
 
 

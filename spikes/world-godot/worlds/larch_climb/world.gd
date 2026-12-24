@@ -22,7 +22,25 @@ const LANDMARKS := [
 	["bench", 2330.0, -1.0, 3.6, 0.35, 5.0, 1.15, [1.1, 0.6]],
 	["cairn", 2700.0, 1.0, 3.8, 0.0, 5.0, 1.2, [0.8, 1.0]],
 	["hut", 2990.0, -1.0, 13.0, 0.7, 14.0, 1.15, [4.5, 3.0]],
+	# The way down has its own places to arrive at, a few hundred metres apart.
+	["cross", 3950.0, 1.0, 4.4, -0.45, 6.0, 1.3, [1.0, 1.8]],
+	["barn", 4400.0, -1.0, 15.0, 0.6, 15.0, 1.1, [4.5, 3.0]],
+	["cow", 4440.0, -1.0, 7.0, 1.9, 6.0, 1.0, [1.2, 0.8]],
+	["trough", 4850.0, 1.0, 4.2, 0.45, 5.0, 1.1, [1.0, 1.0]],
+	["hut", 5300.0, 1.0, 14.0, 0.7, 14.0, 1.15, [4.5, 3.0]],
+	["logs", 5850.0, 1.0, 6.5, 1.0, 7.0, 1.15, [2.2, 1.0]],
+	["chalet", 6300.0, -1.0, 13.0, 0.4, 14.0, 1.1, [4.5, 3.0]],
 ]
+## The hamlet below, on the line of the way down: [kind, x, z, yaw, scale]. Its
+## spire stands ahead through the meadows from 4 km on.
+const HAMLET := [
+	["church", 640.0, -170.0, 3.14, 1.45],
+	["chalet", 668.0, -150.0, 2.7, 1.0],
+	["chalet", 615.0, -135.0, 3.5, 0.9],
+	["chalet", 690.0, -205.0, 2.2, 1.0],
+	["chalet", 648.0, -105.0, 3.1, 0.85],
+]
+
 
 const RAMPS := {
 	"leaf": ["#132e22", "#1f4530", "#305f37", "#4d7f3c", "#7fa344", "#bcc55a"],
@@ -168,7 +186,7 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"flower_cream", "flower_lilac": kit = Kit.flowers(kind, 9, 0.4, 0.04, variant)
 		"flower_yellow": kit = Kit.flowers(kind, 12, 0.24, 0.034, variant)
 		"flower_coral": kit = Kit.flowers(kind, 6, 0.55, 0.04, variant)
-		"flower_gold": kit = Kit.spike(kind, 3, 1.05, 0.055, 3, variant)
+		"flower_gold": kit = Kit.spike(kind, 3, 0.95, 0.036, 3, variant)
 		"flower_down": kit = Kit.spike(kind, 9, 0.45, 0.04, 1, variant)
 		"alpenrose": kit = Kit.shrub(variant, "flower_rose")
 		"bilberry": kit = Kit.shrub(2 + variant)
@@ -197,6 +215,8 @@ func _clearings(route: Route) -> void:
 			var s: float = e[1] - k * 9.0
 			var at := route.point(s) + route.right(s) * float(e[2]) * float(e[3])
 			_cleared.append(Vector3(at.x, at.z, e[5] * (1.0 - k * 0.25)))
+	for e: Array in HAMLET:
+		_cleared.append(Vector3(e[1], e[2], 18.0))
 
 
 func plant(p: Planting) -> void:
@@ -453,6 +473,15 @@ func _landmarks(root: Node3D, p: Planting) -> void:
 		var node := MeshInstance3D.new()
 		node.mesh = meshes[e[0]]
 		node.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * float(e[6])), at)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(node)
+	for e: Array in HAMLET:
+		if not meshes.has(e[0]):
+			meshes[e[0]] = Props.build(e[0]).build(part)
+		var node := MeshInstance3D.new()
+		node.mesh = meshes[e[0]]
+		node.transform = Transform3D(Basis(Vector3.UP, e[3]).scaled(Vector3.ONE * float(e[4])),
+			Vector3(e[1], p.land.height(e[1], e[2]) - 0.4, e[2]))
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(node)
 

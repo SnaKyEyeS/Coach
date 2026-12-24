@@ -23,6 +23,11 @@ uniform float dapple = 0.0;
 // 1: near the eye a mass is painted as one value with a soft edge of leaves, so
 // that nothing boils as the bike moves; also nothing large hangs into the lens.
 uniform float calm = 0.0;
+// Under a roof the far end of the lane fades towards the light in the gap.
+uniform vec3 deep_haze : source_color = vec3(0.0);
+uniform float deep_amount = 0.0;
+varying float haze;
+varying float framing;  // how much of a painted frame this mass may be
 varying float tone;
 varying float warmth;
 varying float canopy;
@@ -57,6 +62,8 @@ void vertex() {
 			tone = flat_tone;
 		}
 	}
+	haze = smoothstep(16.0, 62.0, eye) * INSTANCE_CUSTOM.b * deep_amount;
+	framing = (1.0 - smoothstep(14.0, 40.0, eye)) * INSTANCE_CUSTOM.b * deep_amount;
 	warmth = INSTANCE_CUSTOM.g;
 	canopy = INSTANCE_CUSTOM.b;
 }
@@ -75,4 +82,9 @@ void fragment() {
 	vec3 ramp[6] = vec3[6](c0, c1, c2, c3, c4, c5);
 	ALBEDO = mix(ramp[i], ramp[min(i + 1, 5)], smoothstep(0.3, 0.7, fract(t)))
 		* mix(vec3(0.9, 1.0, 1.1), vec3(1.1, 1.0, 0.88), warmth);
+	ALBEDO = mix(ALBEDO, deep_haze, haze);
+	// A painter's frame: the near walls deepen towards the picture's edges,
+	// which keeps the eye in the lane. Fixed to the screen, so nothing crawls.
+	float edge = smoothstep(0.24, 0.62, length((SCREEN_UV - vec2(0.5, 0.42)) * vec2(1.0, 0.75)));
+	ALBEDO *= 1.0 - framing * edge * 0.34;
 }

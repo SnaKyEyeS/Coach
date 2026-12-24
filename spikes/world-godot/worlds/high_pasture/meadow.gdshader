@@ -18,18 +18,24 @@ uniform vec3 to_sun;
 
 varying vec3 world;
 varying vec3 normal;
+// The broad patches, metres to hundreds of metres across, are read once at
+// each corner of the ground's mesh: broad, straw, rose drift, gentian.
+varying vec4 patches;
+varying float shrubs;
 
 void vertex() {
 	world = VERTEX + MODEL_MATRIX[3].xyz;
 	normal = NORMAL;
+	vec2 p = world.xz;
+	patches = vec4(vnoise(p * 0.018), vnoise(p * 0.007 + 9.0), vnoise(p * 0.045 + 3.0), vnoise(p * 0.033 + 51.0));
+	shrubs = vnoise(p * 0.021 + 17.0);
 }
 
 void fragment() {
 	float dist = length(world - CAMERA_POSITION_WORLD);
 	vec2 p = world.xz;
-	float broad = vnoise(p * 0.018);
-	vec3 c = mix(grass_dark, grass, smoothstep(0.25, 0.6, broad * 0.6 + vnoise(p * 0.09) * 0.4));
-	c = mix(c, straw, smoothstep(0.55, 0.75, vnoise(p * 0.007 + 9.0)) * 0.7);
+	vec3 c = mix(grass_dark, grass, smoothstep(0.25, 0.6, patches.x * 0.6 + vnoise(p * 0.09) * 0.4));
+	c = mix(c, straw, smoothstep(0.55, 0.75, patches.y) * 0.7);
 	float under = ground_dabs(p + 31.0, dist * 0.55, vec2(0.8, 0.42), 0.6);
 	c = mix(c, under > 0.0 ? mix(c, grass_light, 0.6) : grass_dark, abs(under) * 0.7);
 	float over = ground_dabs(p, dist, vec2(0.34, 0.17), 0.45);
@@ -38,18 +44,18 @@ void fragment() {
 	// fills half the picture, and this was most of the frame.
 	float up = normalize(normal).y;
 	// Drifts of alpine rose, far enough off to be dabs of colour.
-	float drift = dist < 12.0 ? 0.0 : smoothstep(0.66, 0.74, vnoise(p * 0.045 + 3.0));
+	float drift = dist < 12.0 ? 0.0 : smoothstep(0.66, 0.74, patches.z);
 	if (drift > 0.0) {
 		c = mix(c, pink, max(ground_dabs(p + 77.0, dist * 0.7, vec2(0.3, 0.2), 0.55), 0.0) * drift * 0.9);
 	}
 	// Patches of dwarf shrub (dark) and yellow gentian; cattle tracks that
 	// keep their level along the slopes; snow lying late up high.
-	float shrub = dist < 9.0 ? 0.0 : smoothstep(0.64, 0.7, vnoise(p * 0.021 + 17.0) * 0.8 + vnoise(p * 0.12) * 0.2);
+	float shrub = dist < 9.0 || shrubs < 0.55 ? 0.0 : smoothstep(0.64, 0.7, shrubs * 0.8 + vnoise(p * 0.12) * 0.2);
 	if (shrub > 0.0) {
 		float knot = ground_dabs(p + 13.0, dist * 0.6, vec2(0.7, 0.5), 0.8);
 		c = mix(c, vec3(0.045, 0.085, 0.03) * (1.0 + knot * 0.5), shrub * (0.55 + 0.4 * abs(knot)));
 	}
-	float gold = dist < 10.0 ? 0.0 : smoothstep(0.69, 0.75, vnoise(p * 0.033 + 51.0));
+	float gold = dist < 10.0 ? 0.0 : smoothstep(0.69, 0.75, patches.w);
 	if (gold > 0.0) {
 		c = mix(c, vec3(0.75, 0.5, 0.05), max(ground_dabs(p + 5.0, dist * 0.7, vec2(0.34, 0.22), 0.5), 0.0) * gold);
 	}

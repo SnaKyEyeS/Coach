@@ -20,6 +20,7 @@ var _meshes := {}
 var _fading := {}
 
 ## Half the width of a hand-over between levels, as a share of its distance.
+const UPLOAD_BYTES := 2 << 20  ## of instances handed over between two pauses
 const FADE := 0.08
 ## Fewer instances than this in a cell are not worth a draw call of their own.
 const POOL := 48
@@ -212,6 +213,10 @@ func _coarsen() -> void:
 
 func spawn(parent: Node3D, cells: Array) -> void:
 	var dropped: Array = rules.get("drop", [])
+	# Off the main thread, the buffers are handed to the renderer a few MB a
+	# frame: it takes in one frame all that waits for it.
+	var paced := OS.get_thread_caller_id() != OS.get_main_thread_id()
+	var sent := 0
 	for e: Array in cells:
 		if dropped.any(func(p: String) -> bool: return (e[0] as String).match(p)):
 			continue
@@ -232,6 +237,10 @@ func spawn(parent: Node3D, cells: Array) -> void:
 		mm.mesh = _meshes[mesh_key]
 		mm.instance_count = buffer.size() / 16
 		mm.buffer = buffer
+		sent += buffer.size() * 4
+		if paced and sent > UPLOAD_BYTES:
+			sent = 0
+			OS.delay_msec(12)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.set_meta("kind", e[0])

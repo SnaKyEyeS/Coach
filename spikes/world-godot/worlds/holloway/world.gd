@@ -6,10 +6,10 @@ extends "../../kits/leafpaint/world.gd"
 const Props := preload("props.gd")
 
 const RAMPS := {
-	"leaf": ["#0d251c", "#1b4029", "#2c6034", "#4a8638", "#8fb443", "#d9e274"],
+	"leaf": ["#17382a", "#33693a", "#468139", "#5f9a3b", "#92b845", "#d9e274"],
 	"puff": ["#2c5540", "#3a6a44", "#4c7f48", "#66954c", "#8aae58", "#b4c86c"],
-	"grass": ["#14321f", "#255231", "#3c7236", "#5f9639", "#8cb244", "#bccf66"],
-	"fern": ["#102c1d", "#1d472b", "#2f6632", "#4b8a37", "#74a83f", "#b6cc58"],
+	"grass": ["#1d422a", "#356a39", "#4a8439", "#66a03a", "#8fb645", "#bccf66"],
+	"fern": ["#193a27", "#2d5e36", "#3f7836", "#589739", "#7cae41", "#b6cc58"],
 }
 const PANEL_COLOUR := "#13241b"  ## the app's panels over this world (world.json)
 const SUN_AZIMUTH := 95.0
@@ -55,6 +55,7 @@ func _init() -> void:
 	look = {
 		"open_coins": 0.02,
 		"calm": 1.0,
+			"deep_haze": ["#bed27c", 0.8],
 		"sunlit": 0.22,
 		"road_coins": 0.75,
 		"sun": [SUN_AZIMUTH, SUN_ELEVATION],
@@ -64,7 +65,7 @@ func _init() -> void:
 			"glow": Color("#fdf0ba"), "cloud": Color("#f8f6dc")},
 		"ground": {"crop_0": Color("#a9c062"), "crop_1": Color("#7fa552"), "crop_2": Color("#c9c878"), "crop_3": Color("#5f8f55"),
 			"soil": Color("#6d5a39"), "soil_2": Color("#7a6842"), "pebble": Color("#8d8262"),
-			"verge": Color("#3f7236"), "bank": Color("#2a5130"), "litter": Color("#35532c"), "hedge": Color("#3c6b42"),
+			"verge": Color("#3f7236"), "bank": Color("#3d6d3a"), "litter": Color("#466a34"), "hedge": Color("#3c6b42"),
 			"shade_tint": Color(0.66, 0.74, 0.76), "sun_tint": Color(2.1, 1.95, 1.25)},
 		"road": [["#9c997f", "#b4ae92"], ["#a08f66", "#c3b083"], ["#a9a285", "#85836a"]],
 		"grass": ["#3f7236", "#6f9a40"],
@@ -129,6 +130,8 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"fallen": kit = Props.fallen(variant)
 		"gate": kit = Props.gate()
 		"chapel": kit = Props.chapel()
+		"chapel_brick": kit = Props.chapel_brick()
+		"chapel_shrine": kit = Props.chapel_shrine()
 		"bale": kit = Props.bale()
 		"herb0": kit = Kit.herb(18, 0.23, variant, true)
 		"herb1": kit = Kit.herb(7, 0.45, variant)
@@ -250,7 +253,8 @@ func _lane(p: Planting, from: float, to: float) -> void:
 				# Dark, calm walls and roof; light only where it has a cause: the
 				# rim of a hole to the sky, and now and then a sunlit patch on one side.
 				var patchy := _noise.get_noise_2d(s * 0.11 + side * 31.0, i * 0.4)
-				var tone := 0.14 + 0.025 * i + patchy * 0.22 + rng.randf_range(-0.04, 0.04)
+				# The darkest value is for the hollows under the masses, at the foot.
+				var tone := (0.03 if i == 0 else 0.1 + 0.03 * i) + patchy * 0.3 + rng.randf_range(-0.04, 0.04)
 				if not lower and _noise.get_noise_2d(s * 0.085, i * 0.55 + side * 4.0) < -0.2 + (i - 3) * 0.13:
 					tone += 0.42
 				var lit := _noise.get_noise_2d(s * 0.035, 77.0) > 0.22 and (_noise.get_noise_2d(s * 0.012, 5.0) > 0.0) == (side > 0.0)
@@ -420,8 +424,16 @@ func _root(p: Planting, s: float, side: float, top: float, thick: float) -> void
 		prev = next
 
 
-## What the route file places by the metre.
+## What the route file places by the metre, and the stones up the climbs.
 func _set_pieces(p: Planting) -> void:
+	# White stones count the way up: a row of them rising ahead is what says
+	# that the lane climbs, where the banks hide every level line.
+	var mark := 30.0
+	while mark < p.route.length:
+		if p.route.grade(mark) > 0.05:
+			var right := p.route.right(mark)
+			p.put("milestone", Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.UP)).scaled(Vector3.ONE * 1.5), p.at(mark, 1.0, 1.75)), 48, 0.0, 260.0)
+		mark += 45.0
 	for e: Dictionary in p.route.data.places:
 		if not e.has("at") or not e.kind in ["gate", "fallen", "chapel", "bales", "signpost", "milestone"]:
 			continue
@@ -450,7 +462,11 @@ func _set_pieces(p: Planting) -> void:
 				var at := p.at(s, side, float(e.get("offset", 3.6)))
 				# Turned towards the rider coming up, between two limes.
 				var turn := (0.0 if side > 0 else PI) - side * 0.6
-				p.put("chapel", Transform3D(across * Basis(Vector3.UP, turn).scaled(Vector3.ONE * 1.15), at), 48, 0.0, 400.0)
+				# No two neighbours alike along the lap.
+				var chapels: Array = p.route.data.places.filter(func(c: Dictionary) -> bool: return c.kind == "chapel")
+				chapels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at < b.at)
+				var style: String = ["chapel", "chapel_brick", "chapel_shrine"][chapels.find(e) % 3]
+				p.put(style, Transform3D(across * Basis(Vector3.UP, turn).scaled(Vector3.ONE * 1.15), at), 48, 0.0, 400.0)
 				for off: float in [6.0, 11.0]:
 					var lime := p.at(s + off, side, float(e.get("offset", 3.6)) + 5.0)
 					_tree(p, lime.x, lime.z, 0.75, 0.55, true)

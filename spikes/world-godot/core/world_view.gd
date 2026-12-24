@@ -17,6 +17,7 @@ enum State { EMPTY, PREPARING, RIDING }
 const MAX_HEIGHT := 1080
 const HANG_MS := 6  ## of a frame, for putting a built world into the scene
 const HANG_NODES := 48  ## and no more than this many of them in one
+const LONGEST_STALL := 5.0  ## s of a stall made up; past that the host is elsewhere
 ## How far into an open route the rider is drawn at its start.
 const LEAD := 8.0
 ## The second tier, for a machine or a world that cannot hold the first.
@@ -59,6 +60,7 @@ var cache_path := ""
 var stages := {}  ## where the build time went, ms
 
 var _root: Node3D
+var _waiting: Array[Node] = []  ## built, not yet in the scene
 var _content: Node3D  ## what the world built, under _root
 var _screen: TextureRect
 var _layer: CanvasLayer
@@ -73,12 +75,12 @@ var _speed := 0.0
 var _app_grade := NAN
 var _cadence := -1.0
 var _quiet := 0.0
+var _ticks := 0  ## when the position was last brought up to date, us; 0: not yet
+var _owed := 0.0  ## s the clock is ahead of the frames' deltas
 var _minutes := 0.0
 var _clock_due := 0.0
 var _job := 0  ## bumped by every prepare and release; an older build gives up
 var _build: WorldBuild  ## the one under way, or the one shown
-var _builder: Thread
-var _retired: Array = []  ## [thread, build] of builds given up, until they end
 
 
 func _init() -> void:
@@ -100,25 +102,35 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	progress.emit(0.0)
 	await get_tree().process_frame
 	# A build given up must end first: two would share the engine's caches.
-	while job == _job and not _retired.is_empty():
+	while job == _job and WorldBuild.any_retired():
 		await get_tree().process_frame
-		_reap()
 	if job != _job:
 		return
 	var opts := options.duplicate()
 	if quality == "igpu":
 		opts.merge(IGPU)
 	var build := WorldBuild.new(world_id, route_file, quality, opts, cache_only)
+	# Loaded beforehand, by the engine's loader while frames go on: see
+	# WorldBuild on what a task may not do. One at a time, or the loader's
+	# threads wait on each other's scripts.
+	for path in WorldBuild.sources(world_id):
+		if ResourceLoader.load_threaded_request(path) != OK:
+			continue
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			if job != _job:
+				return
+		build.held.append(ResourceLoader.load_threaded_get(path))
+	if job != _job:
+		return
 	_build = build
-	_builder = Thread.new()
-	_builder.start(build.run)
-	while _builder.is_alive():
+	build.start()
+	while build.running():
 		progress.emit(build.progress)
 		await get_tree().process_frame
 		if job != _job:
 			return
-	_builder.wait_to_finish()
-	_builder = null
+	build.join()
 	stages = build.stages
 	cache_path = build.cache_path
 	if build.error:
@@ -131,7 +143,12 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	planting = build.planting
 	_s = clampf(from, 0.0, route.length)
 	if cache_only:
-		_wait_tasks()
+		# Nothing to draw: the caller is told when the cache is on disk.
+		while build.busy():
+			await get_tree().process_frame
+			if job != _job:
+				return
+		build.discard()
 		_build = null
 		state = State.EMPTY
 	else:
@@ -143,8 +160,8 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 		# The camera first, then the world a little at a time in front of it,
 		# drawn but not yet shown: what the first sight of each thing costs the
 		# GPU is spread over those frames too.
-		var waiting := build.content.get_children()
-		for n in waiting:
+		_waiting = build.content.get_children()
+		for n in _waiting:
 			build.content.remove_child(n)
 		_content = build.content
 		_root.add_child(_content)
@@ -153,7 +170,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 		build.rider = null
 		_finish_stage(opts)
 		_place(0.0, true)
-		if not await _hang(job, waiting):
+		if not await _hang(job):
 			return
 		_screen.visible = true
 		state = State.RIDING
@@ -166,21 +183,21 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 
 ## Puts the built nodes into the scene a few a frame: entering the tree and
 ## being drawn for the first time are the main thread's work. False if this
-## prepare has been given up.
-func _hang(job: int, waiting: Array[Node]) -> bool:
+## prepare has been given up (release() frees what was still waiting).
+func _hang(job: int) -> bool:
+	var total := _waiting.size()
 	var i := 0
-	while i < waiting.size():
+	while i < total:
 		var until := Time.get_ticks_usec() + HANG_MS * 1000
-		var most := mini(i + HANG_NODES, waiting.size())
+		var most := mini(i + HANG_NODES, total)
 		while i < most and Time.get_ticks_usec() < until:
-			_content.add_child(waiting[i])
+			_content.add_child(_waiting[i])
 			i += 1
-		progress.emit(0.95 + 0.04 * i / waiting.size())
+		progress.emit(0.95 + 0.04 * i / total)
 		await get_tree().process_frame
 		if job != _job:
-			for n: Node in waiting.slice(i):
-				n.free()
 			return false
+	_waiting = []
 	# The last ones are drawn before anything is shown.
 	for k in 3:
 		await get_tree().process_frame
@@ -189,20 +206,17 @@ func _hang(job: int, waiting: Array[Node]) -> bool:
 	return true
 
 
-## Ends the threads of builds that were given up.
-func _reap() -> void:
-	for i in range(_retired.size() - 1, -1, -1):
-		var thread: Thread = _retired[i][0]
-		if not thread.is_alive():
-			thread.wait_to_finish()
-			(_retired[i][1] as WorldBuild).discard()
-			_retired.remove_at(i)
-
-
 ## The latest reading of the ride: speed m/s; cadence rev/min (below 0 unknown,
 ## 0 coasting); grade as rise over run, NAN to take the road's; distance in
 ## metres since the route's start, laps included, NAN to let the view count.
 func set_motion(speed: float, cadence := -1.0, grade := NAN, distance := NAN) -> void:
+	# A distance after a long frame: ride the time of the frame first, so that
+	# it is compared with where the rider is now.
+	var now := Time.get_ticks_usec()
+	if state == State.RIDING and not paused and not is_nan(distance) and _ticks and now - _ticks > 200000:
+		ride(0.0, minf((now - _ticks) / 1e6, LONGEST_STALL))
+		_ticks = now
+		_owed = 0.0
 	_speed = clampf(speed, 0.0, 30.0)
 	_cadence = clampf(cadence, 0.0, 200.0) if cadence >= 0.0 else -1.0
 	_app_grade = clampf(grade, -0.3, 0.3) if not is_nan(grade) else NAN
@@ -243,23 +257,21 @@ func resume() -> void:
 
 
 ## Frees the scene and everything built for it, also in the middle of
-## `prepare`. The node itself stays and can prepare again. A build still
-## running is told to stop and is collected when it has.
+## `prepare`, and returns at once: a build still running is told to stop and
+## is collected when it has. The node itself stays and can prepare again.
 func release() -> void:
 	_job += 1
-	if _builder:
-		_build.cancelled = true
-		_retired.append([_builder, _build])
-		_builder = null
-		_build = null
-	_wait_tasks()
 	state = State.EMPTY
+	for n: Node in _waiting:
+		if is_instance_valid(n) and not n.get_parent():
+			n.free()
+	_waiting = []
 	for n: Node in [scene, _screen]:
 		if n:
 			remove_child(n)
 			n.free()
 	if _build:
-		_build.discard()
+		_build.retire()
 		_build = null
 	scene = null
 	_screen = null
@@ -282,17 +294,6 @@ func release() -> void:
 
 func _exit_tree() -> void:
 	release()
-	# The last chance to join: a thread waiting on the renderer is let through.
-	while not _retired.is_empty():
-		RenderingServer.force_sync()
-		OS.delay_msec(2)
-		_reap()
-
-
-func _wait_tasks() -> void:
-	if _build and _build.writing >= 0:
-		WorkerThreadPool.wait_for_task_completion(_build.writing)
-		_build.writing = -1
 
 
 func _fail(message: String) -> void:
@@ -415,23 +416,41 @@ func frame_rects() -> Array:
 
 
 func _process(delta: float) -> void:
-	if not _retired.is_empty():
-		_reap()
 	if state != State.RIDING:
 		return
 	_fit()
-	if not manual and not paused:
-		ride(delta)
+	# The engine caps `delta`, so after a long frame it says less time passed
+	# than did: the road ridden meanwhile is made up from the clock.
+	# Small differences are the engine smoothing its steps, or repaying them.
+	var now := Time.get_ticks_usec()
+	if _ticks:
+		_owed += (now - _ticks) / 1e6 - delta
+	_ticks = now
+	if manual or paused:
+		_owed = 0.0
+		return
+	var extra := 0.0
+	if absf(_owed) > 0.15:
+		extra = clampf(_owed, -delta, LONGEST_STALL)
+		_owed = 0.0
+	ride(delta, extra)
+
+
+func _notification(what: int) -> void:
+	# Time the host stopped the view on purpose is not owed.
+	if what == NOTIFICATION_UNPAUSED or what == NOTIFICATION_ENABLED:
+		_ticks = 0
+		_owed = 0.0
 
 
 ## One frame of riding: the position, the seam, the light, the rider and the
 ## camera. The view calls it itself; capture tools call it with their own clock.
-func ride(delta: float) -> void:
+func ride(delta: float, extra := 0.0) -> void:
 	_quiet += delta
 	if silence_timeout > 0.0 and _quiet > silence_timeout:
 		_speed = 0.0
 	_minutes += delta / 60.0
-	var step := _speed * delta
+	var step := _speed * maxf(delta + extra, 0.0)
 	_s += step
 	if _s >= route.length:
 		if route.loop:

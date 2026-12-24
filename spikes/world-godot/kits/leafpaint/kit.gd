@@ -177,11 +177,16 @@ static func flowers(mat: String, count: int, height: float, head: float, seed_: 
 		_blade(kit, "grass", root, lean, h, 0.02, 0.7)
 		var at := root + Vector3(0, h * 0.95, 0) + lean
 		var col := Color(rng.randf(), 1.0, 0, 1.0)
-		var j := kit.vertex(mat, at, Vector3.UP, col)
+		# A cup of five petals: the throat low and in shade, the tips raised
+		# and turned outwards, so that the head is two-toned and not a disc.
+		var j := kit.vertex(mat, at + Vector3(0, -head * 0.35, 0), Vector3(0, -0.4, 1.0).normalized(), col)
+		var turn := rng.randf() * TAU
 		for k in 10:
-			var a := TAU * k / 10
-			var r := head * (1.0 if k % 2 == 0 else 0.78)
-			kit.vertex(mat, at + Vector3(cos(a) * r, 0.012, sin(a) * r), Vector3.UP, col)
+			var a := turn + TAU * k / 10
+			var tip := k % 2 == 0
+			var r := head * (1.15 if tip else 0.5)
+			var out := Vector3(cos(a), 0, sin(a))
+			kit.vertex(mat, at + out * r + Vector3(0, head * (0.4 if tip else 0.0), 0), (Vector3.UP + out * 0.5).normalized(), col)
 		for k in 10:
 			kit.index(mat, j, j + 1 + k, j + 1 + (k + 1) % 10)
 	return kit

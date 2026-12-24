@@ -10,7 +10,10 @@ inbox = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 inbox.bind(("127.0.0.1", 0))
 inbox.settimeout(0.05)
 out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-port = 47831
+# A port that is free now, so that two tests at once do not cross.
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
 engine = subprocess.Popen([godot, "--path", here, "--rendering-method", "mobile", "--gpu-index", "0", "--",
     "--world", world, "--udp", str(port), "--report-to", str(inbox.getsockname()[1])],
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

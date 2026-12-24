@@ -434,12 +434,12 @@ func _place(p: Planting, kit: MeshKit, s: float, off: float, yaw := INF, size :=
 	if lift != INF:
 		at.y = centre.y + lift
 	var to := centre - at
-	_build(kit.build(part), at, atan2(to.x, to.z) if yaw == INF else yaw, size)
+	_build(kit, at, atan2(to.x, to.z) if yaw == INF else yaw, size)
 
 
 ## Adds a built thing to the props, which are drawn together.
-func _build(mesh: Mesh, at: Vector3, yaw: float, size := 1.0, range_end := 0.0) -> void:
-	_props.add(mesh, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * size), at), range_end)
+func _build(kit: MeshKit, at: Vector3, yaw: float, size := 1.0, range_end := 0.0) -> void:
+	_props.add(kit, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * size), at), range_end)
 
 
 ## The yaw that lays a mesh's z axis along the road at `s`.
@@ -452,7 +452,7 @@ func extras(root: Node3D, p: Planting) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
 	_paint_clouds(root)
-	_props = Batch.new(_material("prop", {"to_sun": _to_sun()}), 320.0)
+	_props = Batch.new(part, _material("prop", {"to_sun": _to_sun()}), 320.0)
 	_hamlet(p, rng)
 	_shores(p, rng)
 	_cols(p, rng)
@@ -517,7 +517,7 @@ func _shores(p: Planting, rng: RandomNumberGenerator) -> void:
 		var away: Vector3 = (centre - p.route.point(near[1])) * Vector3(1, 0, 1)
 		var out := away.normalized()
 		var at := centre + out * (float(lake[2]) * 1.1) + out.cross(Vector3.UP) * float(lake[3]) * 0.5
-		_build(Built.hut(rng).build(part), _ground_at(at.x, at.z), atan2(-out.x, -out.z) + 0.3, 1.6)
+		_build(Built.hut(rng), _ground_at(at.x, at.z), atan2(-out.x, -out.z) + 0.3, 1.6)
 
 
 ## The two saddles: bunting over the road, cairns, a cross.
@@ -550,7 +550,7 @@ func _herds(p: Planting, rng: RandomNumberGenerator) -> void:
 		for i in int(herd[3]):
 			var key := Vector2i(rng.randi() % 2, 0 if rng.randf() < 0.5 else 1 if rng.randf() < 0.7 else 2)
 			if not poses.has(key):
-				poses[key] = Kit.cow(key.x, key.y).build(part)
+				poses[key] = Kit.cow(key.x, key.y)
 			var at := s + rng.randf_range(-14.0, 14.0)
 			var off: float = herd[2] + signf(herd[2]) * rng.randf_range(-3.0, 14.0)
 			var q := p.route.point(at) + p.route.right(at) * off
@@ -562,8 +562,8 @@ func _herds(p: Planting, rng: RandomNumberGenerator) -> void:
 
 ## Great boulders by the road with marmots whistling on top.
 func _marmots(p: Planting, rng: RandomNumberGenerator) -> void:
-	var rock := Kit.boulder(1, 1.0, 2).build(part)
-	var beast := Built.marmot().build(part)
+	var rock := Kit.boulder(1, 1.0, 2)
+	var beast := Built.marmot()
 	for spot: Array in [["climb", 0.62, -7.5], ["climb", 0.68, 8.0], ["pines", 0.25, 7.0], ["pines", 0.9, -8.0],
 			["scree", 0.55, -7.0], ["wall", 0.12, 8.0], ["wall", 0.8, 9.0]]:
 		var s := _through(p, spot[0], spot[1])

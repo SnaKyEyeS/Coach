@@ -16,6 +16,9 @@ var _group := -1
 var batch := true  ## off (--no-batch): the pieces are drawn as built
 
 
+const UPLOAD_VERTICES := 40000  ## handed over between two pauses
+
+
 func _init(l: Landscape, p_world: World) -> void:
 	land = l
 	route = l.route
@@ -60,8 +63,16 @@ func finish(parent: Node3D) -> void:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 		_group = -1  # spent: the pool forgets it, so nothing may ask after it
 	_ground = world.ground_material(land)
+	# Off the main thread, the meshes are handed to the renderer a few at a
+	# frame (see Planting.spawn).
+	var paced := OS.get_thread_caller_id() != OS.get_main_thread_id()
+	var sent := 0
 	for r: Array in (_joined() if batch else _built):
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground, r[4])
+		sent += (r[0] as PackedVector3Array).size()
+		if paced and sent > UPLOAD_VERTICES:
+			sent = 0
+			OS.delay_msec(12)
 	_road(parent)
 	_stream(parent)
 	_ridges(parent)

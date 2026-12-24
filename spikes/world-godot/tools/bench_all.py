@@ -23,7 +23,8 @@ RIDER = str(round(40 / 3.6, 2))  # 40 km/h, m/s
 QUIET_LOAD = 1.5
 BUDGET = {"ms_p95": 12, "max_draws": 1200, "max_tris": 3_000_000, "instances": 300_000}
 COLUMNS = ["world", "tier", "pass", "at_m", "ms_p50", "ms_p95", "ms_p99", "gpu_ms", "max_draws",
-           "max_tris", "instances", "start_cached_s", "start_nothing_s", "load", "other_engines",
+           "max_tris", "instances", "start_cached_s", "start_nothing_s",
+           "longest_10s_cached_ms", "longest_10s_nothing_ms", "load", "other_engines",
            "quiet", "budget"]
 
 
@@ -48,11 +49,18 @@ def engine(args, headless=False, timeout=900):
         return ""
 
 
-def first_frame(out):
+def figure(out, start, word):
+    """The number at `word` of the line beginning `start`, or None."""
     for line in out.splitlines():
-        if line.startswith("first frame at "):
-            return float(line.split()[3])
+        if line.startswith(start):
+            return float(line.split()[word])
     return None
+
+
+def start_and_watch(args):
+    """Seconds to the first frame, and the longest frame in the ten after, ms."""
+    out = engine(args + ["--first-frame", "--watch", "10", "--speed", RIDER])
+    return figure(out, "first frame at ", 3), figure(out, "longest frame ", 2)
 
 
 def commit():
@@ -65,9 +73,9 @@ def commit():
 def bench(world, tier, seconds):
     base = ["--world", world, "--quality", tier]
     load, others = os.getloadavg()[0], engines()
-    nothing = first_frame(engine(base + ["--no-cache", "--first-frame"]))
+    nothing, nothing_held = start_and_watch(base + ["--no-cache"])
     engine(base + ["--prepare"], headless=True)
-    cached = first_frame(engine(base + ["--first-frame"]))
+    cached, cached_held = start_and_watch(base)
     out = engine(base + ["--speed", RIDER, "--bench", seconds, "--lap",
                          "--worst", str(OUT_DIR / "worst_places.json")])
     others = max(others, engines())
@@ -82,6 +90,8 @@ def bench(world, tier, seconds):
             **{key: int(r[key]) for key in ("max_draws", "max_tris", "instances") if key in r},
             "start_cached_s": "" if cached is None else f"{cached:.1f}",
             "start_nothing_s": "" if nothing is None else f"{nothing:.1f}",
+            "longest_10s_cached_ms": "" if cached_held is None else f"{cached_held:.0f}",
+            "longest_10s_nothing_ms": "" if nothing_held is None else f"{nothing_held:.0f}",
             "load": f"{load:.1f}", "other_engines": others,
             "quiet": "yes" if load <= QUIET_LOAD and others == 0 else "not quiet",
             "budget": ("over: " + " ".join(over) if over else "within") if found else "",
@@ -128,6 +138,7 @@ def main():
     head = [f"# World bench, {now:%Y-%m-%d %H:%M}", "",
             f"Commit {commit()}. Intel GPU, 1920x1080, vsync off, {args.seconds} s a pass, rider at 40 km/h.",
             "`worst`: held at the dearest place of the lap; `lap`: the whole lap once in the pass's time.",
+            "`longest_10s`: the longest frame in the ten seconds after the first one.",
             f"Starts are engine start to first frame. Budget: p95 12 ms, 1200 calls, 3 M triangles, 300 k instances.",
             f"A row is `not quiet` above a 1-minute load of {QUIET_LOAD} or with another engine running.", "",
             "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]

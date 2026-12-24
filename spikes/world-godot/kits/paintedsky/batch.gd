@@ -3,37 +3,40 @@ extends RefCounted
 ## each square of the map and draw distance. Surfaces drawn by solid.gdshader
 ## or solid_planted.gdshader all become one surface of prop.gdshader, their
 ## colours moved into the vertices; other materials keep a surface of their own.
+## It reads the MeshKits themselves: asking a mesh for its arrays back waits for
+## the renderer, a frame or so each time.
 
 var prop: ShaderMaterial  ## prop.gdshader, the world's so that the hour reaches it
 var cell := 300.0
+var material: Callable  ## World.part: a MeshKit's surface name to its material
 
 ## The pieces' origins lie far underground: foliage.gdshader shrinks what
 ## stands within a few metres of the eye, measured from the model's origin.
 const SUNK := -500.0
 
 var _groups := {}  # [square, range] -> {material -> arrays}
-var _read := {}  # Mesh -> [[material, arrays]]
 
 
-func _init(p_prop: ShaderMaterial, p_cell := 300.0) -> void:
+func _init(p_material: Callable, p_prop: ShaderMaterial, p_cell := 300.0) -> void:
+	material = p_material
 	prop = p_prop
 	cell = p_cell
 
 
 ## `range_end` 0 draws at any distance.
-func add(mesh: Mesh, at: Transform3D, range_end := 0.0) -> void:
+func add(kit: MeshKit, at: Transform3D, range_end := 0.0) -> void:
 	var square := Vector2i(floori(at.origin.x / cell), floori(at.origin.z / cell))
 	var centre := Vector3((square.x + 0.5) * cell, SUNK, (square.y + 0.5) * cell)
 	var key := [square, range_end]
 	if not _groups.has(key):
 		_groups[key] = {}
-	_append(_groups[key], mesh, Transform3D(at.basis, at.origin - centre))
+	_append(_groups[key], kit, Transform3D(at.basis, at.origin - centre))
 
 
 ## The same mesh in one piece, for a thing that moves by itself.
-func single(mesh: Mesh) -> ArrayMesh:
+func single(kit: MeshKit) -> ArrayMesh:
 	var group := {}
-	_append(group, mesh, Transform3D.IDENTITY)
+	_append(group, kit, Transform3D.IDENTITY)
 	return _build(group)
 
 
@@ -50,20 +53,11 @@ func flush(parent: Node3D) -> void:
 	_groups.clear()
 
 
-func _surfaces(mesh: Mesh) -> Array:
-	if not _read.has(mesh):
-		var out := []
-		for i in mesh.get_surface_count():
-			out.append([mesh.surface_get_material(i), mesh.surface_get_arrays(i)])
-		_read[mesh] = out
-	return _read[mesh]
-
-
-func _append(group: Dictionary, mesh: Mesh, at: Transform3D) -> void:
+func _append(group: Dictionary, kit: MeshKit, at: Transform3D) -> void:
 	var turn := Transform3D(at.basis.orthonormalized(), Vector3.ZERO)
-	for surface: Array in _surfaces(mesh):
-		var mat := surface[0] as ShaderMaterial
-		var a: Array = surface[1]
+	for surface: String in kit._surfaces:
+		var mat := material.call(surface) as ShaderMaterial
+		var a: Dictionary = kit._surfaces[surface]
 		var solid := mat != null and mat.shader.resource_path.get_file().begins_with("solid")
 		var key: Material = prop if solid else mat
 		if not group.has(key):
@@ -71,20 +65,15 @@ func _append(group: Dictionary, mesh: Mesh, at: Transform3D) -> void:
 				"u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array(),
 				"0": PackedFloat32Array(), "1": PackedFloat32Array(), "2": PackedFloat32Array(), "3": PackedFloat32Array()}
 		var g: Dictionary = group[key]
-		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var v: PackedVector3Array = a.v
 		var first: int = g.v.size()
 		g.v.append_array(at * v)
-		g.n.append_array(turn * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
-		g.c.append_array(a[Mesh.ARRAY_COLOR])
-		var index: Variant = a[Mesh.ARRAY_INDEX]
-		if index == null or index.is_empty():
-			for k in v.size():
-				g.i.append(first + k)
-		else:
-			for k: int in index:
-				g.i.append(first + k)
+		g.n.append_array(turn * (a.n as PackedVector3Array))
+		g.c.append_array(a.c)
+		for k: int in a.i:
+			g.i.append(first + k)
 		if not solid:
-			g.u.append_array(a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else _blank(v.size()))
+			g.u.append_array(a.u)
 			continue
 		var uv := PackedVector2Array()
 		var uv2 := PackedVector2Array()
@@ -112,12 +101,6 @@ func _number(mat: ShaderMaterial, name: String, fallback: Variant) -> Variant:
 
 func _colour(mat: ShaderMaterial, name: String, fallback: Color) -> Color:
 	return (_number(mat, name, fallback) as Color).srgb_to_linear()
-
-
-func _blank(n: int) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	out.resize(n)
-	return out
 
 
 func _fill(four: Array, n: int) -> PackedFloat32Array:
@@ -151,46 +134,3 @@ func _build(group: Dictionary) -> ArrayMesh:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	return mesh
 
-
-## Joins the MeshInstance3D children of `parent` that share a material and lie
-## in the same square of `cell` metres: pieces of ground, water and road.
-static func weld(parent: Node3D, nodes: Array, cell: float) -> void:
-	var groups := {}  # [material, square] -> nodes
-	for n: MeshInstance3D in nodes:
-		var mid := n.transform * n.mesh.get_aabb().get_center()
-		var key := [n.material_override, Vector2i(floori(mid.x / cell), floori(mid.z / cell))]
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(n)
-	for key: Array in groups:
-		if groups[key].size() < 2:
-			continue
-		var out := []
-		out.resize(Mesh.ARRAY_MAX)
-		var count := 0
-		var index := PackedInt32Array()
-		for n: MeshInstance3D in groups[key]:
-			var a := n.mesh.surface_get_arrays(0)
-			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
-				if a[slot] == null or a[slot].is_empty():
-					continue
-				var part: Variant = n.transform * v if slot == Mesh.ARRAY_VERTEX else a[slot]
-				if out[slot] == null:
-					out[slot] = part
-				else:
-					out[slot].append_array(part)
-			for k: int in a[Mesh.ARRAY_INDEX]:
-				index.append(count + k)
-			count += v.size()
-		out[Mesh.ARRAY_INDEX] = index
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = key[0]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(mi)
-		for n: Node in groups[key]:
-			parent.remove_child(n)
-			n.free()

@@ -108,6 +108,28 @@ static func build(kind: String) -> MeshKit:
 			kit.box("stone", Vector3(2.2, 4.4, 0), Vector3(0.7, 1.4, 0.7), Color.WHITE)
 			kit.box("timber", Vector3(-4.6, 2.6, 1.5), Vector3(0.12, 5.2, 0.12), Color.WHITE)
 			kit.box("red", Vector3(-3.85, 4.75, 1.5), Vector3(1.4, 0.8, 0.06), Color.WHITE)
+		"church":
+			# Whitewash and a needle spire: the thing the way down aims at.
+			kit.box("white", Vector3(0, 4.0, -5.0), Vector3(9.0, 8.0, 15.0), Color.WHITE)
+			for side: float in [-1.0, 1.0]:
+				kit.box("red", Vector3(side * 2.5, 9.6, -5.0), Vector3(6.4, 0.35, 16.0), Color.WHITE,
+					Basis(Vector3.FORWARD, side * 0.66))
+				for z: float in [-9.0, -5.0, -1.0]:
+					kit.box("dark", Vector3(side * 4.52, 4.2, z), Vector3(0.1, 3.2, 1.3), Color.WHITE)
+			kit.box("white", Vector3(0, 11.0, 4.4), Vector3(5.2, 22.0, 5.2), Color.WHITE)
+			for z: float in [1.75, 7.05]:
+				kit.box("dark", Vector3(0, 18.5, z), Vector3(1.5, 3.0, 0.1), Color.WHITE)
+			var tip := Vector3(0, 40.0, 4.4)
+			var eaves := [Vector3(-3.0, 22.0, 1.4), Vector3(3.0, 22.0, 1.4), Vector3(3.0, 22.0, 7.4), Vector3(-3.0, 22.0, 7.4)]
+			for i in 4:
+				kit.tri("red", eaves[i], eaves[(i + 1) % 4], tip, Color.WHITE)
+				kit.tri("red", eaves[(i + 1) % 4], eaves[i], tip, Color.WHITE)
+		"chalet":
+			kit.box("white", Vector3(0, 1.4, 0), Vector3(8.0, 2.8, 6.0), Color.WHITE)
+			kit.box("timber", Vector3(0, 3.9, 0), Vector3(8.0, 2.2, 6.0), Color.WHITE)
+			for x: float in [-2.2, 0.0, 2.2]:
+				kit.box("dark", Vector3(x, 3.9, 3.02), Vector3(0.9, 1.0, 0.08), Color.WHITE)
+			_roof(kit, "shingle", 4.0, 3.0, 5.0, 2.2)
 		"cairn":
 			var y := 0.0
 			for i in 6:

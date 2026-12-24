@@ -81,6 +81,42 @@ static func chapel() -> MeshKit:
 	return kit
 
 
+## A brick chapel, low and wide under slate, with a round window over a porch.
+static func chapel_brick() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box("stone", Vector3(0, 0.12, 0), Vector3(1.84, 0.5, 2.0), Color.WHITE)
+	kit.box("wall_brick", Vector3(0, 0.95, 0), Vector3(1.7, 1.3, 1.86), Color.WHITE)
+	for k in 5:
+		kit.box("wall_brick", Vector3(0, 1.66 + k * 0.12, 0), Vector3(1.5 - k * 0.3, 0.13, 1.84), Color.WHITE)
+	for side: float in [-1.0, 1.0]:
+		kit.box("roof_slate", Vector3(side * 0.55, 1.98, 0), Vector3(1.36, 0.1, 2.2), Color.WHITE, Basis(Vector3.FORWARD, side * 0.62))
+		kit.box("wood", Vector3(-1.12, 0.75, side * 0.5), Vector3(0.09, 1.3, 0.09), Color.WHITE)
+	# The porch over the door.
+	kit.box("roof_slate", Vector3(-1.08, 1.45, 0), Vector3(0.6, 0.08, 1.3), Color.WHITE, Basis(Vector3.BACK, 0.3))
+	kit.box("door", Vector3(-0.86, 0.75, 0), Vector3(0.04, 1.0, 0.6), Color.WHITE)
+	for z: float in [-0.94, 0.94]:
+		kit.blob("whitewash", Vector3(0, 1.35, z), Vector3(0.3, 0.3, 0.03), 1, 0.0, RandomNumberGenerator.new(), 1.0)
+		kit.blob("door", Vector3(0, 1.35, z * 1.03), Vector3(0.2, 0.2, 0.03), 1, 0.0, RandomNumberGenerator.new(), 1.0)
+	kit.box("wood", Vector3(0, 2.62, 0.7), Vector3(0.05, 0.5, 0.05), Color.WHITE)
+	kit.box("wood", Vector3(0, 2.72, 0.7), Vector3(0.05, 0.05, 0.28), Color.WHITE)
+	return kit
+
+
+## A pillar shrine: a tall stone post carrying a little roofed niche.
+static func chapel_shrine() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box("stone", Vector3(0, 0.15, 0), Vector3(0.9, 0.3, 0.9), Color.WHITE)
+	kit.box("stone", Vector3(0, 1.0, 0), Vector3(0.42, 1.5, 0.42), Color.WHITE)
+	kit.box("whitewash", Vector3(0, 2.15, 0), Vector3(0.7, 0.85, 0.7), Color.WHITE)
+	kit.box("niche", Vector3(-0.36, 2.15, 0), Vector3(0.03, 0.55, 0.42), Color.WHITE)
+	kit.box("candle", Vector3(-0.39, 2.0, 0), Vector3(0.03, 0.2, 0.1), Color.WHITE)
+	for side: float in [-1.0, 1.0]:
+		kit.box("tile", Vector3(side * 0.23, 2.76, 0), Vector3(0.62, 0.08, 0.98), Color.WHITE, Basis(Vector3.FORWARD, side * 0.7))
+	kit.box("wood", Vector3(0, 3.18, 0), Vector3(0.04, 0.4, 0.04), Color.WHITE)
+	kit.box("wood", Vector3(0, 3.24, 0), Vector3(0.04, 0.04, 0.24), Color.WHITE)
+	return kit
+
+
 ## A fingerpost at a crossroads.
 static func signpost() -> MeshKit:
 	var kit := MeshKit.new()

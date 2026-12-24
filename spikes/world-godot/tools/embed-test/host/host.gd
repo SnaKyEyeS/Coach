@@ -6,6 +6,9 @@ extends Control
 const WORLD := preload("res://vendor/coach-world/world_view.tscn")
 ## The longest a world being prepared may hold one of the interface's frames, ms.
 const HELD_MS := 30.0
+## The one frame in which a new scene is first drawn (its buffers, sky and
+## pipelines) is longer and cannot be cut up; it is held to this instead.
+const FIRST_DRAW_MS := 250.0
 
 var view: Control
 var failed: Array[String] = []
@@ -16,20 +19,25 @@ var measuring := false
 var last_frame := 0
 var longest := 0.0
 var longest_at := 0.0  ## the progress reported when it was
+var first_draw := 0.0
 
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	if measuring and last_frame:
 		var ms := (now - last_frame) / 1000.0
-		if ms > longest:
+		var at: float = values[-1] if values else 0.0
+		if at >= 0.939 and at <= 0.955:
+			first_draw = maxf(first_draw, ms)
+		elif ms > longest:
 			longest = ms
-			longest_at = values[-1] if values else 0.0
+			longest_at = at
 	last_frame = now
 
 
 func _measure() -> void:
 	longest = 0.0
+	first_draw = 0.0
 	last_frame = 0
 	measuring = true
 
@@ -42,6 +50,9 @@ func _held(name: String) -> void:
 	var busy := load1 > OS.get_processor_count() * 0.6
 	check(name + (" (machine busy: not held)" if busy else ""), busy or longest <= HELD_MS,
 		"longest frame %.1f ms at progress %.2f, load %.1f" % [longest, longest_at, load1])
+	if first_draw > 0.0:
+		check("  and its first draw" + (" (machine busy: not held)" if busy else ""),
+			busy or first_draw <= FIRST_DRAW_MS, "%.1f ms" % first_draw)
 
 
 func check(name: String, good: bool, got: Variant) -> void:
@@ -51,6 +62,13 @@ func check(name: String, good: bool, got: Variant) -> void:
 
 
 func _ready() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--quit-at="):
+			await _quit_mid_build(argument.get_slice("=", 1).to_float())
+			return
+		if argument == "--free-test":
+			await _free_at_random()
+			return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	view = WORLD.instantiate()
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -84,6 +102,87 @@ func _drive(seconds: float, speed: float, distance := NAN) -> void:
 		await _wait(0.25)
 
 
+## Frames held on purpose: the rider must be where the time, or the app's
+## distance, says, not where the engine's capped frame steps would leave him.
+func _stalls() -> void:
+	view.set_motion(8.0)
+	await get_tree().process_frame
+	var from: float = view.ride_position
+	var start := Time.get_ticks_usec()
+	for i in 4:
+		OS.delay_msec(600)
+		view.set_motion(8.0)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	var want: float = (Time.get_ticks_usec() - start) / 1e6 * 8.0
+	var went: float = view.ride_position - from
+	check("speed alone keeps up through stalls", absf(went - want) < 2.0, "%.1f m of %.1f" % [went, want])
+	var told := view.ride_position as float
+	for i in 4:
+		OS.delay_msec(600)
+		told += 0.6 * 8.0
+		view.set_motion(8.0, 85.0, NAN, told)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	# The app goes on as it does, four snapshots a second.
+	var since := Time.get_ticks_usec()
+	for i in 4:
+		await _wait(0.25)
+		var now := Time.get_ticks_usec()
+		told += (now - since) / 1e6 * 8.0
+		since = now
+		view.set_motion(8.0, 85.0, NAN, told)
+	check("with the app's distance, stalls are not counted twice", absf(view.ride_position - told) < 3.0,
+		"%.1f m, told %.1f" % [view.ride_position, told])
+	view.set_motion(8.0)
+
+
+## The engine ends while a world is being built. run.sh holds this to a time
+## limit and to a clean exit.
+func _quit_mid_build(after: float) -> void:
+	var v: Control = WORLD.instantiate()
+	v.options = {"no-cache": "1"}
+	add_child(v)
+	v.prepare("holloway")
+	await _wait(after)
+	print("quitting %.1f s into a build" % after)
+	get_tree().quit()
+
+
+## A view freed at twenty moments of a build, as a ride ended or lost early
+## would: the free returns at once and what was begun is collected afterwards.
+func _free_at_random() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Time.get_ticks_usec()
+	var slowest := 0
+	var stuck := 0
+	for i in 20:
+		var v: Control = WORLD.instantiate()
+		# Half of them from nothing, so that every stage comes round.
+		v.options = {"no-cache": "1"} if i % 2 == 0 else {}
+		add_child(v)
+		v.prepare("larch_climb", "", "igpu")
+		# Mostly early, where the stages are many; some well into the build.
+		var after := pow(rng.randf(), 2.0) * 12.0
+		await _wait(after)
+		var start := Time.get_ticks_msec()
+		v.free()
+		slowest = maxi(slowest, Time.get_ticks_msec() - start)
+		start = Time.get_ticks_msec()
+		while WorldBuild.any_retired() and Time.get_ticks_msec() - start < 60000:
+			await get_tree().process_frame
+		if WorldBuild.any_retired():
+			stuck += 1
+		print("freed %d of 20, %.1f s into a build" % [i + 1, after])
+	check("freeing a view mid-build returns at once", slowest < 100, "%d ms at most" % slowest)
+	check("every build given up is collected", stuck == 0, "%d stuck" % stuck)
+	await _wait(0.5)
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	check("no node left over", orphans == 0, orphans)
+	print("RESULT ", "OK" if failed.is_empty() else "FAILED " + str(failed))
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
 func _run(button: Button) -> void:
 	await view.prepare("no_such_world")
 	check("a bad world is an error, not a crash", errors.size() == 1, errors)
@@ -109,6 +208,13 @@ func _run(button: Button) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://embed.png")
 	print("shot ", ProjectSettings.globalize_path("user://embed.png"))
+
+	# The first seconds of a new world, ridden: nothing must be left to do.
+	_measure()
+	await _drive(10.0, 8.0)
+	_held("the first ten seconds of riding hold no frame long")
+	await _stalls()
+	at = view.ride_position
 
 	view.pause()
 	await _drive(1.0, 8.0)

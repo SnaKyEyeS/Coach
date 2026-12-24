@@ -2,9 +2,12 @@ extends Terrain
 ## The ground in square tiles, finer near the road, the tarns' water and the road.
 
 const TILE := 192.0
-const Batch := preload("../../kits/paintedsky/batch.gd")
 
-var _tiles: Array = []  # [origin, step]
+## Tiles to a side of the squares that are drawn in one piece: tile by tile the
+## ground is far more draw calls than triangles.
+const JOIN := 3
+
+var _squares: Array = []  # each a list of [origin, step]
 
 
 func begin(cached: Array = []) -> void:
@@ -13,20 +16,25 @@ func begin(cached: Array = []) -> void:
 		return
 	var reach: float = land.REACH
 	var side := ceili(reach * 2.0 / TILE)
+	var squares := {}
 	for cz in side:
 		for cx in side:
 			var o := land.origin + Vector2(cx, cz) * TILE
 			var mid := o + Vector2(TILE, TILE) * 0.5
 			var d: float = route.nearest(mid.x, mid.y, 620.0)[0]
-			_tiles.append([o, 3.0 if d < 165.0 else 8.0 if d < 560.0 else 32.0])
-	_built.resize(_tiles.size())
-	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _built[i] = _tile(_tiles[i][0], _tiles[i][1]), _tiles.size())
+			var key := Vector2i(cx / JOIN, cz / JOIN)
+			if not squares.has(key):
+				squares[key] = []
+			squares[key].append([o, 3.0 if d < 165.0 else 8.0 if d < 560.0 else 32.0])
+	_squares = squares.values()
+	_built.resize(_squares.size())
+	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _built[i] = _square(_squares[i]), _squares.size())
 
 
 func progress() -> float:
 	if _group < 0:
 		return 1.0
-	return float(WorkerThreadPool.get_group_processed_element_count(_group)) / _tiles.size()
+	return float(WorkerThreadPool.get_group_processed_element_count(_group)) / _squares.size()
 
 
 func arrays() -> Array:
@@ -40,9 +48,6 @@ func finish(parent: Node3D) -> void:
 	_ground = world.ground_material(land)
 	for r: Array in _built:
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground)
-	# Whole, the ground is far more draw calls than triangles: join the tiles.
-	Batch.weld(parent, parent.get_children().filter(func(n: Node) -> bool:
-		return n is MeshInstance3D and n.material_override == _ground), TILE * 3.0)
 	_road(parent)
 	for n in land.lakes.size():
 		var lake: Array = land.lakes[n]
@@ -91,6 +96,22 @@ func _torrent(parent: Node3D, line: Array) -> void:
 	mi.mesh = mesh
 	mi.material_override = world.torrent_material()
 	parent.add_child(mi)
+
+
+func _square(tiles: Array) -> Array:
+	var v := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var col := PackedColorArray()
+	var idx := PackedInt32Array()
+	for t: Array in tiles:
+		var tile := _tile(t[0], t[1])
+		var first := v.size()
+		v.append_array(tile[0])
+		nor.append_array(tile[1])
+		col.append_array(tile[2])
+		for k: int in tile[3]:
+			idx.append(first + k)
+	return [v, nor, col, idx]
 
 
 ## Vertex colour: r scree, g closeness to a lake shore.

@@ -14,9 +14,19 @@ float coins(vec2 p, float time) {
 				float h = hash21(n);
 				if (h > patchy * 1.25 - 0.12) continue;
 				vec2 at = n + 0.5 + (vec2(hash21(n + 3.1), hash21(n + 5.7)) - 0.5) * 0.5;
-				vec2 d = (q - at) * vec2(1.0, 1.5);
 				float r = 0.2 + 0.36 * hash21(n + 9.2);
-				light = max(light, 1.0 - smoothstep(r * 0.72, r, length(d)));
+				// No two holes in the leaves alike: each lies its own way, some
+				// round, some long, and half carry a second, smaller lobe.
+				float k = fract(h * 37.31);
+				float turn = fract(h * 91.73) * 6.283;
+				vec2 along = vec2(cos(turn), sin(turn));
+				vec2 rel = q - at;
+				vec2 d = vec2(dot(rel, along), dot(rel, vec2(-along.y, along.x))) * vec2(1.0, 1.15 + 1.3 * k);
+				float dist = length(d);
+				if (fract(h * 53.17) > 0.5) {
+					dist = min(dist, length(d - vec2(r * 0.95, r * (k - 0.5))) + r * 0.3);
+				}
+				light = max(light, 1.0 - smoothstep(r * 0.72, r, dist));
 			}
 		}
 	}

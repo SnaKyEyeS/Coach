@@ -21,7 +21,7 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 		var high: float = rules.banks.get(route.scenery(i), rules.bank)
 		walls[0][i] = high if open != -1.0 else 0.0
 		walls[1][i] = high if open != 1.0 else 0.0
-		roof[i] = super.canopy(i)
+		roof[i] = rules.canopy.get(route.scenery(i), 0.0)
 	_walls = walls
 	_roof = roof
 
@@ -45,6 +45,10 @@ func bank(s: float, side: float) -> float:
 func canopy(s: float) -> float:
 	if _roof.is_empty():
 		return super(s)
-	var at := fposmod(s, route.length) if route.loop else clampf(s, 0.0, route.length - 1.0)
-	var i := mini(int(at), _roof.size() - 2)
-	return lerpf(_roof[i], _roof[i + 1], clampf(at - i, 0.0, 1.0))
+	# Route.weighted over the table: the same nine places, looked up.
+	var v := 0.0
+	for k in 9:
+		var at := s + (k - 4) * 70.0 / 8.0
+		at = fposmod(at, route.length) if route.loop else clampf(at, 0.0, route.length - 1.0)
+		v += _roof[int(at)] / 9.0
+	return v

@@ -79,6 +79,8 @@ func part(name: String) -> Material:
 		return _needles(name, tree, name.substr(tree.length()))
 	if look.ramps.has(name):
 		var params := {"to_sun": to_sun(), "sway": 0.035}
+		if look.has("deep_haze"):
+			params.merge({"deep_haze": Color(look.deep_haze[0]), "deep_amount": look.deep_haze[1]})
 		for i in 6:
 			params["c%d" % i] = Color(look.ramps[name][i])
 		match name:

@@ -191,14 +191,19 @@ screen, up to 1080 lines, and follows resizes. It writes only its cache, under `
 **Preparing does not hold the host's frames.** Loading, land, terrain, scatter, planting, `extras`
 and the rider are made on a thread, in nodes that are in no tree; they are then added to the scene a
 few a frame, drawn but not shown, so that the first sight of each thing is spread too. The embed test
-asserts that no frame is held more than 30 ms (on a machine with load above 0.6 per core it only
-prints the figure). `release()` during a build returns at once; the build is collected when it ends.
+asserts that no frame is held more than 30 ms, but for the one in which the new scene is first drawn
+(150 to 250 ms seen; held to 250), and on a machine with load above 0.6 per core it only prints the
+figures. `release()` during a build returns at once; the build is collected when it ends.
 `WorldView.cache_only = true` fills the cache without showing anything (works headless).
 
 So everything a world does up to and including `extras` runs **off the main thread**: build nodes and
 resources freely, but use nothing that needs the scene tree (`get_tree`, `global_position`,
 `look_at`: use `look_at_from_position`), and do not read meshes back where it can be avoided (each
 read waits for a frame).
+
+`world_ready` comes after all of that. A frame that is long all the same does not lose road: the
+view makes up from the clock what the engine's capped `delta` leaves out (up to 5 s), counted from
+the app's last `distance` if it sends one. The embed test stalls frames on purpose to check both.
 
 **The panels' colour.** Each world's `world.gd` has `const PANEL_COLOUR := "#13241b"` (its deepest
 shadow, lightness under 15 of 100); `tools/make_world_json.gd` writes it to `world.json` as
@@ -219,7 +224,7 @@ colour without it.
 | `--prepare` | fill the cache and quit; prints `progress 0.42` lines (headless is fine) |
 | `--stats` | build stages, instances per kind, and draw calls and triangles by owner |
 | `--bench S`, `--from M` or `--worst FILE`, `--lap` | frame times: over the route, held at a place, or held at the dearest place of the lap (kept in FILE); `--lap` adds the whole lap in S seconds |
-| `--first-frame` | quit once a frame is up, to time a start |
+| `--first-frame [--watch S]` | quit once a frame is up, to time a start; or ride S more seconds and print the longest frame |
 | `--no-batch`, `--no-fades` | to see what batching and fading cost or save |
 
 A datagram in is `speed [cadence]` as text or JSON with any of `speed, cadence, grade, distance`.
@@ -277,7 +282,7 @@ stitches, tuft of arching blades, bedded rock and prism, house with lit windows)
 - `cloudscape.gd`: clouds strewn and baked once into two panoramas that the sky and the water read.
 - `kit.gd`: painted dabs, grass, reeds, flowers, willows, poplars, crowns, firs, boulders.
 - `batch.gd` (with `shaders/prop.gdshader`): built things merged into one mesh per square of map, their
-  colours in the vertices; `weld` joins ground pieces that share a material.
+  colours in the vertices.
 - `shaders/`: `sky`, `weather` (cloud shadows), `brush` (strokes that keep their size on screen),
   `fields`, `foliage`, `solid` (and `solid_planted`, the same with the core fades), `road`, `water`,
   `bank`, `land`, `horizon`, `flyer`, `shadow`, `cloudbake`.

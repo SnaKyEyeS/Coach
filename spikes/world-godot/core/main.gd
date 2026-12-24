@@ -8,7 +8,8 @@ extends Node
 ## --hud (draw the tiles), --clock MINUTES, --clock-rate MINUTES_PER_SECOND,
 ## --capture DIR [--shots 1234], --film DIR [--frames N], --sheet DIR
 ## [--every 100], --bench SECONDS [--worst FILE] [--lap] [--report FILE],
-## --first-frame (quit once a frame is up, to time a start), --stats, --prepare
+## --first-frame [--watch SECONDS] (quit once a frame is up, to time a start; or
+## ride on and print the longest frame), --stats, --prepare
 ## (fill the geometry cache and quit; works headless).
 ## Cost knobs: --range, --density, --scale, --msaa 0|2|4, --smaa, --no-glow,
 ## --no-shadows, --no-extras, --no-fades, --no-batch, --no-cache, --time NAME.
@@ -78,6 +79,8 @@ func _load(id: String) -> void:
 	_tell({"event": "ready", "world": id, "length": view.route_length, "loop": view.route.loop,
 		"build_s": view.build_seconds})
 	if opts.has("first-frame"):
+		if opts.has("watch"):
+			await _watch(float(opts.watch))
 		get_tree().quit()
 		return
 	if opts.has("hud"):
@@ -343,6 +346,22 @@ func _bill() -> void:
 	for g: String in names:
 		if draws[g] >= 1.0 or tris[g] >= 2e4:
 			print("%-20s %6d %8.2f" % [g, draws[g], tris[g] / 1e6])
+
+
+## Rides on for `seconds` from the first frame and says the longest one: what
+## is left of the building after the world said it was ready.
+func _watch(seconds: float) -> void:
+	view.set_motion(_speed if _speed > 0.0 else 8.0)
+	view.silence_timeout = 0.0
+	var start := Time.get_ticks_usec()
+	var last := start
+	var longest := 0
+	while last - start < seconds * 1e6:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		longest = maxi(longest, now - last)
+		last = now
+	print("longest frame %.0f ms" % (longest / 1000.0))
 
 
 ## Frame times with vsync off, held to the budget; exit code 1 if the world is
