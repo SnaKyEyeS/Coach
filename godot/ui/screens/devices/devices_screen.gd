@@ -6,7 +6,7 @@ extends Screen
 ## while it is shown. Provisional: the mock-up is not yet reviewed.
 
 ## Widths of the columns "Used as", "Now", "Battery" and the last, when wide.
-const COLUMNS := [260, 130, 70]
+const COLUMNS := [260, 130, 120]
 const POWER_SOURCE := "ride.power_source"
 
 ## The reading of each shown device, by address.
@@ -136,8 +136,12 @@ func _device(device: CoreTypes.DeviceCard) -> Control:
 	var now := UI.label("", "H2")
 	_live[address] = [now, connection]
 	var battery: Variant = device.battery_percent if live else null
-	return _columns(name_cell, [uses, now,
-		UI.label(Format.whole(battery, "%") if battery != null else "–", "Muted")])
+	var charge := UI.label(Format.whole(battery, "%") if battery != null else "–", "Muted")
+	# A battery getting low is said in the core's words, which have the number.
+	if live and device.battery_low_text != null:
+		charge.text = str(device.battery_low_text)
+		charge.add_theme_color_override("font_color", Tokens.c("warning"))
+	return _columns(name_cell, [uses, now, charge])
 
 
 ## A new name for a device: the core's offer says that one is needed.

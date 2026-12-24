@@ -121,3 +121,25 @@ func test_the_account_is_connected_and_the_key_not_kept() -> void:
 	check(not stage.texts().contains("k1"), "and shown nowhere")
 	await _click(stage, _button(stage, "Disconnect"))
 	equal(_commands(stage, "disconnect_intervals").size(), 1, "and left again")
+
+
+func test_a_battery_is_said_only_when_it_is_low() -> void:
+	var stage := await open()
+	stage.shell.go("start")
+	await stage.frames(4)
+	check(not stage.texts().contains("Battery low"), "nothing while it is not")
+	stage.fixture.low_battery()
+	await stage.frames(4)
+	check(stage.texts().contains("Battery low, 15 %"), "before a ride")
+	check(stage.find_text("Ready") != null, "the trainer is still just ready")
+	var preparation: Dictionary = stage.fixture.object_of("preparation").duplicate(true)
+	preparation.devices[2].battery_low_text = "Battery low, 9 %"
+	stage.fixture.set_area("preparation", preparation)
+	await stage.frames(4)
+	check(stage.texts().contains(preparation.devices[2].text) and stage.texts().contains("Battery low, 9 %"),
+		"one that is not ready keeps its sentence, with the battery after it")
+	stage.shell.go("devices")
+	await stage.frames(4)
+	stage.fixture.set_area("devices", DeviceStates.of("battery_low"))
+	await stage.frames(4)
+	check(stage.texts().contains("Battery low, 15 %"), "on the devices screen")

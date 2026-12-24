@@ -121,6 +121,13 @@ func interrupt() -> void:
 	set_area("launch", {"is_ready": true, "unfinished": [_data.unfinished]})
 
 
+## The pedals' battery is getting low, as the rows before a ride say it.
+func low_battery() -> void:
+	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
+	preparation.devices = _data.battery_low.duplicate(true)
+	set_area("preparation", preparation)
+
+
 func services() -> PackedStringArray:
 	return PackedStringArray(["chat"])
 

@@ -71,23 +71,23 @@ func _file(file_name: String, folder: String) -> Control:
 	return UI.vbox(6, [UI.caps("File"), UI.hbox(10, [UI.expand(words), button])])
 
 
-## The road of the file, from above and from the side; null without either.
+## The road of the ride as it is in the file, from above and from the side;
+## null without either. A file without positions has no map. Strava draws its
+## own map under the line, and names nothing on it.
 func _drawn(of: Variant) -> Control:
 	if of == null:
 		return null
 	var preview := CoreTypes.RoutePreview.new(of)
-	var map := preview.map
-	var altitudes: Array = preview.slices.map(func(slice: CoreTypes.Slice) -> float:
-		return lerpf(preview.lowest_m, preview.highest_m, slice.from))
 	var row := UI.hbox(12)
-	if map.size() > 1:
-		var from_above := RouteMap.new(map)
+	if preview.map.size() > 1:
+		var from_above := RouteMap.new(preview.map)
 		from_above.name = "Map"
 		from_above.custom_minimum_size = Vector2(200, 130)
 		row.add_child(from_above)
-	if altitudes.size() > 1:
-		var from_the_side := Heights.new(altitudes)
-		from_the_side.name = "Heights"
+	if preview.slices.size() > 1:
+		var from_the_side := RouteProfile.new(preview)
+		from_the_side.name = "Profile"
+		from_the_side.custom_minimum_size.y = 130
 		row.add_child(UI.expand(from_the_side))
 	if row.get_child_count() == 0:
 		row.free()
@@ -119,31 +119,3 @@ func _foot(upload_url: String, offers: Array) -> Control:
 	for node: Control in [after, upload, afterwards]:
 		node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return UI.flow(12, [upload, UI.spacer(), after])
-
-
-## The altitudes as they are in the file, at even distances: their shape.
-class Heights extends Control:
-	## A road flatter than this many metres is drawn flat, not stretched to fill.
-	const LEAST_SPAN := 40.0
-
-	var altitudes: Array
-
-	func _init(of: Array) -> void:
-		altitudes = of
-		custom_minimum_size = Vector2(120, 130)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
-
-	func _draw() -> void:
-		var lowest: float = altitudes.min()
-		var span := maxf(float(altitudes.max()) - lowest, LEAST_SPAN)
-		var base := size.y - 4.0
-		var top := PackedVector2Array()
-		for i in altitudes.size():
-			top.append(Vector2(size.x * i / (altitudes.size() - 1),
-				base - 3.0 - (float(altitudes[i]) - lowest) / span * (base - 9.0)))
-		var area := top.duplicate()
-		area.append(Vector2(size.x, base))
-		area.append(Vector2(0, base))
-		draw_colored_polygon(area, Color(Tokens.c("text"), 0.12))
-		draw_polyline(top, Tokens.c("text_soft"), 1.5, true)

@@ -59,6 +59,16 @@ func _devices(preparation: Dictionary) -> Control:
 		var words := UI.vbox(3, [name_label])
 		if connection != "connected":
 			words.add_child(UI.paragraph(str(entry.text), "SmallMuted", 1.3))
+		# Said only when the battery is getting low: in the place of "Ready", or
+		# under the sentence of one that is not.
+		var low := Format.text(entry, "battery_low_text") if _ready_for_commands else ""
+		if low:
+			var battery := state
+			if connection != "connected":
+				battery = UI.paragraph(low, "SmallMuted", 1.3)
+				words.add_child(battery)
+			battery.text = low
+			battery.add_theme_color_override("font_color", Tokens.c("warning"))
 		var row := UI.hbox(10, [DeviceStatus.dot_of(connection, 10), UI.expand(words), state])
 		# What a ready one does is still to be read.
 		row.tooltip_text = str(entry.text)

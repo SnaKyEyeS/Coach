@@ -953,6 +953,10 @@ def main():
     step6(data)
     data["states"]["strava_post"] = {"post": None}
     data["strava_post"] = strava_post()
+    # The devices before a ride with the pedals' battery getting low.
+    low = [dict(one) for one in data["states"]["preparation"]["devices"]]
+    low[1].update({"battery_percent": 15, "battery_low_text": "Battery low, 15 %"})
+    data["battery_low"] = low
     out = HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")
