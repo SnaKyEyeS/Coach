@@ -2,6 +2,7 @@
 //! and the responses it indicates.
 
 use super::super::{CodecError, Reader};
+use super::resistance::TargetResistance;
 use crate::units::{GradePercent, MetresPerSecond, Watts};
 
 /// Op codes of the control point.
@@ -10,6 +11,8 @@ pub mod op_code {
     pub const REQUEST_CONTROL: u8 = 0x00;
     /// Reset.
     pub const RESET: u8 = 0x01;
+    /// Set target resistance level.
+    pub const SET_TARGET_RESISTANCE: u8 = 0x04;
     /// Set target power.
     pub const SET_TARGET_POWER: u8 = 0x05;
     /// Start or resume.
@@ -99,6 +102,8 @@ pub enum ControlPointCommand {
     RequestControl,
     /// Return every control setting to its default. Ends control permission.
     Reset,
+    /// Brake at this level.
+    SetTargetResistance(TargetResistance),
     /// Hold this power (ERG mode).
     SetTargetPower(Watts),
     /// Start or resume the training session.
@@ -116,6 +121,7 @@ impl ControlPointCommand {
         match self {
             Self::RequestControl => op_code::REQUEST_CONTROL,
             Self::Reset => op_code::RESET,
+            Self::SetTargetResistance(_) => op_code::SET_TARGET_RESISTANCE,
             Self::SetTargetPower(_) => op_code::SET_TARGET_POWER,
             Self::StartOrResume => op_code::START_OR_RESUME,
             Self::StopOrPause(_) => op_code::STOP_OR_PAUSE,
@@ -129,6 +135,7 @@ impl ControlPointCommand {
         let mut out = vec![self.op_code()];
         match self {
             Self::RequestControl | Self::Reset | Self::StartOrResume => {}
+            Self::SetTargetResistance(level) => level.encode_into(&mut out),
             Self::SetTargetPower(watts) => out.extend(watts.0.to_le_bytes()),
             Self::StopOrPause(which) => out.push(which.code()),
             Self::SetSimulation(parameters) => parameters.encode_into(&mut out),
@@ -146,6 +153,9 @@ impl ControlPointCommand {
         Ok(match r.u8()? {
             op_code::REQUEST_CONTROL => Self::RequestControl,
             op_code::RESET => Self::Reset,
+            op_code::SET_TARGET_RESISTANCE => {
+                Self::SetTargetResistance(TargetResistance::read(&mut r)?)
+            }
             op_code::SET_TARGET_POWER => Self::SetTargetPower(Watts(r.i16()?)),
             op_code::START_OR_RESUME => Self::StartOrResume,
             op_code::STOP_OR_PAUSE => Self::StopOrPause(StopOrPause::from_code(r.u8()?)?),

@@ -361,6 +361,18 @@ pub static POWER_MATCHING: Setting<bool> = Setting::toggle(
     true,
 );
 
+/// Whose power counts unless another is chosen before the ride (decision 4).
+pub static POWER_SOURCE: Setting<String> = Setting::choice(
+    "ride.power_source",
+    "Power measured by",
+    "Whose power is shown, recorded and held to the target. It can be changed before each ride.",
+    "power_meter",
+    &[
+        option("power_meter", "Pedals"),
+        option("trainer", "Trainer"),
+    ],
+);
+
 /// How much the altitudes of a route file are smoothed.
 pub static ROUTE_SMOOTHING: Setting<i64> = Setting::integer(
     "route.smoothing",
@@ -413,6 +425,7 @@ pub static ALL: &[&SettingSpec] = &[
     &COACH_FREEDOM.spec,
     &COACH_SEES_LIVE_RIDE.spec,
     &AUTO_PAUSE.spec,
+    &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,
     &ROUTE_SMOOTHING.spec,
     &ZONE_BAR.spec,

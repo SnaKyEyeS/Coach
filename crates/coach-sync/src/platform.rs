@@ -1,0 +1,313 @@
+//! What a platform can do, whatever its name.
+//!
+//! A platform implements the traits for what it offers; the rest of the app only
+//! knows these. All calls block until the platform has answered or a timeout has
+//! passed: make them on a thread that may block (`tokio::task::spawn_blocking`),
+//! as those of the store.
+
+use std::time::Duration;
+
+use coach_core::metrics::PowerZones;
+use coach_core::model::{HeartRateZones, PlannedSession, ProfileValue, RiderOn, Sex};
+use jiff::civil::{Date, DateTime};
+
+/// Why a platform did not do as asked.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PlatformError {
+    /// There is no connection. Nothing was sent.
+    #[error("no connection: {0}")]
+    Offline(String),
+    /// It was sent, and no answer came: it may have been done or not.
+    #[error("no answer: {0}")]
+    NoAnswer(String),
+    /// The key or token is not accepted.
+    #[error("the credentials were refused")]
+    Unauthorised,
+    /// Too much was asked.
+    #[error("too many requests")]
+    RateLimited {
+        /// How long to wait, if it said.
+        retry_after: Option<Duration>,
+    },
+    /// It has no such thing.
+    #[error("it does not exist there")]
+    NotFound,
+    /// It understood and does not want it. Trying again is no use.
+    #[error("{0}")]
+    Refused(String),
+    /// It has a fault of its own.
+    #[error("the server has a fault (status {0})")]
+    ServerFault(u16),
+    /// It answered something this app does not understand. The answer itself is not
+    /// repeated here: it may hold secrets.
+    #[error("the answer was not understood: {0}")]
+    NotUnderstood(String),
+    /// The platform cannot do it, or the app cannot do it there yet.
+    #[error("{0}")]
+    NotSupported(&'static str),
+}
+
+/// A ride to send.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RideUpload<'a> {
+    /// The app's identifier, by which it can be known again.
+    pub external_id: &'a str,
+    /// Its name.
+    pub name: &'a str,
+    /// What to say about it; may be empty.
+    pub description: &'a str,
+    /// The FIT file.
+    pub file: &'a [u8],
+    /// The platform's identifier of the session it fulfilled, if that is there.
+    pub session: Option<&'a str>,
+}
+
+/// A ride that has arrived.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentRide {
+    /// What the platform calls it, if it said.
+    pub id: Option<String>,
+    /// It had the file already.
+    pub was_known: bool,
+}
+
+/// A planned session to send.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SessionUpload<'a> {
+    /// The app's identifier, by which it can be known again.
+    pub external_id: &'a str,
+    /// What the platform calls it, if it is there.
+    pub id: Option<&'a str>,
+    /// An earlier attempt had no answer: it may be there without the app knowing.
+    pub may_exist: bool,
+    /// The session.
+    pub session: &'a PlannedSession,
+}
+
+/// A planned session to delete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionRef<'a> {
+    /// The app's identifier.
+    pub external_id: &'a str,
+    /// What the platform calls it. Without, it must be looked for.
+    pub id: Option<&'a str>,
+}
+
+/// A planned session as the platform has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteSession {
+    /// What the platform calls it.
+    pub id: String,
+    /// The app's identifier, if the app made it.
+    pub external_id: Option<String>,
+    /// The day.
+    pub date: Date,
+    /// Its name.
+    pub title: String,
+    /// Its text, with the steps in the platform's own way of writing.
+    pub description: String,
+}
+
+/// Rides and planned sessions can be sent there.
+pub trait SyncTarget: Send + Sync {
+    /// The platform's name. It is stored: never change it.
+    fn name(&self) -> &'static str;
+
+    /// Sends a ride. Sending the same file again must not make a second ride.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError>;
+
+    /// Creates a planned session, or brings it up to date. Returns it as it is
+    /// there now.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn upsert_session(&self, session: &SessionUpload<'_>) -> Result<RemoteSession, PlatformError>;
+
+    /// Deletes a planned session. One that is not there is no error.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn delete_session(&self, session: &SessionRef<'_>) -> Result<(), PlatformError>;
+}
+
+/// Planned sessions can be read from there.
+pub trait SessionSource: Send + Sync {
+    /// Those from one day to another, both included.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn sessions(&self, first: Date, last: Date) -> Result<Vec<RemoteSession>, PlatformError>;
+
+    /// The one with this identifier; `None` if it does not exist (any more).
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn session(&self, id: &str) -> Result<Option<RemoteSession>, PlatformError>;
+}
+
+/// A ride as a platform lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteActivity {
+    /// What the platform calls it.
+    pub id: String,
+    /// When it began, where the rider was.
+    pub started_at: DateTime,
+    /// What it says of it.
+    pub content: ActivityContent,
+}
+
+/// What a platform says of a ride.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ActivityContent {
+    /// Something.
+    Open {
+        /// Its name.
+        name: String,
+        /// The app's identifier, if the app sent it.
+        external_id: Option<String>,
+        /// Seconds from start to end.
+        elapsed_s: Option<u32>,
+        /// Metres.
+        distance_m: Option<f64>,
+        /// Training load.
+        load: Option<f64>,
+    },
+    /// Only that it exists: another platform owns it and forbids to pass it on.
+    /// The usual case for rides that came through Strava. Its file cannot be
+    /// fetched either.
+    Withheld {
+        /// Who owns it.
+        owner: String,
+    },
+}
+
+/// Rides can be read from there.
+pub trait ActivitySource: Send + Sync {
+    /// Those from one day to another, both included.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn activities(&self, first: Date, last: Date) -> Result<Vec<RemoteActivity>, PlatformError>;
+
+    /// The file a ride was made from, as it was uploaded.
+    ///
+    /// # Errors
+    /// [`PlatformError`]; [`PlatformError::NotFound`] for one that is withheld.
+    fn original_file(&self, id: &str) -> Result<Vec<u8>, PlatformError>;
+}
+
+/// Fitness and fatigue on a day.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FitnessDay {
+    /// The day.
+    pub date: Date,
+    /// Long-term load, a day ("CTL").
+    pub fitness: f64,
+    /// Short-term load, a day ("ATL").
+    pub fatigue: f64,
+    /// The load of that day.
+    pub load: f64,
+}
+
+/// The rider's figures as a platform has them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RemoteRider {
+    /// Body mass in kg.
+    pub weight_kg: Option<f64>,
+    /// Year of birth.
+    pub birth_year: Option<u16>,
+    /// Sex.
+    pub sex: Option<Sex>,
+    /// Functional threshold power in watts.
+    pub ftp_w: Option<u16>,
+    /// The same indoors.
+    pub indoor_ftp_w: Option<u16>,
+    /// Heart rate at threshold.
+    pub threshold_heart_rate: Option<u16>,
+    /// Highest heart rate.
+    pub max_heart_rate: Option<u16>,
+    /// Heart rate at rest.
+    pub resting_heart_rate: Option<u16>,
+    /// Power zones, if they are seven.
+    pub power_zones: Option<PowerZones>,
+    /// Heart-rate zones.
+    pub heart_rate_zones: Option<HeartRateZones>,
+}
+
+impl RemoteRider {
+    /// What is different from what the app has, as values to put to the rider. None
+    /// is to be taken over without asking (decision 66).
+    #[must_use]
+    pub fn differences(&self, own: &RiderOn) -> Vec<ProfileValue> {
+        let watts = |watts: Option<coach_core::units::Watts>| {
+            watts.and_then(|watts| u16::try_from(watts.0).ok())
+        };
+        let bpm = |bpm: Option<coach_core::units::Bpm>| bpm.map(|bpm| bpm.0);
+        let mut values = Vec::new();
+        let mut offer = |is_other: bool, value: Option<ProfileValue>| {
+            values.extend(value.filter(|_| is_other));
+        };
+        offer(
+            self.weight_kg != own.weight_kg,
+            self.weight_kg.map(ProfileValue::Weight),
+        );
+        offer(
+            self.birth_year != own.birth_year,
+            self.birth_year.map(ProfileValue::BirthYear),
+        );
+        offer(self.sex != own.sex, self.sex.map(ProfileValue::Sex));
+        offer(
+            self.ftp_w != watts(own.ftp),
+            self.ftp_w.map(ProfileValue::Ftp),
+        );
+        // The same as outdoors is none of its own.
+        let indoor = self.indoor_ftp_w.filter(|ftp| Some(*ftp) != self.ftp_w);
+        offer(
+            indoor != watts(own.indoor_ftp),
+            indoor.map(|ftp| ProfileValue::IndoorFtp(Some(ftp))),
+        );
+        offer(
+            self.max_heart_rate != bpm(own.max_heart_rate),
+            self.max_heart_rate.map(ProfileValue::MaxHeartRate),
+        );
+        offer(
+            self.threshold_heart_rate != bpm(own.threshold_heart_rate),
+            self.threshold_heart_rate
+                .map(ProfileValue::ThresholdHeartRate),
+        );
+        offer(
+            self.resting_heart_rate != bpm(own.resting_heart_rate),
+            self.resting_heart_rate.map(ProfileValue::RestingHeartRate),
+        );
+        offer(
+            self.power_zones != Some(own.power_zones),
+            self.power_zones.map(ProfileValue::PowerZones),
+        );
+        offer(
+            self.heart_rate_zones.as_ref() != Some(&own.heart_rate_zones),
+            self.heart_rate_zones
+                .clone()
+                .map(ProfileValue::HeartRateZones),
+        );
+        values
+    }
+}
+
+/// The rider's figures and fitness can be read from there.
+pub trait RiderSource: Send + Sync {
+    /// The rider's figures.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn rider(&self) -> Result<RemoteRider, PlatformError>;
+
+    /// Fitness from one day to another, both included; days it knows nothing of are
+    /// missing.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    fn fitness(&self, first: Date, last: Date) -> Result<Vec<FitnessDay>, PlatformError>;
+}

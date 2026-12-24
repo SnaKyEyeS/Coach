@@ -31,7 +31,7 @@ impl Demand {
         let Some(Setpoint::Power(target)) = snapshot.setpoint else {
             return None;
         };
-        let workout = engine.workout();
+        let workout = engine.workout()?;
         Some(Self {
             target,
             segment: snapshot.segment,

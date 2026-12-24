@@ -22,32 +22,38 @@ const SMOOTHING: Metres = Metres(20.0);
 pub(super) struct Road {
     /// Without one there are speed and distance, but no place.
     course: Option<Arc<Course>>,
+    parameters: RidingParameters,
     bike: VirtualBike,
     /// Ride time up to which the bicycle has moved.
     timer: Duration,
-    /// What was ridden before the bicycle set off: in a ride carried on.
-    before: Before,
 }
 
+/// What was ridden before a ride was interrupted.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(super) struct Before {
     pub(super) distance: f64,
     pub(super) climbed: f64,
+    pub(super) speed: f32,
 }
 
 impl Road {
     pub(super) fn new(course: Option<Arc<Course>>, parameters: RidingParameters) -> Self {
         Self {
             course,
+            parameters,
             bike: VirtualBike::new(parameters),
             timer: Duration::ZERO,
-            before: Before::default(),
         }
     }
 
-    /// Goes on from where a ride had come, at a standstill.
+    /// Goes on from where a ride had come, as after a pause.
     pub(super) fn restore(&mut self, before: Before, timer: Duration) {
-        self.before = before;
+        self.bike = VirtualBike::moving(
+            self.parameters,
+            MetresPerSecond(before.speed),
+            Metres(before.distance),
+            Metres(before.climbed),
+        );
         self.timer = timer;
     }
 
@@ -82,13 +88,13 @@ impl Road {
     }
 
     pub(super) fn distance(&self) -> Metres {
-        Metres(self.before.distance + self.bike.distance().0)
+        self.bike.distance()
     }
 
     pub(super) fn progress(&self) -> Option<CourseProgress> {
         let course = self.course.as_ref()?;
         Some(CourseProgress {
-            climbed: Metres(self.before.climbed + self.bike.climbed().0),
+            climbed: self.bike.climbed(),
             altitude: course.altitude_at(self.distance()),
             gradient: self.gradient()?,
         })

@@ -21,6 +21,7 @@ fn draft(changes: Vec<Change>) -> Draft {
         changes,
         reason: "Because.".to_owned(),
         evidence: Vec::new(),
+        about: None,
         expires_at: None,
     }
 }

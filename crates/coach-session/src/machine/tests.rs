@@ -1862,7 +1862,7 @@ fn essence(machine: &RideMachine) -> impl PartialEq + core::fmt::Debug + use<> {
     (
         (snapshot.elapsed, snapshot.remaining, snapshot.step),
         (snapshot.intensity_percent, snapshot.target),
-        snapshot.step_average,
+        (snapshot.step_average, snapshot.time_in_zones),
         snapshot.distance,
         snapshot.resistance.map(|r| r.aim),
         snapshot.history,
@@ -1897,6 +1897,9 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
         RideCommand::SwitchReference,
         RideCommand::Back,
         RideCommand::Back,
+        RideCommand::SkipTo(2),
+        RideCommand::Back,
+        RideCommand::Back,
         RideCommand::Mark("note".to_owned()),
     ];
     for mode in modes {
@@ -1904,7 +1907,7 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
         let mut bench = on(mode.clone(), config.clone())?;
         let header = head(&bench.machine)?;
         let mut moments = 0;
-        'ride: for command in commands.iter().cycle().take(42) {
+        'ride: for command in commands.iter().cycle().take(48) {
             for _ in 0..7 {
                 bench.run(1);
                 if bench.state() == RideState::Finished {

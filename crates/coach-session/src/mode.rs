@@ -2,17 +2,12 @@
 //! that have nothing to do with each other, given as data.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use coach_core::course::Course;
-use coach_core::units::{GradePercent, Watts};
-use coach_core::workout::{Limits, ResolvedWorkout, Step, Target, Workout, WorkoutError};
+use coach_core::units::GradePercent;
+use coach_core::workout::ResolvedWorkout;
 use coach_devices::control::ResistanceLevel;
 use coach_record::journal::{ModeRecord, ResistanceKind};
-
-/// Longest ride without a workout, also the longest that the journal's replay
-/// believes.
-const LONGEST: Duration = Duration::from_secs(48 * 3600);
 
 /// The slope of a ride that is nothing in particular: a flat road.
 pub const FREE_RIDE_SLOPE: GradePercent = GradePercent(0.0);
@@ -128,18 +123,4 @@ impl RideMode {
             course_m: self.course().map(|course| course.length().0),
         }
     }
-}
-
-/// What keeps the time of a ride without a workout: one step without a target
-/// and practically without an end. It has the timer, the pauses and the laps of
-/// every other ride.
-pub(crate) fn open_ended(ftp: Watts) -> Result<ResolvedWorkout, WorkoutError> {
-    let limits = Limits {
-        max_step: LONGEST,
-        max_total: LONGEST,
-        ..Limits::default()
-    };
-    Workout::new("Free ride")
-        .step(Step::new(LONGEST, Target::FreeRide))
-        .resolve(ftp, &limits)
 }

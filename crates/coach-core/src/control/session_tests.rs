@@ -56,7 +56,9 @@ fn ride(
             match event.kind {
                 EventKind::LapCompleted(lap) => laps.push(RiddenLap {
                     step: lap.step,
-                    planned: engine.workout().steps()[lap.step].target.watts_at(0.5),
+                    planned: engine
+                        .workout()
+                        .and_then(|workout| workout.steps()[lap.step].target.watts_at(0.5)),
                     summary: metrics.lap(event.at),
                 }),
                 EventKind::Paused(_) => metrics.pause(event.at),

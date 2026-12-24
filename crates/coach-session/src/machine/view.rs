@@ -7,6 +7,7 @@ use coach_core::control::MatchState;
 use coach_core::engine::{PauseReason, Phase, Setpoint};
 use coach_core::sample::Capability;
 use coach_core::units::{MetresPerSecond, Watts};
+use coach_core::workout::ResolvedWorkout;
 
 use super::RideMachine;
 use super::road::Road;
@@ -22,21 +23,19 @@ impl RideMachine {
     #[must_use]
     pub fn snapshot(&self) -> RideSnapshot {
         let engine = self.engine.snapshot();
-        let workout = self.engine.workout();
         RideSnapshot {
             state: self.state(),
             workout_name: self.workout_name.clone(),
             steps: Arc::clone(&self.steps),
-            step: self.step_position().filter(|_| self.has_workout()),
-            ftp: workout.ftp(),
-            max_power: workout.max_power(),
+            step: self.step_position(),
+            ftp: self.engine.ftp(),
+            max_power: self
+                .engine
+                .workout()
+                .map_or(Watts(i16::MAX), ResolvedWorkout::max_power),
             intensity_percent: engine.intensity,
             elapsed: engine.timer,
-            remaining: if self.has_workout() {
-                engine.time_left
-            } else {
-                Duration::ZERO
-            },
+            remaining: engine.time_left,
             target: self.target(),
             power: PowerReading {
                 source: self
@@ -51,6 +50,10 @@ impl RideMachine {
                 .as_ref()
                 .and_then(|metrics| metrics.current_lap().average_power)
                 .map(Watts::rounded),
+            time_in_zones: self
+                .metrics
+                .as_ref()
+                .map_or_else(Default::default, |metrics| metrics.ride().time_in_zones),
             cadence: self.cadence(),
             heart_rate: self.heart_rate(),
             speed: self.road.as_ref().map(|road| {

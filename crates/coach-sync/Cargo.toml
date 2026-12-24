@@ -1,0 +1,33 @@
+[package]
+name = "coach-sync"
+description = "What comes in and goes out: workout, route and activity files, the platforms Coach synchronises with, and the queue of what is still to be sent."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+coach-core.workspace = true
+coach-record.workspace = true
+coach-store.workspace = true
+embedded-io-adapters.workspace = true
+jiff.workspace = true
+# XML with the line and column of everything, which the error messages need.
+roxmltree.workspace = true
+rustyfit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+# Blocking, small, rustls: the store is blocking too, so sending is a job for a
+# blocking thread. No async runtime is involved.
+ureq.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

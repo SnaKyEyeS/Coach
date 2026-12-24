@@ -5,15 +5,14 @@ use std::time::Duration;
 
 use coach_core::codec::ftms::{
     ControlPointCommand, ControlPointResponse, FitnessMachineStatus, ResultCode,
-    SimulationParameters, StopOrPause,
+    SimulationParameters, StopOrPause, SupportedResistanceRange,
 };
 use coach_core::gatt::{characteristic as ch, service as svc};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
 use super::rider::{Noise, Rider};
-use crate::control::Load;
-use crate::control::command::{Command, ResistanceRange};
+use crate::control::{Load, ResistanceLevel};
 use crate::transport::{
     Characteristic, CharacteristicId, DeviceId, Discovery, Notifications, Properties, Service,
     TransportError, uuid16,
@@ -367,9 +366,9 @@ impl Peripheral {
         self.status(&FitnessMachineStatus::ControlPermissionLost);
     }
 
-    fn execute(&mut self, command: Command, rider: &mut Rider) -> ResultCode {
+    fn execute(&mut self, command: ControlPointCommand, rider: &mut Rider) -> ResultCode {
         use ControlPointCommand as C;
-        if command == Command::Standard(C::RequestControl) {
+        if command == C::RequestControl {
             if self.refusals > 0 {
                 self.refusals -= 1;
                 return ResultCode::ControlNotPermitted;
@@ -389,23 +388,19 @@ impl Peripheral {
         if let Some(&answer) = self.fixed_answers.get(&command.op_code()) {
             return answer;
         }
-        let command = match command {
-            Command::Standard(command) => command,
-            Command::Resistance(tenths) => {
-                let range = ResistanceRange::parse(LEVELS).unwrap_or_default();
-                let Some(level) = range.level(tenths) else {
-                    return ResultCode::InvalidParameter;
-                };
-                rider.load = Some(Load::Level(level));
-                return ResultCode::Success;
-            }
-        };
         match command {
             C::RequestControl => {}
             C::Reset => {
                 rider.load = None;
                 self.has_control = false;
                 self.status(&FitnessMachineStatus::Reset);
+            }
+            C::SetTargetResistance(target) => {
+                let range = SupportedResistanceRange::parse(LEVELS).unwrap_or_default();
+                let Some(share) = range.share_of(target) else {
+                    return ResultCode::InvalidParameter;
+                };
+                rider.load = Some(Load::Level(ResistanceLevel::percent(share * 100.0)));
             }
             C::SetTargetPower(watts) => {
                 if !(0..=MAX_TARGET).contains(&watts.0) {
@@ -454,9 +449,9 @@ impl Peripheral {
         if self.silent_control {
             return Ok(None);
         }
-        let (request, result) = match Command::parse(data) {
-            Some(command) => (command.op_code(), self.execute(command, rider)),
-            None => (
+        let (request, result) = match ControlPointCommand::parse(data) {
+            Ok(command) => (command.op_code(), self.execute(command, rider)),
+            Err(_) => (
                 data.first().copied().unwrap_or_default(),
                 ResultCode::NotSupported,
             ),

@@ -177,6 +177,9 @@ pub struct Draft {
     /// What it rests on: "ramp test of 31 December: 205 W".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<String>,
+    /// What gave rise to it, such as a ride.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<EntityLink>,
     /// When it is no longer worth deciding on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<Timestamp>,

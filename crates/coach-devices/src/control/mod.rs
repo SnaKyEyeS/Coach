@@ -5,7 +5,6 @@
 //! services; another protocol (a vendor's, FE-C over Bluetooth) is one more
 //! factory, not a change to the device supervisor.
 
-pub(crate) mod command;
 mod ftms;
 mod load;
 

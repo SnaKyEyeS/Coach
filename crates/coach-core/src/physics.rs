@@ -102,6 +102,24 @@ impl VirtualBike {
         }
     }
 
+    /// A bicycle on the move, which has covered and climbed something already: to
+    /// carry a ride on. A speed out of range is put within it.
+    #[must_use]
+    pub fn moving(
+        parameters: RidingParameters,
+        speed: MetresPerSecond,
+        distance: Metres,
+        climbed: Metres,
+    ) -> Self {
+        let speed = if speed.0.is_finite() { speed.0 } else { 0.0 };
+        Self {
+            speed: f64::from(speed.clamp(0.0, parameters.max_speed.0.max(0.0))),
+            distance: distance.0,
+            climbed: climbed.0,
+            parameters,
+        }
+    }
+
     /// Present speed.
     #[must_use]
     pub fn speed(&self) -> MetresPerSecond {
@@ -313,6 +331,29 @@ mod tests {
                 prop_assert!(bike.climbed <= bike.distance);
                 distance = bike.distance;
             }
+        }
+    }
+
+    #[test]
+    fn a_bicycle_on_the_move_goes_on_as_if_never_stopped() {
+        let parameters = RidingParameters::default();
+        let climb = GradePercent(3.0);
+        let ride = |bike: &mut VirtualBike| {
+            bike.advance(Watts(200), climb, Duration::from_secs(60));
+        };
+        let mut whole = VirtualBike::new(parameters);
+        ride(&mut whole);
+        // The speed is told with the precision of an f32.
+        let mut resumed =
+            VirtualBike::moving(parameters, whole.speed(), whole.distance(), whole.climbed());
+        ride(&mut whole);
+        ride(&mut resumed);
+        assert!((whole.distance().0 - resumed.distance().0).abs() < 1e-3);
+        assert!((whole.climbed().0 - resumed.climbed().0).abs() < 1e-3);
+        for (given, speed) in [(-1.0, 0.0), (f32::NAN, 0.0), (99.0, 22.0)] {
+            let zero = Metres(0.0);
+            let bike = VirtualBike::moving(parameters, MetresPerSecond(given), zero, zero);
+            assert_eq!(bike.speed().0, speed);
         }
     }
 }

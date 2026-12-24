@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::control::{FreezeReason, MatchState, Matching};
+use coach_core::metrics::ZONE_COUNT;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{self, CadenceTarget, ResolvedTarget};
 use coach_devices::control::Load;
@@ -254,6 +255,8 @@ pub struct RideSnapshot {
     pub power_3s: Option<Watts>,
     /// Reference power averaged over the current step so far.
     pub step_average: Option<Watts>,
+    /// Time spent in each of the rider's power zones so far, zone 1 first.
+    pub time_in_zones: [Duration; ZONE_COUNT],
     /// Cadence.
     pub cadence: Option<Rpm>,
     /// Heart rate.

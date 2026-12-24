@@ -28,6 +28,27 @@ pub struct JournalStamp {
     pub modified: Timestamp,
 }
 
+/// A stretch of a ride: one bar of the small picture of it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RideBar {
+    /// Its length in seconds.
+    pub seconds: u32,
+    /// Its average power in watts; none if nothing measured it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watts: Option<f64>,
+}
+
+/// The best average power of a ride over some time.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BestPower {
+    /// Over how many seconds.
+    pub seconds: u32,
+    /// In watts.
+    pub watts: f64,
+}
+
 /// The numbers of a ride, all derived from its journal and replaceable by
 /// reading that again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,6 +99,14 @@ pub struct RideFacts {
     pub load: Option<f64>,
     /// Seconds in each power zone, zone 1 first.
     pub zone_seconds: [u32; ZONE_COUNT],
+    /// What it looked like: its laps, or stretches of equal length.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shape: Vec<RideBar>,
+    /// Its best powers over the times of
+    /// [`CURVE_SECONDS`](crate::metrics::CURVE_SECONDS), as far as it is long
+    /// enough.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub best_powers: Vec<BestPower>,
     /// The FTP that intensity, load and zones are based on, in watts.
     pub ftp_w: i16,
     /// The rider's mass that speed and distance are based on, in kg.

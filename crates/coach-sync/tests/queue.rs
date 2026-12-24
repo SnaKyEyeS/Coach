@@ -1,0 +1,753 @@
+//! The queue and the rules for both sides, against a platform that does as told.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::{BTreeMap, VecDeque};
+use std::fs;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use coach_core::model::{
+    EntityLink, Id, PlannedSession, Record, Ride, SessionStatus, Source, SyncOperation, SyncState,
+};
+use coach_core::units::Instant;
+use coach_core::workout::{Step, Target, Workout};
+use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
+use coach_record::recover::finalise;
+use coach_store::{DataDir, Store};
+use coach_sync::platform::{
+    PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
+    SyncTarget,
+};
+use coach_sync::queue::{Difference, Halt, RunReport, SyncQueue, SyncStatus};
+use coach_sync::strava::Strava;
+use jiff::Timestamp;
+use jiff::civil::{Date, date};
+use tempfile::TempDir;
+
+/// What goes wrong with a request.
+#[derive(Clone)]
+enum Fault {
+    /// It does not get there.
+    Before(PlatformError),
+    /// It is done, and the answer is lost.
+    After(PlatformError),
+}
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+#[derive(Clone)]
+struct KeptRide {
+    external_id: String,
+    file: Vec<u8>,
+    session: Option<String>,
+}
+
+/// A platform in memory. Like a real one it writes texts in its own way.
+#[derive(Default)]
+struct Fake {
+    faults: Mutex<VecDeque<Fault>>,
+    sessions: Mutex<BTreeMap<String, RemoteSession>>,
+    rides: Mutex<Vec<KeptRide>>,
+    /// Requests, in order.
+    log: Mutex<Vec<String>>,
+    /// Done while the next request is under way.
+    meanwhile: Mutex<Option<Hook>>,
+}
+
+impl Fake {
+    fn fail(&self, faults: &[Fault]) {
+        self.faults.lock().unwrap().extend(faults.iter().cloned());
+    }
+
+    fn log(&self) -> Vec<String> {
+        std::mem::take(&mut *self.log.lock().unwrap())
+    }
+
+    fn serve<T>(
+        &self,
+        what: String,
+        act: impl FnOnce() -> Result<T, PlatformError>,
+    ) -> Result<T, PlatformError> {
+        self.log.lock().unwrap().push(what);
+        if let Some(hook) = self.meanwhile.lock().unwrap().take() {
+            hook();
+        }
+        let fault = self.faults.lock().unwrap().pop_front();
+        match fault {
+            Some(Fault::Before(error)) => Err(error),
+            Some(Fault::After(error)) => act().and(Err(error)),
+            None => act(),
+        }
+    }
+
+    fn only(&self) -> RemoteSession {
+        let sessions = self.sessions.lock().unwrap();
+        assert_eq!(sessions.len(), 1);
+        sessions.values().next().unwrap().clone()
+    }
+
+    fn edit(&self, change: impl FnOnce(&mut RemoteSession)) {
+        change(self.sessions.lock().unwrap().values_mut().next().unwrap());
+    }
+}
+
+impl SyncTarget for Fake {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+
+    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
+        self.serve(format!("ride {}", ride.name), || {
+            let mut rides = self.rides.lock().unwrap();
+            let was_known = rides.iter().any(|known| known.file == ride.file);
+            if !was_known {
+                rides.push(KeptRide {
+                    external_id: ride.external_id.to_owned(),
+                    file: ride.file.to_vec(),
+                    session: ride.session.map(str::to_owned),
+                });
+            }
+            Ok(SentRide {
+                id: Some("r1".to_owned()),
+                was_known,
+            })
+        })
+    }
+
+    fn upsert_session(&self, upload: &SessionUpload<'_>) -> Result<RemoteSession, PlatformError> {
+        let title = &upload.session.title;
+        self.serve(format!("session {title}"), || {
+            if title == "Refused" {
+                return Err(PlatformError::Refused("bad title".to_owned()));
+            }
+            let mut sessions = self.sessions.lock().unwrap();
+            let twin = sessions
+                .values()
+                .find(|s| s.external_id.as_deref() == Some(upload.external_id));
+            let found = upload
+                .id
+                .map(str::to_owned)
+                .filter(|id| sessions.contains_key(id));
+            // Only one that is told to looks for a twin.
+            let found = found.or_else(|| {
+                twin.filter(|_| upload.may_exist)
+                    .map(|twin| twin.id.clone())
+            });
+            let id = found.unwrap_or_else(|| format!("e{}", sessions.len() + 1));
+            let session = RemoteSession {
+                id: id.clone(),
+                external_id: Some(upload.external_id.to_owned()),
+                date: upload.session.date,
+                title: title.clone(),
+                description: format!("<p>{}</p>", upload.session.notes),
+            };
+            sessions.insert(id, session.clone());
+            Ok(session)
+        })
+    }
+
+    fn delete_session(&self, session: &SessionRef<'_>) -> Result<(), PlatformError> {
+        self.serve("delete".to_owned(), || {
+            self.sessions.lock().unwrap().retain(|id, known| {
+                session.id != Some(id) && known.external_id.as_deref() != Some(session.external_id)
+            });
+            Ok(())
+        })
+    }
+}
+
+impl SessionSource for Fake {
+    fn sessions(&self, first: Date, last: Date) -> Result<Vec<RemoteSession>, PlatformError> {
+        let sessions = self.sessions.lock().unwrap();
+        Ok(sessions
+            .values()
+            .filter(|s| (first..=last).contains(&s.date))
+            .cloned()
+            .collect())
+    }
+
+    fn session(&self, id: &str) -> Result<Option<RemoteSession>, PlatformError> {
+        Ok(self.sessions.lock().unwrap().get(id).cloned())
+    }
+}
+
+struct Bench {
+    store: Store,
+    fake: Arc<Fake>,
+    queue: SyncQueue,
+    clock: Arc<AtomicI64>,
+    root: TempDir,
+}
+
+const FIRST: Date = date(2026, 12, 24);
+const LAST: Date = date(2027, 4, 10);
+const DAY: Date = date(2026, 12, 26);
+
+impl Bench {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let start: Timestamp = "2026-12-24T18:00:00Z".parse().unwrap();
+        let clock = Arc::new(AtomicI64::new(start.as_millisecond()));
+        let store = open(&root, &clock);
+        let fake = Arc::new(Fake::default());
+        let queue = SyncQueue::new(store.clone(), fake.clone());
+        Self {
+            store,
+            fake,
+            queue,
+            clock,
+            root,
+        }
+    }
+
+    /// The app is started again: only what is on the disk is left.
+    fn restart(&mut self) {
+        self.store = open(&self.root, &self.clock);
+        self.queue = SyncQueue::new(self.store.clone(), self.fake.clone());
+    }
+
+    fn wait(&self, seconds: i64) {
+        self.clock.fetch_add(seconds * 1000, Ordering::Relaxed);
+    }
+
+    fn now(&self) -> Timestamp {
+        Timestamp::from_millisecond(self.clock.load(Ordering::Relaxed)).unwrap()
+    }
+
+    fn plan(&self, title: &str, day: Date) -> Id<PlannedSession> {
+        let session = PlannedSession::new(day, title);
+        self.store
+            .write(|w| w.insert(Source::User, session))
+            .unwrap()
+            .id
+    }
+
+    fn edit(&self, id: Id<PlannedSession>, change: impl FnOnce(&mut PlannedSession)) {
+        self.store.write(|w| w.edit(id, change)).unwrap();
+    }
+
+    fn session(&self, id: Id<PlannedSession>) -> PlannedSession {
+        self.store.read(|r| r.get(id)).unwrap().data
+    }
+
+    fn status(&self, id: Id<PlannedSession>) -> SyncStatus {
+        self.queue.status(EntityLink::Session(id)).unwrap()
+    }
+
+    fn run(&self) -> RunReport {
+        self.queue.run().unwrap()
+    }
+
+    fn differences(&self) -> Vec<Difference> {
+        self.queue
+            .reconcile(self.fake.as_ref(), FIRST, LAST)
+            .unwrap()
+    }
+
+    /// A planned session that is the same on both sides.
+    fn synced(&self) -> Id<PlannedSession> {
+        let id = self.plan("Long ride", DAY);
+        self.queue.send_session(id).unwrap();
+        assert_eq!(self.run().done, 1);
+        self.fake.log();
+        id
+    }
+
+    fn ride(&self) -> Record<Ride> {
+        let athlete = Athlete {
+            ftp_w: 200,
+            weight_kg: None,
+        };
+        let header = Header::new("test", "2026-12-24T09:00:00Z".parse().unwrap(), athlete);
+        let (dir, mut writer) = self.store.ride_store().create(&header).unwrap();
+        let mut put = |at, body| writer.append(&Entry::new(Instant(at), body)).unwrap();
+        put(0, Body::Start);
+        for second in 0..60 {
+            put(second * 1000 + 500, Body::Power { src: 1, w: 150 });
+        }
+        put(
+            60_000,
+            Body::Finished {
+                reason: FinishCause::Completed,
+            },
+        );
+        drop(writer);
+        finalise(&dir).unwrap();
+        self.store.index_ride(&dir).unwrap()
+    }
+}
+
+fn open(root: &TempDir, clock: &Arc<AtomicI64>) -> Store {
+    let clock = Arc::clone(clock);
+    let clock = move || Timestamp::from_millisecond(clock.load(Ordering::Relaxed)).unwrap();
+    Store::open_with_clock(DataDir::at(root.path()), Arc::new(clock)).unwrap()
+}
+
+fn offline() -> Fault {
+    Fault::Before(PlatformError::Offline("no network".to_owned()))
+}
+
+fn no_answer() -> PlatformError {
+    PlatformError::NoAnswer("it took too long".to_owned())
+}
+
+#[test]
+fn what_is_done_offline_is_sent_later_and_once() {
+    let mut bench = Bench::new();
+    let (first, second) = (bench.plan("First", DAY), bench.plan("Second", DAY));
+    assert_eq!(bench.status(first), SyncStatus::NotSent);
+    bench.queue.send_session(first).unwrap();
+    bench.wait(1);
+    bench.queue.send_session(second).unwrap();
+    // Asked for twice, it waits once, and keeps its place.
+    bench.wait(1);
+    bench.queue.send_session(first).unwrap();
+
+    bench.fake.fail(&[offline()]);
+    let report = bench.run();
+    assert_eq!(
+        (report.done, report.failed, report.halt),
+        (0, 1, Some(Halt::Offline))
+    );
+    // The others were not even tried.
+    assert_eq!(bench.fake.log(), ["session First"]);
+    assert!(matches!(
+        bench.status(first),
+        SyncStatus::Waiting { operation: SyncOperation::Push, next_attempt: None, problem: Some(problem), .. }
+            if problem == "no connection: no network"
+    ));
+
+    bench.restart();
+    bench.edit(first, |session| session.title = "First, renamed".to_owned());
+    assert_eq!(
+        bench.run(),
+        RunReport {
+            done: 2,
+            ..RunReport::default()
+        }
+    );
+    assert_eq!(
+        bench.fake.log(),
+        ["session First, renamed", "session Second"]
+    );
+    assert_eq!(bench.status(first), SyncStatus::Done { at: bench.now() });
+    assert_eq!(bench.run(), RunReport::default());
+    assert!(bench.fake.log().is_empty());
+}
+
+#[test]
+fn a_lost_answer_does_not_make_a_second_session() {
+    let bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    bench.fake.fail(&[Fault::After(no_answer())]);
+    let report = bench.run();
+    assert_eq!((report.failed, report.halt), (1, None));
+    assert_eq!(report.next, Some(bench.now() + Duration::from_secs(60)));
+    // Not before its time.
+    assert_eq!(bench.run().failed + bench.run().done, 0);
+    bench.wait(60);
+    assert_eq!(bench.run().done, 1);
+    bench.fake.only();
+}
+
+#[test]
+fn a_crash_in_the_middle_does_not_make_a_second_session() {
+    let mut bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    // The state as it is on the disk while the request is under way.
+    let kept = Arc::new(Mutex::new(None));
+    let (store, copy) = (bench.store.clone(), kept.clone());
+    *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        let state = store
+            .read(|r| r.sync_state("fake", EntityLink::Session(id)))
+            .unwrap();
+        *copy.lock().unwrap() = state;
+    }));
+    assert_eq!(bench.run().done, 1);
+    let state: SyncState = kept.lock().unwrap().take().unwrap().data;
+    bench.store.write(|w| w.set_sync_state(state)).unwrap();
+    bench.restart();
+    assert_eq!(bench.run().done, 1);
+    bench.fake.only();
+}
+
+#[test]
+fn a_refusal_does_not_hold_up_the_rest() {
+    let bench = Bench::new();
+    let (bad, good) = (bench.plan("Refused", DAY), bench.plan("Good", DAY));
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 2);
+    let report = bench.run();
+    assert_eq!((report.done, report.refused, report.halt), (1, 1, None));
+    assert_eq!(
+        bench.status(bad),
+        SyncStatus::Refused {
+            reason: "bad title".to_owned()
+        }
+    );
+    assert!(matches!(bench.status(good), SyncStatus::Done { .. }));
+    // It is not tried again until it is another.
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+    bench.edit(bad, |session| session.title = "Better".to_owned());
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.run().done, 1);
+}
+
+#[test]
+fn waiting_grows_and_ends() {
+    let bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    bench
+        .fake
+        .fail(&vec![Fault::Before(PlatformError::ServerFault(500)); 12]);
+    let mut waits = Vec::new();
+    while let Some(next) = bench.run().next {
+        let wait = next.duration_since(bench.now()).as_secs();
+        waits.push(wait);
+        bench.wait(wait);
+    }
+    assert_eq!(
+        waits,
+        [
+            60, 120, 240, 480, 960, 1920, 3840, 7680, 15360, 21600, 21600
+        ]
+    );
+    assert!(
+        matches!(bench.status(id), SyncStatus::Refused { reason } if reason.starts_with("given up after 12 attempts"))
+    );
+    // The rider asks again.
+    bench.queue.send_session(id).unwrap();
+    assert_eq!(bench.run().done, 1);
+}
+
+#[test]
+fn a_run_ends_when_going_on_is_no_use() {
+    let limited = PlatformError::RateLimited {
+        retry_after: Some(Duration::from_secs(90)),
+    };
+    for (error, count, halt, next) in [
+        (PlatformError::Unauthorised, 1, Halt::Unauthorised, None),
+        (limited, 1, Halt::RateLimited, Some(90)),
+        (
+            PlatformError::ServerFault(502),
+            3,
+            Halt::ServerDown,
+            Some(60),
+        ),
+    ] {
+        let bench = Bench::new();
+        for number in 0..5 {
+            bench.plan(&format!("S{number}"), DAY);
+        }
+        bench.queue.send_calendar(FIRST, LAST).unwrap();
+        bench.fake.fail(&vec![Fault::Before(error); count]);
+        let report = bench.run();
+        assert_eq!((report.failed, report.halt), (count, Some(halt)));
+        assert_eq!(
+            report.next,
+            next.map(|s| bench.now() + Duration::from_secs(s))
+        );
+        bench.wait(90);
+        assert_eq!(bench.run().done, 5);
+    }
+}
+
+#[test]
+fn what_changes_under_way_is_sent_again() {
+    let bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    let store = bench.store.clone();
+    *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        store
+            .write(|w| w.edit(id, |s| s.title = "Longer ride".to_owned()))
+            .unwrap();
+    }));
+    assert_eq!(bench.run().done, 1);
+    assert!(matches!(
+        bench.status(id),
+        SyncStatus::Waiting { problem: None, .. }
+    ));
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.only().title, "Longer ride");
+
+    // Withdrawn while it is being sent: it is deleted again.
+    bench.edit(id, |s| s.title = "Shorter ride".to_owned());
+    bench.queue.send_session(id).unwrap();
+    let queue = bench.queue.clone();
+    *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        queue.withdraw(EntityLink::Session(id)).unwrap();
+    }));
+    bench.run();
+    assert!(matches!(
+        bench.status(id),
+        SyncStatus::Waiting {
+            operation: SyncOperation::Remove,
+            ..
+        }
+    ));
+    bench.run();
+    assert!(bench.fake.sessions.lock().unwrap().is_empty());
+    assert_eq!(bench.status(id), SyncStatus::NotSent);
+}
+
+#[test]
+fn the_calendar_follows_what_is_planned_here() {
+    let bench = Bench::new();
+    let (kept, gone) = (bench.plan("Kept", DAY), bench.plan("Gone", DAY));
+    let done = bench.plan("Done", DAY);
+    bench.edit(done, |s| s.status = SessionStatus::Done);
+    bench.plan("Past", date(2026, 12, 1));
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 2);
+    bench.run();
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+    // What the platform is not told of makes no difference.
+    bench.edit(kept, |s| s.status = SessionStatus::Skipped);
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+    bench.store.write(|w| w.delete(gone)).unwrap();
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.only().title, "Kept");
+    assert_eq!(bench.store.read(|r| r.all::<SyncState>()).unwrap().len(), 1);
+}
+
+#[test]
+fn what_never_left_is_simply_forgotten() {
+    let bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    bench.queue.withdraw(EntityLink::Session(id)).unwrap();
+    assert_eq!(bench.status(id), SyncStatus::NotSent);
+    assert_eq!(bench.run(), RunReport::default());
+    // One whose answer was lost may be there: it is deleted.
+    bench.queue.send_session(id).unwrap();
+    bench.fake.fail(&[Fault::After(no_answer())]);
+    bench.run();
+    bench.queue.withdraw(EntityLink::Session(id)).unwrap();
+    bench.run();
+    assert!(bench.fake.sessions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_ride_goes_with_its_session_and_goes_once() {
+    let bench = Bench::new();
+    let session = bench.synced();
+    let ride = bench.ride();
+    bench
+        .store
+        .write(|w| w.fulfil_session(session, ride.id))
+        .unwrap();
+    let link = EntityLink::Ride(ride.id);
+    bench.queue.send_ride(ride.id).unwrap();
+    // The answer is lost: the platform knows the file again.
+    bench.fake.fail(&[Fault::After(no_answer())]);
+    bench.run();
+    bench.wait(60);
+    assert_eq!(bench.run().done, 1);
+    assert!(matches!(
+        bench.queue.status(link).unwrap(),
+        SyncStatus::Done { .. }
+    ));
+    let rides = bench.fake.rides.lock().unwrap().clone();
+    assert_eq!(rides.len(), 1);
+    assert_eq!(rides[0].external_id, format!("coach-ride-{}", ride.id));
+    assert_eq!(rides[0].session.as_deref(), Some("e1"));
+    let dir = bench.store.ride_dir(&ride.data);
+    assert_eq!(rides[0].file, fs::read(dir.fit_path()).unwrap());
+
+    bench.fake.log();
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.run();
+    // Also if the database is lost: the ride's own files know.
+    let state = bench
+        .store
+        .read(|r| r.sync_state("fake", link))
+        .unwrap()
+        .unwrap();
+    bench.store.write(|w| w.delete(state.id)).unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.run();
+    assert!(bench.fake.log().is_empty());
+    assert!(matches!(
+        bench.queue.status(link).unwrap(),
+        SyncStatus::Done { .. }
+    ));
+}
+
+#[test]
+fn a_ride_without_a_file_is_refused() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    fs::remove_file(bench.store.ride_dir(&ride.data).fit_path()).unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    assert_eq!(bench.run().refused, 1);
+    assert_eq!(
+        bench.queue.status(EntityLink::Ride(ride.id)).unwrap(),
+        SyncStatus::Refused {
+            reason: "the ride has no FIT file".to_owned()
+        }
+    );
+}
+
+#[test]
+fn strava_says_what_to_do_instead() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let strava = SyncQueue::new(bench.store.clone(), Arc::new(Strava));
+    strava.send_ride(ride.id).unwrap();
+    strava.run().unwrap();
+    assert!(matches!(
+        strava.status(EntityLink::Ride(ride.id)).unwrap(),
+        SyncStatus::Refused { reason } if reason.contains("strava.com")
+    ));
+    // Each platform has states of its own.
+    assert_eq!(
+        bench.queue.status(EntityLink::Ride(ride.id)).unwrap(),
+        SyncStatus::NotSent
+    );
+}
+
+#[test]
+fn the_same_on_both_sides_is_no_difference() {
+    let bench = Bench::new();
+    bench.synced();
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.run(), RunReport::default());
+}
+
+#[test]
+fn a_change_here_is_sent() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.edit(id, |s| s.move_to(date(2026, 12, 27)));
+    assert_eq!(bench.differences(), []);
+    bench.run();
+    assert_eq!(bench.fake.only().date, date(2026, 12, 27));
+}
+
+#[test]
+fn a_change_there_waits_for_the_rider() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let there = date(2026, 12, 28);
+    bench
+        .fake
+        .edit(|s| (s.date, s.title) = (there, "Ride with Jan".to_owned()));
+    let differences = bench.differences();
+    assert!(
+        matches!(&differences[..], [Difference::ChangedThere { session, is_text_changed: false, .. }] if *session == id)
+    );
+    // Nothing happens by itself, however often it is looked at.
+    assert_eq!(bench.differences(), differences);
+    bench.run();
+    assert_eq!(
+        (bench.session(id).date, bench.fake.only().date),
+        (DAY, there)
+    );
+
+    bench.queue.take_theirs(&differences[0]).unwrap();
+    let session = bench.session(id);
+    assert_eq!(
+        (session.date, session.title.as_str()),
+        (there, "Ride with Jan")
+    );
+    assert_eq!(session.moved_from, Some(DAY));
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.run(), RunReport::default());
+
+    // Or ours is put back.
+    bench.fake.edit(|s| s.date = date(2027, 6, 1));
+    assert_eq!(
+        bench.differences().len(),
+        1,
+        "also when it was moved far away"
+    );
+    bench.queue.send_session(id).unwrap();
+    bench.run();
+    assert_eq!(bench.fake.only().date, there);
+    assert_eq!(bench.differences(), []);
+}
+
+#[test]
+fn steps_changed_there_are_not_taken_over() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench
+        .fake
+        .edit(|s| (s.date, s.description) = (date(2026, 12, 28), "- 10m 50%".to_owned()));
+    let differences = bench.differences();
+    assert!(matches!(
+        differences[0],
+        Difference::ChangedThere {
+            is_text_changed: true,
+            ..
+        }
+    ));
+    bench.queue.take_theirs(&differences[0]).unwrap();
+    bench.run();
+    assert_eq!(bench.session(id).date, date(2026, 12, 28));
+    assert_eq!(bench.fake.only().description, "<p></p>");
+    assert_eq!(bench.differences(), []);
+}
+
+#[test]
+fn of_two_changes_ours_counts_and_theirs_is_told() {
+    for send_first in [false, true] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        bench.edit(id, |s| s.title = "Ours".to_owned());
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
+        let differences = bench.differences();
+        assert!(
+            matches!(&differences[..], [Difference::Overruled { theirs, .. }] if theirs.title == "Theirs")
+        );
+        if send_first {
+            bench.run();
+            assert_eq!(bench.fake.only().title, "Ours");
+            assert_eq!(bench.differences(), []);
+        }
+        // The rider thinks better of it.
+        bench.queue.take_theirs(&differences[0]).unwrap();
+        bench.run();
+        assert_eq!(
+            (bench.session(id).title, bench.fake.only().title),
+            ("Theirs".to_owned(), "Theirs".to_owned())
+        );
+        assert_eq!(bench.differences(), []);
+    }
+}
+
+#[test]
+fn what_was_deleted_there() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.fake.sessions.lock().unwrap().clear();
+    let differences = bench.differences();
+    assert_eq!(differences, [Difference::DeletedThere { session: id }]);
+    assert_eq!(bench.run(), RunReport::default());
+    // Changed here, it is wanted: it is made anew.
+    bench.edit(id, |s| s.title = "Still on".to_owned());
+    assert_eq!(bench.differences(), []);
+    bench.run();
+    assert_eq!(bench.fake.only().title, "Still on");
+    // Or it goes here too.
+    bench.fake.sessions.lock().unwrap().clear();
+    bench.queue.take_theirs(&bench.differences()[0]).unwrap();
+    assert!(bench.store.read(|r| r.find(id)).unwrap().is_none());
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+}
+
+#[test]
+fn a_change_of_the_workout_is_a_change() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let workout =
+        Workout::new("W").step(Step::new(Duration::from_secs(600), Target::percent(60.0)));
+    bench.edit(id, |s| s.workout = Some(workout.into()));
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+}

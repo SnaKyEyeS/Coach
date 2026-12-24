@@ -1,0 +1,59 @@
+//! What marks a ride as imported.
+//!
+//! An imported ride has a directory like any other: a journal, from which its
+//! numbers are made, and `state.json`. Beside them it has the file it came from,
+//! untouched, which is its master record (the journal was made from it), and
+//! `import.json`, an [`ImportNote`]. The note is what tells the index, also when
+//! it is made anew, that the ride was not recorded by the app.
+
+use std::fs;
+use std::io;
+
+use coach_record::store::RideDir;
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+/// File name of the note.
+pub const NOTE_FILE: &str = "import.json";
+/// File name of what was imported.
+pub const ORIGINAL_FILE: &str = "original.fit";
+
+/// Where an imported ride came from.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImportNote {
+    /// What the file was called.
+    pub file_name: String,
+    /// A hash of the file, to know it again.
+    pub hash: String,
+    /// What recorded the ride, if the file says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorder: Option<String>,
+    /// What to call the ride until the rider names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// When it was imported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imported_at: Option<Timestamp>,
+}
+
+impl ImportNote {
+    /// The note in a ride's directory; `None` if the app recorded the ride. A
+    /// damaged note still says that the ride was imported.
+    #[must_use]
+    pub fn of(dir: &RideDir) -> Option<Self> {
+        let bytes = fs::read(dir.path().join(NOTE_FILE)).ok()?;
+        Some(serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+}
+
+/// Deletes what an imported ride has besides the files of every ride.
+pub(crate) fn delete(dir: &RideDir) -> io::Result<()> {
+    for name in [ORIGINAL_FILE, NOTE_FILE] {
+        match fs::remove_file(dir.path().join(name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
+}

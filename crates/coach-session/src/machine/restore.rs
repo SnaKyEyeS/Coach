@@ -81,6 +81,7 @@ pub enum ResumeError {
 
 /// The state at the end of a journal.
 struct Past {
+    config: RideConfig,
     engine: Engine,
     metrics: Option<RideMetrics>,
     history: History,
@@ -100,12 +101,13 @@ struct Past {
 }
 
 impl Past {
-    fn new(engine: Engine, history: History, header: &Header) -> Self {
+    fn new(config: RideConfig, engine: Engine, history: History, header: &Header) -> Self {
         let reference = header
             .devices
             .iter()
             .find(|device| device.roles.contains(&Role::PowerReference));
         Self {
+            config,
             engine,
             metrics: None,
             history,
@@ -123,14 +125,14 @@ impl Past {
     }
 
     fn drive(&mut self, input: engine::Input, at: Instant) {
-        let ftp = self.engine.workout().ftp();
         for event in self.engine.handle(input, at).events {
-            follow(&mut self.metrics, ftp, &event);
+            follow(&mut self.metrics, &self.config, self.engine.ftp(), &event);
             self.expected.push_back(event);
         }
     }
 
-    fn take(&mut self, entry: &Entry) -> Result<(), ResumeError> {
+    /// `later` is what follows in the journal.
+    fn take(&mut self, entry: &Entry, later: &[Entry]) -> Result<(), ResumeError> {
         self.at = self.at.max(entry.at);
         self.drive(engine::Input::Tick, entry.at);
         let at = entry.at;
@@ -142,7 +144,7 @@ impl Past {
             | Body::Lap { .. }
             | Body::Intensity { .. }
             | Body::StepExtended { .. }
-            | Body::Finished { .. } => self.confirm(entry)?,
+            | Body::Finished { .. } => self.confirm(entry, later)?,
             Body::Power { src, w } if Some(src) == self.reference => {
                 self.power.push(Watts(w), at);
                 if let Some(metrics) = &mut self.metrics {
@@ -183,17 +185,18 @@ impl Past {
                 let from = self.altitude.replace(position.altitude_m);
                 let rise = from.map_or(0.0, |from| position.altitude_m - from);
                 self.before.climbed += rise.max(0.0);
-                self.moved(position.distance_m);
+                self.moved(position.distance_m, position.speed_mps);
             }
-            Body::Travel(travel) => self.moved(travel.distance_m),
+            Body::Travel(travel) => self.moved(travel.distance_m, Some(travel.speed_mps)),
             _ => {}
         }
         Ok(())
     }
 
     /// The simulated bicycle's record, one a second.
-    fn moved(&mut self, distance: f64) {
+    fn moved(&mut self, distance: f64, speed: Option<f32>) {
         self.before.distance = distance;
+        self.before.speed = speed.unwrap_or_default();
         self.second();
     }
 
@@ -225,7 +228,7 @@ impl Past {
 
     /// Takes an event of the engine: one that has been foreseen, or else one that
     /// somebody asked for.
-    fn confirm(&mut self, entry: &Entry) -> Result<(), ResumeError> {
+    fn confirm(&mut self, entry: &Entry, later: &[Entry]) -> Result<(), ResumeError> {
         if !self.is_expected(entry) && self.expected.is_empty() {
             // A step may end between two milliseconds: written down as the first.
             if matches!(
@@ -236,7 +239,7 @@ impl Past {
                 }
             ) {
                 self.drive(engine::Input::Tick, Instant(entry.at.0 + 1));
-            } else if let Some(input) = self.cause(&entry.body)? {
+            } else if let Some(input) = self.cause(&entry.body, later)? {
                 self.drive(input, entry.at);
             }
         }
@@ -248,7 +251,7 @@ impl Past {
     }
 
     /// What made the engine say this.
-    fn cause(&self, body: &Body) -> Result<Option<engine::Input>, ResumeError> {
+    fn cause(&self, body: &Body, later: &[Entry]) -> Result<Option<engine::Input>, ResumeError> {
         use engine::Input;
         Ok(Some(match *body {
             Body::Start => Input::Start,
@@ -262,7 +265,14 @@ impl Past {
             Body::Intensity { percent } => Input::SetIntensity(percent),
             Body::StepExtended { ms } => Input::Extend(std::time::Duration::from_millis(ms)),
             Body::Lap { end, .. } => match end {
-                LapEndCause::Skipped => Input::Skip,
+                // Which step was gone to comes right after it; none is the end.
+                LapEndCause::Skipped => {
+                    let next = later.iter().find_map(|entry| match entry.body {
+                        Body::StepStarted { step } => Some(step),
+                        _ => None,
+                    });
+                    next.map_or(Input::Skip, Input::SkipTo)
+                }
                 LapEndCause::Abandoned => Input::Back,
                 LapEndCause::Stopped => return Err(ResumeError::Finished),
                 LapEndCause::Completed => return Ok(None),
@@ -270,7 +280,7 @@ impl Past {
             // Of a step in which nothing was ridden: there is no lap to tell.
             Body::StepStarted { step } => {
                 if self.engine.snapshot().step.is_some_and(|now| step > now) {
-                    Input::Skip
+                    Input::SkipTo(step)
                 } else {
                     Input::Back
                 }
@@ -330,10 +340,15 @@ impl RideMachine {
             ..config
         };
         let mut machine = Self::new(mode, devices, roles, config, now)?;
-        let mut past = Past::new(machine.engine.clone(), machine.history.clone(), header);
+        let mut past = Past::new(
+            machine.config.clone(),
+            machine.engine.clone(),
+            machine.history.clone(),
+            header,
+        );
         let has_road = machine.road.is_some();
-        for entry in entries {
-            past.take(entry)?;
+        for (index, entry) in entries.iter().enumerate() {
+            past.take(entry, &entries[index + 1..])?;
             if !has_road && past.metrics.is_some() {
                 past.second();
             }

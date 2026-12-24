@@ -30,11 +30,12 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead};
 use std::time::Duration;
 
+use coach_core::metrics;
 use coach_core::units::Instant;
 
 use crate::journal::{
     Body, DeviceRecord, Entry, FinishCause, Header, JournalReader, Leg, LinkStatus, PositionRecord,
-    Role,
+    Role, Setpoint,
 };
 use channel::{Channel, Latest, Mean};
 
@@ -57,6 +58,8 @@ pub struct Second {
     pub at: Instant,
     /// Power according to the reference, never negative.
     pub power: Option<f64>,
+    /// Power asked for by the workout at the end of the second, if any was.
+    pub target: Option<f64>,
     /// Power according to the other meter.
     pub power2: Option<f64>,
     /// Cadence in rpm.
@@ -159,6 +162,32 @@ impl Ride {
         })
     }
 
+    /// What the ride looked like, in few stretches with their average power: its
+    /// laps if it has several, as a workout does, else pieces of equal length.
+    #[must_use]
+    pub fn shape(&self) -> Vec<(Duration, Option<f64>)> {
+        const SHORTEST_S: usize = 60;
+        const MOST: usize = 24;
+        let series: Vec<_> = self.seconds().map(|second| (second.at, second.power)).collect();
+        if self.laps().nth(1).is_none() {
+            let powers: Vec<_> = series.iter().map(|(_, power)| *power).collect();
+            return metrics::stretches(&powers, SHORTEST_S, MOST)
+                .into_iter()
+                .map(|(seconds, watts)| (Duration::from_secs(seconds as u64), watts))
+                .collect();
+        }
+        self.laps()
+            .map(|lap| {
+                let powers: Vec<_> = series
+                    .iter()
+                    .filter(|(at, _)| (lap.started_at.0 + 1..=lap.ended_at.0).contains(&at.0))
+                    .map(|(_, power)| *power)
+                    .collect();
+                (lap.timer, metrics::mean(&powers))
+            })
+            .collect()
+    }
+
     /// Time from start to end, pauses included.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
@@ -245,6 +274,8 @@ pub struct Replay {
     devices: BTreeMap<u32, DeviceRecord>,
     sources: BTreeMap<u32, Source>,
     reference: Option<u32>,
+    /// The power asked for now.
+    target: Option<f64>,
     position: Channel<Latest<Position>>,
     /// The odometer of the simulated bicycle, on a course or not.
     travel: Channel<Latest<Travel>>,
@@ -284,6 +315,7 @@ impl Replay {
             devices,
             sources: BTreeMap::new(),
             reference,
+            target: None,
             position: Channel::default(),
             travel: Channel::default(),
             phase: Phase::Ready,
@@ -353,6 +385,12 @@ impl Replay {
                 self.devices.insert(device.source, device.clone());
             }
             Body::Reference { src, .. } => self.reference = Some(src),
+            Body::Target(target) => {
+                self.target = match target {
+                    Setpoint::Erg { watts } => Some(f64::from(watts)),
+                    _ => None,
+                };
+            }
             Body::Link {
                 src,
                 state: LinkStatus::Lost,
@@ -501,6 +539,7 @@ impl Replay {
         let second = Second {
             at,
             power: of_reference.and_then(|c| c.power),
+            target: self.target,
             power2: other.and_then(|c| c.power),
             cadence: first(of_reference, |c| c.cadence),
             heart_rate: first(None, |c| c.heart_rate),

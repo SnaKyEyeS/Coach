@@ -28,6 +28,13 @@ pub const PEDALS: &str = "SIM Pedals";
 /// Name of the simulated heart-rate strap.
 pub const HEART_RATE: &str = "SIM HR Strap";
 
+/// Address of the simulated trainer.
+pub const TRAINER_ADDRESS: &str = "SIM:00:00:00:00:01";
+/// Address of the simulated pedals.
+pub const PEDALS_ADDRESS: &str = "SIM:00:00:00:00:02";
+/// Address of the simulated strap.
+pub const HEART_RATE_ADDRESS: &str = "SIM:00:00:00:00:03";
+
 /// Delay between sensor notifications.
 const PERIOD: Duration = Duration::from_secs(1);
 
@@ -64,9 +71,9 @@ impl SimTransport {
         let world = World {
             rider: Rider::new(),
             peripherals: vec![
-                Peripheral::trainer("SIM:00:00:00:00:01", TRAINER, seed),
-                Peripheral::power_meter("SIM:00:00:00:00:02", PEDALS, seed.wrapping_add(1)),
-                Peripheral::heart_rate("SIM:00:00:00:00:03", HEART_RATE, seed.wrapping_add(2)),
+                Peripheral::trainer(TRAINER_ADDRESS, TRAINER, seed),
+                Peripheral::power_meter(PEDALS_ADDRESS, PEDALS, seed.wrapping_add(1)),
+                Peripheral::heart_rate(HEART_RATE_ADDRESS, HEART_RATE, seed.wrapping_add(2)),
             ],
         };
         Self {

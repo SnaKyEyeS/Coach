@@ -176,6 +176,30 @@ impl Totals {
     }
 }
 
+/// The numbers of a series of powers in watts, one for each second; `None` is a
+/// gap. For a stretch of a finished ride, or for what a workout asks for.
+#[must_use]
+pub fn power_summary(
+    powers: impl IntoIterator<Item = Option<f64>>,
+    ftp: Watts,
+    zones: PowerZones,
+) -> Summary {
+    let config = MetricsConfig {
+        zones,
+        ..MetricsConfig::new(ftp)
+    };
+    let mut totals = Totals::new();
+    for power in powers {
+        let second = Second {
+            power,
+            cadence: None,
+            heart_rate: None,
+        };
+        totals.add(second, &config);
+    }
+    totals.summary(ftp)
+}
+
 /// A stretch of time during which the timer ran.
 #[derive(Debug, Clone, Copy)]
 struct Run {
@@ -631,5 +655,21 @@ mod tests {
                 prop_assert!(ride.normalized_power.is_none_or(|np| np <= max + 1e-6));
             }
         }
+    }
+
+    #[test]
+    fn a_series_of_powers_has_the_same_numbers_as_a_ride() {
+        // An hour at FTP is a load of 100, by definition.
+        let hour = power_summary([Some(190.0); 3600], Watts(190), PowerZones::default());
+        assert!(hour.load.is_some_and(|load| (load - 100.0).abs() < 1e-9));
+        assert_eq!(hour.time_in_zones[3], Duration::from_secs(3600));
+        // What is not known counts in the duration only.
+        let half = power_summary(
+            [Some(190.0), None].repeat(1800),
+            Watts(190),
+            PowerZones::default(),
+        );
+        assert_eq!(half.duration, hour.duration);
+        assert!(half.load.is_some_and(|load| (load - 50.0).abs() < 1e-9));
     }
 }

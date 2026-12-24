@@ -49,6 +49,7 @@ mod data_dir;
 mod entity;
 mod error;
 pub mod files;
+pub mod imports;
 mod proposals;
 mod reader;
 pub mod rides;

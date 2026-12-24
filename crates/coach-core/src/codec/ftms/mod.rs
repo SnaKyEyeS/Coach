@@ -7,6 +7,7 @@
 mod control_point;
 mod feature;
 mod indoor_bike_data;
+mod resistance;
 mod status;
 
 pub use control_point::{
@@ -15,4 +16,5 @@ pub use control_point::{
 };
 pub use feature::{FitnessMachineFeature, SupportedPowerRange};
 pub use indoor_bike_data::{ExpendedEnergy, IndoorBikeData};
+pub use resistance::{SupportedResistanceRange, TargetResistance};
 pub use status::FitnessMachineStatus;

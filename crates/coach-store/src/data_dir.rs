@@ -17,6 +17,8 @@ const OVERRIDE: &str = "COACH_DATA_DIR";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataDir {
     root: PathBuf,
+    /// Where the rides are, if not within.
+    rides: Option<PathBuf>,
 }
 
 /// Why there is no telling where the data is.
@@ -35,7 +37,19 @@ impl DataDir {
     /// This directory. It need not exist yet.
     #[must_use]
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            rides: None,
+        }
+    }
+
+    /// The same, with the recorded rides in this directory.
+    #[must_use]
+    pub fn with_rides(self, rides: impl Into<PathBuf>) -> Self {
+        Self {
+            rides: Some(rides.into()),
+            ..self
+        }
     }
 
     /// The user's: `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else
@@ -51,7 +65,7 @@ impl DataDir {
         let path = |name| variable(name).filter(|v| !v.is_empty()).map(PathBuf::from);
         if let Some(root) = path(OVERRIDE) {
             return if root.is_absolute() {
-                Ok(Self { root })
+                Ok(Self::at(root))
             } else {
                 Err(DataDirError::NotAbsolute(root))
             };
@@ -79,7 +93,9 @@ impl DataDir {
     /// Recorded rides.
     #[must_use]
     pub fn rides(&self) -> PathBuf {
-        self.root.join("rides")
+        self.rides
+            .clone()
+            .unwrap_or_else(|| self.root.join("rides"))
     }
 
     /// Simulated rides.

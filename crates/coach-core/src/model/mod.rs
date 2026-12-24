@@ -22,7 +22,9 @@ mod record;
 pub mod settings;
 mod sync;
 
-pub use activity::{JournalStamp, Ride, RideAnnotations, RideFacts, RideOrigin};
+pub use activity::{
+    BestPower, JournalStamp, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin,
+};
 pub use chat::{Conversation, LogEntry, Message, Speaker};
 pub use course::CourseInfo;
 pub use gear::{Bike, Device, DeviceRole, Gearing};

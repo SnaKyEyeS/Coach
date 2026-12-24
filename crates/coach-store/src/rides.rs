@@ -10,14 +10,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::time::Duration;
 
+use coach_core::metrics::{CURVE_SECONDS, best_averages};
 use coach_core::model::{
-    Id, JournalStamp, Record, Ride, RideAnnotations, RideFacts, RideOrigin, SessionStatus, Source,
+    BestPower, Id, JournalStamp, Record, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus, Source,
 };
 use coach_record::Ride as RecordedRide;
 use coach_record::store::{RideDir, RideStore};
 use jiff::Timestamp;
 use jiff::tz::Offset;
 
+use crate::imports::{self, ImportNote};
 use crate::{Error, Store, Writer};
 
 /// Which rides to read again.
@@ -116,14 +118,22 @@ impl Store {
             let directory = directory(dir);
             let Some(old) = writer.by_key::<Ride>(&directory)? else {
                 let id = Id::derived(facts.started_at, &directory);
+                let note = ImportNote::of(dir);
+                let (origin, source) = match note {
+                    None => (RideOrigin::App, Source::App),
+                    Some(_) => (RideOrigin::Import, Source::Import),
+                };
                 let ride = Ride {
                     directory,
-                    origin: RideOrigin::App,
+                    origin,
                     journal,
                     facts,
-                    annotations: RideAnnotations::default(),
+                    annotations: RideAnnotations {
+                        title: note.and_then(|note| note.title),
+                        ..RideAnnotations::default()
+                    },
                 };
-                return writer.create_as(id, Source::App, ride);
+                return writer.create_as(id, source, ride);
             };
             let ride = Ride {
                 journal,
@@ -148,7 +158,9 @@ impl Store {
             let dir = self.ride_dir(&ride);
             if dir.path().exists() {
                 let path = dir.path().to_owned();
-                dir.delete().map_err(Error::io(path))?;
+                imports::delete(&dir)
+                    .and_then(|()| dir.delete())
+                    .map_err(Error::io(path))?;
             }
             Ok(())
         })
@@ -208,6 +220,8 @@ fn read(dir: &RideDir) -> Result<(JournalStamp, RideFacts), String> {
 
 fn facts(ride: &RecordedRide) -> RideFacts {
     let summary = ride.summary();
+    let powers: Vec<_> = ride.seconds().map(|second| second.power).collect();
+    let best = best_averages(&powers, &CURVE_SECONDS);
     let totals = &summary.totals;
     let header = &ride.header;
     let offset = header
@@ -232,9 +246,31 @@ fn facts(ride: &RecordedRide) -> RideFacts {
         intensity: totals.intensity_factor,
         load: totals.load,
         zone_seconds: totals.time_in_zones.map(seconds),
+        shape: ride
+            .shape()
+            .into_iter()
+            .map(|(length, watts)| RideBar {
+                seconds: seconds(length),
+                watts: watts.map(tenths),
+            })
+            .collect(),
+        best_powers: CURVE_SECONDS
+            .iter()
+            .zip(best)
+            .filter_map(|(&seconds, best)| {
+                let watts = tenths(best?.value);
+                // Nothing measured it, or nobody pedalled.
+                (watts > 0.0).then_some(BestPower { seconds, watts })
+            })
+            .collect(),
         ftp_w: header.athlete.ftp_w,
         weight_kg: header.athlete.weight_kg.map(f64::from),
     }
+}
+
+/// Precise enough for a picture, and short to write.
+fn tenths(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
 }
 
 fn seconds(duration: Duration) -> u32 {

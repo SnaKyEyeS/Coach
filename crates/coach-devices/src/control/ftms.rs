@@ -11,14 +11,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use coach_core::codec::ftms::{
     ControlPointCommand, ControlPointResponse, FitnessMachineStatus, SimulationParameters,
-    StopOrPause, SupportedPowerRange,
+    StopOrPause, SupportedPowerRange, SupportedResistanceRange,
 };
 use coach_core::gatt::{characteristic as ch, service as svc};
 use coach_core::units::Watts;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
-use super::command::{Command, ResistanceRange};
 use super::{
     ControlError, ControlSettings, GattControl, ReleaseStep, Released, ResistanceLevel,
     TrainerControl,
@@ -47,7 +46,7 @@ const RESTORE_INTERVAL: Duration = Duration::from_secs(5);
 const FIRST_RESTORE_RETRY: Duration = Duration::from_secs(1);
 const LAST_RESTORE_RETRY: Duration = Duration::from_secs(30);
 
-const START: Command = Command::Standard(ControlPointCommand::StartOrResume);
+const START: ControlPointCommand = ControlPointCommand::StartOrResume;
 
 /// What the caller asked for.
 #[derive(Debug, Default)]
@@ -55,7 +54,7 @@ struct Intent {
     control: bool,
     started: bool,
     paused: bool,
-    setpoint: Option<Command>,
+    setpoint: Option<ControlPointCommand>,
 }
 
 #[derive(Debug, Default)]
@@ -73,7 +72,7 @@ struct State {
     connection: u64,
     restored_at: Option<Instant>,
     power_range: Option<SupportedPowerRange>,
-    resistance_range: Option<ResistanceRange>,
+    resistance_range: Option<SupportedResistanceRange>,
 }
 
 struct Link {
@@ -115,27 +114,24 @@ pub(super) fn factory(
     .map(|_| Arc::new(FtmsControl::new(settings)) as _)
 }
 
-fn is_setpoint(command: Command) -> bool {
+fn is_setpoint(command: ControlPointCommand) -> bool {
     matches!(
         command,
-        Command::Resistance(_)
-            | Command::Standard(
-                ControlPointCommand::SetTargetPower(_) | ControlPointCommand::SetSimulation(_)
-            )
+        ControlPointCommand::SetTargetResistance(_)
+            | ControlPointCommand::SetTargetPower(_)
+            | ControlPointCommand::SetSimulation(_)
     )
 }
 
 /// Whether sending the same command again may succeed.
-fn transient(command: Command, error: &ControlError) -> bool {
+fn transient(command: ControlPointCommand, error: &ControlError) -> bool {
     match error {
         ControlError::Timeout => true,
         ControlError::Transport(error) => !matches!(error, TransportError::NotSupported(_)),
         // To start and stop, "failed" also means "already so".
         ControlError::OperationFailed => !matches!(
             command,
-            Command::Standard(
-                ControlPointCommand::StartOrResume | ControlPointCommand::StopOrPause(_)
-            )
+            ControlPointCommand::StartOrResume | ControlPointCommand::StopOrPause(_)
         ),
         _ => false,
     }
@@ -165,7 +161,7 @@ impl FtmsControl {
     }
 
     /// Writes one command once and waits for its response.
-    async fn exchange(&self, link: &mut Link, command: Command) -> Result<(), ControlError> {
+    async fn exchange(&self, link: &mut Link, command: ControlPointCommand) -> Result<(), ControlError> {
         // Drop late answers to earlier commands that timed out.
         while link.responses.try_recv().is_ok() {}
         let exchange = async {
@@ -206,7 +202,7 @@ impl FtmsControl {
     }
 
     /// Whether a command is no longer worth sending.
-    fn superseded(&self, command: Command, releases: u64) -> bool {
+    fn superseded(&self, command: ControlPointCommand, releases: u64) -> bool {
         let state = self.state();
         *self.releases.borrow() != releases
             || (is_setpoint(command)
@@ -218,7 +214,7 @@ impl FtmsControl {
     async fn execute(
         &self,
         link: &mut Link,
-        command: Command,
+        command: ControlPointCommand,
         releases: u64,
     ) -> Result<(), ControlError> {
         let mut attempt = 1;
@@ -246,7 +242,7 @@ impl FtmsControl {
     }
 
     async fn acquire(&self, link: &mut Link, releases: u64) -> Result<(), ControlError> {
-        self.execute(link, ControlPointCommand::RequestControl.into(), releases)
+        self.execute(link, ControlPointCommand::RequestControl, releases)
             .await?;
         self.state().granted = true;
         Ok(())
@@ -257,7 +253,7 @@ impl FtmsControl {
     async fn controlled(
         &self,
         link: &mut Link,
-        command: Command,
+        command: ControlPointCommand,
         releases: u64,
     ) -> Result<(), ControlError> {
         let granted = self.state().granted;
@@ -275,7 +271,7 @@ impl FtmsControl {
     }
 
     /// One command on the current link.
-    async fn command(&self, command: Command) -> Result<(), ControlError> {
+    async fn command(&self, command: ControlPointCommand) -> Result<(), ControlError> {
         // Before queueing: a release that comes while this waits overtakes it.
         let releases = *self.releases.borrow();
         let mut link = self.link.lock().await;
@@ -284,8 +280,8 @@ impl FtmsControl {
     }
 
     /// What this step of a release tells the trainer.
-    fn release_command(&self, step: ReleaseStep) -> Command {
-        let command = match step {
+    fn release_command(&self, step: ReleaseStep) -> ControlPointCommand {
+        match step {
             ReleaseStep::Reset => ControlPointCommand::Reset,
             ReleaseStep::Stop => ControlPointCommand::StopOrPause(StopOrPause::Stop),
             ReleaseStep::LowestPower => {
@@ -295,8 +291,7 @@ impl FtmsControl {
             ReleaseStep::LevelRoad => {
                 ControlPointCommand::SetSimulation(SimulationParameters::default())
             }
-        };
-        command.into()
+        }
     }
 
     /// Takes the load off by the first step the trainer accepts.
@@ -336,7 +331,7 @@ impl FtmsControl {
     async fn release_exchange(
         &self,
         link: &mut Link,
-        command: Command,
+        command: ControlPointCommand,
     ) -> Result<(), ControlError> {
         let result = self.exchange(link, command).await;
         if result != Err(ControlError::ControlNotPermitted) {
@@ -353,7 +348,7 @@ impl FtmsControl {
         let mut attempt = 1;
         while !self.state().granted {
             match self
-                .exchange(link, ControlPointCommand::RequestControl.into())
+                .exchange(link, ControlPointCommand::RequestControl)
                 .await
             {
                 Ok(()) => self.state().granted = true,
@@ -371,7 +366,7 @@ impl FtmsControl {
     /// Remembers a setting before sending it, so that one chosen while the
     /// link is down or paused is the one applied. A rejected value is
     /// forgotten.
-    async fn setpoint(&self, command: Command) -> Result<(), ControlError> {
+    async fn setpoint(&self, command: ControlPointCommand) -> Result<(), ControlError> {
         let (previous, required) = {
             let mut state = self.state();
             state.intent.control = true;
@@ -406,7 +401,7 @@ impl FtmsControl {
 
     /// What to restore next, as wanted at this moment. `done` holds what this
     /// restoration has already sent.
-    fn next_to_restore(&self, done: &[Command]) -> Option<Command> {
+    fn next_to_restore(&self, done: &[ControlPointCommand]) -> Option<ControlPointCommand> {
         let state = self.state();
         // While paused, nothing that loads the rider.
         if !state.intent.control || state.intent.paused {
@@ -569,7 +564,7 @@ impl GattControl for FtmsControl {
             .and_then(|data| SupportedPowerRange::parse(&data).ok());
         let resistance_range = read(&*connection, ch::SUPPORTED_RESISTANCE_LEVEL_RANGE)
             .await
-            .and_then(|data| ResistanceRange::parse(&data));
+            .and_then(|data| SupportedResistanceRange::parse(&data).ok());
 
         let mut link = self.link.lock().await;
         let number = {
@@ -620,18 +615,20 @@ impl TrainerControl for FtmsControl {
     }
 
     async fn set_target_power(&self, power: Watts) -> Result<(), ControlError> {
-        self.setpoint(ControlPointCommand::SetTargetPower(power).into())
+        self.setpoint(ControlPointCommand::SetTargetPower(power))
             .await
     }
 
     async fn set_simulation(&self, parameters: SimulationParameters) -> Result<(), ControlError> {
-        self.setpoint(ControlPointCommand::SetSimulation(parameters).into())
+        self.setpoint(ControlPointCommand::SetSimulation(parameters))
             .await
     }
 
     async fn set_resistance(&self, level: ResistanceLevel) -> Result<(), ControlError> {
         let range = self.state().resistance_range.unwrap_or_default();
-        self.setpoint(range.command(level)).await
+        let target = range.at(level.as_percent() / 100.0);
+        self.setpoint(ControlPointCommand::SetTargetResistance(target))
+            .await
     }
 
     async fn start(&self) -> Result<(), ControlError> {
@@ -663,7 +660,7 @@ impl TrainerControl for FtmsControl {
             state.intent.paused = false;
             state.intent.setpoint = None;
         }
-        self.command(ControlPointCommand::StopOrPause(StopOrPause::Stop).into())
+        self.command(ControlPointCommand::StopOrPause(StopOrPause::Stop))
             .await
     }
 
@@ -673,7 +670,7 @@ impl TrainerControl for FtmsControl {
             state.intent.started = false;
             state.intent.paused = true;
         }
-        self.command(ControlPointCommand::StopOrPause(StopOrPause::Pause).into())
+        self.command(ControlPointCommand::StopOrPause(StopOrPause::Pause))
             .await
     }
 

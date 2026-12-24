@@ -42,9 +42,10 @@ use std::time::Duration;
 use coach_core::control::{ConfigError, Matching};
 use coach_core::engine::{self, Engine, EventKind, PauseReason, Phase};
 use coach_core::metrics::{MetricsConfig, RideMetrics};
+use coach_core::physics::RidingParameters;
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, GradePercent, Instant, Rpm, Watts};
-use coach_core::workout::{ResolvedWorkout, WorkoutError};
+use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
 use coach_devices::control::Load;
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
@@ -54,7 +55,7 @@ use coach_record::journal::{
 
 use crate::config::RideConfig;
 use crate::device::{Device, DeviceInfo, elapsed};
-use crate::mode::{PositionSource, ResistanceSource, RideMode, open_ended};
+use crate::mode::{PositionSource, ResistanceSource, RideMode};
 use crate::roles::{RoleError, Roles};
 use crate::snapshot::{Step, StepPosition};
 use history::{History, Recent};
@@ -84,9 +85,11 @@ pub enum RideCommand {
     Resume,
     /// Start, pause or resume, whichever makes sense now.
     TogglePause,
-    /// Go to the next step. This and the next three do nothing in a ride without
+    /// Go to the next step. This and the next four do nothing in a ride without
     /// a workout.
     SkipStep,
+    /// Go to the step with this index, if it is further on.
+    SkipTo(usize),
     /// Restart the step, or go to the previous one if it has just begun.
     Back,
     /// Make the current step longer.
@@ -282,7 +285,10 @@ impl RideMachine {
             power_match.max_command = power_match.max_command.min(range.maximum);
         }
         let riding = match config.weight_kg {
-            Some(weight) => config.riding.with_rider(f64::from(weight)),
+            Some(weight) => RidingParameters {
+                mass: f64::from(weight) + config.equipment_kg,
+                ..config.riding
+            },
             None => config.riding,
         };
         let matching = config.matching;
@@ -297,15 +303,20 @@ impl RideMachine {
         let record = mode.record();
         let road = (mode.position != PositionSource::None)
             .then(|| Road::new(mode.course().cloned(), riding));
-        let (workout, steps, workout_name) = match mode.resistance {
+        let (engine, steps, workout_name) = match mode.resistance {
             ResistanceSource::Workout(workout) => {
                 let steps = workout.steps().iter().map(Step::from).collect();
                 let name = workout.name().into();
-                (workout, steps, Some(name))
+                (Engine::new(workout, config.engine), steps, Some(name))
             }
             _ => {
                 let ftp = config.ftp.ok_or(SetupError::NoFtp)?;
-                (open_ended(ftp)?, Arc::from([]), None)
+                check_ftp(ftp)?;
+                (
+                    Engine::open_ended(ftp, config.engine),
+                    Arc::from([]),
+                    None,
+                )
             }
         };
         Ok(Self {
@@ -313,7 +324,7 @@ impl RideMachine {
             steps,
             workout_name,
             mode: record,
-            engine: Engine::new(workout, config.engine),
+            engine,
             metrics: None,
             devices: devices.into_iter().map(Device::new).collect(),
             trainer,
@@ -381,13 +392,13 @@ impl RideMachine {
     /// The workout being ridden, if there is one.
     #[must_use]
     pub fn workout(&self) -> Option<&ResolvedWorkout> {
-        self.has_workout().then(|| self.engine.workout())
+        self.engine.workout()
     }
 
     /// The rider's FTP in this ride.
     #[must_use]
     pub fn ftp(&self) -> Watts {
-        self.engine.workout().ftp()
+        self.engine.ftp()
     }
 
     /// The rider's body mass, if known.
@@ -454,7 +465,7 @@ impl RideMachine {
         let mut is_over = false;
         for event in &update.events {
             self.effects.push(Effect::Record(Entry::from_event(event)));
-            follow(&mut self.metrics, self.engine.workout().ftp(), event);
+            follow(&mut self.metrics, &self.config, self.engine.ftp(), event);
             match event.kind {
                 EventKind::StepStarted(_) => self.step_began = event.at,
                 EventKind::Finished(_) => is_over = true,
@@ -526,6 +537,7 @@ impl RideMachine {
                 Phase::Finished(_) => {}
             },
             RideCommand::SkipStep
+            | RideCommand::SkipTo(_)
             | RideCommand::Back
             | RideCommand::ExtendStep(_)
             | RideCommand::AdjustIntensity(_)
@@ -535,6 +547,7 @@ impl RideMachine {
                     self.drive(engine::Input::Skip);
                 }
             }
+            RideCommand::SkipTo(step) => self.drive(engine::Input::SkipTo(step)),
             RideCommand::Back => self.drive(engine::Input::Back),
             RideCommand::ExtendStep(by) => self.drive(engine::Input::Extend(by)),
             RideCommand::AdjustIntensity(delta) => {
@@ -1058,11 +1071,34 @@ impl From<Order> for TrainerCommand {
     }
 }
 
+/// A workout is checked when it is made for an FTP; a ride without one is here.
+fn check_ftp(ftp: Watts) -> Result<(), WorkoutError> {
+    let Limits {
+        min_ftp: min,
+        max_ftp: max,
+        ..
+    } = Limits::default();
+    if (min..=max).contains(&ftp) {
+        Ok(())
+    } else {
+        Err(WorkoutError::ImplausibleFtp { ftp, min, max })
+    }
+}
+
 /// Has the metrics follow what the engine says.
-fn follow(metrics: &mut Option<RideMetrics>, ftp: Watts, event: &engine::Event) {
+fn follow(
+    metrics: &mut Option<RideMetrics>,
+    config: &RideConfig,
+    ftp: Watts,
+    event: &engine::Event,
+) {
     match (event.kind, metrics) {
         (EventKind::Started, metrics) => {
-            *metrics = Some(RideMetrics::new(MetricsConfig::new(ftp), event.at));
+            let config = MetricsConfig {
+                zones: config.zones,
+                ..MetricsConfig::new(ftp)
+            };
+            *metrics = Some(RideMetrics::new(config, event.at));
         }
         (EventKind::LapCompleted(_), Some(metrics)) => {
             metrics.lap(event.at);

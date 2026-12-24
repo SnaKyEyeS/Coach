@@ -1,7 +1,9 @@
 //! What a ride amounts to, computed as it happens.
 //!
 //! [`RideMetrics`] takes samples whenever they arrive and keeps the numbers of
-//! the ride and of the current lap.
+//! the ride and of the current lap. [`power_summary`], [`best_averages`] and
+//! [`Fitness`] look at what is already a series: a finished ride, a planned one,
+//! or many of them.
 //!
 //! # From samples to seconds
 //!
@@ -15,10 +17,16 @@
 //! - After that the second is a *gap*: it counts in the duration, and nowhere
 //!   else. It is not zero: a lost sensor is not a coasting rider.
 
+mod curve;
+mod fitness;
 mod normalized;
 mod ride;
 mod series;
 mod zones;
 
-pub use ride::{DEFAULT_HOLD_SECONDS, MetricsConfig, RideMetrics, RollingPower, Summary};
+pub use curve::{BestAverage, CURVE_SECONDS, best_averages, mean, stretches};
+pub use fitness::{FATIGUE_DAYS, FITNESS_DAYS, Fitness};
+pub use ride::{
+    DEFAULT_HOLD_SECONDS, MetricsConfig, RideMetrics, RollingPower, Summary, power_summary,
+};
 pub use zones::{InvalidZones, PowerZones, ZONE_COUNT};

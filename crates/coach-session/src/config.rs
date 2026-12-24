@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use coach_core::control::PowerMatchConfig;
 use coach_core::engine::EngineConfig;
-use coach_core::physics::RidingParameters;
+use coach_core::metrics::PowerZones;
+use coach_core::physics::{EQUIPMENT_MASS, RidingParameters};
 use coach_core::units::{GradePercent, Watts};
 
 /// How a slope, a course or a level of the brake is passed on to the trainer. A
@@ -73,6 +74,11 @@ pub struct RideConfig {
     /// Body mass of the rider in kg, for the simulated bicycle and the journal.
     /// Unknown, the journal says nothing and `riding` is taken as it is.
     pub weight_kg: Option<f32>,
+    /// Mass of the bicycle and of what is worn and carried, in kg: what moves
+    /// besides the rider when his mass is known. Default [`EQUIPMENT_MASS`].
+    pub equipment_kg: f64,
+    /// The rider's power zones, for the time in each. Default: Coggan's.
+    pub zones: PowerZones,
     /// The rider's FTP. A ride without a workout needs it; a workout brings the
     /// one it was made with.
     pub ftp: Option<Watts>,
@@ -93,6 +99,8 @@ impl Default for RideConfig {
             finish_at_course_end: false,
             riding: RidingParameters::default(),
             weight_kg: None,
+            equipment_kg: EQUIPMENT_MASS,
+            zones: PowerZones::default(),
             ftp: None,
         }
     }

@@ -1,5 +1,7 @@
 //! Plays a [`ResolvedWorkout`]: which step the rider is in and what the target
-//! is now.
+//! is now. Without a workout ([`Engine::open_ended`]) it only keeps the time,
+//! with the same start, pauses and end; its one step has number 0, no target and
+//! no end.
 //!
 //! A deterministic state machine. Every input carries the session time; the
 //! engine first accounts for the time since the previous input, then applies
@@ -61,6 +63,9 @@ pub enum Input {
     RiderResumed,
     /// Go to the next step; past the last one, the workout is completed.
     Skip,
+    /// Go to the step with this index further on; past the last one, the workout
+    /// is completed. Ignored if it is not further on.
+    SkipTo(usize),
     /// Restart the step, or go back one step if it has only just begun (see
     /// [`EngineConfig::back_threshold`]).
     Back,
@@ -180,7 +185,7 @@ pub enum EventKind {
 pub struct Snapshot {
     /// Where the ride stands.
     pub phase: Phase,
-    /// Index of the current step; `None` once finished.
+    /// Index of the current step; `None` once finished, or without a workout.
     pub step: Option<usize>,
     /// Index of the step after this one.
     pub next_step: Option<usize>,
@@ -190,13 +195,13 @@ pub struct Snapshot {
     pub segment: u32,
     /// Time ridden in the step.
     pub time_in_step: Duration,
-    /// Time left in the step, extension included.
+    /// Time left in the step, extension included; zero without a workout.
     pub time_left_in_step: Duration,
     /// Time ridden, pauses excluded.
     pub timer: Duration,
     /// Time since the start, pauses included.
     pub elapsed: Duration,
-    /// Time left in the whole workout.
+    /// Time left in the whole workout; zero without one.
     pub time_left: Duration,
     /// Target for the trainer. `None` unless running: while paused there is
     /// nothing to hold.
@@ -220,10 +225,17 @@ struct LapStart {
     timer: Duration,
 }
 
+/// What is played.
+#[derive(Debug, Clone)]
+enum Program {
+    Workout(ResolvedWorkout),
+    OpenEnded { ftp: Watts },
+}
+
 /// The workout player.
 #[derive(Debug, Clone)]
 pub struct Engine {
-    workout: ResolvedWorkout,
+    program: Program,
     config: EngineConfig,
     phase: Phase,
     /// Session time up to which everything is accounted for. A `Duration`
@@ -244,8 +256,20 @@ impl Engine {
     /// An engine ready to play `workout`.
     #[must_use]
     pub fn new(workout: ResolvedWorkout, config: EngineConfig) -> Self {
+        Self::with(Program::Workout(workout), config)
+    }
+
+    /// An engine for a ride without a workout, which goes on until it is stopped.
+    /// What only makes sense in a workout (skipping, going back, making longer,
+    /// the intensity) is ignored.
+    #[must_use]
+    pub fn open_ended(ftp: Watts, config: EngineConfig) -> Self {
+        Self::with(Program::OpenEnded { ftp }, config)
+    }
+
+    fn with(program: Program, config: EngineConfig) -> Self {
         Self {
-            workout,
+            program,
             config,
             phase: Phase::Ready,
             now: Duration::ZERO,
@@ -264,10 +288,22 @@ impl Engine {
         }
     }
 
-    /// The workout being played.
+    /// The workout being played, if there is one.
     #[must_use]
-    pub fn workout(&self) -> &ResolvedWorkout {
-        &self.workout
+    pub fn workout(&self) -> Option<&ResolvedWorkout> {
+        match &self.program {
+            Program::Workout(workout) => Some(workout),
+            Program::OpenEnded { .. } => None,
+        }
+    }
+
+    /// The rider's FTP.
+    #[must_use]
+    pub fn ftp(&self) -> Watts {
+        match &self.program {
+            Program::Workout(workout) => workout.ftp(),
+            Program::OpenEnded { ftp } => *ftp,
+        }
     }
 
     /// Accounts for the time up to `at`, then applies `input`. A time earlier
@@ -294,19 +330,20 @@ impl Engine {
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let finished = matches!(self.phase, Phase::Finished(_));
+        let steps = self.steps();
         let time_left_in_step = if finished {
             Duration::ZERO
         } else {
-            self.step_length().saturating_sub(self.time_in_step)
+            self.time_left_in_step().unwrap_or_default()
         };
         let later = if finished {
             &[]
         } else {
-            &self.workout.steps()[self.step + 1..]
+            steps.get(self.step + 1..).unwrap_or_default()
         };
         Snapshot {
             phase: self.phase,
-            step: (!finished).then_some(self.step),
+            step: (!finished && !steps.is_empty()).then_some(self.step),
             next_step: (!later.is_empty()).then_some(self.step + 1),
             segment: self.segment,
             time_in_step: self.time_in_step,
@@ -323,23 +360,29 @@ impl Engine {
         }
     }
 
-    fn current(&self) -> &Step<ResolvedTarget> {
-        &self.workout.steps()[self.step]
+    /// None without a workout.
+    fn steps(&self) -> &[Step<ResolvedTarget>] {
+        self.workout().map_or(&[], ResolvedWorkout::steps)
     }
 
-    fn step_length(&self) -> Duration {
-        self.current().duration + self.extension
+    /// `None` without a workout: there is no end to it.
+    fn time_left_in_step(&self) -> Option<Duration> {
+        let length = self.steps().get(self.step)?.duration + self.extension;
+        Some(length.saturating_sub(self.time_in_step))
     }
 
     fn setpoint(&self) -> Setpoint {
-        let step = self.current();
+        let Program::Workout(workout) = &self.program else {
+            return Setpoint::FreeRide;
+        };
+        let step = &workout.steps()[self.step];
         // Over the planned duration: extending a ramp must not make the target
         // jump back.
         let progress = self.time_in_step.div_duration_f64(step.duration);
         match step.target.watts_at(progress) {
             Some(watts) => {
                 let scaled = Watts::rounded(watts * f64::from(self.intensity) / 100.0);
-                Setpoint::Power(scaled.min(self.workout.max_power()))
+                Setpoint::Power(scaled.min(workout.max_power()))
             }
             None => Setpoint::FreeRide,
         }
@@ -347,12 +390,12 @@ impl Engine {
 
     fn advance(&mut self, to: Duration, events: &mut Vec<Event>) {
         while self.phase == Phase::Running && self.now < to {
-            let left = self.step_length().saturating_sub(self.time_in_step);
-            let passed = left.min(to - self.now);
+            let left = self.time_left_in_step();
+            let passed = left.unwrap_or(Duration::MAX).min(to - self.now);
             self.now += passed;
             self.timer += passed;
             self.time_in_step += passed;
-            if passed == left {
+            if left == Some(passed) {
                 self.leave_step(LapEnd::Completed, events);
                 self.enter_step(self.step + 1, events);
             }
@@ -365,6 +408,14 @@ impl Engine {
 
     fn apply(&mut self, input: Input, events: &mut Vec<Event>) {
         match (input, self.phase) {
+            (
+                Input::Skip
+                | Input::SkipTo(_)
+                | Input::Back
+                | Input::Extend(_)
+                | Input::SetIntensity(_),
+                _,
+            ) if self.workout().is_none() => {}
             (Input::Start, Phase::Ready) => {
                 self.phase = Phase::Running;
                 self.started_at = self.now;
@@ -383,6 +434,10 @@ impl Engine {
             (Input::Skip, Phase::Running | Phase::Paused(_)) => {
                 self.leave_step(LapEnd::Skipped, events);
                 self.enter_step(self.step + 1, events);
+            }
+            (Input::SkipTo(step), Phase::Running | Phase::Paused(_)) if step > self.step => {
+                self.leave_step(LapEnd::Skipped, events);
+                self.enter_step(step, events);
             }
             (Input::Back, Phase::Running | Phase::Paused(_)) => {
                 let target = if self.time_in_step >= self.config.back_threshold {
@@ -445,7 +500,7 @@ impl Engine {
     }
 
     fn enter_step(&mut self, step: usize, events: &mut Vec<Event>) {
-        if step >= self.workout.steps().len() {
+        if self.workout().is_some_and(|workout| step >= workout.steps().len()) {
             self.finish(FinishReason::Completed, events);
             return;
         }
@@ -900,5 +955,60 @@ mod tests {
             prop_assert!(end.snapshot.timer <= end.snapshot.elapsed);
             prop_assert!(laps.iter().enumerate().all(|(index, lap)| lap.index == index));
         }
+    }
+
+    #[test]
+    fn a_step_further_on_is_reached_in_one_leap() -> TestResult {
+        let mut engine = started()?;
+        engine.handle(Input::RiderStopped, at(20));
+        let update = engine.handle(Input::SkipTo(3), at(25));
+        let laps = laps(&update.events);
+        assert_eq!(laps.len(), 1);
+        assert_eq!((laps[0].step, laps[0].timer), (0, s(20)));
+        assert_eq!(laps[0].end, LapEnd::Skipped);
+        assert_eq!(update.snapshot.step, Some(3));
+        assert_eq!(update.snapshot.phase, Phase::Paused(PauseReason::Auto));
+        // Neither back nor to itself.
+        for step in [0, 3] {
+            assert!(engine.handle(Input::SkipTo(step), at(26)).events.is_empty());
+        }
+        let update = engine.handle(Input::SkipTo(9), at(27));
+        assert_eq!(
+            update.snapshot.phase,
+            Phase::Finished(FinishReason::Completed)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn without_a_workout_only_the_time_is_kept() {
+        let mut engine = Engine::open_ended(Watts(190), EngineConfig::default());
+        assert_eq!(engine.ftp(), Watts(190));
+        assert_eq!(engine.planned_setpoint(), Some(Setpoint::FreeRide));
+        let begun = engine.handle(Input::Start, at(10));
+        let kinds: Vec<_> = begun.events.iter().map(|event| event.kind).collect();
+        assert_eq!(kinds, [EventKind::Started, EventKind::StepStarted(0)]);
+        for input in [
+            Input::Skip,
+            Input::SkipTo(1),
+            Input::Back,
+            Input::Extend(s(60)),
+            Input::SetIntensity(110),
+        ] {
+            assert!(engine.handle(input, at(20)).events.is_empty(), "{input:?}");
+        }
+        engine.handle(Input::RiderStopped, at(3610));
+        engine.handle(Input::RiderResumed, at(3620));
+        // Longer than any workout may last.
+        let later = engine.handle(Input::Tick, at(400_000)).snapshot;
+        assert_eq!(later.phase, Phase::Running);
+        assert_eq!(later.timer, s(399_980));
+        assert_eq!((later.step, later.next_step), (None, None));
+        assert_eq!(later.time_left, Duration::ZERO);
+        assert_eq!(later.setpoint, Some(Setpoint::FreeRide));
+        let end = engine.handle(Input::Stop, at(400_010));
+        let laps = laps(&end.events);
+        assert_eq!((laps[0].step, laps[0].timer), (0, s(399_990)));
+        assert_eq!(end.snapshot.phase, Phase::Finished(FinishReason::Stopped));
     }
 }
