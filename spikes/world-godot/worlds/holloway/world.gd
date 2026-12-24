@@ -432,7 +432,7 @@ func _set_pieces(p: Planting) -> void:
 	while mark < p.route.length:
 		if p.route.grade(mark) > 0.05:
 			var right := p.route.right(mark)
-			p.put("milestone", Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.UP)).scaled(Vector3.ONE * 1.5), p.at(mark, 1.0, 1.75)), 48, 0.0, 260.0)
+			p.put("milestone", Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.UP)).scaled(Vector3.ONE * 1.1), p.at(mark, 1.0, 1.95)), 48, 0.0, 260.0)
 		mark += 45.0
 	for e: Dictionary in p.route.data.places:
 		if not e.has("at") or not e.kind in ["gate", "fallen", "chapel", "bales", "signpost", "milestone"]:

@@ -321,7 +321,11 @@ func _bill() -> void:
 		groups[owner_name].append(n)
 	var draws := {}
 	var tris := {}
+	var gpu := {}
 	var total := Vector2.ZERO
+	var rid := view.scene.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	for k in 8:
 		view.settle(view.route_length * (k + 0.25) / 8)
 		await _frames(4)
@@ -335,6 +339,19 @@ func _bill() -> void:
 					n.visible = false
 					hidden.append(n)
 			await _frames(3)
+			# Shown, hidden, shown, hidden: a busy machine moves both alike.
+			var without: Array[float] = []
+			var with_it: Array[float] = []
+			for round in 2:
+				for n: Node3D in hidden:
+					n.visible = true
+				await _frames(4)
+				with_it.append(await _median_gpu())
+				for n: Node3D in hidden:
+					n.visible = false
+				await _frames(4)
+				without.append(await _median_gpu())
+			gpu[g] = gpu.get(g, 0.0) + (with_it[0] + with_it[1] - without[0] - without[1]) / 16.0
 			draws[g] = draws.get(g, 0.0) + (all.x - _info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)) / 8.0
 			tris[g] = tris.get(g, 0.0) + (all.y - _info(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)) / 8.0
 			for n: Node3D in hidden:
@@ -342,10 +359,19 @@ func _bill() -> void:
 	var names := draws.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return draws[a] > draws[b])
 	print("mean per frame: %d draws, %.2f Mtris" % [total.x, total.y / 1e6])
-	print("%-20s %6s %8s" % ["owner", "draws", "Mtris"])
+	print("%-20s %6s %8s %7s" % ["owner", "draws", "Mtris", "GPU ms"])
 	for g: String in names:
-		if draws[g] >= 1.0 or tris[g] >= 2e4:
-			print("%-20s %6d %8.2f" % [g, draws[g], tris[g] / 1e6])
+		if draws[g] >= 1.0 or tris[g] >= 2e4 or gpu[g] >= 0.3:
+			print("%-20s %6d %8.2f %7.2f" % [g, draws[g], tris[g] / 1e6, gpu[g]])
+
+
+func _median_gpu() -> float:
+	var seen: Array[float] = []
+	for i in 5:
+		await _frames(1)
+		seen.append(_gpu_ms())
+	seen.sort()
+	return seen[2]
 
 
 ## Rides on for `seconds` from the first frame and says the longest one: what

@@ -22,6 +22,8 @@ TIERS = ["full", "igpu"]
 RIDER = str(round(40 / 3.6, 2))  # 40 km/h, m/s
 QUIET_LOAD = 1.5
 BUDGET = {"ms_p95": 12, "max_draws": 1200, "max_tris": 3_000_000, "instances": 300_000}
+# Seconds from engine start to the first frame.
+START_BUDGET = {"cached": 5.0, "nothing": 30.0}
 COLUMNS = ["world", "tier", "pass", "at_m", "ms_p50", "ms_p95", "ms_p99", "gpu_ms", "max_draws",
            "max_tris", "instances", "start_cached_s", "start_nothing_s",
            "longest_10s_cached_ms", "longest_10s_nothing_ms", "load", "other_engines",
@@ -83,6 +85,8 @@ def bench(world, tier, seconds):
     rows = []
     for r in found or [{"mode": "failed"}]:
         over = [key for key, limit in BUDGET.items() if r.get(key, 0) > limit]
+        over += [f"start_{how}" for how, took in [("cached", cached), ("nothing", nothing)]
+                 if took is not None and took > START_BUDGET[how]]
         rows.append({
             "world": world, "tier": tier, "pass": r["mode"],
             "at_m": int(r["at_m"]) if r.get("at_m", -1) >= 0 else "",
@@ -139,7 +143,8 @@ def main():
             f"Commit {commit()}. Intel GPU, 1920x1080, vsync off, {args.seconds} s a pass, rider at 40 km/h.",
             "`worst`: held at the dearest place of the lap; `lap`: the whole lap once in the pass's time.",
             "`longest_10s`: the longest frame in the ten seconds after the first one.",
-            f"Starts are engine start to first frame. Budget: p95 12 ms, 1200 calls, 3 M triangles, 300 k instances.",
+            f"Starts are engine start to first frame. Budget: p95 12 ms, 1200 calls, 3 M triangles, 300 k instances, "
+            "start cached 5 s, from nothing 30 s.",
             f"A row is `not quiet` above a 1-minute load of {QUIET_LOAD} or with another engine running.", "",
             "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     out.write_text("\n".join(head) + "\n")

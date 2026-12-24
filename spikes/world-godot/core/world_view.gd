@@ -60,6 +60,7 @@ var cache_path := ""
 var stages := {}  ## where the build time went, ms
 
 var _root: Node3D
+var _sky_material: Material
 var _waiting: Array[Node] = []  ## built, not yet in the scene
 var _content: Node3D  ## what the world built, under _root
 var _screen: TextureRect
@@ -140,6 +141,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	route = build.route
 	land = build.land
 	settings = build.settings
+	_sky_material = build.sky
 	planting = build.planting
 	_s = clampf(from, 0.0, route.length)
 	if cache_only:
@@ -281,6 +283,7 @@ func release() -> void:
 	_fade = null
 	_sun = null
 	_env = null
+	_sky_material = null
 	rider = null
 	camera = null
 	planting = null
@@ -323,7 +326,7 @@ func _stage(opts: Dictionary) -> void:
 	_root.add_child(_sun)
 
 	var sky := Sky.new()
-	sky.sky_material = world.sky_material()
+	sky.sky_material = _sky_material
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_SKY

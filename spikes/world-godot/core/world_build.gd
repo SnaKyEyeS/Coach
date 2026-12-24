@@ -32,6 +32,7 @@ var world: World
 var route: Route
 var land: Landscape
 var settings := {}
+var sky: Material  ## made before the terrain is finished and before extras()
 var planting: Planting
 var content: Node3D  ## terrain, plants and extras; null with `cache_only`
 var rider: Rider
@@ -184,6 +185,9 @@ func run() -> void:
 		OS.delay_msec(5)
 	# Finishing also makes things worth keeping, so it is done even when
 	# nothing will be shown; and the pool's tasks must be collected.
+	# The order worlds rely on: sky_material() before terrain.finish(), plants
+	# and extras(), which may bake into it.
+	sky = world.sky_material()
 	content = Node3D.new()
 	terrain.finish(content)
 	_terrain = null

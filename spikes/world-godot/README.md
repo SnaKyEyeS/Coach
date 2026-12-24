@@ -196,6 +196,11 @@ asserts that no frame is held more than 30 ms, but for the one in which the new 
 figures. `release()` during a build returns at once; the build is collected when it ends.
 `WorldView.cache_only = true` fills the cache without showing anything (works headless).
 
+In order: `make_land`, `settings`, `make_terrain` and its tasks, `sky_material`,
+`terrain.finish` (`ground_material`, `road_material`, ...), `quality_rules`, `plant_jobs`, `mesh`,
+`extras`; then, back on the main thread, `update` and the camera. A world may bake into its sky
+material in anything after `sky_material`.
+
 So everything a world does up to and including `extras` runs **off the main thread**: build nodes and
 resources freely, but use nothing that needs the scene tree (`get_tree`, `global_position`,
 `look_at`: use `look_at_from_position`), and do not read meshes back where it can be avoided (each
@@ -222,7 +227,7 @@ colour without it.
 | `--quality igpu` | the second tier |
 | `--clock MIN`, `--clock-rate MIN_PER_S` | the light's time, and how fast it runs |
 | `--prepare` | fill the cache and quit; prints `progress 0.42` lines (headless is fine) |
-| `--stats` | build stages, instances per kind, and draw calls and triangles by owner |
+| `--stats` | build stages, instances per kind, and draw calls, triangles and GPU ms by owner (each hidden in turn; run it on a quiet machine) |
 | `--bench S`, `--from M` or `--worst FILE`, `--lap` | frame times: over the route, held at a place, or held at the dearest place of the lap (kept in FILE); `--lap` adds the whole lap in S seconds |
 | `--first-frame [--watch S]` | quit once a frame is up, to time a start; or ride S more seconds and print the longest frame |
 | `--no-batch`, `--no-fades` | to see what batching and fading cost or save |
