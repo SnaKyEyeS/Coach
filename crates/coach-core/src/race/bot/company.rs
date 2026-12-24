@@ -13,9 +13,10 @@ use crate::physics::RidingParameters;
 use crate::race::curve::{Curve, value_at};
 use crate::units::GradePercent;
 
-/// How much faster riders are on the level than one of them alone, by how many they are. What
-/// comes out of the shelter, the legs and the turns together (`examples/races`, row
-/// `company`); it is what they do, not a wish.
+/// How much faster riders are on the level than one of them alone, by how many they are, if
+/// they work together. Judgement: below what their shelter alone would give (`examples/races`,
+/// `breaks`: 11 % for three, 16 % for five), for turns and tired legs take a part of it, and
+/// above what bots really do (row `company`: 4 % and 5 %, and 3 % for a calm bunch of ten).
 const FASTER: Curve = &[
     (1.0, 0.0),
     (2.0, 0.03),
