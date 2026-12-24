@@ -41,6 +41,7 @@ impl RideMachine {
                 source: self
                     .device(self.reference)
                     .map_or_else(|| "?".into(), |device| Arc::clone(&device.label)),
+                is_trainer: self.trainer == Some(self.reference),
                 watts: self.recent_power.latest(self.now),
             },
             second_power: self.second_power(),
@@ -111,6 +112,7 @@ impl RideMachine {
             .and_then(|source| self.device(source))
             .map(|device| PowerReading {
                 source: Arc::clone(&device.label),
+                is_trainer: self.trainer == Some(device.info.source),
                 watts: device.power.at(self.now),
             })
     }

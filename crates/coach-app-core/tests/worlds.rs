@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use coach_app_core::prepare::{Place, RideChoice, RideKind};
 use coach_app_core::ride::RideAction;
+use coach_app_core::worlds::WorldsFrom;
 use coach_core::model::settings::{GRADIENT_FELT, SettingValue, WORLDS_DIRECTORY};
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::control::Load;
@@ -210,10 +211,54 @@ async fn a_ride_in_a_world_is_carried_on_where_it_was() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn it_is_said_which_folder_is_used_and_why() {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_worlds(&worlds);
+        options.worlds = Some(worlds);
+        options.worlds_from = WorldsFrom::App;
+    });
+    let app = &bench.app;
+    let in_use = || {
+        let settings = app.settings().latest();
+        let item = settings
+            .items
+            .iter()
+            .find(|i| i.key == WORLDS_DIRECTORY.spec.key);
+        item.unwrap().in_use.clone()
+    };
+    let worlds = app.worlds().latest();
+    assert_eq!(worlds.directory_from, Some(WorldsFrom::App));
+    assert_eq!(worlds.directory_text, "The app's own, installed with it.");
+    let directory = worlds.directory.clone().unwrap();
+    assert_eq!(
+        in_use(),
+        Some(format!("{directory}. The app's own, installed with it."))
+    );
+
+    let chosen = SettingValue::Text(directory);
+    app.set_setting(WORLDS_DIRECTORY.spec.key, chosen)
+        .await
+        .unwrap();
+    let worlds = app.worlds().latest();
+    assert_eq!(worlds.directory_from, Some(WorldsFrom::Settings));
+    assert_eq!(worlds.directory_text, "Chosen in the settings.");
+    // The field itself has it.
+    assert_eq!(in_use(), None);
+
+    assert_eq!(worlds.quality, "full");
+    let lighter = SettingValue::Text("igpu".to_owned());
+    app.set_setting("worlds.quality", lighter).await.unwrap();
+    assert_eq!(app.worlds().latest().quality, "igpu");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn without_a_place_for_worlds_there_are_none() {
     let bench = Bench::new();
     let state = bench.app.worlds().latest();
-    assert_eq!(state.directory, None);
+    assert_eq!((&state.directory, state.directory_from), (&None, None));
+    assert!(state.directory_text.starts_with("No folder of worlds"));
     assert!(state.worlds.is_empty() && state.problems.is_empty());
     bench.app.close().await;
     let again = open(&bench.root, &bench.sim, clock(TODAY));

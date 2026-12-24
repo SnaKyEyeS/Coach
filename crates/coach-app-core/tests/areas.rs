@@ -1248,3 +1248,111 @@ async fn a_proposal_is_previewed_as_it_would_be_carried_out() {
     assert_eq!(app.proposal_preview(proposed).await.unwrap(), None);
     app.close().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_left_for_the_interface_to_word() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let bar = || {
+        let devices = app.devices().latest();
+        devices
+            .status
+            .iter()
+            .map(|item| item.text.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bar()[0], "Trainer · not set");
+    bench.connect().await;
+    let devices = app.devices().latest();
+    assert_eq!(
+        bar(),
+        [
+            "Trainer · SIM Trainer",
+            "Power · SIM Pedals",
+            "Heart rate · SIM HR Strap"
+        ]
+    );
+    let trainer = devices
+        .remembered
+        .iter()
+        .find(|d| d.kind == "Trainer")
+        .unwrap();
+    assert!(devices.remembered.iter().all(|device| device.is_simulated));
+    assert_eq!(trainer.connection_text, "connected");
+    assert_eq!(trainer.used_as_text, trainer.used_as.label());
+    let uses: Vec<DeviceUse> = trainer.uses.iter().map(|item| item.used_as).collect();
+    assert_eq!(uses, trainer.possible_uses);
+    assert!(trainer.capabilities.iter().any(|what| what == "Resistance"));
+
+    // Before the ride.
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    app.choose(RideChoice::Session(next)).await.unwrap();
+    let preparation = app.preparation().latest();
+    let ride = preparation.ride.as_ref().unwrap();
+    assert_eq!(ride.kind_text, "ERG: the trainer holds the target");
+    let device = &preparation.devices[2];
+    assert_eq!(
+        (&*device.role_text, &*device.connection_text),
+        ("Heart rate", "Ready")
+    );
+    let sources: Vec<&str> = preparation
+        .power_sources
+        .iter()
+        .map(|s| &*s.label)
+        .collect();
+    assert_eq!(sources, ["Pedals", "Trainer"]);
+
+    // In it: whose power it is does not hang on what the trainer is called.
+    app.name_device(trainer.address.clone(), Some("KICKR".to_owned()))
+        .await
+        .unwrap();
+    app.choose_power_source(PowerSource::Trainer).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(60)).await;
+    let live = bench.live();
+    assert_eq!(
+        (&*live.power_source, live.power_source_kind),
+        ("KICKR", PowerSource::Trainer)
+    );
+    assert_eq!(live.power_source_text, "Trainer");
+    assert_eq!(live.adherence_text, live.adherence.map(|a| a.text()));
+    assert!(!live.is_paused && live.standstill.is_none());
+    let (length, aim) = (live.next_length.unwrap(), live.next_aim.unwrap());
+    assert_eq!(live.next_target, Some(format!("{length} · {aim}")));
+    app.act(RideAction::Save);
+    bench.end().await;
+
+    // Afterwards.
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert!(
+        review
+            .facts_text
+            .ends_with(" · indoor · done, 0 of 3 efforts"),
+        "{}",
+        review.facts_text
+    );
+    assert!(!review.can_publish);
+    assert!(review.publication_text.contains("not available yet"));
+    let calendar = app.calendar().latest();
+    let card = &calendar.day(TODAY).unwrap().cards[0];
+    assert_eq!(card.status_text, "Done");
+    let plan = app.plan().latest().active.clone().unwrap();
+    assert_eq!(
+        plan.goal_text.as_deref(),
+        Some("Sat 3 Apr 2027 · in 102 days")
+    );
+    assert_eq!(plan.week_text.as_deref(), Some("Week 3 of 17"));
+    let system = app.system().latest();
+    assert_eq!(system.coach_status, "Not looked at yet.");
+    assert_eq!(app.sync().latest().account_text, "Not connected");
+    let settings = app.settings().latest();
+    let section = |key: &str| {
+        let item = settings.items.iter().find(|item| item.key == key);
+        item.unwrap().section.clone()
+    };
+    assert_eq!(
+        (&*section("worlds.quality"), &*section("sync.rides")),
+        ("Riding", "intervals.icu")
+    );
+    app.close().await;
+}

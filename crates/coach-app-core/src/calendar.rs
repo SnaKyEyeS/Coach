@@ -132,6 +132,20 @@ pub enum CardStatus {
     Unplanned,
 }
 
+impl CardStatus {
+    /// It in words.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Planned => "Planned",
+            Self::Missed => "Missed",
+            Self::Skipped => "Skipped",
+            Self::Done => "Done",
+            Self::Unplanned => "Not planned",
+        }
+    }
+}
+
 /// A session, a ride, or both in one, as the calendar shows it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CalendarCard {
@@ -141,6 +155,8 @@ pub struct CalendarCard {
     pub ride: Option<Id<Ride>>,
     /// Where it stands.
     pub status: CardStatus,
+    /// That in words: "Missed".
+    pub status_text: String,
     /// Its name.
     pub title: String,
     /// The numbers: of the ride if there is one, else of the plan.
@@ -269,6 +285,7 @@ fn session_card(
         session: Some(record.id),
         ride: ride.map(|ride| ride.id),
         status,
+        status_text: status.label().to_owned(),
         title: ride
             .and_then(|ride| ride.data.annotations.title.clone())
             .unwrap_or_else(|| session.title.clone()),
@@ -288,6 +305,7 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         session: None,
         ride: Some(record.id),
         status: CardStatus::Unplanned,
+        status_text: CardStatus::Unplanned.label().to_owned(),
         title: ride.title().to_owned(),
         numbers: ride_numbers(&ride.facts),
         planned: None,

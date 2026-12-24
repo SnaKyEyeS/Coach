@@ -18,6 +18,7 @@ use std::io::{self, Read, Seek, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
+use coach_app_core::worlds::WorldsFrom;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::UnixListener;
@@ -111,23 +112,26 @@ impl RuntimeDir {
 /// Where the virtual worlds are: `named` on the command line, else `$COACH_WORLDS_DIR`
 /// (`variable`), else `share/coach/worlds` beside the directory of the program, as it
 /// is packaged, if that is there. An empty value names nothing. The rider's setting,
-/// if he has set it, wins over all of them; that is the application's part.
+/// if he has set it, wins over all of them; that is the application's part. With it goes
+/// which of them it was, for the rider to read.
 #[must_use]
 pub fn worlds_directory(
     named: Option<PathBuf>,
     variable: Option<OsString>,
     program: Option<&Path>,
-) -> Option<PathBuf> {
+) -> Option<(PathBuf, WorldsFrom)> {
     let given = |path: &PathBuf| !path.as_os_str().is_empty();
     let packaged = || {
         let prefix = program?.parent()?.parent()?;
         let worlds = prefix.join("share/coach/worlds");
         worlds.is_dir().then_some(worlds)
     };
-    named
+    let given = named
         .filter(given)
-        .or_else(|| variable.map(PathBuf::from).filter(given))
-        .or_else(packaged)
+        .or_else(|| variable.map(PathBuf::from).filter(given));
+    given
+        .map(|path| (path, WorldsFrom::Launch))
+        .or_else(|| Some((packaged()?, WorldsFrom::App)))
 }
 
 /// The path without `.`, `..` and a slash at the end. Links are not followed: a
@@ -322,12 +326,18 @@ mod tests {
         let packaged = prefix.path().join("share/coach/worlds");
         fs::create_dir_all(&packaged).unwrap();
         for (given, expected) in [
-            ((named(), variable()), PathBuf::from("/named")),
-            ((None, variable()), PathBuf::from("/variable")),
-            ((None, None), packaged.clone()),
+            (
+                (named(), variable()),
+                (PathBuf::from("/named"), WorldsFrom::Launch),
+            ),
+            (
+                (None, variable()),
+                (PathBuf::from("/variable"), WorldsFrom::Launch),
+            ),
+            ((None, None), (packaged.clone(), WorldsFrom::App)),
             (
                 (Some(PathBuf::new()), Some(OsString::new())),
-                packaged.clone(),
+                (packaged.clone(), WorldsFrom::App),
             ),
         ] {
             let (named, variable) = given;

@@ -9,10 +9,10 @@ use coach_session::{PauseCause, RideSnapshot, RideState, StepTarget};
 
 use super::{AlertText, LiveRide, Progress, RideSetup};
 use crate::course::{Loaded, ahead};
-use crate::prepare::Launch;
+use crate::prepare::{Launch, PowerSource};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
-use crate::view::adherence::adherence;
+use crate::view::adherence::{Adherence, adherence};
 use crate::view::format::length;
 use crate::view::strip::{Stretch, ZoneNumber, blocks, power_zone};
 use crate::view::zone_bar::{position, segments};
@@ -77,8 +77,16 @@ impl Stage {
             course.is_some_and(|course| course.view.is_repeating)
         });
         let (step, next) = (ride.current_step(), ride.next_step());
+        let next_length = next.map(|step| length(step.duration));
+        let next_aim = next.map(|step| target_text(ride, step.target, false));
+        let adherence = pedalled
+            .zip(ride.target)
+            .map(|(power, target)| adherence(power, target));
+        let power_source = PowerSource::of_trainer(ride.power.is_trainer);
         LiveRide {
             progress: progress(ride.state),
+            is_paused: progress(ride.state).is_paused(),
+            standstill: progress(ride.state).standstill(),
             elapsed: Span::ridden(ride.elapsed),
             remaining: has_workout.then(|| Span::left(ride.remaining)),
             strip_position: if has_workout {
@@ -91,13 +99,17 @@ impl Stage {
             step_target: step.map(|step| target_text(ride, step.target, true)),
             step_left: ride.step.map(|step| Span::left(step.remaining)),
             next_name: next.map(|step| step.name.to_string()),
-            next_target: next.map(|step| {
-                let target = target_text(ride, step.target, false);
-                format!("{} · {target}", length(step.duration))
-            }),
+            next_target: next_length
+                .as_ref()
+                .zip(next_aim.as_ref())
+                .map(|(length, aim)| format!("{length} · {aim}")),
+            next_length,
+            next_aim,
             power_3s_w: ride.power_3s.map(|watts| watts.0),
             power_w: ride.power.watts.map(|watts| watts.0),
             power_source: ride.power.source.to_string(),
+            power_source_kind: power_source,
+            power_source_text: power_source.label().to_owned(),
             second_power_w: ride
                 .second_power
                 .as_ref()
@@ -105,9 +117,8 @@ impl Stage {
             second_power_source: ride.second_power.as_ref().map(|p| p.source.to_string()),
             step_average_w: ride.step_average.map(|watts| watts.0),
             target_w: ride.target.map(|watts| watts.0),
-            adherence: pedalled
-                .zip(ride.target)
-                .map(|(power, target)| adherence(power, target)),
+            adherence,
+            adherence_text: adherence.map(Adherence::text),
             power_zone: pedalled.and_then(zone),
             target_zone: ride.target.and_then(zone),
             needle: ride.power_3s.map(on_bar),
@@ -120,6 +131,7 @@ impl Stage {
             speed_mps: ride.speed.map(|speed| speed.0),
             distance_m: ride.distance.map(|metres| metres.0),
             lap: laps.map(|course| course.lap),
+            lap_text: laps.map(|course| format!("lap {}", course.lap + 1)),
             lap_distance_m: ride.course.map(|course| course.distance_in_lap.0),
             temperature_c: ride.temperature.map(|celsius| celsius.0),
             intensity_percent: ride.intensity_percent,

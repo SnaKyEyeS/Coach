@@ -491,9 +491,16 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     let live = bench.live();
     assert_eq!(live.step_name.as_deref(), Some("Cool-down"));
     assert_eq!(live.progress, Progress::PausedNotPedalling);
+    let why = live.standstill.clone().unwrap();
+    assert_eq!(
+        (live.is_paused, &*why.title, &*why.explanation),
+        (true, "Paused", "You stopped pedalling. Pedal to go on.")
+    );
+    assert_eq!(live.power_source_text, "Pedals");
     bench.sim.set_cadence(85.0);
     let end = bench.end().await;
     assert!(end.ride.is_some());
+    assert_eq!((&*end.title, &end.trainer_warning), ("Ride saved", &None));
     let review = app.review().latest().ride().cloned().unwrap();
     let test = review.test.clone().unwrap();
     // 75 % of 258 W is 194 W; the first seconds of a step lag behind.
@@ -509,5 +516,51 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
         Some(ProfileValue::Ftp(190))
     );
     assert_eq!(app.proposals().latest().recent[0].answer, "Bad legs");
+
+    // It is among the rider's tests, with what he said to it.
+    let known = app.rider().latest().past_tests.clone();
+    assert_eq!(known.len(), 1);
+    let past = &known[0];
+    assert_eq!(
+        (Some(past.ride), past.protocol),
+        (end.ride, FtpProtocol::Ramp)
+    );
+    assert_eq!((&*past.day, &*past.name), ("Tue 22 Dec 2026", "Ramp test"));
+    assert_eq!(past.result.as_ref(), Some(&test));
+    assert_eq!(past.proposed.as_ref(), proposal.changes.first());
+    assert_eq!(
+        (&*past.outcome, &*past.answer),
+        ("Declined. Nothing changed.", "Bad legs")
+    );
+
+    // One that was given up in the warm-up says nothing, and is known all the same.
+    app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
+        .await
+        .unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(2)).await;
+    app.act(RideAction::Save);
+    let short = bench.end().await.ride.unwrap();
+    // An ordinary ride is none.
+    app.choose(RideChoice::Free).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(1)).await;
+    app.act(RideAction::Save);
+    bench.end().await;
+    let both = app.rider().latest().past_tests.clone();
+    assert_eq!(both.len(), 2);
+    assert_eq!((both[0].ride, &both[0].result), (short, &None));
+    assert_eq!(both[0].outcome, "Not ridden far enough to say anything.");
+    assert_eq!(both[1], known[0]);
+
+    // Another run of the app finds them again; a ride that is deleted is gone.
+    app.close().await;
+    let app = open(&bench.root, &bench.sim, clock(TODAY));
+    let mut rider = app.rider();
+    let found = rider.until(|state| state.past_tests.len() == 2);
+    let found = tokio::time::timeout(Duration::from_secs(60), found).await;
+    assert_eq!(found.unwrap().unwrap().past_tests, both);
+    app.delete_ride(short).await.unwrap();
+    assert_eq!(app.rider().latest().past_tests, known);
     app.close().await;
 }

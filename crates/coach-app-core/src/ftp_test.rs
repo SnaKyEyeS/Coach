@@ -34,14 +34,26 @@
 //! gears to choose the power on it; neither exists inside a workout yet. The ramp is
 //! ridden in ERG mode and needs none of this.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use coach_core::metrics::best_averages;
+use coach_core::model::{
+    Change, EntityLink, Id, ProfileField, Proposal, ProposalStatus, Ride, Source,
+};
 use coach_core::units::Watts;
 use coach_core::workout::{CadenceTarget, Step, Target, Workout};
+use coach_record::Ride as Replayed;
+use coach_store::Reader;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::app::{Core, lock};
+use crate::context::RideContext;
 use crate::efforts::StepSecond;
+use crate::error::Result;
+use crate::proposals;
+use crate::review::by_step;
 use crate::view::format::clock;
 use crate::wire::Span;
 
@@ -94,6 +106,122 @@ pub struct TestOffer {
     pub duration: Span,
     /// Why it cannot be ridden, in words; none if it can.
     pub unavailable: Option<String>,
+}
+
+/// A test that was ridden.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PastTest {
+    /// Its ride.
+    pub ride: Id<Ride>,
+    /// Its day.
+    pub date: Date,
+    /// That in words: "Thu 31 Dec 2026".
+    pub day: String,
+    /// Which test it was.
+    pub protocol: FtpProtocol,
+    /// Its name.
+    pub name: String,
+    /// What it says; none if it was not ridden far enough to say anything.
+    pub result: Option<FtpResult>,
+    /// The proposal that came of it; none if it confirmed the FTP, or says nothing.
+    pub proposal: Option<Id<Proposal>>,
+    /// What was proposed: "FTP 190 → 194 W".
+    pub proposed: Option<String>,
+    /// Where that stands.
+    pub status: Option<ProposalStatus>,
+    /// What the rider said to it.
+    pub answer: String,
+    /// What came of the test, in a sentence.
+    pub outcome: String,
+}
+
+/// What is known of each ride that had a workout: whether it was a test, and what that
+/// says. Reading a test takes a moment, and what it says does not change.
+pub(crate) type KnownTests = BTreeMap<Id<Ride>, Option<(FtpProtocol, Option<FtpResult>)>>;
+
+/// Looks which rides were tests, as far as that is not known. Not where others wait.
+pub(crate) fn find_past(core: &Core) -> Result<()> {
+    let mut rides = core.store.read(|reader| reader.all::<Ride>())?;
+    {
+        let known = lock(&core.tests);
+        rides.retain(|ride| ride.data.facts.workout.is_some() && !known.contains_key(&ride.id));
+    }
+    for ride in rides {
+        let dir = core.store.ride_dir(&ride.data);
+        let protocol =
+            RideContext::of(&dir).and_then(|context| FtpProtocol::of(context.workout.as_ref()?));
+        let test = protocol.map(|protocol| {
+            let replayed = dir
+                .read_journal()
+                .ok()
+                .and_then(|mut journal| Replayed::read(&mut journal).ok());
+            let result = replayed.and_then(|ride| protocol.evaluate(&by_step(&ride)));
+            (protocol, result)
+        });
+        lock(&core.tests).insert(ride.id, test);
+    }
+    Ok(())
+}
+
+/// The tests up to a day, the latest first.
+pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<PastTest>> {
+    let tests: Vec<_> = {
+        let known = lock(&core.tests);
+        let tests = known.iter();
+        tests
+            .filter_map(|(ride, test)| Some((*ride, test.clone()?)))
+            .collect()
+    };
+    if tests.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (profile, proposals) = (reader.profile()?, reader.all::<Proposal>()?);
+    let mut past = Vec::new();
+    for (id, (protocol, result)) in tests {
+        // It may have been deleted since.
+        let Some(ride) = reader
+            .find(id)?
+            .filter(|ride| ride.data.facts.date <= until)
+        else {
+            continue;
+        };
+        let proposal = proposals.iter().find(|proposal| {
+            let about = proposal.data.draft.about;
+            let mut changes = proposal.data.draft.changes.iter();
+            proposal.source == Source::App
+                && about == Some(EntityLink::Ride(id))
+                && changes.any(is_ftp)
+        });
+        let card = proposal.map(|proposal| proposals::card(proposal, &profile, reader));
+        let date = ride.data.facts.date;
+        past.push((
+            ride.data.facts.started_at,
+            PastTest {
+                ride: id,
+                date,
+                day: date.strftime("%a %-d %b %Y").to_string(),
+                protocol,
+                name: protocol.name().to_owned(),
+                outcome: match (&result, &card) {
+                    (None, _) => "Not ridden far enough to say anything.".to_owned(),
+                    (Some(_), Some(card)) => card.status_text.clone(),
+                    (Some(_), None) => "It confirmed your FTP.".to_owned(),
+                },
+                result,
+                proposal: card.as_ref().map(|card| card.id),
+                proposed: card.as_ref().and_then(|card| card.changes.first().cloned()),
+                status: card.as_ref().map(|card| card.status),
+                answer: card.map(|card| card.answer).unwrap_or_default(),
+            },
+        ));
+    }
+    past.sort_by_key(|(started_at, _)| std::cmp::Reverse(*started_at));
+    Ok(past.into_iter().map(|(_, test)| test).collect())
+}
+
+fn is_ftp(change: &Change) -> bool {
+    matches!(change, Change::SetProfile(entry)
+        if matches!(entry.value.field(), ProfileField::Ftp | ProfileField::IndoorFtp))
 }
 
 /// Every test, those that cannot be ridden included.

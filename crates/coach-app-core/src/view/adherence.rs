@@ -18,6 +18,18 @@ pub enum Adherence {
     Over(u16),
 }
 
+impl Adherence {
+    /// It in words: "on target", "24 W under".
+    #[must_use]
+    pub fn text(self) -> String {
+        match self {
+            Self::OnTarget => "on target".to_owned(),
+            Self::Under(watts) => format!("{watts} W under"),
+            Self::Over(watts) => format!("{watts} W over"),
+        }
+    }
+}
+
 /// How far from the target still counts as on it, in watts: 5 %, and at least 8 W.
 #[must_use]
 pub fn tolerance(target: f64) -> f64 {
@@ -51,5 +63,7 @@ mod tests {
         assert_eq!(adherence(Watts(189), target), Adherence::Under(11));
         assert_eq!(adherence(Watts(230), target), Adherence::Over(30));
         assert_eq!(adherence(Watts(92), Watts(100)), Adherence::OnTarget);
+        let told = [Watts(200), Watts(189), Watts(230)].map(|w| adherence(w, target).text());
+        assert_eq!(told, ["on target", "11 W under", "30 W over"]);
     }
 }

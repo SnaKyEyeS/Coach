@@ -14,7 +14,7 @@ use coach_record::journal::{Role, StepRecord, TargetRecord};
 use coach_record::recover::{FinaliseError, finalise};
 use coach_record::store::RideDir;
 use coach_record::{LONGEST_GAP, ReplayError, Ride as Replayed};
-use coach_store::{IndexReport, Reindex};
+use coach_store::{Area, IndexReport, Reindex};
 use jiff::civil::DateTime;
 use jiff::tz::Offset;
 use jiff::{SignedDuration, Timestamp};
@@ -26,6 +26,7 @@ use crate::command::CarryOnFrom;
 use crate::context::RideContext;
 use crate::efforts::{self, Effort};
 use crate::error::{AppError, Result};
+use crate::ftp_test;
 use crate::prepare::{DeviceReadiness, readiness, usual_source};
 use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
@@ -131,6 +132,10 @@ pub(crate) fn start(app: &App) {
                 Err(error) => this.notice(format!("The rides cannot be looked at: {error}")),
             }
             this.measure_data();
+            if let Err(error) = ftp_test::find_past(&this) {
+                this.notice(format!("Your past tests cannot be read: {error}"));
+            }
+            this.touch(&[Area::Rides]);
         });
         let _ = indexed.await;
         let Some(this) = core.upgrade() else { return };

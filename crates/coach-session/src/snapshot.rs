@@ -159,8 +159,10 @@ pub struct HistorySample {
 /// A power meter's current value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PowerReading {
-    /// Which meter, e.g. "Trainer".
+    /// Which meter, e.g. "Trainer", or what the rider calls it.
     pub source: Arc<str>,
+    /// Whether that is the trainer, whatever it is called.
+    pub is_trainer: bool,
     /// Latest value, `None` if the meter is silent.
     pub watts: Option<Watts>,
 }

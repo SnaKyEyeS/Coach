@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use coach_core::course::{AfterTheEnd, Course, CourseError, CoursePoint};
-use coach_core::model::settings::WORLDS_DIRECTORY;
+use coach_core::model::settings::{WORLDS_DIRECTORY, WORLDS_QUALITY};
 use coach_core::units::Metres;
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -71,11 +71,63 @@ const MOST_POINTS: usize = 100_000;
 pub struct WorldsState {
     /// Where they were looked for; none if nothing says where.
     pub directory: Option<String>,
+    /// Why there; none if nothing says where.
+    pub directory_from: Option<WorldsFrom>,
+    /// That in a sentence: "Chosen in the settings."
+    pub directory_text: String,
+    /// How well they are to be drawn: a tier of the renderer, as the setting
+    /// `worlds.quality` has it.
+    pub quality: String,
     /// The worlds, by name.
     pub worlds: Vec<WorldCard>,
     /// What is wrong with those that are not among them, or not as they say.
     pub problems: Vec<String>,
 }
+
+/// What says where the worlds are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldsFrom {
+    /// The rider has chosen the folder in the settings.
+    Settings,
+    /// Whoever started the app has named it.
+    Launch,
+    /// It is the app's own, installed with it.
+    App,
+}
+
+impl WorldsFrom {
+    fn sentence(self) -> &'static str {
+        match self {
+            Self::Settings => "Chosen in the settings.",
+            Self::Launch => "Given when the app was started.",
+            Self::App => "The app's own, installed with it.",
+        }
+    }
+}
+
+/// Where the worlds are, and what says so.
+fn place(core: &Core, reader: &Reader<'_>) -> Result<Option<(PathBuf, WorldsFrom)>> {
+    let chosen = reader.setting(&WORLDS_DIRECTORY)?;
+    Ok(match chosen.trim() {
+        "" => {
+            let given = core.options.worlds.clone();
+            given.map(|directory| (directory, core.options.worlds_from))
+        }
+        chosen => Some((PathBuf::from(chosen), WorldsFrom::Settings)),
+    })
+}
+
+/// The folder that is used while the setting is empty, in words; none if it is not.
+pub(crate) fn in_use(core: &Core, reader: &Reader<'_>) -> Result<Option<String>> {
+    Ok(match place(core, reader)? {
+        Some((_, WorldsFrom::Settings)) => None,
+        Some((directory, from)) => Some(format!("{}. {}", directory.display(), from.sentence())),
+        None => Some(NOWHERE.to_owned()),
+    })
+}
+
+const NOWHERE: &str = "No folder of worlds came with the app, and none is chosen.";
 
 /// A world to choose.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -360,17 +412,18 @@ pub(crate) fn road_of(core: &Core, world: &str) -> Option<Loaded> {
 
 /// Looks for the worlds, unless that was done in this directory already.
 pub(crate) fn load(core: &Core, reader: &Reader<'_>, is_forced: bool) -> Result<WorldsState> {
-    let chosen = reader.setting(&WORLDS_DIRECTORY)?;
-    let directory = if chosen.trim().is_empty() {
-        core.options.worlds.clone()
-    } else {
-        Some(PathBuf::from(chosen.trim()))
-    };
+    let (directory, directory_from) = place(core, reader)?.unzip();
+    let quality = reader.setting(&WORLDS_QUALITY)?;
     let mut catalogue = lock(&core.worlds);
     if is_forced || catalogue.directory != directory {
         *catalogue = directory.map(look_in).unwrap_or_default();
     }
     Ok(WorldsState {
+        directory_from,
+        directory_text: directory_from
+            .map_or(NOWHERE, WorldsFrom::sentence)
+            .to_owned(),
+        quality,
         directory: catalogue
             .directory
             .as_ref()

@@ -6,23 +6,37 @@ use coach_devices::hub::DeviceState;
 use serde::{Deserialize, Serialize};
 
 use super::PowerSource;
-use crate::devices::{Connection, connection, display_name, holder};
+use crate::devices::{Connection, connection, display_name, holder, role_label};
 
 /// A device of the ride to come.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceReadiness {
     /// What for.
     pub role: DeviceRole,
+    /// That in words: "Heart rate".
+    pub role_text: String,
     /// Which; none if none is remembered that could do it.
     pub device: Option<String>,
     /// How it is connected.
     pub connection: Option<Connection>,
+    /// That in a word or two: "Ready", "Searching…", "Not set".
+    pub connection_text: String,
     /// What it does in the ride, or what to do to get it.
     pub text: String,
     /// Charge of its battery in percent.
     pub battery_percent: Option<u8>,
     /// Whether the ride cannot do without.
     pub is_required: bool,
+}
+
+fn connection_text(connection: Option<Connection>) -> &'static str {
+    match connection {
+        None => "Not set",
+        Some(Connection::Connected) => "Ready",
+        Some(Connection::Silent) => "No signal",
+        Some(Connection::Searching) => "Searching…",
+        Some(Connection::Lost) => "Lost",
+    }
 }
 
 /// Which device gives the power with this source.
@@ -51,6 +65,8 @@ pub(crate) fn readiness(
         let battery = device.and_then(|device| device.known.battery_percent);
         DeviceReadiness {
             role,
+            role_text: role_label(role).to_owned(),
+            connection_text: connection_text(device.map(connection)).to_owned(),
             device: device.map(display_name),
             connection: device.map(connection),
             text: match device {

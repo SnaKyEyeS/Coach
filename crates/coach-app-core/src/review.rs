@@ -141,6 +141,14 @@ pub struct RideReview {
     pub saved_text: String,
     /// Where it stands with Strava.
     pub publication: Publication,
+    /// That in words: "Published to Strava".
+    pub publication_text: String,
+    /// Whether the rider can say now that it is to be published
+    /// ([`App::answer_publication`]).
+    pub can_publish: bool,
+    /// The line under its name: when, where, and how it met the plan: "Mon 21 Dec 2026,
+    /// 17:31 to 18:36 · indoor · done as planned".
+    pub facts_text: String,
 }
 
 /// A ride against the session it fulfilled.
@@ -486,6 +494,33 @@ pub(crate) fn test_result(core: &Core, record: &Ride, ride: &Replayed) -> Option
     protocol.evaluate(&by_step(ride))
 }
 
+impl Publication {
+    /// It in words.
+    #[must_use]
+    pub fn text(&self) -> String {
+        match self {
+            Self::NotAvailable(why) => why.clone(),
+            Self::Open { .. } | Self::Declined | Self::Wanted(Transfer::NotSent) => {
+                "Not published to Strava".to_owned()
+            }
+            Self::Wanted(Transfer::Sent { .. }) => "Published to Strava".to_owned(),
+            Self::Wanted(Transfer::Waiting { problem: None, .. }) => {
+                "Will be published to Strava".to_owned()
+            }
+            Self::Wanted(Transfer::Waiting {
+                problem: Some(problem),
+                ..
+            }) => format!("Will be published to Strava: {problem}"),
+            Self::Wanted(Transfer::Refused(why)) => format!("Strava refused it: {why}"),
+        }
+    }
+
+    /// Whether the rider can say now that it is to be published.
+    fn can_be_asked(&self) -> bool {
+        matches!(self, Self::Open { .. } | Self::Declined)
+    }
+}
+
 fn publication(
     state: Option<&SyncState>,
     suggested: bool,
@@ -545,32 +580,44 @@ pub(crate) fn review(
         None => None,
     };
     let upload = SyncStatus::of(upload_state.as_ref());
+    let publication = publication(
+        state_on(strava::NAME)?.as_ref(),
+        reader.setting(&STRAVA_PUBLISH)? == "always",
+        strava::unavailable(),
+    );
     let now = core.now();
     let session = reader.session_of_ride(record.id)?;
     let about = reader.all::<Proposal>()?;
     let (started_at, ended_at) = local(data, ride);
-    let publishes = reader.setting(&STRAVA_PUBLISH)?;
+    let title = match &session {
+        Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
+        _ => data.title().to_owned(),
+    };
+    let planned = session.map(|session| {
+        let planned = session_numbers(core, &session.data, &rider);
+        let (verdict, verdict_text) = PlanVerdict::of(&planned, &figures, &efforts);
+        AgainstPlan {
+            session: session.id,
+            title: session.data.title,
+            planned,
+            verdict,
+            verdict_text,
+        }
+    });
+    let when = when(started_at, ended_at);
+    // What the app records is ridden on a trainer; of the rest it is not known.
+    let place = (data.origin != RideOrigin::Import).then_some("indoor");
+    let verdict = planned.as_ref().map(|planned| &*planned.verdict_text);
+    let facts = [Some(&*when), place, verdict].into_iter().flatten();
+    let facts_text = facts.collect::<Vec<_>>().join(" · ");
     Ok(RideReview {
         id: record.id,
-        title: match &session {
-            Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
-            _ => data.title().to_owned(),
-        },
-        when: when(started_at, ended_at),
+        title,
+        when,
         started_at,
         ended_at,
         is_imported: data.origin == RideOrigin::Import,
-        planned: session.map(|session| {
-            let planned = session_numbers(core, &session.data, &rider);
-            let (verdict, verdict_text) = PlanVerdict::of(&planned, &figures, &efforts);
-            AgainstPlan {
-                session: session.id,
-                title: session.data.title,
-                planned,
-                verdict,
-                verdict_text,
-            }
-        }),
+        planned,
         figures,
         efforts,
         unplanned_efforts: unplanned_efforts.unwrap_or_default(),
@@ -593,11 +640,10 @@ pub(crate) fn review(
             "Saved on this computer · {}",
             sync::moment(record.created_at, &now)
         ),
-        publication: publication(
-            state_on(strava::NAME)?.as_ref(),
-            publishes == "always",
-            strava::unavailable(),
-        ),
+        publication_text: publication.text(),
+        can_publish: publication.can_be_asked(),
+        publication,
+        facts_text,
     })
 }
 
@@ -779,6 +825,7 @@ mod tests {
             publication(None, true, None),
             Publication::Open { suggested: true }
         );
+        assert!(publication(None, true, None).can_be_asked());
         assert_eq!(
             publication(Some(&declined), true, None),
             Publication::Declined

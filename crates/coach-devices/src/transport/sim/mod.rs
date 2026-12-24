@@ -28,6 +28,15 @@ pub const PEDALS: &str = "SIM Pedals";
 /// Name of the simulated heart-rate strap.
 pub const HEART_RATE: &str = "SIM HR Strap";
 
+/// How the address of every simulated device begins, and that of no real one.
+const PREFIX: &str = "SIM:";
+
+/// Whether a device with this address is a simulated one.
+#[must_use]
+pub fn is_simulated(address: &str) -> bool {
+    address.starts_with(PREFIX)
+}
+
 /// Address of the simulated trainer.
 pub const TRAINER_ADDRESS: &str = "SIM:00:00:00:00:01";
 /// Address of the simulated pedals.

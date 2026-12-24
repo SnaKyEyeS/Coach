@@ -37,9 +37,10 @@ use crate::error::{AppError, Result};
 use crate::preview::Judge;
 use crate::reply::Reply;
 use crate::wire::{State, States};
+use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, devices, fitness, launch, library, plan, prepare, proposals, review, ride, rider,
-    settings, sync, worlds,
+    calendar, devices, fitness, ftp_test, launch, library, plan, prepare, proposals, review, ride,
+    rider, settings, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -85,6 +86,8 @@ pub struct Options {
     pub index_rides: bool,
     /// Where the virtual worlds are, unless the setting names another place.
     pub worlds: Option<PathBuf>,
+    /// What says that they are there, for the rider. Default: whoever started the app.
+    pub worlds_from: WorldsFrom,
     /// Another address for intervals.icu, for tests.
     pub intervals_server: Option<String>,
     /// Tells when the computer slept.
@@ -105,6 +108,7 @@ impl Options {
             ride: RideConfig::default(),
             index_rides: true,
             worlds: None,
+            worlds_from: WorldsFrom::Launch,
             intervals_server: None,
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
@@ -137,6 +141,7 @@ pub(crate) struct Core {
     pub(crate) previews: Mutex<library::PreviewCache>,
     pub(crate) replays: Mutex<review::ReplayCache>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
+    pub(crate) tests: Mutex<ftp_test::KnownTests>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
     jobs: mpsc::UnboundedSender<Job>,
@@ -230,13 +235,13 @@ impl Core {
         let is_any = |areas: &[Area]| areas.iter().any(|area| touched.contains(area));
         let states = &self.states;
         if is_any(&[Settings]) {
-            self.show(&states.settings, settings::load);
+            self.show(&states.settings, |reader| settings::load(self, reader));
             self.show(&states.worlds, |reader| worlds::load(self, reader, false));
             if let Err(error) = self.store.read(|reader| Ok(self.show_system(reader))) {
                 self.notice(error.to_string());
             }
         }
-        if is_any(&[Profile, Bikes, Calendar]) {
+        if is_any(&[Profile, Bikes, Calendar, Rides, Proposals]) {
             self.show(&states.rider, |reader| rider::load(self, reader));
         }
         if is_any(&[Proposals, Profile, Calendar, Library]) {
@@ -411,6 +416,7 @@ impl App {
             previews: Mutex::default(),
             replays: Mutex::default(),
             worlds: Mutex::default(),
+            tests: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,

@@ -189,7 +189,7 @@
   "imported": {
     "imported": {
       "plan": {
-        "plan": "01a2a3bc-f740-75dd-83dc-a20ce361ab82",
+        "plan": "01a2a3bc-f740-7481-be48-6b66292f8ce9",
         "sessions": 81,
         "workouts": 12
       }
@@ -207,20 +207,20 @@
           ],
           "text": "The first two weeks went well: heart rate stays steady across the sweet-spot efforts. The long ride may grow by a quarter of an hour."
         },
-        "id": "01a29e96-9b40-70fd-9d83-fe02fd2ba5c8",
+        "id": "01a29e96-9b40-7555-8389-1c667a1cb801",
         "revision": 1,
         "source": "coach"
       }
     ]
   },
   "made_log_entry": {
-    "made_log_entry": "01a29e96-9b40-7203-a40f-14a565cc5af6"
+    "made_log_entry": "01a29e96-9b40-70d1-b8b7-b9fa56e35651"
   },
   "made_session": {
-    "made_session": "01a29e96-9b40-770a-9d9f-45fe18f123da"
+    "made_session": "01a29e96-9b40-71f4-b362-18d59c43573d"
   },
   "path": {
-    "path": "/tmp/nix-shell.0uZzDU/.tmpRMEbEO/data/rides/2026-12-08T16-30-00Z/ride.fit"
+    "path": "/tmp/nix-shell.G0qjJd/.tmpR3EagC/data/rides/2026-12-08T16-30-00Z/ride.fit"
   },
   "plan": {
     "plan": {
@@ -231,8 +231,9 @@
         "name": "We Ride Flanders 160 km",
         "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
       },
+      "goal_text": "Sat 3 Apr 2027 · in 102 days",
       "highest_load": 293.57738002221754,
-      "id": "01a29e96-9b40-75c6-b7bc-78cec7077bcd",
+      "id": "01a29e96-9b40-7139-badf-425f7a558de7",
       "name": "Ronde van Vlaanderen 160 km",
       "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
       "phases": [
@@ -267,6 +268,7 @@
           }
         }
       ],
+      "week_text": "Week 3 of 17",
       "weeks": [
         {
           "label": "7 Dec",
@@ -324,13 +326,13 @@
   },
   "proposed": {
     "proposed": {
-      "id": "01a29e96-9b40-7221-ac50-74858b710d4b",
+      "id": "01a29e96-9b40-73cd-9c37-71c65158ab25",
       "status": "pending"
     }
   },
   "pulled": {
     "pulled": {
-      "id": "01a29ea1-5170-77ab-af08-426526e2ba49",
+      "id": "01a29ea8-c3b0-740f-b83f-e0657fb59b6d",
       "status": "pending"
     }
   },
@@ -338,6 +340,7 @@
     "review": {
       "annotations": {},
       "asks_to_upload": false,
+      "can_publish": false,
       "efforts": [
         {
           "average_cadence": 88.11466002146403,
@@ -385,6 +388,7 @@
         }
       ],
       "ended_at": "2026-12-08T18:15:00",
+      "facts_text": "Tue 8 Dec 2026, 17:30 to 18:15 · indoor · done as planned",
       "figures": {
         "ascent_m": null,
         "average_heart_rate": 140.5909596146721,
@@ -451,7 +455,7 @@
           "load": 43.56255835368538,
           "normalized_power_w": null
         },
-        "session": "01a29e96-9b40-7097-b5f3-f4503ebcc86d",
+        "session": "01a29e96-9b40-771b-aa56-63a2b6d92bbe",
         "title": "Sweet spot 2 × 10",
         "verdict": "as_planned",
         "verdict_text": "done as planned"
@@ -486,6 +490,7 @@
       "publication": {
         "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
       },
+      "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
       "saved_at_unix_ms": 1797957000000,
       "saved_text": "Saved on this computer · 17:30",
       "series": {
@@ -587,18 +592,18 @@
     ]
   },
   "saved_ride": {
-    "saved_ride": "01a29ea1-5a3a-791a-b06c-54c763af34f9"
+    "saved_ride": "01a29ea8-cc7a-7ac0-9b5b-d1f63d3eb2e7"
   },
   "session": {
     "session": {
       "data": {
         "date": "2026-12-22",
-        "plan": "01a29e96-9b40-75c6-b7bc-78cec7077bcd",
+        "plan": "01a29e96-9b40-7139-badf-425f7a558de7",
         "status": "planned",
         "title": "Sweet spot 3 × 10",
         "workout": {
           "origin": {
-            "id": "01a29e96-9b40-770f-a3ef-3fa7a7b1bf38",
+            "id": "01a29e96-9b40-7139-badf-42625a68db62",
             "revision": 1
           },
           "workout": {
@@ -656,7 +661,7 @@
           }
         }
       },
-      "id": "01a29e96-9b40-71e7-9639-b19aa394fa17",
+      "id": "01a29e96-9b40-771b-aa56-63ab8a80507d",
       "revision": 1,
       "source": "coach"
     }
@@ -781,8 +786,9 @@
                   "normalized_power_w": null
                 },
                 "ride": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
-                "session": "01a29e96-9b40-7097-b5f3-f4503ebcc86d",
+                "session": "01a29e96-9b40-771b-aa56-63a2b6d92bbe",
                 "status": "done",
+                "status_text": "Done",
                 "title": "Sweet spot 2 × 10"
               }
             ],
@@ -840,8 +846,9 @@
                   "normalized_power_w": null
                 },
                 "ride": "01a25ba3-ef40-726c-a2ba-d6318fa7726f",
-                "session": "01a29e96-9b40-7097-b5f3-f4512f25ade0",
+                "session": "01a29e96-9b40-771b-aa56-63a3eafbb6d7",
                 "status": "done",
+                "status_text": "Done",
                 "title": "Endurance"
               }
             ],
@@ -922,8 +929,9 @@
                   "normalized_power_w": null
                 },
                 "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
-                "session": "01a29e96-9b40-7097-b5f3-f454cf7a0b2d",
+                "session": "01a29e96-9b40-771b-aa56-63a6ad0f2884",
                 "status": "done",
+                "status_text": "Done",
                 "title": "Sweet spot 3 × 10"
               }
             ],
@@ -972,8 +980,9 @@
                 },
                 "planned": null,
                 "ride": null,
-                "session": "01a29e96-9b40-7097-b5f3-f455b6b816cf",
+                "session": "01a29e96-9b40-771b-aa56-63a70521f72e",
                 "status": "missed",
+                "status_text": "Missed",
                 "title": "Endurance"
               }
             ],
@@ -1002,7 +1011,7 @@
     "workout": {
       "data": {
         "code": "SS1",
-        "plan": "01a29e96-9b40-75c6-b7bc-78cec7077bcd",
+        "plan": "01a29e96-9b40-7139-badf-425f7a558de7",
         "workout": {
           "description": "Hard but steady.",
           "name": "Sweet spot 3 × 10",
@@ -1057,7 +1066,7 @@
           ]
         }
       },
-      "id": "01a29e96-9b40-770f-a3ef-3fa7a7b1bf38",
+      "id": "01a29e96-9b40-7139-badf-42625a68db62",
       "revision": 1,
       "source": "coach"
     }

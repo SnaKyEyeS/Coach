@@ -12,6 +12,7 @@ use coach_devices::hub::{DeviceState, LeaseState, Link, Timed, found};
 use coach_devices::profile::is_usable;
 use coach_devices::select::{SelectError, find, one_of_each_kind, scan_for};
 use coach_devices::transport::Discovery;
+use coach_devices::transport::sim::is_simulated;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
@@ -38,9 +39,22 @@ pub struct DevicesState {
     pub nearby: Arc<[NearbyDevice]>,
     /// The search.
     pub search: Search,
+    /// That in a sentence; none while there is none.
+    pub search_text: Option<String>,
     /// The status bar: who sets the resistance, gives the power and the heart
     /// rate.
     pub status: Arc<[StatusItem]>,
+}
+
+impl DevicesState {
+    fn set_search(&mut self, search: Search) {
+        self.search_text = match &search {
+            Search::Idle => None,
+            Search::Searching => Some("Searching…".to_owned()),
+            Search::Failed(why) => Some(format!("Devices cannot be searched for: {why}")),
+        };
+        self.search = search;
+    }
 }
 
 /// Where a search for devices stands.
@@ -69,6 +83,51 @@ pub enum Connection {
     /// It was connected and dropped out; it is connected again as soon as it is
     /// back.
     Lost,
+}
+
+impl Connection {
+    /// It in words, for the page of the devices.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Connected => "connected",
+            Self::Silent => "connected, no signal",
+            Self::Searching => "not in reach yet",
+            Self::Lost => "lost, connecting again",
+        }
+    }
+
+    /// What is wrong with it, in a word or two; none if nothing is.
+    fn trouble(self) -> Option<&'static str> {
+        match self {
+            Self::Connected => None,
+            Self::Silent => Some("no signal"),
+            Self::Searching => Some("not seen yet"),
+            Self::Lost => Some("lost"),
+        }
+    }
+}
+
+/// What a role is called on the screen.
+#[must_use]
+pub fn role_label(role: DeviceRole) -> &'static str {
+    match role {
+        DeviceRole::Trainer => "Trainer",
+        DeviceRole::PowerReference => "Power",
+        DeviceRole::HeartRate => "Heart rate",
+        DeviceRole::Cadence => "Cadence",
+    }
+}
+
+fn capability_label(capability: Capability) -> &'static str {
+    match capability {
+        Capability::Power => "Power",
+        Capability::Cadence => "Cadence",
+        Capability::HeartRate => "Heart rate",
+        Capability::Speed => "Speed",
+        Capability::Temperature => "Temperature",
+        Capability::TrainerControl => "Resistance",
+    }
 }
 
 /// The value that shows that a device works.
@@ -207,6 +266,15 @@ impl DeviceUse {
     }
 }
 
+/// A use of a device to choose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UseItem {
+    /// What the command takes.
+    pub used_as: DeviceUse,
+    /// What is shown.
+    pub label: String,
+}
+
 /// A device that is remembered.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceCard {
@@ -218,10 +286,21 @@ pub struct DeviceCard {
     pub kind: String,
     /// How it is connected.
     pub connection: Connection,
+    /// That in words: "not in reach yet".
+    pub connection_text: String,
     /// Why it cannot be connected, once that was tried.
     pub problem: Option<String>,
     /// What it is used for.
     pub used_as: DeviceUse,
+    /// That in words: "Power reference and cadence".
+    pub used_as_text: String,
+    /// What it could be used for, with the words for each.
+    pub uses: Vec<UseItem>,
+    /// What it measures and does, in words: "Power", "Resistance". Empty until it has
+    /// been connected once.
+    pub capabilities: Vec<String>,
+    /// It is made up, for trying the app without devices.
+    pub is_simulated: bool,
     /// What it could be used for. Only [`DeviceUse::Nothing`] until it has been
     /// connected once.
     pub possible_uses: Vec<DeviceUse>,
@@ -243,6 +322,8 @@ pub struct NearbyDevice {
     pub kind: String,
     /// How strong it is heard, in dBm.
     pub signal_dbm: Option<i16>,
+    /// It is made up, for trying the app without devices.
+    pub is_simulated: bool,
 }
 
 /// One entry of the status bar.
@@ -250,6 +331,8 @@ pub struct NearbyDevice {
 pub struct StatusItem {
     /// What for.
     pub role: DeviceRole,
+    /// The whole entry in words: "Heart rate · Polar H10, not seen yet".
+    pub text: String,
     /// The device that fills the role; none if there is none.
     pub device: Option<String>,
     /// How that is connected.
@@ -353,8 +436,24 @@ fn card(state: &DeviceState) -> DeviceCard {
         name: display_name(state),
         kind: kind(&known.capabilities).to_owned(),
         connection: connection(state),
+        connection_text: connection(state).label().to_owned(),
         problem: state.error.as_ref().map(ToString::to_string),
         used_as: DeviceUse::of(&known.roles),
+        used_as_text: DeviceUse::of(&known.roles).label().to_owned(),
+        uses: DeviceUse::ALL
+            .into_iter()
+            .filter(possible)
+            .map(|used_as| UseItem {
+                used_as,
+                label: used_as.label().to_owned(),
+            })
+            .collect(),
+        capabilities: known
+            .capabilities
+            .iter()
+            .map(|capability| capability_label(*capability).to_owned())
+            .collect(),
+        is_simulated: is_simulated(&known.address),
         possible_uses: DeviceUse::ALL.into_iter().filter(possible).collect(),
         battery_percent: known.battery_percent,
         is_in_use: state.lease != LeaseState::Free,
@@ -371,8 +470,17 @@ fn show(core: &Core, states: &[DeviceState]) {
     .into_iter()
     .map(|role| {
         let device = holder(states, role);
+        let text = match device {
+            None => format!("{} · not set", role_label(role)),
+            Some(device) => {
+                let trouble = connection(device).trouble();
+                let trouble = trouble.map(|what| format!(", {what}")).unwrap_or_default();
+                format!("{} · {}{trouble}", role_label(role), display_name(device))
+            }
+        };
         StatusItem {
             role,
+            text,
             device: device.map(display_name),
             connection: device.map(connection),
         }
@@ -553,7 +661,7 @@ impl App {
         let core = Arc::downgrade(self.core());
         let Some(this) = core.upgrade() else { return };
         this.states.devices.change(|state| {
-            state.search = Search::Searching;
+            state.set_search(Search::Searching);
             state.nearby = Arc::default();
         });
         let task = this.handle().spawn(async move {
@@ -562,7 +670,7 @@ impl App {
                 Err(error) => Search::Failed(error.to_string()),
             };
             if let Some(core) = core.upgrade() {
-                core.states.devices.change(|state| state.search = end);
+                core.states.devices.change(|state| state.set_search(end));
             }
         });
         *lock(&this.search) = Some(task.abort_handle());
@@ -576,7 +684,7 @@ impl App {
         }
         core.states.devices.change(|state| {
             if state.search == Search::Searching {
-                state.search = Search::Idle;
+                state.set_search(Search::Idle);
             }
         });
     }
@@ -746,6 +854,7 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
             name: found(&discovery).name,
             kind: advertised_kind(&discovery).to_owned(),
             signal_dbm: discovery.rssi,
+            is_simulated: is_simulated(&discovery.id.0),
             address: discovery.id.0,
         };
         core.states.devices.change(|state| {

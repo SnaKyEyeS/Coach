@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
+use coach_app_core::worlds::WorldsFrom;
 use coach_app_core::{DataDir, DeviceSource, Options};
 use coach_host::coach;
 use coach_host::host::{GRACE, Host, HostError, HostOptions};
@@ -84,9 +85,18 @@ enum Command {
 struct Settled {
     data: DataDir,
     runtime: RuntimeDir,
-    worlds: Option<PathBuf>,
+    worlds: Option<(PathBuf, WorldsFrom)>,
     is_simulated: bool,
     grace: u64,
+}
+
+impl Settled {
+    /// The worlds, if somebody has named them. The packaged ones are found again by
+    /// whoever is started, and are to be told apart from those.
+    fn given_worlds(&self) -> Option<&PathBuf> {
+        let (path, from) = self.worlds.as_ref()?;
+        (*from == WorldsFrom::Launch).then_some(path)
+    }
 }
 
 fn settle(whose: Whose) -> Result<Settled, Error> {
@@ -109,7 +119,9 @@ fn settle(whose: Whose) -> Result<Settled, Error> {
         std::env::current_exe().ok().as_deref(),
     );
     // A host in the background stands elsewhere.
-    let worlds = worlds.map(std::path::absolute).transpose()?;
+    let worlds = worlds
+        .map(|(path, from)| std::path::absolute(path).map(|path| (path, from)))
+        .transpose()?;
     Ok(Settled {
         data,
         runtime,
@@ -144,7 +156,10 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
         DeviceSource::Bluetooth
     };
     let mut app = Options::new(settled.data.clone(), devices);
-    app.worlds = settled.worlds;
+    if let Some((worlds, from)) = settled.worlds {
+        app.worlds = Some(worlds);
+        app.worlds_from = from;
+    }
     let host = Host::start(HostOptions {
         grace: Duration::from_secs(settled.grace),
         services: services(&settled.data),
@@ -159,7 +174,7 @@ async fn start(settled: &Settled) -> Result<HostAddress, Error> {
     if settled.is_simulated {
         arguments.push("--sim".into());
     }
-    if let Some(worlds) = &settled.worlds {
+    if let Some(worlds) = settled.given_worlds() {
         arguments.extend(["--worlds".into(), worlds.into()]);
     }
     let starter = Starter {
@@ -180,7 +195,7 @@ fn become_interface(settled: &Settled, interface: &[OsString]) -> Result<(), Err
         .args(arguments)
         .env(DATA_DIR, settled.data.root())
         .env("COACH_HOST", std::env::current_exe()?);
-    if let Some(worlds) = &settled.worlds {
+    if let Some(worlds) = settled.given_worlds() {
         command.env(WORLDS_DIR, worlds);
     }
     if settled.is_simulated {

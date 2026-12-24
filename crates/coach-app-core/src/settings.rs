@@ -4,15 +4,16 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue, ZOOM,
+    STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue, WORLDS_DIRECTORY, ZOOM,
 };
 use coach_store::Reader;
 use coach_sync::strava;
 use serde::{Deserialize, Serialize};
 
-use crate::app::App;
+use crate::app::{App, Core};
 use crate::error::Result;
 use crate::reply::{Reply, Watch};
+use crate::worlds;
 
 /// How much one press of Ctrl + changes the zoom, in percent points.
 const ZOOM_STEP: i64 = 10;
@@ -31,6 +32,8 @@ pub struct SettingItem {
     pub key: String,
     /// The group it stands in on the screen.
     pub group: String,
+    /// The heading it stands under: "Riding". Several groups may share one.
+    pub section: String,
     /// Its name on the screen.
     pub label: String,
     /// What it does, in a sentence or two.
@@ -45,6 +48,8 @@ pub struct SettingItem {
     pub is_set: bool,
     /// Why it has no effect yet, in words; none if it has.
     pub unavailable: Option<String>,
+    /// What holds while it is empty, in words: the folder of the worlds that is used.
+    pub in_use: Option<String>,
 }
 
 /// What values a setting takes.
@@ -130,13 +135,15 @@ fn unavailable(key: &str) -> Option<String> {
     why.map(str::to_owned)
 }
 
-pub(crate) fn load(reader: &Reader<'_>) -> Result<SettingsState> {
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
+    let in_use = worlds::in_use(core, reader)?;
     let items = reader
         .settings()?
         .into_iter()
         .map(|state| SettingItem {
             key: state.spec.key.to_owned(),
             group: state.spec.group().to_owned(),
+            section: state.spec.section().to_owned(),
             label: state.spec.label.to_owned(),
             help: state.spec.help.to_owned(),
             form: state.spec.kind.into(),
@@ -144,6 +151,9 @@ pub(crate) fn load(reader: &Reader<'_>) -> Result<SettingsState> {
             value: state.value,
             is_set: state.is_set,
             unavailable: unavailable(state.spec.key),
+            in_use: (state.spec.key == WORLDS_DIRECTORY.spec.key)
+                .then(|| in_use.clone())
+                .flatten(),
         })
         .collect();
     Ok(SettingsState { items })

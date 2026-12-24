@@ -23,7 +23,7 @@ use crate::app::{App, Core, lock};
 use crate::context::RideContext;
 use crate::course::{Ahead, CourseView};
 use crate::error::{AppError, Result};
-use crate::prepare::{self, Launch, Origin, RideKind};
+use crate::prepare::{self, Launch, Origin, PowerSource, RideKind};
 use crate::preview::ZoneTime;
 use crate::reply::{Reply, Watch};
 use crate::view::adherence::Adherence;
@@ -76,6 +76,10 @@ pub struct RideEnd {
     /// Why there is no ride, in a sentence, if the rider did not discard it: it ended
     /// within its first second. Also among the notices.
     pub nothing_kept: Option<String>,
+    /// What became of the ride, in two words: "Ride saved".
+    pub title: String,
+    /// What to do about the trainer, if it may still hold a load.
+    pub trainer_warning: Option<String>,
 }
 
 /// What became of the trainer at the end of a ride.
@@ -145,6 +149,37 @@ pub enum Progress {
     Finished,
 }
 
+impl Progress {
+    /// Why the ride does not advance, for the middle of the screen; none while it does.
+    #[must_use]
+    pub fn standstill(self) -> Option<AlertText> {
+        let (title, explanation) = match self {
+            Self::Riding => return None,
+            Self::Ready => (
+                "Start pedalling",
+                "The clock starts with your first strokes.",
+            ),
+            Self::Paused => ("Paused", "The clock waits until you go on."),
+            Self::PausedNotPedalling => ("Paused", "You stopped pedalling. Pedal to go on."),
+            Self::PausedTrainerLost => ("Paused", "The trainer is lost. The clock waits for it."),
+            Self::Finished => ("Workout finished", "Save the ride, or discard it."),
+        };
+        Some(AlertText {
+            title: title.to_owned(),
+            explanation: explanation.to_owned(),
+        })
+    }
+
+    /// Whether it is a pause, whatever the reason.
+    #[must_use]
+    pub fn is_paused(self) -> bool {
+        matches!(
+            self,
+            Self::Paused | Self::PausedNotPedalling | Self::PausedTrainerLost
+        )
+    }
+}
+
 /// Something out of the ordinary that lasts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlertText {
@@ -159,6 +194,10 @@ pub struct AlertText {
 pub struct LiveRide {
     /// Whether it advances.
     pub progress: Progress,
+    /// Whether it is a pause, whatever the reason.
+    pub is_paused: bool,
+    /// Why it does not advance, in words; none while it does.
+    pub standstill: Option<AlertText>,
     /// Time ridden.
     pub elapsed: Span,
     /// Time left in the workout.
@@ -177,12 +216,20 @@ pub struct LiveRide {
     pub next_name: Option<String>,
     /// Its length and what it asks for: "5 min · 95 W".
     pub next_target: Option<String>,
+    /// The first half of that: "5 min".
+    pub next_length: Option<String>,
+    /// The second: "95 W".
+    pub next_aim: Option<String>,
     /// Power averaged over 3 s.
     pub power_3s_w: Option<i16>,
     /// Power of the last second.
     pub power_w: Option<i16>,
     /// Whose power that is.
     pub power_source: String,
+    /// Which kind of source that is, whatever it is called.
+    pub power_source_kind: PowerSource,
+    /// That in a word: "Pedals", "Trainer".
+    pub power_source_text: String,
     /// Power according to the other meter.
     pub second_power_w: Option<i16>,
     /// Whose that is.
@@ -193,6 +240,8 @@ pub struct LiveRide {
     pub target_w: Option<i16>,
     /// How the power compares with it, while there are both.
     pub adherence: Option<Adherence>,
+    /// That in words: "on target", "24 W under".
+    pub adherence_text: Option<String>,
     /// The zone ridden in now; none while nobody pedals.
     pub power_zone: Option<ZoneNumber>,
     /// The zone of the target.
@@ -217,6 +266,8 @@ pub struct LiveRide {
     pub distance_m: Option<f64>,
     /// Laps completed, on a road that begins again: in a world.
     pub lap: Option<u32>,
+    /// The lap ridden now, in words: "lap 2".
+    pub lap_text: Option<String>,
     /// Distance along the course in this lap.
     pub lap_distance_m: Option<f64>,
     /// Temperature.

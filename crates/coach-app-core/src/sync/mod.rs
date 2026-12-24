@@ -61,6 +61,11 @@ const MIRRORED_DAYS: i64 = 400;
 pub struct SyncOverview {
     /// The account.
     pub account: AccountState,
+    /// How that stands, in words: "Connected · in sync".
+    pub account_text: String,
+    /// How many differences there are, in words: "3 differences with intervals.icu". None
+    /// if there are none.
+    pub differences_text: Option<String>,
     /// Something is being sent now.
     pub is_busy: bool,
     /// How many things wait to be sent.
@@ -443,9 +448,20 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         (_, Some(Halt::Offline)) => format!("{count} waiting for a connection"),
         _ => format!("{count} waiting"),
     };
+    let differences = differences::list(core, reader, &seen)?;
     Ok(SyncOverview {
         account,
-        differences: differences::list(core, reader, &seen)?,
+        account_text: match account {
+            AccountState::NotConnected => "Not connected".to_owned(),
+            AccountState::KeyRefused => "The key is no longer accepted".to_owned(),
+            AccountState::Connected => format!("Connected · {status}"),
+        },
+        differences_text: match differences.len() {
+            0 => None,
+            1 => Some(format!("1 difference with {NAME}")),
+            count => Some(format!("{count} differences with {NAME}")),
+        },
+        differences,
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
         compare_problem: seen.session_problem.or(seen.problem),
         is_busy: progress.is_busy,

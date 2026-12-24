@@ -198,6 +198,17 @@ impl SettingSpec {
             .map_or(self.key, |(group, _)| group)
     }
 
+    /// The heading it stands under on the settings screen, with those of other groups.
+    #[must_use]
+    pub fn section(&self) -> &'static str {
+        match self.group() {
+            "interface" => "Display",
+            "sync" => "intervals.icu",
+            "coach" => "Coach",
+            _ => "Riding",
+        }
+    }
+
     /// Checks a value.
     ///
     /// # Errors
@@ -448,6 +459,20 @@ pub static WORLDS_DIRECTORY: Setting<String> = Setting::text(
     "",
 );
 
+/// How much of the machine the worlds may use. The values are the tiers of the renderer
+/// (`WorldView.prepare`).
+pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
+    "worlds.quality",
+    "Quality of the worlds",
+    "The lighter one draws less dense and less far. Choose it if the picture stutters. It \
+     counts from the next ride on.",
+    "full",
+    &[
+        option("full", "Full"),
+        option("igpu", "Lighter, for a laptop's own graphics"),
+    ],
+);
+
 /// Whether finished rides go to intervals.icu.
 ///
 /// To confirm with the owner: whether by themselves or only when he says so.
@@ -530,6 +555,7 @@ pub static ALL: &[&SettingSpec] = &[
     &POWER_MATCHING.spec,
     &GRADIENT_FELT.spec,
     &ROUTE_SMOOTHING.spec,
+    &WORLDS_QUALITY.spec,
     &WORLDS_DIRECTORY.spec,
     &ZONE_BAR.spec,
     &UPLOAD_RIDES.spec,

@@ -24,6 +24,7 @@ use crate::ftp_test::FtpProtocol;
 use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
 use crate::rider::default_bike;
+use crate::settings::{ChoiceItem, SettingForm};
 use crate::view::format::day;
 use crate::worlds;
 
@@ -85,12 +86,26 @@ pub enum PowerSource {
 }
 
 impl PowerSource {
-    fn from_setting(value: &str) -> Self {
-        if value == "trainer" {
+    /// The one of a ride.
+    pub(crate) fn of_trainer(is_trainer: bool) -> Self {
+        if is_trainer {
             Self::Trainer
         } else {
             Self::PowerMeter
         }
+    }
+
+    /// Its name on the screen.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PowerMeter => "Pedals",
+            Self::Trainer => "Trainer",
+        }
+    }
+
+    fn from_setting(value: &str) -> Self {
+        Self::of_trainer(value == "trainer")
     }
 }
 
@@ -127,11 +142,35 @@ pub enum RideKind {
     Course,
 }
 
+impl RideKind {
+    /// It in words: what makes the ride hard.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Workout => "ERG: the trainer holds the target",
+            Self::FtpTest(_) => "FTP test: the trainer holds the target",
+            Self::Slope(_) => "Free ride: you set the slope",
+            Self::Level(_) => "Free ride: a fixed brake",
+            Self::Course => "The trainer follows the road",
+        }
+    }
+}
+
+/// The sources of power, in the words of their setting.
+fn power_sources() -> Vec<ChoiceItem> {
+    match SettingForm::from(POWER_SOURCE.spec.kind) {
+        SettingForm::Choice(items) => items,
+        _ => Vec::new(),
+    }
+}
+
 /// The ride that is chosen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChosenRide {
     /// What kind it is.
     pub kind: RideKind,
+    /// That in words: "ERG: the trainer holds the target".
+    pub kind_text: String,
     /// Its name.
     pub title: String,
     /// What to say about it: the notes of the session, what the workout says of
@@ -158,6 +197,8 @@ pub struct PreparationState {
     pub course: Option<Arc<CourseView>>,
     /// Whose power counts.
     pub power_source: PowerSource,
+    /// The sources to choose from, with their words.
+    pub power_sources: Vec<ChoiceItem>,
     /// The intensity in percent.
     pub intensity_percent: u16,
     /// The devices the ride would use.
@@ -179,6 +220,7 @@ impl Default for PreparationState {
             place: Place::Numbers,
             course: None,
             power_source: PowerSource::PowerMeter,
+            power_sources: power_sources(),
             intensity_percent: 100,
             devices: Arc::default(),
             can_start: false,
@@ -410,6 +452,7 @@ fn make(core: &Core) -> Result<Made> {
     }
     made.ride = Some(Arc::new(ChosenRide {
         kind: context.kind(),
+        kind_text: context.kind().label().to_owned(),
         session: context.session,
         planned_for: meaning.date,
         planned_day: meaning.date.map(day),
@@ -469,6 +512,7 @@ pub(crate) fn show(core: &Core) {
         place: prepared.place.clone(),
         course: made.course.clone(),
         power_source: source,
+        power_sources: power_sources(),
         intensity_percent: prepared.intensity.unwrap_or(100),
         missing,
         devices: devices.into(),

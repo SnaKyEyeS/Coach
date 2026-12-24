@@ -27,6 +27,8 @@ pub struct SystemState {
     /// or nobody has looked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coach_text: Option<String>,
+    /// How the coach stands, in a sentence, whether anything is wrong or not.
+    pub coach_status: String,
     /// The parts of the app that do not work, and why. Empty: all do.
     pub unavailable: Vec<ServiceFailure>,
     /// The size of the interface.
@@ -70,6 +72,21 @@ pub enum CoachConnection {
 }
 
 impl CoachConnection {
+    /// How it stands, for the rider.
+    #[must_use]
+    pub fn status(&self) -> String {
+        match self {
+            Self::Unknown => "Not looked at yet.".to_owned(),
+            Self::Ready {
+                subscription: Some(subscription),
+            } => format!("Claude Code is signed in, with a {subscription} subscription."),
+            Self::Ready { subscription: None } => "Claude Code is signed in.".to_owned(),
+            Self::NotInstalled | Self::NotSignedIn | Self::Failed(_) => {
+                self.sentence().unwrap_or_default().to_owned()
+            }
+        }
+    }
+
     /// What is wrong, for the rider.
     #[must_use]
     pub fn sentence(&self) -> Option<&str> {
@@ -117,6 +134,7 @@ impl Core {
         let (zoom_percent, theme) = (reader.setting(&ZOOM)?, reader.setting(&THEME)?);
         let data_directory = self.store.data_dir().root().display().to_string();
         self.states.system.change(|state| {
+            state.coach_status = state.coach.status();
             state.data_directory = data_directory;
             state.zoom_percent = zoom_percent;
             state.theme = theme;
@@ -155,6 +173,7 @@ impl App {
     pub fn set_coach_connection(&self, coach: CoachConnection) {
         self.core().states.system.change(|state| {
             state.coach_text = coach.sentence().map(str::to_owned);
+            state.coach_status = coach.status();
             state.coach = coach;
         });
     }

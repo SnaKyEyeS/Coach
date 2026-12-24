@@ -47,6 +47,8 @@ pub struct PlanOverview {
     pub goal: Option<GoalEvent>,
     /// Days until the goal; negative once it is over.
     pub days_to_goal: Option<i32>,
+    /// The event's day in words, and how far off it is: "Sat 3 Apr 2027 · in 101 days".
+    pub goal_text: Option<String>,
     /// Its rules and notes.
     pub notes: String,
     /// Its phases with their weeks.
@@ -57,6 +59,8 @@ pub struct PlanOverview {
     pub highest_load: f64,
     /// Which of the weeks is now, from 0; none before and after the plan.
     pub current_week: Option<usize>,
+    /// That in words: "Week 3 of 17".
+    pub week_text: Option<String>,
 }
 
 /// A phase of a plan.
@@ -95,6 +99,17 @@ fn span(plan: &Plan, sessions: &[Record<PlannedSession>]) -> Option<(Date, Date)
 
 fn days_between(from: Date, to: Date) -> i32 {
     from.until(to).map_or(0, |span| span.get_days())
+}
+
+/// A day, and how far off it is.
+fn goal_text(today: Date, date: Date) -> String {
+    let day = date.strftime("%a %-d %b %Y");
+    match days_between(today, date) {
+        0 => format!("{day} · today"),
+        1 => format!("{day} · tomorrow"),
+        days if days > 1 => format!("{day} · in {days} days"),
+        _ => day.to_string(),
+    }
 }
 
 /// The plan as a whole; `None` if it says nothing about any day.
@@ -149,10 +164,12 @@ pub(crate) fn overview(
             .goal
             .as_ref()
             .map(|goal| days_between(today, goal.date)),
+        goal_text: plan.goal.as_ref().map(|goal| goal_text(today, goal.date)),
         goal: plan.goal.clone(),
         notes: plan.notes.clone(),
         phases,
         current_week: is_now.then(|| week_of(today)),
+        week_text: is_now.then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len())),
         weeks,
         highest_load,
     }))

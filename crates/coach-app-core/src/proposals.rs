@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use coach_core::model::settings::{COACH_FREEDOM, find};
 use coach_core::model::{
-    Change, Draft, EntityLink, Id, LibraryWorkout, Plan, PlannedSession, Profile, ProfileField,
-    ProfileValue, Proposal, ProposalStatus, Record, Reversal, Source,
+    Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlannedSession, Profile,
+    ProfileField, ProfileValue, Proposal, ProposalStatus, Record, Reversal, Source,
 };
 use coach_core::units::Watts;
 use coach_store::{Entity, Reader, Writer};
@@ -83,6 +83,10 @@ pub struct ProposalCard {
     pub expires_at_unix_ms: Option<i64>,
     /// Where it stands.
     pub status: ProposalStatus,
+    /// That in a sentence: "Declined. Nothing changed."
+    pub status_text: String,
+    /// What it is about, each once.
+    pub topics: Vec<ProposalTopic>,
     /// What the rider said to it.
     pub answer: String,
     /// Why the app closed it before the rider answered, such as "replaced by a newer
@@ -98,6 +102,41 @@ pub struct ProposalCard {
     pub can_undo: bool,
     /// When it was taken back. It still counts as accepted.
     pub undone_at_unix_ms: Option<i64>,
+}
+
+/// What a proposal is about: where in the app it belongs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposalTopic {
+    /// The rider's figures.
+    Rider,
+    /// The settings.
+    Settings,
+    /// Sessions of the calendar.
+    Calendar,
+    /// Workouts of the library.
+    Library,
+    /// A plan.
+    Plan,
+}
+
+impl ProposalTopic {
+    fn of(change: &Change) -> Self {
+        match change {
+            Change::SetProfile(_) => Self::Rider,
+            Change::SetSetting(_) => Self::Settings,
+            Change::CreateSession(_)
+            | Change::ReplaceSession { .. }
+            | Change::MoveSession { .. }
+            | Change::RemoveSession { .. } => Self::Calendar,
+            Change::CreateWorkout(_)
+            | Change::ReplaceWorkout { .. }
+            | Change::RemoveWorkout { .. } => Self::Library,
+            Change::CreatePlan(_) | Change::ReplacePlan { .. } | Change::RemovePlan { .. } => {
+                Self::Plan
+            }
+        }
+    }
 }
 
 /// A change in words.
@@ -155,7 +194,11 @@ pub(crate) fn load(reader: &Reader<'_>) -> Result<ProposalsState> {
     })
 }
 
-fn card(record: &Record<Proposal>, profile: &Profile, reader: &Reader<'_>) -> ProposalCard {
+pub(crate) fn card(
+    record: &Record<Proposal>,
+    profile: &Profile,
+    reader: &Reader<'_>,
+) -> ProposalCard {
     let Proposal {
         draft,
         status,
@@ -170,6 +213,12 @@ fn card(record: &Record<Proposal>, profile: &Profile, reader: &Reader<'_>) -> Pr
         .iter()
         .map(|change| describe(change, profile, &before))
         .collect();
+    let mut topics: Vec<ProposalTopic> = Vec::new();
+    for topic in draft.changes.iter().map(ProposalTopic::of) {
+        if !topics.contains(&topic) {
+            topics.push(topic);
+        }
+    }
     ProposalCard {
         id: record.id,
         source: record.source,
@@ -186,6 +235,8 @@ fn card(record: &Record<Proposal>, profile: &Profile, reader: &Reader<'_>) -> Pr
             .collect(),
         expires_at_unix_ms: draft.expires_at.map(|at| at.as_millisecond()),
         status: *status,
+        status_text: status_text(*status, decision.as_ref()),
+        topics,
         answer: decision
             .as_ref()
             .map(|decision| decision.note.clone())
@@ -204,6 +255,22 @@ fn card(record: &Record<Proposal>, profile: &Profile, reader: &Reader<'_>) -> Pr
         undone_at_unix_ms: decision
             .as_ref()
             .and_then(|d| Some(d.undone_at?.as_millisecond())),
+    }
+}
+
+/// Where a proposal stands, in a sentence.
+fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
+    let is_undone = decision.is_some_and(|decision| decision.undone_at.is_some());
+    let was_free = decision.is_some_and(|decision| decision.without_asking);
+    let because = decision.map_or("", |decision| &*decision.closed_because);
+    match status {
+        ProposalStatus::Pending => "Waits for your answer.".to_owned(),
+        ProposalStatus::Accepted if is_undone => "Undone: it is as it was before.".to_owned(),
+        ProposalStatus::Accepted if was_free => "Done by your coach.".to_owned(),
+        ProposalStatus::Accepted => "Applied.".to_owned(),
+        ProposalStatus::Declined => "Declined. Nothing changed.".to_owned(),
+        ProposalStatus::Expired if because.is_empty() => "Expired. Nothing changed.".to_owned(),
+        ProposalStatus::Expired => format!("Closed: {because}. Nothing changed."),
     }
 }
 

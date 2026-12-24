@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
 use crate::error::Result;
-use crate::ftp_test::{self, FtpProtocol, TestOffer};
+use crate::ftp_test::{self, FtpProtocol, PastTest, TestOffer};
 use crate::reply::{Reply, Watch};
 use crate::view::format::day;
 use crate::view::strip::ZoneNumber;
@@ -52,6 +52,8 @@ pub struct RiderState {
     pub next_test: Option<NextTest>,
     /// The FTP tests there are, and which of them can be ridden.
     pub tests: Arc<[TestOffer]>,
+    /// The tests that were ridden, the latest first.
+    pub past_tests: Arc<[PastTest]>,
 }
 
 impl RiderState {
@@ -110,6 +112,8 @@ pub struct ZoneRange {
     pub low: u16,
     /// Highest whole value.
     pub high: Option<u16>,
+    /// The bounds in words: "under 106 W", "106–143 W", "over 285 W".
+    pub text: String,
 }
 
 /// What a figure is called on the screen.
@@ -189,6 +193,7 @@ pub(crate) fn power_zone_ranges(zones: &PowerZones, ftp: Watts) -> Vec<ZoneRange
         ftp.as_f64(),
         is_in,
         &POWER_ZONE_NAMES,
+        "W",
     )
 }
 
@@ -211,7 +216,13 @@ pub(crate) fn heart_rate_zone_ranges(rider: &RiderOn) -> Vec<ZoneRange> {
     } else {
         &[]
     };
-    ranges(&zones.upper_percent, f64::from(reference.0), is_in, names)
+    ranges(
+        &zones.upper_percent,
+        f64::from(reference.0),
+        is_in,
+        names,
+        "bpm",
+    )
 }
 
 /// `is_in` says whether a value belongs to a zone (from 0) or a lower one: the
@@ -221,6 +232,7 @@ fn ranges(
     reference: f64,
     is_in: impl Fn(usize, u16) -> bool,
     names: &[&'static str],
+    unit: &str,
 ) -> Vec<ZoneRange> {
     let mut low = 0;
     (0..=upper_percent.len())
@@ -238,6 +250,11 @@ fn ranges(
                 name: names.get(index).copied().unwrap_or_default().to_owned(),
                 low,
                 high,
+                text: match high {
+                    Some(high) if low == 0 => format!("under {} {unit}", high + 1),
+                    Some(high) => format!("{low}–{high} {unit}"),
+                    None => format!("over {} {unit}", low.saturating_sub(1)),
+                },
             };
             low = high.map_or(low, |high| high + 1);
             range
@@ -306,6 +323,7 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             day: day(session.data.date),
         }),
         tests: ftp_test::offers().into(),
+        past_tests: ftp_test::past(core, reader, today)?.into(),
     })
 }
 
@@ -376,6 +394,8 @@ mod tests {
         }
         assert_eq!(bounds[6].1, None);
         assert_eq!(zones[3].name, "Threshold");
+        let told = [0, 1, 6].map(|zone: usize| &*zones[zone].text);
+        assert_eq!(told, ["under 106 W", "106–143 W", "over 285 W"]);
         for watts in 0..400_u16 {
             let zone = PowerZones::default().index_of(f64::from(watts), Watts(190));
             let range = &zones[zone];

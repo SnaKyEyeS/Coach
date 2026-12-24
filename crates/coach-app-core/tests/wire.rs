@@ -397,6 +397,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
             let is_kept = match name {
                 "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
                 "changed without asking" => ["proposals", "calendar"].contains(&&*area),
+                "paused" => ["live_ride"].contains(&&*area),
+                "after a test" => ["rider"].contains(&&*area),
                 "in a world" => ["live_ride", "ride_setup", "preparation"].contains(&&*area),
                 _ => true,
             };
@@ -501,6 +503,27 @@ async fn every_state_answer_and_failure_can_be_sent() {
     .await;
     bench.end().await;
     take("after the ride");
+
+    let planned = app.review().latest().ride().unwrap().id;
+    // A test of the FTP, given up after some steps: paused, then among the past ones.
+    ask(Command::Choose {
+        ride: RideChoice::FtpTest(FtpProtocol::Ramp),
+    })
+    .await;
+    ask(Command::StartRide).await;
+    bench.ride_for(Duration::from_secs(480)).await;
+    bench.sim.set_cadence(0.0);
+    let mut live = app.live_ride();
+    live.until(|state| state.ride.as_ref().is_some_and(|ride| ride.is_paused))
+        .await
+        .unwrap();
+    take("paused");
+    bench.sim.set_cadence(85.0);
+    app.act(RideAction::Save);
+    bench.end().await;
+    take("after a test");
+    // The ride against its plan is looked at again.
+    app.open_ride(planned).await.unwrap();
 
     // Connected, and refused; what is there differs; one proposal taken back.
     // Mirroring the calendar is off until the rider turns it on.

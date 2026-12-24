@@ -13,11 +13,14 @@ use crate::app::Core;
 use crate::calendar::fulfil;
 use crate::context::{CourseChoice, RideContext};
 use crate::error::Result;
-use crate::{measure, proposals, review};
+use crate::{ftp_test, measure, proposals, review};
 
 /// Said of a ride that is shorter than [`coach_record::SHORTEST_RIDE`].
 const NOTHING_KEPT: &str =
     "The ride ended before a second of it was recorded, so nothing was kept.";
+
+/// What to do about a trainer that was not released.
+const TRAINER_LOADED: &str = "The trainer may still hold a load. Unplug it before you pedal again.";
 
 /// What is left to do with a ride that is over: the index, the session it was for,
 /// what it says about the rider.
@@ -34,15 +37,20 @@ pub(super) fn bring_home(
         trainer: TrainerEnd::NotReleased,
         problems: Vec::new(),
         nothing_kept: None,
+        title: "Ride saved".to_owned(),
+        trainer_warning: None,
     };
     match outcome.trainer {
         Ok(Released::By(step)) => end.trainer = TrainerEnd::ReleasedBy(step.name().to_owned()),
         Ok(Released::NotHeld) => end.trainer = TrainerEnd::WasFree,
         // First: it matters most to somebody on the bike.
-        Err(error) => end.problems.push(format!(
-            "THE TRAINER MAY STILL HOLD THE LAST POWER, it could not be released: {error}. \
+        Err(error) => {
+            end.trainer_warning = Some(TRAINER_LOADED.to_owned());
+            end.problems.push(format!(
+                "THE TRAINER MAY STILL HOLD THE LAST POWER, it could not be released: {error}. \
              Unplug it for a moment."
-        )),
+            ));
+        }
     }
     match outcome.ride {
         Ok(Some(_)) => {
@@ -60,7 +68,10 @@ pub(super) fn bring_home(
                 end.problems.push(error.to_string());
             }
             // He knows what he has discarded.
-            if !was_discarded {
+            if was_discarded {
+                end.title = "Ride discarded".to_owned();
+            } else {
+                end.title = "Ride not kept".to_owned();
                 end.nothing_kept = Some(NOTHING_KEPT.to_owned());
                 core.notice(NOTHING_KEPT);
             }
@@ -106,6 +117,9 @@ pub(crate) fn take_in(
     }
     // The ride is saved: what cannot be concluded from it is no failure of that.
     if let Err(error) = propose(core, id) {
+        core.notice(error.to_string());
+    }
+    if let Err(error) = ftp_test::find_past(core) {
         core.notice(error.to_string());
     }
     Ok(id)
