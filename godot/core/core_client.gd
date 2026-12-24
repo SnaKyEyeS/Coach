@@ -63,21 +63,25 @@ var client_name := "interface"
 var wanted_areas := PackedStringArray()
 ## Which services to hear; empty for all.
 var wanted_services := PackedStringArray()
-## Whose data: empty for `$COACH_DATA_DIR`, else `coach` in the user's data directory.
+## Whose data: empty for `$COACH_DATA_DIR`, else `coach` in the user's data directory
+## (on macOS, `Coach` in his `Library/Application Support`).
 var data_directory := ""
-## Where the address files are: empty for `$XDG_RUNTIME_DIR/coach`.
+## Where the address files are: empty for `$XDG_RUNTIME_DIR/coach` (on macOS, which has
+## none, `run` in the directory above).
 var runtime_directory := ""
 ## Whether to start a host when there is none.
 var starts_host := true
-## What starts it: empty for `$COACH_HOST`, else `coach-host` on the search path.
+## What starts it: empty for `$COACH_HOST`, else `coach-host` beside this program, as it
+## is packaged, else on the search path.
 var host_program := ""
 ## What that is told besides the directories.
 var host_arguments := PackedStringArray()
 ## Another version to speak, for tests.
 var protocol := PROTOCOL
 ## Which build of the host this interface came with: `coach-host launch` says it in
-## `COACH_BUILD`. Empty: not checked.
-var build := OS.get_environment("COACH_BUILD")
+## `COACH_BUILD`; a package that has no launcher says it in the project setting
+## `coach/build`. Empty: not checked.
+var build := _build()
 
 var _host_build := ""
 ## Whether a host of another build was already asked to give way.
@@ -254,6 +258,16 @@ static func key(data: String) -> String:
 	return data.simplify_path().sha256_text().left(16)
 
 
+static func _build() -> String:
+	var said := OS.get_environment("COACH_BUILD")
+	return said if said else str(ProjectSettings.get_setting("coach/build", ""))
+
+
+## Where macOS wants an app to keep its things.
+static func _support() -> String:
+	return OS.get_environment("HOME").path_join("Library/Application Support/Coach")
+
+
 func _data() -> String:
 	if data_directory:
 		return data_directory
@@ -262,6 +276,8 @@ func _data() -> String:
 		return named
 	var home := OS.get_environment("XDG_DATA_HOME")
 	if not home.is_absolute_path():
+		if OS.get_name() == "macOS":
+			return _support()
 		home = OS.get_environment("HOME").path_join(".local/share")
 	return home.path_join("coach")
 
@@ -269,7 +285,10 @@ func _data() -> String:
 func _runtime() -> String:
 	if runtime_directory:
 		return runtime_directory
-	return OS.get_environment("XDG_RUNTIME_DIR").path_join("coach")
+	var system := OS.get_environment("XDG_RUNTIME_DIR")
+	if not system.is_absolute_path() and OS.get_name() == "macOS":
+		return _support().path_join("run")
+	return system.path_join("coach")
 
 
 ## Opens the connection and says hello. Starts a host if nobody listens.
@@ -332,6 +351,10 @@ func _start_host(now: int) -> void:
 	var program := host_program
 	if not program:
 		program = OS.get_environment("COACH_HOST")
+	if not program:
+		program = OS.get_executable_path().get_base_dir().path_join("coach-host")
+		if not FileAccess.file_exists(program):
+			program = ""
 	if not program:
 		program = "coach-host"
 	var arguments := PackedStringArray([

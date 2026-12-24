@@ -12,9 +12,9 @@ One host serves one data directory. Its address is in
 $XDG_RUNTIME_DIR/coach/<key>.json
 ```
 
-`<key>` is made from the path of the data directory: absolute, without `.`, `..`, double slashes and a slash at the end, links not followed; of its SHA-256 the first 16 hexadecimal digits. For `/home/rider/.local/share/coach` that is `cdd9ec0848c4be00`. The data directory is `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else `~/.local/share/coach`.
+`<key>` is made from the path of the data directory: absolute, without `.`, `..`, double slashes and a slash at the end, links not followed; of its SHA-256 the first 16 hexadecimal digits. For `/home/rider/.local/share/coach` that is `cdd9ec0848c4be00`. The data directory is `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else `~/.local/share/coach`. On macOS the last is `~/Library/Application Support/Coach`, and `run` in it stands for `$XDG_RUNTIME_DIR/coach` where that is not set.
 
-The virtual worlds are looked for in the directory of `--worlds DIR`, else of `$COACH_WORLDS_DIR`, else in `share/coach/worlds` beside the directory of the program (`bin/coach-host` and `share/coach/worlds` of one installation), else nowhere. The setting `worlds.directory`, when it is not empty, wins over all of these. `start` and `launch` hand the directory to the host they start, and `launch` to the interface as `COACH_WORLDS_DIR`. A host that already runs keeps its own.
+The virtual worlds are looked for in the directory of `--worlds DIR`, else of `$COACH_WORLDS_DIR`, else in `share/coach/worlds` beside the directory of the program (`bin/coach-host` and `share/coach/worlds` of one installation; in the bundle of macOS, `MacOS/coach-host` and `Resources/worlds`), else nowhere. The setting `worlds.directory`, when it is not empty, wins over all of these. `start` and `launch` hand the directory to the host they start, and `launch` to the interface as `COACH_WORLDS_DIR`. A host that already runs keeps its own.
 
 ```json
 {
@@ -40,7 +40,7 @@ coach-host start [--data-dir DIR] [--worlds DIR] [--sim]
 
 which returns when a host listens (exit code 0), or fails with a sentence on standard error. It is safe to call at any time and by several at once: there is never more than one host. Then read the file again.
 
-`start` and `launch` replace a host of another build by one of their own, unless a ride is on: then it stays until the next `start` after the ride, and `launch` says so. `launch` hands the interface the name of its build in `COACH_BUILD`. An interface whose `COACH_BUILD` is not `welcome.build` talks to an older core: some of what it shows may be missing. It should say so, and run `coach-host start` when no ride is on (`ride` is `idle` or `over`); if the builds still differ then, the interface itself is the old one, and has to be closed and opened.
+`start` and `launch` replace a host of another build by one of their own, unless a ride is on: then it stays until the next `start` after the ride, and `launch` says so. `launch` hands the interface the name of its build in `COACH_BUILD`. A package whose interface starts first has that name in the project setting `coach/build` instead. An interface whose `COACH_BUILD` is not `welcome.build` talks to an older core: some of what it shows may be missing. It should say so, and run `coach-host start` when no ride is on (`ride` is `idle` or `over`); if the builds still differ then, the interface itself is the old one, and has to be closed and opened.
 
 ## Transport
 
