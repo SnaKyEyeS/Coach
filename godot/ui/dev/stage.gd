@@ -25,7 +25,7 @@ func _init(window := Vector2i(1440, 900), scenario := "mockup", status := "ready
 	fixture = null if real else Fixture.new(scenario, status)
 	core = CoreProxy.new(real if real else fixture)
 	add_child(core)
-	shell = Shell.new(core, CoachChat.new(fixture.chat_source() if fixture else null))
+	shell = Shell.new(core, CoachChat.new(core))
 	shell.forced_theme = theme
 	shell.zoom_wanted.connect(set_zoom)
 	set_zoom(1.0)

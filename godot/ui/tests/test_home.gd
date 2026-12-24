@@ -28,7 +28,7 @@ func test_the_side_column() -> void:
 func test_popover_opens_and_closes_by_escape_and_outside_click() -> void:
 	var stage := await open()
 	var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard and n.opens())[0]
+		func(n: Node) -> bool: return n is SessionCard and n.card.get("ride") != null)[0]
 	card.pressed.emit()
 	await stage.frames()
 	check(stage.shell.popover != null, "it opens")
@@ -44,13 +44,26 @@ func test_popover_opens_and_closes_by_escape_and_outside_click() -> void:
 	check(stage.shell.popover == null, "a click beside it closes it")
 
 
-func test_a_planned_card_opens_nothing() -> void:
+func test_a_planned_card_opens_its_session() -> void:
 	var stage := await open()
-	var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard and not n.opens())[0]
-	card.pressed.emit()
+	var planned := func() -> SessionCard:
+		return stage.shell.find_children("*", "BaseButton", true, false).filter(
+			func(n: Node) -> bool: return n is SessionCard and n.card.get("ride") == null)[-1]
+	planned.call().pressed.emit()
 	await stage.frames()
-	check(stage.shell.popover == null, "no popover")
+	check(stage.shell.popover != null and stage.find_text("Ride", stage.shell.popover) != null, "its popover")
+	check(stage.press("Skip"), "Skip")
+	await stage.frames()
+	equal(stage.fixture.sent[-1].keys()[0], "skip_session", "skipped")
+	check(stage.shell.popover == null, "and closed")
+	planned.call().pressed.emit()
+	await stage.frames()
+	stage.press("Move")
+	await stage.frames()
+	var days := stage.shell.popover.find_child("Days", true, false)
+	(days.get_child(2) as Button).pressed.emit()
+	await stage.frames()
+	equal(stage.fixture.sent[-1].move_session.to, Dates.add_days(stage.core.object("calendar").today, 2), "to that day")
 
 
 func test_ride_leads_to_before_the_ride() -> void:
@@ -73,15 +86,15 @@ func test_month_navigation_asks_the_core() -> void:
 
 func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	var stage := await open()
-	stage.fixture.chat_source().delay = 0.0
+	stage.fixture.chat().delay = 0.0
 	stage.press("How was last week?")
 	await stage.frames()
-	check(stage.texts().contains("Ask about your week"), "the panel is open and empty")
+	check(stage.texts().contains("3 × 10 went as planned"), "the panel opens the last conversation")
 	stage.shell.chat.ask("I can't ride on Friday.")
 	await stage.frames()
 	var texts := stage.texts()
 	check(texts.contains("Monday") and not texts.contains("**"), "the answer as rich text")
-	check(texts.contains("Read your calendar"), "the tool line")
+	check(texts.contains("Reading your calendar"), "the tool line")
 	check(texts.contains("PROPOSED CHANGES"), "the proposal")
 	check(stage.press("Apply"), "Apply")
 	await stage.frames()
@@ -90,6 +103,101 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	stage.key(KEY_ESCAPE)
 	await stage.frames()
 	check(stage.texts().contains("NEXT SESSION"), "Escape gives the side column back")
+
+
+## The panel open, with the coach playing `script`, and a question asked.
+func _asked(script: String, readiness := "ready") -> Stage:
+	var stage := await open()
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	coach.script_name = script
+	coach.readiness = readiness
+	stage.press("How was last week?")
+	await stage.frames(4)
+	if readiness == "ready":
+		stage.shell.chat.ask("I can't ride on Friday.")
+		await stage.frames(4)
+	return stage
+
+
+func test_the_coach_is_checked_when_the_panel_opens() -> void:
+	for kind in ["not_installed", "not_logged_in"]:
+		var stage := await _asked("answer", kind)
+		var coach := stage.fixture.chat()
+		check("check_status" in coach.commands, "check_status is told")
+		var texts := stage.texts()
+		check(texts.contains("Check again") and texts.contains("terminal"), "%s says what to do, honestly" % kind)
+		check(stage.find_text("→").disabled, "nothing can be sent")
+		coach.readiness = "ready"
+		stage.press("Check again")
+		await stage.frames(4)
+		check(not stage.texts().contains("Check again") and not stage.find_text("→").disabled, "and then it can")
+
+
+func test_what_a_waiting_proposal_would_do_unfolds() -> void:
+	var stage := await _asked("waiting")
+	await stage.frames(3)
+	check(stage.press("See what it changes"), "the details are offered")
+	await stage.frames()
+	var texts := stage.texts()
+	check(texts.contains("Sweet spot 3 × 12") and texts.contains("was Fri 25 Dec"), "the sessions")
+	check(texts.contains("7 h 00 · load 325"), "the week as it would be")
+	check(stage.press("Hide the details"), "and fold again")
+
+
+func test_a_failure_offers_its_remedy() -> void:
+	var stage := await _asked("no_model")
+	var before := stage.fixture.sent.size()
+	check(stage.press("Sonnet") or stage.press("sonnet"), "the models are offered")
+	await stage.frames()
+	check(stage.fixture.sent.size() > before and stage.fixture.sent[-1].has("set_setting"), "and chosen")
+	stage = await _asked("no_plan")
+	check(stage.texts().contains("billing"), "words where the app can do nothing")
+
+
+func test_an_answer_can_be_stopped() -> void:
+	var stage := await _asked("quiet")
+	check(stage.texts().contains("Connecting to your coach…") or stage.texts().contains("Thinking…"), "it waits")
+	check(stage.press("Stop"), "Stop")
+	await stage.frames()
+	equal(stage.fixture.chat().commands[-1], "cancel", "cancel is told")
+	check(stage.texts().contains("You stopped the answer."), "and said")
+	check(stage.find_text("Stop") == null, "Send is back")
+
+
+func test_a_proposal_waits_while_the_coach_waits() -> void:
+	var stage := await _asked("waiting")
+	var texts := stage.texts()
+	check(texts.contains("(waiting for you)…"), "the tool line says who is waited for")
+	check(texts.contains("PROPOSED CHANGES") and texts.contains("Decline"), "with its answers")
+
+
+func test_a_change_made_freely_can_be_undone() -> void:
+	var stage := await _asked("free")
+	check(stage.texts().contains("Done by your coach."), "shown as done")
+	check(stage.press("Undo"), "Undo")
+	await stage.frames(4)
+	equal(stage.fixture.sent[-1].keys()[0], "undo", "undo is sent")
+	check(stage.texts().contains("Undone"), "and shown")
+
+
+func test_a_failure_is_said_once_and_can_be_retried() -> void:
+	var stage := await _asked("usage_limit")
+	equal(stage.texts().count("reached the limit"), 1, "once")
+	stage.fixture.chat().script_name = "answer"
+	check(stage.press("Send again"), "Send again")
+	await stage.frames(4)
+	check(stage.texts().contains("Reading your calendar"), "it answers")
+
+
+func test_missed_events_are_made_good_by_reading_again() -> void:
+	var stage := await _asked("answer")
+	var coach := stage.fixture.chat()
+	coach.commands.clear()
+	stage.fixture.events_missed.emit()
+	await stage.frames(4)
+	equal(coach.commands[0].keys()[0], "open", "the conversation is read again")
+	check(not stage.shell.chat.is_busy, "nothing is left waiting")
 
 
 func test_narrow_windows_keep_the_calendar_usable() -> void:

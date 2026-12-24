@@ -285,6 +285,54 @@ def live(t):
             "ahead": [], "alerts": []}
 
 
+def worlds():
+    """The worlds of the spike, as the core would list them."""
+    found = []
+    for path in sorted((HERE / ".." / ".." / ".." / "spikes" / "world-godot" / "worlds").glob("*/world.json")):
+        one = json.loads(path.read_text())
+        found.append({"id": one["id"], "name": one["name"], "description": one["description"],
+                      "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
+                      "route": "route.json"})
+    return {"directory": None, "problems": [], "worlds": found}
+
+
+def core_words(data):
+    """The sentences the core writes itself."""
+    states = data["states"]
+    calendar_state = states["calendar"]
+    for week in calendar_state["weeks"]:
+        for day in week["days"]:
+            for one in day["cards"]:
+                one["description"] = one["notes"]
+    calendar_state["next"]["description"] = calendar_state["next"]["notes"]
+    calendar_state["next"]["workout"]["sentence"] = calendar_state["next"]["notes"]
+    calendar_state["coach_line"] = {
+        "at_unix_ms": 1797957000000, "day": "Mon 21 Dec",
+        "text": "Monday's 3 × 10 went as planned and your heart rate stayed steady across the "
+                "efforts, so Friday goes to 3 × 12."}
+    for one in data["reviews"].values():
+        one["upload_page"] = None
+        if one["planned"]:
+            one["planned"].update({"verdict": "as_planned", "verdict_text": "done as planned"})
+    states["sync"].update({"compare_problem": None, "compared_unix_ms": None, "differences": []})
+    states["rider"]["tests"] = []
+    states["worlds"] = worlds()
+    states["settings"]["items"].append({
+        "key": "coach.model", "group": "coach", "label": "The coach's model", "help": "", "default": "sonnet",
+        "value": "sonnet", "is_set": False,
+        "form": {"choice": [{"value": v, "label": v.capitalize()} for v in ("haiku", "sonnet", "opus", "fable")]}})
+    for one in states["proposals"]["pending"]:
+        lines = []
+        for change in one["changes"]:
+            day, sep, text = change.partition(": ")
+            is_day = sep and day[:3] in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+            lines.append({"date": None, "day": day if is_day else None, "text": text if is_day else change})
+        one["lines"] = lines
+        one["closed_because"] = None
+    for one in states["settings"]["items"]:
+        one["unavailable"] = None
+
+
 def main():
     cal = calendar()
     reviews = {}
@@ -318,6 +366,21 @@ def main():
         kmh = snapshot["live"].get("speed_kmh")
         snapshot["live"].update({"lap": None, "lap_distance_m": None,
                                  "speed_mps": None if kmh is None else kmh / 3.6})
+    data["states"]["launch"] = {"is_ready": True, "unfinished": []}
+    # The interrupted ride of the mock-up `Recover.dc.html`.
+    block = lambda left, right, high, zone: {"left": left / 70.0, "right": right / 70.0,
+                                             "left_height": high, "right_height": high, "zone": zone}
+    data["unfinished"] = {
+        "directory": "2026-12-25T16-31-00Z", "title": "Sweet spot 3 × 12 min",
+        "started_at": "2026-12-25T17:31:00", "interrupted_at": "2026-12-25T18:12:00",
+        "when": "Fri 25 Dec 2026, 17:31 to 18:12", "ridden": {"s": 2472.0, "text": "41:12"},
+        "planned": {"s": 4200.0, "text": "1 h 10"}, "distance_m": 20900.0, "average_power_w": 143.0,
+        "efforts_done": 2, "efforts_planned": 3, "reached": 2472.0 / 4200.0, "cannot_carry_on": None,
+        "strip": [block(0, 12, 0.55, 2), block(12, 24, 0.9, 3), block(24, 29, 0.5, 1),
+                  block(29, 41, 0.9, 3), block(41, 46, 0.5, 1), block(46, 58, 0.9, 3),
+                  block(58, 70, 0.5, 1)],
+    }
+    core_words(data)
     out = HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")

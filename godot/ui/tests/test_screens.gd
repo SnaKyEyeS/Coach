@@ -54,3 +54,50 @@ func test_rider_field_is_sent_when_changed() -> void:
 	fields[0].text_submitted.emit("61,5")
 	await stage.frames()
 	equal(stage.fixture.sent[-1], {"set_figure": {"from": "2026-12-23", "value": {"weight_kg": 61.5}}}, "weight")
+
+
+func test_an_interrupted_ride_takes_the_calendars_place() -> void:
+	var stage := await open()
+	stage.fixture.interrupt()
+	await stage.frames()
+	equal(stage.shell.screen_name, "recover", "the screen")
+	check(stage.texts().contains("did not finish"), "it says so")
+	stage.shell.go("rider")
+	stage.shell.go("home")
+	equal(stage.shell.screen_name, "recover", "there is no calendar before it is decided")
+	check(stage.press("Discard it"), "Discard it")
+	await stage.frames()
+	check(stage.texts().contains("cannot be undone"), "it asks first")
+	equal(stage.fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("discard_unfinished")), [], "nothing yet")
+	check(stage.press("Keep it") and stage.press("Carry on"), "Carry on")
+	await stage.frames()
+	equal(stage.fixture.sent[-1].carry_on.from, "same_second", "from where it stopped")
+	equal(stage.shell.screen_name, "home", "decided: the calendar")
+
+
+func test_the_question_after_a_ride_is_answered() -> void:
+	var stage := await open()
+	stage.fixture.start_ride(false)
+	stage.fixture.hold()
+	await stage.frames(4)
+	stage.fixture.send({"act": {"action": "save"}})
+	await stage.frames(8)
+	check(stage.texts().contains("Send this ride to intervals.icu?"), "asked")
+	check(stage.press("Send it"), "Send it")
+	await stage.frames(4)
+	check(stage.texts().contains("Waiting to be sent"), "where it stands")
+	check(stage.press("Back to the calendar"), "back")
+	await stage.frames(4)
+	equal(stage.shell.screen_name, "home", "home")
+
+
+func test_an_applied_change_of_the_profile_can_be_undone() -> void:
+	var stage := await open()
+	stage.shell.go("rider")
+	await stage.frames()
+	check(stage.press("Accept"), "Accept")
+	await stage.frames(4)
+	check(stage.press("Undo"), "Undo")
+	await stage.frames(4)
+	equal(stage.fixture.sent[-1].keys()[0], "undo", "undo")
+	check(stage.find_text("Undo") == null, "once")

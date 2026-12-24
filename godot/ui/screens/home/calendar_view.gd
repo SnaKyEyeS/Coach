@@ -3,6 +3,7 @@ extends VBoxContainer
 ## week's totals.
 
 signal opened(ride: String)
+signal planned_opened(card: Dictionary, date: String)
 
 const DAYS := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const WEEK_WIDTH := 120
@@ -61,8 +62,11 @@ func _day(day: Dictionary, is_today: bool) -> PanelContainer:
 	var box := UI.vbox(6, [head])
 	for card in day.cards:
 		var view := SessionCard.new(card)
-		if view.opens():
-			view.pressed.connect(func() -> void: opened.emit(str(card.ride)))
+		view.pressed.connect(func() -> void:
+			if card.get("ride") != null:
+				opened.emit(str(card.ride))
+			else:
+				planned_opened.emit(card, str(day.date)))
 		box.add_child(view)
 	panel.add_child(box)
 	return _cell(panel) as PanelContainer

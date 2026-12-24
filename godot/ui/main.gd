@@ -13,10 +13,23 @@ func _ready() -> void:
 	# input costs little delay and less power (changed by the ride screen).
 	OS.low_processor_usage_mode = true
 	OS.low_processor_usage_mode_sleep_usec = 16000
-	var tools := OS.get_cmdline_user_args()
-	for argument in tools:
+	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--measure="):
 			add_child(load("res://ui/dev/measure.gd").new(shell, argument.trim_prefix("--measure=")))
+		elif argument.begins_with("--worlds="):
+			add_child(WorldsFolder.new(core, argument.trim_prefix("--worlds=")))
+		elif argument == "--check":
+			_check(core)
+
+
+## For `./coach --check`: closes once the core has been heard from.
+func _check(core: CoreProxy) -> void:
+	while core.status() != "ready":
+		await core.connection_changed
+	# A few frames, so that what arrived has been drawn.
+	await get_tree().create_timer(1.0).timeout
+	print("coach: ready, showing %s" % shell.screen_name)
+	get_tree().quit()
 
 
 func _zoom(factor: float) -> void:

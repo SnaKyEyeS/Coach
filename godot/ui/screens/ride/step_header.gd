@@ -1,21 +1,48 @@
 extends RideWidget
 ## The step being ridden, the time left in it and what comes next.
 
+## Over a world, what that is called; with the lap it stands above the clock.
+var place := ""
+
 
 func key_of(d: Dictionary) -> String:
-	return str([d.get("step"), d.get("step_name"), d.get("step_target"),
+	return str([_where(d), Format.span(d.get("elapsed")) if floating else "", d.get("step"), d.get("step_name"), d.get("step_target"),
 		Format.span(d.get("step_left")), d.get("next_name"), d.get("next_target")])
+
+
+## "The Larch Climb · lap 2 · 0.5 km · 24.3 km/h · 130 m climbed"
+func _where(d: Dictionary) -> String:
+	if place.is_empty():
+		return ""
+	var parts := PackedStringArray([place])
+	if d.get("lap") != null:
+		parts.append("lap %d" % (int(d.lap) + 1))
+		if d.get("lap_distance_m") != null:
+			parts.append(Format.km(d.lap_distance_m))
+	elif d.get("distance_m") != null:
+		parts.append(Format.km(d.distance_m))
+	if d.get("speed_kmh") != null:
+		parts.append(Format.one_decimal(d.speed_kmh) + " km/h")
+	if d.get("climbed_m") != null:
+		parts.append(Format.whole(d.climbed_m, "m") + " climbed")
+	return " · ".join(parts)
 
 
 func paint() -> void:
 	if live.is_empty():
 		return
+	if floating and place:
+		write(Vector2(size.x / 2.0, px(17)), _where(live), 12, Tokens.c("muted"), "regular",
+			HORIZONTAL_ALIGNMENT_CENTER)
 	var left := px(29 if floating else 30)
 	var right := size.x - left
 	var zone: Variant = live.get("target_zone")
 	var name_text := Format.text(live, "step_name", Format.text(setup, "title"))
 	var target := Format.text(live, "step_target", Format.text(live, "resistance"))
 	var countdown := Format.span(live.get("step_left"))
+	# Over a world there is no other clock: without a step it is the time ridden.
+	if countdown.is_empty() and floating:
+		countdown = Format.span(live.get("elapsed"))
 	var next_name := str(live.get("next_name") if live.get("next_name") else "")
 	var next_target := str(live.get("next_target") if live.get("next_target") else "")
 	# "5 min · 95 W" reads as the length beside the name and the target below.

@@ -8,6 +8,7 @@ const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
 const SavedView := preload("res://ui/screens/ride/saved_view.gd")
 
 var layout: RideLayout
+var _asked_for := ""
 var zone_bar: ZoneBar
 var overlay: Overlay
 var _by_time := false
@@ -18,7 +19,7 @@ var last_setup := {}
 
 
 func watched() -> Array[String]:
-	return ["ride", "ride_setup", "live_ride"]
+	return ["ride", "ride_setup", "live_ride", "review"]
 
 
 func _ready() -> void:
@@ -33,6 +34,10 @@ func _exit_tree() -> void:
 func _on_changed(area: String) -> void:
 	if area == "live_ride":
 		_apply()
+	elif area == "review":
+		# Only the screen after the ride shows it.
+		if core.content("ride") is Dictionary:
+			queue_refresh()
 	elif area in watched():
 		queue_refresh()
 
@@ -48,15 +53,22 @@ func compose() -> Control:
 	layout = null
 	overlay = null
 	if stage is Dictionary and stage.has("over"):
-		var saved := SavedView.new(stage.over, last_setup, last_live)
-		saved.done.connect(func() -> void: core.act("leave_ride"))
+		shell.release_world()
+		var saved := SavedView.new(stage.over, last_setup, last_live, _saved_ride(stage.over))
+		saved.done.connect(_leave)
+		saved.upload_answered.connect(func(id: String, send: bool) -> void:
+			core.act("answer_upload", {"id": id, "send": send}))
 		return saved
 	if last_setup.is_empty():
 		var text := "Starting the ride…" if core.status() == "ready" else "Connecting to the core…"
 		var waiting := UI.label(text, "Muted")
 		waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return waiting
-	layout = RideLayout.new(last_setup, _has_world(), shell)
+	var world: WorldSlot = null
+	if _has_world():
+		var id := Format.text(last_setup, "world")
+		world = shell.world_for(id, _world_name(id))
+	layout = RideLayout.new(last_setup, world, shell, args.get("compact", RideLayout.wanted_compact()))
 	zone_bar = layout.zone_bar
 	zone_bar.by_time = _by_time
 	overlay = Overlay.new()
@@ -64,6 +76,33 @@ func compose() -> Control:
 	layout.add_child(overlay)
 	_apply.call_deferred()
 	return layout
+
+
+## The ride just saved, asked for once; {} until it is there.
+func _saved_ride(end: Dictionary) -> Dictionary:
+	var id: Variant = end.get("ride")
+	if id == null:
+		return {}
+	var open: Variant = core.object("review").get("open")
+	if open and str(open.id) == str(id):
+		return open
+	if _asked_for != str(id):
+		_asked_for = str(id)
+		core.act("open_ride", {"id": str(id)})
+	return {}
+
+
+func _leave() -> void:
+	if not _asked_for.is_empty():
+		core.act("close_ride")
+	core.act("leave_ride")
+
+
+func _world_name(id: String) -> String:
+	for known in core.object("worlds").get("worlds", []):
+		if known.id == id or known.name == id:
+			return known.name
+	return id.capitalize()
 
 
 func _has_world() -> bool:
@@ -91,7 +130,7 @@ func act(action: Variant) -> void:
 func escape() -> void:
 	if not overlay:
 		if core.content("ride") is Dictionary:
-			core.act("leave_ride")
+			_leave()
 		return
 	if overlay.back():
 		return

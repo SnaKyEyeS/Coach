@@ -11,6 +11,7 @@ const SCREENS := {
 	"start": "res://ui/screens/start/start_screen.gd",
 	"rider": "res://ui/screens/rider/rider_screen.gd",
 	"ride": "res://ui/screens/ride/ride_screen.gd",
+	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/placeholder_screen.gd",
 	"devices": "res://ui/screens/placeholder_screen.gd",
 	"settings": "res://ui/screens/placeholder_screen.gd",
@@ -29,6 +30,8 @@ var popover: Popover
 ## Forces dark or light whatever the settings say (captures).
 var forced_theme := ""
 
+## The 3D world behind the ride screen, while there is one.
+var world: WorldSlot
 var _args := {}
 var _back := ColorRect.new()
 var _top := VBoxContainer.new()
@@ -76,9 +79,14 @@ func setting(key: String, otherwise: Variant) -> Variant:
 
 ## Shows a screen.
 func go(to: String, args := {}) -> void:
+	# An interrupted ride is decided on before the calendar.
+	if to in ["home", "recover"]:
+		to = "recover" if _is_interrupted() else "home"
 	close_popover()
 	screen_name = to
 	_args = args
+	if to != "ride":
+		release_world()
 	if screen:
 		screen.get_parent().remove_child(screen)
 		screen.queue_free()
@@ -87,6 +95,29 @@ func go(to: String, args := {}) -> void:
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(screen)
 	refresh_chrome()
+
+
+## The world of the ride, behind everything but the plain background. It stays
+## while the ride screen is made anew.
+func world_for(id: String, title: String) -> WorldSlot:
+	if not world:
+		world = WorldSlot.new()
+		add_child(world)
+		move_child(world, _back.get_index() + 1)
+	world.show_world(id, title)
+	return world
+
+
+func release_world() -> void:
+	if world:
+		world.release()
+		remove_child(world)
+		world.queue_free()
+		world = null
+
+
+func _is_interrupted() -> bool:
+	return not core.object("launch").get("unfinished", []).is_empty()
 
 
 ## The top bar, the banner and the device bar.
@@ -186,6 +217,10 @@ func _on_changed(area: String) -> void:
 				_add_status()
 		"ride":
 			_follow_ride()
+		"launch":
+			if (screen_name == "home" and _is_interrupted()) \
+					or (screen_name == "recover" and not _is_interrupted()):
+				go("home")
 
 
 ## The ride decides which screen there is while it lasts.

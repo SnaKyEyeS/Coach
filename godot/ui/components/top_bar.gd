@@ -16,7 +16,7 @@ func _init(current: String, extra: Control = null) -> void:
 	var pages := UI.hbox(4)
 	for page in PAGES:
 		var id: String = page[0]
-		var here := id == current or (id == "home" and current == "start")
+		var here := id == current or (id == "home" and current in ["start", "recover"])
 		var button := UI.button(page[1], "NavCurrent" if here else "Nav",
 			func() -> void: chosen.emit(id), 40)
 		button.set_meta("page", id)

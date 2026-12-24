@@ -5,6 +5,7 @@ extends Screen
 const CalendarView := preload("res://ui/screens/home/calendar_view.gd")
 const SideColumn := preload("res://ui/screens/home/side_column.gd")
 const CoachPanel := preload("res://ui/screens/home/coach_panel.gd")
+const PlannedPopover := preload("res://ui/screens/home/planned_popover.gd")
 const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
 
 const SIDE_WIDTH := 360
@@ -27,6 +28,7 @@ func layout_key() -> String:
 func _ready() -> void:
 	coach_open = args.get("coach", false)
 	super()
+	shell.chat.word_changed.connect(_on_word)
 	_sync_popover()
 
 
@@ -35,6 +37,12 @@ func _on_changed(area: String) -> void:
 		_sync_popover()
 	elif area != "proposals" or not coach_open:
 		super(area)
+
+
+## The side column quotes the coach; an open panel says it itself.
+func _on_word() -> void:
+	if not coach_open:
+		queue_refresh()
 
 
 func compose() -> Control:
@@ -51,6 +59,7 @@ func compose() -> Control:
 			return UI.margin(panel, 24, 20)
 	var grid := CalendarView.new(calendar, _compact_calendar())
 	grid.opened.connect(open_ride)
+	grid.planned_opened.connect(open_planned)
 	if narrow:
 		var side := SideColumn.new(core, shell.chat, true)
 		_connect_side(side)
@@ -148,10 +157,25 @@ func _connect_popover() -> void:
 	body.close_wanted.connect(shell.close_popover)
 	body.publish_wanted.connect(func(id: String) -> void:
 		core.act("answer_publication", {"id": id, "publish": true}))
+	body.upload_answered.connect(func(id: String, send: bool) -> void:
+		core.act("answer_upload", {"id": id, "send": send}))
 	body.coach_wanted.connect(func(title: String) -> void:
 		shell.close_popover()
 		shell.chat.draft = "About my ride “%s”: " % title
 		toggle_coach(true))
+
+
+func open_planned(card: Dictionary, date: String) -> void:
+	var body := PlannedPopover.new(card, date, str(core.object("calendar").today))
+	var layer := Popover.new(body, 640.0)
+	body.close_wanted.connect(shell.close_popover)
+	body.ride_wanted.connect(func(session: String) -> void:
+		shell.close_popover()
+		_prepare({"session": session}))
+	body.command_wanted.connect(func(name_: String, arguments: Dictionary) -> void:
+		shell.close_popover()
+		core.act(name_, arguments))
+	shell.open_popover(layer)
 
 
 func top_bar_extra() -> Control:

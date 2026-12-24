@@ -15,7 +15,7 @@ const SERVICE := "chat"
 ##   {"who": "rider", "text", "pending"?}
 ##   {"who": "coach", "blocks", "live"?}, a block being {"text"},
 ##   {"tool", "label", "done", "failed"} or {"proposal"}
-##   {"who": "app", "text", "kind"?}: the app about the conversation
+##   {"who": "app", "text", "kind"?, "remedy"?, "retry_at"?}: the app about the conversation
 ##   {"who": "note", "text"}: what only this interface knows
 var turns: Array[Dictionary] = []
 var is_busy := false
@@ -27,6 +27,10 @@ var is_checking := false
 var retrying := ""
 ## What the rider has typed and not sent; kept when the panel closes.
 var draft := ""
+## What a waiting proposal would do, by its id, as the chat tells it.
+var previews := {}
+## The previews the rider has unfolded.
+var unfolded := {}
 
 var _core: CoreProxy
 ## The id of the conversation, or "" for one not begun.
@@ -37,6 +41,9 @@ var _before := {}
 ## Proposals seen waiting: one that is accepted and was never here waited for
 ## nobody, so the coach's freedom applied it.
 var _waited := {}
+## Changes the chat announced as made without asking.
+var _applied := {}
+var _preview_asked := {}
 ## Text of the answer under way may be missing.
 var _holed := false
 var _word := ""
@@ -113,7 +120,27 @@ func proposals_under_way() -> Array:
 
 ## Whether this accepted proposal was carried out without asking.
 func was_applied_freely(proposal: Dictionary) -> bool:
-	return str(proposal.get("status", "")) == "accepted" and not _waited.has(str(proposal.id))
+	if str(proposal.get("status", "")) != "accepted":
+		return false
+	# The core's own word once its cards carry it; until then, what was seen here.
+	if proposal.has("applied_without_asking"):
+		return bool(proposal.applied_without_asking)
+	var id := str(proposal.id)
+	return _applied.has(id) or not _waited.has(id)
+
+
+## Asks once what a waiting proposal would do to the calendar.
+func want_preview(id: String) -> void:
+	if previews.has(id) or _preview_asked.has(id) or not is_available():
+		return
+	_preview_asked[id] = true
+	_tell({"preview": {"proposal": id}})
+
+
+func unfold(id: String) -> void:
+	if not unfolded.erase(id):
+		unfolded[id] = true
+	changed.emit()
 
 
 ## The last thing the coach said, as plain text.
@@ -131,6 +158,9 @@ func _proposals() -> Array:
 
 
 func _on_area(area: String) -> void:
+	# A service that failed and the choice of model are said in the panel.
+	if area == "system" or area == "settings":
+		changed.emit()
 	if area != "proposals":
 		return
 	for proposal in _core.object("proposals").get("pending", []):
@@ -196,6 +226,10 @@ func _on_event(service: String, event: Variant) -> void:
 		"turn_ended":
 			if _is_ours(body):
 				_ended(str(body.outcome))
+		"preview":
+			previews[str(body.proposal)] = body
+		"applied":
+			_announced(str(body.proposal))
 		"failed":
 			_failed(body)
 		_:
@@ -306,6 +340,15 @@ func _ended(outcome: String) -> void:
 		turns.append({"who": "note", "text": "You stopped the answer."})
 
 
+## A change the coach made in the freedom the rider gave him.
+func _announced(id: String) -> void:
+	_applied[id] = true
+	if is_busy:
+		_live().blocks.append({"proposal": id})
+	else:
+		turns.append({"who": "coach", "blocks": [{"proposal": id}]})
+
+
 func _failed(failure: Dictionary) -> void:
 	is_checking = false
 	var kind := str(failure.get("kind", "service"))
@@ -313,10 +356,10 @@ func _failed(failure: Dictionary) -> void:
 	if kind == "not_installed" or kind == "not_logged_in":
 		status = {"unavailable": failure}
 	# A turn that failed has said so in a message already.
-	if not turns.is_empty() and turns[-1].who == "app" and turns[-1].text == message:
-		turns[-1].kind = kind
-	else:
-		turns.append({"who": "app", "text": message, "kind": kind})
+	if turns.is_empty() or turns[-1].who != "app" or turns[-1].text != message:
+		turns.append({"who": "app", "text": message})
+	turns[-1].merge({"kind": kind, "remedy": str(failure.get("remedy", "")),
+		"retry_at": failure.get("retry_at_unix_ms")}, true)
 
 
 func _remember_word() -> void:

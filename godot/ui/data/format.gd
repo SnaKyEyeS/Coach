@@ -52,6 +52,13 @@ static func _parts(date: String) -> Dictionary:
 	return Time.get_datetime_dict_from_datetime_string(date.left(10) + "T12:00:00", true)
 
 
+## The time of day of a moment, here: "19:00".
+static func clock_time(unix_ms: Variant) -> String:
+	var bias := int(Time.get_time_zone_from_system().bias)
+	var p := Time.get_datetime_dict_from_unix_time(int(float(unix_ms) / 1000.0) + bias * 60)
+	return "%02d:%02d" % [p.hour, p.minute]
+
+
 ## "7 Dec 2026"
 static func date(day: String) -> String:
 	var p := _parts(day)

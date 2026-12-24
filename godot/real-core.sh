@@ -4,6 +4,10 @@
 # Needs `coach-host` and `coach` of the debug build (COACH_HOST and COACH name
 # others). Data and sockets are temporary; pictures go to CAPTURE_DIR, else to
 # .plans/ui-godot/real-core. A window opens for some seconds.
+# The coach is a copy of `ui/dev/fake_claude`, put first on the PATH with a home of
+# its own: the real Claude Code and its subscription are never used. It all runs
+# where there is no network (`unshare`), so that nothing can leave this computer:
+# only there is it given a made-up account of intervals.icu.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 godot="${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}"
@@ -14,6 +18,10 @@ for program in "$host" "$coach"; do
 	[ -x "$program" ] || { echo "no $program: cargo build -p coach-host -p coach-cli" >&2; exit 2; }
 done
 
+if [ -z "${COACH_ISOLATED:-}" ] && unshare -rn true 2>/dev/null; then
+	GODOT="$godot" COACH_ISOLATED=1 exec unshare -rn bash -c 'ip link set lo up && exec "$0" "$@"' "$here/real-core.sh" "$@"
+fi
+
 work="$(mktemp -d)"
 end_host() {
 	# The host that was started here says who it is in its lock.
@@ -23,12 +31,17 @@ end_host() {
 	rm -rf "$work"
 }
 trap end_host EXIT
-mkdir -p "$work/run" "$out"
+mkdir -p "$work/run" "$work/home" "$work/bin" "$out"
+# A copy: the walk takes it away to see what is said without it.
+cp "$here/ui/dev/fake_claude/claude" "$work/bin/claude"
+[ -x "$work/bin/claude" ] || { echo "no fake claude: the real one would be run" >&2; exit 2; }
+# No other claude on the PATH, also while the fake one is away.
+path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "$dir/claude" ] || printf '%s:' "$dir"; done)"
 "$coach" demo --sim "$work/data" >/dev/null
 
 [ -f "$here/.godot/global_script_class_cache.cfg" ] || "$godot" --headless --path "$here" --import >/dev/null 2>&1
-COACH_HOST="$host" COACH_SIMULATED=1 timeout 180 "$godot" --path "$here" --rendering-method mobile \
+HOME="$work/home" PATH="$path" COACH_FAKE="$work/bin/claude" COACH_HOST="$host" COACH_SIMULATED=1 timeout 900 "$godot" --path "$here" --rendering-method mobile \
 	--gpu-index 0 --disable-vsync --resolution 320x200 res://ui/dev/real_core.tscn -- --core=fixture \
-	"--data=$work/data" "--runtime=$work/run" "--out=$out" 2>&1 | tee "$work/log"
-grep -q '^real-core: DONE$' "$work/log"
+	"--data=$work/data" "--runtime=$work/run" "--out=$out" "--worlds=$here/../spikes/world-godot/worlds" 2>&1 | tee "$work/log"
+grep -qE '^real-core: .* DONE$' "$work/log"
 ! grep -qE 'SCRIPT ERROR|Parse Error' "$work/log"

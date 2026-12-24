@@ -11,10 +11,13 @@ extends Node
 
 signal changed(area: String)
 signal connection_changed(status: String)
+signal event(service: String, event: Variant)
+signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
 const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
-	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync"]
+	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync",
+	"worlds"]
 
 ## Every command sent, for tests.
 var sent: Array[Dictionary] = []
@@ -43,7 +46,7 @@ func _init(scenario := "", with_status := "") -> void:
 		riding = riding or argument == "--ride"
 		world = world or argument == "--world"
 	status = with_status if with_status else "ready"
-	_chat = FixtureChat.new()
+	_chat = FixtureChat.new(self)
 	add_child(_chat)
 	load_scenario(scenario if scenario else "mockup")
 	set_process(false)
@@ -86,8 +89,28 @@ func set_status(to: String) -> void:
 	connection_changed.emit(to)
 
 
-func chat_source() -> Object:
+## The stand-in for the coach, for tests to steer.
+func chat() -> FixtureChat:
 	return _chat
+
+
+## What an area holds, for tests to change.
+func object_of(area: String) -> Dictionary:
+	return _content.get(area, {})
+
+
+## As after a crash: a ride waits to be decided on.
+func interrupt() -> void:
+	set_area("launch", {"is_ready": true, "unfinished": [_data.unfinished]})
+
+
+func services() -> PackedStringArray:
+	return PackedStringArray(["chat"])
+
+
+func tell(service: String, message: Variant) -> void:
+	if service == "chat" and status == "ready":
+		_chat.told(message)
 
 
 func areas() -> PackedStringArray:
@@ -140,16 +163,21 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 func _apply(name_of: String, arguments: Dictionary) -> void:
 	match name_of:
 		"open_ride":
-			set_area("review", {"open": _data.reviews.get(str(arguments.id))})
+			var ride: Variant = _data.reviews.get(str(arguments.id))
+			if ride == null:
+				ride = _just_saved(str(arguments.id))
+			set_area("review", {"open": ride})
 		"close_ride":
 			set_area("review", {"open": null})
 		"answer_publication":
 			var review: Dictionary = _content.review.duplicate(true)
 			if review.get("open"):
-				review.open.publication = {"asked": true}
+				review.open.publication = {"wanted": {"waiting": {"since_unix_ms": 1797957000000, "next_attempt_unix_ms": null, "problem": null}}}
 				set_area("review", review)
 		"choose":
 			_choose(arguments.ride)
+		"choose_place":
+			_set_field("preparation", "place", arguments.place)
 		"choose_power_source":
 			_set_field("preparation", "power_source", arguments.source)
 		"choose_intensity":
@@ -158,6 +186,21 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_zoom(arguments.zoom)
 		"accept", "decline":
 			_answer_proposal(str(arguments.id), "accepted" if name_of == "accept" else "declined")
+		"undo":
+			_undo_proposal(str(arguments.id))
+		"carry_on", "save_unfinished", "discard_unfinished":
+			var launch: Dictionary = _content.launch.duplicate(true)
+			launch.unfinished = launch.unfinished.filter(
+				func(r: Dictionary) -> bool: return str(r.directory) != str(arguments.directory))
+			set_area("launch", launch)
+		"answer_upload":
+			var upload: Dictionary = _content.review.duplicate(true)
+			if upload.get("open"):
+				upload.open.asks_to_upload = false
+				upload.open.upload_text = "Waiting to be sent to intervals.icu" if arguments.send else null
+				set_area("review", upload)
+		"move_session", "skip_session", "restore_session":
+			pass
 		"set_figure":
 			_set_figure(arguments)
 		"set_bike":
@@ -169,6 +212,14 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"leave_ride":
 			set_process(false)
 			set_area("ride", "idle")
+
+
+## The ride the recording ends with: the core would ask whether to send it.
+func _just_saved(id: String) -> Dictionary:
+	var ride: Dictionary = _data.reviews.values()[0].duplicate(true)
+	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
+		"saved_text": "Saved on this computer · 18:41"}, true)
+	return ride
 
 
 func _set_field(area: String, field: String, value: Variant) -> void:
@@ -213,7 +264,17 @@ func _answer_proposal(id: String, how: String) -> void:
 		if str(proposal.id) == id:
 			proposals.pending.erase(proposal)
 			proposal.status = how
-			proposals.recent.append(proposal)
+			proposal.can_undo = how == "accepted"
+			proposals.recent.push_front(proposal)
+	set_area("proposals", proposals)
+
+
+func _undo_proposal(id: String) -> void:
+	var proposals: Dictionary = _content.proposals.duplicate(true)
+	for proposal in proposals.recent:
+		if str(proposal.id) == id:
+			proposal.can_undo = false
+			proposal.undone_at_unix_ms = 1797957000000
 	set_area("proposals", proposals)
 
 
@@ -290,26 +351,140 @@ func _act(action: Variant) -> void:
 	set_area("live_ride", {"ride": live})
 
 
-## Answers every question with the conversation of the mock-up, piece by piece.
+## The chat service of the host, played: it takes the same commands and tells the
+## same events. `script` says how the next message goes.
 class FixtureChat extends Node:
-	signal event(event: Dictionary)
-
+	const ID := "01a29e96-9b40-7000-8000-00000000c001"
+	const PROPOSAL := "01a29e96-9b40-7000-8000-00000000f002"
+	## One that nobody was asked about.
+	const FREE := "01a29e96-9b40-7000-8000-00000000f003"
 	const ANSWER := "Yes. Your last hard session was **Monday**, so the sweet-spot work can wait a day without loss.\n\nI'd do it like this:\n- the sweet spot on Saturday\n- the long ride on Sunday, a little shorter since it follows a hard day"
+	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
+	const FAILURES := {
+		"not_installed": "Claude Code is not installed on this computer. Install it and log in, then try again.",
+		"not_logged_in": "Claude Code is not logged in. Run \"claude\" once, log in, and try again.",
+		"usage_limit": "You have reached the limit of your Claude subscription.",
+		"no_model": "The chosen model cannot be used with your account.",
+		"no_plan": "Your Claude account's plan does not allow this.",
+		"service": "The coach cannot be reached. Look at your connection and try again.",
+	}
+
+	const REMEDIES := {"not_installed": "install", "not_logged_in": "sign_in", "usage_limit": "wait",
+		"service": "try_again", "no_model": "choose_model", "no_plan": "check_account"}
+
 	## Seconds between pieces; 0 answers at once.
 	var delay := 0.05
+	## "answer", "quiet" (nothing comes), "waiting" (a proposal waits), "free"
+	## (the coach changes by itself), or a failure of FAILURES.
+	var script_name := "answer"
+	## What `check_status` finds: "ready" or a failure of FAILURES.
+	var readiness := "ready"
+	## Every command told, for tests.
+	var commands: Array = []
 
-	func note() -> String:
-		return "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
+	var _core: Node
+	var _run := 0
 
-	func ask(_text: String) -> void:
-		var events: Array = [{"type": "tool", "id": "calendar", "label": "Reading your calendar", "done": false},
-			{"type": "tool", "id": "calendar", "label": "Read your calendar", "done": true}]
-		var words := ANSWER.split(" ")
-		for i in words.size():
-			events.append({"type": "text", "text": words[i] + (" " if i < words.size() - 1 else "")})
-		events.append({"type": "proposal", "id": "01a29e96-9b40-7000-8000-00000000f002"})
-		events.append({"type": "end"})
+	func _init(core: Node) -> void:
+		_core = core
+
+	func told(command: Variant) -> void:
+		commands.append(command)
+		var name_of: String = command if command is String else command.keys()[0]
+		match name_of:
+			"check_status":
+				var found: Variant = {"ready": {"version": "2.1.357 (Claude Code)"}} if readiness == "ready" \
+					else {"unavailable": _failure(readiness)}
+				_say.call_deferred({"status": found})
+			"list":
+				_say.call_deferred({"conversations": [{"id": ID, "title": "This week",
+					"started_at_unix_ms": 1797957000000, "backend_session": null}]})
+			"open":
+				_say.call_deferred({"opened": {"conversation": ID, "messages": [_message("coach", NOTE)]}})
+			"new":
+				_say.call_deferred({"opened": {"conversation": null, "messages": []}})
+			"send":
+				_answer(str(command.send.text))
+			"preview":
+				_say.call_deferred({"preview": _preview(str(command.preview.proposal))})
+			"cancel":
+				_run += 1
+				_say({"turn_ended": {"conversation": ID, "outcome": "cancelled", "usage": null}})
+
+	func _preview(id: String) -> Dictionary:
+		var load_of := func(count: int, seconds: int, text: String, load_: int) -> Dictionary:
+			return {"sessions": count, "duration": {"s": seconds, "text": text}, "load": load_}
+		var session := func(day: String, title: String, text: String, load_: int, change: String, from: Variant) -> Dictionary:
+			return {"date": "2026-12-26", "day": day, "title": title, "duration": {"s": 3600, "text": text},
+				"load": load_, "change": change, "from_day": from}
+		return {"proposal": id, "plan": null,
+			"summary": ["Sessions already done stay as they are."],
+			"weeks": [{"monday": "2026-12-21", "label": "Mon 21 Dec", "phase": "Base",
+				"before": load_of.call(4, 26100, "7 h 15", 340), "after": load_of.call(4, 25200, "7 h 00", 325)}],
+			"sessions": [session.call("Sat 26 Dec", "Sweet spot 3 × 12", "1 h 05", 72, "changed", "Fri 25 Dec"),
+				session.call("Sun 27 Dec", "Long endurance", "2 h 30", 130, "changed", null)],
+			"sessions_not_listed": 0}
+
+	func _say(event: Dictionary) -> void:
+		_core.event.emit("chat", event)
+
+	func _failure(kind: String) -> Dictionary:
+		var failure := {"kind": kind, "message": FAILURES[kind], "remedy": REMEDIES[kind]}
+		if kind == "usage_limit":
+			failure.retry_at_unix_ms = 1798010000000
+		return failure
+
+	func _message(speaker: String, text: String, proposals := []) -> Dictionary:
+		return {"id": "m%d" % commands.size(), "speaker": speaker, "text": text,
+			"proposals": proposals, "at_unix_ms": 1797957000000}
+
+	func _answer(text: String) -> void:
+		var run := _run
+		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}}]
+		var tool := func(name_of: String, call: String, label: String, done: bool) -> Dictionary:
+			var body := {"conversation": ID, "call": call, "tool": name_of, "label": label}
+			if done:
+				body.failed = false
+			return {"tool_finished" if done else "tool_started": body}
+		if script_name in FAILURES:
+			events.append({"message": {"conversation": ID, "message": _message("app", FAILURES[script_name])}})
+			events.append({"failed": _failure(script_name)})
+			events.append({"turn_ended": {"conversation": ID, "outcome": "failed", "usage": null}})
+		elif script_name != "quiet":
+			events.append(tool.call("get_calendar", "c1", "Reading your calendar", false))
+			events.append(tool.call("get_calendar", "c1", "Reading your calendar", true))
+			var words := ANSWER.split(" ")
+			for i in words.size():
+				events.append({"text": {"conversation": ID, "text": words[i] + (" " if i < words.size() - 1 else "")}})
+			events.append(tool.call("propose", "p1", "Proposing a change (waiting for you)", false))
+			if script_name == "free":
+				events.append(func() -> void: _apply_freely())
+			if script_name != "waiting":
+				events.append(tool.call("propose", "p1", "Proposing a change (waiting for you)", true))
+				events.append({"message": {"conversation": ID, "message": _message("coach", ANSWER, [FREE if script_name == "free" else PROPOSAL])}})
+				events.append({"turn_ended": {"conversation": ID, "outcome": "answered", "usage": null}})
 		for piece in events:
 			if delay > 0.0:
 				await get_tree().create_timer(delay).timeout
-			event.emit(piece)
+			if run != _run:
+				return
+			if piece is Callable:
+				piece.call()
+			else:
+				_say(piece)
+
+	## A change carried out the moment it was made: it was never waiting.
+	func _apply_freely() -> void:
+		var proposals: Dictionary = _core._content.proposals.duplicate(true)
+		for proposal in proposals.pending:
+			if str(proposal.id) == PROPOSAL:
+				var done: Dictionary = proposal.duplicate(true)
+				done.merge({"id": FREE, "status": "accepted", "can_undo": true,
+					"changes": ["Fri 25 Dec: Sweet spot 3 × 10 moves to Saturday"],
+					"lines": [{"date": "2026-12-25", "day": "Fri 25 Dec", "text": "Sweet spot 3 × 10 moves to Saturday"}]}, true)
+				proposals.recent.push_front(done)
+				_say({"applied": {"proposal": FREE, "changes": done.changes,
+					"message": "Your coach made this change without asking. You can undo it."}})
+		# The one of the mock-up is not this story's.
+		proposals.pending = proposals.pending.filter(func(p: Dictionary) -> bool: return str(p.id) != PROPOSAL)
+		_core.set_area("proposals", proposals)

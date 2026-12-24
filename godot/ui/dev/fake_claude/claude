@@ -1,0 +1,131 @@
+#!/usr/bin/env -S python3 -I
+# Stands in for Claude Code when real-core.sh tries the chat against the real
+# host: it speaks enough of the stream-json protocol, and really calls `propose`
+# on the app's MCP server. A word of the message says what it does:
+# "fake:propose", "fake:wait" (never finishes), one of REFUSED or of the other
+# failures below, else it greets.
+# Signed out while $HOME/fake-logged-out exists.
+import datetime
+import json
+import os
+import sys
+import urllib.request
+
+
+def option(name):
+    return sys.argv[sys.argv.index(name) + 1]
+
+
+def out(message):
+    print(json.dumps(message), flush=True)
+
+
+def say(text):
+    out({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": text}}})
+
+
+def mcp(server, message, session):
+    headers = dict(server["headers"])
+    headers.update({"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+    if session:
+        headers["Mcp-Session-Id"] = session
+    request = urllib.request.Request(server["url"], json.dumps(message).encode(), headers)
+    # The server is on this machine: no proxy.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=600) as response:
+        session = response.headers.get("Mcp-Session-Id", session)
+        if "id" not in message:
+            return None, session
+        if "text/event-stream" not in response.headers.get("Content-Type", ""):
+            return json.load(response), session
+        for line in response:
+            if line.startswith(b"data:") and line[5:].strip():
+                reply = json.loads(line[5:])
+                if reply.get("id") == message["id"]:
+                    return reply, session
+    return None, session
+
+
+def propose():
+    with open(option("--mcp-config")) as file:
+        server = json.load(file)["mcpServers"]["coach"]
+    _, session = mcp(server, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {},
+        "clientInfo": {"name": "fake-claude", "version": "0"}}}, None)
+    mcp(server, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+    day = datetime.date.today() + datetime.timedelta(days=3)
+    reply, _ = mcp(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+        "name": "propose", "arguments": {
+            "reason": "An easy spin would help you recover.",
+            "changes": [{"create_session": {"date": day.isoformat(), "title": "Easy spin",
+                                            "duration_s": 2700}}]}}}, session)
+    return reply
+
+
+# What the service answers when it refuses: the category, the status, the text.
+REFUSED = {
+    "fake:no-plan": ("authentication_failed", 403, "403 Please upgrade your plan."),
+    "fake:no-model": ("model_not_found", 404, "no such model"),
+    "fake:limit": ("rate_limit", 429, "rejected"),
+    "fake:busy": ("server_error", 529, "Overloaded"),
+}
+
+
+def refused(category, status, text):
+    if status == 429:
+        out({"type": "rate_limit_event", "rate_limit_info": {
+            "status": "rejected", "rateLimitType": "five_hour", "resetsAt": 1800000000}})
+    out({"type": "assistant", "error": category, "message": {"content": []}})
+    out({"type": "result", "subtype": "success", "is_error": True, "api_error_status": status,
+         "result": "API Error: " + text})
+
+
+if "--version" in sys.argv:
+    print("9.9.9 (fake)")
+    sys.exit(0)
+if sys.argv[1:2] == ["auth"]:
+    signed_out = os.path.exists(os.path.join(os.environ.get("HOME", ""), "fake-logged-out"))
+    print(json.dumps({"loggedIn": not signed_out}))
+    sys.exit(1 if signed_out else 0)
+
+tools = option("--allowedTools").split(",")
+init = {"type": "system", "subtype": "init", "session_id": "fake-session", "tools": tools,
+        "mcp_servers": [{"name": "coach", "status": "connected"}]}
+done = {"type": "result", "subtype": "success", "is_error": False, "duration_ms": 5,
+        "usage": {"input_tokens": 7, "output_tokens": 3}}
+for line in sys.stdin:
+    if '"control_request"' in line:
+        out({"type": "control_response"})
+        out({"type": "result", "subtype": "error_during_execution", "is_error": True})
+        continue
+    refusal = next((what for word, what in REFUSED.items() if word in line), None)
+    if "fake:no-tools" in line:
+        out(dict(init, mcp_servers=[{"name": "coach", "status": "failed"}]))
+        continue
+    if "fake:shell" in line:
+        out(dict(init, tools=tools + ["Bash"]))
+        continue
+    out(init)
+    if refusal:
+        refused(*refusal)
+    elif "fake:die" in line:
+        say("Half an")
+        sys.exit(3)
+    elif "fake:propose" in line:
+        say("I would add an easy spin.")
+        out({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "p1", "name": "mcp__coach__propose", "input": {}}]}})
+        reply = propose()
+        out({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "p1", "content": "{}"}]}})
+        result = (reply or {}).get("result", {})
+        text = " ".join(part.get("text", "") for part in result.get("content", []))
+        sys.stderr.write(text + "\n")
+        failed = result.get("isError", True)
+        say(("That did not work: " + text) if failed else "Done: I have your answer.")
+        out(done)
+    elif "fake:wait" in line:
+        say("Let me think about this")
+    else:
+        say("Hello. What would you like to look at?")
+        out(done)

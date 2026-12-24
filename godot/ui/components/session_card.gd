@@ -19,7 +19,7 @@ func _init(data: Dictionary) -> void:
 	card = data
 	_planned = not data.status in ["done", "unplanned"]
 	focus_mode = Control.FOCUS_ALL
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if opens() else Control.CURSOR_ARROW
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	clip_contents = true
 	set_meta("focus_key", "card %s%s" % [data.get("ride"), data.get("session")])
 	var n: Dictionary = data.numbers
@@ -42,11 +42,6 @@ func _init(data: Dictionary) -> void:
 			queue_redraw())
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
-
-
-## Whether a click leads anywhere: only a ride that was ridden has a popover.
-func opens() -> bool:
-	return card.get("ride") != null
 
 
 ## Inside a narrow day the words take the margin's room.
@@ -107,7 +102,7 @@ func _get_minimum_size() -> Vector2:
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
 	var inner := rect.grow(-1)
-	var hot := is_hovered() and opens()
+	var hot := is_hovered()
 	if _planned:
 		if hot:
 			Draw.rounded(self, rect, Color(Tokens.c("text"), 0.05), 8)

@@ -5,6 +5,7 @@ extends VBoxContainer
 signal close_wanted
 signal publish_wanted(id: String)
 signal coach_wanted(title: String)
+signal upload_answered(id: String, send: bool)
 
 const Self := preload("res://ui/screens/home/session_popover.gd")
 
@@ -36,6 +37,12 @@ func _init(ride: Dictionary) -> void:
 	var efforts := _efforts(ride.get("efforts", []))
 	if efforts:
 		add_child(efforts)
+	if not ride.get("unplanned_efforts", []).is_empty():
+		add_child(_unplanned(ride.unplanned_efforts))
+	if UploadLine.says_something(ride):
+		var upload := UploadLine.new(ride)
+		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
+		add_child(upload)
 	add_child(_actions(ride))
 
 
@@ -49,7 +56,7 @@ func _head(ride: Dictionary) -> Control:
 	if not ride.get("is_imported", false):
 		facts.append("indoor")
 	if ride.get("planned"):
-		facts.append("planned session")
+		facts.append(Format.text(ride.planned, "verdict_text", "planned session"))
 	var left := UI.vbox(6, [UI.hbox(10, [swatch, title]), UI.paragraph(" · ".join(facts), "Muted")])
 	UI.expand(left)
 	var hint := PanelContainer.new()
@@ -156,24 +163,62 @@ func _efforts(efforts: Array) -> Control:
 	return grid
 
 
+## What the rider did besides the plan: a sprint in the cool-down.
+func _unplanned(efforts: Array) -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	for effort in efforts:
+		var head := UI.label("%s · %s" % [effort.name, Format.span(effort.ridden)], "TinyMuted")
+		var values := UI.hbox(6, [UI.label(Format.whole(effort.average_power_w, "W"), "Subtitle")])
+		values.get_child(0).add_theme_font_override("font", Fonts.face("regular"))
+		var peak := UI.label("max %s W" % Format.whole(effort.max_power_w), "SmallMuted")
+		peak.size_flags_vertical = Control.SIZE_SHRINK_END
+		values.add_child(peak)
+		var rest := "asked: %s W" % Format.whole(effort.target_w)
+		if effort.get("max_heart_rate") != null:
+			rest += " · %s bpm" % Format.whole(effort.max_heart_rate)
+		var tile := UI.panel("Effort", UI.vbox(4, [head, values, UI.label(rest, "SmallMuted")]))
+		UI.expand(tile)
+		grid.add_child(tile)
+	return UI.vbox(10, [UI.caps("Besides the plan"), grid])
+
+
 func _actions(ride: Dictionary) -> Control:
-	var upload: Variant = ride.get("upload")
 	var open := UI.button("Open in intervals.icu", "")
-	open.disabled = true
-	open.tooltip_text = "Missing from the core: the address of the ride on intervals.icu"
-	if upload is String and upload == "not_sent":
-		open.tooltip_text = "This ride has not been sent to intervals.icu."
+	var page := Format.text(ride, "upload_page")
+	open.disabled = page.is_empty()
+	if page:
+		open.pressed.connect(func() -> void: OS.shell_open(page))
+	else:
+		open.tooltip_text = "This ride is not on intervals.icu."
 	var publish := UI.button("Publish to Strava", "", func() -> void: publish_wanted.emit(str(ride.id)))
-	var publication: Variant = ride.get("publication")
-	if publication is String and publication == "published":
-		publish.text = "Published to Strava"
-		publish.disabled = true
-	elif publication is Dictionary and publication.has("asked"):
-		publish.text = "Strava publication asked"
-		publish.disabled = true
+	_say_publication(publish, ride.get("publication"))
 	var coach := UI.button("Ask the coach about this ride", "",
 		func() -> void: coach_wanted.emit(str(ride.title)))
 	return UI.flow(10, [open, publish, coach])
+
+
+## The core's word for how far a publication is: "open", "declined",
+## {"wanted": where the ride stands}, or {"not_available": why}.
+func _say_publication(button: Button, publication: Variant) -> void:
+	if publication is Dictionary and publication.has("not_available"):
+		button.disabled = true
+		button.tooltip_text = str(publication.not_available)
+		return
+	if not publication is Dictionary or not publication.has("wanted"):
+		return
+	button.disabled = true
+	var transfer: Variant = publication.wanted
+	button.text = "Will be published to Strava"
+	if transfer is Dictionary and transfer.has("sent"):
+		button.text = "Published to Strava"
+	elif transfer is Dictionary and transfer.has("refused"):
+		button.text = "Strava refused it"
+		button.tooltip_text = str(transfer.refused)
+	elif transfer is Dictionary and transfer.has("waiting"):
+		button.tooltip_text = Format.text(transfer.waiting, "problem")
 
 
 ## A figure with its unit on the same baseline.

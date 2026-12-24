@@ -13,7 +13,7 @@ const PROMPTS := ["I can't ride on Friday", "How was last week?", "Plan a new go
 func _init(core: CoreProxy, chat: CoachChat, in_a_row: bool) -> void:
 	vertical = not in_a_row
 	add_theme_constant_override("separation", 16)
-	var cards := [_next(core.object("calendar")), _coach(chat), _goal(core.object("plan"))]
+	var cards := [_next(core.object("calendar")), _coach(core, chat, core.object("calendar").get("coach_line")), _goal(core.object("plan"))]
 	for card in cards:
 		if card:
 			if in_a_row:
@@ -37,7 +37,8 @@ func _next(calendar: Dictionary) -> Control:
 	if next:
 		parts.append(UI.paragraph(next.title, "Title", 1.2))
 		var words := PackedStringArray()
-		for piece in [Format.span(next.get("duration")), Format.text(next, "notes").get_slice("\n", 0)]:
+		var about := Format.text(next, "notes", Format.text(next, "description"))
+		for piece in [Format.span(next.get("duration")), about.get_slice("\n", 0)]:
 			if piece:
 				words.append(piece)
 		var workout: Variant = next.get("workout")
@@ -59,14 +60,22 @@ func _next(calendar: Dictionary) -> Control:
 	return UI.card(heading, parts)
 
 
-func _coach(chat: CoachChat) -> Control:
+func _coach(core: CoreProxy, chat: CoachChat, line: Variant) -> Control:
 	var parts: Array = []
-	var word := chat.last_word() if chat else ""
+	# The core's line of the coach; before there is one, the last thing said here.
+	var word := str(line.text) if line else (chat.last_word() if chat else "")
 	if word:
 		var said := UI.paragraph(word.get_slice("\n", 0).replace("**", ""), "", 1.5)
 		said.max_lines_visible = 4
 		said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		parts.append(said)
+	# A change he made without asking is taken back from here too.
+	if line and line.get("undo") != null:
+		var id := str(line.undo)
+		var undo := UI.button("Undo", "Pill", func() -> void: core.act("undo", {"id": id}))
+		undo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		undo.set_meta("focus_key", "undo the coach's change")
+		parts.append(undo)
 	var ask := UI.button("Ask your coach…", "Field", func() -> void: coach_wanted.emit(""), 46)
 	ask.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	ask.mouse_default_cursor_shape = Control.CURSOR_IBEAM

@@ -3,9 +3,11 @@ extends CenterContainer
 ## and whatever went wrong.
 
 signal done
+signal upload_answered(id: String, send: bool)
 
 
-func _init(end: Dictionary, set_up: Dictionary, live: Dictionary) -> void:
+## `ride` is the saved ride as the `review` area has it, or {} while it is not there.
+func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}) -> void:
 	var saved: bool = end.get("ride") != null or end.get("directory") != null
 	var list := UI.vbox(14)
 	var title := UI.label("Ride saved" if saved else "Ride discarded", "H1")
@@ -24,6 +26,14 @@ func _init(end: Dictionary, set_up: Dictionary, live: Dictionary) -> void:
 		var line := UI.paragraph(str(problem), "")
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(line)
+	if not ride.is_empty():
+		var kept := UI.label(Format.text(ride, "saved_text"), "SmallMuted")
+		kept.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(kept)
+		if UploadLine.says_something(ride):
+			var upload := UploadLine.new(ride)
+			upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
+			list.add_child(upload)
 	var button := UI.button("Back to the calendar", "Primary", func() -> void: done.emit(), 46)
 	list.add_child(button)
 	button.ready.connect(func() -> void: button.grab_focus(true))

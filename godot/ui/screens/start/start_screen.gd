@@ -5,11 +5,10 @@ extends Screen
 const ROLES := {"trainer": "Trainer", "power_reference": "Power", "heart_rate": "Heart rate",
 	"cadence": "Cadence"}
 const STATES := {"connected": "Ready", "searching": "Searching…", "lost": "Lost", "silent": "No signal"}
-const PLACES := {"numbers": "Numbers only"}
 
 
 func watched() -> Array[String]:
-	return ["preparation"]
+	return ["preparation", "worlds"]
 
 
 func layout_key() -> String:
@@ -111,6 +110,32 @@ func _devices(preparation: Dictionary) -> Control:
 	return UI.panel("CardRoomy", rows)
 
 
+## Where to ride: nowhere in particular, or a world. The picker with pictures
+## waits for the owner's review of its mock-up.
+func _places(place: Variant) -> Control:
+	var worlds: Array = core.object("worlds").get("worlds", [])
+	if worlds.is_empty():
+		return null
+	var chosen := ""
+	if place is Dictionary and place.has("world"):
+		chosen = str(place.world)
+	var row := UI.flow(8)
+	var choices: Array = [["", "No place"]]
+	for world in worlds:
+		choices.append([str(world.id), str(world.name)])
+	if place is Dictionary and place.has("course"):
+		chosen = "course"
+		choices.append(["course", "The course"])
+	for choice in choices:
+		var id: String = choice[0]
+		var button := UI.button(choice[1], "Primary" if id == chosen else "Pill", func() -> void:
+			if id != "course":
+				core.act("choose_place", {"place": {"world": id} if id else "numbers"}))
+		button.set_meta("focus_key", "place " + id)
+		row.add_child(button)
+	return UI.vbox(8, [UI.label("Where", "Muted"), row])
+
+
 func _options(preparation: Dictionary) -> Control:
 	var power := Segmented.new([["power_meter", "Pedals"], ["trainer", "Trainer"]], preparation.power_source)
 	power.chosen.connect(func(value: String) -> void: core.act("choose_power_source", {"source": value}))
@@ -135,9 +160,9 @@ func _options(preparation: Dictionary) -> Control:
 		_option("Power measured by", power),
 		_option("Intensity", UI.hbox(6, [less, value, more])),
 	]
-	var place: Variant = preparation.get("place")
-	if place is Dictionary and place.has("world"):
-		rows.append(_option("World", UI.label(str(place.world).capitalize(), "Muted")))
+	var places := _places(preparation.get("place"))
+	if places:
+		rows.append(places)
 	return UI.card("Options", rows, 14, "CardRoomy")
 
 

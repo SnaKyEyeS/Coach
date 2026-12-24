@@ -31,7 +31,7 @@ in `ENGINE`. Godot comes from nixpkgs (`GODOT` names another).
 | `ui/tests/` | scene tests | interface |
 | `ui/fonts/` | IBM Plex Sans and Mono, with their OFL licence | interface |
 | `core/` | `core_client.gd`, the connection to `coach-host`, and its tests | core client; do not edit from here |
-| `world/` | free: reserved for the 3D worlds | nobody yet |
+| `world/` | links to `core/`, `kits/`, `worlds/` and `world_view.tscn` of `spikes/world-godot/` | the worlds' agents |
 
 ## Naming
 
@@ -84,12 +84,25 @@ frame may wait for the core.
 the core's golden examples, `mockup.json` the data of the mock-ups plus a replayed
 ride, written by `make_fixtures.py`. `ui/dev/refresh_fixtures.sh` renews both.
 
-The coach's chat is apart (`ui/data/coach_chat.gd`) and is fed by the fixtures
-only until the core serves chat events. Keep it thin.
+The coach's chat is the host's `chat` service: `Core.tell("chat", command)` and
+`Core.event(service, event)`. `ui/data/coach_chat.gd` is the only file that knows
+the events; the fixtures play the same ones (`FixtureCore.FixtureChat`, scripted
+by `script_name` and `readiness`).
 
-The ride world goes into `WorldSlot` (`screens/ride/world_slot.gd`): a scene named
-by the project setting `coach/world_scene` with `setup(ride_setup)` and
-`apply(live)`.
+## The world behind the ride
+
+`Shell` owns a `WorldSlot` (`screens/ride/world_slot.gd`) while a ride has a
+world, so that the ride screen can be made anew over it. The slot instances
+`res://world/world_view.tscn`, feeds it the core's speed, cadence, gradient and
+distance, gives it the room the tiles leave, pauses it with the ride and releases
+it when the ride ends. Headless (the tests) it draws a plain backdrop. Project
+settings: `coach/world_quality` (`full`, `igpu`) and `coach/world_layout`
+(`approved`, the mock-up, or `compact`; also `-- --world-layout=compact`). A
+world's `world.json` may give `panel_colour` for the panels over it.
+
+The links keep one copy of the worlds. No script here may take a `class_name`
+of theirs (`WorldView, World, Route, Landscape, Terrain, Planting, Rider,
+RideCamera, WorldCache, MeshKit, Buildings` and the kits').
 
 ## Testing and pictures
 
@@ -99,7 +112,7 @@ godot/run-tests.sh ride       # the test files whose name contains "ride"
 godot/ui/tests/check.sh       # every script loads
 godot/capture.sh              # every screen and state -> .plans/ui-godot/
 godot/capture.sh --only=home,ride* --sizes=1440x900 --themes=dark --zooms=100
-godot/real-core.sh            # walk and ride against coach-host, simulated devices
+godot/real-core.sh            # walk, chat, rides and a killed host against coach-host
 ```
 
 A GDScript error does not stop Godot: it can leave a process that never ends. The
@@ -107,4 +120,9 @@ tests log every script error as a failure and give each test 30 s; keep scripts
 run from a shell under `timeout`. Capture and `real-core.sh` open a small window
 for a while. A covered window can block on vsync (`--disable-vsync`).
 
-Measuring: `godot/run.sh --core=fixture --measure=idle|ride|ride-world`.
+`real-core.sh` answers the chat with `ui/dev/fake_claude`, put first on the
+`PATH` of the host it starts, with a home of its own: the real Claude Code is
+never run.
+
+Measuring: `godot/run.sh --core=fixture --measure=idle|ride|ride-world`
+(`--quality=igpu`, `--world-layout=compact`).

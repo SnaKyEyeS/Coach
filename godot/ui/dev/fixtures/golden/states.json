@@ -3,15 +3,21 @@
     "revision": 5,
     "state": {
       "calendar": {
+        "coach_line": {
+          "at_unix_ms": 1797957000000,
+          "day": "Tue 22 Dec",
+          "text": "The first two weeks went well: heart rate stays steady across the sweet-spot efforts. The long ride may grow by a quarter of an hour."
+        },
         "is_today_done": true,
         "next": {
           "date": "2026-12-23",
           "day": "Wed 23 Dec",
+          "description": "1 h 00 at 128–149 W",
           "duration": {
             "s": 4500.0,
             "text": "1 h 15"
           },
-          "id": "01a29e96-9b40-7661-a276-944bc2b6046f",
+          "id": "01a29e96-9b40-701d-ab0a-b3d65df9fa31",
           "notes": "",
           "title": "Endurance",
           "workout": {
@@ -89,7 +95,8 @@
                 "zone": 3
               }
             ],
-            "problem": null
+            "problem": null,
+            "sentence": "1 h 00 at 128–149 W"
           }
         },
         "today": "2026-12-22",
@@ -127,6 +134,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "3 × 10 min at 183–193 W with 5 min easy between",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -151,7 +159,7 @@
                       "normalized_power_w": null
                     },
                     "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
-                    "session": "01a29e96-9b40-7661-a276-944527258ba3",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d0a170fe2d",
                     "status": "done",
                     "title": "Sweet spot 3 × 10"
                   }
@@ -185,6 +193,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "1 h 00 at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -200,7 +209,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944681a50cac",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d1b0c29f36",
                     "status": "missed",
                     "title": "Endurance"
                   }
@@ -238,18 +247,19 @@
                       {
                         "left": 0.0,
                         "left_height": 0.5761905,
-                        "right": 0.85714287,
+                        "right": 0.8559201,
                         "right_height": 0.5761905,
                         "zone": 2
                       },
                       {
-                        "left": 0.85714287,
+                        "left": 0.8559201,
                         "left_height": 0.8919048,
                         "right": 1.0,
                         "right_height": 0.8919048,
                         "zone": 3
                       }
                     ],
+                    "description": "3 × 10 min at 183–193 W with 5 min easy between",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -257,8 +267,8 @@
                       "average_heart_rate": 121.67571428571429,
                       "distance_m": 5297.119795215722,
                       "duration": {
-                        "s": 700.0,
-                        "text": "11 min 40 s"
+                        "s": 701.0,
+                        "text": "11 min 41 s"
                       },
                       "load": 8.383678437452728,
                       "normalized_power_w": 137.89192396998016
@@ -274,7 +284,7 @@
                       "normalized_power_w": null
                     },
                     "ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
-                    "session": "01a29e96-9b40-7661-a276-944a7afda50d",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
                     "status": "done",
                     "title": "Sweet spot 3 × 10"
                   }
@@ -308,6 +318,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "1 h 00 at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -323,7 +334,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944bc2b6046f",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d65df9fa31",
                     "status": "planned",
                     "title": "Endurance"
                   }
@@ -337,8 +348,8 @@
               "done_distance_m": 5297.119795215722,
               "done_load": 8.383678437452728,
               "done_time": {
-                "s": 700.0,
-                "text": "11 min 40 s"
+                "s": 701.0,
+                "text": "11 min 41 s"
               },
               "planned_load": 229.0232356868512,
               "planned_time": {
@@ -380,6 +391,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "45 min at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -395,7 +407,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944fcbc4f239",
+                    "session": "01a29e96-9b40-701d-ab0a-b3db5c2987fe",
                     "status": "planned",
                     "title": "Endurance 60 min"
                   }
@@ -429,6 +441,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "Easy: the test is tomorrow.",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "Easy: the test is tomorrow.",
@@ -444,7 +457,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-9450526b5fad",
+                    "session": "01a29e96-9b40-701d-ab0a-b3dce51e4f31",
                     "status": "planned",
                     "title": "Endurance 60 min"
                   }
@@ -476,15 +489,21 @@
     "revision": 4,
     "state": {
       "calendar": {
+        "coach_line": {
+          "at_unix_ms": 1797957000000,
+          "day": "Tue 22 Dec",
+          "text": "The first two weeks went well: heart rate stays steady across the sweet-spot efforts. The long ride may grow by a quarter of an hour."
+        },
         "is_today_done": false,
         "next": {
           "date": "2026-12-22",
           "day": "Tue 22 Dec",
+          "description": "3 × 10 min at 183–193 W with 5 min easy between",
           "duration": {
             "s": 3600.0,
             "text": "1 h 00"
           },
-          "id": "01a29e96-9b40-7661-a276-944a7afda50d",
+          "id": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
           "notes": "",
           "title": "Sweet spot 3 × 10",
           "workout": {
@@ -562,7 +581,8 @@
                 "zone": 3
               }
             ],
-            "problem": null
+            "problem": null,
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
           }
         },
         "today": "2026-12-22",
@@ -600,6 +620,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "3 × 10 min at 183–193 W with 5 min easy between",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -624,7 +645,7 @@
                       "normalized_power_w": null
                     },
                     "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
-                    "session": "01a29e96-9b40-7661-a276-944527258ba3",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d0a170fe2d",
                     "status": "done",
                     "title": "Sweet spot 3 × 10"
                   }
@@ -658,6 +679,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "1 h 00 at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -673,7 +695,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944681a50cac",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d1b0c29f36",
                     "status": "missed",
                     "title": "Endurance"
                   }
@@ -730,6 +752,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "3 × 10 min at 183–193 W with 5 min easy between",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -745,7 +768,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944a7afda50d",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
                     "status": "planned",
                     "title": "Sweet spot 3 × 10"
                   }
@@ -779,6 +802,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "1 h 00 at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -794,7 +818,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944bc2b6046f",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d65df9fa31",
                     "status": "planned",
                     "title": "Endurance"
                   }
@@ -851,6 +875,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "45 min at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -866,7 +891,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944fcbc4f239",
+                    "session": "01a29e96-9b40-701d-ab0a-b3db5c2987fe",
                     "status": "planned",
                     "title": "Endurance 60 min"
                   }
@@ -900,6 +925,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "Easy: the test is tomorrow.",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "Easy: the test is tomorrow.",
@@ -915,7 +941,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-9450526b5fad",
+                    "session": "01a29e96-9b40-701d-ab0a-b3dce51e4f31",
                     "status": "planned",
                     "title": "Endurance 60 min"
                   }
@@ -947,6 +973,7 @@
     "revision": 2,
     "state": {
       "calendar": {
+        "coach_line": null,
         "is_today_done": false,
         "next": null,
         "today": "2026-12-22",
@@ -1058,15 +1085,21 @@
     "revision": 4,
     "state": {
       "calendar": {
+        "coach_line": {
+          "at_unix_ms": 1797957000000,
+          "day": "Tue 22 Dec",
+          "text": "The first two weeks went well: heart rate stays steady across the sweet-spot efforts. The long ride may grow by a quarter of an hour."
+        },
         "is_today_done": false,
         "next": {
           "date": "2026-12-22",
           "day": "Tue 22 Dec",
+          "description": "3 × 10 min at 183–193 W with 5 min easy between",
           "duration": {
             "s": 3600.0,
             "text": "1 h 00"
           },
-          "id": "01a29e96-9b40-7661-a276-944a7afda50d",
+          "id": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
           "notes": "",
           "title": "Sweet spot 3 × 10",
           "workout": {
@@ -1144,7 +1177,8 @@
                 "zone": 3
               }
             ],
-            "problem": null
+            "problem": null,
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
           }
         },
         "today": "2026-12-22",
@@ -1182,6 +1216,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "3 × 10 min at 183–193 W with 5 min easy between",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -1206,7 +1241,7 @@
                       "normalized_power_w": null
                     },
                     "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
-                    "session": "01a29e96-9b40-7661-a276-944527258ba3",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d0a170fe2d",
                     "status": "done",
                     "title": "Sweet spot 3 × 10"
                   }
@@ -1240,6 +1275,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "1 h 00 at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -1255,7 +1291,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944681a50cac",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d1b0c29f36",
                     "status": "missed",
                     "title": "Endurance"
                   }
@@ -1312,6 +1348,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "3 × 10 min at 183–193 W with 5 min easy between",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -1327,7 +1364,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944a7afda50d",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
                     "status": "planned",
                     "title": "Sweet spot 3 × 10"
                   }
@@ -1361,6 +1398,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "1 h 00 at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -1376,7 +1414,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944bc2b6046f",
+                    "session": "01a29e96-9b40-701d-ab0a-b3d65df9fa31",
                     "status": "planned",
                     "title": "Endurance"
                   }
@@ -1433,6 +1471,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "45 min at 128–149 W",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "",
@@ -1448,7 +1487,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-944fcbc4f239",
+                    "session": "01a29e96-9b40-701d-ab0a-b3db5c2987fe",
                     "status": "planned",
                     "title": "Endurance 60 min"
                   }
@@ -1482,6 +1521,7 @@
                         "zone": 1
                       }
                     ],
+                    "description": "Easy: the test is tomorrow.",
                     "is_imported": false,
                     "moved_from": null,
                     "notes": "Easy: the test is tomorrow.",
@@ -1497,7 +1537,7 @@
                     },
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7661-a276-9450526b5fad",
+                    "session": "01a29e96-9b40-701d-ab0a-b3dce51e4f31",
                     "status": "planned",
                     "title": "Endurance 60 min"
                   }
@@ -1987,23 +2027,162 @@
         "is_ready": false,
         "unfinished": [
           {
-            "average_power_w": 253.19,
+            "average_power_w": 253.14,
             "cannot_carry_on": null,
-            "directory": "2026-12-22T16-41-43Z",
-            "distance_m": 503.7691985500044,
+            "carrying_on": {
+              "devices": [
+                {
+                  "battery_percent": null,
+                  "connection": "searching",
+                  "device": "SIM Trainer",
+                  "is_required": true,
+                  "role": "trainer",
+                  "text": "Not seen yet. Plug it in, and close other apps that use it."
+                },
+                {
+                  "battery_percent": 87,
+                  "connection": "searching",
+                  "device": "SIM Pedals",
+                  "is_required": false,
+                  "role": "power_reference",
+                  "text": "Not seen yet. Turn the cranks to wake it."
+                },
+                {
+                  "battery_percent": 87,
+                  "connection": "searching",
+                  "device": "SIM HR Strap",
+                  "is_required": false,
+                  "role": "heart_rate",
+                  "text": "Not seen yet. Wet the strap and put it on."
+                }
+              ],
+              "missing": [
+                "SIM Trainer is not connected yet: plug it in, and close other apps that use it."
+              ],
+              "places": [
+                {
+                  "from": "same_second",
+                  "label": "At 1:40, where it stopped",
+                  "text": "The ride goes on where the recording stops, 1:40 in, once you say so, and the power comes back gently. The time in between is kept as a pause in the same ride."
+                }
+              ]
+            },
+            "directory": "2026-12-22T16-41-44Z",
+            "discard_question": "Discard 1 minute of riding? This cannot be undone.",
+            "distance_m": 503.45616924893346,
             "efforts_done": 0,
             "efforts_planned": 0,
-            "interrupted_at": "2026-12-22T17:43:24.25",
+            "efforts_text": null,
+            "interrupted_at": "2026-12-22T17:43:25.25",
             "planned": null,
             "reached": 0.0,
             "ridden": {
               "s": 100.0,
               "text": "1:40"
             },
-            "started_at": "2026-12-22T17:41:44.25",
+            "started_at": "2026-12-22T17:41:45.25",
             "strip": [],
             "title": "Free ride",
             "when": "Tue 22 Dec 2026, 17:41 to 17:43"
+          }
+        ]
+      }
+    }
+  },
+  "launch, after a crash in a workout": {
+    "revision": 2,
+    "state": {
+      "launch": {
+        "is_ready": false,
+        "unfinished": [
+          {
+            "average_power_w": 130.43285714285713,
+            "cannot_carry_on": null,
+            "carrying_on": {
+              "devices": [
+                {
+                  "battery_percent": null,
+                  "connection": "searching",
+                  "device": "SIM Trainer",
+                  "is_required": true,
+                  "role": "trainer",
+                  "text": "Not seen yet. Plug it in, and close other apps that use it."
+                },
+                {
+                  "battery_percent": 87,
+                  "connection": "searching",
+                  "device": "SIM Pedals",
+                  "is_required": false,
+                  "role": "power_reference",
+                  "text": "Not seen yet. Turn the cranks to wake it."
+                },
+                {
+                  "battery_percent": 87,
+                  "connection": "searching",
+                  "device": "SIM HR Strap",
+                  "is_required": false,
+                  "role": "heart_rate",
+                  "text": "Not seen yet. Wet the strap and put it on."
+                }
+              ],
+              "missing": [
+                "SIM Trainer is not connected yet: plug it in, and close other apps that use it."
+              ],
+              "places": [
+                {
+                  "from": "same_second",
+                  "label": "At 11:40, where it stopped",
+                  "text": "The ride goes on where the recording stops, 11:40 in, once you say so, and the power comes back gently. The time in between is kept as a pause in the same ride."
+                },
+                {
+                  "from": "step_start",
+                  "label": "At the beginning of the step",
+                  "text": "\"Sweet spot\" is ridden again from its beginning, 10 min in full. The 1:40 already ridden of it stay in the ride."
+                }
+              ]
+            },
+            "directory": "2026-12-22T16-30-00Z",
+            "discard_question": "Discard 11 minutes of riding? This cannot be undone.",
+            "distance_m": 5297.119795215722,
+            "efforts_done": 0,
+            "efforts_planned": 3,
+            "efforts_text": "0 of 3, the first not finished",
+            "interrupted_at": "2026-12-22T17:41:41.25",
+            "planned": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "reached": 0.19444445,
+            "ridden": {
+              "s": 700.0,
+              "text": "11:40"
+            },
+            "started_at": "2026-12-22T17:30:01.25",
+            "strip": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.16666666,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.16666666,
+                "left_height": 0.8952381,
+                "right": 0.3333333,
+                "right_height": 0.8952381,
+                "zone": 3
+              },
+              {
+                "left": 0.3333333,
+                "left_height": 0.5,
+                "right": 0.4166667,
+                "right_height": 0.5,
+                "zone": 1
+              }
+            ],
+            "title": "Sweet spot 3 × 10",
+            "when": "Tue 22 Dec 2026, 17:30 to 17:41"
           }
         ]
       }
@@ -2057,7 +2236,7 @@
               "length_m": 29203.09715732928,
               "name": "Demo loop"
             },
-            "id": "01a29e96-9b40-74be-969d-0a74c162f08d",
+            "id": "01a29e96-9b40-7215-be1b-30132ba7cfc2",
             "revision": 1,
             "source": "import"
           }
@@ -2071,10 +2250,10 @@
           {
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
-            "id": "01a29e96-9b40-7724-8d68-490075e382f3",
+            "id": "01a29e96-9b40-764e-b698-338c94dc95fe",
             "name": "Endurance",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2152,7 +2331,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "1 h 00 at 128–149 W"
             },
             "revision": 1,
             "source": "coach",
@@ -2163,10 +2343,10 @@
           {
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
-            "id": "01a29e96-9b40-7724-8d68-49010fec87aa",
+            "id": "01a29e96-9b40-764e-b698-338d42b789f2",
             "name": "Endurance with tempo",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2244,7 +2424,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "3 × (10 min at 160–176 W, 5 min at 128–149 W)"
             },
             "revision": 1,
             "source": "coach",
@@ -2256,10 +2437,10 @@
           {
             "code": "SS1",
             "description": "Hard but steady.",
-            "id": "01a29e96-9b40-7724-8d68-490284d51192",
+            "id": "01a29e96-9b40-731d-b70a-3e6e91662e6f",
             "name": "Sweet spot 3 × 10",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2337,7 +2518,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
             },
             "revision": 1,
             "source": "coach",
@@ -2361,7 +2543,7 @@
               "length_m": 29203.09715732928,
               "name": "Demo loop"
             },
-            "id": "01a29e96-9b40-74be-969d-0a74c162f08d",
+            "id": "01a29e96-9b40-7215-be1b-30132ba7cfc2",
             "revision": 1,
             "source": "import"
           }
@@ -2375,10 +2557,10 @@
           {
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
-            "id": "01a29e96-9b40-7724-8d68-490075e382f3",
+            "id": "01a29e96-9b40-764e-b698-338c94dc95fe",
             "name": "Endurance",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2456,7 +2638,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "1 h 00 at 128–149 W"
             },
             "revision": 1,
             "source": "coach",
@@ -2467,10 +2650,10 @@
           {
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
-            "id": "01a29e96-9b40-7724-8d68-49010fec87aa",
+            "id": "01a29e96-9b40-764e-b698-338d42b789f2",
             "name": "Endurance with tempo",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2548,7 +2731,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "3 × (10 min at 160–176 W, 5 min at 128–149 W)"
             },
             "revision": 1,
             "source": "coach",
@@ -2560,10 +2744,10 @@
           {
             "code": "SS1",
             "description": "Hard but steady.",
-            "id": "01a29e96-9b40-7724-8d68-490284d51192",
+            "id": "01a29e96-9b40-731d-b70a-3e6e91662e6f",
             "name": "Sweet spot 3 × 10",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2641,7 +2825,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
             },
             "revision": 1,
             "source": "coach",
@@ -2675,7 +2860,7 @@
               "length_m": 29203.09715732928,
               "name": "Demo loop"
             },
-            "id": "01a29e96-9b40-74be-969d-0a74c162f08d",
+            "id": "01a29e96-9b40-7215-be1b-30132ba7cfc2",
             "revision": 1,
             "source": "import"
           }
@@ -2689,10 +2874,10 @@
           {
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
-            "id": "01a29e96-9b40-7724-8d68-490075e382f3",
+            "id": "01a29e96-9b40-764e-b698-338c94dc95fe",
             "name": "Endurance",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2770,7 +2955,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "1 h 00 at 128–149 W"
             },
             "revision": 1,
             "source": "coach",
@@ -2781,10 +2967,10 @@
           {
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
-            "id": "01a29e96-9b40-7724-8d68-49010fec87aa",
+            "id": "01a29e96-9b40-764e-b698-338d42b789f2",
             "name": "Endurance with tempo",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2862,7 +3048,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "3 × (10 min at 160–176 W, 5 min at 128–149 W)"
             },
             "revision": 1,
             "source": "coach",
@@ -2874,10 +3061,10 @@
           {
             "code": "SS1",
             "description": "Hard but steady.",
-            "id": "01a29e96-9b40-7724-8d68-490284d51192",
+            "id": "01a29e96-9b40-731d-b70a-3e6e91662e6f",
             "name": "Sweet spot 3 × 10",
             "plan": {
-              "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+              "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
               "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
@@ -2955,7 +3142,8 @@
                   "zone": 3
                 }
               ],
-              "problem": null
+              "problem": null,
+              "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
             },
             "revision": 1,
             "source": "coach",
@@ -2968,7 +3156,7 @@
     }
   },
   "live_ride, after the ride": {
-    "revision": 3506,
+    "revision": 3508,
     "state": {
       "live_ride": {
         "ride": null
@@ -2992,59 +3180,59 @@
     }
   },
   "live_ride, in a world": {
-    "revision": 4009,
+    "revision": 4011,
     "state": {
       "live_ride": {
         "ride": {
           "adherence": null,
           "ahead": [
             {
-              "gradient_percent": -5.9108763,
+              "gradient_percent": -5.901299,
               "in_m": 0.0,
               "steepness": "downhill"
             },
             {
-              "gradient_percent": -5.623943,
+              "gradient_percent": -5.634232,
               "in_m": 200.0,
               "steepness": "downhill"
             },
             {
-              "gradient_percent": 3.2763243,
+              "gradient_percent": 3.2619567,
               "in_m": 400.0,
               "steepness": "moderate"
             }
           ],
           "alerts": [],
-          "altitude_m": 23.42813661922626,
-          "cadence_rpm": 88.02293,
-          "climbed_m": 23.693180696468705,
-          "course_position": 0.5430314,
-          "distance_m": 511.5355714223334,
+          "altitude_m": 23.434919183692433,
+          "cadence_rpm": 87.896996,
+          "climbed_m": 23.693310249455926,
+          "course_position": 0.5426843,
+          "distance_m": 511.208613442229,
           "elapsed": {
             "s": 100.0,
             "text": "1:40"
           },
-          "gradient_percent": -2.0986834,
-          "heart_rate": 121,
+          "gradient_percent": -2.0819676,
+          "heart_rate": 123,
           "heart_rate_zone": 2,
           "intensity_percent": 100,
           "lap": 0,
-          "lap_distance_m": 511.5355714223334,
+          "lap_distance_m": 511.208613442229,
           "matching": null,
           "needle": 0.37301588,
           "next_name": null,
           "next_target": null,
           "power_3s_w": 141,
           "power_source": "Power meter",
-          "power_w": 130,
+          "power_w": 135,
           "power_zone": 2,
           "progress": "riding",
           "remaining": null,
           "resistance": "-2.0 %",
           "second_power_source": "Trainer",
-          "second_power_w": 128,
-          "speed_kmh": 28.335785,
-          "speed_mps": 7.871052,
+          "second_power_w": 132,
+          "speed_kmh": 28.28587,
+          "speed_mps": 7.8571863,
           "step": null,
           "step_average_w": 253,
           "step_left": null,
@@ -3054,8 +3242,8 @@
           "target_mark": null,
           "target_w": null,
           "target_zone": null,
-          "temperature_c": 21.55,
-          "to_go_m": 430.4644285776666,
+          "temperature_c": 21.49,
+          "to_go_m": 430.791386557771,
           "zone_times": [
             {
               "share": 0.0,
@@ -3236,7 +3424,7 @@
             "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
           },
           "highest_load": 293.57738002221754,
-          "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+          "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
           "name": "Ronde van Vlaanderen 160 km",
           "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
           "phases": [
@@ -3313,8 +3501,8 @@
                 "done_distance_m": 5297.119795215722,
                 "done_load": 8.383678437452728,
                 "done_time": {
-                  "s": 700.0,
-                  "text": "11 min 40 s"
+                  "s": 701.0,
+                  "text": "11 min 41 s"
                 },
                 "planned_load": 229.0232356868512,
                 "planned_time": {
@@ -3332,7 +3520,7 @@
               "name": "We Ride Flanders 160 km",
               "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
             },
-            "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+            "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
             "is_archived": false,
             "name": "Ronde van Vlaanderen 160 km"
           }
@@ -3353,7 +3541,7 @@
             "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
           },
           "highest_load": 293.57738002221754,
-          "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+          "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
           "name": "Ronde van Vlaanderen 160 km",
           "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
           "phases": [
@@ -3449,7 +3637,7 @@
               "name": "We Ride Flanders 160 km",
               "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
             },
-            "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+            "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
             "is_archived": false,
             "name": "Ronde van Vlaanderen 160 km"
           }
@@ -3479,7 +3667,7 @@
             "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
           },
           "highest_load": 293.57738002221754,
-          "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+          "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
           "name": "Ronde van Vlaanderen 160 km",
           "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
           "phases": [
@@ -3575,7 +3763,7 @@
               "name": "We Ride Flanders 160 km",
               "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
             },
-            "id": "01a29e96-9b40-7724-8d68-48ffc9b7be67",
+            "id": "01a29e96-9b40-764e-b698-338b07dbcc78",
             "is_archived": false,
             "name": "Ronde van Vlaanderen 160 km"
           }
@@ -3659,16 +3847,17 @@
         "missing": [],
         "place": {
           "course": {
-            "library": "01a29e96-9b40-74be-969d-0a74c162f08d"
+            "library": "01a29e96-9b40-7215-be1b-30132ba7cfc2"
           }
         },
         "power_source": "power_meter",
         "remarks": [],
         "ride": {
+          "description": "3 × 10 min at 183–193 W with 5 min easy between",
           "kind": "workout",
           "planned_day": "Tue 22 Dec",
           "planned_for": "2026-12-22",
-          "session": "01a29e96-9b40-7661-a276-944a7afda50d",
+          "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
           "title": "Sweet spot 3 × 10",
           "workout": {
             "blocks": [
@@ -3745,7 +3934,8 @@
                 "zone": 3
               }
             ],
-            "problem": null
+            "problem": null,
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
           }
         }
       }
@@ -3827,16 +4017,17 @@
         "missing": [],
         "place": {
           "course": {
-            "library": "01a29e96-9b40-74be-969d-0a74c162f08d"
+            "library": "01a29e96-9b40-7215-be1b-30132ba7cfc2"
           }
         },
         "power_source": "power_meter",
         "remarks": [],
         "ride": {
+          "description": "3 × 10 min at 183–193 W with 5 min easy between",
           "kind": "workout",
           "planned_day": "Tue 22 Dec",
           "planned_for": "2026-12-22",
-          "session": "01a29e96-9b40-7661-a276-944a7afda50d",
+          "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
           "title": "Sweet spot 3 × 10",
           "workout": {
             "blocks": [
@@ -3913,7 +4104,8 @@
                 "zone": 3
               }
             ],
-            "problem": null
+            "problem": null,
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
           }
         }
       }
@@ -4044,6 +4236,7 @@
         "power_source": "power_meter",
         "remarks": [],
         "ride": {
+          "description": "",
           "kind": "course",
           "planned_day": null,
           "planned_for": null,
@@ -4130,16 +4323,17 @@
         "missing": [],
         "place": {
           "course": {
-            "library": "01a29e96-9b40-74be-969d-0a74c162f08d"
+            "library": "01a29e96-9b40-7215-be1b-30132ba7cfc2"
           }
         },
         "power_source": "power_meter",
         "remarks": [],
         "ride": {
+          "description": "3 × 10 min at 183–193 W with 5 min easy between",
           "kind": "workout",
           "planned_day": "Tue 22 Dec",
           "planned_for": "2026-12-22",
-          "session": "01a29e96-9b40-7661-a276-944a7afda50d",
+          "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
           "title": "Sweet spot 3 × 10",
           "workout": {
             "blocks": [
@@ -4216,7 +4410,8 @@
                 "zone": 3
               }
             ],
-            "problem": null
+            "problem": null,
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
           }
         }
       }
@@ -4236,13 +4431,21 @@
             "changes": [
               "Maximum heart rate 186 → 189 bpm"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [
               "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-72fe-b7c4-b15ace1879fb",
+            "id": "01a29e96-9b40-7298-b935-e450db060606",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "Maximum heart rate 186 → 189 bpm"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
@@ -4256,6 +4459,7 @@
             "changes": [
               "FTP 210 → 215 W"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [],
             "examples": [
@@ -4276,7 +4480,14 @@
               }
             ],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-73b0-ad53-1cfb8c4027f6",
+            "id": "01a29e96-9b40-750e-b3b3-268a0dcdc126",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "FTP 210 → 215 W"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "You ride above your targets.",
             "source": "coach",
@@ -4302,13 +4513,21 @@
             "changes": [
               "Maximum heart rate 186 → 189 bpm"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [
               "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-72fe-b7c4-b15ace1879fb",
+            "id": "01a29e96-9b40-7298-b935-e450db060606",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "Maximum heart rate 186 → 189 bpm"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
@@ -4322,6 +4541,7 @@
             "changes": [
               "FTP 210 → 215 W"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [],
             "examples": [
@@ -4342,7 +4562,14 @@
               }
             ],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-73b0-ad53-1cfb8c4027f6",
+            "id": "01a29e96-9b40-750e-b3b3-268a0dcdc126",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "FTP 210 → 215 W"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "You ride above your targets.",
             "source": "coach",
@@ -4368,50 +4595,24 @@
             "changes": [
               "Maximum heart rate 186 → 189 bpm"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [
               "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-72fe-b7c4-b15ace1879fb",
+            "id": "01a29e96-9b40-7298-b935-e450db060606",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "Maximum heart rate 186 → 189 bpm"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
-            "status": "pending",
-            "undone_at_unix_ms": null
-          },
-          {
-            "about": null,
-            "answer": "",
-            "can_undo": false,
-            "changes": [
-              "FTP 210 → 215 W"
-            ],
-            "decided_at_unix_ms": null,
-            "evidence": [],
-            "examples": [
-              {
-                "name": "Endurance, 65 %",
-                "now_w": 137,
-                "then_w": 140
-              },
-              {
-                "name": "Sweet spot, 90 %",
-                "now_w": 189,
-                "then_w": 194
-              },
-              {
-                "name": "Threshold, 100 %",
-                "now_w": 210,
-                "then_w": 215
-              }
-            ],
-            "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-73b0-ad53-1cfb8c4027f6",
-            "made_at_unix_ms": 1797957000000,
-            "reason": "You ride above your targets.",
-            "source": "coach",
             "status": "pending",
             "undone_at_unix_ms": null
           }
@@ -4424,7 +4625,8 @@
             "changes": [
               "FTP 210 → 220 W"
             ],
-            "decided_at_unix_ms": 1797957702000,
+            "closed_because": null,
+            "decided_at_unix_ms": 1797957703000,
             "evidence": [],
             "examples": [
               {
@@ -4444,12 +4646,61 @@
               }
             ],
             "expires_at_unix_ms": null,
-            "id": "01a29ea1-5170-76aa-b7dc-9228916485e6",
-            "made_at_unix_ms": 1797957702000,
+            "id": "01a29ea1-5558-756b-bd6a-9e0b80fc5738",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "FTP 210 → 220 W"
+              }
+            ],
+            "made_at_unix_ms": 1797957703000,
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
             "status": "accepted",
-            "undone_at_unix_ms": 1797957702000
+            "undone_at_unix_ms": 1797957703000
+          },
+          {
+            "about": null,
+            "answer": "",
+            "can_undo": false,
+            "changes": [
+              "FTP 210 → 215 W"
+            ],
+            "closed_because": "replaced by a newer proposal",
+            "decided_at_unix_ms": 1797957703000,
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_w": 137,
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_w": 189,
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_w": 210,
+                "then_w": 215
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-750e-b3b3-268a0dcdc126",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "FTP 210 → 215 W"
+              }
+            ],
+            "made_at_unix_ms": 1797957000000,
+            "reason": "You ride above your targets.",
+            "source": "coach",
+            "status": "expired",
+            "undone_at_unix_ms": null
           }
         ]
       }
@@ -4478,13 +4729,21 @@
             "changes": [
               "Maximum heart rate 186 → 189 bpm"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [
               "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-72fe-b7c4-b15ace1879fb",
+            "id": "01a29e96-9b40-7298-b935-e450db060606",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "Maximum heart rate 186 → 189 bpm"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
@@ -4498,6 +4757,7 @@
             "changes": [
               "FTP 210 → 215 W"
             ],
+            "closed_because": null,
             "decided_at_unix_ms": null,
             "evidence": [],
             "examples": [
@@ -4518,7 +4778,14 @@
               }
             ],
             "expires_at_unix_ms": null,
-            "id": "01a29e96-9b40-73b0-ad53-1cfb8c4027f6",
+            "id": "01a29e96-9b40-750e-b3b3-268a0dcdc126",
+            "lines": [
+              {
+                "date": null,
+                "day": null,
+                "text": "FTP 210 → 215 W"
+              }
+            ],
             "made_at_unix_ms": 1797957000000,
             "reason": "You ride above your targets.",
             "source": "coach",
@@ -4531,29 +4798,29 @@
     }
   },
   "readings, after the ride": {
-    "revision": 698,
+    "revision": 699,
     "state": {
       "readings": {
         "devices": [
           {
             "address": "SIM:00:00:00:00:01",
-            "text": "168 W",
+            "text": "160 W",
             "value": {
-              "power_w": 168
+              "power_w": 160
             }
           },
           {
             "address": "SIM:00:00:00:00:02",
-            "text": "179 W",
+            "text": "171 W",
             "value": {
-              "power_w": 179
+              "power_w": 171
             }
           },
           {
             "address": "SIM:00:00:00:00:03",
-            "text": "133 bpm",
+            "text": "130 bpm",
             "value": {
-              "heart_rate": 133
+              "heart_rate": 130
             }
           }
         ]
@@ -4612,7 +4879,7 @@
       "review": {
         "open": {
           "annotations": {
-            "course": "01a29e96-9b40-74be-969d-0a74c162f08d"
+            "course": "01a29e96-9b40-7215-be1b-30132ba7cfc2"
           },
           "asks_to_upload": false,
           "efforts": [
@@ -4683,7 +4950,7 @@
               ]
             }
           ],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "figures": {
             "ascent_m": 12.645906106766923,
             "average_heart_rate": 121.67571428571429,
@@ -4693,12 +4960,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5297.119795215722,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.6566282093808579,
@@ -4707,7 +4974,7 @@
             "max_power_w": 192.0,
             "normalized_power_w": 137.89192396998016,
             "on_target": 0.97,
-            "speed_kmh": 27.24233037539514,
+            "speed_kmh": 27.203468277855347,
             "temperature_c": 21.500371428898404,
             "work_kj": 91.303
           },
@@ -4750,8 +5017,10 @@
               "load": 60.35054918052395,
               "normalized_power_w": null
             },
-            "session": "01a29e96-9b40-7661-a276-944a7afda50d",
-            "title": "Sweet spot 3 × 10"
+            "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
+            "title": "Sweet spot 3 × 10",
+            "verdict": "efforts_missing",
+            "verdict_text": "done, 0 of 3 efforts"
           },
           "power_zones": [
             {
@@ -4781,11 +5050,9 @@
           ],
           "proposals": [],
           "publication": {
-            "open": {
-              "suggested": false
-            }
+            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
           },
-          "saved_at_unix_ms": 1797957702000,
+          "saved_at_unix_ms": 1797957703000,
           "saved_text": "Saved on this computer · 17:41",
           "series": {
             "altitude_m": [
@@ -4825,6 +5092,7 @@
           "title": "Sweet spot 3 × 10",
           "unplanned_efforts": [],
           "upload": "not_sent",
+          "upload_page": null,
           "upload_text": null,
           "when": "Tue 22 Dec 2026, 17:30 to 17:41"
         }
@@ -4951,8 +5219,10 @@
               "load": 43.56255835368538,
               "normalized_power_w": null
             },
-            "session": "01a29e96-9b40-70ad-b6dc-f37f78e81b93",
-            "title": "Sweet spot 2 × 10"
+            "session": "01a29e96-9b40-731d-b70a-3e78631b91c0",
+            "title": "Sweet spot 2 × 10",
+            "verdict": "as_planned",
+            "verdict_text": "done as planned"
           },
           "power_zones": [
             {
@@ -4982,9 +5252,7 @@
           ],
           "proposals": [],
           "publication": {
-            "open": {
-              "suggested": false
-            }
+            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
           },
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
@@ -5026,6 +5294,7 @@
           "title": "Sweet spot 2 × 10",
           "unplanned_efforts": [],
           "upload": "not_sent",
+          "upload_page": null,
           "upload_text": null,
           "when": "Tue 8 Dec 2026, 17:30 to 18:15"
         }
@@ -5038,7 +5307,7 @@
       "review": {
         "open": {
           "annotations": {
-            "course": "01a29e96-9b40-74be-969d-0a74c162f08d"
+            "course": "01a29e96-9b40-7215-be1b-30132ba7cfc2"
           },
           "asks_to_upload": true,
           "efforts": [
@@ -5109,7 +5378,7 @@
               ]
             }
           ],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "figures": {
             "ascent_m": 12.645906106766923,
             "average_heart_rate": 121.67571428571429,
@@ -5119,12 +5388,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5297.119795215722,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.6566282093808579,
@@ -5133,7 +5402,7 @@
             "max_power_w": 192.0,
             "normalized_power_w": 137.89192396998016,
             "on_target": 0.97,
-            "speed_kmh": 27.24233037539514,
+            "speed_kmh": 27.203468277855347,
             "temperature_c": 21.500371428898404,
             "work_kj": 91.303
           },
@@ -5176,8 +5445,10 @@
               "load": 60.35054918052395,
               "normalized_power_w": null
             },
-            "session": "01a29e96-9b40-7661-a276-944a7afda50d",
-            "title": "Sweet spot 3 × 10"
+            "session": "01a29e96-9b40-701d-ab0a-b3d558ebad69",
+            "title": "Sweet spot 3 × 10",
+            "verdict": "efforts_missing",
+            "verdict_text": "done, 0 of 3 efforts"
           },
           "power_zones": [
             {
@@ -5207,11 +5478,9 @@
           ],
           "proposals": [],
           "publication": {
-            "open": {
-              "suggested": false
-            }
+            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
           },
-          "saved_at_unix_ms": 1797957702000,
+          "saved_at_unix_ms": 1797957703000,
           "saved_text": "Saved on this computer · 17:41",
           "series": {
             "altitude_m": [
@@ -5251,6 +5520,7 @@
           "title": "Sweet spot 3 × 10",
           "unplanned_efforts": [],
           "upload": "not_sent",
+          "upload_page": null,
           "upload_text": null,
           "when": "Tue 22 Dec 2026, 17:30 to 17:41"
         }
@@ -5383,8 +5653,10 @@
               "load": 43.56255835368538,
               "normalized_power_w": null
             },
-            "session": "01a29e96-9b40-70ad-b6dc-f37f78e81b93",
-            "title": "Sweet spot 2 × 10"
+            "session": "01a29e96-9b40-731d-b70a-3e78631b91c0",
+            "title": "Sweet spot 2 × 10",
+            "verdict": "as_planned",
+            "verdict_text": "done as planned"
           },
           "power_zones": [
             {
@@ -5414,9 +5686,7 @@
           ],
           "proposals": [],
           "publication": {
-            "open": {
-              "suggested": false
-            }
+            "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
           },
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
@@ -5458,6 +5728,7 @@
           "title": "Sweet spot 2 × 10",
           "unplanned_efforts": [],
           "upload": "not_sent",
+          "upload_page": null,
           "upload_text": null,
           "when": "Tue 8 Dec 2026, 17:30 to 18:15"
         }
@@ -5469,7 +5740,8 @@
     "state": {
       "ride": {
         "over": {
-          "directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/data/rides/2026-12-22T16-30-00Z",
+          "directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/data/rides/2026-12-22T16-30-00Z",
+          "nothing_kept": null,
           "problems": [],
           "ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
           "trainer": {
@@ -5778,7 +6050,7 @@
                 "ftp_w": 210
               }
             },
-            "id": "01a29e96-9b40-768e-a879-22376f1ac983",
+            "id": "01a29e96-9b40-7609-b746-63a9ae257ac3",
             "text": "FTP set to 210 W"
           },
           {
@@ -5788,7 +6060,7 @@
                 "ftp_w": 200
               }
             },
-            "id": "01a29e96-9b40-768e-a879-2236d7abfc7e",
+            "id": "01a29e96-9b40-7609-b746-63a8edff0976",
             "text": "FTP set to 200 W"
           },
           {
@@ -5798,14 +6070,14 @@
                 "resting_heart_rate": 52
               }
             },
-            "id": "01a29e96-9b40-768e-a879-2235114a6936",
+            "id": "01a29e96-9b40-7609-b746-63a76162dbe0",
             "text": "Resting heart rate set to 52 bpm"
           }
         ],
         "next_test": {
           "date": "2026-12-31",
           "day": "Thu 31 Dec",
-          "session": "01a29e96-9b40-7661-a276-94514687d2b6"
+          "session": "01a29e96-9b40-701d-ab0a-b3dd37e2d35c"
         },
         "power_zones": [
           {
@@ -5825,6 +6097,28 @@
             "low": 159,
             "name": "Tempo",
             "zone": 3
+          }
+        ],
+        "tests": [
+          {
+            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "duration": {
+              "s": 2100.0,
+              "text": "35 min"
+            },
+            "name": "Ramp test",
+            "protocol": "ramp",
+            "unavailable": null
+          },
+          {
+            "description": "One long even effort; you set the pace. The trainer does not hold a target during the hard efforts: you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "name": "20-minute test",
+            "protocol": "twenty_minutes",
+            "unavailable": "The 20-minute test cannot be ridden here yet: in its hard efforts you choose the power yourself, and without virtual gears the trainer gives you nothing to push against. Ride the ramp test instead."
           }
         ],
         "watts_per_kg": 3.088235294117647
@@ -5907,7 +6201,7 @@
                 "ftp_w": 210
               }
             },
-            "id": "01a29e96-9b40-768e-a879-22376f1ac983",
+            "id": "01a29e96-9b40-7609-b746-63a9ae257ac3",
             "text": "FTP set to 210 W"
           },
           {
@@ -5917,7 +6211,7 @@
                 "ftp_w": 200
               }
             },
-            "id": "01a29e96-9b40-768e-a879-2236d7abfc7e",
+            "id": "01a29e96-9b40-7609-b746-63a8edff0976",
             "text": "FTP set to 200 W"
           },
           {
@@ -5927,14 +6221,14 @@
                 "resting_heart_rate": 52
               }
             },
-            "id": "01a29e96-9b40-768e-a879-2235114a6936",
+            "id": "01a29e96-9b40-7609-b746-63a76162dbe0",
             "text": "Resting heart rate set to 52 bpm"
           }
         ],
         "next_test": {
           "date": "2026-12-31",
           "day": "Thu 31 Dec",
-          "session": "01a29e96-9b40-7661-a276-94514687d2b6"
+          "session": "01a29e96-9b40-701d-ab0a-b3dd37e2d35c"
         },
         "power_zones": [
           {
@@ -5954,6 +6248,28 @@
             "low": 159,
             "name": "Tempo",
             "zone": 3
+          }
+        ],
+        "tests": [
+          {
+            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "duration": {
+              "s": 2100.0,
+              "text": "35 min"
+            },
+            "name": "Ramp test",
+            "protocol": "ramp",
+            "unavailable": null
+          },
+          {
+            "description": "One long even effort; you set the pace. The trainer does not hold a target during the hard efforts: you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "name": "20-minute test",
+            "protocol": "twenty_minutes",
+            "unavailable": "The 20-minute test cannot be ridden here yet: in its hard efforts you choose the power yourself, and without virtual gears the trainer gives you nothing to push against. Ride the ramp test instead."
           }
         ],
         "watts_per_kg": 3.088235294117647
@@ -5989,6 +6305,28 @@
         "history": [],
         "next_test": null,
         "power_zones": [],
+        "tests": [
+          {
+            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "duration": {
+              "s": 2100.0,
+              "text": "35 min"
+            },
+            "name": "Ramp test",
+            "protocol": "ramp",
+            "unavailable": null
+          },
+          {
+            "description": "One long even effort; you set the pace. The trainer does not hold a target during the hard efforts: you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "name": "20-minute test",
+            "protocol": "twenty_minutes",
+            "unavailable": "The 20-minute test cannot be ridden here yet: in its hard efforts you choose the power yourself, and without virtual gears the trainer gives you nothing to push against. Ride the ramp test instead."
+          }
+        ],
         "watts_per_kg": null
       }
     }
@@ -6069,7 +6407,7 @@
                 "ftp_w": 210
               }
             },
-            "id": "01a29e96-9b40-768e-a879-22376f1ac983",
+            "id": "01a29e96-9b40-7609-b746-63a9ae257ac3",
             "text": "FTP set to 210 W"
           },
           {
@@ -6079,7 +6417,7 @@
                 "ftp_w": 200
               }
             },
-            "id": "01a29e96-9b40-768e-a879-2236d7abfc7e",
+            "id": "01a29e96-9b40-7609-b746-63a8edff0976",
             "text": "FTP set to 200 W"
           },
           {
@@ -6089,14 +6427,14 @@
                 "resting_heart_rate": 52
               }
             },
-            "id": "01a29e96-9b40-768e-a879-2235114a6936",
+            "id": "01a29e96-9b40-7609-b746-63a76162dbe0",
             "text": "Resting heart rate set to 52 bpm"
           }
         ],
         "next_test": {
           "date": "2026-12-31",
           "day": "Thu 31 Dec",
-          "session": "01a29e96-9b40-7661-a276-94514687d2b6"
+          "session": "01a29e96-9b40-701d-ab0a-b3dd37e2d35c"
         },
         "power_zones": [
           {
@@ -6116,6 +6454,28 @@
             "low": 159,
             "name": "Tempo",
             "zone": 3
+          }
+        ],
+        "tests": [
+          {
+            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "duration": {
+              "s": 2100.0,
+              "text": "35 min"
+            },
+            "name": "Ramp test",
+            "protocol": "ramp",
+            "unavailable": null
+          },
+          {
+            "description": "One long even effort; you set the pace. The trainer does not hold a target during the hard efforts: you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "name": "20-minute test",
+            "protocol": "twenty_minutes",
+            "unavailable": "The 20-minute test cannot be ridden here yet: in its hard efforts you choose the power yourself, and without virtual gears the trainer gives you nothing to push against. Ride the ramp test instead."
           }
         ],
         "watts_per_kg": 3.088235294117647
@@ -6150,6 +6510,7 @@
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
+            "unavailable": null,
             "value": "nothing"
           },
           {
@@ -6160,6 +6521,7 @@
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
+            "unavailable": null,
             "value": false
           },
           {
@@ -6170,6 +6532,7 @@
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
+            "unavailable": null,
             "value": true
           }
         ]
@@ -6204,6 +6567,7 @@
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
+            "unavailable": null,
             "value": "nothing"
           },
           {
@@ -6214,6 +6578,7 @@
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
+            "unavailable": null,
             "value": false
           },
           {
@@ -6224,6 +6589,7 @@
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
+            "unavailable": null,
             "value": true
           }
         ]
@@ -6258,6 +6624,7 @@
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
+            "unavailable": null,
             "value": "nothing"
           },
           {
@@ -6268,6 +6635,7 @@
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
+            "unavailable": null,
             "value": false
           },
           {
@@ -6278,6 +6646,7 @@
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
+            "unavailable": null,
             "value": true
           }
         ]
@@ -6312,6 +6681,7 @@
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
+            "unavailable": null,
             "value": "nothing"
           },
           {
@@ -6322,6 +6692,7 @@
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
+            "unavailable": null,
             "value": false
           },
           {
@@ -6332,6 +6703,7 @@
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
+            "unavailable": null,
             "value": true
           }
         ]
@@ -6343,6 +6715,9 @@
     "state": {
       "sync": {
         "account": "not_connected",
+        "compare_problem": null,
+        "compared_unix_ms": null,
+        "differences": [],
         "is_busy": false,
         "last_sync": null,
         "last_sync_unix_ms": null,
@@ -6358,6 +6733,9 @@
     "state": {
       "sync": {
         "account": "not_connected",
+        "compare_problem": null,
+        "compared_unix_ms": null,
+        "differences": [],
         "is_busy": false,
         "last_sync": null,
         "last_sync_unix_ms": null,
@@ -6369,16 +6747,51 @@
     }
   },
   "sync, connected": {
-    "revision": 74,
+    "revision": 56,
     "state": {
       "sync": {
         "account": "connected",
+        "compare_problem": null,
+        "compared_unix_ms": 1797957704000,
+        "differences": [
+          {
+            "choices": [
+              {
+                "action": "take_theirs",
+                "label": "Take it over"
+              }
+            ],
+            "id": "figure:ftp_w",
+            "kind": "figure",
+            "proposal": null,
+            "text": "FTP: 220 W there, 210 W here."
+          },
+          {
+            "choices": [
+              {
+                "action": "take_theirs",
+                "label": "Take it in"
+              }
+            ],
+            "id": "ride:i55",
+            "kind": "ride",
+            "proposal": null,
+            "text": "Sunday ride, Sun 13 Dec, 09:00 (2 h 01), is there and not here."
+          },
+          {
+            "choices": [],
+            "id": "withheld",
+            "kind": "rides_withheld",
+            "proposal": null,
+            "text": "1 ride of the last 30 days came there from a service that does not let other apps read them, such as Strava. To have them here, import their files."
+          }
+        ],
         "is_busy": false,
         "last_sync": null,
         "last_sync_unix_ms": null,
         "problem": null,
         "refused": 72,
-        "status": "in sync",
+        "status": "72 refused",
         "waiting": 0
       }
     }
@@ -6388,6 +6801,9 @@
     "state": {
       "sync": {
         "account": "not_connected",
+        "compare_problem": null,
+        "compared_unix_ms": null,
+        "differences": [],
         "is_busy": false,
         "last_sync": null,
         "last_sync_unix_ms": null,
@@ -6403,6 +6819,9 @@
     "state": {
       "sync": {
         "account": "not_connected",
+        "compare_problem": null,
+        "compared_unix_ms": null,
+        "differences": [],
         "is_busy": false,
         "last_sync": null,
         "last_sync_unix_ms": null,
@@ -6418,10 +6837,11 @@
     "state": {
       "system": {
         "coach": "unknown",
-        "data_directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/data",
+        "data_directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/data",
         "data_size": "259 kB",
         "data_size_bytes": 259376,
         "theme": "system",
+        "unavailable": [],
         "zoom_percent": 100
       }
     }
@@ -6431,16 +6851,17 @@
     "state": {
       "system": {
         "coach": "unknown",
-        "data_directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/data",
+        "data_directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/data",
         "data_size": "259 kB",
         "data_size_bytes": 259376,
         "theme": "system",
+        "unavailable": [],
         "zoom_percent": 100
       }
     }
   },
   "system, connected": {
-    "revision": 6,
+    "revision": 7,
     "state": {
       "system": {
         "coach": {
@@ -6448,10 +6869,18 @@
             "subscription": "Team"
           }
         },
-        "data_directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/data",
+        "data_directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/data",
         "data_size": "20 MB",
-        "data_size_bytes": 20264506,
+        "data_size_bytes": 20276866,
         "theme": "system",
+        "unavailable": [
+          {
+            "called": "The coach",
+            "service": "chat",
+            "text": "The coach is unavailable: Claude Code did not start.",
+            "why": "Claude Code did not start"
+          }
+        ],
         "zoom_percent": 100
       }
     }
@@ -6461,10 +6890,11 @@
     "state": {
       "system": {
         "coach": "unknown",
-        "data_directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/data",
+        "data_directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/data",
         "data_size": null,
         "data_size_bytes": null,
         "theme": "system",
+        "unavailable": [],
         "zoom_percent": 100
       }
     }
@@ -6474,10 +6904,11 @@
     "state": {
       "system": {
         "coach": "unknown",
-        "data_directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/data",
+        "data_directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/data",
         "data_size": "259 kB",
         "data_size_bytes": 259376,
         "theme": "system",
+        "unavailable": [],
         "zoom_percent": 100
       }
     }
@@ -6486,11 +6917,11 @@
     "revision": 2,
     "state": {
       "worlds": {
-        "directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds",
+        "directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds",
         "problems": [
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
           "The Climb says that it is 5000 m long, and its route is 498 m.",
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/leads_out: world.json: the route is not the name of a file"
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/leads_out: world.json: the route is not the name of a file"
         ],
         "worlds": [
           {
@@ -6500,7 +6931,7 @@
             "is_loop": false,
             "length_m": 498.0,
             "name": "The Climb",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/climb/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/climb/route.json"
           },
           {
             "climb_m": 23.706186405782862,
@@ -6509,7 +6940,7 @@
             "is_loop": true,
             "length_m": 942.0,
             "name": "The Round Hill",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/round_hill/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/round_hill/route.json"
           }
         ]
       }
@@ -6519,11 +6950,11 @@
     "revision": 2,
     "state": {
       "worlds": {
-        "directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds",
+        "directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds",
         "problems": [
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
           "The Climb says that it is 5000 m long, and its route is 498 m.",
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/leads_out: world.json: the route is not the name of a file"
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/leads_out: world.json: the route is not the name of a file"
         ],
         "worlds": [
           {
@@ -6533,7 +6964,7 @@
             "is_loop": false,
             "length_m": 498.0,
             "name": "The Climb",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/climb/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/climb/route.json"
           },
           {
             "climb_m": 23.706186405782862,
@@ -6542,7 +6973,7 @@
             "is_loop": true,
             "length_m": 942.0,
             "name": "The Round Hill",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/round_hill/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/round_hill/route.json"
           }
         ]
       }
@@ -6552,11 +6983,11 @@
     "revision": 2,
     "state": {
       "worlds": {
-        "directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds",
+        "directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds",
         "problems": [
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
           "The Climb says that it is 5000 m long, and its route is 498 m.",
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/leads_out: world.json: the route is not the name of a file"
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/leads_out: world.json: the route is not the name of a file"
         ],
         "worlds": [
           {
@@ -6566,7 +6997,7 @@
             "is_loop": false,
             "length_m": 498.0,
             "name": "The Climb",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/climb/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/climb/route.json"
           },
           {
             "climb_m": 23.706186405782862,
@@ -6575,7 +7006,7 @@
             "is_loop": true,
             "length_m": 942.0,
             "name": "The Round Hill",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/round_hill/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/round_hill/route.json"
           }
         ]
       }
@@ -6585,11 +7016,11 @@
     "revision": 2,
     "state": {
       "worlds": {
-        "directory": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds",
+        "directory": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds",
         "problems": [
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/broken: world.json: EOF while parsing an object at line 1 column 1",
           "The Climb says that it is 5000 m long, and its route is 498 m.",
-          "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/leads_out: world.json: the route is not the name of a file"
+          "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/leads_out: world.json: the route is not the name of a file"
         ],
         "worlds": [
           {
@@ -6599,7 +7030,7 @@
             "is_loop": false,
             "length_m": 498.0,
             "name": "The Climb",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/climb/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/climb/route.json"
           },
           {
             "climb_m": 23.706186405782862,
@@ -6608,7 +7039,7 @@
             "is_loop": true,
             "length_m": 942.0,
             "name": "The Round Hill",
-            "route": "/tmp/nix-shell.6HIIfP/.tmpirOnQh/worlds/round_hill/route.json"
+            "route": "/tmp/nix-shell.P8JKTk/.tmpvwm83D/worlds/round_hill/route.json"
           }
         ]
       }

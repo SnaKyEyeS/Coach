@@ -4,8 +4,15 @@ extends Control
 ## that text is rendered at its final size, and only redraws when what it shows
 ## has changed. `floating` pieces lie over the world on their own dark panel.
 
+## How often any piece was drawn, for measuring: only what changes is redrawn.
+static var draws := 0
+
 var k := 1.0
 var floating := false
+## The colour of that panel, and whether the piece draws it itself.
+var tint := Color.TRANSPARENT
+var framed := true
+var edge := Color.TRANSPARENT
 var live: Dictionary = {}
 var setup: Dictionary = {}
 var _key := "-"
@@ -53,8 +60,9 @@ func rise(design_height: float) -> float:
 
 
 func _draw() -> void:
-	if floating:
-		Draw.rounded(self, Rect2(Vector2.ZERO, size), Tokens.c("surface_float"), px(12), Tokens.c("line"))
+	draws += 1
+	if floating and framed:
+		Draw.rounded(self, Rect2(Vector2.ZERO, size), tint, px(12), edge)
 	paint()
 
 

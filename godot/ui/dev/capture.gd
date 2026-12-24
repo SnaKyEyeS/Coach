@@ -13,7 +13,25 @@ const ZOOMS := [100, 150]
 var _shots := {
 	"home": ["mockup", "ready", _nothing],
 	"home-popover": ["mockup", "ready", _popover],
-	"home-coach": ["mockup", "ready", _coach],
+	"home-planned": ["mockup", "ready", _planned.bind(false)],
+	"home-planned-move": ["mockup", "ready", _planned.bind(true)],
+	"home-popover-upload": ["mockup", "ready", _popover_upload],
+	"recover": ["mockup", "ready", _recover.bind(false)],
+	"recover-discard": ["mockup", "ready", _recover.bind(true)],
+	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
+	"rider-applied": ["mockup", "ready", _rider_applied],
+	"home-coach": ["mockup", "ready", _coach.bind("answer")],
+	"home-coach-open": ["mockup", "ready", _coach.bind("open")],
+	"home-coach-missing": ["mockup", "ready", _coach.bind("not_installed")],
+	"home-coach-signed-out": ["mockup", "ready", _coach.bind("not_logged_in")],
+	"home-coach-connecting": ["mockup", "ready", _coach.bind("connecting")],
+	"home-coach-streaming": ["mockup", "ready", _coach.bind("streaming")],
+	"home-coach-waiting": ["mockup", "ready", _coach.bind("waiting")],
+	"home-coach-freely": ["mockup", "ready", _coach.bind("free")],
+	"home-coach-stopped": ["mockup", "ready", _coach.bind("stopped")],
+	"home-coach-error": ["mockup", "ready", _coach.bind("usage_limit")],
+	"home-coach-model": ["mockup", "ready", _coach.bind("no_model")],
+	"home-coach-preview": ["mockup", "ready", _coach.bind("preview")],
 	"home-connecting": ["mockup", "connecting", _nothing],
 	"home-lost": ["mockup", "lost", _nothing],
 	"home-empty": ["golden:empty", "ready", _nothing],
@@ -31,6 +49,7 @@ var _shots := {
 	"ride-lost": ["mockup", "ready", _ride.bind(false, "lost")],
 	"ride-saved": ["mockup", "ready", _ride.bind(false, "saved")],
 	"ride-world": ["mockup", "ready", _ride.bind(true, "")],
+	"ride-world-compact": ["mockup", "ready", _ride.bind(true, "compact")],
 	"ride-world-time": ["mockup", "ready", _ride.bind(true, "time")],
 	"ride-world-paused": ["mockup", "ready", _ride.bind(true, "paused")],
 }
@@ -99,22 +118,92 @@ func _page(stage: Stage, page: String) -> void:
 func _popover(stage: Stage) -> void:
 	# The session of the mock-up: Monday's.
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
-		if card is SessionCard and card.opens() and card.get_parent().get_parent().get_meta("date") == "2026-12-21":
+		if card is SessionCard and card.card.get("ride") != null and card.get_parent().get_parent().get_meta("date") == "2026-12-21":
 			card.pressed.emit()
 			return
 
 
-func _coach(stage: Stage) -> void:
-	stage.fixture.chat_source().delay = 0.0
+func _planned(stage: Stage, move: bool) -> void:
+	for card in stage.shell.find_children("*", "BaseButton", true, false):
+		if card is SessionCard and card.card.get("ride") == null:
+			card.pressed.emit()
+			break
+	await stage.frames()
+	if move:
+		stage.press("Move")
+
+
+## A ride the core asks about, with a sprint besides the plan.
+func _popover_upload(stage: Stage) -> void:
+	await _popover(stage)
+	await stage.frames()
+	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
+	review.open.merge({"asks_to_upload": true, "upload": "not_sent", "upload_text": null,
+		"unplanned_efforts": [{"name": "Sprint", "start_s": 3300.0, "ridden": {"s": 22.0, "text": "0:22"},
+			"target_w": 105.0, "average_power_w": 512.0, "max_power_w": 724.0,
+			"max_heart_rate": 171.0, "average_cadence": 104.0}]}, true)
+	stage.fixture.set_area("review", review)
+
+
+func _recover(stage: Stage, sure: bool) -> void:
+	stage.fixture.interrupt()
+	await stage.frames()
+	if sure:
+		stage.press("Discard it")
+
+
+func _rider_applied(stage: Stage) -> void:
+	stage.shell.go("rider")
+	await stage.frames()
+	stage.press("Accept")
+
+
+## The coach panel in one of its states.
+func _coach(stage: Stage, state: String) -> void:
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	if state in ["not_installed", "not_logged_in"]:
+		coach.readiness = state
+	elif state in ["connecting", "streaming", "stopped"]:
+		coach.script_name = "quiet"
+	elif state == "preview":
+		coach.script_name = "waiting"
+	elif state != "open":
+		coach.script_name = state
 	stage.press("How was last week?")
 	await stage.frames()
+	if coach.readiness != "ready" or state == "open":
+		return
 	stage.shell.chat.ask("I can't ride on Friday. Can you rearrange the week?")
+	await stage.frames()
+	if state in ["streaming", "stopped"]:
+		var id: String = coach.ID
+		stage.fixture.event.emit("chat", {"tool_started": {"conversation": id, "call": "c1",
+			"tool": "get_calendar", "label": "Reading your calendar"}})
+		stage.fixture.event.emit("chat", {"tool_finished": {"conversation": id, "call": "c1",
+			"tool": "get_calendar", "label": "Reading your calendar", "failed": false}})
+		stage.fixture.event.emit("chat", {"text": {"conversation": id,
+			"text": "Yes. Your last hard session was **Monday**, so the sweet-spot"}})
+	if state == "stopped":
+		await stage.frames()
+		stage.press("Stop")
+	if state == "preview":
+		await stage.frames(3)
+		stage.press("See what it changes")
 
 
 func _ride(stage: Stage, world: bool, state: String) -> void:
+	ProjectSettings.set_setting("coach/world_layout", "compact" if state == "compact" else "approved")
 	stage.fixture.start_ride(world)
 	stage.fixture.hold()
 	await stage.frames(4)
+	# The world is built over some seconds; then it rides a little.
+	if world and stage.shell.world and not stage.shell.world.is_settled():
+		await stage.shell.world.settled
+		stage.fixture.show_snapshot(40)
+		for i in 30:
+			await stage.frames(1)
+			RenderingServer.force_draw(false)
 	match state:
 		"time":
 			stage.shell.screen.zone_bar.toggle()

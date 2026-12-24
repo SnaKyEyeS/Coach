@@ -28,6 +28,10 @@ func compose() -> Control:
 			card.answered.connect(func(id: String, accept: bool) -> void:
 				core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 			right.add_child(card)
+	for proposal in _lately_applied():
+		var card := ProposalCard.new(proposal, "profile")
+		card.undo_wanted.connect(func(id: String) -> void: core.act("undo", {"id": id}))
+		right.add_child(card)
 	if not narrow:
 		right.add_child(_history(rider))
 	else:
@@ -52,6 +56,12 @@ func compose() -> Control:
 	var scroll := UI.scroll(UI.margin(columns, 24, 24))
 	scroll.set_meta("scroll_key", "page")
 	return scroll
+
+
+## The latest changes of the profile that can still be taken back, two at most.
+func _lately_applied() -> Array:
+	return core.object("proposals").get("recent", []).filter(func(p: Dictionary) -> bool:
+		return p.get("can_undo", false) and _about_profile(p)).slice(0, 2)
 
 
 ## Calendar changes go to the calendar; what a proposal changes is in its words.

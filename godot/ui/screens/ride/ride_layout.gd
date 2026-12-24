@@ -2,15 +2,30 @@ extends Control
 ## Where the pieces of the ride screen stand. Design size 1440 by 900 (plain) or
 ## 1440 by 810 (over the world); the whole is scaled to the window, and the
 ## width beyond the design goes to the pieces.
+##
+## Over a world there are two arrangements. The default is that of the mock-up
+## `RideWorld.dc.html`. The compact one is what the art review of the worlds
+## proposes, for the owner to choose: only the clock at the top, power at one
+## side, heart rate and cadence together at the other, and the step with the
+## workout at the foot.
 
 const StepHeader := preload("res://ui/screens/ride/step_header.gd")
 const PowerTile := preload("res://ui/screens/ride/power_tile.gd")
 const NumberTile := preload("res://ui/screens/ride/number_tile.gd")
 const SummaryLine := preload("res://ui/screens/ride/ride_summary_line.gd")
 const StatRow := preload("res://ui/screens/ride/stat_row.gd")
+const WorldClock := preload("res://ui/screens/ride/world_clock.gd")
+const WorldLine := preload("res://ui/screens/ride/world_line.gd")
+
+## In the compact arrangement, in design units: the margin, and the sizes of the panels.
+const EDGE := 16.0
+const CLOCK := Vector2(345, 96)
+const SIDE := Vector2(433, 136)
+const LINE := 40.0
 
 var has_world := false
-var header: RideWidget = StepHeader.new()
+var compact := false
+var header: RideWidget
 var power: RideWidget = PowerTile.new()
 var heart: RideWidget = NumberTile.new("HEART RATE", "bpm", "heart_rate", "heart_rate_zone")
 var cadence: RideWidget = NumberTile.new("CADENCE", "rpm", "cadence_rpm")
@@ -18,45 +33,72 @@ var zone_bar := ZoneBar.new()
 var strip := ProfileStrip.new()
 var summary: RideWidget
 var stats: RideWidget
-var world: Control
+var line: RideWidget
+var world: WorldSlot
 var pieces: Array[RideWidget] = []
 var k := 1.0
 var _shell: Shell
-var _bar_panel: Panel
+var _panels: Array[Panel] = []
 ## A free ride has no workout to draw; its room goes to the numbers.
 var _has_profile := true
 var _rules: Array[ColorRect] = []
 
 
-func _init(set_up: Dictionary, with_world: bool, shell: Shell) -> void:
-	has_world = with_world
+## The project setting `coach/world_layout`, or `-- --world-layout=compact`.
+static func wanted_compact() -> bool:
+	var wanted := str(ProjectSettings.get_setting("coach/world_layout", "approved"))
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--world-layout="):
+			wanted = argument.trim_prefix("--world-layout=")
+	return wanted == "compact"
+
+
+func _init(set_up: Dictionary, behind: WorldSlot, shell: Shell, in_compact := false) -> void:
+	world = behind
+	has_world = world != null
+	compact = has_world and in_compact
 	_shell = shell
 	clip_contents = true
 	_has_profile = not (set_up.get("strip", []) as Array).is_empty()
+	var colour := world.panel_colour() if has_world else Color.TRANSPARENT
+	var edge := Color(1, 1, 1, 0.08) if has_world and world.is_tinted() else Tokens.c("line")
 	if has_world:
-		var scene := str(ProjectSettings.get_setting("coach/world_scene", ""))
-		world = load(scene).instantiate() if scene else WorldSlot.new()
-		add_child(world)
-		world.setup(set_up)
-		_bar_panel = Panel.new()
-		_bar_panel.add_theme_stylebox_override("panel",
-			ThemeBuilder.box(Tokens.c("surface_float"), Tokens.c("line"), 12))
-		add_child(_bar_panel)
+		header = WorldClock.new() if compact else StepHeader.new()
+		if compact:
+			line = WorldLine.new()
+			line.place = world.title
+			pieces.append(line)
+		else:
+			header.place = world.title
+		# The panels that are not a piece's own: the foot, and in the compact
+		# arrangement the one behind the two numbers of the right side.
+		for i in 2 if compact else 1:
+			var panel := Panel.new()
+			panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			panel.add_theme_stylebox_override("panel", ThemeBuilder.box(colour, edge, 12))
+			_panels.append(panel)
+			add_child(panel)
 	else:
+		header = StepHeader.new()
 		summary = SummaryLine.new()
 		stats = StatRow.new()
 		pieces.append_array([summary, stats])
 		for i in 4:
-			var line := UI.rule()
-			_rules.append(line)
-			add_child(line)
+			var rule := UI.rule()
+			_rules.append(rule)
+			add_child(rule)
 		strip.fades = true
 	pieces.append_array([header, power, heart, cadence, strip, zone_bar])
 	for piece in pieces:
-		piece.floating = has_world and not piece in [zone_bar, strip]
-		add_child(piece)
+		piece.floating = has_world and piece != null and piece in [header, power, heart, cadence, line]
+		if has_world:
+			piece.tint = colour
+			piece.edge = edge
+			if compact:
+				piece.framed = piece in [header, power]
+		if not piece.get_parent():
+			add_child(piece)
 		piece.show_setup(set_up)
-	zone_bar.floating = false
 	if has_world:
 		zone_bar.bar_height = 36.0
 		zone_bar.label_gap = 8.0
@@ -98,44 +140,70 @@ func _arrange() -> void:
 	var overlay := get_node_or_null("Overlay")
 	if overlay:
 		_place(overlay, 0, 0, size.x, size.y)
-	var w := size.x
-	var h := size.y
 	if has_world:
-		_arrange_world(w, h)
+		_arrange_world(size.x, size.y)
 	else:
-		_arrange_plain(w, h)
+		_arrange_plain(size.x, size.y)
 
 
 func _arrange_world(w: float, h: float) -> void:
-	_place(world, 0, 0, w, h)
-	var m := 16.0 * k
+	if compact:
+		_arrange_compact(w, h)
+		return
+	var m := EDGE * k
 	var head := minf(900.0 * k, w - 2 * m)
 	_place(header, (w - head) / 2.0, m, head, 102.0 * k)
 	var bar := 117.0 * k
 	var bar_top := h - m - bar
-	_place(_bar_panel, m, bar_top, w - 2 * m, bar)
+	_place(_panels[0], m, bar_top, w - 2 * m, bar)
 	_place(zone_bar, m, bar_top, w - 2 * m, (10.0 + zone_bar.design_height()) * k)
 	_place(strip, m + 24.0 * k, bar_top + bar - (10.0 + 28.0) * k, w - 2 * m - 48.0 * k, 28.0 * k)
 	var tile_top := h - 148.0 * k - 170.0 * k
 	_place(power, m, tile_top, 500.0 * k, 170.0 * k)
 	_place(cadence, w - m - 242.0 * k, tile_top, 242.0 * k, 170.0 * k)
 	_place(heart, w - 270.0 * k - 276.0 * k, tile_top, 276.0 * k, 170.0 * k)
+	var sky := m + 102.0 * k + m
+	world.set_room(Rect2(0, sky, w, tile_top - sky),
+		Rect2(m + 500.0 * k, tile_top, w - m - 500.0 * k - 546.0 * k, 170.0 * k))
+
+
+func _arrange_compact(w: float, h: float) -> void:
+	var m := EDGE * k
+	_place(header, (w - CLOCK.x * k) / 2.0, m, CLOCK.x * k, CLOCK.y * k)
+	var bar := (10.0 + zone_bar.design_height()) * k
+	var foot := LINE * k + bar + (36.0 * k if _has_profile else 8.0 * k)
+	var foot_top := h - m - foot
+	_place(_panels[0], m, foot_top, w - 2 * m, foot)
+	_place(line, m, foot_top, w - 2 * m, LINE * k)
+	_place(zone_bar, m, foot_top + LINE * k - 8.0 * k, w - 2 * m, bar)
+	_place(strip, m + 24.0 * k, h - m - 36.0 * k, w - 2 * m - 48.0 * k, 28.0 * k)
+	strip.visible = _has_profile
+	var side := SIDE * k
+	var top := foot_top - 8.0 * k - side.y
+	_place(power, m, top, side.x, side.y)
+	var right := w - m - side.x
+	_place(_panels[1], right, top, side.x, side.y)
+	_place(heart, right, top, side.x * 0.54, side.y)
+	_place(cadence, right + side.x * 0.54, top, side.x * 0.46, side.y)
+	# What the tiles leave clear, and the hole between them for the wheels.
+	var sky := m + CLOCK.y * k + m
+	world.set_room(Rect2(0, sky, w, top - sky), Rect2(m + side.x, top, w - 2 * (m + side.x), side.y))
 
 
 func _arrange_plain(w: float, h: float) -> void:
-	var line := 46.0 * k
+	var line_height := 46.0 * k
 	var head := 112.0 * k
 	var tiles := 215.0 * k
 	var bar := (10.0 + zone_bar.design_height() + 16.0) * k
 	var footer := 76.0 * k
 	# The profile takes what height is left, up to a limit; the tiles the rest.
-	var left := h - line - head - tiles - bar - footer
+	var left := h - line_height - head - tiles - bar - footer
 	var profile := clampf(left, 60.0 * k, 230.0 * k) if _has_profile else 0.0
 	tiles += maxf(left - profile, 0.0)
-	_place(summary, 0, 0, w, line)
-	_place(header, 0, line, w, head)
-	_place(strip, 30.0 * k, line + head + 8.0 * k, w - 60.0 * k, maxf(profile - 24.0 * k, 0.0))
-	var top := line + head + profile
+	_place(summary, 0, 0, w, line_height)
+	_place(header, 0, line_height, w, head)
+	_place(strip, 30.0 * k, line_height + head + 8.0 * k, w - 60.0 * k, maxf(profile - 24.0 * k, 0.0))
+	var top := line_height + head + profile
 	var first := w * 0.46
 	var other := w * 0.27
 	_place(power, 0, top, first, tiles)

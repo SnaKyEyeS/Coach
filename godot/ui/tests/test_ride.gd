@@ -121,3 +121,33 @@ func test_the_world_variant_has_the_slot() -> void:
 	var stage := await _riding(Vector2i(1440, 810), true)
 	check(_layout(stage).world is WorldSlot, "the placeholder world")
 	check(_layout(stage).summary == null, "no top line over the world")
+
+
+func test_the_world_is_behind_the_screen_and_let_go_with_the_ride() -> void:
+	for layout_name in ["approved", "compact"]:
+		ProjectSettings.set_setting("coach/world_layout", layout_name)
+		var stage := await open()
+		stage.fixture.start_ride(true)
+		stage.fixture.hold()
+		await stage.frames(6)
+		check(stage.shell.world != null and stage.shell.world.world_id == "larch_climb", layout_name + ": the world")
+		var layout: Control = stage.shell.screen.layout
+		equal(layout.compact, layout_name == "compact", "the arrangement")
+		for piece: Control in layout.pieces:
+			check(Rect2(Vector2.ZERO, layout.size).grow(1).encloses(Rect2(piece.position, piece.size)),
+				"%s: a piece inside %s" % [layout_name, Rect2(piece.position, piece.size)])
+		var kept := stage.shell.world
+		stage.fixture.set_area("ride_setup", stage.fixture.object_of("ride_setup").duplicate(true))
+		await stage.frames(4)
+		check(stage.shell.world == kept, "the screen made anew keeps the world")
+		stage.fixture.send({"act": {"action": "save"}})
+		await stage.frames(8)
+		check(stage.shell.world == null, "released when the ride ends")
+	ProjectSettings.set_setting("coach/world_layout", "approved")
+
+
+func test_the_panels_over_a_world_without_a_colour_are_neutral() -> void:
+	var slot := WorldSlot.new()
+	slot.show_world("no_such_world", "Nowhere")
+	equal(slot.panel_colour(), Tokens.c("surface_float"), "neutral")
+	slot.free()
