@@ -28,7 +28,8 @@ func _entry(offer: CoreTypes.Offer) -> void:
 	if offer.about_text != null:
 		add_child(UI.label(str(offer.about_text), "SmallMuted"))
 	var ride: Variant = null if offer.command == null else offer.command.choose.ride
-	var key := "workouts" if ride == null else "next" if ride is Dictionary else "free"
+	# A session is a dictionary; a free ride and a race are their words.
+	var key := "workouts" if ride == null else "next" if ride is Dictionary else str(ride)
 	var button := UI.button(offer.label + ("…" if ride == null else ""), "Primary" if key == "next" else "Quiet",
 		func() -> void:
 			if ride == null:
