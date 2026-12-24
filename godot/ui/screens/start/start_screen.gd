@@ -1,21 +1,36 @@
 extends Screen
 ## Before the ride: what is about to be ridden on the left (the workout, or for
-## a free ride the chosen world and route), and on the right the devices, the
-## options and Start. Reads `preparation` and `chosen_route`.
+## a free ride and a race the chosen world and route), and on the right the
+## devices, for a race its card, the options and Start. Reads `preparation`,
+## `chosen_route` and `race_setup`.
+
+const RaceCard := preload("res://ui/screens/start/race_card.gd")
+const RidersPopup := preload("res://ui/screens/start/riders_popup.gd")
+## Below this height a race's column does not fit.
+const SHORT_RACE := 760.0
+
+## The question the race's card asks, kept across rebuilds (see there).
+var _asking := {}
 
 
 func watched() -> Array[String]:
-	return ["preparation", "chosen_route"]
+	return ["preparation", "chosen_route", "race_setup"]
 
 
 func layout_key() -> String:
 	var width := "narrow" if size.x < Tokens.ONE_COLUMN else "wide"
 	# The column fits from about this height on.
-	return width + (" short" if size.y < 600 else "")
+	var fits := SHORT_RACE if PreRideColumn.is_race(core.object("preparation")) else 600.0
+	return width + (" short" if size.y < fits else "")
 
 
+## A question is taken back first.
 func escape() -> void:
-	shell.go("home")
+	if _asking.is_empty():
+		shell.go("home")
+	else:
+		_asking.clear()
+		queue_refresh()
 
 
 ## The map of the streets is closed when the page is not looked at.
@@ -29,11 +44,14 @@ func compose() -> Control:
 		return UI.margin(UI.label("Waiting for the core…", "Muted"), 24, 24)
 	var narrow := layout_key().begins_with("narrow")
 	var route: Variant = core.object("chosen_route").get("route")
-	var free := PreRideColumn.is_free(preparation)
-	if not (free and route != null and _is_on_the_streets(route)):
+	var is_race := PreRideColumn.is_race(preparation)
+	var on_road := is_race or PreRideColumn.is_free(preparation)
+	var race := _race() if is_race else null
+	if not (on_road and route != null and _is_on_the_streets(route)):
 		StreetMap.close(core)
-	var left := _place(route) if free and route != null else _ride(preparation)
-	var right := PreRideColumn.new(preparation, route, core, shell.is_ready_for_commands())
+	var left := _place(route, race) if on_road and route != null else _ride(preparation)
+	var right := PreRideColumn.new(preparation, route, core, shell.is_ready_for_commands(),
+		_race_card(race) if race != null else null)
 	right.devices_wanted.connect(func() -> void: shell.go("devices"))
 	right.picker_wanted.connect(open_picker)
 	if layout_key().ends_with("short"):
@@ -49,8 +67,13 @@ func compose() -> Control:
 		right.custom_minimum_size.x = 360
 		right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		# The place takes the page's height; a workout stands at its top.
-		left.size_flags_vertical = Control.SIZE_EXPAND_FILL if free else Control.SIZE_SHRINK_BEGIN
-	var page := UI.margin(columns, 24, 24)
+		left.size_flags_vertical = Control.SIZE_EXPAND_FILL if on_road else Control.SIZE_SHRINK_BEGIN
+		# A race's column may be taller than the window: the place then keeps to
+		# the window, and its profile in sight.
+		if is_race:
+			left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			left.custom_minimum_size.y = size.y - 32.0
+	var page := UI.margin(columns, 24, 16 if is_race else 24)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var scroll := UI.scroll(page)
 	scroll.set_meta("scroll_key", "page")
@@ -61,11 +84,29 @@ static func _is_on_the_streets(route: Dictionary) -> bool:
 	return route.world_id == null and route.preview != null and route.preview.track != null
 
 
-func _place(route: Dictionary) -> Control:
-	var view := ChosenRouteView.new(route, core)
+func _race() -> CoreTypes.RaceSetup:
+	var state := CoreTypes.race_setup(core)
+	return null if state == null else state.race
+
+
+func _race_card(race: CoreTypes.RaceSetup) -> Control:
+	var card := RaceCard.new(race, shell.is_ready_for_commands(), _asking)
+	card.command_wanted.connect(shell.carry_out)
+	card.asked.connect(queue_refresh)
+	card.riders_wanted.connect(open_riders)
+	return card
+
+
+func _place(route: Dictionary, race: CoreTypes.RaceSetup) -> Control:
+	var view: ChosenRouteView
+	if race != null:
+		view = ChosenRouteView.new(route, core, race.about_text, race.raw.figures, "Race", race)
+	else:
+		var free := PreRideColumn.is_free(core.object("preparation"))
+		view = ChosenRouteView.new(route, core, "", [], "Free ride" if free else "")
 	view.world_wanted.connect(open_picker.bind(WorldPicker))
 	view.route_wanted.connect(open_picker.bind(RoutePicker))
-	view.map_wanted.connect(open_map.bind(route))
+	view.map_wanted.connect(open_map.bind(route, race))
 	return UI.vbox(8, [_back(), UI.expand_down(view)])
 
 
@@ -116,9 +157,28 @@ func _ride(preparation: Dictionary) -> Control:
 	return box
 
 
+## Shows the riders and their attacks over the page; the keyboard comes back to
+## the row that opened them.
+func open_riders() -> void:
+	var riders := RidersPopup.new(core, get_viewport_rect().size)
+	var layer := Popover.new(riders, RidersPopup.WIDTH)
+	riders.done.connect(shell.close_popover)
+	layer.closed.connect(func() -> void:
+		if is_instance_valid(self):
+			_back_to_riders.call_deferred())
+	shell.open_popover(layer)
+
+
+func _back_to_riders() -> void:
+	var row := find_child("Riders and attacks", true, false) as Button
+	if row and row.is_visible_in_tree():
+		row.grab_focus()
+
+
 ## Shows the road's map large over the page.
-func open_map(route: Dictionary) -> void:
-	var large := LargeMap.new(route, core, get_viewport_rect().size)
+func open_map(route: Dictionary, race: CoreTypes.RaceSetup = null) -> void:
+	var large := LargeMap.new(route, core, get_viewport_rect().size,
+		RouteMap.Ends.UNMARKED if race == null else ChosenRouteView.ends_of(race))
 	var layer := Popover.new(large, large.width)
 	large.done.connect(shell.close_popover)
 	var proxy := core

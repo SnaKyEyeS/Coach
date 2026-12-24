@@ -15,7 +15,7 @@ var width := NARROWEST
 
 
 ## `route` is the content of the `chosen_route` area, `window` the window's size.
-func _init(route: Dictionary, core: CoreProxy, window: Vector2) -> void:
+func _init(route: Dictionary, core: CoreProxy, window: Vector2, ends := RouteMap.Ends.UNMARKED) -> void:
 	add_theme_constant_override("separation", 12)
 	var shown := CoreTypes.ShownRoute.new(route)
 	var close := UI.button("Close", "", func() -> void: done.emit(), 36)
@@ -29,6 +29,7 @@ func _init(route: Dictionary, core: CoreProxy, window: Vector2) -> void:
 	var room := Vector2(minf(Picker.WIDTH, window.x * 0.94), window.y - 2.0 * Popover.EDGE) \
 		- Vector2(Picker.FRAME, Picker.FRAME + HEAD + 18.0)
 	var line := RouteMap.of(shown.preview)
+	line.ends = ends
 	var map: Control = line
 	var wide := room
 	if shown.world_id == null and shown.preview.track != null:

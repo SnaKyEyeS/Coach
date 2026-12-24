@@ -5,15 +5,15 @@ extends PanelContainer
 signal chosen(value: String)
 
 
-## `options` are [value, label] pairs.
-func _init(options: Array, current: String) -> void:
+## `options` are [value, label] pairs; `height` that of the buttons.
+func _init(options: Array, current: String, height := 42) -> void:
 	add_theme_stylebox_override("panel", ThemeBuilder.pad(
 		ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("line_strong"), 8), 1, 1))
 	var row := UI.hbox(0)
 	for i in options.size():
 		var value: String = options[i][0]
 		var button := UI.button(options[i][1], "SegmentOn" if value == current else "Segment",
-			func() -> void: chosen.emit(value), 42)
+			func() -> void: chosen.emit(value), height)
 		button.set_meta("value", value)
 		# The corners of the ends follow the frame.
 		for state in ["normal", "hover", "pressed"]:
