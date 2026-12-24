@@ -65,6 +65,7 @@ func _place(route: Dictionary) -> Control:
 	var view := ChosenRouteView.new(route, core)
 	view.world_wanted.connect(open_picker.bind(WorldPicker))
 	view.route_wanted.connect(open_picker.bind(RoutePicker))
+	view.map_wanted.connect(open_map.bind(route))
 	return UI.vbox(8, [_back(), UI.expand_down(view)])
 
 
@@ -113,6 +114,27 @@ func _ride(preparation: Dictionary) -> Control:
 		if workout.get("problem_text"):
 			box.add_child(UI.paragraph(str(workout.problem_text), "Muted"))
 	return box
+
+
+## Shows the road's map large over the page.
+func open_map(route: Dictionary) -> void:
+	var large := LargeMap.new(route, core, get_viewport_rect().size)
+	var layer := Popover.new(large, large.width)
+	large.done.connect(shell.close_popover)
+	var proxy := core
+	var tree := get_tree()
+	layer.closed.connect(func() -> void:
+		StreetMap.hand_back(proxy, tree)
+		if is_instance_valid(self):
+			_back_to_map.call_deferred())
+	shell.open_popover(layer)
+
+
+## The keyboard returns to where it was.
+func _back_to_map() -> void:
+	var cover := find_child("Open map", true, false) as Button
+	if cover and cover.is_visible_in_tree():
+		cover.grab_focus()
 
 
 ## Opens a picker over the page; the core fills it while it is open.

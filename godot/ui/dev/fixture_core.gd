@@ -519,6 +519,8 @@ func _open_routes() -> void:
 	var found := _routes().duplicate(true)
 	for world: Dictionary in found:
 		world.is_chosen = world.id == place.get("world_id")
+		if world.id != null:
+			world.picture_path = _world_file(world.id, "picture.webp")
 		for route: Dictionary in world.routes:
 			route.preview = _with_files(route.preview, world.id)
 			route.is_chosen = world.is_chosen and route.id == place.get("route_id")

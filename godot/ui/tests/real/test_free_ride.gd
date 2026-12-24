@@ -31,6 +31,13 @@ func test_his_own_route_and_a_world() -> void:
 	check(stage.shell.screen.find_child("Profile", true, false) != null, "with its profile")
 	print("      figures: ", stage.core.object("chosen_route").route.preview.figures.map(
 		func(f: Dictionary) -> String: return "%s %s" % [f.text, f.name]))
+	var width := int(held.call().width_px)
+	(stage.shell.screen.find_child("Open map", true, false) as Button).pressed.emit()
+	await until(func() -> bool: return held.call() != null and int(held.call().width_px) > width,
+		"the map large", 20.0)
+	stage.shell.close_popover()
+	await until(func() -> bool: return held.call() != null and int(held.call().width_px) == width,
+		"the page's own again", 20.0)
 	stage.shell.go("home")
 	await until(func() -> bool: return held.call() == null, "closed with the page", 10.0)
 	stage.shell.go("start")

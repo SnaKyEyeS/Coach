@@ -127,6 +127,10 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "Dropdown", {"edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
 		"hover": Tokens.c("panel"), "pressed": press}, text, text, 14)
 	_button(theme, "Back", {"radius": 6, "hover": wash}, muted, text, 0)
+	# Lies over a map that opens large: nothing to see but, with the keyboard,
+	# a ring inside its edge.
+	_button(theme, "Cover", {"radius": 6}, text, text, 0)
+	theme.set_stylebox("focus", "Cover", box(Color.TRANSPARENT, Tokens.c("accent"), 6, 2))
 	# A small way elsewhere at the head of a card.
 	_button(theme, "Link", {"radius": 6, "hover": wash}, Tokens.c("accent"), text, 6)
 	# A card or a row that stands for one of several to choose.

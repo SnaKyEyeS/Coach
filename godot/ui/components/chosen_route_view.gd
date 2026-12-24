@@ -9,6 +9,8 @@ extends VBoxContainer
 
 signal world_wanted
 signal route_wanted
+## The map was pressed: it is to be shown large (`LargeMap`).
+signal map_wanted
 
 ## The least height of the picture and map, and of the profile: below, the page
 ## scrolls; above, they share the room there is.
@@ -16,16 +18,17 @@ const PANES := 170.0
 const PROFILE := 130.0
 
 
-## `under` replaces the route's own line, `figures` ([{name, text}]) its figures.
-func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = []) -> void:
+## `under` replaces the route's own line, `figures` ([{name, text}]) its figures;
+## `kind` says above the title what sort of ride the page is of.
+func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [], kind := "") -> void:
 	add_theme_constant_override("separation", 12)
 	var shown := CoreTypes.ShownRoute.new(route)
 	var preview := shown.preview
 	var words := under if under else shown.about_text
 	if preview == null:
-		_bare(shown, words)
+		_bare(shown, words, kind)
 		return
-	add_child(UI.vbox(2, [UI.paragraph(shown.title, "H1", 1.2), UI.paragraph(words, "Muted")]))
+	add_child(_head(shown, words, kind))
 	if shown.problem_text != null:
 		add_child(_problem(str(shown.problem_text)))
 	var panes := _panes(shown, core)
@@ -41,6 +44,16 @@ func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [])
 	add_child(profile)
 
 
+func _head(shown: CoreTypes.ShownRoute, words: String, kind: String) -> Control:
+	var head := UI.vbox(2, [UI.paragraph(shown.title, "H1", 1.2), UI.paragraph(words, "Muted")])
+	if kind:
+		var label := UI.caps(kind)
+		label.name = "Kind"
+		head.add_child(label)
+		head.move_child(label, 0)
+	return head
+
+
 func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy) -> Control:
 	var line := RouteMap.of(shown.preview)
 	line.name = "Map"
@@ -52,18 +65,23 @@ func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy) -> Control:
 		line.name = "Line"
 		row.name = "Map"
 	elif picture:
-		var view := TextureRect.new()
-		view.name = "Picture"
-		view.texture = picture
-		view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		view.custom_minimum_size.x = 80
-		row = MapPanes.new(line, view)
+		row = MapPanes.new(line, MapPanes.picture(picture))
+	_openable(line if row is MapPanes else row)
 	row.custom_minimum_size.y = PANES
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.size_flags_stretch_ratio = 2.0
 	return row
+
+
+## Lays over the map a button that opens it large.
+func _openable(map: Control) -> void:
+	var cover := UI.button("", "Cover", func() -> void: map_wanted.emit(), 0)
+	cover.name = "Open map"
+	cover.set_meta("focus_key", "map")
+	cover.tooltip_text = "Open the map large"
+	cover.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map.add_child(cover)
 
 
 func _figures(figures: Array) -> Control:
@@ -76,8 +94,8 @@ func _figures(figures: Array) -> Control:
 ## Where the core has no road to draw, as on the flat one: the drawing of the
 ## world picker's "No world" for a picture, and the two ways to choose. No
 ## figure and no map is made up.
-func _bare(shown: CoreTypes.ShownRoute, words: String) -> void:
-	add_child(UI.vbox(2, [UI.paragraph(shown.title, "H1", 1.2), UI.paragraph(words, "Muted")]))
+func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String) -> void:
+	add_child(_head(shown, words, kind))
 	if shown.problem_text != null:
 		add_child(_problem(str(shown.problem_text)))
 	var drawing := RouteMap.new(RouteMap.SHAPE, true)

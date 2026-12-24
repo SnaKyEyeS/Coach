@@ -142,3 +142,70 @@ func test_the_map_names_first_what_the_profile_names() -> void:
 	await stage.frames(4)
 	var map := _find(stage, "Map") as RouteMap
 	check(not said.is_empty() and Array(map.get("_first")) == said, "the same names: %s" % [said])
+
+
+func _press_key(stage: Stage, code: Key) -> void:
+	stage.key(code)
+	await stage.frames(8)
+
+
+func test_the_map_opens_large_and_closes() -> void:
+	var stage := await _page("hairpins", "main")
+	var small := _find(stage, "Map") as RouteMap
+	var cover := _find(stage, "Open map") as Button
+	cover.grab_focus()
+	await _press_key(stage, KEY_ENTER)
+	check(stage.shell.popover != null, "Enter opens it")
+	var large := stage.shell.popover.find_child("Map", true, false) as RouteMap
+	check(large.size.y > small.size.y and large.size.x > small.size.x, "larger")
+	check(Rect2(Vector2.ZERO, Vector2(1440, 900)).encloses(stage.shell.popover.panel_rect()), "within the window")
+	await _press_key(stage, KEY_ESCAPE)
+	check(stage.shell.popover == null, "Escape closes it")
+	equal(stage.get_viewport().gui_get_focus_owner(), _find(stage, "Open map"), "back on the map")
+	(_find(stage, "Open map") as Button).pressed.emit()
+	await stage.frames(8)
+	(stage.shell.popover.find_child("Scrim", true, false) as Button).pressed.emit()
+	await stage.frames(4)
+	check(stage.shell.popover == null, "a click beside it closes it")
+
+
+func test_the_street_map_goes_to_the_large_one_and_back() -> void:
+	var stage := await _page(null, "gpx-paterberg")
+	await stage.frames(30)
+	var page := _find(stage, "Map")
+	var asked := _sent(stage, "open_route_map").size()
+	(_find(stage, "Open map") as Button).pressed.emit()
+	await stage.frames(30)
+	var sent := _sent(stage, "open_route_map")
+	equal(sent.size(), asked + 1, "asked for the pop-up's size, once")
+	check(int(sent[-1].width_px) > roundi(page.size.x), "a wider one")
+	# What changes meanwhile does not take the map back.
+	stage.fixture._set_field("preparation", "intensity_percent", 101)
+	await stage.frames(30)
+	equal(_sent(stage, "open_route_map").size(), asked + 1, "the page waits")
+	stage.shell.close_popover()
+	await stage.frames(30)
+	sent = _sent(stage, "open_route_map")
+	equal(sent.size(), asked + 2, "asked again for the page")
+	page = _find(stage, "Map")
+	equal(int(sent[-1].width_px), roundi(page.size.x), "in its size")
+
+
+func test_a_page_may_say_what_sort_of_ride_it_is() -> void:
+	var stage := await _page("hairpins", "main")
+	check(_find(stage, "Kind") == null, "the free ride page does not")
+	var route: Dictionary = stage.fixture.object_of("chosen_route").route
+	var view := ChosenRouteView.new(route, stage.shell.core, "", [], "Race")
+	var label := view.find_child("Kind", true, false) as Label
+	check(label != null and label.text == "RACE" and label.get_index() == 0, "above the title")
+	view.free()
+
+
+func test_the_picker_shows_the_picture_beside_a_world_s_map() -> void:
+	var stage := await _page("flemish_sky", "main")
+	for button: Button in stage.shell.screen.find_children("*", "Button", true, false):
+		if button.get_meta("focus_key", "") == "route":
+			button.pressed.emit()
+	await stage.frames(20)
+	var picture := stage.shell.popover.find_child("Picture", true, false) as Control
+	check(picture != null and picture.size.x > 100.0, "a picture beside the map")

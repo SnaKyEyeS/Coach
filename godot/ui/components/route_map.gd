@@ -219,7 +219,11 @@ func _draw_scale(road: PackedVector2Array) -> void:
 	var words := "%d m" % int(metres) if metres < 1000.0 else "%d km" % int(metres / 1000.0)
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
-	draw_string(font, foot + Vector2(0, -7), words, HORIZONTAL_ALIGNMENT_CENTER, wide, font_size, ink)
+	# Over the middle of the bar, or from its start where the bar is the shorter:
+	# the words are never cut to it.
+	var said := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, foot + Vector2(maxf((wide - said) / 2.0, 0.0), -10), words, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		font_size, ink)
 	var north := Vector2(size.x - 18, 14)
 	draw_colored_polygon(PackedVector2Array([north, north + Vector2(5, 13), north + Vector2(0, 10),
 		north + Vector2(-5, 13)]), ink)

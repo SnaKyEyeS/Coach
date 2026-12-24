@@ -116,26 +116,18 @@ func _show_route() -> void:
 	var figures: Array = []
 	for figure in seen.figures:
 		figures.append(UI.vbox(0, [UI.label(figure.text, "Title"), UI.label(figure.name, "TinyMuted")]))
-	# A world's map is as wide as its road asks, with the figures beside it.
-	if seen.backdrop != null:
-		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 24)
-		grid.add_theme_constant_override("v_separation", 16)
-		for figure: Control in figures:
-			grid.add_child(figure)
-		var panes := MapPanes.new(map, grid, 0.65, true)
-		panes.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_preview.add_child(panes)
-		_preview.add_child(profile)
-	else:
-		map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_preview.add_child(map)
-		_preview.add_child(profile)
-		var row := UI.hbox(12)
-		for figure: Control in figures:
-			row.add_child(UI.expand(figure))
-		_preview.add_child(row)
+	# A world's map is as wide as its road asks, its picture in the rest.
+	var picture: ImageTexture = null
+	if seen.backdrop != null and world().picture_path != null:
+		picture = RouteMap.picture_of(str(world().picture_path))
+	var top: Control = map if picture == null else MapPanes.new(map, MapPanes.picture(picture))
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview.add_child(top)
+	_preview.add_child(profile)
+	var row := UI.hbox(12)
+	for figure: Control in figures:
+		row.add_child(UI.expand(figure))
+	_preview.add_child(row)
 	if one.reach != null:
 		_preview.add_child(UI.paragraph(one.reach.text, ""))
 	if one.about_text != null:

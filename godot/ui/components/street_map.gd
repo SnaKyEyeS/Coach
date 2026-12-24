@@ -5,14 +5,22 @@ extends Control
 ## attribution. It asks for the map in its own size, again if another has been
 ## asked for since, and until it is there shows the line on the plain ground.
 ## North is up.
+##
+## The core has one such map at a time: the one over the page (`over`) holds it
+## while it is up, and the others keep what they have until it hands it back.
 
 ## The mark on the core's side of what has been asked for, so that a page that
 ## is made anew does not ask again.
 const ASKED := "route_map_asked"
+## Set while the map over the page holds the core's one.
+const HELD := "route_map_held"
+## Every such map, to be told when it is handed back.
+const GROUP := "street_maps"
 
 var core: CoreProxy
 var route_id := ""
 
+var _over := false
 var _plain: RouteMap
 var _sheet := Sheet.new()
 ## Resizing settles before a map of the new size is asked for.
@@ -20,9 +28,13 @@ var _later := Timer.new()
 
 
 ## `plain` is the line as it is drawn while there is no map.
-func _init(of_core: CoreProxy, route: String, plain: RouteMap) -> void:
+func _init(of_core: CoreProxy, route: String, plain: RouteMap, over := false) -> void:
 	core = of_core
 	route_id = route
+	_over = over
+	if over:
+		core.set_meta(HELD, true)
+	add_to_group(GROUP)
 	clip_contents = true
 	_plain = plain
 	for child: Control in [_plain, _sheet]:
@@ -42,6 +54,20 @@ static func close(of_core: CoreProxy) -> void:
 		of_core.act("close_route_map")
 
 
+## The map over the page has gone: the others ask for their own again.
+static func hand_back(of_core: CoreProxy, tree: SceneTree) -> void:
+	of_core.remove_meta(HELD)
+	tree.call_group(GROUP, "ask_again")
+
+
+func ask_again() -> void:
+	_ask_soon()
+
+
+func _held() -> bool:
+	return not _over and core.has_meta(HELD)
+
+
 func _ready() -> void:
 	core.changed.connect(_on_changed)
 	core.connection_changed.connect(_on_connection)
@@ -56,7 +82,7 @@ func _ask_soon() -> void:
 
 
 func _on_changed(area: String) -> void:
-	if area != "route_map":
+	if area != "route_map" or _held():
 		return
 	_show()
 	var map: Variant = core.object("route_map").get("map")
@@ -71,7 +97,7 @@ func _on_connection(_status: String) -> void:
 
 
 func _ask() -> void:
-	if not is_visible_in_tree() or core.status() != "ready" or size.x < 2.0 or size.y < 2.0:
+	if _held() or not is_visible_in_tree() or core.status() != "ready" or size.x < 2.0 or size.y < 2.0:
 		return
 	var wanted := [route_id, roundi(size.x), roundi(size.y)]
 	var map: Variant = core.object("route_map").get("map")
@@ -85,7 +111,7 @@ func _ask() -> void:
 ## The map if it is of this route, else the line alone.
 func _show() -> void:
 	var map: Variant = core.object("route_map").get("map")
-	var mine: bool = map != null and str(map.route_id) == route_id
+	var mine: bool = not _held() and map != null and str(map.route_id) == route_id
 	_sheet.map = CoreTypes.MappedRoute.new(map) if mine else null
 	_sheet.visible = mine
 	_plain.visible = not mine
@@ -172,7 +198,7 @@ class Sheet extends Control:
 			draw_line(foot, foot + Vector2(wide, 0), ink, 1.5)
 			for end: float in [0.0, wide]:
 				draw_line(foot + Vector2(end, -4), foot + Vector2(end, 4), ink, 1.5)
-			_words(foot + Vector2(0, -7), map.scale_text, paper, ink)
+			_words(foot + Vector2(0, -10), map.scale_text, paper, ink)
 		var north := Vector2(size.x - 18, 14)
 		draw_colored_polygon(PackedVector2Array([north, north + Vector2(5, 13), north + Vector2(0, 10),
 			north + Vector2(-5, 13)]), ink)
