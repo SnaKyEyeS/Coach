@@ -31,6 +31,18 @@ pub(super) struct Entry {
     pub(super) keeper: Option<Keeper>,
 }
 
+impl Entry {
+    /// Has it tried at once if it is not connected. A connected one would only
+    /// remember it until the link is next lost.
+    fn wake(&self) {
+        if let Some(keeper) = &self.keeper
+            && self.state.link != Link::Connected
+        {
+            keeper.wake.notify_one();
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Inner {
     pub(super) entries: Vec<Entry>,
@@ -149,12 +161,12 @@ impl Board {
                 return;
             };
             entry.state.is_alive();
-            // A connected one would only remember it until the link is next lost.
-            if let Some(keeper) = &entry.keeper
-                && entry.state.link != Link::Connected
-            {
-                keeper.wake.notify_one();
-            }
+            entry.wake();
         });
+    }
+
+    /// Somebody is waiting for the devices.
+    pub(super) fn wake_all(&self) {
+        self.lock().entries.iter().for_each(Entry::wake);
     }
 }

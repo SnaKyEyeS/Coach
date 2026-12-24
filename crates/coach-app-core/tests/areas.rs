@@ -141,6 +141,48 @@ async fn devices_are_used_named_and_forgotten() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_strap_that_waits_to_be_paired_is_told_once_and_steadily() {
+    let bench = Bench::ready().await;
+    let strap = || {
+        let state = bench.app.devices().latest();
+        let mut cards = state.remembered.iter();
+        cards.find(|card| card.name == HEART_RATE).cloned().unwrap()
+    };
+    let second = Duration::from_secs(1);
+    bench
+        .sim
+        .require_pairing(HEART_RATE, Duration::from_secs(17));
+    bench.sim.drop_link(HEART_RATE);
+    tokio::time::sleep(second * 10).await;
+    for passed in 0..500 {
+        let card = strap();
+        assert_eq!(card.connection, Connection::Silent, "after {passed} s");
+        let why = card.problem_text.unwrap();
+        assert!(why.contains("no heart rate arrives"), "{why}");
+        assert!(why.contains("pairing request"), "{why}");
+        tokio::time::sleep(second).await;
+    }
+    // Whoever prepares a ride or opens the page of the devices is waiting for them.
+    let tries = || bench.sim.connections(HEART_RATE);
+    while bench.sim.is_connected(HEART_RATE) {
+        tokio::time::sleep(second).await;
+    }
+    let before = tries();
+    bench.app.choose(RideChoice::Free).await.unwrap();
+    tokio::time::sleep(second).await;
+    assert_eq!(tries(), before + 1);
+    tokio::time::sleep(second * 20).await;
+    assert!(!bench.sim.is_connected(HEART_RATE));
+    bench.sim.pair(HEART_RATE);
+    bench.app.search_devices();
+    tokio::time::sleep(second * 2).await;
+    let card = strap();
+    assert_eq!(card.connection, Connection::Connected);
+    assert_eq!(card.problem_text, None);
+    bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn sessions_are_moved_skipped_and_restored() {
     let bench = planned().await;
     let app = &bench.app;
@@ -1959,7 +2001,7 @@ async fn what_can_be_done_with_a_device_is_offered_ready_to_be_sent() {
     assert_eq!(&*trainer.kind_text, "Trainer");
     assert_eq!(
         trainer.capabilities_text,
-        "Power, cadence, speed, heart rate, resistance"
+        "Power, cadence, speed, resistance"
     );
     let release = offer(&trainer.offers, Action::Release).unwrap();
     assert!(

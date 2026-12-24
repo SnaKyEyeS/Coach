@@ -2399,7 +2399,7 @@
     }
   },
   "devices, after the ride": {
-    "revision": 11,
+    "revision": 10,
     "state": {
       "devices": {
         "bar": [
@@ -2452,7 +2452,7 @@
               "Cadence",
               "Resistance"
             ],
-            "capabilities_text": "Power, cadence, resistance, speed, heart rate",
+            "capabilities_text": "Power, cadence, resistance, speed",
             "connection": "connected",
             "connection_text": "connected",
             "is_in_use": false,
@@ -2489,7 +2489,7 @@
             "possible_uses": [
               "power",
               "trainer",
-              "heart_rate"
+              "cadence"
             ],
             "problem": null,
             "problem_text": null,
@@ -2531,13 +2531,13 @@
                 "command": {
                   "use_device": {
                     "address": "SIM:00:00:00:00:01",
-                    "used_as": "heart_rate"
+                    "used_as": "cadence"
                   }
                 },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Heart rate",
+                "label": "Cadence",
                 "refused_text": null
               }
             ],
@@ -2553,8 +2553,8 @@
                 "used_as": "trainer"
               },
               {
-                "label": "Heart rate",
-                "used_as": "heart_rate"
+                "label": "Cadence",
+                "used_as": "cadence"
               }
             ]
           },
@@ -2798,7 +2798,7 @@
     }
   },
   "devices, before the ride": {
-    "revision": 8,
+    "revision": 7,
     "state": {
       "devices": {
         "bar": [
@@ -2851,7 +2851,7 @@
               "Cadence",
               "Resistance"
             ],
-            "capabilities_text": "Power, cadence, resistance, speed, heart rate",
+            "capabilities_text": "Power, cadence, resistance, speed",
             "connection": "connected",
             "connection_text": "connected",
             "is_in_use": false,
@@ -2902,7 +2902,7 @@
             "possible_uses": [
               "power",
               "trainer",
-              "heart_rate"
+              "cadence"
             ],
             "problem": null,
             "problem_text": null,
@@ -2948,13 +2948,13 @@
                 "command": {
                   "use_device": {
                     "address": "SIM:00:00:00:00:01",
-                    "used_as": "heart_rate"
+                    "used_as": "cadence"
                   }
                 },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Heart rate",
+                "label": "Cadence",
                 "refused_text": null
               }
             ],
@@ -2970,8 +2970,8 @@
                 "used_as": "trainer"
               },
               {
-                "label": "Heart rate",
-                "used_as": "heart_rate"
+                "label": "Cadence",
+                "used_as": "cadence"
               }
             ]
           },
@@ -3293,7 +3293,7 @@
     }
   },
   "devices, in the ride": {
-    "revision": 10,
+    "revision": 9,
     "state": {
       "devices": {
         "bar": [
@@ -3346,7 +3346,7 @@
               "Cadence",
               "Resistance"
             ],
-            "capabilities_text": "Power, cadence, resistance, speed, heart rate",
+            "capabilities_text": "Power, cadence, resistance, speed",
             "connection": "connected",
             "connection_text": "connected",
             "is_in_use": true,
@@ -3383,7 +3383,7 @@
             "possible_uses": [
               "power",
               "trainer",
-              "heart_rate"
+              "cadence"
             ],
             "problem": null,
             "problem_text": null,
@@ -3425,13 +3425,13 @@
                 "command": {
                   "use_device": {
                     "address": "SIM:00:00:00:00:01",
-                    "used_as": "heart_rate"
+                    "used_as": "cadence"
                   }
                 },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Heart rate",
+                "label": "Cadence",
                 "refused_text": null
               }
             ],
@@ -3447,8 +3447,8 @@
                 "used_as": "trainer"
               },
               {
-                "label": "Heart rate",
-                "used_as": "heart_rate"
+                "label": "Cadence",
+                "used_as": "cadence"
               }
             ]
           },

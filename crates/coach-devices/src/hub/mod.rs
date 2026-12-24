@@ -288,6 +288,12 @@ impl DeviceHub {
         })
     }
 
+    /// Has every device that is not connected tried now, not after its delay: for
+    /// when the rider shows that he is waiting for them.
+    pub fn try_now(&self) {
+        self.core.board.wake_all();
+    }
+
     /// Lets go of a device, which stays known.
     ///
     /// # Errors

@@ -657,3 +657,157 @@ async fn a_capture_is_played_back_through_the_hub() {
     );
     hub.close().await;
 }
+
+// ---- Devices that connect and say nothing ------------------------------------------
+
+/// What was told of one device.
+fn told(listener: &mut Listener, of: SourceId) -> Vec<Notice> {
+    let notices = notices(&drain(listener)).into_iter();
+    notices
+        .filter_map(|(source, notice)| (source == of).then_some(notice))
+        .collect()
+}
+
+/// The owner's first ride: the strap waited for a pairing nobody accepted, and was
+/// lost and found every 20 s for the whole of it.
+#[tokio::test(start_paused = true)]
+async fn a_strap_that_waits_to_be_paired_is_not_lost_and_found_all_the_time() {
+    let bench = Bench::empty();
+    bench
+        .sim
+        .require_pairing(HEART_RATE, Duration::from_secs(17));
+    let mut listener = bench.hub.listen();
+    bench.remember_all().await;
+    seconds(515).await;
+    let told = told(&mut listener, bench.source(HEART_RATE));
+    let flaps = told
+        .iter()
+        .filter(|notice| matches!(notice, Notice::Lost | Notice::Reconnected));
+    assert_eq!(flaps.count(), 0, "{told:?}");
+    let connections = bench.sim.connections(HEART_RATE);
+    assert!((3..=7).contains(&connections), "{connections}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mute_device_is_told_once_until_it_speaks() {
+    let bench = Bench::empty();
+    bench
+        .sim
+        .require_pairing(HEART_RATE, Duration::from_secs(17));
+    let mut listener = bench.hub.listen();
+    bench.remember_all().await;
+    let source = bench.source(HEART_RATE);
+    seconds(515).await;
+    let heart_rate = Capability::HeartRate;
+    assert_eq!(
+        told(&mut listener, source),
+        [Notice::Connected, Notice::Stale(heart_rate), Notice::Mute]
+    );
+    let state = bench.state(HEART_RATE);
+    assert_eq!(
+        (state.link, state.missing()),
+        (Link::Mute, Some(heart_rate))
+    );
+    // Whoever comes late hears the same.
+    assert_eq!(told(&mut bench.hub.listen(), source), [Notice::Mute]);
+
+    // Out of reach is another matter.
+    bench.sim.fail_connects(HEART_RATE, 1);
+    let mut states = bench.hub.states();
+    for link in [Link::Lost, Link::Mute] {
+        let is_so = |states: &Arc<[DeviceState]>| {
+            let mut states = states.iter();
+            states.any(|state| state.source == source && state.link == link)
+        };
+        let reached = states.wait_for(is_so);
+        let reached = tokio::time::timeout(Duration::from_secs(200), reached).await;
+        assert!(reached.is_ok(), "{link:?}");
+    }
+
+    bench.sim.pair(HEART_RATE);
+    drain(&mut listener);
+    seconds(125).await;
+    let state = bench.state(HEART_RATE);
+    assert_eq!((state.link, state.missing()), (Link::Connected, None));
+    assert!(state.readings.heart_rate.is_some());
+    assert_eq!(told(&mut listener, source), [Notice::Reconnected]);
+    // It is a device like any other again.
+    bench.sim.drop_link(HEART_RATE);
+    seconds(3).await;
+    assert_eq!(
+        told(&mut listener, source),
+        [Notice::Lost, Notice::Reconnected]
+    );
+}
+
+/// Dry electrodes or an empty battery in the middle of a ride.
+#[tokio::test(start_paused = true)]
+async fn a_strap_that_worked_and_falls_silent_is_told_once_and_comes_back() {
+    let bench = Bench::new().await;
+    seconds(60).await;
+    let source = bench.source(HEART_RATE);
+    let mut listener = bench.hub.listen();
+    drain(&mut listener);
+    bench.sim.mute(HEART_RATE, true);
+    seconds(7).await;
+    let stale = Notice::Stale(Capability::HeartRate);
+    assert_eq!(told(&mut listener, source), [stale]);
+    seconds(600).await;
+    assert_eq!(
+        told(&mut listener, source),
+        [Notice::Silent, Notice::Lost, Notice::Mute]
+    );
+    bench.sim.mute(HEART_RATE, false);
+    // It is wanted back sooner than one that never said anything.
+    seconds(35).await;
+    assert_eq!(told(&mut listener, source), [Notice::Reconnected]);
+    assert!(bench.state(HEART_RATE).readings.heart_rate.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mute_device_is_tried_at_once_when_the_rider_waits_for_it() {
+    let bench = Bench::empty();
+    bench
+        .sim
+        .require_pairing(HEART_RATE, Duration::from_secs(17));
+    bench.remember_all().await;
+    seconds(400).await;
+    assert!(!bench.sim.is_connected(HEART_RATE));
+    bench.hub.try_now();
+    millis(100).await;
+    assert!(bench.sim.is_connected(HEART_RATE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_scan_tries_a_mute_device_at_once() {
+    let bench = Bench::empty();
+    bench
+        .sim
+        .require_pairing(HEART_RATE, Duration::from_secs(17));
+    bench.remember_all().await;
+    // Between two attempts.
+    seconds(400).await;
+    assert!(!bench.sim.is_connected(HEART_RATE));
+    bench.sim.pair(HEART_RATE);
+    let _scan = bench.hub.scan().await.unwrap();
+    seconds(2).await;
+    assert_eq!(bench.state(HEART_RATE).link, Link::Connected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_trainer_gives_the_heart_rate_only_once_it_relays_one() {
+    let bench = Bench::new().await;
+    seconds(60).await;
+    let trainer = bench.state(TRAINER);
+    assert!(!trainer.can(Capability::HeartRate));
+    assert_eq!(trainer.stale, []);
+    bench.sim.relay_heart_rate(TRAINER, Some(131));
+    seconds(3).await;
+    let trainer = bench.state(TRAINER);
+    assert!(trainer.can(Capability::HeartRate));
+    assert!(trainer.readings.heart_rate.is_some());
+    // The strap was taken off: no fault of the trainer.
+    bench.sim.relay_heart_rate(TRAINER, None);
+    seconds(60).await;
+    assert_eq!(bench.state(TRAINER).stale, []);
+}

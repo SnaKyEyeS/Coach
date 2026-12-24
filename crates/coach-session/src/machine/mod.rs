@@ -897,6 +897,11 @@ impl RideMachine {
                 }
                 link(LinkStatus::Lost, None)
             }
+            // The journal knows links that are up or down, and this one is down.
+            Notice::Mute => {
+                device.mute(now);
+                link(LinkStatus::Lost, None)
+            }
             Notice::Stale(capability) => {
                 device.stale(*capability);
                 link(LinkStatus::Stale, Some(*capability))
@@ -913,9 +918,14 @@ impl RideMachine {
             | Notice::ReconnectFailed { .. }
             | Notice::Unavailable { .. }
             | Notice::ControlUnavailable(_)
-            | Notice::Malformed { .. } => Body::Diagnostic {
-                message: format!("{}: {notice:?}", device.name),
-            },
+            | Notice::Malformed { .. } => {
+                if matches!(notice, Notice::ReconnectFailed { .. }) {
+                    device.unreachable();
+                }
+                Body::Diagnostic {
+                    message: format!("{}: {notice:?}", device.name),
+                }
+            }
         };
         self.record(body);
         if is_trainer {
