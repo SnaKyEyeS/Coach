@@ -11,7 +11,7 @@ use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
 use super::*;
 use crate::alert::Alert;
-use crate::snapshot::{LinkState, PauseCause, RideState};
+use crate::snapshot::{LinkState, PauseCause, RideState, total_duration};
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
 
@@ -1120,6 +1120,35 @@ fn a_lost_strap_only_shows() -> TestResult {
 }
 
 #[test]
+fn a_strap_that_connects_but_says_nothing_is_silent_not_lost() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.strap = None;
+    bench.notice(STRAP, Notice::Mute);
+    bench.run(30);
+    let snapshot = bench.machine.snapshot();
+    assert_eq!(snapshot.heart_rate, None);
+    assert_eq!(snapshot.devices[2].link, LinkState::Silent);
+    assert_eq!(bench.alerts(), [Alert::HeartRateLost]);
+    bench.notice(
+        STRAP,
+        Notice::ReconnectFailed {
+            attempt: 1,
+            error: TransportError::NotConnected,
+        },
+    );
+    assert_eq!(bench.machine.snapshot().devices[2].link, LinkState::Lost);
+    bench.notice(STRAP, Notice::Mute);
+    bench.strap = Some(118);
+    bench.notice(STRAP, Notice::Reconnected);
+    bench.run(1);
+    let snapshot = bench.machine.snapshot();
+    assert_eq!(snapshot.heart_rate, Some(Bpm(118)));
+    assert_eq!(snapshot.devices[2].link, LinkState::Connected);
+    assert_eq!(bench.alerts(), []);
+    Ok(())
+}
+
+#[test]
 fn roles_can_be_pinned() -> TestResult {
     let roles = Roles {
         power_reference: Some(TRAINER),
@@ -1189,6 +1218,7 @@ fn every_change_of_a_link_is_recorded() -> TestResult {
             link(LinkStatus::Resumed, power),
         ),
         (Notice::Lost, link(LinkStatus::Lost, None)),
+        (Notice::Mute, link(LinkStatus::Lost, None)),
         (Notice::Reconnected, link(LinkStatus::Connected, None)),
     ] {
         bench.notice(PEDALS, notice);
@@ -1331,12 +1361,16 @@ fn the_snapshot_follows_the_ride() -> TestResult {
     assert_eq!(snapshot.current_step().map(|s| &*s.name), Some("Free ride"));
     assert_eq!(snapshot.next_step().map(|s| s.duration), Some(minutes(5)));
 
-    // Extending holds the position at the planned end of the step.
+    // What is added is part of the step, and of the workout: the position goes on.
     bench.command(RideCommand::ExtendStep(minutes(1)));
     bench.run(150);
     let snapshot = bench.machine.snapshot();
-    assert_eq!(snapshot.position(), minutes(7));
+    assert_eq!(snapshot.position(), Duration::from_secs(300 + 151));
     assert_eq!(snapshot.step.map(|s| s.remaining.as_secs()), Some(29));
+    let step = snapshot.current_step().ok_or("no step")?;
+    assert_eq!((step.added, step.length()), (minutes(1), minutes(3)));
+    let position = snapshot.position() + snapshot.remaining;
+    assert_eq!(total_duration(&snapshot.steps), position);
     Ok(())
 }
 
@@ -1797,6 +1831,43 @@ fn climb() -> Result<Arc<Course>, Box<dyn core::error::Error>> {
 }
 
 #[test]
+fn a_ride_without_a_workout_needs_no_ftp() -> TestResult {
+    let config = RideConfig {
+        ftp: None,
+        ..RideConfig::default()
+    };
+    let modes = [
+        RideMode::free(),
+        slope(3.0),
+        RideMode::level(ResistanceLevel::percent(30.0)),
+        RideMode::route(climb()?),
+    ];
+    for mode in modes {
+        let mut bench = on(mode.clone(), config.clone())?;
+        bench.run(60);
+        let snapshot = bench.machine.snapshot();
+        assert_eq!(snapshot.state, RideState::Riding);
+        assert_eq!(snapshot.power.watts, Some(Watts(103)));
+        assert_eq!(snapshot.time_in_zones, [Duration::ZERO; 7]);
+        assert_eq!(
+            (snapshot.power_zone(), snapshot.target_zone()),
+            (None, None)
+        );
+        // It is carried on as what it was, also if the rider has one by now.
+        let header = head(&bench.machine)?;
+        let now = bench.now + 60_000;
+        let later = RideConfig {
+            ftp: Some(Watts(200)),
+            ..config.clone()
+        };
+        let (machine, _) = carried_on(&mode, &later, &written(&bench), &header, now)?;
+        assert_eq!(essence(&machine), essence(&bench.machine));
+        assert_eq!(machine.snapshot().ftp, snapshot.ftp);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_route_rolls_on_with_legs_at_rest_while_the_bicycle_moves() -> TestResult {
     let hill = [(300.0, 0.0), (2000.0, -5.0), (5000.0, 0.0)];
     let hill = hill.map(|(length, grade)| (Metres(length), GradePercent(grade)));
@@ -1941,10 +2012,6 @@ fn a_mode_that_makes_no_sense_is_refused() -> TestResult {
         position: PositionSource::Road,
     };
     assert_eq!(build(nowhere, config()), Some(SetupError::NoCourse));
-    assert_eq!(
-        build(RideMode::free(), RideConfig::default()),
-        Some(SetupError::NoFtp)
-    );
     let absurd = RideConfig {
         ftp: Some(Watts(9)),
         ..RideConfig::default()
@@ -1972,7 +2039,7 @@ fn written(bench: &Bench) -> Vec<Entry> {
 
 fn head(machine: &RideMachine) -> Result<journal::Header, Box<dyn core::error::Error>> {
     let athlete = journal::Athlete {
-        ftp_w: machine.ftp().0,
+        ftp_w: machine.ftp().map_or(0, |ftp| ftp.0),
         weight_kg: machine.weight_kg(),
     };
     Ok(journal::Header {

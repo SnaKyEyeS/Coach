@@ -70,7 +70,7 @@ pub struct CoachLine {
     pub day: String,
     /// The change the line announces, if it announces one that was made without
     /// asking: what to give [`App::undo`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub undo: Option<Id<Proposal>>,
 }
 

@@ -51,3 +51,65 @@ func test_the_keys_of_a_workout() -> void:
 	var source := str(live().get("power_source_kind"))
 	stage.key(KEY_P)
 	await until(func() -> bool: return str(live().get("power_source_kind")) != source, "P: the other power meter", 10.0)
+
+
+## The pause, the way back and the end of a ride, each by the core's offer.
+func test_pause_go_on_and_save_by_the_core_s_offers() -> void:
+	var stage := await open_real("offers-save")
+	await take_the_devices()
+	if not await ride_freely():
+		return
+	await get_tree().create_timer(5.0).timeout
+	stage.key(KEY_SPACE)
+	await until(func() -> bool: return button_of("go_on") != null, "paused, with the way on", 10.0)
+	check(says("Paused") and says("Space  " + (button_of("go_on") as Button).text.to_lower()), "in the core's words")
+	press("go_on")
+	await until(func() -> bool: return live().get("progress") == "riding", "the clock runs again", 10.0)
+	await stage.frames(5)
+	check(button_of("go_on") == null, "the pause is gone")
+	stage.key(KEY_SPACE)
+	await until(func() -> bool: return button_of("go_on") != null, "paused again", 10.0)
+	press("End ride")
+	await stage.frames(3)
+	check(says("End the ride?") and button_of("discard") != null, "asked how it is to end")
+	press("save")
+	await until(func() -> bool: return says("Ride saved"), "saved", 30.0)
+
+
+func test_discard_is_asked_about_in_the_core_s_words() -> void:
+	var stage := await open_real("offers-discard")
+	await take_the_devices()
+	if not await ride_freely():
+		return
+	await get_tree().create_timer(3.0).timeout
+	stage.key(KEY_SPACE)
+	await until(func() -> bool: return button_of("go_on") != null, "paused", 10.0)
+	press("End ride")
+	await stage.frames(3)
+	press("discard")
+	await stage.frames(3)
+	check(says("this cannot be undone"), "asked once more")
+	stage.key(KEY_ESCAPE)
+	await stage.frames(3)
+	check(says("End the ride?") and button_of("yes discard") == null, "Escape takes the question back")
+	press("discard")
+	await stage.frames(3)
+	press("yes discard")
+	await until(func() -> bool: return says("Ride discarded"), "discarded", 30.0)
+
+
+## The library of a real core: what it holds is listed, and "Ride" leads on.
+func test_a_workout_of_the_library_is_ridden_from_the_workouts() -> void:
+	var stage := await open_real("workouts")
+	await stage.core.act("set_figure", {"from": "2026-01-01", "value": {"ftp_w": 220}})
+	stage.shell.go("workouts")
+	await until(func() -> bool: return not stage.core.object("library").is_empty(), "the library is there")
+	await stage.frames(5)
+	var count: int = stage.core.object("library").workouts.size()
+	print("      library of a new data directory: %d workouts" % count)
+	if count == 0:
+		check(says("There are no workouts yet"), "said")
+		return
+	var ride := stage.shell.screen.find_child("Ride", true, false) as Button
+	ride.pressed.emit()
+	await until(func() -> bool: return stage.shell.screen_name == "start", "before the ride", 20.0)

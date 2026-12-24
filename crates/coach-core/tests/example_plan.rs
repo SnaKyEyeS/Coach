@@ -3,7 +3,7 @@
 
 use core::time::Duration;
 
-use coach_core::model::PlanFile;
+use coach_core::model::{PlanFile, WorkoutRef};
 use coach_core::units::Watts;
 use coach_core::workout::intervals_icu::to_text;
 use coach_core::workout::{Limits, ResolvedTarget, ResolvedWorkout};
@@ -43,19 +43,20 @@ fn workouts_have_the_watts_and_minutes_of_the_plan() -> TestResult {
     /// Code; total minutes; then the work as (watts low, watts high, minutes,
     /// times).
     type Planned = (&'static str, u64, &'static [(i16, i16, u64, usize)]);
-    const PLANNED: [Planned; 12] = [
+    const PLANNED: [Planned; 13] = [
         ("E", 75, &[(115, 135, 60, 1)]),
         ("E60", 60, &[(115, 135, 45, 1)]),
-        ("E+T", 75, &[(145, 160, 10, 3), (115, 135, 5, 3)]),
-        ("SS1", 60, &[(165, 175, 10, 3)]),
-        ("SS2", 75, &[(165, 175, 15, 3)]),
+        ("E+T", 75, &[(145, 160, 10, 3), (118, 118, 5, 3)]),
+        ("SS1", 65, &[(165, 175, 10, 3)]),
+        ("SS2", 77, &[(165, 175, 15, 3)]),
         ("SS3", 75, &[(170, 178, 20, 2)]),
         ("T1", 70, &[(180, 190, 10, 3)]),
         ("T2", 75, &[(185, 195, 15, 2)]),
-        ("OU", 70, &[(175, 175, 2, 9), (205, 205, 1, 9)]),
+        ("OU", 67, &[(175, 175, 2, 9), (205, 205, 1, 9)]),
         ("B1", 60, &[(260, 280, 1, 8)]),
-        ("B2", 70, &[(230, 250, 2, 6)]),
+        ("B2", 65, &[(230, 250, 2, 6)]),
         ("OPEN", 45, &[(220, 220, 1, 3)]),
+        ("REC", 40, &[(95, 95, 40, 1)]),
     ];
     let plan = plan()?;
     assert_eq!(plan.workouts.len(), PLANNED.len());
@@ -69,7 +70,12 @@ fn workouts_have_the_watts_and_minutes_of_the_plan() -> TestResult {
         }
         let cues = [resolved.steps().first(), resolved.steps().last()]
             .map(|step| step.and_then(|step| step.cue.as_deref()));
-        assert_eq!(cues, [Some("Warm-up"), Some("Cool-down")], "{code}");
+        let expected = match code {
+            // Easy from end to end.
+            "REC" => ["Very easy"; 2],
+            _ => ["Warm-up", "Cool-down"],
+        };
+        assert_eq!(cues, expected.map(Some), "{code}");
     }
     Ok(())
 }
@@ -82,9 +88,9 @@ fn workouts_can_be_sent_to_intervals_icu() -> TestResult {
     }
     assert_eq!(
         to_text(plan.workout("B1").ok_or("B1")?).as_deref(),
-        Ok("- Warm-up 15m ramp 45-70%\n\n\
-            8x\n- Climb, seated 1m 137-147% 60-70rpm\n- Easy 3m 50%\n\n\
-            - Endurance 3m 61-71%\n- Cool-down 10m ramp 65-45%\n")
+        Ok("- Warm-up 15m ramp 50-70%\n\n\
+            8x\n- Climb, seated 1m 137-147% 60-70rpm\n- Easy 3m 55%\n\n\
+            - Cool-down 13m ramp 60-45%\n")
     );
     Ok(())
 }
@@ -107,17 +113,34 @@ fn sessions_fall_where_the_plan_has_them() -> TestResult {
     assert!(days.iter().all(within) && within(&goal.date));
 
     // The long rides, in minutes: 16 weeks, then the event.
-    let long: Vec<u32> = plan
+    let of_its_own = plan
         .sessions
         .iter()
-        .filter(|session| session.title.as_deref() == Some("Long ride"))
-        .filter_map(|session| Some(session.duration_s? / 60))
+        .filter_map(|session| match &session.workout {
+            Some(WorkoutRef::Inline(workout)) => Some(workout),
+            _ => None,
+        });
+    let long: Vec<u64> = of_its_own
+        .filter(|workout| workout.name == "Long ride")
+        .map(|workout| workout.duration().as_secs() / 60)
         .collect();
     assert_eq!(
         long,
         [
             120, 135, 150, 105, 165, 180, 195, 120, 210, 240, 255, 150, 270, 300, 330, 180
         ]
+    );
+    // Every session says what to ride; two leave it to the rider how to test.
+    let tests: Vec<_> = plan.sessions.iter().filter(|s| s.test.is_some()).collect();
+    let days: Vec<_> = tests
+        .iter()
+        .map(|session| session.date.to_string())
+        .collect();
+    assert_eq!(days, ["2026-12-31", "2027-02-25"]);
+    assert!(
+        plan.sessions
+            .iter()
+            .all(|s| s.workout.is_some() || s.test.is_some())
     );
     Ok(())
 }

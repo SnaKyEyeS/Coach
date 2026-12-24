@@ -38,7 +38,7 @@ pub enum Alert {
     ReferenceImplausible,
     /// The load is held back because nothing shows that the cranks turn.
     LoadHeldBack,
-    /// The heart-rate sensor is silent.
+    /// Nothing comes from the heart-rate sensor, or no longer.
     HeartRateLost,
     /// The journal cannot be written.
     NotRecording {
@@ -61,7 +61,7 @@ impl Alert {
             Self::TrainerNotFollowing => "Trainer cannot reach the target".to_owned(),
             Self::ReferenceImplausible => "Power meter reads too low".to_owned(),
             Self::LoadHeldBack => "Resistance held back".to_owned(),
-            Self::HeartRateLost => "Heart rate lost".to_owned(),
+            Self::HeartRateLost => "No heart rate".to_owned(),
             Self::NotRecording { .. } => "The ride is not being recorded".to_owned(),
         }
     }
@@ -113,7 +113,10 @@ impl Alert {
                     .to_owned()
             }
             Self::HeartRateLost => {
-                "Nothing from the heart-rate sensor. The ride goes on; check the strap.".to_owned()
+                "Nothing from the heart-rate sensor. The ride goes on; check that the strap is \
+                 worn and its electrodes are wet. Your system may also be asking you to accept a \
+                 pairing request."
+                    .to_owned()
             }
             Self::NotRecording { reason } => format!(
                 "The ride file cannot be written ({reason}). The workout goes on, but what \

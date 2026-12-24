@@ -6,6 +6,22 @@ class_name Tokens
 ## `theme.rs` (Nord). Light values are its "Snow Storm" palette; the surfaces
 ## the mock-ups add (cards, today, dashed edges) are derived from it.
 
+## What the ride over a world is drawn with, the same in both themes: it lies
+## on the world's dark panel colour or on the picture itself.
+const RIDE := {
+	"ink": "eceff4", "soft": "c3cad6", "muted": "9aa1ad", "edge": "ffffff14", "raised": "ffffff12",
+	"shade": "0b0f14", "shadow": "000000", "track": "4c566a", "drain": "1b1e24cc", "next": "8b919b2e",
+	"line": "ffffff", "dot_edge": "1b1e24", "on_zone": "1b1e24",
+	"button": "2e3440", "button_edge": "4c566a", "button_hover": "3b4252", "main": "88c0d0",
+	"main_hover": "a9d6e2", "on_main": "1b1e24", "end": "d9848d", "good": "a3be8c", "warning": "ebcb8b",
+}
+
+## The road's gradient in the core's five classes: one warm family, none of it a
+## zone colour.
+const RAMP := {
+	"down": "7f8a9c", "easy": "b9c2cf", "moderate": "e6d3a3", "hard": "dd9a5b", "steep": "b9563c",
+}
+
 const DARK := {
 	"bg": "212121", "panel": "262626", "day": "232427", "today": "232c33",
 	"card": "26282c", "card_hover": "2c2f35", "card_head": "2e3440",
@@ -49,7 +65,12 @@ const RADIUS := {"chip": 4, "s": 6, "m": 8, "l": 10, "xl": 12}
 
 ## Height of what can be pressed.
 const TARGET := 44
-const TOP_BAR := 56
+const TOP_BAR := 48
+## The buttons of the top bar: lower than [constant TARGET], for a pointer at a desk.
+const BAR_BUTTON := 32
+## Inside an outlined box, on every side: a card, a roomier one, a dialog, and a
+## small box within one of these.
+const PADDING := {"card": 16, "roomy": 18, "dialog": 20, "inset": 12}
 const STATUS_BAR := 44
 ## Below this logical width the side column of the home screen moves above the
 ## calendar and the coach panel takes the whole page.
@@ -68,6 +89,23 @@ static func c(name: String) -> Color:
 	var table := DARK if dark else LIGHT
 	assert(table.has(name), "no colour token " + name)
 	return Color(table[name])
+
+
+static func ride(name: String) -> Color:
+	assert(RIDE.has(name), "no ride colour " + name)
+	return Color(RIDE[name])
+
+
+static func ramp(steepness: String) -> Color:
+	assert(RAMP.has(steepness), "no gradient colour " + steepness)
+	return Color(RAMP[steepness])
+
+
+## A zone's colour over the world, whatever the theme.
+static func ride_zone(number: int) -> Color:
+	if number < 1:
+		return ride("muted")
+	return Color(ZONE_FILL_DARK[mini(number, 7) - 1])
 
 
 ## Fill of a zone, numbered from 1; a free step has no zone (0 or null).

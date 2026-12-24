@@ -340,6 +340,7 @@ fn resolve_step(
         cue: step.cue,
         cadence: step.cadence,
         repeat: step.repeat,
+        set: step.set,
     })
 }
 

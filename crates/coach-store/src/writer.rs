@@ -338,8 +338,16 @@ impl<'a> Writer<'a> {
                 source_to_text(source)?,
                 self.now.as_millisecond(),
             ))?;
-        self.touched.insert(Area::Settings);
+        self.touch_setting(spec.key);
         Ok(())
+    }
+
+    fn touch_setting(&mut self, key: &str) {
+        self.touched.insert(Area::Settings);
+        // How long a test session takes hangs on it, and what of it goes elsewhere.
+        if key == settings::FTP_TEST.spec.key {
+            self.touched.insert(Area::Calendar);
+        }
     }
 
     /// Gives a setting its default value again.
@@ -351,7 +359,7 @@ impl<'a> Writer<'a> {
             settings::find(key).ok_or_else(|| settings::SettingError::Unknown(key.to_owned()))?;
         self.connection()
             .execute("DELETE FROM setting WHERE key = ?1", [spec.key])?;
-        self.touched.insert(Area::Settings);
+        self.touch_setting(spec.key);
         Ok(())
     }
 

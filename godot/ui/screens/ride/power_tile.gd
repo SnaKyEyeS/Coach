@@ -9,41 +9,21 @@ func key_of(d: Dictionary) -> String:
 
 
 func paint() -> void:
-	if not floating:
-		draw_set_transform(Vector2(0, rise(215)))
-	var pad := px(pick(30, 25, 22))
+	draw_set_transform(Vector2(0, rise(215)))
+	var pad := px(30.0)
 	var source := Format.text(live, "power_source_text")
-	write(Vector2(pad, px(pick(35, 30, 28))), "POWER 3 S" + (" · " + source.to_upper() if source else ""), 13,
+	write(Vector2(pad, px(35.0)), "POWER 3 S" + (" · " + source.to_upper() if source else ""), 13,
 		Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
-	var base := px(pick(178, 141, 116))
+	var base := px(178.0)
 	var power := Format.whole(live.get("power_3s_w"))
-	var w := write(Vector2(pad, base), power, int(pick(150, 104, 92)), Tokens.c("text"), "medium",
-		HORIZONTAL_ALIGNMENT_LEFT, int(pick(-3, -2, -2)))
-	var unit_at := pad + w + px(pick(14, 10, 8))
-	var unit_width := write(Vector2(unit_at, base), "W", int(pick(24, 20, 16)), Tokens.c("muted"))
+	var w := write(Vector2(pad, base), power, 150, Tokens.c("text"), "medium",
+		HORIZONTAL_ALIGNMENT_LEFT, -3)
+	var unit_at := pad + w + px(14.0)
+	var unit_width := write(Vector2(unit_at, base), "W", 24, Tokens.c("muted"))
 	if live.get("target_w") == null:
 		return
 	var zone: Variant = live.get("target_zone")
 	var word := _adherence(live)
-	if floating:
-		# Right aligned in the panel: the chip, the target and how it goes.
-		# The baselines of this column: chip, "TARGET", the watts, the word, its dot.
-		var rows := [15, 28, 82, 116, 110] if small else [61, 75, 119, 146, 140]
-		var right := size.x - pad
-		var chip_width := advance("Z%d" % int(zone if zone else 1), 12, "semibold") + px(16)
-		if zone:
-			chip(Vector2(right - chip_width, px(rows[0])), zone, false)
-		write(Vector2(right - chip_width - px(8), px(rows[1])), "TARGET", 13, Tokens.c("muted"),
-			"regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
-		var uw := write(Vector2(right, px(rows[2])), "W", int(pick(18, 18, 16)), Tokens.c("muted"), "regular",
-			HORIZONTAL_ALIGNMENT_RIGHT)
-		write(Vector2(right - uw - px(8), px(rows[2])), Format.whole(live.target_w), 40,
-			Tokens.c("text_soft"), "medium", HORIZONTAL_ALIGNMENT_RIGHT)
-		if word:
-			var tw := write(Vector2(right, px(rows[3])), word[0], int(pick(18, 18, 17)), word[1], "regular",
-				HORIZONTAL_ALIGNMENT_RIGHT)
-			Draw.dot(self, Vector2(right - tw - px(14), px(rows[4])), px(6), word[1])
-		return
 	var x := unit_at + unit_width + px(44)
 	var label_width := write(Vector2(x, px(92)), "TARGET", 13, Tokens.c("muted"), "regular",
 		HORIZONTAL_ALIGNMENT_LEFT, 1)

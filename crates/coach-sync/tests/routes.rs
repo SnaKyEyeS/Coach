@@ -235,3 +235,126 @@ fn a_route_is_kept_once_and_read_again() {
     let kept = std::fs::read(store.data_dir().courses().join(&record.data.file)).unwrap();
     assert_eq!(kept, text.as_bytes());
 }
+
+/// 160 km with a point every ten metres, as the owner's goal event has. Looking up the line
+/// of every point made the time go with the square of the length: 13 s here instead of a tenth of one.
+#[test]
+fn a_long_route_is_read_at_once() {
+    use std::fmt::Write;
+    let mut text = "<gpx><trk><trkseg>\n".to_owned();
+    for index in 0..16_000 {
+        let (x, up) = (f64::from(index), index % 300);
+        let latitude = 50.0 + x * 0.000_09;
+        let altitude = 20.0 + 0.4 * f64::from(up.min(300 - up));
+        writeln!(
+            text,
+            "<trkpt lat=\"{latitude}\" lon=\"3.6\"><ele>{altitude}</ele></trkpt>"
+        )
+        .unwrap();
+    }
+    text += "</trkseg></trk></gpx>";
+    let started = std::time::Instant::now();
+    let route = read_gpx(&text, Smoothing::default()).unwrap();
+    assert!((route.course.length().0 - 160_200.0).abs() < 400.0);
+    assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+
+    // One wrong point is still told with its line.
+    let wrong = text.replacen("<ele>20</ele>", "<ele>much</ele>", 1);
+    let error = read_gpx(&wrong, Smoothing::default())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.starts_with("line 2, <trkpt>.ele: must be metres"),
+        "{error}"
+    );
+}
+
+/// Bergs as those of Flanders are built, in stretches of `(metres, percent)`: a steep ramp in
+/// the middle, false flats, a dip. Lengths and averages are about those that are published;
+/// the stretches are made up. No recording of the real road was at hand.
+const BERGS: [(&str, &[(f64, f64)]); 7] = [
+    // 2.2 km at 4 %: steep on the cobbles, then a long false flat.
+    (
+        "Oude Kwaremont",
+        &[(300.0, 3.5), (700.0, 7.0), (400.0, 2.0), (800.0, 2.2)],
+    ),
+    // 360 m at 12.9 %.
+    ("Paterberg", &[(80.0, 8.0), (200.0, 16.0), (80.0, 10.0)]),
+    // 600 m at 11.6 %.
+    ("Koppenberg", &[(150.0, 7.0), (250.0, 17.0), (200.0, 8.3)]),
+    // 530 m at 6.6 %.
+    ("Taaienberg", &[(150.0, 5.0), (150.0, 12.0), (230.0, 4.1)]),
+    // 1 km at 5 % with a flat piece in it.
+    ("Eikenberg", &[(500.0, 7.0), (150.0, 0.0), (350.0, 5.0)]),
+    // 1.9 km at 5 % in two parts, with a small dip between them.
+    ("Kruisberg", &[(900.0, 6.5), (200.0, -1.5), (800.0, 5.0)]),
+    // 460 m at 7 %.
+    ("Molenberg", &[(160.0, 5.0), (100.0, 14.0), (200.0, 5.0)]),
+];
+
+#[test]
+fn the_bergs_of_flanders_are_found_through_noisy_altitudes() {
+    // 4 km between them: down, a flat road that rolls by 6 m, and 800 m at 2.7 %.
+    let mut road: Vec<(f64, f64)> = Vec::new();
+    let mut feet = Vec::new();
+    for (name, berg) in BERGS {
+        let rise: f64 = berg
+            .iter()
+            .map(|(length, grade)| length * grade / 100.0)
+            .sum();
+        // The approach is just not steep enough to be a climb itself.
+        road.extend([
+            (400.0, 1.5),
+            (400.0, -1.5),
+            (400.0, 1.5),
+            (400.0, -1.5),
+            (800.0, 2.7),
+        ]);
+        let foot: f64 = road.iter().map(|stretch| stretch.0).sum();
+        feet.push((
+            name,
+            foot,
+            foot + berg.iter().map(|stretch| stretch.0).sum::<f64>(),
+            rise,
+        ));
+        road.extend(berg);
+        road.push((1600.0, -(rise + 21.6) / 16.0));
+    }
+    let altitude = |x: f64| {
+        let mut left = x;
+        let mut altitude = 20.0;
+        for (length, grade) in &road {
+            altitude += left.clamp(0.0, *length) * grade / 100.0;
+            left -= length;
+        }
+        altitude
+    };
+    let length: f64 = road.iter().map(|stretch| stretch.0).sum();
+    // As a barometer has it, and as a satellite receiver does.
+    for error in [0.3, 2.0] {
+        let route = ride(&equator(length, 10.0, |x, i| {
+            altitude(x) + error * noise(i)
+        }));
+        let climbs = route.course.climbs();
+        let found: Vec<_> = climbs
+            .iter()
+            .map(|climb| {
+                (
+                    climb.start.0.round(),
+                    climb.end.0.round(),
+                    climb.gain.0.round(),
+                )
+            })
+            .collect();
+        assert_eq!(climbs.len(), feet.len(), "{error}: {found:?}");
+        for (climb, (name, foot, top, rise)) in climbs.iter().zip(&feet) {
+            let is_near = |at: f64, expected: f64, by: f64| (at - expected).abs() <= by;
+            assert!(
+                is_near(climb.start.0, *foot, 200.0)
+                    && is_near(climb.end.0, *top, 150.0)
+                    && is_near(climb.gain.0, *rise, 6.0),
+                "{error}: {name} is from {foot:.0} to {top:.0}, {rise:.0} m, and found: {found:?}"
+            );
+        }
+    }
+}

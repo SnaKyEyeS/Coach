@@ -2,11 +2,11 @@
 
 use coach_core::model::DeviceRole;
 use coach_core::sample::Capability;
-use coach_devices::hub::DeviceState;
+use coach_devices::hub::{DeviceState, Link};
 use serde::{Deserialize, Serialize};
 
 use super::PowerSource;
-use crate::devices::{Connection, connection, display_name, holder, role_label};
+use crate::devices::{Connection, connection, display_name, holder, role_label, silence};
 
 /// A device of the ride to come.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,12 +55,8 @@ pub(crate) fn readiness(
     needs_trainer: bool,
     source: PowerSource,
 ) -> (Vec<DeviceReadiness>, Vec<String>) {
-    let is_there = |state: &DeviceState| {
-        matches!(
-            connection(state),
-            Connection::Connected | Connection::Silent
-        )
-    };
+    // One that connects again and again and says nothing is not.
+    let is_there = |state: &DeviceState| state.link == Link::Connected;
     let row = |role, device: Option<&DeviceState>, does: &str, wake: &str, is_required| {
         let battery = device.and_then(|device| device.known.battery_percent);
         DeviceReadiness {
@@ -71,10 +67,12 @@ pub(crate) fn readiness(
             connection: device.map(connection),
             text: match device {
                 None => "None is remembered: search for it among the devices.".to_owned(),
-                Some(device) if is_there(device) => {
-                    battery.map_or_else(|| does.to_owned(), |b| format!("{does} · battery {b} %"))
-                }
-                Some(_) => format!("Not seen yet. {wake}"),
+                Some(device) => match silence(device) {
+                    Some(why) => why,
+                    None if is_there(device) => battery
+                        .map_or_else(|| does.to_owned(), |b| format!("{does} · battery {b} %")),
+                    None => format!("Not seen yet. {wake}"),
+                },
             },
             battery_percent: battery,
             is_required,

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use coach_core::course::{AfterTheEnd, Course};
+use coach_core::course::{AfterTheEnd, Climb, Course};
 use coach_core::units::{GradePercent, Metres};
 use coach_sync::route::open_route;
 use serde::{Deserialize, Serialize};
@@ -38,7 +38,7 @@ pub enum Steepness {
 }
 
 impl Steepness {
-    fn of(gradient: f32) -> Self {
+    pub(crate) fn of(gradient: f32) -> Self {
         match gradient {
             g if g < 0.0 => Self::Downhill,
             g if g < 3.0 => Self::Easy,
@@ -91,6 +91,17 @@ pub struct CourseView {
 pub(crate) struct Loaded {
     pub(crate) course: Arc<Course>,
     pub(crate) view: Arc<CourseView>,
+    pub(crate) climbs: Arc<[Climb]>,
+}
+
+impl Loaded {
+    pub(crate) fn new(course: Course, view: CourseView) -> Self {
+        Self {
+            climbs: course.climbs().into(),
+            course: Arc::new(course),
+            view: Arc::new(view),
+        }
+    }
 }
 
 /// What comes at some distance.
@@ -165,11 +176,20 @@ pub(crate) fn map_of(places: &[(f64, f64)]) -> Vec<(f32, f32)> {
         .collect()
 }
 
+/// The altitude so far along a course, up to its end: there, that of the end itself, and
+/// not of the start of the next lap.
+pub(crate) fn altitude_until_end(course: &Course, at: f64) -> f64 {
+    match course.points().last() {
+        Some(last) if at >= last.distance.0 => last.altitude.0,
+        _ => course.altitude_at(Metres(at)).0,
+    }
+}
+
 pub(crate) fn view(name: String, course: &Course) -> CourseView {
     let length = course.length().0;
     let at = |slice: usize| length * slice as f64 / SLICES as f64;
     let altitudes: Vec<f32> = (0..=SLICES)
-        .map(|slice| course.altitude_at(Metres(at(slice))).0 as f32)
+        .map(|slice| altitude_until_end(course, at(slice)) as f32)
         .collect();
     let lowest_m = altitudes.iter().copied().fold(f32::MAX, f32::min);
     let highest_m = altitudes.iter().copied().fold(f32::MIN, f32::max);
@@ -224,10 +244,8 @@ pub(crate) fn load(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
             (MADE_UP.to_owned(), course)
         }
     };
-    Ok(Loaded {
-        view: Arc::new(view(name, &course)),
-        course: Arc::new(course),
-    })
+    let view = view(name, &course);
+    Ok(Loaded::new(course, view))
 }
 
 #[cfg(test)]

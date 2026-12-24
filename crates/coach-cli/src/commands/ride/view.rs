@@ -63,14 +63,16 @@ fn load(load: Load) -> String {
 /// How the ride is going, in time.
 fn time(snapshot: &RideSnapshot) -> String {
     let ridden = clock(snapshot.elapsed);
+    let ftp = snapshot
+        .ftp
+        .map_or_else(|| "no FTP".to_owned(), |ftp| format!("FTP {} W", ftp.0));
     if snapshot.steps.is_empty() {
-        format!("{ridden} ridden, FTP {} W", snapshot.ftp.0)
+        format!("{ridden} ridden, {ftp}")
     } else {
         format!(
-            "{ridden} ridden, {} left, intensity {} %, FTP {} W",
+            "{ridden} ridden, {} left, intensity {} %, {ftp}",
             countdown(snapshot.remaining),
             snapshot.intensity_percent,
-            snapshot.ftp.0
         )
     }
 }

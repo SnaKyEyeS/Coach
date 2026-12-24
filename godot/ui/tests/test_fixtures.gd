@@ -80,7 +80,7 @@ func _shows_what_is_there(stage: Stage, screen: String) -> void:
 			var shown := PackedStringArray()
 			for card in stage.shell.find_children("*", "BaseButton", true, false):
 				if card is SessionCard:
-					shown.append(str(card.card.title))
+					shown.append(str((card as SessionCard).card.title))
 			wanted.sort()
 			shown.sort()
 			equal(shown, wanted, "home has a card for every session and ride of its weeks")

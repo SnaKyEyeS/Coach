@@ -1,20 +1,18 @@
 extends Screen
-## The ride. Plain, or over the world slot when the ride has a world. Made anew
-## when the ride's set-up changes; every snapshot of `live_ride` only updates the
-## pieces. It fills the window whatever its size: everything scales with it.
+## The ride. Plain, or over the world slot when the ride has a world. Every
+## snapshot of `live_ride` only updates the pieces; over a world a change of the
+## ride's set-up does too. It fills the window whatever its size: everything scales with it.
 
 const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
+const WorldLayout := preload("res://ui/screens/ride/b2/layout.gd")
+const RideView := preload("res://ui/screens/ride/ride_view.gd")
 const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
 const SavedView := preload("res://ui/screens/ride/saved_view.gd")
 
-## How much longer one press makes a step.
-const EXTENSION_S := 60
-
-var layout: RideLayout
+var layout: RideView
 ## The ride whose FIT file was made on the screen after it.
 var _fit_made := ""
 var _asked_for := ""
-var zone_bar: ZoneBar
 var overlay: Overlay
 var _by_time := false
 ## The last snapshot, kept for the confirmation at the end and while the core
@@ -24,7 +22,7 @@ var last_setup := {}
 
 
 func watched() -> Array[String]:
-	return ["ride", "ride_setup", "live_ride", "review"]
+	return ["ride", "ride_setup", "live_ride", "ride_curve", "review"]
 
 
 func _ready() -> void:
@@ -39,6 +37,12 @@ func _exit_tree() -> void:
 func _on_changed(area: String) -> void:
 	if area == "live_ride":
 		_apply()
+	elif area == "ride_curve":
+		_apply_curve()
+	elif area == "ride_setup" and layout is WorldLayout and _same_world():
+		last_setup = core.object("ride_setup").ride
+		layout.show_setup(last_setup)
+		_apply_offers()
 	elif area == "review":
 		# Only the screen after the ride shows it.
 		if core.content("ride") is Dictionary:
@@ -71,17 +75,22 @@ func compose() -> Control:
 		var waiting := UI.label(text, "Muted")
 		waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return waiting
-	var world: WorldSlot = null
+	overlay = Overlay.new()
+	overlay.core = core
+	_apply_offers()
 	if _has_world():
 		var id := Format.text(last_setup, "world")
-		world = shell.world_for(id, _world_name(id), Format.text(core.object("worlds"), "quality"))
-	layout = RideLayout.new(last_setup, world, shell, args.get("compact", RideLayout.wanted_compact()))
-	zone_bar = layout.zone_bar
-	zone_bar.by_time = _by_time
-	overlay = Overlay.new()
-	overlay.has_steps = not (last_setup.get("steps", []) as Array).is_empty()
-	overlay.act.connect(act)
+		var over := WorldLayout.new(shell.world_for(id, _world_name(id), Format.text(core.object("worlds"), "quality")),
+			shell)
+		over.offer_wanted.connect(carry_out)
+		over.end_wanted.connect(overlay.ask_to_end)
+		layout = over
+	else:
+		layout = RideLayout.new(shell)
+	layout.by_time = _by_time
 	layout.add_child(overlay)
+	layout.show_setup(last_setup)
+	_apply_curve.call_deferred()
 	_apply.call_deferred()
 	return layout
 
@@ -120,10 +129,25 @@ func _world_name(id: String) -> String:
 	return id
 
 
+func _same_world() -> bool:
+	var set_up: Variant = core.object("ride_setup").get("ride")
+	return set_up != null and Format.text(set_up, "world") == Format.text(last_setup, "world")
+
+
+func _apply_curve() -> void:
+	var curve: Variant = core.object("ride_curve").get("ride")
+	if layout:
+		layout.show_curve(curve if curve else {})
+
+
 func _has_world() -> bool:
 	if last_setup.get("world"):
 		return true
-	return args.get("world", false)
+	return false
+
+
+func _apply_offers() -> void:
+	overlay.show_offers(CoreTypes.RideSetup.new(last_setup).offers)
 
 
 func _apply() -> void:
@@ -133,13 +157,30 @@ func _apply() -> void:
 	if not layout or last_live.is_empty():
 		return
 	layout.show_live(last_live)
+	_by_time = layout.by_time
 	var connected: bool = core.status() == "ready"
 	layout.set_stale(not connected)
 	overlay.show_state(last_live, core.status())
 
 
-func act(action: Variant) -> void:
-	core.act("act", {"action": action})
+## Sends what the core offers for `action`, as it is. Nothing happens if it
+## offers none, or refuses it: a key does what its button would.
+func carry_out(action: String) -> void:
+	for offer: Dictionary in last_setup.get("offers", []):
+		if offer.action == action and offer.refused_text == null and offer.command != null:
+			var result: Dictionary = await core.send(offer.command)
+			if not result.get("ok", false):
+				var failure: Dictionary = result.get("failure", {})
+				core.failed.emit(str(failure.get("message", "The core refused the command.")))
+			return
+
+
+func _offers(action: String) -> bool:
+	return last_setup.get("offers", []).any(func(offer: Dictionary) -> bool: return offer.action == action)
+
+
+func _pause_or_go_on() -> void:
+	carry_out(CoreTypes.Action.GO_ON if _offers(CoreTypes.Action.GO_ON) else CoreTypes.Action.PAUSE)
 
 
 func escape() -> void:
@@ -149,10 +190,7 @@ func escape() -> void:
 		return
 	if overlay.back():
 		return
-	if bool(last_live.get("is_paused", false)):
-		act("resume")
-	elif str(last_live.get("progress", "")) == "riding":
-		act("pause")
+	_pause_or_go_on()
 
 
 ## Keys of the ride; true if this one was one of them. A held key is one press,
@@ -160,31 +198,31 @@ func escape() -> void:
 func handle_key(key: InputEventKey) -> bool:
 	if not overlay or overlay.is_asking():
 		return false
-	var action: Variant = null
+	var action := ""
 	match key.keycode:
-		KEY_SPACE:
-			action = "toggle_pause"
-		KEY_UP, KEY_RIGHT:
-			action = {"harder": 1}
-		KEY_DOWN, KEY_LEFT:
-			action = {"harder": -1}
-		KEY_N:
-			action = "skip_step"
-		KEY_B:
-			action = "back"
-		KEY_E:
-			action = {"extend_step": EXTENSION_S}
-		KEY_P:
-			action = "switch_power_source"
-		KEY_Z:
+		KEY_SPACE, KEY_Z:
 			pass
+		KEY_UP, KEY_RIGHT:
+			action = CoreTypes.Action.HARDER
+		KEY_DOWN, KEY_LEFT:
+			action = CoreTypes.Action.EASIER
+		KEY_N:
+			action = CoreTypes.Action.SKIP
+		KEY_B:
+			action = CoreTypes.Action.BACK
+		KEY_E:
+			action = CoreTypes.Action.EXTEND
+		KEY_P:
+			action = CoreTypes.Action.SWITCH_POWER
 		_:
 			return false
 	if key.echo:
 		return true
-	if action == null:
-		zone_bar.toggle()
-		_by_time = zone_bar.by_time
+	if key.keycode == KEY_Z:
+		layout.toggle_zones()
+		_by_time = layout.by_time
+	elif key.keycode == KEY_SPACE:
+		_pause_or_go_on()
 	else:
-		act(action)
+		carry_out(action)
 	return true

@@ -95,6 +95,18 @@ client                                  host
 
 An example of every state, command, answer and failure is in `crates/coach-app-core/tests/golden/` (`states.json`, `commands.json`, `answers.json`, `failures.json`), long lists cut to three. A test compares them with the types. The rules for names, units and times are at the top of `crates/coach-app-core/src/wire.rs`.
 
+**What can be done** stands in the states as offers, each ready for a button:
+
+```json
+{"action": "forget", "label": "Forget", "command": {"forget_device": {"address": "00:11:22:33:44:55"}},
+ "refused_text": "In use by the ride.", "confirm_text": null, "about_text": null,
+ "is_advised": false, "is_chosen": false}
+```
+
+A client draws the offers it is given and sends their `command` as it is, in a `command` message; it never works out from a status or a text whether something can be done. `command` is always an object, `{"stop_search": null}` where there is nothing to say with it (the bare word is read as well); it is null where the rider has to give something first: `action` says what. With `refused_text` the button is shown and cannot be pressed. `confirm_text` is to be asked before.
+
+For GDScript, `godot/ui/data/core/core_types.gd` has a class for each object of the states; the test `reading` of `coach-app-core` writes it. `godot/ui/dev/fixtures/recorded/*.jsonl` are lines a host has really sent; the test `record` of `coach-host` writes them and says how they are to be read.
+
 - A choice is its name, `"start_ride"`, or an object with one field, `{"zoom":{"zoom":"in"}}`. A name may also be written as `{"start_ride": null}`.
 - Paths in commands (`import_file`) have to be absolute: the host's working directory is another one.
 - Whole numbers have to be written without a point: `5`, not `5.0`. Godot writes the second for a float; `core_client.gd` puts it right.
@@ -106,7 +118,12 @@ An example of every state, command, answer and failure is in `crates/coach-app-c
 - After `subscribe` the present state of every area asked for comes in one message, then only areas that have changed, whole. A state is not changed in part and never needs the one before.
 - **The areas in one `states` message belong together.** Take all of them in, then act on them. `live_ride` changes about five times a second during a ride, everything else at most once a second.
 - Changes less than 16 ms apart are sent together.
-- A client that attaches during a ride draws it from the first message (`ride`, `ride_setup`, `live_ride`); the chart of the last ten minutes is the answer to `ride_trace`.
+- `ride_setup` follows the ride: it is told again when a step begins, the rider changes something or the ride pauses. It has the workout with its steps and sets as they are now, and what can be done. `live_ride.ride.step` counts into `ride_setup.ride.workout.steps`.
+- `ride_road` has the road of the ride, null without one: its whole profile as altitudes at even distances (every 10 m, or wider on a road of more than 80 km), its map, and its climbs with their stretches. It is told once, when the ride starts. On a loop a climb may go on past the end of the lap: its `end_m` is then larger than `length_m`. `live_ride.road` says where on it the ride is, and which climb is near.
+- `live_ride.graph` says which part of the workout or of the road the graph shows now, movement included: draw from `from` to `to` and glide from one state to the next. For a road both are metres since the start of the ride; the place in the lap is what is left after whole laps. It is null in a ride with neither.
+- `ride_curve` has the power of the whole workout so far, in up to 600 places along the strip, and the times in the zones. It is told again when another place is full, and at least every ten seconds.
+- `route_picker` has the worlds and routes to choose from, with a preview of each. It is null until `open_routes` and after `close_routes`, because it is large. `choose_route` chooses a world and a route in one; every route comes with that command. What is chosen is in `preparation.chosen_place`, whether the picker is open or not.
+- A client that attaches during a ride draws it from the first message (`ride`, `ride_setup`, `ride_road`, `ride_curve`, `live_ride`); the chart of the last ten minutes is the answer to `ride_trace`.
 
 ## Commands
 

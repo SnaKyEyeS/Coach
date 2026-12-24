@@ -212,9 +212,6 @@ pub enum SetupError {
     /// The resistance is to follow a course, and there is none.
     #[error("the resistance follows a course, but no course is ridden")]
     NoCourse,
-    /// A ride without a workout, and no FTP.
-    #[error("the rider's FTP is not known")]
-    NoFtp,
     /// The FTP makes no sense.
     #[error(transparent)]
     Ftp(#[from] WorkoutError),
@@ -333,8 +330,8 @@ impl RideMachine {
                 (Engine::new(workout, config.engine), steps, Some(name))
             }
             _ => {
-                let ftp = config.ftp.ok_or(SetupError::NoFtp)?;
-                check_ftp(ftp)?;
+                config.ftp.map_or(Ok(()), check_ftp)?;
+                let ftp = config.ftp.unwrap_or(Watts(0));
                 (Engine::open_ended(ftp, config.engine), Arc::from([]), None)
             }
         };
@@ -415,10 +412,10 @@ impl RideMachine {
         self.engine.workout()
     }
 
-    /// The rider's FTP in this ride.
+    /// The rider's FTP in this ride, if it was known when it began.
     #[must_use]
-    pub fn ftp(&self) -> Watts {
-        self.engine.ftp()
+    pub fn ftp(&self) -> Option<Watts> {
+        Some(self.engine.ftp()).filter(|ftp| ftp.0 > 0)
     }
 
     /// The rider's body mass, if known.
@@ -493,11 +490,28 @@ impl RideMachine {
             }
         }
         self.record_target();
+        self.note_added();
         if is_over {
             self.control(true);
             self.finish(End::Finished);
         }
         !update.events.is_empty()
+    }
+
+    /// Has the steps say what was added to them.
+    fn note_added(&mut self) {
+        let mut added = (0..).map(|step| self.engine.added(step));
+        let is_said = self
+            .steps
+            .iter()
+            .all(|step| Some(step.added) == added.next());
+        if !is_said {
+            let steps = self.steps.iter().enumerate().map(|(index, step)| Step {
+                added: self.engine.added(index),
+                ..step.clone()
+            });
+            self.steps = steps.collect();
+        }
     }
 
     fn record_target(&mut self) {
@@ -523,7 +537,7 @@ impl RideMachine {
             return;
         }
         let sample = self.history_sample(timer);
-        self.history.push(sample);
+        self.history.push(sample, self.step_position());
         let Some(road) = &self.road else { return };
         let is_over = road.is_over();
         self.record(road.record());
@@ -883,6 +897,11 @@ impl RideMachine {
                 }
                 link(LinkStatus::Lost, None)
             }
+            // The journal knows links that are up or down, and this one is down.
+            Notice::Mute => {
+                device.mute(now);
+                link(LinkStatus::Lost, None)
+            }
             Notice::Stale(capability) => {
                 device.stale(*capability);
                 link(LinkStatus::Stale, Some(*capability))
@@ -899,9 +918,14 @@ impl RideMachine {
             | Notice::ReconnectFailed { .. }
             | Notice::Unavailable { .. }
             | Notice::ControlUnavailable(_)
-            | Notice::Malformed { .. } => Body::Diagnostic {
-                message: format!("{}: {notice:?}", device.name),
-            },
+            | Notice::Malformed { .. } => {
+                if matches!(notice, Notice::ReconnectFailed { .. }) {
+                    device.unreachable();
+                }
+                Body::Diagnostic {
+                    message: format!("{}: {notice:?}", device.name),
+                }
+            }
         };
         self.record(body);
         if is_trainer {
@@ -1193,13 +1217,18 @@ impl RideMachine {
     // ---- For the view -------------------------------------------------------
 
     fn step_position(&self) -> Option<StepPosition> {
-        let snapshot = self.engine.snapshot();
-        snapshot.step.map(|index| StepPosition {
-            index,
-            elapsed: snapshot.time_in_step,
-            remaining: snapshot.time_left_in_step,
-        })
+        step_position(&self.engine)
     }
+}
+
+/// Where in the workout it is, if there is one.
+fn step_position(engine: &Engine) -> Option<StepPosition> {
+    let snapshot = engine.snapshot();
+    snapshot.step.map(|index| StepPosition {
+        index,
+        elapsed: snapshot.time_in_step,
+        remaining: snapshot.time_left_in_step,
+    })
 }
 
 impl From<Order> for TrainerCommand {

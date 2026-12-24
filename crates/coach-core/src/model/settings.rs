@@ -388,9 +388,8 @@ pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
 );
 
 /// Which of Claude's models the coach in the app is. The values are the short names
-/// that Claude Code takes, and it takes each to the latest model of the name.
-///
-/// To confirm with the owner: the default.
+/// that Claude Code takes, and it takes each to the latest model of the name. The default
+/// is the owner's.
 pub static COACH_MODEL: Setting<String> = Setting::choice(
     "coach.model",
     "The coach's model",
@@ -402,6 +401,23 @@ pub static COACH_MODEL: Setting<String> = Setting::choice(
         option("sonnet", "Sonnet"),
         option("opus", "Opus: uses more"),
         option("fable", "Fable: the largest, uses the most"),
+    ],
+);
+
+/// How much the coach thinks before it answers, in the words of Claude Code's `--effort`.
+/// The owner's (2026-12-24), with the default.
+pub static COACH_EFFORT: Setting<String> = Setting::choice(
+    "coach.effort",
+    "The coach's effort",
+    "Higher effort: slower answers and more of your subscription's usage, for more careful \
+     planning. A change counts from your next message, and the conversation goes on.",
+    "medium",
+    &[
+        option("low", "Low: quickest, uses the least"),
+        option("medium", "Medium"),
+        option("high", "High"),
+        option("xhigh", "Very high"),
+        option("max", "Highest: slowest, uses the most"),
     ],
 );
 
@@ -534,6 +550,19 @@ pub static ZONE_BAR: Setting<String> = Setting::choice(
     ],
 );
 
+/// Which FTP test the sessions of a plan mean that ask for one (decision 316).
+pub static FTP_TEST: Setting<String> = Setting::choice(
+    "ride.ftp_test",
+    "FTP test",
+    "Which test is ridden when your plan asks for one. It also decides how long that session \
+     counts in the calendar.",
+    "ramp",
+    &[
+        option("ramp", "Ramp test"),
+        option("twenty_minutes", "20-minute test"),
+    ],
+);
+
 /// The colours of the interface.
 pub static THEME: Setting<String> = Setting::choice(
     "interface.theme",
@@ -565,6 +594,7 @@ pub static ALL: &[&SettingSpec] = &[
     &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,
     &GRADIENT_FELT.spec,
+    &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
     &WORLDS_DIRECTORY.spec,
@@ -576,6 +606,7 @@ pub static ALL: &[&SettingSpec] = &[
     &ZOOM.spec,
     &COACH_ANSWER_WAIT.spec,
     &COACH_MODEL.spec,
+    &COACH_EFFORT.spec,
 ];
 
 #[cfg(test)]
@@ -600,6 +631,13 @@ mod tests {
         assert_eq!(
             check("strava.publish", &text("maybe")).map_err(|error| error.to_string()),
             Err("strava.publish must be one of ask, always, never, not \"maybe\"".to_owned())
+        );
+        assert_eq!(
+            check("coach.effort", &text("heroic")).map_err(|error| error.to_string()),
+            Err(
+                "coach.effort must be one of low, medium, high, xhigh, max, not \"heroic\""
+                    .to_owned()
+            )
         );
         assert!(check("interface.zoom", &SettingValue::Integer(301)).is_err());
         assert!(check("interface.zoom", &SettingValue::Number(100.0)).is_err());

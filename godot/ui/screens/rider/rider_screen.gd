@@ -26,12 +26,12 @@ func compose() -> Control:
 	var right := UI.vbox(16)
 	for proposal in core.object("proposals").get("pending", []):
 		if _about_profile(proposal):
-			var card := ProposalCard.new(proposal, "profile")
+			var card := ProposalPanel.new(proposal, "profile")
 			card.answered.connect(func(id: String, accept: bool) -> void:
 				core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 			right.add_child(card)
 	for proposal in _lately_applied():
-		var card := ProposalCard.new(proposal, "profile")
+		var card := ProposalPanel.new(proposal, "profile")
 		card.undo_wanted.connect(func(id: String) -> void: core.act("undo", {"id": id}))
 		right.add_child(card)
 	if not narrow:

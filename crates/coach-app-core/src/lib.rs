@@ -91,13 +91,16 @@
 //! | [`proposals`] | [`App::proposals`] | What the coach and the app suggest |
 //! | [`fitness`] | [`App::fitness`] | Load, fitness, fatigue, power curve |
 //! | [`prepare`] | [`App::preparation`] | Before the ride |
-//! | [`ride`] | [`App::ride`], [`App::ride_setup`], [`App::live_ride`] | The ride: its stage, what stands still, what moves |
+//! | [`ride`] | [`App::ride`], [`App::ride_setup`], [`App::ride_road`], [`App::ride_curve`], [`App::live_ride`] | The ride: its stage, what stands still, what moves |
 //! | [`settings`] | [`App::settings`] | Settings |
 //! | [`coach`] | none; queries and commands | Conversations, the record of the coach's calls |
 //! | [`worlds`] | [`App::worlds`] | The virtual worlds to choose from |
 //! | [`sync`] | [`App::sync`] | The connection to intervals.icu |
 //! | [`system`] | [`App::system`] | The data directory, the coach's connection |
 //! | [`notices`] | [`App::notices`] | What went wrong in the background |
+//!
+//! What can be done about something in a state stands beside it as an
+//! [`Offer`](offer::Offer).
 //!
 //! To add an area: a module with its state, a line in [`wire`]'s list of areas, a
 //! `load` that makes it from the store with a line in `Core::refresh` saying what it
@@ -121,6 +124,7 @@ pub mod launch;
 pub mod library;
 mod measure;
 pub mod notices;
+pub mod offer;
 pub mod plan;
 pub mod prepare;
 pub mod preview;

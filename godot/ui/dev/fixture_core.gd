@@ -15,13 +15,15 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const CONNECTIONS := {"connected": "connected", "silent": "connected, no signal",
-	"searching": "not in reach yet", "lost": "lost, connecting again"}
 const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
 	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync", "system",
 	"worlds"]
 
+## The core's words for what a ride not yet begun refuses.
+const NOT_STARTED := "The ride has not started yet: it begins when you pedal."
+
 ## Every command sent, for tests.
+
 var sent: Array[Dictionary] = []
 ## The next commands fail with this message.
 var fail_with := ""
@@ -145,7 +147,8 @@ class Reply extends RefCounted:
 	signal done(result: Dictionary)
 
 
-func send(command: Dictionary) -> Signal:
+func send(given: Variant) -> Signal:
+	var command: Dictionary = {given: null} if given is String else given
 	sent.append(command)
 	var reply := Reply.new()
 	_replies.append(reply)
@@ -209,24 +212,6 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 				upload.open.asks_to_upload = false
 				upload.open.upload_text = "Waiting to be sent to intervals.icu" if arguments.send else null
 				set_area("review", upload)
-		"search_devices", "stop_search":
-			_set_field("devices", "search", "searching" if name_of == "search_devices" else "idle")
-			_set_field("devices", "search_text", "Searching…" if name_of == "search_devices" else null)
-		"use_device":
-			_change_devices(func(devices: Dictionary) -> void:
-				for device in devices.remembered:
-					if str(device.address) == str(arguments.address):
-						device.used_as = arguments.used_as)
-		"remember_device":
-			_change_devices(func(devices: Dictionary) -> void:
-				for found in devices.nearby.duplicate():
-					if str(found.address) == str(arguments.address):
-						devices.nearby.erase(found)
-						devices.remembered.append(device_card(found.address, found.name, found.kind, "searching", "nothing")))
-		"forget_device":
-			_change_devices(func(devices: Dictionary) -> void:
-				devices.remembered = devices.remembered.filter(
-					func(d: Dictionary) -> bool: return str(d.address) != str(arguments.address)))
 		"connect_intervals", "disconnect_intervals":
 			_set_field("sync", "account", "connected" if name_of == "connect_intervals" else "not_connected")
 		"measure_data", "sync_now":
@@ -341,80 +326,6 @@ func _set_figure(arguments: Dictionary) -> void:
 	set_area("rider", rider)
 
 
-## Starts the recorded ride at its first snapshot.
-func _change_devices(change: Callable) -> void:
-	var devices: Dictionary = _content.devices.duplicate(true)
-	change.call(devices)
-	set_area("devices", devices)
-
-
-## A remembered device as the core describes one.
-static func device_card(address: String, name_of: String, kind: String, connection: String,
-		used_as: String, possible: Array = [], battery: Variant = null, problem: Variant = null) -> Dictionary:
-	var labels := {"power": "Power reference and cadence", "trainer": "Trainer",
-		"heart_rate": "Heart rate", "cadence": "Cadence", "nothing": "Not used"}
-	var uses := possible if possible else ["nothing"]
-	return {"address": address, "name": name_of, "kind": kind, "connection": connection,
-		"connection_text": CONNECTIONS[connection], "problem": problem, "used_as": used_as,
-		"used_as_text": labels[used_as], "uses": uses.map(func(use: String) -> Dictionary:
-			return {"used_as": use, "label": labels[use]}),
-		"possible_uses": uses, "capabilities": [], "is_simulated": false,
-		"battery_percent": battery, "is_in_use": false}
-
-
-## A devices page in one of the states worth showing.
-func show_devices(state: String) -> void:
-	var devices := {"remembered": [], "nearby": [], "search": "idle", "status": object_of("devices").get("status", [])}
-	var found := [{"address": "D1", "name": "KICKR CORE 2", "kind": "Trainer", "signal_dbm": -58,
-		"is_simulated": false}, {"address": "D4", "name": "TEMP 4F2A", "kind": "Temperature sensor",
-		"signal_dbm": -71, "is_simulated": false}]
-	var pedals := device_card("D2", "Assioma PRO RS", "Power meter", "connected", "power",
-		["power", "cadence", "nothing"], 34)
-	var strap := device_card("D3", "Polar H10", "Heart-rate strap", "connected", "heart_rate",
-		["heart_rate", "nothing"], 64)
-	var trainer := device_card("D1", "KICKR CORE 2", "Trainer", "connected", "trainer",
-		["power", "trainer", "nothing"])
-	match state:
-		"searching":
-			devices.search = "searching"
-		"off":
-			devices.search = {"failed": "Bluetooth is not available: no adapter found"}
-		"found":
-			devices.search = "searching"
-			devices.nearby = found
-		"connecting":
-			for card in [pedals, strap, trainer]:
-				card.connection = "searching"
-			devices.remembered = [pedals, trainer, strap]
-		"connected":
-			devices.remembered = [pedals, trainer, strap]
-			devices.nearby = [found[1]]
-		"lost":
-			pedals.connection = "lost"
-			strap.connection = "silent"
-			devices.remembered = [pedals, trainer, strap]
-		"held":
-			trainer.connection = "searching"
-			trainer.problem = "device busy: KICKR CORE 2 (close other apps using it: phone, head unit, Zwift, Wahoo app)"
-			devices.remembered = [pedals, trainer, strap]
-	for card in devices.remembered:
-		card.connection_text = CONNECTIONS[card.connection]
-	devices.search_text = null
-	if devices.search is Dictionary:
-		devices.search_text = "Devices cannot be searched for: " + devices.search.failed
-	elif devices.search == "searching":
-		devices.search_text = "Searching…"
-	set_area("devices", devices)
-	# Only what is connected says something.
-	var said := {"D2": [{"power_w": 172}, "172 W"], "D1": [{"power_w": 175}, "175 W"],
-		"D3": [{"heart_rate": 128}, "128 bpm"]}
-	var readings: Array = []
-	for card in devices.remembered:
-		if card.connection == "connected":
-			readings.append({"address": card.address, "value": said[card.address][0], "text": said[card.address][1]})
-	set_area("readings", {"devices": readings})
-
-
 ## The services it was asked to start again.
 var restarted: Array[String] = []
 
@@ -460,6 +371,7 @@ func start_ride(with_world: bool, world_id := "larch_climb") -> void:
 	var setup: Dictionary = _data.ride_setup.duplicate(true)
 	if with_world:
 		setup.world = world_id
+	setup.offers = _ride_offers("riding")
 	_content.ride_setup = {"ride": setup}
 	_content.live_ride = {"ride": null}
 	_revisions.ride_setup = revision("ride_setup") + 1
@@ -471,13 +383,58 @@ func start_ride(with_world: bool, world_id := "larch_climb") -> void:
 	set_process(true)
 
 
+## What the core offers in a ride at `progress`, as `ride/offers.rs` words it.
+func _ride_offers(progress: String) -> Array:
+	var is_ready := progress == "ready"
+	var finished := progress == "finished"
+	var offers: Array = []
+	if is_ready:
+		offers.append(_offer("start", "Start now", "start",
+			{"about_text": "Your first pedal strokes do it as well."}))
+	elif progress.begins_with("paused"):
+		offers.append(_offer("go_on", "Carry on", "resume", {"is_advised": true}))
+	elif not finished:
+		offers.append(_offer("pause", "Pause", "pause"))
+	if not finished:
+		var waiting := {"refused_text": NOT_STARTED} if is_ready else {}
+		offers.append_array([_offer("skip", "Skip to Easy · 95 W", "skip_step", waiting),
+			_offer("back", "Back", "back", waiting), _offer("extend", "1 min more", {"extend_step": 60}, waiting),
+			_offer("easier", "Easier", {"harder": -1}), _offer("harder", "Harder", {"harder": 1}),
+			_offer("switch_power", "Use the trainer's power", "switch_power_source")])
+	offers.append(_offer("save", "Save ride", "save",
+		{"is_advised": finished, "refused_text": NOT_STARTED if is_ready else null}))
+	offers.append(_offer("discard", "Discard ride", "discard", {} if is_ready else
+		{"confirm_text": "Discard this ride? Nothing of it is kept, and this cannot be undone."}))
+	return offers
+
+
+func _offer(action: String, label: String, act: Variant, more := {}) -> Dictionary:
+	var offer := {"action": action, "label": label, "command": {"act": {"action": act}},
+		"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false, "is_chosen": false}
+	offer.merge(more, true)
+	return offer
+
+
 ## Shows one snapshot of the recording and stays there.
 func show_snapshot(index: int, overrides := {}) -> void:
 	_replay_index = index % _data.replay.size()
 	var live: Dictionary = _data.replay[_replay_index].live.duplicate(true)
 	live.merge(overrides, true)
 	_say(live)
+	_offer_for(str(live.progress))
 	set_area("live_ride", {"ride": live})
+
+
+## The set-up's offers follow the ride.
+func _offer_for(progress: String) -> void:
+	var set_up: Variant = _content.get("ride_setup", {}).get("ride")
+	if not set_up:
+		return
+	var offers := _ride_offers(progress)
+	if set_up.offers != offers:
+		var setup: Dictionary = set_up.duplicate(true)
+		setup.offers = offers
+		set_area("ride_setup", {"ride": setup})
 
 
 func hold() -> void:
@@ -518,6 +475,7 @@ func _act(action: Variant) -> void:
 				"directory": "2026-12-23T16-00-00Z" if saved else null, "problems": problems,
 				"trainer": {"released_by": "level-road"}}})
 			return
+	_offer_for(str(live.progress))
 	_say(live)
 	set_process(live.progress == "riding")
 	set_area("live_ride", {"ride": live})
@@ -609,7 +567,7 @@ class FixtureChat extends Node:
 			"sessions_not_listed": 0, "not_listed_text": null}
 
 	func _say(event: Dictionary) -> void:
-		_core.event.emit("chat", event)
+		_core.emit_signal("event", "chat", event)
 
 	func _failure(kind: String) -> Dictionary:
 		var failure := {"kind": kind, "message": FAILURES[kind], "remedy": REMEDIES[kind]}
@@ -662,7 +620,7 @@ class FixtureChat extends Node:
 
 	## A change carried out the moment it was made: it was never waiting.
 	func _apply_freely() -> void:
-		var proposals: Dictionary = _core._content.proposals.duplicate(true)
+		var proposals: Dictionary = (_core.get("_content") as Dictionary).proposals.duplicate(true)
 		for proposal in proposals.pending:
 			if str(proposal.id) == PROPOSAL:
 				var done: Dictionary = proposal.duplicate(true)

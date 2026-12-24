@@ -29,9 +29,9 @@
         "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
         "tags": ["endurance"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {"duration_s": 3600, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 300, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -42,16 +42,16 @@
         "description": "Zone 2 with three tempo blocks.",
         "tags": ["endurance", "tempo"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 600, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
           {
             "repeat": 3,
             "steps": [
               {"duration_s": 600, "target": {"type": "range", "low": 76, "high": 84, "unit": "percent_ftp"}, "cue": "Tempo"},
-              {"duration_s": 300, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 62, "unit": "percent_ftp"}, "cue": "Endurance"}
             ]
           },
-          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -62,15 +62,15 @@
         "description": "Hard but steady.",
         "tags": ["sweet spot"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 720, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 3,
             "steps": [
               {"duration_s": 600, "target": {"type": "range", "low": 87, "high": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
-              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 480, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -81,15 +81,15 @@
         "description": "Hard but steady.",
         "tags": ["sweet spot"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 720, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 3,
             "steps": [
               {"duration_s": 900, "target": {"type": "range", "low": 87, "high": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
-              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 300, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -100,15 +100,15 @@
         "description": "Hard but steady.",
         "tags": ["sweet spot"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 2,
             "steps": [
               {"duration_s": 1200, "target": {"type": "range", "low": 89, "high": 94, "unit": "percent_ftp"}, "cue": "Sweet spot"},
-              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -118,15 +118,15 @@
         "name": "Threshold 3 × 10",
         "tags": ["threshold"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 3,
             "steps": [
               {"duration_s": 600, "target": {"type": "range", "low": 95, "high": 100, "unit": "percent_ftp"}, "cue": "Threshold"},
-              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -136,16 +136,15 @@
         "name": "Threshold 2 × 15",
         "tags": ["threshold"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 2,
             "steps": [
               {"duration_s": 900, "target": {"type": "range", "low": 97, "high": 103, "unit": "percent_ftp"}, "cue": "Threshold"},
-              {"duration_s": 480, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 480, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 240, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 840, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -156,7 +155,7 @@
         "description": "Two minutes just under threshold, one above, three times over.",
         "tags": ["threshold"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 3,
             "steps": [
@@ -167,11 +166,10 @@
                   {"duration_s": 60, "target": {"type": "steady", "value": 108, "unit": "percent_ftp"}, "cue": "Over"}
                 ]
               },
-              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -182,7 +180,7 @@
         "description": "Bergs, seated, at a low cadence.",
         "tags": ["climbing"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 8,
             "steps": [
@@ -192,11 +190,10 @@
                 "cue": "Climb, seated",
                 "cadence_rpm": {"low": 60, "high": 70}
               },
-              {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 780, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -207,16 +204,16 @@
         "description": "Bergs.",
         "tags": ["climbing"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 6,
             "steps": [
               {"duration_s": 120, "target": {"type": "range", "low": 121, "high": 132, "unit": "percent_ftp"}, "cue": "Climb"},
-              {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 600, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -227,17 +224,16 @@
         "description": "Zone 2 with three short efforts, before an event.",
         "tags": ["openers"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
-          {"duration_s": 600, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
           {
             "repeat": 3,
             "steps": [
               {"duration_s": 60, "target": {"type": "steady", "value": 116, "unit": "percent_ftp"}, "cue": "Opener"},
-              {"duration_s": 240, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"}
+              {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 300, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 480, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
@@ -247,10 +243,19 @@
         "name": "Endurance 60 min",
         "tags": ["endurance"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {"duration_s": 2700, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 300, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
+      }
+    },
+    {
+      "code": "REC",
+      "workout": {
+        "name": "Recovery spin",
+        "description": "Very easy, legs only. For a day on which a planned ride would be too much.",
+        "tags": ["recovery"],
+        "steps": [{"duration_s": 2400, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Very easy"}]
       }
     }
   ],
@@ -261,113 +266,276 @@
         "name": "Sweet spot 2 × 10",
         "tags": ["sweet spot"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 720, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 2,
             "steps": [
               {"duration_s": 600, "target": {"type": "range", "low": 87, "high": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
-              {"duration_s": 300, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 480, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
     {"date": "2026-12-09", "workout": "E"},
     {"date": "2026-12-10", "workout": "E60"},
-    {"date": "2026-12-12", "title": "Long ride", "duration_s": 7200, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2026-12-12",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 5700, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible."
+    },
     {"date": "2026-12-15", "workout": "SS1"},
     {"date": "2026-12-16", "workout": "E"},
     {"date": "2026-12-17", "workout": "E+T"},
-    {"date": "2026-12-19", "title": "Long ride", "duration_s": 8100, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2026-12-19",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 6600, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible."
+    },
     {"date": "2026-12-20", "workout": "E", "notes": "Optional."},
     {"date": "2026-12-22", "workout": "SS1"},
     {"date": "2026-12-23", "workout": "E"},
     {"date": "2026-12-24", "workout": "E+T"},
-    {"date": "2026-12-26", "title": "Long ride", "duration_s": 9000, "notes": "Zone 2, outdoors when possible. Christmas: move days around freely."},
+    {
+      "date": "2026-12-26",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 7500, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Christmas: move days around freely."
+    },
     {"date": "2026-12-27", "workout": "E", "notes": "Optional."},
     {"date": "2026-12-29", "workout": "E60"},
     {"date": "2026-12-30", "workout": "E60", "notes": "Easy: the test is tomorrow."},
     {
       "date": "2026-12-31",
-      "title": "FTP test",
-      "duration_s": 2700,
-      "notes": "Ramp test or 20 min test, after an easy day. Update the FTP afterwards."
+      "test": "ftp",
+      "notes": "After an easy day. The settings say which test. The app proposes the new FTP afterwards."
     },
-    {"date": "2027-01-02", "title": "Long ride", "duration_s": 6300, "notes": "Zone 2, outdoors when possible. Easy week."},
+    {
+      "date": "2027-01-02",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 4800, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Easy week."
+    },
     {"date": "2027-01-03", "workout": "E", "notes": "Optional."},
     {"date": "2027-01-05", "workout": "SS2"},
     {"date": "2027-01-06", "workout": "E"},
     {"date": "2027-01-07", "workout": "E+T"},
-    {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2027-01-09",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 8400, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible."
+    },
     {"date": "2027-01-10", "workout": "E", "notes": "Optional."},
     {"date": "2027-01-12", "workout": "SS2"},
     {"date": "2027-01-13", "workout": "E"},
     {"date": "2027-01-14", "workout": "E+T"},
-    {"date": "2027-01-16", "title": "Long ride", "duration_s": 10800, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2027-01-16",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 9300, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible."
+    },
     {"date": "2027-01-17", "workout": "E", "notes": "Optional."},
     {"date": "2027-01-19", "workout": "SS3"},
     {"date": "2027-01-20", "workout": "E"},
     {"date": "2027-01-21", "workout": "E+T"},
-    {"date": "2027-01-23", "title": "Long ride", "duration_s": 11700, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2027-01-23",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 10200, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible."
+    },
     {"date": "2027-01-24", "workout": "E", "notes": "Optional."},
     {"date": "2027-01-26", "workout": "SS1"},
     {"date": "2027-01-27", "workout": "E"},
     {"date": "2027-01-28", "workout": "E60"},
-    {"date": "2027-01-30", "title": "Long ride", "duration_s": 7200, "notes": "Zone 2, outdoors when possible. Easy week."},
+    {
+      "date": "2027-01-30",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 5700, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Easy week."
+    },
     {"date": "2027-01-31", "workout": "E", "notes": "Optional."},
     {"date": "2027-02-02", "workout": "T1"},
     {"date": "2027-02-03", "workout": "E"},
     {"date": "2027-02-04", "workout": "B2"},
     {
       "date": "2027-02-06",
-      "title": "Long ride",
-      "duration_s": 12600,
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 11100, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
       "notes": "Zone 2, outdoors when possible. Start eating 60 g of carbohydrates per hour."
     },
     {"date": "2027-02-07", "workout": "E", "notes": "Optional."},
     {"date": "2027-02-09", "workout": "T1"},
     {"date": "2027-02-10", "workout": "E"},
     {"date": "2027-02-11", "workout": "B1"},
-    {"date": "2027-02-13", "title": "Long ride", "duration_s": 14400, "notes": "Zone 2, outdoors when possible. Outdoors if the weather allows."},
+    {
+      "date": "2027-02-13",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 12900, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Outdoors if the weather allows."
+    },
     {"date": "2027-02-14", "workout": "E", "notes": "Optional."},
     {"date": "2027-02-16", "workout": "T2"},
     {"date": "2027-02-17", "workout": "E"},
     {"date": "2027-02-18", "workout": "B2"},
-    {"date": "2027-02-20", "title": "Long ride", "duration_s": 15300, "notes": "Zone 2, outdoors when possible. Raise fuelling towards 80 g/h."},
+    {
+      "date": "2027-02-20",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 13800, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Raise fuelling towards 80 g/h."
+    },
     {"date": "2027-02-21", "workout": "E", "notes": "Optional."},
     {"date": "2027-02-23", "workout": "E60"},
     {"date": "2027-02-24", "workout": "E60", "notes": "Easy: the test is tomorrow."},
     {
       "date": "2027-02-25",
-      "title": "FTP test",
-      "duration_s": 2700,
-      "notes": "Ramp test or 20 min test, after an easy day. Update the FTP afterwards."
+      "test": "ftp",
+      "notes": "After an easy day. The settings say which test. The app proposes the new FTP afterwards."
     },
-    {"date": "2027-02-27", "title": "Long ride", "duration_s": 9000, "notes": "Zone 2, outdoors when possible. Easy week."},
+    {
+      "date": "2027-02-27",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 7500, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Easy week."
+    },
     {"date": "2027-02-28", "workout": "E", "notes": "Optional."},
     {"date": "2027-03-02", "workout": "OU"},
     {"date": "2027-03-03", "workout": "E"},
     {"date": "2027-03-04", "workout": "B1"},
     {
       "date": "2027-03-06",
-      "title": "Long ride",
-      "duration_s": 16200,
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 14700, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
       "notes": "Zone 2, outdoors when possible. Include 5 to 6 bergs in the last 2 h."
     },
     {"date": "2027-03-07", "workout": "E", "notes": "Optional."},
     {"date": "2027-03-09", "workout": "T2"},
     {"date": "2027-03-10", "workout": "E"},
     {"date": "2027-03-11", "workout": "B2"},
-    {"date": "2027-03-13", "title": "Long ride", "duration_s": 18000, "notes": "Zone 2, outdoors when possible. Ride the event kit, tyres and food."},
+    {
+      "date": "2027-03-13",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 16500, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible. Ride the event kit, tyres and food."
+    },
     {"date": "2027-03-14", "workout": "E", "notes": "Optional."},
     {"date": "2027-03-16", "workout": "OU"},
     {"date": "2027-03-17", "workout": "E"},
     {"date": "2027-03-18", "workout": "B1"},
     {
       "date": "2027-03-20",
-      "title": "Long ride",
-      "duration_s": 19800,
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 18300, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
       "notes": "Zone 2, outdoors when possible. Dress rehearsal, about 130 to 140 km on a hilly local loop, with short steep climbs in the last 2 h, at event pace and fuelling. Bad weather: 3 h indoors with 6 × 2 min climbs in the last hour, and 2 h 30 of Zone 2 on Sunday."
     },
     {"date": "2027-03-21", "workout": "E", "notes": "Optional."},
@@ -379,7 +547,7 @@
         "name": "Short climbs 4 × 1",
         "tags": ["climbing"],
         "steps": [
-          {"duration_s": 900, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 4,
             "steps": [
@@ -389,36 +557,58 @@
                 "cue": "Climb, seated",
                 "cadence_rpm": {"low": 60, "high": 70}
               },
-              {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+              {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 600, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 840, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
-    {"date": "2027-03-27", "title": "Long ride", "duration_s": 10800, "notes": "Zone 2, outdoors when possible."},
+    {
+      "date": "2027-03-27",
+      "workout": {
+        "name": "Long ride",
+        "tags": ["endurance", "long ride"],
+        "steps": [
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 9300, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Zone 2, outdoors when possible."
+    },
     {
       "date": "2027-03-30",
       "workout": {
         "name": "Endurance with 3 × 3",
         "tags": ["endurance"],
         "steps": [
-          {"duration_s": 600, "target": {"type": "ramp", "from": 45, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
-          {"duration_s": 900, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 900, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
           {
             "repeat": 3,
             "steps": [
               {"duration_s": 180, "target": {"type": "steady", "value": 92, "unit": "percent_ftp"}, "cue": "Sweet spot"},
-              {"duration_s": 180, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"}
+              {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
             ]
           },
-          {"duration_s": 720, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
-          {"duration_s": 300, "target": {"type": "ramp", "from": 65, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+          {"duration_s": 1020, "target": {"type": "steady", "value": 62, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 600, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
         ]
       }
     },
-    {"date": "2027-03-31", "title": "Easy ride", "duration_s": 2700, "notes": "Easy. Rest on Friday."},
+    {
+      "date": "2027-03-31",
+      "workout": {
+        "name": "Easy ride",
+        "tags": ["endurance"],
+        "steps": [
+          {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+          {"duration_s": 1800, "target": {"type": "range", "low": 61, "high": 71, "unit": "percent_ftp"}, "cue": "Endurance"},
+          {"duration_s": 300, "target": {"type": "ramp", "from": 60, "to": 45, "unit": "percent_ftp"}, "cue": "Cool-down"}
+        ]
+      },
+      "notes": "Easy. Rest on Friday."
+    },
     {"date": "2027-04-01", "workout": "OPEN"}
   ]
 }

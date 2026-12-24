@@ -1,48 +1,15 @@
-//! FTP tests: the protocols as workouts, and what a finished one says.
-//!
-//! The figures are conventions, not physiology. Looked up on 2026-12-24:
-//!
-//! - **The ramp.** TrainerRoad describes its own test: "Starting with a 5-minute
-//!   warmup", then it "gradually increases power in one-minute steps", from "a low
-//!   percentage of a rider's previous FTP", and "We use 75% of your best one-minute
-//!   power output as your FTP" (trainerroad.com, "Introducing the Group Ramp Test";
-//!   the same in its help pages 360006903031 and 360003910912). Zwift Insider gives
-//!   the same 75 % for Zwift's ramp test, whose steps are 20 W.
-//!   CONFIRMED by the source: 5 min of warm-up, steps of a minute, 75 %.
-//! - **Its size.** TrainerRoad publishes no figures. In its forum (thread 19124) a
-//!   user reads them off the workout: "Starting at 46% of FTP for the warm-up, then
-//!   bumps to 52%, 58%, 64% ... until failure"; a member of its staff remembers 5 or
-//!   6 %. SECOND-HAND, and taken over: before, the warm-up was at 50 % and the first
-//!   step below it, at 46 %. The result does not depend on it, only how long the test
-//!   is.
-//! - **95 % of 20 minutes**, CONFIRMED in the literature: "95% of the mean power
-//!   output during a maximal 20-min effort", after H. Allen and A. Coggan, *Training
-//!   and Racing with a Power Meter* (VeloPress 2010), in a study of 19 trained
-//!   cyclists of whom 17 held the result for an hour (PubMed Central, PMC6886609).
-//!   Its test differs from ours in the warm-up: 20 min at 65 % of FTP, three fast
-//!   minutes, 5 min easy, 5 min at full effort, 10 min easy. Ours has 15 min in place
-//!   of the first 31, as in the mock-up, and is easier in between.
-//! - The length of the cool-down is ours for the ramp; for the long test the study
-//!   has 10 to 15 min.
-//!
-//! # What the long test needs from a trainer
-//!
-//! In its hard efforts the rider chooses the power, so the trainer must resist without
-//! a target. A free-ride step releases the trainer (decision 61), and with one gear
-//! there is then next to nothing to push against. So **it cannot be ridden well yet**
-//! on a trainer with a single cog. It needs those steps ridden on a slope, and virtual
-//! gears to choose the power on it; neither exists inside a workout yet. The ramp is
-//! ridden in ERG mode and needs none of this.
+//! FTP tests: what is offered, what a finished one says, and those that were ridden. The
+//! protocols themselves are in [`coach_core::ftp_test`].
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+pub use coach_core::ftp_test::FtpProtocol;
 use coach_core::metrics::best_averages;
 use coach_core::model::{
     Change, EntityLink, Id, ProfileField, Proposal, ProposalStatus, Ride, Source,
 };
 use coach_core::units::Watts;
-use coach_core::workout::{CadenceTarget, Step, Target, Workout};
 use coach_record::Ride as Replayed;
 use coach_store::Reader;
 use jiff::civil::Date;
@@ -56,30 +23,6 @@ use crate::proposals;
 use crate::review::by_step;
 use crate::view::format::clock;
 use crate::wire::Span;
-
-/// The warm-up and, a step above it, the first minute of the ramp.
-const RAMP_WARM_UP: f64 = 46.0;
-const RAMP_RISE: f64 = 6.0;
-/// Up to 196 % of FTP, just under what a workout may ask for: far above anything
-/// a rider whose FTP is roughly right can reach.
-const RAMP_STEPS: u32 = 25;
-const RAMP_SHARE: f64 = 0.75;
-/// See [`FtpProtocol::assumed_ftp`]: warm-up at 92 W, then 104 W and 12 W more each
-/// minute, up to 392 W. A convention of ours.
-const RAMP_ASSUMED: Watts = Watts(200);
-const RAMP_BEST_S: u32 = 60;
-const LONG_SHARE: f64 = 0.95;
-const LONG_BEST_S: u32 = 1200;
-
-/// A way to test the FTP.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FtpProtocol {
-    /// Steps of a minute, each harder, until the rider cannot go on.
-    Ramp,
-    /// Twenty minutes as hard as can be held evenly.
-    TwentyMinutes,
-}
 
 /// What a finished test says.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -158,7 +101,7 @@ pub(crate) fn find_past(core: &Core) -> Result<()> {
                 .read_journal()
                 .ok()
                 .and_then(|mut journal| Replayed::read(&mut journal).ok());
-            let result = replayed.and_then(|ride| protocol.evaluate(&by_step(&ride)));
+            let result = replayed.and_then(|ride| evaluate(protocol, &by_step(&ride)));
             (protocol, result)
         });
         lock(&core.tests).insert(ride.id, test);
@@ -239,160 +182,44 @@ pub(crate) fn offers() -> Vec<TestOffer> {
     FtpProtocol::ALL.into_iter().map(offer).collect()
 }
 
-impl FtpProtocol {
-    /// Every protocol.
-    pub const ALL: [Self; 2] = [Self::Ramp, Self::TwentyMinutes];
-
-    /// The tag its workout is known by, also when a plan uses it.
-    #[must_use]
-    pub fn tag(self) -> &'static str {
-        match self {
-            Self::Ramp => "ftp-test-ramp",
-            Self::TwentyMinutes => "ftp-test-20-min",
-        }
-    }
-
-    /// The protocol a workout follows, by its tag.
-    #[must_use]
-    pub fn of(workout: &Workout) -> Option<Self> {
-        let has = |protocol: &Self| workout.tags.iter().any(|tag| tag == protocol.tag());
-        Self::ALL.into_iter().find(has)
-    }
-
-    /// Its name on the screen.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Ramp => "Ramp test",
-            Self::TwentyMinutes => "20-minute test",
-        }
-    }
-
-    /// What it is like, and how the result is found.
-    #[must_use]
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::Ramp => {
-                "Short, very hard at the end, no pacing to get right. The trainer holds each \
-                 target, which rises every minute. Keep pedalling until you can no longer hold \
-                 your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % \
-                 of your best minute."
-            }
-            Self::TwentyMinutes => {
-                "One long even effort; you set the pace. The trainer does not hold a target \
-                 during the hard efforts: you choose the power with cadence and gears. FTP is \
-                 taken as 95 % of your 20-minute average."
-            }
-        }
-    }
-
-    /// Why it cannot be ridden, in words; `None` if it can. See "What the long test
-    /// needs from a trainer" above.
-    #[must_use]
-    pub fn unavailable(self) -> Option<&'static str> {
-        match self {
-            Self::Ramp => None,
-            Self::TwentyMinutes => Some(
-                "The 20-minute test cannot be ridden here yet: in its hard efforts you choose the \
-                 power yourself, and without virtual gears the trainer gives you nothing to push \
-                 against. Ride the ramp test instead.",
-            ),
-        }
-    }
-
-    /// The FTP to ride it by as long as the rider's is not known. The ramp rises until he
-    /// gives up and its result is his best minute, so where it begins only decides how
-    /// long it takes. The long test is ridden by feel and is of no use without one.
-    pub(crate) fn assumed_ftp(self) -> Option<Watts> {
-        (self == Self::Ramp).then_some(RAMP_ASSUMED)
-    }
-
-    /// The test as a workout.
-    #[must_use]
-    pub fn workout(self) -> Workout {
-        let minutes = |minutes: u64| Duration::from_secs(minutes * 60);
-        let easy = |time, cue: &str| Step::new(time, Target::percent(50.0)).with_cue(cue);
-        let workout = Workout {
-            description: self.description().to_owned(),
-            tags: vec!["ftp test".to_owned(), self.tag().to_owned()],
-            ..Workout::new(self.name())
-        };
-        let warm_up = Step::new(minutes(5), Target::percent(RAMP_WARM_UP)).with_cue("Warm-up");
-        match self {
-            Self::Ramp => (1..=RAMP_STEPS)
-                .fold(workout.step(warm_up), |workout, step| {
-                    let target = Target::percent(RAMP_WARM_UP + RAMP_RISE * f64::from(step));
-                    workout.step(Step::new(minutes(1), target).with_cue("Ramp"))
-                })
-                .step(easy(minutes(5), "Cool-down")),
-            Self::TwentyMinutes => workout
-                .step(Step::new(minutes(9), Target::percent_ramp(50.0, 70.0)).with_cue("Warm-up"))
-                .repeat(
-                    3,
-                    &[
-                        Step::new(minutes(1), Target::percent(80.0))
-                            .with_cue("Fast legs")
-                            .with_cadence(CadenceTarget::exactly(100.0)),
-                        easy(minutes(1), "Easy"),
-                    ],
-                )
-                .step(Step::new(minutes(5), Target::FreeRide).with_cue("Hard, to open the legs"))
-                .step(easy(minutes(10), "Easy"))
-                .step(
-                    Step::new(minutes(20), Target::FreeRide)
-                        .with_cue("The most you can hold evenly"),
-                )
-                .step(easy(minutes(10), "Cool-down")),
-        }
-    }
-
-    /// Where the rider's giving up leads to, for a test that ends so: the steps
-    /// that are ridden until then, and the one that follows.
-    pub(crate) fn gives_up(self) -> Option<(core::ops::Range<usize>, usize)> {
-        let last = RAMP_STEPS as usize + 1;
-        (self == Self::Ramp).then_some((1..last, last))
-    }
-
-    /// What a ride of this test says. `None` if it was not ridden far enough to
-    /// say anything.
-    pub(crate) fn evaluate(self, seconds: &[StepSecond<'_>]) -> Option<FtpResult> {
-        let (steps, best_s, share) = match self {
-            Self::Ramp => (1..RAMP_STEPS as usize + 1, RAMP_BEST_S, RAMP_SHARE),
-            // The step of 20 minutes, after warm-up, six short ones, 5 and 10 min.
-            Self::TwentyMinutes => (9..10, LONG_BEST_S, LONG_SHARE),
-        };
-        let is_part = |second: &&StepSecond<'_>| second.0.is_some_and(|s| steps.contains(&s));
-        let from = seconds.iter().position(|second| is_part(&second))?;
-        let powers: Vec<Option<f64>> = seconds
-            .iter()
-            .filter(is_part)
-            .map(|(_, second)| second.power)
-            .collect();
-        let best = best_averages(&powers, &[best_s]).pop()??;
-        let ftp = Watts::rounded(best.value * share);
-        let (what, percent) = match self {
-            Self::Ramp => ("best minute", 75),
-            Self::TwentyMinutes => ("20-minute average", 95),
-        };
-        let at = Duration::from_secs((from + best.start) as u64);
-        Some(FtpResult {
-            protocol: self,
-            ftp_w: ftp.0,
-            best_w: best.value,
-            at: Span::ridden(at),
-            reasoning: format!(
-                "Your {what} was {:.0} W, from {} on; {percent} % of it is {} W.",
-                best.value,
-                clock(at),
-                ftp.0
-            ),
-        })
-    }
+/// What a ride of this test says. `None` if it was not ridden far enough to say
+/// anything.
+pub(crate) fn evaluate(protocol: FtpProtocol, seconds: &[StepSecond<'_>]) -> Option<FtpResult> {
+    let steps = protocol.counted_steps();
+    let (best_s, share) = protocol.measure();
+    let is_part = |second: &&StepSecond<'_>| second.0.is_some_and(|s| steps.contains(&s));
+    let from = seconds.iter().position(|second| is_part(&second))?;
+    let powers: Vec<Option<f64>> = seconds
+        .iter()
+        .filter(is_part)
+        .map(|(_, second)| second.power)
+        .collect();
+    let best = best_averages(&powers, &[best_s]).pop()??;
+    let ftp = Watts::rounded(best.value * share);
+    let what = match protocol {
+        FtpProtocol::Ramp => "best minute",
+        FtpProtocol::TwentyMinutes => "20-minute average",
+    };
+    let at = Duration::from_secs((from + best.start) as u64);
+    Some(FtpResult {
+        protocol,
+        ftp_w: ftp.0,
+        best_w: best.value,
+        at: Span::ridden(at),
+        reasoning: format!(
+            "Your {what} was {:.0} W, from {} on; {:.0} % of it is {} W.",
+            best.value,
+            clock(at),
+            share * 100.0,
+            ftp.0
+        ),
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use coach_core::problem::Validate as _;
+    use coach_core::units::Watts;
+    use coach_core::workout::Workout;
     use coach_record::Second;
 
     use super::*;
@@ -400,22 +227,10 @@ mod tests {
     use crate::preview::resolve;
 
     #[test]
-    fn the_protocols_are_workouts_like_others() {
-        for protocol in FtpProtocol::ALL {
-            let workout = protocol.workout();
-            assert_eq!(workout.validate(), Ok(()));
-            assert_eq!(FtpProtocol::of(&workout), Some(protocol));
-            let read = Workout::from_json(&workout.to_json());
-            assert_eq!(read.as_ref().ok().and_then(FtpProtocol::of), Some(protocol));
-        }
+    fn the_ramp_begins_easily_and_rises_every_minute() {
         let ramp = resolve(&FtpProtocol::Ramp.workout(), Watts(190));
-        let watts: Vec<_> = ramp
-            .iter()
-            .flat_map(|w| w.steps())
-            .skip(1)
-            .take(3)
-            .collect();
-        let watts: Vec<_> = watts.iter().map(|step| step.target.watts_at(0.0)).collect();
+        let steps = ramp.iter().flat_map(|w| w.steps()).skip(1).take(3);
+        let watts: Vec<_> = steps.map(|step| step.target.watts_at(0.0)).collect();
         assert_eq!(watts, [Some(99.0), Some(110.0), Some(122.0)]);
         assert_eq!(FtpProtocol::of(&Workout::new("Ramp test")), None);
     }
@@ -432,17 +247,17 @@ mod tests {
         seconds
     }
 
-    fn evaluate(protocol: FtpProtocol, parts: &[(usize, usize, f64)]) -> Option<FtpResult> {
+    fn said(protocol: FtpProtocol, parts: &[(usize, usize, f64)]) -> Option<FtpResult> {
         let seconds = ridden(parts);
         let seconds: Vec<StepSecond<'_>> = seconds.iter().map(|(s, second)| (*s, second)).collect();
-        protocol.evaluate(&seconds)
+        evaluate(protocol, &seconds)
     }
 
     #[test]
     fn a_ramp_gives_three_quarters_of_its_best_minute() {
         // Stopped 50 s into the step of 270 W: the best minute is 10 s of 258 W
         // and 50 s of 270 W, 268 W; 75 % of it is 201 W. As in the mock-up.
-        let result = evaluate(
+        let result = said(
             FtpProtocol::Ramp,
             &[
                 (0, 300, 95.0),
@@ -462,23 +277,23 @@ mod tests {
             ))
         );
         // Given up in the warm-up, or in the first minute.
-        assert_eq!(evaluate(FtpProtocol::Ramp, &[(0, 300, 95.0)]), None);
+        assert_eq!(said(FtpProtocol::Ramp, &[(0, 300, 95.0)]), None);
         assert_eq!(
-            evaluate(FtpProtocol::Ramp, &[(0, 300, 95.0), (1, 59, 90.0)]),
+            said(FtpProtocol::Ramp, &[(0, 300, 95.0), (1, 59, 90.0)]),
             None
         );
     }
 
     #[test]
     fn a_long_test_counts_only_its_twenty_minutes() {
-        let parts = [(7, 300, 260.0), (8, 600, 95.0), (9, 1200, 200.0)];
-        let result = evaluate(FtpProtocol::TwentyMinutes, &parts);
+        let parts = [(8, 300, 260.0), (9, 600, 95.0), (10, 1200, 200.0)];
+        let result = said(FtpProtocol::TwentyMinutes, &parts);
         assert_eq!(result.map(|r| r.ftp_w), Some(190));
-        let short = [(7, 300, 260.0), (8, 600, 95.0), (9, 1199, 200.0)];
-        assert_eq!(evaluate(FtpProtocol::TwentyMinutes, &short), None);
+        let short = [(8, 300, 260.0), (9, 600, 95.0), (10, 1199, 200.0)];
+        assert_eq!(said(FtpProtocol::TwentyMinutes, &short), None);
         // The number of the step that counts, and its length.
         let workout = resolve(&FtpProtocol::TwentyMinutes.workout(), Watts(190));
-        let step = workout.ok().and_then(|w| w.steps().get(9).cloned());
+        let step = workout.ok().and_then(|w| w.steps().get(10).cloned());
         assert_eq!(step.map(|step| step.duration.as_secs()), Some(1200));
         let ramp = resolve(&FtpProtocol::Ramp.workout(), Watts(190));
         let cool_down = FtpProtocol::Ramp.gives_up().map(|(_, next)| next);

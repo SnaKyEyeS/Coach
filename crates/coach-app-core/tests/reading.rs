@@ -1,0 +1,334 @@
+//! What an interface in another language reads: that the states keep the rules of
+//! [`coach_app_core::wire`], and the layer that is generated from them for GDScript.
+//!
+//! - `wire_breaches.txt` lists the fields that break a rule because they are older than
+//!   it. A new one fails here, and so does one in the list that is gone. The list only
+//!   gets shorter.
+//! - `godot/ui/data/core/core_types.gd` is made again with
+//!   `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test reading`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod gdscript;
+mod shape;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use coach_app_core::wire::AreaState;
+use serde_json::Value;
+use shape::{Kind, Shape, trace};
+
+fn beside(name: &str) -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests")).join(name)
+}
+
+/// The areas with what their states are made of.
+fn areas() -> Vec<(&'static str, Shape)> {
+    let Kind::Choice { variants, .. } = trace::<AreaState>().kind else {
+        panic!("a state names its area");
+    };
+    let area = |variant: shape::Variant| (variant.word, variant.content.unwrap());
+    variants.into_iter().map(area).collect()
+}
+
+/// Every field there is, by the type it belongs to: "LiveRide.elapsed".
+fn fields(areas: &[(&'static str, Shape)]) -> BTreeMap<String, Shape> {
+    fn look(shape: &Shape, found: &mut BTreeMap<String, Shape>) {
+        match &shape.kind {
+            Kind::Object { name, fields } => {
+                for (field, shape) in fields {
+                    found.insert(format!("{name}.{field}"), shape.clone());
+                    look(shape, found);
+                }
+            }
+            Kind::List(item) | Kind::Map(item) => look(item, found),
+            Kind::Tuple(items) => items.iter().for_each(|item| look(item, found)),
+            Kind::Choice { variants, .. } => {
+                let contents = variants.iter().filter_map(|v| v.content.as_ref());
+                contents.for_each(|content| look(content, found));
+            }
+            _ => {}
+        }
+    }
+    let mut found = BTreeMap::new();
+    for (area, shape) in areas {
+        // An area may itself be a choice.
+        found.insert((*area).to_owned(), shape.clone());
+        look(shape, &mut found);
+    }
+    found
+}
+
+/// Names that say too little, or say something else elsewhere: everywhere, or in one type.
+const NAMES: &[(&str, u8)] = &[
+    // A day or a moment in words is `<fact>_text`.
+    ("day", 4),
+    ("from_day", 4),
+    ("planned_day", 4),
+    ("when", 4),
+    ("month", 4),
+    ("month_before", 4),
+    ("month_after", 4),
+    ("monday", 4),
+    ("start", 4),
+    ("end", 4),
+    ("last_sync", 1),
+    ("data_size", 1),
+    ("coach_status", 1),
+    ("Day.label", 4),
+    ("DayItem.label", 4),
+    ("PlanWeek.label", 4),
+    // Two halves and the whole of one fact, or a text without its value.
+    ("next_name", 1),
+    ("next_target", 1),
+    ("next_length", 1),
+    ("next_aim", 1),
+    ("step_name", 1),
+    ("step_target", 2),
+    ("matching", 2),
+    ("resistance", 2),
+    ("second_power_source", 2),
+    ("speed_kmh", 1),
+    ("is_paused", 1),
+    ("RideSetup.strip", 1),
+    ("RideSetup.steps", 1),
+    ("RideSetup.planned", 1),
+    ("ProposalCard.changes", 1),
+    ("DevicesState.status", 8),
+    ("SyncOverview.status", 8),
+    ("DeviceCard.capabilities", 1),
+    // What can be done is an offer.
+    ("actions", 7),
+    ("choices", 7),
+    ("uses", 7),
+    ("possible_uses", 7),
+    ("places", 7),
+    ("power_sources", 7),
+    ("release", 7),
+    ("CarryOnPlace.label", 7),
+    ("DifferenceChoice.label", 7),
+    ("ReleaseOffer.label", 7),
+    ("UseItem.label", 7),
+    ("undo", 7),
+    ("yes", 7),
+    ("no", 7),
+    ("discard_question", 7),
+    ("asks_to_upload", 7),
+    // One word, one meaning.
+    ("why", 8),
+    ("problem", 8),
+    ("failure", 8),
+    ("compare_problem", 8),
+    ("unavailable", 8),
+    ("confirm", 8),
+    ("in_use", 8),
+    ("called", 8),
+    ("directory", 8),
+    ("data_directory", 8),
+];
+
+/// The rule a field breaks, if one that can be told from its name and its kind.
+fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
+    let (owner, field) = name.split_once('.').unwrap_or(("", name));
+    if owner == "Offer" {
+        return None;
+    }
+    if let Kind::Choice { variants, .. } = &shape.kind
+        && variants.iter().any(|variant| variant.content.is_some())
+    {
+        return Some(5);
+    }
+    let named = NAMES
+        .iter()
+        .find(|(known, _)| *known == field || *known == name);
+    let has_text = siblings.contains(format!("{field}_text").as_str());
+    match &shape.kind {
+        // The names above are of texts and lists, and `end` is also where a zone ends.
+        Kind::Float | Kind::Int if named.is_some_and(|(_, rule)| *rule == 4) => None,
+        Kind::Day if !["date", "today"].contains(&field) && !field.ends_with("_date") => Some(4),
+        Kind::Int if field.ends_with("_at_unix_ms") => Some(4),
+        // Two texts for one fact.
+        Kind::Text if has_text => Some(1),
+        _ if field.starts_with("can_") || field.starts_with("cannot_") => Some(7),
+        _ => named.map(|(_, rule)| *rule),
+    }
+}
+
+fn breaches(fields: &BTreeMap<String, Shape>) -> BTreeMap<String, u8> {
+    let mut siblings: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (owner, field) in fields.keys().filter_map(|name| name.split_once('.')) {
+        siblings.entry(owner).or_default().insert(field);
+    }
+    let found = fields.iter().filter_map(|(name, shape)| {
+        let owner = name.split_once('.').map_or("", |(owner, _)| owner);
+        let siblings = siblings.get(owner).cloned().unwrap_or_default();
+        Some((name.clone(), breach(name, shape, &siblings)?))
+    });
+    found.collect()
+}
+
+/// What the list says of an old field: the rule, and what has taken its place; none if
+/// nothing has yet.
+fn listed() -> BTreeMap<String, (u8, Option<String>)> {
+    let text = std::fs::read_to_string(beside("wire_breaches.txt")).unwrap();
+    let lines = text.lines().filter(|line| !line.starts_with('#'));
+    let entries = lines.filter(|line| !line.trim().is_empty()).map(|line| {
+        let (what, instead) = match line.split_once("->") {
+            Some((what, instead)) => (what, Some(instead.trim().to_owned())),
+            None => (line, None),
+        };
+        let mut words = what.split_whitespace();
+        let (name, rule) = (words.next().unwrap(), words.next().unwrap());
+        (name.to_owned(), (rule.parse().unwrap(), instead))
+    });
+    let entries: Vec<_> = entries.collect();
+    let all: BTreeMap<_, _> = entries.iter().cloned().collect();
+    assert_eq!(all.len(), entries.len(), "one is listed twice");
+    all
+}
+
+/// How many there were when the list was begun, and how many had nothing in their place.
+/// These numbers go down with the list and never up.
+const LISTED: usize = 106;
+const OPEN: usize = 81;
+
+#[test]
+fn no_new_field_breaks_a_rule() {
+    let fields = fields(&areas());
+    let (found, listed) = (breaches(&fields), listed());
+    let new: Vec<_> = found
+        .iter()
+        .filter(|(name, _)| !listed.contains_key(*name))
+        .map(|(name, rule)| format!("{name} breaks rule {rule}"))
+        .collect();
+    assert_eq!(new, [""; 0], "see the rules in coach-app-core/src/wire.rs");
+    let gone: Vec<_> = listed
+        .keys()
+        .filter(|name| !found.contains_key(*name))
+        .collect();
+    assert_eq!(gone, [""; 0], "no breach any more: take it out of the list");
+    for (name, (rule, instead)) in &listed {
+        assert_eq!(found[name], *rule, "{name}");
+        for instead in instead.iter().flat_map(|all| all.split(',')) {
+            let instead = instead.trim();
+            assert!(
+                instead == "goes" || fields.contains_key(instead),
+                "{name} -> {instead}"
+            );
+        }
+    }
+    let open = listed
+        .values()
+        .filter(|(_, instead)| instead.is_none())
+        .count();
+    assert!(
+        listed.len() <= LISTED && open <= OPEN,
+        "{} listed, {open} open",
+        listed.len()
+    );
+}
+
+/// Fields that are left out when there is nothing in them: all of documents of the store,
+/// which some states still hold as they are.
+const LEFT_OUT: [&str; 9] = [
+    "Bike.gearing",
+    "CourseInfo.note",
+    "ProfileEntry.note",
+    "RideAnnotations.course",
+    "RideAnnotations.feel",
+    "RideAnnotations.note",
+    "RideAnnotations.rpe",
+    "RideAnnotations.title",
+    "RideAnnotations.world",
+];
+
+/// What `skip_serializing_if` leaves out no shape shows; an example does.
+#[test]
+fn every_field_is_always_there() {
+    fn look(value: &Value, shape: &Shape, left_out: &mut BTreeSet<String>) {
+        match (&shape.kind, value) {
+            (Kind::Object { name, fields }, Value::Object(object)) => {
+                for (field, shape) in fields {
+                    match object.get(*field) {
+                        Some(value) => look(value, shape, left_out),
+                        None => {
+                            left_out.insert(format!("{name}.{field}"));
+                        }
+                    }
+                }
+            }
+            (Kind::List(item), Value::Array(items)) => {
+                items.iter().for_each(|value| look(value, item, left_out));
+            }
+            (Kind::Choice { variants, .. }, Value::Object(object)) => {
+                for (word, value) in object {
+                    let variant = variants.iter().find(|variant| variant.word == word);
+                    look(value, variant.unwrap().content.as_ref().unwrap(), left_out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let areas: BTreeMap<_, _> = areas().into_iter().collect();
+    let text = std::fs::read_to_string(beside("golden/states.json")).unwrap();
+    let examples: BTreeMap<String, Value> = serde_json::from_str(&text).unwrap();
+    let mut left_out = BTreeSet::new();
+    for example in examples.values() {
+        for (area, value) in example["state"].as_object().unwrap() {
+            look(value, &areas[area.as_str()], &mut left_out);
+        }
+    }
+    assert_eq!(left_out.into_iter().collect::<Vec<_>>(), LEFT_OUT);
+}
+
+/// Within the layer a class would hide one of the interface with the same name, and Godot
+/// refuses that. The core's names stay: the interface gives its own another one.
+#[test]
+fn no_class_of_the_layer_has_the_name_of_one_of_the_interface() {
+    fn named(directory: &Path, names: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                named(&path, names);
+            } else if path.extension().is_some_and(|extension| extension == "gd") {
+                let script = std::fs::read_to_string(&path).unwrap();
+                let lines = script
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("class_name "));
+                let name = |line: &str| line.split_whitespace().next().map(str::to_owned);
+                names.extend(lines.filter_map(name));
+            }
+        }
+    }
+    let mut theirs = BTreeSet::new();
+    named(&beside("../../../godot"), &mut theirs);
+    assert!(theirs.contains("CoreTypes"), "{theirs:?}");
+    let layer = std::fs::read_to_string(beside("../../../godot/ui/data/core/core_types.gd"));
+    let layer = layer.unwrap();
+    let classes = layer.lines().filter_map(|line| line.strip_prefix("class "));
+    let twice: Vec<_> = classes
+        .map(|line| line.trim_end_matches(':'))
+        .filter(|name| theirs.contains(*name))
+        .collect();
+    assert_eq!(twice, [""; 0], "give the interface's class another name");
+}
+
+/// The layer the interface reads the states through is that of the types of now.
+#[test]
+fn the_reading_layer_is_up_to_date() {
+    let sources = ["src", "../coach-core/src/model", "../coach-session/src"];
+    let sources = sources.map(|path| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path));
+    let docs = gdscript::Docs::of(&sources.each_ref().map(PathBuf::as_path));
+    let old = listed()
+        .into_iter()
+        .map(|(name, (_, instead))| (name, instead));
+    let script = gdscript::write(&areas(), &docs, &old.collect(), &LEFT_OUT);
+    let path = beside("../../../godot/ui/data/core/core_types.gd");
+    if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &script).unwrap();
+    }
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(kept == script, "make {} again", path.display());
+}

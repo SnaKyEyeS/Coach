@@ -70,11 +70,18 @@ impl Header {
 /// The rider's figures used for this ride.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Athlete {
-    /// Functional threshold power in watts.
+    /// Functional threshold power in watts. Zero, and not in the file, if it is not
+    /// known: a ride without a workout can do without.
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub ftp_w: i16,
     /// Body mass in kg, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight_kg: Option<f32>,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "as serde calls it")]
+fn is_zero(value: &i16) -> bool {
+    *value == 0
 }
 
 macro_rules! open_enum {

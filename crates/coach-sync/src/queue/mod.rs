@@ -35,6 +35,8 @@ use std::fs;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use coach_core::ftp_test::FtpProtocol;
+use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{
     EntityLink, Id, PendingOperation, PlannedSession, Record, Ride, SessionStatus, SyncOperation,
     SyncState,
@@ -340,7 +342,7 @@ impl SyncQueue {
         let is_held = |id| differences.iter().any(|d| d.session() == id);
         self.store.write(|writer| {
             let mut count = 0;
-            for session in writer.sessions_between(first, last)? {
+            for session in told_sessions(writer, first, last)? {
                 if session.data.status != SessionStatus::Planned {
                     continue;
                 }
@@ -373,7 +375,7 @@ impl SyncQueue {
         last: Date,
     ) -> Result<usize, coach_store::Error> {
         let mut count = 0;
-        for session in reader.sessions_between(first, last)? {
+        for session in told_sessions(reader, first, last)? {
             let state = self.state(reader, EntityLink::Session(session.id))?;
             if session.data.status == SessionStatus::Planned
                 && (state.pending.is_some() || !is_as_sent(&state, &session.data))
@@ -600,7 +602,7 @@ impl SyncQueue {
             (EntityLink::Session(_), SyncOperation::Remove) => Task::Delete,
             (EntityLink::Session(id), SyncOperation::Push) => match reader.find(id)? {
                 Some(record) => Task::Session {
-                    session: record.data,
+                    session: as_told(reader, record.data)?,
                 },
                 None => Task::Nothing,
             },
@@ -768,7 +770,10 @@ impl SyncQueue {
                     let EntityLink::Session(id) = state.entity else {
                         return Ok(Outcome::Done);
                     };
-                    let current = writer.find(id)?.map(|session| hash_of(&session.data));
+                    let current = match writer.find(id)? {
+                        Some(session) => Some(hash_of(&as_told(writer, session.data)?)),
+                        None => None,
+                    };
                     if !is_changed_mind && current.as_ref() == Some(&agreed.ours) {
                         state.pending = None;
                     }
@@ -801,6 +806,31 @@ impl SyncQueue {
             Ok(outcome)
         })
     }
+}
+
+/// A session as a platform is told of it: with the workout of the test it asks for, by the
+/// protocol that the rider has chosen.
+fn as_told(
+    reader: &Reader<'_>,
+    session: PlannedSession,
+) -> Result<PlannedSession, coach_store::Error> {
+    if session.test.is_none() {
+        return Ok(session);
+    }
+    let protocol = FtpProtocol::from_setting(&reader.setting(&FTP_TEST)?);
+    Ok(session.with_test_as_workout(protocol))
+}
+
+fn told_sessions(
+    reader: &Reader<'_>,
+    first: Date,
+    last: Date,
+) -> Result<Vec<Record<PlannedSession>>, coach_store::Error> {
+    let mut sessions = reader.sessions_between(first, last)?;
+    for session in &mut sessions {
+        session.data = as_told(reader, session.data.clone())?;
+    }
+    Ok(sessions)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

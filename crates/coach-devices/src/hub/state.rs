@@ -7,6 +7,7 @@ use coach_core::units::{Bpm, Celsius, Instant, MetresPerSecond, Rpm, Watts};
 use jiff::Timestamp;
 
 use crate::event::{DeviceEvent, Notice};
+use crate::profile::capability_of;
 use crate::transport::TransportError;
 
 /// The link to a device.
@@ -18,6 +19,8 @@ pub enum Link {
     Connecting,
     /// Connected.
     Connected,
+    /// It connects but gives no reading; tried again now and then.
+    Mute,
     /// The link dropped; it is being remade.
     Lost,
 }
@@ -93,7 +96,7 @@ pub struct DeviceState {
     pub failures: u32,
     /// Why the last one failed.
     pub error: Option<TransportError>,
-    /// Quantities that stopped arriving although the link is up.
+    /// Quantities that do not arrive although the device connects.
     pub stale: Vec<Capability>,
     /// What it measured last.
     pub readings: Readings,
@@ -125,9 +128,29 @@ impl DeviceState {
         self.known.capabilities.contains(&capability)
     }
 
+    /// What it is there for and does not give, although it connects. A silent
+    /// thermometer is no reason to alarm anybody.
+    #[must_use]
+    pub fn missing(&self) -> Option<Capability> {
+        let counts = |capability: &&Capability| **capability != Capability::Temperature;
+        let mut mute = match self.link {
+            Link::Mute => self.known.capabilities.iter(),
+            _ => [].iter(),
+        };
+        self.stale
+            .iter()
+            .find(counts)
+            .or_else(|| mute.find(counts))
+            .copied()
+    }
+
     /// Notes what it offers now. What it offered another time stays: it is still
-    /// that device.
+    /// that device. Only the heart rate that a trainer relays has to be heard anew.
     pub(super) fn offers(&mut self, capabilities: &[Capability]) {
+        if capabilities.contains(&Capability::TrainerControl) {
+            let known = &mut self.known.capabilities;
+            known.retain(|&capability| capability != Capability::HeartRate);
+        }
         for &capability in capabilities {
             if !self.can(capability) {
                 self.known.capabilities.push(capability);
@@ -147,6 +170,11 @@ impl DeviceState {
             DeviceEvent::Sample(sample) => {
                 self.is_alive();
                 self.readings.take(sample);
+                // What is only relayed is not offered before it is heard.
+                let capability = capability_of(&sample.reading);
+                if !self.can(capability) {
+                    self.known.capabilities.push(capability);
+                }
             }
             DeviceEvent::Battery { percent, .. } => self.known.battery_percent = Some(*percent),
             DeviceEvent::Notice { notice, .. } => match notice {
@@ -158,7 +186,21 @@ impl DeviceState {
                     self.stale.clear();
                 }
                 Notice::Lost => self.lost(),
+                Notice::Mute => {
+                    // What is stale stays: it is what is missing.
+                    let stale = std::mem::take(&mut self.stale);
+                    self.lost();
+                    if self.is_wanted {
+                        self.link = Link::Mute;
+                        self.stale = stale;
+                    }
+                    self.failures = 0;
+                    self.error = None;
+                }
                 Notice::ReconnectFailed { attempt, error } => {
+                    if self.link == Link::Mute {
+                        self.lost();
+                    }
                     self.failures = *attempt;
                     self.error = Some(error.clone());
                 }
@@ -196,8 +238,10 @@ impl DeviceState {
     pub(super) fn as_events(&self, at: Instant) -> Vec<DeviceEvent> {
         let source = self.source;
         let notice = |notice| DeviceEvent::Notice { source, at, notice };
-        if self.link != Link::Connected {
-            return vec![notice(Notice::Lost)];
+        match self.link {
+            Link::Connected => {}
+            Link::Mute => return vec![notice(Notice::Mute)],
+            Link::Off | Link::Connecting | Link::Lost => return vec![notice(Notice::Lost)],
         }
         let battery = self
             .known

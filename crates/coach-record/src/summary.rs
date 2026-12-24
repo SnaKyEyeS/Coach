@@ -60,7 +60,7 @@ impl Ride {
         let config = MetricsConfig {
             // The seconds are already resolved: nothing is held a second time.
             hold_seconds: 0,
-            ..MetricsConfig::new(Watts(self.ftp()))
+            ..MetricsConfig::new(Watts(self.ftp().unwrap_or(0)))
         };
         // The metrics are fed on the timer's clock, so they never pause.
         let mut metrics = RideMetrics::new(config, Instant(0));

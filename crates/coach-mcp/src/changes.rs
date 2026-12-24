@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use coach_app_core::App;
 use coach_core::model::{
-    Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlannedSession, PlannedWorkout,
-    ProfileEntry, ProfileValue, SessionStatus, SettingChange, WorkoutOrigin,
+    Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlannedSession, PlannedTest,
+    PlannedWorkout, ProfileEntry, ProfileValue, SessionStatus, SettingChange, WorkoutOrigin,
     settings::SettingValue,
 };
 use coach_core::workout::Workout;
@@ -30,6 +30,7 @@ pub(crate) enum ChangeInput {
         date: Day,
         title: Option<String>,
         workout: Option<Value>,
+        test: Option<PlannedTest>,
         duration_s: Option<u32>,
         notes: Option<String>,
         plan_id: Option<Id<Plan>>,
@@ -40,6 +41,7 @@ pub(crate) enum ChangeInput {
         date: Option<Day>,
         title: Option<String>,
         workout: Option<Value>,
+        test: Option<PlannedTest>,
         duration_s: Option<u32>,
         notes: Option<String>,
     },
@@ -218,6 +220,7 @@ async fn one(
             date,
             title,
             workout,
+            test,
             duration_s,
             notes,
             plan_id,
@@ -228,6 +231,7 @@ async fn one(
             };
             let title = title
                 .or_else(|| workout.as_ref().map(|w| w.workout.name.clone()))
+                .or_else(|| test.map(|test| test.name().to_owned()))
                 .ok_or_else(|| ToolError::new("title: is needed without a workout"))?;
             working.keeps_plan(plan_id)?;
             if let Some(plan) = plan_id
@@ -238,6 +242,7 @@ async fn one(
             Change::CreateSession(PlannedSession {
                 plan: plan_id,
                 workout,
+                test,
                 duration_s,
                 notes: notes.unwrap_or_default(),
                 ..PlannedSession::new(date.0, title)
@@ -249,6 +254,7 @@ async fn one(
             date,
             title,
             workout,
+            test,
             duration_s,
             notes,
         } => {
@@ -261,7 +267,11 @@ async fn one(
             }
             if let Some(workout) = workout {
                 session.workout = Some(planned(app, workout).await?);
-                session.duration_s = None;
+                (session.test, session.duration_s) = (None, None);
+            }
+            if test.is_some() {
+                session.test = test;
+                (session.workout, session.duration_s) = (None, None);
             }
             if duration_s.is_some() {
                 session.duration_s = duration_s;

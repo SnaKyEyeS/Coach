@@ -15,14 +15,16 @@
 //!   ],
 //!   "sessions": [
 //!     {"date": "2027-01-05", "workout": "SS1"},
-//!     {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."}
+//!     {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."},
+//!     {"date": "2027-01-28", "test": "ftp"}
 //!   ]
 //! }
 //! ```
 //!
 //! A workout is written as in [`crate::workout::json`]. A session names its
 //! workout by code; where it differs from the library's, the whole workout
-//! stands in place of the code. A session without a workout needs a title.
+//! stands in place of the code. A session that is an FTP test says so and leaves the
+//! protocol, and with it the length, to the rider. One with neither needs a title.
 //!
 //! The file holds what is planned, not what became of it: neither identifiers
 //! nor what was done, moved or skipped. As with workouts, unknown fields are
@@ -35,7 +37,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use super::{GoalEvent, LINE, NOTE, Phase, Plan, is_code};
+use super::plan::check_length;
+use super::{GoalEvent, LINE, NOTE, Phase, Plan, PlannedTest, is_code};
 use crate::problem::{Problems, Report, Validate};
 use crate::workout::{Workout, json as workout_json};
 
@@ -141,13 +144,16 @@ pub struct PlanWorkout {
 pub struct PlanSession {
     /// The day.
     pub date: Date,
-    /// What the calendar shows. Default: the workout's name.
+    /// What the calendar shows. Default: the name of the workout or the test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// What to ride.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workout: Option<WorkoutRef>,
-    /// How long it is meant to take, in seconds, if no workout says so.
+    /// A test, in place of a workout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<PlannedTest>,
+    /// How long it is meant to take, in seconds, if neither a workout nor a test says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_s: Option<u32>,
     /// Whatever there is to say about it.
@@ -260,7 +266,7 @@ impl PlanFile {
         match &session.title {
             Some(title) => report.title("title", title, LINE),
             None => report.ensure(
-                session.workout.is_some(),
+                session.workout.is_some() || session.test.is_some(),
                 "title",
                 "is missing, and there is no workout to name the session after",
             ),
@@ -276,10 +282,11 @@ impl PlanFile {
             }
             None => {}
         }
-        report.ensure(
-            session.duration_s.is_none() || session.workout.is_none(),
-            "duration_s",
-            "must be left out: the workout says how long it takes",
+        check_length(
+            report,
+            session.workout.is_some(),
+            session.test,
+            session.duration_s.is_some(),
         );
         if let Some(seconds) = session.duration_s {
             report.within("duration_s", seconds.into(), 60.0, 48.0 * 3600.0);
@@ -338,7 +345,7 @@ mod tests {
     fn the_documented_example_is_read_and_written() -> Result<(), Problems> {
         let plan = PlanFile::from_json(&documented())?;
         assert!(plan.workout("ss1").is_some() && plan.workout("SS2").is_none());
-        assert_eq!(plan.sessions.len(), 2);
+        assert_eq!(plan.sessions.len(), 3);
         let value = |text: &str| serde_json::from_str::<Value>(text).ok();
         assert_eq!(value(&plan.to_json()), value(&documented()));
         assert_eq!(
@@ -388,6 +395,16 @@ mod tests {
                 r#""code": "SS 1""#,
                 "workouts[0].code: must be 1 to 16 letters, digits and +-_.; \
                  sessions[0].workout: \"SS1\" is not the code of a workout of this plan",
+            ),
+            (
+                r#""test": "ftp""#,
+                r#""test": "ftp", "duration_s": 2700"#,
+                "sessions[2].duration_s: must be left out: the test says how long it takes",
+            ),
+            (
+                r#""test": "ftp""#,
+                r#""test": "ftp", "workout": "SS1""#,
+                "sessions[2].test: must be left out: there is a workout",
             ),
             ("2027-04-03", "2027-04-31", "goal.date: "),
             (
@@ -440,11 +457,13 @@ mod tests {
                     4..6 => workouts.first().cloned().map(WorkoutRef::Inline),
                     _ => None,
                 };
+                let test = (which == 7).then_some(PlannedTest::Ftp);
                 PlanSession {
                     date: first.saturating_add(jiff::Span::new().days(day)),
                     title,
-                    duration_s: workout.is_none().then_some(duration),
+                    duration_s: (workout.is_none() && test.is_none()).then_some(duration),
                     workout,
+                    test,
                     notes: notes.clone(),
                 }
             }).collect();

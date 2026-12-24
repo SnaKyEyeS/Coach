@@ -16,7 +16,9 @@ use coach_devices::transport::sim::is_simulated;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
+use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
 use crate::prepare;
 use crate::reply::{Reply, Watch};
 use crate::ride::{ReleaseOffer, release_offer};
@@ -38,13 +40,19 @@ pub struct DevicesState {
     pub remembered: Arc<[DeviceCard]>,
     /// Those a search has found that are not remembered.
     pub nearby: Arc<[NearbyDevice]>,
-    /// The search.
+    /// As `search_state`, with the reason in it.
     pub search: Search,
+    /// Where the search stands.
+    pub search_state: SearchState,
     /// That in a sentence; none while there is none.
     pub search_text: Option<String>,
+    /// As `bar`.
+    pub status: Arc<[StatusItem]>,
     /// The status bar: who sets the resistance, gives the power and the heart
     /// rate.
-    pub status: Arc<[StatusItem]>,
+    pub bar: Arc<[StatusItem]>,
+    /// To search, or to stop that.
+    pub offers: Vec<Offer>,
 }
 
 impl DevicesState {
@@ -54,8 +62,31 @@ impl DevicesState {
             Search::Searching => Some("Searching…".to_owned()),
             Search::Failed(why) => Some(format!("Devices cannot be searched for: {why}")),
         };
+        self.search_state = match &search {
+            Search::Idle => SearchState::Idle,
+            Search::Searching => SearchState::Searching,
+            Search::Failed(_) => SearchState::Failed,
+        };
         self.search = search;
+        self.offers = vec![if self.search_state == SearchState::Searching {
+            Offer::new(Action::StopSearch, "Stop searching", Command::StopSearch)
+        } else {
+            Offer::new(Action::Search, "Search again", Command::SearchDevices)
+        }];
     }
+}
+
+/// Where a search for devices stands, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchState {
+    /// None is going on.
+    #[default]
+    Idle,
+    /// Looking.
+    Searching,
+    /// It could not be done.
+    Failed,
 }
 
 /// Where a search for devices stands.
@@ -283,23 +314,32 @@ pub struct DeviceCard {
     pub address: String,
     /// What to call it.
     pub name: String,
-    /// What it is: "Trainer", "Power meter", "Heart-rate strap".
+    /// As `kind_text`.
     pub kind: String,
+    /// What it is: "Trainer", "Power meter", "Heart-rate strap".
+    pub kind_text: String,
     /// How it is connected.
     pub connection: Connection,
     /// That in words: "not in reach yet".
     pub connection_text: String,
-    /// Why it cannot be connected, once that was tried.
+    /// As `problem_text`.
     pub problem: Option<String>,
+    /// Why it cannot be connected, once that was tried, or what may keep it silent.
+    pub problem_text: Option<String>,
     /// What it is used for.
     pub used_as: DeviceUse,
     /// That in words: "Power reference and cadence".
     pub used_as_text: String,
-    /// What it could be used for, with the words for each.
+    /// As `use_offers`.
     pub uses: Vec<UseItem>,
-    /// What it measures and does, in words: "Power", "Resistance". Empty until it has
-    /// been connected once.
+    /// What it could be used for, one of which holds. Only "Not used" until it has been
+    /// connected once.
+    pub use_offers: Vec<Offer>,
+    /// As `capabilities_text`, one by one.
     pub capabilities: Vec<String>,
+    /// What it measures and does: "Power, cadence". Empty until it has been connected
+    /// once.
+    pub capabilities_text: String,
     /// It is made up, for trying the app without devices.
     pub is_simulated: bool,
     /// What it could be used for. Only [`DeviceUse::Nothing`] until it has been
@@ -312,6 +352,8 @@ pub struct DeviceCard {
     pub is_in_use: bool,
     /// Taking the load off it, if it is a trainer that can be released now.
     pub release: Option<ReleaseOffer>,
+    /// To release it, give it another name, or forget it.
+    pub offers: Vec<Offer>,
 }
 
 /// A device that was found.
@@ -321,12 +363,16 @@ pub struct NearbyDevice {
     pub address: String,
     /// Its name.
     pub name: String,
-    /// What it seems to be, from what it says about itself.
+    /// As `kind_text`.
     pub kind: String,
+    /// What it seems to be, from what it says about itself.
+    pub kind_text: String,
     /// How strong it is heard, in dBm.
     pub signal_dbm: Option<i16>,
     /// It is made up, for trying the app without devices.
     pub is_simulated: bool,
+    /// To use it.
+    pub offers: Vec<Offer>,
 }
 
 /// One entry of the status bar.
@@ -334,12 +380,16 @@ pub struct NearbyDevice {
 pub struct StatusItem {
     /// What for.
     pub role: DeviceRole,
+    /// That in words: "Heart rate".
+    pub role_text: String,
     /// The whole entry in words: "Heart rate · Polar H10, not seen yet".
     pub text: String,
     /// The device that fills the role; none if there is none.
     pub device: Option<String>,
     /// How that is connected.
     pub connection: Option<Connection>,
+    /// That in words.
+    pub connection_text: Option<String>,
 }
 
 /// Which device fills each role: the one chosen for it, else the one a ride would
@@ -367,11 +417,33 @@ pub(crate) fn holder(states: &[DeviceState], role: DeviceRole) -> Option<&Device
 
 pub(crate) fn connection(state: &DeviceState) -> Connection {
     match state.link {
-        Link::Connected if state.stale.is_empty() => Connection::Connected,
-        Link::Connected => Connection::Silent,
+        Link::Connected if state.missing().is_none() => Connection::Connected,
+        Link::Connected | Link::Mute => Connection::Silent,
         Link::Lost => Connection::Lost,
         Link::Connecting | Link::Off => Connection::Searching,
     }
+}
+
+/// What to say of a device that connects and does not give what it is there for; none
+/// if that is not the trouble. The causes cannot be told apart from here.
+pub(crate) fn silence(state: &DeviceState) -> Option<String> {
+    if connection(state) != Connection::Silent {
+        return None;
+    }
+    let (what, cure) = match state.missing() {
+        Some(Capability::HeartRate) => (
+            "no heart rate",
+            "Wear the strap with its electrodes wet; your",
+        ),
+        Some(Capability::Power | Capability::Cadence) => {
+            ("no power", "Turn the cranks to wake it; your")
+        }
+        _ => ("nothing", "Your"),
+    };
+    Some(format!(
+        "It connects, but {what} arrives. {cure} system may also be asking you to accept a \
+         pairing request."
+    ))
 }
 
 pub(crate) fn display_name(state: &DeviceState) -> String {
@@ -431,18 +503,69 @@ fn live(state: &DeviceState, now: Instant) -> Option<LiveValue> {
         .or_else(temperature)
 }
 
+/// What can be done with a device that is remembered, beside using it.
+fn offers(core: &Core, state: &DeviceState) -> Vec<Offer> {
+    let address = &state.known.address;
+    let release = release_offer(core, state).map(|release| Offer {
+        about_text: Some(release.text),
+        is_advised: release.is_advised,
+        ..Offer::new(
+            Action::Release,
+            release.label,
+            Command::ReleaseTrainer {
+                address: address.clone(),
+            },
+        )
+    });
+    let is_in_use = state.lease != LeaseState::Free;
+    let forget = Offer::new(
+        Action::Forget,
+        "Forget",
+        Command::ForgetDevice {
+            address: address.clone(),
+        },
+    );
+    let mut offers: Vec<Offer> = release.into_iter().collect();
+    offers.push(Offer::to_ask(Action::Rename, "Rename"));
+    offers.push(forget.unless(is_in_use.then_some("In use by the ride.")));
+    offers
+}
+
 fn card(core: &Core, state: &DeviceState) -> DeviceCard {
     let known = &state.known;
     let possible = |using: &DeviceUse| using.is_possible(&known.capabilities);
+    let used_as = DeviceUse::of(&known.roles);
+    let capabilities: Vec<String> = known
+        .capabilities
+        .iter()
+        .map(|capability| capability_label(*capability).to_owned())
+        .collect();
+    let problem = silence(state).or_else(|| state.error.as_ref().map(ToString::to_string));
     DeviceCard {
         address: known.address.clone(),
         name: display_name(state),
         kind: kind(&known.capabilities).to_owned(),
+        kind_text: kind(&known.capabilities).to_owned(),
         connection: connection(state),
         connection_text: connection(state).label().to_owned(),
-        problem: state.error.as_ref().map(ToString::to_string),
-        used_as: DeviceUse::of(&known.roles),
-        used_as_text: DeviceUse::of(&known.roles).label().to_owned(),
+        problem_text: problem.clone(),
+        problem,
+        used_as,
+        used_as_text: used_as.label().to_owned(),
+        use_offers: DeviceUse::ALL
+            .into_iter()
+            .filter(possible)
+            .map(|using| {
+                let command = Command::UseDevice {
+                    address: known.address.clone(),
+                    used_as: using,
+                };
+                Offer {
+                    is_chosen: using == used_as,
+                    ..Offer::new(Action::UseAs, using.label(), command)
+                }
+            })
+            .collect(),
         uses: DeviceUse::ALL
             .into_iter()
             .filter(possible)
@@ -451,17 +574,24 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
                 label: used_as.label().to_owned(),
             })
             .collect(),
-        capabilities: known
-            .capabilities
-            .iter()
-            .map(|capability| capability_label(*capability).to_owned())
-            .collect(),
+        capabilities_text: sentence_of(&capabilities),
+        capabilities,
         is_simulated: is_simulated(&known.address),
         possible_uses: DeviceUse::ALL.into_iter().filter(possible).collect(),
         battery_percent: known.battery_percent,
         is_in_use: state.lease != LeaseState::Free,
         release: release_offer(core, state),
+        offers: offers(core, state),
     }
+}
+
+/// Words in a row: "Power, cadence". Empty without any.
+fn sentence_of(words: &[String]) -> String {
+    let mut text = words.join(", ").to_lowercase();
+    if let Some(first) = text.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    text
 }
 
 fn show(core: &Core, states: &[DeviceState]) {
@@ -485,11 +615,13 @@ fn show(core: &Core, states: &[DeviceState]) {
         StatusItem {
             role,
             text,
+            role_text: role_label(role).to_owned(),
             device: device.map(display_name),
             connection: device.map(connection),
+            connection_text: device.map(|state| connection(state).label().to_owned()),
         }
     })
-    .collect();
+    .collect::<Arc<[_]>>();
     core.states.devices.change(|shown| {
         shown.nearby = shown
             .nearby
@@ -498,7 +630,11 @@ fn show(core: &Core, states: &[DeviceState]) {
             .cloned()
             .collect();
         shown.remembered = remembered;
+        shown.bar = Arc::clone(&status);
         shown.status = status;
+        if shown.offers.is_empty() {
+            shown.set_search(shown.search.clone());
+        }
     });
     prepare::show(core);
     crate::launch::show_devices(core);
@@ -662,6 +798,7 @@ impl App {
     /// by themselves and need no search.
     pub fn search_devices(&self) {
         self.stop_search();
+        self.core().hub.try_now();
         let core = Arc::downgrade(self.core());
         let Some(this) = core.upgrade() else { return };
         this.states.devices.change(|state| {
@@ -857,6 +994,14 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
         let device = NearbyDevice {
             name: found(&discovery).name,
             kind: advertised_kind(&discovery).to_owned(),
+            kind_text: advertised_kind(&discovery).to_owned(),
+            offers: vec![Offer::new(
+                Action::Remember,
+                "Use it",
+                Command::RememberDevice {
+                    address: discovery.id.0.clone(),
+                },
+            )],
             signal_dbm: discovery.rssi,
             is_simulated: is_simulated(&discovery.id.0),
             address: discovery.id.0,

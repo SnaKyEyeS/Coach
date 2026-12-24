@@ -6,7 +6,7 @@ use std::time::Duration;
 use coach_core::control::{FreezeReason, MatchState, Matching};
 use coach_core::metrics::ZONE_COUNT;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
-use coach_core::workout::{self, CadenceTarget, ResolvedTarget};
+use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
 use coach_devices::control::Load;
 
 use crate::alert::Alert;
@@ -68,10 +68,25 @@ pub struct Step {
     pub name: Arc<str>,
     /// Planned length.
     pub duration: Duration,
+    /// What the rider has added to it.
+    pub added: Duration,
     /// Planned target.
     pub target: StepTarget,
+    /// The bounds of a target that is met anywhere between them; `target` has their
+    /// middle then.
+    pub range: Option<(f64, f64)>,
+    /// Where it is in a set, if it is repeated.
+    pub set: Option<RepeatPosition>,
     /// Suggested cadence.
     pub cadence: Option<CadenceTarget>,
+}
+
+impl Step {
+    /// How long it is, with what was added.
+    #[must_use]
+    pub fn length(&self) -> Duration {
+        self.duration + self.added
+    }
 }
 
 impl From<&workout::Step<ResolvedTarget>> for Step {
@@ -94,16 +109,22 @@ impl From<&workout::Step<ResolvedTarget>> for Step {
         Self {
             name: name.into(),
             duration: step.duration,
+            added: Duration::ZERO,
             target,
+            range: match step.target {
+                ResolvedTarget::Range { low, high } => Some((low.as_f64(), high.as_f64())),
+                _ => None,
+            },
+            set: step.set,
             cadence: step.cadence,
         }
     }
 }
 
-/// Total planned length of a workout.
+/// Total length of a workout, with what was added to its steps.
 #[must_use]
 pub fn total_duration(steps: &[Step]) -> Duration {
-    steps.iter().map(|step| step.duration).sum()
+    steps.iter().map(Step::length).sum()
 }
 
 /// Where the ride is inside the workout.
@@ -154,6 +175,17 @@ pub struct HistorySample {
     pub target: Option<Watts>,
     /// Heart rate.
     pub heart_rate: Option<Bpm>,
+}
+
+/// The power of one second of a workout, by where in the workout it was ridden.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RiddenSecond {
+    /// The step.
+    pub step: usize,
+    /// How far into the step.
+    pub at: Duration,
+    /// Reference power.
+    pub power: Option<Watts>,
 }
 
 /// A power meter's current value.
@@ -240,8 +272,8 @@ pub struct RideSnapshot {
     pub steps: Arc<[Step]>,
     /// The current step; `None` once the workout is over, or without one.
     pub step: Option<StepPosition>,
-    /// Functional threshold power.
-    pub ftp: Watts,
+    /// Functional threshold power. `None` if it is not known: there are no zones then.
+    pub ftp: Option<Watts>,
     /// No target goes above this, whatever the intensity.
     pub max_power: Watts,
     /// Intensity applied to every target, in percent (100 = as planned).
@@ -287,6 +319,10 @@ pub struct RideSnapshot {
     pub alerts: Arc<[Alert]>,
     /// Recent samples, oldest first.
     pub history: Arc<[HistorySample]>,
+    /// The power of the whole workout so far, second by second in the order of the
+    /// workout. A skipped part is missing; of one that was gone back to there is what was
+    /// ridden last. Empty without a workout.
+    pub ridden: Arc<[RiddenSecond]>,
 }
 
 impl RideSnapshot {
@@ -302,22 +338,23 @@ impl RideSnapshot {
         self.steps.get(self.step?.index + 1)
     }
 
-    /// Position in the planned workout; differs from `elapsed` after a skip.
-    /// An extended step stands at its planned end.
+    /// Position in the workout as it is now, with what was added to its steps; differs
+    /// from `elapsed` after a skip.
     #[must_use]
     pub fn position(&self) -> Duration {
         let Some(position) = self.step else {
             return total_duration(&self.steps);
         };
         let done = self.steps.get(..position.index).unwrap_or_default();
-        let planned = self.steps.get(position.index).map(|step| step.duration);
+        let planned = self.steps.get(position.index).map(Step::length);
         total_duration(done) + position.elapsed.min(planned.unwrap_or_default())
     }
 
     /// The zone the workout asks for now: steady, unlike the measured power.
     #[must_use]
     pub fn target_zone(&self) -> Option<Zone> {
-        self.target.map(|watts| Zone::of(watts.as_f64(), self.ftp))
+        let (target, ftp) = self.target.zip(self.ftp)?;
+        Some(Zone::of(target.as_f64(), ftp))
     }
 
     /// The zone being ridden, from the 3 s power; `None` when not pedalling.
@@ -325,7 +362,8 @@ impl RideSnapshot {
     pub fn power_zone(&self) -> Option<Zone> {
         self.power_3s
             .filter(|watts| watts.0 > 0)
-            .map(|watts| Zone::of(watts.as_f64(), self.ftp))
+            .zip(self.ftp)
+            .map(|(watts, ftp)| Zone::of(watts.as_f64(), ftp))
     }
 
     /// Whether quitting now would interrupt a ride.

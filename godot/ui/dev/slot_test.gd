@@ -51,7 +51,7 @@ func _go() -> void:
 	if mode == "ready":
 		var t := Time.get_ticks_msec()
 		slot.show_world(WORLDS[0], WORLDS[0])
-		await slot.settled
+		await Signal(slot, "settled")
 		print("slot-test: drawn after %.1f s, settled %s" % [(Time.get_ticks_msec() - t) / 1000.0, slot.is_settled()])
 		quit()
 		return
@@ -86,7 +86,7 @@ func _close(after: float) -> void:
 	var t := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < after * 1000.0:
 		await process_frame
-	var world: Variant = app.shell.world
+	var world: Variant = (app.get("shell") as Shell).world
 	print("slot-test: closing at %.1f s, world %s" % [after,
 		"none" if not world else ("built" if world.is_settled() else "building")])
 	print("slot-test: close-at %f" % Time.get_unix_time_from_system())

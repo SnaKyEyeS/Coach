@@ -23,9 +23,9 @@ func test_the_core_killed_and_frozen_during_a_ride() -> void:
 	await until(func() -> bool: return says("The core stopped during your ride"), "and what happened stays said", 10.0)
 	check(stage.shell.screen_name == "recover", "nothing is carried on by itself")
 	await until(func() -> bool:
-		var button := button_of("Carry on")
+		var button := stage.find_text("Carry on where it stopped") as BaseButton
 		return button != null and not button.disabled, "Carry on can be pressed", 30.0)
-	press("Carry on")
+	stage.press("Carry on where it stopped")
 	await until(func() -> bool: return stage.shell.screen_name == "ride" and not live().is_empty(), "carried on", 40.0)
 	await stage.frames(10)
 	print("carried on: ", live().get("progress"), " ", live().get("standstill"))
@@ -63,7 +63,7 @@ func test_closing_in_a_ride_ends_and_saves_it() -> void:
 	stage.shell.request_close()
 	await stage.frames(5)
 	check(says("Keep riding in the background"), "asked")
-	press("End and save")
+	press("save")
 	await until(func() -> bool: return closed[0], "saved, then closed", 30.0)
 
 

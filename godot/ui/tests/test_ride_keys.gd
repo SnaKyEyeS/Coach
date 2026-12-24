@@ -42,7 +42,7 @@ func test_no_key_acts_under_a_question() -> void:
 		stage.press("End ride")
 		await stage.frames(3)
 		if question == "Discard this ride?":
-			stage.press("Discard")
+			stage.press("Discard ride")
 			await stage.frames(3)
 		check(stage.texts().contains(question), question)
 		var before := _acts(stage).size()
@@ -58,5 +58,5 @@ func test_the_keys_are_told_where_the_ride_stands_still_and_not_while_riding() -
 	check(not stage.texts().contains("Space"), "a clean screen")
 	stage.key(KEY_SPACE)
 	await stage.frames(3)
-	for words in ["Space  pause", "N  next step", "B  back", "E  one minute more", "P  power meter"]:
+	for words in ["Space  carry on", "N  next step", "B  back", "E  one minute more", "P  power meter"]:
 		check(stage.texts().contains(words), words)

@@ -10,7 +10,7 @@ use coach_chat::{
     Chat, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure, FailureKind, Remedy,
     ScriptedBackend, Sent, Status, TurnEvent, TurnOutcome, Usage,
 };
-use coach_core::model::settings::{COACH_FREEDOM, COACH_MODEL, SettingValue};
+use coach_core::model::settings::{COACH_EFFORT, COACH_FREEDOM, COACH_MODEL, SettingValue};
 use coach_core::model::{Change, Conversation, Draft, Id, ProfileEntry, ProfileValue, Speaker};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -20,7 +20,7 @@ struct Bench {
     chat: Chat,
     events: UnboundedReceiver<ChatEvent>,
     sent: std::sync::Arc<std::sync::Mutex<Vec<Sent>>>,
-    _root: TempDir,
+    root: TempDir,
 }
 
 impl Bench {
@@ -36,7 +36,7 @@ impl Bench {
             chat,
             events,
             sent,
-            _root: root,
+            root,
         }
     }
 
@@ -482,6 +482,50 @@ async fn the_model_the_rider_chooses_is_used_from_the_next_message() {
         .collect();
     assert_eq!(models, ["sonnet", "opus"]);
     bench.chat.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_effort_the_rider_chooses_is_used_from_the_next_message() {
+    let first = vec![TurnEvent::Session("s-1".to_owned())];
+    let backend = ScriptedBackend::new().events(Duration::from_millis(1), first);
+    let mut bench = Bench::new(backend).await;
+    bench.send("one");
+    bench.turn().await;
+    let set = |level: &str| {
+        let level = SettingValue::Text(level.to_owned());
+        bench.app.set_setting(COACH_EFFORT.spec.key, level)
+    };
+    set("high").await.unwrap();
+    // What Claude Code does not know is not taken, and what was chosen stays.
+    let why = set("heroic").await.unwrap_err().to_string();
+    assert!(
+        why.contains("must be one of low, medium, high, xhigh, max"),
+        "{why}"
+    );
+    for text in ["two", "three"] {
+        bench.send(text);
+        bench.turn().await;
+    }
+    let sent = bench.sent.lock().unwrap().clone();
+    let starts = sent.iter().filter_map(|sent| match sent {
+        Sent::Start(start) => Some((&*start.model, &*start.effort, start.session.is_some())),
+        _ => None,
+    });
+    // Begun again once, with the conversation from before.
+    assert_eq!(
+        starts.collect::<Vec<_>>(),
+        [("sonnet", "medium", false), ("sonnet", "high", true)]
+    );
+    bench.chat.shutdown().await;
+
+    // The next start of the app knows it.
+    bench.app.close().await;
+    let data = DataDir::at(bench.root.path().join("data"));
+    let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+    let settings = app.settings().latest();
+    assert_eq!(settings.get(&COACH_EFFORT).as_deref(), Some("high"));
+    assert_eq!(settings.get(&COACH_MODEL).as_deref(), Some("sonnet"));
+    app.close().await;
 }
 
 #[tokio::test]

@@ -291,3 +291,44 @@ fn looking_at_a_ride_is_not_recording_it() -> Result<(), AnyError> {
     });
     Ok(())
 }
+
+#[test]
+fn a_ride_without_an_ftp_does_not_make_one_up() -> Result<(), AnyError> {
+    let root = tempfile::tempdir()?;
+    let athlete = Athlete {
+        ftp_w: 0,
+        weight_kg: None,
+    };
+    let header = Header::new("test", "2026-12-22T17:00:00Z".parse()?, athlete);
+    let (dir, mut writer) = RideStore::new(root.path()).create(&header)?;
+    writer.append(&Entry::new(Instant(0), Body::Start))?;
+    for second in 0..600 {
+        let power = Body::Power { src: 1, w: 150 };
+        writer.append(&Entry::new(Instant(second * 1000 + 500), power))?;
+    }
+    drop(writer);
+    // The journal does not mention one, and is read all the same.
+    let journal = fs::read_to_string(dir.journal_path())?;
+    assert!(
+        !journal.contains("ftp"),
+        "{}",
+        journal.lines().next().ok_or("empty")?
+    );
+    let summary = finalise(&dir)?.summary;
+    assert_eq!(
+        (summary.totals.load, summary.totals.intensity_factor),
+        (None, None)
+    );
+    assert_eq!(summary.totals.average_power.map(f64::round), Some(150.0));
+    for message in fitparser::from_bytes(&fs::read(dir.fit_path())?)? {
+        for field in message.fields() {
+            let of_ftp = [
+                "threshold_power",
+                "intensity_factor",
+                "training_stress_score",
+            ];
+            assert!(!of_ftp.contains(&field.name()), "{field:?}");
+        }
+    }
+    Ok(())
+}

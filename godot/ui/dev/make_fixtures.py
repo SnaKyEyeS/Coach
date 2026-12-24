@@ -54,7 +54,7 @@ def ident():
 def numbers(minutes, distance=None, hr=None, np=None, load=None):
     return {"duration": span(minutes * 60, length(minutes)),
             "distance_m": None if distance is None else distance * 1000.0,
-            "average_heart_rate": hr, "normalized_power_w": np, "load": load}
+            "average_heart_rate": hr, "normalized_power_w": np, "load": load, "no_ftp_text": None}
 
 
 def card(status, title, profile, nums, ride=None):
@@ -263,6 +263,30 @@ def settings():
                        "value": v, "is_set": False} for k, l, h, v, f in items]}
 
 
+def offer(action, label, command, **more):
+    return {"action": action, "label": label, "command": command, "refused_text": None, "confirm_text": None,
+            "about_text": None, "is_advised": False, "is_chosen": False, **more}
+
+
+def ridden_workout(names):
+    """The workout of the ride as the core lays it out: SS12, step by step."""
+    total = sum(s[0] for s in SS12) * 60
+    steps, at = [], 0
+    for i, (block_of, name) in enumerate(zip(blocks(SS12), names)):
+        minutes, percent, zone = SS12[i]
+        watts = round(190 * percent / 100)
+        within = 1 <= i <= 5
+        steps.append({"name": name, "length": span(minutes * 60, length(minutes)), "from_w": watts, "to_w": watts,
+                      "zone": zone + 1, "target_text": f"{watts} W", "share_text": f"{percent} % FTP",
+                      "left": block_of["left"], "right": block_of["right"],
+                      "left_height": block_of["left_height"], "right_height": block_of["right_height"],
+                      "set": 0 if within else None, "round": (i + 1) // 2 if within else None, "is_done": i < 1})
+        at += minutes * 60
+    return {"length": span(total, clock(total)), "planned_length": span(total, clock(total)), "steps": steps,
+            "sets": [{"first_step": 1, "last_step": 5, "rounds": 3, "from_s": 720.0, "to_s": 3780.0,
+                      "text": "3 × 12 / 5 min"}]}
+
+
 def ride_setup(world):
     # Upper bounds in percent of FTP; the scale ends at 180 %.
     percent, watts = [0, 55, 75, 90, 105, 120, 150, 180], [105, 143, 171, 200, 228, 285, None]
@@ -271,7 +295,9 @@ def ride_setup(world):
             "strip": blocks(SS12), "steps": names,
             "zone_bar": [{"zone": i + 1, "start": percent[i] / 180, "end": percent[i + 1] / 180,
                           "upper_w": watts[i]} for i in range(7)],
-            "course": None, "world": world}
+            "course": None, "world": world, "workout": ridden_workout(names),
+            "offers": [offer("pause", "Pause", {"act": {"action": "pause"}}),
+                       offer("skip", "Skip to Easy · 95 W", {"act": {"action": "skip_step"}})]}
 
 
 def live(t):
@@ -288,7 +314,8 @@ def live(t):
     return {"progress": "riding", "elapsed": span(elapsed, clock(elapsed)),
             "remaining": span(4200 - elapsed, clock(4200 - elapsed)), "strip_position": position,
             "step": 1, "step_name": "Interval 1 of 3", "step_target": "171 W · 90 % FTP",
-            "step_left": span(left, clock(left)), "next_name": "Easy", "next_target": "5:00 · 95 W",
+            "step_left": span(left, clock(left)), "step_elapsed": span(step_elapsed, clock(step_elapsed)),
+            "step_length": span(720, "12 min"), "step_progress": step_elapsed / 720, "next_name": "Easy", "next_target": "5:00 · 95 W",
             "power_3s_w": power, "power_w": power - 2, "power_source": "Power meter",
             "second_power_w": power + 3, "second_power_source": "Trainer",
             "step_average_w": 171, "target_w": 171, "adherence": "on_target", "power_zone": 4,
@@ -310,7 +337,7 @@ def worlds():
         one = json.loads(path.read_text())
         found.append({"id": one["id"], "name": one["name"], "description": one["description"],
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
-                      "route": "route.json"})
+                      "route": "route.json", "picture": None})
     return {"directory": None, "directory_from": "launch", "directory_text": "Given when the app was started.",
             "quality": "full", "problems": [], "worlds": found}
 
@@ -341,11 +368,13 @@ def core_words(data):
                 "efforts, so Friday goes to 3 × 12."}
     for one in data["reviews"].values():
         one["upload_page"] = None
+        one["figures"]["no_ftp_text"] = None
         share = one["figures"].get("intensity")
         one["figures"]["intensity_text"] = None if share is None else f"{share * 100:.0f} % of FTP"
         if one["planned"]:
             one["planned"].update({"verdict": "as_planned", "verdict_text": "done as planned"})
     states["sync"].update({"compare_problem": None, "compared_unix_ms": None, "differences": [], "would_mirror": None})
+    data["ride_setup"]["no_ftp_text"] = None
     states["rider"]["tests"] = []
     states["rider"]["bike_is_assumed"] = False
     for one in states["proposals"]["pending"]:
@@ -378,9 +407,18 @@ def core_words(data):
         role = {"trainer": "Trainer", "power_reference": "Power", "heart_rate": "Heart rate"}[entry["role"]]
         trouble = {"searching": ", not seen yet", "lost": ", lost", "silent": ", no signal"}
         entry["text"] = f"{role} · {entry['device']}{trouble.get(entry['connection'], '')}"
-    devices_state["search_text"] = "Searching…"
+        entry["role_text"] = role
+        entry["connection_text"] = entry["connection"]
+    devices_state.update({"search_text": "Searching…", "search_state": "searching",
+                          "bar": [dict(entry) for entry in devices_state["status"]],
+                          "offers": [{"action": "stop_search", "label": "Stop searching", "command": {"stop_search": None},
+                                      "refused_text": None, "confirm_text": None, "about_text": None,
+                                      "is_advised": False, "is_chosen": False}]})
+    states["system"].update({"backed_up_at_unix_ms": None, "coach_text": None})
 
     preparation_state = states["preparation"]
+    preparation_state["chosen_place"] = {"world_id": None, "world_name": "No world",
+                                         "route_id": None, "route_name": "Flat road"}
     preparation_state["ride"]["kind_text"] = "ERG: the trainer holds the target"
     preparation_state["power_sources"] = [{"value": "power_meter", "label": "Pedals"},
                                           {"value": "trainer", "label": "Trainer"}]
@@ -418,7 +456,7 @@ def core_words(data):
     active["week_text"] = f"Week {active['current_week'] + 1} of {len(active['weeks'])}"
 
     for snapshot in data["replay"]:
-        snapshot["live"]["place_line"] = None
+        snapshot["live"].update({"place_line": None, "road": None, "graph": None})
     for device in states["devices"].get("remembered", []):
         device["release"] = None
     states["sync"]["question"] = None
@@ -495,6 +533,19 @@ def main():
                   block(58, 70, 0.5, 1)],
     }
     core_words(data)
+    unfinished = data["unfinished"]
+    on = unfinished["carrying_on"]
+    directory = unfinished["directory"]
+    unfinished["offers"] = [
+        offer("go_on", label, {"carry_on": {"directory": directory, "from": place["from"]}},
+              about_text=place["text"], is_advised=place["from"] == "same_second")
+        for place, label in zip(on["places"], ["Carry on where it stopped",
+                                               "Carry on from the beginning of the step"])
+    ] + [
+        offer("save", "Save ride", {"save_unfinished": {"directory": directory}}),
+        offer("discard", "Discard ride", {"discard_unfinished": {"directory": directory}},
+              confirm_text=unfinished["discard_question"]),
+    ]
     out = HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")
