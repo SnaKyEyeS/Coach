@@ -173,6 +173,26 @@ async fn however_many_start_it_there_is_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_host_started_in_the_background_knows_the_worlds_it_was_told_of() {
+    let bench = Bench::new();
+    let worlds = bench.root.path().join("worlds");
+    std::fs::create_dir_all(&worlds).unwrap();
+    let named = worlds.to_str().unwrap();
+    let started = bench.run(&["start", "--sim", "--grace", "5", "--worlds", named]);
+    assert!(started.status.success(), "{started:?}");
+    let address = bench.host().await;
+    let mut client = Client::connect(&address, "test").await.unwrap();
+    client.subscribe(&[Area::Worlds]);
+    let looked_in = client.until(|states| match states.get(Area::Worlds)? {
+        AreaState::Worlds(state) => state.directory.clone(),
+        _ => None,
+    });
+    assert_eq!(soon(looked_in).await.unwrap(), named);
+    kill_process(pid(&address), Signal::TERM).unwrap();
+    wait_for_end(&address).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_cannot_start_says_why() {
     let bench = Bench::new();
     std::fs::create_dir_all(&bench.data).unwrap();

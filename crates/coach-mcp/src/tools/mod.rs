@@ -11,6 +11,7 @@ mod proposals;
 mod rider;
 mod rides;
 
+pub use proposals::Standing;
 use std::fmt::Display;
 use std::future::Future;
 use std::pin::Pin;

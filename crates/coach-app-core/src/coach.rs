@@ -81,12 +81,6 @@ const ABOUT_DAYS: i64 = 366;
 /// The longest line, in characters: four lines of the card.
 const LONGEST_LINE: usize = 240;
 
-/// Whether the coach made this change in the freedom the rider had given him.
-#[must_use]
-pub fn was_applied_without_asking(card: &ProposalCard) -> bool {
-    card.applied_without_asking
-}
-
 /// The latest change that was made without asking, if it is recent and was not taken
 /// back.
 fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {

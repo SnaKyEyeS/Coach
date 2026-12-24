@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use coach_app_core::coach::was_applied_without_asking;
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_ANSWER_WAIT;
 use coach_core::model::{
@@ -43,7 +42,8 @@ pub(super) fn propose_plan_schema() -> Value {
             "replaces_plan_id": {
                 "type": "string",
                 "description": "A plan this one takes the place of: it is removed with its \
-                                workouts and its sessions still to do; what was ridden stays.",
+                                workouts and its sessions still to do; what was ridden or \
+                                skipped stays.",
             },
             "evidence": {"type": "array", "items": {"type": "string"}},
         }),
@@ -51,17 +51,97 @@ pub(super) fn propose_plan_schema() -> Value {
     )
 }
 
+/// Where a proposal stands, as the coach is told it: by the tools here and by the
+/// chat's note on what became of earlier ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// In a word: `pending`, `applied`, `accepted`, `declined`, `closed`,
+    /// `expired` or `undone`.
+    pub outcome: &'static str,
+    /// In a few words, to follow the change: "declined by the rider".
+    pub short: String,
+    /// What it means for the coach, in sentences.
+    pub meaning: String,
+}
+
+impl Standing {
+    fn new(outcome: &'static str, short: impl Into<String>, meaning: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            short: short.into(),
+            meaning: meaning.into(),
+        }
+    }
+
+    /// Of a proposal as it is now.
+    #[must_use]
+    pub fn of(card: &ProposalCard) -> Self {
+        if card.undone_at_unix_ms.is_some() {
+            return Self::new(
+                "undone",
+                "carried out, then taken back by the rider: nothing of it stands",
+                "It was carried out, then the rider took it back: what it changed is as \
+                 before. Do not propose it again unasked.",
+            );
+        }
+        match card.status {
+            ProposalStatus::Pending => Self::new(
+                "pending",
+                "still waits for the rider",
+                "The rider has not answered yet: nothing is changed so far. The proposal \
+                 stays open; list_proposals tells later what became of it.",
+            ),
+            ProposalStatus::Accepted if card.applied_without_asking => Self::new(
+                "applied",
+                "carried out without asking",
+                "The rider lets you make this kind of change without asking: it is done. The \
+                 app tells him, and he can undo it. Say what you changed.",
+            ),
+            ProposalStatus::Accepted => {
+                Self::new("accepted", "carried out", "The rider accepted: it is done.")
+            }
+            ProposalStatus::Declined => {
+                let comment = match card.answer.as_str() {
+                    "" => String::new(),
+                    answer => format!(": {answer}"),
+                };
+                Self::new(
+                    "declined",
+                    format!("declined by the rider{comment}"),
+                    "The rider said no: nothing was changed. Do not propose it again unasked.",
+                )
+            }
+            ProposalStatus::Expired => match &card.closed_because {
+                Some(why) => Self::new(
+                    "closed",
+                    format!("closed before the rider answered, {why}: nothing was changed"),
+                    format!(
+                        "It was closed before the rider answered, {why}: nothing was changed. \
+                         He has not said no."
+                    ),
+                ),
+                None => Self::new(
+                    "expired",
+                    "expired: nothing was changed",
+                    "Nobody decided in time: nothing was changed.",
+                ),
+            },
+        }
+    }
+}
+
 fn card(card: &ProposalCard) -> Value {
+    let standing = Standing::of(card);
     without_nulls(json!({
         "id": card.id,
         "by": card.source,
-        "status": card.status,
+        "outcome": standing.outcome,
+        // For one that still waits there is nothing to add.
+        "meaning": (card.status != ProposalStatus::Pending).then_some(&standing.meaning),
         "changes": card.changes,
         "reason": card.reason,
         "rider_comment": (!card.answer.is_empty()).then_some(&card.answer),
-        // Accepted, then taken back by the rider: what it changed is as before.
-        "undone": card.undone_at_unix_ms.map(|_| true),
-        "applied_without_asking": was_applied_without_asking(card).then_some(true),
+        "closed_because": card.closed_because,
     }))
 }
 
@@ -169,44 +249,26 @@ async fn decided(call: &Call, id: Id<Proposal>) -> Option<ProposalCard> {
 async fn put(call: Call, draft: Draft) -> Result<Done, ToolError> {
     let proposed = call.app.propose_as_coach(draft).await?;
     let id = proposed.id;
-    let (outcome, decided) = if proposed.status == ProposalStatus::Accepted {
-        ("applied", call.app.proposals().latest().find(id).cloned())
+    let waited = if proposed.status == ProposalStatus::Pending {
+        decided(&call, id).await
     } else {
-        let decided = decided(&call, id).await;
-        let outcome = match decided.as_ref().map(|card| card.status) {
-            Some(ProposalStatus::Accepted) => "accepted",
-            Some(ProposalStatus::Declined) => "declined",
-            Some(ProposalStatus::Expired) => "expired",
-            Some(ProposalStatus::Pending) | None => "pending",
-        };
-        (outcome, decided)
+        None
     };
-    let card = decided.or_else(|| call.app.proposals().latest().find(id).cloned());
-    let meaning = match outcome {
-        "applied" => {
-            "The rider lets you make this kind of change without asking: it is done. The app \
-             tells him, and he can undo it. Say what you changed."
-        }
-        "accepted" => "The rider accepted: it is done.",
-        "declined" => "The rider said no: nothing was changed. Do not propose it again unasked.",
-        "expired" => "Nobody decided in time: nothing was changed.",
-        _ => {
-            "The rider has not answered yet: nothing is changed so far. The proposal stays open; \
-             list_proposals tells later what became of it."
-        }
-    };
+    // As it is now, also when nobody waited to the end.
+    let card = waited.or_else(|| call.app.proposals().latest().find(id).cloned());
+    let card = card.ok_or_else(|| {
+        ToolError::new("the proposal was made and is no longer listed: see list_proposals")
+    })?;
+    let standing = Standing::of(&card);
     let result = without_nulls(json!({
-        "outcome": outcome,
-        "meaning": meaning,
+        "outcome": standing.outcome,
+        "meaning": standing.meaning,
         "proposal_id": id,
-        "changes": card.as_ref().map(|card| &card.changes),
-        "rider_comment": card
-            .as_ref()
-            .filter(|card| !card.answer.is_empty())
-            .map(|card| &card.answer),
+        "changes": card.changes,
+        "rider_comment": (!card.answer.is_empty()).then_some(&card.answer),
     }));
     Ok(Done {
         result,
-        outcome: outcome.to_owned(),
+        outcome: standing.outcome.to_owned(),
     })
 }

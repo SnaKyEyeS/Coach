@@ -4,12 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coach_app_core::App;
-use coach_app_core::coach::{
-    ConversationLine, MessageLine, ProposalPreview, was_applied_without_asking,
-};
+use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview};
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_MODEL;
 use coach_core::model::{Conversation, Id, Message, Proposal, ProposalStatus, Source, Speaker};
+use coach_mcp::Standing;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -30,17 +29,7 @@ fn standing(card: &ProposalCard) -> String {
         0 | 1 => String::new(),
         count => format!(" (and {} more)", count - 1),
     };
-    let stands = match card.status {
-        _ if card.undone_at_unix_ms.is_some() => {
-            "carried out, then taken back by the rider: nothing of it stands".to_owned()
-        }
-        ProposalStatus::Pending => "still waits for the rider".to_owned(),
-        ProposalStatus::Accepted => "carried out".to_owned(),
-        ProposalStatus::Declined if card.answer.is_empty() => "declined by the rider".to_owned(),
-        ProposalStatus::Declined => format!("declined by the rider: {}", card.answer),
-        ProposalStatus::Expired => "expired: nothing was changed".to_owned(),
-    };
-    format!("- {first}{more}: {stands}.")
+    format!("- {first}{more}: {}.", Standing::of(card).short)
 }
 
 /// What the interface asks of the chat.
@@ -307,7 +296,7 @@ impl Service {
             }
             if card.status == ProposalStatus::Pending {
                 self.preview(card.id).await;
-            } else if was_applied_without_asking(card) {
+            } else if card.applied_without_asking {
                 self.tell(ChatEvent::Applied {
                     proposal: card.id,
                     changes: card.changes.clone(),
@@ -352,13 +341,7 @@ impl Service {
                     Err(error) => self.fail(FailureKind::Storage, error),
                 }
             }
-            ChatCommand::New => {
-                self.current = None;
-                self.tell(ChatEvent::Opened {
-                    conversation: None,
-                    messages: Vec::new(),
-                });
-            }
+            ChatCommand::New => self.begin_anew(),
             ChatCommand::Send { text } => self.send(text).await,
             ChatCommand::Cancel => {
                 if let Some(running) = &self.turn {
@@ -398,12 +381,13 @@ impl Service {
             self.started = None;
         }
         if self.current == Some(conversation) {
-            self.command_new();
+            self.begin_anew();
         }
         self.list().await;
     }
 
-    fn command_new(&mut self) {
+    /// The next message begins a new conversation.
+    fn begin_anew(&mut self) {
         self.current = None;
         self.tell(ChatEvent::Opened {
             conversation: None,

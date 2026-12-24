@@ -17,7 +17,7 @@ use clap::{Args, Parser, Subcommand};
 use coach_app_core::{DataDir, DeviceSource, Options};
 use coach_host::coach;
 use coach_host::host::{GRACE, Host, HostError, HostOptions};
-use coach_host::place::{HostAddress, RuntimeDir, plain};
+use coach_host::place::{HostAddress, RuntimeDir, plain, worlds_directory};
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
 use coach_host::start::{ALREADY_RUNNING, Starter, ensure};
@@ -29,6 +29,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 /// it on without knowing of it.
 const SIMULATED: &str = "COACH_SIMULATED";
 const DATA_DIR: &str = "COACH_DATA_DIR";
+const WORLDS_DIR: &str = "COACH_WORLDS_DIR";
 
 #[derive(Parser)]
 #[command(name = "coach-host", version, about = "Coach's background program")]
@@ -48,6 +49,10 @@ struct Whose {
     /// Where the socket goes. Default: `$XDG_RUNTIME_DIR/coach`.
     #[arg(long, global = true)]
     runtime_dir: Option<PathBuf>,
+    /// Where the virtual worlds are. Default: `$COACH_WORLDS_DIR`, else
+    /// `share/coach/worlds` of the installation.
+    #[arg(long, global = true)]
+    worlds: Option<PathBuf>,
     /// Use simulated devices. Only with a data directory that was named, so that
     /// invented rides do not get among the rider's.
     #[arg(long, global = true)]
@@ -79,6 +84,7 @@ enum Command {
 struct Settled {
     data: DataDir,
     runtime: RuntimeDir,
+    worlds: Option<PathBuf>,
     is_simulated: bool,
     grace: u64,
 }
@@ -97,9 +103,17 @@ fn settle(whose: Whose) -> Result<Settled, Error> {
         Some(path) => RuntimeDir::at(std::path::absolute(path)?),
         None => RuntimeDir::of_user()?,
     };
+    let worlds = worlds_directory(
+        whose.worlds,
+        std::env::var_os(WORLDS_DIR),
+        std::env::current_exe().ok().as_deref(),
+    );
+    // A host in the background stands elsewhere.
+    let worlds = worlds.map(std::path::absolute).transpose()?;
     Ok(Settled {
         data,
         runtime,
+        worlds,
         is_simulated,
         grace: whose.grace,
     })
@@ -129,10 +143,12 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
     } else {
         DeviceSource::Bluetooth
     };
+    let mut app = Options::new(settled.data.clone(), devices);
+    app.worlds = settled.worlds;
     let host = Host::start(HostOptions {
         grace: Duration::from_secs(settled.grace),
         services: services(&settled.data),
-        ..HostOptions::new(Options::new(settled.data, devices), settled.runtime)
+        ..HostOptions::new(app, settled.runtime)
     });
     Ok(host.await?.run(stop).await)
 }
@@ -142,6 +158,9 @@ async fn start(settled: &Settled) -> Result<HostAddress, Error> {
     let mut arguments: Vec<OsString> = vec!["--grace".into(), settled.grace.to_string().into()];
     if settled.is_simulated {
         arguments.push("--sim".into());
+    }
+    if let Some(worlds) = &settled.worlds {
+        arguments.extend(["--worlds".into(), worlds.into()]);
     }
     let starter = Starter {
         program: std::env::current_exe()?,
@@ -161,6 +180,9 @@ fn become_interface(settled: &Settled, interface: &[OsString]) -> Result<(), Err
         .args(arguments)
         .env(DATA_DIR, settled.data.root())
         .env("COACH_HOST", std::env::current_exe()?);
+    if let Some(worlds) = &settled.worlds {
+        command.env(WORLDS_DIR, worlds);
+    }
     if settled.is_simulated {
         command.env(SIMULATED, "1");
     }

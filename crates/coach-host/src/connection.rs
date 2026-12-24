@@ -231,8 +231,10 @@ impl<R: AsyncRead + Unpin> Reader<'_, R> {
         Ok(())
     }
 
+    /// Tells the client why. The log does not repeat it: a reason quotes what was
+    /// sent, which may be a key or what the rider wrote.
     fn not_understood(&self, message: &str) {
-        log(format_args!("a message was not understood: {message}"));
+        log("a message was not understood; the client was told why");
         let _ = self.answers.send(Reply::NotUnderstood(message.to_owned()));
     }
 

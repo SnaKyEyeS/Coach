@@ -530,10 +530,12 @@ async fn a_service_speaks_with_those_who_ask_and_keeps_the_host() {
             // One that does not start does no harm.
             StartService {
                 name: "broken",
+                called: "The broken one",
                 start: Box::new(|_, _| Box::pin(async { Err("no such program".into()) })),
             },
             StartService {
                 name: "parrot",
+                called: "The parrot",
                 start: Box::new(move |_, events| {
                     let (is_busy, is_stopped) = flags;
                     let parrot = Parrot {

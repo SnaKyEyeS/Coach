@@ -40,6 +40,8 @@ pub struct Handle {
     address: SocketAddr,
     endpoint: Endpoint,
     stop: CancellationToken,
+    /// Cancelled when the task that serves is gone, however it went.
+    ended: CancellationToken,
     _guard: DropGuard,
 }
 
@@ -54,6 +56,12 @@ impl Handle {
     #[must_use]
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
+    }
+
+    /// Waits until the server no longer serves: after [`stop`](Self::stop), or
+    /// because of a defect in it.
+    pub fn ended(&self) -> impl Future<Output = ()> + Send + 'static {
+        self.ended.clone().cancelled_owned()
     }
 
     /// Stops the server. Calls that wait for the rider are told so.
@@ -97,10 +105,13 @@ pub async fn serve(app: App, options: ServeOptions) -> io::Result<Handle> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let address = listener.local_addr()?;
     let stopped = stop.clone();
+    let ended = CancellationToken::new();
+    let serving = ended.clone().drop_guard();
     tokio::spawn(async move {
+        let _serving = serving;
         let served =
             axum::serve(listener, router).with_graceful_shutdown(stopped.clone().cancelled_owned());
-        // It ends when it is told to; there is nobody to tell of another end.
+        // It ends when it is told to, or by a panic: `ended` tells of either.
         let _ = served.await;
     });
     Ok(Handle {
@@ -111,6 +122,7 @@ pub async fn serve(app: App, options: ServeOptions) -> io::Result<Handle> {
         },
         _guard: stop.clone().drop_guard(),
         stop,
+        ended,
     })
 }
 

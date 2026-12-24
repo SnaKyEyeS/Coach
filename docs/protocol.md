@@ -14,6 +14,8 @@ $XDG_RUNTIME_DIR/coach/<key>.json
 
 `<key>` is made from the path of the data directory: absolute, without `.`, `..`, double slashes and a slash at the end, links not followed; of its SHA-256 the first 16 hexadecimal digits. For `/home/rider/.local/share/coach` that is `cdd9ec0848c4be00`. The data directory is `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach`, else `~/.local/share/coach`.
 
+The virtual worlds are looked for in the directory of `--worlds DIR`, else of `$COACH_WORLDS_DIR`, else in `share/coach/worlds` beside the directory of the program (`bin/coach-host` and `share/coach/worlds` of one installation), else nowhere. The setting `worlds.directory`, when it is not empty, wins over all of these. `start` and `launch` hand the directory to the host they start, and `launch` to the interface as `COACH_WORLDS_DIR`. A host that already runs keeps its own.
+
 ```json
 {
   "protocol": 1,
@@ -30,7 +32,7 @@ The file and the socket can only be used by the user (mode 0600, directory 0700)
 No file: no host. A file at whose socket nobody listens: the host was killed. In both cases a client may run
 
 ```text
-coach-host start [--data-dir DIR] [--sim]
+coach-host start [--data-dir DIR] [--worlds DIR] [--sim]
 ```
 
 which returns when a host listens (exit code 0), or fails with a sentence on standard error. It is safe to call at any time and by several at once: there is never more than one host. Then read the file again.
@@ -113,7 +115,7 @@ Client libraries make up one more failure for commands cut off by the end of the
 
 ## Services
 
-Beside the app the host runs services, which define their own messages. The host passes them on and does not read them. `welcome.services` has those that run.
+Beside the app the host runs services, which define their own messages. The host passes them on and does not read them. `welcome.services` has those that run; one that did not start, or has stopped, is in the area `system` (`unavailable`) with a sentence for the rider. The log of the host repeats nothing that a client sent: what is wrong with a message is told to the client alone.
 
 | Service | `tell` | `event` |
 |---|---|---|

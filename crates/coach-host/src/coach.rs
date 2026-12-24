@@ -9,13 +9,14 @@ use async_trait::async_trait;
 use coach_app_core::App;
 use coach_app_core::system::CoachConnection;
 use coach_chat::{
-    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, FailureKind, Status,
+    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure,
+    FailureKind, Status,
 };
 use coach_mcp::{Endpoint, Handle, ServeOptions};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::service::{Events, Service, StartService};
+use crate::service::{Events, NotStarted, Service, StartService};
 
 /// The name of the service: clients [tell](crate::protocol::ToHost::Tell) it
 /// [`ChatCommand`]s, and it tells [`ChatEvent`]s.
@@ -37,17 +38,16 @@ pub fn with_backend(
 ) -> StartService {
     StartService {
         name: CHAT,
+        called: CALLED,
         start: Box::new(|app, events| {
             Box::pin(async {
                 // The chat cannot be without its tools: one failure for both.
-                let server = match coach_mcp::serve(app.clone(), ServeOptions::default()).await {
-                    Ok(server) => server,
-                    Err(error) => {
-                        unavailable(&app, Some(NO_TOOLS));
-                        return Err(error.into());
-                    }
-                };
-                unavailable(&app, None);
+                let server = coach_mcp::serve(app.clone(), ServeOptions::default())
+                    .await
+                    .map_err(|error| NotStarted {
+                        why: NO_TOOLS.to_owned(),
+                        cause: error.to_string(),
+                    })?;
                 let backend = backend(server.endpoint().clone());
                 let (chat, told) = coach_chat::start(app.clone(), backend);
                 let is_answering = Arc::new(AtomicBool::new(false));
@@ -55,6 +55,7 @@ pub fn with_backend(
                 tokio::spawn(pass_on(
                     app,
                     told,
+                    server.ended(),
                     events,
                     Arc::clone(&is_answering),
                     Arc::clone(&is_stopping),
@@ -118,11 +119,25 @@ impl Service for Coach {
 async fn pass_on(
     app: App,
     mut told: mpsc::UnboundedReceiver<ChatEvent>,
+    tools_ended: impl Future<Output = ()> + Send,
     events: Events,
     is_answering: Arc<AtomicBool>,
     is_stopping: Arc<AtomicBool>,
 ) {
-    while let Some(event) = told.recv().await {
+    let mut tools_ended = std::pin::pin!(tools_ended);
+    let mut has_tools = true;
+    loop {
+        let event = tokio::select! {
+            event = told.recv() => event,
+            () = &mut tools_ended, if has_tools => {
+                has_tools = false;
+                if !is_stopping.load(Ordering::Relaxed) {
+                    unavailable(&app, TOOLS_STOPPED);
+                }
+                continue;
+            }
+        };
+        let Some(event) = event else { break };
         match &event {
             ChatEvent::Status(status) => app.set_coach_connection(connection(status)),
             // A turn that finds the coach gone says more than the last look did.
@@ -140,7 +155,12 @@ async fn pass_on(
     // The chat tells until it ends: unasked, that is a defect of its own.
     if !is_stopping.load(Ordering::Relaxed) {
         is_answering.store(false, Ordering::Relaxed);
-        unavailable(&app, Some(CHAT_ENDED));
+        unavailable(&app, CHAT_ENDED);
+        // Whoever waits for an answer is not left waiting.
+        events.send(&ChatEvent::Failed(Failure::new(
+            FailureKind::Stopped,
+            format!("The coach is unavailable: {CHAT_ENDED}."),
+        )));
     }
 }
 
@@ -148,9 +168,13 @@ async fn pass_on(
 const NO_TOOLS: &str = "its tools could not be started on this computer. Close Coach and open \
                         it again";
 const CHAT_ENDED: &str = "its chat stopped unexpectedly. Close Coach and open it again";
+const TOOLS_STOPPED: &str = "its tools stopped unexpectedly. Close Coach and open it again";
 
-fn unavailable(app: &App, why: Option<&str>) {
-    app.set_service_failure(CHAT, "The coach", why);
+/// What the rider calls it.
+const CALLED: &str = "The coach";
+
+fn unavailable(app: &App, why: &str) {
+    app.set_service_failure(CHAT, CALLED, Some(why));
 }
 
 fn is_about_the_connection(kind: FailureKind) -> bool {
@@ -169,5 +193,56 @@ fn connection(status: &Status) -> CoachConnection {
             FailureKind::NotLoggedIn => CoachConnection::NotSignedIn,
             _ => CoachConnection::Failed(failure.message.clone()),
         },
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use std::time::Duration;
+
+    use coach_app_core::{DataDir, DeviceSource, Options};
+    use tokio::sync::broadcast;
+    use tokio::time::timeout;
+
+    use super::*;
+
+    const PATIENCE: Duration = Duration::from_secs(5);
+
+    #[tokio::test]
+    async fn tools_that_stop_unasked_are_told_to_the_rider() {
+        let root = tempfile::tempdir().unwrap();
+        let data = DataDir::at(root.path().join("data"));
+        let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+        for is_stopping in [true, false] {
+            let server = coach_mcp::serve(app.clone(), ServeOptions::default())
+                .await
+                .unwrap();
+            let (chat, told) = mpsc::unbounded_channel();
+            let flag = |value| Arc::new(AtomicBool::new(value));
+            let passing = tokio::spawn(pass_on(
+                app.clone(),
+                told,
+                server.ended(),
+                Events::new(CHAT, broadcast::Sender::new(8)),
+                flag(false),
+                flag(is_stopping),
+            ));
+            // Stands in for a defect: the server ends, whoever had it do so.
+            server.stop();
+            let mut system = app.system();
+            if is_stopping {
+                timeout(PATIENCE, server.ended()).await.unwrap();
+                drop(chat);
+                timeout(PATIENCE, passing).await.unwrap().unwrap();
+                assert!(system.latest().unavailable.is_empty());
+            } else {
+                let state = system.until(|state| !state.unavailable.is_empty());
+                let state = timeout(PATIENCE, state).await.unwrap().unwrap();
+                assert!(state.unavailable[0].why.contains("tools stopped"));
+                passing.abort();
+            }
+        }
+        app.close().await;
     }
 }

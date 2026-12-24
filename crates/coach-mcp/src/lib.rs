@@ -29,7 +29,7 @@ use std::time::Duration;
 pub use brief::brief;
 pub use http::{Endpoint, Handle, serve};
 pub use server::serve_stream;
-pub use tools::{ToolInfo, tool_label, tools};
+pub use tools::{Standing, ToolInfo, tool_label, tools};
 
 /// The name the server goes by: Claude Code calls its tools
 /// `mcp__coach__<tool>`.

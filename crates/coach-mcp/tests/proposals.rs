@@ -12,7 +12,8 @@ use coach_app_core::coach::SessionChange;
 use coach_app_core::proposals::ProposalCard;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
 use coach_core::model::{ProfileField, ProfileValue};
-use common::{Bench, Told, call};
+use coach_mcp::ServeOptions;
+use common::{Bench, Told, call, client};
 use serde_json::{Value, json};
 
 /// The next session still to do: its identifier, day and revision.
@@ -92,6 +93,12 @@ async fn accepted_is_applied_and_declined_is_not() {
     .json();
     assert_eq!(told["outcome"], "declined");
     assert_eq!(told["rider_comment"], "Not this week.");
+    assert!(
+        told["meaning"]
+            .as_str()
+            .unwrap()
+            .starts_with("The rider said no")
+    );
     assert_eq!(day_of(&bench, &session).await, date);
 
     let told = answered(
@@ -123,6 +130,8 @@ async fn without_an_answer_in_time_it_stays_pending() {
     let (session, date, _) = next_session(&bench).await;
     let told = bench.get("propose", move_to(&session, "2027-02-01")).await;
     assert_eq!(told["outcome"], "pending");
+    let meaning = told["meaning"].as_str().unwrap();
+    assert!(meaning.contains("not answered yet"), "{meaning}");
     assert_eq!(day_of(&bench, &session).await, date);
     let listed = bench.get("list_proposals", json!({})).await;
     let pending = listed["pending"].as_array().unwrap();
@@ -131,8 +140,55 @@ async fn without_an_answer_in_time_it_stays_pending() {
     let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
     bench.app.accept(id).await.unwrap();
     let listed = bench.get("list_proposals", json!({})).await;
-    assert_eq!(listed["recent"][0]["status"], "accepted");
+    assert_eq!(listed["recent"][0]["outcome"], "accepted");
     assert_eq!(day_of(&bench, &session).await, "2027-02-01");
+}
+
+#[tokio::test]
+async fn one_that_a_newer_one_replaced_is_not_told_as_left_undecided() {
+    let bench = Bench::new().await;
+    let (session, date, _) = next_session(&bench).await;
+    let told = answered(
+        &bench,
+        "propose",
+        move_to(&session, "2027-02-01"),
+        async |_| {
+            // About the same session, from another Claude Code of the rider's.
+            let second = client(&bench.app, ServeOptions::default()).await;
+            let mut proposals = bench.app.proposals();
+            let before = proposals.latest().pending.len();
+            let decline = async {
+                let state = proposals
+                    .until(|state| state.pending.iter().any(|card| card.reason == "Newer."))
+                    .await
+                    .unwrap();
+                assert_eq!(state.pending.len(), before);
+                let newer = state.pending.iter().find(|card| card.reason == "Newer.");
+                bench.app.decline(newer.unwrap().id, "").await.unwrap();
+            };
+            let mut newer = move_to(&session, "2027-02-02");
+            newer["reason"] = "Newer.".into();
+            let (_, ()) = tokio::join!(call(&second, "propose", newer), decline);
+        },
+    )
+    .await
+    .json();
+    assert_eq!(told["outcome"], "closed", "{told}");
+    let meaning = told["meaning"].as_str().unwrap();
+    assert!(
+        meaning.contains("replaced by a newer proposal") && meaning.contains("not said no"),
+        "{meaning}"
+    );
+    assert_eq!(day_of(&bench, &session).await, date);
+    let listed = bench.get("list_proposals", json!({})).await;
+    let closed = listed["recent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|card| card["id"] == told["proposal_id"])
+        .unwrap();
+    assert_eq!(closed["outcome"], "closed");
+    assert_eq!(closed["closed_because"], "replaced by a newer proposal");
 }
 
 #[tokio::test]
@@ -158,7 +214,9 @@ async fn freedom_applies_at_once_but_never_to_figures_and_settings() {
     bench.app.undo(id).await.unwrap();
     assert_ne!(day_of(&bench, &session).await, "2027-02-01");
     let listed = bench.get("list_proposals", json!({})).await;
-    assert_eq!(listed["recent"][0]["undone"], true);
+    assert_eq!(listed["recent"][0]["outcome"], "undone");
+    let meaning = listed["recent"][0]["meaning"].as_str().unwrap();
+    assert!(meaning.contains("took it back"), "{meaning}");
 
     let ftp = bench.app.rider().latest().value(ProfileField::Ftp).cloned();
     for change in [

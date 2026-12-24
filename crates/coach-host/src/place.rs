@@ -12,6 +12,7 @@
 //! process, however that ended. What a killed host leaves in the run-time directory
 //! is replaced by the next one, which is alone once it has the lock.
 
+use std::ffi::OsString;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, Read, Seek, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -105,6 +106,28 @@ impl RuntimeDir {
         // It may have been there with other rights.
         fs::set_permissions(&self.path, Permissions::from_mode(0o700))
     }
+}
+
+/// Where the virtual worlds are: `named` on the command line, else `$COACH_WORLDS_DIR`
+/// (`variable`), else `share/coach/worlds` beside the directory of the program, as it
+/// is packaged, if that is there. An empty value names nothing. The rider's setting,
+/// if he has set it, wins over all of them; that is the application's part.
+#[must_use]
+pub fn worlds_directory(
+    named: Option<PathBuf>,
+    variable: Option<OsString>,
+    program: Option<&Path>,
+) -> Option<PathBuf> {
+    let given = |path: &PathBuf| !path.as_os_str().is_empty();
+    let packaged = || {
+        let prefix = program?.parent()?.parent()?;
+        let worlds = prefix.join("share/coach/worlds");
+        worlds.is_dir().then_some(worlds)
+    };
+    named
+        .filter(given)
+        .or_else(|| variable.map(PathBuf::from).filter(given))
+        .or_else(packaged)
 }
 
 /// The path without `.`, `..` and a slash at the end. Links are not followed: a
@@ -287,6 +310,31 @@ fn publish(runtime: &RuntimeDir, address: &HostAddress, file: &Path) -> io::Resu
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_worlds_are_where_they_are_named_first_and_the_packaged_ones_last() {
+        let prefix = tempfile::tempdir().unwrap();
+        let program = prefix.path().join("bin/coach-host");
+        let program = Some(program.as_path());
+        let named = || Some(PathBuf::from("/named"));
+        let variable = || Some(OsString::from("/variable"));
+        assert_eq!(worlds_directory(None, None, program), None);
+        let packaged = prefix.path().join("share/coach/worlds");
+        fs::create_dir_all(&packaged).unwrap();
+        for (given, expected) in [
+            ((named(), variable()), PathBuf::from("/named")),
+            ((None, variable()), PathBuf::from("/variable")),
+            ((None, None), packaged.clone()),
+            (
+                (Some(PathBuf::new()), Some(OsString::new())),
+                packaged.clone(),
+            ),
+        ] {
+            let (named, variable) = given;
+            assert_eq!(worlds_directory(named, variable, program), Some(expected));
+        }
+        assert_eq!(worlds_directory(None, None, None), None);
+    }
 
     #[test]
     fn one_directory_has_one_key_however_it_is_written() {
