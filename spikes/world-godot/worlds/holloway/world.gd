@@ -12,6 +12,9 @@ const RAMPS := {
 	"fern": ["#193a27", "#2d5e36", "#3f7836", "#589739", "#7cae41", "#b6cc58"],
 }
 const PANEL_COLOUR := "#13241b"  ## the app's panels over this world (world.json)
+const PICTURE_AT := 1290.0  ## m along the route: the place of picture.webp
+## The named places of the lap, m along the road, for the app's plan of it.
+const PLAN_PLACES := [["Green lane", 160], ["Sunken climb", 1290], ["Chapel", 1690], ["Meadows", 4600], ["Old gate", 7400]]
 const SUN_AZIMUTH := 95.0
 const SUN_ELEVATION := 32.0
 

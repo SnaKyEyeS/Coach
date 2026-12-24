@@ -5,5 +5,32 @@
 	"route": "route.json",
 	"length_m": 10118,
 	"climb_m": 301,
-	"panel_colour": "#1d2a35"
+	"panel_colour": "#1d2a35",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "The wall",
+			"at_m": 2400
+		},
+		{
+			"name": "The col",
+			"at_m": 3400
+		},
+		{
+			"name": "Tarn",
+			"at_m": 4900
+		},
+		{
+			"name": "Pines",
+			"at_m": 7000
+		},
+		{
+			"name": "Torrent",
+			"at_m": 7950
+		},
+		{
+			"name": "Hamlet",
+			"at_m": 9350
+		}
+	]
 }

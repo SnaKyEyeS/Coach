@@ -5,5 +5,36 @@
 	"route": "route.json",
 	"length_m": 12060,
 	"climb_m": 268,
-	"panel_colour": "#2a2236"
+	"panel_colour": "#2a2236",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "Avenue",
+			"at_m": 360
+		},
+		{
+			"name": "Village",
+			"at_m": 1600
+		},
+		{
+			"name": "Wheat",
+			"at_m": 3100
+		},
+		{
+			"name": "Sunflowers",
+			"at_m": 4500
+		},
+		{
+			"name": "Windmills",
+			"at_m": 5700
+		},
+		{
+			"name": "Orchard",
+			"at_m": 7500
+		},
+		{
+			"name": "Farm",
+			"at_m": 11300
+		}
+	]
 }

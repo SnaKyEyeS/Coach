@@ -5,5 +5,28 @@
 	"route": "route.json",
 	"length_m": 15270,
 	"climb_m": 17,
-	"panel_colour": "#1b2733"
+	"panel_colour": "#1b2733",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "Willows",
+			"at_m": 230
+		},
+		{
+			"name": "Lock",
+			"at_m": 1620
+		},
+		{
+			"name": "Village",
+			"at_m": 6500
+		},
+		{
+			"name": "Wood",
+			"at_m": 7600
+		},
+		{
+			"name": "Mill",
+			"at_m": 11280
+		}
+	]
 }

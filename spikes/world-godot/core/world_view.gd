@@ -22,9 +22,12 @@ const LONGEST_STALL := 5.0  ## s of a stall made up; past that the host is elsew
 const LEAD := 8.0
 ## The second tier, for a machine or a world that cannot hold the first.
 const IGPU := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "range": "0.7", "no-glow": "1"}
+## The level above "full", for a dedicated graphics card: see core/high.gd.
+const HIGH := {"msaa": "4", "sun-shadows": "1", "air": "1"}
+const High := preload("high.gd")
 
 ## Cost knobs and switches, as the harness's flags: msaa, smaa, scale, density,
-## range, no-glow, no-shadows, no-extras, no-fades, no-cache, time. Set before
+## range, no-glow, no-shadows, no-extras, no-fades, no-cache, sun-shadows, no-air, air, time. Set before
 ## `prepare`.
 var options := {}
 ## A fixed drawing size in pixels; zero: follow the view's own size.
@@ -67,6 +70,7 @@ var _screen: TextureRect
 var _layer: CanvasLayer
 var _fade: ColorRect
 var _sun: DirectionalLight3D
+var _air := 0.0  ## density of the lit haze under a full canopy; 0: none
 var _env: Environment
 var _frame := RideCamera.new()
 var _free := Rect2()  ## in the view's own units; empty: the default
@@ -90,8 +94,8 @@ func _init() -> void:
 	clip_contents = true
 
 
-## Builds `world_id` over its own route or `route_file`, at quality "full" or
-## "igpu", with the rider `from` metres in. Takes some frames: await it, or
+## Builds `world_id` over its own route or `route_file`, at quality "high",
+## "full" or "igpu", with the rider `from` metres in. Takes some frames: await it, or
 ## wait for `world_ready` or `error`. A second call replaces the first. The work
 ## is done on a thread; the caller's frames go on.
 func prepare(world_id: String, route_file := "", quality := "full", from := 0.0) -> void:
@@ -110,18 +114,24 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	var opts := options.duplicate()
 	if quality == "igpu":
 		opts.merge(IGPU)
+	elif quality == "high":
+		opts.merge(HIGH)
+	if opts.has("no-shadows"):
+		opts.erase("sun-shadows")
+	if opts.has("no-air"):
+		opts.erase("air")
 	var build := WorldBuild.new(world_id, route_file, quality, opts, cache_only)
-	# Loaded beforehand, by the engine's loader while frames go on: see
-	# WorldBuild on what a task may not do. One at a time, or the loader's
-	# threads wait on each other's scripts.
+	# Loaded beforehand, a few ms of each frame: see WorldBuild on what a task
+	# may not do. Not with load_threaded_request: that left a dozen objects
+	# alive at exit for each world (tools/check_leaks.sh).
+	var slice := Time.get_ticks_usec()
 	for path in WorldBuild.sources(world_id):
-		if ResourceLoader.load_threaded_request(path) != OK:
-			continue
-		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		build.held.append(load(path))
+		if Time.get_ticks_usec() - slice > HANG_MS * 1000:
 			await get_tree().process_frame
 			if job != _job:
 				return
-		build.held.append(ResourceLoader.load_threaded_get(path))
+			slice = Time.get_ticks_usec()
 	if job != _job:
 		return
 	_build = build
@@ -350,6 +360,12 @@ func _stage(opts: Dictionary) -> void:
 		_env.glow_bloom = 0.05
 		_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 		_env.glow_hdr_threshold = 0.8
+	High.sharp(opts.has("sun-shadows"))
+	if opts.has("sun-shadows"):
+		High.sun(_sun, _to_sun(), settings.get("high", {}))
+	_air = 0.0
+	if opts.has("air"):
+		_air = High.air(_env, _sun, settings.get("high", {}).get("air", {}))
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	_root.add_child(we)
@@ -364,7 +380,8 @@ func _finish_stage(opts: Dictionary) -> void:
 	camera.near = 0.15
 	camera.far = 14000.0
 	_root.add_child(camera)
-	scene.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X}[opts.get("msaa", "2")]
+	scene.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X,
+		"8": Viewport.MSAA_8X}[opts.get("msaa", "2")]
 	scene.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if opts.has("smaa") else Viewport.SCREEN_SPACE_AA_DISABLED
 	var scale_3d := float(opts.get("scale", "1"))
 	scene.scaling_3d_scale = scale_3d
@@ -565,7 +582,10 @@ func _place(delta: float, snap: bool) -> void:
 	rider.global_transform = Transform3D(basis, at + Vector3(0, 0.03, 0))
 	rider.cast_shadow(_to_sun(), Transform3D(Basis.looking_at(tilt, Vector3.UP), at + Vector3(0, 0.03, 0)),
 		world.shadow_amount(s))
-	world.update(s, land.canopy(s))
+	var canopy := land.canopy(s)
+	world.update(s, canopy)
+	if _air > 0.0:
+		High.breathe(_env, _air, canopy, delta if not snap else 0.0)
 	var vista := _vista(s)
 	_frame.place(route, s, world.camera_rig(), camera.fov, vista, land.open_side(s) if vista > 0.0 else 0.0,
 		world.camera, delta, snap)

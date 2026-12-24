@@ -5,5 +5,28 @@
 	"route": "route.json",
 	"length_m": 11168,
 	"climb_m": 165,
-	"panel_colour": "#13241b"
+	"panel_colour": "#13241b",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "Green lane",
+			"at_m": 160
+		},
+		{
+			"name": "Sunken climb",
+			"at_m": 1290
+		},
+		{
+			"name": "Chapel",
+			"at_m": 1690
+		},
+		{
+			"name": "Meadows",
+			"at_m": 4600
+		},
+		{
+			"name": "Old gate",
+			"at_m": 7400
+		}
+	]
 }

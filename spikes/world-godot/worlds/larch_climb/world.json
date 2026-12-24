@@ -5,5 +5,24 @@
 	"route": "route.json",
 	"length_m": 6740,
 	"climb_m": 197,
-	"panel_colour": "#15261f"
+	"panel_colour": "#15261f",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "Larch wood",
+			"at_m": 240
+		},
+		{
+			"name": "Alp",
+			"at_m": 1650
+		},
+		{
+			"name": "Tree line",
+			"at_m": 2900
+		},
+		{
+			"name": "Meadow",
+			"at_m": 4200
+		}
+	]
 }

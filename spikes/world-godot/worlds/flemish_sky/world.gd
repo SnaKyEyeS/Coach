@@ -13,6 +13,9 @@ const Structures := preload("structures.gd")
 var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
 const PANEL_COLOUR := "#1b2733"  ## the app's panels over this world (world.json)
+const PICTURE_AT := 6100.0  ## m along the route: the place of picture.webp
+## The named places of the lap, m along the road, for the app's plan of it.
+const PLAN_PLACES := [["Willows", 230], ["Lock", 1620], ["Village", 6500], ["Wood", 7600], ["Mill", 11280]]
 const SUN_AZIMUTH := 252.0
 const SUN_ELEVATION := 36.0
 

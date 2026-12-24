@@ -5,5 +5,32 @@
 	"route": "route.json",
 	"length_m": 10550,
 	"climb_m": 131,
-	"panel_colour": "#0e2228"
+	"panel_colour": "#0e2228",
+	"picture": "picture.webp",
+	"landmarks": [
+		{
+			"name": "Cathedral",
+			"at_m": 300
+		},
+		{
+			"name": "Glade",
+			"at_m": 1780
+		},
+		{
+			"name": "Hollow",
+			"at_m": 2900
+		},
+		{
+			"name": "Lanterns",
+			"at_m": 5500
+		},
+		{
+			"name": "Boulders",
+			"at_m": 8300
+		},
+		{
+			"name": "The rise",
+			"at_m": 9600
+		}
+	]
 }

@@ -15,7 +15,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-OUT_DIR = REPO / ".plans" / "spikes" / "world-godot" / "bench"
+OUT_DIR = pathlib.Path(os.environ.get("COACH_BENCH_DIR") or REPO / ".plans" / "spikes" / "world-godot" / "bench")
 GODOT = os.environ["GODOT"]
 ENGINE = ["--rendering-method", "mobile", "--gpu-index", "0"]
 TIERS = ["full", "igpu"]
@@ -24,6 +24,7 @@ QUIET_LOAD = 1.5
 BUDGET = {"ms_p95": 12, "max_draws": 1200, "max_tris": 3_000_000, "instances": 300_000}
 # Seconds from engine start to the first frame.
 START_BUDGET = {"cached": 5.0, "nothing": 30.0}
+SCENE = []  # arguments for every windowed run
 COLUMNS = ["world", "tier", "pass", "at_m", "ms_p50", "ms_p95", "ms_p99", "gpu_ms", "max_draws",
            "max_tris", "instances", "start_cached_s", "start_nothing_s",
            "longest_10s_cached_ms", "longest_10s_nothing_ms", "load", "other_engines",
@@ -45,10 +46,13 @@ def engines():
 def engine(args, headless=False, timeout=900):
     command = [GODOT, "--path", str(ROOT)]
     command += ["--headless"] if headless else ENGINE + ["--disable-vsync"]
+    if not headless:
+        args = args + SCENE
     try:
         return subprocess.run([*command, "--", *args], capture_output=True, text=True, timeout=timeout).stdout
-    except subprocess.TimeoutExpired:
-        return ""
+    except subprocess.TimeoutExpired as late:
+        # Keep what it said: the engine can hang after, or between, two passes.
+        return (late.stdout or b"").decode(errors="replace")
 
 
 def figure(out, start, word):
@@ -72,12 +76,12 @@ def commit():
     return git("rev-parse", "--short", "HEAD") + (" + uncommitted changes" if dirty else "")
 
 
-def bench(world, tier, seconds):
+def bench(world, tier, seconds, starts=True):
     base = ["--world", world, "--quality", tier]
     load, others = os.getloadavg()[0], engines()
-    nothing, nothing_held = start_and_watch(base + ["--no-cache"])
+    nothing, nothing_held = start_and_watch(base + ["--no-cache"]) if starts else (None, None)
     engine(base + ["--prepare"], headless=True)
-    cached, cached_held = start_and_watch(base)
+    cached, cached_held = start_and_watch(base) if starts else (None, None)
     out = engine(base + ["--speed", RIDER, "--bench", seconds, "--lap",
                          "--worst", str(OUT_DIR / "worst_places.json")])
     others = max(others, engines())
@@ -126,8 +130,19 @@ def main():
     parser.add_argument("--seconds", default="16", help="length of each pass (default 16)")
     parser.add_argument("--out", help="Markdown file; the CSV goes beside it")
     parser.add_argument("--no-interface", action="store_true", help="leave out godot/'s own measure")
+    parser.add_argument("--engine", help="engine options instead of the Mobile renderer on GPU 0, "
+                        'e.g. "--rendering-method forward_plus --gpu-index 0 --display-driver wayland"')
+    parser.add_argument("--size", default="1920,1080", help="drawn size, W,H")
+    parser.add_argument("--tiers", default=",".join(TIERS), help="quality levels, comma separated")
+    parser.add_argument("--no-starts", action="store_true", help="leave out the start timings")
     parser.add_argument("worlds", nargs="*", help="default: every world")
     args = parser.parse_args()
+    if args.engine:
+        ENGINE[:] = args.engine.split()
+        if "--resolution" not in ENGINE:
+            ENGINE.extend(["--resolution", args.size.replace(",", "x")])
+    SCENE[:] = ["--size", args.size]
+    TIERS[:] = args.tiers.split(",")
     worlds = args.worlds or sorted(p.parent.name for p in ROOT.glob("worlds/*/world.gd"))
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -140,7 +155,7 @@ def main():
     now = datetime.datetime.now()
     out = pathlib.Path(args.out).resolve() if args.out else OUT_DIR / f"bench-{now:%Y-%m-%d-%H%M}.md"
     head = [f"# World bench, {now:%Y-%m-%d %H:%M}", "",
-            f"Commit {commit()}. Intel GPU, 1920x1080, vsync off, {args.seconds} s a pass, rider at 40 km/h.",
+            f"Commit {commit()}. Engine `{' '.join(ENGINE)}`, drawn at {args.size.replace(',', 'x')}, vsync off, {args.seconds} s a pass, rider at 40 km/h.",
             "`worst`: held at the dearest place of the lap; `lap`: the whole lap once in the pass's time.",
             "`longest_10s`: the longest frame in the ten seconds after the first one.",
             f"Starts are engine start to first frame. Budget: p95 12 ms, 1200 calls, 3 M triangles, 300 k instances, "
@@ -154,7 +169,7 @@ def main():
         table.writeheader()
         for world in worlds:
             for tier in TIERS:
-                for row in bench(world, tier, args.seconds):
+                for row in bench(world, tier, args.seconds, not args.no_starts):
                     line = "| " + " | ".join(str(row.get(c, "")) for c in COLUMNS) + " |"
                     print(line, flush=True)
                     with open(out, "a") as md:
