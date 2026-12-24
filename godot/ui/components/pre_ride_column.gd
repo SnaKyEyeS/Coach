@@ -18,7 +18,7 @@ func _init(preparation: Dictionary, route: Variant, core: CoreProxy, ready_for_c
 		own: Control = null) -> void:
 	_core = core
 	_ready_for_commands = ready_for_commands
-	add_theme_constant_override("separation", 16)
+	add_theme_constant_override("separation", 12)
 	add_child(_devices(preparation))
 	if own:
 		add_child(own)
@@ -27,8 +27,9 @@ func _init(preparation: Dictionary, route: Variant, core: CoreProxy, ready_for_c
 	add_child(_start)
 
 
-## A ride without targets, along whatever road: the core has no one word for
-## it, but three for the ways the trainer is set then.
+## A ride without targets, along whatever road. A guess, until the core says it
+## in one word: it has three for the ways the trainer is set then. A race, when
+## there is one, is none of them and must not be taken for one.
 static func is_free(preparation: Dictionary) -> bool:
 	var ride: Variant = preparation.get("ride")
 	return ride != null and Format.text(ride, "ride_kind") in [CoreTypes.KindWord.SLOPE,

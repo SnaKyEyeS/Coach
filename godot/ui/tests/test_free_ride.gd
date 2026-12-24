@@ -55,9 +55,20 @@ func test_the_page_fits_without_scrolling() -> void:
 			check(Rect2(Vector2.ZERO, Vector2(window)).encloses(start.get_global_rect()), "Start is in sight")
 
 
+func test_a_workout_s_page_fits_too() -> void:
+	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720)]:
+		var stage := await open(window)
+		stage.shell.go("start")
+		await stage.frames(4)
+		stage.fixture._choose_route("hairpins", "main")
+		await stage.frames(20)
+		check(_fits(stage), "at %s" % window)
+
+
 func test_a_flat_road_leads_to_the_pickers() -> void:
 	var stage := await _page(null, "flat")
-	check(_find(stage, "Map") == null, "nothing to draw")
+	check(_find(stage, "Map") == null and _find(stage, "Profile") == null, "no map, no profile")
+	check(_find(stage, "Drawing") is RouteMap, "the drawing of no world for a picture")
 	check(stage.press("Choose a route"), "a way to a route")
 	await stage.frames(8)
 	check(stage.shell.popover != null and stage.texts().contains("Use this route"), "its picker")
@@ -104,3 +115,30 @@ func test_another_road_closes_the_streets() -> void:
 	stage.fixture._choose_route("hairpins", "main")
 	await stage.frames(10)
 	equal(_sent(stage, "close_route_map").size(), 1, "closed")
+
+
+func test_the_map_is_as_wide_as_its_road_asks() -> void:
+	var widths := {}
+	for world: String in ["flemish_sky", "white_rim"]:
+		var stage := await _page(world, "main")
+		var map := _find(stage, "Map") as RouteMap
+		var picture := _find(stage, "Picture")
+		widths[world] = map.size.x
+		check(map.size.x <= picture.size.x + 1.0, world + ": the picture is not the lesser")
+		check(map.size.x >= map.size.y * MapPanes.NARROWEST - 1.0, world + ": room for names")
+		# No more plain paper beside the world's map than the least width leaves.
+		var paper := map.size.x - map.backdrop_rect().size.x
+		check(paper <= maxf(map.size.y * MapPanes.NARROWEST - map.backdrop_rect().size.x, 0.0) + 1.0,
+			"%s: %d px of paper" % [world, paper])
+	check(widths.flemish_sky < widths.white_rim, "narrow for a narrow road")
+
+
+func test_the_map_names_first_what_the_profile_names() -> void:
+	var stage := await _page("white_rim", "main")
+	var profile := _find(stage, "Profile") as RouteProfile
+	var said: Array = []
+	profile.named.connect(func(names: PackedStringArray) -> void: said.assign(Array(names)))
+	profile.queue_redraw()
+	await stage.frames(4)
+	var map := _find(stage, "Map") as RouteMap
+	check(not said.is_empty() and Array(map.get("_first")) == said, "the same names: %s" % [said])

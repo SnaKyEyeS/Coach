@@ -113,12 +113,16 @@ class Sheet extends Control:
 		var paper := Color.WHITE if streets else Tokens.c("bg")
 		var ink := Color("2e3440") if streets else Tokens.c("text")
 		var road_colour := Color("3f5f86") if streets else Tokens.c("accent")
-		draw_rect(Rect2(Vector2.ZERO, size), Color("e8e6e1") if streets else paper)
+		# The map is dimmed in the dark theme; what lies on it is not.
+		var shade := Color.WHITE
+		if streets and Tokens.dark:
+			shade = Color(Tokens.STREETS_IN_DARK, Tokens.STREETS_IN_DARK, Tokens.STREETS_IN_DARK)
+		draw_rect(Rect2(Vector2.ZERO, size), Color("e8e6e1") * shade if streets else paper)
 		for tile in map.tiles:
 			var picture := _tile(tile.path)
 			if picture:
 				draw_texture_rect(picture, Rect2(Vector2(tile.left, tile.top) * size,
-					Vector2(tile.width, tile.height) * size), false)
+					Vector2(tile.width, tile.height) * size), false, shade)
 		var road := PackedVector2Array()
 		for point: Array in map.line:
 			road.append(Vector2(point[0], point[1]) * size)

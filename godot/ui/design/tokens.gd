@@ -55,6 +55,10 @@ const ZONE_FILL_LIGHT := ["8b94a7", "6a8cb8", "82a366", "d0a03e", "c87052", "bf6
 const ZONE_INK_DARK := ["9aa1ad", "81a1c1", "a3be8c", "ebcb8b", "d08770", "d9848d", "b48ead"]
 const ZONE_INK_LIGHT := ["4c566a", "41607f", "4d6638", "7a5712", "96442b", "9f3b45", "7c4f70"]
 
+## How bright the tiles of the streets, which are light in both themes, are
+## shown in the dark one.
+const STREETS_IN_DARK := 0.65
+
 ## Type scale in logical pixels.
 const TEXT := {
 	"tiny": 12, "small": 13, "body": 14, "input": 16, "subtitle": 16, "lead": 18,

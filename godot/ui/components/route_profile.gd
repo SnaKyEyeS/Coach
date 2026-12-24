@@ -4,6 +4,10 @@ extends Control
 ## them, coloured in its bands, with the names of its places above the road. It
 ## is a lap, or the whole of a road that has none.
 
+## The places whose names it has room for, so that a map beside it can name the
+## same ones.
+signal named(names: PackedStringArray)
+
 const FOOT := 16.0
 const HEAD := 14.0
 ## The room the names of places take above the road.
@@ -48,6 +52,7 @@ func _draw() -> void:
 func _draw_landmarks(top: PackedVector2Array, base: float) -> void:
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
+	var names := PackedStringArray()
 	var free_from := 0.0
 	var free_to := size.x - font.get_string_size(_preview.highest_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		font_size).x - 10.0
@@ -62,6 +67,8 @@ func _draw_landmarks(top: PackedVector2Array, base: float) -> void:
 		draw_line(Vector2(x, _height(top, share)), Vector2(x, HEAD), Color(Tokens.c("text"), 0.4), 1.0)
 		draw_string(font, Vector2(from, HEAD - 3.0), one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
 			Tokens.c("text_soft"))
+		names.append(one.name)
+	named.emit(names)
 
 
 ## The height of the line at a share of the way.

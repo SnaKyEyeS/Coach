@@ -26,6 +26,9 @@ var landmarks: Array[CoreTypes.Landmark] = []
 ## The world's map under the road, or null.
 var backdrop: CoreTypes.MapBackdrop
 
+## See `name_first`.
+var _first := PackedStringArray()
+
 ## The pictures read so far, by path: a page is made anew at every change.
 static var _pictures := {}
 
@@ -48,6 +51,30 @@ static func of(preview: CoreTypes.RoutePreview) -> RouteMap:
 	map.backdrop = preview.backdrop
 	map.metres_per_unit = preview.map_unit_m
 	return map
+
+
+## How wide the control is when the road fills this height of it: as wide as
+## the world's map is then drawn, or the road where there is none.
+func width_for(height: float) -> float:
+	if points.size() < 2:
+		return height
+	var lowest := Vector2(points[0][0], points[0][1])
+	var highest := lowest
+	for point: Array in points:
+		lowest = lowest.min(Vector2(point[0], point[1]))
+		highest = highest.max(Vector2(point[0], point[1]))
+	var scale_to := (height - PADDING * 2.0) / maxf(highest.y - lowest.y, 1e-6)
+	if backdrop == null:
+		return (highest.x - lowest.x) * scale_to + PADDING * 2.0
+	return (backdrop.east - backdrop.west) * scale_to
+
+
+## The places whose names come first where not all fit: those that are named
+## elsewhere on the page.
+func name_first(names: PackedStringArray) -> void:
+	if names != _first:
+		_first = names
+		queue_redraw()
 
 
 ## The points where they are drawn: the whole road inside, its shape kept.
@@ -149,7 +176,11 @@ func _draw_landmarks() -> void:
 	var font_size := Tokens.size("tiny")
 	var start := to_screen * Vector2(points[0][0], -points[0][1])
 	var taken: Array[Rect2] = [Rect2(start, Vector2.ZERO).grow(line + 3.0)]
-	for one in landmarks:
+	# In the order along the road, those of `name_first` before the others.
+	var ordered := landmarks.filter(func(one: CoreTypes.Landmark) -> bool: return _first.has(one.name))
+	ordered.append_array(landmarks.filter(
+		func(one: CoreTypes.Landmark) -> bool: return not _first.has(one.name)))
+	for one: CoreTypes.Landmark in ordered:
 		var at := to_screen * Vector2(one.x, -one.y)
 		var wide := font.get_string_size(one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var left := at.x + 8.0 + wide > size.x - 4.0
