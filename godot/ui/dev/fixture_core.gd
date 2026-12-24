@@ -16,8 +16,8 @@ signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
 const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
-	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync", "system",
-	"worlds"]
+	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_picker", "settings",
+	"sync", "system", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
 const NOT_STARTED := "The ride has not started yet: it begins when you pedal."
@@ -191,8 +191,18 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_choose(arguments.ride)
 		"choose_place":
 			_set_field("preparation", "place", arguments.place)
+		"open_routes":
+			_open_routes()
+		"close_routes":
+			set_area("route_picker", {"worlds": null})
+		"choose_route":
+			_choose_route(arguments.world_id, str(arguments.route_id))
+		"delete_course":
+			_remove_route(str(arguments.id))
+		"import_file":
+			_import_route(str(arguments.path))
 		"choose_power_source":
-			_set_field("preparation", "power_source", arguments.source)
+			_choose_power_source(str(arguments.source))
 		"choose_intensity":
 			_set_field("preparation", "intensity_percent", clampi(int(arguments.percent), 50, 150))
 		"zoom":
@@ -210,10 +220,17 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			var upload: Dictionary = _content.review.duplicate(true)
 			if upload.get("open"):
 				upload.open.asks_to_upload = false
+				upload.open.offers = upload.open.offers.filter(
+					func(o: Dictionary) -> bool: return str(o.action) not in ["upload", "keep_here"])
 				upload.open.upload_text = "Waiting to be sent to intervals.icu" if arguments.send else null
 				set_area("review", upload)
 		"connect_intervals", "disconnect_intervals":
 			_set_field("sync", "account", "connected" if name_of == "connect_intervals" else "not_connected")
+		"set_setting":
+			# Only one that is listed: the answer to the calendar's question has no row.
+			if _content.get("settings", {"items": []}).items.any(
+					func(item: Dictionary) -> bool: return item.key == arguments.key):
+				set_setting(str(arguments.key), arguments.value)
 		"measure_data", "sync_now":
 			pass
 		"move_session", "skip_session", "restore_session":
@@ -247,6 +264,8 @@ func _just_saved(id: String) -> Dictionary:
 	var ride: Dictionary = _data.reviews.values()[0].duplicate(true)
 	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
 		"saved_text": "Saved on this computer · 18:41"}, true)
+	ride.offers.append(_plain_offer("upload", "Send to intervals.icu", {"answer_upload": {"id": id, "send": true}}))
+	ride.offers.append(_plain_offer("keep_here", "Keep it here", {"answer_upload": {"id": id, "send": false}}))
 	return ride
 
 
@@ -256,6 +275,10 @@ func _show_month(of: String) -> void:
 	calendar.month = Format.month(first)
 	calendar.month_before = Dates.month_start(first, -1)
 	calendar.month_after = Dates.month_start(first, 1)
+	calendar.month_date = first
+	calendar.month_text = calendar.month
+	calendar.previous = _plain_offer("show_previous", "Previous month", {"show_month": {"of": calendar.month_before}})
+	calendar.following = _plain_offer("show_following", "Next month", {"show_month": {"of": calendar.month_after}})
 	set_area("calendar", calendar)
 
 
@@ -279,6 +302,10 @@ func set_setting(key: String, value: Variant) -> void:
 	for item in settings.items:
 		if item.key == key:
 			item.value = value
+			for option: Dictionary in item.get("options", []):
+				option.is_chosen = option.command.set_setting.value == value
+				if option.is_chosen:
+					item.value_text = option.label
 			found = true
 	if not found:
 		settings.items.append({"key": key, "value": value})
@@ -288,11 +315,80 @@ func set_setting(key: String, value: Variant) -> void:
 func _choose(ride: Variant) -> void:
 	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
 	if ride is String and ride == "free":
-		preparation.ride = {"kind": "free", "title": "Free ride", "session": null, "planned_for": null,
-			"planned_day": null, "workout": null}
+		preparation.ride = {"kind": "free", "ride_kind": "free", "title": "Free ride", "session": null,
+			"planned_for": null, "planned_day": null, "planned_date": null, "planned_date_text": null,
+			"protocol": null, "slope_percent": null, "level_percent": null, "workout": null}
 	else:
 		preparation.ride = _data.states.preparation.ride.duplicate(true)
+	for one: Dictionary in preparation.get("ride_offers", []):
+		if one.command != null:
+			one.is_chosen = var_to_str(one.command.choose.ride) == var_to_str(ride)
 	set_area("preparation", preparation)
+
+
+func _choose_power_source(source: String) -> void:
+	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
+	preparation.power_source = source
+	preparation.power_from = source
+	for one: Dictionary in preparation.get("power_offers", []):
+		one.is_chosen = one.command.choose_power_source.source == source
+		if one.is_chosen:
+			preparation.power_from_text = one.label
+	set_area("preparation", preparation)
+
+
+## The pickers' worlds, as they are kept while no picker is open.
+func _routes() -> Array:
+	return _data.get("route_worlds", [])
+
+
+func _open_routes() -> void:
+	if _routes().is_empty():
+		return
+	var place: Dictionary = object_of("preparation").get("chosen_place", {})
+	var found := _routes().duplicate(true)
+	for world: Dictionary in found:
+		world.is_chosen = world.id == place.get("world_id")
+		for route: Dictionary in world.routes:
+			route.is_chosen = world.is_chosen and route.id == place.get("route_id")
+			route.choose.is_chosen = route.is_chosen
+	set_area("route_picker", {"worlds": found})
+
+
+func _choose_route(world_id: Variant, route_id: String) -> void:
+	for world: Dictionary in _routes():
+		if world.id != world_id:
+			continue
+		for route: Dictionary in world.routes:
+			if route.id == route_id:
+				_set_field("preparation", "chosen_place", {"world_id": world_id, "world_name": world.name,
+					"route_id": route_id, "route_name": route.name})
+	_open_routes()
+
+
+func _remove_route(id: String) -> void:
+	for world: Dictionary in _routes():
+		world.routes = world.routes.filter(func(r: Dictionary) -> bool: return str(r.id) != id)
+	if str(object_of("preparation").get("chosen_place", {}).get("route_id")) == id:
+		_choose_route(null, "flat")
+	else:
+		_open_routes()
+
+
+## An imported file becomes a route like the other imported ones, named after it.
+func _import_route(path: String) -> void:
+	var routes: Array = _routes()[0].routes
+	var given: Array = routes.filter(func(r: Dictionary) -> bool: return r.remove != null)
+	if given.is_empty():
+		return
+	var route: Dictionary = given[0].duplicate(true)
+	route.id = "gpx-" + path.get_file().get_basename()
+	route.name = path.get_file().get_basename()
+	route.choose.command = {"choose_route": {"world_id": null, "route_id": route.id}}
+	route.remove.command = {"delete_course": {"id": route.id}}
+	route.remove.confirm_text = "Remove \"%s\"? Rides along it keep their recording." % route.name
+	routes.append(route)
+	_open_routes()
 
 
 func _answer_proposal(id: String, how: String) -> void:
@@ -303,6 +399,7 @@ func _answer_proposal(id: String, how: String) -> void:
 			proposal.status = how
 			proposal.status_text = "Applied." if how == "accepted" else "Declined. Nothing changed."
 			proposal.can_undo = how == "accepted"
+			proposal.offers = [_plain_offer("undo", "Undo", {"undo": {"id": id}})] if proposal.can_undo else []
 			proposals.recent.push_front(proposal)
 	set_area("proposals", proposals)
 
@@ -314,6 +411,7 @@ func _undo_proposal(id: String) -> void:
 			proposal.can_undo = false
 			proposal.undone_at_unix_ms = 1797957000000
 			proposal.status_text = "Undone: it is as it was before."
+			proposal.offers = []
 	set_area("proposals", proposals)
 
 
@@ -333,7 +431,7 @@ var restarted: Array[String] = []
 func restart(service: String) -> void:
 	restarted.append(service)
 	var system := object_of("system").duplicate(true)
-	system.unavailable = []
+	system.services_down = []
 	set_area("system", system)
 
 
@@ -341,7 +439,7 @@ func restart(service: String) -> void:
 func coach_stops() -> void:
 	var why := "The coach is unavailable: its chat stopped unexpectedly. Start it again, or close Coach and open it again."
 	var system := object_of("system").duplicate(true)
-	system.unavailable = [{"service": "chat", "called": "The coach",
+	system.services_down = [{"service": "chat", "called": "The coach", "name": "The coach",
 		"why": "its chat stopped unexpectedly. Start it again, or close Coach and open it again", "text": why}]
 	set_area("system", system)
 	event.emit("chat", {"failed": {"kind": "not_running", "message": why, "remedy": "restart"}})
@@ -406,6 +504,12 @@ func _ride_offers(progress: String) -> Array:
 	offers.append(_offer("discard", "Discard ride", "discard", {} if is_ready else
 		{"confirm_text": "Discard this ride? Nothing of it is kept, and this cannot be undone."}))
 	return offers
+
+
+## An offer whose command is given whole.
+func _plain_offer(action: String, label: String, command: Variant) -> Dictionary:
+	return {"action": action, "label": label, "command": command, "refused_text": null, "confirm_text": null,
+		"about_text": null, "is_advised": false, "is_chosen": false}
 
 
 func _offer(action: String, label: String, act: Variant, more := {}) -> Dictionary:
@@ -625,9 +729,13 @@ class FixtureChat extends Node:
 			if str(proposal.id) == PROPOSAL:
 				var done: Dictionary = proposal.duplicate(true)
 				done.merge({"id": FREE, "status": "accepted", "status_text": "Done by your coach.", "topics": ["calendar"],
-					"can_undo": true, "applied_without_asking": true,
+					"can_undo": true, "applied_without_asking": true, "fallen": [],
+					"offers": [{"action": "undo", "label": "Undo", "command": {"undo": {"id": FREE}},
+						"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false,
+						"is_chosen": false}],
 					"changes": ["Fri 25 Dec: Sweet spot 3 × 10 moves to Saturday"],
-					"lines": [{"date": "2026-12-25", "day": "Fri 25 Dec", "text": "Sweet spot 3 × 10 moves to Saturday"}]}, true)
+					"lines": [{"date": "2026-12-25", "day": "Fri 25 Dec", "date_text": "Fri 25 Dec",
+						"text": "Sweet spot 3 × 10 moves to Saturday"}]}, true)
 				proposals.recent.push_front(done)
 				_say({"applied": {"proposal": FREE, "changes": done.changes,
 					"message": "Your coach made this change without asking. You can undo it."}})

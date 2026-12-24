@@ -86,12 +86,32 @@ func test_an_expired_proposal_does_not_read_as_waiting() -> void:
 	card.queue_free()
 
 
+func test_what_a_newer_proposal_took_is_struck_through_in_its_place() -> void:
+	var stage := await open()
+	for style in ["coach", "profile"]:
+		var card := ProposalPanel.new({"id": "p", "status": "pending", "evidence": [], "reason": "",
+			"lines": [{"text": "Easy hour is added", "date_text": "Wed 30 Dec"}],
+			"fallen": [{"place": 0, "because_text": "Replaced by a newer proposal",
+				"line": {"text": "Endurance moves to Tue 29 Dec", "date_text": "Thu 24 Dec"}}],
+			"offers": []}, style)
+		stage.shell.add_child(card)
+		await stage.frames(2)
+		var struck := card.find_children("*", "RichTextLabel", true, false)
+		equal(struck.map(func(l: RichTextLabel) -> String: return l.get_parsed_text()),
+			["Endurance moves to Tue 29 Dec"], style + ": the line that fell")
+		var texts := card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+		check("Replaced by a newer proposal" in texts, style + ": and why")
+		var drawn := struck[0] as RichTextLabel
+		check(drawn.is_visible_in_tree() and drawn.size.y > 10.0, style + ": it has room")
+		card.queue_free()
+
+
 func test_mirroring_the_calendar_is_asked_first() -> void:
 	var stage := await open()
 	var settings: Dictionary = stage.core.object("settings").duplicate(true)
 	settings.items.append({"key": "sync.calendar", "label": "Mirror the calendar", "help": "", "section": "intervals.icu",
-		"form": "toggle", "default": false, "value": false, "is_set": false, "unavailable": null, "in_use": null,
-		"confirm": "Send 72 planned sessions now?"})
+		"form_kind": "toggle", "default": false, "value": false, "is_set": false, "unavailable_text": null,
+		"in_use_text": null, "confirm_text": "Send 72 planned sessions now?"})
 	stage.fixture.set_area("settings", settings)
 	stage.shell.go("settings")
 	await stage.frames(5)

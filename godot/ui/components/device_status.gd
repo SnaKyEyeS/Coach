@@ -41,9 +41,9 @@ func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := t
 		row.add_child(UI.hbox(8, [dot_of(entry.connection if is_live else null),
 			UI.label(entry.text, "SmallMuted")]))
 	UI.expand(row)
-	var words := Format.text(sync_state, "status") if is_live else ""
+	var words := Format.text(sync_state, "state_text") if is_live else ""
 	var sync := UI.label("intervals.icu · " + words if words else "", "SmallMuted")
-	sync.tooltip_text = Format.text(sync_state, "problem")
+	sync.tooltip_text = Format.text(sync_state, "problem_text")
 	sync.mouse_filter = Control.MOUSE_FILTER_PASS
 	if sync.tooltip_text:
 		sync.add_theme_color_override("font_color", Tokens.c("warning"))

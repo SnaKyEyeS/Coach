@@ -485,6 +485,356 @@ def core_words(data):
                             "already ridden of it stays in the ride."}]}
 
 
+def percent_class(gradient):
+    """How steep a stretch is, as the core words it."""
+    g = gradient
+    return "downhill" if g < 0 else "easy" if g < 3 else "moderate" if g < 6 else "hard" if g < 9 else "steep"
+
+
+def distance_text(metres):
+    return f"{metres:.0f} m" if metres < 1000 else f"{metres / 1000:.1f} km"
+
+
+def preview(points, loop, track=None, landmarks=()):
+    """What a route looks like, from [x east, z south, elevation] points."""
+    every = max(1, len(points) // 250)
+    thin = lambda all_: all_[:-1:every] + all_[-1:]
+    points = thin(points)
+    if track:
+        track = {**track, "points": thin(track["points"])}
+    at, along = [0.0], 0.0
+    for a, b in zip(points, points[1:]):
+        along += math.hypot(b[0] - a[0], b[1] - a[1])
+        at.append(along)
+
+    def height(d):
+        for i in range(1, len(at)):
+            if at[i] >= d:
+                f = (d - at[i - 1]) / max(at[i] - at[i - 1], 1e-6)
+                return points[i - 1][2] + f * (points[i][2] - points[i - 1][2])
+        return points[-1][2]
+
+    def where(d):
+        for i in range(1, len(at)):
+            if at[i] >= d:
+                f = (d - at[i - 1]) / max(at[i] - at[i - 1], 1e-6)
+                return [points[i - 1][k] + f * (points[i][k] - points[i - 1][k]) for k in (0, 1)]
+        return points[-1][:2]
+
+    lowest, highest = min(p[2] for p in points), max(p[2] for p in points)
+    slices = []
+    for i in range(200):
+        a, b = along * i / 200, along * (i + 1) / 200
+        gradient = (height(b) - height(a)) / (b - a) * 100
+        share = lambda h: (h - lowest) / max(highest - lowest, 1.0)
+        slices.append({"from": share(height(a)), "to": share(height(b)), "steepness": percent_class(gradient)})
+    # A climb: a run of 100 m stretches of 2 % and more, 10 m high at least.
+    climbs, start, step = [], None, 100.0
+    count = int(along // step)
+    for i in range(count + 1):
+        rising = i < count and (height((i + 1) * step) - height(i * step)) / step >= 0.02
+        if rising and start is None:
+            start = i * step
+        elif not rising and start is not None:
+            end, start_m, start = i * step, start, None
+            gain = height(end) - height(start_m)
+            if gain < 10:
+                continue
+            stretches = []
+            for j in range(int((end - start_m) // step)):
+                a = start_m + j * step
+                g = (height(a + step) - height(a)) / step * 100
+                stretches.append({"from_m": a, "to_m": a + step, "gradient_percent": g,
+                                  "text": f"{g:.1f} %", "steepness": percent_class(g)})
+            average = gain / (end - start_m) * 100
+            steepest = max(one["gradient_percent"] for one in stretches)
+            climbs.append({"start_m": start_m, "end_m": end, "gain_m": gain, "average_percent": average,
+                           "steepest_percent": steepest, "steepest_text": f"{steepest:.1f} %",
+                           "text": f"{distance_text(end - start_m)} at {average:.1f} %, {gain:.0f} m up",
+                           "stretches": stretches})
+    ascent = sum(max(0.0, b[2] - a[2]) for a, b in zip(points, points[1:]))
+    steepest = max((height((i + 1) * step) - height(i * step)) / step * 100 for i in range(max(count, 1)))
+    marks = []
+    for name, share in landmarks:
+        x, z = where(along * share)
+        marks.append({"name": name, "at_m": along * share, "x": x, "y": -z})
+    n = len(climbs)
+    return {"length_m": along, "length_text": distance_text(along), "ascent_m": ascent,
+            "ascent_text": f"{ascent:.0f} m", "highest_m": highest, "highest_text": f"{highest:.0f} m",
+            "lowest_m": lowest, "lowest_text": f"{lowest:.0f} m", "steepest_percent": steepest,
+            "steepest_text": f"{steepest:.1f} %", "climb_count": n,
+            "climbs_text": "No climb" if n == 0 else "1 climb" if n == 1 else f"{n} climbs",
+            "climbs": climbs, "slices": slices, "map": [[x, -z] for x, z, _ in points],
+            "track": track, "is_loop": loop, "landmarks": marks}
+
+
+def reach(seen, minutes=70, speed=8.6):
+    """How far the chosen workout gets, as if ridden at one speed."""
+    if seen is None:
+        return None
+    metres = minutes * 60 * speed
+    laps = metres / seen["length_m"] if seen["is_loop"] else None
+    whole = metres >= seen["length_m"]
+    if laps is not None and whole:
+        text = f"This workout gets about {laps:.1f} laps far, {metres / 1000:.0f} km"
+    elif whole:
+        text = "This workout gets to the end of it"
+    else:
+        text = f"This workout gets about {metres / 1000:.0f} km of it"
+    return {"distance_m": metres, "laps": laps, "is_whole": whole, "text": text}
+
+
+def route_choice(world, rid, name, source, seen, chosen=False, about="", removable=False):
+    return {"id": rid, "name": name, "source_text": source, "about_text": about, "preview": seen,
+            "reach": reach(seen), "is_chosen": chosen,
+            "choose": offer("choose", "Choose", {"choose_route": {"world_id": world, "route_id": rid}},
+                            is_chosen=chosen),
+            "remove": offer("remove", "Remove", {"delete_course": {"id": rid}},
+                            confirm_text=f'Remove "{name}"? Rides along it keep their recording.')
+            if removable else None}
+
+
+def route_worlds():
+    """The pickers' worlds: no world (the flat road and two imported routes, made of the
+    spike's roads) and the spike's worlds with their one route each."""
+    spike = HERE / ".." / ".." / ".." / "spikes" / "world-godot" / "worlds"
+    road = lambda path: json.loads((path / "route.json").read_text())
+    found = sorted(path.parent for path in spike.glob("*/world.json"))
+    by_id = {json.loads((path / "world.json").read_text())["id"]: path for path in found}
+    plain = [route_choice(None, "flat", "Flat road", "Plain road", None, True,
+                          "A road with no end and no hills.")]
+    imported = [("gpx-kwaremont", "Oude Kwaremont loop", "larch_climb",
+                 [("Kluisbergen", 0.05), ("Oude Kwaremont", 0.42)]),
+                ("gpx-paterberg", "Paterberg and Koppenberg", "hairpins",
+                 [("Paterberg", 0.3), ("Koppenberg", 0.71)])]
+    for rid, name, of, marks in imported:
+        if of in by_id:
+            one = road(by_id[of])
+            points = one["points"]
+            xs, zs = [p[0] for p in points], [p[1] for p in points]
+            # Somewhere in the Flemish Ardennes.
+            north = lambda z: 50.77 - z / 111320.0
+            east = lambda x: 3.60 + x / (111320.0 * math.cos(math.radians(50.77)))
+            track = {"points": [[north(z), east(x)] for x, z, _ in points], "south": north(max(zs)),
+                     "west": east(min(xs)), "north": north(min(zs)), "east": east(max(xs))}
+            plain.append(route_choice(None, rid, name, "Imported GPX",
+                                      preview(points, one.get("loop", False), track, marks),
+                                      about="Imported on 20 Dec.", removable=True))
+    worlds_ = [{"id": None, "name": "No world", "about_text": "The road and its profile, no scenery.",
+                "picture_path": None, "is_chosen": True, "routes": plain}]
+    for path in found:
+        one, line = json.loads((path / "world.json").read_text()), road(path)
+        marks = [(m["name"], m["at_m"] / max(one["length_m"], 1)) for m in one.get("landmarks", [])]
+        seen = preview(line["points"], line.get("loop", True), landmarks=marks)
+        worlds_.append({"id": one["id"], "name": one["name"], "about_text": one["description"],
+                        "picture_path": None, "is_chosen": False,
+                        "routes": [route_choice(one["id"], "main", "The loop", "Virtual road", seen)]})
+    return worlds_
+
+
+def month_offers(calendar_state):
+    first = dt.date.fromisoformat(calendar_state["month_date"])
+    before = (first - dt.timedelta(days=1)).replace(day=1)
+    after = (first + dt.timedelta(days=32)).replace(day=1)
+    return (offer("show_previous", "Previous month", {"show_month": {"of": str(before)}}),
+            offer("show_following", "Next month", {"show_month": {"of": str(after)}}))
+
+
+def amount(value, unit=""):
+    return None if value is None else f"{value:.0f}{unit}"
+
+
+def say_numbers(nums):
+    nums.update({"distance_text": None if nums["distance_m"] is None else f"{nums['distance_m'] / 1000:.0f} km",
+                 "average_heart_rate_text": amount(nums["average_heart_rate"], " bpm"),
+                 "normalized_power_text": amount(nums["normalized_power_w"], " W"),
+                 "load_text": amount(nums["load"])})
+
+
+def say_totals(totals):
+    totals.update({"done_distance_text": f"{totals['done_distance_m'] / 1000:.0f} km",
+                   "done_load_text": amount(totals["done_load"]),
+                   "planned_load_text": amount(totals["planned_load"])})
+
+
+def step6(data):
+    """The fields of the second wire consolidation, beside the ones they succeed."""
+    states = data["states"]
+    calendar_state = states["calendar"]
+    today = dt.date.fromisoformat(calendar_state["today"])
+    calendar_state.update({"month_date": str(today.replace(day=1)), "month_text": calendar_state["month"]})
+    calendar_state["previous"], calendar_state["following"] = month_offers(calendar_state)
+    for one in calendar_state["days_to_come"]:
+        one["date_text"] = one["label"]
+    calendar_state["next"]["workout"]["problem_text"] = None
+    workout_next = calendar_state["next"]["workout"]
+    workout_next["steps"] = [{"length": {"s": 0.0, "text": line["length"]}, "line": i, "name": line["cue"],
+                              "target_text": line["target"]} for i, line in enumerate(workout_next["lines"])]
+    for week in calendar_state["weeks"]:
+        week["monday_date"] = week["monday"]
+        say_totals(week["totals"])
+        for day in week["days"]:
+            date = dt.date.fromisoformat(day["date"])
+            day.update({"date_text": day["label"], "is_in_month": date.month == today.month,
+                        "is_past": date < today, "is_today": date == today})
+            for one in day["cards"]:
+                say_numbers(one["numbers"])
+                sid = {"id": one["session"]}
+                made = {"open_ride": offer("open", "Open", {"open_ride": {"id": one["ride"]}}),
+                        "ride": offer("ride", "Ride it", {"choose": {"ride": {"session": one["session"]}}}),
+                        "move": offer("move", "Move", None),
+                        "skip": offer("leave_out", "Skip", {"skip_session": sid}),
+                        "restore": offer("restore", "Restore", {"restore_session": sid})}
+                one.update({"offers": [made[a] for a in one["actions"]], "moved_from_date": None,
+                            "moved_from_text": None})
+
+    plan_ = states["plan"]
+    for week in plan_["active"]["weeks"]:
+        week.update({"monday_date": week["monday"], "monday_text": week["label"]})
+        say_totals(week["totals"])
+    for one in plan_["plans"]:
+        one["goal_text"] = plan_["active"]["goal_text"]
+        one["offers"] = [offer("export", "Export", {"export_plan": {"id": one["id"]}}),
+                         offer("put_aside", "Put aside", {"archive_plan": {"id": one["id"], "is_archived": True}}),
+                         offer("delete", "Delete", {"delete_plan": {"id": one["id"]}},
+                               confirm_text=f'Delete the plan "{one["name"]}"?')]
+
+    preparation_state = states["preparation"]
+    ride_next = calendar_state["next"]
+    heading = "Today's session" if ride_next["date"] == calendar_state["today"] \
+        else "Next session · " + ride_next["day"]
+    preparation_state["ride_offers"] = [
+        offer("ride", f"{ride_next['title']} · {ride_next['duration']['text']}",
+              {"choose": {"ride": {"session": ride_next["id"]}}}, about_text=heading,
+              is_advised=ride_next["date"] == calendar_state["today"]),
+        offer("ride", "Free ride", {"choose": {"ride": "free"}}),
+        offer("ride", "Choose a workout", None)]
+    preparation_state.update({
+        "start_offer": offer("start", "Start the ride", {"start_ride": None}), "failure_text": None,
+        "power_from": "power_meter", "power_from_text": "Pedals",
+        "power_offers": [offer("choose", label, {"choose_power_source": {"source": source}},
+                               is_chosen=source == "power_meter")
+                         for source, label in (("power_meter", "Pedals"), ("trainer", "Trainer"))]})
+    preparation_state["chosen_place"]["route_id"] = "flat"
+    for entry in preparation_state["devices"]:
+        entry["readiness_text"] = entry["connection_text"]
+        entry["connection_text"] = entry["connection"].replace("_", " ")
+    ride = preparation_state["ride"]
+    ride.update({"ride_kind": ride["kind"], "protocol": None, "slope_percent": None, "level_percent": None,
+                 "planned_date": ride["planned_for"], "planned_date_text": ride["planned_day"]})
+    states["route_picker"] = {"worlds": None}
+    data["route_worlds"] = route_worlds()
+    data["ride_setup"].update({"ride_kind": "workout", "protocol": None})
+
+    for one in states["proposals"]["pending"]:
+        one.update({"about_kind": None, "about_id": None, "made_unix_ms": one["made_at_unix_ms"],
+                    "made_text": "Wed 23 Dec, 17:50", "expires_unix_ms": None, "expires_text": None,
+                    "decided_unix_ms": None, "decided_text": None, "undone_unix_ms": None, "undone_text": None,
+                    "fallen": [],
+                    "offers": [offer("accept", "Accept", {"accept": {"id": one["id"]}}),
+                               offer("decline", "Decline", {"decline": {"id": one["id"], "note": ""}})]})
+        for line in one["lines"]:
+            line["date_text"] = line["day"]
+    # A newer proposal took one of the older one's changes.
+    second = states["proposals"]["pending"][1]
+    second["fallen"] = [{"place": 1, "because_text": "Replaced by a newer proposal",
+                         "line": {"date": "2026-12-24", "date_text": "Thu 24 Dec", "day": "Thu 24 Dec",
+                                  "text": "Endurance moves to Tue 29 Dec", "fields": [], "workout": None}}]
+
+    for one in data["reviews"].values():
+        figures = one["figures"]
+        rows = [("duration", "Duration", figures["duration"]["s"], figures["duration"]["text"]),
+                ("distance", "Distance", figures["distance_m"], distance_text(figures["distance_m"])),
+                ("average_power", "Average power", figures["average_power_w"], f"{figures['average_power_w']:.0f} W"),
+                ("load", "Load", figures["load"], amount(figures["load"]))]
+        one.update({"figure_list": [{"key": k, "name": n, "value": v, "text": t} for k, n, v, t in rows],
+                    "fit_file": "made", "upload_state": one["upload"], "upload_page_url": None,
+                    "publication_state": "not_available", "saved_unix_ms": one["saved_at_unix_ms"],
+                    "when_text": one["when"], "offers": review_offers(one)})
+        if one["planned"]:
+            say_numbers(one["planned"]["planned"])
+
+    rider_ = states["rider"]
+    for figure in rider_["figures"]:
+        current = figure["current"]
+        value = None if current is None else current["value"][figure["field"]]
+        day = None if current is None else dt.date.fromisoformat(current["from"])
+        figure.update({"value": value, "value_text": None if value is None else f"{value:g} {figure['unit']}".strip(),
+                       "from_date": None if day is None else str(day),
+                       "from_text": None if day is None else f"{day:%a} {day.day} {day:%b %Y}"})
+    for one in rider_["history"]:
+        day = dt.date.fromisoformat(one["entry"]["from"])
+        one.update({"field": next(iter(one["entry"]["value"])), "from_date": str(day),
+                    "from_text": f"{day:%a} {day.day} {day:%b %Y}",
+                    "offers": [offer("delete", "Take out", {"remove_figure": {"id": one["id"]}},
+                                     confirm_text=f'Take "{one["text"]}" out of the history?')]})
+    for one in rider_["past_tests"]:
+        one.update({"date_text": one["day"],
+                    "offers": [offer("open", "Open", {"open_ride": {"id": one["ride"]}})]})
+    rider_["watts_per_kg_text"] = f"{rider_['watts_per_kg']:.1f} W/kg"
+
+    items = states["settings"]["items"]
+    model = next(item for item in items if item["key"] == "coach.model")
+    model["help"] = "A larger model thinks more about your training and uses more of your Claude subscription."
+    model["form"] = {"choice": [{"value": v, "label": label} for v, label in (
+        ("haiku", "Haiku: quickest, uses the least"), ("sonnet", "Sonnet"), ("opus", "Opus: uses more"),
+        ("fable", "Fable: the largest, uses the most"))]}
+    items.append({
+        **model, "key": "coach.effort", "label": "The coach's effort", "default": "medium", "value": "medium",
+        "help": "Higher effort: slower answers and more of your subscription's usage, for more careful "
+                "planning. A change counts from your next message, and the conversation goes on.",
+        "form": {"choice": [{"value": v, "label": label} for v, label in (
+            ("low", "Low: quickest, uses the least"), ("medium", "Medium"), ("high", "High"),
+            ("xhigh", "Very high"), ("max", "Highest: slowest, uses the most"))]}})
+    for item in items:
+        form = item["form"]
+        kind = form if isinstance(form, str) else next(iter(form))
+        bounds = form[kind] if kind in ("integer", "number") else {}
+        options = form["choice"] if kind == "choice" else []
+        item.update({
+            "form_kind": kind, "min": bounds.get("min"), "max": bounds.get("max"), "unit": bounds.get("unit", ""),
+            "options": [offer("choose", o["label"], {"set_setting": {"key": item["key"], "value": o["value"]}},
+                              is_chosen=o["value"] == item["value"]) for o in options],
+            "value_text": next((o["label"] for o in options if o["value"] == item["value"]), None)
+            or (("On" if item["value"] else "Off") if kind == "toggle"
+                else f"{item['value']} {bounds.get('unit', '')}".strip()),
+            "unavailable_text": None, "in_use_text": None, "confirm_text": None})
+
+    sync = states["sync"]
+    sync.update({"state_text": sync["status"], "problem_text": None, "compare_problem_text": None,
+                 "compared_text": None, "last_sent_unix_ms": None, "last_sent_text": None})
+    system = states["system"]
+    system.update({"coach_state": "ready", "coach_state_text": system["coach_status"], "coach_is_trouble": False,
+                   "data_directory_path": system["data_directory"], "data_size_text": system["data_size"],
+                   "backed_up_unix_ms": None, "services_down": []})
+    worlds_state = states["worlds"]
+    worlds_state["directory_path"] = worlds_state["directory"]
+    for one in worlds_state["worlds"]:
+        one.update({"length_text": distance_text(one["length_m"]), "ascent_m": one["climb_m"],
+                    "ascent_text": f"{one['climb_m']:.0f} m", "climbs_text": "1 climb",
+                    "route_path": one["route"]})
+
+    for snapshot in data["replay"]:
+        live_ = snapshot["live"]
+        live_.update({
+            "adherence_state": "on_target", "adherence_w": None,
+            "distance_text": distance_text(live_["distance_m"]), "held": 171.0, "held_kind": "power",
+            "held_text": live_["resistance"], "matching_state": "on", "matching_text": live_["matching"],
+            "pause": None, "power_from": "power_meter", "power_from_text": "Pedals",
+            "second_power_from": "trainer", "second_power_from_text": "Trainer",
+            "speed_text": f"{live_['speed_kmh']:.1f} km/h", "speed_number_text": f"{live_['speed_kmh']:.1f}"})
+
+
+def review_offers(ride):
+    rid = {"id": ride["id"]}
+    offers = [offer("rename", "Rename", None),
+              offer("delete", "Delete", {"delete_ride": rid}, confirm_text=f'Delete "{ride["title"]}"?')]
+    if ride["asks_to_upload"]:
+        offers += [offer("upload", "Send to intervals.icu", {"answer_upload": {**rid, "send": True}}),
+                   offer("keep_here", "Keep it here", {"answer_upload": {**rid, "send": False}})]
+    return offers
+
+
 def main():
     cal = calendar()
     reviews = {}
@@ -546,6 +896,7 @@ def main():
         offer("discard", "Discard ride", {"discard_unfinished": {"directory": directory}},
               confirm_text=unfinished["discard_question"]),
     ]
+    step6(data)
     out = HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")

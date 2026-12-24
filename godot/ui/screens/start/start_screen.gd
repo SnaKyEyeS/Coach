@@ -2,12 +2,9 @@ extends Screen
 ## Before the ride: what is about to be ridden, the devices, the few options and
 ## Start. Reads the `preparation` area.
 
-## The road of a ride in no world and on no route of the library.
-const FLAT := "flat"
-
 
 func watched() -> Array[String]:
-	return ["preparation", "worlds", "library"]
+	return ["preparation"]
 
 
 func layout_key() -> String:
@@ -58,8 +55,8 @@ func _ride(preparation: Dictionary) -> Control:
 		facts.append(Format.span(workout.duration))
 		if workout.get("load") != null:
 			facts.append("estimated load " + Format.whole(workout.load))
-	if ride.get("planned_day"):
-		facts.append("planned for " + ride.planned_day)
+	if ride.get("planned_date_text"):
+		facts.append("planned for " + ride.planned_date_text)
 	var head := UI.vbox(8, [back, UI.paragraph(ride.title, "H1", 1.2), UI.paragraph(" · ".join(facts), "Muted")])
 	var box := UI.vbox(20, [head])
 	if workout:
@@ -82,8 +79,8 @@ func _ride(preparation: Dictionary) -> Control:
 			target.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			rows.add_child(UI.hbox(16, [length, UI.paragraph(what, "", 1.4), target]))
 		box.add_child(rows)
-		if workout.get("problem"):
-			box.add_child(UI.paragraph(str(workout.problem), "Muted"))
+		if workout.get("problem_text"):
+			box.add_child(UI.paragraph(str(workout.problem_text), "Muted"))
 	return box
 
 
@@ -99,7 +96,7 @@ func _devices(preparation: Dictionary) -> Control:
 		UI.expand(words)
 		var known := shell.is_ready_for_commands()
 		var connection: Variant = entry.get("connection") if known else null
-		var state := UI.label(Format.text(entry, "connection_text") if known else "", "SmallMuted")
+		var state := UI.label(Format.text(entry, "readiness_text") if known else "", "SmallMuted")
 		if connection == "connected":
 			state.add_theme_color_override("font_color", Tokens.c("good"))
 		var row := UI.hbox(14, [DeviceStatus.dot_of(connection, 10), words, state])
@@ -111,45 +108,57 @@ func _devices(preparation: Dictionary) -> Control:
 	return UI.panel("CardRoomy", rows)
 
 
-## Where to ride. The next two functions turn what the core says today into what
-## the picker takes; they go when `preparation` gives worlds with their routes.
+## Where to ride: a row for the world and one for the route, each opens its
+## picker. The words are the core's `chosen_place`.
 func _road(preparation: Dictionary) -> Control:
-	var place: Variant = preparation.get("place")
+	var place := CoreTypes.ChosenPlace.new(preparation.chosen_place)
 	var course: Variant = preparation.get("course")
-	var world_id := ""
-	var route_id := FLAT
-	if place is Dictionary and place.has("world"):
-		world_id = str(place.world)
-		route_id = ""
-	elif place is Dictionary and place.has("course"):
-		route_id = str(place.course.get("library", ""))
-	var roads: Array = [{"id": FLAT, "name": "Flat road", "length_m": null, "climb_m": null}]
-	for entry in core.object("library").get("courses", []):
-		roads.append({"id": str(entry.id), "name": entry.data.name, "length_m": entry.data.length_m,
-			"climb_m": entry.data.ascent_m})
-	var worlds: Array = [{"id": "", "name": "No world", "routes": roads}]
-	for world in core.object("worlds").get("worlds", []):
-		# The route's own name is only told of the chosen one.
-		var named: Variant = course.name if course and str(world.id) == world_id else world.name
-		worlds.append({"id": str(world.id), "name": str(world.name), "routes": [
-			{"id": "", "name": named, "length_m": world.length_m, "climb_m": world.climb_m}]})
-	var picker := RoadPicker.new(worlds, world_id, route_id)
-	picker.chosen.connect(_choose_road)
-	return picker
+	var facts := "" if course == null else "%s · %s ↑" % [Format.km(course.length_m),
+		Format.whole(course.ascent_m, "m")]
+	return UI.vbox(8, [_place_row("world", "World", place.world_name, "", WorldPicker),
+		_place_row("route", "Route", place.route_name, facts, RoutePicker)])
 
 
-func _choose_road(world_id: String, route_id: String) -> void:
-	var place: Variant = {"world": world_id}
-	if world_id.is_empty():
-		place = "numbers" if route_id == FLAT else {"course": {"library": route_id}}
-	core.act("choose_place", {"place": place})
+func _place_row(key: String, name_of: String, value: String, facts: String, picker: GDScript) -> Button:
+	var chosen := UI.label(value, "")
+	chosen.add_theme_font_override("font", Fonts.face("medium"))
+	chosen.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	chosen.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.expand(chosen)
+	var line := UI.hbox(10, [UI.label(name_of), chosen])
+	if facts:
+		line.add_child(UI.label(facts, "SmallMuted"))
+	line.add_child(UI.label("›", "Muted"))
+	var inside := UI.margin(line, 12, 0)
+	inside.set_anchors_preset(Control.PRESET_FULL_RECT)
+	WorldPicker._let_through(inside)
+	var row := UI.button("", "Choice", open_picker.bind(picker))
+	row.set_meta("focus_key", key)
+	row.disabled = not shell.is_ready_for_commands()
+	row.add_child(inside)
+	return row
+
+
+## Opens a picker over the page; the core fills it while it is open.
+func open_picker(kind: GDScript) -> void:
+	var picker: Picker = kind.new(shell)
+	var layer := Popover.new(picker, Picker.WIDTH)
+	var proxy := core
+	picker.done.connect(shell.close_popover)
+	layer.closed.connect(func() -> void: proxy.act("close_routes"))
+	shell.open_popover(layer)
+	core.act("open_routes")
 
 
 func _options(preparation: Dictionary) -> Control:
 	var sources: Array = []
-	for source in preparation.get("power_sources", []):
-		sources.append([str(source.value), str(source.label)])
-	var power := Segmented.new(sources, str(preparation.power_source))
+	var chosen := ""
+	for one: Dictionary in preparation.get("power_offers", []):
+		var source := str(one.command.choose_power_source.source)
+		sources.append([source, str(one.label)])
+		if one.is_chosen:
+			chosen = source
+	var power := Segmented.new(sources, chosen)
 	power.chosen.connect(func(value: String) -> void: core.act("choose_power_source", {"source": value}))
 	var percent := int(preparation.intensity_percent)
 	var less := UI.button("−", "", func() -> void: core.act("choose_intensity", {"percent": percent - 1}))
@@ -197,8 +206,8 @@ func _start(preparation: Dictionary) -> Control:
 		box.add_child(line)
 	for sentence in preparation.get("remarks", []):
 		box.add_child(UI.paragraph(str(sentence), "", 1.45))
-	if preparation.get("failure"):
-		var failure := UI.paragraph(str(preparation.failure), "")
+	if preparation.get("failure_text"):
+		var failure := UI.paragraph(str(preparation.failure_text), "")
 		failure.add_theme_color_override("font_color", Tokens.c("bad_text"))
 		box.add_child(failure)
 	var start := UI.button("Start", "Primary", func() -> void: core.act("start_ride"), 56)
@@ -208,6 +217,7 @@ func _start(preparation: Dictionary) -> Control:
 		if state == "disabled":
 			fill.a = 0.4
 		start.add_theme_stylebox_override(state, ThemeBuilder.box(fill, Color.TRANSPARENT, 10))
-	start.disabled = not preparation.get("can_start", false) or not shell.is_ready_for_commands()
+	var offer: Variant = preparation.get("start_offer")
+	start.disabled = offer == null or offer.refused_text != null or not shell.is_ready_for_commands()
 	box.add_child(start)
 	return box

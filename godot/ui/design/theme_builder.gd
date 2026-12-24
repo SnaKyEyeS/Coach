@@ -123,7 +123,17 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "SegmentOn", {"radius": 0, "normal": Tokens.c("card_head")}, text, text, 16, "medium")
 	_button(theme, "Field", {"edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
 		"hover": Tokens.c("panel"), "pressed": press}, muted, muted, 14)
+	# A list that opens: what it holds is read, not a hint.
+	_button(theme, "Dropdown", {"edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
+		"hover": Tokens.c("panel"), "pressed": press}, text, text, 14)
 	_button(theme, "Back", {"radius": 6, "hover": wash}, muted, text, 0)
+	# A card or a row that stands for one of several to choose.
+	_button(theme, "Choice", {"edge": Tokens.c("line"), "normal": Tokens.c("card"),
+		"hover": Tokens.c("card_hover")}, text, text, 0)
+	_button(theme, "ChoiceChosen", {"edge": Tokens.c("accent"), "normal": Tokens.c("today"),
+		"hover": Tokens.c("today")}, text, text, 0)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		(theme.get_stylebox(state, "ChoiceChosen") as StyleBoxFlat).set_border_width_all(2)
 
 
 static func _panels(theme: Theme) -> void:

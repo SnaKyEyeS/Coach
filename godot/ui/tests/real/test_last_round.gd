@@ -43,16 +43,16 @@ func test_the_place_in_a_world_is_told_on_its_road() -> void:
 	await stage.core.act("set_figure", {"from": "2026-01-01", "value": {"ftp_w": 220}})
 	await stage.core.act("choose", {"ride": "free"})
 	stage.shell.go("start")
-	if not await until(func() -> bool:
-			var list := button_of("world") as OptionButton
-			return list != null and list.item_count > 1, "the worlds", 30.0):
+	if not await until(func() -> bool: return button_of("world") != null and not button_of("world").disabled,
+			"the World row", 30.0):
 		return
-	var worlds := button_of("world") as OptionButton
-	for i in worlds.item_count:
-		if worlds.get_item_text(i) == "The Larch Climb":
-			worlds.select(i)
-			worlds.item_selected.emit(i)
-	await until(func() -> bool: return says("of climbing"), "its route in a line", 20.0)
+	press("world")
+	if not await until(func() -> bool: return says("The Larch Climb"), "the worlds", 30.0):
+		return
+	press("choice world larch_climb")
+	await stage.frames(3)
+	press("Use this world")
+	await until(func() -> bool: return says("↑"), "the route and its figures", 20.0)
 	await stage.frames(10)
 	await until(func() -> bool:
 		var button := stage.find_text("Start") as BaseButton

@@ -69,8 +69,8 @@ func _row(workout: CoreTypes.WorkoutCard) -> Control:
 	if preview.load != null:
 		facts.append("estimated load " + Format.whole(preview.load))
 	var words := UI.vbox(2, [name_label, UI.label(" · ".join(facts), "SmallMuted")])
-	if preview.problem != null:
-		var why := UI.paragraph(str(preview.problem), "SmallMuted", 1.35)
+	if preview.problem_text != null:
+		var why := UI.paragraph(str(preview.problem_text), "SmallMuted", 1.35)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		words.add_child(why)
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER

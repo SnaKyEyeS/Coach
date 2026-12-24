@@ -74,7 +74,7 @@ func readiness() -> String:
 ## The core's sentence for a coach that has stopped working in this run of the
 ## app, or "": what the rider can do about it is in it.
 func broken() -> String:
-	for failure in _core.object("system").get("unavailable", []):
+	for failure in _core.object("system").get("services_down", []):
 		if str(failure.service) == SERVICE:
 			return str(failure.text)
 	return ""

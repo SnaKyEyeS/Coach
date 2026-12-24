@@ -90,6 +90,7 @@
     }
   },
   "close_ride": "close_ride",
+  "close_route_map": "close_route_map",
   "close_routes": "close_routes",
   "coach_calls": {
     "coach_calls": {
@@ -221,6 +222,13 @@
   "open_ride": {
     "open_ride": {
       "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "open_route_map": {
+    "open_route_map": {
+      "height_px": 600,
+      "route_id": "01a29eb2-1280-7ebb-b1d4-93d2e85a4d97",
+      "width_px": 900
     }
   },
   "open_routes": "open_routes",
