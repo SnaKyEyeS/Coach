@@ -18,6 +18,7 @@ use super::chance::Chance;
 use super::drive::{Drive, Rolling, reach};
 use super::legs::Legs;
 use super::plan::Style;
+use super::race::STEP_S;
 use super::resolve::{ResolvedAttack, ResolvedBot};
 use super::road::{Road, by_gradient};
 use super::shelter::BICYCLE_LENGTH;
@@ -25,7 +26,7 @@ use super::sight::{Seen, Sight};
 use super::style::Traits;
 
 /// How far from the middle one rides who falls back beside a bunch, in metres.
-const BESIDE_THE_BUNCH: f64 = 1.6;
+pub(super) const BESIDE_THE_BUNCH: f64 = 1.6;
 /// How much slower than the bunch he is, in m/s. A little: he has to get up to its speed again
 /// at its end.
 const FALLING_BACK: f64 = 0.6;
@@ -44,6 +45,9 @@ const HALF_A_WHEEL: f64 = 0.3;
 /// How easily a bot rides once it is home, as a multiple of its FTP.
 const ROLLING_OUT: f64 = 0.5;
 
+/// How fast its power rises, as a multiple of its FTP in every second: a sprint takes it
+/// some three seconds to get going, as it does a person.
+const RISING: f64 = 1.0;
 /// The most that a bot gives to get to the wheel of one who attacks, as a multiple of its
 /// FTP.
 const ANSWERING: f64 = 2.2;
@@ -127,6 +131,8 @@ pub(super) struct Bot {
     /// Who leads its group, and since when.
     leader: Option<usize>,
     leader_since_s: f64,
+    /// The power it wanted in the last step, in watts.
+    given_w: f64,
     /// The power it sets when it is in the wind, on the level, in watts.
     tempo_w: f64,
     /// How much more it would do at the front than those who are there, on average over the
@@ -158,6 +164,7 @@ impl Bot {
             file_m: line_m,
             leader: None,
             leader_since_s: 0.0,
+            given_w: 0.0,
             tempo_w: bot.ftp_w,
             strength: 0.0,
             turn_since_s: None,
@@ -251,6 +258,9 @@ impl Bot {
             }
             None => wanted.drive,
         };
+        // Nobody gives all he has from one moment to the next.
+        let drive = drive.at_most(self.given_w + RISING * self.ftp_w * STEP_S);
+        self.given_w = drive.power_w;
         Wish { drive, ..wanted }
     }
 

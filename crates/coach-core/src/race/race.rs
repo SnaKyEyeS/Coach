@@ -24,7 +24,7 @@ use super::drive::{Drive, Rolling};
 use super::events::{Event, EventKind, Watch};
 use super::gaps::FirstBy;
 use super::groups::Groups;
-use super::hold::Hold;
+use super::hold::{Hold, Stance};
 use super::moves;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
@@ -40,7 +40,7 @@ pub use view::{HumanView, RiderView, WheelView};
 /// The step in which a race goes on.
 pub const STEP: Duration = Duration::from_millis(100);
 /// The same in seconds.
-const STEP_S: f64 = 0.1;
+pub(super) const STEP_S: f64 = 0.1;
 /// Bots make up their minds, and the race is watched, every so many steps: once a second.
 const STEPS_PER_THOUGHT: u64 = 10;
 /// The longest time that one call of [`Race::advance`] rides on.
@@ -349,6 +349,8 @@ impl RaceState {
 
     /// The road as everybody sees it.
     fn seen(&self) -> Vec<Seen> {
+        // On a wheel he may go hard to stay there: that is no attack.
+        let human_attacks = self.burst.is_on() && self.hold.is_in_the_wind();
         let riders = self.riders.iter().enumerate();
         riders
             .map(|(index, rider)| {
@@ -358,9 +360,10 @@ impl RaceState {
                     place: rider.place(),
                     speed: rider.bike.state().speed_mps,
                     gaining: rider.gaining,
-                    falls_back: bot.is_some_and(Bot::falls_back),
+                    falls_back: bot
+                        .map_or(self.hold.stance() == Stance::FallingBack, Bot::falls_back),
                     comes_through: bot.is_some_and(Bot::comes_through),
-                    attacks: !is_home && bot.map_or(self.burst.is_on(), Bot::attacks),
+                    attacks: !is_home && bot.map_or(human_attacks, Bot::attacks),
                     is_home,
                 }
             })

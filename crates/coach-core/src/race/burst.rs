@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 /// It is one if his power of the last seconds is this many times that of the last minute,
 /// and so many watts more.
-const TIMES: f64 = 1.4;
-const MORE_W: f64 = 50.0;
+const TIMES: f64 = 1.6;
+const MORE_W: f64 = 80.0;
 /// It is over when it is only this many times that.
 const STILL_TIMES: f64 = 1.15;
 /// The last seconds and the last minute, in seconds.

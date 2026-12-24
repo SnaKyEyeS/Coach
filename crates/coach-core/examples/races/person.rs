@@ -2,14 +2,18 @@
 
 use std::time::Duration;
 
+use coach_core::physics::RidingParameters;
 use coach_core::race::hold::Stance;
 use coach_core::race::legs::Legs;
 use coach_core::race::plan::Style;
-use coach_core::race::race::Race;
+use coach_core::race::race::{Race, RiderView};
 use coach_core::race::result::RiderId;
-use coach_core::units::Watts;
+use coach_core::units::{GradePercent, Watts};
 
 use crate::field::FTP;
+
+/// How long his turn at the front is, in seconds: as long as that of the bots.
+const TURN_S: u32 = 45;
 
 /// How he rides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +35,8 @@ pub struct Person {
     legs: Legs,
     /// How long before the line he sprints, in seconds.
     sprint_s: f64,
+    /// For how many seconds he has been at the front.
+    leads_s: u32,
     /// What he has made up his mind to give, in watts, and what he gives by now.
     wanted_w: f64,
     given_w: f64,
@@ -46,6 +52,7 @@ impl Person {
             manner,
             legs: traits.legs(f64::from(FTP)),
             sprint_s: latest + (earliest - latest) * share,
+            leads_s: 0,
             wanted_w: 0.0,
             given_w: 0.0,
         }
@@ -80,7 +87,7 @@ impl Person {
         self.legs.ride(power, Duration::from_millis(100))
     }
 
-    fn decide(&self, race: &Race) -> f64 {
+    fn decide(&mut self, race: &Race) -> f64 {
         let ftp_w = f64::from(FTP);
         let me = race.human();
         let riders = race.riders();
@@ -90,7 +97,12 @@ impl Person {
         };
         let left_s = (race.finish_m() - mine.place.along_m) / mine.speed.max(3.0);
         let left = Duration::from_secs_f64(left_s.max(0.5));
-        if left_s < self.sprint_s {
+        // He goes when the others go, if he has not gone before.
+        let is_passed = riders.iter().any(|view| {
+            view.speed > mine.speed + 1.5 && (view.place.along_m - mine.place.along_m).abs() < 10.0
+        });
+        if left_s < self.sprint_s || (left_s < 25.0 && is_passed) {
+            self.sprint_s = self.sprint_s.max(left_s + 1.0);
             return self.legs.most(left);
         }
         // What he is ready to give: all of it near the end, else as much as he can afford.
@@ -103,15 +115,38 @@ impl Person {
         } else {
             self.legs.critical_power_w()
         };
+        let is_at_the_front = me.wheel.is_none() && me.stance == Stance::Free;
+        self.leads_s = if is_at_the_front { self.leads_s + 1 } else { 0 };
+        if me.stance == Stance::FallingBack
+            && let Some(wanted) = back_to_the_end(mine, &riders)
+        {
+            return wanted.min(most);
+        }
         match me.wheel {
             // A little too much is what the brakes are for; and he closes a gap.
             Some(wheel) if me.stance != Stance::Passing => {
                 (wheel.power_w * 1.05 + 30.0 * (wheel.gap_m - 1.0).clamp(0.0, 8.0)).min(most)
             }
-            // At the front, or alone: his turn, but no more than others do.
-            _ => (0.85 * ftp_w).min(most),
+            // At the front his turn, and then he eases off; alone he goes on.
+            _ if self.leads_s > TURN_S && mine.gap_m < 1.0 => 0.5 * ftp_w,
+            _ => (0.9 * ftp_w).min(most),
         }
     }
+}
+
+/// What brings him beside a bunch to its end, and there up to its speed again: a little
+/// slower than its last rider, the less so the nearer he is.
+fn back_to_the_end(mine: &RiderView, riders: &[RiderView]) -> Option<f64> {
+    let others = riders
+        .iter()
+        .filter(|view| view.group == mine.group && view.ranked.rider != RiderId::Human);
+    let last = others.min_by(|a, b| a.place.along_m.total_cmp(&b.place.along_m))?;
+    let to_go = mine.place.along_m - last.place.along_m + 2.5;
+    let slower = (0.25 * to_go.max(0.0)).sqrt().clamp(0.2, 1.3);
+    let gain = 0.4 * (last.speed - slower - mine.speed);
+    let parameters = RidingParameters::default();
+    let power = parameters.power_at(mine.speed, GradePercent(0.0), 1.0, gain);
+    Some(power.max(0.0))
 }
 
 /// So much up and down, and another number every half second. Any will do that are not

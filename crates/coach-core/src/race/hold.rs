@@ -15,11 +15,13 @@
 //! holds [`MOST_KEPT`] at most. What was taken is measured on the bicycle itself, as the
 //! difference to its speed without it, so no error of a formula can fill the account.
 //!
-//! The app also chooses his line, for he cannot steer.
+//! The app also chooses his line, for he cannot steer. That goes for the front of a bunch
+//! too: when he has done his turn there he eases off, and that is the sign to take him aside
+//! and let the others by, as every rider does; at their end there is a wheel for him.
 
 use serde::{Deserialize, Serialize};
 
-use super::bot::Moment;
+use super::bot::{BESIDE_THE_BUNCH, Moment};
 use super::drive::Wheel;
 
 /// The most that the account holds, in joules: a second and a half of riding.
@@ -54,9 +56,21 @@ const AT_LEAST_W: f64 = 40.0;
 /// second does not lose a wheel.
 const TO_PASS: f64 = 1.2;
 const TO_LET_GO: f64 = 2.5;
+/// More power than the wheel takes means passing only this near behind it, in metres.
+const THERE_WITHIN: f64 = 1.6;
+/// With more than so many times what it needs to pass, that time is the shorter, down to a
+/// quarter of it.
+const PLAINLY_MORE: f64 = 2.0;
 /// Who passes goes on until he gives less than this share of what it takes in the wind, for
 /// [`TO_PASS`]. Below 1 + [`MORE_IN_THE_WIND`], so that it does not go back and forth.
 const STILL_MORE: f64 = 0.96;
+
+/// Who gives this share less than his speed takes at the front, for so many seconds, wants
+/// to go back.
+const EASED: f64 = 0.20;
+const TO_FALL_BACK: f64 = 1.5;
+/// A wheel is his again when he is so near behind it, in metres.
+const BACK_WITHIN: f64 = 1.5;
 
 /// Over how long his power is smoothed, in seconds.
 const SMOOTHED_OVER: f64 = 0.6;
@@ -73,6 +87,8 @@ pub enum Stance {
     Holding,
     /// He goes past.
     Passing,
+    /// He was at the front, has eased off, and lets the others by.
+    FallingBack,
 }
 
 /// The state of it.
@@ -129,6 +145,11 @@ impl Hold {
         self.stance
     }
 
+    /// Whether he rides without a wheel, or goes past one.
+    pub(super) fn is_in_the_wind(&self) -> bool {
+        self.wheel.is_none() || self.stance == Stance::Passing
+    }
+
     /// The wheel he holds, or is lined up behind.
     pub(super) fn wheel(&self) -> Option<usize> {
         self.wheel
@@ -148,14 +169,22 @@ impl Hold {
     pub(super) fn decide(&mut self, at: &Moment<'_>, power_w: f64, step_s: f64) -> Help {
         let sight = &at.sight;
         let before = self.wheel;
-        self.wheel = sight.free_wheel(LINED_UP_WITHIN, before);
+        let within = if self.stance == Stance::FallingBack {
+            BACK_WITHIN
+        } else {
+            LINED_UP_WITHIN
+        };
+        self.wheel = sight.free_wheel(within, before);
         let is_new = self.wheel != before;
         let wheel = self
             .wheel
             .and_then(|index| sight.riders.get(index))
             .map(|seen| (sight.wheel(seen), seen.place.aside_m));
         self.compare(at, power_w, wheel.map(|(wheel, _)| wheel), is_new, step_s);
-        self.stance = self.next_stance(at.rolling.speed, wheel.map(|(wheel, _)| wheel));
+        self.stance = match wheel {
+            Some((wheel, _)) => self.behind(at.rolling.speed, &wheel),
+            None => self.in_front(at),
+        };
 
         let speed = at.rolling.speed;
         self.line_m = match (self.stance, wheel) {
@@ -168,6 +197,7 @@ impl Hold {
             {
                 line_m
             }
+            (Stance::FallingBack, _) => BESIDE_THE_BUNCH.copysign(sight.mine().place.aside_m),
             // Nobody to ride behind: where the first of a bunch rides, if that is free.
             (Stance::Free, None) if sight.in_the_way(sight.file(None)).is_none() => {
                 sight.file(None)
@@ -186,6 +216,7 @@ impl Hold {
     }
 
     /// His power against what the wheel takes, which is another one now if it `is_new`.
+    /// Without a wheel, against what his own speed takes.
     fn compare(
         &mut self,
         at: &Moment<'_>,
@@ -195,11 +226,18 @@ impl Hold {
         step_s: f64,
     ) {
         self.power_w += (power_w - self.power_w) * (step_s / SMOOTHED_OVER).min(1.0);
-        let Some(wheel) = wheel else {
+        if is_new {
             (self.more_s, self.less_s) = (0.0, 0.0);
+        }
+        let rolling = &at.rolling;
+        let Some(wheel) = wheel else {
+            let parameters = rolling.parameters;
+            let takes = parameters.power_at(rolling.speed, rolling.gradient, 1.0, 0.0);
+            let less = (EASED * takes).max(AT_LEAST_W);
+            self.more_s = count(self.more_s, self.power_w > takes, step_s);
+            self.less_s = count(self.less_s, self.power_w < takes - less, step_s);
             return;
         };
-        let rolling = &at.rolling;
         // At a steady speed: a wheel that slows down for a moment is no reason to pass.
         let need = |share: f64| {
             let parameters = rolling.parameters;
@@ -220,19 +258,34 @@ impl Hold {
             (self.need_w + more).max((1.0 + MORE_IN_THE_WIND) * self.wind_w)
         };
         let less = (LESS * self.need_w).max(AT_LEAST_W);
-        self.more_s = count(self.more_s, self.power_w > enough, step_s);
+        // Who sprints is not to wait.
+        let times = (self.power_w - self.need_w) / (enough - self.need_w).max(1.0);
+        let faster = (times / PLAINLY_MORE).clamp(1.0, 4.0);
+        // Further away he is only closing the gap.
+        let is_there = self.stance == Stance::Passing || wheel.gap_m < THERE_WITHIN;
+        let is_more = is_there && self.power_w > enough;
+        self.more_s = count(self.more_s, is_more, step_s * faster);
         self.less_s = count(self.less_s, self.power_w < self.need_w - less, step_s);
     }
 
-    fn next_stance(&mut self, speed: f64, wheel: Option<Wheel>) -> Stance {
-        let Some(wheel) = wheel else {
-            return Stance::Free;
-        };
+    /// Without a wheel ahead: at the front, or on the way back from there.
+    fn in_front(&self, at: &Moment<'_>) -> Stance {
+        let has_others = at.sight.behind() > 0;
+        let is_back = self.stance == Stance::FallingBack && self.more_s < TO_PASS;
+        if has_others && (is_back || self.less_s >= TO_FALL_BACK) {
+            Stance::FallingBack
+        } else {
+            Stance::Free
+        }
+    }
+
+    /// With a wheel ahead.
+    fn behind(&mut self, speed: f64, wheel: &Wheel) -> Stance {
         let faster = speed - wheel.speed;
         let within = BEGINS_WITHIN + faster.max(0.0).powi(2) / (2.0 * COMING_IN);
         match self.stance {
             Stance::Passing if self.more_s > 0.0 => Stance::Passing,
-            Stance::Free | Stance::Holding if self.more_s >= TO_PASS => {
+            _ if self.more_s >= TO_PASS => {
                 // To the full, so that it takes as long to be over.
                 self.more_s = TO_PASS;
                 Stance::Passing
@@ -240,6 +293,8 @@ impl Hold {
             _ if self.less_s >= TO_LET_GO => Stance::Free,
             Stance::Holding if wheel.gap_m < ENDS_BEYOND => Stance::Holding,
             _ if (0.0..within).contains(&wheel.gap_m) && faster < FASTEST_IN => Stance::Holding,
+            // Still beside it.
+            Stance::FallingBack if wheel.gap_m <= 0.0 => Stance::FallingBack,
             _ => Stance::Free,
         }
     }
@@ -257,7 +312,9 @@ impl Hold {
             (push.floor(), 0.0)
         } else {
             let braking = -missing * parameters.efficiency / speed.max(1.0);
-            (0.0, braking.min(MOST_BRAKING))
+            // Less and less, the surer it is that he wants to pass.
+            let most = MOST_BRAKING * (1.0 - self.more_s / TO_PASS).max(0.0);
+            (0.0, braking.min(most))
         }
     }
 

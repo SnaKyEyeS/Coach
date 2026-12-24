@@ -13,6 +13,11 @@ use crate::table::{percent, row};
 /// Who comes home so many seconds after the winner at most is with the first.
 const WITH_THE_FIRST: f64 = 15.0;
 
+/// Who wins by more than this, in seconds, has won alone.
+const SOLO: f64 = 2.0;
+/// Who feels more of the drag than this rides in the wind.
+const IN_THE_WIND: f64 = 0.85;
+
 /// One with the legs of the bots.
 pub fn sensible(races: u32) -> Result<(), Failure> {
     among_equals("sensible", Manner::Sensible, races)
@@ -36,8 +41,10 @@ pub fn steady(races: u32) -> Result<(), Failure> {
 fn among_equals(name: &str, manner: Manner, races: u32) -> Result<(), Failure> {
     let (mut holding, mut steps, mut passes) = (0, 0_u32, 0);
     let (mut wins, mut with, mut bots_with, mut ranks) = (0, 0, 0, 0);
+    let mut solos = 0;
     // The work of the person, and of a bot on average.
     let (mut own_j, mut bot_j) = (0.0, 0.0);
+    let (mut own_wind, mut bot_wind) = (0, 0);
     for seed in 0..races {
         let mut race = race(bots(11, 100.0, Style::Steady), &flat(10_000.0)?, seed)?;
         let mut before = Stance::Free;
@@ -52,14 +59,23 @@ fn among_equals(name: &str, manner: Manner, races: u32) -> Result<(), Failure> {
                 .into_iter()
                 .filter(|v| v.ranked.time_s.is_none());
             for view in racing {
+                let is_in_the_wind = usize::from(view.drag_share > IN_THE_WIND);
                 match view.ranked.rider {
-                    RiderId::Human => own_j += 0.1 * view.power.as_f64(),
-                    RiderId::Bot(_) => bot_j += 0.1 * view.power.as_f64() / 11.0,
+                    RiderId::Human => {
+                        own_j += 0.1 * view.power.as_f64();
+                        own_wind += is_in_the_wind;
+                    }
+                    RiderId::Bot(_) => {
+                        bot_j += 0.1 * view.power.as_f64() / 11.0;
+                        bot_wind += is_in_the_wind;
+                    }
                 }
             }
         });
         let ranking = race.ranking();
         let best = ranking.first().and_then(|first| first.time_s);
+        let second = ranking.get(1).and_then(|second| second.time_s);
+        solos += usize::from(second.zip(best).is_some_and(|(two, one)| two - one > SOLO));
         for ranked in &ranking {
             let lost = ranked.time_s.zip(best).map(|(time, best)| time - best);
             let is_with = usize::from(lost.is_some_and(|lost| lost < WITH_THE_FIRST));
@@ -76,14 +92,17 @@ fn among_equals(name: &str, manner: Manner, races: u32) -> Result<(), Failure> {
     row(
         &format!("A person, {name}, 11 equal bots, 10 km flat"),
         &format!(
-            "wins {:.0} %, rank {:.1}, with the first {:.0} % (a bot {:.0} %)",
+            "wins {:.0} % (solo wins {:.0} %), rank {:.1}, with the first {:.0} % (a bot {:.0} %)",
             percent(wins, races),
+            percent(solos, races),
             ranks as f64 / each,
             percent(with, races),
             percent(bots_with, races * 11),
         ),
         &format!(
-            "on a wheel {:.0} %, passes {:.1}; {:.0} kJ, a bot {:.0} kJ",
+            "in the wind {:.0} % (a bot {:.0} %), held {:.0} %, passes {:.1}; {:.0} kJ (a bot {:.0})",
+            percent(own_wind, steps),
+            percent(bot_wind, steps * 11),
             percent(holding, steps),
             passes as f64 / each,
             own_j / each / 1000.0,
