@@ -1,0 +1,542 @@
+class_name WorldView
+extends Control
+## The ride's 3D view as one node: instance world_view.tscn, give it a size,
+## call `prepare`, then `set_motion` with every snapshot of the ride. It draws
+## into a viewport of its own, takes no input, and keeps no global state. See
+## README.md, "Embedding".
+
+signal progress(value: float)  ## while preparing, 0 to 1
+signal world_ready(info: Dictionary)  ## {world, length, loop, build_s}
+signal lap(count: int)
+signal error(message: String)
+
+enum State { EMPTY, PREPARING, RIDING }
+
+## The picture is laid out 1080 high and as wide as the view's shape asks; it is
+## drawn at the view's size in screen pixels, up to this height.
+const MAX_HEIGHT := 1080
+## The second tier, for a machine or a world that cannot hold the first.
+const IGPU := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "range": "0.7", "no-glow": "1"}
+
+## Cost knobs and switches, as the harness's flags: msaa, smaa, scale, density,
+## range, no-glow, no-shadows, no-extras, no-fades, no-cache, time. Set before
+## `prepare`.
+var options := {}
+## A fixed drawing size in pixels; zero: follow the view's own size.
+var render_size := Vector2i.ZERO
+## Seconds without `set_motion` after which the rider stops; 0: never.
+var silence_timeout := 3.0
+## For capture tools: the view does not ride by itself.
+var manual := false
+## `prepare` only fills the geometry cache; no scene is made.
+var cache_only := false
+
+var state := State.EMPTY
+var paused := false
+## Where the rider is, metres from the route's start.
+var ride_position: float:
+	get:
+		return _s
+var route_length: float:
+	get:
+		return route.length if route else 0.0
+var lap_count := 0
+
+var route: Route
+var land: Landscape
+var world: World
+var settings: Dictionary
+var planting: Planting
+var rider: Rider
+var camera: Camera3D
+var scene: SubViewport  ## what is drawn, for captures
+var build_seconds := 0.0
+var cache_path := ""
+var stages := {}  ## where the build time went, ms
+
+var _root: Node3D
+var _screen: TextureRect
+var _layer: CanvasLayer
+var _fade: ColorRect
+var _sun: DirectionalLight3D
+var _env: Environment
+var _frame := RideCamera.new()
+var _free := Rect2()  ## in the view's own units; empty: the default
+var _gap := Rect2()
+var _s := 0.0
+var _speed := 0.0
+var _app_grade := NAN
+var _cadence := -1.0
+var _quiet := 0.0
+var _minutes := 0.0
+var _clock_due := 0.0
+var _lapped := 0
+var _job := 0  ## bumped by every prepare and release; an older build gives up
+var _terrain: Terrain
+var _terrain_open := false  ## its threads are not yet collected
+var _group := -1  ## the scatter's thread group, while it runs
+var _writing := -1  ## the cache's writing task
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_NONE
+	clip_contents = true
+
+
+## Builds `world_id` over its own route or `route_file`, at quality "full" or
+## "igpu", with the rider `from` metres in. Takes some frames: await it, or
+## wait for `world_ready` or `error`. A second call replaces the first.
+func prepare(world_id: String, route_file := "", quality := "full", from := 0.0) -> void:
+	release()
+	var job := _job
+	state = State.PREPARING
+	var t0 := Time.get_ticks_msec()
+	stages = {}
+	_lapped = t0
+	progress.emit(0.0)
+	await get_tree().process_frame
+	if job != _job:
+		return
+	var opts := options.duplicate()
+	if quality == "igpu":
+		opts.merge(IGPU)
+	world = World.load_world(world_id)
+	if not world:
+		_fail("cannot load world " + world_id)
+		return
+	world.route_override = route_file
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(world.route_path()))
+	if not data is Dictionary or data.get("points", []).size() < 2:
+		_fail("cannot read route " + world.route_path())
+		return
+	route = Route.load_file(world.route_path())
+	_s = clampf(from, 0.0, route.length)
+	var detail := float(opts.get("density", "1"))
+	if opts.has("no-fades"):
+		opts["no-cache"] = "1"  # its cells are cut differently
+	cache_path = WorldCache.path(world, detail)
+	var cache := {} if opts.has("no-cache") else WorldCache.read(cache_path)
+	Landscape.pending = cache.get("land", {})
+	_stage_done("read")
+	land = world.make_land(route)
+	_stage_done("land")
+	Landscape.pending = {}
+	settings = world.settings(opts.get("time", ""))
+	_terrain = world.make_terrain(land)
+	_terrain.begin(cache.get("terrain", []))
+	_terrain_open = true
+	while not _terrain.done():
+		progress.emit(0.05 + 0.25 * _terrain.progress())
+		await get_tree().process_frame
+		if job != _job:
+			return
+	if cache_only:
+		# Nothing is shown, but finishing also makes things worth keeping.
+		_finish_terrain(null)
+	else:
+		_stage(opts)
+		_finish_terrain(_root)
+		_tag("(terrain)")
+	_stage_done("terrain")
+	planting = Planting.new(land, world)
+	planting.detail = detail
+	planting.fades = not opts.has("no-fades")
+	planting.reach = float(opts.get("range", "1"))
+	planting.rules = world.quality_rules(quality)
+	var cells: Array = cache.get("cells", [])
+	if cells.is_empty():
+		var jobs := world.plant_jobs()
+		var forks: Array[Planting] = []
+		for k in jobs.size():
+			forks.append(planting.fork(k))
+		_group = WorkerThreadPool.add_group_task(func(k: int) -> void: jobs[k].call(forks[k]), jobs.size())
+		while not WorkerThreadPool.is_group_task_completed(_group):
+			progress.emit(0.3 + 0.6 * WorkerThreadPool.get_group_processed_element_count(_group) / jobs.size())
+			await get_tree().process_frame
+			if job != _job:
+				return
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+		for f in forks:
+			planting.merge(f)
+		cells = planting.bake()
+		if not opts.has("no-cache"):
+			var kept := {"land": land.snapshot(), "terrain": _terrain.arrays(), "cells": cells}
+			_writing = WorkerThreadPool.add_task(WorldCache.write.bind(cache_path, world.id, kept))
+	_stage_done("scatter")
+	progress.emit(0.92)
+	if cache_only:
+		_wait_tasks()
+		state = State.EMPTY
+	else:
+		planting.spawn(_root, cells)
+		if not opts.has("no-extras"):
+			_stage_done("spawn")
+			world.extras(_root, planting)
+			_tag("(extras)")
+		_stage_done("extras")
+		_finish_stage(opts)
+		state = State.RIDING
+		_place(0.0, true)
+	build_seconds = (Time.get_ticks_msec() - t0) / 1000.0
+	progress.emit(1.0)
+	world_ready.emit({"world": world_id, "length": route.length, "loop": route.loop, "build_s": build_seconds})
+
+
+## The latest reading of the ride: speed m/s; cadence rev/min (below 0 unknown,
+## 0 coasting); grade as rise over run, NAN to take the road's; distance in
+## metres since the route's start, laps included, NAN to let the view count.
+func set_motion(speed: float, cadence := -1.0, grade := NAN, distance := NAN) -> void:
+	_speed = clampf(speed, 0.0, 30.0)
+	_cadence = clampf(cadence, 0.0, 200.0) if cadence >= 0.0 else -1.0
+	_app_grade = clampf(grade, -0.3, 0.3) if not is_nan(grade) else NAN
+	_quiet = 0.0
+	if rider:
+		rider.cadence = _cadence
+	if state == State.RIDING and not is_nan(distance):
+		_follow(distance)
+
+
+## The band the interface leaves clear, in this control's own coordinates.
+func set_free_rect(rect: Rect2) -> void:
+	_free = rect
+
+
+## The hole below it where the rider's wheels may sit, likewise.
+func set_gap(rect: Rect2) -> void:
+	_gap = rect
+
+
+## Minutes into the ride, for a world whose light moves.
+func set_clock(minutes: float) -> void:
+	_minutes = minutes
+	_clock_due = 0.0
+
+
+## Stops riding and drawing; the last picture stays.
+func pause() -> void:
+	paused = true
+	if scene:
+		scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func resume() -> void:
+	paused = false
+	if scene:
+		scene.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+## Frees the scene and everything built for it, also in the middle of
+## `prepare`. The node itself stays and can prepare again.
+func release() -> void:
+	_job += 1
+	_wait_tasks()
+	state = State.EMPTY
+	for n: Node in [scene, _screen]:
+		if n:
+			remove_child(n)
+			n.free()
+	scene = null
+	_screen = null
+	_root = null
+	_layer = null
+	_fade = null
+	_sun = null
+	_env = null
+	rider = null
+	camera = null
+	planting = null
+	_terrain = null
+	land = null
+	route = null
+	world = null
+	settings = {}
+	lap_count = 0
+	_frame = RideCamera.new()
+
+
+func _exit_tree() -> void:
+	release()
+
+
+## Names what is not yet named under the scene, for --stats.
+func _tag(owner_name: String) -> void:
+	for n: Node in _root.find_children("*", "GeometryInstance3D", true, false):
+		if not n.has_meta("kind"):
+			n.set_meta("kind", owner_name)
+
+
+func _stage_done(name: String) -> void:
+	var now := Time.get_ticks_msec()
+	stages[name] = now - _lapped
+	_lapped = now
+
+
+func _wait_tasks() -> void:
+	if _terrain_open:
+		while not _terrain.done():
+			OS.delay_msec(2)
+		_finish_terrain(null)
+	if _group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+	if _writing >= 0:
+		WorkerThreadPool.wait_for_task_completion(_writing)
+		_writing = -1
+
+
+## Collects the terrain's threads into `parent`, or into nothing.
+func _finish_terrain(parent: Node3D) -> void:
+	var spare := Node3D.new() if not parent else null
+	_terrain.finish(parent if parent else spare)
+	_terrain_open = false
+	if spare:
+		spare.free()
+
+
+func _fail(message: String) -> void:
+	release()
+	push_error(message)
+	error.emit(message)
+
+
+## The viewport, its light and air; the world's meshes go in next.
+func _stage(opts: Dictionary) -> void:
+	scene = SubViewport.new()
+	scene.own_world_3d = true
+	scene.handle_input_locally = false
+	scene.gui_disable_input = true
+	scene.size = render_size if render_size != Vector2i.ZERO else Vector2i(1920, 1080)
+	scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(scene)
+	_root = Node3D.new()
+	scene.add_child(_root)
+
+	_sun = DirectionalLight3D.new()
+	_sun.basis = Basis.looking_at(-_to_sun())
+	_sun.light_color = settings.sun.colour
+	_sun.shadow_enabled = settings.get("shadows", false) and not opts.has("no-shadows")
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_max_distance = 85.0
+	_root.add_child(_sun)
+
+	var sky := Sky.new()
+	sky.sky_material = world.sky_material()
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var fog: Dictionary = settings.fog
+	_env.fog_enabled = true
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_light_color = fog.colour
+	_env.fog_depth_begin = fog.begin
+	_env.fog_depth_end = fog.end
+	_env.fog_depth_curve = fog.curve
+	_env.fog_density = fog.max
+	_env.fog_sun_scatter = fog.scatter
+	_env.fog_sky_affect = 0.0
+	# Linear, so that the screen shows the worlds' own colours.
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	if settings.get("glow", 0.0) > 0.0 and not opts.has("no-glow"):
+		_env.glow_enabled = true
+		_env.glow_intensity = settings.glow
+		_env.glow_bloom = 0.05
+		_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		_env.glow_hdr_threshold = 0.8
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	_root.add_child(we)
+
+
+## The rider, the camera, and the picture on the control.
+func _finish_stage(opts: Dictionary) -> void:
+	rider = Rider.new(world)
+	rider.cadence = _cadence
+	_root.add_child(rider)
+	camera = Camera3D.new()
+	camera.fov = settings.get("fov", 62.0)
+	camera.near = 0.15
+	camera.far = 14000.0
+	_root.add_child(camera)
+	scene.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X}[opts.get("msaa", "2")]
+	scene.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if opts.has("smaa") else Viewport.SCREEN_SPACE_AA_DISABLED
+	var scale_3d := float(opts.get("scale", "1"))
+	scene.scaling_3d_scale = scale_3d
+	scene.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale_3d < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus" else Viewport.SCALING_3D_MODE_BILINEAR
+
+	_layer = CanvasLayer.new()
+	scene.add_child(_layer)
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_fade)
+
+	_screen = TextureRect.new()
+	_screen.texture = scene.get_texture()
+	_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_screen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_screen)
+	scene.render_target_update_mode = SubViewport.UPDATE_DISABLED if paused else SubViewport.UPDATE_ALWAYS
+	_fit()
+
+
+## Follows the control's size in screen pixels and lays out the tiles' rects.
+func _fit() -> void:
+	var shape := Vector2(render_size) if render_size != Vector2i.ZERO else size
+	if shape.x < 1.0 or shape.y < 1.0:
+		shape = Vector2(1920, 1080)
+	var pixels := render_size
+	if render_size == Vector2i.ZERO:
+		var k := get_viewport().get_final_transform().get_scale() * get_global_transform().get_scale()
+		var h := minf(shape.y * absf(k.y), MAX_HEIGHT)
+		pixels = Vector2i(maxi(roundi(h * shape.x / shape.y), 2), maxi(roundi(h), 2))
+	if scene.size != pixels:
+		scene.size = pixels
+	var picture := Vector2(RideCamera.SIZE.y * shape.x / shape.y, RideCamera.SIZE.y)
+	_frame.size = picture
+	# The host's rectangles are in the control's units; the picture is 1080 high.
+	var unit := picture.y / (size.y if size.y >= 1.0 else picture.y)
+	var side := Vector2((picture.x - RideCamera.SIZE.x) * 0.5, 0)
+	_frame.free = Rect2(_free.position * unit, _free.size * unit) if _free.has_area() \
+		else Rect2(Vector2(0, RideCamera.FREE.position.y), Vector2(picture.x, RideCamera.FREE.size.y))
+	_frame.gap = Rect2(_gap.position * unit, _gap.size * unit) if _gap.has_area() \
+		else Rect2(RideCamera.GAP.position + side, RideCamera.GAP.size)
+	_fade.size = Vector2(pixels)
+
+
+## The picture's clear band and hole as the camera uses them, 1080 high.
+func frame_rects() -> Array:
+	return [_frame.free, _frame.gap]
+
+
+func _process(delta: float) -> void:
+	if state != State.RIDING:
+		return
+	_fit()
+	if not manual and not paused:
+		ride(delta)
+
+
+## One frame of riding: the position, the seam, the light, the rider and the
+## camera. The view calls it itself; capture tools call it with their own clock.
+func ride(delta: float) -> void:
+	_quiet += delta
+	if silence_timeout > 0.0 and _quiet > silence_timeout:
+		_speed = 0.0
+	_minutes += delta / 60.0
+	var step := _speed * delta
+	_s += step
+	if _s >= route.length:
+		if route.loop:
+			# Round again: the same place, so nothing to snap.
+			_s -= route.length
+			_count_lap()
+		else:
+			# The route does not close: the jump back happens in the dark.
+			_s = route.length
+			if _fade.color.a >= 1.0:
+				_s = 0.0
+				_count_lap()
+				_place(0.0, true)
+	var seam := 1.0 if not route.loop and _s >= route.length - _speed * 1.0 and _speed > 0.0 else 0.0
+	_fade.color.a = move_toward(_fade.color.a, seam, delta * 1.2)
+	advance(step, delta)
+
+
+## One step of the rider and camera for `distance` metres already counted into
+## the position; capture tools call it directly.
+func advance(distance: float, delta: float) -> void:
+	_move_clock(delta)
+	rider.advance(distance, delta)
+	_place(delta, false)
+
+
+## Puts the rider at `s` in the posture he would have there.
+func settle(s: float) -> void:
+	_s = s
+	_fit()
+	_place(0.0, true)
+	for i in 25:
+		rider.advance(0.6, 0.12)
+	_place(0.0, true)
+
+
+## Moves to `s` without riding there.
+func jump(s: float) -> void:
+	_s = fposmod(s, route.length) if route.loop else clampf(s, 0.0, route.length)
+
+
+func _count_lap() -> void:
+	lap_count += 1
+	lap.emit(lap_count)
+
+
+## The app's distance rules: a small error is eased out, a large one jumped.
+func _follow(distance: float) -> void:
+	var s := fposmod(distance, route.length)
+	var off := s - _s
+	if absf(off) > route.length * 0.5:
+		off -= signf(off) * route.length
+	if absf(off) > 30.0:
+		_s = s
+		_place(0.0, true)
+	else:
+		_s = fposmod(_s + off * 0.1, route.length)
+
+
+## Azimuth as on a compass, north being -z.
+func _to_sun() -> Vector3:
+	var az := deg_to_rad(settings.sun.azimuth)
+	var el := deg_to_rad(settings.sun.elevation)
+	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+
+
+## Moves a world's light along its keyed states, a few times a minute.
+func _move_clock(delta: float) -> void:
+	_clock_due -= delta
+	if _clock_due > 0.0:
+		return
+	_clock_due = float(options.get("clock-step", "2"))
+	var keys := world.clock_keys()
+	if keys.is_empty():
+		return
+	var now := World.clock_state(keys, _minutes)
+	if now.has("sun"):
+		settings.sun.merge(now.sun, true)
+		_sun.basis = Basis.looking_at(-_to_sun())
+		_sun.light_color = settings.sun.colour
+	if now.has("fog"):
+		_env.fog_light_color = now.fog
+	world.apply_clock(now)
+
+
+## Puts the rider at `_s` and the camera behind him.
+func _place(delta: float, snap: bool) -> void:
+	var here := route.point(_s)
+	var fw := route.forward(_s, 6.0)
+	var slope := route.grade(_s)
+	var right := fw.cross(Vector3.UP)
+	var at := here + right * RideCamera.LATERAL
+	var tilt := (fw + Vector3.UP * slope).normalized()
+	var bend := route.forward(_s + 6.0).dot(route.right(_s - 6.0)) / 12.0
+	rider.set_ride(slope if is_nan(_app_grade) else _app_grade, bend)
+	var basis := Basis.looking_at(tilt, Vector3.UP) * Basis(Vector3.BACK, -rider.roll)
+	rider.global_transform = Transform3D(basis, at + Vector3(0, 0.03, 0))
+	rider.cast_shadow_from(basis.inverse() * _to_sun())
+	world.update(_s, land.canopy(_s))
+	var vista := _vista(_s)
+	_frame.place(route, _s, world.camera_rig(), camera.fov, vista, land.open_side(_s) if vista > 0.0 else 0.0,
+		world.camera, delta, snap)
+	camera.look_at_from_position(_frame.eye, _frame.target)
+
+
+func _vista(s: float) -> float:
+	var v := 0.0
+	for k in range(-2, 3):
+		v += settings.get("vista", {}).get(route.scenery(s + k * 20.0), 0.0)
+	return v / 5.0

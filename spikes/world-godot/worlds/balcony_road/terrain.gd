@@ -2,14 +2,19 @@ extends Terrain
 ## The land behind the rock faces, the road, the river and the faces
 ## themselves (cliffs.gd).
 
-const Cliffs := preload("res://worlds/balcony_road/cliffs.gd")
+const Cliffs := preload("cliffs.gd")
 const TILE := 240.0
 
 var cliffs: Cliffs
 var _tiles: Array = []  # [origin, step]
 
 
-func begin(_cached: Array = []) -> void:
+func begin(cached: Array = []) -> void:
+	# The cache holds [the tiles, the cliffs' meshes].
+	if cached.size() == 2:
+		_built = cached[0]
+		cliffs.stash = cached[1]
+		return
 	var span := Vector2(land.size - Vector2i.ONE) * Landscape.GRID
 	for cz in ceili(span.y / TILE):
 		for cx in ceili(span.x / TILE):
@@ -21,12 +26,19 @@ func begin(_cached: Array = []) -> void:
 	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _built[i] = _tile(_tiles[i][0], _tiles[i][1]), _tiles.size())
 
 
+func arrays() -> Array:
+	return [_built, cliffs.stash]
+
+
 func progress() -> float:
+	if _group < 0:
+		return 1.0
 	return float(WorkerThreadPool.get_group_processed_element_count(_group)) / _tiles.size()
 
 
 func finish(parent: Node3D) -> void:
-	WorkerThreadPool.wait_for_group_task_completion(_group)
+	if _group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
 	_ground = world.ground_material(land)
 	for r: Array in _built:
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground)

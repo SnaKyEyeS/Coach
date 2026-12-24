@@ -7,6 +7,8 @@ render_mode unshaded, cull_disabled;
 // COLOR: r lobe tone, g height in the crown, a sway.
 // INSTANCE_CUSTOM: r tone of the tree, g warm or cool.
 
+#include "../../../core/shaders/plants.gdshaderinc"
+
 uniform vec3 c0 : source_color;
 uniform vec3 c1 : source_color;
 uniform vec3 c2 : source_color;
@@ -14,8 +16,6 @@ uniform vec3 c3 : source_color;
 uniform vec3 c4 : source_color;
 uniform vec3 c5 : source_color;
 uniform vec3 to_sun;
-// [grow from, grown, shrink from, gone], metres.
-uniform vec4 band = vec4(-2.0, -1.0, 1e5, 2e5);
 uniform bool card = false;
 
 varying float tone;
@@ -24,17 +24,20 @@ varying float warmth;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float d = distance(origin, CAMERA_POSITION_WORLD);
+	// How far through the hand-over at each end of this level the tree is.
+	float in_ = lod_range.y > 0.0 ? clamp((d - lod_range.x) / (lod_range.y - lod_range.x), 0.0, 1.0) : 1.0;
+	float out_ = lod_range.w > 0.0 ? clamp((d - lod_range.z) / (lod_range.w - lod_range.z), 0.0, 1.0) : 0.0;
 	if (card) {
 		// Opens about the trunk, behind the lobes that are leaving.
-		float k = smoothstep(band.x, band.y, d);
+		float k = smoothstep(0.0, 0.7, in_) * (1.0 - out_);
 		VERTEX.xz *= k;
 		VERTEX.y *= step(0.001, k);
 	} else {
 		vec3 offset = vec3(UV.x, (COLOR.b - 0.5) * 4.0, UV.y);
-		// Each lobe changes at its own distance, so a tree turns over gradually.
+		// Each lobe changes at its own moment, so a tree turns over gradually.
 		float own = fract(sin(dot(floor((VERTEX - offset) * 8.0), vec3(12.99, 78.23, 37.72))) * 43758.55);
-		float dd = d + (own - 0.5) * 14.0;
-		float k = smoothstep(band.x, band.y, dd) * (1.0 - smoothstep(band.z, band.w, dd));
+		// Lobes of the further level are whole before those of the nearer go.
+		float k = smoothstep(own * 0.35, own * 0.35 + 0.3, in_) * (1.0 - smoothstep(0.35 + own * 0.35, 0.65 + own * 0.35, out_));
 		VERTEX -= offset * (1.0 - k);
 		float phase = TIME * 1.1 + origin.x * 0.31 + origin.z * 0.23 + VERTEX.y * 0.7;
 		VERTEX.x += sin(phase) * 0.05 * COLOR.a;

@@ -1,6 +1,6 @@
 shader_type sky;
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "skycolour.gdshaderinc"
 
 void sky() {

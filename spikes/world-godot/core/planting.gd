@@ -9,6 +9,9 @@ var world: World
 var detail := 1.0  ## density of ground plants, a cost knob
 var reach := 1.0  ## scales how far things are drawn, a cost knob
 var instances := 0
+var rules := {}  ## World.quality_rules
+var stats := {}  ## kind -> what spawn made of it
+var fades := true  ## off (--no-fades) to see what the hand-overs cost
 var rng := RandomNumberGenerator.new()
 
 var _bins := {}  # [kind, variant, begin, end, cell] -> [[Transform3D, Color]]
@@ -17,6 +20,8 @@ var _fading := {}
 
 ## Half the width of a hand-over between levels, as a share of its distance.
 const FADE := 0.08
+## Fewer instances than this in a cell are not worth a draw call of their own.
+const POOL := 48
 
 
 ## Whether every surface of the mesh is drawn by a shader that includes
@@ -116,6 +121,9 @@ func flush(parent: Node3D) -> void:
 ## Packs what was put into one buffer per cell: the form that is cached on disk
 ## and handed to the GPU.
 func bake() -> Array:
+	_pool_variants()
+	if fades:
+		_coarsen()
 	var cells := []
 	for key: Array in _bins:
 		var cell: Vector3i = key[4]
@@ -141,12 +149,81 @@ func bake() -> Array:
 	return cells
 
 
+## A cell that holds only a few of both variants of a kind costs a draw call for
+## each: it takes one variant, by its place.
+func _pool_variants() -> void:
+	for key: Array in _bins.keys():
+		if key[1] != 0:
+			continue
+		var other := key.duplicate()
+		other[1] = 1
+		if not _bins.has(other) or _bins[key].size() + _bins[other].size() > POOL:
+			continue
+		var cell: Vector3i = key[4]
+		var keeps := key if posmod(hash(Vector2i(cell.x, cell.z)), 2) == 0 else other
+		var goes := other if keeps == key else key
+		_bins[keeps].append_array(_bins[goes])
+		_bins.erase(goes)
+
+
+## A kind planted thinly in cells that are small beside the distance it is drawn
+## at gets cells twice as wide, as often as that holds: fewer draw calls for a
+## few more vertices. Only for meshes that fade themselves instance by
+## instance, where the cell's size does not move the hand-overs.
+func _coarsen() -> void:
+	var groups := {}  # [kind, variant, begin, end, size] -> its keys
+	for key: Array in _bins:
+		var group := [key[0], key[1], key[2], key[3], (key[4] as Vector3i).y]
+		if not groups.has(group):
+			groups[group] = []
+		groups[group].append(key)
+	for group: Array in groups:
+		var mesh_key := "%s/%d" % [group[0], group[1]]
+		if not _meshes.has(mesh_key):
+			_meshes[mesh_key] = world.mesh(group[0], group[1])
+		if not _meshes[mesh_key] or not _fades(_meshes[mesh_key]):
+			continue
+		var keys: Array = groups[group]
+		var count := 0
+		for key: Array in keys:
+			count += _bins[key].size()
+		var end: float = group[3]
+		var size: int = group[4]
+		while keys.size() > 1:
+			var wider := size * 2
+			if not (wider <= end / 5.0 or (wider <= end / 3.0 and count < keys.size() * POOL)):
+				break
+			var joined := {}
+			for key: Array in keys:
+				var cell: Vector3i = key[4]
+				var into := [key[0], key[1], key[2], key[3], Vector3i(cell.x >> 1, wider, cell.z >> 1)]
+				var list: Array = _bins[key]
+				_bins.erase(key)
+				if joined.has(into):
+					joined[into].append_array(list)
+				else:
+					joined[into] = list
+			keys = joined.keys()
+			_bins.merge(joined)
+			size = wider
+
+
 func spawn(parent: Node3D, cells: Array) -> void:
+	var dropped: Array = rules.get("drop", [])
 	for e: Array in cells:
+		if dropped.any(func(p: String) -> bool: return (e[0] as String).match(p)):
+			continue
 		var mesh_key := "%s/%d" % [e[0], e[1]]
 		if not _meshes.has(mesh_key):
 			_meshes[mesh_key] = world.mesh(e[0], e[1])
+		if not _meshes[mesh_key]:
+			continue
 		var buffer: PackedFloat32Array = e[5]
+		var keep := _rule("keep", e[0])
+		if keep < 1.0:
+			buffer = _thin(buffer, keep)
+			if buffer.is_empty():
+				continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -155,10 +232,12 @@ func spawn(parent: Node3D, cells: Array) -> void:
 		mm.buffer = buffer
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
+		node.set_meta("kind", e[0])
 		node.position = e[4]
-		var begin: float = e[2] * reach
-		var end: float = e[3] * (reach if e[3] < 400.0 else 1.0)
-		if _fades(mm.mesh):
+		var far := _rule("range", e[0])
+		var begin: float = e[2] * reach * far
+		var end: float = e[3] * (reach if e[3] < 400.0 else 1.0) * far
+		if fades and _fades(mm.mesh):
 			# Each instance fades for itself in the shader, so the cell must be
 			# drawn as long as any of its instances shows.
 			var slack: float = e[6] if e.size() > 6 else 24.0
@@ -171,3 +250,41 @@ func spawn(parent: Node3D, cells: Array) -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node)
 		instances += mm.instance_count
+		_count(e[0], mm)
+
+
+func _rule(name: String, kind: String) -> float:
+	var table: Dictionary = rules.get(name, {})
+	for pattern: String in table:
+		if kind.match(pattern):
+			return table[pattern]
+	return 1.0
+
+
+## An even share of the instances of one cell.
+func _thin(buffer: PackedFloat32Array, keep: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var due := 0.5
+	for o in range(0, buffer.size(), 16):
+		due += keep
+		if due >= 1.0:
+			due -= 1.0
+			out.append_array(buffer.slice(o, o + 16))
+	return out
+
+
+func _count(kind: String, mm: MultiMesh) -> void:
+	if not stats.has(kind):
+		var verts := 0
+		var tris := 0
+		for i in mm.mesh.get_surface_count():
+			var a := mm.mesh.surface_get_arrays(i)
+			verts += (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var index: Variant = a[Mesh.ARRAY_INDEX]
+			tris += (index.size() if index != null and index.size() > 0 else a[Mesh.ARRAY_VERTEX].size()) / 3
+		stats[kind] = {"cells": 0, "instances": 0, "surfaces": mm.mesh.get_surface_count(), "verts": verts,
+			"per": tris, "tris": 0}
+	var s: Dictionary = stats[kind]
+	s.cells += 1
+	s.instances += mm.instance_count
+	s.tris += s.per * mm.instance_count

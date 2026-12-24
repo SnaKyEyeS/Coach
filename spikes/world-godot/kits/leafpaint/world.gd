@@ -4,8 +4,8 @@ extends World
 ## plants, the climbing camera, light shafts and drifting motes. A world sets
 ## `look` in its _init and supplies its meshes and scatter rules.
 
-const Kit := preload("res://kits/leafpaint/kit.gd")
-const SHADERS := "res://kits/leafpaint/shaders/"
+const Kit := preload("kit.gd")
+var SHADERS := World.root().path_join("kits/leafpaint/shaders") + "/"
 
 ## Level-of-detail bands: [from, to], metres. The core grows and shrinks each
 ## instance across the hand-over (plants.gdshaderinc). Band 0 is unused.
@@ -73,14 +73,8 @@ func part(name: String) -> Material:
 	return m
 
 
-## The distances over which the levels of a needle tree change over: near
-## lobes, middle lobes, crossed cards; "3" is a card drawn at any distance.
-const NEEDLE_BANDS := {"0": Vector4(-2, -1, 50, 64), "1": Vector4(46, 58, 150, 175),
-	"2": Vector4(140, 160, 1e5, 2e5), "3": Vector4(-2, -1, 1e5, 2e5)}
-
-
 func _needles(name: String, tree: String, level: String) -> Material:
-	var params := {"to_sun": to_sun(), "band": NEEDLE_BANDS[level], "card": level >= "2"}
+	var params := {"to_sun": to_sun(), "card": level >= "2"}
 	for i in 6:
 		params["c%d" % i] = Color(look.ramps[tree][i])
 	var m := _material("needles", params)
@@ -118,7 +112,7 @@ func water_material() -> Material:
 
 func ridge_material(layer: int) -> Material:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://core/shaders/ridge.gdshader")
+	m.shader = load(World.root().path_join("core/shaders/ridge.gdshader"))
 	var n: int = look.ridges.size()
 	m.set_shader_parameter("near_colour", Color(look.ridges[mini(layer, n - 1)]))
 	m.set_shader_parameter("haze", Color(look.haze))
@@ -148,7 +142,7 @@ func make_land(route: Route) -> Landscape:
 # --- planting ---------------------------------------------------------------
 
 ## Plants `kind` for its band of detail.
-func _lod(p: Planting, kind: String, t: Transform3D, band: int, custom: Color, cell := 24) -> void:
+func _lod(p: Planting, kind: String, t: Transform3D, band: int, custom: Color, cell := 32) -> void:
 	p.put(kind, t, cell, BANDS[band].x, BANDS[band].y, custom)
 
 
@@ -167,9 +161,22 @@ func _ground(p: Planting, kind: String, at: Vector3, size: float, tone: float, c
 	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU)
 	var custom := Color(tone, p.rng.randf(), canopy, 0)
 	if kind.begins_with("flower"):
-		p.put(kind, t, 24, 0.0, range_end, custom)
+		p.put(kind, t, 40, 0.0, range_end, custom)
 	else:
 		_lod(p, kind, t, 4 if kind == "fern0" else (7 if range_end > 70.0 else 6), custom)
+
+
+## Draws each cell's two variants as one: for kinds whose meshes do not differ
+## enough to pay for twice the draw calls. Call at the end of a planting job.
+func _batch(p: Planting) -> void:
+	for key: Array in p._bins.keys():
+		if key[1] == 1:
+			var other := key.duplicate()
+			other[1] = 0
+			if not p._bins.has(other):
+				p._bins[other] = []
+			p._bins[other].append_array(p._bins[key])
+			p._bins.erase(key)
 
 
 ## The shadows of the standing things, painted into a map that the ground and

@@ -21,13 +21,15 @@ var _wood_noise := FastNoiseLite.new()
 var field_image: Image
 ## A `snapshot` for the next Landscape to take instead of computing its own.
 static var pending := {}
+var restored := false  ## built from a cached snapshot
 
 var _wet := {}  ## cells near enough to the stream for it to matter
 
 
 func _init(r: Route, p_rules: Dictionary) -> void:
-	var cached := pending
+	var cached: Dictionary = pending if takes_snapshot() else {}
 	pending = {}
+	restored = not cached.is_empty()
 	route = r
 	rules = p_rules
 	_noise.seed = 7
@@ -61,6 +63,13 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 		for i in range(-1, 2):
 			for j in range(-1, 2):
 				_wet[Vector2i(floori(w.x / GRID) + i, floori(w.z / GRID) + j)] = true
+
+
+## Whether a cached `snapshot` may be handed to this land. A subclass that
+## changes the land after `super()` returns true here and returns at once when
+## `restored` is set, since the snapshot already holds its changes.
+func takes_snapshot() -> bool:
+	return (get_script() as Script).resource_path.ends_with("core/landscape.gd")
 
 
 func snapshot() -> Dictionary:

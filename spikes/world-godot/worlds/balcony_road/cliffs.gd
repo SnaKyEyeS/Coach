@@ -6,7 +6,7 @@ extends RefCounted
 ## A "profile" is one column of a face across the road: points [d, y], metres
 ## out from the centre line and above the road.
 
-const Poster := preload("res://kits/poster/kit.gd")
+const Poster := preload("../../kits/poster/kit.gd")
 const STEP := 7.0
 const CHUNK := 16  ## columns per mesh
 
@@ -38,6 +38,10 @@ var _rng := RandomNumberGenerator.new()
 var walls: Array = [[], []]
 var blocks: Array = []  ## per side, see _cut_blocks
 var skirts: Array = [[], []]
+## Every mesh build() made, as [surfaces, is water]: what the cache keeps, and
+## what build() makes them from again.
+var stash: Array = []
+var _replaying := false
 
 
 func _init(p_land, p_mat: Material, p_water: Material) -> void:
@@ -199,6 +203,13 @@ func _skirt_profile(s: float, side: float, room: float) -> PackedVector2Array:
 
 
 func build(parent: Node3D) -> void:
+	if not stash.is_empty():
+		_replaying = true
+		for e: Array in stash:
+			var kept := MeshKit.new()
+			kept._surfaces = e[0]
+			_add(parent, kept, water_mat if e[1] else null)
+		return
 	_rng.seed = 17
 	var n := columns()
 	var start := 0
@@ -231,6 +242,8 @@ func build(parent: Node3D) -> void:
 func _add(parent: Node3D, kit: MeshKit, material: Material = null) -> void:
 	if kit._surfaces.is_empty():
 		return
+	if not _replaying:
+		stash.append([kit._surfaces, material == water_mat and material != null])
 	var mi := MeshInstance3D.new()
 	mi.mesh = kit.build(func(_m: String) -> Material: return mat if material == null else material)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

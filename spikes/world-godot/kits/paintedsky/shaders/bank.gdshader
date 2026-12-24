@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled;
 // Dykes, verges and canal banks. Vertex colour: r rough grass (0 gives way to
 // farmland), g bare mud at the water's edge. UV = (m across, m along).
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "weather.gdshaderinc"
 #include "brush.gdshaderinc"
 #include "fields.gdshaderinc"

@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded;
 // The land. Vertex colour: r woodland, g roadside, b bank slope, a canopy.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "coins.gdshaderinc"
 
 uniform sampler2D fields : filter_nearest;
@@ -27,6 +27,9 @@ uniform sampler2D shade_map : hint_default_black, filter_linear;
 uniform vec4 shade_area = vec4(0.0, 0.0, 1.0, 1.0);  // x, z, 1/width, 1/depth
 // Alpine meadow instead of farmed fields: crop_0..3 are its greens.
 uniform bool meadow = false;
+// Above this height (world y) the turf breaks up into stones.
+uniform float scree_from = 1e6;
+uniform vec3 scree : source_color;
 uniform vec3 drift_0 : source_color;
 uniform vec3 drift_1 : source_color;
 uniform vec3 drift_2 : source_color;
@@ -52,7 +55,7 @@ void fragment() {
 	vec2 p1 = vec2(0.0);
 	vec2 p2 = vec2(0.0);
 	vec4 cell = vec4(0.0);
-	for (int j = -1; j <= 1; j++) {
+	for (int j = -1; j <= 1 && !meadow; j++) {
 		for (int i = -1; i <= 1; i++) {
 			ivec2 n = c + ivec2(i, j);
 			vec4 t = texelFetch(fields, ivec2(((n.x % 64) + 64) % 64, ((n.y % 64) + 64) % 64), 0);
@@ -100,8 +103,17 @@ void fragment() {
 			vec3 flower = k == 0 ? drift_0 : k == 1 ? drift_1 : drift_2;
 			col = mix(col, flower, area * max(dot_ * 0.85, smoothstep(25.0, 80.0, dist) * 0.3) * far);
 		}
+		float high = smoothstep(scree_from - 8.0, scree_from + 22.0, world.y + (vnoise(world.xz * 0.03) - 0.5) * 30.0);
+		if (high > 0.0) {
+			// Thin yellowed turf, and tongues of stone running down through it.
+			col = mix(col, col * vec3(1.25, 1.08, 0.82), high * 0.7);
+			float tongue = vnoise(world.xz * vec2(0.085, 0.028) + bend * 0.02);
+			float stones = step(0.7 - high * 0.3, tongue);
+			float grain = step(0.55, vnoise(world.xz * 1.9)) * (1.0 - smoothstep(30.0, 80.0, dist));
+			col = mix(col, scree * (0.86 + grain * 0.2 + step(0.68, vnoise(world.xz * 0.6)) * 0.1), stones * high);
+		}
 		// Cooler and paler with distance, before the fog takes over.
-		col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * vec3(0.85, 1.12, 1.25), smoothstep(50.0, 420.0, dist) * 0.5);
+		col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * vec3(0.85, 1.12, 1.25), smoothstep(60.0, 500.0, dist) * 0.3);
 	}
 	// Brush dabs: short flat strokes of a lighter and a darker tone.
 	float near = 1.0 - smoothstep(25.0, 90.0, dist);

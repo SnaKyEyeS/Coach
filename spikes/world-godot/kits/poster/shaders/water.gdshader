@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 // A river as a flat ribbon: cream shore, turquoise water, slow pale streaks.
 // UV = (-1..1 across, m along).
-#include "res://kits/poster/shaders/poster.gdshaderinc"
-#include "res://core/shaders/noise.gdshaderinc"
+#include "poster.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 water : source_color;
 uniform vec3 deep : source_color;

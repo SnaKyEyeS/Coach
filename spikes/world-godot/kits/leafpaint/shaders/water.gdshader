@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded;
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 deep : source_color;
 uniform vec3 sky : source_color;

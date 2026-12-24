@@ -85,16 +85,32 @@ static func gate() -> MeshKit:
 ## A wayside chapel: whitewash, a steep red roof, a niche facing local -x.
 static func chapel() -> MeshKit:
 	var kit := MeshKit.new()
-	kit.box("whitewash", Vector3(0, 0.95, 0), Vector3(0.6, 1.05, 0.7), Color.WHITE)
+	# MeshKit.box takes full sizes.
+	kit.box("stone", Vector3(0, 0.15, 0), Vector3(1.34, 0.6, 1.54), Color.WHITE)
+	kit.box("whitewash", Vector3(0, 1.2, 0), Vector3(1.2, 1.7, 1.4), Color.WHITE)
+	# The gables, in steps under the two slopes of the roof.
+	for k in 6:
+		kit.box("whitewash", Vector3(0, 2.11 + k * 0.13, 0), Vector3(1.1 - k * 0.19, 0.14, 1.38), Color.WHITE)
 	for side: float in [-1.0, 1.0]:
-		var tilt := Basis(Vector3.FORWARD, -side * 0.85)
-		kit.box("tile", Vector3(side * 0.37, 2.33, 0), Vector3(0.54, 0.05, 0.86), Color.WHITE, tilt)
-	kit.box("whitewash", Vector3(0, 2.2, 0), Vector3(0.3, 0.22, 0.66), Color.WHITE)
-	kit.box("niche", Vector3(-0.61, 1.2, 0), Vector3(0.02, 0.45, 0.28), Color.WHITE)
-	kit.box("candle", Vector3(-0.64, 0.9, 0), Vector3(0.02, 0.09, 0.05), Color.WHITE)
-	kit.box("stone", Vector3(-0.66, 0.66, 0), Vector3(0.14, 0.05, 0.42), Color.WHITE)
-	kit.box("wood", Vector3(0, 2.95, 0), Vector3(0.025, 0.24, 0.025), Color.WHITE)
-	kit.box("wood", Vector3(0, 3.02, 0), Vector3(0.025, 0.025, 0.13), Color.WHITE)
+		kit.box("tile", Vector3(side * 0.4, 2.48, 0), Vector3(1.08, 0.1, 1.7), Color.WHITE, Basis(Vector3.FORWARD, side * 0.82))
+	# Bell-cote.
+	kit.box("whitewash", Vector3(0, 3.05, 0.42), Vector3(0.3, 0.55, 0.3), Color.WHITE)
+	kit.box("niche", Vector3(0, 3.08, 0.42), Vector3(0.32, 0.24, 0.16), Color.WHITE)
+	kit.box("tile", Vector3(0, 3.37, 0.42), Vector3(0.46, 0.12, 0.46), Color.WHITE)
+	kit.box("wood", Vector3(0, 3.62, 0.42), Vector3(0.04, 0.4, 0.04), Color.WHITE)
+	kit.box("wood", Vector3(0, 3.7, 0.42), Vector3(0.04, 0.04, 0.22), Color.WHITE)
+	# Door and niche with its candle.
+	kit.box("door", Vector3(-0.61, 0.85, -0.3), Vector3(0.04, 1.0, 0.44), Color.WHITE)
+	kit.blob("door", Vector3(-0.6, 1.35, -0.3), Vector3(0.03, 0.22, 0.22), 1, 0.0, RandomNumberGenerator.new(), 1.0)
+	kit.box("niche", Vector3(-0.61, 1.35, 0.32), Vector3(0.04, 0.6, 0.38), Color.WHITE)
+	kit.box("candle", Vector3(-0.64, 1.15, 0.32), Vector3(0.04, 0.18, 0.09), Color.WHITE)
+	kit.box("stone", Vector3(-0.66, 1.02, 0.32), Vector3(0.18, 0.08, 0.52), Color.WHITE)
+	# The gable ends, which the rider sees first: an arched niche on each.
+	for z: float in [-0.71, 0.71]:
+		kit.box("door", Vector3(0, 0.95, z), Vector3(0.46, 0.9, 0.04), Color.WHITE)
+		kit.blob("door", Vector3(0, 1.4, z), Vector3(0.23, 0.23, 0.03), 1, 0.0, RandomNumberGenerator.new(), 1.0)
+		kit.box("candle", Vector3(0, 0.95, z * 1.04), Vector3(0.09, 0.18, 0.02), Color.WHITE)
+		kit.box("stone", Vector3(0, 0.5, z * 1.06), Vector3(0.6, 0.08, 0.14), Color.WHITE)
 	return kit
 
 

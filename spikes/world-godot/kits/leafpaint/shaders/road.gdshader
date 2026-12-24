@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded;
 // UV = (metres across from the centre, metres along). COLOR.r = canopy above.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "coins.gdshaderinc"
 
 uniform int surface = 0;  // 0 old tarmac, 1 packed earth, 2 cobbles
@@ -33,16 +33,22 @@ void fragment() {
 	float ragged = vnoise(vec2(s * 1.9, x * 3.0)) * 0.35 + vnoise(vec2(s * 0.3, x)) * 0.3;
 	vec3 col;
 	if (surface == 2) {
-		float row = floor(s / 0.2);
-		float u = x / 0.3 + hash21(vec2(row, 3.0)) + vnoise(vec2(x * 2.0, row)) * 0.35;
+		// Setts in wandering rows: each a low dome, lit from the upper left.
+		float v = s / 0.18 + (vnoise(vec2(x * 1.3, s * 0.6)) - 0.5) * 0.7;
+		float row = floor(v);
+		float u = x / 0.27 + hash21(vec2(row, 3.0)) + (vnoise(vec2(x * 3.0, row * 7.0)) - 0.5) * 0.6;
 		vec2 id = vec2(floor(u), row);
-		vec2 f = vec2(fract(u), fract(s / 0.2)) * 2.0 - 1.0;
-		float r = pow(pow(abs(f.x), 4.0) + pow(abs(f.y), 4.0), 0.25);
-		float stone = 1.0 - smoothstep(0.8, 0.95, r);
-		col = mix(albedo, albedo_2, step(0.6, hash21(id))) * (0.9 + 0.18 * hash21(id + 7.0));
-		col *= 1.0 + smoothstep(0.15, 0.55, f.y) * 0.2 * fine;
+		vec2 f = vec2(fract(u), fract(v)) * 2.0 - 1.0;
+		f += (vec2(hash21(id + 2.0), hash21(id + 4.0)) - 0.5) * 0.3;
+		float r = pow(pow(abs(f.x), 3.0) + pow(abs(f.y), 3.0), 0.333);
+		float stone = 1.0 - smoothstep(0.72, 0.92, r);
+		float gone = step(0.975, hash21(id + 11.0)) * (1.0 - wheel);
+		col = mix(albedo, albedo_2, step(0.6, hash21(id))) * (0.88 + 0.22 * hash21(id + 7.0));
+		float dome = dot(f, vec2(-0.55, 0.83));
+		col *= 1.0 + (step(0.3, dome) * 0.17 - step(0.3, -dome) * 0.16) * fine;
+		col = mix(col, col * 1.08, wheel);
 		vec3 joint = mix(albedo_2 * 0.5, grass, step(0.55, vnoise(vec2(x * 1.6, s * 0.4))) * (1.0 - wheel));
-		col = mix(joint, col, mix(0.82, stone, fine));
+		col = mix(joint, col, mix(0.82, stone * (1.0 - gone), fine));
 	} else {
 		col = mix(albedo, albedo_2, wheel * (surface == 0 ? 0.5 : 1.0));
 		// Flat flecks of stone and dry leaves.

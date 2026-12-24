@@ -1,4 +1,4 @@
-extends "res://kits/leafpaint/world.gd"
+extends "../../kits/leafpaint/world.gd"
 ## The Holloway: a sunken Flemish lane in deep summer, roofed with leaves,
 ## opening now and then onto a valley. Painted, not lit: every colour below is
 ## the colour on screen.
@@ -8,7 +8,7 @@ const Props := preload("props.gd")
 const RAMPS := {
 	"leaf": ["#0d251c", "#1b4029", "#2c6034", "#4a8638", "#8fb443", "#d9e274"],
 	"puff": ["#2c5540", "#3a6a44", "#4c7f48", "#66954c", "#8aae58", "#b4c86c"],
-	"grass": ["#14321f", "#255231", "#3c7236", "#5f9639", "#94b846", "#d2dc72"],
+	"grass": ["#14321f", "#255231", "#3c7236", "#5f9639", "#8cb244", "#bccf66"],
 	"fern": ["#102c1d", "#1d472b", "#2f6632", "#4b8a37", "#74a83f", "#b6cc58"],
 }
 const SUN_AZIMUTH := 95.0
@@ -21,7 +21,7 @@ const ARCH := [
 ]
 
 const PAINTS := {
-	"bark": ["#2e2b1f", {"streaks": 0.25, "shade": Color(0.6, 0.65, 0.75)}],
+	"bark": ["#4b3f2c", {"streaks": 0.1, "shade": Color(0.6, 0.65, 0.75)}],
 	"flower_cream": ["#fdf3c4", {"shade": Color(0.8, 0.85, 0.85)}],
 	"flower_yellow": ["#f2cf3a", {"shade": Color(0.8, 0.8, 0.7)}],
 	"flower_lilac": ["#c8a2d8", {"shade": Color(0.75, 0.75, 0.9)}],
@@ -38,9 +38,10 @@ const PAINTS := {
 	"stone": ["#98957c", {"shade": Color(0.55, 0.62, 0.68), "rim": 0.35}],
 	"moss": ["#5c8a36", {"shade": Color(0.5, 0.66, 0.66), "rim": 0.3}],
 	"wood": ["#b39a6a", {"streaks": 0.15, "shade": Color(0.6, 0.62, 0.7)}],
-	"whitewash": ["#f2ecd6", {"shade": Color(0.68, 0.74, 0.8)}],
+	"whitewash": ["#e9e2c6", {"shade": Color(0.68, 0.74, 0.8)}],
 	"tile": ["#b4553e", {"shade": Color(0.66, 0.6, 0.72)}],
 	"niche": ["#35503f", {}],
+	"door": ["#2e5c48", {}],
 	"candle": ["#ffd36a", {"shade": Color(1, 1, 1)}],
 	"straw": ["#d9c06a", {"shade": Color(0.66, 0.68, 0.66), "streaks": 0.12}],
 	"straw_end": ["#c4a753", {"shade": Color(0.66, 0.68, 0.66)}],
@@ -49,7 +50,9 @@ const PAINTS := {
 
 func _init() -> void:
 	look = {
-		"open_coins": 0.1,
+		"open_coins": 0.02,
+		"sunlit": 0.22,
+		"road_coins": 0.75,
 		"sun": [SUN_AZIMUTH, SUN_ELEVATION],
 		"ramps": RAMPS,
 		"paints": PAINTS,
@@ -59,7 +62,7 @@ func _init() -> void:
 			"soil": Color("#80623c"), "soil_2": Color("#95784c"), "pebble": Color("#c2b892"),
 			"verge": Color("#3f7236"), "bank": Color("#2a5130"), "litter": Color("#35532c"), "hedge": Color("#3c6b42"),
 			"shade_tint": Color(0.66, 0.74, 0.76), "sun_tint": Color(2.1, 1.95, 1.25)},
-		"road": [["#8d8a72", "#a5a086"], ["#8f805c", "#b3a076"], ["#9a9478", "#77765f"]],
+		"road": [["#9c997f", "#b4ae92"], ["#a08f66", "#c3b083"], ["#a9a285", "#85836a"]],
 		"grass": ["#3f7236", "#6f9a40"],
 		"water": ["#2f5c52", "#bfe0d4"],
 		"ridges": ["#6d9c70", "#7aa991", "#8db8ac", "#a3c7bf"],
@@ -86,7 +89,7 @@ func land_rules() -> Dictionary:
 func settings(_time: String) -> Dictionary:
 	return {
 		"sun": {"azimuth": SUN_AZIMUTH, "elevation": SUN_ELEVATION, "colour": Color("#fdf3c4")},
-		"fog": {"colour": Color("#bcdcc4"), "begin": 25.0, "end": 1900.0, "curve": 0.55, "max": 0.78, "scatter": 0.35},
+		"fog": {"colour": Color("#cfe6bc"), "begin": 22.0, "end": 1900.0, "curve": 0.5, "max": 0.78, "scatter": 0.35},
 		"glow": 0.35,
 		"vista": {"opening": 1.0},
 	}
@@ -95,10 +98,12 @@ func settings(_time: String) -> Dictionary:
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	match kind:
-		"clump0": kit = Kit.clump(58, 0.29, 0.72, variant, true)
-		"clump1": kit = Kit.clump(24, 0.52, 0.72, variant)
-		"clump2": kit = Kit.clump(9, 0.95, 0.66, variant)
+		"clump0": kit = Kit.clump(58, 0.29, 0.72, 0, true)
+		"clump1": kit = Kit.clump(24, 0.52, 0.72, 0)
+		"clump2": kit = Kit.clump(9, 0.95, 0.72, 0)
 		"trunk": kit = Kit.trunk(variant)
+		"stool": kit = Kit.trunk(variant, 1)
+		"field_trunk": kit = Kit.trunk(variant, 2)
 		"grass0": kit = Kit.grass(30, 0.34, 0.045, 0.42, variant)
 		"grass_tall": kit = Kit.grass(22, 0.8, 0.05, 0.3, variant)
 		"fern0": kit = Kit.fern(9, 8, variant)
@@ -128,9 +133,10 @@ func _tree(p: Planting, x: float, z: float, size: float, tone: float, near: bool
 	var centre := Vector3(x, base + 4.8 * size, z)
 	var custom := Color(tone, p.rng.randf(), 0.0, 0)
 	if near:
-		p.put("trunk", p.xform(Vector3(x, base, z), Vector3.ONE * size * 0.8, p.rng.randf() * TAU), 48, 0.0, 170.0)
-		for i in 11:
-			var off := Vector3(p.rng.randf_range(-2.2, 2.2), p.rng.randf_range(-1.4, 1.9), p.rng.randf_range(-2.2, 2.2)) * size
+		p.put("field_trunk", p.xform(Vector3(x, base, z), Vector3.ONE * size, p.rng.randf() * TAU), 48, 0.0, 170.0)
+		for i in 12:
+			var off := Vector3(p.rng.randf_range(-3.0, 3.0), p.rng.randf_range(-1.1, 1.1), p.rng.randf_range(-3.0, 3.0)) * size
+			off.y += 0.7 * size - Vector2(off.x, off.z).length_squared() * 0.09 / size
 			var t := p.xform(centre + off, Vector3.ONE * size * p.rng.randf_range(1.5, 2.1), p.rng.randf() * TAU)
 			var c := Color(clampf(tone + off.y * 0.09, 0.0, 1.0), custom.g, 0.0, 0)
 			p.put("clump1", t, 48, 0.0, 110.0, c)
@@ -152,13 +158,19 @@ func plant_jobs() -> Array[Callable]:
 	_noise.seed = 11
 	_noise.frequency = 1.0
 	var jobs: Array[Callable] = [_stream, _set_pieces]
-	for i in 20:
+	# Past the end of the lap; each job stops at the route's own length.
+	for i in 22:
 		for f: Callable in [_lane, _verges, _carpet, _banks]:
 			jobs.append(f.bind(i * 150.0, (i + 1) * 150.0))
 	for i in 16:
 		jobs.append(_woods.bind(i / 16.0, (i + 1) / 16.0))
 		jobs.append(_hedgerows.bind(i / 16.0, (i + 1) / 16.0))
-	return jobs
+	var batched: Array[Callable] = []
+	for job in jobs:
+		batched.append(func(p: Planting) -> void:
+			job.call(p)
+			_batch(p))
+	return batched
 
 
 ## The hedges, banks, roof and framing trees of the lane itself.
@@ -213,14 +225,19 @@ func _lane(p: Planting, from: float, to: float) -> void:
 				if looks_out and lower:
 					at = p.at(s, side, rng.randf_range(3.4, 5.0)) + Vector3(0, 0.3, 0)
 					size = rng.randf_range(0.6, 1.0)
-				if not p.clear_of_road(at, minf(d - 0.6, 2.4)) or (i < 3 and _gap(p, s, side)):
+				if not p.clear_of_road(at, minf(d - 0.6, 2.4)) or _gap(p, s, side):
 					continue
-				# Patches of sun on the leaves; dark low down and deep in.
+				# Dark, calm walls and roof; light only where it has a cause: the
+				# rim of a hole to the sky, and now and then a sunlit patch on one side.
 				var patchy := _noise.get_noise_2d(s * 0.11 + side * 31.0, i * 0.4)
-				var tone := 0.2 + 0.055 * i + patchy * 0.75 + rng.randf_range(-0.07, 0.07) + (0.22 if kind == "glade" else 0.0)
-				if lower and kind != "glade":
-					# Calm and dark low down: the light is the far end of the lane.
-					tone = 0.1 + 0.06 * i + patchy * 0.3 + rng.randf_range(-0.05, 0.05)
+				var tone := 0.14 + 0.025 * i + patchy * 0.22 + rng.randf_range(-0.04, 0.04)
+				if not lower and _noise.get_noise_2d(s * 0.085, i * 0.55 + side * 4.0) < -0.2 + (i - 3) * 0.13:
+					tone += 0.42
+				var lit := _noise.get_noise_2d(s * 0.035, 77.0) > 0.22 and (_noise.get_noise_2d(s * 0.012, 5.0) > 0.0) == (side > 0.0)
+				if lit and i >= 1 and i <= 3:
+					tone += 0.4
+				if kind == "glade":
+					tone += 0.25
 				if looks_out:
 					tone = (0.5 if lower else 0.3) + patchy * 0.4
 				_mass(p, at, size, clampf(tone, 0.02, 1.0), roof)
@@ -238,8 +255,12 @@ func _lane(p: Planting, from: float, to: float) -> void:
 						var c := Color(clampf(0.08 + i * 0.07 + _noise.get_noise_2d(s * 0.07, i + side) * 0.35, 0.0, 1.0), rng.randf(), roof, 0)
 						p.put("clump1", t, 32, 0.0, 120.0, c)
 						p.put("clump2", t, 32, 120.0, 420.0, c)
-			# Trunks, leaning in over the lane.
-			var every := 6 if roof > 0.4 else (20 if looks_out else 34)
+			if roof > 0.4 and (k + (8 if side < 0 else 0)) % 16 == 5 and not _gap(p, s, side):
+				var at := p.at(s, side, rng.randf_range(3.6, 4.4) + bank * 0.3)
+				if p.clear_of_road(at, 2.8):
+					p.put("stool", p.xform(at, Vector3.ONE * rng.randf_range(0.8, 1.1), rng.randf() * TAU), 64, 0.0, 110.0)
+			# Boles standing over the lane.
+			var every := 16 if roof > 0.4 else (20 if looks_out else 34)
 			if (k + (0 if side < 0 else every / 2)) % every == 0:
 				var d := rng.randf_range(3.4, 4.6) + bank * 0.3
 				if looks_out:
@@ -248,8 +269,8 @@ func _lane(p: Planting, from: float, to: float) -> void:
 				if p.clear_of_road(at, 2.6) and not _gap(p, s, side):
 					var scale := rng.randf_range(0.8, 1.15)
 					var t := p.xform(at, Vector3(scale, scale * rng.randf_range(0.9, 1.2), scale), rng.randf() * TAU,
-						-right * side * rng.randf_range(0.02, 0.2))
-					p.put("trunk", t, 32, 0.0, 190.0)
+						-right * side * rng.randf_range(0.0, 0.05))
+					p.put("trunk", t, 64, 0.0, 190.0)
 					# Leaves over the top, so that no pole stands against the sky.
 					for i in 3:
 						var tip := t * Vector3(rng.randf_range(-0.6, 0.6), 5.7 + i * 0.45, rng.randf_range(-0.6, 0.6))
@@ -308,7 +329,7 @@ func _carpet(p: Planting, from: float, to: float) -> void:
 func _gap(p: Planting, s: float, side: float) -> bool:
 	for e: Dictionary in p.route.data.places:
 		var ahead: float = s - float(e.get("at", -1000.0))
-		if e.kind in ["gate", "chapel"] and e.get("side", 1.0) == side and ahead > -9.0 and ahead < 4.0:
+		if e.kind in ["gate", "chapel"] and e.get("side", 1.0) == side and ahead > (-30.0 if e.kind == "chapel" else -14.0) and ahead < 6.0:
 			return true
 	return false
 
@@ -356,7 +377,12 @@ func _set_pieces(p: Planting) -> void:
 						p.rng.randf_range(0.35, 0.6), p.rng.randf_range(0.4, 0.8), 0.4)
 			"chapel":
 				var at := p.at(s, side, float(e.get("offset", 3.6)))
-				p.put("chapel", Transform3D(across * Basis(Vector3.UP, 0.0 if side > 0 else PI), at), 48, 0.0, 400.0)
+				# Turned towards the rider coming up, between two limes.
+				var turn := (0.0 if side > 0 else PI) - side * 0.6
+				p.put("chapel", Transform3D(across * Basis(Vector3.UP, turn).scaled(Vector3.ONE * 1.15), at), 48, 0.0, 400.0)
+				for off: float in [6.0, 11.0]:
+					var lime := p.at(s + off, side, float(e.get("offset", 3.6)) + 5.0)
+					_tree(p, lime.x, lime.z, 0.75, 0.55, true)
 			"bales":
 				for i in 26:
 					var at := p.at(s + p.rng.randf_range(-70.0, 70.0), side, p.rng.randf_range(24.0, 110.0))
@@ -456,11 +482,21 @@ func _woods(p: Planting, from: float, to: float) -> void:
 			if p.land.woodness(px, pz) < 0.6:
 				continue
 			var d: float = p.route.nearest(px, pz, 120.0)[0]
-			if d < 10.5 or p.land.water_distance(px, pz) < 10.0:
+			if d < 10.5 or p.land.water_distance(px, pz) < 10.0 or _by_chapel(p, px, pz):
 				continue
 			var tone := 0.3 + _noise.get_noise_2d(px * 0.02, pz * 0.02) * 0.6 + p.rng.randf_range(-0.1, 0.1)
 			_tree(p, px, pz, p.rng.randf_range(0.75, 1.25), clampf(tone, 0.05, 0.9), d < 45.0)
 		z += 8.0
+
+
+## The clearing a wayside chapel stands in.
+func _by_chapel(p: Planting, x: float, z: float) -> bool:
+	for e: Dictionary in p.route.data.places:
+		if e.kind == "chapel":
+			var at := p.at(float(e.at) - 6.0, float(e.side), float(e.offset))
+			if Vector2(x - at.x, z - at.z).length() < 16.0:
+				return true
+	return false
 
 
 ## Hedges and standing trees along the field boundaries of the valley.
@@ -504,5 +540,6 @@ func _hedgerows(p: Planting, from: float, to: float) -> void:
 
 func extras(root: Node3D, p: Planting) -> void:
 	Buildings.build(root, p.land, part)
-	_beams(root, p, Color("#fdf0b0"), 0.16)
+	_shade_map(root, p, {"field_trunk": [0.3, 2.5, 3.0, 4.5], "trunk": [0.26, 5.0, 1.8, 7.0], "post": [0.08, 1.4, 0.0, 0.0]})
+	_beams(root, p, Color("#e9f09a"), 0.14, 0.75)
 	_air(root, p, [["motes", 220, Color("#fdf3c4")], ["falling", 24, Color("#c9d45e")]])

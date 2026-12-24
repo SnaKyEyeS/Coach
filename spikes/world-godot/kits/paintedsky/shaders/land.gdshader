@@ -3,7 +3,7 @@ render_mode unshaded;
 // The flat land out to the horizon. The mesh follows the eye; everything is
 // painted from world position, so the move cannot be seen.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "weather.gdshaderinc"
 #include "brush.gdshaderinc"
 #include "fields.gdshaderinc"

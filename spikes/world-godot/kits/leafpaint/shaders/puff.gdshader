@@ -4,8 +4,8 @@ render_mode unshaded;
 // a broken painted tone so that they do not read as balls.
 // INSTANCE_CUSTOM: r tone, g warm or cool.
 
-#include "res://core/shaders/noise.gdshaderinc"
-#include "res://core/shaders/plants.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/plants.gdshaderinc"
 
 uniform vec3 c0 : source_color;
 uniform vec3 c1 : source_color;

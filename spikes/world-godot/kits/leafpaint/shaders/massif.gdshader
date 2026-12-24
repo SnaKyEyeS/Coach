@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 // Far mountains (kits/mountains): flat faces lit from one side, brush strokes
 // down the fall of the rock, arcs of crevasses on the ice, haze at the foot.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 lit : source_color;
 uniform vec3 shade : source_color;

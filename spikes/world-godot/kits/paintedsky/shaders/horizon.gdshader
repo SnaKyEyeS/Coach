@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 // Tree lines at the edge of a flat land, on rings that follow the eye. UV.x is
 // the angle round the ring, UV.y 0 at the foot and 1 at the highest crest.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 colour : source_color;
 uniform vec3 colour_dark : source_color;

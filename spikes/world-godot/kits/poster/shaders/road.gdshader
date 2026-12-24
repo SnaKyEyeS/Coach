@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 // A flat road with a painted line. UV = (m across, m along). COLOR.r codes a
 // thrown shadow: 0.5 + side * amount / 2.
-#include "res://kits/poster/shaders/poster.gdshaderinc"
-#include "res://core/shaders/noise.gdshaderinc"
+#include "poster.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 surface : source_color;
 uniform vec3 surface_2 : source_color;

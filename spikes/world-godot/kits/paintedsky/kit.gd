@@ -96,7 +96,8 @@ static func flowers(kit: MeshKit, surf: String, heads: int, height: float, size:
 		for n in petals:
 			var a := first + TAU * n / petals
 			var axis := (u * cos(a) + w * sin(a)) * size * 0.75
-			dab(kit, surf, top, axis, size * 0.62, Color(1, rng.randf(), 0, h), up)
+			rng.randf()  # once drawn for a tone; kept so that layouts do not move
+			dab(kit, surf, top, axis, size * 0.62, Color(1, 1, 1, h), up)
 
 
 ## A pollard willow: a short gnarled trunk, its knotted head and a burst of thin
@@ -233,4 +234,40 @@ static func crown(lod: int, variant: int, radius := 2.4, stem := 2.2) -> MeshKit
 		var axis := d.cross(_dir(rng)).normalized()
 		dab(kit, "crown", p - axis * size * 0.6, axis * size * 1.2, size * 0.5,
 			Color(clampf(tone, 0, 1), rng.randf(), 0, 0.12), (d + _dir(rng) * 0.6).normalized())
+	return kit
+
+
+## A mountain fir: a short stem and tiers of drooping dabs. lod 0 near, 1 far.
+static func fir(lod: int, variant: int) -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2100 + variant * 7
+	var height := 6.0 + variant * 1.6
+	kit.tube("bark", Vector3(0, -0.2, 0), Vector3(0, height * 0.9, 0), 0.2, 0.03, 5, Color.WHITE)
+	var tiers: int = [13, 7][lod]
+	var per: int = [30, 11][lod]
+	for i in tiers:
+		var t := float(i) / tiers
+		var y := lerpf(0.8, height * 0.97, t)
+		var reach := lerpf(1.9, 0.25, t) * rng.randf_range(0.85, 1.15)
+		for k in per:
+			var a := TAU * (k + rng.randf()) / per
+			var out := Vector3(cos(a), 0, sin(a))
+			var from := Vector3(0, y + rng.randf_range(-0.15, 0.35), 0) + out * reach * 0.12
+			var axis := (out + Vector3(0, -0.42 + rng.randf_range(-0.12, 0.12), 0)).normalized() * reach * rng.randf_range(0.75, 1.1)
+			var tone := 0.45 - out.x * 0.28 + t * 0.2 + rng.randf_range(-0.14, 0.14)
+			dab(kit, "fir", from, axis, reach * ([0.3, 0.6][lod] as float), Color(clampf(tone, 0, 1), rng.randf(), 0, 0.05),
+				(Vector3.UP + out * 0.4).normalized())
+	dab(kit, "fir", Vector3(0, height * 0.9, 0), Vector3(0, height * 0.14, 0), 0.3, Color(0.6, 0.5, 0, 0.05), Vector3.BACK)
+	return kit
+
+
+## A weathered boulder, its sunny top paler; `size` is its half width.
+static func boulder(variant: int, size: float, detail: int) -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2300 + variant * 5 + detail
+	kit.blob("boulder", Vector3(0, size * 0.25, 0), Vector3(size, size * 0.68, size * 0.85), detail, 0.42, rng, 0.8)
+	if detail > 0:
+		kit.blob("boulder", Vector3(size * 0.8, size * 0.1, size * 0.4), Vector3(size, size * 0.8, size) * 0.42, detail - 1, 0.4, rng, 0.8)
 	return kit

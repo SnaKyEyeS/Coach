@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 // wind. INSTANCE_CUSTOM: r a little brighter or darker; g and a, the distances
 // (km) between which this instance is drawn, 0 for no limit; b > 0 makes it
 // shrink away at the far end instead of being swapped for another.
-#include "res://kits/poster/shaders/poster.gdshaderinc"
+#include "poster.gdshaderinc"
 
 uniform vec3 light_tint : source_color = vec3(1.0, 0.97, 0.9);
 uniform vec3 shade_tint : source_color = vec3(0.79, 0.73, 0.8);

@@ -2,8 +2,8 @@ extends RefCounted
 ## What grows where. Each method is one job of World.plant_jobs: it reads the
 ## land and the cliffs and writes only its own Planting.
 
-const Land := preload("res://worlds/balcony_road/land.gd")
-const Cliffs := preload("res://worlds/balcony_road/cliffs.gd")
+const Land := preload("land.gd")
+const Cliffs := preload("cliffs.gd")
 
 var land: Land
 var cliffs: Cliffs

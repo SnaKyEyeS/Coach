@@ -1,0 +1,59 @@
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+// Alpine grass laid in dabs, with flowers as specks of colour further out,
+// scree and lake shores. Vertex colour: r scree, g shore.
+
+#include "../../core/shaders/noise.gdshaderinc"
+#include "../../kits/paintedsky/shaders/weather.gdshaderinc"
+#include "../../kits/paintedsky/shaders/brush.gdshaderinc"
+
+uniform vec3 grass_dark : source_color;
+uniform vec3 grass : source_color;
+uniform vec3 grass_light : source_color;
+uniform vec3 straw : source_color;
+uniform vec3 stone : source_color;
+uniform vec3 stone_light : source_color;
+uniform vec3 pink : source_color;
+uniform vec3 to_sun;
+
+varying vec3 world;
+varying vec3 normal;
+
+void vertex() {
+	world = VERTEX + MODEL_MATRIX[3].xyz;
+	normal = NORMAL;
+}
+
+void fragment() {
+	float dist = length(world - CAMERA_POSITION_WORLD);
+	vec2 p = world.xz;
+	float broad = vnoise(p * 0.018);
+	vec3 c = mix(grass_dark, grass, smoothstep(0.25, 0.6, broad * 0.6 + vnoise(p * 0.09) * 0.4));
+	c = mix(c, straw, smoothstep(0.55, 0.75, vnoise(p * 0.007 + 9.0)) * 0.7);
+	float under = ground_dabs(p + 31.0, dist * 0.55, vec2(0.8, 0.42), 0.6);
+	c = mix(c, under > 0.0 ? mix(c, grass_light, 0.6) : grass_dark, abs(under) * 0.7);
+	float over = ground_dabs(p, dist, vec2(0.34, 0.17), 0.45);
+	c = mix(c, over > 0.0 ? grass_light : grass_dark * 0.8, abs(over) * 0.7);
+	// Drifts of alpine rose, far enough off to be dabs of colour.
+	float drift = smoothstep(0.66, 0.74, vnoise(p * 0.045 + 3.0)) * step(12.0, dist);
+	float bloom = ground_dabs(p + 77.0, dist * 0.7, vec2(0.3, 0.2), 0.55);
+	c = mix(c, pink, max(bloom, 0.0) * drift * 0.9);
+	// Scree: broken stone in two tones; also on the steep.
+	float steep = smoothstep(0.82, 0.66, normalize(normal).y);
+	float rock = clamp(max(COLOR.r, steep), 0.0, 1.0);
+	rock = smoothstep(0.25, 0.6, rock + (vnoise(p * 0.4) - 0.5) * 0.5);
+	if (rock > 0.0) {
+		// Height shears the pattern, so that a steep face is not streaked.
+		p += vec2(world.y * 0.6, world.y * 1.5);
+		float s1 = ground_dabs(p * vec2(1.0, 1.6) + 5.0, dist * 0.8, vec2(0.55, 0.45), 0.85);
+		float s2 = ground_dabs(p + 41.0, dist * 0.5, vec2(1.7, 1.3), 0.7);
+		vec3 sc = mix(stone, s2 > 0.0 ? stone_light : stone * 0.72, abs(s2) * 0.8);
+		sc = mix(sc, s1 > 0.0 ? stone_light * 1.08 : stone * 0.62, abs(s1) * 0.85);
+		c = mix(c, sc, rock);
+	}
+	// A pale wet rim of gravel round the tarns.
+	c = mix(c, mix(stone_light, stone, vnoise(p * 1.7)), smoothstep(0.55, 0.9, COLOR.g));
+	float lit = smoothstep(0.2, 0.75, dot(normalize(normal), to_sun));
+	c *= mix(vec3(0.8, 0.85, 0.95), vec3(1.05, 1.03, 0.97), lit);
+	ALBEDO = weathered(c, cloud_shadow(p, TIME));
+}

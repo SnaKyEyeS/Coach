@@ -3,7 +3,7 @@ render_mode unshaded;
 // Dyke road. UV = (m across, m along). surface: 0 old concrete, 1 gravel with
 // ruts and a grass crown, 2 cobbles.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "weather.gdshaderinc"
 #include "brush.gdshaderinc"
 

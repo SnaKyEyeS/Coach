@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 // Falling water as stripes sliding down. UV = (-1..1 across, m along).
-#include "res://kits/poster/shaders/poster.gdshaderinc"
-#include "res://core/shaders/noise.gdshaderinc"
+#include "poster.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 water : source_color;
 uniform vec3 foam : source_color;

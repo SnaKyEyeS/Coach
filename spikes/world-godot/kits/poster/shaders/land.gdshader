@@ -3,8 +3,8 @@ render_mode unshaded, fog_disabled;
 // The land behind everything: a patchwork of fields on the valley floor,
 // meadow in two greens above it, woods where COLOR.r says so, rock where it is
 // steep. All edges hard.
-#include "res://kits/poster/shaders/poster.gdshaderinc"
-#include "res://core/shaders/noise.gdshaderinc"
+#include "poster.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform vec3 field_a : source_color;
 uniform vec3 field_b : source_color;

@@ -3,14 +3,14 @@ extends World
 ## flat-poster manner. Every colour below is the colour on screen, before the
 ## four tones of kits/poster/shaders/solid.gdshader.
 
-const Kit := preload("res://kits/poster/kit.gd")
-const Massif := preload("res://kits/mountains/massif.gd")
-const Land := preload("res://worlds/balcony_road/land.gd")
-const ValleyTerrain := preload("res://worlds/balcony_road/terrain.gd")
-const Cliffs := preload("res://worlds/balcony_road/cliffs.gd")
-const Scatter := preload("res://worlds/balcony_road/scatter.gd")
-const Landmarks := preload("res://worlds/balcony_road/landmarks.gd")
-const SHADERS := "res://kits/poster/shaders/"
+const Kit := preload("../../kits/poster/kit.gd")
+const Massif := preload("../../kits/mountains/massif.gd")
+const Land := preload("land.gd")
+const ValleyTerrain := preload("terrain.gd")
+const Cliffs := preload("cliffs.gd")
+const Scatter := preload("scatter.gd")
+const Landmarks := preload("landmarks.gd")
+var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
 const SUN_AZIMUTH := 31.0  ## the disc in the sky, ahead and to the right
 const SUN_ELEVATION := 21.0

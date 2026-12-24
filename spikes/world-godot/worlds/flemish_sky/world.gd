@@ -3,12 +3,12 @@ extends World
 ## painted cumulus, with a church tower that stays on the horizon for the whole
 ## ride. Flat country but for one cobbled rise to a windmill.
 
-const Kit := preload("res://kits/paintedsky/kit.gd")
-const Cloudscape := preload("res://kits/paintedsky/cloudscape.gd")
+const Kit := preload("../../kits/paintedsky/kit.gd")
+const Cloudscape := preload("../../kits/paintedsky/cloudscape.gd")
 const Section := preload("section.gd")
 const Polder := preload("polder.gd")
 const Structures := preload("structures.gd")
-const SHADERS := "res://kits/paintedsky/shaders/"
+var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
 const SUN_AZIMUTH := 252.0
 const SUN_ELEVATION := 36.0
@@ -664,7 +664,7 @@ func _add_church(root: Node3D) -> void:
 	var material := func(name: String) -> Material:
 		if not mats.has(name):
 			var m := ShaderMaterial.new()
-			m.shader = load("res://worlds/flemish_sky/church.gdshader")
+			m.shader = load(World.root().path_join("worlds/flemish_sky/church.gdshader"))
 			m.set_shader_parameter("albedo", Color(colours[name]))
 			m.set_shader_parameter("haze_colour", Color("#647a8c"))
 			m.set_shader_parameter("to_sun", _to_sun())

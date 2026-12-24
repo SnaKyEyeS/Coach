@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 // glacier (COLOR.r, UV = across -1..1, metres along). Kind 1: a wooded spur.
 // Kind 2: a bare spur with scree fans. Heights are above the massif's foot.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 
 uniform int kind = 0;
 uniform vec3 lit : source_color;

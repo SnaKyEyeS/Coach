@@ -4,9 +4,9 @@ render_mode unshaded, cull_disabled;
 // dab each. Vertex colour: r place on the ramp, g random, a how much it bends.
 // INSTANCE_CUSTOM: x tone of the plant.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "weather.gdshaderinc"
-#include "res://core/shaders/plants.gdshaderinc"
+#include "../../../core/shaders/plants.gdshaderinc"
 
 uniform vec3 c0 : source_color;
 uniform vec3 c1 : source_color;

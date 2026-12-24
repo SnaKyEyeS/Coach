@@ -9,7 +9,7 @@ const DIR := "user://world-cache"
 
 static func path(world: World, detail: float) -> String:
 	var files := PackedStringArray([world.route_path()])
-	for d: String in ["res://core", "res://kits", world.dir()]:
+	for d: String in [World.root().path_join("core"), World.root().path_join("kits"), world.dir()]:
 		_scripts(d, files)
 	var key := PackedStringArray([str(detail), Engine.get_version_info().string])
 	for f in files:

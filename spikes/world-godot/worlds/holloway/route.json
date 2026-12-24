@@ -1,6 +1,7 @@
 {
  "comment": "Route in, world out. points: [x east (m), z south (m), elevation (m)]. The rest is this world's dressing.",
- "points": [
+ "loop": true,
+  "points": [
   [-330, 120, 22],
   [-200, 105, 21],
   [-70, 125, 20],
@@ -29,7 +30,9 @@
   [-290, -290, 40],
   [-220, -200, 33],
   [-250, -90, 27],
-  [-340, -30, 24]
+  [-340, -30, 24],
+    [-430, 20, 23.5],
+    [-430, 90, 22.5]
  ],
  "surfaces": [
   {"from": 0, "to": 360, "surface": "earth"},
@@ -87,8 +90,8 @@
   {"kind": "gate", "at": 2860, "side": -1},
   {"kind": "fallen", "at": 545},
   {"kind": "fallen", "at": 1335},
-  {"kind": "chapel", "at": 1690, "side": -1},
-  {"kind": "chapel", "at": 196, "side": 1},
+  {"kind": "chapel", "at": 1690, "side": -1, "offset": 5.8},
+  {"kind": "chapel", "at": 196, "side": 1, "offset": 5.8},
   {"kind": "bales", "at": 2130, "side": 1},
   {"kind": "farm", "at": 2190, "side": 1, "offset": 135},
   {"kind": "bales", "at": 2620, "side": 1}

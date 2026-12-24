@@ -8,8 +8,15 @@ var id := ""
 var route_override := ""  ## a route file from outside, instead of the world's
 
 
+## The directory this whole thing lives in, wherever a host has put it.
+static func root() -> String:
+	var script: Script = World
+	return script.resource_path.get_base_dir().get_base_dir()
+
+
 static func load_world(p_id: String) -> World:
-	var script: GDScript = load("res://worlds/%s/world.gd" % p_id)
+	var path := root().path_join("worlds/%s/world.gd" % p_id)
+	var script: GDScript = load(path) if ResourceLoader.exists(path) else null
 	if not script or not script.can_instantiate():
 		return null
 	var w: World = script.new()
@@ -20,19 +27,27 @@ static func load_world(p_id: String) -> World:
 ## The worlds present, in name order.
 static func ids() -> PackedStringArray:
 	var out := PackedStringArray()
-	for d in DirAccess.get_directories_at("res://worlds"):
-		if FileAccess.file_exists("res://worlds/%s/world.gd" % d):
+	var worlds := root().path_join("worlds")
+	for d in DirAccess.get_directories_at(worlds):
+		if FileAccess.file_exists(worlds.path_join(d).path_join("world.gd")):
 			out.append(d)
 	out.sort()
 	return out
 
 
 func dir() -> String:
-	return "res://worlds/" + id
+	return root().path_join("worlds/" + id)
 
 
 func route_path() -> String:
 	return route_override if route_override != "" else dir() + "/route.json"
+
+
+## What a cheaper tier leaves out, by kind (names may use * and ?), applied
+## when the meshes are made: {"drop": [kind], "range": {kind: factor of the
+## drawing distance}, "keep": {kind: share of the instances}}.
+func quality_rules(_quality: String) -> Dictionary:
+	return {}
 
 
 ## Landform rules, read by Landscape and Terrain. Override and merge.

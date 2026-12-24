@@ -1,9 +1,9 @@
-extends "res://kits/leafpaint/world.gd"
+extends "../../kits/leafpaint/world.gd"
 ## The Larch Climb: a rough lane up through open larch wood, ferns, boulders and
 ## flowers, and above the last trees three snow peaks with a blue glacier.
 
-const Peaks := preload("res://kits/leafpaint/peaks.gd")
-const Props := preload("res://worlds/larch_climb/props.gd")
+const Peaks := preload("../../kits/leafpaint/peaks.gd")
+const Props := preload("props.gd")
 
 ## [kind, metres along, side (+1 right), metres from the lane's centre, turn
 ## from facing the lane (rad), cleared radius, scale, [shadow radius, height]]
@@ -59,44 +59,44 @@ const FOOT := 80.0
 const RANGE := [
 	# The great peak: a second summit, a shoulder, a long ridge falling west,
 	# and two high arms towards the valley with the glacier between them.
-	{"at": Vector2(150, -6900), "seed": 3, "steep": 1.0, "gully": 120.0, "spacing": 28.0, "snow": 640.0, "crests": [
-		[Vector3(-2600, 200, 500), Vector3(-1850, 620, 350), Vector3(-1200, 1080, 200), Vector3(-760, 1220, 150), Vector3(-430, 1180, 60), Vector3(0, 1900, 0)],
-		[Vector3(0, 1900, 0), Vector3(260, 1500, -40), Vector3(560, 1640, -20), Vector3(860, 1160, 100), Vector3(1300, 760, 260), Vector3(1800, 300, 350)],
-		[Vector3(0, 1900, 0), Vector3(-320, 1420, 300), Vector3(-700, 1120, 800), Vector3(-820, 640, 1300), Vector3(-900, 150, 1750)],
-		[Vector3(560, 1640, -20), Vector3(520, 1300, 420), Vector3(760, 920, 900), Vector3(850, 360, 1500)]],
-		"glacier": [Vector3(60, 1270, 420), Vector3(-90, 960, 620), Vector3(100, 690, 900), Vector3(-80, 440, 1180), Vector3(40, 220, 1540)],
-		"widths": [60.0, 125.0, 120.0, 170.0, 105.0]},
+	{"at": Vector2(150, -6900), "seed": 3, "steep": 1.0, "gully": 120.0, "spacing": 34.0, "snow": 640.0, "crests": [
+		[Vector3(-3250, 200, 550), Vector3(-2312, 620, 385), Vector3(-1500, 1080, 220), Vector3(-950, 1220, 165), Vector3(-538, 1180, 66), Vector3(0, 1900, 0)],
+		[Vector3(0, 1900, 0), Vector3(325, 1500, -44), Vector3(700, 1640, -22), Vector3(1075, 1160, 110), Vector3(1625, 760, 286), Vector3(2250, 300, 385)],
+		[Vector3(0, 1900, 0), Vector3(-400, 1420, 330), Vector3(-875, 1120, 880), Vector3(-1025, 640, 1430), Vector3(-1125, 150, 1925)],
+		[Vector3(700, 1640, -22), Vector3(650, 1300, 462), Vector3(950, 920, 990), Vector3(1062, 360, 1650)]],
+		"glacier": [Vector3(75, 1270, 462), Vector3(-112, 960, 682), Vector3(125, 690, 990), Vector3(-100, 440, 1298), Vector3(50, 220, 1694)],
+		"widths": [72, 150, 144, 204, 126]},
 	# West, a broad dome.
-	{"at": Vector2(-2500, -6600), "seed": 8, "steep": 0.72, "gully": 80.0, "spacing": 36.0, "snow": 560.0, "crests": [
-		[Vector3(-805, 546, 200), Vector3(-299, 1105, 0), Vector3(34, 1222, -40), Vector3(379, 1118, 0), Vector3(736, 650, 160)],
-		[Vector3(34, 1222, -40), Vector3(-92, 728, 520), Vector3(-184, 208, 900)]]},
+	{"at": Vector2(-3100, -6700), "seed": 8, "steep": 0.72, "gully": 80.0, "spacing": 44.0, "snow": 560.0, "crests": [
+		[Vector3(-1006, 546, 220), Vector3(-374, 1105, 0), Vector3(42, 1222, -44), Vector3(474, 1118, 0), Vector3(920, 650, 176)],
+		[Vector3(42, 1222, -44), Vector3(-115, 728, 572), Vector3(-230, 208, 990)]]},
 	# East, a saw of a crest.
-	{"at": Vector2(2750, -6500), "seed": 21, "steep": 1.25, "gully": 130.0, "spacing": 32.0, "snow": 560.0, "crests": [
-		[Vector3(-874, 390, 260), Vector3(-494, 1248, 60), Vector3(-322, 988, 40), Vector3(-103, 1430, 0), Vector3(92, 1092, 20),
-			Vector3(299, 1287, -20), Vector3(494, 936, 30), Vector3(713, 1144, 0), Vector3(1265, 390, 200)],
-		[Vector3(-103, 1430, 0), Vector3(-253, 728, 460), Vector3(-230, 195, 850)]]},
+	{"at": Vector2(3300, -6550), "seed": 21, "steep": 1.25, "gully": 130.0, "spacing": 32.0, "snow": 560.0, "crests": [
+		[Vector3(-1092, 390, 286), Vector3(-618, 1248, 66), Vector3(-402, 988, 44), Vector3(-129, 1430, 0), Vector3(115, 1092, 22),
+			Vector3(374, 1287, -22), Vector3(618, 936, 33), Vector3(891, 1144, 0), Vector3(1581, 390, 220)],
+		[Vector3(-129, 1430, 0), Vector3(-316, 728, 506), Vector3(-288, 195, 935)]]},
 	# Far off, pale and low.
-	{"at": Vector2(-4300, -7600), "seed": 31, "steep": 0.8, "spacing": 70.0, "snow": 620.0, "air": 0.45, "crests": [
-		[Vector3(-1725, 360, 100), Vector3(-575, 1200, 0), Vector3(115, 960, 0), Vector3(690, 1320, 0), Vector3(1725, 504, 0)]]},
-	{"at": Vector2(1100, -8900), "seed": 32, "steep": 0.8, "spacing": 70.0, "snow": 700.0, "air": 0.5, "crests": [
-		[Vector3(-1840, 600, 0), Vector3(-805, 1380, 0), Vector3(0, 1080, 0), Vector3(1035, 1620, 0), Vector3(2300, 600, 0)]]},
-	{"at": Vector2(4700, -6800), "seed": 33, "steep": 0.85, "spacing": 70.0, "snow": 620.0, "air": 0.4, "crests": [
-		[Vector3(-1380, 360, 500), Vector3(-230, 1320, 0), Vector3(575, 960, 0), Vector3(1495, 1140, 0)]]},
+	{"at": Vector2(-4300, -7600), "seed": 31, "steep": 0.8, "spacing": 100.0, "snow": 620.0, "air": 0.45, "crests": [
+		[Vector3(-2156, 360, 110), Vector3(-719, 1200, 0), Vector3(144, 960, 0), Vector3(862, 1320, 0), Vector3(2156, 504, 0)]]},
+	{"at": Vector2(1100, -8900), "seed": 32, "steep": 0.8, "spacing": 100.0, "snow": 700.0, "air": 0.5, "crests": [
+		[Vector3(-2300, 600, 0), Vector3(-1006, 1380, 0), Vector3(0, 1080, 0), Vector3(1294, 1620, 0), Vector3(2875, 600, 0)]]},
+	{"at": Vector2(4700, -6800), "seed": 33, "steep": 0.85, "spacing": 100.0, "snow": 620.0, "air": 0.4, "crests": [
+		[Vector3(-1725, 360, 550), Vector3(-288, 1320, 0), Vector3(719, 960, 0), Vector3(1869, 1140, 0)]]},
 	# To the sides of the valley, for the bends.
-	{"at": Vector2(-5200, -2600), "seed": 34, "steep": 0.7, "spacing": 80.0, "snow": 640.0, "air": 0.3, "crests": [
-		[Vector3(0, 600, -1500), Vector3(115, 1128, -500), Vector3(0, 840, 300), Vector3(230, 1080, 1300)]]},
-	{"at": Vector2(5200, -1800), "seed": 35, "steep": 0.7, "spacing": 80.0, "snow": 640.0, "air": 0.3, "crests": [
-		[Vector3(0, 480, -1500), Vector3(-115, 1104, -600), Vector3(0, 780, 300), Vector3(-230, 1056, 1400)]]},
+	{"at": Vector2(-5200, -2600), "seed": 34, "steep": 0.7, "spacing": 120.0, "snow": 640.0, "air": 0.3, "crests": [
+		[Vector3(0, 600, -1650), Vector3(144, 1128, -550), Vector3(0, 840, 330), Vector3(288, 1080, 1430)]]},
+	{"at": Vector2(5200, -1800), "seed": 35, "steep": 0.7, "spacing": 120.0, "snow": 640.0, "air": 0.3, "crests": [
+		[Vector3(0, 480, -1650), Vector3(-144, 1104, -660), Vector3(0, 780, 330), Vector3(-288, 1056, 1540)]]},
 ]
 ## Between the last trees and the snow: a wooded spur and a bare one.
 const SPURS := [
-	{"kind": 1, "at": Vector2(-1500, -4900), "seed": 41, "steep": 0.55, "gully": 40.0, "spacing": 36.0, "teeth": 34.0, "crests": [
+	{"kind": 1, "at": Vector2(-1500, -4900), "seed": 41, "steep": 0.55, "gully": 40.0, "spacing": 44.0, "teeth": 34.0, "crests": [
 		[Vector3(-1725, 448, 0), Vector3(-805, 688, 60), Vector3(115, 480, 0), Vector3(805, 304, 200), Vector3(1322, 64, 420)]]},
-	{"kind": 1, "at": Vector2(1750, -4850), "seed": 42, "steep": 0.55, "gully": 40.0, "spacing": 36.0, "teeth": 34.0, "crests": [
+	{"kind": 1, "at": Vector2(1750, -4850), "seed": 42, "steep": 0.55, "gully": 40.0, "spacing": 44.0, "teeth": 34.0, "crests": [
 		[Vector3(-1438, 64, 400), Vector3(-805, 400, 120), Vector3(0, 624, 0), Vector3(690, 496, 60), Vector3(1725, 672, 0)]]},
-	{"kind": 2, "at": Vector2(-900, -5450), "seed": 43, "steep": 0.62, "gully": 70.0, "spacing": 36.0, "crests": [
+	{"kind": 2, "at": Vector2(-900, -5450), "seed": 43, "steep": 0.62, "gully": 70.0, "spacing": 44.0, "crests": [
 		[Vector3(-1610, 672, 0), Vector3(-920, 896, 0), Vector3(-172, 688, 60), Vector3(437, 288, 250), Vector3(690, 48, 500)]]},
-	{"kind": 2, "at": Vector2(1500, -5400), "seed": 44, "steep": 0.62, "gully": 70.0, "spacing": 36.0, "crests": [
+	{"kind": 2, "at": Vector2(1500, -5400), "seed": 44, "steep": 0.62, "gully": 70.0, "spacing": 44.0, "crests": [
 		[Vector3(-977, 64, 500), Vector3(-575, 416, 200), Vector3(0, 832, 0), Vector3(690, 640, 0), Vector3(1495, 896, 0)]]},
 ]
 
@@ -106,12 +106,12 @@ func _init() -> void:
 		"sun": [262.0, 34.0],
 		"open_coins": 0.04,
 		"road_coins": 0.3,
-		"sunlit": 0.45,
+		"sunlit": 0.2,
 		"ramps": RAMPS,
 		"paints": PAINTS,
-		"sky": {"zenith": Color("#4f8cbc"), "middle": Color("#8fbdd4"), "horizon": Color("#d5e6de"),
+		"sky": {"cumulus": true, "zenith": Color("#4f8cbc"), "middle": Color("#8fbdd4"), "horizon": Color("#d5e6de"),
 			"glow": Color("#eeefd4"), "cloud": Color("#f6f4e4")},
-		"ground": {"meadow": true, "drift_0": Color("#e3c646"), "drift_1": Color("#e9efd9"), "drift_2": Color("#a98cc4"),
+		"ground": {"scree_from": 260.0, "scree": Color("#a7a993"), "meadow": true, "drift_0": Color("#e3c646"), "drift_1": Color("#e9efd9"), "drift_2": Color("#a98cc4"),
 			"crop_0": Color("#6c9642"), "crop_1": Color("#557f3e"), "crop_2": Color("#8da84a"), "crop_3": Color("#47703c"),
 			"soil": Color("#76583c"), "soil_2": Color("#93714c"), "pebble": Color("#b9b7a4"),
 			"verge": Color("#4a7a39"), "bank": Color("#355f36"), "litter": Color("#47663a"), "hedge": Color("#4a733c"),
@@ -162,7 +162,7 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"bole": kit = Kit.bole(family)
 		"grass": kit = Kit.grass(28, 0.34, 0.04, 0.42, variant)
 		"grass_tall": kit = Kit.grass(20, 0.72, 0.045, 0.3, variant)
-		"fern": kit = Kit.fern(9, 8, variant) if family == 0 else Kit.fern(6, 4, variant)
+		"fern": kit = Kit.fern(8, 6, variant) if family == 0 else Kit.fern(5, 3, variant)
 		"flower_cream", "flower_lilac": kit = Kit.flowers(kind, 9, 0.4, 0.04, variant)
 		"flower_yellow": kit = Kit.flowers(kind, 12, 0.24, 0.034, variant)
 		"flower_coral": kit = Kit.flowers(kind, 6, 0.55, 0.04, variant)
@@ -211,20 +211,40 @@ func plant_jobs() -> Array[Callable]:
 		jobs.append(_lane.bind(i * 150.0, (i + 1) * 150.0))
 	for i in 16:
 		jobs.append(_forest.bind(i / 16.0, (i + 1) / 16.0))
+	jobs.append(_torrent)
 	return jobs
+
+
+## Boulders along the torrent's banks and standing in its water.
+func _torrent(p: Planting) -> void:
+	var water := p.land.water
+	for i in range(0, water.size() - 1, 2):
+		var w := water[i]
+		var side := Vector3(water[i + 1].z - w.z, 0, w.x - water[i + 1].x).normalized()
+		for e: float in [-1.0, 1.0, p.rng.randf_range(-0.6, 0.6)]:
+			if p.rng.randf() < 0.45:
+				continue
+			var mid := absf(e) < 0.9
+			var at := w + side * e * p.rng.randf_range(4.2, 6.0)
+			var size := p.rng.randf_range(0.25, 0.6 if mid else 1.1)
+			if not p.clear_of_road(at, size + 1.9):
+				continue
+			at.y = w.y if mid else maxf(p.land.height(at.x, at.z), w.y)
+			p.put("rock" if size > 0.5 else "boulder", p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU), 96, 0.0, 400.0)
+	_batch(p)
 
 
 ## A larch, or one time in eight an arolla pine among them. Its levels hang on
 ## the same sprays and change over lobe by lobe (see the needles shader).
 func _larch(p: Planting, at: Vector3, size: float, tone: float) -> void:
-	var family := 3 if p.rng.randf() < 0.125 else p.rng.randi() % 3
+	var family := 3 if p.rng.randf() < 0.125 else p.rng.randi() % 2
 	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU,
 		Vector3(p.rng.randf_range(-0.04, 0.04), 0, p.rng.randf_range(-0.04, 0.04)))
 	var custom := Color(tone, p.rng.randf(), 0.0, 0)
-	p.put("crowna%d" % family, t, 32, 0.0, 96.0, custom)
-	p.put("crownb%d" % family, t, 32, 14.0, 208.0, custom)
-	p.put("card%d" % family, t, 64, 80.0, 500.0, custom)
-	p.put("bole%d" % family, t, 32, 0.0, 215.0, custom)
+	p.put("crowna%d" % family, t, 40, 0.0, 46.0, custom)
+	p.put("crownb%d" % family, t, 64, 46.0, 125.0, custom)
+	p.put("card%d" % family, t, 128, 125.0, 480.0, custom)
+	p.put("bole%d" % family, t, 64, 0.0, 150.0, custom)
 
 
 ## The verges, the undergrowth and the rocks, metre by metre.
@@ -232,7 +252,7 @@ func _lane(p: Planting, from: float, to: float) -> void:
 	var rng := p.rng
 	var s := from
 	while s < minf(to, p.route.length):
-		var kind := p.route.scenery(s)
+		var kind := p.route.scenery_mixed(s, rng.randf())
 		var shade := p.land.canopy(s)
 		var open := kind != "wood"
 		var drift := sin(s * 0.051) + sin(s * 0.019 + 1.0)
@@ -240,7 +260,7 @@ func _lane(p: Planting, from: float, to: float) -> void:
 			for i in roundi(5 * p.detail):
 				_ground(p, "grass0", p.at(s + rng.randf(), side, rng.randf_range(1.5, 3.6)), rng.randf_range(0.6, 1.2),
 					rng.randf_range(0.35, 0.75), shade)
-			for i in roundi((5 if open else 7) * p.detail):
+			for i in roundi((5 if open else 6) * p.detail):
 				var at := p.at(s + rng.randf(), side, rng.randf_range(2.4, 10.0))
 				if not p.clear_of_road(at, 2.0) or _blocked(at, -1.5) or p.land.water_distance(at.x, at.z) < 5.5:
 					continue
@@ -253,46 +273,55 @@ func _lane(p: Planting, from: float, to: float) -> void:
 				else:
 					_ground(p, "grass_tall", at, rng.randf_range(0.6, 1.3), tone + 0.05, shade, 90.0)
 			# Young larches and bushes make the wall of leaves at rider's height.
-			if not open and rng.randf() < 0.3:
-				var at := p.at(s + rng.randf(), side, rng.randf_range(4.2, 14.0))
-				if p.clear_of_road(at, 3.8) and not _blocked(at, 1.0):
-					_larch(p, at - Vector3(0, 0.5, 0), rng.randf_range(0.2, 0.42), rng.randf_range(0.4, 0.85))
+			# Young ones stand in thickets, walls of green and dark with a long
+			# look into the wood between them.
+			var thicket := _noise.get_noise_2d(s * 0.035, side * 17.0)
+			if not open and rng.randf() < (0.6 if thicket > 0.12 else 0.04):
+				var at := p.at(s + rng.randf(), side, rng.randf_range(4.0, 12.0))
+				if p.clear_of_road(at, 3.6) and not _blocked(at, 1.0):
+					_larch(p, at - Vector3(0, 0.6, 0), rng.randf_range(0.18, 0.45), rng.randf_range(0.2, 0.75))
 			# Flowers in drifts, thickest in the meadows.
 			for i in roundi((5 if open else 2) * p.detail):
 				if rng.randf() > (0.9 if drift > 0.0 else 0.35):
 					continue
 				var d := rng.randf_range(1.7, 9.0 if open else 4.5)
 				var choice: String = ["flower_yellow", "flower_cream", "flower_lilac", "flower_yellow"][int(s / 70.0 + side + 4) % 4]
-				if rng.randf() < 0.12:
+				if rng.randf() < 0.12 and drift > 1.0:
 					choice = "flower_coral"
 				_ground(p, choice, p.at(s + rng.randf(), side, d), rng.randf_range(0.8, 1.4), 0.6, shade)
 			_floor(p, s, side, open, shade)
 		s += 1.0
+	_batch(p)
 
 
 ## Alpenrose and bilberry, gentian and cotton grass, and the boulders.
 func _floor(p: Planting, s: float, side: float, open: bool, shade: float) -> void:
 	var rng := p.rng
-	if p.route.scenery(s) == "treeline":
+	if p.route.scenery_mixed(s, rng.randf()) == "treeline":
+		if rng.randf() < 0.05:
+			var at := p.at(s + rng.randf(), side, rng.randf_range(4.0, 24.0))
+			if p.clear_of_road(at, 3.0) and not _blocked(at, 2.0):
+				var size := rng.randf_range(0.5, 1.6)
+				p.put("rock", p.xform(at, Vector3.ONE * size, rng.randf() * TAU), 48, 0.0, 500.0)
 		# Dwarf pine in low dark mats, and tongues of scree reaching down.
-		if rng.randf() < 0.3:
+		if rng.randf() < 0.45:
 			var at := p.at(s + rng.randf(), side, rng.randf_range(3.5, 22.0))
 			if p.clear_of_road(at, 2.6) and not _blocked(at, 1.0) and _noise.get_noise_2d(at.x * 0.07, at.z * 0.07) > -0.05:
-				var size := rng.randf_range(0.9, 2.0)
-				p.put("bilberry", p.xform(at - Vector3(0, 0.1, 0), Vector3(size, size * 0.7, size), rng.randf() * TAU), 32, 0.0, 200.0, Color(0.4, rng.randf(), 0, 0))
+				var size := rng.randf_range(0.6, 1.3)
+				p.put("bilberry", p.xform(at - Vector3(0, 0.1, 0), Vector3(size, size * 0.7, size), rng.randf() * TAU), 48, 0.0, 120.0, Color(0.4, rng.randf(), 0, 0))
 		for i in 3:
 			var at := p.at(s + rng.randf(), side, rng.randf_range(2.6, 30.0))
 			if _noise.get_noise_2d(at.x * 0.02 + 9.0, at.z * 0.09) > 0.12 and p.clear_of_road(at, 2.2) and not _blocked(at):
 				var size := rng.randf_range(0.12, 0.55)
 				p.put("boulder", p.xform(at, Vector3.ONE * size, rng.randf() * TAU), 48, 0.0, 130.0)
-	if rng.randf() < (0.09 if open else 0.6):
+	if rng.randf() < (0.06 if open else 0.3):
 		var d := rng.randf_range(2.7, 13.0)
 		var bush := "alpenrose" if _noise.get_noise_2d(s * 0.09, side * 9.0 + d * 0.05) > -0.05 else "bilberry"
 		for i in rng.randi_range(2, 4):
 			var at := p.at(s + rng.randf_range(-1.5, 1.5), side, d + rng.randf_range(-1.0, 1.0))
 			var size := rng.randf_range(0.4, 1.05)
 			if p.clear_of_road(at, 2.2) and not _blocked(at) and p.land.water_distance(at.x, at.z) > 5.0:
-				p.put(bush, p.xform(at, Vector3.ONE * size, rng.randf() * TAU), 32, 0.0, 120.0, Color(rng.randf_range(0.35, 0.7), rng.randf(), shade * 0.5, 0))
+				p.put(bush, p.xform(at, Vector3.ONE * size, rng.randf() * TAU), 48, 0.0, 72.0, Color(rng.randf_range(0.35, 0.7), rng.randf(), shade * 0.5, 0))
 	if rng.randf() < (0.1 if open else 0.05) * p.detail:
 		var at := p.at(s + rng.randf(), side, rng.randf_range(2.6, 9.0))
 		var damp := _noise.get_noise_2d(at.x * 0.06 + 40.0, at.z * 0.06)
@@ -308,6 +337,8 @@ func _floor(p: Planting, s: float, side: float, open: bool, shade: float) -> voi
 	if rng.randf() < (0.022 if open else 0.1):
 		var d := rng.randf_range(3.4, 18.0)
 		var size := rng.randf_range(0.5, 1.15) + (1.0 if rng.randf() < 0.2 else 0.0)
+		# Near the lane only small ones: a big one there fills the picture.
+		size = minf(size, (d - 2.2) * 0.3)
 		var at := p.at(s + rng.randf(), side, d)
 		if p.clear_of_road(at, size + 1.6) and not _blocked(at, size):
 			p.put("rock", p.xform(at + Vector3(0, size * 0.12, 0), Vector3.ONE * size, rng.randf() * TAU), 48, 0.0, 500.0)
@@ -328,7 +359,7 @@ func _forest(p: Planting, from: float, to: float) -> void:
 			x += step
 			var near: Array = p.route.nearest(px, pz, 100.0)
 			var d: float = near[0]
-			var kind: String = p.route.scenery(near[1])
+			var kind: String = p.route.scenery_mixed(near[1], p.rng.randf())
 			var grove := _noise.get_noise_2d(px * 0.014, pz * 0.014)
 			var tone := clampf(0.42 + _noise.get_noise_2d(px * 0.03, pz * 0.03) * 0.5 + p.rng.randf_range(-0.12, 0.12), 0.05, 0.95)
 			var base := p.land.height(px, pz)
@@ -336,7 +367,7 @@ func _forest(p: Planting, from: float, to: float) -> void:
 				if d < 4.8 or (d < 6.5 and p.rng.randf() < 0.45):
 					continue
 				# Meadows keep their views: a few trees only, and none close.
-				var keep := 0.9 if kind == "wood" else (0.1 if kind == "meadow" else 0.2)
+				var keep := 0.72 if kind == "wood" else (0.1 if kind == "meadow" else 0.2)
 				if kind == "meadow" and d < 16.0:
 					continue
 				if grove < -0.3 or p.rng.randf() > keep * (1.0 if d < 28.0 else 0.45):
@@ -347,15 +378,15 @@ func _forest(p: Planting, from: float, to: float) -> void:
 				# The last trees are small and bent.
 				var stunt := 1.0 - 0.6 * smoothstep(2450.0, 2900.0, near[1])
 				_larch(p, at, p.rng.randf_range(0.65, 1.15) * stunt, tone)
-			elif grove > -0.08 and p.rng.randf() < 0.2 and base < 330.0:
-				var family := 3 if p.rng.randf() < 0.2 else p.rng.randi() % 3
+			elif grove > -0.08 and p.rng.randf() < 0.11 and base < 330.0:
+				var family := 3 if p.rng.randf() < 0.2 else 0
 				p.put("far%d" % family, p.xform(Vector3(px, base, pz), Vector3.ONE * p.rng.randf_range(0.65, 1.1), p.rng.randf() * TAU),
-					192, 0.0, 3000.0, Color(tone, p.rng.randf(), 0.0, 0))
+					384, 0.0, 3000.0, Color(tone, p.rng.randf(), 0.0, 0))
 		z += step
+	_batch(p)
 
 
 func extras(root: Node3D, p: Planting) -> void:
-	var t0 := Time.get_ticks_msec()
 	_landmarks(root, p)
 	var specs := []
 	var materials := []
@@ -365,7 +396,18 @@ func extras(root: Node3D, p: Planting) -> void:
 		specs.append(full)
 		materials.append(_peak_material(spec))
 	Peaks.build_all(root, specs, materials)
-	var t1 := Time.get_ticks_msec()
+	# A cloud across the west flank of the great peak, another under the saw,
+	# and snow blowing off the summit: they give the range its size.
+	for e: Array in [[Vector3(-850, 900, -5900), Vector2(1500, 420), false], [Vector3(2500, 720, -5700), Vector2(1100, 300), false],
+			[Vector3(480, 2000, -6900), Vector2(900, 260), true]]:
+		var quad := QuadMesh.new()
+		quad.size = e[1]
+		var node := MeshInstance3D.new()
+		node.mesh = quad
+		node.position = e[0]
+		node.material_override = _material("cloudbank", {"top": Color("#f6f5ea"), "under": Color("#c3d5de"), "plume": e[2]})
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(node)
 	var casts := {}
 	for family in 4:
 		casts["bole%d" % family] = [0.45, 13.0, 1.3, 15.0]
@@ -375,7 +417,6 @@ func extras(root: Node3D, p: Planting) -> void:
 			var at := p.route.point(e[1]) + p.route.right(e[1]) * float(e[2]) * float(e[3])
 			stands.append([at, e[7][0], e[7][1]])
 	_shade_map(root, p, casts, stands)
-	print("extras: peaks %d ms, shade %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
 	_beams(root, p, Color("#cfe8ee"), 0.09, 0.2)
 	_air(root, p, [["motes", 180, Color("#fdf6d8")]])
 

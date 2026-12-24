@@ -2,9 +2,9 @@ extends RefCounted
 ## What people built: the villages on the valley floor, farms, the chapel on
 ## its spur and the seat at the viewpoint.
 
-const Kit := preload("res://kits/poster/kit.gd")
-const Land := preload("res://worlds/balcony_road/land.gd")
-const Cliffs := preload("res://worlds/balcony_road/cliffs.gd")
+const Kit := preload("../../kits/poster/kit.gd")
+const Land := preload("land.gd")
+const Cliffs := preload("cliffs.gd")
 
 const WALLS := ["#f4dfb5", "#eccf9e", "#f7e7c6"]
 const ROOFS := ["#b5564a", "#a84d4b", "#c2674d"]

@@ -37,10 +37,10 @@ static func folded(kit: MeshKit, mat: String, root: Vector3, axis: Vector3, norm
 	var v := n.cross(u).normalized() * width * 0.56
 	var rib := root + u * length * 0.46 - n * length * 0.11
 	for half: float in [-1.0, 1.0]:
-		var c := Color(clampf(col.r + half * 0.12, 0.0, 1.0), col.g, col.b, col.a)
+		var c := Color(clampf(col.r + half * 0.045, 0.0, 1.0), col.g, col.b, col.a)
 		var i := kit.vertex(mat, rib, lit, c)
-		for k: Vector2 in [Vector2(0.0, 0.0), Vector2(0.1, 0.55), Vector2(0.24, 0.88), Vector2(0.42, 1.0), Vector2(0.62, 0.9),
-				Vector2(0.8, 0.62), Vector2(0.94, 0.3), Vector2(1.06, 0.0)]:
+		for k: Vector2 in [Vector2(0.0, 0.0), Vector2(0.06, 0.6), Vector2(0.2, 0.93), Vector2(0.42, 1.05), Vector2(0.64, 0.95),
+				Vector2(0.82, 0.7), Vector2(0.93, 0.4), Vector2(1.02, 0.0)]:
 			kit.vertex(mat, root + u * length * k.x + v * k.y * half, lit, c)
 		for k in range(1, 8):
 			kit.index(mat, i, i + k, i + k + 1)
@@ -115,6 +115,19 @@ static func herb(count: int, length: float, seed_: int, near := false) -> MeshKi
 	return kit
 
 
+## A small leaf of four points, for the parts of a frond.
+static func leaflet(kit: MeshKit, mat: String, root: Vector3, axis: Vector3, width: float, col: Color) -> void:
+	var u := axis.normalized()
+	var v := Vector3.UP.cross(u).normalized() * width * 0.5
+	var length := axis.length()
+	var i := kit.vertex(mat, root, Vector3.UP, col)
+	kit.vertex(mat, root + u * length * 0.45 + v, Vector3.UP, col)
+	kit.vertex(mat, root + u * length + Vector3(0, -length * 0.12, 0), Vector3.UP, col)
+	kit.vertex(mat, root + u * length * 0.45 - v, Vector3.UP, col)
+	kit.index(mat, i, i + 1, i + 2)
+	kit.index(mat, i, i + 2, i + 3)
+
+
 ## Arching fronds of paired leaflets.
 static func fern(fronds: int, pairs: int, seed_: int) -> MeshKit:
 	var rng := RandomNumberGenerator.new()
@@ -133,8 +146,8 @@ static func fern(fronds: int, pairs: int, seed_: int) -> MeshKit:
 			var p := dir * reach * t + Vector3(0, sin(t * 2.3) * rise * reach, 0)
 			var size := 0.26 * (1.0 - t * 0.7) * pow(7.0 / pairs, 0.4)
 			for lr: float in [-1.0, 1.0]:
-				leaf(kit, "fern", prev.lerp(p, 0.5), side * lr + dir * 0.7 + Vector3(0, -0.15, 0), Vector3.UP,
-					size, size * 0.42 * (7.0 / pairs), Color(tone, 0.25 + 0.75 * t, 0, t), Vector3.UP)
+				leaflet(kit, "fern", prev.lerp(p, 0.5), (side * lr + dir * 0.7 + Vector3(0, -0.15, 0)).normalized() * size,
+					size * 0.46 * (7.0 / pairs), Color(tone, 0.25 + 0.75 * t, 0, t))
 			prev = p
 	return kit
 
@@ -162,25 +175,71 @@ static func flowers(mat: String, count: int, height: float, head: float, seed_: 
 
 
 ## A thin dark trunk, sinuous, forking into its crown about 6 m up.
-static func trunk(seed_: int) -> MeshKit:
+## One tube swept through `points` with shared rings: no seams, no kinks.
+static func _sweep(kit: MeshKit, mat: String, points: Array, radii: Array, sides: int) -> void:
+	var along := 0.0
+	var first := -1
+	var u := Vector3.RIGHT
+	for k in points.size():
+		var p: Vector3 = points[k]
+		var axis: Vector3 = (points[mini(k + 1, points.size() - 1)] - points[maxi(k - 1, 0)]).normalized()
+		u = (u - axis * u.dot(axis)).normalized()
+		var w := axis.cross(u)
+		if k > 0:
+			along += p.distance_to(points[k - 1])
+		for j in sides + 1:
+			var t := TAU * j / sides
+			var n := u * cos(t) + w * sin(t)
+			var i := kit.vertex(mat, p + n * float(radii[k]), n, Color.WHITE, Vector2(float(j) / sides, along / 6.0))
+			if first < 0:
+				first = i
+	for k in points.size() - 1:
+		for j in sides:
+			var i := first + k * (sides + 1) + j
+			kit.index(mat, i, i + sides + 1, i + 1)
+			kit.index(mat, i + 1, i + sides + 1, i + sides + 2)
+
+
+## A limb that leaves `from` and curves up to `to`.
+static func _bough(kit: MeshKit, from: Vector3, to: Vector3, r: float) -> void:
+	var out := Vector3(to.x, from.y + (to.y - from.y) * 0.35, to.z)
+	var points := []
+	for k in 5:
+		var t := k / 4.0
+		points.append(from.lerp(out, t).lerp(out.lerp(to, t), t))
+	_sweep(kit, "bark", points, [r, r * 0.8, r * 0.62, r * 0.45, r * 0.2], 6)
+
+
+## habit 0: an upright lane bole with a root flare, forking low; 1: a coppice
+## stool of several stems; 2: a field tree, short and thick with a broad head.
+static func trunk(seed_: int, habit := 0) -> MeshKit:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 500 + seed_
+	rng.seed = 500 + seed_ + habit * 17
 	var kit := MeshKit.new()
-	var bend := Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
-	var phase := rng.randf() * TAU
-	var p := Vector3(0, -0.5, 0)
-	var segs := 8
-	for k in segs:
-		var f := float(k + 1) / segs
-		var q := Vector3(0, -0.5 + 6.6 * f, 0) + bend * f * f + Vector3(sin(f * 6.0 + phase), 0, cos(f * 4.0 + phase)) * 0.16
-		var r0 := lerpf(0.2, 0.075, float(k) / segs) + (0.09 if k == 0 else 0.0)
-		kit.tube("bark", p, q, r0, lerpf(0.2, 0.075, f), 7, Color.WHITE, k * 0.04, (k + 1) * 0.04)
-		if k == 4 or k == 6:
-			var a := rng.randf() * TAU
-			var mid := q + Vector3(cos(a) * 0.7, 0.65, sin(a) * 0.7)
-			kit.tube("bark", q, mid, 0.07, 0.045, 5, Color.WHITE)
-			kit.tube("bark", mid, mid + Vector3(cos(a) * 0.5, 0.55, sin(a) * 0.5), 0.045, 0.02, 4, Color.WHITE)
-		p = q
+	if habit == 1:
+		for k in 4:
+			var a := k * TAU / 4.0 + rng.randf()
+			var out := Vector3(cos(a), 0, sin(a))
+			_sweep(kit, "bark", [out * 0.1 + Vector3(0, -0.4, 0), out * 0.3 + Vector3(0, 1.2, 0),
+				out * 0.6 + Vector3(0, 3.0, 0), out * 1.1 + Vector3(0, rng.randf_range(4.6, 5.6), 0)],
+				[0.13, 0.095, 0.065, 0.02], 6)
+		return kit
+	var top := 2.6 if habit == 2 else 6.2
+	var r := 0.36 if habit == 2 else 0.27
+	var bend := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+	var points := []
+	var radii := []
+	for f: float in [-0.1, 0.0, 0.08, 0.25, 0.45, 0.65, 0.82, 1.0]:
+		points.append(Vector3(0, top * f, 0) + bend * f * f * top * 0.3)
+		radii.append(r * (1.7 if f < 0.0 else (1.4 if f == 0.0 else lerpf(1.05, 0.62 if habit == 2 else 0.3, f))))
+	_sweep(kit, "bark", points, radii, 8)
+	var limbs := 5 if habit == 2 else 3
+	for k in limbs:
+		var a := k * TAU / limbs + rng.randf_range(-0.4, 0.4)
+		var from: Vector3 = points[7] if habit == 2 else points[4 + k]
+		var reach := rng.randf_range(1.8, 2.5) if habit == 2 else rng.randf_range(0.9, 1.4)
+		var to := from + Vector3(cos(a) * reach, rng.randf_range(1.5, 2.5) if habit == 2 else rng.randf_range(1.2, 1.8), sin(a) * reach)
+		_bough(kit, from, to, r * (0.55 if habit == 2 else 0.35))
 	return kit
 
 
@@ -206,10 +265,9 @@ static func post() -> MeshKit:
 
 ## Outlines of a lobe, as (along, across): a soft tuft of needles with a ragged
 ## rounded edge for the near level, a plain rounded one further off.
-const TUFT := [Vector2(0.24, 0.8), Vector2(0.4, 0.55), Vector2(0.56, 1.0), Vector2(0.72, 0.55), Vector2(0.92, 0.66),
-	Vector2(0.86, 0.14), Vector2(1.06, -0.18), Vector2(0.76, -0.42), Vector2(0.7, -0.96), Vector2(0.46, -0.6),
-	Vector2(0.26, -0.82)]
-const PAD := [Vector2(0.3, 0.95), Vector2(0.72, 0.92), Vector2(1.0, 0.2), Vector2(0.7, -0.9), Vector2(0.28, -0.85)]
+const TUFT := [Vector2(0.45, 1.0), Vector2(0.62, 0.45), Vector2(0.96, 0.55), Vector2(1.04, -0.2), Vector2(0.72, -0.45),
+	Vector2(0.55, -1.0)]
+const PAD := [Vector2(0.55, 1.0), Vector2(1.04, 0.0), Vector2(0.5, -0.95)]
 
 
 ## A rounded needle lobe hanging from `root`. The offset of each vertex from
@@ -281,12 +339,11 @@ static func crown(detail: int, family: int) -> MeshKit:
 		# [along the spray, across, below, length, lightness]
 		var lobes: Array
 		if detail == 0:
-			lobes = [[0.1, 0.3, 0.0, 0.85, 0.45], [0.1, -0.3, 0.0, 0.85, 0.55], [0.3, 0.0, -0.35, 1.0, 0.0],
-				[0.32, 0.45, 0.0, 0.8, 0.6], [0.32, -0.45, 0.0, 0.8, 0.65], [0.46, 0.0, 0.2, 0.9, 0.85],
-				[0.55, 0.36, -0.3, 0.85, 0.15], [0.55, -0.36, -0.3, 0.85, 0.25], [0.62, 0.3, 0.12, 0.8, 0.75],
-				[0.62, -0.3, 0.12, 0.8, 0.8], [0.74, 0.0, -0.12, 0.85, 0.4], [0.82, 0.0, 0.12, 0.75, 1.0]]
+			lobes = [[0.12, 0.3, 0.0, 1.05, 0.45], [0.12, -0.3, 0.0, 1.05, 0.55], [0.34, 0.0, -0.35, 1.15, 0.0],
+				[0.4, 0.45, 0.0, 0.95, 0.65], [0.4, -0.45, 0.0, 0.95, 0.7], [0.6, 0.15, -0.25, 1.0, 0.2],
+				[0.62, -0.15, 0.15, 1.0, 0.85], [0.8, 0.0, 0.05, 0.9, 1.0]]
 		else:
-			lobes = [[0.08, 0.15, -0.05, 1.7, 0.25], [0.5, -0.2, 0.08, 1.45, 0.9], [0.45, 0.28, -0.08, 1.35, 0.6]]
+			lobes = [[0.08, 0.15, -0.05, 1.9, 0.25], [0.48, -0.1, 0.08, 1.75, 0.85]]
 		for l: Array in lobes:
 			var size := clampf(long * (0.27 if detail == 0 else 0.33), 0.26, 0.85 if detail > 0 else 0.62) * float(l[3])
 			var at := root.lerp(tip, l[0]) + side * float(l[1]) * size * 1.1 + Vector3(0, l[2] * size, 0)
@@ -330,30 +387,29 @@ static func card(family: int, mat: String) -> MeshKit:
 	var kit := MeshKit.new()
 	var pine := family == 3
 	var height := tree_height(family)
-	var tiers := 6
+	var tiers := 4
 	for plane in 2:
 		var x := Vector3.RIGHT if plane == 0 else Vector3.BACK
 		for t in tiers:
 			var f := float(t) / (tiers - 1)
 			var y := height * lerpf(0.2 if pine else 0.34, 0.86, f)
 			var w := (2.3 * sqrt(maxf(1.0 - pow(f * 1.3 - 0.35, 2.0), 0.06)) if pine else lerpf(3.2, 0.9, pow(f, 0.9)))
-			var h := height * 0.17
-			var shape := [Vector2(0, h), Vector2(w * 0.55, h * 0.45), Vector2(w * rng.randf_range(0.85, 1.15), -h * 0.2),
-				Vector2(w * 0.45, -h * 0.05), Vector2(0, -h * 0.3), Vector2(-w * 0.45, -h * 0.02),
-				Vector2(-w * rng.randf_range(0.85, 1.15), -h * 0.22), Vector2(-w * 0.55, h * 0.45)]
+			var h := height * 0.23
+			var shape := [Vector2(0, h), Vector2(w * rng.randf_range(0.85, 1.15), -h * 0.2), Vector2(w * 0.3, -h * 0.02),
+				Vector2(-w * 0.35, -h * 0.28), Vector2(-w * rng.randf_range(0.85, 1.15), -h * 0.12)]
 			var i := -1
 			for k: Vector2 in shape:
 				var tone := 0.75 if k.y > h * 0.3 else (0.35 if k.y > -h * 0.1 else 0.55)
 				var j := kit.vertex(mat, x * k.x + Vector3(0, y + k.y, 0), Vector3.UP, Color(tone, 0.25 + f * 0.6, 0.5, 0.0))
 				if i < 0:
 					i = j
-			for k in range(1, 7):
+			for k in range(1, 4):
 				kit.index(mat, i, i + k, i + k + 1)
 		var a := kit.vertex(mat, Vector3(0, height, 0), Vector3.UP, Color(0.8, 0.9, 0.5, 0.0))
 		kit.vertex(mat, x * 0.7 + Vector3(0, height * 0.86, 0), Vector3.UP, Color(0.55, 0.7, 0.5, 0.0))
 		kit.vertex(mat, x * -0.7 + Vector3(0, height * 0.86, 0), Vector3.UP, Color(0.55, 0.7, 0.5, 0.0))
 		kit.index(mat, a, a + 1, a + 2)
-	kit.tube("bark", Vector3(0, -1.0, 0), Vector3(0, height * 0.45, 0), 0.25, 0.14, 4, Color.WHITE)
+	kit.tube("bark", Vector3(0, -1.0, 0), Vector3(0, height * 0.45, 0), 0.25, 0.14, 3, Color.WHITE)
 	return kit
 
 
@@ -363,7 +419,7 @@ static func shrub(seed_: int, bloom := "") -> MeshKit:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1600 + seed_
 	var kit := MeshKit.new()
-	for i in 90:
+	for i in 44:
 		var a := rng.randf() * TAU
 		var up := sqrt(rng.randf())
 		var r := sqrt(1.0 - up * up)
@@ -372,9 +428,9 @@ static func shrub(seed_: int, bloom := "") -> MeshKit:
 		var normal := (dir + Vector3.UP * 0.5 + _dir(rng) * 0.5).normalized()
 		var axis := dir.cross(_dir(rng))
 		axis = (axis - normal * axis.dot(normal)).normalized()
-		leaf(kit, "shrub", p, axis, normal, rng.randf_range(0.2, 0.32), 0.16,
+		leaf(kit, "shrub", p, axis, normal, rng.randf_range(0.3, 0.46), 0.25,
 			Color(rng.randf(), up, 0, r * 0.3), (dir + Vector3.UP * 0.4).normalized())
-		if bloom != "" and up > 0.55 and i % 4 == 0:
+		if bloom != "" and up > 0.55 and i % 2 == 0:
 			_head(kit, bloom, p * 1.1, 0.11, Color(rng.randf(), 1.0, 0, 0.3), 6)
 	return kit
 

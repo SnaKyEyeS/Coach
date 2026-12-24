@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled;
 // Still water that holds the sky and its moving clouds. UV = (m from one bank,
 // m along), UV2.x = width in metres.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "weather.gdshaderinc"
 #include "skycolour.gdshaderinc"
 

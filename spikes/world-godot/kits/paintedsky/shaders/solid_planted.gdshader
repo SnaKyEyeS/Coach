@@ -4,9 +4,9 @@ render_mode unshaded, cull_disabled;
 // Painted solids: walls, roofs, trunks, boats, cattle, the rider. Two tones by
 // the side the sun is on, broken by strokes. Vertex colour multiplies.
 
-#include "res://core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
 #include "weather.gdshaderinc"
-#include "res://core/shaders/plants.gdshaderinc"
+#include "../../../core/shaders/plants.gdshaderinc"
 
 uniform vec3 albedo : source_color;
 uniform vec3 shade : source_color = vec3(0.7, 0.72, 0.82);

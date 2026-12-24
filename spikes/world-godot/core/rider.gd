@@ -50,6 +50,7 @@ func _init(world: World) -> void:
 func _ready() -> void:
 	_bike()
 	_body()
+	_merge(self)
 	_shadow()
 	advance(0.0, 0.0)
 
@@ -431,3 +432,47 @@ func _ring(parent: Node3D, inner: float, outer: float, half: float, mat: String)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_mesh(mesh, mat, parent)
+
+
+## One mesh instance per moving part, with one surface per material, instead of
+## one for every rod and ball: a third of the draw calls.
+func _merge(part: Node3D) -> void:
+	var groups := {}  # material -> [vertices, normals, indices]
+	var unit := false
+	for child in part.get_children():
+		if not child is MeshInstance3D:
+			_merge(child)
+			continue
+		var mi := child as MeshInstance3D
+		if not groups.has(mi.material_override):
+			groups[mi.material_override] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+		var g: Array = groups[mi.material_override]
+		var source: Array = (mi.mesh.get_mesh_arrays() if mi.mesh is PrimitiveMesh else mi.mesh.surface_get_arrays(0))
+		var first: int = g[0].size()
+		var turn := mi.transform.basis.inverse().transposed()
+		for p: Vector3 in source[Mesh.ARRAY_VERTEX]:
+			g[0].append(mi.transform * p)
+		for n: Vector3 in source[Mesh.ARRAY_NORMAL]:
+			g[1].append((turn * n).normalized())
+		for i: int in source[Mesh.ARRAY_INDEX]:
+			g[2].append(first + i)
+		unit = unit or mi.has_meta("unit")
+		part.remove_child(mi)
+		mi.free()
+	if groups.is_empty():
+		return
+	var mesh := ArrayMesh.new()
+	for material: Material in groups:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = groups[material][0]
+		arrays[Mesh.ARRAY_NORMAL] = groups[material][1]
+		arrays[Mesh.ARRAY_INDEX] = groups[material][2]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	var merged := MeshInstance3D.new()
+	merged.mesh = mesh
+	if unit:
+		merged.set_meta("unit", true)
+	part.add_child(merged)
+	part.move_child(merged, 0)

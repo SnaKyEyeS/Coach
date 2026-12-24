@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 // Solid things, painted in two tones with a warm edge on the sunlit side.
 
-#include "res://core/shaders/noise.gdshaderinc"
-#include "res://core/shaders/plants.gdshaderinc"
+#include "../../../core/shaders/noise.gdshaderinc"
+#include "../../../core/shaders/plants.gdshaderinc"
 
 uniform vec3 albedo : source_color;
 uniform vec3 shade : source_color = vec3(0.55, 0.6, 0.7);

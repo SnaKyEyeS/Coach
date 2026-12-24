@@ -18,6 +18,7 @@ const FOLLOW := 0.2
 const CONTACT := 0.42
 const LATERAL := 0.45
 
+var size := SIZE  ## the picture: 1080 high, as wide as the view's shape
 var free := FREE
 var gap := GAP
 var eye := Vector3.ZERO
@@ -54,17 +55,17 @@ func _damp(key: String, goal: float, time: float, delta: float, snap: bool) -> f
 ## place and heading, never on where the rider sits in the picture.
 func place(route: Route, s: float, rig: Dictionary, fov: float, vista: float, side: float,
 		hook: Callable, delta: float, snap: bool) -> void:
-	var f := SIZE.y * 0.5 / tan(deg_to_rad(fov) * 0.5)
-	var ref := SIZE.y * 0.5 / tan(deg_to_rad(REF_FOV) * 0.5)
+	var f := size.y * 0.5 / tan(deg_to_rad(fov) * 0.5)
+	var ref := size.y * 0.5 / tan(deg_to_rad(REF_FOV) * 0.5)
 	var grade := _damp("grade", (route.grade(s - 6.0) + route.grade(s) + route.grade(s + 6.0)) / 3.0, 0.8, delta, snap)
 	var height: float = rig.get("height", 2.8) - clampf(grade, 0.0, 0.1) * 5.0
 	var distance: float = rig.get("distance", 5.2) * f / ref
 	# Where the wheels and the flat horizon belong.
 	var wheels := gap.end.y - 20.0
-	var drop := atan((wheels - SIZE.y * 0.5) / f)
+	var drop := atan((wheels - size.y * 0.5) / f)
 	var pitch := atan(height / distance) - drop  # downwards
-	var horizon := clampf(SIZE.y * 0.5 - f * tan(pitch), free.position.y + 60.0, free.end.y - 60.0)
-	pitch = atan((SIZE.y * 0.5 - horizon) / f)
+	var horizon := clampf(size.y * 0.5 - f * tan(pitch), free.position.y + 60.0, free.end.y - 60.0)
+	pitch = atan((size.y * 0.5 - horizon) / f)
 	distance = height / tan(pitch + drop)
 
 	var contact := route.point(s - CONTACT) + route.right(s) * LATERAL
@@ -94,10 +95,10 @@ func place(route: Route, s: float, rig: Dictionary, fov: float, vista: float, si
 	var bearing := wrapf(atan2(to.x, -to.z) - yaw, -PI, PI)
 	var reach := Vector2(to.x, to.z).length() * cos(bearing)
 	if reach > 0.5:
-		yaw += bearing - clampf(bearing, atan((gap.position.x + 90.0 - SIZE.x * 0.5) / f),
-			atan((gap.end.x - 90.0 - SIZE.x * 0.5) / f))
+		yaw += bearing - clampf(bearing, atan((gap.position.x + 90.0 - size.x * 0.5) / f),
+			atan((gap.end.x - 90.0 - size.x * 0.5) / f))
 		var below := atan2(-to.y, reach)  # downwards to the wheel
-		p = clampf(p, below - atan((gap.end.y - SIZE.y * 0.5) / f), below - atan((gap.end.y - 90.0 - SIZE.y * 0.5) / f))
+		p = clampf(p, below - atan((gap.end.y - size.y * 0.5) / f), below - atan((gap.end.y - 90.0 - size.y * 0.5) / f))
 	# Smoothed as heading and pitch, so that speed does not change the framing.
 	if _value.has("yaw") and not snap:
 		yaw = _value.yaw + wrapf(yaw - _value.yaw, -PI, PI)

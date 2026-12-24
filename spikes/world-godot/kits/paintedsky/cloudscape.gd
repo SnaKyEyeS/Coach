@@ -3,7 +3,7 @@ extends RefCounted
 ## A cloud is [azimuth, base elevation, half width, height] in degrees, azimuth
 ## as on a compass (north -z). Sky and water materials then sample the result.
 
-const BAKE := preload("res://kits/paintedsky/shaders/cloudbake.gdshader")
+const BAKE := preload("shaders/cloudbake.gdshader")
 const NEAR_SPAN := Vector2(-1.0, 42.0)  ## elevation covered, degrees
 const FAR_SPAN := Vector2(-0.5, 13.0)
 

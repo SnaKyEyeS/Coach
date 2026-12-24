@@ -4,6 +4,7 @@ extends RefCounted
 ## road, the road itself, the stream and the far ridges.
 
 const CHUNK := 192.0
+const BLOCK := 384.0
 
 var land: Landscape
 var route: Route
@@ -57,11 +58,33 @@ func finish(parent: Node3D) -> void:
 	if _group >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 	_ground = world.ground_material(land)
-	for r: Array in _built:
+	for r: Array in _joined():
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground, r[4])
 	_road(parent)
 	_stream(parent)
 	_ridges(parent)
+
+
+## The built pieces gathered by BLOCK-sized squares, to draw them in a quarter
+## of the calls. What casts shadows stays apart from what does not.
+func _joined() -> Array:
+	var blocks := {}  # [square x, square z, shadows] -> [v, n, c, idx, shadows]
+	for r: Array in _built:
+		var v: PackedVector3Array = r[0]
+		var mid := v[v.size() / 2]
+		var key := Vector3i(floori(mid.x / BLOCK), floori(mid.z / BLOCK), int(r[4]))
+		if not blocks.has(key):
+			blocks[key] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array(), r[4]]
+		var b: Array = blocks[key]
+		var first: int = b[0].size()
+		b[0].append_array(v)
+		b[1].append_array(r[1])
+		b[2].append_array(r[2])
+		var idx: PackedInt32Array = r[3].duplicate()
+		for i in idx.size():
+			idx[i] += first
+		b[3].append_array(idx)
+	return blocks.values()
 
 
 func _instance(parent: Node3D, mesh: Mesh, mat: Material, shadows := false) -> void:
@@ -220,7 +243,7 @@ func _road(parent: Node3D) -> void:
 	while s < last:
 		var kind := route.surface(s)
 		var end := s
-		while end < minf(s + 80.0, last) and route.surface(end) == kind:
+		while end < minf(s + 160.0, last) and route.surface(end) == kind:
 			end += 1.0
 		var v := PackedVector3Array()
 		var nor := PackedVector3Array()
