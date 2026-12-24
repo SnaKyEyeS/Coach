@@ -180,7 +180,8 @@ func _begin(preparation: Dictionary) -> Control:
 	if is_race(preparation) and offer != null:
 		label = str(offer.label)
 		var reason: Variant = offer.refused_text
-		if reason != null and not reason in preparation.get("missing", []) + preparation.get("remarks", []):
+		# What is missing says it already: the reason may be all of that in one.
+		if reason != null and preparation.get("missing", []).is_empty() and not reason in preparation.get("remarks", []):
 			box.add_child(UI.paragraph(str(reason), "", 1.45))
 	var start := UI.button(label, "Primary", func() -> void: core.act("start_ride"), 56)
 	start.set_meta("focus_key", "Start")

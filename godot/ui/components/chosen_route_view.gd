@@ -8,7 +8,7 @@ extends VBoxContainer
 ## the profile is a control of its own (`RouteProfile`) and can stand alone.
 ## For a race (`race`) the profile runs over all its laps with the marks, the map
 ## says where it starts and finishes, and a flat road has figures and a level
-## line too.
+## line too. A race on a road that cannot be read has no profile.
 
 signal world_wanted
 signal route_wanted
@@ -39,6 +39,8 @@ func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [],
 	add_child(panes)
 	# A race's figures are its own, and there are none if it cannot read the road.
 	add_child(_figures(figures if figures or race != null else route.preview.figures))
+	if race != null and race.length_m == null:
+		return
 	var profile := _profile(preview, race)
 	var map := panes.find_child("Map", true, false) as RouteMap
 	if map:
@@ -54,7 +56,7 @@ static func ends_of(race: CoreTypes.RaceSetup) -> RouteMap.Ends:
 func _profile(preview: CoreTypes.RoutePreview, race: CoreTypes.RaceSetup) -> RouteProfile:
 	var profile := RouteProfile.new(preview)
 	if race != null:
-		profile.over_a_race(race.laps.value, race.raw.length_m, race.marks, race.start_text, race.end_text)
+		profile.over_a_race(race.laps.value, race.length_m, race.marks, str(race.start_text), str(race.end_text))
 	profile.name = "Profile"
 	profile.custom_minimum_size.y = PROFILE
 	profile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -126,6 +128,7 @@ func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String, figures: Ar
 	add_child(drawing)
 	if race != null:
 		add_child(_figures(figures))
+	if race != null and race.length_m != null:
 		# A level line needs no more than its least: the drawing has the room.
 		var level := _profile(null, race)
 		level.size_flags_vertical = Control.SIZE_FILL

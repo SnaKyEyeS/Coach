@@ -1,7 +1,8 @@
 extends PanelContainer
 ## The card of the Race page: laps, riders, how strong they are and how they
 ## race, and the way to them one by one. All of it in the core's words and
-## offers (`race_setup`).
+## offers (`race_setup`). On a road that cannot be read there are no laps: what
+## the core says of it stands in their place.
 
 ## The row "Riders and attacks" was pressed.
 signal riders_wanted
@@ -24,14 +25,23 @@ func _init(race: CoreTypes.RaceSetup, ready_for_commands: bool, asking: Dictiona
 	_asking = asking
 	name = "Race"
 	theme_type_variation = "Card"
-	var rows: Array = [UI.caps("Race"), _laps(race), _count("Riders", race.bot_count, "riders",
-		func(count: int) -> void: command_wanted.emit({"set_race_bots": {"count": count}}))]
+	var rows: Array = [UI.caps("Race")]
+	var problem: Label = null
+	if race.problem_text != null:
+		problem = UI.paragraph(str(race.problem_text), "", 1.4)
+		problem.name = "Problem"
+		problem.add_theme_color_override("font_color", Tokens.c("warning"))
+	if race.laps != null:
+		rows.append(_laps(race))
+	elif problem != null:
+		rows.append(problem)
+	rows.append(_count("Riders", race.bot_count, "riders",
+		func(count: int) -> void: command_wanted.emit({"set_race_bots": {"count": count}})))
 	rows.append(_choice("Level", "level", race.levels))
 	rows.append(_choice("Racing", "temper", race.tempers))
 	rows.append(_riders(race))
-	if race.problem_text != null:
-		var problem := UI.paragraph(str(race.problem_text), "", 1.4)
-		problem.add_theme_color_override("font_color", Tokens.c("warning"))
+	# With laps to choose, what else is wrong with the race stands last.
+	if race.laps != null and problem != null:
 		rows.append(problem)
 	add_child(UI.vbox(10, rows))
 
@@ -47,7 +57,7 @@ func _row(name_of: String, control: Control) -> Control:
 
 func _laps(race: CoreTypes.RaceSetup) -> Control:
 	if not race.is_loop:
-		var words := UI.label(race.laps.text, "Muted")
+		var words := UI.label(race.laps.value_text, "Muted")
 		words.custom_minimum_size.y = Stepper.HEIGHT + 2
 		words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		return _row("Laps", words)
@@ -58,8 +68,8 @@ func _count(name_of: String, amount: CoreTypes.Amount, key: String, send: Callab
 	var value := amount.value
 	var stepper := Stepper.new(key, str(value), key, "", false)
 	stepper.name = name_of
-	stepper.less.disabled = not _enabled or value <= amount.least
-	stepper.more.disabled = not _enabled or value >= amount.most
+	stepper.less.disabled = not _enabled or value <= amount.min
+	stepper.more.disabled = not _enabled or value >= amount.max
 	stepper.stepped.connect(func(direction: int) -> void: send.call(value + direction))
 	return _row(name_of, stepper)
 
@@ -116,7 +126,7 @@ func _question(name_of: String) -> Control:
 
 
 func _riders(race: CoreTypes.RaceSetup) -> Button:
-	var count := UI.label(race.attacks_text, "SmallMuted")
+	var count := UI.label(Format.text(race.raw, "attack_count_text"), "SmallMuted")
 	UI.expand(count)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var line := UI.hbox(10, [UI.label("Riders and attacks"), count, UI.label("›", "Muted")])

@@ -32,7 +32,7 @@ func test_a_race_is_prepared() -> void:
 	press("riders")
 	await until(func() -> bool: return stage.shell.popover != null and says("10 riders and you"), "the pop-up")
 	await stage.frames(10)
-	var attacks := str(_race().attacks_text)
+	var attacks := str(_race().attack_count_text)
 	var bot: Dictionary = _race().bots[0]
 	var had: int = bot.attacks.size()
 	press("attack " + str(bot.id))
@@ -56,6 +56,18 @@ func test_a_race_is_prepared() -> void:
 	await until(func() -> bool: return str(_race().bots[0].name) == "Zed", "renamed")
 	await stage.frames(8)
 	check(says("Zed"), "shown")
+	# His own weight, and the rider's again.
+	var mass := "mass " + str(bot.id)
+	press("More: " + mass)
+	await until(func() -> bool: return not _race().bots[0].mass_as_you.is_chosen, "a weight of his own")
+	await stage.frames(8)
+	press("as you " + str(bot.id))
+	await until(func() -> bool: return _race().bots[0].mass_as_you.is_chosen, "the rider's again")
+	# An attack that is gone is refused, and said in the pop-up.
+	for shown: RouteProfile in stage.shell.popover.find_children("Profile", "RouteProfile", true, false):
+		shown.moved.emit("gone", there)
+	await until(func() -> bool: return stage.shell.popover.find_child("Refusal", true, false) != null, "refused")
+	print("      refused: ", (stage.shell.popover.find_child("Refusal", true, false) as Label).text)
 	press("add")
 	await until(func() -> bool: return _race().bot_count.value == 11, "one more rider")
 	stage.shell.close_popover()
@@ -85,3 +97,19 @@ func test_a_race_is_prepared() -> void:
 	await stage.core.act("choose_route", {"world_id": null, "route_id": "flat"})
 	await until(func() -> bool: return says("Flat road") and _find("Profile") is RouteProfile \
 		and _race().duration != null, "the flat road", 60.0)
+	# A route whose file is gone before it is read: no laps and no profile, and why.
+	var lost := data.path_join("lost.gpx")
+	FileAccess.open(lost, FileAccess.WRITE).store_string("<?xml version=\"1.0\"?><gpx version=\"1.1\" creator=\"t\">"
+		+ "<trk><name>Lost</name><trkseg>" + points.replace("lon=\"0.", "lon=\"1.") + "</trkseg></trk></gpx>")
+	var before := DirAccess.get_files_at(data.path_join("courses"))
+	result = await stage.core.act("import_file", {"path": lost})
+	var other: String = result.get("answer", {}).get("imported", {}).get("course", {}).get("course", "")
+	for file in DirAccess.get_files_at(data.path_join("courses")):
+		if not file in before:
+			DirAccess.remove_absolute(data.path_join("courses").path_join(file))
+	await stage.core.act("choose_route", {"world_id": null, "route_id": other})
+	if await until(func() -> bool: return _race().get("problem_text") != null and _race().length_m == null,
+			"a road that cannot be read", 30.0):
+		await stage.frames(10)
+		check(_find("Profile") == null and says(str(_race().problem_text)), "told in the profile's place")
+		print("      unreadable: ", _race().problem_text)

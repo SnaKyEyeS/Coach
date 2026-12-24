@@ -100,7 +100,7 @@ func test_the_race_is_on_the_free_ride_s_page() -> void:
 	var texts := stage.texts()
 	equal((_find("Kind") as Label).text, "RACE", "above the title")
 	for wanted: String in [race.about_text, race.figures[0].text, race.figures[2].text, "The Holloway",
-			"Riders and attacks", race.attacks_text, "2 laps", "Power measured by"]:
+			"Riders and attacks", race.attack_count_text, "2 laps", "Power measured by"]:
 		check(texts.contains(wanted) or wanted == "2 laps", wanted)
 	check(not texts.contains("Intensity") and not texts.contains("Mode"), "no intensity, no mode")
 	equal((_find("Map") as RouteMap).ends, RouteMap.Ends.LOOP, "one place to start and finish")
@@ -193,7 +193,7 @@ func test_the_pop_up_has_a_row_for_each_rider() -> void:
 		check(_row(bot.name) != null, bot.name)
 	check(stage.texts().contains("11 riders and you"), "how many")
 	check(stage.texts().contains(race.bots[1].attacks[0].text), "an attack on a chip")
-	check(stage.texts().contains(race.bots[0].level.text), "level with W/kg")
+	check(stage.texts().contains(race.bots[0].level.value_text), "level with W/kg")
 
 
 func test_what_is_changed_about_a_rider() -> void:
@@ -208,6 +208,7 @@ func test_what_is_changed_about_a_rider() -> void:
 	await _press("remove " + _id("Ben"))
 	equal(_sent("edit_race_bot"), [_bot("Anna").styles[1].command.edit_race_bot,
 		{"bot_id": anna, "change": {"level_percent": 106}}, {"bot_id": anna, "change": {"mass_kg": 67}}], "edits")
+	await _press("as you " + anna)
 	equal(_sent("add_race_attack"), [_bot("Anna").offers[0].command.add_race_attack], "one more attack")
 	equal(_sent("remove_race_bot"), [{"bot_id": _id("Ben")}], "one rider less")
 	await _press("add")
@@ -226,7 +227,7 @@ func test_a_name_is_typed_and_a_new_state_does_not_take_it() -> void:
 		return
 	edit.text = "Ann"
 	edit.caret_column = 3
-	RaceStates.edit(_replay, func(race: Dictionary) -> void: race.attacks_text = "told again")
+	RaceStates.edit(_replay, func(race: Dictionary) -> void: race.attack_count_text = "told again")
 	await stage.frames(8)
 	edit = stage.gui_get_focus_owner() as LineEdit
 	equal(edit.text if edit else "", "Ann", "kept")
@@ -295,7 +296,7 @@ func test_a_flag_is_dragged_moved_by_keys_and_pressed() -> void:
 	_mouse(stage, to, null)
 	await stage.frames(3)
 	check(profile.is_dragging(), "dragged")
-	RaceStates.edit(_replay, func(r: Dictionary) -> void: r.attacks_text = "told meanwhile")
+	RaceStates.edit(_replay, func(r: Dictionary) -> void: r.attack_count_text = "told meanwhile")
 	await stage.frames(5)
 	check(is_instance_valid(profile) and profile.is_dragging(), "a new state waits")
 	_mouse(stage, to, false)
@@ -360,16 +361,18 @@ func test_race_in_the_ride_menu() -> void:
 	await stage.frames(5)
 	stage.shell.open_ride_menu()
 	await stage.frames(8)
-	var entry := _by_key("ride race") as Button
-	check(entry != null and entry.disabled and entry.tooltip_text.contains("Races cannot"), "refused, with why")
-	stage.shell.close_popover()
-	RaceStates.can_start(_replay)
-	await stage.frames(5)
-	stage.shell.open_ride_menu()
-	await stage.frames(8)
 	check(_by_key("ride free") != _by_key("ride race"), "told apart from the free ride")
 	await _press("ride race")
 	equal(_replay.sent, [{"choose": {"ride": "race"}}], "chosen")
+	var preparation: Dictionary = _replay.state("preparation").preparation
+	for offer: Dictionary in preparation.ride_offers:
+		offer.refused_text = "Not now." if offer.label == "Race" else offer.refused_text
+	_replay.set_area("preparation", preparation)
+	await stage.frames(5)
+	stage.shell.open_ride_menu()
+	await stage.frames(8)
+	var entry := _by_key("ride race") as Button
+	check(entry != null and entry.disabled and entry.tooltip_text == "Not now.", "drawn as its offer says")
 
 
 func test_the_chosen_segment_is_filled() -> void:
@@ -397,7 +400,7 @@ func test_a_row_shows_its_controls_under_the_pointer_or_the_keyboard() -> void:
 	var stage := await _page()
 	await _open_riders()
 	check(not _shows_controls("Anna") and not _shows_controls("Ben"), "quiet words at first")
-	check(stage.texts().contains(_bot("Anna").style_text) and stage.texts().contains(_bot("Anna").mass.text), "told")
+	check(stage.texts().contains(_bot("Anna").style_text) and stage.texts().contains(_bot("Anna").mass.value_text), "told")
 	var row := _row("Ben")
 	equal(roundi(row.size.y), 36, "a low row")
 	var before := {}
@@ -443,3 +446,64 @@ func test_a_refusal_is_said_in_the_pop_up() -> void:
 	_replay.answer(true)
 	await stage.frames(8)
 	check(_find("Refusal", _popup()) == null, "gone with the next that is done")
+
+
+func test_a_weight_of_his_own_goes_back_to_the_rider_s() -> void:
+	var stage := await _page()
+	await _open_riders()
+	var anna := _id("Anna")
+	check((_by_key("as you " + anna) as Button).theme_type_variation == &"NavCurrent", "the one that holds")
+	await _press("as you " + anna)
+	check(_replay.sent.is_empty(), "nothing to send")
+	RaceStates.edit(_replay, func(race: Dictionary) -> void:
+		race.bots[0].mass.value_text = "55 kg"
+		race.bots[0].mass_as_you.is_chosen = false)
+	await stage.frames(8)
+	await _press("as you " + anna)
+	equal(_sent("edit_race_bot"), [{"bot_id": anna, "change": {"mass_kg": null}}], "offered by the core")
+
+
+func test_a_road_that_cannot_be_read() -> void:
+	var stage := await _page(Vector2i(1440, 900), func() -> void: RaceStates.unreadable(_replay))
+	var words := str(RaceStates.setup(_replay).problem_text)
+	check(_find("Profile") == null and _by_key("More: laps") == null, "no profile, no laps")
+	check(_find("Problem") != null and stage.texts().contains(words), "why, in their place")
+	await _open_riders()
+	check(_find("Profile", _popup()) == null and _popup().find_children("Problem", "", true, false).size() == 1,
+		"none in the pop-up either")
+	check(_row("Anna") != null, "the riders are there all the same")
+	var anna := _id("Anna")
+	for key: String in ["add", "shuffle", "attack " + anna, "remove " + anna, "rename " + anna, "as you " + anna,
+			"style " + anna]:
+		check((_by_key(key) as BaseButton).disabled, "as its offer says: " + key)
+	for key: String in ["More: level " + anna, "Less: level " + anna, "More: mass " + anna, "Less: mass " + anna]:
+		var step := _by_key(key) as BaseButton
+		check(step.disabled and step.tooltip_text == words, "no change by hand: " + key)
+	var said := _by_key("riders").find_children("*", "Label", true, false).map(func(one: Label) -> String: return one.text)
+	equal(said, ["Riders and attacks", "", "›"], "no count of attacks")
+
+
+func test_what_is_looked_at_and_gone_gives_way_to_the_list() -> void:
+	var stage := await _page()
+	await _open_riders()
+	await _press("chip " + _attack_id("Ben"))
+	await _press("remove attack")
+	await _press("chip " + _attack_id("Carl"))
+	RaceStates.edit(_replay, func(race: Dictionary) -> void:
+		race.bots = race.bots.filter(func(one: Dictionary) -> bool: return one.name != "Carl"))
+	await stage.frames(10)
+	check(_by_key("back") == null and _popup() != null, "back in the list")
+	await _press("shuffle")
+	_replay.answer(false, "That rider is no longer in the race.")
+	await stage.frames(8)
+	check(stage.texts().contains("no longer in the race"), "a conflict's sentence")
+
+
+func test_a_refused_start_says_why_once() -> void:
+	var stage := await _page()
+	var preparation: Dictionary = _replay.state("preparation").preparation
+	preparation.missing = ["One thing.", "Another."]
+	preparation.start_offer.refused_text = "One thing. Another."
+	_replay.set_area("preparation", preparation)
+	await stage.frames(8)
+	equal(stage.texts().count("One thing."), 1, "not again in one line")

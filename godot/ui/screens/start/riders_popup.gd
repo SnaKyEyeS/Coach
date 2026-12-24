@@ -27,7 +27,7 @@ const LEVEL_NARROW := 112
 const MASS_NARROW := 52
 const GAP_NARROW := 8
 ## The room beside the weight for the choice of the rider's own.
-const MASS_CHOICE := 56
+const MASS_CHOICE := 68
 ## Where the dropdown writes, and so the words that stand for it.
 const INSET := 14
 const ATTACKS := 150
@@ -109,6 +109,9 @@ func rebuild() -> void:
 				_rebuild_later(), CONNECT_DEFERRED)
 		return
 	_race = state.race
+	# A name that was being typed goes with its rider.
+	if not _race.bots.any(func(one: CoreTypes.RaceBot) -> bool: return one.id == _renaming):
+		_renaming = ""
 	var focus := get_viewport().gui_get_focus_owner()
 	var key := ""
 	var hidden := false
@@ -169,7 +172,7 @@ func _compose() -> void:
 	var title := UI.label("Riders and attacks" if attack == null else "Attack by " + _open_name(), "H2")
 	title.name = "Title"
 	if attack == null:
-		var count := UI.label("%s and you" % _race.bot_count.text, "SmallMuted")
+		var count := UI.label("%s and you" % _race.bot_count.value_text, "SmallMuted")
 		count.size_flags_vertical = Control.SIZE_SHRINK_END
 		add_child(UI.hbox(16, [title, UI.spacer(), count]))
 		add_child(_heads())
@@ -183,11 +186,17 @@ func _compose() -> void:
 	_list.name = "List"
 	_list.get_v_scroll_bar().value_changed.connect(func(_to: float) -> void: _light.call_deferred())
 	add_child(_list)
-	add_child(_road())
-	var words := "Drag a flag to move an attack, or choose it with Tab and the arrows."
-	if attack == null:
-		words += " Riders without one attack when their style tells them to."
-	add_child(UI.paragraph(words, "SmallMuted", 1.3))
+	if _race.length_m == null:
+		var problem := UI.paragraph(Format.text(_race.raw, "problem_text"), "", 1.3)
+		problem.name = "Problem"
+		problem.add_theme_color_override("font_color", Tokens.c("warning"))
+		add_child(problem)
+	else:
+		add_child(_road())
+		var words := "Drag a flag to move an attack, or choose it with Tab and the arrows."
+		if attack == null:
+			words += " Riders without one attack when their style tells them to."
+		add_child(UI.paragraph(words, "SmallMuted", 1.3))
 	if _refusal:
 		var refused := UI.paragraph(_refusal, "", 1.3)
 		refused.name = "Refusal"
@@ -283,9 +292,9 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 			remove = cross
 			shown.append(cross)
 	var style := UI.label(bot.style_text, "Muted")
-	var level := UI.label(bot.level.text, "Muted")
+	var level := UI.label(bot.level.value_text, "Muted")
 	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var mass := UI.label(bot.mass.text, "Muted")
+	var mass := UI.label(bot.mass.value_text, "Muted")
 	mass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var wide := _widths()
 	var line := UI.hbox(wide.gap, [
@@ -293,8 +302,7 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 		_cell(wide.style, _either(UI.margin(style, INSET, 0), _style(bot), quiet, shown)),
 		_cell(wide.level + 2 * Stepper.BUTTON + 2, _either(level, _level(bot), quiet, shown)),
 		_cell(wide.mass + 2 * Stepper.BUTTON + 2, _either(mass, _mass(bot), quiet, shown)),
-		# For "as you": the core is to offer it.
-		_cell(MASS_CHOICE, Control.new()),
+		_cell(MASS_CHOICE, _as_you(bot, shown)),
 		UI.expand(Control.new()) if _is_narrow() else attacks,
 		_cell(Stepper.BUTTON, more) if _is_narrow() else null,
 		_cell(Stepper.BUTTON, remove)])
@@ -312,6 +320,19 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	_show_controls(row, false)
 	_lines.append(row)
 	return row
+
+
+## His weight as the rider's own, or not: the one that holds is filled.
+func _as_you(bot: CoreTypes.RaceBot, shown: Array[Control]) -> Button:
+	var offer := bot.mass_as_you
+	var button := UI.button(offer.label, "NavCurrent" if offer.is_chosen else "Quiet", func() -> void:
+		if not offer.is_chosen:
+			_send(offer.command), HIGH - 2)
+	button.set_meta("focus_key", "as you " + bot.id)
+	button.accessibility_name = "%s: %s" % [bot.name, offer.label]
+	_refuse(button, offer)
+	shown.append(button)
+	return button
 
 
 ## Words and the control that takes their place, one over the other.
@@ -411,29 +432,40 @@ func _style(bot: CoreTypes.RaceBot) -> Control:
 		if styles[i].is_chosen:
 			list.select(i)
 	list.item_selected.connect(func(index: int) -> void: _send(styles[index].command))
+	# With every style refused there is nothing to open it for.
+	if not styles.is_empty() and styles.all(func(one: CoreTypes.Offer) -> bool: return one.refused_text != null):
+		list.disabled = true
+		list.tooltip_text = str(styles[0].refused_text)
 	return list
 
 
 func _level(bot: CoreTypes.RaceBot) -> Control:
 	var level := bot.level
-	var stepper := _stepper("level of " + bot.name, "level " + bot.id, level, _widths().level,
+	var stepper := _stepper(bot, "level of " + bot.name, "level " + bot.id, level, _widths().level,
 		func(value: int) -> void:
 			_send({"edit_race_bot": {"bot_id": bot.id, "change": {"level_percent": value}}}))
 	return stepper
 
 
 func _mass(bot: CoreTypes.RaceBot) -> Control:
-	return _stepper("weight of " + bot.name, "mass " + bot.id, bot.mass, _widths().mass, func(value: int) -> void:
+	return _stepper(bot, "weight of " + bot.name, "mass " + bot.id, bot.mass, _widths().mass, func(value: int) -> void:
 		_send({"edit_race_bot": {"bot_id": bot.id, "change": {"mass_kg": value}}}))
 
 
-func _stepper(name_of: String, key: String, amount: CoreTypes.Amount, width: int, send: Callable) -> Stepper:
+func _stepper(bot: CoreTypes.RaceBot, name_of: String, key: String, amount: CoreTypes.Amount, width: int,
+		send: Callable) -> Stepper:
 	var value := amount.value
-	var stepper := Stepper.new(name_of, amount.text, key, "", false)
+	var stepper := Stepper.new(name_of, amount.value_text, key, "", false)
 	var words := stepper.find_child("Value", true, false) as Label
 	words.custom_minimum_size.x = width
-	stepper.less.disabled = value <= amount.least
-	stepper.more.disabled = value >= amount.most
+	# The steppers have no offer of their own: `mass_as_you`'s refusal is that
+	# of every change by hand.
+	var reason: Variant = bot.mass_as_you.refused_text
+	stepper.less.disabled = reason != null or value <= amount.min
+	stepper.more.disabled = reason != null or value >= amount.max
+	if reason != null:
+		stepper.less.tooltip_text = str(reason)
+		stepper.more.tooltip_text = str(reason)
 	stepper.stepped.connect(func(direction: int) -> void: send.call(value + direction))
 	return stepper
 
@@ -555,7 +587,8 @@ func _road() -> Control:
 	if route != null:
 		preview = CoreTypes.ShownRoute.new(route).preview
 	_profile = RouteProfile.new(preview)
-	_profile.over_a_race(_race.laps.value, _race.raw.length_m, _race.marks, _race.start_text, _race.end_text, true)
+	_profile.over_a_race(_race.laps.value, _race.length_m, _race.marks, str(_race.start_text),
+		str(_race.end_text), true)
 	_profile.name = "Profile"
 	_profile.custom_minimum_size.y = LOW_PROFILE if _window.y < Shell.SHORT else PROFILE
 	_profile.set_meta("focus_key", "race profile")

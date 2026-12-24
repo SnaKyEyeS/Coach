@@ -70,6 +70,9 @@ var _shots := {
 	"race-riders": ["replay:race", "ready", _race.bind("loop", "riders")],
 	"race-riders-20": ["replay:race", "ready", _race.bind("twenty", "riders")],
 	"race-attack": ["replay:race", "ready", _race.bind("loop", "attack")],
+	"race-unreadable": ["replay:race", "ready", _race.bind("unreadable", "")],
+	"race-unreadable-riders": ["replay:race", "ready", _race.bind("unreadable", "riders")],
+	"race-customized": ["replay:race", "ready", _race.bind("custom", "")],
 	"race-refused": ["replay:race", "ready", _race.bind("refused", "")],
 	"race-laps-20": ["replay:race", "ready", _race.bind("most", "")],
 	"race-riders-row": ["replay:race", "ready", _race.bind("loop", "row")],
@@ -384,6 +387,8 @@ func _race(stage: Stage, road: String, open: String) -> void:
 			RaceStates.flat(replay)
 		"away":
 			RaceStates.device_away(replay)
+		"unreadable":
+			RaceStates.unreadable(replay)
 		"twenty":
 			RaceStates.riders(replay, 20)
 	stage.shell.go("start")

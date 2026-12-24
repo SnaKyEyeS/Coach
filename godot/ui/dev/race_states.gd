@@ -51,7 +51,7 @@ static func laps(replay: ReplayCore, count: int) -> void:
 	edit(replay, func(race: Dictionary) -> void:
 		var lap: float = race.length_m / race.laps.value
 		race.laps.value = count
-		race.laps.text = "%d laps" % count
+		race.laps.value_text = "%d laps" % count
 		race.length_m = lap * count
 		race.end_text = "%.1f km" % (race.length_m / 1000.0)
 		var marks: Array = race.marks.filter(func(mark: Dictionary) -> bool: return mark.kind != "lap")
@@ -71,12 +71,17 @@ static func riders(replay: ReplayCore, count: int) -> void:
 		for i in range(first, count):
 			var bot: Dictionary = bots[i % first].duplicate(true)
 			bot.name = names[(i - first) % names.size()]
-			bot.id = bot.name
+			# The recording's ids are the core's; these say nothing either.
+			bot.id = "made-%d" % i
 			bot.attacks = []
+			for offer: Dictionary in bot.offers + [bot.mass_as_you]:
+				if offer.command != null:
+					var arguments: Variant = offer.command.values()[0]
+					arguments.bot_id = bot.id
 			bots.append(bot)
 		race.bots = bots.slice(0, count)
 		race.bot_count.value = count
-		race.bot_count.text = "%d riders" % count)
+		race.bot_count.value_text = "%d riders" % count)
 
 
 ## The road of one of the rider's own routes, from its start to its finish.
@@ -92,7 +97,7 @@ static func one_way(replay: ReplayCore, route_id := "gpx-paterberg") -> void:
 	_place(replay, route_id, route.name)
 	edit(replay, func(race: Dictionary) -> void:
 		race.is_loop = false
-		race.laps = {"value": 1, "least": 1, "most": 1, "text": "Start to finish"}
+		race.laps = {"value": 1, "min": 1, "max": 1, "unit": "", "value_text": "Start to finish"}
 		race.length_m = route.preview.length_m
 		race.end_text = route.preview.length_text
 		race.marks = [race.marks.back()]
@@ -112,6 +117,34 @@ static func flat(replay: ReplayCore) -> void:
 			mark.at_m = mark.at_m * race.length_m / 22336.0
 			marks.append(mark)
 		race.marks = marks)
+
+
+## A road whose file cannot be read: no laps, no places, no attacks. The words
+## are a stand-in: the real ones are the core's.
+static func unreadable(replay: ReplayCore) -> void:
+	var words := "The file of this route cannot be read."
+	replay.set_area("chosen_route", {"route": {"world_id": null, "route_id": "gone", "title": "Lost route",
+		"about_text": "Your route, without a world", "picture_path": null, "preview": null,
+		"problem_text": words}})
+	_place(replay, "gone", "Lost route")
+	edit(replay, func(race: Dictionary) -> void:
+		race.laps = null
+		race.length_m = null
+		race.start_text = null
+		race.end_text = null
+		race.duration = null
+		race.figures = []
+		race.marks = []
+		race.problem_text = words
+		# No number while the road cannot be read, and no change by hand.
+		race.attack_count = null
+		race.attack_count_text = null
+		for offer: Dictionary in race.offers:
+			offer.refused_text = words
+		for bot: Dictionary in race.bots:
+			bot.attacks = []
+			for offer: Dictionary in bot.offers + bot.styles + [bot.mass_as_you]:
+				offer.refused_text = words)
 
 
 static func device_away(replay: ReplayCore) -> void:
