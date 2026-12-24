@@ -28,5 +28,11 @@
 			"name": "Old gate",
 			"at_m": 7400
 		}
-	]
+	],
+	"anchor": {
+		"place": "Muziekberg, Flemish Ardennes",
+		"lat": 50.766,
+		"lon": 3.644,
+		"north_deg": 0
+	}
 }

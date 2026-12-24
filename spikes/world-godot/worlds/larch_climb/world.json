@@ -24,5 +24,11 @@
 			"name": "Meadow",
 			"at_m": 4200
 		}
-	]
+	],
+	"anchor": {
+		"place": "Val Roseg, Pontresina",
+		"lat": 46.488,
+		"lon": 9.897,
+		"north_deg": 200
+	}
 }

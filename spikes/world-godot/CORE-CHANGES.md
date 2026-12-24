@@ -88,3 +88,6 @@ it lives. What is left: closing the app while a world is building.
 - core/main.gd: a harness run that lingers after quit() on Wayland is killed by a watcher (engine hang in ~DisplayServerWayland). tools/bench_all.py: --engine, --size, --tiers, --no-starts, COACH_BENCH_DIR, keeps a hung run's output. (core owner)
 - tools/make_pictures.gd (new), worlds/*/world.gd const PICTURE_AT, picture.webp; tools/make_world_json.gd writes "picture". (core owner)
 - core/world_view.gd: sources are preloaded with load() sliced over frames, not load_threaded_request, which left objects alive at exit; tools/check_leaks.sh. Committed as 7b8e305. (core owner) 2026-12-24
+- core/high.gd: painted shade maps stay at "high" (Larch Climb lost its road shadows); worlds/holloway, old_forest: a lighter "high" shade. (core owner) 2026-12-24
+- core/high.gd, world_view.gd, world_build.gd: switches contact, glow-more, long-shadows (off by default); tools/compare.gd, bench_high.sh/.py. (core owner) 2026-12-24
+- worlds/*/world.gd const ANCHOR; tools/make_world_json.gd writes "anchor". (core owner) 2026-12-24

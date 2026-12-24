@@ -32,5 +32,11 @@
 			"name": "The rise",
 			"at_m": 9600
 		}
-	]
+	],
+	"anchor": {
+		"place": "Avenue of the Giants, California",
+		"lat": 40.253,
+		"lon": -123.822,
+		"north_deg": 0
+	}
 }

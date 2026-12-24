@@ -238,7 +238,7 @@ func run() -> void:
 		_tag("(extras)")
 	_stage_done("extras")
 	if _opts.has("sun-shadows") and not cancelled:
-		High.sunlit(content, settings.get("high", {}))
+		High.sunlit(content, settings.get("high", {}), 0.65 if _opts.has("contact") else 1.0)
 		_stage_done("sunlit")
 	if cancelled:
 		return

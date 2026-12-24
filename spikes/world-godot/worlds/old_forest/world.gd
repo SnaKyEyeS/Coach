@@ -13,6 +13,8 @@ var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 300.0  ## m along the route: the place of picture.webp
+## The real place the route is laid at for a ride's positions (world.json).
+const ANCHOR := {"place": "Avenue of the Giants, California", "lat": 40.253, "lon": -123.822, "north_deg": 0}
 ## The named places of the lap, m along the road, for the app's plan of it.
 const PLAN_PLACES := [["Cathedral", 300], ["Glade", 1780], ["Hollow", 2900], ["Lanterns", 5500], ["Boulders", 8300], ["The rise", 9600]]
 const SUN_AZIMUTH := 262.0
@@ -65,6 +67,8 @@ func settings(_time: String) -> Dictionary:
 		"sun": {"azimuth": SUN_AZIMUTH, "elevation": SUN_ELEVATION, "colour": Color("#f3dfa6")},
 		"fog": {"colour": Color.WHITE, "begin": 1000.0, "end": 9000.0, "curve": 1.0, "max": 0.0, "scatter": 0.0},
 		"fov": 62.0,
+		# A dusk forest is already its own shade; a second one only muddies it.
+		"high": {"shade": Color(0.84, 0.88, 0.95), "leaf_shade": Color(0.88, 0.92, 0.96)},
 	}
 
 
