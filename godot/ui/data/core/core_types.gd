@@ -149,6 +149,13 @@ static func route_picker(core: Node) -> RoutePickerState:
 	return null if from.is_empty() else RoutePickerState.new(from)
 
 
+## The routes found in the folder that is watched.
+## Null before the core has said it.
+static func found_routes(core: Node) -> FoundRoutesState:
+	var from: Dictionary = core.object("found_routes")
+	return null if from.is_empty() else FoundRoutesState.new(from)
+
+
 ## The route that is open large; nothing without one.
 ## Null before the core has said it.
 static func route_map(core: Node) -> RouteMapState:
@@ -285,6 +292,10 @@ class Action:
 	const PUBLISH := "publish"
 	## Make the file that is missing.
 	const MAKE_FILE := "make_file"
+	## Take it into the app.
+	const IMPORT := "import"
+	## Do not offer it again.
+	const IGNORE := "ignore"
 	## Send the last message again.
 	const TRY_AGAIN := "try_again"
 	## Sign in to Claude.
@@ -2294,6 +2305,96 @@ class FitnessToday:
 	var form_text: String:
 		get:
 			return raw["form_text"]
+
+
+## A route in the folder that is watched.
+class FoundRoute:
+	extends Read
+
+	## What commands name it by.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## Its file.
+	var file_name: String:
+		get:
+			return raw["file_name"]
+
+	## Its length.
+	var length_m: float:
+		get:
+			return raw["length_m"]
+
+	## That in words: "29 km".
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## What it climbs.
+	var ascent_m: float:
+		get:
+			return raw["ascent_m"]
+
+	## That in words: "272 m".
+	var ascent_text: String:
+		get:
+			return raw["ascent_text"]
+
+	## It in a line: "New route found: Koppenberg · 29 km · 272 m".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Take it in, or do not offer it again.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
+## The routes found in the folder that is watched.
+class FoundRoutesState:
+	extends Read
+
+	## The folder; none if none is watched. A text, or null.
+	var folder_path: Variant:
+		get:
+			return raw["folder_path"]
+
+	## Why it cannot be looked at now. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+	## What has come since he chose the folder, in the order it came.
+	var arrived: Array[FoundRoute]:
+		get:
+			var all: Array[FoundRoute] = []
+			for one: Dictionary in raw["arrived"]:
+				all.append(FoundRoute.new(one))
+			return all
+
+	## What was there when he chose it, by name: to pick from, once.
+	var there_already: Array[FoundRoute]:
+		get:
+			var all: Array[FoundRoute] = []
+			for one: Dictionary in raw["there_already"]:
+				all.append(FoundRoute.new(one))
+			return all
+
+	## Puts away what is left of those; none if there are none. May be null.
+	var put_away: Offer:
+		get:
+			var value: Variant = raw["put_away"]
+			return Offer.new(value) if value is Dictionary else null
 
 
 ## What a finished test says.

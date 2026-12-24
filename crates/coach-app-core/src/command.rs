@@ -157,6 +157,12 @@ pub enum Command {
     ImportFile {
         path: String,
     },
+    ImportFound {
+        id: String,
+    },
+    IgnoreFound {
+        ids: Vec<String>,
+    },
     CheckWorkout {
         json: String,
     },
@@ -519,6 +525,8 @@ impl App {
             C::DeleteRide { id } => self.answer(self.delete_ride(id), done),
             C::ReindexRides => self.answer(self.reindex_rides(), done),
             C::ImportFile { path } => self.answer(self.import_file(path), Answer::Imported),
+            C::ImportFound { id } => self.answer(self.import_found(id), Answer::Imported),
+            C::IgnoreFound { ids } => self.answer(self.ignore_found(ids), done),
             C::CheckWorkout { json } => self.answer(self.check_workout(json), |check| {
                 Answer::Checked(Box::new(check))
             }),

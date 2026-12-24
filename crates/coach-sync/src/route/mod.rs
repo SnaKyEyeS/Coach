@@ -8,6 +8,7 @@
 //! The file itself is kept in the directory of courses and read again when the
 //! course is ridden, so a change of the smoothing applies to every route.
 
+mod folder;
 mod geodesic;
 mod profile;
 
@@ -25,6 +26,7 @@ use roxmltree::Node;
 use crate::hash::hex_hash;
 use crate::xml::{child_text, parse, place};
 
+pub use folder::{RouteFile, RouteFolder, Stamp};
 pub(crate) use geodesic::distance;
 pub(crate) use profile::Profile;
 pub use profile::Smoothing;

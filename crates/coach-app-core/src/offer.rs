@@ -82,6 +82,10 @@ pub enum Action {
     Publish,
     /// Make the file that is missing.
     MakeFile,
+    /// Take it into the app.
+    Import,
+    /// Do not offer it again.
+    Ignore,
     /// Send the last message again.
     TryAgain,
     /// Sign in to Claude.

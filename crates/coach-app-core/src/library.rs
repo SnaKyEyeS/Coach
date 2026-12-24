@@ -293,7 +293,7 @@ pub struct WorkoutCheck {
 }
 
 /// The kinds of file, by what is in them: extensions are often wrong.
-fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<FileImport> {
+pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<FileImport> {
     let file = |problems: Problems| AppError::File {
         name: name.to_owned(),
         problems,

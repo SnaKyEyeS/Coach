@@ -8,8 +8,10 @@
 //!   other zooms or for later. There is no way here to ask for an area.
 //! - **A name of its own**, the same with every request and from version to version
 //!   ([`CLIENT`]), without anything about who uses it. No `Referer`.
-//! - **Kept on disk** as long as the server says, or seven days if it does not say. After
-//!   that it is asked whether the tile has changed, and not for the tile.
+//! - **Kept on disk** as long as the server says, and a day at least; seven days if it does
+//!   not say, or says a time that has passed. After that it is asked whether the tile has
+//!   changed, and not for the tile.
+//! - **Not without end**: [`trim`] removes those that were not looked at for longest.
 //! - **The address is a setting**, so that it can be changed without a new version.
 //! - **Left alone when it says no**: see [`Tiles::pause`].
 //! - The words of [`ATTRIBUTION`] have to stand on every picture with these tiles.
@@ -42,8 +44,11 @@ const TILE_PX: f64 = 256.0;
 const CLOSEST: u8 = 16;
 /// Of the picture, left free around the route on each side.
 const MARGIN: f64 = 0.08;
-/// How long a tile is kept if the server does not say.
+/// How long a tile is good if the server does not say, by its rules.
 const KEPT: SignedDuration = SignedDuration::from_hours(7 * 24);
+/// How long it is good at least, whatever the server says: looking at the same map twice in a
+/// day asks for nothing.
+const LEAST: SignedDuration = SignedDuration::from_hours(24);
 /// Largest tile taken.
 const LARGEST: u64 = 2 * 1024 * 1024;
 const CONNECT: Duration = Duration::from_secs(10);
@@ -244,6 +249,43 @@ impl std::fmt::Debug for Tiles {
     }
 }
 
+/// Removes tiles below the directory given to [`Tiles::new`], of whichever server, until they
+/// take no more than so many bytes. Those that were not looked at for longest go first.
+///
+/// # Errors
+/// If the directory cannot be read. One that is not there has nothing to remove.
+pub fn trim(directory: &Path, most_bytes: u64) -> std::io::Result<()> {
+    let mut pictures = Vec::new();
+    let mut open = vec![directory.to_owned()];
+    while let Some(directory) = open.pop() {
+        let entries = match fs::read_dir(&directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            entries => entries?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            let (path, data) = (entry.path(), entry.metadata()?);
+            if data.is_dir() {
+                open.push(path);
+            } else if path.extension().is_some_and(|kind| kind != "json") {
+                pictures.push((data.modified()?, data.len(), path));
+            }
+        }
+    }
+    let mut bytes: u64 = pictures.iter().map(|(_, size, _)| size).sum();
+    pictures.sort();
+    for (_, size, path) in pictures {
+        if bytes <= most_bytes {
+            break;
+        }
+        // The note first: a picture without one is fetched anew.
+        let _ = fs::remove_file(path.with_extension("json"));
+        fs::remove_file(&path)?;
+        bytes -= size;
+    }
+    Ok(())
+}
+
 impl Tiles {
     /// The server at an address with `{z}`, `{x}` and `{y}` in it; its tiles are kept below
     /// this directory.
@@ -292,13 +334,16 @@ impl Tiles {
         serde_json::from_slice(&fs::read(self.note_path(tile)).ok()?).ok()
     }
 
-    /// The tile as it is kept, and whether it is as good as asked for now.
+    /// The tile as it is kept, and whether it is as good as asked for now. It counts as looked
+    /// at, for [`trim`].
     #[must_use]
     pub fn kept(&self, tile: Tile, now: Timestamp) -> Option<(PathBuf, bool)> {
         let note = self.note(tile)?;
         let path = self.note_path(tile).with_file_name(&note.file);
-        path.is_file()
-            .then(|| (path, note.expires_ms > now.as_millisecond()))
+        let file = fs::File::options().append(true).open(&path).ok()?;
+        // A tile that cannot be marked only goes sooner.
+        let _ = file.set_modified(now.into());
+        Some((path, note.expires_ms > now.as_millisecond()))
     }
 
     /// Until when the server is left alone, if it is.
@@ -420,30 +465,33 @@ fn wait<B>(response: &Response<B>) -> Option<Duration> {
     value.trim().parse().ok().map(Duration::from_secs)
 }
 
-/// Until when an answer is good, as the server says.
+/// Until when a tile that was just answered for is good: as long as the server says, but a
+/// day at least. If it says nothing, or something that has passed already, as a copy out of
+/// its cache may, then as long as its rules name for that case.
 fn expiry<B>(response: &Response<B>, now: Timestamp) -> Timestamp {
     let header = |name| response.headers().get(name)?.to_str().ok();
     let control = header("cache-control").unwrap_or_default().to_lowercase();
     let mut parts = control.split(',').map(str::trim);
-    if parts
+    let after = |time| now.checked_add(time).unwrap_or(now);
+    // It may have lain in a cache of theirs for a while.
+    let spent = header("age").and_then(|age| age.trim().parse::<i64>().ok());
+    let is_never = parts
         .clone()
-        .any(|part| part == "no-cache" || part == "no-store")
-    {
-        return now;
-    }
+        .any(|part| part == "no-cache" || part == "no-store");
     let age = parts.find_map(|part| part.strip_prefix("max-age=")?.parse::<i64>().ok());
-    if let Some(age) = age {
-        // It may have lain in a cache of theirs for a while.
-        let spent = header("age").and_then(|age| age.trim().parse::<i64>().ok());
-        let left = (age - spent.unwrap_or(0)).clamp(0, 366 * 24 * 3600);
-        return now
-            .checked_add(SignedDuration::from_secs(left))
-            .unwrap_or(now);
-    }
-    let said = header("expires").and_then(|date| jiff::fmt::rfc2822::parse(date).ok());
-    match said {
-        Some(until) => until.timestamp(),
-        None => now.checked_add(KEPT).unwrap_or(now),
+    let said = match age {
+        _ if is_never => return after(LEAST),
+        Some(age) => {
+            let left = (age - spent.unwrap_or(0)).clamp(0, 366 * 24 * 3600);
+            Some(after(SignedDuration::from_secs(left)))
+        }
+        None => header("expires")
+            .and_then(|date| jiff::fmt::rfc2822::parse(date).ok())
+            .map(|until| until.timestamp()),
+    };
+    match said.filter(|until| *until > now) {
+        Some(until) => until.max(after(LEAST)),
+        None => after(KEPT),
     }
 }
 

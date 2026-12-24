@@ -10,7 +10,7 @@ use coach_core::course::{Course, LatLon};
 use coach_core::model::settings::{MAPS_SERVER, MAPS_SHOWN};
 use coach_core::model::{CourseInfo, Id};
 use coach_core::units::Metres;
-use coach_sync::tiles::{ATTRIBUTION, Frame, Tile, TileError, Tiles};
+use coach_sync::tiles::{ATTRIBUTION, Frame, Tile, TileError, Tiles, trim};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
@@ -150,6 +150,9 @@ struct Errand {
     server: Arc<std::sync::Mutex<Option<Tiles>>>,
 }
 
+/// Most bytes of tiles on disk: some three thousand tiles, or two hundred maps.
+const MOST_ON_DISK: u64 = 100 * 1024 * 1024;
+
 /// Shows a route, with the tiles that are kept already.
 fn open(core: &Core, route_id: &str, width_px: u32, height_px: u32) -> Result<Option<Errand>> {
     let nowhere = || AppError::Invalid("This road has no place on a map.".to_owned());
@@ -265,7 +268,14 @@ impl App {
             let opened = app.submit(move |core| open(core, &route_id, width_px, height_px));
             if let Some(errand) = opened.await? {
                 let core = Arc::downgrade(app.core());
-                tokio::task::spawn_blocking(move || fetch(&core, errand));
+                tokio::task::spawn_blocking(move || {
+                    fetch(&core, errand);
+                    // Only what was fetched makes them more.
+                    if let Some(core) = core.upgrade() {
+                        // What cannot be removed now is tried again after the next map.
+                        let _ = trim(&core.store.data_dir().map_tiles(), MOST_ON_DISK);
+                    }
+                });
             }
             Ok(())
         })

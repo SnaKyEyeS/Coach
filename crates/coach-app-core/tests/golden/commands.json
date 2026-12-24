@@ -190,9 +190,21 @@
       "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
+  "ignore_found": {
+    "ignore_found": {
+      "ids": [
+        "0123456789abcdef0123456789abcdef"
+      ]
+    }
+  },
   "import_file": {
     "import_file": {
       "path": "/home/rider/tempo.zwo"
+    }
+  },
+  "import_found": {
+    "import_found": {
+      "id": "0123456789abcdef0123456789abcdef"
     }
   },
   "leave_ride": "leave_ride",

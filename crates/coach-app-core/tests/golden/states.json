@@ -5657,6 +5657,167 @@
       }
     }
   },
+  "found_routes, after the ride": {
+    "revision": 1,
+    "state": {
+      "found_routes": {
+        "arrived": [],
+        "folder_path": null,
+        "problem_text": null,
+        "put_away": null,
+        "there_already": []
+      }
+    }
+  },
+  "found_routes, before the ride": {
+    "revision": 1,
+    "state": {
+      "found_routes": {
+        "arrived": [],
+        "folder_path": null,
+        "problem_text": null,
+        "put_away": null,
+        "there_already": []
+      }
+    }
+  },
+  "found_routes, empty": {
+    "revision": 1,
+    "state": {
+      "found_routes": {
+        "arrived": [],
+        "folder_path": null,
+        "problem_text": null,
+        "put_away": null,
+        "there_already": []
+      }
+    }
+  },
+  "found_routes, in the ride": {
+    "revision": 1,
+    "state": {
+      "found_routes": {
+        "arrived": [],
+        "folder_path": null,
+        "problem_text": null,
+        "put_away": null,
+        "there_already": []
+      }
+    }
+  },
+  "found_routes, some": {
+    "revision": 4,
+    "state": {
+      "found_routes": {
+        "arrived": [
+          {
+            "ascent_m": 59.999999999999986,
+            "ascent_text": "60 m",
+            "file_name": "after.gpx",
+            "id": "7f576717393740f4af8dc3790baf748d",
+            "length_m": 2225.70160589939,
+            "length_text": "2.2 km",
+            "name": "Koppenberg",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "import",
+                "command": {
+                  "import_found": {
+                    "id": "7f576717393740f4af8dc3790baf748d"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Import",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "ignore",
+                "command": {
+                  "ignore_found": {
+                    "ids": [
+                      "7f576717393740f4af8dc3790baf748d"
+                    ]
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Ignore",
+                "refused_text": null
+              }
+            ],
+            "text": "New route found: Koppenberg · 2.2 km · 60 m"
+          }
+        ],
+        "folder_path": "/home/rider/Downloads",
+        "problem_text": null,
+        "put_away": {
+          "about_text": "They are not offered again.",
+          "action": "ignore",
+          "command": {
+            "ignore_found": {
+              "ids": [
+                "9e4b7ad009a798e406898dfeea868569"
+              ]
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Leave the rest",
+          "refused_text": null
+        },
+        "there_already": [
+          {
+            "ascent_m": 39.99999999999999,
+            "ascent_text": "40 m",
+            "file_name": "before.gpx",
+            "id": "9e4b7ad009a798e406898dfeea868569",
+            "length_m": 2225.2522640148272,
+            "length_text": "2.2 km",
+            "name": "Paterberg",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "import",
+                "command": {
+                  "import_found": {
+                    "id": "9e4b7ad009a798e406898dfeea868569"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Import",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "ignore",
+                "command": {
+                  "ignore_found": {
+                    "ids": [
+                      "9e4b7ad009a798e406898dfeea868569"
+                    ]
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Ignore",
+                "refused_text": null
+              }
+            ],
+            "text": "Paterberg · 2.2 km · 40 m"
+          }
+        ]
+      }
+    }
+  },
   "launch, after a crash": {
     "revision": 2,
     "state": {

@@ -205,7 +205,7 @@ impl SettingSpec {
             "interface" => "Display",
             "sync" => "intervals.icu",
             "coach" => "Coach",
-            "maps" => "Maps",
+            "maps" | "routes" => "Routes and maps",
             _ => "Riding",
         }
     }
@@ -474,6 +474,16 @@ pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
     "%",
 );
 
+/// The folder that is watched for routes (the owner, 2026-12-24): what comes there is offered.
+pub static ROUTES_FOLDER: Setting<String> = Setting::text(
+    "routes.folder",
+    "Folder watched for routes",
+    "New GPX files there, such as the ones you download from Komoot, are offered to you while \
+     the app runs. Nothing is taken in without your word, and nothing else in the folder is \
+     looked at. Empty: no folder is watched.",
+    "",
+);
+
 /// Whether imported routes are shown over a map (the owner, 2026-12-24).
 pub static MAPS_SHOWN: Setting<bool> = Setting::toggle(
     "maps.shown",
@@ -617,6 +627,7 @@ pub static ALL: &[&SettingSpec] = &[
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
     &WORLDS_DIRECTORY.spec,
+    &ROUTES_FOLDER.spec,
     &MAPS_SHOWN.spec,
     &MAPS_SERVER.spec,
     &ZONE_BAR.spec,

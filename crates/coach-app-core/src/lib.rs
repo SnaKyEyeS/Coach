@@ -119,6 +119,7 @@ pub mod devices;
 pub mod efforts;
 mod error;
 pub mod fitness;
+pub mod found;
 pub mod ftp_test;
 pub mod launch;
 pub mod library;

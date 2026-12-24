@@ -196,6 +196,12 @@ fn commands() -> Vec<Command> {
         C::ImportFile {
             path: "/home/rider/tempo.zwo".to_owned(),
         },
+        C::ImportFound {
+            id: "0123456789abcdef0123456789abcdef".to_owned(),
+        },
+        C::IgnoreFound {
+            ids: vec!["0123456789abcdef0123456789abcdef".to_owned()],
+        },
         C::CheckWorkout {
             json: workout.to_json(),
         },
@@ -416,6 +422,16 @@ fn platform() -> String {
 }
 
 /// Every state in every stage of a ride, and the answers and failures on the way.
+/// A road of two kilometres that climbs so many metres.
+fn found_gpx(name: &str, climbs: u32) -> String {
+    format!(
+        r#"<gpx version="1.1"><trk><name>{name}</name><trkseg>
+        <trkpt lat="50.80" lon="3.60"><ele>20</ele></trkpt>
+        <trkpt lat="50.82" lon="3.60"><ele>{}</ele></trkpt></trkseg></trk></gpx>"#,
+        20 + climbs
+    )
+}
+
 #[tokio::test(start_paused = true)]
 async fn every_state_answer_and_failure_can_be_sent() {
     let bench = Bench::with(|root, options| {
@@ -700,6 +716,24 @@ async fn every_state_answer_and_failure_can_be_sent() {
         "left": 0.25, "top": -0.125, "width": 0.25, "height": 0.375,
     }]);
     ask(Command::CloseRouteMap).await;
+    // A folder with a route in it, and one that comes.
+    let downloads = bench.root.path().join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    std::fs::write(downloads.join("before.gpx"), found_gpx("Paterberg", 40)).unwrap();
+    let folder = SettingValue::Text(downloads.display().to_string());
+    app.set_setting("routes.folder", folder).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(16)).await;
+    std::fs::write(downloads.join("after.gpx"), found_gpx("Koppenberg", 60)).unwrap();
+    tokio::time::sleep(Duration::from_secs(16)).await;
+    let mut found_routes = round_trip(&app.snapshot(Area::FoundRoutes));
+    shorten(&mut found_routes);
+    let folder = &mut found_routes["state"]["found_routes"]["folder_path"];
+    assert!(folder.is_string());
+    *folder = "/home/rider/Downloads".into();
+    app.set_setting("routes.folder", SettingValue::Text(String::new()))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(6)).await;
     ask(Command::StartRide).await;
     // On the way up the hill, not where it turns.
     bench.ride_for(Duration::from_secs(70)).await;
@@ -713,6 +747,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut json);
     states.insert("launch, after a crash".to_owned(), json);
     states.insert("route_map, open".to_owned(), open_map);
+    states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();
     let saved = other

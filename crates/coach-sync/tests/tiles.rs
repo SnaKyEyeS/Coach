@@ -13,7 +13,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use coach_core::course::LatLon;
-use coach_sync::tiles::{Frame, SERVER, Tile, TileError, Tiles};
+use coach_sync::tiles::{Frame, SERVER, Tile, TileError, Tiles, trim};
 use jiff::{Timestamp, ToSpan as _};
 
 const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\nnot really";
@@ -79,7 +79,7 @@ fn start() -> Timestamp {
 #[test]
 fn a_tile_is_asked_for_once_with_a_name_and_nothing_about_the_rider() {
     let server = Server::new(&[(
-        "200 OK\r\nCache-Control: max-age=3600\r\nETag: \"a1\"",
+        "200 OK\r\nCache-Control: max-age=172800\r\nETag: \"a1\"",
         PICTURE,
     )]);
     let root = tempfile::tempdir().unwrap();
@@ -89,7 +89,7 @@ fn a_tile_is_asked_for_once_with_a_name_and_nothing_about_the_rider() {
     assert_eq!(path.extension().unwrap(), "png");
     // Another run of the app has it still.
     let mut tiles = Tiles::new(&server.template, root.path()).unwrap();
-    assert_eq!(tiles.get(TILE, start() + 59.minutes()).unwrap(), path);
+    assert_eq!(tiles.get(TILE, start() + 47.hours()).unwrap(), path);
     let [head] = &server.heads()[..] else {
         panic!("{:?}", server.heads());
     };
@@ -112,18 +112,18 @@ fn a_tile_is_asked_for_once_with_a_name_and_nothing_about_the_rider() {
 
 #[test]
 fn one_that_has_expired_is_asked_about_and_not_fetched_again() {
-    let dated = "200 OK\r\nCache-Control: max-age=3600\r\nAge: 600\r\nETag: \"a1\"\r\n\
+    let dated = "200 OK\r\nCache-Control: max-age=172800\r\nAge: 7200\r\nETag: \"a1\"\r\n\
                  Last-Modified: Wed, 23 Dec 2026 10:00:00 GMT";
     let server = Server::new(&[
         (dated, PICTURE),
-        ("304 Not Modified\r\nCache-Control: max-age=7200", b""),
+        ("304 Not Modified\r\nCache-Control: max-age=259200", b""),
         ("200 OK", b"\xff\xd8\xff another"),
     ]);
     let root = tempfile::tempdir().unwrap();
     let mut tiles = Tiles::new(&server.template, root.path()).unwrap();
     let path = tiles.get(TILE, start()).unwrap();
-    // Ten minutes of its hour had passed at the server.
-    let later = start() + 51.minutes();
+    // Two hours of its two days had passed at the server.
+    let later = start() + 47.hours();
     assert_eq!(tiles.kept(TILE, later), Some((path.clone(), false)));
     assert_eq!(tiles.get(TILE, later).unwrap(), path);
     let head = &server.heads()[1];
@@ -133,10 +133,10 @@ fn one_that_has_expired_is_asked_about_and_not_fetched_again() {
         "{head}"
     );
     // It counts from then, as the server said.
-    let good = later + 119.minutes();
+    let good = later + 71.hours();
     assert_eq!(tiles.kept(TILE, good), Some((path.clone(), true)));
     // Changed at last. Without a word about how long it is good, seven days.
-    let changed = later + 121.minutes();
+    let changed = later + 73.hours();
     let new = tiles.get(TILE, changed).unwrap();
     assert_eq!(new.extension().unwrap(), "jpg");
     assert_eq!(
@@ -147,6 +147,55 @@ fn one_that_has_expired_is_asked_about_and_not_fetched_again() {
         tiles.kept(TILE, changed + (7 * 24 + 1).hours()),
         Some((new, false))
     );
+}
+
+/// Seen on the real server (2026-12-24): a tile out of its cache arrived thirteen seconds
+/// after it had expired. It would have been asked for at every look at the map.
+#[test]
+fn a_tile_that_was_just_fetched_is_good_for_a_while_whatever_is_said_of_it() {
+    let past = "200 OK\r\nETag: \"a\"\r\nExpires: Thu, 24 Dec 2026 17:59:47 GMT";
+    let spent = "200 OK\r\nCache-Control: max-age=600\r\nAge: 613";
+    let short = "200 OK\r\nCache-Control: max-age=60";
+    let never = "200 OK\r\nCache-Control: no-cache";
+    let long = "200 OK\r\nExpires: Sun, 03 Jan 2027 18:00:00 GMT";
+    let answers = [past, spent, short, never, long].map(|head| (head, PICTURE));
+    let server = Server::new(&answers);
+    let root = tempfile::tempdir().unwrap();
+    let mut tiles = Tiles::new(&server.template, root.path()).unwrap();
+    let days = |days: i64| (days * 24).hours();
+    // Of what had expired nothing is known: seven days. What is good for a moment is kept
+    // for a day. What is good for longer, as long as is said.
+    for (x, kept) in [(0, 7), (1, 7), (2, 1), (3, 1), (4, 10)] {
+        let tile = Tile { x, ..TILE };
+        tiles.get(tile, start()).unwrap();
+        let is_good = |at: Timestamp| tiles.kept(tile, at).unwrap().1;
+        assert!(is_good(start() + days(kept) - 1.minute()), "{x}");
+        assert!(!is_good(start() + days(kept) + 1.minute()), "{x}");
+    }
+}
+
+#[test]
+fn the_tiles_that_were_not_looked_at_for_longest_go_first() {
+    let answer = ("200 OK\r\nCache-Control: max-age=864000", PICTURE);
+    let server = Server::new(&[answer; 4]);
+    let root = tempfile::tempdir().unwrap();
+    let mut tiles = Tiles::new(&server.template, root.path()).unwrap();
+    let tile = |x| Tile { x, ..TILE };
+    for x in 0..4 {
+        let at = start() + i64::from(x).minutes();
+        tiles.get(tile(x), at).unwrap();
+        tiles.kept(tile(x), at).unwrap();
+    }
+    // The oldest is looked at once more.
+    let later = start() + 1.hour();
+    tiles.get(tile(0), later).unwrap();
+    let size = PICTURE.len() as u64;
+    let there = |tiles: &Tiles| [0, 1, 2, 3].map(|x| tiles.kept(tile(x), later).is_some());
+    trim(root.path(), 2 * size).unwrap();
+    assert_eq!(there(&tiles), [true, false, false, true]);
+    trim(root.path(), 0).unwrap();
+    assert_eq!(there(&tiles), [false; 4]);
+    trim(&root.path().join("nowhere"), 0).unwrap();
 }
 
 #[test]
@@ -162,7 +211,7 @@ fn a_server_that_says_no_is_left_alone_longer_each_time() {
     let old = tiles.get(TILE, start()).unwrap();
     let other = Tile { x: 8391, ..TILE };
     // An old one does until then; of one that was never there it is said why.
-    let now = start() + 5.minutes();
+    let now = start() + 25.hours();
     assert_eq!(tiles.get(TILE, now).unwrap(), old);
     assert_eq!(tiles.get(other, now + 30.seconds()), Err(TileError::Paused));
     assert_eq!(server.heads().len(), 2);
@@ -189,6 +238,7 @@ fn a_server_that_says_no_is_left_alone_longer_each_time() {
 
 /// A few tiles of a public place, once, to see that the real server answers as is thought.
 /// Never a route of the rider's.
+/// It was done on 2026-12-24 and went as it should: not again without a reason.
 #[test]
 #[ignore = "asks the real map server for a few tiles: see the head of this file"]
 fn the_centre_of_brussels() {
@@ -206,12 +256,16 @@ fn the_centre_of_brussels() {
     let root = tempfile::tempdir().unwrap();
     let mut tiles = Tiles::new(SERVER, root.path()).unwrap();
     let now = Timestamp::now();
+    // Nine at most: at the nearest zoom a tile is drawn 181 to 362 pixels wide.
     for tile in &wanted {
         let path = tiles.get(*tile, now).unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
         let note = std::fs::read_to_string(path.with_extension("json")).unwrap();
-        let size = std::fs::metadata(&path).unwrap().len();
-        println!("{size} bytes, {}", note);
-        let (_, is_good) = tiles.kept(*tile, now).unwrap();
-        assert!(is_good, "it has expired already");
+        println!("{} bytes, {note}", std::fs::metadata(&path).unwrap().len());
+        let note: serde_json::Value = serde_json::from_str(&note).unwrap();
+        // What it takes to ask later whether it has changed.
+        assert!(note["etag"].is_string() || note["last_modified"].is_string());
+        // By our rule, whatever the server says of it.
+        assert!(tiles.kept(*tile, now + 23.hours()).unwrap().1);
     }
 }

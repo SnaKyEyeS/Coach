@@ -44,8 +44,8 @@ use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, coach, devices, fitness, ftp_test, launch, library, maps, plan, prepare, proposals,
-    review, ride, rider, settings, sync, worlds,
+    calendar, coach, devices, fitness, found, ftp_test, launch, library, maps, plan, prepare,
+    proposals, review, ride, rider, settings, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -151,6 +151,7 @@ pub(crate) struct Core {
     pub(crate) replays: Mutex<review::ReplayCache>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
+    pub(crate) found: Mutex<found::Found>,
     pub(crate) tests: Mutex<ftp_test::KnownTests>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
@@ -456,6 +457,7 @@ impl App {
             replays: Mutex::default(),
             worlds: Mutex::default(),
             maps: Mutex::default(),
+            found: Mutex::default(),
             tests: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
@@ -492,6 +494,7 @@ impl App {
         });
         tokio::spawn(work(Arc::downgrade(&core), queue));
         tokio::spawn(heartbeat(Arc::downgrade(&core), today));
+        tokio::spawn(found::watch(Arc::downgrade(&core)));
         let app = Self { core };
         devices::start(&app)?;
         launch::start(&app);

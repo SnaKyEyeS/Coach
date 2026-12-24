@@ -176,6 +176,28 @@ async fn the_line_is_there_first_and_the_tiles_come_under_it() {
 }
 
 #[tokio::test]
+async fn old_tiles_make_room_for_those_of_a_new_map() {
+    let server = Server::new("200 OK");
+    let bench = ready(&server).await;
+    // More than all may take, and not looked at since long ago. It has no content on disk.
+    let old = bench.root.path().join("data/map-tiles/another-server/3/1");
+    std::fs::create_dir_all(&old).unwrap();
+    let old = old.join("2.png");
+    let file = std::fs::File::create(&old).unwrap();
+    file.set_len(101 * 1024 * 1024).unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    drop(file);
+    open(&bench).await.unwrap();
+    let map = until(&bench, |map| map["is_loading"] == false).await;
+    until(&bench, |_| !old.exists()).await;
+    for tile in map["tiles"].as_array().unwrap() {
+        assert!(std::path::Path::new(tile["path"].as_str().unwrap()).is_file());
+    }
+    bench.app.close().await;
+}
+
+#[tokio::test]
 async fn closed_nothing_more_is_asked_for() {
     let server = Server::new("200 OK");
     let bench = ready(&server).await;
