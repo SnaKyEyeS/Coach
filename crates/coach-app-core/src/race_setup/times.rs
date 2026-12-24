@@ -74,6 +74,25 @@ impl Times {
 /// How long that takes, as far as it is known. The first time it is asked, the work begins;
 /// once it is done the state is shown again.
 pub(super) fn ask(core: &Arc<Core>, question: Option<Question>) -> Time {
+    ask_by(core, question, |question, is_waiting| {
+        estimate(
+            &question.race,
+            &question.course,
+            question.riding,
+            question.ftp,
+            question.mass_kg,
+            is_waiting,
+        )
+    })
+}
+
+/// The same, with the work given: it asks now and then whether somebody is still waiting, and
+/// ends if nobody is.
+fn ask_by(
+    core: &Arc<Core>,
+    question: Option<Question>,
+    work: impl FnOnce(&Question, &dyn Fn() -> bool) -> Option<Duration> + Send + 'static,
+) -> Time {
     let mut times = lock(&core.race_times);
     if let Some(asked) = &times.asked
         && Some(&asked.question) == question.as_ref()
@@ -95,14 +114,7 @@ pub(super) fn ask(core: &Arc<Core>, question: Option<Question>) -> Time {
     let app = Arc::downgrade(core);
     core.handle().spawn_blocking(move || {
         let is_waiting = || !is_dropped.load(Ordering::Relaxed) && app.strong_count() > 0;
-        let time = estimate(
-            &question.race,
-            &question.course,
-            question.riding,
-            question.ftp,
-            question.mass_kg,
-            is_waiting,
-        );
+        let time = work(&question, &is_waiting);
         if let Some(core) = app.upgrade() {
             answer(&App::of(&core), &is_dropped, time);
         }
@@ -162,8 +174,15 @@ mod tests {
         }
     }
 
-    /// Days of work in a test, unless somebody drops it.
-    const FOR_EVER: f64 = 1_500_000.0;
+    /// Asks for work that has no end of its own: that it ends proves that it was dropped.
+    fn ask_for_ever(app: &App, metres: f64) -> Time {
+        ask_by(app.core(), Some(question(metres)), |_, is_waiting| {
+            while is_waiting() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            None
+        })
+    }
 
     fn app() -> (tempfile::TempDir, App) {
         let root = tempfile::tempdir().unwrap();
@@ -193,13 +212,13 @@ mod tests {
     async fn the_work_on_a_race_that_is_no_longer_prepared_ends() {
         let (_root, app) = app();
         let core = app.core();
-        assert_eq!(ask(core, Some(question(FOR_EVER))), Time::Unfinished);
+        assert_eq!(ask_for_ever(&app, 1000.0), Time::Unfinished);
         let first = flag(&app);
         // Asked again it goes on.
-        assert_eq!(ask(core, Some(question(FOR_EVER))), Time::Unfinished);
+        assert_eq!(ask_for_ever(&app, 1000.0), Time::Unfinished);
         assert!(Arc::ptr_eq(&first, &flag(&app)) && !first.load(Ordering::Relaxed));
         // Another one takes its place.
-        assert_eq!(ask(core, Some(question(FOR_EVER + 1.0))), Time::Unfinished);
+        assert_eq!(ask_for_ever(&app, 2000.0), Time::Unfinished);
         ended(&first).await;
         // And none at all.
         let second = flag(&app);
@@ -211,13 +230,12 @@ mod tests {
     #[tokio::test]
     async fn an_answer_to_an_old_question_is_not_taken_for_one_to_the_present() {
         let (_root, app) = app();
-        let core = app.core();
-        ask(core, Some(question(FOR_EVER)));
+        ask_for_ever(&app, 1000.0);
         let old = flag(&app);
-        ask(core, Some(question(FOR_EVER + 1.0)));
+        ask_for_ever(&app, 2000.0);
         // It was just done when the other one was asked.
         answer(&app, &old, Some(Duration::from_secs(60)));
-        let now = || ask(core, Some(question(FOR_EVER + 1.0)));
+        let now = || ask_for_ever(&app, 2000.0);
         assert_eq!(now(), Time::Unfinished);
         answer(&app, &flag(&app), Some(Duration::from_secs(90)));
         assert_eq!(now(), Time::About(Duration::from_secs(90)));
@@ -228,11 +246,11 @@ mod tests {
     async fn nothing_is_begun_once_the_app_closes() {
         let (_root, app) = app();
         let core = app.core();
-        ask(core, Some(question(FOR_EVER)));
+        ask_for_ever(&app, 1000.0);
         let running = flag(&app);
         close(core);
         ended(&running).await;
-        assert_eq!(ask(core, Some(question(FOR_EVER))), Time::Unknown);
+        assert_eq!(ask_for_ever(&app, 1000.0), Time::Unknown);
         assert!(lock(&core.race_times).asked.is_none());
         app.close().await;
     }
