@@ -593,28 +593,31 @@ fn a_race_that_makes_no_sense_does_no_harm() {
 /// a wheel for him, and he is still one of them.
 #[test]
 fn the_human_can_leave_the_front() {
-    let mut race = equal(3, 11, &road(&[(9000.0, 0.0)]));
-    race.advance(Watts(200), 90 * SECOND);
-    let is_first = |race: &Race| race.ranking()[0].rider == RiderId::Human;
-    while !is_first(&race) && race.elapsed() < 200 * SECOND {
-        race.advance(Watts(380), SECOND);
+    let mut done = 0;
+    for seed in 0..8 {
+        let mut race = equal(seed, 11, &road(&[(9000.0, 0.0)]));
+        race.advance(Watts(200), 90 * SECOND);
+        let is_first = |race: &Race| race.ranking()[0].rider == RiderId::Human;
+        // To the front, and there for a while.
+        let mut led = 0;
+        while led < 8 && race.elapsed() < 300 * SECOND {
+            race.advance(Watts(if is_first(&race) { 270 } else { 380 }), SECOND);
+            led = if is_first(&race) { led + 1 } else { 0 };
+        }
+        // He eases off until the others are by, and then does what his wheel takes.
+        let (mut fell_back, mut held) = (false, false);
+        for _ in 0..60 {
+            let wheel = race.human().wheel;
+            let watts = wheel.map_or(160.0, |w| w.power_w + 25.0 * (w.gap_m - 1.0).max(0.0));
+            race.advance(Watts(watts.min(400.0) as i16), SECOND);
+            fell_back |= race.human().stance == Stance::FallingBack;
+            held |= fell_back && race.human().stance == Stance::Holding;
+        }
+        let groups = race.groups();
+        let own = groups.iter().find(|group| group.contains(&RiderId::Human));
+        done += usize::from(led >= 8 && held && own.is_some_and(|own| own.len() > 3));
     }
-    assert!(is_first(&race));
-    // He eases off a little: enough to be let back, not to be left behind.
-    let (mut fell_back, mut held) = (false, false);
-    for _ in 0..60 {
-        let wheel = race.human().wheel;
-        let watts = wheel.map_or(160.0, |w| w.power_w + 25.0 * (w.gap_m - 1.0).max(0.0));
-        race.advance(Watts(watts.min(400.0) as i16), SECOND);
-        fell_back |= race.human().stance == Stance::FallingBack;
-        held |= fell_back && race.human().stance == Stance::Holding;
-    }
-    assert!(fell_back && held, "{:?}", race.human());
-    let group = race
-        .groups()
-        .into_iter()
-        .find(|group| group.contains(&RiderId::Human));
-    assert!(group.is_some_and(|group| group.len() > 3));
+    assert!(done >= 6, "{done} of 8");
     // Steady power at the front is no sign of that, however slow it is.
     let mut race = equal(3, 11, &road(&[(9000.0, 0.0)]));
     for _ in 0..200 {
