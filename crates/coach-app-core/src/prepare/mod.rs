@@ -14,6 +14,7 @@ use coach_core::model::settings::{
 };
 use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
 use coach_core::physics::RidingParameters;
+use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
@@ -134,6 +135,10 @@ pub struct RideOverrides {
     pub matching: Option<bool>,
     /// Whether there are virtual gears.
     pub gears: Option<bool>,
+    /// A shelter from the wind to be played as if there were riders around: seconds ridden and
+    /// the share of the air drag saved then. The trainer is told; speed and distance are those
+    /// of a rider on his own.
+    pub shelter: Vec<(f64, f64)>,
     /// Whether the timer stops with the legs.
     pub auto_pause: Option<bool>,
     /// The address of the device whose power counts.
@@ -816,6 +821,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         ftp,
         zones: today.power_zones,
         gears: has_gears.then_some(gears),
+        shelter: PlayedShelter::new(overrides.shelter.iter().copied()),
         ..base.clone()
     };
     config.resistance.gradient_share *= felt as f32 / 100.0;

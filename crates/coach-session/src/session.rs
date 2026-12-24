@@ -472,7 +472,7 @@ impl Actor {
         for effect in effects {
             match effect {
                 // The trainer first: the rider feels it.
-                Effect::Trainer(order) => self.rig.order(order),
+                Effect::Trainer { number, order } => self.rig.order(number, order),
                 Effect::Record(entry) => entries.push(entry),
                 Effect::End(how) => end = Some(how),
                 // Told by whoever handed the command in.

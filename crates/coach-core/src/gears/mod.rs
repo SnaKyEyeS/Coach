@@ -40,6 +40,7 @@ mod tests;
 use crate::codec::ftms::SimulationParameters;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike};
+use crate::road_load::RoadLoad;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
 use measured::{Development, Trim};
@@ -152,8 +153,8 @@ pub struct GearStatus {
 /// What the road is worked out from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Riding {
-    /// The gradient to be felt.
-    pub grade: GradePercent,
+    /// The road to be felt.
+    pub load: RoadLoad,
     /// Whether the load must be light: the cranks do not turn, or nobody knows, or
     /// the trainer is gone.
     pub is_light: bool,
@@ -231,7 +232,7 @@ impl VirtualGears {
             riding,
             config,
         };
-        made.gear = made.gear_to_start(GradePercent(0.0));
+        made.gear = made.gear_to_start(RoadLoad::default());
         made
     }
 
@@ -331,24 +332,28 @@ impl VirtualGears {
     // ---- What the trainer is told --------------------------------------------------
 
     /// The bicycle sets off, or goes on after a pause, at `speed`.
-    pub fn begin(&mut self, grade: GradePercent, speed: MetresPerSecond, now: Instant) {
+    pub fn begin(&mut self, load: RoadLoad, speed: MetresPerSecond, now: Instant) {
         self.at = now;
         self.allowance = 0.0;
         // Once there is a gear it is up to the rider, also after a stop.
         if speed < STANDING && !self.is_chosen {
-            self.go_to(self.gear_to_start(grade), ShiftReason::Start);
+            self.go_to(self.gear_to_start(load), ShiftReason::Start);
         }
         self.is_chosen = true;
     }
 
-    /// The road to tell the trainer now, for the gradient that is to be felt.
+    /// The road to tell the trainer now, for the one that is to be felt.
     pub fn road(&mut self, riding: Riding, now: Instant) -> SimulationParameters {
         let passed = now.millis_since(self.at).min(LONGEST_STEP_MS);
         self.at = now;
         self.trim.advance(passed);
         let cadence = self.cadence_at(now);
 
-        let (full, is_beyond) = self.scale().road(&self.riding, riding.grade, &self.config);
+        let (full, is_beyond) = self.scale().road(
+            &riding.load.sheltered(&self.riding),
+            riding.load.gradient,
+            &self.config,
+        );
         self.is_beyond_trainer = is_beyond && !riding.is_light;
         self.trim.is_frozen = riding.is_light || is_beyond;
 
@@ -501,10 +506,10 @@ impl VirtualGears {
 
     /// The gear in which a rider sets off on this slope: the one for a usual
     /// cadence at the speed that a moderate power gives there.
-    fn gear_to_start(&self, grade: GradePercent) -> Gear {
-        let mut bike = VirtualBike::new(self.riding);
+    fn gear_to_start(&self, load: RoadLoad) -> Gear {
+        let mut bike = VirtualBike::new(load.sheltered(&self.riding));
         let power = Watts::rounded(self.riding.mass * START_POWER);
-        bike.advance(power, grade, core::time::Duration::from_secs(300));
+        bike.advance(power, load.gradient, core::time::Duration::from_secs(300));
         let turns = START_CADENCE / 60.0;
         self.gears
             .nearest(f64::from(bike.speed().0) / turns / self.config.circumference)

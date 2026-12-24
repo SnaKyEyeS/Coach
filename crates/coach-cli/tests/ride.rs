@@ -548,6 +548,13 @@ fn free_slope_level_and_course_rides() {
             "free ride, slope 0 %",
         ),
         (
+            // Behind a wheel: 0.65 of the wind.
+            &["--free", "--shelter", "0:0.35"],
+            "11",
+            "11000000002819",
+            "free ride, slope 0 %",
+        ),
+        (
             &["--slope", "6"],
             "11",
             "11000058022827",

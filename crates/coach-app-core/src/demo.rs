@@ -337,13 +337,16 @@ fn ride(
                         Effect::Record(entry) => {
                             writer.append(&entry).map_err(|error| fail(&error))?;
                         }
-                        Effect::Trainer(order) => inputs.push(Input::TrainerAnswer(Answer {
-                            order,
-                            reply: TrainerReply::Done(match order {
-                                Order::Hold(_) => None,
-                                Order::Release => Some("level-road"),
-                            }),
-                        })),
+                        Effect::Trainer { number, order } => {
+                            inputs.push(Input::TrainerAnswer(Answer {
+                                number,
+                                order,
+                                reply: TrainerReply::Done(match order {
+                                    Order::Hold(_) => None,
+                                    Order::Release => Some("level-road"),
+                                }),
+                            }))
+                        }
                         Effect::End(_) => break 'ride,
                         Effect::Refuse(_) => {}
                     }

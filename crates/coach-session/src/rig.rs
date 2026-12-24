@@ -19,7 +19,8 @@ use crate::machine::{Answer, Order, Reply};
 
 /// The ride's hold on the trainer.
 pub(crate) struct Rig {
-    orders: mpsc::UnboundedSender<Order>,
+    /// Each with its number.
+    orders: mpsc::UnboundedSender<(u64, Order)>,
     answers: mpsc::UnboundedReceiver<Answer>,
 }
 
@@ -55,9 +56,9 @@ impl Rig {
     }
 
     /// Gives an order. It overtakes earlier ones that are not done yet.
-    pub(crate) fn order(&self, order: Order) {
+    pub(crate) fn order(&self, number: u64, order: Order) {
         // The task lives until this sender is dropped.
-        let _ = self.orders.send(order);
+        let _ = self.orders.send((number, order));
     }
 
     /// How the last order went. Never returns after the task has died.
@@ -72,11 +73,10 @@ impl Rig {
 /// Carries out orders until the ride lets go.
 async fn carry_out_orders(
     control: &dyn TrainerControl,
-    mut orders: mpsc::UnboundedReceiver<Order>,
+    mut orders: mpsc::UnboundedReceiver<(u64, Order)>,
     answers: mpsc::UnboundedSender<Answer>,
 ) {
     let newest = AtomicU64::new(0);
-    let mut number = 0;
     let mut is_engaged = false;
     // Several may be under way: the control queues them in the order they are
     // first polled, and gives up an earlier one when it sees a later one.
@@ -84,8 +84,7 @@ async fn carry_out_orders(
     loop {
         tokio::select! {
             order = orders.recv() => {
-                let Some(order) = order else { return };
-                number += 1;
+                let Some((number, order)) = order else { return };
                 newest.store(number, Ordering::Relaxed);
                 let engages = matches!(order, Order::Hold(_)) && !is_engaged;
                 is_engaged = matches!(order, Order::Hold(_));
@@ -135,5 +134,9 @@ async fn carry_out(
         Err(ControlError::Overtaken) => return None,
         Err(error) => Reply::Failed(error.to_string()),
     };
-    (!is_overtaken()).then_some(Answer { order, reply })
+    (!is_overtaken()).then_some(Answer {
+        number,
+        order,
+        reply,
+    })
 }

@@ -8,13 +8,14 @@ use coach_core::gears::{
     self, Gear, GearStatus, GearsConfig, Riding, ShiftMode, ShiftReason, VirtualGears,
 };
 use coach_core::physics::RidingParameters;
-use coach_core::units::{GradePercent, Instant};
+use coach_core::road_load::RoadLoad;
+use coach_core::units::Instant;
 use coach_devices::control::Load;
 use coach_record::journal::{self, Body, GearReason, GearRecord, GearTrimRecord};
 
 use super::direct::Direct;
 use super::erg::{HELD_BACK_ALERT, keep};
-use super::{Decision, Order, PERIOD_MS, Situation};
+use super::{Decision, Order, PERIOD_MS, Situation, is_sudden};
 use crate::alert::Alert;
 use crate::device::elapsed;
 use crate::refusal::Refusal;
@@ -37,6 +38,8 @@ pub(in crate::machine) struct Geared {
     is_pending: bool,
     is_running: bool,
     decided_at: Instant,
+    /// The shelter of that decision.
+    decided_for: f64,
     held_back_since: Option<Instant>,
     /// The gear as the journal has it.
     recorded: Option<(Gear, ShiftMode)>,
@@ -58,6 +61,7 @@ impl Geared {
             is_pending: false,
             is_running: false,
             decided_at: now,
+            decided_for: 0.0,
             held_back_since: None,
             recorded: None,
             records: Vec::new(),
@@ -72,13 +76,15 @@ impl Geared {
     ) -> Decision {
         let now = situation.now;
         let is_running = engine.snapshot().phase == Phase::Running;
-        if !force && is_running == self.is_running && now.millis_since(self.decided_at) < PERIOD_MS
-        {
+        let is_early = now.millis_since(self.decided_at) < PERIOD_MS
+            && !is_sudden(situation.road, self.decided_for, self.is_pending);
+        if !force && is_running == self.is_running && is_early {
             return Decision::NotDue;
         }
         let has_begun = is_running && !self.is_running;
         self.is_running = is_running;
         self.decided_at = now;
+        self.decided_for = situation.road.shelter;
         if !is_running {
             return if self.let_go() {
                 Decision::Tell(Order::Release)
@@ -87,14 +93,14 @@ impl Geared {
             };
         }
 
-        let grade = self.road.gradient(situation.gradient);
+        let load = self.road.felt(situation.road);
         if has_begun {
-            self.gears.begin(grade, situation.speed, now);
+            self.gears.begin(load, situation.speed, now);
         }
         let is_unknown = situation.is_pedalling.is_none();
         keep(&mut self.held_back_since, is_unknown, now);
         let riding = Riding {
-            grade,
+            load,
             is_light: has_begun
                 || situation.is_trainer_lost
                 || situation.is_pedalling != Some(true),
@@ -219,8 +225,8 @@ impl Geared {
         }
     }
 
-    pub(super) fn aim(&self, gradient: GradePercent) -> Load {
-        self.road.aim(gradient)
+    pub(super) fn aim(&self, road: RoadLoad) -> Load {
+        self.road.aim(road)
     }
 }
 

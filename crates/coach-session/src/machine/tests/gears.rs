@@ -194,7 +194,7 @@ fn a_trainer_that_is_gone_is_to_hold_little_when_it_is_back() -> TestResult {
     assert!(before > 120.0, "{before}");
     // The last road failed just before: what is wanted now waits for nothing.
     let order = Order::Hold(Load::Road(ride.held()));
-    ride.bench.input(failed(order, "no answer"));
+    ride.bench.answers_with(order, failed("no answer"));
     ride.bench.lose(TRAINER);
     assert!(power_at(ride.held(), cadence) < 53.0, "{:?}", ride.held());
     for _ in 0..5 {
@@ -385,7 +385,7 @@ fn a_shift_in_the_same_second_as_a_failure_does_not_add_up() -> TestResult {
     for _ in 0..6 {
         ride.bench.command(RideCommand::Shift(1));
         let order = Order::Hold(Load::Road(ride.held()));
-        ride.bench.input(failed(order, "no"));
+        ride.bench.answers_with(order, failed("no"));
         ride.bench.run(3);
         let rise = power_at(ride.held(), cadence) - power_at(before, cadence);
         assert!(rise <= MOST, "{rise}");
@@ -426,4 +426,36 @@ fn an_interrupted_ride_goes_on_in_its_gear() -> TestResult {
         after.map(|g| (g.gear, g.mode))
     );
     Ok(())
+}
+
+/// The load may rise on from a road only when the trainer has that one, not when it has the
+/// one before.
+#[test]
+fn an_answer_to_the_road_before_does_not_let_the_load_rise() -> TestResult {
+    let climb = |answers_the_old: bool| -> Result<f32, Box<dyn core::error::Error>> {
+        let mut ride = Ride::new(hills()?, geared(ShiftMode::Synchro))?;
+        ride.bench.command(RideCommand::Start);
+        ride.run(30);
+        ride.bench.answers = Answers::ByHand;
+        let (old, number) = (last_road(&ride.bench)?, ride.bench.given);
+        for _ in 0..4 {
+            ride.bench.command(RideCommand::Shift(1));
+        }
+        ride.run(2);
+        assert!(ride.bench.given > number, "a new road was told");
+        if answers_the_old {
+            ride.bench.answer_to(number, old, Reply::Done(None));
+        }
+        ride.run(3);
+        match last_road(&ride.bench)? {
+            Order::Hold(Load::Road(road)) => Ok(road.grade.0),
+            other => Err(format!("{other:?}").into()),
+        }
+    };
+    assert_eq!(climb(true)?.to_bits(), climb(false)?.to_bits());
+    Ok(())
+}
+
+fn last_road(bench: &Bench) -> Result<Order, &'static str> {
+    bench.orders().last().copied().ok_or("no order")
 }

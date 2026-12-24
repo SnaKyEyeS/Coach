@@ -1,6 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 mod gears;
+mod shelter;
 
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::control::{MatchState, PowerMatchConfig};
@@ -76,6 +77,8 @@ struct Bench {
     answers: Answers,
     /// The answer on its way, and when it arrives.
     answer: Option<(u64, Answer)>,
+    /// The number of the last order.
+    given: u64,
 }
 
 /// How the trainer answers the orders it carries out.
@@ -117,6 +120,7 @@ impl Bench {
             strap: Some(120),
             answers: Answers::AtOnce,
             answer: None,
+            given: 0,
         };
         for source in [TRAINER, PEDALS, STRAP] {
             bench.notice(source, Notice::Connected);
@@ -154,7 +158,8 @@ impl Bench {
 
     fn input(&mut self, input: Input) {
         for effect in self.machine.handle(input, Instant(self.now)) {
-            if let Effect::Trainer(order) = effect {
+            if let Effect::Trainer { number, order } = effect {
+                self.given = number;
                 let is_away = self.trainer.is_none();
                 let reply = if is_away {
                     Reply::Kept
@@ -166,7 +171,14 @@ impl Bench {
                     Answers::Late(after) => Some(after),
                     Answers::ByHand => None,
                 };
-                self.answer = after.map(|after| (self.now + after, Answer { order, reply }));
+                self.answer = after.map(|after| {
+                    let answer = Answer {
+                        number,
+                        order,
+                        reply,
+                    };
+                    (self.now + after, answer)
+                });
                 self.hear_answer();
             }
             self.effects.push((self.now, effect));
@@ -178,6 +190,19 @@ impl Bench {
             let input = Input::TrainerAnswer(answer);
             self.machine.handle(input, Instant(self.now));
         }
+    }
+
+    /// The trainer's answer to the last order, which is this one.
+    fn answers_with(&mut self, order: Order, reply: Reply) {
+        self.answer_to(self.given, order, reply);
+    }
+
+    fn answer_to(&mut self, number: u64, order: Order, reply: Reply) {
+        self.input(Input::TrainerAnswer(Answer {
+            number,
+            order,
+            reply,
+        }));
     }
 
     fn command(&mut self, command: RideCommand) {
@@ -254,7 +279,7 @@ impl Bench {
         self.effects
             .iter()
             .filter_map(|(_, effect)| match effect {
-                Effect::Trainer(order) => Some(*order),
+                Effect::Trainer { order, .. } => Some(*order),
                 _ => None,
             })
             .collect()
@@ -315,18 +340,8 @@ fn power(watts: i16) -> Order {
     Order::Hold(Load::Power(Watts(watts)))
 }
 
-fn failed(order: Order, reason: &str) -> Input {
-    Input::TrainerAnswer(Answer {
-        order,
-        reply: Reply::Failed(reason.to_owned()),
-    })
-}
-
-fn done() -> Input {
-    Input::TrainerAnswer(Answer {
-        order: RELEASED,
-        reply: Reply::Done(Some("reset")),
-    })
+fn failed(reason: &str) -> Reply {
+    Reply::Failed(reason.to_owned())
 }
 
 /// Whether it asks for about this power: the bench's meters differ by 6 %, which
@@ -587,7 +602,7 @@ fn a_failed_command_is_given_again_and_told_to_the_rider() -> TestResult {
     let mut bench = Bench::riding(0)?;
     assert_eq!(bench.new_orders().len(), 1);
     bench.answers = Answers::ByHand;
-    bench.input(failed(power(50), "busy"));
+    bench.answers_with(power(50), failed("busy"));
     assert_eq!(
         bench.alerts(),
         [Alert::TrainerNotObeying {
@@ -599,7 +614,7 @@ fn a_failed_command_is_given_again_and_told_to_the_rider() -> TestResult {
     bench.run(2);
     assert!(!bench.new_orders().is_empty());
     // Every failure is recorded, and counted.
-    bench.input(failed(power(50), "busy"));
+    bench.answers_with(power(50), failed("busy"));
     assert!(matches!(
         &bench.records()[..],
         [Body::Answer(AnswerRecord { count: Some(2), error: Some(reason), .. })] if reason == "busy"
@@ -642,7 +657,7 @@ fn the_load_does_not_jump_after_a_write_that_failed_or_hung() -> TestResult {
             for _ in 0..lost {
                 bench.run(1);
                 if let (Some(&watts), false) = (new_powers(&mut bench).last(), hangs) {
-                    bench.input(failed(power(watts), "busy"));
+                    bench.answers_with(power(watts), failed("busy"));
                 }
             }
             if hangs {
@@ -651,10 +666,7 @@ fn the_load_does_not_jump_after_a_write_that_failed_or_hung() -> TestResult {
                 let last = last.ok_or("nothing commanded")?;
                 assert!(last.0 - held <= 20, "{label}: {held} to {last:?}");
                 held = last.0;
-                bench.input(Input::TrainerAnswer(Answer {
-                    order: power(last.0),
-                    reply: Reply::Done(None),
-                }));
+                bench.answers_with(power(last.0), Reply::Done(None));
             }
             bench.answers = Answers::AtOnce;
             bench.run(20);
@@ -722,16 +734,13 @@ fn the_load_does_not_jump_when_nothing_is_heard_of_the_relief() -> TestResult {
                     held = watts;
                     least = least.min(held);
                     if matches!(relief, Relief::Failed) && second < 6 {
-                        bench.input(failed(power(watts), "no answer in time"));
+                        bench.answers_with(power(watts), failed("no answer in time"));
                     }
                 }
                 // The link is well again after a while.
                 if second == 10 {
                     bench.answers = Answers::AtOnce;
-                    bench.input(Input::TrainerAnswer(Answer {
-                        order: power(held),
-                        reply: Reply::Done(None),
-                    }));
+                    bench.answers_with(power(held), Reply::Done(None));
                 }
             }
             assert!(least < 80, "{relief:?}: {least}");
@@ -810,13 +819,13 @@ fn a_command_that_failed_just_before_or_during_the_loss_brings_no_load_back() ->
             let mut wish = *new_powers(&mut bench).last().ok_or("no order")?;
             assert!(wish > 200);
             if !fails_when_gone {
-                bench.input(failed(power(wish), "no answer in time"));
+                bench.answers_with(power(wish), failed("no answer in time"));
             }
             bench.lose(TRAINER);
             for watts in new_powers(&mut bench) {
                 wish = watts;
                 if fails_when_gone {
-                    bench.input(failed(power(watts), "no answer in time"));
+                    bench.answers_with(power(watts), failed("no answer in time"));
                 }
             }
             bench.run(gone);
@@ -892,14 +901,14 @@ fn a_slope_does_not_jump_after_writes_that_failed() -> TestResult {
         for _ in 0..8 {
             bench.run(1);
             if let (Some(&last), false) = (bench.new_orders().last(), hangs) {
-                bench.input(failed(last, "busy"));
+                bench.answers_with(last, failed("busy"));
             }
         }
         if hangs {
             let held = bench.machine.snapshot().resistance.and_then(|r| r.held);
             let order = Order::Hold(held.ok_or("nothing held")?);
             let reply = Reply::Done(None);
-            bench.input(Input::TrainerAnswer(Answer { order, reply }));
+            bench.answers_with(order, reply);
         }
         bench.answers = Answers::AtOnce;
         bench.run(20);
@@ -921,10 +930,10 @@ fn a_failed_release_is_given_again() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
     bench.command(RideCommand::Pause);
     assert_eq!(bench.new_orders(), [RELEASED]);
-    bench.input(failed(RELEASED, "timeout"));
+    bench.answers_with(RELEASED, failed("timeout"));
     bench.run(4);
     assert_eq!(bench.new_orders(), [RELEASED]);
-    bench.input(done());
+    bench.answers_with(RELEASED, Reply::Done(Some("reset")));
     bench.run(10);
     assert_eq!(bench.new_orders(), []);
     Ok(())
@@ -1647,23 +1656,33 @@ fn a_journal_that_cannot_be_written_is_shown_until_it_can() -> TestResult {
 }
 
 /// An order was on its way when another app took the trainer: that it was still carried out
-/// does not mean that the trainer is back.
+/// does not mean that the trainer is back, not even if there is a newer order by then.
 #[test]
 fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
-    let mut bench = in_state(RideState::Riding)?;
-    bench.run(5);
-    let before = bench.orders().last().copied().ok_or("no order")?;
-    bench.notice(TRAINER, Notice::ControlLost);
-    bench.input(Input::TrainerAnswer(Answer {
-        order: before,
-        reply: Reply::Done(None),
-    }));
-    assert_eq!(bench.alerts(), [Alert::TrainerTaken]);
-    // Told again, it obeys.
-    let refused = Notice::ControlNotRestored("refused".to_owned());
-    bench.notice(TRAINER, refused);
-    bench.run(5);
-    assert_eq!(bench.alerts(), [Alert::TrainerTakenBack]);
+    for is_told_again in [false, true] {
+        let mut bench = in_state(RideState::Riding)?;
+        bench.run(5);
+        bench.answers = Answers::ByHand;
+        let (before, number) = (*bench.orders().last().ok_or("no order")?, bench.given);
+        bench.notice(TRAINER, Notice::ControlLost);
+        if is_told_again {
+            let refused = Notice::ControlNotRestored("refused".to_owned());
+            bench.notice(TRAINER, refused);
+            bench.run(5);
+            assert!(bench.given > number);
+        }
+        bench.answer_to(number, before, Reply::Done(None));
+        assert_eq!(bench.alerts(), [Alert::TrainerTaken], "{is_told_again}");
+        // Told since, it obeys.
+        if !is_told_again {
+            let refused = Notice::ControlNotRestored("refused".to_owned());
+            bench.notice(TRAINER, refused);
+            bench.run(5);
+        }
+        let last = *bench.orders().last().ok_or("no order")?;
+        bench.answers_with(last, Reply::Done(None));
+        assert_eq!(bench.alerts(), [Alert::TrainerTakenBack], "{is_told_again}");
+    }
     Ok(())
 }
 
@@ -1846,7 +1865,7 @@ fn resuming_by_hand_without_any_cadence_starts_light() -> TestResult {
 #[test]
 fn a_release_is_given_during_the_hold_after_a_failure() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
-    bench.input(failed(power(100), "timeout"));
+    bench.answers_with(power(100), failed("timeout"));
     bench.command(RideCommand::AdjustIntensity(10));
     assert_eq!(bench.new_orders(), []);
     bench.command(RideCommand::Pause);
@@ -2162,7 +2181,7 @@ fn a_failed_slope_is_asked_for_again() -> TestResult {
     let mut bench = on(slope(5.0), config())?;
     bench.run(6);
     let last = *bench.new_orders().last().ok_or("no order")?;
-    bench.input(failed(last, "busy"));
+    bench.answers_with(last, failed("busy"));
     assert!(matches!(
         bench.alerts()[..],
         [Alert::TrainerNotObeying { .. }]

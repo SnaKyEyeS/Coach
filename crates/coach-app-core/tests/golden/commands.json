@@ -253,6 +253,7 @@
         "gears": null,
         "matching": null,
         "power_reference": null,
+        "shelter": [],
         "weight_kg": null
       }
     }

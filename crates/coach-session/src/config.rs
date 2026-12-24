@@ -7,6 +7,7 @@ use coach_core::engine::EngineConfig;
 use coach_core::gears::GearsConfig;
 use coach_core::metrics::PowerZones;
 use coach_core::physics::{EQUIPMENT_MASS, RidingParameters};
+use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 
 /// How a slope, a course or a level of the brake is passed on to the trainer. A
@@ -70,6 +71,10 @@ pub struct RideConfig {
     /// The virtual gears of a ride on a road, and of the free steps of a workout; none
     /// for a trainer whose real gears are shifted. Default none.
     pub gears: Option<GearsConfig>,
+    /// A shelter from the wind that is played as if there were riders around, to try what the
+    /// trainer makes of it. It is felt, and does not make the simulated bicycle faster.
+    /// Default none.
+    pub shelter: PlayedShelter,
     /// Whether the ride ends where the course does, if the course does not repeat and
     /// there is no workout, which ends by itself. Default yes (decision 300). If not, it
     /// goes on along a flat road until the rider ends it.
@@ -102,6 +107,7 @@ impl Default for RideConfig {
             history: Duration::from_secs(600),
             resistance: ResistanceConfig::default(),
             gears: None,
+            shelter: PlayedShelter::default(),
             finish_at_course_end: true,
             riding: RidingParameters::default(),
             weight_kg: None,

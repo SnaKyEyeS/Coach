@@ -8,6 +8,7 @@ mod geared;
 use coach_core::control::{ConfigError, Diagnostics, Matching, PowerMatchConfig};
 use coach_core::engine::{self, Engine};
 use coach_core::gears::{GearStatus, GearsConfig, ShiftMode};
+use coach_core::road_load::RoadLoad;
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::Load;
 use coach_record::journal::{Body, ControllerRecord, GearRecord, Setpoint};
@@ -25,6 +26,18 @@ use geared::Geared;
 /// controller was tuned for.
 const PERIOD_MS: u64 = 1000;
 
+/// A shelter that has changed by so much since the last decision is not made to wait for the
+/// next: a wheel is lost within a second, and the wind is back as fast.
+const SUDDEN_SHELTER: f64 = 0.05;
+
+/// Whether the wind has changed too much since a decision for the shelter `before` to wait for
+/// the next one. More of it does wait for a trainer that has not answered yet: until then the
+/// load does not rise.
+fn is_sudden(road: RoadLoad, before: f64, is_pending: bool) -> bool {
+    let change = road.shelter - before;
+    change >= SUDDEN_SHELTER || (change <= -SUDDEN_SHELTER && !is_pending)
+}
+
 /// Which meter a value comes from, as far as resistance is concerned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Meter {
@@ -39,8 +52,8 @@ pub(super) struct Situation {
     /// Whether the cranks turn; `None` if nobody knows.
     pub(super) is_pedalling: Option<bool>,
     pub(super) is_trainer_lost: bool,
-    /// Gradient of the course here.
-    pub(super) gradient: GradePercent,
+    /// The load of the road here; its gradient is that of the course.
+    pub(super) road: RoadLoad,
     /// Speed of the simulated bicycle.
     pub(super) speed: MetresPerSecond,
     pub(super) now: Instant,
@@ -237,6 +250,9 @@ impl Resistance {
 
     /// The speed of the trainer's wheel.
     pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
+        if let Self::Direct(direct) = self {
+            direct.trainer_speed(speed);
+        }
         if let Some(geared) = self.all_gears() {
             geared.gears.trainer_speed(speed, at);
         }
@@ -297,14 +313,14 @@ impl Resistance {
     }
 
     /// What it aims at now, whether or not the timer runs.
-    pub(super) fn aim(&self, engine: &Engine, gradient: GradePercent) -> Option<Load> {
+    pub(super) fn aim(&self, engine: &Engine, road: RoadLoad) -> Option<Load> {
         match self {
             Self::Erg(erg) => match engine.planned_setpoint()? {
                 engine::Setpoint::Power(watts) => Some(Load::Power(watts)),
-                engine::Setpoint::FreeRide => Some(erg.free.as_ref()?.aim(gradient)),
+                engine::Setpoint::FreeRide => Some(erg.free.as_ref()?.aim(road)),
             },
-            Self::Direct(direct) => Some(direct.aim(gradient)),
-            Self::Geared(geared) => Some(geared.aim(gradient)),
+            Self::Direct(direct) => Some(direct.aim(road)),
+            Self::Geared(geared) => Some(geared.aim(road)),
             Self::None => None,
         }
     }

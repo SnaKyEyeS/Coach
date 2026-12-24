@@ -15,6 +15,7 @@
 //! of pedal strokes, and a rider who answers a harder gear with more power.
 
 use crate::codec::ftms::SimulationParameters;
+use crate::road_load::PlayedShelter;
 use crate::units::{GradePercent, MetresPerSecond, Rpm, Watts};
 
 use super::road::force;
@@ -146,4 +147,49 @@ impl RoadPlant {
     pub fn speed(&self) -> MetresPerSecond {
         MetresPerSecond(self.speed as f32)
     }
+}
+
+/// The shelter of a rider in a bunch, as long as is asked for, a value every 0.2 s: about 0.35
+/// behind a wheel, never quite still. Every minute or so the rider ahead swings off, and within
+/// a second it falls by a fifth or a third of the drag; for some seconds he is in the wind,
+/// sometimes level with somebody, and then finds a wheel again. The same seed gives the same.
+///
+/// The rates are those that the races' own simulation showed on 2026-12-24: about 47 falls of
+/// more than 0.2 within a second in an hour, of which 25 of more than 0.3.
+#[must_use]
+pub fn shelter_in_a_bunch(seconds: u32, seed: u64) -> PlayedShelter {
+    const BEHIND: f64 = 0.35;
+    // SplitMix64, from 0 to 1.
+    let mut state = seed;
+    let mut chance = move || {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((mixed ^ (mixed >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    let mut points = vec![(0.0, BEHIND)];
+    let (mut at, mut sway) = (0.0, 0.0);
+    while at < f64::from(seconds) {
+        // Behind the wheel, swaying.
+        let until = at + 25.0 + 80.0 * chance();
+        while at < until {
+            at += 0.2;
+            sway += -sway * 0.06 + 0.014 * (chance() - 0.5);
+            points.push((at, BEHIND + sway));
+        }
+        let left = if chance() < 0.53 {
+            -0.05 + 0.06 * chance()
+        } else {
+            0.09 + 0.03 * chance()
+        };
+        at += 0.5 + 0.4 * chance();
+        points.push((at, left));
+        at += 2.0 + 14.0 * chance();
+        points.push((at, left));
+        at += 3.0 + 4.0 * chance();
+        sway = 0.0;
+        points.push((at, BEHIND));
+    }
+    PlayedShelter::new(points)
 }
