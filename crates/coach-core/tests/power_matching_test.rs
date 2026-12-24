@@ -61,3 +61,24 @@ fn it_has_the_blocks_of_the_sheet() -> TestResult {
     }
     Ok(())
 }
+
+/// The short version, for a rider with a quarter of an hour: it loads and asks for
+/// 140 W at most.
+#[test]
+fn the_short_one_loads_and_stays_easy() -> TestResult {
+    let text = include_str!("../../../examples/plans/power-matching-test-short.json");
+    let Document::Workout(workout) = Document::from_json(text)? else {
+        return Err("not a single workout".into());
+    };
+    assert_eq!(workout.name, "Power matching test, short");
+    let resolved = workout.resolve(Watts(190), &Limits::default())?;
+    assert_eq!(resolved.duration(), Duration::from_secs(930));
+    for step in resolved.steps() {
+        let ResolvedTarget::Steady(watts) = step.target else {
+            return Err("a step that is not steady".into());
+        };
+        assert!((80..=140).contains(&watts.0));
+        assert!(step.cue.is_some());
+    }
+    Ok(())
+}

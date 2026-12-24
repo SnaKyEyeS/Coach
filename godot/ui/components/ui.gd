@@ -51,6 +51,19 @@ static func icon_button(sign_text: String, name_of: String, pressed: Callable, s
 	return node
 
 
+## The computer's own dialog to open one file; `chosen` gets its path. The caller
+## adds it to the tree and pops it up.
+static func file_dialog(title: String, filters: PackedStringArray, chosen: Callable) -> FileDialog:
+	var node := FileDialog.new()
+	node.title = title
+	node.use_native_dialog = true
+	node.access = FileDialog.ACCESS_FILESYSTEM
+	node.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	node.filters = filters
+	node.file_selected.connect(chosen)
+	return node
+
+
 static func vbox(gap: int, children: Array = []) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", gap)

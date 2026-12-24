@@ -82,3 +82,45 @@ func test_an_empty_library_says_so() -> void:
 	await stage.frames(5)
 	equal(stage.shell.screen_name, "home", "to the coach")
 	check(stage.find_text("Free ride", stage.shell.screen) == null, "who is open")
+
+
+func _import_button(stage: Stage) -> Button:
+	return stage.shell.screen.find_child("Import", true, false) as Button
+
+
+func test_a_file_is_imported_once_and_said() -> void:
+	var library := _library()
+	var stage := await _at_the_workouts(library)
+	var button := _import_button(stage)
+	check(button != null and button.text == "Import…", "the button")
+	button.pressed.emit()
+	button.pressed.emit()
+	var dialog: FileDialog = stage.shell.screen.get("file_dialog")
+	check(dialog.filters[-1].ends_with("All files"), "any file may be chosen")
+	var before := stage.fixture.sent.size()
+	dialog.file_selected.emit("/home/rider/Openers.zwo")
+	await stage.frames(8)
+	equal(stage.fixture.sent.slice(before), [{"import_file": {"path": "/home/rider/Openers.zwo"}}], "sent once")
+	check(stage.texts().contains("Imported “Openers”."), "said")
+	equal(_rides(stage).size(), library.workouts.size() + 1, "listed")
+	check(is_instance_valid(dialog) and dialog.is_inside_tree(), "the dialog outlives the rebuild")
+
+
+func test_a_failed_import_says_why() -> void:
+	var stage := await _at_the_workouts(_library())
+	stage.fixture.fail_with = "notes.txt: is not a workout file this app knows"
+	stage.shell.screen.call("import_file", "/home/rider/notes.txt")
+	await stage.frames(8)
+	check(stage.texts().contains("is not a workout file this app knows"), "the core's reason")
+	check(not stage.texts().contains("Imported"), "nothing claimed")
+
+
+func test_what_else_a_file_may_hold_is_said() -> void:
+	var said := preload("res://ui/screens/workouts/workouts_screen.gd").said
+	var none: Array[CoreTypes.WorkoutCard] = []
+	equal(said.call({"plan": {"workouts": 13, "sessions": 1}}, none),
+		"Imported a plan: 13 workouts, 1 session.", "a plan")
+	equal(said.call({"workout": {"workout": "x", "left_out": ["the cadence"]}}, none),
+		"Imported a workout. Left out: the cadence.", "what was left out")
+	equal(said.call({"ride": {"ride": "x", "is_known": true}}, none),
+		"That file is a ride you have already.", "a known ride")
