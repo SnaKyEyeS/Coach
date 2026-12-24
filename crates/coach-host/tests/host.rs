@@ -531,13 +531,15 @@ async fn a_service_speaks_with_those_who_ask_and_keeps_the_host() {
             StartService {
                 name: "broken",
                 called: "The broken one",
+                refusal: None,
                 start: Box::new(|_, _| Box::pin(async { Err("no such program".into()) })),
             },
             StartService {
                 name: "parrot",
                 called: "The parrot",
+                refusal: None,
                 start: Box::new(move |_, events| {
-                    let (is_busy, is_stopped) = flags;
+                    let (is_busy, is_stopped) = flags.clone();
                     let parrot = Parrot {
                         events,
                         is_busy,
@@ -555,7 +557,7 @@ async fn a_service_speaks_with_those_who_ask_and_keeps_the_host() {
     let Some(FromHost::Welcome(welcome)) = raw.hear().await else {
         panic!("not let in");
     };
-    assert_eq!(welcome.services, ["parrot"]);
+    assert_eq!(welcome.services, ["broken", "parrot"]);
     raw.say_text(r#"{"subscribe":{"areas":[],"services":["parrot"]}}"#)
         .await;
     raw.say_text(r#"{"tell":{"service":"parrot","message":"hello there"}}"#)
@@ -619,11 +621,12 @@ async fn the_rider_talks_with_the_coach() {
         .events(Duration::from_millis(300), answer.into());
     let (sender, server) = std::sync::mpsc::channel();
     let grace = Duration::from_millis(200);
+    let mut scripted = Some(scripted);
     let bench = Bench::with(|options| {
         options.grace = grace;
         options.services = vec![coach::with_backend(move |server| {
             let _ = sender.send(server.url);
-            Box::new(scripted)
+            Box::new(scripted.take().expect("the chat is started once"))
         })];
     })
     .await;

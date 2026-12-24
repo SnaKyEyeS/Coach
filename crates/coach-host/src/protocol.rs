@@ -63,6 +63,12 @@ pub enum ToHost {
         /// What, as that service defines it.
         message: Value,
     },
+    /// Have a [service](crate::service) that failed started now. What comes of it
+    /// shows in the area `system`. One that runs is left alone.
+    Restart {
+        /// Which.
+        service: String,
+    },
     /// The client is still there.
     Alive,
 }

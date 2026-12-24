@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    Chat, ChatCommand, ChatEvent, Failure, FailureKind, Remedy, ScriptedBackend, Sent, TurnEvent,
-    TurnOutcome, Usage,
+    Chat, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure, FailureKind, Remedy,
+    ScriptedBackend, Sent, Status, TurnEvent, TurnOutcome, Usage,
 };
 use coach_core::model::settings::{COACH_FREEDOM, COACH_MODEL, SettingValue};
 use coach_core::model::{Change, Conversation, Draft, Id, ProfileEntry, ProfileValue, Speaker};
@@ -452,4 +452,53 @@ async fn the_model_the_rider_chooses_is_used_from_the_next_message() {
         .collect();
     assert_eq!(models, ["sonnet", "opus"]);
     bench.chat.shutdown().await;
+}
+
+#[tokio::test]
+async fn signing_in_is_told_step_by_step_and_clears_what_was_wrong() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::at(root.path().join("data"));
+    let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+    let workspace = root.path().join("coach/workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::write(workspace.join("signed-out"), "").unwrap();
+    let server = coach_mcp::Endpoint {
+        url: "http://127.0.0.1:1/mcp".to_owned(),
+        secret: "0".repeat(32),
+    };
+    let mut config = ClaudeConfig::new(root.path().join("coach"), server);
+    config.program =
+        Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/claude"));
+    config.secret_directory = Some(root.path().to_owned());
+    let (chat, mut events) =
+        coach_chat::start(app.clone(), Box::new(ClaudeCodeBackend::new(config)));
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(20), events.recv())
+            .await
+            .expect("an event")
+            .expect("the chat runs")
+    };
+
+    chat.command(ChatCommand::CheckStatus);
+    let ChatEvent::Status(Status::Unavailable(failure)) = next().await else {
+        panic!("signed out is not said");
+    };
+    assert_eq!(failure.message, coach_app_core::coach::NOT_SIGNED_IN);
+    chat.command(ChatCommand::SignIn);
+    assert!(matches!(next().await, ChatEvent::SignInPage { url } if url.starts_with("https://")));
+    chat.command(ChatCommand::SignInCode {
+        code: "right-code".to_owned(),
+    });
+    assert_eq!(next().await, ChatEvent::SignInEnded { cancelled: false });
+    assert!(matches!(
+        next().await,
+        ChatEvent::Status(Status::Ready { .. })
+    ));
+
+    chat.command(ChatCommand::SignIn);
+    assert!(matches!(next().await, ChatEvent::SignInPage { .. }));
+    chat.command(ChatCommand::CancelSignIn);
+    assert_eq!(next().await, ChatEvent::SignInEnded { cancelled: true });
+    chat.shutdown().await;
+    app.close().await;
 }

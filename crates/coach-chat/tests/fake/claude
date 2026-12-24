@@ -9,6 +9,22 @@ case "$1" in
     exit 0
     ;;
 auth)
+    # Signed out as long as this file is there, in the working directory.
+    if [ "$2" = "login" ]; then
+        printf '%s\n' "$@" >login-args.txt
+        echo "Opening browser to sign in..."
+        echo "If the browser didn't open, visit: https://claude.example/oauth?state=abc"
+        printf 'Paste code here if prompted > '
+        read -r code || exit 1
+        [ "$code" = "right-code" ] || { echo "Login failed" >&2; exit 1; }
+        rm -f signed-out
+        echo "Login successful."
+        exit 0
+    fi
+    if [ -e signed-out ]; then
+        echo '{"loggedIn": false}'
+        exit 1
+    fi
     echo '{"loggedIn": true, "email": "somebody@example.org"}'
     exit 0
     ;;

@@ -46,15 +46,10 @@ fn intervals() -> String {
 /// The answer to the command with this number, past whatever else is told.
 async fn answer_to(raw: &mut Raw, number: u64) -> FromHost {
     loop {
-        match soon(raw.hear()).await.expect("the host has gone") {
-            message @ (FromHost::Answer { .. } | FromHost::Failure { .. }) => {
-                let (FromHost::Answer { id, .. } | FromHost::Failure { id, .. }) = &message else {
-                    unreachable!()
-                };
-                assert_eq!(*id, number);
-                return message;
-            }
-            _ => {}
+        let message = soon(raw.hear()).await.expect("the host has gone");
+        if let FromHost::Answer { id, .. } | FromHost::Failure { id, .. } = &message {
+            assert_eq!(*id, number);
+            return message;
         }
     }
 }
@@ -90,9 +85,10 @@ async fn be_the_host() {
     ] {
         raw.say_text(&mistake).await;
         let heard = loop {
-            match soon(raw.hear()).await.expect("the host has gone") {
-                FromHost::NotUnderstood { message } => break message,
-                _ => {}
+            if let FromHost::NotUnderstood { message } =
+                soon(raw.hear()).await.expect("the host has gone")
+            {
+                break message;
             }
         };
         assert!(!heard.is_empty());

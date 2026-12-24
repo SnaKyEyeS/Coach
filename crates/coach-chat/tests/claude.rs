@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use coach_chat::{
-    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Remedy, Start, Status, Turn,
-    TurnEvent,
+    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Remedy, SignIn, SignInStep, Start,
+    Status, Turn, TurnEvent,
 };
 use coach_mcp::Endpoint;
 use tempfile::TempDir;
@@ -379,4 +379,68 @@ async fn the_rider_s_model_is_the_one_run() {
     });
     finish(backend.send("Hi".to_owned())).await;
     assert!(bench.file("args.txt").contains("--model\nopus"));
+}
+
+/// The next step of a sign-in, with a limit.
+async fn step(sign_in: &mut SignIn) -> SignInStep {
+    tokio::time::timeout(Duration::from_secs(20), sign_in.steps.recv())
+        .await
+        .expect("a step")
+        .expect("the sign-in runs")
+}
+
+#[tokio::test]
+async fn the_rider_signs_in_without_a_terminal() {
+    let bench = Bench::new();
+    let workspace = bench.directory.path().join("workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::write(workspace.join("signed-out"), "").unwrap();
+    let mut backend = bench.backend();
+    let kind = |status: Status| match status {
+        Status::Unavailable(failure) => Some(failure.kind),
+        Status::Ready { .. } => None,
+    };
+    assert_eq!(kind(backend.status().await), Some(FailureKind::NotLoggedIn));
+
+    let mut sign_in = backend.sign_in().unwrap();
+    assert_eq!(
+        step(&mut sign_in).await,
+        SignInStep::Page("https://claude.example/oauth?state=abc".to_owned())
+    );
+    sign_in.code.send("wrong-code".to_owned()).await.unwrap();
+    let SignInStep::Ended(Status::Unavailable(failure)) = step(&mut sign_in).await else {
+        panic!("a wrong code signs nobody in");
+    };
+    assert_eq!(failure.kind, FailureKind::NotLoggedIn);
+    assert_eq!(failure.message, "Signing in did not work. Start it again.");
+    assert_eq!(bench.file("login-args.txt"), "auth\nlogin\n--claudeai\n");
+
+    let mut sign_in = backend.sign_in().unwrap();
+    assert!(matches!(step(&mut sign_in).await, SignInStep::Page(_)));
+    sign_in.code.send(" right-code ".to_owned()).await.unwrap();
+    assert!(matches!(
+        step(&mut sign_in).await,
+        SignInStep::Ended(Status::Ready { .. })
+    ));
+}
+
+#[tokio::test]
+async fn a_sign_in_is_given_up_or_runs_out_of_time() {
+    let mut bench = Bench::new();
+    let mut backend = bench.backend();
+    let mut sign_in = backend.sign_in().unwrap();
+    assert!(matches!(step(&mut sign_in).await, SignInStep::Page(_)));
+    sign_in.cancel.cancel();
+    assert_eq!(step(&mut sign_in).await, SignInStep::Cancelled);
+
+    bench.config.sign_in_limit = Duration::from_millis(300);
+    let mut sign_in = bench.backend().sign_in().unwrap();
+    let mut last = step(&mut sign_in).await;
+    if matches!(last, SignInStep::Page(_)) {
+        last = step(&mut sign_in).await;
+    }
+    let SignInStep::Ended(Status::Unavailable(failure)) = last else {
+        panic!("it does not wait for ever: {last:?}");
+    };
+    assert!(failure.message.contains("too long"), "{failure:?}");
 }

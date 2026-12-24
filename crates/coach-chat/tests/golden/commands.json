@@ -1,5 +1,6 @@
 {
   "cancel": "cancel",
+  "cancel_sign_in": "cancel_sign_in",
   "check_status": "check_status",
   "delete": {
     "delete": {
@@ -23,5 +24,11 @@
       "text": "Can I move Thursday?"
     }
   },
-  "shutdown": "shutdown"
+  "shutdown": "shutdown",
+  "sign_in": "sign_in",
+  "sign_in_code": {
+    "sign_in_code": {
+      "code": "the-code-the-page-shows"
+    }
+  }
 }

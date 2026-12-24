@@ -23,6 +23,10 @@ pub struct SystemState {
     pub data_size: Option<String>,
     /// Whether the coach can be reached.
     pub coach: CoachConnection,
+    /// What is wrong with that, in the sentence the rider reads; none if nothing is,
+    /// or nobody has looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coach_text: Option<String>,
     /// The parts of the app that do not work, and why. Empty: all do.
     pub unavailable: Vec<ServiceFailure>,
     /// The size of the interface.
@@ -63,6 +67,19 @@ pub enum CoachConnection {
     },
     /// It is there and does not work. Why, in a sentence for the rider.
     Failed(String),
+}
+
+impl CoachConnection {
+    /// What is wrong, for the rider.
+    #[must_use]
+    pub fn sentence(&self) -> Option<&str> {
+        match self {
+            Self::NotInstalled => Some(crate::coach::NOT_INSTALLED),
+            Self::NotSignedIn => Some(crate::coach::NOT_SIGNED_IN),
+            Self::Failed(why) => Some(why),
+            Self::Unknown | Self::Ready { .. } => None,
+        }
+    }
 }
 
 /// The size of everything in a directory. What cannot be read counts nothing.
@@ -136,10 +153,10 @@ impl App {
 
     /// Notes whether the coach can be reached. For the service that runs the chat.
     pub fn set_coach_connection(&self, coach: CoachConnection) {
-        self.core()
-            .states
-            .system
-            .change(|state| state.coach = coach);
+        self.core().states.system.change(|state| {
+            state.coach_text = coach.sentence().map(str::to_owned);
+            state.coach = coach;
+        });
     }
 }
 

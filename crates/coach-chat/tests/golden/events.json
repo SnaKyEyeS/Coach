@@ -4,7 +4,7 @@
       "changes": [
         "Tue 29 Dec: Endurance 60 min moves to Wed 30 Dec"
       ],
-      "message": "Your coach made this change without asking. You can undo it.",
+      "message": "Changed without asking, as your settings allow. You can undo it.",
       "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
     }
   },
@@ -120,6 +120,16 @@
     "retrying": {
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
       "message": "The coach cannot be reached; trying again (2)."
+    }
+  },
+  "sign_in_ended": {
+    "sign_in_ended": {
+      "cancelled": false
+    }
+  },
+  "sign_in_page": {
+    "sign_in_page": {
+      "url": "https://claude.example/oauth?state=abc"
     }
   },
   "status": {

@@ -19,7 +19,7 @@ use super::protocol::{Reading, interrupt_line, qualified, user_line};
 use crate::backend::{Failure, FailureKind, Start, Status, TurnEvent};
 
 /// How long a child has to end once its input is closed.
-const PATIENCE: Duration = Duration::from_secs(2);
+pub(super) const PATIENCE: Duration = Duration::from_secs(2);
 /// How long `claude --version` and `claude auth status` may take.
 const QUESTION_LIMIT: Duration = Duration::from_secs(20);
 /// What of the environment the child gets: what a program needs, and where the
@@ -106,7 +106,7 @@ fn program(config: &ClaudeConfig) -> Option<PathBuf> {
 }
 
 /// A `claude` with a cleared environment, in an empty directory of the app's.
-fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
+pub(super) fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
     let program = program(config).ok_or_else(Failure::not_installed)?;
     let workspace = config.directory.join("workspace");
     fs::create_dir_all(&workspace).map_err(|error| cannot_start(&error))?;
@@ -137,7 +137,7 @@ fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
     Ok(command)
 }
 
-fn cannot_start(error: &io::Error) -> Failure {
+pub(super) fn cannot_start(error: &io::Error) -> Failure {
     match error.kind() {
         io::ErrorKind::NotFound => Failure::not_installed(),
         kind => Failure::new(
@@ -258,6 +258,8 @@ impl State {
         }
     }
 
+    /// One go at a turn: the child is there, it is given the message, it is
+    /// listened to, and what that came to is dealt with.
     async fn attempt(
         &mut self,
         config: &ClaudeConfig,
@@ -268,19 +270,30 @@ impl State {
         if cancel.is_cancelled() {
             return Attempt::Over(TurnEvent::Cancelled);
         }
-        // Whether a failure before the first word would be the session's.
-        let mut is_resuming = false;
-        if self.child.is_none() {
-            is_resuming = self.session.is_some();
-            self.needs_digest = !is_resuming;
-            match spawn(config, &self.model, self.session.as_deref()) {
-                Ok(child) => self.child = Some(child),
-                Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
-            }
-        }
-        let Some(child) = self.child.as_mut() else {
-            return Attempt::Over(TurnEvent::Failed(stopped(None)));
+        let is_resuming = match self.ready(config) {
+            Ok(is_resuming) => is_resuming,
+            Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
         };
+        self.give(text).await;
+        let mut turn = Turn::new(config, cancel);
+        let ending = self.listen(&mut turn, events).await;
+        self.conclude(ending, &turn, is_resuming).await
+    }
+
+    /// Starts a child if none runs. Says whether it was started to resume a session:
+    /// a failure before its first word would then be the session's.
+    fn ready(&mut self, config: &ClaudeConfig) -> Result<bool, Failure> {
+        if self.child.is_some() {
+            return Ok(false);
+        }
+        let is_resuming = self.session.is_some();
+        self.needs_digest = !is_resuming;
+        self.child = Some(spawn(config, &self.model, self.session.as_deref())?);
+        Ok(is_resuming)
+    }
+
+    /// Hands the child the message, after the digest if it has not been told it.
+    async fn give(&mut self, text: &str) {
         let message = if self.needs_digest && !self.digest.is_empty() {
             format!(
                 "<context from the app, not said by the rider>\n{}</context>\n\n{text}",
@@ -289,54 +302,32 @@ impl State {
         } else {
             text.to_owned()
         };
-        // If it is gone, the end of its output tells; if it does not read, the
-        // silence does.
-        let _ = timeout(PATIENCE, child.write(&user_line(&message))).await;
+        if let Some(child) = self.child.as_mut() {
+            // If it is gone, the end of its output tells; if it does not read, the
+            // silence does.
+            let _ = timeout(PATIENCE, child.write(&user_line(&message))).await;
+        }
+    }
 
-        let mut reading = Reading::default();
-        let mut heard = Instant::now();
-        let end = heard + config.turn_limit;
-        let mut interrupted: Option<Instant> = None;
+    /// Reads what the child says and passes it on, until the turn or the child is
+    /// over or too long has passed.
+    async fn listen(&mut self, turn: &mut Turn<'_>, events: &mpsc::Sender<TurnEvent>) -> Ending {
         loop {
-            let limit = if reading.calls.is_empty() {
-                config.silence_limit
-            } else {
-                config.tool_limit
+            let deadline = turn.deadline();
+            let Some(child) = self.child.as_mut() else {
+                return Ending::Closed;
             };
-            let deadline = interrupted
-                .map_or_else(|| end.min(heard + limit), |at| at + config.interrupt_limit);
             let line = tokio::select! {
                 line = child.lines.next_line() => line,
-                () = cancel.cancelled(), if interrupted.is_none() => {
+                () = turn.cancel.cancelled(), if turn.interrupted.is_none() => {
                     let _ = timeout(PATIENCE, child.write(&interrupt_line())).await;
-                    interrupted = Some(Instant::now());
+                    turn.interrupted = Some(Instant::now());
                     continue;
                 }
-                () = tokio::time::sleep_until(deadline) => {
-                    self.kill().await;
-                    return Attempt::Over(if interrupted.is_some() {
-                        TurnEvent::Cancelled
-                    } else {
-                        TurnEvent::Failed(Failure::new(
-                            FailureKind::Stalled,
-                            "The coach did not finish in time. Try again.",
-                        ))
-                    });
-                }
+                () = tokio::time::sleep_until(deadline) => return Ending::TimedOut,
             };
             let Ok(Some(line)) = line else {
-                let status = match self.child.take() {
-                    Some(mut running) => timeout(PATIENCE, running.child.wait())
-                        .await
-                        .ok()
-                        .and_then(Result::ok),
-                    None => None,
-                };
-                return match () {
-                    () if interrupted.is_some() => Attempt::Over(TurnEvent::Cancelled),
-                    () if is_resuming && !reading.is_begun => Attempt::SessionLost,
-                    () => Attempt::Over(TurnEvent::Failed(stopped(status))),
-                };
+                return Ending::Closed;
             };
             // Anything that is not a line of the protocol is passed over, and is no
             // sign of life.
@@ -344,34 +335,114 @@ impl State {
                 continue;
             };
             if line["type"].is_string() {
-                heard = Instant::now();
+                turn.heard = Instant::now();
             }
-            let is_begun = reading.is_begun;
-            for event in reading.read(&line) {
+            let was_begun = turn.reading.is_begun;
+            for event in turn.reading.read(&line) {
                 if let TurnEvent::Session(session) = &event {
                     self.session = Some(session.clone());
                     self.needs_digest = false;
                 }
-                if !event.is_last() {
-                    let _ = events.send(event).await;
-                    continue;
+                if event.is_last() {
+                    return Ending::Said { event, was_begun };
                 }
-                let is_over = matches!(event, TurnEvent::Ended(_));
-                if interrupted.is_some() {
-                    // The child answered the interrupt and goes on.
-                    return Attempt::Over(TurnEvent::Cancelled);
+                let _ = events.send(event).await;
+            }
+        }
+    }
+
+    /// What the end of the listening means for the turn and for the child.
+    async fn conclude(&mut self, ending: Ending, turn: &Turn<'_>, is_resuming: bool) -> Attempt {
+        let is_interrupted = turn.interrupted.is_some();
+        match ending {
+            Ending::TimedOut => {
+                self.kill().await;
+                Attempt::Over(if is_interrupted {
+                    TurnEvent::Cancelled
+                } else {
+                    TurnEvent::Failed(Failure::new(
+                        FailureKind::Stalled,
+                        "The coach did not finish in time. Try again.",
+                    ))
+                })
+            }
+            Ending::Closed => {
+                let status = match self.child.take() {
+                    Some(mut running) => timeout(PATIENCE, running.child.wait())
+                        .await
+                        .ok()
+                        .and_then(Result::ok),
+                    None => None,
+                };
+                if is_interrupted {
+                    Attempt::Over(TurnEvent::Cancelled)
+                } else if is_resuming && !turn.reading.is_begun {
+                    Attempt::SessionLost
+                } else {
+                    Attempt::Over(TurnEvent::Failed(stopped(status)))
                 }
-                if !is_over {
+            }
+            // The child answered the interrupt and goes on.
+            Ending::Said { .. } if is_interrupted => Attempt::Over(TurnEvent::Cancelled),
+            Ending::Said { event, was_begun } => {
+                if !matches!(event, TurnEvent::Ended(_)) {
                     // A child that failed is not trusted to do better, nor to pick
                     // up a new login.
                     self.kill().await;
-                    if is_resuming && !is_begun && !reading.is_begun {
+                    if is_resuming && !was_begun && !turn.reading.is_begun {
                         return Attempt::SessionLost;
                     }
                 }
-                return Attempt::Over(event);
+                Attempt::Over(event)
             }
         }
+    }
+}
+
+/// How the listening to a child ended.
+enum Ending {
+    /// It said the turn is over; whether it had begun to answer before that line.
+    Said { event: TurnEvent, was_begun: bool },
+    /// Its output is closed.
+    Closed,
+    /// It took too long.
+    TimedOut,
+}
+
+/// What is known of the turn that is listened to.
+struct Turn<'a> {
+    config: &'a ClaudeConfig,
+    cancel: &'a CancellationToken,
+    reading: Reading,
+    heard: Instant,
+    end: Instant,
+    interrupted: Option<Instant>,
+}
+
+impl<'a> Turn<'a> {
+    fn new(config: &'a ClaudeConfig, cancel: &'a CancellationToken) -> Self {
+        let now = Instant::now();
+        Self {
+            config,
+            cancel,
+            reading: Reading::default(),
+            heard: now,
+            end: now + config.turn_limit,
+            interrupted: None,
+        }
+    }
+
+    /// When waiting for the next line ends.
+    fn deadline(&self) -> Instant {
+        let limit = if self.reading.calls.is_empty() {
+            self.config.silence_limit
+        } else {
+            self.config.tool_limit
+        };
+        self.interrupted.map_or_else(
+            || self.end.min(self.heard + limit),
+            |at| at + self.config.interrupt_limit,
+        )
     }
 }
 

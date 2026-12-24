@@ -16,6 +16,10 @@
 //!   for [`ClaudeConfig::tool_limit`] while a tool waits for the rider, is killed;
 //!   so is one whose turn takes longer than [`ClaudeConfig::turn_limit`].
 //!
+//! # Signing in
+//!
+//! `claude auth login` is run with its input and output piped; see [`sign_in`].
+//!
 //! # Isolation
 //!
 //! The child gets no built-in tool, no settings, no project files and no MCP
@@ -26,6 +30,7 @@
 
 mod process;
 mod protocol;
+mod sign_in;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -35,7 +40,7 @@ use coach_mcp::Endpoint;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::backend::{ChatBackend, EVENTS, Pending, Start, Status, Turn};
+use crate::backend::{ChatBackend, EVENTS, Pending, SignIn, Start, Status, Turn};
 
 /// How the child is run.
 #[derive(Debug, Clone)]
@@ -63,6 +68,8 @@ pub struct ClaudeConfig {
     pub interrupt_limit: Duration,
     /// Longest turn, whatever is heard: nothing waits without end.
     pub turn_limit: Duration,
+    /// How long the rider has to sign in.
+    pub sign_in_limit: Duration,
 }
 
 impl ClaudeConfig {
@@ -80,6 +87,7 @@ impl ClaudeConfig {
             // The host gives a service five seconds to stop.
             interrupt_limit: Duration::from_secs(2),
             turn_limit: Duration::from_secs(2 * 3600),
+            sign_in_limit: Duration::from_secs(600),
         }
     }
 }
@@ -139,6 +147,10 @@ impl ChatBackend for ClaudeCodeBackend {
     fn status(&mut self) -> Pending<Status> {
         let config = Arc::clone(&self.config);
         Box::pin(async move { process::status(&config).await })
+    }
+
+    fn sign_in(&mut self) -> Option<SignIn> {
+        Some(sign_in::start(Arc::clone(&self.config)))
     }
 
     fn shutdown(&mut self) -> Pending<()> {

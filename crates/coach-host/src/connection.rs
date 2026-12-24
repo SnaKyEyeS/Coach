@@ -223,6 +223,11 @@ impl<R: AsyncRead + Unpin> Reader<'_, R> {
                         self.not_understood(&format!("{service}: {error}"));
                     }
                 }
+                Ok(ToHost::Restart { service }) => {
+                    if let Err(error) = self.shared.services.restart(&service) {
+                        self.not_understood(&format!("{service}: {error}"));
+                    }
+                }
                 Ok(ToHost::Alive) => {}
                 Ok(ToHost::Hello(_)) => self.not_understood("There was a hello already."),
                 Err(error) => self.not_understood(&error.to_string()),

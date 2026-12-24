@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coach_app_core::App;
-use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview};
+use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview, free_change_notice};
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_MODEL;
 use coach_core::model::{Conversation, Id, Message, Proposal, ProposalStatus, Source, Speaker};
@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::backend::{ChatBackend, Failure, FailureKind, Start, Status, Turn, TurnEvent, Usage};
+use crate::backend::{
+    ChatBackend, Failure, FailureKind, SignIn, SignInStep, Start, Status, Turn, TurnEvent, Usage,
+};
 use crate::digest::digest;
 
 /// Longest title of a conversation, in characters: the start of its first message.
@@ -64,6 +66,15 @@ pub enum ChatCommand {
         /// Which.
         proposal: Id<Proposal>,
     },
+    /// Have the rider sign in to Claude, without a terminal.
+    SignIn,
+    /// The code that the sign-in page shows.
+    SignInCode {
+        /// As he pasted it.
+        code: String,
+    },
+    /// Give the sign-in up.
+    CancelSignIn,
     /// Cancel what runs and end the backend. No command is taken after this.
     Shutdown,
 }
@@ -163,6 +174,18 @@ pub enum ChatEvent {
         /// It for the rider, with what he can do.
         message: String,
     },
+    /// The page on which the rider signs in, to be opened for him. It may show a
+    /// code, which goes back as [`ChatCommand::SignInCode`].
+    SignInPage {
+        /// Its address.
+        url: String,
+    },
+    /// The sign-in is over. Unless it was given up, a `status` follows that says
+    /// how things stand.
+    SignInEnded {
+        /// Whether he gave it up.
+        cancelled: bool,
+    },
     /// Something could not be done.
     Failed(Failure),
 }
@@ -179,6 +202,12 @@ impl Chat {
     pub fn command(&self, command: ChatCommand) {
         // Only refused after a shutdown, when nothing is wanted any more.
         let _ = self.commands.send(command);
+    }
+
+    /// Whether it takes no more commands: it was shut down, or has died.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.commands.is_closed()
     }
 
     /// Shuts down and waits until the backend is ended.
@@ -203,6 +232,7 @@ pub fn start(
         current: None,
         started: None,
         turn: None,
+        sign_in: None,
         seen: BTreeSet::new(),
         told: BTreeMap::new(),
     };
@@ -231,10 +261,18 @@ struct Service {
     /// The conversation the backend was last started for, and the model.
     started: Option<(Id<Conversation>, String)>,
     turn: Option<Running>,
+    sign_in: Option<SignIn>,
     /// The proposals that have been looked at.
     seen: BTreeSet<Id<Proposal>>,
     /// What the coach was last told of the proposals of each conversation.
     told: BTreeMap<Id<Conversation>, String>,
+}
+
+async fn next_step(sign_in: &mut Option<SignIn>) -> Option<SignInStep> {
+    match sign_in {
+        Some(running) => running.steps.recv().await,
+        None => std::future::pending().await,
+    }
 }
 
 async fn next_event(turn: &mut Option<Running>) -> Option<TurnEvent> {
@@ -262,11 +300,15 @@ impl Service {
                     Some(command) => self.command(command).await,
                 },
                 event = next_event(&mut self.turn) => self.turn_event(event).await,
+                step = next_step(&mut self.sign_in) => self.sign_in_step(step),
                 state = proposals.changed(), if is_watching => match state {
                     Some(state) => self.proposals_changed(&state).await,
                     None => is_watching = false,
                 },
             }
+        }
+        if let Some(running) = &self.sign_in {
+            running.cancel.cancel();
         }
         if let Some(running) = &self.turn {
             running.turn.cancel.cancel();
@@ -300,9 +342,7 @@ impl Service {
                 self.tell(ChatEvent::Applied {
                     proposal: card.id,
                     changes: card.changes.clone(),
-                    message: "Your coach made this change without asking, as your settings \
-                              allow. You can undo it."
-                        .to_owned(),
+                    message: free_change_notice(),
                 });
             }
         }
@@ -349,7 +389,48 @@ impl Service {
                 }
             }
             ChatCommand::Delete { conversation } => self.delete(conversation).await,
+            ChatCommand::SignIn => self.sign_in(),
+            ChatCommand::SignInCode { code } => {
+                if let Some(running) = &self.sign_in {
+                    // One code is waited for; a second while it is read is dropped
+                    // with the sign-in that follows from the first.
+                    let _ = running.code.try_send(code);
+                }
+            }
+            ChatCommand::CancelSignIn => {
+                if let Some(running) = &self.sign_in {
+                    running.cancel.cancel();
+                }
+            }
             ChatCommand::Shutdown => {}
+        }
+    }
+
+    fn sign_in(&mut self) {
+        // Asked twice, the one that runs goes on.
+        if self.sign_in.is_some() {
+            return;
+        }
+        self.sign_in = self.backend.sign_in();
+        if self.sign_in.is_none() {
+            self.fail(FailureKind::Service, "There is no account to sign in to.");
+        }
+    }
+
+    fn sign_in_step(&mut self, step: Option<SignInStep>) {
+        match step {
+            Some(SignInStep::Page(url)) => self.tell(ChatEvent::SignInPage { url }),
+            Some(SignInStep::Ended(status)) => {
+                self.sign_in = None;
+                // The child is started anew, and takes the new login up.
+                self.started = None;
+                self.tell(ChatEvent::SignInEnded { cancelled: false });
+                self.tell(ChatEvent::Status(status));
+            }
+            Some(SignInStep::Cancelled) | None => {
+                self.sign_in = None;
+                self.tell(ChatEvent::SignInEnded { cancelled: true });
+            }
         }
     }
 

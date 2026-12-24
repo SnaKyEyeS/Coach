@@ -128,6 +128,11 @@ fn every_command_can_be_sent() {
             ChatCommand::Preview {
                 proposal: id("proposal"),
             },
+            ChatCommand::SignIn,
+            ChatCommand::SignInCode {
+                code: "the-code-the-page-shows".to_owned(),
+            },
+            ChatCommand::CancelSignIn,
             ChatCommand::Shutdown,
         ],
     );
@@ -202,8 +207,12 @@ fn every_event_can_be_sent() {
             ChatEvent::Applied {
                 proposal: id("proposal"),
                 changes: vec!["Tue 29 Dec: Endurance 60 min moves to Wed 30 Dec".to_owned()],
-                message: "Your coach made this change without asking. You can undo it.".to_owned(),
+                message: coach_app_core::coach::free_change_notice(),
             },
+            ChatEvent::SignInPage {
+                url: "https://claude.example/oauth?state=abc".to_owned(),
+            },
+            ChatEvent::SignInEnded { cancelled: false },
             ChatEvent::Failed(Failure {
                 kind: FailureKind::UsageLimit,
                 message: "You have reached the limit of your Claude subscription.".to_owned(),

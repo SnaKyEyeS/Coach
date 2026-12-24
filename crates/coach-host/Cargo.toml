@@ -18,6 +18,7 @@ async-trait.workspace = true
 clap.workspace = true
 coach-app-core.workspace = true
 coach-chat.workspace = true
+coach-core.workspace = true
 coach-mcp.workspace = true
 futures.workspace = true
 jiff.workspace = true
@@ -29,7 +30,6 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net"] }
 
 [dev-dependencies]
-coach-core.workspace = true
 coach-devices.workspace = true
 coach-record.workspace = true
 tempfile.workspace = true

@@ -71,6 +71,25 @@ pub struct CoachLine {
     pub undo: Option<Id<Proposal>>,
 }
 
+// What the rider reads about his coach that more than one part of the app says.
+
+/// How a change the coach made in his freedom is called.
+const FREE_CHANGE: &str = "Changed without asking";
+/// What the rider can do about such a change.
+const CAN_UNDO: &str = "You can undo it.";
+/// Claude Code is not on this computer.
+pub const NOT_INSTALLED: &str =
+    "Claude Code is not installed on this computer. Install it, sign in, and try again.";
+/// Claude Code is there, and nobody is signed in.
+pub const NOT_SIGNED_IN: &str = "You are not signed in to Claude. In a terminal, run \"claude \
+                                 auth login\", then try again.";
+
+/// What is said where the change itself is shown beside it.
+#[must_use]
+pub fn free_change_notice() -> String {
+    format!("{FREE_CHANGE}, as your settings allow. {CAN_UNDO}")
+}
+
 /// How long a change made without asking is said, in preference to a note.
 const CHANGE_DAYS: i64 = 2;
 
@@ -106,7 +125,7 @@ fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> 
                 count => format!(" (and {} more)", count - 1),
             };
             // The end has to be readable, however long the change is.
-            let (begin, end) = ("Changed without asking: ", ". You can undo it.");
+            let (begin, end) = (format!("{FREE_CHANGE}: "), format!(". {CAN_UNDO}"));
             let room = LONGEST_LINE - begin.len() - end.len() - more.len();
             CoachLine {
                 text: format!("{begin}{}{more}{end}", shortened(first, room)),

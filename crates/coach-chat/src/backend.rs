@@ -3,6 +3,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use coach_app_core::coach::{NOT_INSTALLED, NOT_SIGNED_IN};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -112,12 +113,14 @@ pub enum Remedy {
     Wait,
     /// Install Claude Code, then look again. Today that needs a terminal.
     Install,
-    /// Sign in to Claude Code, then look again. Today that needs a terminal.
+    /// Sign in to Claude Code: in a terminal, or with the chat's `sign_in`.
     SignIn,
     /// See the Claude account's plan and billing.
     CheckAccount,
     /// Choose another model in the settings.
     ChooseModel,
+    /// Have the chat started again (the host's `restart`).
+    Restart,
     /// Nothing but telling whoever looks after the app.
     Report,
 }
@@ -142,6 +145,8 @@ pub enum FailureKind {
     Stalled,
     /// Claude Code stopped.
     Stopped,
+    /// The chat itself does not run: nothing said to it is taken.
+    NotRunning,
     /// Claude Code would have been able to use more than the app's tools.
     NotIsolated,
     /// Claude Code cannot reach the app's tools.
@@ -155,6 +160,7 @@ pub enum FailureKind {
 impl FailureKind {
     fn remedy(self) -> Remedy {
         match self {
+            Self::NotRunning => Remedy::Restart,
             Self::NotInstalled => Remedy::Install,
             Self::NotLoggedIn => Remedy::SignIn,
             Self::NoPlan => Remedy::CheckAccount,
@@ -179,18 +185,11 @@ impl Failure {
     }
 
     pub(crate) fn not_installed() -> Self {
-        Self::new(
-            FailureKind::NotInstalled,
-            "Claude Code is not installed on this computer. Install it, sign in, and try again.",
-        )
+        Self::new(FailureKind::NotInstalled, NOT_INSTALLED)
     }
 
     pub(crate) fn not_logged_in() -> Self {
-        Self::new(
-            FailureKind::NotLoggedIn,
-            "You are not signed in to Claude. In a terminal, run \"claude auth login\", then \
-             try again.",
-        )
+        Self::new(FailureKind::NotLoggedIn, NOT_SIGNED_IN)
     }
 }
 
@@ -205,6 +204,29 @@ pub enum Status {
     },
     /// It cannot; why.
     Unavailable(Failure),
+}
+
+/// What signing in yields. [`Ended`](Self::Ended) or
+/// [`Cancelled`](Self::Cancelled) comes last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignInStep {
+    /// The page on which the rider signs in.
+    Page(String),
+    /// It is over: how things stand now.
+    Ended(Status),
+    /// The rider gave it up.
+    Cancelled,
+}
+
+/// A sign-in that runs.
+#[derive(Debug)]
+pub struct SignIn {
+    /// What happens in it.
+    pub steps: mpsc::Receiver<SignInStep>,
+    /// Takes the code that the page shows, if it shows one.
+    pub code: mpsc::Sender<String>,
+    /// Gives it up.
+    pub cancel: CancellationToken,
 }
 
 /// A turn that runs.
@@ -231,6 +253,12 @@ pub trait ChatBackend: Send + Sync {
 
     /// Looks whether it can be talked to.
     fn status(&mut self) -> Pending<Status>;
+
+    /// Has the rider sign in, without a terminal; none if this backend has no
+    /// account to sign in to.
+    fn sign_in(&mut self) -> Option<SignIn> {
+        None
+    }
 
     /// Ends it. It may be started again.
     fn shutdown(&mut self) -> Pending<()>;

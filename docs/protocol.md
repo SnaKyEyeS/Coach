@@ -67,6 +67,7 @@ client                                  host
 | `hello` | `{"hello":{"protocol":1,"secret":"9f…","client":"interface"}}` | First, once, within 5 s. `client` is for the log |
 | `subscribe` | `{"subscribe":{"areas":["ride","live_ride"],"services":["chat"]}}` | What to be sent from now on, instead of what was asked before. Without `areas`: all. Without `services`: none |
 | `command` | `{"command":{"id":7,"command":{"zoom":{"zoom":"in"}}}}` | Something to do. `id` is any whole number the client has not in use |
+| `restart` | `{"restart":{"service":"chat"}}` | Have a service that failed started now, see below |
 | `tell` | `{"tell":{"service":"chat","message":{"send":{"text":"How was my week?"}}}}` | Something for a service, see below |
 | `alive` | `"alive"` | Nothing to say, but still there |
 
@@ -115,11 +116,29 @@ Client libraries make up one more failure for commands cut off by the end of the
 
 ## Services
 
-Beside the app the host runs services, which define their own messages. The host passes them on and does not read them. `welcome.services` has those that run; one that did not start, or has stopped, is in the area `system` (`unavailable`) with a sentence for the rider. The log of the host repeats nothing that a client sent: what is wrong with a message is told to the client alone.
+Beside the app the host runs services, which define their own messages. The host passes them on and does not read them. `welcome.services` has those that run; it names every service of the host, running or not. The log of the host repeats nothing that a client sent: what is wrong with a message is told to the client alone.
 
 | Service | `tell` | `event` |
 |---|---|---|
 | `chat`, the coach | `ChatCommand` in `crates/coach-chat/src/service.rs` | `ChatEvent`, same file |
+
+### A service that fails
+
+One that does not start, or stops working, is in the area `system` (`unavailable`) with a sentence for the rider. The host starts it again by itself after 1, 5 and 30 seconds, then waits to be asked:
+
+```json
+{"restart":{"service":"chat"}}
+```
+
+There is no answer: when it runs again its entry in `unavailable` is gone. A request while it runs does nothing; a request for a service the host does not have gives `not_understood`. One that has run for a minute gets its three tries again.
+
+What is said to a service that does not run is answered, never dropped. The chat answers with the event `failed`, kind `not_running`, remedy `restart`, and the same sentence; it sends that too at the moment it fails, followed by `turn_ended` if an answer was waited for. A chat that is started again opens the conversation that was shown (event `opened`). Rides are not touched by any of this.
+
+That Claude Code is not installed or not signed in is no failure of the service: the chat runs, says so in `status`, and `check_status` finds it usable once that is put right. The area `system` has the sentence in `coach_text`.
+
+### Signing in
+
+`{"tell":{"service":"chat","message":"sign_in"}}` runs `claude auth login`. The events: `sign_in_page {url}` (to be opened for the rider), then `sign_in_ended {cancelled}` and, unless cancelled, `status`. `{"sign_in_code":{"code":"…"}}` hands in the code if the page shows one; `"cancel_sign_in"` gives it up. It ends by itself after ten minutes. Not tried with the real program.
 
 Events are sent in order, to those who asked for them in `subscribe`. States that changed before an event are sent before it. The last 4096 are kept for a client that is slow; after `missed` ask the service how things stand (for the chat: `{"open":{"conversation":"…"}}`).
 
