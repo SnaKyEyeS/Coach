@@ -230,19 +230,32 @@ pub fn a_group(races: u32) -> Result<(), Failure> {
     Ok(())
 }
 
-/// How fast steady bots are over 20 km by themselves, by how many they are.
+/// How fast steady bots are by themselves, by how many they are: over the last 15 of 20 km,
+/// of those races in which they are together by then: the one on the trainer leaves them after
+/// a while, and whoever was behind him may not get to the others again.
 pub fn company(races: u32) -> Result<(), Failure> {
-    let races = races.min(20);
+    let races = races.min(40);
     let mut speeds = Vec::new();
     for count in [1, 2, 3, 5, 10] {
-        let mut seconds = 0.0;
+        let (mut seconds, mut together) = (0.0, 0.0);
         for seed in 0..races {
             let mut race = race(bots(count, 100.0, Style::Steady), &flat(20_000.0)?, seed)?;
-            ride(&mut race, &mut absent(), |_| {});
+            let mut from = None;
+            ride(&mut race, &mut Person::new(Manner::Leaves, seed), |race| {
+                let first = race.ranking().first().map_or(0.0, |first| first.distance_m);
+                if first >= 5000.0 && from.is_none() {
+                    let size = race.groups().first().map_or(0, Vec::len);
+                    from = Some((race.elapsed().as_secs_f64(), size));
+                }
+            });
             let first = race.ranking().first().and_then(|first| first.time_s);
-            seconds += first.ok_or("nobody came home")?;
+            let ((from_s, size), to_s) = from.zip(first).ok_or("nobody came home")?;
+            if size == count {
+                seconds += to_s - from_s;
+                together += 1.0;
+            }
         }
-        speeds.push((count, 72_000.0 * f64::from(races) / seconds));
+        speeds.push((count, 54_000.0 * together / seconds));
     }
     let alone = speeds[0].1;
     let told: Vec<String> = speeds
@@ -250,7 +263,7 @@ pub fn company(races: u32) -> Result<(), Failure> {
         .map(|(count, kmh)| format!("{count}: {kmh:.1} ({:+.0} %)", 100.0 * (kmh / alone - 1.0)))
         .collect();
     row(
-        "Steady bots by themselves, 20 km flat, km/h",
+        "Steady bots by themselves, 15 km flat, km/h",
         &told.join(", "),
         "3: +5 % or more, 5: +10 % or more",
     );

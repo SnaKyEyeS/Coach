@@ -28,7 +28,7 @@ use super::hold::{Hold, Stance};
 use super::moves;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
-use super::road::{FILE, Road};
+use super::road::{FILE, Road, files};
 use super::shelter::{BICYCLE_LENGTH, Place, drag_share};
 use super::sight::{Seen, Sight};
 use crate::course::Course;
@@ -117,19 +117,22 @@ impl Race {
     /// as the seed has it.
     #[must_use]
     pub fn new(race: &ResolvedRace, course: Course, human: RidingParameters) -> Self {
-        // Two abreast, and the human on the right: distances count from his front wheel.
-        let row = HUMAN_ROW.min(race.bots.len() / 2);
-        let human_slot = 2 * row + 1;
-        let slots = 0..race.bots.len() + 2;
+        // In as many lines as they will ride in, and the human on the right: distances count
+        // from his front wheel.
+        let abreast = files(race.bots.len() + 1);
+        let row = HUMAN_ROW.min(race.bots.len() / abreast);
+        let human_slot = abreast * (row + 1) - 1;
+        let slots = 0..race.bots.len() + abreast;
         let mut grid: Vec<usize> = slots.filter(|slot| *slot != human_slot).collect();
         grid.truncate(race.bots.len());
         Chance::new(race.seed, 0).shuffle(&mut grid);
         let mut riders = vec![Rider::at(VirtualBike::new(human), FILE)];
         let mut bots = Vec::new();
         for ((bot, slot), stream) in race.bots.iter().zip(grid).zip(1..) {
-            let aside_m = if slot % 2 == 0 { -FILE } else { FILE };
+            let is_on_the_right = slot % abreast == abreast - 1;
+            let aside_m = if is_on_the_right { FILE } else { -FILE };
             let mut state = VirtualBike::new(human.with_rider(bot.mass_kg)).state();
-            state.distance_m = ROWS * (row as f64 - (slot / 2) as f64);
+            state.distance_m = ROWS * (row as f64 - (slot / abreast) as f64);
             riders.push(Rider::at(VirtualBike::from_state(state), aside_m));
             bots.push(Bot::new(bot, Chance::new(race.seed, stream), aside_m));
         }

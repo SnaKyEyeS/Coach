@@ -10,6 +10,8 @@ use crate::units::{GradePercent, Metres};
 pub(super) const EDGE: f64 = 2.5;
 /// The two lines that a bunch rides in, by their distance from the middle, in metres.
 pub(super) const FILE: f64 = 0.5;
+/// So many riders are led by one; in a larger group two ride at the front, side by side.
+const LED_BY_ONE: usize = 6;
 /// From this gradient on, in percent, a road is a climb.
 pub(super) const CLIMB: f32 = 3.0;
 
@@ -37,6 +39,11 @@ const HELD: Curve = &[(1200.0, 1.04), (3600.0, 1.0)];
 /// 10.1007/s004210050365), and trained riders are usually given about 0.07 (from memory,
 /// not checked).
 const FADING: f64 = 0.10;
+
+/// In how many lines a group of so many rides.
+pub(super) fn files(riders: usize) -> usize {
+    if riders > LED_BY_ONE { 2 } else { 1 }
+}
 
 /// The road of a race.
 #[derive(Debug, Clone, PartialEq)]

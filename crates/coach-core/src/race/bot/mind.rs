@@ -2,11 +2,8 @@
 
 use super::{Bot, Intent, Moment, SPARED, TIRED};
 use crate::race::curve::{Curve, value_at};
-use crate::race::road::{CLIMB, FILE, by_gradient, held_for, time_left};
+use crate::race::road::{CLIMB, FILE, by_gradient, files, held_for, time_left};
 use crate::race::shelter::BICYCLE_LENGTH;
-
-/// So many riders are led by one; in a larger group two ride at the front, side by side.
-const LED_BY_ONE: usize = 6;
 
 /// How far away a wheel may be that a fresh bot rides up to, and one that is tired, in
 /// metres.
@@ -23,11 +20,11 @@ const FRESH: f64 = 0.7;
 const NO_ATTACK_BEFORE: f64 = 90.0;
 
 /// Up to this [`strength`](Bot::strength) a bot thinks that it is as strong as the others.
-const AS_STRONG: f64 = 0.05;
+const AS_STRONG: f64 = 0.07;
 /// When a stronger one may try it alone, in seconds before the line, and how likely that is
 /// in a second for each 1 of strength.
 const LATE: (f64, f64) = (75.0, 240.0);
-const GOING_LATE: f64 = 0.25;
+const GOING_LATE: f64 = 0.4;
 /// The tempo at the front of a bunch at the start of a race, as a multiple of what could be
 /// held up to the finish: everybody leaves the work to the others. It rises to 1 at the end.
 const CALM: f64 = 0.86;
@@ -337,8 +334,7 @@ impl Bot {
         let behind = at.sight.behind();
         let ahead = at.sight.heads_ahead();
         let size = at.sight.group().count() + 1;
-        let leaders = if size > LED_BY_ONE { 2 } else { 1 };
-        if ahead >= leaders {
+        if ahead >= files(size) {
             return true;
         }
         self.turn_since_s.get_or_insert(at.now_s);

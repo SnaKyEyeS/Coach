@@ -21,6 +21,9 @@ pub enum Manner {
     /// Stands at the start.
     Absent,
     Constant(i16),
+    /// Rides sensibly for a minute and a half, and then not at all: he is in nobody's way at
+    /// the start, and not there afterwards.
+    Leaves,
     /// 10 % up and down every half second, and nothing at all for a second in every forty.
     Noisy(i16),
     /// Steady, but for a minute at twice the power from this second on.
@@ -35,6 +38,8 @@ pub struct Person {
     legs: Legs,
     /// How long before the line he sprints, in seconds.
     sprint_s: f64,
+    /// The speed of the last half a minute, in m/s.
+    pace: f64,
     /// For how many seconds he has been at the front.
     leads_s: u32,
     /// What he has made up his mind to give, in watts, and what he gives by now.
@@ -52,6 +57,7 @@ impl Person {
             manner,
             legs: traits.legs(f64::from(FTP)),
             sprint_s: latest + (earliest - latest) * share,
+            pace: 0.0,
             leads_s: 0,
             wanted_w: 0.0,
             given_w: 0.0,
@@ -59,7 +65,7 @@ impl Person {
     }
 
     pub fn is_absent(&self) -> bool {
-        self.manner == Manner::Absent
+        matches!(self.manner, Manner::Absent | Manner::Leaves)
     }
 
     /// His power in this tenth of a second.
@@ -68,6 +74,8 @@ impl Person {
         Watts(match self.manner {
             Manner::Absent => 0,
             Manner::Constant(watts) => watts,
+            Manner::Leaves if second < 90 => return self.sensible(tenths, race),
+            Manner::Leaves => 0,
             Manner::Noisy(_) if second % 40 == 39 => 0,
             Manner::Noisy(watts) => (f64::from(watts) * uneven(tenths, 0.10)) as i16,
             Manner::Attacks(watts, at) if (at..at + 60).contains(&second) => 2 * watts,
@@ -95,6 +103,7 @@ impl Person {
         let Some(mine) = mine.filter(|mine| mine.ranked.time_s.is_none()) else {
             return 0.5 * ftp_w;
         };
+        self.pace += (mine.speed - self.pace) / 30.0;
         let left_s = (race.finish_m() - mine.place.along_m) / mine.speed.max(3.0);
         let left = Duration::from_secs_f64(left_s.max(0.5));
         // He goes when the others go, if he has not gone before.
@@ -118,7 +127,7 @@ impl Person {
         let is_at_the_front = me.wheel.is_none() && me.stance == Stance::Free;
         self.leads_s = if is_at_the_front { self.leads_s + 1 } else { 0 };
         if me.stance == Stance::FallingBack
-            && let Some(wanted) = back_to_the_end(mine, &riders)
+            && let Some(wanted) = back_to_the_end(mine, &riders, me.gradient)
         {
             return wanted.min(most);
         }
@@ -129,14 +138,19 @@ impl Person {
             }
             // At the front his turn, and then he eases off; alone he goes on.
             _ if self.leads_s > TURN_S && mine.gap_m < 1.0 => 0.5 * ftp_w,
-            _ => (0.9 * ftp_w).min(most),
+            // As fast as it has gone so far, if that is not too hard.
+            _ => {
+                let parameters = RidingParameters::default();
+                let keeps_up = parameters.power_at(self.pace, me.gradient, 1.0, 0.0);
+                keeps_up.clamp(0.8 * ftp_w, 1.35 * ftp_w).min(most)
+            }
         }
     }
 }
 
 /// What brings him beside a bunch to its end, and there up to its speed again: a little
 /// slower than its last rider, the less so the nearer he is.
-fn back_to_the_end(mine: &RiderView, riders: &[RiderView]) -> Option<f64> {
+fn back_to_the_end(mine: &RiderView, riders: &[RiderView], gradient: GradePercent) -> Option<f64> {
     let others = riders
         .iter()
         .filter(|view| view.group == mine.group && view.ranked.rider != RiderId::Human);
@@ -145,7 +159,7 @@ fn back_to_the_end(mine: &RiderView, riders: &[RiderView]) -> Option<f64> {
     let slower = (0.25 * to_go.max(0.0)).sqrt().clamp(0.2, 1.3);
     let gain = 0.4 * (last.speed - slower - mine.speed);
     let parameters = RidingParameters::default();
-    let power = parameters.power_at(mine.speed, GradePercent(0.0), 1.0, gain);
+    let power = parameters.power_at(mine.speed, gradient, 1.0, gain);
     Some(power.max(0.0))
 }
 
