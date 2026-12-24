@@ -364,29 +364,81 @@ fn what_the_trainer_reports_changes_no_command() -> TestResult {
     Ok(())
 }
 
+fn share(seconds: &[Second], is_so: impl Fn(MatchState) -> bool) -> f64 {
+    let count = seconds.iter().filter(|s| is_so(s.state())).count();
+    count as f64 / seconds.len() as f64
+}
+
+/// How twenty rides of an hour went: twice 20 min of sweet spot, as it was recorded to
+/// report, while what the trainer delivers falls by 4 % and 2 W.
+#[derive(Debug, Default)]
+struct Hours {
+    /// The largest distance from the target over 30 s, in each of the first two steps
+    /// and in each of the three after them.
+    off: [Vec<f64>; 2],
+    /// Steps on target only after more than 10 s, likewise.
+    late: [usize; 2],
+    /// Steps with comparisons refused for more than 5 % of the time.
+    frozen: usize,
+}
+
+fn twenty_hours(config: PlantConfig) -> Result<Hours, ConfigError> {
+    let mut hours = Hours::default();
+    for seed in 1..=20 {
+        let mut ride = Ride::warmed_up_with_noise(config, seed)?;
+        for (index, target) in [170, 95, 170, 95, 200].into_iter().enumerate() {
+            let part = usize::from(index >= 2);
+            let length = if target == 95 { 300 } else { 1200 };
+            let seconds = ride.step_to(target).ride(length);
+            let target = f64::from(target);
+            hours.off[part].push(worst_30s(&seconds[10..], target));
+            hours.late[part] += usize::from(settling_time(&seconds[..60], target, 4.0) > 10);
+            let tracking = share(&seconds[20..], |state| state == MatchState::Tracking);
+            hours.frozen += usize::from(tracking < 0.95);
+        }
+        // It was the drift that was followed.
+        let calibration = ride.last().decision.diagnostics.calibration;
+        let delivered = 200.0 * (1.02 - 0.04) + 2.0 - 2.0;
+        let error = calibration.reference_for(200.0) - delivered;
+        assert!(error.abs() < 2.5, "noise {seed}: {error:.1} W");
+    }
+    Ok(hours)
+}
+
+fn largest(values: &[f64]) -> f64 {
+    values.iter().copied().fold(0.0, f64::max)
+}
+
+// The figures in brackets in the next two tests are those of 400 other rides.
+
 #[test]
 fn an_hour_on_a_kickr_that_warms_up() -> TestResult {
-    // Twice 20 min of sweet spot, as it was recorded to report, while what it
-    // delivers falls by 4 % and 2 W.
-    let mut ride = Ride::warmed_up(PlantConfig::kickr_core_2())?;
-    for target in [170, 95, 170, 95, 200] {
-        let length = if target == 95 { 300 } else { 1200 };
-        let seconds = ride.step_to(target).ride(length);
-        let target = f64::from(target);
-        let settled = settling_time(&seconds[..60], target, 4.0);
-        assert!(settled <= 10, "{target}: settled after {settled} s");
-        let worst = worst_30s(&seconds[10..], target);
-        assert!(worst <= tolerance(target), "{target}: {worst:.1} W off");
-        // Now and then a comparison is refused for its noise.
-        let tracking = seconds[20..]
-            .iter()
-            .filter(|s| s.state() == MatchState::Tracking);
-        assert!(tracking.count() * 100 >= (seconds.len() - 20) * 95);
-    }
-    // It was the drift that was followed.
-    let calibration = ride.last().decision.diagnostics.calibration;
-    let delivered = 200.0 * (1.02 - 0.04) + 2.0 - 2.0;
-    assert!((calibration.reference_for(200.0) - delivered).abs() < 2.0);
+    let config = PlantConfig {
+        early_shift: 0.0,
+        ..PlantConfig::kickr_core_2()
+    };
+    let Hours { off, late, frozen } = twenty_hours(config)?;
+    let off = off.concat();
+    // (3.3 W at most, 1.3 W on average.)
+    assert!(largest(&off) <= 4.0, "{off:.1?}");
+    let average = mean(off.iter().copied());
+    assert!(average <= 1.6, "{average:.2} W");
+    // (None of 2000 late, 10 of 2000 frozen and never more than 2 in 20 rides.)
+    assert!(late[0] + late[1] <= 2, "{late:?} of 40 and 60 late");
+    assert!(frozen <= 4, "{frozen} of 100 steps");
+    Ok(())
+}
+
+#[test]
+fn a_shift_of_the_meters_in_the_warm_up_is_forgotten_after_two_steps() -> TestResult {
+    let Hours { off, late, frozen } = twenty_hours(PlantConfig::kickr_core_2())?;
+    // (5.1 W at most in the first two steps, 3.3 W afterwards.)
+    assert!(largest(&off[0]) <= 6.0, "{:.1?}", off[0]);
+    assert!(largest(&off[1]) <= 4.0, "{:.1?}", off[1]);
+    // (88 of 800 late, at most 8 of 40 in 20 rides, and none of 1200 afterwards.)
+    assert!(late[0] <= 12 && late[1] <= 2, "{late:?} of 40 and 60 late");
+    // (14 of 2000, at most 4 in 20 rides.)
+    assert!(frozen <= 6, "{frozen} of 100 steps");
     Ok(())
 }
 
@@ -993,7 +1045,8 @@ fn easing_lets_a_tired_rider_out_of_the_spiral_of_any_brake() -> TestResult {
 
 #[test]
 fn torque_falls_with_cadence_while_easing() -> TestResult {
-    // The cadence is imposed: 65 to 20 rpm in 4 s, then on to a standstill.
+    // The cadence is imposed: 65 to 20 rpm in 4 s, then on to a standstill. The first
+    // slow turn alone is not believed yet.
     let mut controller = PowerMatch::new(at_once(), Matching::Off)?;
     let mut commanded = Vec::new();
     for (second, cadence) in [65.0, 65.0, 53.75, 42.5, 31.25, 20.0, 10.0, 0.0]
@@ -1015,7 +1068,7 @@ fn torque_falls_with_cadence_while_easing() -> TestResult {
             0.0
         }
     };
-    let torques: Vec<_> = commanded[3..].iter().copied().map(torque).collect();
+    let torques: Vec<_> = commanded[4..].iter().copied().map(torque).collect();
     assert!(torques[0] < 51.6, "{torques:?}");
     assert!(
         torques.windows(2).all(|pair| pair[1] < pair[0]),

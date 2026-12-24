@@ -75,6 +75,9 @@ const LONGEST_START_STEP: Duration = Duration::from_millis(1250);
 const LEVEL_CHANGE: f64 = 25.0;
 const LEVEL_SHARE: f64 = 0.3;
 
+/// How long a single slow turn is not believed if no other sample follows.
+const SLOW_TURN: Duration = Duration::from_millis(1500);
+
 /// Windows in a row in which the reference read zero now and then, although the
 /// cranks turned, before it is taken to be broken: 30 s of 5 s.
 const INTERRUPTED_FOR: u32 = 6;
@@ -316,6 +319,10 @@ pub struct PowerMatch {
     reference_power: Received<Watts>,
     reference_cadence: Received<Rpm>,
     trainer_cadence: Received<Rpm>,
+    /// The cadence of the reference before the last.
+    cadence_before: Received<Rpm>,
+    /// The trainer has shown a cadence above zero: some have the field and no sensor.
+    trainer_counts: bool,
 
     easing: f64,
     onset: Onset,
@@ -381,6 +388,8 @@ impl PowerMatch {
             reference_power: None,
             reference_cadence: None,
             trainer_cadence: None,
+            cadence_before: None,
+            trainer_counts: false,
             easing: 1.0,
             onset: Onset::Waiting,
             is_trainer_lost: false,
@@ -407,6 +416,7 @@ impl PowerMatch {
         self.correction = 0.0;
         self.reference_power = None;
         self.reference_cadence = None;
+        self.cadence_before = None;
         self.is_implausible = false;
         self.beyond = [None; 2];
         self.following = Following::Yes;
@@ -480,13 +490,14 @@ impl PowerMatch {
     /// Takes a cadence sample of the reference. It is preferred to the
     /// trainer's, which some trainers only estimate.
     pub fn reference_cadence(&mut self, cadence: Rpm, at: Instant) {
-        self.reference_cadence = Some((cadence, at));
+        self.cadence_before = self.reference_cadence.replace((cadence, at));
     }
 
     /// Takes a cadence sample of the trainer, used while the reference reports
     /// none.
     pub fn trainer_cadence(&mut self, cadence: Rpm, at: Instant) {
         self.trainer_cadence = Some((cadence, at));
+        self.trainer_counts |= cadence.0 > 0.0;
     }
 
     /// Decides what to tell the trainer. `demand` is `None` when the workout
@@ -663,7 +674,7 @@ impl PowerMatch {
     /// When cadence is no longer known the last share stays: pedals fall silent
     /// when the rider has stopped, and the full load must not come back then.
     fn easing(&self, planned: Option<CadenceTarget>, now: Instant) -> f64 {
-        let Some(cadence) = self.cadence(now) else {
+        let Some((from, cadence)) = self.cadence_from(now) else {
             return self.easing;
         };
         let config = &self.config;
@@ -675,10 +686,33 @@ impl PowerMatch {
             });
         if cadence.0 >= low {
             1.0
+        } else if from == CadenceFrom::Reference && self.is_one_slow_turn(low, now) {
+            self.easing
         } else {
             // `max` also turns NaN into zero.
             f64::from((cadence.0 / low).max(0.0)).powi(2)
         }
+    }
+
+    /// Whether the reference says for the first time that the legs turn slower than
+    /// `low`, and nothing else does. A turn with a short coast in it reads so, although
+    /// the legs go on as before. The next sample tells, a second later or so.
+    fn is_one_slow_turn(&self, low: f32, now: Instant) -> bool {
+        let is_slow = |cadence: Rpm| cadence.0 < low;
+        // A turn before a stop says nothing about the first one after it.
+        let is_first = self.cadence_before.zip(self.reference_cadence).is_some_and(
+            |((before, then), (_, at))| {
+                !is_slow(before) && elapsed(then, at) <= self.config.sample_timeout
+            },
+        );
+        let is_new = self
+            .reference_cadence
+            .is_some_and(|(cadence, at)| cadence.0 > 0.0 && elapsed(at, now) < SLOW_TURN);
+        let agrees = self.trainer_counts
+            && self.trainer_cadence.is_some_and(|(cadence, at)| {
+                is_slow(cadence) && elapsed(at, now) <= self.config.sample_timeout
+            });
+        is_first && is_new && !agrees
     }
 
     /// Compares the reference with the command when that can be done, and says

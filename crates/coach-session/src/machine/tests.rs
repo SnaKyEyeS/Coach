@@ -831,6 +831,24 @@ fn a_command_that_failed_just_before_or_during_the_loss_brings_no_load_back() ->
 }
 
 #[test]
+fn one_slow_turn_of_the_pedals_takes_no_load_off_and_a_second_does() -> TestResult {
+    let mut bench = riding_hard()?;
+    // A short coast: the pedals read one turn at 39 rpm, the trainer goes on.
+    bench.pedals = Some((226, 39.0));
+    bench.run(1);
+    bench.pedals = Some((270, 85.0));
+    bench.run(3);
+    let told = new_powers(&mut bench);
+    assert!(told.iter().all(|&watts| watts > 250), "{told:?}");
+    // Legs that do slow down.
+    bench.pedals = Some((226, 39.0));
+    bench.run(2);
+    let told = new_powers(&mut bench);
+    assert!(told.last().is_some_and(|&watts| watts < 200), "{told:?}");
+    Ok(())
+}
+
+#[test]
 fn a_new_step_while_the_load_comes_back_does_not_jump() -> TestResult {
     let step = || workout::Step::new(Duration::from_secs(60), Target::watts(270.0));
     let steps = Workout::new("steps").step(step()).step(step());
