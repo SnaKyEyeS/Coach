@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::control::campaign::RECENT;
-use crate::units::MetresPerSecond;
 
 const IMPLAUSIBLE: MatchState = MatchState::ReferenceImplausible;
 
@@ -348,100 +347,6 @@ fn as_ridden(cadence_wander: f64) -> PlantConfig {
     }
 }
 
-/// The same, with a trainer that does not report the speed of its wheel.
-fn without_speed(config: PlantConfig) -> PlantConfig {
-    PlantConfig {
-        development: None,
-        ..config
-    }
-}
-
-#[test]
-fn the_wheel_measures_the_flywheel_better_than_the_cadence() -> TestResult {
-    let mut noises = [0.0; 2];
-    for seed in 1..=20 {
-        let config = as_ridden(6.0);
-        for (index, config) in [config, without_speed(config)].into_iter().enumerate() {
-            let mut ride = Ride::with_noise(config, Matching::On, seed)?;
-            ride.step_to(110).ride(900);
-            noises[index] += ride.controller.learner.noise() / 20.0;
-            if index == 0 {
-                // 38 kg·m² in a gear of 7.4 m, in one of 7.5.
-                let learned = inertia(&ride.controller);
-                assert!((learned - 39.0).abs() < 4.0, "noise {seed}: {learned}");
-            }
-        }
-    }
-    let [wheel, cadence] = noises;
-    assert!(wheel < 0.8 * cadence, "{wheel:.1} {cadence:.1}");
-    Ok(())
-}
-
-#[test]
-fn a_shift_of_gear_changes_nothing_for_a_wheel_that_is_measured() -> TestResult {
-    let up = 1.73;
-    for (has_speed, ratio) in [(true, up), (true, 1.0 / up), (false, up)] {
-        let mut alarmed = 0;
-        for seed in 1..=20 {
-            let config = as_ridden(6.0);
-            let config = if has_speed {
-                config
-            } else {
-                without_speed(config)
-            };
-            let mut ride = Ride::with_noise(config, Matching::On, seed)?;
-            ride.step_to(100).ride(600);
-            let before = inertia(&ride.controller);
-            if has_speed {
-                ride.plant.shift_to(7.4 * ratio);
-            } else {
-                let shifted = config.flywheel_inertia * ratio * ratio;
-                ride.plant.set_flywheel_inertia(shifted);
-            }
-            let seconds = ride.ride(600);
-            let alarms = share(seconds, |s| s == NOT_FOLLOWING || s == IMPLAUSIBLE);
-            alarmed += usize::from(alarms > 0.0);
-            let after = inertia(&ride.controller);
-            assert!(
-                !has_speed || (after - before).abs() < 6.0,
-                "{before} to {after}"
-            );
-        }
-        // None of 400 other rides with the speed, all of 400 without.
-        let is_right = if has_speed {
-            alarmed <= 1
-        } else {
-            alarmed >= 18
-        };
-        assert!(
-            is_right,
-            "speed {has_speed}, by {ratio:.2}: {alarmed} of 20"
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn a_speed_from_nowhere_is_given_up_for_the_cadence() -> TestResult {
-    // A trainer that reports the speed of an imagined bicycle: always the same here.
-    let mut ride = Imposed::new(1)?;
-    let rpm = |second: u64| {
-        let wave = (second as f64 / 23.0 * core::f64::consts::TAU).sin();
-        85.0 + 5.0 * wave
-    };
-    let energy = |rpm: f64| (rpm * core::f64::consts::TAU / 60.0).powi(2) / 2.0;
-    for second in 1..600 {
-        let speeding = 30.0 * (energy(rpm(second)) - energy(rpm(second - 1)));
-        let at = Instant(ride.now + 1000);
-        ride.controller.trainer_speed(MetresPerSecond(9.0), at);
-        ride.second(100, rpm(second) as f32, ride.told + speeding);
-    }
-    assert_eq!(ride.controller.flywheel_by, Some(FlywheelBy::Cadence));
-    let learned = inertia(&ride.controller);
-    assert!((learned - 30.0).abs() < 4.0, "{learned}");
-    Ok(())
-}
-
 #[test]
 fn an_early_shift_of_the_meters_is_followed_in_the_end() -> TestResult {
     let mut late = 0;
@@ -453,30 +358,36 @@ fn an_early_shift_of_the_meters_is_followed_in_the_end() -> TestResult {
         let seconds = ride.step_to(110).ride(450);
         late += usize::from(settling_time(&seconds[90..], 110.0, 4.0) > 300);
     }
-    // 6 % of 400 other rides.
+    // 26 of 400 other rides.
     assert!(late <= 12, "{late} of 100 later than 5 min");
     Ok(())
 }
 
 #[test]
 fn a_short_coast_takes_no_load_off() -> TestResult {
-    for phase in 0..10 {
+    for (coast, phase) in [900, 2000, 3000]
+        .into_iter()
+        .flat_map(|coast| (0..10).map(move |phase| (coast, phase)))
+    {
         let mut ride = Ride::new(as_ridden(0.0), Matching::On)?;
         ride.step_to(110).ride(60);
         let before = ride.last().commanded();
         ride.plant.advance(Instant(60_000 + 100 * phase));
-        ride.plant.coast(Duration::from_millis(900));
-        let seconds = ride.ride(10);
+        ride.plant.coast(Duration::from_millis(coast));
+        let seconds = ride.ride(12);
         let least = seconds.iter().map(Second::commanded).fold(1e3, f64::min);
-        assert!(least > before - 5.0, "{before} to {least}, phase {phase}");
+        assert!(
+            least > before - 5.0,
+            "{coast} ms, phase {phase}: {before} to {least}"
+        );
     }
     Ok(())
 }
 
 #[test]
 fn legs_that_do_slow_down_are_relieved() -> TestResult {
-    // The trainer agrees, or it says nothing and a second turn does.
-    for (trainer, after) in [(Some(38.0), 1), (Some(90.0), 2), (None, 2)] {
+    // The trainer agrees, or a second turn does. One that has never counted says nothing.
+    for (trainer, after) in [(Some(38.0), 1), (Some(90.0), 2), (Some(0.0), 2), (None, 2)] {
         let mut ride = Imposed::new(1)?;
         ride.healthy(200, 30);
         let mut told = Vec::new();
@@ -495,6 +406,25 @@ fn legs_that_do_slow_down_are_relieved() -> TestResult {
 }
 
 #[test]
+fn a_slow_turn_followed_by_nothing_and_a_standstill_are_relieved() -> TestResult {
+    // The legs grind to a halt, and no further turn is reported.
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(200, 30);
+    ride.second(200, 30.0, 200.0);
+    assert!(ride.told > 180.0, "{}", ride.told);
+    let at = Instant(ride.now + 2000);
+    let after = ride.controller.update(Some(demand(200, 0)), at);
+    let told = after.diagnostics.commanded;
+    assert!(told.is_some_and(|watts| watts.0 < 100), "{told:?}");
+    // Pedals that say zero have waited long enough for a turn.
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(200, 30);
+    ride.second(200, 0.0, 0.0);
+    assert!(ride.told < 10.0, "{}", ride.told);
+    Ok(())
+}
+
+#[test]
 fn a_slow_first_turn_after_a_pause_is_met_with_a_light_load() -> TestResult {
     let mut ride = Imposed::new(1)?;
     ride.healthy(200, 30);
@@ -505,52 +435,6 @@ fn a_slow_first_turn_after_a_pause_is_met_with_a_light_load() -> TestResult {
     }
     ride.second(200, 18.0, 20.0);
     assert!(ride.told < 30.0, "{}", ride.told);
-    Ok(())
-}
-
-#[test]
-fn a_trainer_that_stands_still_ends_the_load_before_the_pedals_do() -> TestResult {
-    let until_relief = |config: PlantConfig| -> Result<usize, ConfigError> {
-        let mut ride = Ride::new(config, Matching::On)?;
-        ride.step_to(110).ride(60);
-        ride.plant.coast(Duration::from_secs(20));
-        let seconds = ride.ride(10);
-        Ok(seconds
-            .iter()
-            .position(|s| s.commanded() < 1.0)
-            .unwrap_or(99))
-    };
-    let silent = PlantConfig {
-        trainer_cadence: false,
-        ..as_ridden(0.0)
-    };
-    let (with, without) = (until_relief(as_ridden(0.0))?, until_relief(silent)?);
-    assert!(with <= 2 && without >= with + 2, "{with} s, {without} s");
-    Ok(())
-}
-
-#[test]
-fn a_trainers_zero_is_no_stop_if_it_never_counted_or_the_pedals_push() -> TestResult {
-    for has_counted in [false, true] {
-        let mut ride = Imposed::new(1)?;
-        for second in 0..60 {
-            let counts = has_counted && second < 30;
-            let at = Instant(ride.now + 1000);
-            let rpm = if counts { 85.0 } else { 0.0 };
-            ride.controller.trainer_cadence(Rpm(rpm), at);
-            ride.second(100, 85.0, ride.told.max(50.0));
-            assert!(ride.told > 90.0, "{has_counted}, {second} s: {}", ride.told);
-        }
-    }
-    // Legs that turn without pushing, on a trainer that always says zero.
-    let mut ride = Imposed::new(1)?;
-    ride.healthy(100, 30);
-    for second in 0..5 {
-        let at = Instant(ride.now + 1000);
-        ride.controller.trainer_cadence(Rpm(0.0), at);
-        ride.second(100, 85.0, 10.0);
-        assert!(ride.told > 80.0, "{second} s: {}", ride.told);
-    }
     Ok(())
 }
 

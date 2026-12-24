@@ -58,9 +58,8 @@ use super::command_log::CommandLog;
 use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
 use super::response::ResponseTime;
-use super::wheel::Wheel;
 use super::window::{CadenceFrom, Comparison, Window};
-use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
+use crate::units::{Instant, Rpm, Watts};
 use crate::workout::CadenceTarget;
 
 /// Longest time one update may account for. After a stall the correction goes
@@ -236,13 +235,6 @@ enum Told {
     Power(Watts, Instant),
 }
 
-/// How what goes into the flywheel is measured.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FlywheelBy {
-    WheelSpeed,
-    Cadence,
-}
-
 /// Whether the reference follows the command.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Following {
@@ -331,8 +323,6 @@ pub struct PowerMatch {
     cadence_before: Received<Rpm>,
     /// The trainer has shown a cadence above zero: some have the field and no sensor.
     trainer_counts: bool,
-    wheel: Wheel,
-    flywheel_by: Option<FlywheelBy>,
 
     easing: f64,
     onset: Onset,
@@ -400,8 +390,6 @@ impl PowerMatch {
             trainer_cadence: None,
             cadence_before: None,
             trainer_counts: false,
-            wheel: Wheel::default(),
-            flywheel_by: None,
             easing: 1.0,
             onset: Onset::Waiting,
             is_trainer_lost: false,
@@ -510,12 +498,6 @@ impl PowerMatch {
     pub fn trainer_cadence(&mut self, cadence: Rpm, at: Instant) {
         self.trainer_cadence = Some((cadence, at));
         self.trainer_counts |= cadence.0 > 0.0;
-    }
-
-    /// Takes a speed of the trainer's wheel, whatever the gear. It shows better than the
-    /// cadence what goes into the flywheel.
-    pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        self.wheel.push(speed, at);
     }
 
     /// Decides what to tell the trainer. `demand` is `None` when the workout
@@ -695,9 +677,6 @@ impl PowerMatch {
         let Some((from, cadence)) = self.cadence_from(now) else {
             return self.easing;
         };
-        if from == CadenceFrom::Reference && self.has_trainer_stopped(now) {
-            return 0.0;
-        }
         let config = &self.config;
         let low = planned
             .map(|planned| planned.low.0 * config.low_cadence_share as f32)
@@ -734,19 +713,6 @@ impl PowerMatch {
                 is_slow(cadence) && elapsed(at, now) <= self.config.sample_timeout
             });
         is_first && is_new && !agrees
-    }
-
-    /// Whether the trainer says that the cranks stand still, and no power of the
-    /// reference says otherwise. Pedals repeat their last cadence for some seconds then.
-    fn has_trainer_stopped(&self, now: Instant) -> bool {
-        let recent = |at: Instant| elapsed(at, now) <= self.config.sample_timeout;
-        let stands = self
-            .trainer_cadence
-            .is_some_and(|(cadence, at)| cadence.0 <= 0.0 && recent(at));
-        let is_pushed = self
-            .reference_power
-            .is_some_and(|(watts, at)| watts >= self.config.pedalling_power && recent(at));
-        self.trainer_counts && stands && !is_pushed
     }
 
     /// Compares the reference with the command when that can be done, and says
@@ -810,7 +776,7 @@ impl PowerMatch {
             target: target.as_f64(),
             command,
             reference,
-            kinetic: self.kinetic_power(&window, now),
+            kinetic: window.kinetic_power(now),
             trainer: window.trainer_average(),
         };
         self.comparison = Some(comparison);
@@ -825,31 +791,9 @@ impl PowerMatch {
             MatchState::Frozen(FreezeReason::UnsteadyCadence)
         } else {
             self.interrupted = 0;
-            if let Some(change) = window.cadence_change() {
-                self.wheel.compare(window.started_at, now, change);
-            }
             let before = self.usable.replace(comparison);
             self.judge(comparison, before)
         };
-    }
-
-    /// The average power during the window that went into speeding the flywheel up, for
-    /// an inertia of 1 kg·m²: by the speed of the trainer's wheel, else by the cadence.
-    fn kinetic_power(&mut self, window: &Window, now: Instant) -> f64 {
-        let lead = self.config.wheel_lead.as_millis() as u64;
-        let earlier = |at: Instant| Instant(at.0.saturating_sub(lead));
-        let by_wheel = self
-            .wheel
-            .kinetic_power(earlier(window.started_at), earlier(now));
-        let by = match by_wheel {
-            Some(_) => FlywheelBy::WheelSpeed,
-            None => FlywheelBy::Cadence,
-        };
-        let before = self.flywheel_by.replace(by);
-        if before.is_some_and(|before| before != by) {
-            self.learner.measure_flywheel_anew();
-        }
-        by_wheel.unwrap_or_else(|| window.kinetic_power(now))
     }
 
     /// Learns from a comparison unless there is a reason not to.

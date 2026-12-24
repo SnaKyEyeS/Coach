@@ -239,9 +239,6 @@ impl Resistance {
 
     /// The speed of the trainer's wheel.
     pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        if let Self::Erg(erg) = self {
-            erg.controller.trainer_speed(speed, at);
-        }
         if let Some(geared) = self.all_gears() {
             geared.gears.trainer_speed(speed, at);
         }

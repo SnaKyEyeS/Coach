@@ -220,9 +220,6 @@ fn feed(controller: &mut PowerMatch, report: Report) {
     if let Some(cadence) = report.trainer_cadence {
         controller.trainer_cadence(cadence, report.at);
     }
-    if let Some(speed) = report.trainer_speed {
-        controller.trainer_speed(speed, report.at);
-    }
     if let Some((watts, cadence)) = report.pedals {
         controller.reference_power(watts, report.at);
         controller.reference_cadence(cadence, report.at);
@@ -372,40 +369,76 @@ fn share(seconds: &[Second], is_so: impl Fn(MatchState) -> bool) -> f64 {
     count as f64 / seconds.len() as f64
 }
 
-#[test]
-fn an_hour_on_a_kickr_that_warms_up() -> TestResult {
-    // Twice 20 min of sweet spot, as it was recorded to report, while what it
-    // delivers falls by 4 % and 2 W. Its pedals read 7 W more during the warm-up than
-    // afterwards, which takes the first two steps to be found out.
-    let (mut late, mut frozen, mut off) = ([0; 2], 0, 0);
+/// How twenty rides of an hour went: twice 20 min of sweet spot, as it was recorded to
+/// report, while what the trainer delivers falls by 4 % and 2 W.
+#[derive(Debug, Default)]
+struct Hours {
+    /// The largest distance from the target over 30 s, in each of the first two steps
+    /// and in each of the three after them.
+    off: [Vec<f64>; 2],
+    /// Steps on target only after more than 10 s, likewise.
+    late: [usize; 2],
+    /// Steps with comparisons refused for more than 5 % of the time.
+    frozen: usize,
+}
+
+fn twenty_hours(config: PlantConfig) -> Result<Hours, ConfigError> {
+    let mut hours = Hours::default();
     for seed in 1..=20 {
-        let mut ride = Ride::warmed_up_with_noise(PlantConfig::kickr_core_2(), seed)?;
+        let mut ride = Ride::warmed_up_with_noise(config, seed)?;
         for (index, target) in [170, 95, 170, 95, 200].into_iter().enumerate() {
-            let is_learning = index < 2;
+            let part = usize::from(index >= 2);
             let length = if target == 95 { 300 } else { 1200 };
             let seconds = ride.step_to(target).ride(length);
             let target = f64::from(target);
-            let label = format!("noise {seed}, step {index}, {target} W");
-            let is_late = settling_time(&seconds[..60], target, 4.0) > 10;
-            late[usize::from(!is_learning)] += usize::from(is_late);
-            // Of 200 other rides the worst was 4.6 W off while learning, 3.0 W later.
-            let worst = worst_30s(&seconds[10..], target);
-            assert!(worst <= 5.0, "{label}: {worst:.1} W off");
-            off += usize::from(!is_learning && worst > 3.1);
-            // Now and then a comparison is refused for its noise.
+            hours.off[part].push(worst_30s(&seconds[10..], target));
+            hours.late[part] += usize::from(settling_time(&seconds[..60], target, 4.0) > 10);
             let tracking = share(&seconds[20..], |state| state == MatchState::Tracking);
-            frozen += usize::from(tracking < 0.95);
+            hours.frozen += usize::from(tracking < 0.95);
         }
         // It was the drift that was followed.
         let calibration = ride.last().decision.diagnostics.calibration;
         let delivered = 200.0 * (1.02 - 0.04) + 2.0 - 2.0;
-        assert!((calibration.reference_for(200.0) - delivered).abs() < 2.5);
+        let error = calibration.reference_for(200.0) - delivered;
+        assert!(error.abs() < 2.5, "noise {seed}: {error:.1} W");
     }
-    // Of 200 other rides 53 of 400 of the first two steps were late and none of the 600
-    // later ones, and 5 of all 1000 were frozen for that long.
-    assert!(late[0] <= 10 && late[1] <= 1, "{late:?} of 40 and 60 late");
-    assert!(frozen <= 3, "{frozen} of 100 steps");
-    assert!(off <= 1, "{off} of 60 later steps more than 3.1 W off");
+    Ok(hours)
+}
+
+fn largest(values: &[f64]) -> f64 {
+    values.iter().copied().fold(0.0, f64::max)
+}
+
+// The figures in brackets in the next two tests are those of 400 other rides.
+
+#[test]
+fn an_hour_on_a_kickr_that_warms_up() -> TestResult {
+    let config = PlantConfig {
+        early_shift: 0.0,
+        ..PlantConfig::kickr_core_2()
+    };
+    let Hours { off, late, frozen } = twenty_hours(config)?;
+    let off = off.concat();
+    // (3.3 W at most, 1.3 W on average.)
+    assert!(largest(&off) <= 4.0, "{off:.1?}");
+    let average = mean(off.iter().copied());
+    assert!(average <= 1.6, "{average:.2} W");
+    // (None of 2000 late, 10 of 2000 frozen and never more than 2 in 20 rides.)
+    assert!(late[0] + late[1] <= 2, "{late:?} of 40 and 60 late");
+    assert!(frozen <= 4, "{frozen} of 100 steps");
+    Ok(())
+}
+
+#[test]
+fn a_shift_of_the_meters_in_the_warm_up_is_forgotten_after_two_steps() -> TestResult {
+    let Hours { off, late, frozen } = twenty_hours(PlantConfig::kickr_core_2())?;
+    // (5.1 W at most in the first two steps, 3.3 W afterwards.)
+    assert!(largest(&off[0]) <= 6.0, "{:.1?}", off[0]);
+    assert!(largest(&off[1]) <= 4.0, "{:.1?}", off[1]);
+    // (88 of 800 late, at most 8 of 40 in 20 rides, and none of 1200 afterwards.)
+    assert!(late[0] <= 12 && late[1] <= 2, "{late:?} of 40 and 60 late");
+    // (14 of 2000, at most 4 in 20 rides.)
+    assert!(frozen <= 6, "{frozen} of 100 steps");
     Ok(())
 }
 

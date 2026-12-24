@@ -28,10 +28,6 @@ pub struct PowerMatchConfig {
     /// The reference is compared with the command in force this long before:
     /// the trainer's reaction and the reports take that time. Default 2 s.
     pub response_lag: Duration,
-    /// How far the speed of the trainer's wheel is ahead of the reference's power: pedals
-    /// report the average of a turn, later. Default 1.5 s, as measured on two rides with
-    /// a KICKR CORE 2 and Assioma pedals; 1 s more or less costs a third of the gain.
-    pub wheel_lead: Duration,
     /// How much healthy devices differ in proportion, as a standard deviation.
     /// Default 0.05: pedals 1 to 2 %, a trainer 2 %, more while it is cold.
     pub gain_spread: f64,
@@ -128,7 +124,6 @@ impl Default for PowerMatchConfig {
             min_samples: 3,
             cadence_range: 6.0,
             response_lag: Duration::from_secs(2),
-            wheel_lead: Duration::from_millis(1500),
             gain_spread: 0.05,
             offset_spread: 3.0,
             inertia: 20.0,
@@ -231,7 +226,6 @@ impl PowerMatchConfig {
             (self.sample_timeout, "sample_timeout"),
             (self.max_settle_time, "max_settle_time"),
             (self.response_lag, "response_lag"),
-            (self.wheel_lead, "wheel_lead"),
             (self.command_interval, "command_interval"),
             (self.start_ramp, "start_ramp"),
         ] {

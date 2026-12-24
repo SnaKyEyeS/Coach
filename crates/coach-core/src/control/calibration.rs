@@ -172,8 +172,7 @@ type Vector = [f64; 3];
 pub(super) struct Learner {
     uncertainty: Uncertainty,
     estimate: Calibration,
-    /// Inertia of the flywheel at the cranks, in kg·m²: in the gear ridden, or where the
-    /// speed of the wheel measures it, in one middle gear for all.
+    /// Inertia of the flywheel at the cranks, in kg·m².
     inertia: f64,
     /// What was measured, for readings with a standard deviation of 1 W: when they
     /// turn out to scatter more, that holds for those before as well.
@@ -285,12 +284,6 @@ impl Learner {
         self.estimate = before.estimate;
         self.evidence = before.evidence.with_last_of(&self.evidence);
         self.recent.clear();
-    }
-
-    /// From now on the flywheel's part is measured in another way. What was learned of
-    /// the inertia is a first guess again.
-    pub(super) fn measure_flywheel_anew(&mut self) {
-        self.evidence = self.evidence.with_last_of(&Matrix::default());
     }
 
     /// Learns from a reading that counts for a share of `weight`.

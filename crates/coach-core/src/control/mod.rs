@@ -17,7 +17,6 @@ mod response;
 #[cfg(test)]
 mod session_tests;
 pub mod sim;
-mod wheel;
 mod window;
 
 pub use calibration::Calibration;
