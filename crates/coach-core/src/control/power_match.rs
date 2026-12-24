@@ -53,7 +53,7 @@
 use core::time::Duration;
 
 use super::calibration::{Calibration, Learned, Learner};
-use super::campaign::{Campaign, JUDGED, Progress, RECENT, SURE, enough};
+use super::campaign::{Campaign, JUDGED, Progress, RECENT, SURE, enough, is_against_following};
 use super::command_log::CommandLog;
 use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
@@ -69,11 +69,6 @@ const MAX_UPDATE_STEP: Duration = Duration::from_secs(2);
 /// The growth of the load at the start is given in steps of a second or so. A
 /// command that takes longer does not make the next one larger than this.
 const LONGEST_START_STEP: Duration = Duration::from_millis(1250);
-
-/// A change of command between two steps that the pedals must show, in watts,
-/// and the least share of it.
-const LEVEL_CHANGE: f64 = 25.0;
-const LEVEL_SHARE: f64 = 0.3;
 
 /// How long a single slow turn is not believed if no other sample follows.
 const SLOW_TURN: Duration = Duration::from_millis(1500);
@@ -235,7 +230,17 @@ enum Told {
     Power(Watts, Instant),
 }
 
-/// Whether the reference follows the command.
+/// Why the rider is told that the reference does not follow. That the correction is given
+/// back is no reason yet: see [`PowerMatch::is_worth_more`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Alarm {
+    /// Two comparisons in a row further from the target than any healthy meters are.
+    FarOff,
+    /// A hundred to one that it stays where it is whatever the command.
+    Odds,
+}
+
+/// Whether the reference follows the command: what the correction goes by.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Following {
     Yes,
@@ -291,6 +296,8 @@ pub struct PowerMatch {
     /// Comparisons for which it has been held there.
     held: u32,
     campaign: Campaign,
+    /// Why the rider is told that the reference does not follow, if he is.
+    alarm: Option<Alarm>,
     response: ResponseTime,
     /// The comparison in progress.
     window: Option<Window>,
@@ -354,6 +361,7 @@ fn later(at: Instant, by: Duration) -> Instant {
 
 const COLLECTING: MatchState = MatchState::Frozen(FreezeReason::Collecting);
 const NOT_FOLLOWING: MatchState = MatchState::Frozen(FreezeReason::TrainerNotFollowing);
+const CHECKING: MatchState = MatchState::Frozen(FreezeReason::ReferenceUnexpected);
 
 impl PowerMatch {
     /// A controller that has not commanded anything yet.
@@ -371,6 +379,7 @@ impl PowerMatch {
             held: 0,
             learner,
             campaign: Campaign::default(),
+            alarm: None,
             response: ResponseTime::default(),
             window: None,
             comparison: None,
@@ -417,6 +426,7 @@ impl PowerMatch {
         self.is_implausible = false;
         self.beyond = [None; 2];
         self.following = Following::Yes;
+        self.alarm = None;
         self.comparison = None;
         self.usable = None;
         self.interrupted = 0;
@@ -736,10 +746,12 @@ impl PowerMatch {
         self.advance_window(target, now);
         if self.is_implausible {
             MatchState::ReferenceImplausible
-        } else if self.following != Following::Yes {
+        } else if self.following == Following::Yes {
+            self.verdict
+        } else if self.alarm.is_some() {
             NOT_FOLLOWING
         } else {
-            self.verdict
+            CHECKING
         }
     }
 
@@ -789,7 +801,15 @@ impl PowerMatch {
         } else {
             self.interrupted = 0;
             let before = self.usable.replace(comparison);
-            self.judge(comparison, before)
+            let verdict = self.judge(comparison, before);
+            if self.following == Following::Yes {
+                self.alarm = None;
+            } else if self.alarm.is_none()
+                && self.campaign.is_surely_unanswered(self.learner.noise())
+            {
+                self.alarm = Some(Alarm::Odds);
+            }
+            verdict
         };
     }
 
@@ -822,19 +842,22 @@ impl PowerMatch {
         // sides with the cadence.
         let is_sure = beyond.is_some() && self.beyond.contains(&beyond);
         self.beyond = [beyond, self.beyond[0]];
+        // A step of the workout moves the command by so much that the first comparison
+        // after it can be enough.
         let has_not_moved = before.filter(|_| is_first).is_some_and(|before| {
-            let told = command - before.command;
-            told.abs() >= LEVEL_CHANGE && (reference - before.reference) / told < LEVEL_SHARE
+            is_against_following([before, comparison].iter(), self.learner.noise())
         });
         if is_sure || has_not_moved {
             self.is_implausible = beyond == Some(Beyond::Below);
+            self.alarm = Some(if is_sure { Alarm::FarOff } else { Alarm::Odds });
             return self.stop_following();
         }
         if beyond.is_some() {
-            return MatchState::Frozen(FreezeReason::ReferenceUnexpected);
+            return CHECKING;
         }
         let progress = self.campaign.add(comparison, self.learner.noise());
         if progress == Progress::NotFollowing {
+            self.alarm = Some(Alarm::Odds);
             return self.stop_following();
         }
         if self.following != Following::Yes && !self.follows_again(progress) {
@@ -863,16 +886,23 @@ impl PowerMatch {
             }
         }
         if learned == Learned::Surprising {
-            MatchState::Frozen(FreezeReason::ReferenceUnexpected)
+            CHECKING
         } else {
             MatchState::Tracking
         }
     }
 
     /// Whether the correction may go further than where it is held, by the better
-    /// guess after a while. If the command has hardly moved since the last step
-    /// there is nothing to guess from, and waiting brings nothing: only going
-    /// further shows whether the reference follows.
+    /// guess after a while.
+    ///
+    /// At odds little better than even it is given back, and no more than that: it costs
+    /// little when the guess was wrong, and the rider is told nothing. But the command
+    /// then moves by all of the correction, and whether the reference moves too soon
+    /// settles the matter, one way or the other.
+    ///
+    /// If the command has hardly moved since the last step there is nothing to guess
+    /// from, and waiting brings nothing: only going further shows whether the reference
+    /// follows.
     fn is_worth_more(&self) -> Option<bool> {
         let noise = self.learner.noise();
         let held = self.held as usize;

@@ -4,6 +4,10 @@
 use super::hard_cases::{Imposed, as_ridden, restless_by};
 use super::*;
 
+/// Seconds within which a trainer 10 W short is told of in nine rides of ten. (Of 500
+/// others half within 93 s, nine of ten within 133 s.)
+const LATE: u32 = 140;
+
 fn is_alarm(second: &Second) -> bool {
     matches!(
         second.state(),
@@ -66,6 +70,64 @@ fn meters_that_differ_or_drift_apart_are_no_alarm() -> TestResult {
             "until {ends} s, {wander} rpm: {alarmed} of 60"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_correction_given_back_for_nothing_is_no_alarm() -> TestResult {
+    // Steps of three minutes, after the pedals came to read 7 W less. The correction is
+    // held now and then and given back, by a guess that is wrong. The rider hears of it
+    // only if it is sure.
+    for wander in [1.5, 6.0] {
+        let (mut given_back, mut alarmed) = (0, 0);
+        for seed in 1..=100 {
+            let mut ride = Ride::with_noise(as_ridden(wander), Matching::On, seed)?;
+            let mut is_given_back = false;
+            for (target, seconds) in [(100, 300), (200, 180), (100, 180), (200, 180), (100, 180)] {
+                ride.step_to(target);
+                for _ in 0..seconds {
+                    ride.ride(1);
+                    is_given_back |= ride.controller.following != Following::Yes;
+                }
+            }
+            given_back += usize::from(is_given_back);
+            alarmed += usize::from(ride.log.iter().any(is_alarm));
+        }
+        let label = format!("{wander} rpm: {given_back} given back, {alarmed} alarms");
+        // (1 % at most; 6 to 12 % when each one given back was told.)
+        assert!(alarmed <= 3 && given_back > alarmed, "{label}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_alarm_is_raised_by_the_odds_or_by_what_no_meter_does() -> TestResult {
+    let (mut by_odds, mut in_silence_first, mut late) = (0, 0, 0);
+    for seed in 1..=60 {
+        // 10 W short, a little more than the scatter hides.
+        let mut ride = Imposed::new(seed)?;
+        ride.scattered(200, 120, |told| told);
+        let mut was_silent = false;
+        let raised = (0..600).find_map(|second| {
+            ride.scattered(200, 1, |told| told.min(190.0));
+            was_silent |=
+                ride.controller.following != Following::Yes && ride.controller.alarm.is_none();
+            ride.controller.alarm.map(|alarm| (second, alarm))
+        });
+        by_odds += usize::from(raised.is_some_and(|(_, alarm)| alarm == Alarm::Odds));
+        in_silence_first += usize::from(was_silent);
+        late += usize::from(raised.is_none_or(|(second, _)| second > LATE));
+        // Pedals that have come off.
+        let mut ride = Imposed::new(seed)?;
+        ride.scattered(200, 120, |told| told);
+        ride.scattered(200, 30, |told| told - 90.0);
+        assert_eq!(ride.controller.alarm, Some(Alarm::FarOff), "noise {seed}");
+    }
+    assert!(
+        by_odds == 60 && in_silence_first >= 1,
+        "{by_odds}, {in_silence_first}"
+    );
+    assert!(late <= 12, "{late} of 60 later than {LATE} s");
     Ok(())
 }
 

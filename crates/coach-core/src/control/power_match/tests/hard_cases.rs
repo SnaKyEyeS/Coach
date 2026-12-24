@@ -105,8 +105,10 @@ fn a_trainer_at_its_limit_is_tried_less_and_less() -> TestResult {
         let tries = seconds.windows(2).filter(|w| !is_up(&w[0]) && is_up(&w[1]));
         let tries = tries.count();
         assert!((2..=9).contains(&tries), "noise {seed}: {tries}");
-        // The rider is told all along, and no try goes far.
-        assert_eq!(share(&seconds[200..], |s| s == NOT_FOLLOWING), 1.0);
+        // The rider is told nearly all along, and no try goes far. (Of 500 others: all
+        // the time in nine of ten, 95 % of it at least.)
+        let told = share(&seconds[200..], |s| s == NOT_FOLLOWING);
+        assert!(told >= 0.9, "noise {seed}: {told:.2}");
         assert!(seconds[200..].iter().all(|s| s.correction() < 13.0));
     }
     Ok(())
@@ -168,7 +170,7 @@ fn a_trainer_a_little_short_spoils_no_other_step() -> TestResult {
     for (noise, wander) in RESTLESS {
         for short in [5, 10] {
             let mut starts = Vec::new();
-            for seed in 1..=60 {
+            for seed in 1..=200 {
                 let config = restless_by(noise, wander);
                 let mut ride = Ride::warmed_up_with_noise(config, seed)?;
                 ride.step_to(250).ride(120);
@@ -178,11 +180,12 @@ fn a_trainer_a_little_short_spoils_no_other_step() -> TestResult {
                 starts.push(ride.step_to(170).ride(1)[0].commanded() - 170.0);
             }
             starts.sort_by(f64::total_cmp);
-            let (median, worst) = (starts[30], starts[59]);
-            let label = format!("{short} W short, noise {noise}");
-            assert!(median < 7.0, "{label}: {median} W too high at the median");
-            // (28 W of 300 other rides, 7 % of them more than 15 W.)
-            assert!(worst < 29.0, "{label}: {worst} W too high at worst");
+            // (Of 500 others: 5 W too high at the median at most, 15 W in one of ten,
+            // 2.6 % beyond 21 W with the more restless rider, 30 W at worst.)
+            let label = format!("{short} W short, noise {noise}: {starts:.0?}");
+            assert!(starts[100] < 7.0 && starts[180] < 18.0, "{label}");
+            assert!(1.0 - share_within(&starts, 21.0) <= 0.05, "{label}");
+            assert!(largest(&starts) <= 35.0, "{label}");
         }
     }
     Ok(())
@@ -193,7 +196,7 @@ fn a_change_of_the_meters_is_still_followed_by_a_restless_rider() -> TestResult 
     for (noise, wander) in RESTLESS {
         for change in [-20.0, 10.0, 20.0] {
             let mut missed = 0;
-            for seed in 1..=40 {
+            for seed in 1..=100 {
                 let config = restless_by(noise, wander);
                 let mut ride = Ride::warmed_up_with_noise(config, seed)?;
                 ride.step_to(250).ride(300);
@@ -202,7 +205,8 @@ fn a_change_of_the_meters_is_still_followed_by_a_restless_rider() -> TestResult 
                 let seconds = ride.ride(900);
                 missed += i32::from((seconds[899].pedals - 250.0).abs() > 8.0);
             }
-            assert!(missed <= 2, "{change} W, noise {noise}: {missed} of 40");
+            // (2.4 % of 500 others at most.)
+            assert!(missed <= 6, "{change} W, noise {noise}: {missed} of 100");
         }
     }
     Ok(())

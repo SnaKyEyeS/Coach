@@ -286,26 +286,34 @@ fn an_unusable_constant_is_refused() {
 #[test]
 fn the_pedals_converge_to_the_target_from_the_first_step() -> TestResult {
     for (gain, offset) in METERS {
-        for (label, config, noise) in variations(plant(gain, offset)) {
+        let mut settled = Vec::new();
+        let seeds = (100..200).map(|seed| (format!("noise {seed}"), plant(gain, offset), seed));
+        for (label, config, noise) in variations(plant(gain, offset)).chain(seeds) {
             let mut ride = Ride::with_noise(config, Matching::On, noise)?;
             let seconds = ride.step_to(170).ride(300);
-            let settled = settling_time(seconds, 170.0, 4.0);
-            // Meters further apart than healthy ones mostly are must first show that they
-            // follow: half of them take 50 s then, instead of 35.
-            let is_far = (170.0 * gain + offset - 170.0).abs() > 15.0;
-            let limit = if is_far { 80 } else { 45 };
-            assert!(
-                settled <= limit,
-                "{gain} {offset}, {label}: after {settled} s"
-            );
-            let worst = worst_30s(&seconds[90..], 170.0);
+            settled.push(settling_time(seconds, 170.0, 4.0) as f64);
+            let worst = worst_30s(&seconds[150..], 170.0);
             assert!(
                 worst <= tolerance(170.0),
                 "{gain} {offset}, {label}: {worst}"
             );
         }
+        // Meters further apart than healthy ones mostly are must first show that they
+        // follow. (Of 500 others: half of them within 51 s, instead of 34 without the
+        // hold at the start, and nine in ten within 56 s. The nearer ones: 0.6 % at most
+        // later than 45 s.)
+        let is_far = (170.0 * gain + offset - 170.0).abs() > 15.0;
+        let (most, soon) = if is_far { (0.9, 65.0) } else { (0.96, 45.0) };
+        let share = share_within(&settled, soon);
+        assert!(share >= most, "{gain} {offset}: {share:.2} within {soon} s");
+        assert!(largest(&settled) <= 150.0, "{gain} {offset}: {settled:?}");
     }
     Ok(())
+}
+
+/// Share of the values that are `limit` at most.
+fn share_within(values: &[f64], limit: f64) -> f64 {
+    values.iter().filter(|value| **value <= limit).count() as f64 / values.len() as f64
 }
 
 #[test]
@@ -836,10 +844,14 @@ fn moved_while(ride: &mut Ride, seconds: u64) -> f64 {
 #[test]
 fn a_ceiling_does_not_wind_the_correction_up() -> TestResult {
     for (gain, offset) in [(1.0, 0.0), (1.03, 4.0), (0.95, 0.0)] {
-        let noises = (9..=60).map(|seed| (format!("noise {seed}"), plant(gain, offset), seed));
-        for (reading, config, noise) in variations(plant(gain, offset)).chain(noises) {
-            for short in [5, 10, 25, 50] {
-                let label = format!("{gain} {offset}, {reading}, {short} W short");
+        for short in [5, 10, 25, 50] {
+            // A lack of 5 W is within the noise: it is noticed late, dropped, and tried
+            // again. So more rides are looked at.
+            let last = if short == 5 { 208 } else { 60 };
+            let noises =
+                (9..=last).map(|seed| (format!("noise {seed}"), plant(gain, offset), seed));
+            let mut starts = Vec::new();
+            for (reading, config, noise) in variations(plant(gain, offset)).chain(noises) {
                 let mut ride = Ride::warmed_up_with_noise(config, noise)?;
                 ride.step_to(260).ride(60);
                 ride.step_to(95).ride(60);
@@ -847,19 +859,26 @@ fn a_ceiling_does_not_wind_the_correction_up() -> TestResult {
                 let reached = ride.plant.power() - f64::from(short);
                 ride.plant.limit_power(Some(Watts::rounded(reached)));
                 let moved = moved_while(&mut ride, 600);
+                let label = format!("{gain} {offset}, {reading}, {short} W short");
                 assert!(moved < 30.0, "{label}: the correction moved by {moved:.0}");
-                // At most a creep not yet noticed is left. A lack of 5 W is
-                // within the noise: it is noticed late, dropped, and tried again.
-                let left = if short == 5 { 28.0 } else { 13.0 };
-                let end = ride.last().correction();
                 ride.plant.limit_power(None);
                 ride.step_to(95).ride(60);
                 let first = ride.step_to(260).ride(1)[0].commanded() * gain + offset;
-                assert!(
-                    (first - 260.0).abs() < left,
-                    "{label}: ended at {end:.0}, then {first:.0} W"
-                );
+                starts.push((first - 260.0).abs());
             }
+            starts.sort_by(f64::total_cmp);
+            // How wrong the next interval starts. At most a creep not yet noticed is
+            // left. (Of 500 others with 5 W: 4 W at the median, 16 W in one of ten,
+            // 3 % beyond 22 W at gain 1.03, 26 W at worst. With more: 13 W at worst.)
+            let label = format!("{gain} {offset}, {short} W short: {starts:.0?}");
+            let (usual, beyond, worst) = if short == 5 {
+                (7.0, 0.05, 30.0)
+            } else {
+                (3.0, 0.0, 14.0)
+            };
+            assert!(starts[starts.len() / 2] <= usual, "{label}");
+            assert!(1.0 - share_within(&starts, 22.0) <= beyond, "{label}");
+            assert!(largest(&starts) <= worst, "{label}");
         }
     }
     Ok(())
