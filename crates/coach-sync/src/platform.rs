@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use coach_core::metrics::PowerZones;
 use coach_core::model::{HeartRateZones, PlannedSession, ProfileValue, RiderOn, Sex};
-use jiff::civil::{Date, DateTime};
+use jiff::civil::{Date, DateTime, Time};
 
 /// Why a platform did not do as asked.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -78,6 +78,8 @@ pub struct SessionUpload<'a> {
     pub external_id: &'a str,
     /// What the platform calls it, if it is there.
     pub id: Option<&'a str>,
+    /// The time of day it stands at there, to be kept; none for a new one.
+    pub starts_at: Option<Time>,
     /// The session.
     pub session: &'a PlannedSession,
 }
@@ -100,6 +102,9 @@ pub struct RemoteSession {
     pub external_id: Option<String>,
     /// The day.
     pub date: Date,
+    /// The time of day it stands at there; midnight if none was given. The app has none, and
+    /// keeps the one that is there.
+    pub starts_at: Time,
     /// Its name.
     pub title: String,
     /// Its text, with the steps in the platform's own way of writing.

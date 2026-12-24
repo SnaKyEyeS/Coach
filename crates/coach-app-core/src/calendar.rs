@@ -14,11 +14,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, Rider};
 use crate::coach::{self, CoachLine};
+use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
+use crate::prepare::RideChoice;
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
-use crate::view::format::day;
+use crate::view::format::{day, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
 
@@ -77,6 +80,14 @@ pub struct CalendarState {
     /// The month they are of, in words: "December 2026". That of today, for the usual
     /// weeks.
     pub month: String,
+    /// The same.
+    pub month_text: String,
+    /// The first day of that month.
+    pub month_date: Date,
+    /// Shows the month before it.
+    pub previous: Option<Offer>,
+    /// Shows the month after it.
+    pub following: Option<Offer>,
     /// A day of the month before that one, for [`App::show_month`].
     pub month_before: Date,
     /// A day of the month after it.
@@ -100,6 +111,8 @@ pub struct DayItem {
     pub date: Date,
     /// It in words: "Fri 25 Dec".
     pub label: String,
+    /// The same.
+    pub date_text: String,
 }
 
 impl CalendarState {
@@ -118,6 +131,8 @@ impl CalendarState {
 pub struct Week {
     /// Its Monday.
     pub monday: Date,
+    /// The same.
+    pub monday_date: Date,
     /// Its days.
     pub days: Vec<Day>,
     /// What it adds up to.
@@ -131,12 +146,18 @@ pub struct WeekTotals {
     pub done_time: Span,
     /// Load of the rides.
     pub done_load: f64,
+    /// That in words: "212".
+    pub done_load_text: String,
     /// Distance ridden, in metres.
     pub done_distance_m: f64,
+    /// That in words: "87 km".
+    pub done_distance_text: String,
     /// Time planned at first, of all sessions but those skipped.
     pub planned_time: Span,
     /// Load of those sessions, as far as their workouts tell it.
     pub planned_load: f64,
+    /// That in words.
+    pub planned_load_text: String,
 }
 
 /// A day.
@@ -146,6 +167,14 @@ pub struct Day {
     pub date: Date,
     /// What stands in its corner: "25", and "1 Jan" for the first of a month.
     pub label: String,
+    /// The same.
+    pub date_text: String,
+    /// It is the day it is.
+    pub is_today: bool,
+    /// It is over.
+    pub is_past: bool,
+    /// It is of the month that is shown, and not of one beside it.
+    pub is_in_month: bool,
     /// What was planned and ridden, in this order: planned sessions, with the ride
     /// that fulfilled them, then other rides.
     pub cards: Vec<CalendarCard>,
@@ -222,6 +251,8 @@ pub struct CalendarCard {
     pub status_text: String,
     /// What can be done with it.
     pub actions: Vec<CardAction>,
+    /// The same, ready to be sent.
+    pub offers: Vec<Offer>,
     /// Its name.
     pub title: String,
     /// The numbers: of the ride if there is one, else of the plan.
@@ -236,6 +267,10 @@ pub struct CalendarCard {
     pub description: String,
     /// The day it was first planned for, if it was moved.
     pub moved_from: Option<Date>,
+    /// The same.
+    pub moved_from_date: Option<Date>,
+    /// That in words: "Fri 25 Dec".
+    pub moved_from_text: Option<String>,
     /// Whether the ride was recorded elsewhere and taken in.
     pub is_imported: bool,
 }
@@ -247,12 +282,20 @@ pub struct CardNumbers {
     pub duration: Option<Span>,
     /// Distance in metres.
     pub distance_m: Option<f64>,
+    /// That in words: "31 km".
+    pub distance_text: Option<String>,
     /// Average heart rate in bpm.
     pub average_heart_rate: Option<f64>,
+    /// That in words: "142 bpm".
+    pub average_heart_rate_text: Option<String>,
     /// Normalized power in watts.
     pub normalized_power_w: Option<f64>,
+    /// That in words: "171 W".
+    pub normalized_power_text: Option<String>,
     /// Load; of a planned session an estimate.
     pub load: Option<f64>,
+    /// That in words: "57".
+    pub load_text: Option<String>,
     /// Why there is no load, if that is for want of an FTP.
     pub no_ftp_text: Option<String>,
 }
@@ -266,6 +309,8 @@ pub struct NextSession {
     pub date: Date,
     /// Its day in words: "Fri 25 Dec".
     pub day: String,
+    /// The same.
+    pub date_text: String,
     /// Its name.
     pub title: String,
     /// Notes on it.
@@ -294,9 +339,13 @@ pub(crate) fn ride_numbers(facts: &RideFacts) -> CardNumbers {
     CardNumbers {
         duration: Some(Span::length(seconds(facts.timer_s))),
         distance_m: facts.distance_m,
+        distance_text: facts.distance_m.map(distance),
         average_heart_rate: facts.average_heart_rate,
+        average_heart_rate_text: facts.average_heart_rate.map(heart_rate),
         normalized_power_w: facts.normalized_power_w,
+        normalized_power_text: facts.normalized_power_w.map(power),
         load: facts.load,
+        load_text: facts.load.map(whole),
         no_ftp_text: (facts.ftp_w <= 0).then(|| JUDGED_WITHOUT_FTP.to_owned()),
     }
 }
@@ -309,6 +358,7 @@ pub(crate) fn session_numbers(core: &Core, session: &PlannedSession, rider: &Rid
         .as_ref()
         .map(|workout| core.preview(workout, &judge));
     let planned = || session.duration_s.map(seconds);
+    let load = preview.and_then(|preview| preview.load);
     CardNumbers {
         duration: workout
             .as_ref()
@@ -317,7 +367,8 @@ pub(crate) fn session_numbers(core: &Core, session: &PlannedSession, rider: &Rid
             .map(Span::length),
         no_ftp_text: (workout.is_some() && judge.ftp.is_none())
             .then(|| "Your FTP is not set: the load of this session is not known.".to_owned()),
-        load: preview.and_then(|preview| preview.load),
+        load,
+        load_text: load.map(whole),
         ..CardNumbers::default()
     }
 }
@@ -364,6 +415,12 @@ fn session_card(
         status,
         status_text: status.label().to_owned(),
         actions: status.actions(ride.is_some()),
+        offers: offers(
+            status,
+            Some(record.id),
+            ride.map(|ride| ride.id),
+            &session.title,
+        ),
         title: ride
             .and_then(|ride| ride.data.annotations.title.clone())
             .unwrap_or_else(|| session.title.clone()),
@@ -373,8 +430,45 @@ fn session_card(
         description: describe(&session.notes, preview.as_deref()),
         notes: session.notes.clone(),
         moved_from: session.moved_from,
+        moved_from_date: session.moved_from,
+        moved_from_text: session.moved_from.map(day),
         is_imported: ride.is_some_and(|ride| ride.data.origin == RideOrigin::Import),
     }
+}
+
+/// What can be done with a card, in the words of its buttons.
+fn offers(
+    status: CardStatus,
+    session: Option<Id<PlannedSession>>,
+    ride: Option<Id<Ride>>,
+    title: &str,
+) -> Vec<Offer> {
+    let of_session = |id: Id<PlannedSession>, action: CardAction| match action {
+        CardAction::Ride => {
+            let ride = RideChoice::Session(id);
+            Offer::new(Action::Ride, "Ride it", Command::Choose { ride })
+        }
+        CardAction::Move => Offer::to_ask(Action::Move, "Move"),
+        CardAction::Skip => Offer::new(Action::LeaveOut, "Skip", Command::SkipSession { id }),
+        CardAction::Restore => Offer::new(
+            Action::TakeUpAgain,
+            "Restore",
+            Command::RestoreSession { id },
+        ),
+        CardAction::Delete | CardAction::OpenRide => {
+            Offer::new(Action::Delete, "Delete", Command::DeleteSession { id })
+                .asking(format!("Delete the session \"{title}\" from the calendar?"))
+        }
+    };
+    let actions = status.actions(ride.is_some()).into_iter();
+    actions
+        .filter_map(|action| match (action, ride) {
+            (CardAction::OpenRide, Some(id)) => {
+                Some(Offer::new(Action::Open, "Open", Command::OpenRide { id }))
+            }
+            _ => session.map(|session| of_session(session, action)),
+        })
+        .collect()
 }
 
 fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
@@ -385,6 +479,7 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         status: CardStatus::Unplanned,
         status_text: CardStatus::Unplanned.label().to_owned(),
         actions: CardStatus::Unplanned.actions(true),
+        offers: offers(CardStatus::Unplanned, None, Some(record.id), ""),
         title: ride.title().to_owned(),
         numbers: ride_numbers(&ride.facts),
         planned: None,
@@ -392,6 +487,8 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         notes: String::new(),
         description: String::new(),
         moved_from: None,
+        moved_from_date: None,
+        moved_from_text: None,
         is_imported: ride.origin == RideOrigin::Import,
     }
 }
@@ -409,6 +506,9 @@ impl Sums {
         WeekTotals {
             done_time: Span::length(self.done),
             planned_time: Span::length(self.planned),
+            done_load_text: whole(self.totals.done_load),
+            done_distance_text: distance(self.totals.done_distance_m),
+            planned_load_text: whole(self.totals.planned_load),
             ..self.totals
         }
     }
@@ -421,7 +521,19 @@ pub(crate) fn weeks(
     monday: Date,
     count: u8,
 ) -> Result<Vec<Week>> {
+    weeks_of(core, reader, monday, count, None)
+}
+
+/// The same, of a month if one is given.
+fn weeks_of(
+    core: &Core,
+    reader: &Reader<'_>,
+    monday: Date,
+    count: u8,
+    month: Option<Date>,
+) -> Result<Vec<Week>> {
     let rider = core.rider(reader)?;
+    let is_in_month = |date: Date| month.is_none_or(|month| date.first_of_month() == month);
     let last = monday.saturating_add((i64::from(count) * 7 - 1).days());
     let sessions = reader.sessions_between(monday, last)?;
     let mut rides: BTreeMap<Id<Ride>, Record<Ride>> = reader
@@ -437,7 +549,16 @@ pub(crate) fn weeks(
                 1 => date.strftime("%-d %b").to_string(),
                 day => day.to_string(),
             };
-            (date, Day { date, label, cards })
+            let day = Day {
+                date,
+                date_text: label.clone(),
+                label,
+                is_today: date == rider.today,
+                is_past: date < rider.today,
+                is_in_month: is_in_month(date),
+                cards,
+            };
+            (date, day)
         })
         .collect();
     let mut totals: BTreeMap<Date, Sums> = BTreeMap::new();
@@ -482,6 +603,7 @@ pub(crate) fn weeks(
             let monday = monday.saturating_add((week * 7).days());
             Week {
                 monday,
+                monday_date: monday,
                 days: days.by_ref().take(7).collect(),
                 totals: totals.remove(&monday).unwrap_or_default().done(),
             }
@@ -508,6 +630,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
                 id: record.id,
                 date: record.data.date,
                 day: day(record.data.date),
+                date_text: day(record.data.date),
                 duration: duration.map(Span::length),
                 description: describe(&record.data.notes, workout.as_deref()),
                 workout,
@@ -516,19 +639,29 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
             }
         });
     let month = range.month.unwrap_or(today).first_of_month();
+    let show = |action, label: &str, of| Offer::new(action, label, Command::ShowMonth { of });
+    let (before, after) = (
+        month.saturating_sub(1.month()),
+        month.saturating_add(1.month()),
+    );
     Ok(CalendarState {
         today,
+        month_text: month.strftime("%B %Y").to_string(),
+        month_date: month,
+        previous: Some(show(Action::ShowPrevious, "Previous month", before)),
+        following: Some(show(Action::ShowFollowing, "Next month", after)),
         month: month.strftime("%B %Y").to_string(),
-        month_before: month.saturating_sub(1.month()),
-        month_after: month.saturating_add(1.month()),
+        month_before: before,
+        month_after: after,
         days_to_come: (0..MOVE_DAYS)
             .map(|days| today.saturating_add(days.days()))
             .map(|date| DayItem {
                 date,
                 label: day(date),
+                date_text: day(date),
             })
             .collect(),
-        weeks: weeks(core, reader, range.monday, range.weeks)?.into(),
+        weeks: weeks_of(core, reader, range.monday, range.weeks, range.month)?.into(),
         next,
         is_today_done,
         coach_line: coach::line(core, reader)?,

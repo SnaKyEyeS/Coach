@@ -20,16 +20,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
 use crate::calendar::{CardNumbers, ride_numbers, session_numbers};
+use crate::command::Command;
 use crate::context::RideContext;
 use crate::efforts::{Effort, StepSecond, UnplannedEffort, of_ride, on_target, unplanned};
 use crate::error::{AppError, Result};
 use crate::ftp_test::{self, FtpProtocol, FtpResult};
+use crate::offer::{Action, Offer};
 use crate::preview::{ZoneTime, zone_times};
 use crate::reply::{Reply, Watch};
 use crate::rider::zone_reference;
 use crate::sync;
 use crate::view::chart::round_up;
-use crate::view::format::when;
+use crate::view::format::{distance, heart_rate, height, power, when, whole};
 use crate::wire::Span;
 
 /// Points of the chart of a ride: about one for every two pixels of a wide one.
@@ -55,6 +57,109 @@ impl ReviewState {
         match self {
             Self::Open(review) => Some(review),
             Self::Closed | Self::Failed(_) => None,
+        }
+    }
+}
+
+/// The ride that is open, or why it cannot be shown.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RideReviewState {
+    /// Whether one is open.
+    pub stage: ReviewStage,
+    /// It; none if none is open, or it cannot be shown.
+    pub ride: Option<Arc<RideReview>>,
+    /// Why it cannot be shown.
+    pub problem_text: Option<String>,
+}
+
+/// Whether a ride is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewStage {
+    /// None is.
+    #[default]
+    Closed,
+    /// One is.
+    Open,
+    /// One was to be opened, and cannot be shown.
+    Failed,
+}
+
+/// A figure of a ride as it is shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FigureLine {
+    /// Which, as the fields of [`RideFigures`] are called without their units.
+    pub key: String,
+    /// Its name: "Average power".
+    pub name: String,
+    /// Its value, in the unit of its words; a time in seconds.
+    pub value: f64,
+    /// It in words: "171 W".
+    pub text: String,
+}
+
+/// Whether a ride has its FIT file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FitFile {
+    /// It is there.
+    Made,
+    /// It could not be made, or has gone.
+    Missing,
+}
+
+/// Where a ride stands with a platform it is sent to, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferWord {
+    /// It is not there and not meant to be.
+    NotSent,
+    /// It is there.
+    Sent,
+    /// It is still to be sent.
+    Waiting,
+    /// It was given up.
+    Refused,
+}
+
+impl From<&Transfer> for TransferWord {
+    fn from(transfer: &Transfer) -> Self {
+        match transfer {
+            Transfer::NotSent => Self::NotSent,
+            Transfer::Sent { .. } => Self::Sent,
+            Transfer::Waiting { .. } => Self::Waiting,
+            Transfer::Refused(_) => Self::Refused,
+        }
+    }
+}
+
+/// Where a ride stands with Strava, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PublicationWord {
+    /// The rider has not answered.
+    Open,
+    /// Nothing can be published there yet.
+    NotAvailable,
+    /// He does not want to.
+    Declined,
+    /// It is to be sent.
+    Waiting,
+    /// It is there.
+    Published,
+    /// It was refused there.
+    Refused,
+}
+
+impl From<&Publication> for PublicationWord {
+    fn from(publication: &Publication) -> Self {
+        match publication {
+            Publication::Open { .. } => Self::Open,
+            Publication::NotAvailable(_) => Self::NotAvailable,
+            Publication::Declined | Publication::Wanted(Transfer::NotSent) => Self::Declined,
+            Publication::Wanted(Transfer::Waiting { .. }) => Self::Waiting,
+            Publication::Wanted(Transfer::Sent { .. }) => Self::Published,
+            Publication::Wanted(Transfer::Refused(_)) => Self::Refused,
         }
     }
 }
@@ -149,6 +254,132 @@ pub struct RideReview {
     /// The line under its name: when, where, and how it met the plan: "Mon 21 Dec 2026,
     /// 17:31 to 18:36 · indoor · done as planned".
     pub facts_text: String,
+    /// When it was: "Fri 25 Dec 2026, 17:31 to 18:41".
+    pub when_text: String,
+    /// Its numbers in words, in the order they are shown; what was not measured is not
+    /// among them.
+    pub figure_list: Vec<FigureLine>,
+    /// Whether its FIT file is there.
+    pub fit_file: FitFile,
+    /// Where it stands with intervals.icu, in a word.
+    pub upload_state: TransferWord,
+    /// Its page there, to open in the browser; none before it is there.
+    pub upload_page_url: Option<String>,
+    /// Where it stands with Strava, in a word.
+    pub publication_state: PublicationWord,
+    /// When it was saved here.
+    pub saved_unix_ms: i64,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
+}
+
+/// The numbers of a ride in words.
+fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
+    let line = |key: &str, name: &str, value: Option<f64>, text: &dyn Fn(f64) -> String| {
+        value.map(|value| FigureLine {
+            key: key.to_owned(),
+            name: name.to_owned(),
+            value,
+            text: text(value),
+        })
+    };
+    let rpm = |value: f64| format!("{value:.0} rpm");
+    let is_stopped = of.elapsed.s - of.duration.s >= 60.0;
+    [
+        line("duration", "Duration", Some(of.duration.s), &|_| {
+            of.duration.text.clone()
+        }),
+        line(
+            "elapsed",
+            "With pauses",
+            is_stopped.then_some(of.elapsed.s),
+            &|_| of.elapsed.text.clone(),
+        ),
+        line("distance", "Distance", of.distance_m, &distance),
+        line("ascent", "Climbed", of.ascent_m, &height),
+        line("speed", "Average speed", of.speed_kmh, &|kmh| {
+            format!("{kmh:.1} km/h")
+        }),
+        line("average_power", "Average power", of.average_power_w, &power),
+        line(
+            "normalized_power",
+            "Normalized power",
+            of.normalized_power_w,
+            &power,
+        ),
+        line("max_power", "Highest power", of.max_power_w, &power),
+        line("best_minute", "Best minute", of.best_minute_w, &power),
+        line(
+            "best_20_minutes",
+            "Best 20 minutes",
+            of.best_20_minutes_w,
+            &power,
+        ),
+        line("intensity", "Intensity", of.intensity, &|share| {
+            format!("{:.0} % of FTP", share * 100.0)
+        }),
+        line("load", "Load", of.load, &whole),
+        line("work", "Work", Some(of.work_kj), &|kj| {
+            format!("{kj:.0} kJ")
+        }),
+        line("cadence", "Cadence", of.cadence_rpm, &rpm),
+        line(
+            "average_heart_rate",
+            "Average heart rate",
+            of.average_heart_rate,
+            &heart_rate,
+        ),
+        line(
+            "max_heart_rate",
+            "Highest heart rate",
+            of.max_heart_rate,
+            &heart_rate,
+        ),
+        line("temperature", "Temperature", of.temperature_c, &|celsius| {
+            format!("{celsius:.0} °C")
+        }),
+        line("on_target", "On target", of.on_target, &|share| {
+            format!("{:.0} % of the efforts", share * 100.0)
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// What can be done with a ride. What it is asked of him comes first.
+fn offers(
+    id: Id<Ride>,
+    title: &str,
+    asks_to_upload: bool,
+    publication: &Publication,
+    fit_file: FitFile,
+) -> Vec<Offer> {
+    let mut offers = Vec::new();
+    if asks_to_upload {
+        let answer = |send| Command::AnswerUpload { id, send };
+        offers.push(Offer::new(
+            Action::Upload,
+            "Send to intervals.icu",
+            answer(true),
+        ));
+        offers.push(Offer::new(Action::KeepHere, "Keep it here", answer(false)));
+    }
+    if publication.can_be_asked() {
+        let publish = Command::AnswerPublication { id, publish: true };
+        offers.push(Offer::new(Action::Publish, "Publish to Strava", publish));
+    }
+    if fit_file == FitFile::Missing {
+        let make = Command::MakeFitFile { id };
+        offers.push(Offer::new(Action::MakeFile, "Make the FIT file", make));
+    }
+    offers.push(Offer::to_ask(Action::Rename, "Rename"));
+    let question = format!(
+        "Delete \"{title}\"? Its recording and its FIT file are deleted from this computer. This \
+         cannot be undone. A session it fulfilled is to do again."
+    );
+    offers.push(Offer::new(Action::Delete, "Delete", Command::DeleteRide { id }).asking(question));
+    offers
 }
 
 /// A ride against the session it fulfilled.
@@ -637,7 +868,25 @@ pub(crate) fn review(
     let verdict = planned.as_ref().map(|planned| &*planned.verdict_text);
     let facts = [Some(&*when), place, verdict].into_iter().flatten();
     let facts_text = facts.collect::<Vec<_>>().join(" · ");
+    let upload_text = sync::upload_text(&upload, &now);
+    let asks_to_upload = sync::asks(core, reader, record.id)?;
+    let has_file = fit_path(core, data).is_some();
+    let fit_file = if has_file {
+        FitFile::Made
+    } else {
+        FitFile::Missing
+    };
+    let upload: Transfer = upload.into();
+    let upload_page = upload_state.as_ref().and_then(sync::page_of);
     Ok(RideReview {
+        when_text: when.clone(),
+        figure_list: figure_list(&figures),
+        fit_file,
+        upload_state: TransferWord::from(&upload),
+        upload_page_url: upload_page.clone(),
+        publication_state: PublicationWord::from(&publication),
+        saved_unix_ms: record.created_at.as_millisecond(),
+        offers: offers(record.id, &title, asks_to_upload, &publication, fit_file),
         id: record.id,
         title,
         when,
@@ -658,10 +907,10 @@ pub(crate) fn review(
             .filter(|proposal| proposal.data.draft.about == Some(link))
             .map(|proposal| proposal.id)
             .collect(),
-        upload_text: sync::upload_text(&upload, &now),
-        upload_page: upload_state.as_ref().and_then(sync::page_of),
-        upload: upload.into(),
-        asks_to_upload: sync::asks(core, reader, record.id)?,
+        upload_text,
+        upload_page,
+        upload,
+        asks_to_upload,
         saved_at_unix_ms: record.created_at.as_millisecond(),
         saved_text: format!(
             "Saved on this computer · {}",
@@ -672,6 +921,14 @@ pub(crate) fn review(
         publication,
         facts_text,
     })
+}
+
+/// The FIT file of a ride: that made from its recording, or the one it was taken in from.
+fn fit_path(core: &Core, ride: &Ride) -> Option<std::path::PathBuf> {
+    let dir = core.store.ride_dir(ride);
+    let original = dir.path().join(coach_store::imports::ORIGINAL_FILE);
+    let files = [dir.fit_path(), original];
+    files.into_iter().find(|path| path.is_file())
 }
 
 /// Reads a ride and everything about it.
@@ -696,6 +953,19 @@ pub(crate) fn refresh(core: &Core) {
         }
         Some(Err(error)) => ReviewState::Failed(error.to_string()),
     };
+    core.states.ride_review.publish(match &state {
+        ReviewState::Closed => RideReviewState::default(),
+        ReviewState::Open(ride) => RideReviewState {
+            stage: ReviewStage::Open,
+            ride: Some(Arc::clone(ride)),
+            problem_text: None,
+        },
+        ReviewState::Failed(why) => RideReviewState {
+            stage: ReviewStage::Failed,
+            ride: None,
+            problem_text: Some(why.clone()),
+        },
+    });
     core.states.review.publish(state);
 }
 
@@ -802,11 +1072,7 @@ impl App {
     pub fn fit_file(&self, id: Id<Ride>) -> Reply<std::path::PathBuf> {
         self.submit(move |core| {
             let ride = core.store.read(|reader| reader.get(id))?;
-            let dir = core.store.ride_dir(&ride.data);
-            let original = dir.path().join(coach_store::imports::ORIGINAL_FILE);
-            [dir.fit_path(), original]
-                .into_iter()
-                .find(|path| path.is_file())
+            fit_path(core, &ride.data)
                 .ok_or_else(|| AppError::Ride("there is no FIT file".to_owned()))
         })
     }

@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use jiff::Zoned;
 use jiff::civil::{Date, DateTime};
 
 pub use coach_session::format::{clock, countdown};
@@ -23,6 +24,44 @@ pub fn length(duration: Duration) -> String {
 #[must_use]
 pub fn day(date: Date) -> String {
     date.strftime("%a %-d %b").to_string()
+}
+
+/// A day of any year: "Fri 25 Dec 2026".
+#[must_use]
+pub fn day_of_year(date: Date) -> String {
+    date.strftime("%a %-d %b %Y").to_string()
+}
+
+/// A moment, where the rider is: "Fri 25 Dec, 17:31".
+#[must_use]
+pub fn moment(at: &Zoned) -> String {
+    at.strftime("%a %-d %b, %H:%M").to_string()
+}
+
+/// From one day to another: "21 Dec to 3 Jan".
+#[must_use]
+pub fn days(first: Date, last: Date) -> String {
+    let day = |date: Date| date.strftime("%-d %b").to_string();
+    format!("{} to {}", day(first), day(last))
+}
+
+/// A number without a unit of its own, as a load is: "57".
+#[must_use]
+pub fn whole(value: f64) -> String {
+    // No "-0".
+    format!("{:.0}", value.round() + 0.0)
+}
+
+/// Watts: "171 W".
+#[must_use]
+pub fn power(watts: f64) -> String {
+    format!("{watts:.0} W")
+}
+
+/// Heart beats a minute: "142 bpm".
+#[must_use]
+pub fn heart_rate(bpm: f64) -> String {
+    format!("{bpm:.0} bpm")
 }
 
 /// A stretch of time on a day: "Fri 25 Dec 2026, 17:31 to 18:41". What ends after
@@ -47,6 +86,16 @@ pub fn distance(metres: f64) -> String {
         format!("{km:.1} km")
     } else {
         format!("{km:.0} km")
+    }
+}
+
+/// How many climbs a road has: "7 climbs".
+#[must_use]
+pub fn climbs_text(count: usize) -> String {
+    match count {
+        0 => "No climbs".to_owned(),
+        1 => "1 climb".to_owned(),
+        count => format!("{count} climbs"),
     }
 }
 

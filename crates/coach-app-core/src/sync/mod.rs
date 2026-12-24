@@ -27,6 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use coach_core::model::settings::{MIRROR_CALENDAR, SettingValue};
 use coach_core::model::{EntityLink, Id, Ride, SyncState};
 use coach_store::{Area, Reader};
 use coach_sync::intervals_icu::{IntervalsIcu, NAME, activity_page};
@@ -40,7 +41,9 @@ use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
 use crate::app::{App, Core, lock};
+use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 
 pub use account::Secret;
@@ -78,6 +81,18 @@ pub struct SyncOverview {
     pub refused: u32,
     /// Why what waits has not been sent; none if it was not tried, or nothing waits.
     pub problem: Option<String>,
+    /// The same.
+    pub problem_text: Option<String>,
+    /// All of it in a few words, for the status bar: "in sync".
+    pub state_text: String,
+    /// When something was sent last.
+    pub last_sent_unix_ms: Option<i64>,
+    /// That in words: "today 18:42".
+    pub last_sent_text: Option<String>,
+    /// When it was looked last what is different there, in words.
+    pub compared_text: Option<String>,
+    /// Why that could not be looked at; none if it could, or was not tried.
+    pub compare_problem_text: Option<String>,
     /// How many planned sessions would be sent at once if the calendar were mirrored now;
     /// none if it is, or without an account.
     pub would_mirror: Option<u32>,
@@ -110,6 +125,8 @@ pub struct MirrorQuestion {
     pub no: String,
     /// What becomes of rides, whatever he answers.
     pub rides: String,
+    /// The answers. The one that leaves it off is advised.
+    pub offers: Vec<Offer>,
 }
 
 /// The account at intervals.icu.
@@ -485,7 +502,23 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         _ => format!("{count} waiting"),
     };
     let differences = differences::list(core, reader, &seen)?;
+    let in_words = |at: jiff::Timestamp| {
+        let text = moment(at, &now);
+        if text.contains(' ') {
+            text
+        } else {
+            format!("today {text}")
+        }
+    };
+    let compare_problem = seen.session_problem.or(seen.problem);
+    let problem = waiting.iter().find_map(|state| state.last_error.clone());
     Ok(SyncOverview {
+        problem_text: problem.clone(),
+        state_text: status.clone(),
+        last_sent_unix_ms: last.map(|at| at.as_millisecond()),
+        last_sent_text: last.map(in_words),
+        compared_text: seen.compared_at.map(in_words),
+        compare_problem_text: compare_problem.clone(),
         account,
         account_text: match account {
             AccountState::NotConnected => "Not connected".to_owned(),
@@ -499,22 +532,15 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         },
         differences,
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
-        compare_problem: seen.session_problem.or(seen.problem),
+        compare_problem,
         is_busy: progress.is_busy,
         waiting: count,
         refused,
         would_mirror: would_mirror(core, reader)?.map(|(sent, _)| sent),
         question: question(core, reader)?,
-        problem: waiting.iter().find_map(|state| state.last_error.clone()),
+        problem,
         last_sync_unix_ms: last.map(|at| at.as_millisecond()),
-        last_sync: last.map(|at| {
-            let text = moment(at, &now);
-            if text.contains(' ') {
-                text
-            } else {
-                format!("today {text}")
-            }
-        }),
+        last_sync: last.map(in_words),
         status,
     })
 }
@@ -570,8 +596,20 @@ fn question(core: &Core, reader: &Reader<'_>) -> Result<Option<MirrorQuestion>> 
         "Your rides are sent there by themselves once you have answered. The settings can \
          change that."
     };
+    let answer = |action, label: &str, mirrors: bool| {
+        let key = MIRROR_CALENDAR.spec.key.to_owned();
+        let value = SettingValue::Bool(mirrors);
+        Offer::new(action, label, Command::SetSetting { key, value })
+    };
     Ok(text.map(|text| MirrorQuestion {
         text,
+        offers: vec![
+            answer(Action::Yes, "Send them", true),
+            Offer {
+                is_advised: true,
+                ..answer(Action::No, "Not the sessions", false)
+            },
+        ],
         yes: "Send them".to_owned(),
         no: "Not the sessions".to_owned(),
         rides: rides.to_owned(),

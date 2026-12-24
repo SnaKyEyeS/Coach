@@ -27,6 +27,8 @@ pub struct ChangeLine {
     pub date: Option<Date>,
     /// That in words: "Fri 25 Dec".
     pub day: Option<String>,
+    /// The same.
+    pub date_text: Option<String>,
     /// What changes: "Sweet spot 3 × 12 moves to Sat 26 Dec".
     pub text: String,
     /// Everything it changes, field by field; of what is added all there is, of what is
@@ -61,6 +63,7 @@ impl ChangeLine {
         Self {
             date,
             day: date.map(day),
+            date_text: date.map(day),
             text,
             fields: Vec::new(),
             workout: None,

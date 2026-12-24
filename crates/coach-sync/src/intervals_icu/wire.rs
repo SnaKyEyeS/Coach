@@ -197,7 +197,6 @@ impl<'de> Deserialize<'de> for Identifier {
 pub(super) struct Event {
     id: Identifier,
     start_date_local: DateTime,
-    uid: Option<String>,
     external_id: Option<String>,
     name: Option<String>,
     description: Option<String>,
@@ -206,9 +205,7 @@ pub(super) struct Event {
 impl Event {
     /// Whether the app made it, under this identifier.
     pub(super) fn is(&self, external_id: &str) -> bool {
-        [&self.external_id, &self.uid]
-            .into_iter()
-            .any(|id| id.as_deref() == Some(external_id))
+        self.external_id.as_deref() == Some(external_id)
     }
 }
 
@@ -216,8 +213,9 @@ impl From<Event> for RemoteSession {
     fn from(event: Event) -> Self {
         Self {
             id: event.id.0,
-            external_id: event.external_id.or(event.uid),
+            external_id: event.external_id,
             date: event.start_date_local.date(),
+            starts_at: event.start_date_local.time(),
             title: event.name.unwrap_or_default(),
             description: event.description.unwrap_or_default(),
         }
@@ -225,19 +223,16 @@ impl From<Event> for RemoteSession {
 }
 
 /// An entry of the calendar, as it is sent.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(super) struct NewEvent<'a> {
     pub(super) category: &'static str,
-    #[serde(rename = "type")]
-    pub(super) sport: &'static str,
+    /// Only of a new one: what the rider has made of it there is his.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub(super) sport: Option<&'static str>,
     pub(super) start_date_local: String,
     pub(super) name: &'a str,
     pub(super) description: String,
     pub(super) external_id: &'a str,
-    /// The same once more. Whether `external_id` identifies an entry made with an
-    /// API key and not through a registered application is doubtful: the
-    /// specification says that it does for the latter.
-    pub(super) uid: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) moving_time: Option<u32>,
 }

@@ -692,6 +692,7 @@ impl SyncQueue {
                 let remote = self.target.upsert_session(&SessionUpload {
                     external_id: &external_id,
                     id: id.as_deref().or(job.state.remote_id.as_deref()),
+                    starts_at: entry.as_ref().map(|entry| entry.starts_at),
                     session,
                 })?;
                 Ok(Sent::Session(

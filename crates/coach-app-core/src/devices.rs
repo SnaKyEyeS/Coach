@@ -216,6 +216,24 @@ pub struct DeviceReading {
     pub value: LiveValue,
     /// That as text: "172 W".
     pub text: String,
+    /// What it measures, in a word.
+    pub kind: ReadingKind,
+    /// The number, in the unit of the text.
+    pub number: f32,
+}
+
+/// What a reading measures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingKind {
+    /// Power, in watts.
+    Power,
+    /// Heart rate, in beats a minute.
+    HeartRate,
+    /// Cadence, in revolutions a minute.
+    Cadence,
+    /// Temperature, in °C.
+    Temperature,
 }
 
 /// What a device is used for, as one choice for the panel.
@@ -644,7 +662,15 @@ fn show_readings(core: &Core, states: &[DeviceState]) {
     let now = core.hub.clock().now();
     let devices = states.iter().filter_map(|state| {
         let value = live(state, now)?;
+        let (kind, number) = match value {
+            LiveValue::Power(watts) => (ReadingKind::Power, f32::from(watts)),
+            LiveValue::HeartRate(bpm) => (ReadingKind::HeartRate, f32::from(bpm)),
+            LiveValue::Cadence(rpm) => (ReadingKind::Cadence, rpm),
+            LiveValue::Temperature(celsius) => (ReadingKind::Temperature, celsius),
+        };
         Some(DeviceReading {
+            kind,
+            number,
             address: state.known.address.clone(),
             value,
             text: value.to_string(),

@@ -188,10 +188,9 @@ fn listed() -> BTreeMap<String, (u8, Option<String>)> {
     all
 }
 
-/// How many there were when the list was begun, and how many had nothing in their place.
-/// These numbers go down with the list and never up.
+/// How many there were when the list was begun: it only gets shorter. By now each has
+/// something in its place, and stays only until the next version of the protocol.
 const LISTED: usize = 106;
-const OPEN: usize = 81;
 
 #[test]
 fn no_new_field_breaks_a_rule() {
@@ -209,7 +208,9 @@ fn no_new_field_breaks_a_rule() {
         .collect();
     assert_eq!(gone, [""; 0], "no breach any more: take it out of the list");
     for (name, (rule, instead)) in &listed {
-        assert_eq!(found[name], *rule, "{name}");
+        // Beside its replacement an old field may break another rule, too: two texts for one
+        // fact.
+        assert!(instead.is_some() || found[name] == *rule, "{name}");
         for instead in instead.iter().flat_map(|all| all.split(',')) {
             let instead = instead.trim();
             assert!(
@@ -223,7 +224,7 @@ fn no_new_field_breaks_a_rule() {
         .filter(|(_, instead)| instead.is_none())
         .count();
     assert!(
-        listed.len() <= LISTED && open <= OPEN,
+        listed.len() <= LISTED && open == 0,
         "{} listed, {open} open",
         listed.len()
     );

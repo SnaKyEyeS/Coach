@@ -239,3 +239,41 @@ fn only_what_was_carried_out_can_be_taken_back() {
     let ftp = store.read(|r| Ok(r.profile()?.series(ProfileField::Ftp).count()));
     assert_eq!(ftp.unwrap(), 0);
 }
+
+/// Two free changes of the same session, taken back in turn: after the second the session is
+/// as the first had left it, though its revision is another.
+#[test]
+fn of_two_changes_of_one_thing_both_can_be_taken_back() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let session = PlannedSession::new(date(2026, 12, 28), "Easy hour");
+    let id = store.write(|w| w.insert(Source::User, session)).unwrap().id;
+    let day = |store: &Store| store.read(|r| r.get(id)).unwrap().data.date;
+    let to = |day| {
+        vec![Change::MoveSession {
+            id,
+            to: day,
+            revision: None,
+        }]
+    };
+    let first = accept(store, to(date(2026, 12, 29)));
+    let second = accept(store, to(date(2026, 12, 30)));
+    let third = accept(store, to(date(2026, 12, 31)));
+    // Not before those after it.
+    assert!(matches!(undo(store, first), Err(Error::CannotUndo(_))));
+    undo(store, third).unwrap();
+    assert_eq!(day(store), date(2026, 12, 30));
+    undo(store, second).unwrap();
+    assert_eq!(day(store), date(2026, 12, 29));
+    undo(store, first).unwrap();
+    assert_eq!(day(store), date(2026, 12, 28));
+
+    // What the rider has changed himself in between is still not lost.
+    let first = accept(store, to(date(2026, 12, 29)));
+    let second = accept(store, to(date(2026, 12, 30)));
+    undo(store, second).unwrap();
+    store
+        .write(|w| w.edit(id, |session| session.title = "Mine".to_owned()))
+        .unwrap();
+    assert!(matches!(undo(store, first), Err(Error::CannotUndo(_))));
+}

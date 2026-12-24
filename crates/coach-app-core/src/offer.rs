@@ -46,6 +46,54 @@ pub enum Action {
     Choose,
     /// Take it out of the app's data.
     Remove,
+    /// Look at it.
+    Open,
+    /// Ride it: it is chosen, and the ride can be prepared.
+    Ride,
+    /// Put a session on another day. The day is to be asked for: `move_session`.
+    Move,
+    /// Leave a session out.
+    LeaveOut,
+    /// Take up again what was left out or put aside.
+    TakeUpAgain,
+    /// Put a workout in the calendar. The day is to be asked for: `schedule`.
+    Schedule,
+    /// Change its text. The text is to be asked for: `edit_log_entry`.
+    Edit,
+    /// Delete it for good.
+    Delete,
+    /// Put a plan aside.
+    PutAside,
+    /// Have it as a file.
+    Export,
+    /// Put a notice away.
+    PutAway,
+    /// Show what comes before.
+    ShowPrevious,
+    /// Show what comes after.
+    ShowFollowing,
+    /// Take a change back.
+    Undo,
+    /// Send it to intervals.icu.
+    Upload,
+    /// Keep it here, and do not send it.
+    KeepHere,
+    /// Publish it to Strava.
+    Publish,
+    /// Make the file that is missing.
+    MakeFile,
+    /// Say yes to a proposal.
+    Accept,
+    /// Say no to a proposal. A note may go with it: `decline`.
+    Decline,
+    /// Say yes to a question.
+    Yes,
+    /// Say no to a question.
+    No,
+    /// Have it here as it is at the other side.
+    TakeTheirs,
+    /// Have it at the other side as it is here.
+    KeepMine,
     /// Look for devices.
     Search,
     /// Stop that.
@@ -54,7 +102,7 @@ pub enum Action {
     Remember,
     /// Use a device for this.
     UseAs,
-    /// Give it another name. The name is to be asked for: `name_device`.
+    /// Give it another name. The name is to be asked for: `name_device`, `annotate_ride`.
     Rename,
     /// Take the load off a trainer.
     Release,
@@ -117,6 +165,14 @@ impl Offer {
             about_text: None,
             is_advised: false,
             is_chosen: false,
+        }
+    }
+
+    /// The same, which asks this before it is done.
+    pub(crate) fn asking(self, question: impl Into<String>) -> Self {
+        Self {
+            confirm_text: Some(question.into()),
+            ..self
         }
     }
 

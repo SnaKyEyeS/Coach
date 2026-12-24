@@ -30,8 +30,10 @@ use tokio::time::Instant;
 
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core, lock};
+use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::library::{FileImport, take_in_ride};
+use crate::offer::{Action, Offer};
 use crate::proposals::{Proposed, put};
 use crate::reply::Reply;
 use crate::rider::{field_name, value_text};
@@ -53,6 +55,8 @@ pub struct SyncDifference {
     pub text: String,
     /// What can be done about it; may be nothing.
     pub choices: Vec<DifferenceChoice>,
+    /// The same, ready to be sent.
+    pub offers: Vec<Offer>,
     /// The proposal that waits for the rider's answer, if he has chosen to take it
     /// over.
     pub proposal: Option<Id<Proposal>>,
@@ -213,8 +217,33 @@ fn choice(action: DifferenceAction, label: &str) -> DifferenceChoice {
     }
 }
 
+/// What can be done about a difference, to be pressed.
+fn offers(difference: &SyncDifference) -> Vec<Offer> {
+    let offer = |choice: &DifferenceChoice| {
+        let action = match choice.action {
+            DifferenceAction::TakeTheirs => Action::TakeTheirs,
+            DifferenceAction::KeepMine => Action::KeepMine,
+        };
+        let settle = Command::SettleDifference {
+            id: difference.id.clone(),
+            action: choice.action,
+        };
+        Offer::new(action, choice.label.as_str(), settle)
+    };
+    difference.choices.iter().map(offer).collect()
+}
+
 /// What is different now.
 pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<SyncDifference>> {
+    let mut differences = found(core, reader, seen)?;
+    for difference in &mut differences {
+        difference.offers = offers(difference);
+    }
+    Ok(differences)
+}
+
+/// The same without what can be done about each.
+fn found(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<SyncDifference>> {
     let mut proposals = reader.proposals(ProposalStatus::Pending)?;
     proposals.retain(|proposal| proposal.source == Source::Sync);
     let proposed = |is_about: &dyn Fn(&Change) -> bool| {
@@ -333,6 +362,7 @@ fn session(
         id: session_key(ours.id),
         kind,
         text,
+        offers: Vec::new(),
         choices: take.into_iter().chain([choice(KeepMine, keep)]).collect(),
         proposal,
     })
@@ -365,6 +395,7 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
         id,
         kind: DifferenceKind::SessionStillThere,
         text,
+        offers: Vec::new(),
         choices: vec![
             choice(
                 DifferenceAction::KeepMine,
@@ -447,6 +478,7 @@ fn figure(
         id: figure_key(field),
         kind: DifferenceKind::Figure,
         text: format!("{}: {} there, {ours} here.", field_name(field), told(value)),
+        offers: Vec::new(),
         choices: take.into_iter().collect(),
         proposal,
     }
@@ -516,6 +548,7 @@ fn rides(
                     id: ride_key(&ride.id),
                     kind: DifferenceKind::Ride,
                     text: format!("{name}, {when}{long}, is there and not here."),
+                    offers: Vec::new(),
                     choices: vec![choice(DifferenceAction::TakeTheirs, "Take it in")],
                     proposal: None,
                 });
@@ -536,6 +569,7 @@ fn rides(
                 "{rides} of the last {RIDES_DAYS} days came there from a service that does not \
                  let other apps read them, such as Strava. To have them here, import their files."
             ),
+            offers: Vec::new(),
             choices: Vec::new(),
             proposal: None,
         });

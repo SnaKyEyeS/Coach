@@ -141,6 +141,8 @@ impl Writer<'_> {
             .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
         // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
+        // What is as it was before under another revision, with the one it had.
+        let mut restored: BTreeMap<String, (u32, u32)> = BTreeMap::new();
         for step in decision.reversal.iter().rev() {
             match step {
                 Reversal::Thing {
@@ -150,7 +152,15 @@ impl Writer<'_> {
                     after,
                 } => {
                     let is_last = seen.insert(id.clone());
-                    self.take_back(kind, id, before.as_ref(), *after, is_last)?;
+                    let now = self.take_back(kind, id, before.as_ref(), *after, is_last)?;
+                    match (before, now) {
+                        (Some(former), Some(now)) => {
+                            restored.insert(id.clone(), (former.revision, now));
+                        }
+                        _ => {
+                            restored.remove(id);
+                        }
+                    }
                 }
                 Reversal::Setting { key, before, after } => {
                     let settings = self.settings()?;
@@ -167,6 +177,7 @@ impl Writer<'_> {
                 }
             }
         }
+        self.tell_earlier(record.id, &restored)?;
         decision.undone_at = Some(self.now());
         let proposal = Proposal {
             draft,
@@ -183,7 +194,7 @@ impl Writer<'_> {
         before: Option<&Former>,
         after: Option<u32>,
         is_last: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<u32>, Error> {
         let step = Step {
             id,
             before,
@@ -208,8 +219,41 @@ impl Writer<'_> {
         }
     }
 
-    /// Makes one thing as it was.
-    fn restore<T: Entity>(&mut self, step: &Step<'_>) -> Result<(), Error> {
+    /// Has the proposals that were carried out before this one know what they have changed
+    /// under its new revision: it is as they left it, and they can be taken back in their
+    /// turn.
+    fn tell_earlier(
+        &mut self,
+        undone: Id<Proposal>,
+        restored: &BTreeMap<String, (u32, u32)>,
+    ) -> Result<(), Error> {
+        for record in self.proposals(ProposalStatus::Accepted)? {
+            let mut proposal = record.data;
+            let Some(decision) = proposal.decision.as_mut() else {
+                continue;
+            };
+            if record.id == undone || decision.undone_at.is_some() {
+                continue;
+            }
+            let mut is_told = false;
+            for step in &mut decision.reversal {
+                if let Reversal::Thing { id, after, .. } = step
+                    && let Some((was, now)) = restored.get(id)
+                    && *after == Some(*was)
+                {
+                    *after = Some(*now);
+                    is_told = true;
+                }
+            }
+            if is_told {
+                self.replace(record.id, proposal, Some(record.revision))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes one thing as it was. Gives its revision now; none if it is not there.
+    fn restore<T: Entity>(&mut self, step: &Step<'_>) -> Result<Option<u32>, Error> {
         let unreadable = |reason: String| Error::Unreadable {
             what: T::NAME,
             id: step.id.to_owned(),
@@ -248,7 +292,7 @@ impl Writer<'_> {
         }
         match (current, step.before, data) {
             (Some(_), _, Some(data)) => {
-                self.replace(id, data, None)?;
+                return Ok(Some(self.replace(id, data, None)?.revision));
             }
             (Some(_), _, None) => self.remove(id)?,
             (None, Some(former), Some(data)) => {
@@ -261,10 +305,11 @@ impl Writer<'_> {
                     revision: former.revision + 1,
                     data,
                 })?;
+                return Ok(Some(former.revision + 1));
             }
             (None, ..) => {}
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Marks the proposals expired whose time has passed. Returns how many.

@@ -415,13 +415,14 @@ fn planned_session(run: &mut Run, app: &AppSide) {
         let upload = SessionUpload {
             external_id: &external_id,
             id: None,
+            starts_at: None,
             session: &app.session(id),
         };
         let again = app.client.upsert_session(&upload);
         gate.check();
         let entries = run.entries();
         run.learn(
-            "made again with the same uid, there are",
+            "made again, there are",
             format!("{} entries", entries.len()),
         );
         let is_same = again.is_ok_and(|again| again.id == remote_id);

@@ -269,15 +269,35 @@ fn upload<'a>(session: &'a PlannedSession, id: Option<&'a str>) -> SessionUpload
     SessionUpload {
         external_id: "coach-session-1",
         id,
+        starts_at: None,
         session,
     }
 }
 
-const EVENT: &str = r#"{"id": 4711, "start_date_local": "2026-12-26T00:00:00", "category": "WORKOUT", "uid": "coach-session-1",
+/// What the rider has said there of the time of day and of the kind of ride is his.
+#[test]
+fn a_change_keeps_the_time_of_day_and_the_type_that_are_there() {
+    let server = Server::new(&[json(&EVENT.replace("T00:00:00", "T18:30:00")), json(EVENT)]);
+    let client = server.client();
+    let there = client.session("4711").unwrap().unwrap();
+    assert_eq!(there.starts_at.to_string(), "18:30:00");
+    let session = PlannedSession::new(date(2026, 12, 27), "Long ride");
+    client
+        .upsert_session(&SessionUpload {
+            starts_at: Some(there.starts_at),
+            ..upload(&session, Some("4711"))
+        })
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&server.requests()[1].body).unwrap();
+    assert_eq!(body["start_date_local"], "2026-12-27T18:30:00");
+    assert_eq!(body.get("type"), None, "{body}");
+}
+
+const EVENT: &str = r#"{"id": 4711, "start_date_local": "2026-12-26T00:00:00", "category": "WORKOUT",
     "external_id": "coach-session-1", "name": "Sweet spot", "description": "3x", "workout_doc": {"steps": []}}"#;
 
 #[test]
-fn a_new_session_is_created_so_that_it_cannot_be_there_twice() {
+fn a_new_session_is_created_under_our_name_for_it_and_no_uid() {
     let server = Server::new(&[json(EVENT)]);
     let session = session();
     let remote = server
@@ -289,10 +309,7 @@ fn a_new_session_is_created_so_that_it_cannot_be_there_twice() {
         ("4711", date(2026, 12, 26))
     );
     let request = &server.requests()[0];
-    assert_eq!(
-        request.line,
-        "POST /api/v1/athlete/i7/events?upsertOnUid=true"
-    );
+    assert_eq!(request.line, "POST /api/v1/athlete/i7/events");
     assert!(
         request
             .headers
@@ -305,7 +322,7 @@ fn a_new_session_is_created_so_that_it_cannot_be_there_twice() {
         serde_json::json!({
             "category": "WORKOUT", "type": "Ride", "start_date_local": "2026-12-26T00:00:00",
             "name": "Sweet spot", "description": "3x\n- Steady 10m 90%\n- 5m 50%\n",
-            "external_id": "coach-session-1", "uid": "coach-session-1",
+            "external_id": "coach-session-1",
         })
     );
 }
@@ -346,7 +363,7 @@ fn a_known_session_is_changed_and_a_lost_one_made_anew() {
         [
             "PUT /api/v1/athlete/i7/events/4711",
             "PUT /api/v1/athlete/i7/events/4711",
-            "POST /api/v1/athlete/i7/events?upsertOnUid=true",
+            "POST /api/v1/athlete/i7/events",
         ]
     );
     let body: serde_json::Value = serde_json::from_slice(&server.requests()[2].body).unwrap();

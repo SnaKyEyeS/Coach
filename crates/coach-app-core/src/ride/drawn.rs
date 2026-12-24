@@ -11,13 +11,16 @@ use coach_session::{PauseCause, RideSnapshot, RideState, Step, StepTarget};
 use super::graph::Graph;
 use super::offers::offers;
 use super::workout::{strip, workout};
-use super::{AlertText, LiveRide, Progress, RideRoad, RideSetup, road};
+use super::{
+    AdherenceWord, AlertText, HeldWord, LiveRide, MatchingWord, PauseWord, Progress, RideRoad,
+    RideSetup, road,
+};
 use crate::course::{Loaded, ahead};
 use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
 use crate::view::adherence::{Adherence, adherence};
-use crate::view::format::{length, place_line};
+use crate::view::format::{distance, length, place_line};
 use crate::view::strip::{ZoneNumber, power_zone};
 use crate::view::zone_bar::{position, segments};
 use crate::wire::Span;
@@ -62,6 +65,8 @@ impl Stage {
         RideSetup {
             title: launch.title.clone(),
             kind: launch.context.kind(),
+            ride_kind: launch.context.kind().word(),
+            protocol: launch.context.kind().protocol(),
             ftp_w: snapshot.ftp.map(|ftp| ftp.0),
             no_ftp_text: snapshot
                 .ftp
@@ -136,10 +141,19 @@ impl Stage {
             .zip(ride.target)
             .map(|(power, target)| adherence(power, target));
         let power_source = PowerSource::of_trainer(ride.power.is_trainer);
+        let second = ride.second_power.as_ref();
+        let second_from = second.map(|power| PowerSource::of_trainer(power.is_trainer));
+        let held = ride.resistance.and_then(|resistance| resistance.held);
         LiveRide {
             progress: progress(ride.state),
             is_paused: progress(ride.state).is_paused(),
             standstill: progress(ride.state).standstill(),
+            pause: match ride.state {
+                RideState::Paused(PauseCause::Rider) => Some(PauseWord::Asked),
+                RideState::Paused(PauseCause::NotPedalling) => Some(PauseWord::NotPedalling),
+                RideState::Paused(PauseCause::TrainerLost) => Some(PauseWord::TrainerLost),
+                RideState::Ready | RideState::Riding | RideState::Finished => None,
+            },
             elapsed: Span::ridden(ride.elapsed),
             remaining: has_workout.then(|| Span::left(ride.remaining)),
             strip_position: if has_workout {
@@ -173,15 +187,28 @@ impl Stage {
             power_source: ride.power.source.to_string(),
             power_source_kind: power_source,
             power_source_text: power_source.label().to_owned(),
+            power_from: power_source,
+            power_from_text: power_source.label().to_owned(),
             second_power_w: ride
                 .second_power
                 .as_ref()
                 .and_then(|power| Some(power.watts?.0)),
             second_power_source: ride.second_power.as_ref().map(|p| p.source.to_string()),
+            second_power_from: second_from,
+            second_power_from_text: second_from.map(|source| source.label().to_owned()),
             step_average_w: ride.step_average.map(|watts| watts.0),
             target_w: ride.target.map(|watts| watts.0),
             adherence,
             adherence_text: adherence.map(Adherence::text),
+            adherence_state: adherence.map(|adherence| match adherence {
+                Adherence::OnTarget => AdherenceWord::OnTarget,
+                Adherence::Under(_) => AdherenceWord::Under,
+                Adherence::Over(_) => AdherenceWord::Over,
+            }),
+            adherence_w: adherence.and_then(|adherence| match adherence {
+                Adherence::OnTarget => None,
+                Adherence::Under(watts) | Adherence::Over(watts) => Some(watts),
+            }),
             power_zone: pedalled.and_then(zone),
             target_zone: ride.target.and_then(zone),
             needle: ride.power_3s.and_then(on_bar),
@@ -195,6 +222,9 @@ impl Stage {
             cadence_rpm: ride.cadence.map(|rpm| rpm.0),
             speed_kmh,
             speed_mps: ride.speed.map(|speed| speed.0),
+            speed_text: speed_kmh.map(|speed| format!("{speed:.1} km/h")),
+            speed_number_text: speed_kmh.map(|speed| format!("{speed:.1}")),
+            distance_text: ride.distance.map(|metres| distance(metres.0)),
             distance_m: ride.distance.map(|metres| metres.0),
             lap: laps.map(|course| course.lap),
             lap_text,
@@ -202,8 +232,25 @@ impl Stage {
             lap_distance_m: ride.course.map(|course| course.distance_in_lap.0),
             temperature_c: ride.temperature.map(|celsius| celsius.0),
             intensity_percent: ride.intensity_percent,
-            resistance: ride.resistance.and_then(|r| r.held).map(load_text),
+            resistance: held.map(load_text),
+            held_kind: held.map(|load| match load {
+                Load::Power(_) => HeldWord::Power,
+                Load::Road(_) => HeldWord::Slope,
+                Load::Level(_) => HeldWord::Level,
+            }),
+            held: held.map(|load| match load {
+                Load::Power(watts) => f32::from(watts.0),
+                Load::Road(road) => road.grade.0,
+                Load::Level(level) => level.as_percent(),
+            }),
+            held_text: held.map(load_text),
             matching: ride.control.map(|control| control.describe().to_owned()),
+            matching_state: ride.control.map(|control| match control.matching {
+                Matching::On => MatchingWord::On,
+                Matching::Off => MatchingWord::Off,
+                Matching::TrainerIsReference => MatchingWord::NotNeeded,
+            }),
+            matching_text: ride.control.map(|control| control.describe().to_owned()),
             course_position: place
                 .as_ref()
                 .map(|(done, length, _)| (done / length) as f32),

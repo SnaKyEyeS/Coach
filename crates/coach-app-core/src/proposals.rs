@@ -15,7 +15,9 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, Rider};
+use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::sync;
 use crate::view::format::day;
@@ -110,6 +112,48 @@ pub struct ProposalCard {
     pub warnings: Vec<String>,
     /// When it was taken back. It still counts as accepted.
     pub undone_at_unix_ms: Option<i64>,
+    /// When it was made.
+    pub made_unix_ms: i64,
+    /// That in words: "Tue 22 Dec, 18:41".
+    pub made_text: String,
+    /// When it is no longer worth deciding on.
+    pub expires_unix_ms: Option<i64>,
+    /// That in words.
+    pub expires_text: Option<String>,
+    /// When it was decided on.
+    pub decided_unix_ms: Option<i64>,
+    /// That in words.
+    pub decided_text: Option<String>,
+    /// When it was taken back.
+    pub undone_unix_ms: Option<i64>,
+    /// That in words.
+    pub undone_text: Option<String>,
+    /// What gave rise to it, in a word; none if nothing did.
+    pub about_kind: Option<AboutKind>,
+    /// Which one of them.
+    pub about_id: Option<String>,
+    /// What can be done with it: answer it, or take it back.
+    pub offers: Vec<Offer>,
+}
+
+/// What a proposal can come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AboutKind {
+    /// A ride.
+    Ride,
+    /// A planned session.
+    Session,
+    /// A plan.
+    Plan,
+    /// A workout of the library.
+    Workout,
+    /// An imported route.
+    Course,
+    /// Another proposal.
+    Proposal,
+    /// A conversation with the coach.
+    Conversation,
 }
 
 /// What a proposal is about: where in the app it belongs.
@@ -154,8 +198,12 @@ pub struct TargetExample {
     pub name: String,
     /// In watts now.
     pub now_w: i16,
+    /// That in words: "171 W".
+    pub now_text: String,
     /// In watts with the new FTP.
     pub then_w: i16,
+    /// That in words.
+    pub then_text: String,
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<ProposalsState> {
@@ -216,7 +264,43 @@ pub(crate) fn card(
             topics.push(topic);
         }
     }
+    let offers = match (status, &obstacle) {
+        (ProposalStatus::Pending, _) => vec![
+            Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id }),
+            Offer::new(
+                Action::Decline,
+                "Decline",
+                Command::Decline {
+                    id: record.id,
+                    note: String::new(),
+                },
+            ),
+        ],
+        (_, Some(obstacle)) => vec![
+            Offer::new(Action::Undo, "Undo", Command::Undo { id: record.id })
+                .unless(obstacle.clone()),
+        ],
+        (_, None) => Vec::new(),
+    };
+    let made_unix_ms = record.created_at.as_millisecond();
+    let expires_unix_ms = draft.expires_at.map(|at| at.as_millisecond());
+    let decided_unix_ms = decision.as_ref().map(|d| d.at.as_millisecond());
+    let undone_at = decision.as_ref().and_then(|decision| decision.undone_at);
+    let undone_unix_ms = undone_at.map(|at| at.as_millisecond());
+    let in_words = |at: Option<i64>| at.map(|at| core.moment_text(at));
+    let (about_kind, about_id) = draft.about.map(about).unzip();
     ProposalCard {
+        made_unix_ms,
+        made_text: core.moment_text(made_unix_ms),
+        expires_unix_ms,
+        expires_text: in_words(expires_unix_ms),
+        decided_unix_ms,
+        decided_text: in_words(decided_unix_ms),
+        undone_unix_ms,
+        undone_text: in_words(undone_unix_ms),
+        about_kind,
+        about_id,
+        offers,
         id: record.id,
         source: record.source,
         made_at_unix_ms: record.created_at.as_millisecond(),
@@ -259,6 +343,18 @@ pub(crate) fn card(
     }
 }
 
+fn about(link: EntityLink) -> (AboutKind, String) {
+    match link {
+        EntityLink::Ride(id) => (AboutKind::Ride, id.to_string()),
+        EntityLink::Session(id) => (AboutKind::Session, id.to_string()),
+        EntityLink::Plan(id) => (AboutKind::Plan, id.to_string()),
+        EntityLink::Workout(id) => (AboutKind::Workout, id.to_string()),
+        EntityLink::Course(id) => (AboutKind::Course, id.to_string()),
+        EntityLink::Proposal(id) => (AboutKind::Proposal, id.to_string()),
+        EntityLink::Conversation(id) => (AboutKind::Conversation, id.to_string()),
+    }
+}
+
 /// Where a proposal stands, in a sentence.
 fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
     let is_undone = decision.is_some_and(|decision| decision.undone_at.is_some());
@@ -289,10 +385,15 @@ fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
     };
     EXAMPLES
         .into_iter()
-        .map(|(name, percent)| TargetExample {
-            name: format!("{name}, {percent} %"),
-            now_w: Watts::rounded(now * percent / 100.0).0,
-            then_w: Watts::rounded(then * percent / 100.0).0,
+        .map(|(name, percent)| {
+            let of = |ftp: f64| Watts::rounded(ftp * percent / 100.0).0;
+            TargetExample {
+                name: format!("{name}, {percent} %"),
+                now_w: of(now),
+                now_text: format!("{} W", of(now)),
+                then_w: of(then),
+                then_text: format!("{} W", of(then)),
+            }
         })
         .collect()
 }

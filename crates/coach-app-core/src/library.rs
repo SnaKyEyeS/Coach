@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use coach_core::model::{
-    CourseInfo, Document, Id, LibraryWorkout, Plan, PlannedSession, PlannedWorkout, Ride, Source,
+    CourseInfo, Document, Id, LibraryWorkout, Plan, PlannedSession, PlannedWorkout, Record, Ride,
+    Source,
 };
 use coach_core::problem::{Problems, Validate as _};
 use coach_core::workout::Workout;
@@ -16,9 +17,14 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
+use crate::command::Command;
+use crate::context::CourseChoice;
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
+use crate::prepare::RideChoice;
 use crate::preview::{Judge, WorkoutPreview};
 use crate::reply::{Reply, Watch};
+use crate::view::format::{distance, height};
 use crate::wire::Stored;
 
 /// Most previews kept; the least that saves working them out for every change.
@@ -33,6 +39,27 @@ pub struct LibraryState {
     pub tags: Arc<[String]>,
     /// The courses.
     pub courses: Arc<[Stored<CourseInfo>]>,
+    /// The same as they are shown: the imported routes.
+    pub routes: Arc<[RouteCard]>,
+}
+
+/// An imported route in a list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouteCard {
+    /// Which.
+    pub id: Id<CourseInfo>,
+    /// Its name.
+    pub name: String,
+    /// Its length.
+    pub length_m: f64,
+    /// That in words: "31 km".
+    pub length_text: String,
+    /// What it climbs.
+    pub ascent_m: f64,
+    /// That in words: "272 m".
+    pub ascent_text: String,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
 }
 
 /// A workout of the library as a card.
@@ -56,6 +83,8 @@ pub struct WorkoutCard {
     pub plan: Option<PlanName>,
     /// What it amounts to at the rider's FTP of today.
     pub preview: Arc<WorkoutPreview>,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
 }
 
 /// A plan by its name.
@@ -148,6 +177,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
         .map(|record| {
             let workout = record.data.workout;
             WorkoutCard {
+                offers: offers(record.id, &workout.name),
                 id: record.id,
                 revision: record.revision,
                 code: record.data.code,
@@ -168,15 +198,51 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
     let mut tags: Vec<String> = workouts.iter().flat_map(|card| card.tags.clone()).collect();
     tags.sort();
     tags.dedup();
+    let courses = reader.all::<CourseInfo>()?;
+    let route = |course: &Record<CourseInfo>| RouteCard {
+        id: course.id,
+        name: course.data.name.clone(),
+        length_m: course.data.length_m,
+        length_text: distance(course.data.length_m),
+        ascent_m: course.data.ascent_m,
+        ascent_text: height(course.data.ascent_m),
+        offers: vec![
+            Offer::new(
+                Action::Ride,
+                "Ride it",
+                Command::Choose {
+                    ride: RideChoice::Course(CourseChoice::Library(course.id)),
+                },
+            ),
+            remove_route(course.id, &course.data.name),
+        ],
+    };
     Ok(LibraryState {
         workouts: workouts.into(),
         tags: tags.into(),
-        courses: reader
-            .all::<CourseInfo>()?
-            .into_iter()
-            .map(Stored::from)
-            .collect(),
+        routes: courses.iter().map(route).collect(),
+        courses: courses.into_iter().map(Stored::from).collect(),
     })
+}
+
+/// What can be done with a workout.
+fn offers(id: Id<LibraryWorkout>, name: &str) -> Vec<Offer> {
+    let ride = RideChoice::Workout(id);
+    vec![
+        Offer::new(Action::Ride, "Ride it", Command::Choose { ride }),
+        Offer::to_ask(Action::Schedule, "Put in the calendar"),
+        Offer::new(Action::Delete, "Delete", Command::DeleteWorkout { id }).asking(format!(
+            "Delete the workout \"{name}\"? Sessions with it stay in the calendar."
+        )),
+    ]
+}
+
+/// Takes an imported route out of the app. Deleting always asks (the owner).
+pub(crate) fn remove_route(id: Id<CourseInfo>, name: &str) -> Offer {
+    Offer::new(Action::Remove, "Remove", Command::DeleteCourse { id }).asking(format!(
+        "Remove \"{name}\"? Rides along it keep their own recording, and the file you imported \
+         stays where it is."
+    ))
 }
 
 /// What came of taking in a file.

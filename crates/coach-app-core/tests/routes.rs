@@ -345,3 +345,96 @@ async fn an_imported_route_can_be_removed_and_nothing_else() {
     assert!(!told().contains("removed"), "{}", told());
     app.close().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn each_route_tells_how_far_the_workout_gets_on_it() {
+    use coach_core::workout::{Step, Target, Workout};
+    let bench = ready().await;
+    let app = &bench.app;
+    app.import("up.gpx", GPX.into()).await.unwrap();
+    let reach = |bench: &Bench, world: usize, route: usize| {
+        routes(&worlds(bench)[world])[route]["reach"].clone()
+    };
+    // Without a workout there is no telling.
+    assert_eq!(reach(&bench, 2, 0), Value::Null);
+    let steady = Step::new(Duration::from_secs(600), Target::percent(80.0));
+    let ride = RideChoice::Given(Box::new(Workout::new("Steady").step(steady)));
+    app.choose(ride.clone()).await.unwrap();
+    let hill = reach(&bench, 2, 0);
+    let (metres, laps) = (
+        hill["distance_m"].as_f64().unwrap(),
+        hill["laps"].as_f64().unwrap(),
+    );
+    assert!((metres / 942.0 - laps).abs() < 0.05, "{hill}");
+    assert_eq!(
+        hill["text"],
+        format!(
+            "This workout gets about {laps:.1} laps far, {:.1} km",
+            metres / 1000.0
+        )
+    );
+    // Flat it is further than up a hill.
+    let flat = reach(&bench, 0, 0);
+    assert!(flat["distance_m"].as_f64().unwrap() > metres);
+    assert_eq!(flat["laps"], Value::Null);
+    let up = reach(&bench, 0, 1);
+    assert_eq!((&up["laps"], &up["is_whole"]), (&Value::Null, &json!(true)));
+    assert!(
+        up["text"].as_str().unwrap().contains("the whole route"),
+        "{up}"
+    );
+
+    // It is what the ride then comes to.
+    choose(&bench, "The Round Hill").await;
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(598)).await;
+    let ridden = bench.live().distance_m.unwrap();
+    assert!(
+        (ridden / metres - 1.0).abs() < 0.05,
+        "{ridden} and not {metres}"
+    );
+    app.act(RideAction::Discard);
+    bench.end().await;
+    // Harder is further.
+    app.choose(ride).await.unwrap();
+    app.choose_intensity(120).await.unwrap();
+    assert!(reach(&bench, 2, 0)["distance_m"].as_f64().unwrap() > metres);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_world_has_its_landmarks_on_the_plan() {
+    let bench = ready().await;
+    let file = bench.root.path().join("worlds/round_hill/route.json");
+    let mut route: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    route["landmarks"] = json!([
+        {"name": "The Old Mill", "at_m": 471.0},
+        {"name": "Too far", "at_m": 5000.0},
+    ]);
+    std::fs::write(&file, route.to_string()).unwrap();
+    bench.app.reload_worlds().await.unwrap();
+    let preview = routes(&worlds(&bench)[2])[0]["preview"].clone();
+    let [mill] = &preview["landmarks"].as_array().unwrap()[..] else {
+        panic!("{}", preview["landmarks"]);
+    };
+    assert_eq!(
+        (&mill["name"], &mill["at_m"]),
+        (&json!("The Old Mill"), &json!(471.0))
+    );
+    // Half way round, on the road that is drawn.
+    let place = [mill["x"].as_f64().unwrap(), mill["y"].as_f64().unwrap()];
+    let map = preview["map"].as_array().unwrap();
+    let half: Vec<f64> = map[map.len() / 2]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    assert!(
+        (place[0] - half[0]).abs() < 0.02 && (place[1] - half[1]).abs() < 0.02,
+        "{place:?} {half:?}"
+    );
+    let problems = bench.app.worlds().latest().problems.join(" ");
+    assert!(problems.contains("\"Too far\""), "{problems}");
+    bench.app.close().await;
+}

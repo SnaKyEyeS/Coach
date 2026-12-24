@@ -14,10 +14,13 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
+use crate::command::Command;
 use crate::error::Result;
 use crate::ftp_test::{self, FtpProtocol, PastTest, TestOffer};
+use crate::offer::{Action, Offer};
+use crate::prepare::RideChoice;
 use crate::reply::{Reply, Watch};
-use crate::view::format::day;
+use crate::view::format::{day, day_of_year};
 use crate::view::strip::ZoneNumber;
 
 const POWER_ZONE_NAMES: [&str; 7] = [
@@ -39,6 +42,8 @@ pub struct RiderState {
     pub figures: Arc<[Figure]>,
     /// FTP over body mass, if both are known.
     pub watts_per_kg: Option<f64>,
+    /// That in words: "3.2 W/kg".
+    pub watts_per_kg_text: Option<String>,
     /// The power zones in watts; none without an FTP.
     pub power_zones: Arc<[ZoneRange]>,
     /// The heart-rate zones in bpm; none without the heart rate they rest on.
@@ -77,6 +82,14 @@ pub struct HistoryLine {
     pub entry: ProfileEntry,
     /// It in words: "FTP set to 190 W".
     pub text: String,
+    /// Which figure it is of.
+    pub field: ProfileField,
+    /// The day it holds from.
+    pub from_date: Date,
+    /// That in words: "Tue 22 Dec 2026".
+    pub from_text: String,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
 }
 
 /// The next FTP test.
@@ -88,6 +101,10 @@ pub struct NextTest {
     pub date: Date,
     /// That in words: "Thu 31 Dec".
     pub day: String,
+    /// The same.
+    pub date_text: String,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
 }
 
 /// One figure of the profile.
@@ -101,6 +118,37 @@ pub struct Figure {
     pub unit: String,
     /// Its value today, and since when. None if it is not set.
     pub current: Option<ProfileEntry>,
+    /// Its value today, if it is one number; none if it is not set.
+    pub value: Option<f64>,
+    /// Its value in words, whatever it is: "190 W". None if it is not set.
+    pub value_text: Option<String>,
+    /// The day it holds from.
+    pub from_date: Option<Date>,
+    /// That in words: "Tue 22 Dec 2026".
+    pub from_text: Option<String>,
+}
+
+/// A value that is one number.
+fn number(value: &ProfileValue) -> Option<f64> {
+    match value {
+        ProfileValue::Weight(kg) => Some(*kg),
+        ProfileValue::Height(cm) => Some(*cm),
+        ProfileValue::BirthYear(year) => Some(f64::from(*year)),
+        ProfileValue::Ftp(watts) | ProfileValue::IndoorFtp(Some(watts)) => Some(f64::from(*watts)),
+        ProfileValue::MaxHeartRate(bpm)
+        | ProfileValue::ThresholdHeartRate(bpm)
+        | ProfileValue::RestingHeartRate(bpm) => Some(f64::from(*bpm)),
+        ProfileValue::Sex(_)
+        | ProfileValue::IndoorFtp(None)
+        | ProfileValue::PowerZones(_)
+        | ProfileValue::HeartRateZones(_) => None,
+    }
+}
+
+/// A value and its unit in words.
+fn in_words(value: &ProfileValue) -> String {
+    let (value, unit) = value_text(value);
+    format!("{value} {unit}").trim_end().to_owned()
 }
 
 /// A zone and what it covers. The bounds belong to it; the first zone begins at 0,
@@ -292,16 +340,19 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
     let on = rider.profile.on(today);
     let figures = ProfileField::ALL
         .iter()
-        .map(|&field| Figure {
-            field,
-            name: field_name(field).to_owned(),
-            unit: field_unit(field).to_owned(),
-            current: rider
-                .profile
-                .series(field)
-                .take_while(|entry| entry.from <= today)
-                .last()
-                .cloned(),
+        .map(|&field| {
+            let series = rider.profile.series(field);
+            let current = series.take_while(|entry| entry.from <= today).last();
+            Figure {
+                field,
+                name: field_name(field).to_owned(),
+                unit: field_unit(field).to_owned(),
+                value: current.and_then(|entry| number(&entry.value)),
+                value_text: current.map(|entry| in_words(&entry.value)),
+                from_date: current.map(|entry| entry.from),
+                from_text: current.map(|entry| day_of_year(entry.from)),
+                current: current.cloned(),
+            }
         })
         .collect();
     let next_test = reader
@@ -310,9 +361,11 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
         .find(|session| session.data.status == SessionStatus::Planned && is_test(&session.data));
     let ftp = on.ftp_indoors();
     let bike = default_bike(reader)?;
+    let watts_per_kg = ftp.zip(on.weight_kg).map(|(ftp, kg)| ftp.as_f64() / kg);
     Ok(RiderState {
         figures,
-        watts_per_kg: ftp.zip(on.weight_kg).map(|(ftp, kg)| ftp.as_f64() / kg),
+        watts_per_kg,
+        watts_per_kg_text: watts_per_kg.map(|share| format!("{share:.1} W/kg")),
         power_zones: ftp
             .map(|ftp| power_zone_ranges(&on.power_zones, ftp))
             .unwrap_or_default()
@@ -323,6 +376,21 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             .map(|record| HistoryLine {
                 id: record.id,
                 text: history_text(&record.data),
+                field: record.data.value.field(),
+                from_date: record.data.from,
+                from_text: day_of_year(record.data.from),
+                offers: vec![
+                    Offer::new(
+                        Action::Delete,
+                        "Take out",
+                        Command::RemoveFigure { id: record.id },
+                    )
+                    .asking(format!(
+                        "Take \"{}\" of {} out of the history? The value before it holds again.",
+                        history_text(&record.data),
+                        day_of_year(record.data.from)
+                    )),
+                ],
                 entry: record.data,
             })
             .collect(),
@@ -332,6 +400,14 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             session: session.id,
             date: session.data.date,
             day: day(session.data.date),
+            date_text: day(session.data.date),
+            offers: vec![Offer::new(
+                Action::Ride,
+                "Ride it",
+                Command::Choose {
+                    ride: RideChoice::Session(session.id),
+                },
+            )],
         }),
         tests: ftp_test::offers().into(),
         past_tests: ftp_test::past(core, reader, today)?.into(),

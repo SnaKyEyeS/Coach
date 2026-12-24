@@ -11,15 +11,17 @@ use coach_core::model::{CourseInfo, Id};
 use coach_core::units::Metres;
 use serde::{Deserialize, Serialize};
 
+use super::reach::{Pace, Reach};
 use super::{Place, Prepared, RideChoice};
 use crate::app::{Core, lock};
 use crate::command::Command;
 use crate::context::CourseChoice;
-use crate::course::{self, Loaded, Slice};
+use crate::course::{self, Landmark, Loaded, Slice};
 use crate::error::{AppError, Result};
+use crate::library::remove_route;
 use crate::offer::{Action, Offer};
 use crate::ride::RoadClimb;
-use crate::view::format::{distance, height};
+use crate::view::format::{climbs_text, distance, height};
 use crate::worlds;
 
 /// Places of the track of an imported route, at most.
@@ -82,6 +84,8 @@ pub struct RouteChoice {
     pub about_text: Option<String>,
     /// What to show of it; none for the flat road, and for a file that cannot be read.
     pub preview: Option<Arc<RoutePreview>>,
+    /// How far the workout that is chosen gets on it; none without a workout.
+    pub reach: Option<Reach>,
     /// Whether the ride goes along it.
     pub is_chosen: bool,
     /// Chooses it, and its world.
@@ -119,6 +123,8 @@ pub struct RoutePreview {
     pub climbs_text: String,
     /// They themselves, in order.
     pub climbs: Vec<RoadClimb>,
+    /// What along it has a name, to be written on its map.
+    pub landmarks: Vec<Landmark>,
     /// Whether its end is its start.
     pub is_loop: bool,
     /// Its profile in slices of equal length.
@@ -149,19 +155,28 @@ pub struct Track {
 pub(super) struct Previews {
     /// The smoothing they were read with.
     smoothing: i64,
-    known: Vec<(Id<CourseInfo>, Option<Arc<RoutePreview>>)>,
+    known: Vec<(Id<CourseInfo>, Option<Known>)>,
+}
+
+#[derive(Clone)]
+struct Known {
+    preview: Arc<RoutePreview>,
+    course: Arc<Course>,
 }
 
 impl Previews {
     /// None if the file cannot be read.
-    fn of(&mut self, core: &Core, id: Id<CourseInfo>) -> Option<Arc<RoutePreview>> {
-        if let Some((_, preview)) = self.known.iter().find(|(known, _)| *known == id) {
-            return preview.clone();
+    fn of(&mut self, core: &Core, id: Id<CourseInfo>) -> Option<Known> {
+        if let Some((_, known)) = self.known.iter().find(|(known, _)| *known == id) {
+            return known.clone();
         }
         let read = course::load(core, &CourseChoice::Library(id));
-        let preview = read.ok().map(|loaded| Arc::new(preview(&loaded)));
-        self.known.push((id, preview.clone()));
-        preview
+        let known = read.ok().map(|loaded| Known {
+            preview: Arc::new(preview(&loaded)),
+            course: loaded.course,
+        });
+        self.known.push((id, known.clone()));
+        known
     }
 }
 
@@ -213,11 +228,8 @@ fn preview(loaded: &Loaded) -> RoutePreview {
         steepest_percent: steepest.0,
         steepest_text: format!("{:.0} % at its steepest", steepest.0),
         climb_count,
-        climbs_text: match climb_count {
-            0 => "No climbs".to_owned(),
-            1 => "1 climb".to_owned(),
-            count => format!("{count} climbs"),
-        },
+        climbs_text: climbs_text(climb_count),
+        landmarks: loaded.landmarks.to_vec(),
         climbs: loaded.climbs.iter().map(RoadClimb::from).collect(),
         is_loop: view.is_loop,
         slices: view
@@ -250,17 +262,6 @@ fn choose(world_id: Option<&str>, route_id: &str, name: &str, is_chosen: bool) -
     }
 }
 
-/// Takes an imported route out of the app. Deleting always asks (the owner).
-fn remove(id: Id<CourseInfo>, name: &str) -> Offer {
-    Offer {
-        confirm_text: Some(format!(
-            "Remove \"{name}\"? Rides along it keep their own recording, and the file you \
-             imported stays where it is."
-        )),
-        ..Offer::new(Action::Remove, "Remove", Command::DeleteCourse { id })
-    }
-}
-
 /// Whether the route that was chosen has been removed.
 pub(super) fn is_gone(core: &Core, chosen: &Place) -> Result<bool> {
     let Place::Course(CourseChoice::Library(id)) = chosen else {
@@ -270,7 +271,7 @@ pub(super) fn is_gone(core: &Core, chosen: &Place) -> Result<bool> {
 }
 
 /// The flat road and the imported routes.
-fn without_world(core: &Core, chosen: &Place) -> Result<Vec<RouteChoice>> {
+fn without_world(core: &Core, chosen: &Place, pace: Option<&Pace>) -> Result<Vec<RouteChoice>> {
     let (courses, smoothing) = core.store.read(|reader| {
         let courses = reader.all::<CourseInfo>()?;
         Ok((courses, reader.setting(&ROUTE_SMOOTHING)?))
@@ -289,6 +290,7 @@ fn without_world(core: &Core, chosen: &Place) -> Result<Vec<RouteChoice>> {
         name: FLAT_NAME.to_owned(),
         about_text: Some("Level and without an end.".to_owned()),
         preview: None,
+        reach: pace.map(|pace| pace.reach(None)),
         is_chosen: is_flat,
         choose: choose(None, FLAT, FLAT_NAME, is_flat),
         source_text: "Plain road".to_owned(),
@@ -297,17 +299,20 @@ fn without_world(core: &Core, chosen: &Place) -> Result<Vec<RouteChoice>> {
     for stored in courses {
         let (id, name) = (stored.id.to_string(), stored.data.name);
         let is_chosen = *chosen == Place::Course(CourseChoice::Library(stored.id));
-        let preview = previews.of(core, stored.id);
-        let problem = preview
+        let known = previews.of(core, stored.id);
+        let problem = known
             .is_none()
             .then_some("The file of this route cannot be read.");
         routes.push(RouteChoice {
-            preview,
+            reach: pace
+                .zip(known.as_ref())
+                .map(|(pace, known)| pace.reach(Some(&known.course))),
+            preview: known.map(|known| known.preview),
             about_text: None,
             is_chosen,
             choose: choose(None, &id, &name, is_chosen).unless(problem),
             source_text: "Imported GPX".to_owned(),
-            remove: Some(remove(stored.id, &name)),
+            remove: Some(remove_route(stored.id, &name)),
             name,
             id,
         });
@@ -355,7 +360,9 @@ pub(super) fn chosen(core: &Core) -> Result<Option<ChosenPlace>> {
 /// Everything there is to choose from.
 fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
     let chosen = place(&lock(&core.prepared));
-    let routes = without_world(core, &chosen)?;
+    let pace = lock(&core.prepared).made.pace.clone();
+    let pace = pace.as_ref();
+    let routes = without_world(core, &chosen, pace)?;
     let known = worlds::all(core);
     let world_id = match &chosen {
         Place::World(world) => worlds::card_of(core, world).map(|card| card.id),
@@ -376,6 +383,7 @@ fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
                 id: MAIN.to_owned(),
                 name: card.name.clone(),
                 about_text: None,
+                reach: pace.map(|pace| pace.reach(Some(&loaded.course))),
                 preview: Some(Arc::new(preview(&loaded))),
                 is_chosen,
                 choose: choose(Some(&card.id), MAIN, &card.name, is_chosen),

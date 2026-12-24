@@ -21,11 +21,13 @@ use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
+use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
 use crate::proposals::{self, ProposalCard};
 use crate::reply::{Reply, Watch};
 use crate::rider::{self, RiderState};
-use crate::view::format::day;
+use crate::view::format::{day, day_of_year};
 use crate::wire::Stored;
 
 mod preview;
@@ -68,10 +70,14 @@ pub struct CoachLine {
     pub at_unix_ms: i64,
     /// That day in words: "Thu 24 Dec".
     pub day: String,
+    /// The same.
+    pub written_text: String,
     /// The change the line announces, if it announces one that was made without
     /// asking: what to give [`App::undo`].
     #[serde(default)]
     pub undo: Option<Id<Proposal>>,
+    /// What can be done about it.
+    pub offers: Vec<Offer>,
 }
 
 // What the rider reads about his coach that more than one part of the app says.
@@ -134,7 +140,13 @@ fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> 
                 text: format!("{begin}{}{more}{end}", shortened(first, room)),
                 at_unix_ms: card.made_at_unix_ms,
                 day: day(made),
+                written_text: day(made),
                 undo: Some(card.id),
+                offers: vec![Offer::new(
+                    Action::Undo,
+                    "Undo",
+                    Command::Undo { id: card.id },
+                )],
             }
         }))
 }
@@ -160,7 +172,9 @@ pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>
             text: shortened(&note.data.headline(), LONGEST_LINE),
             at_unix_ms: note.created_at.as_millisecond(),
             day: day(written),
+            written_text: day(written),
             undo: None,
+            offers: Vec::new(),
         })
     }))
 }
@@ -187,6 +201,8 @@ pub struct CoachNotes {
     pub notes: Arc<[CoachNote]>,
     /// How many older ones there are.
     pub older: u32,
+    /// That in words: "12 older notes are not shown". None if there are none.
+    pub older_text: Option<String>,
 }
 
 /// A note of the coaching log.
@@ -198,22 +214,28 @@ pub struct CoachNote {
     pub date: Date,
     /// That in words: "Tue 22 Dec 2026".
     pub day: String,
+    /// The same.
+    pub about_text: String,
     /// Who wrote it.
     pub source: Source,
     /// That in words: "Your coach".
     pub source_text: String,
     /// When.
     pub at_unix_ms: i64,
+    /// That in words: "Tue 22 Dec, 18:41".
+    pub written_text: String,
     /// What it says.
     pub text: String,
     /// What it is about besides.
     pub links: Vec<EntityLink>,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
 }
 
 /// How many notes are shown.
 const NOTES: usize = 100;
 
-pub(crate) fn notes(reader: &Reader<'_>) -> Result<CoachNotes> {
+pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
     let mut all = reader.all::<LogEntry>()?;
     all.sort_by_key(|note| std::cmp::Reverse((note.data.date, note.created_at)));
     let older = all.len().saturating_sub(NOTES);
@@ -224,7 +246,18 @@ pub(crate) fn notes(reader: &Reader<'_>) -> Result<CoachNotes> {
             .map(|note| CoachNote {
                 id: note.id,
                 date: note.data.date,
-                day: note.data.date.strftime("%a %-d %b %Y").to_string(),
+                day: day_of_year(note.data.date),
+                about_text: day_of_year(note.data.date),
+                written_text: core.moment_text(note.created_at.as_millisecond()),
+                offers: vec![
+                    Offer::to_ask(Action::Edit, "Edit"),
+                    Offer::new(
+                        Action::Delete,
+                        "Delete",
+                        Command::DeleteLogEntry { id: note.id },
+                    )
+                    .asking("Delete this note? Your coach will not know of it any more."),
+                ],
                 source: note.source,
                 source_text: match note.source {
                     Source::Coach => "Your coach",
@@ -238,6 +271,11 @@ pub(crate) fn notes(reader: &Reader<'_>) -> Result<CoachNotes> {
             })
             .collect(),
         older: u32::try_from(older).unwrap_or(u32::MAX),
+        older_text: match older {
+            0 => None,
+            1 => Some("1 older note is not shown.".to_owned()),
+            older => Some(format!("{older} older notes are not shown.")),
+        },
     })
 }
 

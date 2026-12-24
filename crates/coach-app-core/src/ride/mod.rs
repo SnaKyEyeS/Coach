@@ -31,8 +31,9 @@ use crate::app::{App, Core, lock};
 use crate::context::RideContext;
 use crate::course::{Ahead, CourseView};
 use crate::error::{AppError, Result};
+use crate::ftp_test::FtpProtocol;
 use crate::offer::Offer;
-use crate::prepare::{self, Launch, Origin, PowerSource, RideKind};
+use crate::prepare::{self, KindWord, Launch, Origin, PowerSource, RideKind};
 use crate::preview::ZoneTime;
 use crate::reply::{Reply, Watch};
 use crate::view::adherence::Adherence;
@@ -78,6 +79,65 @@ impl RideStage {
     }
 }
 
+/// Where the ride is, in a word, and how it ended.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RideStageState {
+    /// Where it is.
+    pub stage: StageWord,
+    /// How it ended; none before that.
+    pub over: Option<Arc<RideEnd>>,
+}
+
+/// Where the ride is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StageWord {
+    /// There is none.
+    #[default]
+    Idle,
+    /// It is being started.
+    Starting,
+    /// It is ridden, or waits for the first pedal stroke.
+    Riding,
+    /// It is over: it is being saved and the trainer released.
+    Ending,
+    /// It is over and everything is done.
+    Over,
+}
+
+/// What became of a ride.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RideResult {
+    /// It is saved.
+    Saved,
+    /// It is saved, and its FIT file could not be made.
+    SavedWithoutFile,
+    /// It is recorded and not in the calendar yet.
+    NotInCalendar,
+    /// It could not be saved. Its recording is safe.
+    #[default]
+    NotSaved,
+    /// The rider has discarded it.
+    Discarded,
+    /// He has discarded it, and its files could not be deleted.
+    NotDeleted,
+    /// Nothing of it was worth keeping.
+    NotKept,
+}
+
+/// What became of the trainer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrainerState {
+    /// It was released.
+    Released,
+    /// It was not held.
+    WasFree,
+    /// It may still hold a load.
+    NotReleased,
+}
+
 /// How a ride ended.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RideEnd {
@@ -96,6 +156,16 @@ pub struct RideEnd {
     pub title: String,
     /// What to do about the trainer, if it may still hold a load.
     pub trainer_warning: Option<String>,
+    /// What became of the ride, in a word.
+    pub result: RideResult,
+    /// That in words: "Ride saved".
+    pub result_text: String,
+    /// The path of its directory, if there is one.
+    pub directory_path: Option<String>,
+    /// What became of the trainer, in a word.
+    pub trainer_state: TrainerState,
+    /// What can be done now: make the file that is missing.
+    pub offers: Vec<Offer>,
 }
 
 /// What became of the trainer at the end of a ride.
@@ -126,6 +196,10 @@ pub struct RideSetup {
     pub title: String,
     /// What kind it is.
     pub kind: RideKind,
+    /// The same in a word.
+    pub ride_kind: KindWord,
+    /// The FTP test it is; none if it is none.
+    pub protocol: Option<FtpProtocol>,
     /// The rider's FTP in this ride; none if it is not known.
     pub ftp_w: Option<i16>,
     /// What is missing without it, and what to do: in the place of the zones. None if
@@ -219,6 +293,54 @@ impl Progress {
     }
 }
 
+/// What has stopped the clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PauseWord {
+    /// The rider asked for it.
+    Asked,
+    /// Nobody pedals.
+    NotPedalling,
+    /// The trainer is lost.
+    TrainerLost,
+}
+
+/// What a trainer holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldWord {
+    /// A power.
+    Power,
+    /// A slope.
+    Slope,
+    /// A fixed brake.
+    Level,
+}
+
+/// How the power compares with the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdherenceWord {
+    /// Close enough.
+    OnTarget,
+    /// Short of it.
+    Under,
+    /// Over it.
+    Over,
+}
+
+/// What the matching of trainer and power meter does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchingWord {
+    /// The trainer is matched to the power meter.
+    On,
+    /// The rider has turned it off.
+    Off,
+    /// The trainer is itself the reference.
+    NotNeeded,
+}
+
 /// Something out of the ordinary that lasts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlertText {
@@ -237,6 +359,8 @@ pub struct LiveRide {
     pub is_paused: bool,
     /// Why it does not advance, in words; none while it does.
     pub standstill: Option<AlertText>,
+    /// What stopped the clock, if it is a pause.
+    pub pause: Option<PauseWord>,
     /// Time ridden.
     pub elapsed: Span,
     /// Time left in the workout.
@@ -275,10 +399,18 @@ pub struct LiveRide {
     pub power_source_kind: PowerSource,
     /// That in a word: "Pedals", "Trainer".
     pub power_source_text: String,
+    /// The same as `power_source_kind`.
+    pub power_from: PowerSource,
+    /// That in a word: "Pedals", "Trainer".
+    pub power_from_text: String,
     /// Power according to the other meter.
     pub second_power_w: Option<i16>,
     /// Whose that is.
     pub second_power_source: Option<String>,
+    /// What kind of source that is.
+    pub second_power_from: Option<PowerSource>,
+    /// That in a word.
+    pub second_power_from_text: Option<String>,
     /// Average power of the current step.
     pub step_average_w: Option<i16>,
     /// The target, intensity applied.
@@ -287,6 +419,10 @@ pub struct LiveRide {
     pub adherence: Option<Adherence>,
     /// That in words: "on target", "24 W under".
     pub adherence_text: Option<String>,
+    /// The same in a word.
+    pub adherence_state: Option<AdherenceWord>,
+    /// How many watts it is away from the target; none on it.
+    pub adherence_w: Option<u16>,
     /// The zone ridden in now; none while nobody pedals.
     pub power_zone: Option<ZoneNumber>,
     /// The zone of the target.
@@ -308,8 +444,14 @@ pub struct LiveRide {
     pub speed_kmh: Option<f32>,
     /// The same in metres per second, for whoever moves a scene with it.
     pub speed_mps: Option<f32>,
+    /// That in words: "28.3 km/h".
+    pub speed_text: Option<String>,
+    /// The number of that, where the unit stands apart: "28.3".
+    pub speed_number_text: Option<String>,
     /// Distance ridden, every lap included.
     pub distance_m: Option<f64>,
+    /// That in words: "9.4 km".
+    pub distance_text: Option<String>,
     /// Laps completed, on a road that begins again: in a world.
     pub lap: Option<u32>,
     /// The lap ridden now, in words: "lap 2".
@@ -326,6 +468,16 @@ pub struct LiveRide {
     /// What the trainer holds, in words: "171 W", "3.0 %", "level 40 %". None while
     /// it is free.
     pub resistance: Option<String>,
+    /// What kind of load that is.
+    pub held_kind: Option<HeldWord>,
+    /// How much of it, in the unit of its kind: watts, or percent.
+    pub held: Option<f32>,
+    /// That in words, as `resistance`.
+    pub held_text: Option<String>,
+    /// Whether the trainer is matched to the power meter; none where that means nothing.
+    pub matching_state: Option<MatchingWord>,
+    /// What it is doing, in words.
+    pub matching_text: Option<String>,
     /// What the matching of trainer and power meter is doing, in words.
     pub matching: Option<String>,
     /// How far along the course it is in this lap, 0 to 1.
@@ -560,11 +712,10 @@ impl App {
 
     /// Puts the end of the last ride away.
     pub fn leave_ride(&self) {
-        self.core().states.ride.change(|stage| {
-            if matches!(stage, RideStage::Over(_)) {
-                *stage = RideStage::Idle;
-            }
-        });
+        let core = self.core();
+        if matches!(*core.states.ride.watch().latest(), RideStage::Over(_)) {
+            show_stage(core, RideStage::Idle);
+        }
     }
 
     pub(crate) async fn end_ride_and_wait(&self) {
@@ -587,14 +738,14 @@ impl App {
             });
             commands
         };
-        core.states.ride.publish(RideStage::Starting);
+        show_stage(core, RideStage::Starting);
         let app = self.clone();
         self.spawn(async move {
             let started = app.start(what, commands).await;
             let failure = started.as_ref().err().map(ToString::to_string);
             if failure.is_some() {
                 *lock(&app.core().ride) = None;
-                app.core().states.ride.publish(RideStage::Idle);
+                show_stage(app.core(), RideStage::Idle);
             }
             prepare::failed(app.core(), failure);
             started
@@ -738,7 +889,7 @@ async fn accompany(
             ride: Some(stage.live(&snapshot, &mut graph)),
         });
         // Last: who sees it finds the other two.
-        states.ride.publish(RideStage::Riding);
+        show_stage(core, RideStage::Riding);
         // Whoever has the answer sees the effect.
         if let Some((answer, result)) = verdict.take() {
             let answer: oneshot::Sender<_> = answer;
@@ -758,7 +909,7 @@ async fn accompany(
             changed = snapshots.changed() => if changed.is_err() { break },
         }
     }
-    states.ride.publish(RideStage::Ending);
+    show_stage(core, RideStage::Ending);
     let dir = session.dir().clone();
     let outcome = session.outcome().await;
     drop(held);
@@ -789,7 +940,7 @@ async fn after_a_defect(app: &App, dir: RideDir) {
     /// Longer than the session takes to close the journal and make the FIT file.
     const PATIENCE: Duration = Duration::from_secs(30);
     let core = app.core();
-    core.states.ride.publish(RideStage::Ending);
+    show_stage(core, RideStage::Ending);
     // In real time: that is a thread's work, not a task's.
     let started = std::time::Instant::now();
     // Without a journal there was no ride.
@@ -820,6 +971,20 @@ async fn after_a_defect(app: &App, dir: RideDir) {
     }
 }
 
+/// Shows where the ride is.
+fn show_stage(core: &Core, stage: RideStage) {
+    let (word, over) = match &stage {
+        RideStage::Idle => (StageWord::Idle, None),
+        RideStage::Starting => (StageWord::Starting, None),
+        RideStage::Riding => (StageWord::Riding, None),
+        RideStage::Ending => (StageWord::Ending, None),
+        RideStage::Over(end) => (StageWord::Over, Some(Arc::clone(end))),
+    };
+    let state = RideStageState { stage: word, over };
+    core.states.ride_stage.publish(state);
+    core.states.ride.publish(stage);
+}
+
 /// Nothing of the ride is shown any more, and another can begin.
 fn has_ended(core: &Core, stage: RideStage) {
     *lock(&core.ride) = None;
@@ -827,7 +992,7 @@ fn has_ended(core: &Core, stage: RideStage) {
     core.states.ride_curve.publish(RideCurveState::default());
     core.states.ride_road.publish(RideRoadState::default());
     core.states.live_ride.publish(LiveRideState::default());
-    core.states.ride.publish(stage);
+    show_stage(core, stage);
 }
 
 /// The ride as the session has it now.

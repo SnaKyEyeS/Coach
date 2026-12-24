@@ -11,8 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
 use crate::calendar::{WeekTotals, monday, weeks};
+use crate::command::Command;
 use crate::error::Result;
+use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
+use crate::view::format::days;
 
 /// The plans.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -32,8 +35,12 @@ pub struct PlanCard {
     pub name: String,
     /// What it works towards.
     pub goal: Option<GoalEvent>,
+    /// The day of the goal in words, and how far off it is. None without a goal.
+    pub goal_text: Option<String>,
     /// No longer followed.
     pub is_archived: bool,
+    /// What can be done with it.
+    pub offers: Vec<Offer>,
 }
 
 /// A plan as a whole.
@@ -61,6 +68,8 @@ pub struct PlanOverview {
     pub current_week: Option<usize>,
     /// That in words: "Week 3 of 17".
     pub week_text: Option<String>,
+    /// The same.
+    pub current_week_text: Option<String>,
 }
 
 /// A phase of a plan.
@@ -68,6 +77,16 @@ pub struct PlanOverview {
 pub struct PhaseSpan {
     /// The phase.
     pub phase: Phase,
+    /// Its name.
+    pub name: String,
+    /// What it is for.
+    pub notes: String,
+    /// Its first day.
+    pub start_date: Date,
+    /// Its last day.
+    pub end_date: Date,
+    /// Both in words: "21 Dec to 3 Jan".
+    pub dates_text: String,
     /// The first of its weeks, from 0.
     pub first_week: usize,
     /// The last of its weeks. A week belongs to the phase of its Monday.
@@ -81,6 +100,10 @@ pub struct PlanWeek {
     pub monday: Date,
     /// That day in words: "21 Dec".
     pub label: String,
+    /// The same as `monday`.
+    pub monday_date: Date,
+    /// That day in words: "21 Dec".
+    pub monday_text: String,
     /// Planned and done. What was done counts every ride of the week.
     pub totals: WeekTotals,
 }
@@ -131,6 +154,8 @@ pub(crate) fn overview(
         .into_iter()
         .map(|week| PlanWeek {
             label: week.monday.strftime("%-d %b").to_string(),
+            monday_date: week.monday,
+            monday_text: week.monday.strftime("%-d %b").to_string(),
             monday: week.monday,
             totals: week.totals,
         })
@@ -146,6 +171,11 @@ pub(crate) fn overview(
                 begins_on.saturating_add(7.days())
             });
             PhaseSpan {
+                name: phase.name.clone(),
+                notes: phase.notes.clone(),
+                start_date: phase.start,
+                end_date: phase.end,
+                dates_text: days(phase.start, phase.end),
                 phase: phase.clone(),
                 first_week,
                 last_week: week_of(phase.end).max(first_week),
@@ -169,6 +199,8 @@ pub(crate) fn overview(
         notes: plan.notes.clone(),
         phases,
         current_week: is_now.then(|| week_of(today)),
+        current_week_text: is_now
+            .then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len())),
         week_text: is_now.then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len())),
         weeks,
         highest_load,
@@ -202,9 +234,32 @@ fn active(today: Date, reader: &Reader<'_>, plans: &[Record<Plan>]) -> Result<Op
     Ok(best.map(|(_, index)| index))
 }
 
+/// What can be done with a plan.
+fn offers(id: Id<Plan>, plan: &Plan) -> Vec<Offer> {
+    let archive = |is_archived| Command::ArchivePlan { id, is_archived };
+    vec![
+        Offer::new(Action::Export, "Export", Command::ExportPlan { id }),
+        if plan.is_archived {
+            Offer::new(Action::TakeUpAgain, "Take up again", archive(false))
+        } else {
+            let about = "Its sessions stay in the calendar.".to_owned();
+            Offer {
+                about_text: Some(about),
+                ..Offer::new(Action::PutAside, "Put aside", archive(true))
+            }
+        },
+        Offer::new(Action::Delete, "Delete", Command::DeletePlan { id }).asking(format!(
+            "Delete the plan \"{}\"? Its workouts and the sessions still to do go with it. What \
+             was ridden or left out stays in the calendar.",
+            plan.name
+        )),
+    ]
+}
+
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
     let plans = reader.all::<Plan>()?;
-    let active = match active(core.today(), reader, &plans)? {
+    let today = core.today();
+    let active = match active(today, reader, &plans)? {
         Some(index) => overview(core, reader, &plans[index])?,
         None => None,
     };
@@ -213,6 +268,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
         plans: plans
             .into_iter()
             .map(|record| PlanCard {
+                offers: offers(record.id, &record.data),
+                goal_text: record
+                    .data
+                    .goal
+                    .as_ref()
+                    .map(|goal| goal_text(today, goal.date)),
                 id: record.id,
                 name: record.data.name,
                 goal: record.data.goal,

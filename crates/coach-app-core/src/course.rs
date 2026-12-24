@@ -92,15 +92,52 @@ pub(crate) struct Loaded {
     pub(crate) course: Arc<Course>,
     pub(crate) view: Arc<CourseView>,
     pub(crate) climbs: Arc<[Climb]>,
+    pub(crate) landmarks: Arc<[Landmark]>,
+}
+
+/// Something along a road that has a name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Landmark {
+    /// Its name.
+    pub name: String,
+    /// Where it is, in metres from the start of the lap.
+    pub at_m: f64,
+    /// Where that is on the map: to the east, in the scale of the map.
+    pub x: f32,
+    /// To the north.
+    pub y: f32,
 }
 
 impl Loaded {
     pub(crate) fn new(course: Course, view: CourseView) -> Self {
         Self {
             climbs: course.climbs().into(),
+            landmarks: Arc::default(),
             course: Arc::new(course),
             view: Arc::new(view),
         }
+    }
+}
+
+impl Loaded {
+    /// The same road with these names along it, each with its metres from the start. What
+    /// lies beyond the end is given back.
+    pub(crate) fn with_landmarks(mut self, named: Vec<(String, f64)>) -> (Self, Vec<String>) {
+        let (length, map) = (self.view.length_m, &self.view.map);
+        let is_there = |at: f64| (0.0..=length).contains(&at);
+        let place = |at: f64| {
+            let last = map.len().saturating_sub(1);
+            let index = (at / length * last as f64).round() as usize;
+            map.get(index.min(last)).copied().unwrap_or_default()
+        };
+        let (known, beyond): (Vec<_>, Vec<_>) =
+            named.into_iter().partition(|(_, at)| is_there(*at));
+        let landmark = |(name, at_m)| {
+            let (x, y) = place(at_m);
+            Landmark { name, at_m, x, y }
+        };
+        self.landmarks = known.into_iter().map(landmark).collect();
+        (self, beyond.into_iter().map(|(name, _)| name).collect())
     }
 }
 

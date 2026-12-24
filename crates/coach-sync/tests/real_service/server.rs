@@ -132,7 +132,8 @@ fn entry(
         ("GET", None) if id.is_empty() => (200, entries.iter().map(shown).collect()),
         ("POST", _) => {
             let new: Value = serde_json::from_slice(body).unwrap();
-            let same = entries.iter().position(|e| e["uid"] == new["uid"]);
+            let is_same = |e: &Value| e["external_id"] == new["external_id"];
+            let same = entries.iter().position(is_same);
             let at = same.filter(|_| !habits.makes_copies).unwrap_or_else(|| {
                 entries.push(json!({"id": 1000 + contents.writes}));
                 entries.len() - 1

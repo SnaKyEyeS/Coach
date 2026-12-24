@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core};
 use crate::error::Result;
 use crate::reply::{Reply, Watch};
+use crate::view::format::{day_of_year, power, whole};
 use crate::wire::Span;
 
 /// Days shown until the rider asks for others.
@@ -41,6 +42,40 @@ pub struct FitnessState {
     /// Rides of the period without a load, because nothing measured their power:
     /// they are missing in all of this.
     pub rides_without_load: usize,
+    /// That in words; none if there are none.
+    pub rides_without_load_text: Option<String>,
+    /// How it stands today; none in a period that ends before.
+    pub today: Option<FitnessToday>,
+}
+
+/// Fitness, fatigue and form at the end of today.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FitnessToday {
+    /// Long-term average of the load.
+    pub fitness: f64,
+    /// That as it is shown: "42".
+    pub fitness_text: String,
+    /// Short-term average of the load.
+    pub fatigue: f64,
+    /// That as it is shown.
+    pub fatigue_text: String,
+    /// Fitness less fatigue.
+    pub form: f64,
+    /// That as it is shown: "-8".
+    pub form_text: String,
+}
+
+impl From<&FitnessDay> for FitnessToday {
+    fn from(day: &FitnessDay) -> Self {
+        Self {
+            fitness: day.fitness,
+            fitness_text: whole(day.fitness),
+            fatigue: day.fatigue,
+            fatigue_text: whole(day.fatigue),
+            form: day.form,
+            form_text: whole(day.form),
+        }
+    }
 }
 
 /// A day.
@@ -65,10 +100,14 @@ pub struct CurvePoint {
     pub time: Span,
     /// In watts.
     pub power_w: f64,
+    /// That in words: "312 W".
+    pub power_text: String,
     /// The ride it is from.
     pub ride: Id<Ride>,
     /// Its day.
     pub date: Date,
+    /// That in words: "Sun 13 Dec 2026".
+    pub date_text: String,
 }
 
 /// The fitness from one day to another, built up from the first ride there is.
@@ -113,6 +152,8 @@ fn curve<'a>(rides: impl Iterator<Item = &'a Record<Ride>> + Clone) -> Vec<Curve
                     Some(CurvePoint {
                         time: Span::length(Duration::from_secs(seconds.into())),
                         power_w: best.watts,
+                        power_text: power(best.watts),
+                        date_text: day_of_year(facts.date),
                         ride: ride.id,
                         date: facts.date,
                     })
@@ -131,12 +172,18 @@ fn curve<'a>(rides: impl Iterator<Item = &'a Record<Ride>> + Clone) -> Vec<Curve
 fn over(reader: &Reader<'_>, first: Date, last: Date) -> Result<FitnessState> {
     let rides = reader.rides_between(Date::MIN, last)?;
     let within = rides.iter().filter(|ride| ride.data.facts.date >= first);
+    let without_load = within.clone();
+    let without_load = without_load.filter(|ride| ride.data.facts.load.is_none());
+    let rides_without_load = without_load.count();
     Ok(FitnessState {
         days: days(&rides, first, last).into(),
-        rides_without_load: within
-            .clone()
-            .filter(|ride| ride.data.facts.load.is_none())
-            .count(),
+        rides_without_load,
+        rides_without_load_text: match rides_without_load {
+            0 => None,
+            1 => Some("1 ride without power is missing here.".to_owned()),
+            count => Some(format!("{count} rides without power are missing here.")),
+        },
+        today: None,
         power_curve: curve(within).into(),
     })
 }
@@ -145,7 +192,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<FitnessState> {
     let Period(length) = core.looks().fitness;
     let today = core.today();
     let first = today.saturating_sub((i64::from(length) - 1).days());
-    over(reader, first, today)
+    let state = over(reader, first, today)?;
+    Ok(FitnessState {
+        today: state.days.last().map(FitnessToday::from),
+        ..state
+    })
 }
 
 impl App {

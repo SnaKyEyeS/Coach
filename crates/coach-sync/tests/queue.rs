@@ -152,6 +152,7 @@ impl SyncTarget for Fake {
                 id: id.clone(),
                 external_id: Some(upload.external_id.to_owned()),
                 date: upload.session.date,
+                starts_at: upload.starts_at.unwrap_or_default(),
                 title: title.clone(),
                 description: format!("<p>{}</p>", upload.session.notes),
             };
@@ -1164,4 +1165,17 @@ fn a_test_session_goes_there_as_the_test_the_rider_has_chosen() {
     assert_eq!(told(&bench).as_deref(), Some("20-minute test"));
     assert_eq!(bench.differences(), []);
     assert_eq!(bench.fake.sessions.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_change_goes_there_with_the_time_of_day_that_is_there() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let evening = jiff::civil::time(18, 30, 0, 0);
+    bench.fake.edit(|entry| entry.starts_at = evening);
+    bench.edit(id, |session| session.title = "Easy ride".to_owned());
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.run().done, 1);
+    let there = bench.fake.only();
+    assert_eq!((&*there.title, there.starts_at), ("Easy ride", evening));
 }

@@ -47,6 +47,7 @@ use crate::app::{App, Core, lock};
 use crate::course::{self, Loaded};
 use crate::error::Result;
 use crate::reply::{Reply, Watch};
+use crate::view::format::{climbs_text, distance, height};
 
 const DESCRIPTOR: &str = "world.json";
 /// Metres between two samples of the road.
@@ -70,6 +71,8 @@ const MOST_POINTS: usize = 100_000;
 pub struct WorldsState {
     /// Where they were looked for; none if nothing says where.
     pub directory: Option<String>,
+    /// The same.
+    pub directory_path: Option<String>,
     /// Why there; none if nothing says where.
     pub directory_from: Option<WorldsFrom>,
     /// That in a sentence: "Chosen in the settings."
@@ -143,8 +146,18 @@ pub struct WorldCard {
     pub climb_m: f64,
     /// Whether it leads back to its start; otherwise it begins again there.
     pub is_loop: bool,
+    /// The length in words: "11 km".
+    pub length_text: String,
+    /// Metres climbed on it, in one lap.
+    pub ascent_m: f64,
+    /// That in words: "166 m".
+    pub ascent_text: String,
+    /// How many climbs it has, in words: "7 climbs".
+    pub climbs_text: String,
     /// The path of its route file.
     pub route: String,
+    /// The same.
+    pub route_path: String,
     /// The path of a still picture of it; none if it has none.
     pub picture: Option<String>,
 }
@@ -174,6 +187,16 @@ struct Route {
     points: Vec<[f64; 3]>,
     #[serde(default, rename = "loop")]
     is_loop: bool,
+    /// What along it has a name.
+    #[serde(default)]
+    landmarks: Vec<Named>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+    /// Metres from the start of the lap.
+    at_m: f64,
 }
 
 /// The road of a world.
@@ -363,10 +386,28 @@ fn world(
         length_m,
         climb_m,
         is_loop: course.after_the_end() == AfterTheEnd::Loop,
+        length_text: distance(length_m),
+        ascent_m: climb_m,
+        ascent_text: height(climb_m),
+        climbs_text: String::new(),
         route: path.display().to_string(),
+        route_path: path.display().to_string(),
         picture,
     };
-    Ok((card, Loaded::new(course, view)))
+    let named = route.landmarks.into_iter().map(|one| (one.name, one.at_m));
+    let (loaded, beyond) = Loaded::new(course, view).with_landmarks(named.collect());
+    problems.extend(beyond.iter().map(|name| {
+        let world = &loaded.view.name;
+        format!("{world}: \"{name}\" is beyond the end of its road and is not shown.")
+    }));
+    let climbs_text = climbs_text(loaded.climbs.len());
+    Ok((
+        WorldCard {
+            climbs_text,
+            ..card
+        },
+        loaded,
+    ))
 }
 
 fn look_in(directory: PathBuf) -> Catalogue {
@@ -442,7 +483,9 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>, is_forced: bool) -> Result<
     if is_forced || catalogue.directory != directory {
         *catalogue = directory.map(look_in).unwrap_or_default();
     }
+    let directory_path = catalogue.directory.as_ref();
     Ok(WorldsState {
+        directory_path: directory_path.map(|directory| directory.display().to_string()),
         directory_from,
         directory_text: directory_from
             .map_or(NOWHERE, WorldsFrom::sentence)
@@ -496,6 +539,7 @@ mod tests {
             ]
         });
         Route {
+            landmarks: Vec::new(),
             points: points.collect(),
             is_loop: true,
         }
@@ -520,6 +564,7 @@ mod tests {
     #[test]
     fn an_open_road_begins_again() -> std::result::Result<(), String> {
         let climb = Route {
+            landmarks: Vec::new(),
             points: (0..11)
                 .map(|i| [0.0, f64::from(i) * -100.0, f64::from(i) * 5.0])
                 .collect(),
@@ -539,7 +584,11 @@ mod tests {
 
     #[test]
     fn what_is_no_road_is_refused() {
-        let route = |points: Vec<[f64; 3]>, is_loop| Route { points, is_loop };
+        let route = |points: Vec<[f64; 3]>, is_loop| Route {
+            points,
+            is_loop,
+            landmarks: Vec::new(),
+        };
         assert!(road(&route(vec![[0.0; 3]], false)).is_err());
         assert!(road(&route(vec![[0.0; 3], [f64::NAN, 0.0, 0.0]], false)).is_err());
         // All in one place.

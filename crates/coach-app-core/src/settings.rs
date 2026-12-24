@@ -4,15 +4,17 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue,
-    WORLDS_DIRECTORY, ZOOM,
+    ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingSpec, SettingType,
+    SettingValue, WORLDS_DIRECTORY, ZOOM,
 };
 use coach_store::Reader;
 use coach_sync::strava;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
+use crate::command::Command;
 use crate::error::Result;
+use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::{sync, worlds};
 
@@ -47,12 +49,46 @@ pub struct SettingItem {
     pub value: SettingValue,
     /// Whether that was chosen, or is only the default.
     pub is_set: bool,
+    /// What values it takes, in a word: which of the fields below matter.
+    pub form_kind: FormKind,
+    /// The values of a choice, each to be pressed; empty for any other.
+    pub options: Vec<Offer>,
+    /// The lowest value of a number.
+    pub min: Option<f64>,
+    /// The highest value of a number.
+    pub max: Option<f64>,
+    /// The unit of a number; empty if it has none.
+    pub unit: String,
+    /// Its value in words: "Sonnet", "5 min", "On".
+    pub value_text: String,
+    /// Why it has no effect yet; none if it has.
+    pub unavailable_text: Option<String>,
+    /// What to ask before it is turned on.
+    pub confirm_text: Option<String>,
+    /// What holds while it is empty.
+    pub in_use_text: Option<String>,
     /// Why it has no effect yet, in words; none if it has.
     pub unavailable: Option<String>,
     /// What to ask before it is turned on: how many sessions go to intervals.icu at once.
     pub confirm: Option<String>,
     /// What holds while it is empty, in words: the folder of the worlds that is used.
     pub in_use: Option<String>,
+}
+
+/// What values a setting takes, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FormKind {
+    /// On or off.
+    Toggle,
+    /// A whole number, from `min` to `max`.
+    Integer,
+    /// Any number, from `min` to `max`.
+    Number,
+    /// One of `options`.
+    Choice,
+    /// A line of text, such as a path.
+    Text,
 }
 
 /// What values a setting takes.
@@ -122,6 +158,46 @@ impl From<SettingKind> for SettingForm {
     }
 }
 
+/// The value of a setting in words.
+fn value_text(kind: SettingKind, value: &SettingValue) -> String {
+    let with_unit = |number: String, unit: &str| format!("{number} {unit}").trim_end().to_owned();
+    match (kind, value) {
+        (_, SettingValue::Bool(true)) => "On".to_owned(),
+        (_, SettingValue::Bool(false)) => "Off".to_owned(),
+        (SettingKind::Integer { unit, .. }, SettingValue::Integer(number)) => {
+            with_unit(number.to_string(), unit)
+        }
+        (SettingKind::Number { unit, .. }, SettingValue::Number(number)) => {
+            with_unit(number.to_string(), unit)
+        }
+        (SettingKind::Choice { options, .. }, SettingValue::Text(text)) => {
+            let option = options.iter().find(|option| option.value == text);
+            option.map_or_else(|| text.clone(), |option| option.label.to_owned())
+        }
+        (_, SettingValue::Text(text)) => text.clone(),
+        (_, SettingValue::Integer(number)) => number.to_string(),
+        (_, SettingValue::Number(number)) => number.to_string(),
+    }
+}
+
+/// The values of a choice, each to be pressed.
+pub(crate) fn options(spec: &SettingSpec, chosen: &SettingValue) -> Vec<Offer> {
+    let SettingKind::Choice { options, .. } = spec.kind else {
+        return Vec::new();
+    };
+    let option = |option: &ChoiceOption| {
+        let value = SettingValue::Text(option.value.to_owned());
+        let is_chosen = value == *chosen;
+        let key = spec.key.to_owned();
+        let set = Command::SetSetting { key, value };
+        Offer {
+            is_chosen,
+            ..Offer::new(Action::Choose, option.label, set)
+        }
+    };
+    options.iter().map(option).collect()
+}
+
 impl SettingsState {
     /// The value of a setting.
     #[must_use]
@@ -151,7 +227,30 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
         .map(|state| {
             let key = state.spec.key;
             let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));
+            let kind = state.spec.kind;
+            let (form_kind, min, max, unit) = match kind {
+                SettingKind::Toggle { .. } => (FormKind::Toggle, None, None, ""),
+                SettingKind::Integer { min, max, unit, .. } => {
+                    (FormKind::Integer, Some(min as f64), Some(max as f64), unit)
+                }
+                SettingKind::Number { min, max, unit, .. } => {
+                    (FormKind::Number, Some(min), Some(max), unit)
+                }
+                SettingKind::Choice { .. } => (FormKind::Choice, None, None, ""),
+                SettingKind::Text { .. } => (FormKind::Text, None, None, ""),
+            };
+            let confirm = confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key);
+            let in_use = in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key);
             SettingItem {
+                form_kind,
+                options: options(state.spec, &value),
+                min,
+                max,
+                unit: unit.to_owned(),
+                value_text: value_text(kind, &value),
+                unavailable_text: unavailable(core, key),
+                confirm_text: confirm.clone(),
+                in_use_text: in_use.clone(),
                 key: key.to_owned(),
                 group: state.spec.group().to_owned(),
                 section: state.spec.section().to_owned(),
@@ -162,8 +261,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 value,
                 is_set,
                 unavailable: unavailable(core, key),
-                confirm: confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key),
-                in_use: in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key),
+                confirm,
+                in_use,
             }
         })
         .collect();

@@ -88,6 +88,8 @@ pub struct WorkoutPreview {
     pub sentence: String,
     /// Why it cannot be ridden by this rider, if so.
     pub problem: Option<String>,
+    /// The same.
+    pub problem_text: Option<String>,
 }
 
 impl WorkoutPreview {
@@ -106,6 +108,7 @@ impl WorkoutPreview {
             Err(error) => {
                 return Self {
                     problem: Some(error.to_string()),
+                    problem_text: Some(error.to_string()),
                     ..base
                 };
             }
@@ -137,7 +140,7 @@ pub(crate) fn asks_for_power(workout: &ResolvedWorkout) -> bool {
 }
 
 /// What each second asks for, taken in its middle.
-fn targets(workout: &ResolvedWorkout, share: f64) -> impl Iterator<Item = Option<f64>> {
+pub(crate) fn targets(workout: &ResolvedWorkout, share: f64) -> impl Iterator<Item = Option<f64>> {
     workout.steps().iter().flat_map(move |step| {
         let seconds = step.duration.as_secs();
         let target = step.target;

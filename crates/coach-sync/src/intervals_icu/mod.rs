@@ -13,8 +13,10 @@
 //! - **A planned session**: an entry of the calendar. Its workout goes as text in the
 //!   description, from which the server builds the steps. An entry that is known is
 //!   changed in place; one that may be there from an attempt without an answer is
-//!   looked for first; otherwise it is created, asking the server to change one with
-//!   the same `uid` instead.
+//!   looked for first, by our name for it (`external_id`); otherwise it is created. The
+//!   server's own ways to keep an entry from being there twice (`uid`, `upsertOnUid`) are
+//!   not relied on. The time of day and the type of an entry that is there are the
+//!   rider's, and are kept.
 //! - **What the text cannot hold**: a cue with digits or symbols would be read as part
 //!   of the step, so it is left out there and stays in the app. Notes of a session
 //!   with a workout are not sent, for the same reason. Lines of other notes that
@@ -149,11 +151,10 @@ impl IntervalsIcu {
         &self,
         method: Method,
         path: &str,
-        query: &[(&str, &str)],
         event: &wire::NewEvent<'_>,
     ) -> Result<RemoteSession, PlatformError> {
         let payload = Payload::Json(to_json(event));
-        let event: wire::Event = self.http.send(method, path, query, &payload)?.json()?;
+        let event: wire::Event = self.http.send(method, path, &[], &payload)?.json()?;
         Ok(event.into())
     }
 }
@@ -208,30 +209,32 @@ impl SyncTarget for IntervalsIcu {
 
     fn upsert_session(&self, upload: &SessionUpload<'_>) -> Result<RemoteSession, PlatformError> {
         let session = upload.session;
-        let event = wire::NewEvent {
+        let new = wire::NewEvent {
             category: "WORKOUT",
-            sport: wire::SPORT,
-            start_date_local: format!("{}T00:00:00", session.date),
+            sport: Some(wire::SPORT),
+            start_date_local: session.date.at(0, 0, 0, 0).to_string(),
             name: &session.title,
             description: description(session)?,
             external_id: upload.external_id,
-            uid: upload.external_id,
             moving_time: session.duration_s,
         };
         if let Some(id) = upload.id {
             let path = self.path(&format!("/events/{}", checked(id)?));
-            match self.write_session(Method::Put, &path, &[], &event) {
+            let at = session
+                .date
+                .to_datetime(upload.starts_at.unwrap_or_default());
+            let changed = wire::NewEvent {
+                sport: None,
+                start_date_local: at.to_string(),
+                ..new.clone()
+            };
+            match self.write_session(Method::Put, &path, &changed) {
                 // Deleted there: it is wanted, so it is made anew.
                 Err(PlatformError::NotFound) => {}
                 result => return result,
             }
         }
-        self.write_session(
-            Method::Post,
-            &self.path("/events"),
-            &[("upsertOnUid", "true")],
-            &event,
-        )
+        self.write_session(Method::Post, &self.path("/events"), &new)
     }
 
     fn delete_session(&self, session: &SessionRef<'_>) -> Result<(), PlatformError> {

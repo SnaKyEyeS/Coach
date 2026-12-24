@@ -359,6 +359,9 @@ async fn the_calendar_is_mirrored_as_it_changes() {
         "{shown:?}"
     );
     let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
+    let offered: Vec<&str> = shown.offers.iter().map(|offer| &*offer.label).collect();
+    assert_eq!(offered, labels);
+    assert!(shown.offers.iter().all(|offer| offer.command.is_some()));
     assert_eq!(labels, ["Delete it there too", "Leave it there"]);
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
@@ -443,6 +446,14 @@ async fn connecting_an_account_writes_nothing_until_mirroring_is_on() {
         "{question:?}"
     );
     assert_eq!(question.no, "Not the sessions");
+    let told: Vec<_> = question
+        .offers
+        .iter()
+        .map(|offer| (&*offer.label, offer.is_advised))
+        .collect();
+    assert_eq!(told, [("Send them", false), ("Not the sessions", true)]);
+    let answer = serde_json::to_value(&question.offers[1].command).unwrap();
+    assert_eq!(answer["set_setting"]["value"], false);
     assert!(
         question
             .rides
@@ -1213,6 +1224,9 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
         "{shown:?}"
     );
     let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
+    let offered: Vec<&str> = shown.offers.iter().map(|offer| &*offer.label).collect();
+    assert_eq!(offered, labels);
+    assert!(shown.offers.iter().all(|offer| offer.command.is_some()));
     assert_eq!(
         labels,
         [

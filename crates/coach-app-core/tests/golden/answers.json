@@ -77,6 +77,7 @@
           }
         ],
         "problem": null,
+        "problem_text": null,
         "sentence": "25 × 1 min rising from 109 W to 412 W"
       },
       "workout": {
@@ -157,6 +158,8 @@
       "power_curve": [
         {
           "date": "2026-12-20",
+          "date_text": "Sun 20 Dec 2026",
+          "power_text": "475 W",
           "power_w": 475.0,
           "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
           "time": {
@@ -166,6 +169,8 @@
         },
         {
           "date": "2026-12-20",
+          "date_text": "Sun 20 Dec 2026",
+          "power_text": "474 W",
           "power_w": 473.8,
           "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
           "time": {
@@ -175,6 +180,8 @@
         },
         {
           "date": "2026-12-20",
+          "date_text": "Sun 20 Dec 2026",
+          "power_text": "472 W",
           "power_w": 472.3,
           "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
           "time": {
@@ -183,7 +190,9 @@
           }
         }
       ],
-      "rides_without_load": 0
+      "rides_without_load": 0,
+      "rides_without_load_text": null,
+      "today": null
     }
   },
   "imported": {
@@ -225,6 +234,7 @@
   "plan": {
     "plan": {
       "current_week": 2,
+      "current_week_text": "Week 3 of 17",
       "days_to_goal": 102,
       "goal": {
         "date": "2027-04-03",
@@ -238,34 +248,49 @@
       "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
       "phases": [
         {
+          "dates_text": "7 Dec to 3 Jan",
+          "end_date": "2027-01-03",
           "first_week": 0,
           "last_week": 3,
+          "name": "Restart",
+          "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
           "phase": {
             "end": "2027-01-03",
             "name": "Restart",
             "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
             "start": "2026-12-07"
-          }
+          },
+          "start_date": "2026-12-07"
         },
         {
+          "dates_text": "4 Jan to 31 Jan",
+          "end_date": "2027-01-31",
           "first_week": 4,
           "last_week": 7,
+          "name": "Base",
+          "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
           "phase": {
             "end": "2027-01-31",
             "name": "Base",
             "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
             "start": "2027-01-04"
-          }
+          },
+          "start_date": "2027-01-04"
         },
         {
+          "dates_text": "1 Feb to 28 Feb",
+          "end_date": "2027-02-28",
           "first_week": 8,
           "last_week": 11,
+          "name": "Build",
+          "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
           "phase": {
             "end": "2027-02-28",
             "name": "Build",
             "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
             "start": "2027-02-01"
-          }
+          },
+          "start_date": "2027-02-01"
         }
       ],
       "week_text": "Week 3 of 17",
@@ -273,14 +298,19 @@
         {
           "label": "7 Dec",
           "monday": "2026-12-07",
+          "monday_date": "2026-12-07",
+          "monday_text": "7 Dec",
           "totals": {
             "done_distance_m": 120057.75198434446,
+            "done_distance_text": "120 km",
             "done_load": 182.0911620541259,
+            "done_load_text": "182",
             "done_time": {
               "s": 14700.0,
               "text": "4 h 05"
             },
             "planned_load": 181.52735254458094,
+            "planned_load_text": "182",
             "planned_time": {
               "s": 14700.0,
               "text": "4 h 05"
@@ -290,14 +320,19 @@
         {
           "label": "14 Dec",
           "monday": "2026-12-14",
+          "monday_date": "2026-12-14",
+          "monday_text": "14 Dec",
           "totals": {
             "done_distance_m": 172931.37157199273,
+            "done_distance_text": "173 km",
             "done_load": 290.17754000156947,
+            "done_load_text": "290",
             "done_time": {
               "s": 21000.0,
               "text": "5 h 50"
             },
             "planned_load": 323.8832455107287,
+            "planned_load_text": "324",
             "planned_time": {
               "s": 25500.0,
               "text": "7 h 05"
@@ -307,14 +342,19 @@
         {
           "label": "21 Dec",
           "monday": "2026-12-21",
+          "monday_date": "2026-12-21",
+          "monday_text": "21 Dec",
           "totals": {
             "done_distance_m": 0.0,
+            "done_distance_text": "0 m",
             "done_load": 0.0,
+            "done_load_text": "0",
             "done_time": {
               "s": 0.0,
               "text": "0 s"
             },
             "planned_load": 334.5300834887048,
+            "planned_load_text": "335",
             "planned_time": {
               "s": 26400.0,
               "text": "7 h 20"
@@ -389,6 +429,26 @@
       ],
       "ended_at": "2026-12-08T18:20:00",
       "facts_text": "Tue 8 Dec 2026, 17:30 to 18:20 · indoor · done as planned",
+      "figure_list": [
+        {
+          "key": "duration",
+          "name": "Duration",
+          "text": "50:00",
+          "value": 3000.0
+        },
+        {
+          "key": "distance",
+          "name": "Distance",
+          "text": "25 km",
+          "value": 24974.479950014902
+        },
+        {
+          "key": "speed",
+          "name": "Average speed",
+          "text": "30.0 km/h",
+          "value": 29.969375940017883
+        }
+      ],
       "figures": {
         "ascent_m": null,
         "average_heart_rate": 140.6862287429143,
@@ -418,6 +478,7 @@
         "temperature_c": null,
         "work_kj": 438.654
       },
+      "fit_file": "made",
       "heart_rate_zones": [
         {
           "share": 0.023341114,
@@ -446,16 +507,46 @@
       ],
       "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
       "is_imported": false,
+      "offers": [
+        {
+          "about_text": null,
+          "action": "rename",
+          "command": null,
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Rename",
+          "refused_text": null
+        },
+        {
+          "about_text": null,
+          "action": "delete",
+          "command": {
+            "delete_ride": {
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Delete",
+          "refused_text": null
+        }
+      ],
       "planned": {
         "planned": {
           "average_heart_rate": null,
+          "average_heart_rate_text": null,
           "distance_m": null,
+          "distance_text": null,
           "duration": {
             "s": 3000.0,
             "text": "50 min"
           },
           "load": 47.258374428880565,
+          "load_text": "47",
           "no_ftp_text": null,
+          "normalized_power_text": null,
           "normalized_power_w": null
         },
         "session": "01a29e96-9b40-7003-9ceb-d63e0afdb03a",
@@ -493,9 +584,11 @@
       "publication": {
         "not_available": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com."
       },
+      "publication_state": "not_available",
       "publication_text": "Publishing to Strava is not available yet. You can upload the FIT file on strava.com.",
       "saved_at_unix_ms": 1797957000000,
       "saved_text": "Saved on this computer · 17:30",
+      "saved_unix_ms": 1797957000000,
       "series": {
         "altitude_m": [
           null,
@@ -535,8 +628,11 @@
       "unplanned_efforts": [],
       "upload": "not_sent",
       "upload_page": null,
+      "upload_page_url": null,
+      "upload_state": "not_sent",
       "upload_text": null,
-      "when": "Tue 8 Dec 2026, 17:30 to 18:20"
+      "when": "Tue 8 Dec 2026, 17:30 to 18:20",
+      "when_text": "Tue 8 Dec 2026, 17:30 to 18:20"
     }
   },
   "rides": {
@@ -547,13 +643,17 @@
         "is_imported": false,
         "numbers": {
           "average_heart_rate": 140.6862287429143,
+          "average_heart_rate_text": "141 bpm",
           "distance_m": 24974.479950014902,
+          "distance_text": "25 km",
           "duration": {
             "s": 3000.0,
             "text": "50 min"
           },
           "load": 47.2773938103997,
+          "load_text": "47",
           "no_ftp_text": null,
+          "normalized_power_text": "158 W",
           "normalized_power_w": 158.20094600718852
         },
         "started_at_unix_ms": 1796747400000,
@@ -565,13 +665,17 @@
         "is_imported": false,
         "numbers": {
           "average_heart_rate": 136.7497221604801,
+          "average_heart_rate_text": "137 bpm",
           "distance_m": 36671.726455514014,
+          "distance_text": "37 km",
           "duration": {
             "s": 4500.0,
             "text": "1 h 15"
           },
           "load": 52.80440513745194,
+          "load_text": "53",
           "no_ftp_text": null,
+          "normalized_power_text": "137 W",
           "normalized_power_w": 136.50470657830954
         },
         "started_at_unix_ms": 1796833800000,
@@ -583,13 +687,17 @@
         "is_imported": false,
         "numbers": {
           "average_heart_rate": 137.49770801500208,
+          "average_heart_rate_text": "137 bpm",
           "distance_m": 58411.545578815545,
+          "distance_text": "58 km",
           "duration": {
             "s": 7200.0,
             "text": "2 h 00"
           },
           "load": 82.00936310627428,
+          "load_text": "82",
           "no_ftp_text": null,
+          "normalized_power_text": "134 W",
           "normalized_power_w": 134.48262508797043
         },
         "started_at_unix_ms": 1797093000000,
@@ -709,28 +817,44 @@
           {
             "cards": [],
             "date": "2026-11-30",
+            "date_text": "30",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "30"
           },
           {
             "cards": [],
             "date": "2026-12-01",
+            "date_text": "1 Dec",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "1 Dec"
           },
           {
             "cards": [],
             "date": "2026-12-02",
+            "date_text": "2",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "2"
           }
         ],
         "monday": "2026-11-30",
+        "monday_date": "2026-11-30",
         "totals": {
           "done_distance_m": 0.0,
+          "done_distance_text": "0 m",
           "done_load": 0.0,
+          "done_load_text": "0",
           "done_time": {
             "s": 0.0,
             "text": "0 s"
           },
           "planned_load": 0.0,
+          "planned_load_text": "0",
           "planned_time": {
             "s": 0.0,
             "text": "0 s"
@@ -742,6 +866,10 @@
           {
             "cards": [],
             "date": "2026-12-07",
+            "date_text": "7",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "7"
           },
           {
@@ -776,27 +904,53 @@
                 "description": "2 × 10 min at 183–193 W with 5 min easy between",
                 "is_imported": false,
                 "moved_from": null,
+                "moved_from_date": null,
+                "moved_from_text": null,
                 "notes": "",
                 "numbers": {
                   "average_heart_rate": 140.6862287429143,
+                  "average_heart_rate_text": "141 bpm",
                   "distance_m": 24974.479950014902,
+                  "distance_text": "25 km",
                   "duration": {
                     "s": 3000.0,
                     "text": "50 min"
                   },
                   "load": 47.2773938103997,
+                  "load_text": "47",
                   "no_ftp_text": null,
+                  "normalized_power_text": "158 W",
                   "normalized_power_w": 158.20094600718852
                 },
+                "offers": [
+                  {
+                    "about_text": null,
+                    "action": "open",
+                    "command": {
+                      "open_ride": {
+                        "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Open",
+                    "refused_text": null
+                  }
+                ],
                 "planned": {
                   "average_heart_rate": null,
+                  "average_heart_rate_text": null,
                   "distance_m": null,
+                  "distance_text": null,
                   "duration": {
                     "s": 3000.0,
                     "text": "50 min"
                   },
                   "load": 47.258374428880565,
+                  "load_text": "47",
                   "no_ftp_text": null,
+                  "normalized_power_text": null,
                   "normalized_power_w": null
                 },
                 "ride": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
@@ -807,6 +961,10 @@
               }
             ],
             "date": "2026-12-08",
+            "date_text": "8",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "8"
           },
           {
@@ -841,27 +999,53 @@
                 "description": "1 h 00 at 128–149 W",
                 "is_imported": false,
                 "moved_from": null,
+                "moved_from_date": null,
+                "moved_from_text": null,
                 "notes": "",
                 "numbers": {
                   "average_heart_rate": 136.7497221604801,
+                  "average_heart_rate_text": "137 bpm",
                   "distance_m": 36671.726455514014,
+                  "distance_text": "37 km",
                   "duration": {
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
                   "load": 52.80440513745194,
+                  "load_text": "53",
                   "no_ftp_text": null,
+                  "normalized_power_text": "137 W",
                   "normalized_power_w": 136.50470657830954
                 },
+                "offers": [
+                  {
+                    "about_text": null,
+                    "action": "open",
+                    "command": {
+                      "open_ride": {
+                        "id": "01a25ba3-ef40-726c-a2ba-d6318fa7726f"
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Open",
+                    "refused_text": null
+                  }
+                ],
                 "planned": {
                   "average_heart_rate": null,
+                  "average_heart_rate_text": null,
                   "distance_m": null,
+                  "distance_text": null,
                   "duration": {
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
                   "load": 52.39283191262981,
+                  "load_text": "52",
                   "no_ftp_text": null,
+                  "normalized_power_text": null,
                   "normalized_power_w": null
                 },
                 "ride": "01a25ba3-ef40-726c-a2ba-d6318fa7726f",
@@ -872,18 +1056,26 @@
               }
             ],
             "date": "2026-12-09",
+            "date_text": "9",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "9"
           }
         ],
         "monday": "2026-12-07",
+        "monday_date": "2026-12-07",
         "totals": {
           "done_distance_m": 120057.75198434446,
+          "done_distance_text": "120 km",
           "done_load": 182.0911620541259,
+          "done_load_text": "182",
           "done_time": {
             "s": 14700.0,
             "text": "4 h 05"
           },
           "planned_load": 181.52735254458094,
+          "planned_load_text": "182",
           "planned_time": {
             "s": 14700.0,
             "text": "4 h 05"
@@ -895,6 +1087,10 @@
           {
             "cards": [],
             "date": "2026-12-14",
+            "date_text": "14",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "14"
           },
           {
@@ -929,27 +1125,53 @@
                 "description": "3 × 10 min at 183–193 W with 5 min easy between",
                 "is_imported": false,
                 "moved_from": null,
+                "moved_from_date": null,
+                "moved_from_text": null,
                 "notes": "",
                 "numbers": {
                   "average_heart_rate": 143.05103872787893,
+                  "average_heart_rate_text": "143 bpm",
                   "distance_m": 32844.72877197664,
+                  "distance_text": "33 km",
                   "duration": {
                     "s": 3900.0,
                     "text": "1 h 05"
                   },
                   "load": 64.37484851665256,
+                  "load_text": "64",
                   "no_ftp_text": null,
+                  "normalized_power_text": "162 W",
                   "normalized_power_w": 161.9019343428113
                 },
+                "offers": [
+                  {
+                    "about_text": null,
+                    "action": "open",
+                    "command": {
+                      "open_ride": {
+                        "id": "01a27a8a-1740-7900-a636-bca3df0a281c"
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Open",
+                    "refused_text": null
+                  }
+                ],
                 "planned": {
                   "average_heart_rate": null,
+                  "average_heart_rate_text": null,
                   "distance_m": null,
+                  "distance_text": null,
                   "duration": {
                     "s": 3900.0,
                     "text": "1 h 05"
                   },
                   "load": 64.33225153560105,
+                  "load_text": "64",
                   "no_ftp_text": null,
+                  "normalized_power_text": null,
                   "normalized_power_w": null
                 },
                 "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
@@ -960,6 +1182,10 @@
               }
             ],
             "date": "2026-12-15",
+            "date_text": "15",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "15"
           },
           {
@@ -996,18 +1222,66 @@
                 "description": "1 h 00 at 128–149 W",
                 "is_imported": false,
                 "moved_from": null,
+                "moved_from_date": null,
+                "moved_from_text": null,
                 "notes": "",
                 "numbers": {
                   "average_heart_rate": null,
+                  "average_heart_rate_text": null,
                   "distance_m": null,
+                  "distance_text": null,
                   "duration": {
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
                   "load": 52.39283191262981,
+                  "load_text": "52",
                   "no_ftp_text": null,
+                  "normalized_power_text": null,
                   "normalized_power_w": null
                 },
+                "offers": [
+                  {
+                    "about_text": null,
+                    "action": "ride",
+                    "command": {
+                      "choose": {
+                        "ride": {
+                          "session": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                        }
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Ride it",
+                    "refused_text": null
+                  },
+                  {
+                    "about_text": null,
+                    "action": "move",
+                    "command": null,
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Move",
+                    "refused_text": null
+                  },
+                  {
+                    "about_text": null,
+                    "action": "leave_out",
+                    "command": {
+                      "skip_session": {
+                        "id": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Skip",
+                    "refused_text": null
+                  }
+                ],
                 "planned": null,
                 "ride": null,
                 "session": "01a29e96-9b40-73ec-a085-c20e33b1b5d5",
@@ -1017,18 +1291,26 @@
               }
             ],
             "date": "2026-12-16",
+            "date_text": "16",
+            "is_in_month": true,
+            "is_past": true,
+            "is_today": false,
             "label": "16"
           }
         ],
         "monday": "2026-12-14",
+        "monday_date": "2026-12-14",
         "totals": {
           "done_distance_m": 172931.37157199273,
+          "done_distance_text": "173 km",
           "done_load": 290.17754000156947,
+          "done_load_text": "290",
           "done_time": {
             "s": 21000.0,
             "text": "5 h 50"
           },
           "planned_load": 323.8832455107287,
+          "planned_load_text": "324",
           "planned_time": {
             "s": 25500.0,
             "text": "7 h 05"

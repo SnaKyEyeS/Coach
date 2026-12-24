@@ -6,7 +6,7 @@ use coach_core::units::Metres;
 use coach_session::RideSnapshot;
 use serde::{Deserialize, Serialize};
 
-use crate::course::{Ahead, Loaded, Steepness, ahead, altitude_until_end};
+use crate::course::{Ahead, Landmark, Loaded, Steepness, ahead, altitude_until_end};
 use crate::view::format::{distance, height, place_line};
 
 /// Metres between two points of the profile, ...
@@ -56,6 +56,8 @@ pub struct RideRoad {
     pub profile: Profile,
     /// Its climbs, in order.
     pub climbs: Vec<RoadClimb>,
+    /// What along it has a name.
+    pub landmarks: Vec<Landmark>,
 }
 
 /// Altitudes along a road.
@@ -247,6 +249,7 @@ pub(super) fn road(loaded: &Loaded, world_id: Option<String>) -> RideRoad {
         is_loop: view.is_loop,
         map: view.map.clone(),
         profile: profile(&loaded.course),
+        landmarks: loaded.landmarks.to_vec(),
         climbs: loaded.climbs.iter().map(RoadClimb::from).collect(),
     }
 }

@@ -24,6 +24,7 @@ fn theirs() -> RemoteSession {
         id: "e1".to_owned(),
         external_id: None,
         date: DAY,
+        starts_at: jiff::civil::Time::midnight(),
         title: "Long ride".to_owned(),
         description: String::new(),
     }

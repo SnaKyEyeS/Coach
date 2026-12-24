@@ -40,6 +40,7 @@ use crate::bluetooth::Bluetooth;
 use crate::error::{AppError, Result};
 use crate::preview::Judge;
 use crate::reply::Reply;
+use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
@@ -194,6 +195,12 @@ impl Core {
         (self.options.clock)()
     }
 
+    /// A moment in words, where the rider is.
+    pub(crate) fn moment_text(&self, unix_ms: i64) -> String {
+        let at = jiff::Timestamp::from_millisecond(unix_ms).unwrap_or_default();
+        moment(&at.to_zoned(self.now().time_zone().clone()))
+    }
+
     pub(crate) fn today(&self) -> Date {
         self.now().date()
     }
@@ -278,7 +285,7 @@ impl Core {
             self.show(&states.library, |reader| library::load(self, reader));
         }
         if is_any(&[CoachingLog]) {
-            self.show(&states.coach_notes, coach::notes);
+            self.show(&states.coach_notes, |reader| coach::notes(self, reader));
         }
         if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));

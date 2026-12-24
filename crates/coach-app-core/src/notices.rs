@@ -5,6 +5,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
+use crate::command::Command;
+use crate::offer::{Action, Offer};
 use crate::reply::Watch;
 
 /// How many notices are kept; older ones give way.
@@ -26,10 +28,14 @@ pub struct Notice {
     pub id: u64,
     /// When it happened.
     pub at_unix_ms: i64,
+    /// That in words: "Fri 25 Dec, 17:31".
+    pub at_text: String,
     /// It matters at once: the trainer may still hold a load.
     pub is_urgent: bool,
     /// What.
     pub text: String,
+    /// What can be done about it.
+    pub offers: Vec<Offer>,
 }
 
 impl Core {
@@ -43,14 +49,19 @@ impl Core {
 
     fn add_notice(&self, text: String, is_urgent: bool) {
         let at = self.now().timestamp().as_millisecond();
+        let at_text = self.moment_text(at);
         self.states.notices.change(|state| {
             // The same trouble over and over is one.
             let mut notices: Vec<_> = state.notices.to_vec();
             notices.retain(|notice| notice.text != text);
             state.counted += 1;
+            let id = state.counted;
+            let put_away = Command::DismissNotice { id };
             notices.push(Notice {
-                id: state.counted,
+                id,
                 at_unix_ms: at,
+                at_text,
+                offers: vec![Offer::new(Action::PutAway, "Close", put_away)],
                 is_urgent,
                 text,
             });

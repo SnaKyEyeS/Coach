@@ -16,12 +16,15 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{Core, lock};
+use crate::command::Command;
 use crate::context::RideContext;
 use crate::efforts::StepSecond;
 use crate::error::Result;
+use crate::offer::{Action, Offer};
+use crate::prepare::RideChoice;
 use crate::proposals;
 use crate::review::by_step;
-use crate::view::format::clock;
+use crate::view::format::{clock, day_of_year};
 use crate::wire::Span;
 
 /// What a finished test says.
@@ -52,6 +55,8 @@ pub struct TestOffer {
     pub duration: Span,
     /// Why it cannot be ridden, in words; none if it can.
     pub unavailable: Option<String>,
+    /// What can be done with it: ride it.
+    pub offers: Vec<Offer>,
 }
 
 /// A test that was ridden.
@@ -63,6 +68,8 @@ pub struct PastTest {
     pub date: Date,
     /// That in words: "Thu 31 Dec 2026".
     pub day: String,
+    /// The same.
+    pub date_text: String,
     /// Which test it was.
     pub protocol: FtpProtocol,
     /// Its name.
@@ -79,6 +86,8 @@ pub struct PastTest {
     pub answer: String,
     /// What came of the test, in a sentence.
     pub outcome: String,
+    /// What can be done with it: look at its ride.
+    pub offers: Vec<Offer>,
 }
 
 /// What is known of each ride that had a workout: whether it was a test, and what that
@@ -140,19 +149,22 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
         });
         let card = proposal.map(|proposal| proposals::card(core, proposal, &rider, reader));
         let date = ride.data.facts.date;
+        let outcome = match (&result, &card) {
+            (None, _) => "Not ridden far enough to say anything.".to_owned(),
+            (Some(_), Some(card)) => card.status_text.clone(),
+            (Some(_), None) => "It confirmed your FTP.".to_owned(),
+        };
         past.push((
             ride.data.facts.started_at,
             PastTest {
+                date_text: day_of_year(date),
+                outcome,
+                offers: vec![Offer::new(Action::Open, "Open", Command::OpenRide { id })],
                 ride: id,
                 date,
                 day: date.strftime("%a %-d %b %Y").to_string(),
                 protocol,
                 name: protocol.name().to_owned(),
-                outcome: match (&result, &card) {
-                    (None, _) => "Not ridden far enough to say anything.".to_owned(),
-                    (Some(_), Some(card)) => card.status_text.clone(),
-                    (Some(_), None) => "It confirmed your FTP.".to_owned(),
-                },
                 result,
                 proposal: card.as_ref().map(|card| card.id),
                 proposed: card.as_ref().and_then(|card| card.changes.first().cloned()),
@@ -178,6 +190,16 @@ pub(crate) fn offers() -> Vec<TestOffer> {
         description: protocol.description().to_owned(),
         duration: Span::length(protocol.workout().duration()),
         unavailable: protocol.unavailable().map(str::to_owned),
+        offers: vec![
+            Offer::new(
+                Action::Ride,
+                "Ride it",
+                Command::Choose {
+                    ride: RideChoice::FtpTest(protocol),
+                },
+            )
+            .unless(protocol.unavailable()),
+        ],
     };
     FtpProtocol::ALL.into_iter().map(offer).collect()
 }

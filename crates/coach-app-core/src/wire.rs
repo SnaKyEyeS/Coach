@@ -239,6 +239,10 @@ areas! {
     /// What of the ride changes only with its steps and with what the rider does
     /// ([`ride`]).
     RideSetup(ride::RideSetupState) = ride_setup,
+    /// Where the ride is, and how it ended ([`ride`]).
+    RideStage(ride::RideStageState) = ride_stage,
+    /// The ride that is open ([`review`]).
+    RideReview(review::RideReviewState) = ride_review,
     /// The worlds and routes to choose from, while they are looked at ([`prepare`]).
     RoutePicker(prepare::RoutePickerState) = route_picker,
     /// The road of the ride, which does not change ([`ride`]).

@@ -10,11 +10,13 @@ use coach_record::recover::{Closed, FinaliseError, close, export};
 use coach_record::store::RideDir;
 use coach_session::{Outcome, SessionError};
 
-use super::{RideEnd, TrainerEnd};
+use super::{RideEnd, RideResult, TrainerEnd, TrainerState};
 use crate::app::{App, Core};
 use crate::calendar::fulfil;
+use crate::command::Command;
 use crate::context::{CourseChoice, RideContext};
 use crate::error::{AppError, Result};
+use crate::offer::{Action, Offer};
 use crate::reply::Reply;
 use crate::view::format::day;
 use crate::{ftp_test, measure, proposals, review};
@@ -43,6 +45,11 @@ pub(super) fn bring_home(
         nothing_kept: None,
         title: String::new(),
         trainer_warning: None,
+        result: RideResult::NotSaved,
+        result_text: String::new(),
+        directory_path: None,
+        trainer_state: TrainerState::NotReleased,
+        offers: Vec::new(),
     };
     match outcome.trainer {
         Ok(Released::By(step)) => end.trainer = TrainerEnd::ReleasedBy(step.name().to_owned()),
@@ -56,9 +63,10 @@ pub(super) fn bring_home(
             ));
         }
     }
-    let title = match outcome.ride {
+    let (result, title) = match outcome.ride {
         Ok(Some(saved)) => {
             end.directory = Some(dir.path().display().to_string());
+            end.directory_path.clone_from(&end.directory);
             match take_in(core, dir, Some(context)) {
                 Ok(ride) => {
                     end.ride = Some(ride);
@@ -66,14 +74,21 @@ pub(super) fn bring_home(
                     match saved.fit {
                         Ok(()) => {
                             has_file(core, ride);
-                            "Ride saved"
+                            (RideResult::Saved, "Ride saved")
                         }
                         Err(why) => {
                             end.problems.push(format!(
                                 "Ride saved; its FIT file could not be made: {why}. That is \
                                  tried again when the app starts."
                             ));
-                            "Ride saved, without its FIT file"
+                            let make = Command::MakeFitFile { id: ride };
+                            end.offers.push(Offer::new(
+                                Action::MakeFile,
+                                "Try the FIT file again",
+                                make,
+                            ));
+                            let title = "Ride saved, without its FIT file";
+                            (RideResult::SavedWithoutFile, title)
                         }
                     }
                 }
@@ -82,7 +97,8 @@ pub(super) fn bring_home(
                         "The ride is recorded, but it could not be put into the calendar: \
                          {error}. That is tried again when the app starts."
                     ));
-                    "Ride recorded, not in the calendar yet"
+                    let title = "Ride recorded, not in the calendar yet";
+                    (RideResult::NotInCalendar, title)
                 }
             }
         }
@@ -92,11 +108,11 @@ pub(super) fn bring_home(
             }
             // He knows what he has discarded.
             if was_discarded {
-                "Ride discarded"
+                (RideResult::Discarded, "Ride discarded")
             } else {
                 end.nothing_kept = Some(NOTHING_KEPT.to_owned());
                 core.notice(NOTHING_KEPT);
-                "Ride not kept"
+                (RideResult::NotKept, "Ride not kept")
             }
         }
         Err(SessionError::Delete(error)) => {
@@ -104,7 +120,7 @@ pub(super) fn bring_home(
                 "The files of the ride could not be deleted: {error}. It is offered again when \
                  the app starts."
             ));
-            "Ride not deleted"
+            (RideResult::NotDeleted, "Ride not deleted")
         }
         Err(error) => {
             // As after a crash: the rider decides, and need not start the app again
@@ -114,10 +130,16 @@ pub(super) fn bring_home(
                 "The ride could not be saved: {error}. Its recording is safe, and it is offered \
                  as an interrupted ride."
             ));
-            "Ride not saved yet"
+            (RideResult::NotSaved, "Ride not saved yet")
         }
     };
     title.clone_into(&mut end.title);
+    (end.result, end.result_text) = (result, title.to_owned());
+    end.trainer_state = match end.trainer {
+        TrainerEnd::ReleasedBy(_) => TrainerState::Released,
+        TrainerEnd::WasFree => TrainerState::WasFree,
+        TrainerEnd::NotReleased => TrainerState::NotReleased,
+    };
     for problem in &end.problems {
         core.urgent(problem.clone());
     }

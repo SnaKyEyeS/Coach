@@ -50,6 +50,12 @@ pub struct LaunchState {
 /// A ride that was interrupted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnfinishedRide {
+    /// What commands name it by.
+    pub id: String,
+    /// When it was, in words: "Fri 25 Dec 2026, 17:31 to 18:41".
+    pub when_text: String,
+    /// How far along the strip the ride had come, 0 to 1.
+    pub strip_position: f32,
     /// Its directory, by which commands name it.
     pub directory: String,
     /// Its name.
@@ -366,6 +372,9 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
     let mut found = Found {
         ride: UnfinishedRide {
             offers: Vec::new(),
+            id: name_of(dir),
+            when_text: when(started_at, offset.to_datetime(interrupted_at)),
+            strip_position: reached(&ride, steps, planned),
             directory: name_of(dir),
             title: workout.map_or_else(|| "Free ride".to_owned(), |w| w.name.clone()),
             when: when(started_at, offset.to_datetime(interrupted_at)),

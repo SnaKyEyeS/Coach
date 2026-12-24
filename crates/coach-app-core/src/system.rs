@@ -17,13 +17,20 @@ use crate::reply::{Reply, Watch};
 pub struct SystemState {
     /// The directory with everything the app keeps.
     pub data_directory: String,
+    /// The same.
+    pub data_directory_path: String,
     /// The size of what is in it, in bytes; none until it was looked at.
     pub data_size_bytes: Option<u64>,
     /// That as text: "48 MB".
     pub data_size: Option<String>,
+    /// The same.
+    pub data_size_text: Option<String>,
     /// When the latest copy of the database was made; none if there is none.
     #[serde(default)]
     pub backed_up_at_unix_ms: Option<i64>,
+    /// The same.
+    #[serde(default)]
+    pub backed_up_unix_ms: Option<i64>,
     /// How it stands with the copies, in a sentence.
     #[serde(default)]
     pub backup_text: String,
@@ -35,8 +42,16 @@ pub struct SystemState {
     pub coach_text: Option<String>,
     /// How the coach stands, in a sentence, whether anything is wrong or not.
     pub coach_status: String,
+    /// Whether the coach can be reached, in a word.
+    pub coach_state: CoachState,
+    /// That in a sentence, whether anything is wrong or not.
+    pub coach_state_text: String,
+    /// Something is wrong with it that the rider should know.
+    pub coach_is_trouble: bool,
     /// The parts of the app that do not work, and why. Empty: all do.
     pub unavailable: Vec<ServiceFailure>,
+    /// The same.
+    pub services_down: Vec<ServiceFailure>,
     /// The size of the interface.
     pub zoom_percent: i64,
     /// The colours of the interface: "system", "dark" or "light".
@@ -50,6 +65,8 @@ pub struct ServiceFailure {
     pub service: String,
     /// What the rider calls it: "The coach".
     pub called: String,
+    /// The same.
+    pub name: String,
     /// Why it does not work.
     pub why: String,
     /// It in a sentence: "The coach is unavailable: Claude Code did not start."
@@ -75,6 +92,35 @@ pub enum CoachConnection {
     },
     /// It is there and does not work. Why, in a sentence for the rider.
     Failed(String),
+}
+
+/// Whether the coach can be reached, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoachState {
+    /// Nobody has looked.
+    #[default]
+    Unknown,
+    /// Claude Code is not on this computer.
+    NotInstalled,
+    /// Claude Code is there, and nobody is signed in.
+    NotSignedIn,
+    /// The coach can be asked.
+    Ready,
+    /// It is there and does not work.
+    Failed,
+}
+
+impl From<&CoachConnection> for CoachState {
+    fn from(connection: &CoachConnection) -> Self {
+        match connection {
+            CoachConnection::Unknown => Self::Unknown,
+            CoachConnection::NotInstalled => Self::NotInstalled,
+            CoachConnection::NotSignedIn => Self::NotSignedIn,
+            CoachConnection::Ready { .. } => Self::Ready,
+            CoachConnection::Failed(_) => Self::Failed,
+        }
+    }
 }
 
 impl CoachConnection {
@@ -143,8 +189,11 @@ impl Core {
         let backup_text = self.backup_text(backed_up);
         self.states.system.change(|state| {
             state.coach_status = state.coach.status();
+            state.coach_state_text = state.coach.status();
+            state.data_directory_path.clone_from(&data_directory);
             state.data_directory = data_directory;
-            state.backed_up_at_unix_ms = backed_up.map(jiff::Timestamp::as_millisecond);
+            state.backed_up_unix_ms = backed_up.map(jiff::Timestamp::as_millisecond);
+            state.backed_up_at_unix_ms = state.backed_up_unix_ms;
             state.backup_text = backup_text;
             state.zoom_percent = zoom_percent;
             state.theme = theme;
@@ -178,6 +227,7 @@ impl Core {
         self.states.system.change(|state| {
             state.data_size_bytes = Some(bytes);
             state.data_size = Some(size_text(bytes));
+            state.data_size_text.clone_from(&state.data_size);
         });
     }
 }
@@ -204,6 +254,9 @@ impl App {
         self.core().states.system.change(|state| {
             state.coach_text = coach.sentence().map(str::to_owned);
             state.coach_status = coach.status();
+            state.coach_state = CoachState::from(&coach);
+            state.coach_state_text = coach.status();
+            state.coach_is_trouble = coach.sentence().is_some();
             state.coach = coach;
         });
     }
@@ -217,15 +270,16 @@ impl App {
     pub fn set_service_failure(&self, service: &str, called: &str, why: Option<&str>) {
         self.core().states.system.change(|state| {
             state.unavailable.retain(|known| known.service != service);
-            let Some(why) = why.map(|why| why.trim().trim_end_matches('.')) else {
-                return;
-            };
-            state.unavailable.push(ServiceFailure {
-                service: service.to_owned(),
-                called: called.to_owned(),
-                why: why.to_owned(),
-                text: format!("{called} is unavailable: {why}."),
-            });
+            if let Some(why) = why.map(|why| why.trim().trim_end_matches('.')) {
+                state.unavailable.push(ServiceFailure {
+                    service: service.to_owned(),
+                    called: called.to_owned(),
+                    name: called.to_owned(),
+                    why: why.to_owned(),
+                    text: format!("{called} is unavailable: {why}."),
+                });
+            }
+            state.services_down.clone_from(&state.unavailable);
         });
     }
 }
