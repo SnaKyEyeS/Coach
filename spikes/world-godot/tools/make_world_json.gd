@@ -46,8 +46,6 @@ func _init() -> void:
 		if route.data.has("landmarks"):
 			card["landmarks"] = route.data.landmarks.map(func(e: Dictionary) -> Dictionary:
 				return {"name": e.name, "at_m": roundi(e.at_m)})
-		if FileAccess.file_exists(world.dir().path_join("picture.jpg")):
-			card["picture"] = "picture.jpg"
 		var panel: Variant = _constant(world.get_script(), "PANEL_COLOUR", old.get("panel_colour"))
 		if panel:
 			card["panel_colour"] = panel
