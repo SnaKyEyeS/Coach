@@ -33,6 +33,10 @@ pub const DEFAULT_RIDER_MASS: f64 = 70.0;
 /// shoes, clothes and a bottle.
 pub const EQUIPMENT_MASS: f64 = 10.0;
 
+/// The most a share of the air drag may be. Beside another rider it is a little more
+/// than 1; beyond this it is a mistake.
+const MOST_DRAG_SHARE: f64 = 2.0;
+
 /// Rider, bicycle and air.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RidingParameters {
@@ -79,6 +83,60 @@ impl RidingParameters {
             ..self
         }
     }
+
+    /// The force of still air at this speed on a rider who is alone, as a share of the
+    /// weight: what the slope of a hill is to gravity. A speed out of range is put within
+    /// it.
+    #[must_use]
+    pub fn air_drag_per_weight(&self, speed: MetresPerSecond) -> f64 {
+        // In this order NaN becomes 0.
+        let speed = f64::from(speed.0.max(0.0).min(self.max_speed.0));
+        0.5 * self.air_density * self.drag_area * speed * speed / (self.mass * GRAVITY)
+    }
+
+    /// The power that a speed takes on this gradient, with this share of the air drag and
+    /// while gaining so many m/s every second, in watts. Below 0 it takes brakes: how hard,
+    /// [`braking_at`](Self::braking_at) tells.
+    #[must_use]
+    pub fn power_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+        self.force_at(speed, gradient, share, gaining) * speed / self.efficiency
+    }
+
+    /// The force of the brakes, in newtons, that does the same without any power; 0 where
+    /// it takes power.
+    #[must_use]
+    pub fn braking_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+        (-self.force_at(speed, gradient, share, gaining)).max(0.0)
+    }
+
+    /// The speed that a power comes to in the end, in m/s.
+    #[must_use]
+    pub fn steady_speed(&self, power_w: f64, gradient: GradePercent, share: f64) -> f64 {
+        let (mut low, mut high) = (0.0, f64::from(self.max_speed.0));
+        for _ in 0..BISECTIONS {
+            let middle = f64::midpoint(low, high);
+            if self.power_at(middle, gradient, share, 0.0) > power_w {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        low
+    }
+
+    /// The work of the legs that takes rider and bicycle so many metres higher, in joules.
+    #[must_use]
+    pub fn work_to_lift(&self, metres: f64) -> f64 {
+        self.mass * GRAVITY * metres / self.efficiency
+    }
+
+    /// What the wheel has to push with, in newtons.
+    fn force_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+        let slope = (f64::from(gradient.0) / 100.0).atan();
+        self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
+            + 0.5 * self.air_density * self.drag_area * share * speed * speed
+            + (self.mass + self.wheel_mass) * gaining
+    }
 }
 
 /// The simulated bicycle: its speed, and how far and how high it has come.
@@ -120,6 +178,52 @@ impl VirtualBike {
         }
     }
 
+    /// All there is to know of it.
+    #[must_use]
+    pub fn state(&self) -> BikeState {
+        let p = &self.parameters;
+        BikeState {
+            mass_kg: p.mass,
+            rolling_resistance: p.rolling_resistance,
+            drag_area_m2: p.drag_area,
+            air_density_kg_m3: p.air_density,
+            efficiency: p.efficiency,
+            wheel_mass_kg: p.wheel_mass,
+            max_speed_mps: p.max_speed.0,
+            speed_mps: self.speed,
+            distance_m: self.distance,
+            climbed_m: self.climbed,
+        }
+    }
+
+    /// The bicycle that [`state`](Self::state) told of. A speed out of range is put within
+    /// it.
+    #[must_use]
+    pub fn from_state(state: BikeState) -> Self {
+        let most = f64::from(state.max_speed_mps.max(0.0));
+        Self {
+            parameters: RidingParameters {
+                mass: state.mass_kg,
+                rolling_resistance: state.rolling_resistance,
+                drag_area: state.drag_area_m2,
+                air_density: state.air_density_kg_m3,
+                efficiency: state.efficiency,
+                wheel_mass: state.wheel_mass_kg,
+                max_speed: MetresPerSecond(state.max_speed_mps),
+            },
+            // In this order NaN becomes 0.
+            speed: state.speed_mps.max(0.0).min(most),
+            distance: state.distance_m,
+            climbed: state.climbed_m,
+        }
+    }
+
+    /// Rider, bicycle and air.
+    #[must_use]
+    pub fn parameters(&self) -> &RidingParameters {
+        &self.parameters
+    }
+
     /// Present speed.
     #[must_use]
     pub fn speed(&self) -> MetresPerSecond {
@@ -142,6 +246,46 @@ impl VirtualBike {
     /// climb the bicycle stops; it never rolls backwards. A gradient that is not
     /// a number counts as flat.
     pub fn advance(&mut self, power: Watts, gradient: GradePercent, duration: Duration) {
+        self.ride(power, gradient, 1.0, 0.0, duration);
+    }
+
+    /// The same among other riders and with brakes: with this share of the air drag (1 is
+    /// alone) and the brakes held with a force of `braking_n` newtons (0 is not at all).
+    ///
+    /// The force of the brakes acts against the motion. It only ever takes speed off, down to
+    /// a standstill and never below, and there it holds the bicycle on a slope as far as it
+    /// is strong enough. One that is negative or not a finite number counts as 0. A share
+    /// that is not a number counts as 1, and one out of range is put within it.
+    pub fn advance_sheltered(
+        &mut self,
+        power: Watts,
+        gradient: GradePercent,
+        drag_share: f64,
+        braking_n: f64,
+        duration: Duration,
+    ) {
+        let drag_share = if drag_share.is_finite() {
+            drag_share.clamp(0.0, MOST_DRAG_SHARE)
+        } else {
+            1.0
+        };
+        let braking_n = if braking_n.is_finite() {
+            braking_n.max(0.0)
+        } else {
+            0.0
+        };
+        self.ride(power, gradient, drag_share, braking_n, duration);
+    }
+
+    /// Rides on, step by step.
+    fn ride(
+        &mut self,
+        power: Watts,
+        gradient: GradePercent,
+        drag_share: f64,
+        braking_n: f64,
+        duration: Duration,
+    ) {
         let slope = if gradient.0.is_finite() {
             (f64::from(gradient.0) / 100.0).atan()
         } else {
@@ -154,7 +298,8 @@ impl VirtualBike {
         let dt = duration.as_secs_f64() / steps;
         for _ in 0..steps as u64 {
             let before = self.speed;
-            self.speed = self.speed_after(power.as_f64().max(0.0), slope, dt);
+            let power = power.as_f64().max(0.0);
+            self.speed = self.speed_after(power, slope, drag_share, braking_n, dt);
             let covered = f64::midpoint(before, self.speed) * dt;
             self.distance += covered;
             self.climbed += (covered * slope.sin()).max(0.0);
@@ -167,11 +312,13 @@ impl VirtualBike {
     /// explicit step cannot start from there. Taken at the end of the step
     /// instead, the balance of forces grows steadily with the speed tried:
     /// there is one solution, bisection always finds it, and no step length or
-    /// gradient makes it unstable.
-    fn speed_after(&self, power: f64, slope: f64, dt: f64) -> f64 {
+    /// gradient makes it unstable. The brakes are a force of their own in it, of
+    /// the same size at every speed.
+    fn speed_after(&self, power: f64, slope: f64, drag_share: f64, braking_n: f64, dt: f64) -> f64 {
         let p = &self.parameters;
-        let constant = p.mass * GRAVITY * (slope.sin() + p.rolling_resistance * slope.cos());
-        let drag = 0.5 * p.air_density * p.drag_area;
+        let road = p.mass * GRAVITY * (slope.sin() + p.rolling_resistance * slope.cos());
+        let constant = road + braking_n;
+        let drag = 0.5 * p.air_density * p.drag_area * drag_share;
         let inertia = (p.mass + p.wheel_mass) / dt;
         let drive = p.efficiency * power;
         // Times the speed, to stay finite at zero.
@@ -192,6 +339,45 @@ impl VirtualBike {
         }
         // Without drive a standstill is a solution, approached from above.
         if high < 1e-6 { 0.0 } else { low }
+    }
+}
+
+/// A [`VirtualBike`] to the last bit, to be saved: read back it goes on as if nothing had
+/// been. [`VirtualBike::moving`] knows the speed with the precision of an f32 only.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BikeState {
+    /// [`RidingParameters::mass`].
+    pub mass_kg: f64,
+    /// [`RidingParameters::rolling_resistance`].
+    pub rolling_resistance: f64,
+    /// [`RidingParameters::drag_area`].
+    pub drag_area_m2: f64,
+    /// [`RidingParameters::air_density`].
+    pub air_density_kg_m3: f64,
+    /// [`RidingParameters::efficiency`].
+    pub efficiency: f64,
+    /// [`RidingParameters::wheel_mass`].
+    pub wheel_mass_kg: f64,
+    /// [`RidingParameters::max_speed`].
+    pub max_speed_mps: f32,
+    /// Present speed.
+    pub speed_mps: f64,
+    /// Distance covered since the start.
+    pub distance_m: f64,
+    /// Metres climbed since the start.
+    pub climbed_m: f64,
+}
+
+impl serde::Serialize for VirtualBike {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.state().serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for VirtualBike {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        BikeState::deserialize(deserializer).map(Self::from_state)
     }
 }
 
@@ -356,197 +542,6 @@ mod tests {
             assert_eq!(bike.speed().0, speed);
         }
     }
-}
-
-// Riding among others: sheltered from the air, and braking.
-
-/// The most a share of the air drag may be. Beside another rider it is a little more
-/// than 1; beyond this it is a mistake.
-const MOST_DRAG_SHARE: f64 = 2.0;
-
-impl VirtualBike {
-    /// Rides as [`advance`](Self::advance) does, with a share of the air drag (1 is alone)
-    /// and the brakes held with a force of `braking_n` newtons (0 is not at all). With 1
-    /// and 0 it is `advance`, to the last bit.
-    ///
-    /// The brakes act as rolling resistance does: against the motion, never beyond a stop.
-    /// A share that is not a number counts as 1 and one out of range is put within it; a
-    /// force that is not a finite number above 0 counts as 0.
-    pub fn advance_sheltered(
-        &mut self,
-        power: Watts,
-        gradient: GradePercent,
-        drag_share: f64,
-        braking_n: f64,
-        duration: Duration,
-    ) {
-        let own = self.parameters;
-        if drag_share.is_finite() {
-            self.parameters.drag_area *= drag_share.clamp(0.0, MOST_DRAG_SHARE);
-        }
-        if braking_n.is_finite() && braking_n > 0.0 {
-            let slope = if gradient.0.is_finite() {
-                (f64::from(gradient.0) / 100.0).atan()
-            } else {
-                0.0
-            };
-            self.parameters.rolling_resistance += braking_n / (own.mass * GRAVITY * slope.cos());
-        }
-        self.advance(power, gradient, duration);
-        self.parameters = own;
-    }
-}
-
-impl RidingParameters {
-    /// The force of still air at this speed on a rider who is alone, as a share of the
-    /// weight: what the slope of a hill is to gravity. A speed out of range is put within
-    /// it.
-    #[must_use]
-    pub fn air_drag_per_weight(&self, speed: MetresPerSecond) -> f64 {
-        // In this order NaN becomes 0.
-        let speed = f64::from(speed.0.max(0.0).min(self.max_speed.0));
-        0.5 * self.air_density * self.drag_area * speed * speed / (self.mass * GRAVITY)
-    }
-
-    /// The power that a speed takes on this gradient, with this share of the air drag and
-    /// while gaining so many m/s every second, in watts. Below 0 it takes brakes: how hard,
-    /// [`braking_at`](Self::braking_at) tells.
-    #[must_use]
-    pub fn power_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
-        self.force_at(speed, gradient, share, gaining) * speed / self.efficiency
-    }
-
-    /// The force of the brakes, in newtons, that does the same without any power; 0 where
-    /// it takes power.
-    #[must_use]
-    pub fn braking_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
-        (-self.force_at(speed, gradient, share, gaining)).max(0.0)
-    }
-
-    /// The speed that a power comes to in the end, in m/s.
-    #[must_use]
-    pub fn steady_speed(&self, power_w: f64, gradient: GradePercent, share: f64) -> f64 {
-        let (mut low, mut high) = (0.0, f64::from(self.max_speed.0));
-        for _ in 0..BISECTIONS {
-            let middle = f64::midpoint(low, high);
-            if self.power_at(middle, gradient, share, 0.0) > power_w {
-                high = middle;
-            } else {
-                low = middle;
-            }
-        }
-        low
-    }
-
-    /// The work of the legs that takes rider and bicycle so many metres higher, in joules.
-    #[must_use]
-    pub fn work_to_lift(&self, metres: f64) -> f64 {
-        self.mass * GRAVITY * metres / self.efficiency
-    }
-
-    /// What the wheel has to push with, in newtons.
-    fn force_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
-        let slope = (f64::from(gradient.0) / 100.0).atan();
-        self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
-            + 0.5 * self.air_density * self.drag_area * share * speed * speed
-            + (self.mass + self.wheel_mass) * gaining
-    }
-}
-
-/// A [`VirtualBike`] to the last bit, to be saved: read back it goes on as if nothing had
-/// been. [`VirtualBike::moving`] knows the speed with the precision of an f32 only.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BikeState {
-    /// [`RidingParameters::mass`].
-    pub mass_kg: f64,
-    /// [`RidingParameters::rolling_resistance`].
-    pub rolling_resistance: f64,
-    /// [`RidingParameters::drag_area`].
-    pub drag_area_m2: f64,
-    /// [`RidingParameters::air_density`].
-    pub air_density_kg_m3: f64,
-    /// [`RidingParameters::efficiency`].
-    pub efficiency: f64,
-    /// [`RidingParameters::wheel_mass`].
-    pub wheel_mass_kg: f64,
-    /// [`RidingParameters::max_speed`].
-    pub max_speed_mps: f32,
-    /// Present speed.
-    pub speed_mps: f64,
-    /// Distance covered since the start.
-    pub distance_m: f64,
-    /// Metres climbed since the start.
-    pub climbed_m: f64,
-}
-
-impl VirtualBike {
-    /// All there is to know of it.
-    #[must_use]
-    pub fn state(&self) -> BikeState {
-        let p = &self.parameters;
-        BikeState {
-            mass_kg: p.mass,
-            rolling_resistance: p.rolling_resistance,
-            drag_area_m2: p.drag_area,
-            air_density_kg_m3: p.air_density,
-            efficiency: p.efficiency,
-            wheel_mass_kg: p.wheel_mass,
-            max_speed_mps: p.max_speed.0,
-            speed_mps: self.speed,
-            distance_m: self.distance,
-            climbed_m: self.climbed,
-        }
-    }
-
-    /// The bicycle that [`state`](Self::state) told of. A speed out of range is put within
-    /// it.
-    #[must_use]
-    pub fn from_state(state: BikeState) -> Self {
-        let most = f64::from(state.max_speed_mps.max(0.0));
-        Self {
-            parameters: RidingParameters {
-                mass: state.mass_kg,
-                rolling_resistance: state.rolling_resistance,
-                drag_area: state.drag_area_m2,
-                air_density: state.air_density_kg_m3,
-                efficiency: state.efficiency,
-                wheel_mass: state.wheel_mass_kg,
-                max_speed: MetresPerSecond(state.max_speed_mps),
-            },
-            // In this order NaN becomes 0.
-            speed: state.speed_mps.max(0.0).min(most),
-            distance: state.distance_m,
-            climbed: state.climbed_m,
-        }
-    }
-
-    /// Rider, bicycle and air.
-    #[must_use]
-    pub fn parameters(&self) -> &RidingParameters {
-        &self.parameters
-    }
-}
-
-impl serde::Serialize for VirtualBike {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.state().serialize(serializer)
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for VirtualBike {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        BikeState::deserialize(deserializer).map(Self::from_state)
-    }
-}
-
-#[cfg(test)]
-mod sheltered_tests {
-    use proptest::prelude::*;
-
-    use super::*;
-
-    const MINUTE: Duration = Duration::from_secs(60);
 
     fn bits(bike: &VirtualBike) -> [u64; 3] {
         [bike.speed, bike.distance, bike.climbed].map(f64::to_bits)
@@ -749,5 +744,139 @@ mod sheltered_tests {
                 prop_assert_eq!(bits(&bike), bits(&read));
             }
         }
+    }
+
+    /// One call: gradient, power, starting speed and milliseconds.
+    type Call = (f32, i16, f32, u64);
+
+    /// Speed, distance and climbing as bits, after one call of `advance`.
+    fn after((gradient, watts, speed, millis): Call) -> [u64; 3] {
+        let mut bike = at_speed(speed);
+        let duration = Duration::from_millis(millis);
+        bike.advance(Watts(watts), GradePercent(gradient), duration);
+        bits(&bike)
+    }
+
+    /// Without brakes and shelter it rides to the last bit as it did before it had them. The
+    /// values were taken from the code of then (2026-12-24); the sines are those of the
+    /// platform, so another one may differ in the last bits.
+    #[test]
+    fn it_rides_as_before_it_had_brakes() {
+        let expected: [(Call, [u64; 3]); 12] = [
+            (
+                (-15.0, 0, 20.0, 7300),
+                [
+                    0x4036_0000_0000_0000,
+                    0x4063_5e69_34b0_ebfe,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (-7.5, 180, 0.0, 1000),
+                [
+                    0x4003_2e0b_04be_1000,
+                    0x3ff7_15b1_b78f_3800,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (-3.0, 1200, 12.3, 250),
+                [
+                    0x4029_1d61_d2e5_f000,
+                    0x4008_dbdc_6efa_73ff,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (-0.4, 90, 7.0, 7300),
+                [
+                    0x401c_ddbc_ea67_e800,
+                    0x4049_f8c5_4e1b_7f27,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (0.0, 0, 12.3, 1000),
+                [
+                    0x4027_d1d6_b5a4_4000,
+                    0x4028_34c3_6138_b8ce,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (0.0, 250, 0.0, 100),
+                [
+                    0x3fe1_750c_c31d_0000,
+                    0x3f9b_ee7a_d1c8_0000,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (0.0, 1200, 20.0, 37),
+                [
+                    0x4033_fd56_d616_a600,
+                    0x3fe7_ac81_3b28_0829,
+                    0x0000_0000_0000_0000,
+                ],
+            ),
+            (
+                (2.0, 180, 7.0, 1000),
+                [
+                    0x401b_d7d3_7f30_1000,
+                    0x401b_eba7_e4a4_a334,
+                    0x3fc1_dd95_c997_2243,
+                ],
+            ),
+            (
+                (2.0, 600, 1.5, 250),
+                [
+                    0x4002_8a73_4e62_e000,
+                    0x3fde_edcc_3f94_b555,
+                    0x3f83_ca60_a059_3c40,
+                ],
+            ),
+            (
+                (6.5, 250, 7.0, 7300),
+                [
+                    0x4014_dab6_b326_3000,
+                    0x4045_d913_d5b2_e2ce,
+                    0x4006_ac8d_27cb_9737,
+                ],
+            ),
+            (
+                (15.0, 0, 1.5, 1000),
+                [
+                    0x3f9f_536e_1fa0_0000,
+                    0x3fe8_79ff_473c_b999,
+                    0x3fbd_0c01_c2cf_43d5,
+                ],
+            ),
+            (
+                (15.0, 600, 0.0, 7300),
+                [
+                    0x4012_3dd5_7812_a800,
+                    0x403b_51f5_b51d_69e8,
+                    0x4010_35f2_db0d_6154,
+                ],
+            ),
+        ];
+        for (call, bits) in expected {
+            assert_eq!(after(call), bits, "{call:?}");
+        }
+        // Many more, taken together into one number.
+        let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
+        for gradient in [-15.0, -7.5, -3.0, -0.4, 0.0, 2.0, 6.5, 15.0] {
+            for watts in [0, 90, 180, 250, 600, 1200] {
+                for speed in [0.0, 1.5, 7.0, 12.3, 20.0] {
+                    for millis in [37, 100, 250, 1000, 7300] {
+                        for bits in after((gradient, watts, speed, millis)) {
+                            digest = (digest ^ bits).wrapping_mul(0x0000_0100_0000_01b3);
+                            digest = digest.rotate_left(29);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(digest, 0xeae6_314a_df2f_8d58);
     }
 }
