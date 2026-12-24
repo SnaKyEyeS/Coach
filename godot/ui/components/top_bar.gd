@@ -1,6 +1,6 @@
 class_name TopBar
 extends PanelContainer
-## The name, the pages, whatever the page puts at the right end, and the way into
+## The mark, the pages, whatever the page puts at the right end, and the way into
 ## a ride. It wraps onto a second line when the window is too narrow.
 
 signal chosen(screen: String)
@@ -14,8 +14,7 @@ const PAGES := [["home", "Calendar"], ["workouts", "Workouts"], ["rider", "Rider
 
 func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	theme_type_variation = "Bare"
-	var brand := UI.label("Coach", "Brand")
-	brand.add_theme_font_override("font", Fonts.tracked("semibold", 0))
+	var brand := Logo.new(30.0)
 	var pages := UI.hbox(4)
 	for page in PAGES:
 		var id: String = page[0]

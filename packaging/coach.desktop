@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Coach
+Comment=Indoor cycling trainer
+Exec=@LAUNCHER@
+Icon=coach
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=Coach

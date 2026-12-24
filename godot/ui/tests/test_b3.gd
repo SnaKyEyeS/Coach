@@ -47,6 +47,10 @@ func test_a_climb_is_shown_in_detail_under_the_road_s_window() -> void:
 		check(part.done == ((part.a + part.b) / 2.0 < road.now), "done is what lies behind: %s" % part)
 	equal(road.flags().size(), 1, "a flag at its top")
 	check(road.dot().x >= road.plot().position.x and road.dot().x <= road.plot().end.x, "the rider on it")
+	# The gradients are written in the lowest 16 units.
+	check(road.line_foot() <= road.plot().end.y - 17.0, "his line ends above the figures")
+	var lowest := road.y_of_altitude(road.low)
+	check(lowest + RoadGraph.DOT <= road.plot().end.y - 17.0, "and his dot stays above them: %s" % lowest)
 
 
 func test_a_free_ride_says_the_gradient_at_the_top_left_and_nothing_twice() -> void:

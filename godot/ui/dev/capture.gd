@@ -245,6 +245,8 @@ func _over(stage: Stage, world_id: String, state: String) -> void:
 	match state:
 		"lap":
 			_on_road(stage, 8200.0, "")
+			# The window glides there; the picture is of where it ends.
+			await stage.get_tree().create_timer(1.5).timeout
 		"announced":
 			_on_road(stage, 2500.0, "announced")
 		"stretch":

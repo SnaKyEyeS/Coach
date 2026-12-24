@@ -7,6 +7,10 @@ extends "res://ui/screens/ride/b2/graph.gd"
 
 ## Outside the climbs the road has one tone.
 const PLAIN := "a3acba"
+## In a window the foot of the plot is the gradients' band: the profile and the
+## rider stay above it.
+const LABEL_BAND := 20.0
+const DOT := 8.5
 
 
 ## A piece of a climb, in metres of the lap.
@@ -62,10 +66,11 @@ func altitude(place: float) -> float:
 	return lerpf(altitudes[i], altitudes[i + 1], clampf((here - i * spacing) / maxf(next - i * spacing, 1e-6), 0.0, 1.0))
 
 
-## The lowest ground still stands a fifth of the plot above its foot.
+## The lowest ground still stands a fifth of the plot above its foot; in a window
+## high enough for the rider's dot to clear the gradients.
 func y_of_altitude(metres: float) -> float:
 	var area := plot()
-	var floor_of := area.size.y * 0.2
+	var floor_of := area.size.y * 0.2 if whole else LABEL_BAND + DOT + 1.0
 	var share := clampf((metres - low) / maxf(high - low, 1.0), 0.0, 1.0)
 	return area.end.y - floor_of - share * (area.size.y - floor_of)
 
@@ -173,7 +178,7 @@ func _paint_gradients() -> void:
 		var a := maxf(one.from, from)
 		var b := minf(one.to, to)
 		if advance(one.text, 14, "semibold") + px(6) <= px(x_of(b) - x_of(a)):
-			write(at((x_of(a) + x_of(b)) / 2.0, plot().end.y - 9.0), one.text, 14, Tokens.ride("ink"), "semibold",
+			write(at((x_of(a) + x_of(b)) / 2.0, plot().end.y - 6.0), one.text, 14, Tokens.ride("ink"), "semibold",
 				HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -197,6 +202,12 @@ func _paint_flags() -> void:
 			Tokens.ride("line"))
 
 
+## Where the rider's line ends below: above the gradients, so that the one being
+## ridden can be read.
+func line_foot() -> float:
+	return plot().end.y - (0.0 if whole else LABEL_BAND)
+
+
 ## Where the rider's dot is; (-1, -1) if the window does not hold him.
 func dot() -> Vector2:
 	if now < from or now > to or altitudes.size() < 2:
@@ -210,10 +221,10 @@ func _paint_rider() -> void:
 		return
 	var area := plot()
 	var top := Vector2(px(centre.x), px(area.position.y - 4))
-	var bottom := Vector2(px(centre.x), px(area.end.y))
+	var bottom := Vector2(px(centre.x), px(line_foot()))
 	draw_line(top, bottom, Color(Tokens.ride("shadow"), 0.7), px(5))
 	draw_line(top, bottom, Tokens.ride("line"), px(2))
-	draw_circle(centre * k, px(8.5), Tokens.ride("dot_edge"), true, -1.0, true)
+	draw_circle(centre * k, px(DOT), Tokens.ride("dot_edge"), true, -1.0, true)
 	draw_circle(centre * k, px(5.5), Tokens.ride("line"), true, -1.0, true)
 
 
