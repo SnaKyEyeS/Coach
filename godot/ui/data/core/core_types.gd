@@ -2054,6 +2054,27 @@ class Effort:
 			return raw["on_target"]
 
 
+## A change that has fallen out of a proposal.
+class FallenLine:
+	extends Read
+
+	## Where it stood among all the lines at first, from 0: it goes back there when the lines and
+	## these are shown together.
+	var place: int:
+		get:
+			return int(raw["place"])
+
+	## What it said.
+	var line: ChangeLine:
+		get:
+			return ChangeLine.new(raw["line"])
+
+	## Why it is gone: "Replaced by a newer proposal".
+	var because_text: String:
+		get:
+			return raw["because_text"]
+
+
 ## A field that changes.
 class FieldChange:
 	extends Read
@@ -3771,6 +3792,15 @@ class ProposalCard:
 			var all: Array[ChangeLine] = []
 			for one: Dictionary in raw["lines"]:
 				all.append(ChangeLine.new(one))
+			return all
+
+	## What has fallen out of it while it waited, because a newer proposal has decided it: to be
+	## shown struck through. Accepting the proposal does nothing of it.
+	var fallen: Array[FallenLine]:
+		get:
+			var all: Array[FallenLine] = []
+			for one: Dictionary in raw["fallen"]:
+				all.append(FallenLine.new(one))
 			return all
 
 	## Why.

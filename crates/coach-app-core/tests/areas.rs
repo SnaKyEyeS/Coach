@@ -1753,8 +1753,9 @@ async fn the_calendar_knows_its_months_and_what_a_card_allows() {
     app.close().await;
 }
 
+/// The owner's choice (2026-12-24): only what is in conflict falls out of the older one.
 #[tokio::test(start_paused = true)]
-async fn what_is_lost_with_an_earlier_proposal_is_said_on_the_newer_one() {
+async fn a_newer_proposal_takes_only_what_it_decides_out_of_an_earlier_one() {
     let bench = planned().await;
     let app = &bench.app;
     let next = app.calendar().latest().next.clone().unwrap();
@@ -1763,25 +1764,66 @@ async fn what_is_lost_with_an_earlier_proposal_is_said_on_the_newer_one() {
         revision: None,
         to: date(2026, 12, day),
     };
-    let easy = Change::CreateSession(PlannedSession::new(date(2026, 12, 27), "Easy hour"));
+    let add =
+        |title: &str, day| Change::CreateSession(PlannedSession::new(date(2026, 12, day), title));
     let first = app
-        .propose_as_coach(draft(vec![to(25), easy]))
+        .propose_as_coach(draft(vec![add("Early", 23), to(25), add("Easy hour", 27)]))
         .await
         .unwrap()
         .id;
     let second = app.propose_as_coach(draft(vec![to(26)])).await.unwrap().id;
     let card = |id| app.proposals().latest().find(id).unwrap().clone();
-    assert_eq!(card(first).status, ProposalStatus::Expired);
-    assert_eq!(
-        card(second).warnings,
-        [
-            "It takes the place of an earlier proposal, which also said: Sun 27 Dec: Easy hour is \
-          added."
-        ]
+    // The older one stays open with the rest, and says what fell out, and where it stood.
+    let open = card(first);
+    assert_eq!(open.status, ProposalStatus::Pending);
+    assert_eq!(open.changes.len(), 2, "{:?}", open.changes);
+    let [fallen] = &open.fallen[..] else {
+        panic!("{:?}", open.fallen);
+    };
+    assert_eq!(fallen.place, 1);
+    assert!(
+        fallen.line.text.contains("moves to Fri 25 Dec"),
+        "{fallen:?}"
     );
-    // That one said nothing else, so there is nothing to tell.
-    let third = app.propose_as_coach(draft(vec![to(27)])).await.unwrap().id;
-    assert_eq!(card(third).warnings, [""; 0]);
+    assert_eq!(fallen.because_text, "Replaced by a newer proposal");
+    // Nothing is lost, so there is nothing to tell on the newer one.
+    assert_eq!(card(second).warnings, [""; 0]);
+
+    // Another falls out: the places are those of the beginning.
+    let third = app
+        .propose_as_coach(draft(vec![add("Easy hour", 27)]))
+        .await
+        .unwrap()
+        .id;
+    let places: Vec<_> = card(first).fallen.iter().map(|one| one.place).collect();
+    assert_eq!((card(first).changes.len(), places), (1, vec![1, 2]));
+
+    // Accepted, it does what is left, and can be taken back.
+    app.accept(first).await.unwrap();
+    let has_early = || {
+        let calendar = app.calendar().latest();
+        let mut days = calendar.weeks.iter().flat_map(|week| &week.days);
+        days.any(|day| day.cards.iter().any(|card| card.title == "Early"))
+    };
+    assert!(has_early());
+    let done = card(first);
+    assert_eq!(
+        (done.status, done.fallen.len()),
+        (ProposalStatus::Accepted, 2)
+    );
+    app.accept(third).await.unwrap();
+    app.undo(first).await.unwrap();
+    assert!(!has_early());
+
+    // With the last of its changes it is closed.
+    let fourth = app.propose_as_coach(draft(vec![to(27)])).await.unwrap().id;
+    let closed = card(second);
+    assert_eq!(closed.status, ProposalStatus::Expired);
+    assert_eq!(
+        closed.closed_because.as_deref(),
+        Some("replaced by a newer proposal")
+    );
+    assert_eq!((closed.changes.len(), closed.fallen.len()), (1, 0));
 
     // About a ride that is not there, nothing is proposed.
     let mut about = draft(vec![to(28)]);
@@ -1791,7 +1833,75 @@ async fn what_is_lost_with_an_earlier_proposal_is_said_on_the_newer_one() {
     )));
     let error = app.propose_as_coach(about).await.unwrap_err().to_string();
     assert!(error.contains("is not there"), "{error}");
-    assert_eq!(card(third).status, ProposalStatus::Pending);
+    assert_eq!(card(fourth).status, ProposalStatus::Pending);
+    app.close().await;
+}
+
+/// What hangs together is not taken apart: a deletion whose replacement has gone, and
+/// anything about a plan.
+#[tokio::test(start_paused = true)]
+async fn what_hangs_on_a_change_that_falls_goes_with_it() {
+    let bench = planned().await;
+    let app = &bench.app;
+    let card = |id| app.proposals().latest().find(id).unwrap().clone();
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    let plan = app.plan().latest().plans[0].id;
+    let add = |title: &str| Change::CreateSession(PlannedSession::new(date(2026, 12, 29), title));
+    let remove = Change::RemoveSession {
+        id: next,
+        revision: None,
+    };
+    let swap = app
+        .propose_as_coach(draft(vec![remove, add("Instead")]))
+        .await
+        .unwrap()
+        .id;
+    let newer = app
+        .propose_as_coach(draft(vec![add("Instead")]))
+        .await
+        .unwrap()
+        .id;
+    let closed = card(swap);
+    assert_eq!(
+        (closed.status, closed.changes.len()),
+        (ProposalStatus::Expired, 2)
+    );
+    // What went with it is told on the newer one.
+    let [lost] = &card(newer).warnings[..] else {
+        panic!("{:?}", card(newer).warnings);
+    };
+    assert!(
+        lost.contains("takes the place of an earlier proposal"),
+        "{lost}"
+    );
+    assert!(lost.contains("removed"), "{lost}");
+
+    // The plan is to go, and a session is to come into it.
+    let known = app.store().read(|reader| reader.get(plan)).unwrap().data;
+    let renamed = coach_core::model::Plan {
+        name: "Another".to_owned(),
+        ..known
+    };
+    let mut in_plan = PlannedSession::new(date(2026, 12, 30), "In the plan");
+    in_plan.plan = Some(plan);
+    let both = app
+        .propose_as_coach(draft(vec![
+            Change::ReplacePlan {
+                id: plan,
+                revision: None,
+                plan: renamed,
+            },
+            Change::CreateSession(in_plan),
+        ]))
+        .await
+        .unwrap()
+        .id;
+    let gone = Change::RemovePlan {
+        id: plan,
+        revision: None,
+    };
+    app.propose_as_coach(draft(vec![gone])).await.unwrap();
+    assert_eq!(card(both).status, ProposalStatus::Expired);
     app.close().await;
 }
 

@@ -81,6 +81,22 @@ impl Standing {
     /// Of a proposal as it is now.
     #[must_use]
     pub fn of(card: &ProposalCard) -> Self {
+        let mut standing = Self::of_the_rest(card);
+        let is_open_or_done = matches!(
+            card.status,
+            ProposalStatus::Pending | ProposalStatus::Accepted
+        );
+        if is_open_or_done && !card.fallen.is_empty() {
+            standing.meaning.push_str(
+                " That is so of what is in `changes`: a newer proposal has taken the others \
+                 over, and what is in `taken_over` was not done by this one.",
+            );
+        }
+        standing
+    }
+
+    /// The same, whatever has fallen out of it.
+    fn of_the_rest(card: &ProposalCard) -> Self {
         if card.undone_at_unix_ms.is_some() {
             return Self::new(
                 "undone",
@@ -135,6 +151,15 @@ impl Standing {
     }
 }
 
+/// What has fallen out of a proposal, with why; none if nothing has.
+fn taken_over(card: &ProposalCard) -> Option<Vec<String>> {
+    let told = card.fallen.iter().map(|fallen| {
+        let because = fallen.because_text.to_lowercase();
+        format!("{}: {because}", fallen.line.whole())
+    });
+    (!card.fallen.is_empty()).then(|| told.collect())
+}
+
 fn card(card: &ProposalCard) -> Value {
     let standing = Standing::of(card);
     without_nulls(json!({
@@ -144,6 +169,7 @@ fn card(card: &ProposalCard) -> Value {
         // For one that still waits there is nothing to add.
         "meaning": (card.status != ProposalStatus::Pending).then_some(&standing.meaning),
         "changes": card.changes,
+        "taken_over": taken_over(card),
         "reason": card.reason,
         "rider_comment": (!card.answer.is_empty()).then_some(&card.answer),
         "closed_because": card.closed_because,
@@ -328,6 +354,7 @@ async fn put(call: Call, mut draft: Draft) -> Result<Done, ToolError> {
         "meaning": standing.meaning,
         "proposal_id": id,
         "changes": card.changes,
+        "taken_over": taken_over(&card),
         "rider_comment": (!card.answer.is_empty()).then_some(&card.answer),
     }));
     Ok(Done {

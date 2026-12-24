@@ -9752,6 +9752,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
             "lines": [
               {
@@ -9857,6 +9858,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
             "lines": [
               {
@@ -9954,6 +9956,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
             "lines": [
               {
@@ -10059,6 +10062,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
             "lines": [
               {
@@ -10128,7 +10132,7 @@
     }
   },
   "proposals, changed without asking": {
-    "revision": 9,
+    "revision": 10,
     "state": {
       "proposals": {
         "pending": [
@@ -10156,6 +10160,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
             "lines": [
               {
@@ -10218,6 +10223,114 @@
             "undone_text": null,
             "undone_unix_ms": null,
             "warnings": []
+          },
+          {
+            "about": null,
+            "about_id": null,
+            "about_kind": null,
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "Wed 30 Dec: Easy hour is added"
+            ],
+            "closed_because": null,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
+            "evidence": [],
+            "examples": [],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [
+              {
+                "because_text": "Replaced by a newer proposal",
+                "line": {
+                  "date": "2026-12-24",
+                  "date_text": "Thu 24 Dec",
+                  "day": "Thu 24 Dec",
+                  "fields": [
+                    {
+                      "after": "Tue 29 Dec",
+                      "before": "Thu 24 Dec",
+                      "name": "Day"
+                    }
+                  ],
+                  "text": "Endurance moves to Tue 29 Dec",
+                  "workout": null
+                },
+                "place": 0
+              }
+            ],
+            "id": "01a29e96-9b40-7000-8000-000000000001",
+            "lines": [
+              {
+                "date": "2026-12-30",
+                "date_text": "Wed 30 Dec",
+                "day": "Wed 30 Dec",
+                "fields": [
+                  {
+                    "after": "Easy hour",
+                    "before": null,
+                    "name": "Name"
+                  },
+                  {
+                    "after": "Wed 30 Dec",
+                    "before": null,
+                    "name": "Day"
+                  }
+                ],
+                "text": "Easy hour is added",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797958239000,
+            "made_text": "Tue 22 Dec, 17:50",
+            "made_unix_ms": 1797958239000,
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29e96-9b40-7000-8000-000000000001"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Accept",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29e96-9b40-7000-8000-000000000001",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
+            "reason": "A rest day helps.",
+            "source": "coach",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
+            "topics": [
+              "calendar"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
           }
         ],
         "recent": [
@@ -10233,14 +10346,15 @@
               "Thu 24 Dec: Endurance changes: its steps, its length, its notes, the name of its workout, its description and its tags"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958241000,
+            "decided_at_unix_ms": 1797958239000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958241000,
+            "decided_unix_ms": 1797958239000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29ea8-db20-756a-9c7c-2e5e5c83f3eb",
             "lines": [
               {
@@ -10401,9 +10515,9 @@
                 }
               }
             ],
-            "made_at_unix_ms": 1797958241000,
+            "made_at_unix_ms": 1797958239000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958241000,
+            "made_unix_ms": 1797958239000,
             "offers": [
               {
                 "about_text": null,
@@ -10444,14 +10558,15 @@
               "Wed 23 Dec: Endurance moves to Thu 24 Dec"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958241000,
+            "decided_at_unix_ms": 1797958239000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958241000,
+            "decided_unix_ms": 1797958239000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29ea8-db20-77bd-8dc2-daa07e4b3936",
             "lines": [
               {
@@ -10469,9 +10584,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958241000,
+            "made_at_unix_ms": 1797958239000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958241000,
+            "made_unix_ms": 1797958239000,
             "offers": [
               {
                 "about_text": null,
@@ -10512,9 +10627,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -10542,6 +10657,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29ea8-d738-761a-9e0c-0ce4e43411db",
             "lines": [
               {
@@ -10559,9 +10675,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [],
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
@@ -10570,9 +10686,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958240000,
+            "undone_at_unix_ms": 1797958238000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958240000,
+            "undone_unix_ms": 1797958238000,
             "warnings": []
           }
         ]
@@ -10608,6 +10724,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
             "lines": [
               {
@@ -10685,9 +10802,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -10715,6 +10832,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29ea8-d738-761a-9e0c-0ce4e43411db",
             "lines": [
               {
@@ -10732,9 +10850,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [],
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
@@ -10743,9 +10861,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958240000,
+            "undone_at_unix_ms": 1797958238000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958240000,
+            "undone_unix_ms": 1797958238000,
             "warnings": []
           },
           {
@@ -10762,9 +10880,9 @@
               "FTP 210 → 107 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [
               "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
             ],
@@ -10794,6 +10912,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29ea8-d738-75c0-a417-d228e0034398",
             "lines": [
               {
@@ -10811,9 +10930,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [],
             "reason": "Result of your ramp test.",
             "source": "app",
@@ -10839,9 +10958,9 @@
               "FTP 210 → 215 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -10869,6 +10988,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
             "lines": [
               {
@@ -10944,6 +11064,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
             "lines": [
               {
@@ -11049,6 +11170,7 @@
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
+            "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
             "lines": [
               {

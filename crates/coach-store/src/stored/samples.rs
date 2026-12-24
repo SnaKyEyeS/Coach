@@ -8,9 +8,9 @@ use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
-    EntityLink, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, LibraryWorkout,
-    LogEntry, Message, PendingOperation, Phase, Plan, PlanFile, PlanSession, PlanWorkout,
-    PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal,
+    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp,
+    LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile, PlanSession,
+    PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal,
     ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus,
     SettingChange, Sex, Source, Speaker, SyncOperation, SyncState, WorkoutOrigin, WorkoutRef,
     ZoneBasis,
@@ -384,6 +384,15 @@ fn proposal(status: ProposalStatus) -> Proposal {
             about: Some(EntityLink::Ride(id("ride"))),
             expires_at: Some(now()),
         },
+        fallen: vec![Fallen {
+            place: 40,
+            change: Change::SetProfile(ProfileEntry {
+                from: date(2026, 12, 24),
+                value: ProfileValue::Ftp(200),
+                note: String::new(),
+            }),
+            because: "A newer one says otherwise.".to_owned(),
+        }],
         status,
         decision: (status != ProposalStatus::Pending).then(|| Decision {
             at: now(),

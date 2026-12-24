@@ -28,6 +28,7 @@
 
 mod gate;
 mod server;
+mod trial;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -622,6 +623,12 @@ fn recorded_ride(run: &mut Run, app: &AppSide) {
 #[test]
 #[ignore = "writes to a real account: see the head of this file"]
 fn the_first_real_write() {
+    let (athlete, key) = real_account();
+    first_real_write(REAL_SERVER, &athlete, &key, Duration::from_secs(2));
+}
+
+/// Whose account it is, and its key. Neither is ever printed.
+fn real_account() -> (String, String) {
     let variable = |name: &str| std::env::var(name).unwrap_or_default();
     assert_eq!(
         variable("COACH_REAL_ICU"),
@@ -634,12 +641,7 @@ fn the_first_real_write() {
         !athlete.is_empty() && !key.is_empty(),
         "INTERVALS_ICU_ATHLETE_ID or INTERVALS_ICU_API_KEY is not set"
     );
-    first_real_write(
-        REAL_SERVER,
-        athlete.trim(),
-        key.trim(),
-        Duration::from_secs(2),
-    );
+    (athlete.trim().to_owned(), key.trim().to_owned())
 }
 
 /// Runs it against a server of our own; whether it came to its end.

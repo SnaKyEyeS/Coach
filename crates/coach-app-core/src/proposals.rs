@@ -76,6 +76,9 @@ pub struct ProposalCard {
     pub changes: Vec<String>,
     /// The same with the day of each apart from its text.
     pub lines: Vec<ChangeLine>,
+    /// What has fallen out of it while it waited, because a newer proposal has decided it:
+    /// to be shown struck through. Accepting the proposal does nothing of it.
+    pub fallen: Vec<FallenLine>,
     /// Why.
     pub reason: String,
     /// What it rests on.
@@ -154,6 +157,18 @@ pub enum AboutKind {
     Proposal,
     /// A conversation with the coach.
     Conversation,
+}
+
+/// A change that has fallen out of a proposal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FallenLine {
+    /// Where it stood among all the lines at first, from 0: it goes back there when the
+    /// lines and these are shown together.
+    pub place: u32,
+    /// What it said.
+    pub line: ChangeLine,
+    /// Why it is gone: "Replaced by a newer proposal".
+    pub because_text: String,
 }
 
 /// What a proposal is about: where in the app it belongs.
@@ -239,6 +254,7 @@ pub(crate) fn card(
     let profile = &rider.profile;
     let Proposal {
         draft,
+        fallen,
         status,
         decision,
     } = &record.data;
@@ -253,6 +269,11 @@ pub(crate) fn card(
         .iter()
         .map(|change| describe(change, profile, &before))
         .collect();
+    let fallen = fallen.iter().map(|fallen| FallenLine {
+        place: fallen.place,
+        line: describe(&fallen.change, profile, &before),
+        because_text: capitalised(&fallen.because),
+    });
     // None if there is nothing to take back, or it was.
     let obstacle = decision
         .as_ref()
@@ -306,6 +327,7 @@ pub(crate) fn card(
         made_at_unix_ms: record.created_at.as_millisecond(),
         changes: lines.iter().map(ChangeLine::whole).collect(),
         lines,
+        fallen: fallen.collect(),
         reason: draft.reason.clone(),
         evidence: draft.evidence.clone(),
         about: draft.about,
@@ -662,10 +684,64 @@ fn lost_with(
 /// Why a proposal gave way to another.
 const REPLACED: &str = "replaced by a newer proposal";
 
-/// Makes a proposal, whoever it is from. Earlier ones that wait and cannot hold beside it
-/// are closed: those about the same session, figure, setting, workout or plan, and those
-/// that would make the same. The others stay open. One is closed as a whole: it was put
-/// to the rider as a whole. What else it said is told on the newer one.
+fn capitalised(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_uppercase().to_string());
+    first.unwrap_or_default() + letters.as_str()
+}
+
+/// Whether what is left of a proposal hangs on what would fall out of it. A plan is judged as
+/// a whole. And where something is added and something else deleted, the one may be for the
+/// other: a swap must not become a mere deletion.
+fn hangs_together(fallen: &[&Change], rest: &[&Change]) -> bool {
+    use Change::{
+        CreatePlan, CreateSession, CreateWorkout, RemovePlan, RemoveSession, RemoveWorkout,
+        ReplacePlan,
+    };
+    let any = |changes: &[&Change], is_it: fn(&Change) -> bool| changes.iter().any(|c| is_it(c));
+    let is_of_a_plan = |change: &Change| {
+        matches!(
+            change,
+            CreatePlan(_) | ReplacePlan { .. } | RemovePlan { .. }
+        )
+    };
+    let adds = |change: &Change| matches!(change, CreateSession(_) | CreateWorkout(_));
+    let deletes = |change: &Change| {
+        matches!(
+            change,
+            RemoveSession { .. } | RemoveWorkout { .. } | RemovePlan { .. }
+        )
+    };
+    any(fallen, is_of_a_plan) || (any(fallen, adds) && any(rest, deletes))
+}
+
+/// Has an earlier proposal give way to a newer one: only what the newer one decides falls
+/// out of it, and the rest stays open (the owner, 2026-12-24). It is closed if nothing is
+/// left, if the rest hangs on what falls, or if the rest cannot be carried out any more.
+fn give_way(
+    writer: &mut Writer<'_>,
+    newer: &Draft,
+    earlier: &Record<Proposal>,
+) -> std::result::Result<(), coach_store::Error> {
+    let subjects: Vec<_> = newer.changes.iter().map(subject).collect();
+    let changes = &earlier.data.draft.changes;
+    let (fallen, rest): (Vec<_>, Vec<_>) = changes
+        .iter()
+        .enumerate()
+        .partition(|(_, change)| subjects.contains(&subject(change)));
+    let only = |of: &[(usize, _)]| of.iter().map(|(_, change)| *change).collect::<Vec<_>>();
+    let places: Vec<usize> = fallen.iter().map(|(place, _)| *place).collect();
+    let is_whole = rest.is_empty() || hangs_together(&only(&fallen), &only(&rest));
+    if is_whole || writer.give_way(earlier.id, &places, REPLACED).is_err() {
+        writer.close_proposal(earlier.id, REPLACED)?;
+    }
+    Ok(())
+}
+
+/// Makes a proposal, whoever it is from. Earlier ones that wait and cannot hold beside it,
+/// those about the same session, figure, setting, workout or plan, and those that would
+/// make the same, give way as far as they have to. What is lost with one that is closed is
+/// told on the newer one.
 pub(crate) fn put(
     writer: &mut Writer<'_>,
     source: Source,
@@ -674,7 +750,7 @@ pub(crate) fn put(
     let made = writer.propose(source, draft)?;
     for earlier in writer.proposals(ProposalStatus::Pending)? {
         if earlier.id != made.id && is_at_odds(&made.data.draft, &earlier.data.draft) {
-            writer.close_proposal(earlier.id, REPLACED)?;
+            give_way(writer, &made.data.draft, &earlier)?;
         }
     }
     Ok(made)

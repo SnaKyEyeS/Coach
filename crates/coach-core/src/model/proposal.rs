@@ -302,13 +302,29 @@ pub struct Decision {
     pub undone_at: Option<Timestamp>,
 }
 
+/// A change that has fallen out of a proposal before the rider answered it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fallen {
+    /// Where it stood among the changes when the proposal was made, from 0.
+    pub place: u32,
+    /// The change.
+    pub change: Change,
+    /// Why: "replaced by a newer proposal".
+    pub because: String,
+}
+
 /// A suggestion to the rider, by the coach or by the app: who made it is the
 /// record's [`Source`](super::Source).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Proposal {
-    /// What is suggested.
+    /// What is suggested. What has fallen out of it is not in it any more.
     pub draft: Draft,
+    /// What a newer proposal has decided instead, while this one waited: it is shown, and
+    /// not carried out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallen: Vec<Fallen>,
     /// Where it stands.
     pub status: ProposalStatus,
     /// How it ended, unless it is pending.
@@ -320,6 +336,7 @@ impl From<Draft> for Proposal {
     fn from(draft: Draft) -> Self {
         Self {
             draft,
+            fallen: Vec::new(),
             status: ProposalStatus::Pending,
             decision: None,
         }

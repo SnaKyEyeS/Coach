@@ -40,7 +40,7 @@ pub use profile::{
     HeartRateZones, Profile, ProfileEntry, ProfileField, ProfileValue, RiderOn, Sex, ZoneBasis,
 };
 pub use proposal::{
-    Change, Decision, Draft, Former, Proposal, ProposalStatus, Reversal, SettingChange,
+    Change, Decision, Draft, Fallen, Former, Proposal, ProposalStatus, Reversal, SettingChange,
 };
 pub use record::{EntityLink, Record, Source};
 pub use sync::{PendingOperation, SyncOperation, SyncState};

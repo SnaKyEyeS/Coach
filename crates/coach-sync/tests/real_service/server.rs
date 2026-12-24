@@ -89,7 +89,8 @@ fn answer(contents: &mut Contents, habits: &Habits, line: &str, body: &[u8]) -> 
     } else if path == format!("/athlete/{ATHLETE}/activities") {
         rides(contents, habits, method, query, body)
     } else if let Some(id) = path.strip_prefix(&format!("/athlete/{ATHLETE}/events")) {
-        entry(contents, habits, method, id.trim_start_matches('/'), body)
+        let (status, found) = entry(contents, habits, method, id.trim_start_matches('/'), body);
+        (status, within(found, query))
     } else {
         (404, json!({}))
     };
@@ -97,6 +98,25 @@ fn answer(contents: &mut Contents, habits: &Habits, line: &str, body: &[u8]) -> 
         return (500, json!({}));
     }
     answer
+}
+
+/// Of a list, what lies on the days that are asked for.
+fn within(mut found: Value, query: &str) -> Value {
+    let asked = |name: &str| {
+        let mut parts = query.split('&').filter_map(|part| part.split_once('='));
+        parts.find(|(key, _)| *key == name).map(|(_, day)| day)
+    };
+    if let (Some(entries), Some(first), Some(last)) =
+        (found.as_array_mut(), asked("oldest"), asked("newest"))
+    {
+        entries.retain(|entry| {
+            let day = entry["start_date_local"]
+                .as_str()
+                .and_then(|at| at.get(..10));
+            day.is_none_or(|day| (first..=last).contains(&day))
+        });
+    }
+    found
 }
 
 fn entry(

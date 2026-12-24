@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{
-    Change, Decision, Draft, EntityLink, Former, Id, LibraryWorkout, Plan, PlannedSession,
+    Change, Decision, Draft, EntityLink, Fallen, Former, Id, LibraryWorkout, Plan, PlannedSession,
     ProfileEntry, Proposal, ProposalStatus, Record, Reversal, Source,
 };
 use coach_core::problem::Validate as _;
@@ -97,6 +97,49 @@ impl Writer<'_> {
         self.decide(record, ProposalStatus::Declined, decision)
     }
 
+    /// Takes changes out of a proposal that nobody has decided on, by their places in its
+    /// draft: something else has decided them. The rest stays open. They are kept beside it.
+    ///
+    /// # Errors
+    /// [`Error::NotPending`]; whatever accepting the rest would give, also if there is none;
+    /// or another [`Error`]. The proposal is then as it was.
+    pub fn give_way(
+        &mut self,
+        id: Id<Proposal>,
+        places: &[usize],
+        because: &str,
+    ) -> Result<Record<Proposal>, Error> {
+        let record = self.pending(id)?;
+        let mut proposal = record.data;
+        let count = proposal.draft.changes.len() + proposal.fallen.len();
+        let has_fallen = |place: &u32| proposal.fallen.iter().any(|one| one.place == *place);
+        // Those that are left keep the places they had at first.
+        let first: Vec<u32> = (0..count as u32).filter(|p| !has_fallen(p)).collect();
+        let changes = std::mem::take(&mut proposal.draft.changes);
+        for (at, (place, change)) in first.into_iter().zip(changes).enumerate() {
+            if places.contains(&at) {
+                proposal.fallen.push(Fallen {
+                    place,
+                    change,
+                    because: because.to_owned(),
+                });
+            } else {
+                proposal.draft.changes.push(change);
+            }
+        }
+        proposal.fallen.sort_by_key(|fallen| fallen.place);
+        proposal
+            .draft
+            .validate()
+            .map_err(|problems| Error::Invalid {
+                what: "proposal",
+                problems,
+            })?;
+        let draft = &proposal.draft;
+        self.rehearse(|writer| writer.carry_out(record.source, draft))?;
+        self.replace(record.id, proposal, Some(record.revision))
+    }
+
     /// Closes a proposal that nobody has decided on, because it makes no sense any more.
     /// It counts as expired, not as declined: the rider has said nothing.
     ///
@@ -127,6 +170,7 @@ impl Writer<'_> {
         let cannot = |why: &str| Error::CannotUndo(why.to_owned());
         let Proposal {
             draft,
+            fallen,
             status,
             decision,
         } = record.data.clone();
@@ -181,6 +225,7 @@ impl Writer<'_> {
         decision.undone_at = Some(self.now());
         let proposal = Proposal {
             draft,
+            fallen,
             status,
             decision: Some(decision),
         };

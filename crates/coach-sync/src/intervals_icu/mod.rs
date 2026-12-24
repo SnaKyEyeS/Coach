@@ -1,10 +1,13 @@
 //! intervals.icu.
 //!
 //! Facts and their state: reading (rider, fitness, activities, calendar) was
-//! checked against a real account. **Everything that writes follows the published
-//! specification (`https://intervals.icu/api/v1/docs`) and was only tried against a
-//! server of our own**: creating, changing and deleting calendar entries, and
-//! uploading rides.
+//! checked against a real account. Of what writes, **creating, changing and deleting one
+//! calendar entry was seen on the real service** (2026-12-24, `tests/real_service`): it is
+//! taken without a `uid` (the service gives it one of its own), `external_id` comes back,
+//! and a change that leaves the type out keeps it. Seen only for an entry at midnight of the
+//! type "Ride", as the app makes them. **Everything else that writes follows the published
+//! specification (`https://intervals.icu/api/v1/docs`) and was only tried against a server
+//! of our own**: uploading rides, and what becomes of a time of day set there.
 //!
 //! How each thing is sent:
 //!

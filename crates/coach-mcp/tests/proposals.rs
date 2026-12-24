@@ -191,6 +191,45 @@ async fn one_that_a_newer_one_replaced_is_not_told_as_left_undecided() {
     assert_eq!(closed["closed_because"], "replaced by a newer proposal");
 }
 
+/// The coach is told which of its changes a newer proposal has taken over, or it would take
+/// them for made.
+#[tokio::test]
+async fn what_a_newer_one_took_over_is_not_told_as_accepted() {
+    let bench = Bench::with_wait(Duration::from_millis(50)).await;
+    let (session, _, _) = next_session(&bench).await;
+    let mut both = move_to(&session, "2027-02-01");
+    let easy = json!({"create_session": {"date": "2027-02-03", "title": "Easy hour"}});
+    both["changes"].as_array_mut().unwrap().push(easy);
+    let first = bench.get("propose", both).await;
+    assert_eq!(first.get("taken_over"), None, "{first}");
+    bench.get("propose", move_to(&session, "2027-02-02")).await;
+    let id = &first["proposal_id"];
+    let listed = |of: Value, which: &str| {
+        let mut all = of[which].as_array().unwrap().clone().into_iter();
+        all.find(|card| card["id"] == *id).unwrap()
+    };
+    let waiting = listed(bench.get("list_proposals", json!({})).await, "pending");
+    assert_eq!(waiting["changes"].as_array().unwrap().len(), 1);
+    let taken = waiting["taken_over"][0].as_str().unwrap();
+    assert!(
+        taken.contains("Mon 1 Feb") && taken.contains("replaced by a newer"),
+        "{taken}"
+    );
+
+    bench
+        .app
+        .accept(id.as_str().unwrap().parse().unwrap())
+        .await
+        .unwrap();
+    let done = listed(bench.get("list_proposals", json!({})).await, "recent");
+    assert_eq!(done["outcome"], "accepted");
+    let meaning = done["meaning"].as_str().unwrap();
+    assert!(
+        meaning.contains("what is in `taken_over` was not done"),
+        "{meaning}"
+    );
+}
+
 #[tokio::test]
 async fn freedom_applies_at_once_but_never_to_figures_and_settings() {
     let bench = Bench::with_wait(Duration::from_millis(100)).await;

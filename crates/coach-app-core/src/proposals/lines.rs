@@ -71,7 +71,7 @@ impl ChangeLine {
     }
 
     /// Both in one line.
-    pub(super) fn whole(&self) -> String {
+    pub fn whole(&self) -> String {
         match &self.day {
             Some(day) => format!("{day}: {}", self.text),
             None => self.text.clone(),

@@ -21,13 +21,48 @@ use ureq::Agent;
 
 use crate::NAME;
 
-/// Writes in the whole run, the cleaning up included.
-const MOST_WRITES: usize = 12;
-/// Of those, all that do not delete: enough stay to delete whatever was made.
-const MOST_WITHOUT_DELETING: usize = 7;
-/// Of those, the ones that make something.
-const MOST_MADE: usize = 5;
 const MOST_READS: usize = 80;
+
+/// How much a run may write.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Writes in the whole run, the cleaning up included.
+    pub writes: usize,
+    /// Of those, all that do not delete: enough stay to delete whatever was made.
+    pub without_deleting: usize,
+    /// Of those, the ones that make something.
+    pub made: usize,
+    /// Of those, the ones that change something.
+    pub changed: usize,
+}
+
+impl Limits {
+    /// Of the first real write.
+    pub const FIRST: Self = Self {
+        writes: 12,
+        without_deleting: 7,
+        made: 5,
+        changed: 7,
+    };
+    /// Of the trial in `trial.rs`: one is made, changed once and deleted. A second deletion
+    /// is only for cleaning up.
+    pub const TRIAL: Self = Self {
+        writes: 4,
+        without_deleting: 2,
+        made: 1,
+        changed: 1,
+    };
+}
+
+/// A write that was let through, with what was sent and the status it was answered with.
+#[derive(Debug, Clone)]
+pub struct Seen {
+    pub method: String,
+    /// Without the address, which names the athlete.
+    pub query: String,
+    pub sent: Value,
+    pub status: u16,
+}
 
 /// Something this run has made there.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,6 +97,7 @@ struct State {
     /// With whether it is deleted again.
     made: BTreeMap<Made, bool>,
     refusals: Vec<String>,
+    seen: Vec<Seen>,
     /// The next answer to something being made does not reach the client.
     loses_answer: bool,
 }
@@ -71,6 +107,9 @@ struct Shared {
     athlete: String,
     authorization: String,
     agent: Agent,
+    limits: Limits,
+    /// Names nobody: neither the athlete nor what is made there.
+    is_discreet: bool,
     state: Mutex<State>,
 }
 
@@ -92,6 +131,11 @@ pub fn say(text: &str) {
 
 impl Gate {
     pub fn new(server: &str, athlete: &str, key: &str) -> Self {
+        Self::with(server, athlete, key, Limits::FIRST, false)
+    }
+
+    /// The same with other limits. A discreet one prints no identifier.
+    pub fn with(server: &str, athlete: &str, key: &str, limits: Limits, is_discreet: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let config = Agent::config_builder()
@@ -107,6 +151,8 @@ impl Gate {
             athlete: athlete.to_owned(),
             authorization: format!("Basic {}", BASE64_STANDARD.encode(format!("API_KEY:{key}"))),
             agent: config.build().into(),
+            limits,
+            is_discreet,
             state: Mutex::default(),
         });
         let gate = Self { address, shared };
@@ -126,6 +172,24 @@ impl Gate {
 
     pub fn athlete(&self) -> &str {
         &self.shared.athlete
+    }
+
+    /// Every write with its answer's status.
+    pub fn seen(&self) -> Vec<Seen> {
+        self.state().seen.clone()
+    }
+
+    /// Prints it, without identifiers if this one is discreet.
+    fn say(&self, text: &str) {
+        let mut text = text.to_owned();
+        if self.shared.is_discreet {
+            text = text.replace(&self.shared.athlete, "<athlete>");
+            for made in self.state().made.keys() {
+                let (Made::Entry(id) | Made::Ride(id)) = made;
+                text = text.replace(id.as_str(), "<entry>");
+            }
+        }
+        say(&text);
     }
 
     /// The next answer to something being made is lost on its way back.
@@ -160,7 +224,9 @@ impl Gate {
     pub fn adopt(&self, made: Made) {
         let mut state = self.state();
         state.made.entry(made).or_insert_with_key(|made| {
-            say(&format!("  found: {made}"));
+            if !self.shared.is_discreet {
+                say(&format!("  found: {made}"));
+            }
             false
         });
     }
@@ -213,6 +279,7 @@ impl Gate {
     fn admit(&self, method: &str, path: &str, body: &[u8]) -> Result<(), String> {
         let short = path.split('?').next().unwrap_or_default();
         let is_allowed = method == "GET" || self.is_allowed(method, path, body);
+        let limits = self.shared.limits;
         let mut state = self.state();
         let count = |method: &str| {
             let like = |write: &&String| write.starts_with(method);
@@ -222,9 +289,11 @@ impl Gate {
             Some("it is not about anything of this run")
         } else if method == "GET" {
             (state.reads >= MOST_READS).then_some("too many reads")
-        } else if state.writes.len() >= MOST_WRITES
-            || (method != "DELETE" && state.writes.len() - count("DELETE") >= MOST_WITHOUT_DELETING)
-            || (method == "POST" && count("POST") >= MOST_MADE)
+        } else if state.writes.len() >= limits.writes
+            || (method != "DELETE"
+                && state.writes.len() - count("DELETE") >= limits.without_deleting)
+            || (method == "POST" && count("POST") >= limits.made)
+            || (method == "PUT" && count("PUT") >= limits.changed)
         {
             Some("too many writes")
         } else {
@@ -241,8 +310,9 @@ impl Gate {
             state.writes.push(format!("{method} {short}"));
             let count = state.writes.len();
             drop(state);
-            say(&format!(
-                "  write {count} of at most {MOST_WRITES}: {method} {short}"
+            self.say(&format!(
+                "  write {count} of at most {}: {method} {short}",
+                limits.writes
             ));
         }
         Ok(())
@@ -283,6 +353,15 @@ impl Gate {
         if (200..300).contains(&status) {
             self.note(method, path, &bytes);
         }
+        if method != "GET" {
+            let sent = body.as_ref().map(|(_, sent)| serde_json::from_slice(sent));
+            self.state().seen.push(Seen {
+                method: method.to_owned(),
+                query: path.split_once('?').map_or("", |(_, q)| q).to_owned(),
+                sent: sent.and_then(Result::ok).unwrap_or_default(),
+                status,
+            });
+        }
         Ok((status, bytes))
     }
 
@@ -307,8 +386,8 @@ impl Gate {
                 } else {
                     Made::Ride(id)
                 };
-                say(&format!("  MADE THERE: {made}"));
-                self.state().made.insert(made, false);
+                self.state().made.insert(made.clone(), false);
+                self.say(&format!("  MADE THERE: {made}"));
             }
         }
     }

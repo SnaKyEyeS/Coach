@@ -28,7 +28,9 @@ use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_core::model::settings::SettingValue;
-use coach_core::model::{Bike, Change, Draft, Id, LogEntry, ProfileEntry, ProfileValue, Source};
+use coach_core::model::{
+    Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Source,
+};
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
@@ -606,8 +608,24 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let tempo = Workout::new("Tempo")
         .step(Step::new(Duration::from_secs(1200), Target::percent(80.0)).with_cue("Steady"));
     let freedom = SettingValue::Text("sessions".to_owned());
-    app.set_setting("coach.freedom", freedom).await.unwrap();
     let moved = app.calendar().latest().next.clone().unwrap();
+    // One that waits, of which the next takes a part over.
+    let easy = PlannedSession::new(date(2026, 12, 30), "Easy hour");
+    let rest = Change::MoveSession {
+        id: moved.id,
+        revision: None,
+        to: date(2026, 12, 29),
+    };
+    app.propose_as_coach(Draft {
+        changes: vec![rest, Change::CreateSession(easy)],
+        reason: "A rest day helps.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    })
+    .await
+    .unwrap();
+    app.set_setting("coach.freedom", freedom).await.unwrap();
     let draft = Draft {
         changes: vec![Change::MoveSession {
             id: moved.id,

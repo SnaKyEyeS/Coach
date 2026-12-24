@@ -179,6 +179,55 @@ fn the_data_of_every_version_is_read_whole() {
     }
 }
 
+/// What the owner has: a data directory of version 2, with proposals that wait. It is copied
+/// as it was before anything is done to it, nothing of it is lost, and an earlier proposal
+/// can then give way in part.
+#[test]
+fn from_version_2_a_waiting_proposal_can_give_way_in_part() {
+    let root = directory_of(2);
+    let database = root.path().join("coach.db");
+    // One that can be carried out, in the words of version 2.
+    let add = |day: &str, title: &str| {
+        let session = json!({"date": day, "title": title, "status": "planned"});
+        json!({"create_session": session})
+    };
+    let changes = [
+        add("2026-12-26", "One"),
+        add("2026-12-27", "Two"),
+        add("2026-12-28", "Three"),
+    ];
+    let draft = json!({"changes": changes, "reason": "Because."});
+    alter(root.path(), "proposal", |data| {
+        if data["status"] == "pending" {
+            data["draft"] = draft.clone();
+        }
+    });
+    let before = rows(&database);
+    let store = open(root.path());
+    assert_eq!(rows(&database), before);
+
+    let copies = fs::read_dir(store.data_dir().backups()).unwrap();
+    let mut copies = copies.map(|entry| entry.unwrap().path());
+    let is_it = |path: &PathBuf| path.to_string_lossy().ends_with("-before-version-3.db");
+    let copy = &copies.find(is_it).unwrap();
+    assert_eq!(rows(copy), before);
+    let copied = Connection::open(copy).unwrap();
+    assert_eq!(crate::schema::version(&copied).unwrap(), 2);
+
+    let waiting = store.read(|r| r.proposals(coach_core::model::ProposalStatus::Pending));
+    let waiting = waiting.unwrap().remove(0);
+    let count = waiting.data.draft.changes.len();
+    assert!(count > 2 && waiting.data.fallen.is_empty());
+    let given = store
+        .write(|w| w.give_way(waiting.id, &[1], "replaced"))
+        .unwrap();
+    assert_eq!(given.data.draft.changes.len(), count - 1);
+    assert_eq!(given.data.fallen[0].change, waiting.data.draft.changes[1]);
+    drop(store);
+    let again = open(root.path()).read(|r| r.get(waiting.id)).unwrap();
+    assert_eq!(again.data, given.data);
+}
+
 /// A released migration is never edited: a new database is made exactly as the old ones
 /// were.
 #[test]

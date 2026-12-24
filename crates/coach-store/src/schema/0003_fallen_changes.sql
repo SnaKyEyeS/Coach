@@ -1,0 +1,6 @@
+-- New: the optional field `fallen` of a proposal. It holds the changes that a newer proposal
+-- has decided instead while this one waited: `place`, `change`, `because`. A proposal from
+-- before has none, and what gave way as a whole stays closed as it is.
+--
+-- Nothing is rewritten. The version keeps away an app that does not know the field: it
+-- would lose it in the next row it writes.
