@@ -64,6 +64,10 @@ const LONGEST_LEAD: f64 = 60.0;
 /// How long a turn in the wind is, in seconds: for one who does no work, and for one who
 /// does all of it.
 const TURN_S: (f64, f64) = (6.0, 45.0);
+/// So long before the line, in seconds, nobody wants to be in front any more, and how likely
+/// one gives it up in a second.
+const LAST_TURNS: f64 = 75.0;
+const LETS_OTHERS_LEAD: f64 = 0.15;
 /// Between which multiples of that a turn may be. No two are alike.
 const TURNS_VARY: (f64, f64) = (0.3, 1.7);
 
@@ -346,8 +350,11 @@ impl Bot {
             let length = none + (all - none) * self.style.traits().work;
             at.now_s + length * self.chance.between(TURNS_VARY.0, TURNS_VARY.1)
         });
-        behind > ahead
-            && (at.now_s > until_s || self.legs.freshness() < f64::midpoint(SPARED.0, SPARED.1))
+        // Nobody likes to lead the others to the line.
+        let is_late = self.up_to_the_line(at).as_secs_f64() < LAST_TURNS;
+        let is_over = at.now_s > until_s || is_late && self.chance.happens(LETS_OTHERS_LEAD);
+        let is_tired = self.legs.freshness() < f64::midpoint(SPARED.0, SPARED.1);
+        behind > ahead && (is_over || is_tired)
     }
 
     /// The power it sets in the wind, on the level.

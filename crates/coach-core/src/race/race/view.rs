@@ -50,7 +50,7 @@ pub struct WheelView {
     pub rider: RiderId,
     /// How far ahead it is, in metres.
     pub gap_m: f64,
-    /// What it takes to stay there at its present speed, in watts.
+    /// What it takes to stay there, in watts.
     pub power_w: f64,
 }
 
@@ -122,7 +122,7 @@ impl Race {
             Some(WheelView {
                 rider: RiderId::at(index),
                 gap_m: wheel.bike.distance().0 - along_m - BICYCLE_LENGTH,
-                power_w: hold.need_w(),
+                power_w: hold.takes_w(),
             })
         });
         HumanView {

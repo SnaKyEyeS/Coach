@@ -120,6 +120,8 @@ impl Person {
             self.legs.critical_power_w()
         };
         let is_at_the_front = me.wheel.is_none() && me.stance == Stance::Free;
+        // Nobody likes to lead the others to the line.
+        let turn_s = if left_s < 75.0 { 6 } else { TURN_S };
         self.leads_s = if is_at_the_front { self.leads_s + 1 } else { 0 };
         if me.stance == Stance::FallingBack
             && let Some(wanted) = back_to_the_end(mine, &riders, me.gradient)
@@ -132,7 +134,8 @@ impl Person {
                 (wheel.power_w * 1.01 + 30.0 * (wheel.gap_m - 1.0).clamp(0.0, 8.0)).min(most)
             }
             // At the front his turn, and then he eases off; alone he goes on.
-            _ if self.leads_s > TURN_S && mine.gap_m < 1.0 => 0.5 * ftp_w,
+            // The app sees that he is done when he gives clearly less than he did.
+            _ if self.leads_s > turn_s && mine.gap_m < 1.0 => 0.65 * self.given_w.max(0.5 * ftp_w),
             // As fast as it has gone so far, if that is not too hard.
             _ => {
                 let parameters = RidingParameters::default();
@@ -151,7 +154,7 @@ fn back_to_the_end(mine: &RiderView, riders: &[RiderView], gradient: GradePercen
         .filter(|view| view.group == mine.group && view.ranked.rider != RiderId::Human);
     let last = others.min_by(|a, b| a.place.along_m.total_cmp(&b.place.along_m))?;
     let to_go = mine.place.along_m - last.place.along_m + 2.5;
-    let slower = (0.25 * to_go.max(0.0)).sqrt().clamp(0.2, 1.3);
+    let slower = (0.25 * to_go.max(0.0)).sqrt().clamp(0.2, 0.7);
     let gain = 0.4 * (last.speed - slower - mine.speed);
     let parameters = RidingParameters::default();
     let power = parameters.power_at(mine.speed, gradient, 0.0, gain);

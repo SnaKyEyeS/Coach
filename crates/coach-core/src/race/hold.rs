@@ -109,8 +109,8 @@ pub(super) struct Hold {
     /// What the wheel takes, and what its speed takes in the wind.
     need_w: f64,
     wind_w: f64,
-    /// What the wheel takes, less where it slows down.
-    least_w: f64,
+    /// What it takes to do just as the wheel does, faster or slower.
+    takes_w: f64,
     /// For how long he has given clearly more, and clearly less, in seconds.
     more_s: f64,
     less_s: f64,
@@ -145,7 +145,7 @@ impl Hold {
             usual_w: 0.0,
             need_w: 0.0,
             wind_w: 0.0,
-            least_w: 0.0,
+            takes_w: 0.0,
             more_s: 0.0,
             less_s: 0.0,
             line_m,
@@ -166,9 +166,9 @@ impl Hold {
         self.wheel
     }
 
-    /// What that wheel takes at its present speed, in watts.
-    pub(super) fn need_w(&self) -> f64 {
-        self.need_w
+    /// What it takes to stay on that wheel, in watts: with what it gains and loses in speed.
+    pub(super) fn takes_w(&self) -> f64 {
+        self.takes_w
     }
 
     /// What is in the account, in joules.
@@ -268,14 +268,14 @@ impl Hold {
         let gaining = wheel.gaining.max(0.0);
         self.need_w += (need(rolling.shelter, gaining) - self.need_w) * smooth;
         self.wind_w += (need(0.0, gaining) - self.wind_w) * smooth;
-        self.least_w += (need(rolling.shelter, wheel.gaining) - self.least_w) * smooth;
+        self.takes_w += (need(rolling.shelter, wheel.gaining) - self.takes_w) * smooth;
         let enough = if self.stance == Stance::Passing {
             (STILL_MORE * self.wind_w).max(self.need_w + AT_LEAST_W / 4.0)
         } else {
             let more = (MORE * self.need_w).max(AT_LEAST_W);
             (self.need_w + more).max((1.0 + MORE_IN_THE_WIND) * self.wind_w)
         };
-        let less = (LESS * self.least_w).max(AT_LEAST_W);
+        let less = (LESS * self.takes_w).max(AT_LEAST_W);
         // Who sprints is not to wait.
         let times = (self.power_w - self.need_w) / (enough - self.need_w).max(1.0);
         let faster = (times / PLAINLY_MORE).clamp(1.0, 4.0);
@@ -285,7 +285,7 @@ impl Hold {
             || self.power_w > SPRINTING * self.wind_w;
         let is_more = is_there && self.power_w > enough;
         self.more_s = count(self.more_s, is_more, step_s * faster);
-        self.less_s = count(self.less_s, self.power_w < self.least_w - less, step_s);
+        self.less_s = count(self.less_s, self.power_w < self.takes_w - less, step_s);
     }
 
     /// Without a wheel ahead: at the front, or on the way back from there.

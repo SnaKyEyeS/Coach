@@ -603,9 +603,9 @@ fn the_human_can_leave_the_front() {
     // He eases off a little: enough to be let back, not to be left behind.
     let (mut fell_back, mut held) = (false, false);
     for _ in 0..60 {
-        let human = race.human();
-        let watts = if human.wheel.is_some() { 260 } else { 160 };
-        race.advance(Watts(watts), SECOND);
+        let wheel = race.human().wheel;
+        let watts = wheel.map_or(160.0, |w| w.power_w + 25.0 * (w.gap_m - 1.0).max(0.0));
+        race.advance(Watts(watts.min(400.0) as i16), SECOND);
         fell_back |= race.human().stance == Stance::FallingBack;
         held |= fell_back && race.human().stance == Stance::Holding;
     }
@@ -797,4 +797,37 @@ fn shelter_does_not_end_at_the_line() {
         }
     }
     assert!(largest < 0.1, "{largest}");
+}
+
+/// Who stands where at the start is drawn by lot, for the person too, and nobody starts ahead
+/// of the line.
+#[test]
+fn the_rows_are_drawn_by_lot() {
+    let course = road(&[(500.0, 0.0)]);
+    let mut rows = [0; 6];
+    for seed in 0..240 {
+        let race = equal(seed, 11, &course);
+        let along = |view: &RiderView| view.place.along_m;
+        assert!(race.riders().iter().all(|view| along(view) <= 0.0));
+        assert_eq!(race.riders()[0].place.along_m, 0.0);
+        rows[(-along(&me(&race)) / ROWS).round() as usize] += 1;
+    }
+    // 40 on average.
+    assert!(
+        rows.iter().all(|count| (20..=62).contains(count)),
+        "{rows:?}"
+    );
+}
+
+/// Whoever is behind one who does not start goes round him at once.
+#[test]
+fn nobody_waits_behind_one_who_does_not_start() {
+    for seed in 0..12 {
+        let mut race = equal(seed, 4, &road(&[(2000.0, 0.0)]));
+        race.advance(Watts(0), 25 * SECOND);
+        let views = race.riders();
+        let gap = views[3].gap_m;
+        assert!(gap < 60.0, "seed {seed}: the last one is {gap} m behind");
+        assert_eq!(views[4].ranked.rider, RiderId::Human);
+    }
 }
