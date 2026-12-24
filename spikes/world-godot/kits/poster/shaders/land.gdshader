@@ -46,6 +46,11 @@ void fragment() {
 		float aa = fwidth(q.x) + fwidth(q.y);
 		col = mix(hedge, col, clamp((edge - 1.6) / max(aa, 0.01) + 0.5, 0.0, 1.0));
 	} else {
+		// Mown swaths and grazed patches, so that a meadow is drawn, not filled.
+		float swath = (wp.x * 0.55 + wp.z * 0.32 + 34.0 * vnoise(wp.xz / 120.0)) / 13.0;
+		if (vnoise(wp.xz / 75.0 + 5.0) > 0.52 && fract(swath) < 0.42 && n.y > 0.8) {
+			col *= 1.13;
+		}
 		if (COLOR.r > 0.45 + 0.25 * wobble) {
 			col = forest;
 		}

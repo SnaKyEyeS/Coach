@@ -39,6 +39,7 @@ func progress() -> float:
 func finish(parent: Node3D) -> void:
 	if _group >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
 	_ground = world.ground_material(land)
 	for r: Array in _built:
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground)

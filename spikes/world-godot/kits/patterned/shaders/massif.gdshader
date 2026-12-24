@@ -35,15 +35,19 @@ void fragment() {
 	float d = dot(normalize(wn), normalize(light_dir));
 	vec3 col = d > 0.12 ? lit : shade;
 	if (ice) {
-		col = UV.x > 0.3 ? shade : lit;
-		float y = UV.y - (1.0 - UV.x * UV.x) * 80.0;
-		// Crevasses: thin broken arcs, bowed down the tongue.
-		float row = y / 85.0;
-		float w = fwidth(row) + 1e-4;
-		float on = 1.0 - smoothstep(0.09, 0.09 + w, abs(fract(row) - 0.5));
-		float broken = step(0.42, hash21(vec2(floor(row), floor(UV.x * 2.5 + floor(row) * 0.37))));
-		col = mix(col, ray, on * broken * step(60.0, y) * (1.0 - smoothstep(0.55, 0.75, abs(UV.x)))
-			* (1.0 - smoothstep(0.25, 0.7, w)) * 0.75);
+		// One river of ice: a shaded flank, two dark lines of stones riding
+		// it lengthwise, and broken ground only at its two steps.
+		col = UV.x > 0.25 + 0.08 * sin(UV.y * 0.006) ? shade : lit;
+		float wander = 0.07 * sin(UV.y * 0.0047) + 0.03 * sin(UV.y * 0.013);
+		float across = fwidth(UV.x) + 1e-4;
+		float line = max(1.0 - smoothstep(0.025, 0.025 + across, abs(UV.x - wander + 0.18)),
+			1.0 - smoothstep(0.018, 0.018 + across, abs(UV.x - wander * 1.4 - 0.22)));
+		col = mix(col, ray, line * 0.85 * (1.0 - smoothstep(0.1, 0.4, across)));
+		float falls = max(1.0 - smoothstep(60.0, 110.0, abs(UV.y - 330.0)), 1.0 - smoothstep(60.0, 130.0, abs(UV.y - 900.0)));
+		vec2 g = vec2(UV.x * 7.0, UV.y / 55.0);
+		float w = fwidth(g.y) + 1e-4;
+		float serac = step(0.55, hash21(floor(g + vec2(0.0, floor(g.x) * 0.5)))) * step(abs(fract(g.x) - 0.5), 0.3);
+		col = mix(col, ray, serac * step(fract(g.y + floor(g.x) * 0.5), 0.3) * falls * (1.0 - smoothstep(0.25, 0.7, w)));
 		if (abs(UV.x) > 0.84) {
 			col = shade * 0.7;
 		}

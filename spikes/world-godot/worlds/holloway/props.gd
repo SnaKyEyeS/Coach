@@ -19,39 +19,6 @@ static func _limb(kit: MeshKit, mat: String, points: Array, r0: float, r1: float
 		kit.tube(mat, points[i], points[i + 1], lerpf(r0, r1, f), lerpf(r0, r1, g), sides, Color.WHITE, f, g)
 
 
-## Roots spilling down a bank. Local +x points into the bank; the top is at the
-## origin and the foot about 2.6 m lower and 1.9 m towards the lane.
-static func roots(seed_: int) -> MeshKit:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 900 + seed_
-	var kit := MeshKit.new()
-	for i in 4:
-		var z := rng.randf_range(-0.7, 0.7)
-		var end := rng.randf_range(0.5, 0.95)
-		var phase := rng.randf() * TAU
-		var points := []
-		for k in 11:
-			points.append(_on_bank(k / 10.0 * end, z, phase))
-		var thick := rng.randf_range(0.035, 0.085)
-		_limb(kit, "root", points, thick, 0.012, 5)
-		# A fork or two, wandering off sideways.
-		for f in [3, 6]:
-			var fork := [points[f]]
-			var turn := rng.randf_range(-1.0, 1.0)
-			for k in range(1, 5):
-				var t := minf(f / 10.0 * end + k * 0.07, 1.0)
-				fork.append(_on_bank(t, z + turn * k * 0.22, phase + turn))
-			_limb(kit, "root", fork, thick * 0.45, 0.008, 4)
-	return kit
-
-
-## A point on the face of the bank, `t` from its top (0) to its foot (1).
-static func _on_bank(t: float, z: float, phase: float) -> Vector3:
-	var d := 0.55 - 2.6 * t + sin(t * 17.0 + phase) * 0.07
-	var y := -2.75 * smoothstep(0.05, 0.95, t) + 0.1 + sin(t * 23.0 + phase * 2.0) * 0.05
-	return Vector3(d, y, z * (0.4 + t) + sin(t * 8.0 + phase) * 0.26 + sin(t * 19.0 + phase) * 0.08)
-
-
 ## A great trunk that has come down across the lane and rests on both banks.
 ## Local x runs across the lane; `span` metres between its ends.
 static func fallen(seed_: int) -> MeshKit:
@@ -111,6 +78,32 @@ static func chapel() -> MeshKit:
 		kit.blob("door", Vector3(0, 1.4, z), Vector3(0.23, 0.23, 0.03), 1, 0.0, RandomNumberGenerator.new(), 1.0)
 		kit.box("candle", Vector3(0, 0.95, z * 1.04), Vector3(0.09, 0.18, 0.02), Color.WHITE)
 		kit.box("stone", Vector3(0, 0.5, z * 1.06), Vector3(0.6, 0.08, 0.14), Color.WHITE)
+	return kit
+
+
+## A fingerpost at a crossroads.
+static func signpost() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box("wood", Vector3(0, 1.2, 0), Vector3(0.14, 2.7, 0.14), Color.WHITE)
+	for e: Array in [[2.35, 0.0, 1.0], [2.05, PI / 2, 1.0], [1.75, PI, 0.9]]:
+		var b := Basis(Vector3.UP, e[1])
+		kit.box("whitewash", b * Vector3(0.45, 0, 0) + Vector3(0, e[0], 0), Vector3(0.85 * e[2], 0.22, 0.06), Color.WHITE, b)
+	kit.box("tile", Vector3(0, 2.62, 0), Vector3(0.24, 0.12, 0.24), Color.WHITE)
+	return kit
+
+
+## A kilometre stone at the foot of a climb: whitewashed, red capped.
+static func milestone() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box("whitewash", Vector3(0, 0.4, 0), Vector3(0.5, 0.9, 0.24), Color.WHITE)
+	kit.box("tile", Vector3(0, 0.92, 0), Vector3(0.54, 0.18, 0.28), Color.WHITE)
+	return kit
+
+
+## One length of a root: from x 0 to x 1, thick to thin.
+static func root_length() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.tube("root", Vector3(-0.04, 0, 0), Vector3(1.04, 0, 0), 1.0, 0.72, 5, Color.WHITE)
 	return kit
 
 

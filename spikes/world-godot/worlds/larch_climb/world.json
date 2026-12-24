@@ -1,0 +1,8 @@
+{
+	"id": "larch_climb",
+	"name": "The Larch Climb",
+	"description": "A rough lane up through larch wood towards three snow peaks",
+	"route": "route.json",
+	"length_m": 6740,
+	"climb_m": 197
+}

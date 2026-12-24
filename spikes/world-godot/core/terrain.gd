@@ -13,6 +13,7 @@ var _ground: Material
 var _jobs: Array[Callable] = []  ## array builders, run on worker threads
 var _built: Array = []  ## their results, in job order
 var _group := -1
+var batch := true  ## off (--no-batch): the pieces are drawn as built
 
 
 func _init(l: Landscape, p_world: World) -> void:
@@ -57,8 +58,9 @@ func arrays() -> Array:
 func finish(parent: Node3D) -> void:
 	if _group >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1  # spent: the pool forgets it, so nothing may ask after it
 	_ground = world.ground_material(land)
-	for r: Array in _joined():
+	for r: Array in (_joined() if batch else _built):
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground, r[4])
 	_road(parent)
 	_stream(parent)

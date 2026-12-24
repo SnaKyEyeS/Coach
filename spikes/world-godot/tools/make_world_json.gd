@@ -1,0 +1,70 @@
+extends SceneTree
+## Writes each world's `world.json`, the descriptor the application core reads
+## (.plans/app-core-2026-12-24.md, "Worlds"): id, name, description, the route
+## file, and the lap's length and climb as the route itself gives them. A name or
+## description already in the file is kept. With --check nothing is written and
+## the exit code is 1 if a file is missing or out of step.
+##
+## Usage: godot --headless --path . -s tools/make_world_json.gd [-- --check]
+
+const DESCRIPTIONS := {
+	"balcony_road": "A shelf road cut into warm rock above a deep valley",
+	"flemish_sky": "A Flemish dyke lane under painted cumulus",
+	"hairpins": "A high pass at first light: eight hairpins to the col",
+	"high_pasture": "Open alpine grass in flower, cold tarns and summits",
+	"holloway": "A sunken Flemish lane in deep summer",
+	"larch_climb": "A rough lane up through larch wood towards three snow peaks",
+}
+
+
+func _init() -> void:
+	var check := OS.get_cmdline_user_args().has("--check")
+	var stale := 0
+	for id: String in World.ids():
+		var world := World.load_world(id)
+		if not world:
+			stale += 1
+			continue
+		var path := world.dir().path_join("world.json")
+		var old: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {}
+		if not old is Dictionary:
+			old = {}
+		var route := Route.load_file(world.route_path())
+		var card := {
+			"id": id,
+			"name": old.get("name", _title(world, id)),
+			"description": old.get("description", DESCRIPTIONS.get(id, _title(world, id))),
+			"route": world.route_path().get_file(),
+			"length_m": roundi(route.length),
+			"climb_m": roundi(_climb(route)),
+		}
+		var text := JSON.stringify(card, "\t", false) + "\n"
+		if FileAccess.get_file_as_string(path) == text:
+			continue
+		if check:
+			print("out of step: ", id)
+			stale += 1
+		else:
+			FileAccess.open(path, FileAccess.WRITE).store_string(text)
+			print("wrote %s: %d m, %d m of climbing" % [id, card.length_m, card.climb_m])
+	quit(1 if stale and check else 0)
+
+
+## The words before the colon of the world script's opening comment.
+func _title(world: World, id: String) -> String:
+	var first := ""
+	for line: String in (world.get_script() as GDScript).source_code.split("\n"):
+		if line.begins_with("## ") and line.contains(":"):
+			first = line
+			break
+	return first.trim_prefix("## ").get_slice(":", 0).strip_edges() if first.begins_with("## ") else id.capitalize()
+
+
+## As the app counts it: every rise between two samples, the closing one of a
+## loop included.
+func _climb(route: Route) -> float:
+	var sum := 0.0
+	var n := route.pos.size()
+	for i in (n if route.loop else n - 1):
+		sum += maxf(route.pos[(i + 1) % n].y - route.pos[i].y, 0.0)
+	return sum

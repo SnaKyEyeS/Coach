@@ -31,10 +31,29 @@ minutes on vsync; prefix any of them with `ENGINE="--gpu-index 0 --disable-vsync
     tools/stills.sh DIR                                           # one still of every world
     godot --path . --rendering-method mobile -s tools/check_fades.gd
     python3 -I tools/contract_test.py GODOT_BINARY [world]        # the app's side, over UDP
+    tools/embed-test/run.sh GODOT_BINARY                          # the world inside a host project
+    python3 -I tools/relative_paths.py --check                    # no res:// paths
+    godot --headless --path . -s tools/make_world_json.gd         # after a change to a route
+    godot --headless --path . -s tools/check_camera.gd -- NAME    # camera jerks over the whole route
+    tools/load_times.sh GODOT_BINARY NAME                         # cached start under 5 s
+    ./run.sh --world NAME --bench 16                              # within the budget (exit 1 if not)
 
 `tools/stills.sh` before and after any change in `core/`, and look at both.
 
 ## Rules every world follows (core does its part)
+
+**Budget.** On the Intel GPU at 1920x1080, alone, before the interface is drawn on top: p95 frame
+time under 12 ms, at most 1200 draw calls in a frame, 3 million triangles, 300,000 instances.
+`--bench` prints `BUDGET <world>: within` or `OVER ...` and exits 1. `--stats` says who is paying:
+
+- a **cell** of a kind is a draw call: plant in large cells what is drawn far, and do not split what
+  looks the same into several kinds. Core pools the two variants of a sparse cell and widens the
+  cells of thin far kinds by itself (only for meshes that fade);
+- **extras and own terrain** are yours to batch: one `MultiMesh` or one merged mesh per material, not
+  one `MeshInstance3D` per object; pieces 300 to 400 m across, not one per object or per 40 m;
+- the second tier (`--quality igpu`) draws less dense and less far, without glow; a world can drop or
+  thin whole kinds for it: `quality_rules(quality)` returns `{"drop": ["moss*"], "range":
+  {"tuft*": 0.6}, "keep": {"flower*": 0.5}}`.
 
 **Fades and the eye.** A shader that draws planted things includes `core/shaders/plants.gdshaderinc`
 and multiplies in `vertex()`:
@@ -75,54 +94,113 @@ fallback)` for numbers, so that one kind gives way to the next.
 Core moves its sun, the fog colour and the rider's shadow; anything painted is the world's to repaint.
 `--clock MINUTES` starts the clock there.
 
-## Contract with the app
+## What each world costs
 
-Today the app starts the engine as a child process and talks UDP on localhost.
+2026-12-24, about 04:00, Iris Xe at 1920x1080, stand-alone (`python3 -I tools/cost_table.py GODOT_BINARY`).
+The machine was never quiet (load average 6 to 23, other agents capturing on the same GPU): counts are
+exact, **frame times are upper bounds that varied by a factor of two between runs** and need measuring
+again alone. GPU time per frame was 4 to 11 ms in all but High Pasture (17 ms). Worlds were being
+changed while this was measured. Cached start to first frame: 2 to 5 s for every world.
 
-**Start** (arguments after `--`):
+| world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |
+|---|---|---|---|---|---|---|---|---|---|
+| balcony_road | full | 912 | 2.0 | 259 | 5.4 | 20.8 | 5.1 | 11 | over: p95 |
+| balcony_road | igpu | 894 | 1.9 | 226 | 4.3 | 10.2 | 4.1 | 14 | within |
+| flemish_sky | full | 1044 | 1.6 | 459 | 7.6 | 8.7 | 7.2 | 13 | over: instances |
+| flemish_sky | igpu | 1009 | 1.4 | 282 | 5.7 | 15.8 | 5.0 | 12 | over: p95 |
+| hairpins | full | 622 | 1.7 | 267 | 17.5 | 21.1 | 8.8 | 7 | over: p95 |
+| hairpins | igpu | 584 | 1.6 | 208 | 6.0 | 8.1 | 5.7 | 8 | within |
+| high_pasture | full | 3475 | 1.0 | 406 | 22.2 | 35.7 | 16.9 | 9 | over: p95, calls, instances |
+| high_pasture | igpu | 1572 | 0.9 | 253 | 8.9 | 15.9 | 9.9 | 7 | over: p95, calls |
+| holloway | full | 537 | 5.0 | 947 | 10.4 | 16.6 | 10.2 | 6 | over: p95, triangles, instances |
+| holloway | igpu | 518 | 4.6 | 771 | 5.9 | 8.1 | 5.8 | 11 | over: triangles, instances |
+| larch_climb | full | 438 | 2.7 | 284 | 12.7 | 18.4 | 10.6 | 21 | over: p95 |
+| larch_climb | igpu | 412 | 2.3 | 185 | 17.7 | 32.9 | 7.1 | 23 | over: p95 |
+| poster_country | full | 439 | 1.4 | 140 | 4.3 | 13.5 | 4.0 | 23 | over: p95 |
+| poster_country | igpu | 414 | 1.3 | 104 | 2.7 | 23.9 | 2.7 | 17 | over: p95 |
 
-| argument | meaning |
+## Embedding (how the app uses this)
+
+The app's interface is Godot, in the same process and window as the world (decision 176). The world
+is one scene, `world_view.tscn` (`class_name WorldView extends Control`); the interface instances it
+behind the ride screen. `tools/embed-test/run.sh` does that from a second project, under another
+path, and checks what follows.
+
+    var view: WorldView = preload("<folder>/world_view.tscn").instantiate()
+    view.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(view)                                   # behind the tiles
+    view.progress.connect(bar.set_value)
+    view.error.connect(show_remark)                   # the ride goes on without a world
+    await view.prepare("larch_climb", "", "full")     # world, route file ("" = its own), quality
+    view.set_free_rect(Rect2(...)); view.set_gap(Rect2(...))
+    view.set_motion(speed, cadence, grade, distance)  # with every ride snapshot
+    view.release()                                    # when the ride ends
+
+| member | what it does |
 |---|---|
-| `--world NAME` | which world |
-| `--route FILE` | a route file instead of the world's own (same format) |
-| `--udp PORT` | where the engine listens for readings |
-| `--report-to PORT` | where the engine sends events |
-| `--free x,y,w,h` | the band the tiles leave clear, in 1920x1080 picture pixels; default `0,160,1920,490` |
-| `--gap x,y,w,h` | the hole in the lower tiles for the wheels; default `690,650,500,250` |
-| `--quality igpu` | the cheaper look; default full |
-| `--from M`, `--clock MIN` | resume a ride |
-| `--prepare` | only generate the cache for this world and route, then quit; run headless when a world or route is chosen |
+| `prepare(world, route := "", quality := "full", from := 0.0)` | builds, over some frames. Ends in `world_ready` or `error`. Calling it again replaces the world. `quality`: `"full"` or `"igpu"` |
+| `set_motion(speed, cadence := -1.0, grade := NAN, distance := NAN)` | m/s; rev/min (below 0 unknown, 0 coasting); rise over run on the trainer (posture only); metres since the route's start, laps included. A distance error is eased out, above 30 m jumped. Silent for `silence_timeout` (3 s), the rider stops |
+| `set_free_rect(rect)`, `set_gap(rect)` | the band the tiles leave clear and the hole for the wheels, in the view's own coordinates; call on every layout or zoom change. Defaults: the ride screen's, scaled |
+| `set_clock(minutes)` | the ride's minutes, for a world whose light moves (the view counts by itself from there) |
+| `pause()`, `resume()` | stops riding and rendering; the last picture stays |
+| `release()` | frees everything built, also in the middle of `prepare`; waits for its threads. Leaving the tree does the same |
+| `progress(value)` | 0 to 1 |
+| `world_ready(info)` | `{world, length, loop, build_s}`. Not `ready`: every Node has that signal |
+| `lap(count)` | each time round (an open route fades to black and starts again) |
+| `error(message)` | the world or route cannot be loaded |
+| `ride_position`, `route_length`, `lap_count`, `state`, `paused` | read only. Not `position`: that is the Control's place on screen |
+| `options` | the cost knobs and switches of the harness (`{"no-glow": "1"}`); set before `prepare` |
 
-**In**, one datagram each, about 4 to 10 a second; after 3 s of silence the rider stops. Either
-`speed [cadence]` as text, or JSON with any of:
+`World.ids()` lists the worlds; `worlds/<id>/world.json` describes each for the application core.
 
-    {"speed": 8.2, "cadence": 88, "grade": 0.064, "distance": 12480.5}
+**A host must**
 
-`speed` m/s; `cadence` rev/min (leave out if unknown: it is then guessed; send 0 when coasting);
-`grade` rise over run as set on the trainer (changes his posture, not the road); `distance` metres
-since the route's start, laps included: errors are eased out, jumps above 30 m are taken at once.
-The app's distance is the authority when sent.
+- use the Mobile renderer (`rendering/renderer/rendering_method="mobile"`);
+- set `rendering/limits/global_shader_variables/buffer_size=1048576` (instance uniforms of the plants;
+  the default overflows with errors) and may set `textures/default_filters/anisotropic_filtering_level=2`;
+- have the folder inside its project and imported (`--import` or one editor start), so that the class
+  names are known. It can lie anywhere: there is no `res://` path inside
+  (`python3 -I tools/relative_paths.py --check`; run it without `--check` to fix).
 
-**Out** (JSON datagrams to `--report-to`):
+**A host must not**
 
-    {"event": "progress", "value": 0.42}
-    {"event": "ready", "world": "holloway", "length": 2906.0, "loop": false, "build_s": 1.3}
-    {"event": "position", "distance": 812.4, "length": 2906.0, "lap": 0, "grade": 0.031}   twice a second
-    {"event": "lap", "lap": 1}
-    {"event": "prepared", "world": "holloway", "seconds": 9.1}
-    {"event": "error", "message": "cannot load world x"}
+- define classes named `WorldView, World, Route, Landscape, Terrain, Planting, Rider, RideCamera,
+  WorldCache, MeshKit, Buildings`, or the kits' classes;
+- prepare two views at once (the scatter and the cache use one thread pool and one hand-over to the
+  land), or set `render_size`, `manual`, `cache_only` (harness);
+- call `prepare` before the view is in the tree.
 
-**Proposed for the product** (not built): keep this message set, carried over the same localhost
-socket, plus `{"command": "pause"|"resume"|"quit"|"rect"}` from the app so that the rectangle can
-change with the layout, and a version number in `ready`. UDP on localhost loses nothing in practice
-and survives either side restarting; if the engine is later embedded in the app's window or process,
-the same JSON can go over a pipe or a function call unchanged.
+**The view does not** read input, take focus, touch the window, pause the tree, use autoloads or
+global shader parameters. It draws into a `SubViewport` with its own 3D world at the view's size on
+screen, up to 1080 lines, and follows resizes. It writes only its cache, under `user://world-cache/`.
 
+Still on the main thread: `extras`, the planting of meshes and, on a first visit, parts of a world's
+own land: `progress` can stand still for a few seconds then. `WorldView.cache_only = true` fills the
+cache without showing anything (works headless).
+
+## The stand-alone harness
+
+`run.sh` is a thin program (`core/main.gd`) around the same scene, for builders, reviewers and tests.
+
+| argument (after `--`) | meaning |
+|---|---|
+| `--world NAME`, `--route FILE`, `--from M` | what to ride |
+| `--udp PORT`, `--report-to PORT` | readings in, events out (`tools/contract_test.py`) |
+| `--free x,y,w,h`, `--gap x,y,w,h` | the two rectangles, in 1920x1080 picture pixels |
+| `--quality igpu` | the second tier |
+| `--clock MIN`, `--clock-rate MIN_PER_S` | the light's time, and how fast it runs |
+| `--prepare` | fill the cache and quit; prints `progress 0.42` lines (headless is fine) |
+| `--stats` | build stages, instances per kind, and draw calls and triangles by owner |
+| `--no-batch`, `--no-fades` | to see what batching and fading cost or save |
+
+A datagram in is `speed [cadence]` as text or JSON with any of `speed, cadence, grade, distance`.
+Events out are JSON: `progress`, `ready`, `position` (twice a second), `lap`, `prepared`, `error`.
 
 ## Layout
 
-    core/            shared by all worlds: route, landscape, terrain, scatter helper, camera, rider,
-                     speed input, capture, film, counters
+    world_view.tscn  the one scene a host instances
+    core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
+                     camera, rider, cache; main.gd is the harness
     kits/<manner>/   generators and shaders shared by the worlds of one manner
     worlds/<name>/   everything that belongs to one world; no world reads another's files
 
@@ -147,16 +225,18 @@ shares lives in a kit; colours, scatter rules, sky settings and landmarks stay i
   their colours as uniforms. A world that needs a different shader adds its own under
   `worlds/<name>/shaders/`; change a kit shader only if both worlds of the pair should change.
 
-`kits/poster/` (Balcony Road, later Poster Country): the flat-poster manner.
+`kits/poster/` (Balcony Road, Poster Country): the flat-poster manner. Poster Country adds the
+`fields`, `road_evening` and `ridge` shaders.
 
 - `kit.gd`: firs, poplars, lumpy shrubs, grass tufts, flower heads, round trees, guard stones,
   boulders, houses, church, birds; one surface each, colours in the vertices, passed in by the world.
 - `shaders/`: `solid` (everything that stands: four hard tones from a painted light, per-instance
-  drawing distance), `land` (field patchwork, meadow, forest and rock zones), `road`, `water`,
+  drawing distance; near shrubs and poplars are flat cut shapes turned to the camera, rock carries
+  drawn beds and joints close up; the core's plant fades), `land` (field patchwork, meadow, forest and rock zones), `road`, `water`,
   `fall`, `sky` (banded gradient, ringed sun, cloud bars), `massif`, `shadow`; `poster.gdshaderinc`
   holds the light and the flat haze of distance.
 
-`kits/patterned/` (The Hairpins, later The Old Forest): flat silhouettes carrying drawn, repeating
+`kits/patterned/` (The Hairpins, The Old Forest, which adds `floor` and the kit's `trunk` and `bough`): flat silhouettes carrying drawn, repeating
 marks that fade into their ground colour when finer than the picture. `kit.gd` (fir with gold
 stitches, tuft of arching blades, bedded rock and prism, house with lit windows); shaders `solid`
 (mark chosen by UV.x), `ground` (level lines, grass arcs, scree, crag bands, first sun on crests),
@@ -189,7 +269,10 @@ Terrain and scatter run on worker threads behind a progress bar, and the result 
 `user://world-cache/`, one file per world and route, keyed by the route, all scripts and the engine
 version (`--prepare` fills it ahead of the ride). A world
 that provides `plant_jobs()` is scattered in parallel. A world whose own `world.gd` overrides
-`make_land` or `make_terrain` has its land and terrain rebuilt each time.
+`make_land` or `make_terrain` keeps its terrain cached if its `Terrain` returns its arrays from
+`arrays()` and takes them back in `begin(cached)`, and its land if `takes_snapshot()` returns true and
+`_init` returns after `super()` when `restored`. `tools/load_times.sh` shows the result: every world
+should reach its first frame within 5 s from cache.
 
 ## Adding a world
 
@@ -198,6 +281,9 @@ Create `worlds/<name>/` with:
 - `route.json`: `points` ([x east, z south, elevation], metres), `surfaces` (from/to in metres along
   the route: tarmac, earth, cobbles), `scenery` (from/to, a `kind` the world understands), `water`
   (a polyline), `places` (hamlet, farm, farm_far, church) and four `capture` points.
+- `world.json`: what the application core shows of the world; generated by
+  `tools/make_world_json.gd` from the route (run it after a change to the route), name and description
+  editable.
 - `world.gd`, `extends World` (see `core/world.gd`, which documents and defaults each method):
 
 | method | gives |

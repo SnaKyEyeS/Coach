@@ -18,6 +18,8 @@ const SUN_ELEVATION := 21.0
 ## that the faces of the west wall part into lit ones and shaded ones.
 const LIGHT := Vector3(0.5, 0.5, 0.71)
 
+const SWAY_STEP := 2.0
+
 const FIR := Color("#35604c")
 const FIR_FAR := Color("#3b5c57")
 const TRUNK := Color("#4f3a40")
@@ -32,6 +34,7 @@ var _solid: ShaderMaterial
 var _rider_parts: Array[ShaderMaterial] = []
 var _birds: Node3D
 var _time := 0.0
+var _sway := PackedVector3Array()  ## see _make_sway
 var _scatter: Scatter  ## held so that the jobs' callables stay alive
 
 
@@ -80,29 +83,55 @@ func settings(_time_name: String) -> Dictionary:
 
 ## The core camera frames the rider; this world only turns the head a little
 ## towards what there is to see, stands towards the wall, and ducks under rock.
+## The core damps the heading but not the eye's place, so everything here must
+## be continuous along the road: a step shows as a jerk.
 func camera(s: float, eye: Vector3, target: Vector3) -> Array:
 	var route := _land.route
-	var graded := _land.graded(s)
-	var lean := _land.lean_side(s) * (1.0 - graded)
-	var inside := 0.0
-	for k in range(-2, 4):
-		for name: String in ["tunnel", "gallery"]:
-			inside += 1.0 / 6.0 if _land.in_mark(name, s + k * 5.0) else 0.0
-	inside = minf(inside, 1.0)
-	lean *= 1.0 - inside
-	# Away from the gallery's pillars, so that they pass at a distance.
-	if _land.in_mark("gallery", s, 8.0):
-		eye -= route.right(s - 5.0) * _land.open_side(s) * inside * 0.9
-	match _land.zone(s):
-		"shelf": lean += 0.75 * graded
-		"meadow_north", "pasture": lean += 0.25 * graded
-	var seat: Array = _land.marks.viewpoint
-	lean += 0.9 * smoothstep(seat[0] - 60.0, seat[0] - 10.0, s) * (1.0 - smoothstep(seat[1], seat[1] + 40.0, s)) * _land.open_side(s)
-	eye -= route.right(s - 5.0) * clampf(lean, -1.0, 1.0) * 0.45
+	if _sway.is_empty():
+		_make_sway()
+	var f := fposmod(s, route.length) / SWAY_STEP
+	var i := int(f)
+	var v := _sway[i % _sway.size()].lerp(_sway[(i + 1) % _sway.size()], f - i)
+	var lean := v.x
+	var inside := v.y
+	eye -= route.right(s - 5.0) * (lean * 0.45 + v.z)
 	eye.y -= 0.5 * inside
 	target.y -= 0.5 * inside
 	target = eye + (target - eye).rotated(Vector3.UP, -lean * 0.13)
 	return [eye, target]
+
+
+## Per SWAY_STEP metres: how far to lean (+ to the left of the view side),
+## how far under rock, and the step aside from the gallery's pillars.
+func _make_sway() -> void:
+	var route := _land.route
+	var count := int(route.length / SWAY_STEP) + 1
+	var raw := PackedVector3Array()
+	var seat: Array = _land.marks.viewpoint
+	for i in count:
+		var s := i * SWAY_STEP
+		var graded := _land.graded(s)
+		var inside := 1.0 if _land.in_mark("tunnel", s, 6.0) or _land.in_mark("gallery", s, 6.0) else 0.0
+		var lean := _land.open_side(s) * (1.0 - graded)
+		match _land.zone(s):
+			"shelf": lean += 0.75 * graded
+			"meadow_north", "pasture": lean += 0.25 * graded
+		lean *= 1.0 - inside
+		if s > seat[0] - 50.0 and s < seat[1] + 20.0:
+			lean += 0.9 * _land.open_side(s)
+		var aside := 0.9 * _land.open_side(s) if _land.in_mark("gallery", s, 12.0) else 0.0
+		raw.append(Vector3(clampf(lean, -1.0, 1.0), inside, aside))
+	# Two box filters over 80 m: every step above becomes a long, soft move.
+	var span := int(40.0 / SWAY_STEP)
+	for pass_ in 2:
+		var soft := PackedVector3Array()
+		for i in count:
+			var sum := Vector3.ZERO
+			for k in range(-span, span + 1):
+				sum += raw[posmod(i + k, count)]
+			soft.append(sum / (2 * span + 1))
+		raw = soft
+	_sway = raw
 
 
 func sky_material() -> Material:
@@ -145,10 +174,10 @@ func water_material() -> Material:
 
 func rider_material(name: String) -> Material:
 	if name == "shadow":
-		return _material("shadow", {"colour": Color("#2b2038"), "strength": 0.4})
+		return _material("shadow", {"colour": Color("#3d2f4c"), "strength": 0.72})
 	var colours := {"frame": "#e8e0d0", "black": "#1d2433", "shorts": "#24303f", "jersey": "#e85f4c",
 		"stripe": "#f6dc9a", "skin": "#e0a582", "helmet": "#fbeec4", "shoe": "#f1ead8", "rim": "#6b6478"}
-	var m := _material("solid", {"albedo": Color(colours[name]), "sway": 0.0, "haze_max": 0.0, "mist_amount": 0.0})
+	var m := _material("solid", {"albedo": Color(colours[name]), "sway": 0.0, "haze_max": 0.0, "mist_amount": 0.0, "fade_near": 0.0})
 	_rider_parts.append(m)
 	return m
 
@@ -188,7 +217,12 @@ func mesh(kind: String, variant: int) -> Mesh:
 				kit.box(Kit.S, Vector3(x, 0.32, 0), Vector3(0.14, 1.05, 0.14), Color("#e6d0a6"))
 			for y: float in [0.45, 0.72]:
 				kit.box(Kit.S, Vector3(0, y, 0), Vector3(3.0, 0.09, 0.06), Color("#c9a87e"))
-		"boulder": kit = Kit.boulder(Color("#c4856a") if variant == 0 else Color("#d9c4a0"), variant)
+		"boulder": kit = Kit.boulder(Color("#a9766a") if variant == 0 else Color("#b79a8a"), variant)
+		"wall":
+			# Three metres of dry stone along x, its coping pale.
+			kit = MeshKit.new()
+			kit.box(Kit.S, Vector3(0, -0.12, 0), Vector3(3.05, 0.6, 0.4), Color("#a8897c"))
+			kit.box(Kit.S, Vector3(0, 0.22, 0), Vector3(3.08, 0.09, 0.48), Color("#c9b194"))
 	var m := solid()
 	return kit.build(func(_n: String) -> Material: return m)
 
@@ -233,10 +267,12 @@ func _mountains(root: Node3D) -> void:
 	var list := [
 		# The head of the valley: the great one with its glacier, right of
 		# centre; a horn and a dome beside it.
-		[750.0, -8100.0, 2500.0, 1850.0, 0.52, 11, 8, 1.0, PI], [-180.0, -7700.0, 1900.0, 800.0, 0.34, 3, 5, 1.3],
-		[1900.0, -7900.0, 1500.0, 1300.0, 0.66, 5, 9, 0.66], [-950.0, -8400.0, 1500.0, 1500.0, 0.5, 13, 10, 0.72],
-		[2850.0, -8300.0, 2150.0, 900.0, 0.42, 7, 6, 1.25], [3300.0, -7700.0, 1500.0, 1150.0, 0.3, 9, 7, 0.85],
-		[-1900.0, -7300.0, 1350.0, 1300.0, 0.4, 19, 6, 1.1], [3900.0, -6700.0, 1050.0, 1500.0, 0.2, 23, 9, 0.7],
+		# A broad shoulder with the ice, a single sharp horn, a long snow dome,
+		# low rock teeth: no two summits of one height or one shape.
+		[900.0, -9300.0, 2050.0, 1950.0, 0.5, 11, 8, 0.82, PI], [-450.0, -8700.0, 1650.0, 850.0, 0.3, 3, 4, 1.35],
+		[2400.0, -9000.0, 1150.0, 1600.0, 0.7, 5, 9, 0.55], [-1500.0, -9500.0, 1000.0, 1700.0, 0.62, 13, 10, 0.6],
+		[3500.0, -9300.0, 1700.0, 900.0, 0.36, 7, 5, 1.2], [4200.0, -8500.0, 900.0, 1300.0, 0.18, 9, 11, 0.8],
+		[-2700.0, -8100.0, 1250.0, 1300.0, 0.42, 19, 7, 0.9], [4200.0, -6700.0, 760.0, 1500.0, 0.12, 23, 9, 0.65],
 		# Around the sides and behind.
 		[-3100.0, -2600.0, 1000.0, 1300.0, 0.3, 31, 7, 1.0], [2900.0, -2300.0, 1050.0, 1200.0, 0.32, 37, 6, 1.2],
 		[3000.0, 300.0, 950.0, 1300.0, 0.25, 41, 9, 0.75], [-2900.0, 1300.0, 900.0, 1200.0, 0.2, 43, 7, 1.0],

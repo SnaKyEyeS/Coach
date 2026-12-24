@@ -1,0 +1,8 @@
+{
+	"id": "flemish_sky",
+	"name": "Flemish Sky",
+	"description": "A Flemish dyke lane under painted cumulus",
+	"route": "route.json",
+	"length_m": 15270,
+	"climb_m": 17
+}

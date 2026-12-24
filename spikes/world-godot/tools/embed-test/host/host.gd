@@ -61,8 +61,8 @@ func _run(button: Button) -> void:
 	await view.prepare("holloway", "", "igpu")
 	check("prepare reports progress to 1", values.size() > 2 and values[-1] == 1.0, values.size())
 	check("world ready", view.route_length > 100.0, view.route_length)
-	view.set_free_rect(Rect2(0, 120, size.x, 368))
-	view.set_gap(Rect2(size.x * 0.5 - 187, 488, 374, 187))
+	view.set_free_rect(Rect2(0, 120, size.x, size.y - 442))
+	view.set_gap(Rect2(size.x * 0.5 - 187, size.y - 322, 374, 187))
 	await _drive(2.0, 8.0)
 	var at: float = view.ride_position
 	check("set_motion moves the rider", at > 10.0 and at < 22.0, at)

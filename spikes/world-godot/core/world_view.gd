@@ -15,6 +15,8 @@ enum State { EMPTY, PREPARING, RIDING }
 ## The picture is laid out 1080 high and as wide as the view's shape asks; it is
 ## drawn at the view's size in screen pixels, up to this height.
 const MAX_HEIGHT := 1080
+## How far into an open route the rider is drawn at its start.
+const LEAD := 8.0
 ## The second tier, for a machine or a world that cannot hold the first.
 const IGPU := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "range": "0.7", "no-glow": "1"}
 
@@ -113,7 +115,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	route = Route.load_file(world.route_path())
 	_s = clampf(from, 0.0, route.length)
 	var detail := float(opts.get("density", "1"))
-	if opts.has("no-fades"):
+	if opts.has("no-fades") or opts.has("no-batch"):
 		opts["no-cache"] = "1"  # its cells are cut differently
 	cache_path = WorldCache.path(world, detail)
 	var cache := {} if opts.has("no-cache") else WorldCache.read(cache_path)
@@ -124,6 +126,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	Landscape.pending = {}
 	settings = world.settings(opts.get("time", ""))
 	_terrain = world.make_terrain(land)
+	_terrain.batch = not opts.has("no-batch")
 	_terrain.begin(cache.get("terrain", []))
 	_terrain_open = true
 	while not _terrain.done():
@@ -141,6 +144,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	_stage_done("terrain")
 	planting = Planting.new(land, world)
 	planting.detail = detail
+	planting.batch = not opts.has("no-batch")
 	planting.fades = not opts.has("no-fades")
 	planting.reach = float(opts.get("range", "1"))
 	planting.rules = world.quality_rules(quality)
@@ -517,20 +521,23 @@ func _move_clock(delta: float) -> void:
 
 ## Puts the rider at `_s` and the camera behind him.
 func _place(delta: float, snap: bool) -> void:
-	var here := route.point(_s)
-	var fw := route.forward(_s, 6.0)
-	var slope := route.grade(_s)
+	# An open route has no road behind its first metre, where the eye would be:
+	# he is drawn LEAD metres in, and the difference runs out over the route.
+	var s := _s if route.loop else _s + LEAD * (1.0 - _s / route.length)
+	var here := route.point(s)
+	var fw := route.forward(s, 6.0)
+	var slope := route.grade(s)
 	var right := fw.cross(Vector3.UP)
 	var at := here + right * RideCamera.LATERAL
 	var tilt := (fw + Vector3.UP * slope).normalized()
-	var bend := route.forward(_s + 6.0).dot(route.right(_s - 6.0)) / 12.0
+	var bend := route.forward(s + 6.0).dot(route.right(s - 6.0)) / 12.0
 	rider.set_ride(slope if is_nan(_app_grade) else _app_grade, bend)
-	var basis := Basis.looking_at(tilt, Vector3.UP) * Basis(Vector3.BACK, -rider.roll)
+	var basis := Basis.looking_at(tilt, Vector3.UP) * Basis(Vector3.BACK, rider.throw - rider.roll)
 	rider.global_transform = Transform3D(basis, at + Vector3(0, 0.03, 0))
 	rider.cast_shadow_from(basis.inverse() * _to_sun())
-	world.update(_s, land.canopy(_s))
-	var vista := _vista(_s)
-	_frame.place(route, _s, world.camera_rig(), camera.fov, vista, land.open_side(_s) if vista > 0.0 else 0.0,
+	world.update(s, land.canopy(s))
+	var vista := _vista(s)
+	_frame.place(route, s, world.camera_rig(), camera.fov, vista, land.open_side(s) if vista > 0.0 else 0.0,
 		world.camera, delta, snap)
 	camera.look_at_from_position(_frame.eye, _frame.target)
 

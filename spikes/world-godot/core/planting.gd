@@ -11,6 +11,7 @@ var reach := 1.0  ## scales how far things are drawn, a cost knob
 var instances := 0
 var rules := {}  ## World.quality_rules
 var stats := {}  ## kind -> what spawn made of it
+var batch := true  ## off (--no-batch): one draw call per cell and variant as put
 var fades := true  ## off (--no-fades) to see what the hand-overs cost
 var rng := RandomNumberGenerator.new()
 
@@ -121,8 +122,9 @@ func flush(parent: Node3D) -> void:
 ## Packs what was put into one buffer per cell: the form that is cached on disk
 ## and handed to the GPU.
 func bake() -> Array:
-	_pool_variants()
-	if fades:
+	if batch:
+		_pool_variants()
+	if batch and fades:
 		_coarsen()
 	var cells := []
 	for key: Array in _bins:

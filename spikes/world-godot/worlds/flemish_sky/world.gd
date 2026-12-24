@@ -5,6 +5,7 @@ extends World
 
 const Kit := preload("../../kits/paintedsky/kit.gd")
 const Cloudscape := preload("../../kits/paintedsky/cloudscape.gd")
+const Hour := preload("../../kits/paintedsky/hour.gd")
 const Section := preload("section.gd")
 const Polder := preload("polder.gd")
 const Structures := preload("structures.gd")
@@ -26,7 +27,7 @@ const SWAY := {"grass": 0.14, "willow": 0.22, "poplar": 0.2, "crown": 0.1, "reed
 const SOLIDS := {
 	"bark": ["#4a3a2b", 0.3], "bark_dark": ["#2b2119", 0.15], "bark_light": ["#8a7150", 0.15], "twig": ["#43352a", 0.1],
 	"crown_core": ["#405429", 0.3], "reedhead": ["#5e3b26", 0.2],
-	"flower_white": ["#f4efdc", 0.0], "flower_red": ["#c2452f", 0.0], "flower_yellow": ["#ecc542", 0.0], "roof_line": ["#6e3126", 0.1], "plinth": ["#2e2a28", 0.15], "pave": ["#9c6a52", 0.3], "hedge": ["#3d5024", 0.5], "flag": ["#e8c22e", 0.05], "wall_ochre": ["#c9a066", 0.15], "wall_dark": ["#7d4638", 0.2],
+	"flower_white": ["#f4efdc", 0.0], "flower_red": ["#c2452f", 0.0], "flower_yellow": ["#ecc542", 0.0], "flower_orange": ["#e5801f", 0.0], "roof_line": ["#6e3126", 0.1], "plinth": ["#2e2a28", 0.15], "pave": ["#9c6a52", 0.3], "hedge": ["#3d5024", 0.5], "flag": ["#e8c22e", 0.05], "wall_ochre": ["#c9a066", 0.15], "wall_dark": ["#7d4638", 0.2],
 	"wall_white": ["#e9e2cc", 0.1], "wall_brick": ["#a4604a", 0.22], "roof_red": ["#ab4b34", 0.25], "roof_dark": ["#5a4038", 0.25],
 	"window": ["#35474f", 0.05], "frame": ["#ece7d5", 0.05], "door": ["#2f4640", 0.15], "shutter": ["#3f6450", 0.1],
 	"timber": ["#7b6247", 0.3], "timber_dark": ["#453428", 0.25], "sail_wood": ["#8d7354", 0.2], "weathered": ["#8d8573", 0.35], "canvas": ["#ddd3b6", 0.15],
@@ -38,6 +39,7 @@ const SOLIDS := {
 var section: Section
 
 var _materials := {}
+var _painted: Array = []  # every painted material, for the hour
 var _water: ShaderMaterial
 var _sky: ShaderMaterial
 var _ditch: ShaderMaterial
@@ -79,6 +81,14 @@ func camera_rig() -> Dictionary:
 	return {"height": 1.8, "distance": 5.7, "turn": 0.22}
 
 
+func clock_keys() -> Array:
+	return Hour.keys(SUN_AZIMUTH, SUN_ELEVATION, Color("#aebfc2"))
+
+
+func apply_clock(state: Dictionary) -> void:
+	Hour.apply(_painted + _church_mats, state)
+
+
 func _to_sun() -> Vector3:
 	var az := deg_to_rad(SUN_AZIMUTH)
 	var el := deg_to_rad(SUN_ELEVATION)
@@ -92,6 +102,7 @@ func _material(shader: String, params: Dictionary) -> ShaderMaterial:
 	m.shader = load(SHADERS + shader + ".gdshader")
 	for k in params:
 		m.set_shader_parameter(k, params[k])
+	_painted.append(m)
 	return m
 
 
@@ -104,6 +115,7 @@ func planted(name: String) -> Material:
 		var m: ShaderMaterial = part(name).duplicate()
 		m.shader = load(SHADERS + "solid_planted.gdshader")
 		_materials[key] = m
+		_painted.append(m)
 	return _materials[key]
 
 
@@ -120,9 +132,15 @@ func part(name: String) -> Material:
 		var d: Array = SOLIDS.get(name, ["#ff00ff", 0.0])
 		m = _material("solid", {"albedo": Color(d[0]), "strokes": d[1], "to_sun": _to_sun()})
 		if (name.begins_with("wall_") and name != "wall_white") or name == "pave":
-			m.set_shader_parameter("courses", 0.16)
+			# Brick-sized strokes, not long boards.
+			m.set_shader_parameter("courses", 0.11)
+			m.set_shader_parameter("strokes", 0.07)
+			m.set_shader_parameter("stroke_scale", Vector3(0.3, 0.25, 0.3))
 		elif name == "wall_white":
-			m.set_shader_parameter("courses", 0.3)
+			# Limewash over brick: the courses barely show.
+			m.set_shader_parameter("courses", 0.11)
+			m.set_shader_parameter("strokes", 0.04)
+			m.set_shader_parameter("stroke_scale", Vector3(0.6, 0.5, 0.6))
 		elif name.begins_with("roof_"):
 			m.set_shader_parameter("courses", 0.11)
 		if name == "cow_brown":
@@ -148,8 +166,8 @@ func sky_material() -> Material:
 
 
 func _field_colours() -> Dictionary:
-	return {"crop_0": Color("#5b6c31"), "crop_1": Color("#76823b"), "crop_2": Color("#968a3e"), "crop_3": Color("#bd9e48"),
-		"crop_4": Color("#677a3a"), "crop_5": Color("#d2b65e"), "fleck": Color("#d9ca7c"), "field_edge": Color("#4b5a2a"),
+	return {"crop_0": Color("#63702f"), "crop_1": Color("#8a8a38"), "crop_2": Color("#ab9140"), "crop_3": Color("#c99f46"),
+		"crop_4": Color("#6f7c37"), "crop_5": Color("#ddb95c"), "fleck": Color("#d9ca7c"), "field_edge": Color("#4b5a2a"),
 		"ditch": Color("#8ea6a8")}
 
 
@@ -213,13 +231,16 @@ func mesh(kind: String, variant: int) -> Mesh:
 	match kind:
 		"tuft":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 17, 0.44, 0.095, 0.32, 0.6, variant)
+			Kit.tuft(kit, "grass", 19, 0.42, 0.058, 0.33, 0.65, variant)
 		"tuft_long":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 15, 0.74, 0.125, 0.3, 0.45, variant)
+			Kit.tuft(kit, "grass", 16, 0.74, 0.076, 0.3, 0.5, variant)
 		"tuft_short":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 11, 0.2, 0.06, 0.28, 0.75, variant)
+			Kit.tuft(kit, "grass", 16, 0.2, 0.034, 0.3, 0.8, variant)
+		"tuft_mid":
+			kit = MeshKit.new()
+			Kit.tuft(kit, "grass", 9, 0.5, 0.16, 0.38, 0.6, variant)
 		"tuft_far":
 			kit = MeshKit.new()
 			Kit.tuft(kit, "grass", 7, 0.55, 0.22, 0.7, 0.55, variant)
@@ -229,6 +250,9 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"flower_red":
 			kit = MeshKit.new()
 			Kit.flowers(kit, "flower_red", 6, 0.62, 0.055, 5, 0.4, variant)
+		"flower_orange":
+			kit = MeshKit.new()
+			Kit.flowers(kit, "flower_orange", 9, 0.55, 0.05, 6, 0.4, variant)
 		"flower_yellow":
 			kit = MeshKit.new()
 			Kit.flowers(kit, "flower_yellow", 11, 0.45, 0.036, 6, 0.4, variant)
@@ -289,22 +313,26 @@ func _verge(p: Planting, side: float) -> void:
 			continue
 		for i in roundi(3 * p.detail):
 			_put(p, "tuft_short", section.at(s + rng.randf(), side, rng.randf_range(1.62, 2.0)), rng.randf_range(0.6, 1.1),
-				rng.randf_range(0.35, 0.8), 24, 0.0, 42.0)
-		for i in roundi(clampf(reach, 7.0, 16.0) * p.detail):
+				rng.randf_range(0.35, 0.8), 24, 0.0, 30.0)
+		for i in roundi(clampf(reach, 7.0, 16.0) * 0.72 * p.detail):
 			var d := rng.randf_range(1.9, maxf(reach, 2.4))
 			var at := section.at(s + rng.randf(), side, d)
 			var tall := d > 2.7 and _noisy(s + d * 7.0, 2.3) > -0.05 and not village
-			_put(p, "tuft_long" if tall else "tuft", at, rng.randf_range(0.7, 1.15) * (0.6 if village else 1.0),
-				clampf(0.46 + drift * 0.2 + _noisy(s * 3.0 + d * 11.0, 2.1) * 0.45 + rng.randf_range(-0.12, 0.12), 0, 1), 24, 0.0, 55.0)
+			var size := rng.randf_range(0.7, 1.15) * (0.6 if village else 1.0)
+			var tone := clampf(0.46 + drift * 0.2 + _noisy(s * 3.0 + d * 11.0, 2.1) * 0.45 + rng.randf_range(-0.12, 0.12), 0, 1)
+			_put(p, "tuft_long" if tall else "tuft", at, size, tone, 24, 0.0, 25.0)
+			if rng.randf() < 0.4:
+				_put(p, "tuft_mid", at, size * (1.35 if tall else 1.0), tone, 48, 25.0, 55.0)
 		if int(s) % 3 == 0:
 			for i in 2:
 				_put(p, "tuft_far", section.at(s + rng.randf() * 3.0, side, rng.randf_range(2.0, maxf(reach, 2.6))),
-					rng.randf_range(0.8, 1.2), 0.5 + drift * 0.25, 48, 55.0, 170.0)
+					rng.randf_range(0.8, 1.2), 0.5 + drift * 0.25, 48, 60.0, 170.0)
 		for i in 2:
 			if rng.randf() > (0.75 if drift > -0.2 else 0.25) * p.detail:
 				continue
-			var flower := "flower_white" if _noisy(s, 0.37) > -0.1 else "flower_red" if _noisy(s, 0.61) > 0.25 else "flower_yellow"
-			_put(p, flower, section.at(s, side, rng.randf_range(1.85, maxf(minf(reach, 4.2), 2.2))), rng.randf_range(0.7, 1.15), 0.5, 32, 0.0, 90.0)
+			var pick := _noisy(s + side * 37.0, 0.37)
+			var flower := "flower_white" if pick > 0.35 else "flower_red" if pick > 0.0 else "flower_orange" if pick > -0.35 else "flower_yellow"
+			_put(p, flower, section.at(s, side, rng.randf_range(1.85, maxf(minf(reach, 4.2), 2.2))), rng.randf_range(0.7, 1.15), 0.5, 32, 0.0, 65.0)
 		# Coarse growth on the landward side of the ditch.
 		if not wet and section.has_ditch(s):
 			for i in roundi(2 * p.detail):
@@ -348,7 +376,7 @@ func _waterside(p: Planting) -> void:
 		if section.has_ditch(s) and _noisy(s, 2.9) > 0.35:
 			var at := section.at(s + rng.randf(), -water_side, section.foot(s) + rng.randf_range(1.2, 1.7))
 			_put(p, "reeds", at, rng.randf_range(0.4, 0.65), rng.randf_range(0.3, 0.7), 32, 0.0, 70.0)
-		s += 1.6
+		s += rng.randf_range(0.7, 2.7)
 	for bridge: float in p.route.data.bridges:
 		var centre := p.route.point(bridge)
 		var right := p.route.right(bridge) * section.canal_side(bridge - 8.0)
@@ -614,13 +642,25 @@ func extras(root: Node3D, p: Planting) -> void:
 		var s := village.x + 90.0 + (4.0 if side > 0.0 else 0.0)
 		while s < village.y - 60.0:
 			var w := rng.randf_range(4.6, 8.6)
-			var back := rng.randf_range(6.2, 8.0)
+			var back := rng.randf_range(5.6, 9.2)
 			var mid := s + w * 0.5
 			var yaw := _facing(-p.route.right(mid) * side)
 			var at := section.at(mid, side, back)
 			_add(root, Structures.house(rng, w), at, yaw)
 			_add(root, Structures.front(rng, w + 0.4, back - 1.75), at, yaw)
-			s += w + (rng.randf_range(3.0, 5.0) if rng.randf() < 0.14 else rng.randf_range(0.15, 0.5))
+			var gap := rng.randf_range(0.15, 0.5)
+			if rng.randf() < 0.2:
+				# A side lane: a garden wall with a tree leaning over it.
+				gap = rng.randf_range(5.0, 8.0)
+				var here := s + w + gap * 0.5
+				var back_yaw := _facing(-p.route.right(here) * side)
+				_add(root, Structures.garden_wall(gap), section.at(here, side, 6.4), back_yaw)
+				var tree := MeshInstance3D.new()
+				tree.mesh = mesh("tree0", rng.randi() % 3)
+				tree.position = section.at(here, side, rng.randf_range(9.0, 11.0))
+				tree.scale = Vector3.ONE * rng.randf_range(0.6, 0.85)
+				root.add_child(tree)
+			s += w + gap
 	for s: float in p.route.data.bridges:
 		var at := p.route.point(s)
 		_add(root, Structures.drawbridge(at.y), at, _facing(-p.route.forward(s)))
@@ -638,6 +678,7 @@ func extras(root: Node3D, p: Planting) -> void:
 		_barges.append([node, home, 0.5])
 	_add_church(root)
 	_add_water_tower(root)
+	_wayside(root)
 	_birds(root)
 
 
@@ -685,6 +726,29 @@ func _add_church(root: Node3D) -> void:
 func _add_water_tower(root: Node3D) -> void:
 	var at: Array = _route.data.tower
 	_tower = _add(root, Structures.water_tower(), Vector3(at[0], -1.0, at[1]), 0.0)
+
+
+## Things to ride towards on the long stretches home: shrines under limes, iron
+## wind pumps in the fields, anglers on the bank.
+func _wayside(root: Node3D) -> void:
+	for spot: Array in [[9250.0, -1.0], [14650.0, -1.0], [3700.0, -1.0]]:
+		var s: float = spot[0]
+		var side: float = -section.canal_side(s)
+		var yaw := _facing(-_route.right(s) * side)
+		_add(root, Structures.shrine(), section.at(s, side, 4.4), yaw)
+		for k: float in [-3.2, 3.2]:
+			var tree := MeshInstance3D.new()
+			tree.mesh = mesh("tree0", int(k > 0.0))
+			tree.position = section.at(s + k, side, 6.2)
+			tree.scale = Vector3.ONE * 0.75
+			root.add_child(tree)
+	for spot: Array in [[8600.0, 1.0, 34.0], [10150.0, -1.0, 28.0], [13350.0, -1.0, 40.0], [14150.0, -1.0, 24.0]]:
+		var side: float = -section.canal_side(spot[0]) if section.canal_side(spot[0]) == spot[1] else spot[1]
+		_add(root, Structures.wind_pump(), section.at(spot[0], side, spot[2]), _facing(-_route.forward(spot[0])))
+	for s: float in [640.0, 4700.0, 13250.0, 13900.0, 14900.0]:
+		var side := section.canal_side(s)
+		var at := section.at(s, side, section.canal(s).x - 0.35)
+		_add(root, Structures.angler(), at, _facing(_route.right(s) * side))
 
 
 ## Flocks wheeling over the fields and the water.

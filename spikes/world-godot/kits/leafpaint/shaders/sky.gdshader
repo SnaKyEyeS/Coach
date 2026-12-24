@@ -35,6 +35,8 @@ void sky() {
 			float big = sqrt(max(1.0 - pow(fract(u * 1.7) * 2.0 - 1.0, 2.0), 0.0)) * (0.3 + 0.7 * hash21(vec2(floor(u * 1.7), float(k))));
 			float small = sqrt(max(1.0 - pow(fract(u * 4.3 + 0.4) * 2.0 - 1.0, 2.0), 0.0)) * (0.2 + 0.5 * hash21(vec2(floor(u * 4.3 + 0.4), 7.0)));
 			float heap = sqrt(body) * (0.3 + 0.75 * max(big, small));
+			// The angle wraps due south: the clouds sink away before the join.
+			heap *= smoothstep(0.0, 0.35, PI - abs(az));
 			float h = (d.y - base) / (k == 0 ? 0.11 : k == 1 ? 0.06 : 0.028);
 			float inside = smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(heap - 0.05, heap, h)) * step(0.02, body);
 			vec3 tone = mix(mix(cloud, zenith, 0.25), cloud, smoothstep(0.16, 0.24, h + (vnoise(vec2(u * 6.0, h * 5.0)) - 0.5) * 0.2));

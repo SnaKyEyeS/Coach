@@ -24,3 +24,34 @@
 - (core owner) core/planting.gd, core/main.gd: --no-fades, to measure what the hand-overs cost (A/B at the same load: 5-10 % fps). README: rules, tools and the contract with the app. tools/{contract_test.py,pops.py,hud.py} (the last two from the art review). 2026-12-24 02:11
 - (Holloway and Larch builder) no core file changed, kits/mountains/massif.gd not changed (the Larch Climb now builds its mountains with kits/leafpaint/peaks.gd). kits/leafpaint: lod bands go through the shared fade; new needles, peaks, cloudbank shaders; _shade_map and _batch in the kit's world.gd. Both worlds' plant jobs merge the two mesh variants of a cell into one. MeshKit.box takes full sizes, not half extents (the Holloway chapel was built wrong on that). 2026-12-24 02:45
 - README.md: Kits section: added kits/paintedsky/ (text only). 2026-12-24 02:43
+- (core owner) The world is now a scene to instance: core/world_view.gd + world_view.tscn (`WorldView`); core/main.gd is only the harness around it (same flags, same UDP). core/camera.gd: the picture's size is a variable. 2026-12-24
+- (core owner) No `res://` paths anywhere in core/, kits/ or worlds/: core/world.gd `World.root()`, ids(), dir(), route_path(); core/cache.gd. Mechanical rewrite of preload/extends/#include/load in every kit and world by tools/relative_paths.py (builders: write relative paths, or run the tool; `--check` is part of tools/embed-test/run.sh). `const SHADERS` became `var SHADERS`. 2026-12-24
+- (core owner) Draw calls: core/planting.gd pools the two variants of a sparse cell and widens the cells of thin far kinds (meshes that fade only); core/terrain.gd joins ground pieces by 384 m squares, road pieces 160 m (were 80); core/rider.gd merges each moving part into one mesh (113 calls to 24). --no-batch shows the difference; stills identical by eye. 2026-12-24
+- (core owner) core/world.gd quality_rules(quality) (default nothing), applied in planting; igpu tier is now density 0.5, range 0.7, no glow. --bench holds a budget (p95 12 ms, 1200 calls, 3 M triangles, 300 k instances) and exits 1 over it; --stats bills calls and triangles by owner. 2026-12-24
+- (core owner) Caching of own land and terrain: core/landscape.gd takes_snapshot()/restored; a Terrain that returns arrays() and takes begin(cached) is cached. Mechanical adaptations: worlds/balcony_road/{terrain,cliffs}.gd (tiles and cliff meshes), worlds/high_pasture/terrain.gd (tiles), worlds/hairpins/land.gd (snapshot). tools/load_times.sh: all six under 5 s from cache. 2026-12-24
+- (core owner) "Invalid Group ID" on quit or release: core/terrain.gd forgets a collected group, core/world_view.gd waits each task once; checked for all six worlds (capture, quit during build, prepare). 2026-12-24
+- (core owner) core/rider.gd: the throw of the bike out of the saddle was overwritten by the placing and never showed, and the shadow tilted through the road out of the saddle and in bends; both fixed (Rider.throw, applied by the view), rise 0.14 m, throw 0.085 rad. 2026-12-24
+- (core owner) core/world_view.gd: an open route's rider is drawn 8 m in at its start (no road behind the first metre); core/route.gd: scenery and surface spans wrap on a loop. 2026-12-24
+- (core owner) Camera at 11514 m on the Balcony Road: with tools/check_camera.gd (new) the shared camera is smooth there; jerks of up to 0.34 m a frame elsewhere on that route came from the world's camera() sway and were gone after its builder's change of 02:57. All six worlds now ride their whole route without one. 2026-12-24
+- (core owner) tools/make_world_json.gd (new) writes worlds/*/world.json for the application core; run it after a route changes (`-- --check` says whether needed). Names and descriptions in the files are kept. 2026-12-24
+
+## For the builders: your bill (--bench / --stats, 2026-12-24 ~04:00; budget p95 12 ms, 1200 calls, 3 M triangles, 300 k instances)
+
+### High Pasture
+- 3475 draw calls at the worst place (1572 at igpu), 406 k instances. `stone` alone is 364 calls for 9600 pebbles: its shader lacks plants.gdshaderinc, so core cannot widen its cells; include it, or plant in cells of 128 m or more. (terrain) 329 calls: your tiles are one instance each, merge the far ones. `extras` takes 7 s on the main thread at every start (a host shows a stuck bar): make it cheaper or move it into plant_jobs. tuft + tuft_mid + tuft_long hold 308 k instances.
+
+### The Holloway
+- 947 k instances and 5.0 M triangles (4.6 M at igpu) since the route became 11 km. clump0/1/2 are 90 of the 137 Mtris planted; puff1 is 100 of 345 calls. A thinner `quality_rules("igpu")` would help at once: e.g. {"keep": {"clump*": 0.7, "herb*": 0.6, "grass0": 0.6}}.
+
+### Flemish Sky
+- 459 k instances (tuft_long, tuft, tuft_short, tuft_mid: 365 k). (extras) 203 calls and (terrain/polder) 208 calls of 594: one mesh or MultiMesh per material, in pieces of 300-400 m. extras 2.4 s on the main thread.
+
+### The Balcony Road
+- 912 calls, inside the budget now. Your terrain.gd and cliffs.gd were adapted to be cached (stash/replay of the cliff meshes): a mesh made outside `_add` is not cached and would be missing on a cached start. (terrain) 250 calls: the cliffs' 40 m chunks could be 160 m.
+
+### The Larch Climb, The Hairpins
+- Within budget in calls, triangles and instances. The far conifers are the Hairpins' largest bill (fir2: 80 calls, 0.3-0.7 Mtris).
+
+### Poster Country (new)
+- Within budget in counts. A first build spends 16 s in terrain and 9 s in land: override takes_snapshot() (and return after super() when `restored`), return your arrays from Terrain.arrays() and accept them in begin(cached).
+- (Holloway and Larch builder) no core file changed. kits/leafpaint: clump(core), leaf shader `calm` (look.calm, Holloway only), fewer points per leaf, road_shade, sky cloud join. Holloway route 11.17 km, Larch 6.74 km, both loops. A stream in route.json that crosses the road can lie above it (seen on the Holloway, avoided by keeping the water clear). 2026-12-24 03:50

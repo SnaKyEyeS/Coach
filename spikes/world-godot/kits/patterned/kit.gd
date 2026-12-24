@@ -9,6 +9,8 @@ const STITCHED := 1.0
 const BEDDED := 2.0
 const LIT := 3.0  ## a window: no light or air on it
 const BLADE := 4.0
+const BARK := 5.0  ## gold lines up a great trunk; model it in metres about the origin
+const FRINGE := 6.0  ## gold stitches down the hanging teeth of a bough
 
 
 ## A triangle looking towards `hint`, all of one normal.
@@ -126,7 +128,7 @@ static func tuft(col: Color, bead: Color, blades: int, segments: int, width: flo
 
 ## A crooked five-sided column of bedded rock with a broken, sloping head.
 static func prism(kit: MeshKit, base: Vector3, radius: float, height: float, rng: RandomNumberGenerator,
-		col: Color) -> void:
+		col: Color, taper := 0.8, point := 0.45) -> void:
 	var lean := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12)) * height
 	var turn := rng.randf() * TAU
 	var tilt := Vector2(rng.randf_range(-0.9, 0.9), rng.randf_range(-0.9, 0.9))
@@ -137,9 +139,9 @@ static func prism(kit: MeshKit, base: Vector3, radius: float, height: float, rng
 		var out := Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.75, 1.3)
 		low.append(base + out * 1.2)
 		var y := height + (out.x * tilt.x + out.z * tilt.y)
-		head.append(base + lean + out * 0.8 + Vector3(0, y, 0))
+		head.append(base + lean + out * taper + Vector3(0, y, 0))
 	var centre := base + lean * 0.5 + Vector3(0, height * 0.5, 0)
-	var crown := base + lean + Vector3(0, height + radius * rng.randf_range(0.1, 0.8), 0)
+	var crown := base + lean + Vector3(0, height + radius * rng.randf_range(0.1, 0.8) * point / 0.45, 0)
 	for i in 5:
 		var j := (i + 1) % 5
 		var mid := (low[i] + low[j] + head[i] + head[j]) * 0.25
@@ -184,3 +186,46 @@ static func house(kit: MeshKit, at: Vector3, yaw: float, w: float, d: float, h: 
 			var z := (hd + 0.05) * f
 			panel(kit, p.call(x - 0.32, h * 0.32, z), p.call(x + 0.32, h * 0.32, z),
 				p.call(x + 0.32, h * 0.72, z), p.call(x - 0.32, h * 0.72, z), b * Vector3(0, 0, f), glow, LIT)
+
+
+## A tapered trunk with a flared foot, about the y axis, in metres.
+static func trunk(kit: MeshKit, radius: float, height: float, sides: int, col: Color, code: float,
+		rng: RandomNumberGenerator, rings := 5) -> void:
+	var levels := [[-0.6, 2.0], [0.5, 1.4], [1.8, 1.08]]
+	for k in range(1, rings + 1):
+		var t := float(k) / rings
+		levels.append([lerpf(1.8, height, t), 1.0 - 0.45 * t])
+	var root: Array[float] = []
+	for i in sides:
+		root.append(rng.randf_range(0.8, 1.35))
+	for l in levels.size() - 1:
+		var a: Array = levels[l]
+		var b: Array = levels[l + 1]
+		for i in sides:
+			var u := TAU * i / sides
+			var v := TAU * (i + 1) / sides
+			var at := func(angle: float, level: Array, k: int) -> Vector3:
+				var r: float = radius * level[1] * (root[k % sides] if level[1] > 1.2 else 1.0)
+				return Vector3(cos(angle) * r, level[0], sin(angle) * r)
+			panel(kit, at.call(u, a, i), at.call(v, a, i + 1), at.call(v, b, i + 1), at.call(u, b, i),
+				Vector3(cos((u + v) * 0.5), 0, sin((u + v) * 0.5)), col, code)
+
+
+## A bough reaching out from `from` towards `dir` (flat), arching and then
+## hanging, fringed with `teeth` long points.
+static func bough(kit: MeshKit, from: Vector3, dir: Vector3, length: float, teeth: int, col: Color,
+		rng: RandomNumberGenerator) -> void:
+	var side := dir.cross(Vector3.UP)
+	var spine := func(t: float) -> Vector3:
+		return from + dir * length * t + Vector3(0, length * (0.3 * sin(PI * t * 0.85) - 0.16 * t * t), 0)
+	for i in teeth:
+		var t0 := float(i) / teeth
+		var t1 := float(i + 1) / teeth
+		var a: Vector3 = spine.call(t0)
+		var b: Vector3 = spine.call(t1)
+		var hang := length * (0.46 - 0.22 * t0) * rng.randf_range(0.75, 1.25)
+		var thick := Vector3(0, length * 0.05 * (1.0 - t0 * 0.7), 0)
+		panel(kit, a + thick, b + thick * 0.8, b - thick, a - thick, side, col, FRINGE)
+		for f: float in [-1.0, 1.0]:
+			var tip := (a + b) * 0.5 + side * f * length * 0.14 * (1.0 - t0 * 0.6) + Vector3(0, -hang * (0.7 if f > 0.0 else 1.0), 0)
+			face(kit, a, b, tip, side * f + Vector3.UP * 0.3, col.lightened(0.04) if f > 0.0 else col, FRINGE)

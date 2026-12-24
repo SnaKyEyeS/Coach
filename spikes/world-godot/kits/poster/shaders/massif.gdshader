@@ -11,6 +11,7 @@ uniform float foot_low = 60.0;
 uniform float foot_high = 900.0;
 uniform float air = 0.12;
 uniform bool ice = false;
+uniform vec3 margin : source_color = vec3(0.3, 0.27, 0.4);
 // A level bar of haze lying against the mountain, between these heights.
 uniform float band_low = 1e9;
 uniform float band_high = 1e9;
@@ -39,8 +40,17 @@ void fragment() {
 		float y = UV.y - (1.0 - UV.x * UV.x) * 70.0;
 		float n = (y - 260.0) / 270.0;
 		float a = abs(UV.x);
-		if (n > 0.0 && n < 3.6 && fract(n) < 0.2 * (1.0 - a * a / 0.5) && a < 0.68) {
+		if (n > 0.0 && n < 3.6 && fract(n) < 0.2 * (1.0 - a * a / 0.5) && a < 0.6) {
 			col = deep;
+		}
+		// Ribs of dark rock along both sides, so that it lies in a trough.
+		float ragged = 0.09 * sin(UV.y * 0.011) + 0.05 * sin(UV.y * 0.037 + UV.x * 3.0);
+		if (a > 0.72 + ragged) {
+			col = margin;
+		}
+		// The snout ends above the haze, in points.
+		if (wp.y < 470.0 + 55.0 * abs(fract(UV.x * 2.3) - 0.5) * 2.0) {
+			discard;
 		}
 	}
 	col = mix(col, foot_colour, air);

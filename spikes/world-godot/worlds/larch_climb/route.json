@@ -1,5 +1,5 @@
 {
- "comment": "A climb of 3.0 km at about 6 per cent towards the peaks: two bends that hide them, a steep pitch of 9.5, a level alp with the torrent, and the tree line. points: [x east, z south, elevation], metres.",
+ "comment": "A loop: the climb of 3 km towards the peaks, then down the eastern side of the valley back to the start. points: [x east, z south, elevation], metres.",
  "points": [
   [
    0,
@@ -175,6 +175,96 @@
    156,
    -2575,
    294.8
+  ],
+  [
+   175,
+   -2680,
+   297
+  ],
+  [
+   285,
+   -2730,
+   297
+  ],
+  [
+   395,
+   -2660,
+   292
+  ],
+  [
+   480,
+   -2500,
+   283
+  ],
+  [
+   565,
+   -2300,
+   270
+  ],
+  [
+   600,
+   -2050,
+   255
+  ],
+  [
+   530,
+   -1850,
+   240
+  ],
+  [
+   600,
+   -1600,
+   222
+  ],
+  [
+   660,
+   -1350,
+   205
+  ],
+  [
+   570,
+   -1100,
+   188
+  ],
+  [
+   610,
+   -850,
+   170
+  ],
+  [
+   700,
+   -600,
+   152
+  ],
+  [
+   620,
+   -350,
+   132
+  ],
+  [
+   450,
+   -200,
+   118
+  ],
+  [
+   320,
+   -30,
+   108
+  ],
+  [
+   215,
+   105,
+   103
+  ],
+  [
+   80,
+   140,
+   100.5
+  ],
+  [
+   5,
+   75,
+   99.8
   ]
  ],
  "surfaces": [
@@ -197,8 +287,13 @@
   },
   {
    "from": 720,
+   "to": 1100,
+   "kind": "young"
+  },
+  {
+   "from": 1100,
    "to": 1500,
-   "kind": "wood"
+   "kind": "old"
   },
   {
    "from": 1500,
@@ -208,12 +303,42 @@
   {
    "from": 2130,
    "to": 2560,
-   "kind": "wood"
+   "kind": "dense"
   },
   {
    "from": 2560,
-   "to": 9999,
+   "to": 3545,
    "kind": "treeline"
+  },
+  {
+   "from": 3545,
+   "to": 4017,
+   "kind": "dense"
+  },
+  {
+   "from": 4017,
+   "to": 4491,
+   "kind": "meadow"
+  },
+  {
+   "from": 4491,
+   "to": 5017,
+   "kind": "old"
+  },
+  {
+   "from": 5017,
+   "to": 5539,
+   "kind": "young"
+  },
+  {
+   "from": 5539,
+   "to": 6033,
+   "kind": "meadow"
+  },
+  {
+   "from": 6033,
+   "to": 99999,
+   "kind": "wood"
   }
  ],
  "water": [
@@ -296,5 +421,6 @@
    "name": "4-tree-line",
    "at": 2720
   }
- ]
+ ],
+ "loop": true
 }

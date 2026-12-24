@@ -1,0 +1,8 @@
+{
+	"id": "old_forest",
+	"name": "The Old Forest",
+	"description": "The Old Forest",
+	"route": "route.json",
+	"length_m": 10550,
+	"climb_m": 100
+}

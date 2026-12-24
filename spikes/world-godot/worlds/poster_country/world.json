@@ -1,0 +1,8 @@
+{
+	"id": "poster_country",
+	"name": "Poster Country",
+	"description": "Poster Country",
+	"route": "route.json",
+	"length_m": 12280,
+	"climb_m": 277
+}

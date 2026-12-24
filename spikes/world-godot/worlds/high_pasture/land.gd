@@ -7,6 +7,7 @@ const REACH := 3300.0  ## half the side of the mapped square
 
 var lakes: Array
 var fans: Array
+var torrents: Array
 var _grid := PackedFloat32Array()
 var _n := 0
 var _swell := FastNoiseLite.new()
@@ -17,6 +18,7 @@ func _init(r: Route) -> void:
 	super(r, {"own_relief": true, "canopy": {}, "falls": {}, "woods": {}})
 	lakes = r.data.lakes
 	fans = r.data.fans
+	torrents = r.data.torrents
 	_swell.seed = 12
 	_swell.frequency = 1.0 / 290.0
 	_swell.fractal_octaves = 3
@@ -91,8 +93,10 @@ func height(x: float, z: float) -> float:
 	h += smoothstep(1850.0, 3200.0, out) * (110.0 + _swell.get_noise_2d(z, x) * 90.0)
 	var fan := scree(x, z)
 	h += fan.y * smoothstep(6.0, 45.0, d)
+	var bank := 30.0  # how far out the road's verge eases into the land
 	for lake: Array in lakes:
 		var q := shore(x, z, lake)
+		bank = minf(bank, lerpf(9.0, 30.0, smoothstep(1.3, 2.2, q)))
 		# Low ground round the water, so that the road looks into it.
 		if q < 3.2:
 			h = lerpf(minf(h, lake[4] + 0.6 + (q - 1.0) * 1.6), h, smoothstep(2.0, 3.2, q))
@@ -106,10 +110,30 @@ func height(x: float, z: float) -> float:
 			h = maxf(h, lake[4] + 0.6 * smoothstep(1.1, 1.3, q) - 20.0 * smoothstep(2.4, 3.0, q))
 	if d < 40.0:
 		var road := route.point(n[1]).y - 0.07 - 0.25 * smoothstep(1.7, 3.0, d)
-		h = lerpf(road, h, smoothstep(3.2, 30.0, d))
+		h = lerpf(road, h, smoothstep(3.2, bank, d))
 		if d < 1.7:
 			h -= 0.1
+	# The torrents cut their beds last, under the road too: there it is planked.
+	var bed := torrent(x, z)
+	if bed < 9.0:
+		h -= 1.8 * (1.0 - smoothstep(3.4, 12.0, bed))
 	return h
+
+
+## Metres from the nearest torrent's line (64 or more when there is none near).
+func torrent(x: float, z: float) -> float:
+	var best := 64.0
+	var q := Vector2(x, z)
+	for t: Dictionary in torrents:
+		var line: Array = t.line
+		var mid: Array = line[line.size() / 2]
+		if q.distance_to(Vector2(mid[0], mid[1])) > 300.0:
+			continue
+		for i in line.size() - 1:
+			var a := Vector2(line[i][0], line[i][1])
+			var b := Vector2(line[i + 1][0], line[i + 1][1])
+			best = minf(best, q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)))
+	return best
 
 
 func canopy(_s: float) -> float:

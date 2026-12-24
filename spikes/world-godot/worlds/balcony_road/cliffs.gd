@@ -19,12 +19,13 @@ const DARK := "#4a3346"
 ## The beds from the foot up: warm mid, a few pale, a few in mauve shadow.
 ## The beds from the foot up: [top, tone]. Thick ones in the rock's warm mid
 ## tone, thin ones between them pale or in mauve shadow.
-const BEDS := [[0.55, "#8f565a"], [1.7, "#bd7f66"], [2.05, "#dfa876"], [3.3, "#c4856a"], [3.8, "#9c6062"],
-	[5.0, "#c98f6c"], [5.35, "#e3b07e"], [7.2, "#b4745f"], [7.7, "#8f565a"], [9.4, "#c4856a"], [9.85, "#dfa876"],
+const BEDS := [[1.9, "#b4745f"], [2.3, "#dfa876"], [4.4, "#c4856a"], [4.75, "#9c6062"],
+	[6.6, "#c98f6c"], [7.0, "#e3b07e"], [8.0, "#b4745f"], [8.5, "#8f565a"], [9.4, "#c4856a"], [9.85, "#dfa876"],
 	[11.8, "#bd7f66"], [12.3, "#9c6062"], [14.6, "#c98f6c"], [15.1, "#e3b07e"], [17.8, "#b4745f"],
 	[18.5, "#9c6062"], [21.5, "#c4856a"], [22.2, "#dfa876"], [26.0, "#bd7f66"], [99.0, "#b4745f"]]
 const DROP_BEDS := [[2.4, "#bd7f66"], [3.2, "#9c6062"], [6.4, "#c4856a"], [7.4, "#dfa876"], [11.0, "#b4745f"],
 	[12.4, "#8f565a"], [17.0, "#c98f6c"], [18.6, "#9c6062"], [25.0, "#bd7f66"], [27.0, "#dfa876"], [70.0, "#a86c5e"]]
+const ROCKY := 2.0  ## Poster.face code: beds and joints drawn near the eye
 const CRACK := "#5c384c"
 const CRACK_SOFT := "#8a5458"
 
@@ -97,13 +98,21 @@ func _cut_blocks() -> void:
 	for k in 2:
 		var list: Array = []
 		var s := 0.0
+		var lean := 0.0
 		while s < route.length:
-			var to := minf(s + rng.randf_range(4.5, 12.0), route.length)
+			var to := minf(s + rng.randf_range(4.5, 14.0), route.length)
 			var depth := rng.randf_range(0.0, 1.7)
 			var rise := rng.randf_range(0.86, 1.12)
 			if rng.randf() < 0.1:
 				rise *= 1.25  # a buttress
-			list.append([s, to, depth, depth + rng.randf_range(-0.7, 0.7), rise, rng.randi() % 3 * int(rng.randf() < 0.5)])
+			# [.., 6: lean of the near joint, 7: of the far one (metres along per
+			# metre up), 8, 9: how far the head is broken off at each end,
+			# 10: the stratum where a block is missing, or -9]
+			var next := rng.randf_range(-0.32, 0.32)
+			list.append([s, to, depth, depth + rng.randf_range(-0.7, 0.7), rise, rng.randi() % 3 * int(rng.randf() < 0.5),
+				lean, next, rng.randf_range(0.0, 1.8) * float(rng.randf() < 0.6), rng.randf_range(0.0, 1.8) * float(rng.randf() < 0.6),
+				rng.randi_range(0, 5) if rng.randf() < 0.22 else -9])
+			lean = next
 			s = to
 		blocks.append(list)
 
@@ -121,9 +130,13 @@ func _block_at(s: float, side: float) -> Array:
 	return list[lo]
 
 
-## Height of the foot of stratum `k`: beds that dip gently along the road.
+## Height of the foot of stratum `k`: beds that rise and dip by a few degrees
+## along the road, never crossing one another.
 func bed(s: float, k: int) -> float:
-	return -0.35 if k <= 0 else BEDS[mini(k - 1, BEDS.size() - 1)][0] + 0.3 * sin(s * 0.047 + k * 2.1)
+	if k <= 0:
+		return -0.35
+	var dip := 1.3 * sin(s * 0.071) + 0.5 * sin(s * 0.163 + 1.0)
+	return maxf(BEDS[mini(k - 1, BEDS.size() - 1)][0] + dip + 0.22 * sin(s * 0.047 + k * 2.1), -0.3 + 0.12 * k)
 
 
 ## The kind of special face at `s`: 0 ordinary, 1 behind the gallery, 2 the
@@ -188,7 +201,10 @@ func _skirt_profile(s: float, side: float, room: float) -> PackedVector2Array:
 	var d := maxf(land.drop_at(s, side), 3.5)
 	var ter: float = land.terrace(s, side)
 	var r := _rng
-	d *= r.randf_range(0.85, 1.2)
+	# Varying over tens of metres: a depth of its own for every column would
+	# cut the foot of the cliff into teeth.
+	d *= 1.0 + 0.13 * sin(s * 0.083 + side) + 0.07 * sin(s * 0.21)
+	r.randf()
 	var verge := 2.55 + ter + r.randf_range(-0.2, 0.3)
 	var profile := PackedVector2Array([
 		Vector2(1.58, -0.03), Vector2(verge, -0.12), Vector2(verge + 0.55, -0.7),
@@ -301,19 +317,38 @@ func _block(kit: MeshKit, side: float, block: Array) -> void:
 			tone = _pick(WET)
 		elif not rock:
 			tone = Color(GRASS[1])
+		var niche: bool = rock and k >= int(block[10]) and k < int(block[10]) + 2 and k < count - 1
+		if niche:
+			tone = tone.lerp(Color(CRACK), 0.4)
 		for i in pieces:
 			var s0 := lerpf(from + gap, to - gap, float(i) / pieces)
 			var s1 := lerpf(from + gap, to - gap, float(i + 1) / pieces)
 			var y0 := [bed(s0, k), bed(s1, k)]
 			var y1 := [minf(bed(s0, k + 1), crest) if k < count - 1 else crest,
 				minf(bed(s1, k + 1), crest) if k < count - 1 else crest]
-			var d0: float = room.call(s0, _depth(s0, side, block, k, y0[0]))
-			var d1: float = room.call(s1, _depth(s1, side, block, k, y0[1]))
-			var a := point(s0, side, Vector2(d0 + 0.12, y0[0]))
-			var b := point(s1, side, Vector2(d1 + 0.12, y0[1]))
-			var c := point(s1, side, Vector2(d1, y1[1]))
-			var d := point(s0, side, Vector2(d0, y1[0]))
-			Poster.panel(kit, a, b, c, d, towards, tone)
+			# A broken head: corners knocked off the top of the block.
+			if k == count - 1 and rock:
+				if i == 0:
+					y1[0] = maxf(y1[0] - block[8], y0[0] + 0.1)
+				if i == pieces - 1:
+					y1[1] = maxf(y1[1] - block[9], y0[1] + 0.1)
+			var in0 := 1.5 if niche and pieces > 1 and i == 0 else 0.0
+			var in1 := 1.5 if niche and i == 0 else 0.0
+			if niche and pieces == 1:
+				in0 = 1.2
+				in1 = 1.2
+			elif niche and i == 0:
+				in0 = 1.3
+			var d0: float = room.call(s0, _depth(s0, side, block, k, y0[0]) + in0)
+			var d1: float = room.call(s1, _depth(s1, side, block, k, y0[1]) + in1)
+			# The joints at the block's ends lean; inside it the pieces are upright.
+			var l0: float = block[6] if i == 0 else 0.0
+			var l1: float = block[7] if i == pieces - 1 else 0.0
+			var a := point(s0 + l0 * y0[0], side, Vector2(d0 + 0.12, y0[0]))
+			var b := point(s1 + l1 * y0[1], side, Vector2(d1 + 0.12, y0[1]))
+			var c := point(s1 + l1 * y1[1], side, Vector2(d1, y1[1]))
+			var d := point(s0 + l0 * y1[0], side, Vector2(d0, y1[0]))
+			Poster.panel(kit, a, b, c, d, towards, tone, ROCKY if rock else 0.0)
 			# The line of the bed below: a narrow undercut in shadow.
 			if k > 0 and rock and k % 2 == 1:
 				Poster.panel(kit, point(s0, side, Vector2(d0 + 0.08, y0[0])), point(s1, side, Vector2(d1 + 0.08, y0[1])),
@@ -324,20 +359,24 @@ func _block(kit: MeshKit, side: float, block: Array) -> void:
 			var up1: float = room.call(s1, _depth(s1, side, block, k + 1, y1[1]) if k < count - 1 else d1 + 2.6)
 			var ledge := up0 - d0 > 0.6
 			var lip := 0.0 if k < count - 1 else -0.04 * crest + 0.3
-			Poster.panel(kit, d, c, point(s1, side, Vector2(up1 + (0.12 if k < count - 1 else 0.0), y1[1] + lip)),
-				point(s0, side, Vector2(up0 + (0.12 if k < count - 1 else 0.0), y1[0] + lip)),
+			Poster.panel(kit, d, c, point(s1 + l1 * y1[1], side, Vector2(up1 + (0.12 if k < count - 1 else 0.0), y1[1] + lip)),
+				point(s0 + l0 * y1[0], side, Vector2(up0 + (0.12 if k < count - 1 else 0.0), y1[0] + lip)),
 				Vector3.UP * 3.0 + towards,
 				Color(GRASS[1]) if ledge or k == count - 1 else tone)
 		# The block's two sides, seen along the road.
-		for e: Array in [[from + gap, -1.0], [to - gap, 1.0]]:
+		for e: Array in [[from + gap, -1.0, block[6]], [to - gap, 1.0, block[7]]]:
 			var s: float = e[0]
 			var y0 := bed(s, k)
 			var y1 := minf(bed(s, k + 1), crest) if k < count - 1 else crest
 			var d0: float = room.call(s, _depth(s, side, block, k, y0))
 			var back: float = room.call(s, d0 + 2.4)
-			Poster.panel(kit, point(s, side, Vector2(d0, y0)), point(s, side, Vector2(back, y0)),
-				point(s, side, Vector2(back, y1)), point(s, side, Vector2(d0, y1)), route.forward(s) * e[1],
-				tone.lerp(Color(CRACK), 0.55) if rock else tone)
+			if k == count - 1 and rock:
+				y1 = maxf(y1 - (block[8] if e[1] < 0.0 else block[9]), y0 + 0.1)
+			var at0: float = s + e[2] * y0
+			var at1: float = s + e[2] * y1
+			Poster.panel(kit, point(at0, side, Vector2(d0, y0)), point(at0, side, Vector2(back, y0)),
+				point(at1, side, Vector2(back, y1)), point(at1, side, Vector2(d0, y1)), route.forward(s) * e[1],
+				tone.lerp(Color(CRACK), 0.55) if rock else tone, ROCKY if rock else 0.0)
 	if rock and special != 2:
 		_fractures(kit, side, block, crest, towards, room)
 	# The crest's back slope, down to the land.
@@ -359,16 +398,18 @@ func _block(kit: MeshKit, side: float, block: Array) -> void:
 		var h := minf(crest, _crest(minf(to + 1.0, route.length - 1.0), side, next))
 		var d: float = room.call(to, maxf(_depth(to, side, block, 0, 0.0), _depth(to, side, next, 0, 0.0)) + 0.55)
 		var lean := 0.12 * h
+		var top: float = to + block[7] * h
 		Poster.panel(kit, point(to - gap - 0.05, side, Vector2(d, -0.35)), point(to + gap + 0.05, side, Vector2(d, -0.35)),
-			point(to + gap + 0.05, side, Vector2(room.call(to, d + lean + 1.0), h)),
-			point(to - gap - 0.05, side, Vector2(room.call(to, d + lean + 1.0), h)), towards, Color(CRACK))
+			point(top + gap + 0.05, side, Vector2(room.call(to, d + lean + 1.0), h)),
+			point(top - gap - 0.05, side, Vector2(room.call(to, d + lean + 1.0), h)), towards, Color(CRACK))
 
 
 func _skirt_strip(kit: MeshKit, s0: float, s1: float, side: float, p0: PackedVector2Array, p1: PackedVector2Array) -> void:
 	var out := route.right((s0 + s1) * 0.5) * side
 	var broad := hash(int(s0 / 30.0) * 13 + int(side))
 	var tone := Color(ROCK_LOW[broad % ROCK_LOW.size()]) if broad % 3 == 0 else Color(ROCK[broad % ROCK.size()])
-	var grassy: bool = _rng.randf() < 0.1 or land.graded(s0) > 0.5
+	_rng.randf()
+	var grassy: bool = land.graded(s0) > 0.5
 	for n in p0.size() - 1:
 		var col := tone
 		var odd := tone
@@ -408,6 +449,26 @@ func _skirt_strip(kit: MeshKit, s0: float, s1: float, side: float, p0: PackedVec
 		Poster.panel(kit, point(s0, side, d), point(s1, side, c), point(s1, side, c - Vector2(0.3, 0)),
 			point(s0, side, d - Vector2(0.3, 0)), Vector3.UP, Color(ROCK_PALE) if k % 2 == 0 else Color(ROCK[0]))
 		top = low
+	_scree(kit, s0, s1, side, p0[4], p1[4])
+
+
+## The drop ends on a fan of broken stone lying down to the valley side.
+func _scree(kit: MeshKit, s0: float, s1: float, side: float, a: Vector2, b: Vector2) -> void:
+	var feet: Array[Vector3] = []
+	for e: Array in [[s0, a], [s1, b]]:
+		var p: Vector2 = e[1]
+		var s: float = e[0]
+		var from := point(s, side, p)
+		var high: float = from.y - land.height(from.x, from.z)
+		var reach := clampf(high * 0.9, 3.0, 26.0) * (1.0 + 0.3 * sin(s * 0.093) + 0.15 * sin(s * 0.31))
+		var at := point(s, side, Vector2(minf(p.x + reach, maxf(_room(s, side), p.x + 1.0)), 0.0))
+		at.y = minf(land.height(at.x, at.z) - 1.0, from.y - 1.0)
+		feet.append(at)
+	var top0 := point(s0, side, a)
+	var top1 := point(s1, side, b)
+	var out := route.right((s0 + s1) * 0.5) * side + Vector3.UP
+	var tone := Color("#b98d7c") if sin(s0 * 0.057) + sin(s0 * 0.017) > 0.3 else Color("#a87c72")
+	Poster.panel(kit, top0, top1, feet[1], feet[0], out, tone)
 
 
 ## How far out the drop's face stands `depth` metres under the road.
@@ -447,7 +508,9 @@ func _fractures(kit: MeshKit, side: float, block: Array, crest: float, towards: 
 		s += _rng.randf_range(2.5, 7.0)
 
 
-## The tunnel: an arch through a buttress of the mountain.
+## The tunnel: through a buttress of the mountain, rough rock on the hill side
+## and, every other bay, an arched window on the valley that throws its light
+## across the road.
 func _tunnel(parent: Node3D) -> void:
 	var t0: float = land.marks.tunnel[0]
 	var t1: float = land.marks.tunnel[1]
@@ -457,8 +520,9 @@ func _tunnel(parent: Node3D) -> void:
 		Vector2(2.3, 4.2), Vector2(3.15, 2.5), Vector2(3.0, -0.3)]
 	var outer := [Vector2(-22.0, 2.0), Vector2(-15.0, 15.0), Vector2(-7.0, 18.0), Vector2(-1.0, 15.0),
 		Vector2(3.6, 11.0), Vector2(5.2, 5.0), Vector2(6.5, -14.0)]
-	var count := int((t1 - t0) / 8.0)
+	var count := int((t1 - t0) / 6.5)
 	var rings: Array = []
+	var rough: Array = []
 	_rng.seed = 23
 	for i in count + 1:
 		var ring: Array = []
@@ -466,31 +530,68 @@ func _tunnel(parent: Node3D) -> void:
 		for o: Vector2 in outer:
 			ring.append(o * Vector2(1.0, swell) + Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-2.0, 2.5) if o.y > 0.0 else 0.0))
 		rings.append(ring)
+		var hewn: Array = []
+		for n in inner.size():
+			# The hill side and the roof are broken rock; the windows' side is dressed.
+			var jag := Vector2(_rng.randf_range(-0.45, 0.15), _rng.randf_range(-0.2, 0.45)) if n < 4 else Vector2.ZERO
+			hewn.append(inner[n] + (jag if i > 0 and i < count and n > 0 else Vector2.ZERO))
+		rough.append(hewn)
 	var kit := MeshKit.new()
+	var pale := Color("#ead9b4")
 	for i in count:
 		var s0 := lerpf(t0, t1, float(i) / count)
 		var s1 := lerpf(t0, t1, float(i + 1) / count)
 		var centre := route.point((s0 + s1) * 0.5) + Vector3(0, 2.2, 0)
 		var tone := _pick(ROCK)
+		var window := i % 2 == 1 and i < count - 1
 		for n in inner.size() - 1:
-			var a := point(s0, side, inner[n])
-			var b := point(s1, side, inner[n])
-			var c := point(s1, side, inner[n + 1])
-			var d := point(s0, side, inner[n + 1])
-			var dark := Color(DARK) if i % 2 == 0 else Color(DARK).lightened(0.05)
-			_facets(kit, a, b, c, d, centre - (a + c) * 0.5, dark, dark)
-			a = point(s0, side, rings[i][n])
-			b = point(s1, side, rings[i + 1][n])
-			c = point(s1, side, rings[i + 1][n + 1])
-			d = point(s0, side, rings[i][n + 1])
-			var odd := Color(ROCK_PALE) if _rng.randf() < 0.12 else tone
-			_facets(kit, a, b, c, d, (a + c) * 0.5 - centre, tone, odd)
+			var a := point(s0, side, rough[i][n])
+			var b := point(s1, side, rough[i + 1][n])
+			var c := point(s1, side, rough[i + 1][n + 1])
+			var d := point(s0, side, rough[i][n + 1])
+			if not (window and n >= 4):
+				var dark := Color(DARK).lightened(0.06 + 0.1 * _rng.randf())
+				var odd := Color("#6a4a5c") if _rng.randf() < 0.45 else dark
+				_facets(kit, a, b, c, d, centre - (a + c) * 0.5, dark, odd)
+				a = point(s0, side, rings[i][n])
+				b = point(s1, side, rings[i + 1][n])
+				c = point(s1, side, rings[i + 1][n + 1])
+				d = point(s0, side, rings[i][n + 1])
+				var shell := Color(ROCK_PALE) if _rng.randf() < 0.12 else tone
+				_facets(kit, a, b, c, d, (a + c) * 0.5 - centre, tone, shell)
+		if window:
+			var out := route.right((s0 + s1) * 0.5) * side
+			# Section of the window: inside face and outside face, sill and head.
+			var in_low := Vector2(3.1, 0.9)
+			var in_high := Vector2(3.15, 3.7)
+			var out_low := Vector2(4.6, 0.8)
+			var out_high := Vector2(4.4, 4.3)
+			var q := func(s: float, v: Vector2) -> Vector3: return point(s, side, v)
+			# Wall above and below the opening, inside and out.
+			Poster.panel(kit, q.call(s0, inner[4]), q.call(s1, inner[4]), q.call(s1, in_high), q.call(s0, in_high), -out, Color("#7a5668"))
+			Poster.panel(kit, q.call(s0, in_low), q.call(s1, in_low), q.call(s1, inner[6]), q.call(s0, inner[6]), -out, Color("#7a5668"))
+			Poster.panel(kit, q.call(s0, rings[i][4]), q.call(s1, rings[i + 1][4]), q.call(s1, out_high), q.call(s0, out_high), out, tone)
+			Poster.panel(kit, q.call(s0, out_low), q.call(s1, out_low), q.call(s1, rings[i + 1][6]), q.call(s0, rings[i][6]), out, tone)
+			# Head and sill through the thickness, lit by the day.
+			Poster.panel(kit, q.call(s0, in_high), q.call(s1, in_high), q.call(s1, out_high), q.call(s0, out_high), Vector3.DOWN, Color("#c9957c"))
+			Poster.panel(kit, q.call(s0, in_low), q.call(s1, in_low), q.call(s1, out_low), q.call(s0, out_low), Vector3.UP, pale)
+			# The jambs, and the corners that make the head an arch.
+			for e: Array in [[s0, s0 + 1.5, 1.0], [s1, s1 - 1.5, -1.0]]:
+				var f: Vector3 = route.forward(e[0]) * e[2]
+				Poster.panel(kit, q.call(e[0], in_low), q.call(e[0], out_low), q.call(e[0], out_high), q.call(e[0], in_high), f, pale)
+				for v: Array in [[in_high, -out], [out_high, out]]:
+					Poster.face(kit, q.call(e[0], v[0]), q.call(e[1], v[0]), q.call(e[0], v[0] - Vector2(0, 1.3)), v[1], Color("#8a6474"))
+			# The light it throws, slanting across the road.
+			var lay := func(s: float, d: float) -> Vector3: return point(s, side, Vector2(d, 0.035))
+			Poster.panel(kit, lay.call(s0 + 0.9, 1.7), lay.call(s1 - 0.9, 1.7), lay.call(s1 + 1.3, -1.7), lay.call(s0 + 2.1, -1.7),
+				Vector3.UP, Color("#c9a59a"))
 		# Lamps in the roof.
-		var lamp := point((s0 + s1) * 0.5, side, Vector2(0, 4.85))
-		var f := route.forward(s0)
-		var r := route.right(s0)
-		Poster.panel(kit, lamp - r * 0.25 - f * 0.6, lamp + r * 0.25 - f * 0.6, lamp + r * 0.25 + f * 0.6,
-			lamp - r * 0.25 + f * 0.6, Vector3.DOWN, Color("#ffd98a"))
+		elif i % 2 == 0:
+			var lamp := point((s0 + s1) * 0.5, side, Vector2(0, 4.75))
+			var f := route.forward(s0)
+			var r := route.right(s0)
+			Poster.panel(kit, lamp - r * 0.3 - f * 0.5, lamp + r * 0.3 - f * 0.5, lamp + r * 0.3 + f * 0.5,
+				lamp - r * 0.3 + f * 0.5, Vector3.DOWN, Color("#ffd98a"))
 	for e: Array in [[t0, rings[0], -1.0], [t1, rings[count], 1.0]]:
 		var s: float = e[0]
 		var hint: Vector3 = route.forward(s) * e[2]
@@ -504,7 +605,7 @@ func _tunnel(parent: Node3D) -> void:
 			var back := hint * 0.25
 			Poster.panel(kit, point(s, side, inner[n]) + back, point(s, side, inner[n + 1]) + back,
 				point(s, side, inner[n + 1] * grow) + back, point(s, side, inner[n] * grow) + back, hint,
-				Color("#ead9b4") if n % 2 == 0 else Color("#dcc8a2"))
+				pale if n % 2 == 0 else Color("#dcc8a2"))
 	_add(parent, kit)
 
 

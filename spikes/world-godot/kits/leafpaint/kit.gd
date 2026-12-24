@@ -21,10 +21,10 @@ static func leaf(kit: MeshKit, mat: String, root: Vector3, axis: Vector3, normal
 	var v := normal.cross(u).normalized() * width * 0.5
 	var bend := normal.normalized() * length * 0.08
 	var i := kit.vertex(mat, root, lit, col)
-	for k: Vector2 in [Vector2(0.14, 0.72), Vector2(0.4, 1.0), Vector2(0.7, 0.88), Vector2(0.92, 0.5),
-			Vector2(1.0, 0.0), Vector2(0.92, -0.5), Vector2(0.7, -0.88), Vector2(0.4, -1.0), Vector2(0.14, -0.72)]:
+	for k: Vector2 in [Vector2(0.18, 0.8), Vector2(0.55, 1.02), Vector2(0.88, 0.62),
+			Vector2(1.0, 0.0), Vector2(0.88, -0.62), Vector2(0.55, -1.02), Vector2(0.18, -0.8)]:
 		kit.vertex(mat, root + u * length * k.x + v * k.y + bend * (1.0 - absf(k.x - 0.6) * 1.6), lit, col)
-	for k in range(1, 9):
+	for k in range(1, 7):
 		kit.index(mat, i, i + k, i + k + 1)
 
 
@@ -39,15 +39,16 @@ static func folded(kit: MeshKit, mat: String, root: Vector3, axis: Vector3, norm
 	for half: float in [-1.0, 1.0]:
 		var c := Color(clampf(col.r + half * 0.045, 0.0, 1.0), col.g, col.b, col.a)
 		var i := kit.vertex(mat, rib, lit, c)
-		for k: Vector2 in [Vector2(0.0, 0.0), Vector2(0.06, 0.6), Vector2(0.2, 0.93), Vector2(0.42, 1.05), Vector2(0.64, 0.95),
-				Vector2(0.82, 0.7), Vector2(0.93, 0.4), Vector2(1.02, 0.0)]:
+		for k: Vector2 in [Vector2(0.0, 0.0), Vector2(0.09, 0.68), Vector2(0.32, 1.04), Vector2(0.62, 0.98), Vector2(0.86, 0.62), Vector2(1.02, 0.0)]:
 			kit.vertex(mat, root + u * length * k.x + v * k.y * half, lit, c)
-		for k in range(1, 8):
+		for k in range(1, 6):
 			kit.index(mat, i, i + k, i + k + 1)
 
 
 ## A mass of leaves about `radius` across the middle, flattened a little.
-static func clump(count: int, length: float, radius: float, seed_: int, near := false) -> MeshKit:
+## `core` puts a solid lumpy body inside (marked by COLOR.b), so that what shows
+## between the leaves is their own dark, not whatever lies behind.
+static func clump(count: int, length: float, radius: float, seed_: int, near := false, core := 0.0) -> MeshKit:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 100 + seed_
 	var kit := MeshKit.new()
@@ -65,6 +66,9 @@ static func clump(count: int, length: float, radius: float, seed_: int, near := 
 			folded(kit, "leaf", p - axis * size * 0.4, axis, normal, size, size * 0.6, col, (dir + Vector3.UP * 0.3).normalized())
 		else:
 			leaf(kit, "leaf", p - axis * size * 0.4, axis, normal, size, size * 0.62, col, (dir + Vector3.UP * 0.3).normalized())
+	if core > 0.0:
+		# Shade 1 everywhere: COLOR.b = 1 tells the shader it is the body.
+		kit.blob("leaf", Vector3.ZERO, Vector3(core, core * 0.75, core), 1 if near else 0, 0.22, rng, 1.0)
 	return kit
 
 
@@ -248,7 +252,7 @@ static func puff(fine: int, seed_: int) -> MeshKit:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 600 + seed_
 	var kit := MeshKit.new()
-	kit.blob("puff", Vector3(0, 0, 0), Vector3(1.0, 0.9, 1.0), fine, 0.12, rng, 0.55)
+	kit.blob("puff", Vector3(0, 0, 0), Vector3(1.0, 0.9, 1.0), maxi(fine, 0), 0.12, rng, 0.55)
 	for i in 4:
 		var d := _dir(rng) * Vector3(0.75, 0.55, 0.75)
 		kit.blob("puff", d + Vector3(0, 0.15, 0), Vector3.ONE * rng.randf_range(0.45, 0.62), maxi(fine - 1, 0), 0.12, rng, 0.7)
@@ -265,8 +269,8 @@ static func post() -> MeshKit:
 
 ## Outlines of a lobe, as (along, across): a soft tuft of needles with a ragged
 ## rounded edge for the near level, a plain rounded one further off.
-const TUFT := [Vector2(0.45, 1.0), Vector2(0.62, 0.45), Vector2(0.96, 0.55), Vector2(1.04, -0.2), Vector2(0.72, -0.45),
-	Vector2(0.55, -1.0)]
+const TUFT := [Vector2(0.22, 0.75), Vector2(0.5, 0.98), Vector2(0.82, 0.74), Vector2(1.03, 0.2), Vector2(0.9, -0.45),
+	Vector2(0.55, -0.92), Vector2(0.2, -0.72)]
 const PAD := [Vector2(0.55, 1.0), Vector2(1.04, 0.0), Vector2(0.5, -0.95)]
 
 

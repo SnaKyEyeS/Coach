@@ -10,7 +10,7 @@ extends Node
 ## [--every 100], --bench SECONDS [--report FILE], --stats, --prepare (fill the
 ## geometry cache and quit; works headless).
 ## Cost knobs: --range, --density, --scale, --msaa 0|2|4, --smaa, --no-glow,
-## --no-shadows, --no-extras, --no-fades, --no-cache, --time NAME.
+## --no-shadows, --no-extras, --no-fades, --no-batch, --no-cache, --time NAME.
 
 const VIEW := preload("../world_view.tscn")
 

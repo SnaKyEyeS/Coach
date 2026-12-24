@@ -47,6 +47,50 @@ static func build(parent: Node3D, land: Land, cliffs: Cliffs, mat: Material) -> 
 	_wayside(parent, land, mat)
 
 
+## A house of the valley, its front (+z) with everything that makes it one: a
+## band of shade under deep eaves, a door, shutters, and a balcony of red
+## flowers under the gable.
+static func _chalet(kit: MeshKit, w: float, d: float, h: float, wall: Color, roof: Color, rng: RandomNumberGenerator) -> void:
+	Kit.house(kit, Vector3.ZERO, 0.0, w, d, h, wall, roof, WINDOW)
+	var z := d * 0.5 + 0.06
+	var strip := func(x0: float, x1: float, y0: float, y1: float, out: float, col: Color) -> void:
+		Kit.panel(kit, Vector3(x0, y0, z + out), Vector3(x1, y0, z + out), Vector3(x1, y1, z + out), Vector3(x0, y1, z + out),
+			Vector3.BACK, col)
+	# Deep eaves and their shade.
+	strip.call(-w * 0.5, w * 0.5, h - 0.75, h, 0.0, wall.darkened(0.38))
+	Kit.panel(kit, Vector3(-w * 0.5 - 0.6, h - 0.3, z + 1.1), Vector3(w * 0.5 + 0.6, h - 0.3, z + 1.1),
+		Vector3(w * 0.5 + 0.6, h + 0.1, z), Vector3(-w * 0.5 - 0.6, h + 0.1, z), Vector3(0, 1, 0.4), roof.darkened(0.1))
+	var count := int(w / 2.6)
+	var green := Color("#3f6a5c") if rng.randf() < 0.6 else Color("#8a4f48")
+	for i in count:
+		var x := (i + 0.5) * w / count - w * 0.5
+		strip.call(x - 0.72, x - 0.42, h * 0.35, h * 0.75, 0.0, green)
+		strip.call(x + 0.42, x + 0.72, h * 0.35, h * 0.75, 0.0, green)
+	strip.call(-0.65 + w / count * 0.5 * float(count % 2 == 0), 0.65 + w / count * 0.5 * float(count % 2 == 0), -0.2, h * 0.34, 0.05,
+		Color("#6d4a55"))
+	# The gable ends, which the rider sees as he comes: windows and shutters.
+	for f: float in [-1.0, 1.0]:
+		var x0 := f * (w * 0.5 + 0.06)
+		var side := func(z0: float, z1: float, y0: float, y1: float, col: Color) -> void:
+			Kit.panel(kit, Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3(f, 0, 0), col)
+		side.call(-d * 0.5, d * 0.5, h - 0.45, h - 0.15, roof.darkened(0.25))
+		for at: float in [-d * 0.22, d * 0.22]:
+			side.call(at - 0.33, at + 0.33, h * 0.34, h * 0.7, WINDOW)
+			side.call(at - 0.66, at - 0.38, h * 0.34, h * 0.7, green)
+			side.call(at + 0.38, at + 0.66, h * 0.34, h * 0.7, green)
+		side.call(-0.3, 0.3, h + d * 0.12, h + d * 0.26, WINDOW)
+	# The balcony.
+	var by := h - 0.55
+	kit.box(Kit.S, Vector3(0, by, z + 0.55), Vector3(w * 0.84, 0.16, 1.1), Color("#8a5a4c"))
+	kit.box(Kit.S, Vector3(0, by + 0.55, z + 1.05), Vector3(w * 0.84, 0.12, 0.1), Color("#8a5a4c"))
+	var x := -w * 0.4
+	while x < w * 0.4:
+		strip.call(x, x + 0.14, by, by + 0.55, 1.08, Color("#8a5a4c"))
+		kit.box(Kit.S, Vector3(x + 0.3, by + 0.72, z + 1.12), Vector3(0.5, 0.28, 0.3), Color("#d9534a") if int(x * 3.0) % 3 else Color("#e8825c"))
+		x += 0.6
+	kit.box(Kit.S, Vector3(w * 0.28, h + d * 0.5 - 0.2, 0), Vector3(0.6, 1.5, 0.6), Color("#a8876f"))
+
+
 static func _add(parent: Node3D, kit: MeshKit, mat: Material, at: Vector3, yaw := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = kit.build(func(_n: String) -> Material: return mat)
@@ -196,15 +240,15 @@ static func _street(parent: Node3D, land: Land, mat: Material) -> void:
 		for side: float in [-1.0, 1.0]:
 			if rng.randf() < 0.25:
 				continue
-			var spot := _spot(land, s + rng.randf_range(-5.0, 5.0), side, rng.randf_range(9.0, 15.0))
+			var spot := _spot(land, s + rng.randf_range(-5.0, 5.0), side, rng.randf_range(8.0, 11.5))
 			if land.over_water(spot[0]) or land.route.nearest(spot[0].x, spot[0].z, 10.0)[0] < 8.0:
 				continue
 			var kit := MeshKit.new()
-			Kit.house(kit, Vector3.ZERO, 0.0, rng.randf_range(7.0, 11.0), rng.randf_range(5.5, 7.0), rng.randf_range(3.4, 5.4),
-				Color(WALLS[i % 3]), Color(ROOFS[(i * 2) % 3]), WINDOW)
+			_chalet(kit, rng.randf_range(7.0, 10.0), rng.randf_range(5.5, 7.0), rng.randf_range(4.2, 5.6),
+				Color(WALLS[i % 3]), Color(ROOFS[(i * 2) % 3]), rng)
 			_add(parent, kit, mat, spot[0], spot[1])
 			i += 1
-		s += 17.0
+		s += 14.0
 	var mid: float = lerpf(span[0], span[1], 0.55)
 	var spot := _spot(land, mid, -1.0, 27.0)
 	var kit := MeshKit.new()
@@ -216,17 +260,6 @@ static func _street(parent: Node3D, land: Land, mat: Material) -> void:
 	kit.box(Kit.S, Vector3(0, 0.75, 0), Vector3(2.4, 0.3, 2.4), Color("#e6d3ac"))
 	kit.box(Kit.S, Vector3(0, 0.93, 0), Vector3(1.9, 0.1, 1.9), Color("#6fb4b4"))
 	kit.box(Kit.S, Vector3(0, 1.6, 0), Vector3(0.35, 1.5, 0.35), Color("#e6d3ac"))
-	_add(parent, kit, mat, spot[0], spot[1])
-	spot = _spot(land, mid + 45.0, 1.0, 8.0)
-	kit = MeshKit.new()
-	for k in 12:
-		kit.box(Kit.S, Vector3(0, k * 1.1 + 0.5, 0), Vector3(0.3, 1.1, 0.3), Color("#f2ddb0") if k % 2 == 0 else Color("#c2544a"))
-	for k in 10:
-		var a := TAU * k / 10
-		var p := Vector3(cos(a), 0, sin(a)) * 1.7 + Vector3(0, 10.4, 0)
-		kit.box(Kit.S, p, Vector3(0.45, 0.45, 0.45), Color("#4d7a50"))
-		Kit.face(kit, p, p + Vector3(0, -1.7, 0), p + Vector3(0.25, -0.2, 0.25), Vector3(cos(a), 0, sin(a)),
-			Color("#e0675c") if k % 2 == 0 else Color("#f3a455"))
 	_add(parent, kit, mat, spot[0], spot[1])
 
 
@@ -355,3 +388,15 @@ static func _promontory(parent: Node3D, land: Land, mat: Material) -> void:
 	Kit.face(kit, mast + Vector3(0, 11.0, 0), mast + Vector3(0, 8.6, 0), mast + Vector3(0, 9.8, 0) - along * 4.2, -along, Color("#e85f4c"))
 	Kit.face(kit, mast + Vector3(0, 10.1, 0), mast + Vector3(0, 9.5, 0), mast + Vector3(0, 9.8, 0) - along * 2.6, along, Color("#f6dc9a"))
 	_add(parent, kit, mat, Vector3.ZERO)
+	# A stone for every kilometre of the lap, its cap painted.
+	var km := 1000.0
+	while km < land.route.length:
+		if not (land.in_mark("tunnel", km, 5.0) or land.in_mark("gallery", km, 5.0) or land.over_water(land.route.point(km))):
+			var lookout := land.open_side(km)
+			var stone := MeshKit.new()
+			stone.box(Kit.S, Vector3(0, 0.4, 0), Vector3(0.55, 0.95, 0.3), Color("#f3e3bd"))
+			stone.box(Kit.S, Vector3(0, 1.0, 0), Vector3(0.57, 0.28, 0.32), Color("#d9534a"))
+			var f := land.route.forward(km)
+			_add(parent, stone, mat, land.route.point(km) + land.route.right(km) * lookout * 2.25 + Vector3(0, -0.05, 0),
+				atan2(-f.x, -f.z))
+		km += 1000.0

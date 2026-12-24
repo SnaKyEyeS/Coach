@@ -16,33 +16,24 @@ func _init(p_land: Land, p_cliffs: Cliffs) -> void:
 	route = land.route
 
 
-## One instance drawn from `begin` to `end` metres, each instance by its own
-## distance (the shader), inside cells that are kept a little longer. `fades`
-## shrinks it away at the end; otherwise another level takes over there.
-func _put(p: Planting, kind: String, t: Transform3D, begin: float, end: float, cell: int, fades: bool, tone: float) -> void:
-	var margin := cell * 0.8
-	p.put(kind, t, cell, maxf(begin - margin, 0.0), end + margin,
-		Color(tone, begin * p.reach * 0.001, 1.0 if fades else 0.0, end * p.reach * 0.001))
-
-
 func _plant(p: Planting, kind: String, at: Vector3, size: float, range_end: float, cell := 32) -> void:
-	_put(p, kind, p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU), 0.0, range_end, cell, true,
-		p.rng.randf_range(0.3, 0.7))
+	p.put(kind, p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU), cell, 0.0, range_end,
+		Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0))
 
 
 func _shrub(p: Planting, at: Vector3, size: float) -> void:
 	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU)
-	var tone := p.rng.randf_range(0.3, 0.7)
-	_put(p, "shrub0", t, 0.0, 90.0, 32, false, tone)
-	_put(p, "shrub1", t, 90.0, 520.0, 32, true, tone)
+	var tone := Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0)
+	p.put("shrub0", t, 32, 0.0, 70.0, tone)
+	p.put("shrub1", t, 48, 70.0, 480.0, tone)
 
 
 func _fir(p: Planting, at: Vector3, height: float) -> void:
 	var t := p.xform(at, Vector3(height, height * p.rng.randf_range(0.9, 1.15), height), p.rng.randf() * TAU)
-	var tone := p.rng.randf_range(0.25, 0.75)
-	_put(p, "fir0", t, 0.0, 130.0, 64, false, tone)
-	_put(p, "fir1", t, 130.0, 500.0, 64, false, tone)
-	p.put("fir2", t, 256, 370.0, 6000.0, Color(tone, 0.5, 0, 0))
+	var tone := Color(p.rng.randf_range(0.25, 0.75), 0, 0, 0)
+	p.put("fir0", t, 64, 0.0, 130.0, tone)
+	p.put("fir1", t, 64, 130.0, 470.0, tone)
+	p.put("fir2", t, 256, 470.0, 6000.0, tone)
 
 
 ## The road's two edges: a thick ribbon of grass, flowers and low bushes.
@@ -245,17 +236,45 @@ func roadsides(p: Planting, half: int) -> void:
 						var at := _beside(here, side, rng.randf_range(6.0, 18.0))
 						if _clear(at, 5.0):
 							_plant(p, "boulder", at, rng.randf_range(0.8, 2.2), 300.0, 64)
+		# The open stretches: copses on the rising ground, walls between the
+		# pastures, hay, so that no slope is a bare sheet.
+		if zone in ["head", "meadow_north", "meadow_south", "pasture", "village"]:
+			for side: float in [-1.0, 1.0]:
+				var clump := sin(here * 0.037 + side * 1.7) + sin(here * 0.0131 + side)
+				if clump > 0.45 and rng.randf() < 0.8:
+					var at := _beside(here + rng.randf() * 6.0, side, rng.randf_range(16.0, 62.0))
+					if _clear(at, 9.0):
+						if clump > 1.2:
+							_fir(p, at, rng.randf_range(6.0, 12.0))
+						else:
+							p.put("tree", p.xform(at, Vector3.ONE * rng.randf_range(4.5, 8.0), rng.randf() * TAU), 128, 0.0, 1500.0,
+								Color(rng.randf_range(0.3, 0.7), 0, 0, 0))
+				for i in 4:
+					var at := _beside(here + rng.randf() * 6.0, side, rng.randf_range(8.0, 40.0))
+					if rng.randf() < 0.6 and _clear(at, 4.0):
+						_shrub(p, at, rng.randf_range(0.6, 1.9))
+				# A dry wall running up from the road now and then.
+				if int(here / 3.0) % 37 == (0 if side < 0.0 else 18):
+					for k in 14:
+						var at := _beside(here + k * 0.7, side, 5.0 + k * 3.0)
+						var across := route.right(here) * side
+						if _clear(at, 3.0):
+							p.put("wall", p.xform(at + Vector3(0, 0.3, 0), Vector3.ONE, atan2(-across.z, across.x)), 96, 0.0, 420.0,
+								Color(0.5, 0, 0, 0))
 		# Fences, rows of poplars and orchards.
 		for side: float in [-1.0, 1.0]:
 			var f := route.forward(here)
 			if zone in ["meadow_north", "pasture"] or zone == "meadow_south" and side < 0.0:
 				var at := _beside(here, side, 3.7)
 				if _clear(at, 3.3):
-					_put(p, "fence", p.xform(at + Vector3(0, 0.2, 0), Vector3.ONE, atan2(-f.z, f.x)), 0.0, 260.0, 64, true, 0.5)
-			if zone == "return" and int(here / 3.0) % 4 < 2 and int(here / 6.0) % 2 == 0:
-				var at := _beside(here, side, 6.2)
-				if _clear(at, 5.5):
-					p.put("poplar0", p.xform(at, Vector3.ONE * rng.randf_range(10.0, 12.5), rng.randf() * TAU), 128, 0.0, 2500.0,
+					p.put("fence", p.xform(at + Vector3(0, 0.2, 0), Vector3.ONE, atan2(-f.z, f.x)), 64, 0.0, 260.0,
+						Color(0.5, 0, 0, 0))
+			# Far enough apart and back from the road to read as a row of trees, with
+			# the valley between their trunks, not as a curtain.
+			if zone == "return" and int(here / 3.0) % 5 == 0 and int(here / 90.0) % 3 != 2:
+				var at := _beside(here, side, 10.5)
+				if _clear(at, 9.0):
+					p.put("poplar0", p.xform(at, Vector3.ONE * rng.randf_range(8.5, 10.5), rng.randf() * TAU), 128, 0.0, 2500.0,
 						Color(rng.randf_range(0.3, 0.7), 0, 0, 0))
 			if zone == "meadow_south" and side > 0.0 and int(here / 3.0) % 4 < 2:
 				for row in 3:

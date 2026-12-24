@@ -21,10 +21,19 @@ const LIGHT := Vector3(0.86, 0.4, -0.3)
 const FIR := Color("#173c45")
 const FIR_FAR := Color("#1f4750")
 const GOLD := Color("#ead9ab")
+const LARCH := Color("#8f7a35")
+## Whether first light advances to morning over the hour: the owner's choice,
+## not yet made. While false the light stands at its first key.
+const ADVANCING := false
+## The rock cuts' two tones, leg by leg of different stone.
+const CRAGS := {"crag": [Color("#21404a"), Color("#33555c")], "crag_warm": [Color("#54403c"), Color("#7a5b4a")],
+	"crag_pale": [Color("#4f7276"), Color("#7a9a96")]}
 
 var _solid: ShaderMaterial
 var _land: Land
 var _scatter: Scatter  ## held so that the jobs' callables stay alive
+var _painted: Array[ShaderMaterial] = []  ## what the hour repaints
+var _sky: ShaderMaterial
 
 
 func _material(shader: String, params := {}) -> ShaderMaterial:
@@ -35,6 +44,7 @@ func _material(shader: String, params := {}) -> ShaderMaterial:
 	all.merge(params, true)
 	for k in all:
 		m.set_shader_parameter(k, all[k])
+	_painted.append(m)
 	return m
 
 
@@ -66,6 +76,36 @@ func settings(_time: String) -> Dictionary:
 	}
 
 
+## First light, the sun on the ridges, early morning.
+func clock_keys() -> Array:
+	if not ADVANCING:
+		return []
+	var keys := []
+	for k: Array in [
+			[0.0, 0.0, 0.0, "#f3dfa6", "#4d727a", "#a9b58c", "#ffffff", "#102b3d", "#2f6068", "#8ea891", "#f0dc9e", 430.0],
+			[25.0, 8.0, 5.0, "#ffd890", "#668083", "#d9bd86", "#fff0dc", "#1d4257", "#4f7f80", "#d2b98a", "#ffd98c", 260.0],
+			[55.0, 20.0, 13.0, "#fff0c8", "#7fa0a4", "#d8d6ac", "#fffaf0", "#3b6c8a", "#76a7ac", "#d3dcb8", "#fff0c0", 80.0]]:
+		keys.append({"minute": k[0], "sun": {"azimuth": SUN_AZIMUTH + k[1], "elevation": SUN_ELEVATION + k[2],
+				"colour": Color(k[3])},
+			"fog": Color.WHITE, "haze": Color(k[4]), "toward": Color(k[5]), "tint": Color(k[6]), "top": Color(k[7]),
+			"middle": Color(k[8]), "horizon": Color(k[9]), "glow": Color(k[10]), "sun_down_to": k[11]})
+	return keys
+
+
+func apply_clock(state: Dictionary) -> void:
+	for m in _painted:
+		m.set_shader_parameter("haze_colour", state.haze)
+		m.set_shader_parameter("glow_colour", state.toward)
+		m.set_shader_parameter("light_tint", state.tint)
+		m.set_shader_parameter("sun_down_to", state.sun_down_to)
+	if _sky:
+		for k: String in ["top", "middle", "horizon", "glow"]:
+			_sky.set_shader_parameter(k, state[k])
+		var az := deg_to_rad(float(state.sun.azimuth))
+		var el := deg_to_rad(float(state.sun.elevation))
+		_sky.set_shader_parameter("to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)))
+
+
 func camera_rig() -> Dictionary:
 	return {"height": 3.0, "distance": 5.4, "turn": 0.32}
 
@@ -74,6 +114,7 @@ func sky_material() -> Material:
 	var az := deg_to_rad(SUN_AZIMUTH)
 	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
+	_sky = m
 	m.shader = load(SHADERS + "sky.gdshader")
 	var lines: Array[Vector4] = []
 	for c: Array in [[-38.0, 17.0, 11.0, 0.0], [-33.0, 15.0, 8.0, 2.0], [34.0, 13.0, 12.0, 1.0], [39.0, 11.0, 9.0, 4.0],
@@ -89,7 +130,8 @@ func sky_material() -> Material:
 
 func ground_material(_l: Landscape) -> Material:
 	return _material("ground", {"valley": Color("#1d4650"), "slope": Color("#1b3f47"), "high": Color("#2c5357"),
-		"wood": Color("#112e38"), "line": Color("#4f8272"), "scree": Color("#6f9089"), "sunlit": Color("#d9c48a"), "haze_max": 0.55})
+		"wood": Color("#112e38"), "line": Color("#4f8272"), "scree": Color("#6f9089"), "sunlit": Color("#d9c48a"), "haze_max": 0.55,
+		"pasture": Color("#4f6b45"), "snow": Color("#cfd2b0"), "snow_from": 330.0})
 
 
 func road_material(_surface: int) -> Material:
@@ -131,25 +173,34 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"tuft_gold1": kit = Kit.tuft(Color("#c2a050"), Color("#ead9ab"), 7, 3, 0.05, variant)
 		"tuft_coral0": kit = Kit.tuft(Color("#b05a46"), Color("#e8825c"), 15, 5, 0.022, variant)
 		"tuft_coral1": kit = Kit.tuft(Color("#b05a46"), Color("#e8825c"), 7, 3, 0.05, variant)
+		"larch0": kit = Kit.fir(LARCH, 11, 7, variant)
+		"larch1": kit = Kit.fir(LARCH, 6, 5, variant)
+		"larch2": kit = Kit.fir(LARCH, 3, 5, variant)
 		"rock": kit = Kit.rock(Color("#3a5f66") if variant == 0 else Color("#4a6c70"), variant)
 		"wall":
 			# A stretch of dry wall, 1.5 m along x.
 			kit = MeshKit.new()
 			Kit.box(kit, Vector3(0, 0.14, 0), Vector3(1.66, 0.46, 0.4), Color("#476468"), Basis.IDENTITY, Kit.BEDDED)
 			Kit.box(kit, Vector3(0, 0.4, 0), Vector3(1.68, 0.08, 0.48), Color("#8a9d8c"))
-		"crag":
+		"crag", "crag_warm", "crag_pale":
 			# A rock cut: leaning bedded prisms with broken heads, about 1
 			# long (x), 1 high and 1 deep.
 			kit = MeshKit.new()
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 500 + variant
-			var x := -0.5
+			var tones: Array = CRAGS[kind]
+			# Broad shoulders that overlap into one face, a few of them breaking
+			# upwards, rubble at their feet.
+			var x := -0.52
 			while x < 0.46:
-				var r := rng.randf_range(0.14, 0.26)
-				var tall := rng.randf_range(0.4, 1.15)
-				Kit.prism(kit, Vector3(x + r * 0.5, -0.25, rng.randf_range(-0.18, 0.18)), r, tall + 0.25, rng,
-					Color("#21404a") if rng.randf() < 0.55 else Color("#33555c"))
-				x += r * 1.15
+				var r := rng.randf_range(0.17, 0.3)
+				var tall := rng.randf_range(0.45, 0.8) + (0.4 if rng.randf() < 0.2 else 0.0)
+				Kit.prism(kit, Vector3(x + r * 0.4, -0.25, rng.randf_range(-0.2, 0.2)), r, tall + 0.25, rng,
+					tones[0] if rng.randf() < 0.55 else tones[1], rng.randf_range(0.65, 0.95), rng.randf_range(0.15, 0.55))
+				x += r * 0.7
+			for i in 5:
+				Kit.prism(kit, Vector3(rng.randf_range(-0.55, 0.55), -0.2, 0.3 + rng.randf() * 0.15), rng.randf_range(0.05, 0.1),
+					rng.randf_range(0.2, 0.42), rng, tones[1], 0.35, 1.0)
 		"marker":
 			kit = MeshKit.new()
 			Kit.box(kit, Vector3(0, 0.45, 0), Vector3(0.13, 1.1, 0.13), Color("#10262f"))
@@ -173,7 +224,7 @@ func _massif_material(mat: String) -> Material:
 		"moraine": ["#5b808a", "#3b5d6a"], "scree": ["#809b98", "#587880"], "forest": ["#23474f", "#1b3b45"]}[mat]
 	return _material("massif", {"lit": Color(c[0]), "shade": Color(c[1]), "foot_colour": Color("#8ca493"),
 		"ray": Color("#4f8189") if mat == "ice" else GOLD, "foot_low": 150.0, "foot_high": 750.0, "air": 0.02,
-		"rays": 0.6 if mat == "rock" else 0.0, "ray_low": 500.0, "ray_high": 1500.0, "ice": mat == "ice"})
+		"rays": 0.3 if mat == "rock" else 0.0, "ray_low": 500.0, "ray_high": 1500.0, "ice": mat == "ice"})
 
 
 func extras(root: Node3D, _p: Planting) -> void:
@@ -197,6 +248,6 @@ func extras(root: Node3D, _p: Planting) -> void:
 			spec["glacier"] = e[8]
 			spec["glacier_form"] = "tongue"
 		Massif.build(root, spec, material)
-	Landmarks.build(root, _land, solid(), _material("solid", {"haze_max": 0.3, "mist_amount": 0.0, "fade_near": 0.0, "sway": 0.0}),
+	Landmarks.build(root, _land, solid(), _material("solid", {"haze_max": 0.12, "mist_amount": 0.0, "fade_near": 0.0, "sway": 0.0}),
 		_material("ribbon", {"colour": Color("#ffe6a0"), "haze_max": 0.08, "mist_amount": 0.0}),
 		_material("ribbon", {"colour": Color("#10303a"), "drop": 1.0, "haze_max": 0.5}))

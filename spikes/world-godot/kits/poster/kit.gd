@@ -9,16 +9,27 @@ const S := "poster"
 
 
 ## A triangle whose face looks towards `hint`.
-static func face(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, hint: Vector3, col: Color) -> void:
-	if (c - a).cross(b - a).dot(hint) < 0.0:
-		kit.tri(S, a, c, b, col)
-	else:
+## `code` is ROCK for faces that the shader draws joints and beds on.
+static func face(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, hint: Vector3, col: Color, code := 0.0) -> void:
+	var n := (c - a).cross(b - a)
+	if n.dot(hint) < 0.0:
+		var t := b
+		b = c
+		c = t
+		n = -n
+	if code == 0.0:
 		kit.tri(S, a, b, c, col)
+		return
+	n = n.normalized()
+	var i := kit.vertex(S, a, n, col, Vector2(code, 0))
+	kit.vertex(S, b, n, col, Vector2(code, 0))
+	kit.vertex(S, c, n, col, Vector2(code, 0))
+	kit.index(S, i, i + 1, i + 2)
 
 
-static func panel(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3, col: Color) -> void:
-	face(kit, a, b, c, hint, col)
-	face(kit, a, c, d, hint, col)
+static func panel(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3, col: Color, code := 0.0) -> void:
+	face(kit, a, b, c, hint, col, code)
+	face(kit, a, c, d, hint, col, code)
 
 
 ## A cone of flat facets, open below except for a shallow underside.
@@ -50,77 +61,79 @@ static func fir(col: Color, trunk: Color, tiers: int, sides: int, variant: int) 
 	return kit
 
 
-## A poplar, 1 high: a slim flame of flat facets.
+## Flat shapes that turn to the eye: the shader places each vertex `off`
+## across and above its `at`, so that a leaf mass keeps its drawn outline from
+## every side. A front shape lies a little nearer the eye than a back one.
+static func flat(kit: MeshKit, at: Vector3, outline: PackedVector2Array, col: Color, front: bool) -> void:
+	var code := 40.0 if front else 10.0
+	var mid := Vector2.ZERO
+	var reach := 0.0
+	for p in outline:
+		mid += p / outline.size()
+		reach = maxf(reach, p.length())
+	var first := kit.vertex(S, at, Vector3.UP, col, Vector2(code + mid.x, mid.y))
+	for p in outline:
+		kit.vertex(S, at, Vector3.UP, col, Vector2(code + p.x, p.y))
+	for i in outline.size():
+		kit.index(S, first, first + 1 + i, first + 1 + (i + 1) % outline.size())
+	# Slivers of no size at the shape's reach, so that the mesh's bounds hold it.
+	for o: Vector3 in [Vector3(-reach, -reach, -reach), Vector3(reach, reach, reach)]:
+		var v := kit.vertex(S, at + o, Vector3.UP, col)
+		kit.index(S, v, v, v)
+
+
+## A scalloped disc: the outline of a clump of leaves.
+static func _scallop(centre: Vector2, radius: float, points: int, bumps: int, phase: float, squash := 0.9) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in points:
+		var a := TAU * i / points
+		var r := radius * (0.9 + 0.2 * absf(sin(a * bumps * 0.5 + phase)))
+		out.append(centre + Vector2(cos(a), sin(a) * squash) * r)
+	return out
+
+
+## A poplar, 1 high: a flat flame, its sunny half lighter.
 static func poplar(col: Color, trunk: Color, variant: int) -> MeshKit:
 	var kit := MeshKit.new()
-	cone(kit, Vector3.ZERO, 0.025, 0.25, 5, trunk)
-	var rings := [Vector2(0.07, 0.12), Vector2(0.12, 0.34), Vector2(0.11, 0.62), Vector2(0.065, 0.84), Vector2(0.0, 1.0)]
-	var sides := 7
-	for k in rings.size() - 1:
-		for i in sides:
-			var pts: Array[Vector3] = []
-			for e: Array in [[k, i], [k, i + 1], [k + 1, i + 1], [k + 1, i]]:
-				var r: Vector2 = rings[e[0]]
-				var a: float = TAU * e[1] / sides + variant + e[0] * 0.45
-				pts.append(Vector3(cos(a) * r.x, r.y, sin(a) * r.x))
-			var out := (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25
-			panel(kit, pts[0], pts[1], pts[2], pts[3], Vector3(out.x, 0.02, out.z), col)
+	cone(kit, Vector3.ZERO, 0.02, 0.2, 5, trunk)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 30 + variant
+	var half := [0.03, 0.095, 0.125, 0.13, 0.12, 0.1, 0.072, 0.04, 0.0]
+	var right := PackedVector2Array()
+	var left := PackedVector2Array()
+	for i in half.size():
+		var y := lerpf(0.1, 1.0, float(i) / (half.size() - 1))
+		var w: float = half[i] * rng.randf_range(0.88, 1.12)
+		right.append(Vector2(w, y - 0.5))
+		left.append(Vector2(-w * rng.randf_range(0.9, 1.1), y - 0.5 + 0.02))
+	var whole := right.duplicate()
+	for i in range(left.size() - 2, -1, -1):
+		whole.append(left[i])
+	flat(kit, Vector3(0, 0.5, 0), whole, col, false)
+	var lit := PackedVector2Array()
+	for p in left:
+		lit.append(Vector2(p.x * 0.82, p.y * 0.96 + 0.01))
+	lit.append(Vector2(0.012, 0.3))
+	lit.append(Vector2(-0.005, -0.36))
+	flat(kit, Vector3(0, 0.5, 0), lit, col.lightened(0.16), true)
 	return kit
 
 
-## A rounded leaf mass as a poster draws it: a dark dome with a scalloped edge,
-## a lighter cap with its own scalloped edge turned to the sun, and a few
-## leaves cut out on the cap's border. All normals up, so that the painted
-## light treats it as one tone and only the drawn colours show.
+## A rounded leaf mass as a poster draws it: a dark scalloped disc and a
+## lighter one up and towards the sun, leaving a dark crescent underneath.
 static func puff(kit: MeshKit, centre: Vector3, size: float, dark: Color, light: Color,
 		rng: RandomNumberGenerator, sway := 0.12, detail := 1) -> void:
-	var tip := Vector3(rng.randf_range(-0.25, 0.25), 1.0, rng.randf_range(-0.25, 0.25)).normalized()
-	var u := tip.cross(Vector3.RIGHT).normalized()
-	var v := tip.cross(u)
-	var fine := detail > 1
-	var sides := 14 if fine else 7
-	var turn := rng.randf() * TAU
-	var waves := 4 if fine else 3
-	# Angles from the tip; the third ring is the cap's edge.
-	var rings := [0.0, 0.5, 0.95, 1.5, 2.05, 2.5] if fine else [0.0, 0.95, 1.6, 2.4]
-	var edge := 2 if fine else 1
 	var dk := Color(dark.r, dark.g, dark.b, sway)
 	var lt := Color(light.r, light.g, light.b, sway)
-	var at := func(k: int, i: int) -> Vector3:
-		var theta := turn + TAU * i / sides
-		var phi: float = rings[k]
-		var scallop := absf(sin(theta * waves * 0.5 + turn))
-		if k == edge:
-			phi += 0.35 * scallop - 0.12
-		var r := size * (1.0 + (0.14 * scallop if k > edge else 0.02))
-		var d := tip * cos(phi) + (u * cos(theta) + v * sin(theta)) * sin(phi)
-		return centre + d * Vector3(r, r * 0.86, r)
-	for k in rings.size() - 1:
-		var col := lt if k < edge else dk
-		for i in sides:
-			var a: Vector3 = at.call(k, i)
-			var b: Vector3 = at.call(k, i + 1)
-			var c: Vector3 = at.call(k + 1, i + 1)
-			var d: Vector3 = at.call(k + 1, i)
-			_up(kit, b, c, d, col)
-			if k > 0:
-				_up(kit, a, b, d, col)
-	if not fine:
-		return
-	for n in 6:
-		var i := n * sides / 6 + rng.randi() % 2
-		var root: Vector3 = at.call(edge, i)
-		var out := (root - centre).normalized()
-		var along := out.cross(tip).normalized()
-		var down := along.cross(out).normalized()
-		if down.y > 0.0:
-			down = -down
-		var lift := out * size * 0.07
-		var l := size * rng.randf_range(0.22, 0.34)
-		var col := lt if n % 3 != 0 else dk
-		var from := root + lift - down * l * 0.4 if col == lt else root + lift + down * l * 0.6
-		_up(kit, from, from + down * l * 0.5 + along * l * 0.3, from + down * l, col)
-		_up(kit, from, from + down * l, from + down * l * 0.5 - along * l * 0.3, col)
+	var points := 22 if detail > 1 else 9
+	var phase := rng.randf() * TAU
+	flat(kit, centre, _scallop(Vector2.ZERO, size * 1.05, points, 9, phase), dk, false)
+	flat(kit, centre, _scallop(Vector2(-0.14, 0.2) * size, size * 0.76, points, 7, phase + 1.0), lt, true)
+	if detail > 1:
+		# A few leaves of light below the mass's lit part.
+		for n in 3:
+			var at := Vector2(rng.randf_range(-0.6, 0.55), rng.randf_range(-0.55, -0.15)) * size
+			flat(kit, centre, _scallop(at, size * rng.randf_range(0.1, 0.17), 8, 4, phase), lt, true)
 
 
 static func _up(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
@@ -137,9 +150,9 @@ static func shrub(dark: Color, light: Color, lumps: int, variant: int, detail :=
 	rng.seed = 40 + variant
 	for i in lumps:
 		var a := TAU * i / lumps + rng.randf()
-		var r := 0.0 if i == 0 else rng.randf_range(0.22, 0.36)
-		var size := rng.randf_range(0.22, 0.31) * (1.3 if i == 0 else 1.0)
-		puff(kit, Vector3(cos(a) * r, size * 0.6, sin(a) * r), size, dark, light, rng, 0.12, detail)
+		var r := 0.0 if i == 0 else rng.randf_range(0.24, 0.4)
+		var size := rng.randf_range(0.2, 0.28) * (1.35 if i == 0 else 1.0)
+		puff(kit, Vector3(cos(a) * r, size * 0.7, sin(a) * r), size, dark, light, rng, 0.12, detail)
 	return kit
 
 
@@ -194,7 +207,7 @@ static func round_tree(dark: Color, light: Color, trunk: Color, variant: int) ->
 	cone(kit, Vector3.ZERO, 0.05, 0.55, 5, trunk)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90 + variant
-	for e: Array in [[Vector3(0, 0.62, 0), 0.27], [Vector3(0.14, 0.52, 0.05), 0.19], [Vector3(-0.13, 0.74, -0.04), 0.19]]:
+	for e: Array in [[Vector3(0, 0.64, 0), 0.27], [Vector3(0.17, 0.52, 0.06), 0.18], [Vector3(-0.16, 0.74, -0.05), 0.18]]:
 		puff(kit, e[0], e[1], dark, light, rng, 0.08)
 	return kit
 
@@ -228,7 +241,7 @@ static func boulder(col: Color, variant: int) -> MeshKit:
 		var a := v[MeshKit._ICO_I[f]]
 		var b := v[MeshKit._ICO_I[f + 1]]
 		var c := v[MeshKit._ICO_I[f + 2]]
-		face(kit, a, b, c, (a + b + c) / 3.0 - Vector3(0, 0.18, 0), col)
+		face(kit, a, b, c, (a + b + c) / 3.0 - Vector3(0, 0.18, 0), col, 2.0)
 	return kit
 
 

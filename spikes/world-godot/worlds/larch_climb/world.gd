@@ -106,7 +106,8 @@ func _init() -> void:
 		"sun": [262.0, 34.0],
 		"open_coins": 0.04,
 		"road_coins": 0.3,
-		"sunlit": 0.2,
+		"sunlit": 0.3,
+		"road_shade": Color(0.5, 0.58, 0.72),
 		"ramps": RAMPS,
 		"paints": PAINTS,
 		"sky": {"cumulus": true, "zenith": Color("#4f8cbc"), "middle": Color("#8fbdd4"), "horizon": Color("#d5e6de"),
@@ -135,8 +136,8 @@ func camera_rig() -> Dictionary:
 func land_rules() -> Dictionary:
 	var rules := super()
 	rules.merge({
-		"relief": 44.0, "rise": 70.0, "valley_slope": 0.45, "bank": 0.35, "banks": {"wood": 0.7},
-		"canopy": {"wood": 0.35}, "far_wood": -0.05,
+		"relief": 44.0, "rise": 70.0, "valley_slope": 0.45, "bank": 0.35, "banks": {"wood": 0.7, "old": 0.9, "young": 0.4, "dense": 1.0},
+		"canopy": {"wood": 0.35, "old": 0.4, "young": 0.2, "dense": 0.65}, "far_wood": -0.05,
 		"ridges": [[1900.0, 250.0, 90.0], [2700.0, 340.0, 130.0], [3400.0, 390.0, 170.0]],
 	}, true)
 	return rules
@@ -207,7 +208,7 @@ func plant_jobs() -> Array[Callable]:
 	_noise.frequency = 1.0
 	_clearings(_route)
 	var jobs: Array[Callable] = []
-	for i in 20:
+	for i in ceili(_route.length / 150.0):
 		jobs.append(_lane.bind(i * 150.0, (i + 1) * 150.0))
 	for i in 16:
 		jobs.append(_forest.bind(i / 16.0, (i + 1) / 16.0))
@@ -236,8 +237,8 @@ func _torrent(p: Planting) -> void:
 
 ## A larch, or one time in eight an arolla pine among them. Its levels hang on
 ## the same sprays and change over lobe by lobe (see the needles shader).
-func _larch(p: Planting, at: Vector3, size: float, tone: float) -> void:
-	var family := 3 if p.rng.randf() < 0.125 else p.rng.randi() % 2
+func _larch(p: Planting, at: Vector3, size: float, tone: float, pines := 0.125) -> void:
+	var family := 3 if p.rng.randf() < pines else p.rng.randi() % 2
 	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU,
 		Vector3(p.rng.randf_range(-0.04, 0.04), 0, p.rng.randf_range(-0.04, 0.04)))
 	var custom := Color(tone, p.rng.randf(), 0.0, 0)
@@ -254,7 +255,7 @@ func _lane(p: Planting, from: float, to: float) -> void:
 	while s < minf(to, p.route.length):
 		var kind := p.route.scenery_mixed(s, rng.randf())
 		var shade := p.land.canopy(s)
-		var open := kind != "wood"
+		var open := kind in ["meadow", "treeline"]
 		var drift := sin(s * 0.051) + sin(s * 0.019 + 1.0)
 		for side: float in [-1.0, 1.0]:
 			for i in roundi(5 * p.detail):
@@ -266,7 +267,7 @@ func _lane(p: Planting, from: float, to: float) -> void:
 					continue
 				var tone := rng.randf_range(0.3, 0.75)
 				var patch := _noise.get_noise_2d(at.x * 0.09, at.z * 0.09)
-				if patch < 0.18:
+				if patch < (0.45 if kind == "old" else (-0.1 if kind == "young" else 0.18)):
 					_ground(p, "fern0", at, rng.randf_range(0.8, 1.6), tone, shade)
 					_lod(p, "fern1", p.xform(at, Vector3.ONE * rng.randf_range(0.9, 1.6), rng.randf() * TAU), 5,
 						Color(tone, rng.randf(), shade, 0))
@@ -276,7 +277,7 @@ func _lane(p: Planting, from: float, to: float) -> void:
 			# Young ones stand in thickets, walls of green and dark with a long
 			# look into the wood between them.
 			var thicket := _noise.get_noise_2d(s * 0.035, side * 17.0)
-			if not open and rng.randf() < (0.6 if thicket > 0.12 else 0.04):
+			if not open and rng.randf() < (0.9 if kind == "young" else (0.02 if kind == "old" else (0.6 if thicket > 0.12 else 0.04))):
 				var at := p.at(s + rng.randf(), side, rng.randf_range(4.0, 12.0))
 				if p.clear_of_road(at, 3.6) and not _blocked(at, 1.0):
 					_larch(p, at - Vector3(0, 0.6, 0), rng.randf_range(0.18, 0.45), rng.randf_range(0.2, 0.75))
@@ -297,7 +298,8 @@ func _lane(p: Planting, from: float, to: float) -> void:
 ## Alpenrose and bilberry, gentian and cotton grass, and the boulders.
 func _floor(p: Planting, s: float, side: float, open: bool, shade: float) -> void:
 	var rng := p.rng
-	if p.route.scenery_mixed(s, rng.randf()) == "treeline":
+	var kind_here := p.route.scenery_mixed(s, rng.randf())
+	if kind_here == "treeline":
 		if rng.randf() < 0.05:
 			var at := p.at(s + rng.randf(), side, rng.randf_range(4.0, 24.0))
 			if p.clear_of_road(at, 3.0) and not _blocked(at, 2.0):
@@ -334,7 +336,7 @@ func _floor(p: Planting, s: float, side: float, open: bool, shade: float) -> voi
 		var size := rng.randf_range(0.08, 0.22)
 		p.put("boulder", p.xform(p.at(s + rng.randf(), side, rng.randf_range(1.6, 2.4)), Vector3.ONE * size, rng.randf() * TAU),
 			48, 0.0, 70.0)
-	if rng.randf() < (0.022 if open else 0.1):
+	if rng.randf() < (0.022 if open else (0.3 if kind_here == "old" else 0.1)):
 		var d := rng.randf_range(3.4, 18.0)
 		var size := rng.randf_range(0.5, 1.15) + (1.0 if rng.randf() < 0.2 else 0.0)
 		# Near the lane only small ones: a big one there fills the picture.
@@ -367,7 +369,7 @@ func _forest(p: Planting, from: float, to: float) -> void:
 				if d < 4.8 or (d < 6.5 and p.rng.randf() < 0.45):
 					continue
 				# Meadows keep their views: a few trees only, and none close.
-				var keep := 0.72 if kind == "wood" else (0.1 if kind == "meadow" else 0.2)
+				var keep: float = {"wood": 0.72, "young": 0.6, "old": 0.3, "dense": 0.95, "meadow": 0.1}.get(kind, 0.2)
 				if kind == "meadow" and d < 16.0:
 					continue
 				if grove < -0.3 or p.rng.randf() > keep * (1.0 if d < 28.0 else 0.45):
@@ -376,8 +378,16 @@ func _forest(p: Planting, from: float, to: float) -> void:
 				if _blocked(at, 2.0) or p.land.water_distance(px, pz) < 7.0:
 					continue
 				# The last trees are small and bent.
-				var stunt := 1.0 - 0.6 * smoothstep(2450.0, 2900.0, near[1])
-				_larch(p, at, p.rng.randf_range(0.65, 1.15) * stunt, tone)
+				var stunt := 1.0 - 0.6 * smoothstep(2450.0, 2900.0, near[1]) * (1.0 - smoothstep(3200.0, 3700.0, near[1]))
+				match kind:
+					"old":
+						_larch(p, at, p.rng.randf_range(1.15, 1.55), minf(tone + 0.1, 0.95), 0.0)
+					"young":
+						_larch(p, at, p.rng.randf_range(0.35, 0.75), minf(tone + 0.25, 0.95), 0.0)
+					"dense":
+						_larch(p, at, p.rng.randf_range(0.7, 1.2), tone * 0.45, 0.75)
+					_:
+						_larch(p, at, p.rng.randf_range(0.65, 1.15) * stunt, tone)
 			elif grove > -0.08 and p.rng.randf() < 0.11 and base < 330.0:
 				var family := 3 if p.rng.randf() < 0.2 else 0
 				p.put("far%d" % family, p.xform(Vector3(px, base, pz), Vector3.ONE * p.rng.randf_range(0.65, 1.1), p.rng.randf() * TAU),
@@ -410,7 +420,7 @@ func extras(root: Node3D, p: Planting) -> void:
 		root.add_child(node)
 	var casts := {}
 	for family in 4:
-		casts["bole%d" % family] = [0.45, 13.0, 1.3, 15.0]
+		casts["bole%d" % family] = [0.8, 14.0, 1.8, 15.0]
 	var stands := []
 	for e: Array in LANDMARKS:
 		if not e[7].is_empty():

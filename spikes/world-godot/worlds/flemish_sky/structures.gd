@@ -1,4 +1,6 @@
 extends RefCounted
+
+const Kit := preload("../../kits/paintedsky/kit.gd")
 ## What people built in the polder, and their cattle: all from boxes, quads and
 ## tubes. Surface names are the material hook.
 
@@ -140,12 +142,15 @@ static func house(rng: RandomNumberGenerator, w: float) -> MeshKit:
 ## low wall in places. Local z = 0 is the house front, the road at +z.
 static func front(rng: RandomNumberGenerator, w: float, depth: float) -> MeshKit:
 	var kit := MeshKit.new()
-	kit.box("pave", Vector3(0, 0.02, depth * 0.5), Vector3(w, 0.06, depth), Color.WHITE)
+	kit.box("pave", Vector3(0, 0.04, depth * 0.5), Vector3(w, 0.16, depth), Color.WHITE)
 	var pick := rng.randf()
 	if pick < 0.3:
-		# A clipped body under a skin of small leaves.
-		kit.box("hedge", Vector3(0, 0.24, depth - 0.25), Vector3(w * 0.8, 0.42, 0.22), Color.WHITE)
-		for i in int(w * 120.0):
+		# Rounded bushes clipped into a run, under a skin of small leaves.
+		var x := -w * 0.38
+		while x < w * 0.38:
+			kit.blob("hedge", Vector3(x, 0.3, depth - 0.25), Vector3(0.34, rng.randf_range(0.3, 0.42), 0.26), 1, 0.14, rng, 0.6)
+			x += 0.42
+		for i in int(w * 90.0):
 			var at := Vector3(rng.randf_range(-w, w) * 0.44, rng.randf_range(0.1, 0.7), depth - 0.25 + rng.randf_range(-0.2, 0.2))
 			var a := Vector3(rng.randf_range(0.04, 0.09), rng.randf_range(-0.05, 0.05), 0)
 			var b := Vector3(0, rng.randf_range(0.03, 0.06), rng.randf_range(-0.03, 0.03))
@@ -159,6 +164,86 @@ static func front(rng: RandomNumberGenerator, w: float, depth: float) -> MeshKit
 		kit.box("timber", Vector3(0, 0.82, 0.34), Vector3(1.5, 0.35, 0.06), Color.WHITE)
 		for x: float in [-0.62, 0.62]:
 			kit.box("plinth", Vector3(x, 0.22, 0.55), Vector3(0.08, 0.45, 0.4), Color.WHITE)
+	return kit
+
+
+## A brick garden wall `w` long with a capping and a plank door.
+static func garden_wall(w: float) -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box("wall_dark", Vector3(0, 0.9, 0), Vector3(w, 2.0, 0.35), Color.WHITE)
+	kit.box("frame", Vector3(0, 1.95, 0), Vector3(w + 0.1, 0.1, 0.45), Color.WHITE)
+	kit.box("frame", Vector3(-w * 0.2, 0.95, 0.19), Vector3(1.2, 1.9, 0.04), Color.WHITE)
+	kit.box("shutter", Vector3(-w * 0.2, 0.9, 0.22), Vector3(1.0, 1.8, 0.04), Color.WHITE)
+	# A bicycle left against it.
+	for x: float in [0.9, 1.95]:
+		for i in 14:
+			var a := TAU * i / 14
+			var b := TAU * (i + 1) / 14
+			var o := Vector3(x, 0.34, 0.42)
+			kit.tube("hull", o + Vector3(cos(a), sin(a), 0) * 0.34, o + Vector3(cos(b), sin(b), 0) * 0.34, 0.025, 0.025, 4, Color.WHITE)
+	for bar: Array in [[0.9, 0.34, 1.35, 0.3], [1.35, 0.3, 1.15, 0.85], [1.15, 0.85, 0.9, 0.34], [1.15, 0.8, 1.75, 0.82],
+			[1.75, 0.82, 1.35, 0.3], [1.75, 0.82, 1.95, 0.34], [1.75, 0.82, 1.7, 1.02], [1.15, 0.85, 1.1, 0.98]]:
+		kit.tube("hull_red", Vector3(bar[0], bar[1], 0.42), Vector3(bar[2], bar[3], 0.42), 0.022, 0.022, 4, Color.WHITE)
+	return kit
+
+
+## A wayside shrine facing +z: a brick pier, a niche, a little roof and a cross.
+static func shrine() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box("plinth", Vector3(0, 0.15, 0), Vector3(1.3, 0.5, 1.1), Color.WHITE)
+	kit.box("wall_brick", Vector3(0, 1.4, 0), Vector3(1.0, 2.2, 0.8), Color.WHITE)
+	kit.box("wall_white", Vector3(0, 1.9, 0.42), Vector3(0.6, 0.8, 0.04), Color.WHITE)
+	kit.box("shutter", Vector3(0, 1.85, 0.45), Vector3(0.22, 0.5, 0.04), Color.WHITE)
+	_roofed(kit, Vector3(0, 2.5, 0), 1.2, 0.9, 0.1, 0.7, PI / 2, "wall_brick", "roof_red", false)
+	kit.box("frame", Vector3(0, 3.55, 0.35), Vector3(0.07, 0.55, 0.07), Color.WHITE)
+	kit.box("frame", Vector3(0, 3.65, 0.35), Vector3(0.32, 0.07, 0.07), Color.WHITE)
+	for i in 14:
+		var a := TAU * i / 14
+		kit.quad("flower_red" if i % 3 else "flower_yellow", Vector3(sin(a) * 0.5 - 0.07, 0.45, 0.62), Vector3(sin(a) * 0.5, 0.55, 0.62),
+				Vector3(sin(a) * 0.5 + 0.07, 0.45, 0.62), Vector3(sin(a) * 0.5, 0.37, 0.62), Color.WHITE)
+	return kit
+
+
+## An iron wind pump: a lattice mast, a many-bladed wheel towards +z, a vane.
+static func wind_pump() -> MeshKit:
+	var kit := MeshKit.new()
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			kit.tube("hull", Vector3(x * 1.3, -0.2, z * 1.3), Vector3(x * 0.2, 8.0, z * 0.2), 0.07, 0.05, 4, Color.WHITE)
+	for y: float in [2.0, 4.5, 6.6]:
+		var r := lerpf(1.3, 0.2, y / 8.0)
+		kit.box("hull", Vector3(0, y, r), Vector3(r * 2.0, 0.07, 0.07), Color.WHITE)
+		kit.box("hull", Vector3(0, y, -r), Vector3(r * 2.0, 0.07, 0.07), Color.WHITE)
+	var hub := Vector3(0, 8.2, 0.5)
+	for i in 14:
+		var a := TAU * i / 14
+		var b := a + 0.28
+		kit.quad("canvas", hub + Vector3(cos(a), sin(a), 0) * 0.45, hub + Vector3(cos(a), sin(a), 0.05) * 1.8,
+				hub + Vector3(cos(b), sin(b), 0.1) * 1.8, hub + Vector3(cos(b), sin(b), 0) * 0.45, Color.WHITE)
+	kit.tube("hull", hub, Vector3(0, 8.2, -1.6), 0.06, 0.04, 4, Color.WHITE)
+	kit.quad("hull_red", Vector3(0, 8.7, -1.5), Vector3(0, 8.9, -2.7), Vector3(0, 7.5, -2.7), Vector3(0, 7.8, -1.5), Color.WHITE)
+	return kit
+
+
+## A man fishing from a stool under a green umbrella, facing +z (the water).
+static func angler() -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	kit.box("timber", Vector3(0, 0.3, 0), Vector3(0.4, 0.08, 0.4), Color.WHITE)
+	kit.tube("hull", Vector3(0, 0.35, 0), Vector3(0, 0.95, 0.08), 0.22, 0.19, 7, Color.WHITE)
+	kit.blob("wall_ochre", Vector3(0, 1.15, 0.1), Vector3(0.14, 0.15, 0.14), 1, 0.0, rng, 0.85)
+	kit.tube("timber_dark", Vector3(0, 1.22, 0.1), Vector3(0, 1.34, 0.1), 0.2, 0.08, 8, Color.WHITE)
+	for x: float in [-0.13, 0.13]:
+		kit.tube("plinth", Vector3(x, 0.38, 0.05), Vector3(x, 0.42, 0.5), 0.09, 0.08, 5, Color.WHITE)
+		kit.tube("plinth", Vector3(x, 0.42, 0.5), Vector3(x, 0.0, 0.65), 0.08, 0.07, 5, Color.WHITE)
+	kit.tube("timber_dark", Vector3(0.1, 0.7, 0.3), Vector3(0.4, 1.7, 3.6), 0.022, 0.008, 3, Color.WHITE)
+	kit.tube("timber_dark", Vector3(-0.55, 0.0, -0.3), Vector3(-0.4, 1.75, -0.1), 0.025, 0.025, 4, Color.WHITE)
+	var top := Vector3(-0.35, 2.05, -0.05)
+	for i in 10:
+		var a := TAU * i / 10
+		var b := TAU * (i + 1) / 10
+		kit.tri("shutter", top, top + Vector3(cos(a) * 1.05, -0.4, sin(a) * 1.05), top + Vector3(cos(b) * 1.05, -0.4, sin(b) * 1.05), Color.WHITE)
 	return kit
 
 
@@ -280,7 +365,8 @@ static func lock_gates(width: float, length: float) -> MeshKit:
 static func barge() -> MeshKit:
 	var kit := MeshKit.new()
 	var half := 2.1
-	var rows := [[-12.0, 0.1], [-9.5, 1.5], [-6.0, half], [8.0, half], [10.5, 1.7], [11.5, 1.0]]
+	var rows := [[-12.6, 0.08], [-12.0, 0.6], [-10.8, 1.2], [-9.0, 1.7], [-7.0, 2.0], [-5.0, half], [7.0, half], [9.0, 2.0],
+			[10.4, 1.7], [11.2, 1.3], [11.6, 0.8]]
 	for i in rows.size() - 1:
 		var z0: float = rows[i][0]
 		var z1: float = rows[i + 1][0]
@@ -296,6 +382,19 @@ static func barge() -> MeshKit:
 	kit.box("wall_white", Vector3(0, 2.0, 8.2), Vector3(2.6, 2.0, 2.6), Color.WHITE)
 	kit.box("window", Vector3(0, 2.45, 8.2), Vector3(2.66, 0.7, 2.2), Color.WHITE)
 	kit.box("roof_red", Vector3(0, 3.08, 8.2), Vector3(2.9, 0.18, 2.9), Color.WHITE)
+	# Fenders, bollards, a rail by the wheelhouse, flowers on its roof, a pennant.
+	for z: float in [-5.0, -1.0, 3.0, 6.5]:
+		for side: float in [-1.0, 1.0]:
+			kit.tube("plinth", Vector3(side * 2.12, 0.55, z), Vector3(side * 2.26, 0.55, z), 0.34, 0.34, 9, Color.WHITE)
+	for z: float in [-10.0, 9.6]:
+		for x: float in [-0.6, 0.6]:
+			kit.tube("plinth", Vector3(x, 1.0, z), Vector3(x, 1.45, z), 0.11, 0.14, 7, Color.WHITE)
+	for x: float in [-1.31, 1.31]:
+		for i in 3:
+			kit.tube("frame", Vector3(x, 1.7, 7.4 + i * 0.8), Vector3(x + signf(x) * 0.03, 1.7, 7.4 + i * 0.8), 0.2, 0.2, 9, Color.WHITE)
+	kit.box("hull_red", Vector3(0, 3.28, 8.6), Vector3(1.4, 0.22, 0.4), Color.WHITE)
+	kit.tube("timber_dark", Vector3(0, 1.0, 11.2), Vector3(0, 2.6, 11.7), 0.04, 0.03, 4, Color.WHITE)
+	kit.tri("flag", Vector3(0, 2.6, 11.7), Vector3(0, 2.1, 11.55), Vector3(0, 2.3, 12.7), Color.WHITE)
 	kit.tube("timber_dark", Vector3(0, 1.0, -8.5), Vector3(0, 4.5, -8.5), 0.07, 0.04, 4, Color.WHITE)
 	# Washing on a line between mast and wheelhouse.
 	var from := Vector3(0, 3.6, -8.5)
@@ -308,46 +407,9 @@ static func barge() -> MeshKit:
 	return kit
 
 
-## A cow along x, level back and hanging head. pose 0 grazing, 1 head up and
-## turned, 2 lying. Red-and-white or black-and-white by `variant`.
+## A cow: see the kit.
 static func cow(variant: int, pose: int) -> MeshKit:
-	var kit := MeshKit.new()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 60 + variant
-	var hide := "cow_white" if variant == 0 else "cow_brown"
-	var muzzle := "cow_black" if variant == 0 else "cow_white"
-	var low := -0.5 if pose == 2 else 0.0
-	var at := func(x: float, y: float, z: float) -> Vector3: return Vector3(x, y + low, z)
-	# The barrel: a long square body, rounded at chest and rump.
-	kit.box(hide, at.call(0.0, 1.05, 0.0), Vector3(1.45, 0.68, 0.68), Color.WHITE)
-	kit.blob(hide, at.call(0.68, 1.04, 0.0), Vector3(0.36, 0.42, 0.35), 2, 0.03, rng, 0.82)
-	kit.blob(hide, at.call(-0.68, 1.08, 0.0), Vector3(0.34, 0.36, 0.36), 2, 0.03, rng, 0.82)
-	kit.blob(hide, at.call(0.0, 0.86, 0.0), Vector3(0.75, 0.34, 0.38), 2, 0.03, rng, 0.8)
-	for z: float in [-0.26, 0.26]:
-		kit.blob(hide, at.call(-0.66, 1.4, z), Vector3(0.13, 0.09, 0.1), 0, 0.0, rng, 0.9)
-	var neck: Vector3 = at.call(0.82, 1.15, 0.0)
-	var head: Vector3 = [Vector3(1.38, 0.42, 0.0), Vector3(1.28, 1.52 + low, 0.3), Vector3(1.3, 0.92, 0.12)][pose]
-	kit.tube(hide, neck, head, 0.27, 0.14, 7, Color.WHITE)
-	var nose := head + (Vector3(0.2, -0.3, 0.0) if pose == 0 else Vector3(0.24, -0.12, 0.2 if pose == 1 else 0.0))
-	kit.tube(hide if variant == 1 else muzzle, head, nose, 0.17, 0.1, 7, Color.WHITE)
-	kit.blob("cow_black", nose, Vector3(0.1, 0.08, 0.1), 0, 0.0, rng, 0.9)
-	for z: float in [-0.2, 0.2]:
-		kit.tube(hide, head + Vector3(0, 0.08, z * 0.4), head + Vector3(-0.08, 0.1, z), 0.06, 0.015, 4, Color.WHITE)
-		kit.tube("cow_white", head + Vector3(0.02, 0.12, z * 0.3), head + Vector3(0.06, 0.26, z * 0.55), 0.025, 0.008, 4, Color.WHITE)
-	if pose == 2:
-		for z: float in [-0.38, 0.38]:
-			kit.tube(hide, Vector3(0.45, 0.2, z), Vector3(0.95, 0.1, z), 0.14, 0.07, 5, Color.WHITE)
-	else:
-		for x: float in [-0.68, 0.62]:
-			for z: float in [-0.23, 0.23]:
-				var knee := Vector3(x + (0.05 if x < 0.0 else 0.0), 0.44, z)
-				kit.tube(hide, Vector3(x, 0.92, z), knee, 0.14, 0.08, 5, Color.WHITE)
-				kit.tube(hide, knee, Vector3(x + 0.03, 0.08, z), 0.075, 0.055, 5, Color.WHITE)
-				kit.tube("cow_black", Vector3(x + 0.03, 0.08, z), Vector3(x + 0.04, 0.0, z), 0.07, 0.08, 5, Color.WHITE)
-		kit.blob("cow_udder", at.call(-0.32, 0.6, 0.0), Vector3(0.24, 0.15, 0.2), 1, 0.0, rng, 0.85)
-	kit.tube(hide, at.call(-0.99, 1.3, 0.0), at.call(-1.1, 0.55, 0.0), 0.04, 0.02, 4, Color.WHITE)
-	kit.blob("cow_black", at.call(-1.1, 0.46, 0.0), Vector3(0.05, 0.13, 0.05), 0, 0.0, rng, 0.9)
-	return kit
+	return Kit.cow(variant, pose)
 
 
 static func sheep(variant: int) -> MeshKit:

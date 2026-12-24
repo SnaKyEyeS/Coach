@@ -50,11 +50,15 @@ void fragment() {
 	c = mix(c, reflection * 0.9 + deep * 0.15, mirrored * 0.82);
 	// The banks stand upside down in the water, their edges broken into strokes.
 	float edge = min(UV.x, UV2.x - UV.x);
-	float shake = (vnoise(vec2(UV.y * 1.7, UV.x * 7.0 - TIME * 0.6)) - 0.5) * 1.3 + (vnoise(vec2(UV.y * 0.23, 3.0)) - 0.5) * 1.6;
-	float bank = 1.0 - smoothstep(0.5, 2.1, edge + shake);
+	// Uneven clumps, not a comb: slow swells of growth with ragged tips.
+	float shake = (vnoise(vec2(UV.y * 0.9 + vnoise(vec2(UV.y * 0.31, 5.0)) * 3.0, UV.x * 1.3 - TIME * 0.3)) - 0.5) * 1.1
+			+ (vnoise(vec2(UV.y * 0.13, 3.0)) - 0.5) * 2.6;
+	float bank = 1.0 - smoothstep(0.4, 2.3, edge + shake);
 	c = mix(c, reflection * (0.9 + 0.3 * step(0.55, vnoise(vec2(UV.y * 0.6, UV.x * 4.0)))), bank * 0.85);
-	float line = smoothstep(0.66, 0.74, vnoise(vec2(world.x * 0.5 - TIME * 0.25, world.z * 2.4))) * (1.0 - smoothstep(20.0, 90.0, dist));
-	c = mix(c, glint, line * ruffle * (1.0 - bank) * 0.7);
+	// A few long broken bands of sky lying along the water.
+	float run = vnoise(vec2(UV.y * 0.07 - TIME * 0.12, UV.x * 1.9)) * 0.75 + vnoise(vec2(UV.y * 0.35 - TIME * 0.3, UV.x * 4.7)) * 0.25;
+	float line = smoothstep(0.64, 0.7, run) * (1.0 - smoothstep(30.0, 140.0, dist));
+	c = mix(c, glint, line * (0.25 + 0.5 * ruffle) * (1.0 - bank));
 	c = mix(c, deep * 1.25, weed * (0.45 + 0.4 * smoothstep(0.45, 0.6, vnoise(world.xz * vec2(1.3, 0.35)))));
 	ALBEDO = mix(c, weathered(c, cloud_shadow(world.xz, TIME)), 0.55);
 }

@@ -26,6 +26,9 @@ var cadence := -1.0
 ## Lean into the bend, radians about the direction of travel, for whoever
 ## places the rider.
 var roll := 0.0
+## How far the bike is thrown to the side under him when he stands, radians,
+## likewise for whoever places him.
+var throw := 0.0
 
 var _grade := 0.0
 var _bend := 0.0  # curvature of the road, 1/m, positive to the right
@@ -118,10 +121,9 @@ func advance(distance: float, delta: float) -> void:
 	var lean := atan(speed * speed * _bend / 9.81)
 	roll = lerpf(roll, clampf(lean, -0.3, 0.3), ease)
 	# Out of the saddle the bike is thrown from side to side under him.
-	var throw := sin(_angle) * 0.065 * _stand
-	rotation.z = throw
-	_shade.rotation.z = -throw - roll
-	var rise := Vector3(-throw * 0.6, 0.11, -0.17) * _stand
+	throw = sin(_angle) * 0.085 * _stand
+	_shade.rotation.z = roll - throw  # flat on the road whatever the bike does
+	var rise := Vector3(-throw * 0.6, 0.14, -0.17) * _stand
 	_hips.position = rise
 	# The trunk turns about the hips: lower when freewheeling, up when standing.
 	var turn := Basis.from_euler(Vector3(-0.13 * _tuck + 0.06 * _stand, rock * 0.02, -rock * 0.028 - throw * 0.5))

@@ -271,3 +271,63 @@ static func boulder(variant: int, size: float, detail: int) -> MeshKit:
 	if detail > 0:
 		kit.blob("boulder", Vector3(size * 0.8, size * 0.1, size * 0.4), Vector3(size, size * 0.8, size) * 0.42, detail - 1, 0.4, rng, 0.8)
 	return kit
+
+
+## A cow along x, level back and hanging head. pose 0 grazing, 1 head up and
+## turned, 2 lying. Red-and-white or black-and-white by `variant`.
+static func cow(variant: int, pose: int) -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 60 + variant
+	var hide := "cow_white" if variant == 0 else "cow_brown"
+	var muzzle := "cow_black" if variant == 0 else "cow_white"
+	var low := -0.5 if pose == 2 else 0.0
+	var at := func(x: float, y: float, z: float) -> Vector3: return Vector3(x, y + low, z)
+	# The barrel: a long square body, rounded at chest and rump.
+	kit.box(hide, at.call(0.0, 1.05, 0.0), Vector3(1.45, 0.68, 0.68), Color.WHITE)
+	kit.blob(hide, at.call(0.68, 1.04, 0.0), Vector3(0.36, 0.42, 0.35), 2, 0.03, rng, 0.82)
+	kit.blob(hide, at.call(-0.68, 1.08, 0.0), Vector3(0.34, 0.36, 0.36), 2, 0.03, rng, 0.82)
+	kit.blob(hide, at.call(0.0, 0.86, 0.0), Vector3(0.75, 0.34, 0.38), 2, 0.03, rng, 0.8)
+	for z: float in [-0.26, 0.26]:
+		kit.blob(hide, at.call(-0.66, 1.4, z), Vector3(0.13, 0.09, 0.1), 0, 0.0, rng, 0.9)
+	var neck: Vector3 = at.call(0.82, 1.15, 0.0)
+	var head: Vector3 = [Vector3(1.38, 0.42, 0.0), Vector3(1.28, 1.52 + low, 0.3), Vector3(1.3, 0.92, 0.12)][pose]
+	kit.tube(hide, neck, head, 0.27, 0.14, 7, Color.WHITE)
+	var nose := head + (Vector3(0.2, -0.3, 0.0) if pose == 0 else Vector3(0.24, -0.12, 0.2 if pose == 1 else 0.0))
+	kit.tube(hide if variant == 1 else muzzle, head, nose, 0.17, 0.1, 7, Color.WHITE)
+	kit.blob("cow_black", nose, Vector3(0.1, 0.08, 0.1), 0, 0.0, rng, 0.9)
+	for z: float in [-0.2, 0.2]:
+		kit.tube(hide, head + Vector3(0, 0.08, z * 0.4), head + Vector3(-0.08, 0.1, z), 0.06, 0.015, 4, Color.WHITE)
+		kit.tube("cow_white", head + Vector3(0.02, 0.12, z * 0.3), head + Vector3(0.06, 0.26, z * 0.55), 0.025, 0.008, 4, Color.WHITE)
+	if pose == 2:
+		for z: float in [-0.38, 0.38]:
+			kit.tube(hide, Vector3(0.45, 0.2, z), Vector3(0.95, 0.1, z), 0.14, 0.07, 5, Color.WHITE)
+	else:
+		for x: float in [-0.68, 0.62]:
+			for z: float in [-0.23, 0.23]:
+				var knee := Vector3(x + (0.05 if x < 0.0 else 0.0), 0.44, z)
+				kit.tube(hide, Vector3(x, 0.92, z), knee, 0.14, 0.08, 5, Color.WHITE)
+				kit.tube(hide, knee, Vector3(x + 0.03, 0.08, z), 0.075, 0.055, 5, Color.WHITE)
+				kit.tube("cow_black", Vector3(x + 0.03, 0.08, z), Vector3(x + 0.04, 0.0, z), 0.07, 0.08, 5, Color.WHITE)
+		kit.blob("cow_udder", at.call(-0.32, 0.6, 0.0), Vector3(0.24, 0.15, 0.2), 1, 0.0, rng, 0.85)
+	kit.tube(hide, at.call(-0.99, 1.3, 0.0), at.call(-1.1, 0.55, 0.0), 0.04, 0.02, 4, Color.WHITE)
+	kit.blob("cow_black", at.call(-1.1, 0.46, 0.0), Vector3(0.05, 0.13, 0.05), 0, 0.0, rng, 0.9)
+	return kit
+
+
+## A mountain pine creeping low: a mound of upturned branches. lod 0 near, 1 far.
+static func dwarf_pine(lod: int, variant: int) -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2500 + variant * 11
+	var reach := 1.3 + variant * 0.35
+	for i in [260, 60][lod]:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * reach
+		var out := Vector3(cos(a), 0, sin(a))
+		var lift := (1.0 - pow(r / reach, 2.0)) * reach * 0.55
+		var from := out * r * 0.8 + Vector3(0, lift * rng.randf_range(0.3, 1.0), 0)
+		var axis := (out * 0.5 + Vector3(0, rng.randf_range(0.5, 1.2), 0)).normalized() * rng.randf_range(0.2, 0.36) * ([1.0, 1.9][lod] as float)
+		var tone := clampf(0.3 + lift / reach - out.x * 0.2 + rng.randf_range(-0.15, 0.2), 0.0, 1.0)
+		dab(kit, "fir", from, axis, ([0.17, 0.4][lod] as float), Color(tone, rng.randf(), 0, 0.1), (Vector3.UP + out * 0.6).normalized())
+	return kit

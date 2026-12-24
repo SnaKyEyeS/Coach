@@ -5,6 +5,8 @@ render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
 
 #include "../../core/shaders/noise.gdshaderinc"
 
+uniform vec3 light_tint : source_color = vec3(1.0);
+
 uniform vec3 lit : source_color;
 uniform vec3 shaded : source_color;
 instance uniform float seed = 0.0;
@@ -30,6 +32,6 @@ void fragment() {
 		discard;
 	}
 	float light = smoothstep(-0.35, 0.45, q.y - q.x * 0.3 + (n - 0.5) * 1.2);
-	ALBEDO = mix(shaded, lit, light);
+	ALBEDO = mix(shaded, lit, light) * light_tint;
 	ALPHA = a * 0.95;
 }

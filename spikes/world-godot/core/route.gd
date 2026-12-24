@@ -174,6 +174,8 @@ func surface(s: float) -> String:
 
 
 func _span(list: String, field: String, s: float, fallback: String) -> String:
+	if loop:
+		s = fposmod(s, length)  # or the seam would fall back for those looking past it
 	for e in data.get(list, []):
 		if s >= e["from"] and s < e["to"]:
 			return e[field]

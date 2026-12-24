@@ -1,0 +1,8 @@
+{
+	"id": "holloway",
+	"name": "The Holloway",
+	"description": "A sunken Flemish lane in deep summer",
+	"route": "route.json",
+	"length_m": 11168,
+	"climb_m": 165
+}

@@ -7,8 +7,13 @@ func takes_snapshot() -> bool:
 	return true
 
 
+## The eight legs: where each starts along the road, and where the last ends.
+var leg_marks := PackedFloat32Array()
+
+
 func _init(r: Route, p_rules: Dictionary) -> void:
 	super(r, p_rules)
+	_find_legs()
 	if restored:
 		return
 	var samples := PackedVector3Array()
@@ -56,6 +61,34 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 				var cap := 420.0 + (z + 1400.0) * 0.45
 				_base[j * size.x + i] = lerpf(_base[j * size.x + i], minf(_base[j * size.x + i], cap), notch * smoothstep(60.0, 130.0, near))
 	_even_flank()
+
+
+## The turns' outermost points (see make_route.py), as distances along the road.
+func _find_legs() -> void:
+	var from := 0.0
+	var to := 0.0
+	var s := 0.0
+	while s < route.length:
+		if route.scenery(s) == "hairpins":
+			if from == 0.0:
+				from = s
+			to = s
+		s += 8.0
+	leg_marks = PackedFloat32Array([from])
+	for i in 7:
+		var east := 1.0 if i % 2 == 0 else -1.0
+		var half: float = [330.0, 320.0, 300.0, 310.0, 285.0, 265.0, 240.0][i]
+		var apex := Vector2(east * (half * 0.86 + 52.0), -255.0 - i * 145.0 - 72.5)
+		leg_marks.append(route.nearest(apex.x, apex.y, 90.0)[1])
+	leg_marks.append(to)
+
+
+## Which leg, 0 to 7, or -1 off the flank.
+func leg_of(s: float) -> int:
+	for i in leg_marks.size() - 1:
+		if s >= leg_marks[i] and s < leg_marks[i + 1]:
+			return i
+	return -1
 
 
 ## Between two legs the flank falls evenly, a little hollow: the inverse

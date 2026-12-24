@@ -1,0 +1,8 @@
+{
+	"id": "balcony_road",
+	"name": "The Balcony Road",
+	"description": "A shelf road cut into warm rock above a deep valley",
+	"route": "route.json",
+	"length_m": 13042,
+	"climb_m": 331
+}

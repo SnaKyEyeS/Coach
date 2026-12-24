@@ -8,6 +8,8 @@ const Cloudscape := preload("../../kits/paintedsky/cloudscape.gd")
 const Massif := preload("../../kits/mountains/massif.gd")
 const Land := preload("land.gd")
 const Ground := preload("terrain.gd")
+const Built := preload("structures.gd")
+const Hour := preload("../../kits/paintedsky/hour.gd")
 var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
 const SUN_AZIMUTH := 248.0
@@ -22,29 +24,34 @@ const SWAY := {"grass": 0.16, "fir": 0.03, "leaf": 0.05}
 const SOLIDS := {
 	"bark": ["#4a3a2b", 0.3], "boulder": ["#aea690", 0.18],
 	"flower_white": ["#f6f2e2", 0.0], "flower_yellow": ["#eec83f", 0.0], "flower_pink": ["#e8809f", 0.0],
-	"flower_blue": ["#4f68b4", 0.0],
+	"flower_blue": ["#4f68b4", 0.0], "flower_orange": ["#e8781f", 0.0],
 	"wall_wood": ["#6b4a33", 0.3], "wall_stone": ["#8d877b", 0.3], "roof": ["#8e8c86", 0.3], "frame": ["#e6dfca", 0.05],
-	"window": ["#f0bf52", 0.05], "door": ["#3a2a20", 0.15],
+	"window": ["#f0bf52", 0.05], "door": ["#3a2a20", 0.15], "shutter": ["#4f7a55", 0.2], "log": ["#8a6a48", 0.3],
+	"plaster": ["#f0ead8", 0.08], "roof_red": ["#9c4a35", 0.3], "water_still": ["#6fa3b4", 0.1], "wire": ["#6d6a60", 0.0],
+	"flag_red": ["#cf4a3a", 0.0], "flag_yellow": ["#efc73e", 0.0], "flag_white": ["#f3efe2", 0.0],
+	"flag_blue": ["#4a70b8", 0.0], "flag_green": ["#4e9460", 0.0], "marmot": ["#96704a", 0.3],
+	"cow_white": ["#e9e2d0", 0.1], "cow_brown": ["#8c5432", 0.2], "cow_black": ["#2b2622", 0.1], "cow_udder": ["#d9a392", 0.05],
 }
 
-const FAR := 1.32  ## scales their distances, to keep their feet off the road
-## Massifs round the basin: [bearing°, distance, height, radius, seed, ridges, glacier].
+## Massifs round the basin: [bearing°, distance, height, radius, seed, ridges, glacier, foot].
+## The second towers over the climb.
 const PEAKS := [
-	[14.0, 3400.0, 1150.0, 1500.0, 3, 8, true],
-	[-22.0, 3900.0, 800.0, 1300.0, 11, 7, false],
-	[46.0, 3600.0, 760.0, 1200.0, 5, 9, false],
-	[82.0, 3500.0, 900.0, 1350.0, 8, 7, true],
-	[124.0, 3900.0, 640.0, 1250.0, 13, 8, false],
-	[165.0, 3600.0, 860.0, 1400.0, 2, 9, false],
-	[210.0, 4000.0, 720.0, 1300.0, 17, 7, false],
-	[252.0, 3500.0, 940.0, 1350.0, 23, 8, true],
-	[292.0, 3800.0, 690.0, 1200.0, 29, 9, false],
-	[318.0, 4400.0, 1000.0, 1500.0, 31, 7, false],
+	[14.0, 4450.0, 1700.0, 1700.0, 3, 8, true, -20.0],
+	[-8.0, 3150.0, 1150.0, 900.0, 41, 8, true, 90.0],
+	[46.0, 4500.0, 1150.0, 1400.0, 5, 9, false, -20.0],
+	[82.0, 4350.0, 1350.0, 1550.0, 8, 7, true, -20.0],
+	[124.0, 4850.0, 960.0, 1450.0, 13, 8, false, -20.0],
+	[165.0, 4500.0, 1300.0, 1600.0, 2, 9, false, -20.0],
+	[210.0, 5000.0, 1080.0, 1500.0, 17, 7, false, -20.0],
+	[252.0, 4350.0, 1400.0, 1550.0, 23, 8, true, -20.0],
+	[292.0, 4750.0, 1050.0, 1400.0, 29, 9, false, -20.0],
+	[322.0, 5200.0, 1500.0, 1700.0, 31, 7, false, -20.0],
 ]
 
 var _land: Land
 var _materials := {}
-var _water: ShaderMaterial
+var _painted: Array = []  # every material, for the hour
+var _lakes: Array = []
 var _sky: ShaderMaterial
 var _clouds: Array = []  # [node, home]
 
@@ -60,6 +67,14 @@ func make_terrain(land: Landscape) -> Terrain:
 
 func camera_rig() -> Dictionary:
 	return {"height": 2.2, "distance": 5.9, "turn": 0.22}
+
+
+func clock_keys() -> Array:
+	return Hour.keys(SUN_AZIMUTH, SUN_ELEVATION, Color("#9db2c2"))
+
+
+func apply_clock(state: Dictionary) -> void:
+	Hour.apply(_painted, state)
 
 
 func settings(_time: String) -> Dictionary:
@@ -83,6 +98,7 @@ func _material(shader: String, params: Dictionary) -> ShaderMaterial:
 	m.shader = load(shader if shader.begins_with("res://") else SHADERS + shader + ".gdshader")
 	for k in params:
 		m.set_shader_parameter(k, params[k])
+	_painted.append(m)
 	return m
 
 
@@ -115,6 +131,7 @@ func planted(name: String) -> Material:
 		var m: ShaderMaterial = part(name).duplicate()
 		m.shader = load(SHADERS + "solid_planted.gdshader")
 		_materials[key] = m
+		_painted.append(m)
 	return _materials[key]
 
 
@@ -139,12 +156,23 @@ func road_material(surface: int) -> Material:
 		"dark": Color("#5a4a39"), "pale": Color("#c6b48e"), "grass": Color("#68732f"), "grass_light": Color("#b0a648")})
 
 
-func water_material() -> Material:
-	if not _water:
+func lake_material(i: int) -> Material:
+	while _lakes.size() <= i:
+		var lake: Array = _land.lakes[_lakes.size()]
 		var params := _sky_colours()
-		params.merge({"deep": Color("#1f5563"), "rock": Color("#5b6675"), "snow": Color("#d5dee0"), "glint": Color("#eef2e6")})
-		_water = _material(World.root().path_join("worlds/high_pasture/lake.gdshader"), params)
-	return _water
+		params.merge({"deep": Color("#14486a"), "shallow": Color("#43a9a0"), "rock": Color("#56627a"), "snow": Color("#e4ebea"),
+			"glint": Color("#eef2e6"), "basin": Vector4(lake[0], lake[1], lake[2], lake[3]), "turn": lake[5]})
+		_lakes.append(_material(World.root().path_join("worlds/high_pasture/lake.gdshader"), params))
+	return _lakes[i]
+
+
+func water_material() -> Material:
+	return lake_material(0)
+
+
+func torrent_material() -> Material:
+	return _material(World.root().path_join("worlds/high_pasture/torrent.gdshader"),
+			{"deep": Color("#3b6d76"), "milk": Color("#8fbcbc"), "foam": Color("#eef4ee")})
 
 
 func rider_material(name: String) -> Material:
@@ -161,13 +189,18 @@ func rider_material(name: String) -> Material:
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit := MeshKit.new()
 	match kind:
-		"tuft": Kit.tuft(kit, "grass", 13, 0.3, 0.075, 0.3, 0.7, variant)
-		"tuft_long": Kit.tuft(kit, "grass", 12, 0.55, 0.095, 0.28, 0.5, variant)
+		"tuft": Kit.tuft(kit, "grass", 17, 0.28, 0.05, 0.3, 0.7, variant)
+		"tuft_long": Kit.tuft(kit, "grass", 15, 0.5, 0.062, 0.28, 0.5, variant)
+		"tuft_mid": Kit.tuft(kit, "grass", 8, 0.34, 0.13, 0.34, 0.65, variant)
 		"tuft_far": Kit.tuft(kit, "grass", 6, 0.4, 0.2, 0.7, 0.6, variant)
 		"white": Kit.flowers(kit, "flower_white", 9, 0.34, 0.075, 6, 0.4, variant)
 		"yellow": Kit.flowers(kit, "flower_yellow", 12, 0.3, 0.07, 5, 0.45, variant)
 		"blue": Kit.flowers(kit, "flower_blue", 10, 0.27, 0.07, 5, 0.35, variant)
 		"pink": Kit.flowers(kit, "flower_pink", 15, 0.4, 0.075, 5, 0.5, variant)
+		"orange": Kit.flowers(kit, "flower_orange", 9, 0.3, 0.065, 6, 0.4, variant)
+		"pine0": kit = Kit.dwarf_pine(0, variant)
+		"pine1": kit = Kit.dwarf_pine(1, variant)
+		"fence": kit = Built.fence()
 		"rose":
 			Kit.tuft(kit, "leaf", 26, 0.42, 0.11, 0.45, 1.1, variant)
 			Kit.flowers(kit, "flower_pink", 30, 0.6, 0.085, 5, 0.55, variant)
@@ -180,7 +213,7 @@ func mesh(kind: String, variant: int) -> Mesh:
 
 
 func plant_jobs() -> Array[Callable]:
-	return [_verge.bind(-1.0), _verge.bind(1.0), _meadow, _rocks, _firs]
+	return [_verge.bind(-1.0), _verge.bind(1.0), _meadow, _rocks, _firs, _pines, _fences]
 
 
 func plant(p: Planting) -> void:
@@ -221,19 +254,23 @@ func _verge(p: Planting, side: float) -> void:
 			# Most near the edge, thinning outwards.
 			var d := 1.75 + pow(rng.randf(), 1.7) * 9.0
 			var q := centre + right * d + fwd * rng.randf()
-			if not _green(q.x, q.z):
+			if not _green(q.x, q.z) or _land.torrent(q.x, q.z) < 3.5:
 				continue
 			var tall := d > 2.6 and _noisy(s + d * 7.0, 2.3) > 0.25
-			_put(p, "tuft_long" if tall else "tuft", _ground_at(q.x, q.z), rng.randf_range(0.7, 1.2),
-				clampf(0.48 + drift * 0.22 + _noisy(s * 3.0 + d * 11.0, 2.1) * 0.4 + rng.randf_range(-0.12, 0.12), 0, 1), 24, 0.0, 42.0)
+			var at := _ground_at(q.x, q.z)
+			var size := rng.randf_range(0.7, 1.2)
+			var tone := clampf(0.48 + drift * 0.22 + _noisy(s * 3.0 + d * 11.0, 2.1) * 0.4 + rng.randf_range(-0.12, 0.12), 0, 1)
+			_put(p, "tuft_long" if tall else "tuft", at, size, tone, 24, 0.0, 26.0)
+			if rng.randf() < 0.45:
+				_put(p, "tuft_mid", at, size * (1.35 if tall else 1.05), tone, 48, 26.0, 46.0)
 		# Flowers in drifts of one kind.
 		for i in 5:
 			var d := rng.randf_range(1.85, 10.0)
 			var q := centre + right * d + fwd * rng.randf()
-			if _noisy(s + d * 9.0, 1.7) < -0.15 or not _green(q.x, q.z):
+			if _noisy(s + d * 9.0, 1.7) < -0.15 or not _green(q.x, q.z) or _land.torrent(q.x, q.z) < 4.0:
 				continue
 			var pick := _noisy(s + side * 40.0 + d * 3.0, 0.5)
-			var kind := "white" if pick > 0.3 else "yellow" if pick > -0.05 else "blue" if pick > -0.4 else "pink"
+			var kind := "white" if pick > 0.45 else "orange" if pick > 0.2 else "yellow" if pick > -0.05 else "blue" if pick > -0.4 else "pink"
 			_put(p, kind, _ground_at(q.x, q.z), rng.randf_range(0.75, 1.15), 0.5, 32, 0.0, 65.0)
 		s += 1.0
 
@@ -296,6 +333,20 @@ func route_clear(p: Planting, q: Vector2) -> bool:
 ## The last firs: in small stands, mostly low down and by the water.
 func _firs(p: Planting) -> void:
 	var rng := p.rng
+	# Stands of old pines close by the road, to ride up to.
+	for spot: Array in [["tarn", 0.25, -13.0], ["tarn", 0.52, 16.0], ["tarn", 0.8, -15.0], ["climb", 0.15, 14.0],
+			["climb", 0.75, -17.0], ["pines", 0.15, -16.0], ["pines", 0.55, 14.0], ["torrent", 0.75, -14.0], ["cattle", 0.95, -18.0],
+			["scree", 0.85, 15.0]]:
+		var s := _through(p, spot[0], spot[1])
+		var c := p.route.point(s) + p.route.right(s) * float(spot[2])
+		for i in rng.randi_range(6, 9):
+			var q := c + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6))
+			if not _green(q.x, q.z) or not p.clear_of_road(q, 8.0) or _land.torrent(q.x, q.z) < 6.0:
+				continue
+			var x := p.xform(_ground_at(q.x, q.z), Vector3.ONE * rng.randf_range(0.8, 1.6), rng.randf() * TAU)
+			var tone := Color(rng.randf_range(0.3, 0.7), rng.randf(), 0, 0)
+			p.put("fir0", x, 32, 0.0, 80.0, tone)
+			p.put("fir1", x, 96, 80.0, 1600.0, tone)
 	for k in 260:
 		var s := rng.randf() * p.route.length
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
@@ -315,70 +366,347 @@ func _firs(p: Planting) -> void:
 			p.put("fir1", p.xform(at, Vector3.ONE * size, yaw), 96, 80.0, 1600.0, Color(tone, rng.randf(), 0, 0))
 
 
+## The road distance `t` of the way through a stretch.
+func _through(p: Planting, stretch: String, t: float) -> float:
+	var span: Array = p.route.data.story[stretch]
+	var long := fposmod(float(span[1]) - float(span[0]), p.route.length)
+	return fposmod(float(span[0]) + long * t, p.route.length)
+
+
+## Dwarf pine and alpine rose crowding the way down, and knots of it elsewhere.
+func _pines(p: Planting) -> void:
+	var rng := p.rng
+	var span: Array = p.route.data.story.pines
+	var s := float(span[0])
+	while s < float(span[1]):
+		for i in roundi(4 * p.detail):
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var d := 2.9 + pow(rng.randf(), 1.6) * 34.0
+			var q := p.route.point(s + rng.randf() * 5.0) + p.route.right(s) * side * d
+			if not _green(q.x, q.z) or not p.clear_of_road(q, 2.6) or _noisy(q.x * 2.0 + q.z, 0.9) < -0.3:
+				continue
+			var at := _ground_at(q.x, q.z)
+			if rng.randf() < 0.7:
+				var x := p.xform(at, Vector3.ONE * rng.randf_range(0.6, 1.5), rng.randf() * TAU)
+				var tone := Color(rng.randf_range(0.3, 0.7), rng.randf(), 0, 0)
+				p.put("pine0", x, 32, 0.0, 60.0, tone)
+				p.put("pine1", x, 96, 60.0, 500.0, tone)
+			else:
+				_put(p, "rose", at, rng.randf_range(0.8, 1.5), rng.randf_range(0.3, 0.7), 48, 0.0, 130.0)
+		s += 5.0
+
+
+## Two wires on posts beside the cattle meadows.
+func _fences(p: Planting) -> void:
+	for stretch in ["cattle", "climb"]:
+		var side := -1.0 if stretch == "cattle" else 1.0
+		var span: Array = p.route.data.story[stretch]
+		var s := float(span[0])
+		while s < float(span[1]):
+			var a := p.route.point(s) + p.route.right(s) * side * 3.6
+			var b := p.route.point(s + 4.0) + p.route.right(s + 4.0) * side * 3.6
+			if _land.torrent(a.x, a.z) > 8.0:
+				var at := _ground_at(a.x, a.z)
+				var to := _ground_at(b.x, b.z) - at
+				p.put("fence", Transform3D(Basis.looking_at(-to.normalized(), Vector3.UP) * Basis.from_scale(Vector3(1, 1, to.length() / 4.0)), at),
+						64, 0.0, 220.0, Color(0.5, 0.5, 0, 0))
+			s += 4.0
+
+
 # --- landmarks ----------------------------------------------------------------
 
-func _hut(rng: RandomNumberGenerator) -> MeshKit:
-	var kit := MeshKit.new()
-	var w := rng.randf_range(8.0, 11.0)
-	var d := 6.5
-	kit.box("wall_stone", Vector3(0, 0.4, 0), Vector3(w, 2.0, d), Color.WHITE)
-	kit.box("wall_wood", Vector3(0, 2.3, 0), Vector3(w, 1.9, d), Color.WHITE)
-	var ex := w * 0.5 + 0.7
-	var ez := d * 0.5 + 0.9
-	for side: float in [-1.0, 1.0]:
-		kit.quad("roof", Vector3(-ex, 5.3, 0), Vector3(ex, 5.3, 0), Vector3(ex, 3.0, side * ez), Vector3(-ex, 3.0, side * ez), Color.WHITE)
-	for x: float in [-w * 0.5, w * 0.5]:
-		kit.tri("wall_wood", Vector3(x, 3.2, d * 0.5), Vector3(x, 5.2, 0), Vector3(x, 3.2, -d * 0.5), Color.WHITE)
-	for x: float in [-w * 0.3, w * 0.3]:
-		kit.box("frame", Vector3(x, 2.3, d * 0.5 + 0.03), Vector3(1.1, 0.95, 0.06), Color.WHITE)
-		kit.box("window", Vector3(x, 2.3, d * 0.5 + 0.07), Vector3(0.85, 0.7, 0.04), Color.WHITE)
-	kit.box("door", Vector3(0, 1.1, d * 0.5 + 0.04), Vector3(1.0, 2.2, 0.08), Color.WHITE)
-	kit.box("wall_stone", Vector3(w * 0.3, 5.0, 0), Vector3(0.7, 1.5, 0.7), Color.WHITE)
-	return kit
+## Puts a built thing beside the road: `off` metres right (left if negative) at
+## `s`, its front turned to the road unless `yaw` says otherwise.
+func _place(root: Node3D, p: Planting, kit: MeshKit, s: float, off: float, yaw := INF, size := 1.0) -> MeshInstance3D:
+	var centre := p.route.point(s)
+	var q := centre + p.route.right(s) * off
+	var mi := MeshInstance3D.new()
+	mi.mesh = kit.build(part)
+	mi.position = _ground_at(q.x, q.z)
+	var to := centre - mi.position
+	mi.rotation.y = atan2(to.x, to.z) if yaw == INF else yaw
+	mi.scale = Vector3.ONE * size
+	root.add_child(mi)
+	return mi
+
+
+## The yaw that lays a mesh's z axis along the road at `s`.
+func _along(p: Planting, s: float) -> float:
+	var f := p.route.forward(s)
+	return atan2(f.x, f.z)
 
 
 func extras(root: Node3D, p: Planting) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
 	_paint_clouds(root)
-	# A hut on the far shore of each of the larger tarns.
-	for i in 3:
-		var lake: Array = _land.lakes[i]
+	_hamlet(root, p, rng)
+	_shores(root, p, rng)
+	_cols(root, p, rng)
+	for t: Dictionary in p.route.data.torrents:
+		var s: float = t.at
+		var mi := _place(root, p, Built.bridge(), s, 0.0, _along(p, s))
+		mi.position.y = p.route.point(s).y - 0.02
+	_torrent_stones(root, p, rng)
+	_herds(root, p, rng)
+	_marmots(root, p, rng)
+	var cliff := _cliff(root, p)
+	var meshes := _mountains(root)
+	meshes.append(cliff)
+	_skylines(meshes)
+	_drifting(root)
+	_birds(root, p)
+
+
+## Washed boulders along both banks of each torrent.
+func _torrent_stones(root: Node3D, p: Planting, rng: RandomNumberGenerator) -> void:
+	var rocks := [Kit.boulder(0, 1.0, 1).build(part), Kit.boulder(2, 1.0, 1).build(part)]
+	for t: Dictionary in _land.torrents:
+		var line: Array = t.line
+		var spots: Array = [[], []]
+		for i in line.size() - 1:
+			var a := Vector2(line[i][0], line[i][1])
+			var b := Vector2(line[i + 1][0], line[i + 1][1])
+			var side := (b - a).normalized().orthogonal()
+			for k in 9:
+				var q := a.lerp(b, rng.randf()) + side * (-1.0 if rng.randf() < 0.5 else 1.0) * rng.randf_range(2.4, 9.0)
+				if p.clear_of_road(Vector3(q.x, 0, q.y), 3.4):
+					var size := Vector3.ONE * (0.25 + pow(rng.randf(), 2.5) * 1.6)
+					spots[rng.randi() % 2].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(size), _ground_at(q.x, q.y)))
+		# One draw for each shape of stone, not one for each stone.
+		for k in 2:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = rocks[k]
+			mm.instance_count = spots[k].size()
+			for i in mm.instance_count:
+				mm.set_instance_transform(i, spots[k][i])
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.visibility_range_end = 700.0
+			root.add_child(mi)
+
+
+## A cluster of huts round a chapel and a trough, close by the road.
+func _hamlet(root: Node3D, p: Planting, rng: RandomNumberGenerator) -> void:
+	for spot: Array in [[0.18, -13.0], [0.3, 14.0], [0.52, -19.0], [0.62, 12.0], [0.74, -12.0]]:
+		_place(root, p, Built.hut(rng), _through(p, "hamlet", spot[0]), spot[1])
+	_place(root, p, Built.chapel(), _through(p, "hamlet", 0.42), 11.0, INF, 1.15)
+	var s := _through(p, "hamlet", 0.38)
+	_place(root, p, Built.trough(), s, -4.2, _along(p, s) + PI * 0.5)
+
+
+func _shores(root: Node3D, p: Planting, rng: RandomNumberGenerator) -> void:
+	# A hut across each tarn, mirrored in it.
+	for lake: Array in _land.lakes:
 		var centre := Vector3(lake[0], 0, lake[1])
 		var near := p.route.nearest(lake[0], lake[1], 700.0)
 		var away: Vector3 = (centre - p.route.point(near[1])) * Vector3(1, 0, 1)
 		var out := away.normalized()
-		var at := centre + out * (float(lake[2]) * 0.55) + out.cross(Vector3.UP) * float(lake[3]) * 1.12
+		var at := centre + out * (float(lake[2]) * 1.1) + out.cross(Vector3.UP) * float(lake[3]) * 0.5
 		var mi := MeshInstance3D.new()
-		mi.mesh = _hut(rng).build(part)
+		mi.mesh = Built.hut(rng).build(part)
 		mi.position = _ground_at(at.x, at.z)
 		mi.rotation.y = atan2(-out.x, -out.z) + 0.3
 		mi.scale = Vector3.ONE * 1.6
 		root.add_child(mi)
-	_mountains(root)
-	_drifting(root)
 
 
-func _mountains(root: Node3D) -> void:
-	var looks := {"rock": ["#948877", "#565a6e", 0], "snow": ["#948877", "#565a6e", 0], "ice": ["#dbeae8", "#8db8c6", 2],
+## The two saddles: bunting over the road, cairns, a cross.
+func _cols(root: Node3D, p: Planting, rng: RandomNumberGenerator) -> void:
+	var tops := [_summit(p, "col"), _summit(p, "climb")]
+	for i in tops.size():
+		var s: float = tops[i]
+		var flags := _place(root, p, Built.bunting(rng, 11.0), s, 0.0, _along(p, s))
+		flags.position.y = p.route.point(s).y - 0.1
+		_place(root, p, Built.cross(), s + 14.0, -7.0 if i == 0 else 7.0, _along(p, s), 1.2)
+		for k in 7:
+			var side := -1.0 if k % 2 == 0 else 1.0
+			_place(root, p, Built.cairn(rng, rng.randf_range(1.0, 2.2)), s - 60.0 + k * 21.0, side * rng.randf_range(3.4, 8.0), rng.randf() * TAU)
+
+
+func _summit(p: Planting, stretch: String) -> float:
+	var best := _through(p, stretch, 0.0)
+	for i in 41:
+		var s := _through(p, stretch, i / 40.0)
+		if p.route.point(s).y > p.route.point(best).y:
+			best = s
+	return best
+
+
+func _herds(root: Node3D, p: Planting, rng: RandomNumberGenerator) -> void:
+	var poses := {}
+	for herd: Array in [["cattle", 0.15, 14.0, 5], ["cattle", 0.55, -16.0, 7], ["cattle", 0.85, 9.0, 3], ["lake", 0.75, 12.0, 4],
+			["climb", 0.3, -13.0, 3], ["torrent", 0.3, 15.0, 4],
+			["cattle", 0.32, 7.0, 4], ["cattle", 0.7, -7.0, 4], ["hamlet", 0.9, 10.0, 3], ["tarn", 0.6, 8.0, 4]]:
+		var s := _through(p, herd[0], herd[1])
+		for i in int(herd[3]):
+			var key := Vector2i(rng.randi() % 2, 0 if rng.randf() < 0.5 else 1 if rng.randf() < 0.7 else 2)
+			if not poses.has(key):
+				poses[key] = Kit.cow(key.x, key.y).build(part)
+			var at := s + rng.randf_range(-14.0, 14.0)
+			var off: float = herd[2] + signf(herd[2]) * rng.randf_range(-3.0, 14.0)
+			var q := p.route.point(at) + p.route.right(at) * off
+			if not _green(q.x, q.z) or _land.torrent(q.x, q.z) < 4.0:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = poses[key]
+			mi.position = _ground_at(q.x, q.z)
+			mi.rotation.y = rng.randf() * TAU
+			mi.scale = Vector3.ONE * rng.randf_range(1.15, 1.35)
+			mi.visibility_range_end = 600.0
+			root.add_child(mi)
+
+
+## Great boulders by the road with marmots whistling on top.
+func _marmots(root: Node3D, p: Planting, rng: RandomNumberGenerator) -> void:
+	var rock := Kit.boulder(1, 1.0, 2).build(part)
+	var beast := Built.marmot().build(part)
+	for spot: Array in [["climb", 0.62, -7.5], ["climb", 0.68, 8.0], ["pines", 0.25, 7.0], ["pines", 0.9, -8.0],
+			["scree", 0.55, -7.0], ["wall", 0.12, 8.0], ["wall", 0.8, 9.0]]:
+		var s := _through(p, spot[0], spot[1])
+		var q := p.route.point(s) + p.route.right(s) * float(spot[2])
+		var size := rng.randf_range(2.2, 3.4)
+		var stone := MeshInstance3D.new()
+		stone.mesh = rock
+		stone.position = _ground_at(q.x, q.z)
+		stone.scale = Vector3.ONE * size
+		stone.rotation.y = rng.randf() * TAU
+		root.add_child(stone)
+		var mi := MeshInstance3D.new()
+		mi.mesh = beast
+		mi.position = stone.position + Vector3(0, size * 0.86, 0)
+		var to := p.route.point(s - 20.0) - mi.position
+		mi.rotation.y = atan2(-to.z, to.x)
+		mi.scale = Vector3.ONE * 1.3
+		root.add_child(mi)
+
+
+## The wall the climb runs under: rock falling in columns, meltwater, and the
+## glacier's lip over the top. Returns its mesh, for the lakes' mirrors.
+func _cliff(root: Node3D, p: Planting) -> MeshInstance3D:
+	var span: Array = p.route.data.story.wall
+	var long := float(span[1]) - float(span[0])
+	var noise := FastNoiseLite.new()
+	noise.seed = 27
+	noise.frequency = 1.0 / 70.0
+	noise.fractal_octaves = 3
+	var step := 6.0
+	var columns := int(long / step) + 1
+	# Rows: up the face (share of its height), the ice lip, then the back slope.
+	var profile := [[0.0, 0.0], [0.08, 2.0], [0.2, 8.0], [0.3, 9.0], [0.34, 16.0], [0.5, 19.0], [0.62, 27.0], [0.66, 34.0],
+		[0.82, 37.0], [1.0, 44.0], [1.02, 36.0], [1.16, 38.0], [1.24, 62.0], [0.7, 130.0], [0.0, 230.0]]
+	var rows := profile.size()
+	var grid: Array = []
+	for i in columns:
+		var s := float(span[0]) + i * step
+		var t := i * step / long
+		var rise := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t))
+		var height := rise * (78.0 + noise.get_noise_1d(s * 0.4) * 50.0)
+		var back := 46.0 + noise.get_noise_1d(s * 0.25 + 900.0) * 34.0
+		var left := -p.route.right(s)
+		var foot := p.route.point(s) + left * back
+		foot.y = _land.height(foot.x, foot.z) - 2.0
+		var column: Array[Vector3] = []
+		for r in rows:
+			var up: float = profile[r][0]
+			var rib := noise.get_noise_2d(s * 1.7, up * 60.0) * 15.0 + noise.get_noise_2d(s * 6.0, up * 200.0) * 4.0
+			var q := foot + left * (float(profile[r][1]) * (0.4 + rise * 0.6) + rib * rise * smoothstep(0.0, 0.1, up))
+			q.y = foot.y + height * up + rib * 0.25 * rise
+			if r >= 10 and r <= 11:
+				q.y += maxf(noise.get_noise_1d(s * 2.3 + 40.0), -0.15) * 26.0 * rise
+			if r == rows - 1:
+				q.y = _land.height(q.x, q.z) - 4.0
+			column.append(q)
+		grid.append(column)
+	var v := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
+	for i in columns - 1:
+		for r in rows - 1:
+			var ice := 1.0 if r >= 9 and r <= 11 else 0.0
+			var quad := [[i, r], [i + 1, r], [i + 1, r + 1], [i, r], [i + 1, r + 1], [i, r + 1]]
+			for half in 2:
+				var a: Vector3 = grid[quad[half * 3][0]][quad[half * 3][1]]
+				var b: Vector3 = grid[quad[half * 3 + 1][0]][quad[half * 3 + 1][1]]
+				var c: Vector3 = grid[quad[half * 3 + 2][0]][quad[half * 3 + 2][1]]
+				var n := (c - a).cross(b - a).normalized()
+				for k in 3:
+					var at: Array = quad[half * 3 + k]
+					v.append(grid[at[0]][at[1]])
+					nor.append(n)
+					uv.append(Vector2(at[0] * step, profile[at[1]][0]))
+					col.append(Color(ice, 0, 0))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = nor
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_COLOR] = col
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var falls := PackedFloat32Array()
+	for share: float in [0.24, 0.37, 0.405, 0.58, 0.72, -10.0]:
+		falls.append(share * long)
+	var mat := _material(World.root().path_join("worlds/high_pasture/cliff.gdshader"), {"rock_lit": Color("#8b7b66"), "rock_shade": Color("#57504d"),
+		"ledge": Color("#6d7a34"), "ice": Color("#e2f1ee"), "ice_shade": Color("#6fa9c0"), "foam": Color("#f2f6ef"),
+		"to_sun": _to_sun(), "falls": falls})
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	root.add_child(mi)
+	return mi
+
+
+## Choughs wheeling over the cols, the wall and the hamlet.
+func _birds(root: Node3D, p: Planting) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var kit := MeshKit.new()
+	for w: float in [-1.0, 1.0]:
+		var nose := kit.vertex("bird", Vector3(0, 0, -0.14), Vector3.UP, Color(1, 1, 1, 0))
+		kit.vertex("bird", Vector3(w * 0.75, 0, 0.06), Vector3.UP, Color(1, 1, 1, 1))
+		kit.vertex("bird", Vector3(0, 0, 0.16), Vector3.UP, Color(1, 1, 1, 0))
+		kit.index("bird", nose, nose + 1, nose + 2)
+	var mat := _material("flyer", {"albedo": Color("#23282f")})
+	var mesh := kit.build(func(_n: String) -> Material: return mat)
+	for flock: Array in [["col", 0.3, -20.0, 18.0, 9], ["wall", 0.4, -30.0, 30.0, 7], ["wall", 0.75, 15.0, 22.0, 5],
+			["scree", 0.4, 20.0, 16.0, 6], ["climb", 0.95, 10.0, 17.0, 8], ["hamlet", 0.45, 6.0, 20.0, 6], ["lake", 0.6, -25.0, 14.0, 5]]:
+		var s := _through(p, flock[0], flock[1])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = flock[4]
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, Transform3D.IDENTITY)
+			mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 0))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = p.route.point(s) + p.route.right(s) * float(flock[2]) + Vector3(0, flock[3], 0)
+		mi.custom_aabb = AABB(Vector3(-45, -12, -45), Vector3(90, 24, 90))
+		root.add_child(mi)
+
+
+func _mountains(root: Node3D) -> Array:
+	var looks := {"rock": ["#948877", "#565a6e", 0], "snow": ["#948877", "#565a6e", 0], "ice": ["#d6e2e2", "#8aa8ba", 2],
 		"moraine": ["#8d877a", "#64646c", 4], "scree": ["#aaa494", "#77767a", 3]}
 	var crag := FastNoiseLite.new()
 	crag.seed = 19
 	crag.frequency = 1.0 / 340.0
 	crag.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	crag.fractal_octaves = 4
-	var skyline := PackedFloat32Array()
-	skyline.resize(128)
-	var eye := Vector3(_land.lakes[1][0], _land.lakes[1][4], _land.lakes[1][1])
+	var out: Array = []
 	for peak: Array in PEAKS:
 		var bearing := deg_to_rad(peak[0])
-		var spec := {"pos": Vector3(sin(bearing), 0, -cos(bearing)) * float(peak[1]) * FAR + Vector3(0, -20, 0),
-			"height": float(peak[2]) * 1.15, "radius": peak[3], "seed": peak[4], "ridges": peak[5], "snow": 0.4, "fall": 1.05}
+		var spec := {"pos": Vector3(sin(bearing), 0, -cos(bearing)) * float(peak[1]) + Vector3(0, peak[7], 0),
+			"height": peak[2], "radius": peak[3], "seed": peak[4], "ridges": peak[5], "snow": 0.4, "fall": 1.05}
 		if peak[6]:
 			spec.glacier = fposmod(bearing + PI + 0.15, TAU)
 			spec.glacier_form = "tongue"
 		var mats := {}
-		var snow_line: float = -20.0 + float(peak[2]) * 0.7
+		var snow_line: float = float(peak[7]) + float(peak[2]) * 0.66
 		var material := func(name: String) -> Material:
 			if not mats.has(name):
 				var look: Array = looks[name]
@@ -389,13 +717,24 @@ func _mountains(root: Node3D) -> void:
 		Massif.build(root, spec, material)
 		var mi: MeshInstance3D = root.get_child(root.get_child_count() - 1)
 		mi.mesh = _crag_mesh(mi.mesh, mi.position, crag)
-		# Its outline as the tarns see it.
-		for k in mi.mesh.get_surface_count():
-			var v: PackedVector3Array = mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
-			for i in range(0, v.size() - 2, 3):
-				_skyline_edge(skyline, mi.position + v[i] - eye, mi.position + v[i + 1] - eye)
-				_skyline_edge(skyline, mi.position + v[i + 1] - eye, mi.position + v[i + 2] - eye)
-	water_material().set_shader_parameter("skyline", skyline)
+		out.append(mi)
+	return out
+
+
+## Each tarn's own horizon, as tangents of elevation by azimuth, for its mirror.
+func _skylines(meshes: Array) -> void:
+	for n in _land.lakes.size():
+		var lake: Array = _land.lakes[n]
+		var eye := Vector3(lake[0], lake[4], lake[1])
+		var skyline := PackedFloat32Array()
+		skyline.resize(128)
+		for mi: MeshInstance3D in meshes:
+			for k in mi.mesh.get_surface_count():
+				var v: PackedVector3Array = mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
+				for i in range(0, v.size() - 2, 3):
+					_skyline_edge(skyline, mi.position + v[i] - eye, mi.position + v[i + 1] - eye)
+					_skyline_edge(skyline, mi.position + v[i + 1] - eye, mi.position + v[i + 2] - eye)
+		lake_material(n).set_shader_parameter("skyline", skyline)
 
 
 ## The massif's planes cut finer and broken into crags: each corner is moved by
@@ -472,15 +811,15 @@ func _drifting(root: Node3D) -> void:
 	quad.material = mat
 	quad.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
 	for peak: Array in PEAKS:
-		for i in (2 if peak[6] else 1):
+		for i in (3 if peak[0] == -8.0 else 2 if peak[6] else 1):
 			var bearing := deg_to_rad(peak[0] + rng.randf_range(-12.0, 12.0))
 			# In front of the summit, on the flank.
-			var home := Vector3(sin(bearing), 0, -cos(bearing)) * (float(peak[1]) * FAR - float(peak[3]) * rng.randf_range(0.55, 0.9))
-			home.y = float(peak[2]) * rng.randf_range(0.55, 0.95)
+			var home := Vector3(sin(bearing), 0, -cos(bearing)) * (float(peak[1]) - float(peak[3]) * rng.randf_range(0.55, 0.9))
+			home.y = float(peak[7]) + float(peak[2]) * rng.randf_range(0.55, 0.9)
 			var mi := MeshInstance3D.new()
 			mi.mesh = quad
 			mi.position = home
-			mi.scale = Vector3(rng.randf_range(380, 640), rng.randf_range(100, 190), 1)
+			mi.scale = Vector3(float(peak[3]) * rng.randf_range(0.35, 0.6), float(peak[2]) * rng.randf_range(0.11, 0.18), 1)
 			mi.set_instance_shader_parameter("seed", rng.randf())
 			root.add_child(mi)
 			_clouds.append([mi, home, rng.randf() * TAU])
@@ -494,7 +833,11 @@ func _paint_clouds(root: Node3D) -> void:
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	far.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	Cloudscape.bake(root, near, far, {"lit": Color("#f4edd6"), "half_lit": Color("#e0dccd"), "shaded": Color("#b4b9ba"),
-		"belly": Color("#748698")}, [_sky, water_material()])
+		"belly": Color("#748698")}, [_sky] + _lake_materials())
+
+
+func _lake_materials() -> Array:
+	return range(_land.lakes.size()).map(func(i: int) -> Material: return lake_material(i))
 
 
 ## The clouds among the summits pass to and fro, hiding and showing them.

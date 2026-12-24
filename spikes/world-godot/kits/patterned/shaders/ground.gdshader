@@ -12,21 +12,36 @@ uniform vec3 line : source_color;
 uniform vec3 scree : source_color;
 uniform vec3 sunlit : source_color;
 uniform float scree_from = 330.0;
+uniform float sun_down_to = 430.0;  // how far down the flanks the first sun has come
+uniform vec3 pasture : source_color = vec3(0.25, 0.36, 0.22);
+uniform vec3 snow : source_color = vec3(0.82, 0.8, 0.64);
+uniform float snow_from = 100000.0;
 
 varying vec3 wp;
 varying vec3 wn;
 varying float woodness;
+// The broad noises, too slow to need a value per pixel: tone patches, height
+// wobble, the sunlit crests, where crags and scree lie.
+varying vec4 broad;
+varying float rise;
+varying float stones;
+varying vec3 shapes;  // gully run, pasture, snowdrift
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = NORMAL;
 	woodness = COLOR.r;
+	broad = vec4(vnoise(wp.xz * 0.011), vnoise(wp.xz * 0.008), vnoise(wp.xz * 0.004), vnoise(wp.xz * 0.012 + 7.0));
+	rise = vnoise(wp.xz * 0.006);
+	stones = vnoise(wp.xz * vec2(0.02, 0.006));
+	shapes = vec3(vnoise(vec2(wp.x / 62.0 + 2.2 * vnoise(wp.xz / 140.0), wp.y / 230.0)),
+		vnoise(wp.xz / vec2(120.0, 55.0) + 3.0), vnoise(wp.xz / vec2(38.0, 70.0) + 9.0) + 0.35 * vnoise(wp.xz / 11.0));
 }
 
 void fragment() {
 	vec3 n = normalize(wn);
-	float patchy = vnoise(wp.xz * 0.011);
-	float h = wp.y + 26.0 * (vnoise(wp.xz * 0.008) - 0.5);
+	float patchy = broad.x;
+	float h = wp.y + 26.0 * (broad.y - 0.5);
 	vec3 col = mix(valley, slope, smoothstep(20.0, 90.0, h));
 	col = mix(col, high, smoothstep(220.0, 380.0, h));
 	col = mix(col, wood, woodness * 0.7);
@@ -36,14 +51,27 @@ void fragment() {
 
 	float far = length(wp - CAMERA_POSITION_WORLD);
 
+	// Gullies down the flank and the ribs between them, pastures and snow:
+	// broad shapes of value, so that the mountain has a drawing from afar.
+	float flank = smoothstep(75.0, 130.0, h) * smoothstep(0.015, 0.06, 1.0 - n.y);
+	float run = shapes.x;
+	col = mix(col, col * vec3(0.6, 0.66, 0.78), flank * smoothstep(0.62, 0.66, run));
+	col = mix(col, col * vec3(1.3, 1.27, 1.12), flank * (1.0 - smoothstep(0.3, 0.34, run)));
+	float grass = shapes.y;
+	col = mix(col, pasture, smoothstep(0.63, 0.66, grass) * (1.0 - woodness) * (1.0 - smoothstep(300.0, 400.0, h)) * 0.75);
+	float drift_of = shapes.z;
+	float snowy = smoothstep(snow_from, snow_from + 80.0, h) * step(0.86, drift_of) * (1.0 - woodness)
+		* smoothstep(25.0, 110.0, far);
+	col = mix(col, lit > 0.2 ? snow : snow * vec3(0.55, 0.68, 0.78), snowy);
+
 	// The first sun on the crests that face it.
-	float crest = smoothstep(430.0, 640.0, h + 90.0 * (vnoise(wp.xz * 0.004) - 0.5))
+	float crest = smoothstep(sun_down_to, sun_down_to + 210.0, h + 90.0 * (broad.z - 0.5))
 		* smoothstep(120.0, 420.0, far);
 	col = mix(col, sunlit, crest * smoothstep(0.25, 0.65, lit) * 0.42);
 
 	// Rock bands across the steep flanks, in broken lengths.
-	float bed = (wp.y + 22.0 * vnoise(wp.xz * 0.006)) / 47.0;
-	float crag = smoothstep(0.1, 0.2, 1.0 - n.y) * step(0.46, vnoise(wp.xz * 0.012 + 7.0));
+	float bed = (wp.y + 22.0 * rise) / 47.0;
+	float crag = smoothstep(0.1, 0.2, 1.0 - n.y) * step(0.46, broad.w);
 	float face = stripe(bed, 0.22);
 	col = mix(col, scree * (lit > 0.1 ? 0.8 : 0.5), crag * face * smoothstep(40.0, 120.0, far) * 0.6);
 
@@ -63,7 +91,7 @@ void fragment() {
 	col = mix(col, line * 1.15, arc * drawable(cell.x * 2.0) * drawable(cell.y * 2.0) * (1.0 - woodness) * 0.8);
 
 	// Scree: splinters of stone, strewn high up in broad tongues.
-	float stony = smoothstep(scree_from, scree_from + 60.0, h) * smoothstep(0.52, 0.62, vnoise(wp.xz * vec2(0.02, 0.006)));
+	float stony = smoothstep(scree_from, scree_from + 60.0, h) * smoothstep(0.52, 0.62, stones);
 	if (stony > 0.0 && far < 420.0) {
 		vec2 g = wp.xz / 1.9;
 		vec2 gid = floor(g);

@@ -22,11 +22,13 @@ var _gx := PackedFloat32Array()  ## the road's mean x and height, by z
 var _gy := PackedFloat32Array()
 var _z0 := 0.0
 var _samples := {}  ## cell -> road points, for the envelope
+var _shoulders := {}  ## wide cell -> points of the graded road
 var _river := PackedVector2Array()  ## (z, x), z descending
 var _n := FastNoiseLite.new()
 var _crag := FastNoiseLite.new()
 const _BIN := 20.0
 const _CELL := 40.0
+const _WIDE := 190.0
 const _X0 := -1500.0
 const _X1 := 1500.0
 const _Z0 := -6400.0
@@ -51,6 +53,7 @@ func _init(r: Route) -> void:
 	_make_guide()
 	_make_samples()
 	_make_walls()
+	_make_shoulders()
 
 
 ## Road points by cell, each with the way to its view side: the land is cut
@@ -177,6 +180,41 @@ func _make_guide() -> void:
 		_gy[i] = y / n
 
 
+## Where the road lies on the ground, the land beside it stays low for a good
+## way before it climbs, so that the rider looks over meadows and not at the
+## walls of a cutting.
+func _make_shoulders() -> void:
+	for i in range(0, route.pos.size(), 16):
+		if graded(i * Route.STEP) < 0.6:
+			continue
+		var p := route.pos[i]
+		var key := Vector2i(floori(p.x / _WIDE), floori(p.z / _WIDE))
+		if not _shoulders.has(key):
+			_shoulders[key] = PackedVector3Array()
+		var list: PackedVector3Array = _shoulders[key]
+		list.append(p)
+		_shoulders[key] = list
+
+
+func _eased(x: float, z: float, h: float) -> float:
+	var cx := floori(x / _WIDE)
+	var cz := floori(z / _WIDE)
+	var best := _WIDE * _WIDE
+	var y := 0.0
+	for ix in range(cx - 1, cx + 2):
+		for iz in range(cz - 1, cz + 2):
+			for p: Vector3 in _shoulders.get(Vector2i(ix, iz), PackedVector3Array()):
+				var d := (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z)
+				if d < best:
+					best = d
+					y = p.y
+	var near := sqrt(best)
+	var cap := y + maxf(near - 16.0, 0.0) * 0.16
+	if h <= cap:
+		return h
+	return lerpf(cap, h, smoothstep(45.0, _WIDE, near))
+
+
 ## The mountainside as it would be had nobody built a road.
 func natural(x: float, z: float) -> float:
 	var f := clampf((z - _z0) / _BIN, 0.0, _gx.size() - 1.001)
@@ -221,7 +259,7 @@ func base_height(x: float, z: float) -> float:
 
 ## The natural land, kept under the road and clear of its rock faces.
 func height(x: float, z: float) -> float:
-	var h := natural(x, z)
+	var h := _eased(x, z, natural(x, z))
 	var cx := floori(x / _CELL)
 	var cz := floori(z / _CELL)
 	var bed := 0.0

@@ -9,7 +9,7 @@ var SHADERS := World.root().path_join("kits/leafpaint/shaders") + "/"
 
 ## Level-of-detail bands: [from, to], metres. The core grows and shrinks each
 ## instance across the hand-over (plants.gdshaderinc). Band 0 is unused.
-const BANDS := [Vector2(), Vector2(0, 48), Vector2(48, 129), Vector2(129, 402), Vector2(0, 33), Vector2(33, 82),
+const BANDS := [Vector2(), Vector2(0, 40), Vector2(40, 129), Vector2(129, 402), Vector2(0, 33), Vector2(33, 82),
 	Vector2(0, 61), Vector2(0, 84)]
 
 ## Keys: sun [azimuth, elevation]; ramps {surface: six colours}; paints {surface:
@@ -59,9 +59,13 @@ func part(name: String) -> Material:
 			params["c%d" % i] = Color(look.ramps[name][i])
 		match name:
 			"grass":
+				params.merge({"calm": look.get("calm", 0.0) * 0.9})
 				params.merge({"leaf_weight": 0.3, "height_weight": 0.6, "sun_weight": 0.0, "dapple": 0.55, "sway": 0.07}, true)
 			"fern":
+				params.merge({"calm": look.get("calm", 0.0) * 0.9})
 				params.merge({"leaf_weight": 0.2, "height_weight": 0.45, "sun_weight": 0.0, "dapple": 0.5, "sway": 0.05}, true)
+		if name == "leaf":
+			params.merge({"calm": look.get("calm", 0.0), "sway": 0.02}, true)
 		m = _material("puff" if name == "puff" else "leaf", params)
 	elif look.paints.has(name):
 		m = _paint(look.paints[name][0], look.paints[name][1])
@@ -100,7 +104,7 @@ func road_material(surface: int) -> Material:
 	var colours: Array = look.road[surface]
 	var m := _material("road", {"surface": surface, "albedo": Color(colours[0]), "albedo_2": Color(colours[1]),
 		"grass": Color(look.grass[0]), "grass_2": Color(look.grass[1]),
-		"shade_tint": Color(0.68, 0.72, 0.74), "sun_tint": Color(1.85, 1.72, 1.28),
+		"shade_tint": look.get("road_shade", Color(0.68, 0.72, 0.74)), "sun_tint": Color(1.85, 1.72, 1.28),
 		"open_coins": look.get("open_coins", 0.35), "canopy_coins": look.get("road_coins", 1.0), "sunlit": look.get("sunlit", 0.0)})
 	_lit.append(m)
 	return m

@@ -32,11 +32,15 @@ void fragment() {
 	if (surface == 2) {
 		// Flemish setts: rows across the road, rounded and uneven.
 		vec2 q = p / vec2(0.2, 0.13);
-		q.x += floor(q.y) * 0.47 + (vnoise(vec2(q.y * 3.0, 0.0)) - 0.5) * 0.4;
+		// Each row has its own size of stone and its own wander.
+		float course = floor(q.y);
+		q.x *= 0.75 + 0.55 * hash21(vec2(course, 3.0));
+		q.x += course * 0.47 + (vnoise(vec2(q.y * 3.0, 0.0)) - 0.5) * 0.4 + vnoise(vec2(p.x * 2.3, course * 5.0)) * 0.8;
 		vec2 id = floor(q);
 		vec2 f = fract(q) - 0.5;
 		f += (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 7.0)) - 0.5) * 0.22;
 		float h = hash21(id);
+		f *= 0.88 + 0.34 * hash21(id + 9.0);
 		float fade = 1.0 - smoothstep(0.3, 0.8, max(fwidth(q.x), fwidth(q.y)));
 		float stone = 1.0 - smoothstep(0.34, 0.5, max(abs(f.x), abs(f.y)) * 0.6 + length(f) * 0.45);
 		vec3 sett = mix(base, h > 0.55 ? pale : worn, h) * (0.9 + 0.25 * h);

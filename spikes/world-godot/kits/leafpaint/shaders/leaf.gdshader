@@ -20,6 +20,9 @@ uniform float leaf_weight = 0.34;
 uniform float height_weight = 0.34;
 uniform float sun_weight = 0.16;
 uniform float dapple = 0.0;
+// 1: near the eye a mass is painted as one value with a soft edge of leaves, so
+// that nothing boils as the bike moves; also nothing large hangs into the lens.
+uniform float calm = 0.0;
 varying float tone;
 varying float warmth;
 varying float canopy;
@@ -29,6 +32,10 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	// Levels of detail grow and shrink, and no single leaf looms at the eye.
 	VERTEX *= plant_scale(at, CAMERA_POSITION_WORLD);
+	float eye = distance(at, CAMERA_POSITION_WORLD);
+	if (calm > 0.0) {
+		VERTEX *= mix(1.0, smoothstep(1.8, 4.5, eye), calm);
+	}
 	float phase = TIME * 1.3 + at.x * 0.31 + at.z * 0.23 + VERTEX.x * 2.0 + VERTEX.y * 1.3;
 	VERTEX.x += sin(phase) * sway * COLOR.a;
 	VERTEX.y += sin(phase * 1.7) * sway * COLOR.a * 0.5;
@@ -37,6 +44,19 @@ void vertex() {
 	float ahead = max(dot(normalize(world - CAMERA_POSITION_WORLD), to_sun), 0.0);
 	tone = INSTANCE_CUSTOM.r + (COLOR.r - 0.5) * leaf_weight + (COLOR.g - 0.5) * height_weight
 		+ dot(n, to_sun) * sun_weight + ahead * ahead * ahead * INSTANCE_CUSTOM.r * 0.3;
+	if (calm > 0.0) {
+		float near = (1.0 - smoothstep(8.0, 20.0, eye)) * calm;
+		// One lifted value for the whole mass, the leaves a shade above the body.
+		// The outermost leaves, the silhouette, stay a step lighter.
+		float flat_tone = 0.15 + INSTANCE_CUSTOM.r * 0.82 + (COLOR.b > 0.5 ? 0.0 : 0.05 + 0.1 * smoothstep(0.8, 1.0, COLOR.a));
+		if (calm < 1.0) {
+			flat_tone = 0.18 + INSTANCE_CUSTOM.r * 0.5;  // ground plants: close to the verge
+		}
+		tone = mix(tone, flat_tone, near * 0.85);
+		if (COLOR.b > 0.5) {
+			tone = flat_tone;
+		}
+	}
 	warmth = INSTANCE_CUSTOM.g;
 	canopy = INSTANCE_CUSTOM.b;
 }

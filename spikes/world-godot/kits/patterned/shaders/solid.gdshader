@@ -3,7 +3,8 @@ render_mode unshaded, cull_disabled, fog_disabled;
 // Everything that stands. Vertex colour in two flat tones by the painted
 // light; COLOR.a: movement in the wind. UV.x names the drawn pattern:
 // 0 none, 1 stitches on the sunny side of a fir, 2 beds on rock, 3 a lit
-// window (no light or air on it), 4 tufts and blades (no tone change).
+// window (no light or air on it), 4 tufts and blades (no tone change), 5 bark
+// of a great trunk, 6 the fringe of a bough.
 #include "patterned.gdshaderinc"
 #include "../../../core/shaders/plants.gdshaderinc"
 
@@ -46,6 +47,16 @@ void fragment() {
 			float row = lp.y * 38.0 - around * 0.45;
 			float mark = stripe(row, 0.2) * stripe(around + lp.y * 3.0, 0.42);
 			col = mix(col, stitch, mark * (d > 0.25 ? 0.75 : 0.35) * drawable(row * 0.7));
+		} else if (kind == 5) {
+			// Long threads up the trunk, broken, brightest towards the sun.
+			float around = atan(lp.z, lp.x) * 4.5 + 0.13 * sin(lp.y * 0.6);
+			float thread = stripe(around, 0.14);
+			float cut = step(0.3, vnoise(vec2(floor(around) * 7.3, lp.y * 0.35)));
+			col = mix(col, stitch, thread * cut * (d > 0.25 ? 0.6 : d > -0.3 ? 0.28 : 0.08));
+		} else if (kind == 6 && d > -0.5) {
+			float across = (lp.x + lp.z) * 2.6;
+			float mark = stripe(across, 0.18) * step(0.35, vnoise(vec2(floor(across), lp.y * 0.9)));
+			col = mix(col, stitch, mark * (d > 0.25 ? 0.7 : 0.38));
 		} else if (kind == 2) {
 			float bed = lp.y * 5.0 + 0.3 * sin(lp.x * 5.0 + lp.z * 4.0);
 			col = mix(col, col * 1.6 + vec3(0.015), stripe(bed, 0.11) * drawable(bed) * 0.45);
