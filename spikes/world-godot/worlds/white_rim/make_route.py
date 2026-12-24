@@ -76,25 +76,25 @@ def shelf_z(x, y):
 def edge_road_z(x):
     wild = 48.0 * math.sin(x / 520.0 + 0.6) + 20.0 * math.sin(x / 173.0) + 9.0 * math.sin(x / 47.0)
     # The overlook: the road climbs out south-east onto a point of the White Rim.
-    point = smooth(430.0, 1180.0, x) * (1.0 - smooth(1500.0, 2150.0, x))
+    point = smooth(500.0, 1500.0, x) * (1.0 - smooth(1650.0, 2300.0, x))
     return 1150.0 + wild * (1.0 - point) + 330.0 * point
 
 
-HOGBACK = 47.0  # m the point stands over the bench
+HOGBACK = 65.0  # m the point stands over the bench
 
 
 def bench_y(x):
     """The bench rolls a little and has one hogback."""
-    ease = smooth(-250.0, 50.0, x) * (1.0 - smooth(1900.0, 2150.0, x))
-    roll = 3.5 * math.sin(x / 190.0) * (1.0 - smooth(380.0, 520.0, x) * (1.0 - smooth(2000.0, 2100.0, x)))
-    ramp = min(max((x - 520.0) / 660.0, 0.0), 1.0) - min(max((x - 1450.0) / 610.0, 0.0), 1.0)
+    ease = smooth(-250.0, 50.0, x) * (1.0 - smooth(2300.0, 2500.0, x))
+    roll = 3.5 * math.sin(x / 190.0) * (1.0 - smooth(300.0, 420.0, x) * (1.0 - smooth(2400.0, 2500.0, x)))
+    ramp = min(max((x - 420.0) / 830.0, 0.0), 1.0) - min(max((x - 1480.0) / 940.0, 0.0), 1.0)
     return ease * (roll + HOGBACK * ramp)
 
 
 # Headlands of the White Rim: (centre x, how far out, half width). Between them
 # the edge comes back to a few metres from the road: the coves.
 HEADLANDS = [(-760, 70, 80), (-470, 120, 90), (-150, 60, 60), (130, 140, 90), (430, 80, 70),
-             (690, 25, 55), (900, 4, 80), (1200, 4, 90), (1500, 4, 80), (1790, 60, 90),
+             (690, 25, 55), (900, 22, 110), (1060, 20, 120), (1330, 1, 170), (1600, 1, 140), (1790, 60, 90),
              (2080, 90, 80), (2400, 160, 110), (2900, 110, 100)]
 
 
@@ -105,20 +105,23 @@ def edge_z(x):
     base = edge_road_z(x) + 6.0 + out * 1.3
     wild = 70.0 * math.sin(x / 140.0) * math.sin(x / 390.0 + 1.0)
     away = smooth(2300.0, 3000.0, abs(x - 700.0))
-    return base + away * wild
+    # The climb to the overlook runs inland: a ridge stands between it and the
+    # air, so the gorge appears at the top.
+    ridge = 80.0 * smooth(380.0, 560.0, x) * (1.0 - smooth(1080.0, 1290.0, x))
+    return base + away * wild + ridge
 
 
 # The river: a gooseneck in front of the overlook, its foot towards the road
 # and its neck away from it, along the bearing the point looks. Then on to the
 # east and west, the same water from everywhere.
-APEX = (1854.0, 2297.0)
-AXIS = (0.64, 0.77)
+APEX = (1970.0, 1880.0)
+AXIS = (0.57, 0.82)
 # [m up the loop's axis from its foot, m across it; + is the south-west side]
-LOOP = [(1600, 500), (1000, 230), (750, 200), (350, 330), (100, 260), (0, 0), (100, -260), (350, -330),
-        (750, -200), (1000, -230), (1600, -500)]
+LOOP = [(2000, 520), (1500, 260), (1180, 150), (900, 300), (640, 270), (420, 350), (130, 240), (0, 0),
+        (160, -230), (380, -270), (620, -380), (850, -290), (1180, -150), (1500, -250), (2000, -520)]
 
 
-WIDE = 1.22  # the loop across
+WIDE = 0.78  # the loop across
 
 
 def loop_point(u, n):
@@ -129,9 +132,9 @@ def loop_point(u, n):
 def river():
     """The river's middle, west to east: a point about every 25 m."""
     ctrl = [[-12000, 2700], [-7000, 2900], [-4500, 2550], [-2900, 2900], [-1400, 2500], [-300, 2800], [600, 2650],
-            [1150, 3150], [1650, 3750], [2150, 4050]]
+            [1300, 3200], [2200, 3700], [2900, 3950]]
     ctrl += [loop_point(u, n) for u, n in LOOP]
-    ctrl += [[4100, 3050], [5000, 2850], [6500, 3050], [9500, 2800], [13000, 2900]]
+    ctrl += [[4500, 2300], [5500, 2900], [6500, 3050], [9500, 2800], [13000, 2900]]
     out = Road()
     spline(out, ctrl, 25.0)
     return [[round(p[0], 1), round(p[1], 1)] for p in out.pts]
@@ -362,9 +365,9 @@ def main():
     climb_top = next(along[i] for i in range(len(out)) if along[i] > climb_foot and out[i][2] > TOP - 0.5)
     stack_foot = s_of(*out[min(range(len(out)), key=lambda i: abs(along[i] - marks["stack_foot"]))][:2], brink)
     turn0 = s_of(*marks["turn0"], brink + 500)
-    hog_up = s_of(560, edge_road_z(560), foot)
-    hog_top = s_of(1180, edge_road_z(1180), foot)
-    hog_down = s_of(2040, edge_road_z(2040), foot)
+    hog_up = s_of(440, edge_road_z(440), foot)
+    hog_top = s_of(1250, edge_road_z(1250), foot)
+    hog_down = s_of(2270, edge_road_z(2270), foot)
     # The side the void is on: left going west along a south-facing wall.
     stretches = [("mesa", 0, brink - 90, 0), ("brink", brink - 90, brink + 60, -1),
                  ("drop", brink + 60, brink + 520, 0), ("drop", brink + 520, turn0, -1),
@@ -387,8 +390,8 @@ def main():
            # from, full to, out by (m along the lap).
            # [in from, full from, full to, out by (m along the lap), m up,
            # radians of lean at most, x and z looked towards]
-           "lift": [[round(hog_top - 420), round(hog_top - 160), round(hog_top + 420), round(hog_top + 700),
-                     1.8, 0.2] + [round(c) for c in loop_point(150, 0)],
+           "lift": [[round(hog_top - 350), round(hog_top - 120), round(hog_top + 350), round(hog_top + 650),
+                     3.4, 0.35] + [round(c) for c in loop_point(350, 0)],
                     [round(brink - 200), round(brink - 60), round(brink + 120), round(brink + 320),
                      2.4, 0.22, -480, round(shelf_z(-480, 270))]],
            # A little of the flat at each foot is cut too, or the wall's toe
@@ -406,8 +409,8 @@ def main():
     capture = [("1-brink", brink - 1), ("2-mid-drop", brink + 1500), ("3-bench", s_of(bench_x, edge_road_z(bench_x), foot)),
                ("4-climb-foot", climb_foot - 380), ("5-overlook", hog_top), ("6-cove", s_of(-100, edge_road_z(-100), foot)),
                ("7-mid-climb", c0 - 400), ("8-mesa", 250), ("9-red-wall", turn0 - 200),
-               ("o1-foot", hog_up), ("o2-up", (hog_up + hog_top) / 2), ("o3-near", hog_top - 150),
-               ("o4-lip", hog_top + 150), ("o5-lip", hog_top + 300), ("o6-down", hog_top + 500),
+               ("o1-foot", hog_top - 450), ("o2-up", hog_top - 250), ("o3-near", hog_top - 100),
+               ("o4-lip", hog_top + 100), ("o5-lip", hog_top + 250), ("o6-down", hog_top + 420),
                ("s1-stack", brink + 90), ("s2-stack", brink + 320), ("s3-climb", climb_foot - 80),
                ("d-drop-foot", foot - 150)]
     print("overlook", round(hog_up), round(hog_top), round(hog_down), "stack foot", round(stack_foot))

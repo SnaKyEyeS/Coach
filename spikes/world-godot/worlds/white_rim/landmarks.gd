@@ -168,6 +168,7 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 	_mountains(root, far)
 	_ways(root, land)
 	_berm(root, land, rock)
+	_rim_blocks(root, land, rock)
 
 
 ## The Green River.
@@ -229,14 +230,76 @@ static func _berm(root: Node3D, land: Land, mat: Material) -> void:
 				_instance(root, mesh_of(parts, Color(0.0, 0.0, 0.0)), mat, "berm")
 
 
+## Broken blocks of the cap on the ledges below the track, where it runs high.
+static func _rim_blocks(root: Node3D, land: Land, mat: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 57
+	var parts: Array = []
+	var caps: Array = []
+	var s := 0.0
+	while s < land.route.length:
+		s += rng.randf_range(1.2, 4.5)
+		var p := land.route.point(s)
+		if p.y < 14.0 or p.y > 80.0 or p.x < 500.0 or absf(land.route.right(s).z) < 0.7:
+			continue
+		# Behind the hill there is no edge to be seen.
+		if p.x < 1180.0:
+			continue
+		for off: float in [4.5, 8.0]:
+			if rng.randf() < 0.75:
+				var at := Vector2(p.x + rng.randf_range(-1.0, 1.0), p.z + off + rng.randf_range(-0.1, 0.7))
+				var wide := rng.randf_range(0.9, 1.8)
+				if at.y + wide < land.edge_z(at.x):
+					var h := land.height(at.x, at.y)
+					caps.append(tower(at, [[h + 0.3, wide * 0.85], [h + 0.1, wide], [h - 0.8, wide * 0.8]], 6,
+						caps.size(), 0.45, 0.02))
+		var x := p.x + rng.randf_range(-1.0, 1.0)
+		var z := p.z + (rng.randf_range(4.0, 4.8) if rng.randf() < 0.4 else rng.randf_range(7.4, 10.5))
+		if z > land.edge_z(x) - 1.5:
+			continue
+		var y := land.height(x, z)
+		var r := rng.randf_range(0.4, 1.3)
+		parts.append(tower(Vector2(x, z), [[y + r * 0.8, r * 0.75], [y + r * 0.6, r], [y - 1.0, r * 1.1]], 5,
+			parts.size(), 0.45, r * 0.1))
+	if parts:
+		_instance(root, mesh_of(parts, Color(0.0, 0.0, 0.0)), mat, "rim blocks")
+	if caps:
+		_instance(root, mesh_of(caps, Color(0.0, 0.0, 0.0, 0.0)), mat, "cap slabs")
+	# Spires on the hill, beside the climb.
+	var spires: Array = []
+	for group: Vector2 in [Vector2(640, 5), Vector2(905, 4)]:
+		for k in int(group.y):
+			var x := group.x + k * rng.randf_range(7.0, 12.0)
+			var z := _road_z(land, x) + rng.randf_range(11.0, 24.0)
+			var y := land.height(x, z)
+			var tall := rng.randf_range(7.0, 13.0)
+			var r := rng.randf_range(1.0, 1.8)
+			spires.append(tower(Vector2(x, z), [[y + tall, r * 0.7], [y + tall - 0.4, r * 1.05], [y + tall - 1.3, r * 0.95],
+				[y + tall - 1.5, r * 0.55], [y + tall * 0.55, r * 0.85], [y + tall * 0.3, r * 0.75], [y + 1.2, r],
+				[y - 1.5, r * 1.8]], 7, 300 + spires.size(), 0.3, 0.3))
+	_instance(root, mesh_of(spires, Color(0.0, 0.0, 0.0)), mat, "hill spires")
+
+
+## The road's z where it passes x on the bench.
+static func _road_z(land: Land, x: float) -> float:
+	var best := Vector2(1e9, 0.0)
+	var s := 0.0
+	while s < land.route.length:
+		var p := land.route.point(s)
+		if absf(p.x - x) < best.x and p.y > 3.0 and p.y < 80.0 and p.z > 900.0:
+			best = Vector2(absf(p.x - x), p.z)
+		s += 4.0
+	return best.y
+
+
 ## The La Sal mountains, a long way east: one broad blue mass with a few
 ## summits, snow lying on them and running down the gullies.
 static func _mountains(root: Node3D, mat: Material) -> void:
 	var kit := MeshKit.new()
-	var rock := Color("#8190b3")
-	var shade := Color("#7282a8")
-	var snow := Color("#eef1f2")
-	var snow_shade := Color("#cfd6e4")
+	var rock := Color("#bcbdce")
+	var shade := Color("#b0b3c8")
+	var snow := Color("#e6e6ea")
+	var snow_shade := Color("#d2d4df")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
 	var east := 11500.0

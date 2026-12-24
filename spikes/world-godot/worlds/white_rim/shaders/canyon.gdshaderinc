@@ -39,9 +39,11 @@ vec3 canyon_light(vec3 col, vec3 n, vec3 wp) {
 vec3 canyon_air(vec3 col, vec3 wp, vec3 eye) {
 	float d = distance(wp, eye);
 	float a = clamp((d - haze_near) / (haze_far - haze_near), 0.0, 1.0);
-	// Clearer down in the gorge: it is the picture, not its far side.
-	float thin = 1.0 - 0.45 * smoothstep(-70.0, -200.0, wp.y) * (1.0 - smoothstep(2500.0, 4500.0, d));
-	return mix(col, haze_colour, pow(a, 0.7) * haze_max * thin);
+	col = mix(col, haze_colour, pow(a, 0.7) * haze_max);
+	// The gorge lies under a layer of its own: what is below the White Rim is
+	// a clear step paler and bluer than the rim one looks over.
+	float deep = smoothstep(-60.0, -110.0, wp.y) * smoothstep(60.0, 350.0, d);
+	return mix(col, haze_colour, 0.07 * deep);
 }
 
 // A dark line about `w` of a period wide, fading out when it is too thin to draw.
@@ -183,19 +185,15 @@ vec3 strata(vec3 wp, float steep, float near, bool rim, bool joints) {
 		// On the faces only: a flat at this height would be a sheet of it.
 		float pale = step(-164.0, y) * step(y, -143.0) * step(0.5, steep);
 		tread = mix(tread, vec3(0.90, 0.74, 0.55), pale);
-		// Seen from above the faces are hidden, so the treads tell the steps: a
-		// tone apiece, a pale lip on the river's side of each.
-		float band = (y + 263.0) / 23.0;
-		tread *= mod(floor(band), 2.0) < 0.5 ? 0.86 : 1.04;
-		tread = mix(tread, vec3(0.90, 0.70, 0.54), step(fract(band), 0.11) * step(y, -165.0));
-		// Old stains, the washes that drain to the river, and a dirt track.
+		// Seen from above the faces are hidden, so the treads tell the steps:
+		// darker and cooler the deeper, unequal ranks, a pale lip on two.
+		tread *= y < -245.0 ? 0.80 : y < -215.0 ? 1.06 : y < -192.0 ? 0.90 : y < -165.0 ? 1.04 : 0.86;
+		tread = mix(tread, vec3(0.90, 0.72, 0.56), step(-250.0, y) * step(y, -248.5));
+		tread = mix(tread, vec3(0.90, 0.72, 0.56), step(-188.5, y) * step(y, -187.0));
 		tread = mix(tread, tread * vec3(0.84, 0.76, 0.82), step(0.64, facet(wp.xz / 130.0 + 21.0)));
-		float wash = abs(vnoise(wp.xz / 170.0) + vnoise(wp.xz / 41.0) * 0.22 - 0.61);
-		tread = mix(tread, vec3(0.46, 0.22, 0.22), 1.0 - smoothstep(0.007, 0.016, wash));
-		float way = abs(vnoise(wp.xz / 420.0 + 40.0) + vnoise(wp.xz / 90.0) * 0.08 - 0.52);
-		tread = mix(tread, vec3(0.93, 0.76, 0.60), 1.0 - smoothstep(0.004, 0.008, way));
-		vec3 riser = mix(vec3(0.55, 0.23, 0.20), vec3(0.38, 0.17, 0.21), deep);
-		riser = mix(riser, vec3(0.74, 0.54, 0.42), pale);
+		// The cap of the long table in the loop.
+		tread = mix(tread, vec3(0.87, 0.68, 0.52), step(-149.0, y) * step(y, -143.0));
+		vec3 riser = mix(vec3(0.55, 0.23, 0.20), vec3(0.36, 0.16, 0.21), deep);
 		riser = mix(riser, riser * 1.22, step(0.5, vnoise(vec2(q / 50.0, y / 7.0))));
 		col = mix(tread, riser, step(0.5, steep));
 		bed_h = 9.0; bed_w = 14.0; tone = 0.08; line = 0.22 * steep;

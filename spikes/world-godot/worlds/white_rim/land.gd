@@ -374,13 +374,44 @@ func line(x: float) -> Array:
 	var bare := minf(2.6 + noise1(x / 9.0, 33) * 3.6, maxf(ze - rz - 2.3, 0.8))
 	# Outside the track's last point, or the ground folds back on itself.
 	var zl := clampf(ze - by * 0.55, rz + 2.7, maxf(ze - bare - 0.1, rz + 2.7))
-	rest.append(bench_y.call(zl, top, 0.0))
 	var inner := maxf(ze - bare, zl + 0.05)
+	var steps := PackedVector4Array([bench_y.call(zl, top, 0.0)])
 	for e: Array in [[0.18, 0.78], [0.45, 0.72], [0.58, 0.4], [0.82, 0.34], [1.0, 0.0]]:
 		var z := lerpf(zl, inner, e[0])
-		rest.append(Vector4(z, lerpf(lip, by, e[1]) - 0.14, top, 0.0))
-	rest.append(Vector4(inner + 0.2, lip - 0.02, 0.5, 0.0))
-	rest.append(Vector4(maxf(ze, inner + 0.3), lip - 0.1, 0.5, 0.0))
+		steps.append(Vector4(z, lerpf(lip, by, e[1]) - 0.14, top, 0.0))
+	steps.append(Vector4(inner + 0.2, lip - 0.02, 0.5, 0.0))
+	steps.append(Vector4(maxf(ze, inner + 0.3), lip - 0.1, 0.5, 0.0))
+	# High over the lip the edge is a rim to look over: hard ledges in broken
+	# steps beside the track, then the air.
+	var high := smoothstep(5.0, 16.0, by)
+	if high > 0.0:
+		var a := noise1(x / 7.0, 91) * 2.4
+		var b := noise1(x / 5.0, 93) * 2.4
+		# Within nine metres the eye looks over the edge: two short ledges.
+		var at := [[3.2, -0.2], [4.6 + a * 0.6, -0.4], [4.8 + a * 0.6, -2.4], [6.8 + b * 0.6, -2.8],
+			[7.0 + b * 0.6, -5.6], [8.6 + a * 0.4, -6.2], [ze - rz - 0.2, lip - by], [ze - rz, lip - by - 0.1]]
+		var last := -1e9
+		for n in steps.size():
+			var z := maxf(minf(rz + float(at[n][0]), ze - 0.2 * (7 - n)), last + 0.05)
+			var y := by + float(at[n][1])
+			steps[n] = steps[n].lerp(Vector4(z, y, 0.0 if n < 4 else 0.5, 0.0), high)
+			steps[n].x = maxf(steps[n].x, last + 0.05)
+			last = steps[n].x
+	# The hill the climb to the overlook passes behind.
+	var ridge := smoothstep(440.0, 620.0, x) * (1.0 - smoothstep(1080.0, 1220.0, x))
+	ridge *= smoothstep(20.0, 45.0, ze - rz)
+	if ridge > 0.0:
+		var span := ze - rz - 3.2
+		var tall := (6.0 + noise1(x / 46.0, 95) * 7.0 + noise1(x / 17.0, 99) * 3.5) * ridge
+		# Tiers: a short face towards the road, a tread of dirt, another face.
+		var w := noise1(x / 23.0, 97) * 0.09
+		var shape := [[0.0, 0.0, 1.0], [0.15 + w, 0.12, 0.0], [0.17 + w, 0.48, 1.0], [0.38 - w, 0.56, 0.0],
+			[0.40 - w, 0.93, 1.0], [0.62 + w, 1.0, 1.0], [0.82, 0.55, 0.0], [1.0, 0.0, 0.5]]
+		for n in steps.size():
+			var u: float = shape[n][0]
+			var y := by + tall * float(shape[n][1]) - (0.3 if n == 7 else 0.0)
+			steps[n] = steps[n].lerp(Vector4(rz + 3.2 + span * u, y, shape[n][2], 0.0), ridge)
+	rest.append_array(steps)
 	# The White Rim: a thick pale cap, undercut, on broken red-brown columns.
 	var slot := absf(noise1(x / 13.0, 31) - 0.5) * 2.0
 	var col_out := (sqrt(slot) - 0.65) * 9.0 + (hash2(floori(x / 8.0), 41) - 0.5) * 2.5
