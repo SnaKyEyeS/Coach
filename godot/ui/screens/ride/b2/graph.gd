@@ -4,7 +4,8 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## where the rider is, and a text under each end. It lies along the whole bottom
 ## of the screen, HEIGHT design units high; the plot keeps LEFT and RIGHT free.
 ## When it shows a part of the workout, the whole is drawn under it as a
-## hairline with that part marked.
+## hairline above with that part marked. The window glides from one the core says
+## to the next.
 
 const HEIGHT := 220.0
 const LEFT := 484.0
@@ -12,6 +13,13 @@ const RIGHT := 416.0
 ## The heights of the blocks and of the line are on a scale where 1 is this high.
 const SCALE := 120.0
 const SCALE_WINDOWED := 102.0
+## The foot of the plot, above the bottom of the piece.
+const FOOT := 42.0
+## The hairline's box: its top and height.
+const HAIR_TOP := 43.0
+const HAIR_HEIGHT := 26.0
+## A window glides to the next in about the time between two snapshots.
+const GLIDE_S := 1.0
 
 
 ## A step, or a part of one: from `left` to `right` of the whole workout, 0 to 1,
@@ -22,6 +30,8 @@ class Block extends RefCounted:
 	var left_height := 0.0
 	var right_height := 0.0
 	var zone := 0
+	## Written at its foot in a window, if it fits: "228 W".
+	var label := ""
 
 	func _init(from := 0.0, to := 0.0, high_from := 0.0, high_to := 0.0, number := 0) -> void:
 		left = from
@@ -48,6 +58,37 @@ var left_figure := ""
 var left_word := ""
 var right_figure := ""
 var right_word := ""
+## The plot keeps this much free at its sides.
+var margin_left := LEFT
+var margin_right := RIGHT
+## On a page rather than over a picture: it brings its own dark ground.
+var boxed := false
+## The window last asked for, and the glide towards it.
+var _aim := Vector2(-1, -1)
+var _glide: Tween
+
+
+## Shows from `a` to `b` of the whole. From a window that overlaps it, it glides
+## there; the first one and one elsewhere are shown at once.
+func window(a: float, b: float) -> void:
+	var aim := Vector2(a, b)
+	if aim.is_equal_approx(_aim):
+		return
+	var jump := _aim.x < 0.0 or a >= _aim.y or b <= _aim.x or not is_inside_tree()
+	_aim = aim
+	if _glide:
+		_glide.kill()
+	if jump:
+		_move(aim)
+		return
+	_glide = create_tween()
+	_glide.tween_method(_move, Vector2(from, to), aim, GLIDE_S)
+
+
+func _move(shown: Vector2) -> void:
+	from = shown.x
+	to = shown.y
+	queue_redraw()
 
 
 func is_whole() -> bool:
@@ -57,8 +98,7 @@ func is_whole() -> bool:
 ## The plot, in design units.
 func plot() -> Rect2:
 	var height := SCALE if is_whole() else SCALE_WINDOWED
-	var base := HEIGHT - (42.0 if is_whole() else 60.0)
-	return Rect2(LEFT, base - height, maxf(size.x / k - LEFT - RIGHT, 1.0), height)
+	return Rect2(margin_left, HEIGHT - FOOT - height, maxf(size.x / k - margin_left - margin_right, 1.0), height)
 
 
 ## Where a place in the whole stands on the plot, in design units.
@@ -125,6 +165,8 @@ func paint() -> void:
 	for part: Dictionary in parts():
 		_paint_part(part)
 	_paint_next()
+	if not is_whole():
+		_paint_labels()
 	_paint_line()
 	_paint_over()
 	if not is_whole():
@@ -133,6 +175,9 @@ func paint() -> void:
 
 
 func _paint_shade() -> void:
+	if boxed:
+		Draw.rounded(self, Rect2(Vector2.ZERO, size), Tokens.ride("dot_edge"), px(12))
+		return
 	var shade := Tokens.ride("shade")
 	var stops := [[0.0, 0.0], [0.45, 0.22], [1.0, 0.5]]
 	for i in stops.size() - 1:
@@ -186,6 +231,16 @@ func _paint_next() -> void:
 			Tokens.ride("ink"), px(2.5), true)
 		if next_text and next_width() >= 60.0:
 			write(Vector2((top[0].x + top[1].x) / 2.0, base - px(14)), next_text, 22, Tokens.ride("on_zone"),
+				"semibold", HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## The blocks of a window wide enough to say what they ask for.
+func _paint_labels() -> void:
+	for part: Dictionary in parts():
+		var block: Block = blocks[part.block]
+		var wide := px(x_of(part.b) - x_of(part.a))
+		if block.label and not part.done and not part.next and advance(block.label, 14, "semibold") + px(4) <= wide:
+			write(at((x_of(part.a) + x_of(part.b)) / 2.0, plot().end.y - 9.0), block.label, 14, Tokens.ride("ink"),
 				"semibold", HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -254,17 +309,30 @@ func _paint_over() -> void:
 func _paint_hairline() -> void:
 	var area := plot()
 	var whole := func(place: float) -> float: return area.position.x + area.size.x * place
-	Draw.rounded(self, box(area.position.x - 4, HEIGHT - 54, area.size.x + 8, 14),
-		Color(Tokens.ride("shade"), 0.55), px(4))
+	_paint_hair_ground()
+	var foot := HAIR_TOP + HAIR_HEIGHT - 3.0
 	for block in blocks:
 		var x0: float = whole.call(block.left)
 		var colour := Tokens.ride_zone(block.zone)
-		draw_rect(box(x0, HEIGHT - 50, maxf(whole.call(block.right) - x0 - 1.0, 1.0), 6),
+		var tall := clampf(block.left_height, 0.1, 1.0) * 18.0
+		draw_rect(box(x0, foot - tall, maxf(whole.call(block.right) - x0 - 1.0, 1.0), tall),
 			Color(colour, 0.45 if block.right <= now else 1.0))
-	var start: float = whole.call(from)
-	Draw.rounded(self, box(start, HEIGHT - 55, whole.call(to) - start, 16), Color.TRANSPARENT, px(3),
-		Tokens.ride("ink"), maxi(1, int(px(2))))
-	draw_rect(box(whole.call(now) - 1.5, HEIGHT - 56, 3, 18), Tokens.ride("line"))
+	_paint_hair_window(from, to, now)
+
+
+func _paint_hair_ground() -> void:
+	var area := plot()
+	Draw.rounded(self, box(area.position.x - 4, HAIR_TOP, area.size.x + 8, HAIR_HEIGHT),
+		Color(Tokens.ride("shade"), 0.55), px(4))
+
+
+## The part of the whole that is shown, and where the rider is: shares of it.
+func _paint_hair_window(a: float, b: float, rider: float) -> void:
+	var area := plot()
+	var start := area.position.x + area.size.x * a
+	Draw.rounded(self, box(start, HAIR_TOP - 1.0, area.size.x * (b - a), HAIR_HEIGHT + 2.0), Color.TRANSPARENT,
+		px(3), Tokens.ride("ink"), maxi(1, int(px(2))))
+	draw_rect(box(area.position.x + area.size.x * rider - 1.5, HAIR_TOP, 3, HAIR_HEIGHT), Tokens.ride("line"))
 
 
 func _paint_ends() -> void:

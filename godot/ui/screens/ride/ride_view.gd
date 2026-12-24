@@ -16,6 +16,11 @@ func show_live(_live: Dictionary) -> void:
 	pass
 
 
+## The content of `ride_road.road`, or {} while there is none.
+func show_road(_road: Dictionary) -> void:
+	pass
+
+
 ## The content of `ride_curve.ride`, or {} while there is none.
 func show_curve(_curve: Dictionary) -> void:
 	pass

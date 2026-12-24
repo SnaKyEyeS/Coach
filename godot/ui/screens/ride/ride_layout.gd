@@ -8,6 +8,8 @@ const PowerTile := preload("res://ui/screens/ride/power_tile.gd")
 const NumberTile := preload("res://ui/screens/ride/number_tile.gd")
 const SummaryLine := preload("res://ui/screens/ride/ride_summary_line.gd")
 const StatRow := preload("res://ui/screens/ride/stat_row.gd")
+const RoadGraph := preload("res://ui/screens/ride/b2/road_graph.gd")
+const RoadFeed := preload("res://ui/screens/ride/road_feed.gd")
 
 var header: RideWidget = StepHeader.new()
 var power: RideWidget = PowerTile.new()
@@ -17,6 +19,9 @@ var zone_bar := ZoneBar.new()
 var strip := ProfileStrip.new()
 var summary: RideWidget = SummaryLine.new()
 var stats: RideWidget = StatRow.new()
+## The profile of a route ridden without a world, where a workout's would be.
+var road_graph := RoadGraph.new()
+var _road: CoreTypes.RideRoad
 var pieces: Array[RideWidget] = []
 var k := 1.0
 var _shell: Shell
@@ -36,6 +41,11 @@ func _init(shell: Shell) -> void:
 	pieces.assign([summary, stats, header, power, heart, cadence, strip, zone_bar])
 	for piece in pieces:
 		add_child(piece)
+	road_graph.boxed = true
+	road_graph.margin_left = 30.0
+	road_graph.margin_right = 30.0
+	road_graph.visible = false
+	add_child(road_graph)
 	resized.connect(_arrange)
 
 
@@ -55,6 +65,20 @@ func show_live(live: Dictionary) -> void:
 	for piece in pieces:
 		piece.show_live(live)
 	by_time = zone_bar.by_time
+	var now := CoreTypes.LiveRide.new(live)
+	# A workout on a route keeps its own profile.
+	var on_road := _road != null and not _has_profile and RoadFeed.shows_road(now)
+	if on_road:
+		RoadFeed.set_live(road_graph, _road, now)
+	if road_graph.visible != on_road:
+		road_graph.visible = on_road
+		_arrange()
+
+
+func show_road(road: Dictionary) -> void:
+	_road = null if road.is_empty() else CoreTypes.RideRoad.new(road)
+	if _road != null:
+		RoadFeed.set_road(road_graph, _road)
 
 
 func toggle_zones() -> void:
@@ -66,6 +90,7 @@ func toggle_zones() -> void:
 func set_stale(stale: bool) -> void:
 	for piece in pieces:
 		piece.modulate.a = 0.4 if stale else 1.0
+	road_graph.modulate.a = 0.4 if stale else 1.0
 
 
 func _place(piece: Control, x: float, y: float, w: float, h: float) -> void:
@@ -95,12 +120,15 @@ func _arrange_plain(w: float, h: float) -> void:
 	var footer := 76.0 * k
 	# The profile takes what height is left, up to a limit; the tiles the rest.
 	var left := h - line_height - head - tiles - bar - footer
-	var profile := clampf(left, 60.0 * k, 230.0 * k) if _has_profile else 0.0
+	var profile := clampf(left, 60.0 * k, 230.0 * k) if _has_profile or road_graph.visible else 0.0
 	tiles += maxf(left - profile, 0.0)
 	_place(summary, 0, 0, w, line_height)
 	_place(header, 0, line_height, w, head)
 	_place(strip, 30.0 * k, line_height + head + 8.0 * k, w - 60.0 * k, maxf(profile - 24.0 * k, 0.0))
 	var top := line_height + head + profile
+	if road_graph.visible:
+		road_graph.set_scale_factor(maxf(profile - 8.0 * k, 0.0) / RoadGraph.HEIGHT)
+		_place(road_graph, 30.0 * k, line_height + head, w - 60.0 * k, profile - 8.0 * k)
 	var first := w * 0.46
 	var other := w * 0.27
 	_place(power, 0, top, first, tiles)

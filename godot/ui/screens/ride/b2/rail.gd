@@ -13,6 +13,18 @@ const WIDTH := 324.0
 const ROW := 40.0
 
 
+## The road of a free ride, as it is here.
+class Road extends RefCounted:
+	var elapsed := ""
+	## The lap ridden, "" on a road without laps.
+	var lap := ""
+	## The gradient and its unit: "9.1", "%".
+	var gradient := ""
+	var unit := ""
+	## A key of `Tokens.RAMP`.
+	var ramp := ""
+
+
 ## The step being ridden.
 class Current extends RefCounted:
 	var name := ""
@@ -41,6 +53,8 @@ class Row extends RefCounted:
 
 
 var current: Current
+## A free ride on a road has no step: what the rail says then.
+var road: Road
 ## What comes, the next first; three are drawn.
 var rows: Array[Row] = []
 ## What is said of the rest: "then 2 more"; "" if nothing is left.
@@ -90,10 +104,10 @@ func _next_height() -> float:
 	return 164.0 if closing else 44.0 if controls else ROW
 
 
-## The height of the panel, in design units; 0 without a step.
+## The height of the panel, in design units; 0 with neither a step nor a road.
 func design_height() -> float:
 	if not current:
-		return 0.0
+		return 190.0 if road else 0.0
 	return 8.0 + _current_height() + _next_height() + maxf(shown_rows().size() - 1, 0) * ROW \
 		+ (30.0 if more else 0.0) + 8.0
 
@@ -122,6 +136,8 @@ func _put(button: OverlayButton, design: Rect2) -> void:
 
 func paint() -> void:
 	if not current:
+		if road:
+			_paint_road()
 		return
 	panel(box(0, 0, WIDTH, design_height()))
 	_paint_current(8.0)
@@ -139,6 +155,18 @@ func paint() -> void:
 			y += ROW
 	if more:
 		words(16, y + 18, more, 13, "muted")
+
+
+func _paint_road() -> void:
+	panel(box(0, 0, WIDTH, design_height()))
+	words(16, 26, "ELAPSED", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+	words(16, 62, road.elapsed, 30, "ink", "medium")
+	if road.lap:
+		words(WIDTH - 16, 26, "LAP", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+		words(WIDTH - 16, 62, road.lap, 30, "ink", "medium", HORIZONTAL_ALIGNMENT_RIGHT)
+	words(16, 94, "GRADIENT", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+	figure(16, 170, road.gradient, road.unit, 76)
+	Draw.rounded(self, box(WIDTH - 30, 110, 14, 62), Tokens.ramp(road.ramp), px(6))
 
 
 func _paint_current(y: float) -> void:

@@ -37,7 +37,7 @@ func test_a_refused_key_is_said_and_the_trainer_can_be_released() -> void:
 		check(stage.shell.notices.visible and says(said[0]), "and the sentence is on the ride screen")
 
 
-func test_the_place_in_a_world_is_the_core_s_line() -> void:
+func test_the_place_in_a_world_is_told_on_its_road() -> void:
 	var stage := await open_real("world")
 	await take_the_devices()
 	await stage.core.act("set_figure", {"from": "2026-01-01", "value": {"ftp_w": 220}})
@@ -65,6 +65,11 @@ func test_the_place_in_a_world_is_the_core_s_line() -> void:
 	var line := str(live().get("place_line"))
 	print("place: " + line)
 	check(line.contains("Larch"), "the core's line names the world")
-	# The card over the world draws it, so no label holds it: what it was given.
-	equal(str(((stage.shell.screen.get(&"layout") as Control).get(&"vitals") as Control).get(&"place")),
-		str(live().get("place_line")), "written as it comes")
+	# A free ride says it on the road (B3): the lap in the rail,
+	# not once more in a line. The pieces draw it, so no label holds it.
+	var layout := stage.shell.screen.get(&"layout") as Control
+	equal(str((layout.get(&"vitals") as Control).get(&"place")), "", "not said twice")
+	var road := layout.get(&"road_graph") as Control
+	check(road.visible, "the road's graph")
+	var rail: Object = (layout.get(&"rail") as Object).get(&"road")
+	equal(str(rail.get(&"lap")), str(int(live().road.lap) + 1), "the core's lap")

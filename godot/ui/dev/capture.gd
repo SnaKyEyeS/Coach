@@ -64,6 +64,12 @@ var _shots := {
 	"b2-short": ["replay:short_steps", "ready", _over.bind("larch_climb", "")],
 	"b2-last10": ["replay:ride", "ready", _over.bind("flemish_sky", "last10")],
 	"b2-sprint": ["replay:ride", "ready", _over.bind("larch_climb", "sprint")],
+	"b3-climb": ["replay:world", "ready", _over.bind("holloway", "")],
+	"b3-lap": ["replay:world", "ready", _over.bind("holloway", "lap")],
+	"b3-announced": ["replay:world", "ready", _over.bind("holloway", "announced")],
+	"b3-stretch": ["replay:world", "ready", _over.bind("holloway", "stretch")],
+	"b3-on-climb": ["replay:ride", "ready", _over.bind("holloway", "on-climb")],
+	"b3-plain": ["replay:world", "ready", _over.bind("", "announced")],
 	"ride": ["mockup", "ready", _ride.bind(false, "")],
 	"ride-time": ["mockup", "ready", _ride.bind(false, "time")],
 	"ride-ready": ["mockup", "ready", _ride.bind(false, "ready")],
@@ -216,7 +222,18 @@ func _road(stage: Stage, state: String) -> void:
 func _over(stage: Stage, world_id: String, state: String) -> void:
 	var replay := stage.core.backend as ReplayCore
 	var set_up: Dictionary = stage.core.object("ride_setup").duplicate(true)
-	set_up.ride.world = world_id
+	if state == "on-climb":
+		# The road of the recorded free ride under the recorded workout.
+		var other := ReplayCore.new("world")
+		replay.set_area("ride_road", other.state("ride_road").ride_road)
+		var live: Dictionary = stage.core.object("live_ride").duplicate(true)
+		live.ride.road = other.state("live_ride").live_ride.ride.road
+		live.ride.gradient_percent = live.ride.road.gradient_percent
+		replay.set_area("live_ride", live)
+		other.free()
+	if world_id.is_empty():
+		stage.shell.release_world()
+	set_up.ride.world = world_id if world_id else null
 	replay.set_area("ride_setup", set_up)
 	await stage.frames(6)
 	if stage.shell.world and not stage.shell.world.is_settled():
@@ -226,6 +243,12 @@ func _over(stage: Stage, world_id: String, state: String) -> void:
 			RenderingServer.force_draw(false)
 	var view: Control = (stage.shell.screen as RideScreen).layout
 	match state:
+		"lap":
+			_on_road(stage, 8200.0, "")
+		"announced":
+			_on_road(stage, 2500.0, "announced")
+		"stretch":
+			_on_road(stage, 74000.0, "stretch")
 		"controls":
 			(view.get(&"controls") as Control).call("wake")
 		"time":
@@ -247,6 +270,35 @@ func _over(stage: Stage, world_id: String, state: String) -> void:
 			for i in range(said / 3, said / 3 + 8):
 				heights[i] = 1.35
 			replay.set_area("ride_curve", curve)
+
+
+## The recorded ride moved along its road, in the states the core would say there.
+## "stretch" tells the same road as a part of a long one.
+func _on_road(stage: Stage, at_m: float, state: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	var road: Dictionary = stage.core.object("ride_road").road
+	var live: Dictionary = stage.core.object("live_ride").duplicate(true)
+	var length: float = road.length_m
+	var here := fposmod(at_m, length)
+	live.ride.road.merge({"lap_distance_m": here, "lap_distance_text": "%.1f km" % (here / 1000.0),
+		"to_go_text": "%.1f km" % ((length - here) / 1000.0), "climb": null, "gradient_text": "-2.7 %",
+		"steepness": "downhill"}, true)
+	var graph: Dictionary = live.ride.graph
+	graph.merge({"from": 0.0, "to": length, "is_whole": true, "reason": "whole", "left_text": null,
+		"right_text": null, "low_m": road.lowest_m, "high_m": maxf(road.highest_m, road.lowest_m + 80.0)}, true)
+	if state == "announced":
+		var climb: Dictionary = road.climbs[1]
+		var to_foot: float = climb.start_m - here
+		live.ride.road.climb = {"index": 1, "stage": "announced", "text": "Climb in %d m" % (roundi(to_foot / 10) * 10),
+			"facts_text": climb.text, "to_top_text": "", "to_foot_m": to_foot, "to_top_m": climb.end_m - here,
+			"height_left_m": climb.gain_m, "done_m": 0.0}
+		graph.merge({"from": climb.start_m - 1000.0, "to": climb.end_m + 200.0, "is_whole": false, "reason": "climb",
+			"left_text": live.ride.road.climb.text, "right_text": climb.text}, true)
+	elif state == "stretch":
+		live.ride.road.merge({"lap": null, "lap_text": null}, true)
+		live.ride.road.merge({"lap_distance_m": here, "lap_distance_text": "74 km", "to_go_text": "86 km"}, true)
+		graph.merge({"from": here - 1000.0, "to": here + 4000.0, "is_whole": false, "reason": "stretch"}, true)
+	replay.set_area("live_ride", live)
 
 
 func _nothing(_stage: Stage) -> void:

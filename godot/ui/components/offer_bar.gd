@@ -21,6 +21,8 @@ var _answered: Callable
 var _tall := 0.0
 ## The action that stands out when the core advises none.
 var _lead := ""
+## A question takes the place of the whole row, on one line.
+var _lined := false
 ## The sentences already under a button: one reason for two is said once.
 var _said := {}
 
@@ -52,6 +54,14 @@ func stacked(height: float, lead := "") -> OfferBar:
 	return self
 
 
+## For a row near the foot of a screen: a question takes the row's place, on one
+## line, so that nothing below it moves.
+func in_a_line() -> OfferBar:
+	_lined = true
+	_remake()
+	return self
+
+
 ## The name the keyboard and the tests know a button by.
 static func key_of(offer: CoreTypes.Offer, about: String, with_label := false) -> String:
 	var parts := PackedStringArray([offer.action])
@@ -73,6 +83,11 @@ func _compose() -> void:
 	if _tall > 0.0:
 		_compose_stacked()
 		return
+	if _lined:
+		for offer in _offers:
+			if _asking.get(_key(offer), false):
+				add_child(_question(offer))
+				return
 	var buttons := UI.flow(8)
 	add_child(buttons)
 	for offer in _offers:
@@ -131,7 +146,11 @@ func _question(offer: CoreTypes.Offer) -> Control:
 		_asking.erase(key)
 		_remake())
 	no.set_meta("focus_key", "no " + key)
-	return UI.vbox(6, [UI.paragraph(str(offer.confirm_text), "", 1.4), UI.flow(8, [yes, no])])
+	var words := UI.paragraph(str(offer.confirm_text), "", 1.4)
+	if _lined:
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return UI.hbox(8, [UI.expand(words), yes, no])
+	return UI.vbox(6, [words, UI.flow(8, [yes, no])])
 
 
 func _remake() -> void:

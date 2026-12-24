@@ -7,7 +7,7 @@ var heart := ""
 ## 0 if it has no zone.
 var heart_zone := 0
 var cadence := ""
-## [value, unit] pairs, as many as fit.
+## [value, unit] pairs, as many as fit; a third is a mark's colour before them.
 var stats: Array = []
 ## Where in the world the rider is, in the core's one line.
 var place := ""
@@ -29,8 +29,12 @@ func paint() -> void:
 	figure(228, 84, cadence, "rpm", 54)
 	var x := px(20)
 	for pair: Array in stats:
-		var wide := advance(pair[0], 18, "medium") + px(5) + advance(pair[1], 18)
+		var mark := px(16) if pair.size() > 2 else 0.0
+		var wide := mark + advance(pair[0], 18, "medium") + px(5) + advance(pair[1], 18)
 		if x + wide > px(SIZE.x - 8):
 			break
+		if mark:
+			Draw.rounded(self, Rect2(Vector2(x, px(108)), Vector2(px(8), px(18))), pair[2], px(4))
+			x += mark
 		x += write(Vector2(x, px(124)), pair[0], 18, ink("ink"), "medium") + px(5)
 		x += write(Vector2(x, px(124)), pair[1], 18, ink("muted")) + px(18)

@@ -29,12 +29,13 @@ func compose() -> Control:
 	var ride: Dictionary = unfinished[0]
 	var title := UI.paragraph("Your last ride did not finish", "H2", 1.2)
 	var why := UI.paragraph("It was not brought to its end: the app or the computer stopped, or the ride could not be saved. What had been recorded up to then is safe.", "", 1.5)
-	why.add_theme_font_size_override("font_size", 16)
+	why.add_theme_font_size_override("font_size", 14)
 	var name_label := UI.paragraph(str(ride.title), "Title", 1.3)
-	var box := UI.vbox(12, [UI.vbox(8, [title, why]),
+	# Everything has to show in a 1280 by 720 window without a scroll.
+	var box := UI.vbox(10, [UI.vbox(6, [title, why]),
 		UI.vbox(4, [name_label, UI.paragraph(str(ride.when), "Muted")]), _figures(ride)])
 	if not ride.get("strip", []).is_empty():
-		box.add_child(UI.vbox(6, [Recorded.new(ride.strip, float(ride.reached)),
+		box.add_child(UI.vbox(4, [Recorded.new(ride.strip, float(ride.reached)),
 			UI.label("Coloured: recorded · dark: not ridden or not recorded", "SmallMuted")]))
 	var offers := CoreTypes.UnfinishedRide.new(ride).offers
 	# The ways of carrying on each with what happens then; the other two side by side.
@@ -46,18 +47,18 @@ func compose() -> Control:
 		else:
 			others.append(offer)
 	var live := shell.is_ready_for_commands()
-	box.add_child(UI.vbox(12, [OfferBar.new(ways, core, "", _asking, live).stacked(Tokens.TARGET),
-		OfferBar.new(others, core, "", _asking, live)]))
+	box.add_child(UI.vbox(10, [OfferBar.new(ways, core, "", _asking, live).stacked(Tokens.TARGET),
+		OfferBar.new(others, core, "", _asking, live).in_a_line()]))
 	box.add_child(UI.paragraph("A saved ride goes to the calendar like any other.", "SmallMuted", 1.45))
 	if unfinished.size() > 1:
 		box.add_child(UI.label("%d more interrupted after this one." % (unfinished.size() - 1), "SmallMuted"))
-	var panel := UI.panel("Modal", UI.margin(box, 16, 2))
+	var panel := UI.panel("Modal", UI.margin(box, 16, 0))
 	panel.custom_minimum_size.x = _width()
 	var centre := CenterContainer.new()
 	centre.add_child(panel)
 	centre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	centre.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var scroll := UI.scroll(UI.margin(centre, 24, 12))
+	var scroll := UI.scroll(UI.margin(centre, 24, 4))
 	scroll.set_meta("scroll_key", "page")
 	return scroll
 
@@ -92,7 +93,7 @@ class Recorded extends Control:
 	func _init(blocks: Array, reached: float) -> void:
 		_blocks = blocks
 		_reached = clampf(reached, 0.0, 1.0)
-		custom_minimum_size = Vector2(40, 56)
+		custom_minimum_size = Vector2(40, 40)
 		resized.connect(queue_redraw)
 
 	func _draw() -> void:

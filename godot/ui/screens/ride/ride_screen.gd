@@ -22,7 +22,7 @@ var last_setup := {}
 
 
 func watched() -> Array[String]:
-	return ["ride", "ride_setup", "live_ride", "ride_curve", "review"]
+	return ["ride", "ride_setup", "ride_road", "live_ride", "ride_curve", "review"]
 
 
 func _ready() -> void:
@@ -39,6 +39,9 @@ func _on_changed(area: String) -> void:
 		_apply()
 	elif area == "ride_curve":
 		_apply_curve()
+	elif area == "ride_road":
+		_apply_road()
+		_apply()
 	elif area == "ride_setup" and layout is WorldLayout and _same_world():
 		last_setup = core.object("ride_setup").ride
 		layout.show_setup(last_setup)
@@ -90,6 +93,7 @@ func compose() -> Control:
 	layout.by_time = _by_time
 	layout.add_child(overlay)
 	layout.show_setup(last_setup)
+	_apply_road.call_deferred()
 	_apply_curve.call_deferred()
 	_apply.call_deferred()
 	return layout
@@ -132,6 +136,12 @@ func _world_name(id: String) -> String:
 func _same_world() -> bool:
 	var set_up: Variant = core.object("ride_setup").get("ride")
 	return set_up != null and Format.text(set_up, "world") == Format.text(last_setup, "world")
+
+
+func _apply_road() -> void:
+	var road: Variant = core.object("ride_road").get("road")
+	if layout:
+		layout.show_road(road if road else {})
 
 
 func _apply_curve() -> void:
