@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use coach_app_core::system::CoachState;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
     Chat, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure, FailureKind, Remedy,
@@ -431,10 +432,16 @@ async fn a_change_made_without_asking_is_announced_and_can_be_undone() {
         proposal,
         changes,
         message,
+        text,
+        offers,
     } = bench.next().await
     else {
         panic!("not announced")
     };
+    assert_eq!(text, message);
+    // It can be taken back from here.
+    let labels: Vec<&str> = offers.iter().map(|offer| &*offer.label).collect();
+    assert_eq!(labels, ["Undo"]);
     assert_eq!(proposal, proposed.id);
     assert_eq!(changes.len(), 1);
     assert!(message.contains("undo"));
@@ -547,17 +554,22 @@ async fn signing_in_is_told_step_by_step_and_clears_what_was_wrong() {
     let (chat, mut events) =
         coach_chat::start(app.clone(), Box::new(ClaudeCodeBackend::new(config)));
     let mut next = async || {
-        tokio::time::timeout(Duration::from_secs(20), events.recv())
-            .await
-            .expect("an event")
-            .expect("the chat runs")
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(20), events.recv());
+            let event = event.await.expect("an event").expect("the chat runs");
+            // The older shape of `Connection`.
+            if !matches!(event, ChatEvent::Status(_)) {
+                return event;
+            }
+        }
     };
 
     chat.command(ChatCommand::CheckStatus);
-    let ChatEvent::Status(Status::Unavailable(failure)) = next().await else {
+    let ChatEvent::Connection { state, text, .. } = next().await else {
         panic!("signed out is not said");
     };
-    assert_eq!(failure.message, coach_app_core::coach::NOT_SIGNED_IN);
+    assert_eq!(state, CoachState::NotSignedIn);
+    assert_eq!(text, coach_app_core::coach::NOT_SIGNED_IN);
     chat.command(ChatCommand::SignIn);
     assert!(matches!(next().await, ChatEvent::SignInPage { url } if url.starts_with("https://")));
     chat.command(ChatCommand::SignInCode {
@@ -566,7 +578,10 @@ async fn signing_in_is_told_step_by_step_and_clears_what_was_wrong() {
     assert_eq!(next().await, ChatEvent::SignInEnded { cancelled: false });
     assert!(matches!(
         next().await,
-        ChatEvent::Status(Status::Ready { .. })
+        ChatEvent::Connection {
+            state: CoachState::Ready,
+            ..
+        }
     ));
 
     chat.command(ChatCommand::SignIn);
@@ -780,4 +795,137 @@ fn a_rider_who_is_signed_out_is_sent_to_the_button_not_to_a_terminal() {
         !said.contains("terminal") && !said.contains("claude auth"),
         "{said}"
     );
+}
+
+/// The events of these kinds as an interface gets them.
+fn told(events: &[ChatEvent], kinds: &[&str]) -> Vec<(String, serde_json::Value)> {
+    let events = events
+        .iter()
+        .map(|event| serde_json::to_value(event).unwrap());
+    let parts = events.filter_map(|event| {
+        let (kind, body) = event.as_object()?.iter().next()?;
+        Some((kind.clone(), body.clone()))
+    });
+    parts.filter(|(kind, _)| kinds.contains(&&**kind)).collect()
+}
+
+#[tokio::test]
+async fn a_tool_is_told_in_one_shape_and_says_when_it_waits_for_the_rider() {
+    let call = |tool: &str| {
+        let (call, tool) = (format!("c-{tool}"), tool.to_owned());
+        TurnEvent::ToolStarted { call, tool }
+    };
+    let over = |tool: &str, failed| {
+        let (call, tool) = (format!("c-{tool}"), tool.to_owned());
+        TurnEvent::ToolFinished { call, tool, failed }
+    };
+    let backend = ScriptedBackend::new().events(
+        Duration::from_millis(5),
+        vec![
+            call("get_calendar"),
+            over("get_calendar", true),
+            call("propose"),
+            over("propose", false),
+            TurnEvent::Ended(Usage::default()),
+        ],
+    );
+    let mut bench = Bench::new(backend).await;
+    bench.send("Move it.");
+    let events = bench.turn().await;
+    let tools: Vec<_> = told(&events, &["tool"])
+        .into_iter()
+        .map(|(_, tool)| (tool["state"].clone(), tool["text"].clone()))
+        .collect();
+    let is = |state: &str, text: &str| (state.into(), text.into());
+    assert_eq!(
+        tools,
+        [
+            is("running", "Reading your calendar"),
+            is("failed", "Reading your calendar: it did not work"),
+            is("waiting", "Proposing a change"),
+            is("done", "Proposed a change"),
+        ]
+    );
+    let waiting = &told(&events, &["tool"])[2].1;
+    assert_eq!(waiting["waiting_text"], "Waiting for your answer");
+    assert_eq!(waiting["call"], "c-propose");
+    bench.chat.shutdown().await;
+}
+
+#[tokio::test]
+async fn what_went_wrong_comes_with_what_can_be_done() {
+    let fail = |kind| {
+        let mut failure = Failure::new(kind, "It did not work.");
+        failure.retry_at_unix_ms = (kind == FailureKind::UsageLimit).then_some(1_798_000_000_000);
+        vec![TurnEvent::Failed(failure)]
+    };
+    let apart = Duration::from_millis(1);
+    let backend = ScriptedBackend::new()
+        .events(apart, fail(FailureKind::UsageLimit))
+        .events(apart, fail(FailureKind::NotLoggedIn))
+        .events(apart, fail(FailureKind::NoModel));
+    let mut bench = Bench::new(backend).await;
+    let mut trouble = Vec::new();
+    for text in ["one", "two", "three"] {
+        bench.send(text);
+        let events = bench.turn().await;
+        trouble.push(told(&events, &["trouble"]).remove(0).1);
+    }
+    let [limit, login, model] = &trouble[..] else {
+        panic!("{trouble:?}");
+    };
+    assert_eq!(
+        (&limit["kind"], &limit["text"]),
+        (&"usage_limit".into(), &"It did not work.".into())
+    );
+    assert_eq!(limit["retry_unix_ms"], 1_798_000_000_000_i64);
+    assert!(
+        limit["retry_text"].as_str().unwrap().contains(':'),
+        "{limit}"
+    );
+    assert_eq!(limit["offers"], serde_json::json!([]));
+    // The command is one of the chat's.
+    assert_eq!(login["offers"][0]["label"], "Sign in to Claude");
+    assert_eq!(
+        login["offers"][0]["command"],
+        serde_json::json!({"sign_in": null})
+    );
+    let command = login["offers"][0]["command"].clone();
+    assert_eq!(
+        serde_json::from_value::<ChatCommand>(command).unwrap(),
+        ChatCommand::SignIn
+    );
+    assert_eq!(login["retry_text"], serde_json::Value::Null);
+    // Where the interface has to lead him somewhere, or has the text, there is none.
+    assert_eq!(model["offers"][0]["action"], "choose_model");
+    assert_eq!(model["offers"][0]["command"], serde_json::Value::Null);
+    bench.chat.shutdown().await;
+}
+
+#[tokio::test]
+async fn whether_the_coach_can_be_reached_is_told_in_the_words_of_the_app() {
+    let missing = Status::Unavailable(Failure::new(FailureKind::NotInstalled, "It is not there."));
+    let ready = Status::Ready {
+        version: "2.1.358".to_owned(),
+    };
+    for (status, state, text, version) in [
+        (
+            missing,
+            "not_installed",
+            "It is not there.",
+            serde_json::Value::Null,
+        ),
+        (ready, "ready", "The coach is ready.", "2.1.358".into()),
+    ] {
+        let mut bench = Bench::new(ScriptedBackend::new().with_status(status)).await;
+        bench.chat.command(ChatCommand::CheckStatus);
+        let events = [bench.next().await, bench.next().await];
+        let connection = &told(&events, &["connection"])[0].1;
+        assert_eq!(
+            (&connection["state"], &connection["text"]),
+            (&state.into(), &text.into())
+        );
+        assert_eq!(connection["version"], version);
+        bench.chat.shutdown().await;
+    }
 }

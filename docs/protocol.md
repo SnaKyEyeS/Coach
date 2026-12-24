@@ -159,7 +159,7 @@ There is no answer: when it runs again its entry in `unavailable` is gone. A req
 
 What is said to a service that does not run is answered, never dropped. The chat answers with the event `failed`, kind `not_running`, remedy `restart`, and the same sentence; it sends that too at the moment it fails, followed by `turn_ended` if an answer was waited for. A chat that is started again opens the conversation that was shown (event `opened`). Rides are not touched by any of this.
 
-That Claude Code is not installed or not signed in is no failure of the service: the chat runs, says so in `status`, and `check_status` finds it usable once that is put right. The area `system` has the sentence in `coach_text`.
+That Claude Code is not installed or not signed in is no failure of the service: the chat runs, says so in the event `connection`, and `check_status` finds it usable once that is put right. The area `system` has the sentence in `coach_state_text`. The chat's events `status`, `failed`, `tool_started` and `tool_finished` are older shapes of `connection`, `trouble` and `tool`, and go with protocol 2.
 
 ### Signing in
 

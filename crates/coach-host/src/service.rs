@@ -121,9 +121,9 @@ pub struct StartService {
     pub called: &'static str,
     /// Starts it, inside the host's runtime. Called again to start it anew.
     pub start: Box<dyn FnMut(App, Events) -> Starting + Send>,
-    /// The event that says it takes nothing, given the sentence for the rider; none
-    /// if the service has no such event.
-    pub refusal: Option<fn(String) -> Value>,
+    /// The events that say it takes nothing, given the sentence for the rider; none if the
+    /// service has no such event.
+    pub refusal: Option<fn(String) -> Vec<Value>>,
 }
 
 /// Something a service told.
@@ -165,7 +165,7 @@ impl Events {
 struct Supervised {
     name: &'static str,
     called: &'static str,
-    refusal: Option<fn(String) -> Value>,
+    refusal: Option<fn(String) -> Vec<Value>>,
     running: Mutex<Option<Arc<dyn Service>>>,
     /// Asks for a try now.
     restart: mpsc::Sender<()>,
@@ -206,7 +206,9 @@ impl Supervised {
         };
         app.set_service_failure(self.name, self.called, Some(&format!("{why}. {next}")));
         if let Some(refusal) = self.refusal {
-            events.send(&refusal(self.sentence(app)));
+            for event in refusal(self.sentence(app)) {
+                events.send(&event);
+            }
         }
     }
 }
@@ -395,7 +397,10 @@ impl Services {
         let sentence = service.sentence(&self.app);
         match service.refusal {
             Some(refusal) => {
-                Events::new(service.name, self.events.clone()).send(&refusal(sentence));
+                let events = Events::new(service.name, self.events.clone());
+                for event in refusal(sentence) {
+                    events.send(&event);
+                }
                 Ok(())
             }
             None => Err(sentence),
@@ -466,7 +471,7 @@ mod tests {
         vec![StartService {
             name: "chat",
             called: "The coach",
-            refusal: Some(Value::String),
+            refusal: Some(|sentence| vec![Value::String(sentence)]),
             start: Box::new(move |_, _| {
                 let outcome = outcome(starts.fetch_add(1, Ordering::SeqCst));
                 Box::pin(async move {

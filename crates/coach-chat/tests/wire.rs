@@ -14,7 +14,8 @@ use coach_app_core::coach::{
 };
 use coach_app_core::wire::Span;
 use coach_chat::{
-    ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, TurnOutcome, Usage,
+    CallState, ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, TurnOutcome,
+    Usage,
 };
 use coach_core::model::{Id, Speaker};
 use serde::Serialize;
@@ -37,11 +38,14 @@ fn preview() -> ProposalPreview {
         proposal: id("proposal"),
         plan: Some(PlanOutline {
             name: "Spring".to_owned(),
-            goal: Some("Gran Fondo: Sat 3 Apr".to_owned()),
+            goal: Some("Gran Fondo, Sat 3 Apr".to_owned()),
+            goal_text: Some("Gran Fondo, Sat 3 Apr".to_owned()),
+            dates_text: Some("5 Jan to 30 Jan".to_owned()),
             phases: vec![PreviewPhase {
                 name: "Base".to_owned(),
                 start: day(4),
                 end: day(31),
+                dates_text: "4 Jan to 31 Jan".to_owned(),
             }],
             first: Some(day(5)),
             last: Some(day(30)),
@@ -51,6 +55,7 @@ fn preview() -> ProposalPreview {
         weeks: vec![PreviewWeek {
             monday: day(4),
             label: "Mon 4 Jan".to_owned(),
+            monday_text: "Week of Mon 4 Jan".to_owned(),
             phase: Some("Base".to_owned()),
             before: week(0, 0, 0.0),
             after: week(4, 6, 310.0),
@@ -64,6 +69,8 @@ fn preview() -> ProposalPreview {
             change: SessionChange::Added,
             change_text: "Added".to_owned(),
             from_day: None,
+            date_text: "Tue 5 Jan".to_owned(),
+            from_date_text: None,
         }],
         sessions_not_listed: 12,
         not_listed_text: Some("And 12 more sessions.".to_owned()),
@@ -150,17 +157,28 @@ fn every_event_can_be_sent() {
         text: "Yes: to Friday.".to_owned(),
         proposals: vec![id("proposal")],
         at_unix_ms: 1_798_000_000_000,
+        said_text: "Wed 23 Dec, 04:26".to_owned(),
     };
+    let limit = Failure {
+        kind: FailureKind::UsageLimit,
+        message: "You have reached the limit of your Claude subscription.".to_owned(),
+        remedy: Remedy::Wait,
+        retry_at_unix_ms: Some(1_798_010_000_000),
+    };
+    let signed_out = Failure::new(FailureKind::NotLoggedIn, "You are not signed in to Claude.");
     check(
         "events.json",
         &[
             ChatEvent::Status(Status::Ready {
                 version: "2.1.357 (Claude Code)".to_owned(),
             }),
+            ChatEvent::connection(&Status::Unavailable(signed_out.clone())),
             ChatEvent::Conversations(vec![ConversationLine {
                 id: conversation,
                 title: "Can I move Thursday?".to_owned(),
                 started_at_unix_ms: 1_798_000_000_000,
+                started_unix_ms: 1_798_000_000_000,
+                started_text: "Wed 23 Dec, 04:26".to_owned(),
                 backend_session: None,
             }]),
             ChatEvent::Opened {
@@ -174,6 +192,14 @@ fn every_event_can_be_sent() {
             ChatEvent::Text {
                 conversation,
                 text: "Yes".to_owned(),
+            },
+            ChatEvent::Tool {
+                conversation,
+                call: "toolu_1".to_owned(),
+                tool: "propose".to_owned(),
+                state: CallState::Waiting,
+                text: "Proposing a change".to_owned(),
+                waiting_text: Some("Waiting for your answer".to_owned()),
             },
             ChatEvent::ToolStarted {
                 conversation,
@@ -192,6 +218,7 @@ fn every_event_can_be_sent() {
             ChatEvent::Retrying {
                 conversation,
                 message: "The coach cannot be reached; trying again (2).".to_owned(),
+                text: "The coach cannot be reached; trying again (2).".to_owned(),
             },
             ChatEvent::TurnEnded {
                 conversation,
@@ -212,17 +239,15 @@ fn every_event_can_be_sent() {
                 proposal: id("proposal"),
                 changes: vec!["Tue 29 Dec: Endurance 60 min moves to Wed 30 Dec".to_owned()],
                 message: coach_app_core::coach::free_change_notice(),
+                text: coach_app_core::coach::free_change_notice(),
+                offers: Vec::new(),
             },
             ChatEvent::SignInPage {
                 url: "https://claude.example/oauth?state=abc".to_owned(),
             },
             ChatEvent::SignInEnded { cancelled: false },
-            ChatEvent::Failed(Failure {
-                kind: FailureKind::UsageLimit,
-                message: "You have reached the limit of your Claude subscription.".to_owned(),
-                remedy: Remedy::Wait,
-                retry_at_unix_ms: Some(1_798_010_000_000),
-            }),
+            ChatEvent::Failed(limit),
+            ChatEvent::trouble(&signed_out, |_| String::new()),
         ],
     );
 }

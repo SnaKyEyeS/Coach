@@ -19,8 +19,10 @@ pub struct DeviceReadiness {
     pub device: Option<String>,
     /// How it is connected.
     pub connection: Option<Connection>,
-    /// That in a word or two: "Ready", "Searching…", "Not set".
-    pub connection_text: String,
+    /// That in words, as on the page of the devices; none without one.
+    pub connection_text: Option<String>,
+    /// Whether the ride can have it, in a word or two: "Ready", "Searching…", "Not set".
+    pub readiness_text: String,
     /// What it does in the ride, or what to do to get it.
     pub text: String,
     /// Charge of its battery in percent.
@@ -29,7 +31,7 @@ pub struct DeviceReadiness {
     pub is_required: bool,
 }
 
-fn connection_text(connection: Option<Connection>) -> &'static str {
+fn readiness_text(connection: Option<Connection>) -> &'static str {
     match connection {
         None => "Not set",
         Some(Connection::Connected) => "Ready",
@@ -62,7 +64,8 @@ pub(crate) fn readiness(
         DeviceReadiness {
             role,
             role_text: role_label(role).to_owned(),
-            connection_text: connection_text(device.map(connection)).to_owned(),
+            connection_text: device.map(|device| connection(device).label().to_owned()),
+            readiness_text: readiness_text(device.map(connection)).to_owned(),
             device: device.map(display_name),
             connection: device.map(connection),
             text: match device {

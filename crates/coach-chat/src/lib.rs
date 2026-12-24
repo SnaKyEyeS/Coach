@@ -28,4 +28,4 @@ pub use backend::{
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
-pub use service::{Chat, ChatCommand, ChatEvent, TurnOutcome, start};
+pub use service::{CallState, Chat, ChatCommand, ChatEvent, TurnOutcome, start};

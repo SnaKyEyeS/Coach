@@ -21,7 +21,7 @@ use crate::app::{App, Core, Rider};
 use crate::calendar::{monday, session_numbers};
 use crate::error::Result;
 use crate::reply::Reply;
-use crate::view::format::day;
+use crate::view::format::{day, days};
 use crate::wire::Span;
 
 /// Weeks of a new plan whose sessions are listed.
@@ -63,6 +63,10 @@ pub struct PlanOutline {
     pub first: Option<Date>,
     /// Its last day with a session.
     pub last: Option<Date>,
+    /// The event and its day in words: "Gran Fondo, Sat 3 Apr".
+    pub goal_text: Option<String>,
+    /// Its first and its last day in words: "4 Jan to 3 Apr". None without a session.
+    pub dates_text: Option<String>,
     /// How many sessions it has.
     pub sessions: u32,
 }
@@ -76,6 +80,8 @@ pub struct PreviewPhase {
     pub start: Date,
     /// Its last.
     pub end: Date,
+    /// Both in words: "4 Jan to 31 Jan".
+    pub dates_text: String,
 }
 
 /// What a week amounts to: its sessions, skipped ones left out. Time and load as
@@ -115,6 +121,8 @@ pub struct PreviewWeek {
     pub monday: Date,
     /// That in words: "Mon 28 Dec".
     pub label: String,
+    /// The week in words: "Week of Mon 28 Dec".
+    pub monday_text: String,
     /// The phase of the new plan it is in.
     pub phase: Option<String>,
     /// As it is now.
@@ -154,6 +162,10 @@ pub struct PreviewSession {
     pub change_text: String,
     /// The day it is on now, in words, if it moves.
     pub from_day: Option<String>,
+    /// Its day in words: "Tue 5 Jan".
+    pub date_text: String,
+    /// The day it is on now, in words, if it moves.
+    pub from_date_text: Option<String>,
 }
 
 /// A session before and after.
@@ -232,7 +244,12 @@ impl Calendar<'_> {
             _ => return None,
         };
         let numbers = session_numbers(self.core, session, &self.rider);
+        let moved = touched.before.as_ref();
+        let moved = moved.filter(|before| before.date != session.date);
+        let from_day = moved.map(|before| day(before.date));
         Some(PreviewSession {
+            date_text: day(session.date),
+            from_date_text: from_day.clone(),
             date: session.date,
             day: day(session.date),
             title: session.title.clone(),
@@ -245,11 +262,7 @@ impl Calendar<'_> {
                 SessionChange::Changed => "changed",
             }
             .to_owned(),
-            from_day: touched
-                .before
-                .as_ref()
-                .filter(|before| before.date != session.date)
-                .map(|before| day(before.date)),
+            from_day,
         })
     }
 }
@@ -386,9 +399,12 @@ impl<'a> Outlook<'a> {
         let file = self.new_plan?;
         let goal = file.goal.as_ref();
         let period = self.period();
+        let goal = goal.map(|goal| format!("{}, {}", goal.name, day(goal.date)));
         Some(PlanOutline {
+            goal_text: goal.clone(),
+            dates_text: period.map(|(first, last)| days(first, last)),
             name: file.name.clone(),
-            goal: goal.map(|goal| format!("{}, {}", goal.name, day(goal.date))),
+            goal,
             phases: file
                 .phases
                 .iter()
@@ -396,6 +412,7 @@ impl<'a> Outlook<'a> {
                     name: phase.name.clone(),
                     start: phase.start,
                     end: phase.end,
+                    dates_text: days(phase.start, phase.end),
                 })
                 .collect(),
             first: period.map(|(first, _)| first),
@@ -500,6 +517,7 @@ fn preview(
         .map(|week| PreviewWeek {
             monday: week,
             label: day(week),
+            monday_text: format!("Week of {}", day(week)),
             phase: outlook.phase(week),
             before: before.get(&week).cloned().unwrap_or_default().told(),
             after: after.get(&week).cloned().unwrap_or_default().told(),

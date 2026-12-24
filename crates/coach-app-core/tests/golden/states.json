@@ -137,7 +137,36 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "1 h 00 at 128–149 W"
+            "sentence": "1 h 00 at 128–149 W",
+            "steps": [
+              {
+                "length": {
+                  "s": 600.0,
+                  "text": "10 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 3600.0,
+                  "text": "1 h 00"
+                },
+                "line": 1,
+                "name": "Endurance",
+                "target_text": "128–149 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Cool-down",
+                "target_text": "126 → 95 W"
+              }
+            ]
           }
         },
         "previous": {
@@ -1017,7 +1046,36 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+            "steps": [
+              {
+                "length": {
+                  "s": 720.0,
+                  "text": "12 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 600.0,
+                  "text": "10 min"
+                },
+                "line": 1,
+                "name": "Sweet spot 1 of 3",
+                "target_text": "183–193 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Easy",
+                "target_text": "116 W"
+              }
+            ]
           }
         },
         "previous": {
@@ -1778,7 +1836,7 @@
     "state": {
       "calendar": {
         "coach_line": {
-          "at_unix_ms": 1797958241000,
+          "at_unix_ms": 1797958244000,
           "day": "Tue 22 Dec",
           "offers": [
             {
@@ -1900,7 +1958,18 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "20 min at 168 W"
+            "sentence": "20 min at 168 W",
+            "steps": [
+              {
+                "length": {
+                  "s": 1200.0,
+                  "text": "20 min"
+                },
+                "line": 0,
+                "name": "Steady",
+                "target_text": "168 W"
+              }
+            ]
           }
         },
         "previous": {
@@ -2260,22 +2329,22 @@
                       {
                         "left": 0.0,
                         "left_height": 0.46333334,
-                        "right": 0.5703422,
+                        "right": 0.57142854,
                         "right_height": 0.46333334,
                         "zone": 1
                       },
                       {
-                        "left": 0.5703422,
-                        "left_height": 0.51619047,
-                        "right": 0.68441063,
-                        "right_height": 0.51619047,
+                        "left": 0.57142854,
+                        "left_height": 0.5157143,
+                        "right": 0.68571424,
+                        "right_height": 0.5157143,
                         "zone": 1
                       },
                       {
-                        "left": 0.68441063,
-                        "left_height": 0.58190477,
-                        "right": 0.7984791,
-                        "right_height": 0.58190477,
+                        "left": 0.68571424,
+                        "left_height": 0.5790476,
+                        "right": 0.8,
+                        "right_height": 0.5790476,
                         "zone": 2
                       }
                     ],
@@ -2286,19 +2355,19 @@
                     "moved_from_text": null,
                     "notes": "",
                     "numbers": {
-                      "average_heart_rate": 116.34980988593156,
+                      "average_heart_rate": 116.39428571428572,
                       "average_heart_rate_text": "116 bpm",
-                      "distance_m": 3840.473128383324,
+                      "distance_m": 3831.6181337284925,
                       "distance_text": "3.8 km",
                       "duration": {
-                        "s": 526.0,
-                        "text": "8 min 46 s"
+                        "s": 525.0,
+                        "text": "8 min 45 s"
                       },
-                      "load": 4.200235290096433,
+                      "load": 4.18281544125825,
                       "load_text": "4",
                       "no_ftp_text": null,
-                      "normalized_power_text": "113 W",
-                      "normalized_power_w": 112.59380159206215
+                      "normalized_power_text": "112 W",
+                      "normalized_power_w": 112.4670347006844
                     },
                     "offers": [
                       {
@@ -2344,13 +2413,13 @@
             "monday": "2026-12-21",
             "monday_date": "2026-12-21",
             "totals": {
-              "done_distance_m": 9096.980551322506,
+              "done_distance_m": 9088.125556667674,
               "done_distance_text": "9.1 km",
-              "done_load": 11.297029350453602,
+              "done_load": 11.27960950161542,
               "done_load_text": "11",
               "done_time": {
-                "s": 1227.0,
-                "text": "20 min 27 s"
+                "s": 1226.0,
+                "text": "20 min 26 s"
               },
               "planned_load": 303.47058490940833,
               "planned_load_text": "303",
@@ -2961,7 +3030,36 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+            "steps": [
+              {
+                "length": {
+                  "s": 720.0,
+                  "text": "12 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 600.0,
+                  "text": "10 min"
+                },
+                "line": 1,
+                "name": "Sweet spot 1 of 3",
+                "target_text": "183–193 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Easy",
+                "target_text": "116 W"
+              }
+            ]
           }
         },
         "previous": {
@@ -5566,16 +5664,17 @@
         "is_ready": false,
         "unfinished": [
           {
-            "average_power_w": 264.5285714285714,
+            "average_power_w": 264.7142857142857,
             "cannot_carry_on": null,
             "carrying_on": {
               "devices": [
                 {
                   "battery_percent": null,
                   "connection": "searching",
-                  "connection_text": "Searching…",
+                  "connection_text": "not in reach yet",
                   "device": "SIM Trainer",
                   "is_required": true,
+                  "readiness_text": "Searching…",
                   "role": "trainer",
                   "role_text": "Trainer",
                   "text": "Not seen yet. Plug it in, and close other apps that use it."
@@ -5583,9 +5682,10 @@
                 {
                   "battery_percent": 87,
                   "connection": "searching",
-                  "connection_text": "Searching…",
+                  "connection_text": "not in reach yet",
                   "device": "SIM Pedals",
                   "is_required": false,
+                  "readiness_text": "Searching…",
                   "role": "power_reference",
                   "role_text": "Power",
                   "text": "Not seen yet. Turn the cranks to wake it."
@@ -5593,9 +5693,10 @@
                 {
                   "battery_percent": 87,
                   "connection": "searching",
-                  "connection_text": "Searching…",
+                  "connection_text": "not in reach yet",
                   "device": "SIM HR Strap",
                   "is_required": false,
+                  "readiness_text": "Searching…",
                   "role": "heart_rate",
                   "role_text": "Heart rate",
                   "text": "Not seen yet. Wet the strap and put it on."
@@ -5612,21 +5713,21 @@
                 }
               ]
             },
-            "directory": "2026-12-22T16-50-41Z",
+            "directory": "2026-12-22T16-50-44Z",
             "discard_question": "Discard 1 minute of riding? This cannot be undone.",
-            "distance_m": 326.4005146234483,
+            "distance_m": 326.7795906516466,
             "efforts_done": 0,
             "efforts_planned": 0,
             "efforts_text": null,
-            "id": "2026-12-22T16-50-41Z",
-            "interrupted_at": "2026-12-22T17:51:52.04",
+            "id": "2026-12-22T16-50-44Z",
+            "interrupted_at": "2026-12-22T17:51:55.04",
             "offers": [
               {
                 "about_text": "The ride goes on where the recording stops, 1:10 in, as soon as you pedal, and the power comes back gently. The time in between is kept as a pause in the same ride.",
                 "action": "go_on",
                 "command": {
                   "carry_on": {
-                    "directory": "2026-12-22T16-50-41Z",
+                    "directory": "2026-12-22T16-50-44Z",
                     "from": "same_second"
                   }
                 },
@@ -5641,7 +5742,7 @@
                 "action": "save",
                 "command": {
                   "save_unfinished": {
-                    "directory": "2026-12-22T16-50-41Z"
+                    "directory": "2026-12-22T16-50-44Z"
                   }
                 },
                 "confirm_text": null,
@@ -5655,7 +5756,7 @@
                 "action": "discard",
                 "command": {
                   "discard_unfinished": {
-                    "directory": "2026-12-22T16-50-41Z"
+                    "directory": "2026-12-22T16-50-44Z"
                   }
                 },
                 "confirm_text": "Discard 1 minute of riding? This cannot be undone.",
@@ -5671,7 +5772,7 @@
               "s": 70.0,
               "text": "1:10"
             },
-            "started_at": "2026-12-22T17:50:42.04",
+            "started_at": "2026-12-22T17:50:45.04",
             "strip": [],
             "strip_position": 0.0,
             "title": "Free ride",
@@ -5696,9 +5797,10 @@
                 {
                   "battery_percent": null,
                   "connection": "searching",
-                  "connection_text": "Searching…",
+                  "connection_text": "not in reach yet",
                   "device": "SIM Trainer",
                   "is_required": true,
+                  "readiness_text": "Searching…",
                   "role": "trainer",
                   "role_text": "Trainer",
                   "text": "Not seen yet. Plug it in, and close other apps that use it."
@@ -5706,9 +5808,10 @@
                 {
                   "battery_percent": 87,
                   "connection": "searching",
-                  "connection_text": "Searching…",
+                  "connection_text": "not in reach yet",
                   "device": "SIM Pedals",
                   "is_required": false,
+                  "readiness_text": "Searching…",
                   "role": "power_reference",
                   "role_text": "Power",
                   "text": "Not seen yet. Turn the cranks to wake it."
@@ -5716,9 +5819,10 @@
                 {
                   "battery_percent": 87,
                   "connection": "searching",
-                  "connection_text": "Searching…",
+                  "connection_text": "not in reach yet",
                   "device": "SIM HR Strap",
                   "is_required": false,
+                  "readiness_text": "Searching…",
                   "role": "heart_rate",
                   "role_text": "Heart rate",
                   "text": "Not seen yet. Wet the strap and put it on."
@@ -6067,7 +6171,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "1 h 00 at 128–149 W"
+              "sentence": "1 h 00 at 128–149 W",
+              "steps": [
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 3600.0,
+                    "text": "1 h 00"
+                  },
+                  "line": 1,
+                  "name": "Endurance",
+                  "target_text": "128–149 W"
+                },
+                {
+                  "length": {
+                    "s": 300.0,
+                    "text": "5 min"
+                  },
+                  "line": 2,
+                  "name": "Cool-down",
+                  "target_text": "126 → 95 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -6203,7 +6336,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "3 × (10 min at 160–176 W, 5 min at 130 W)"
+              "sentence": "3 × (10 min at 160–176 W, 5 min at 130 W)",
+              "steps": [
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 1,
+                  "name": "Endurance",
+                  "target_text": "128–149 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 2,
+                  "name": "Tempo 1 of 3",
+                  "target_text": "160–176 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -6340,7 +6502,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+              "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+              "steps": [
+                {
+                  "length": {
+                    "s": 720.0,
+                    "text": "12 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 1,
+                  "name": "Sweet spot 1 of 3",
+                  "target_text": "183–193 W"
+                },
+                {
+                  "length": {
+                    "s": 300.0,
+                    "text": "5 min"
+                  },
+                  "line": 2,
+                  "name": "Easy",
+                  "target_text": "116 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -6547,7 +6738,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "1 h 00 at 128–149 W"
+              "sentence": "1 h 00 at 128–149 W",
+              "steps": [
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 3600.0,
+                    "text": "1 h 00"
+                  },
+                  "line": 1,
+                  "name": "Endurance",
+                  "target_text": "128–149 W"
+                },
+                {
+                  "length": {
+                    "s": 300.0,
+                    "text": "5 min"
+                  },
+                  "line": 2,
+                  "name": "Cool-down",
+                  "target_text": "126 → 95 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -6683,7 +6903,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "3 × (10 min at 160–176 W, 5 min at 130 W)"
+              "sentence": "3 × (10 min at 160–176 W, 5 min at 130 W)",
+              "steps": [
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 1,
+                  "name": "Endurance",
+                  "target_text": "128–149 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 2,
+                  "name": "Tempo 1 of 3",
+                  "target_text": "160–176 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -6820,7 +7069,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+              "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+              "steps": [
+                {
+                  "length": {
+                    "s": 720.0,
+                    "text": "12 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 1,
+                  "name": "Sweet spot 1 of 3",
+                  "target_text": "183–193 W"
+                },
+                {
+                  "length": {
+                    "s": 300.0,
+                    "text": "5 min"
+                  },
+                  "line": 2,
+                  "name": "Easy",
+                  "target_text": "116 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -7038,7 +7316,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "1 h 00 at 128–149 W"
+              "sentence": "1 h 00 at 128–149 W",
+              "steps": [
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 3600.0,
+                    "text": "1 h 00"
+                  },
+                  "line": 1,
+                  "name": "Endurance",
+                  "target_text": "128–149 W"
+                },
+                {
+                  "length": {
+                    "s": 300.0,
+                    "text": "5 min"
+                  },
+                  "line": 2,
+                  "name": "Cool-down",
+                  "target_text": "126 → 95 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -7174,7 +7481,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "3 × (10 min at 160–176 W, 5 min at 130 W)"
+              "sentence": "3 × (10 min at 160–176 W, 5 min at 130 W)",
+              "steps": [
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 1,
+                  "name": "Endurance",
+                  "target_text": "128–149 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 2,
+                  "name": "Tempo 1 of 3",
+                  "target_text": "160–176 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -7311,7 +7647,36 @@
               ],
               "problem": null,
               "problem_text": null,
-              "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+              "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+              "steps": [
+                {
+                  "length": {
+                    "s": 720.0,
+                    "text": "12 min"
+                  },
+                  "line": 0,
+                  "name": "Warm-up",
+                  "target_text": "105 → 147 W"
+                },
+                {
+                  "length": {
+                    "s": 600.0,
+                    "text": "10 min"
+                  },
+                  "line": 1,
+                  "name": "Sweet spot 1 of 3",
+                  "target_text": "183–193 W"
+                },
+                {
+                  "length": {
+                    "s": 300.0,
+                    "text": "5 min"
+                  },
+                  "line": 2,
+                  "name": "Easy",
+                  "target_text": "116 W"
+                }
+              ]
             },
             "revision": 1,
             "source": "coach",
@@ -8583,9 +8948,10 @@
           {
             "battery_percent": null,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Trainer",
             "is_required": true,
+            "readiness_text": "Ready",
             "role": "trainer",
             "role_text": "Trainer",
             "text": "Sets the resistance"
@@ -8593,9 +8959,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Pedals",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
             "text": "Reference for the targets · battery 87 %"
@@ -8603,9 +8970,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM HR Strap",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
             "text": "Shown and recorded · battery 87 %"
@@ -8755,7 +9123,36 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+            "steps": [
+              {
+                "length": {
+                  "s": 720.0,
+                  "text": "12 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 600.0,
+                  "text": "10 min"
+                },
+                "line": 1,
+                "name": "Sweet spot 1 of 3",
+                "target_text": "183–193 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Easy",
+                "target_text": "116 W"
+              }
+            ]
           }
         },
         "ride_offers": [
@@ -8870,9 +9267,10 @@
           {
             "battery_percent": null,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Trainer",
             "is_required": true,
+            "readiness_text": "Ready",
             "role": "trainer",
             "role_text": "Trainer",
             "text": "Sets the resistance"
@@ -8880,9 +9278,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Pedals",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
             "text": "Reference for the targets · battery 87 %"
@@ -8890,9 +9289,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM HR Strap",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
             "text": "Shown and recorded · battery 87 %"
@@ -9042,7 +9442,36 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+            "steps": [
+              {
+                "length": {
+                  "s": 720.0,
+                  "text": "12 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 600.0,
+                  "text": "10 min"
+                },
+                "line": 1,
+                "name": "Sweet spot 1 of 3",
+                "target_text": "183–193 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Easy",
+                "target_text": "116 W"
+              }
+            ]
           }
         },
         "ride_offers": [
@@ -9118,9 +9547,10 @@
           {
             "battery_percent": null,
             "connection": null,
-            "connection_text": "Not set",
+            "connection_text": null,
             "device": null,
             "is_required": false,
+            "readiness_text": "Not set",
             "role": "trainer",
             "role_text": "Trainer",
             "text": "None is remembered: search for it among the devices."
@@ -9128,9 +9558,10 @@
           {
             "battery_percent": null,
             "connection": null,
-            "connection_text": "Not set",
+            "connection_text": null,
             "device": null,
             "is_required": false,
+            "readiness_text": "Not set",
             "role": "power_reference",
             "role_text": "Power",
             "text": "None is remembered: search for it among the devices."
@@ -9138,9 +9569,10 @@
           {
             "battery_percent": null,
             "connection": null,
-            "connection_text": "Not set",
+            "connection_text": null,
             "device": null,
             "is_required": false,
+            "readiness_text": "Not set",
             "role": "heart_rate",
             "role_text": "Heart rate",
             "text": "None is remembered: search for it among the devices."
@@ -9284,9 +9716,10 @@
           {
             "battery_percent": null,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Trainer",
             "is_required": true,
+            "readiness_text": "Ready",
             "role": "trainer",
             "role_text": "Trainer",
             "text": "Sets the resistance"
@@ -9294,9 +9727,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Pedals",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
             "text": "Reference for the targets · battery 87 %"
@@ -9304,9 +9738,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM HR Strap",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
             "text": "Shown and recorded · battery 87 %"
@@ -9491,9 +9926,10 @@
           {
             "battery_percent": null,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Trainer",
             "is_required": true,
+            "readiness_text": "Ready",
             "role": "trainer",
             "role_text": "Trainer",
             "text": "Sets the resistance"
@@ -9501,9 +9937,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM Pedals",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
             "text": "Reference for the targets · battery 87 %"
@@ -9511,9 +9948,10 @@
           {
             "battery_percent": 87,
             "connection": "connected",
-            "connection_text": "Ready",
+            "connection_text": "connected",
             "device": "SIM HR Strap",
             "is_required": false,
+            "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
             "text": "Shown and recorded · battery 87 %"
@@ -9663,7 +10101,36 @@
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "3 × 10 min at 183–193 W with 5 min easy between"
+            "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+            "steps": [
+              {
+                "length": {
+                  "s": 720.0,
+                  "text": "12 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 600.0,
+                  "text": "10 min"
+                },
+                "line": 1,
+                "name": "Sweet spot 1 of 3",
+                "target_text": "183–193 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Easy",
+                "target_text": "116 W"
+              }
+            ]
           }
         },
         "ride_offers": [
@@ -10286,9 +10753,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958239000,
+            "made_at_unix_ms": 1797958244000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958239000,
+            "made_unix_ms": 1797958244000,
             "offers": [
               {
                 "about_text": null,
@@ -10346,9 +10813,9 @@
               "Thu 24 Dec: Endurance changes: its steps, its length, its notes, the name of its workout, its description and its tags"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958239000,
+            "decided_at_unix_ms": 1797958244000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958239000,
+            "decided_unix_ms": 1797958244000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -10431,7 +10898,18 @@
                     ],
                     "problem": null,
                     "problem_text": null,
-                    "sentence": "20 min at 168 W"
+                    "sentence": "20 min at 168 W",
+                    "steps": [
+                      {
+                        "length": {
+                          "s": 1200.0,
+                          "text": "20 min"
+                        },
+                        "line": 0,
+                        "name": "Steady",
+                        "target_text": "168 W"
+                      }
+                    ]
                   },
                   "before": {
                     "blocks": [
@@ -10510,14 +10988,43 @@
                     ],
                     "problem": null,
                     "problem_text": null,
-                    "sentence": "1 h 00 at 128–149 W"
+                    "sentence": "1 h 00 at 128–149 W",
+                    "steps": [
+                      {
+                        "length": {
+                          "s": 600.0,
+                          "text": "10 min"
+                        },
+                        "line": 0,
+                        "name": "Warm-up",
+                        "target_text": "105 → 147 W"
+                      },
+                      {
+                        "length": {
+                          "s": 3600.0,
+                          "text": "1 h 00"
+                        },
+                        "line": 1,
+                        "name": "Endurance",
+                        "target_text": "128–149 W"
+                      },
+                      {
+                        "length": {
+                          "s": 300.0,
+                          "text": "5 min"
+                        },
+                        "line": 2,
+                        "name": "Cool-down",
+                        "target_text": "126 → 95 W"
+                      }
+                    ]
                   }
                 }
               }
             ],
-            "made_at_unix_ms": 1797958239000,
+            "made_at_unix_ms": 1797958244000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958239000,
+            "made_unix_ms": 1797958244000,
             "offers": [
               {
                 "about_text": null,
@@ -10558,9 +11065,9 @@
               "Wed 23 Dec: Endurance moves to Thu 24 Dec"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958239000,
+            "decided_at_unix_ms": 1797958244000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958239000,
+            "decided_unix_ms": 1797958244000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -10584,9 +11091,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958239000,
+            "made_at_unix_ms": 1797958244000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958239000,
+            "made_unix_ms": 1797958244000,
             "offers": [
               {
                 "about_text": null,
@@ -10627,9 +11134,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958238000,
+            "decided_at_unix_ms": 1797958243000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958238000,
+            "decided_unix_ms": 1797958243000,
             "evidence": [],
             "examples": [
               {
@@ -10675,9 +11182,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958238000,
+            "made_at_unix_ms": 1797958243000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958238000,
+            "made_unix_ms": 1797958243000,
             "offers": [],
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
@@ -10686,9 +11193,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958238000,
+            "undone_at_unix_ms": 1797958243000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958238000,
+            "undone_unix_ms": 1797958243000,
             "warnings": []
           }
         ]

@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use coach_app_core::App;
-use coach_app_core::system::CoachConnection;
+use coach_app_core::system::{CoachConnection, CoachState};
 use coach_chat::{
     Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure,
-    FailureKind, Status, TurnOutcome,
+    FailureKind, TurnOutcome,
 };
 use coach_core::model::{Conversation, Id, Speaker};
 use coach_mcp::{Endpoint, Handle, ServeOptions};
@@ -105,11 +105,14 @@ pub fn with_backend(
 /// A conversation, as the chat last told of it.
 type Shown = Arc<Mutex<Option<Id<Conversation>>>>;
 
-/// The event for what is said to a chat that does not run.
-fn refusal(sentence: String) -> Value {
+/// The events for what is said to a chat that does not run.
+fn refusal(sentence: String) -> Vec<Value> {
     let failure = Failure::new(FailureKind::NotRunning, sentence);
-    // It is plain data.
-    serde_json::to_value(ChatEvent::Failed(failure)).unwrap_or_default()
+    let trouble = ChatEvent::trouble(&failure, |_| String::new());
+    // They are plain data.
+    [trouble, ChatEvent::Failed(failure)]
+        .map(|event| serde_json::to_value(event).unwrap_or_default())
+        .into()
 }
 
 struct Coach {
@@ -224,11 +227,21 @@ async fn pass_on(
         };
         let Some(event) = event else { break };
         match &event {
-            ChatEvent::Status(status) => watched.app.set_coach_connection(connection(status)),
+            // First the state, then the event that says the same.
+            ChatEvent::Connection { state, text, .. } => {
+                watched.app.set_coach_connection(connection(*state, text));
+            }
             // A turn that finds the coach gone says more than the last look did.
-            ChatEvent::Failed(failure) if is_about_the_connection(failure.kind) => {
-                let status = Status::Unavailable(failure.clone());
-                watched.app.set_coach_connection(connection(&status));
+            ChatEvent::Trouble { kind, text, .. } => {
+                let state = match kind {
+                    FailureKind::NotInstalled => CoachState::NotInstalled,
+                    FailureKind::NotLoggedIn => CoachState::NotSignedIn,
+                    FailureKind::NoPlan => CoachState::Failed,
+                    _ => CoachState::Unknown,
+                };
+                if state != CoachState::Unknown {
+                    watched.app.set_coach_connection(connection(state, text));
+                }
             }
             ChatEvent::Opened { conversation, .. } => set(&watched.shown, *conversation),
             ChatEvent::Message {
@@ -262,22 +275,14 @@ const NO_TOOLS: &str = "its tools could not be started on this computer";
 const CHAT_ENDED: &str = "its chat stopped unexpectedly";
 const TOOLS_STOPPED: &str = "its tools stopped unexpectedly";
 
-fn is_about_the_connection(kind: FailureKind) -> bool {
-    matches!(
-        kind,
-        FailureKind::NotInstalled | FailureKind::NotLoggedIn | FailureKind::NoPlan
-    )
-}
-
-fn connection(status: &Status) -> CoachConnection {
-    match status {
+fn connection(state: CoachState, text: &str) -> CoachConnection {
+    match state {
+        CoachState::Unknown => CoachConnection::Unknown,
         // Which subscription it is does not say.
-        Status::Ready { .. } => CoachConnection::Ready { subscription: None },
-        Status::Unavailable(failure) => match failure.kind {
-            FailureKind::NotInstalled => CoachConnection::NotInstalled,
-            FailureKind::NotLoggedIn => CoachConnection::NotSignedIn,
-            _ => CoachConnection::Failed(failure.message.clone()),
-        },
+        CoachState::Ready => CoachConnection::Ready { subscription: None },
+        CoachState::NotInstalled => CoachConnection::NotInstalled,
+        CoachState::NotSignedIn => CoachConnection::NotSignedIn,
+        CoachState::Failed => CoachConnection::Failed(text.to_owned()),
     }
 }
 

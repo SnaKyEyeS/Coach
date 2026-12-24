@@ -288,6 +288,10 @@ pub struct ConversationLine {
     pub title: String,
     /// When it was begun.
     pub started_at_unix_ms: i64,
+    /// The same.
+    pub started_unix_ms: i64,
+    /// That in words: "Tue 22 Dec, 18:41".
+    pub started_text: String,
     /// What the chat backend needs to take it up again.
     pub backend_session: Option<String>,
 }
@@ -305,6 +309,8 @@ pub struct MessageLine {
     pub proposals: Vec<Id<Proposal>>,
     /// When.
     pub at_unix_ms: i64,
+    /// That in words: "Tue 22 Dec, 18:41".
+    pub said_text: String,
 }
 
 fn failed(source: io::Error) -> AppError {
@@ -351,6 +357,12 @@ fn append_call(path: &Path, call: &CoachCall) -> Result<()> {
 }
 
 impl App {
+    /// A moment in words, where the rider is: "Tue 22 Dec, 18:41".
+    #[must_use]
+    pub fn moment_text(&self, unix_ms: i64) -> String {
+        self.core().moment_text(unix_ms)
+    }
+
     /// The rider as of a day: his figures with the day each was set, his zones
     /// and his bicycle.
     pub fn rider_on(&self, date: Date) -> Reply<RiderState> {
@@ -465,7 +477,7 @@ impl App {
                 Speaker::App => Source::App,
             };
             let record = core.store.write(|writer| writer.insert(source, message))?;
-            Ok(message_line(record))
+            Ok(message_line(core, record))
         })
     }
 
@@ -480,6 +492,8 @@ impl App {
                     id: record.id,
                     title: record.data.title,
                     started_at_unix_ms: record.created_at.as_millisecond(),
+                    started_unix_ms: record.created_at.as_millisecond(),
+                    started_text: core.moment_text(record.created_at.as_millisecond()),
                     backend_session: record.data.backend_session,
                 })
                 .collect())
@@ -494,7 +508,10 @@ impl App {
                 reader.get(id)?;
                 reader.messages(id)
             })?;
-            Ok(messages.into_iter().map(message_line).collect())
+            Ok(messages
+                .into_iter()
+                .map(|record| message_line(core, record))
+                .collect())
         })
     }
 
@@ -504,13 +521,14 @@ impl App {
     }
 }
 
-fn message_line(record: coach_core::model::Record<Message>) -> MessageLine {
+fn message_line(core: &Core, record: coach_core::model::Record<Message>) -> MessageLine {
     MessageLine {
         id: record.id,
         speaker: record.data.speaker,
         text: record.data.text,
         proposals: record.data.proposals,
         at_unix_ms: record.created_at.as_millisecond(),
+        said_text: core.moment_text(record.created_at.as_millisecond()),
     }
 }
 

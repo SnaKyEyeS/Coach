@@ -278,6 +278,20 @@ class Action:
 	const PUBLISH := "publish"
 	## Make the file that is missing.
 	const MAKE_FILE := "make_file"
+	## Send the last message again.
+	const TRY_AGAIN := "try_again"
+	## Sign in to Claude.
+	const SIGN_IN := "sign_in"
+	## Install Claude Code, or its latest version, then look again.
+	const INSTALL := "install"
+	## See the plan and the billing of the Claude account.
+	const CHECK_ACCOUNT := "check_account"
+	## Choose another model for the coach, in the settings.
+	const CHOOSE_MODEL := "choose_model"
+	## Have the coach started again: the host's `restart`.
+	const RESTART := "restart"
+	## Begin a new conversation.
+	const BEGIN_ANEW := "begin_anew"
 	## Say yes to a proposal.
 	const ACCEPT := "accept"
 	## Say no to a proposal. A note may go with it: `decline`.
@@ -1863,10 +1877,15 @@ class DeviceReadiness:
 		get:
 			return raw["connection"]
 
-	## That in a word or two: "Ready", "Searching…", "Not set".
-	var connection_text: String:
+	## That in words, as on the page of the devices; none without one. A text, or null.
+	var connection_text: Variant:
 		get:
 			return raw["connection_text"]
+
+	## Whether the ride can have it, in a word or two: "Ready", "Searching…", "Not set".
+	var readiness_text: String:
+		get:
+			return raw["readiness_text"]
 
 	## What it does in the ride, or what to do to get it.
 	var text: String:
@@ -3721,6 +3740,31 @@ class PreparationState:
 	var failure: Variant:
 		get:
 			return raw["failure"]
+
+
+## A step of a workout as it is laid out on the strip.
+class PreviewStep:
+	extends Read
+
+	## Its name, as the rider counts: "Sweet spot 1 of 3".
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How long it is.
+	var length: Span:
+		get:
+			return Span.new(raw["length"])
+
+	## Its target in words: "171 W", or "90 % FTP" without an FTP.
+	var target_text: String:
+		get:
+			return raw["target_text"]
+
+	## Which of the lines it is of, from 0.
+	var line: int:
+		get:
+			return int(raw["line"])
 
 
 ## Altitudes along a road.
@@ -6374,6 +6418,14 @@ class WorkoutPreview:
 	var sentence: String:
 		get:
 			return raw["sentence"]
+
+	## Its steps, repeats laid out: one for each block of the strip, in its order.
+	var steps: Array[PreviewStep]:
+		get:
+			var all: Array[PreviewStep] = []
+			for one: Dictionary in raw["steps"]:
+				all.append(PreviewStep.new(one))
+			return all
 
 	## Why it cannot be ridden by this rider, if so. A text, or null. Old: read
 	## `WorkoutPreview.problem_text`.

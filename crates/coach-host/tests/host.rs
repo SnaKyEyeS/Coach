@@ -648,14 +648,14 @@ async fn the_rider_talks_with_the_coach() {
         match raw.hear().await.unwrap() {
             FromHost::States(_) => is_shown = true,
             FromHost::Event { event, .. } => {
-                assert!(is_shown || event.get("status").is_none());
+                assert!(is_shown || event.get("connection").is_none());
                 kinds.push(event.as_object().unwrap().keys().next().unwrap().clone());
             }
             other => panic!("{other:?}"),
         }
     }
     assert!(is_shown);
-    assert_eq!(kinds, ["status", "opened", "message", "text"]);
+    assert_eq!(kinds, ["connection", "status", "opened", "message", "text"]);
 
     // The answer is finished and kept though nobody waits for it any more.
     drop(raw);

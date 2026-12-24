@@ -5,7 +5,16 @@
         "Tue 29 Dec: Endurance 60 min moves to Wed 30 Dec"
       ],
       "message": "Changed without asking, as your settings allow. You can undo it.",
-      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+      "offers": [],
+      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f",
+      "text": "Changed without asking, as your settings allow. You can undo it."
+    }
+  },
+  "connection": {
+    "connection": {
+      "state": "not_signed_in",
+      "text": "You are not signed in to Claude.",
+      "version": null
     }
   },
   "conversations": {
@@ -14,6 +23,8 @@
         "backend_session": null,
         "id": "01a29eb2-1280-7488-b9ce-19cdff50d194",
         "started_at_unix_ms": 1798000000000,
+        "started_text": "Wed 23 Dec, 04:26",
+        "started_unix_ms": 1798000000000,
         "title": "Can I move Thursday?"
       }
     ]
@@ -35,6 +46,7 @@
         "proposals": [
           "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
         ],
+        "said_text": "Wed 23 Dec, 04:26",
         "speaker": "coach",
         "text": "Yes: to Friday."
       }
@@ -50,6 +62,7 @@
           "proposals": [
             "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
           ],
+          "said_text": "Wed 23 Dec, 04:26",
           "speaker": "coach",
           "text": "Yes: to Friday."
         }
@@ -60,12 +73,15 @@
     "preview": {
       "not_listed_text": "And 12 more sessions.",
       "plan": {
+        "dates_text": "5 Jan to 30 Jan",
         "first": "2027-01-05",
-        "goal": "Gran Fondo: Sat 3 Apr",
+        "goal": "Gran Fondo, Sat 3 Apr",
+        "goal_text": "Gran Fondo, Sat 3 Apr",
         "last": "2027-01-30",
         "name": "Spring",
         "phases": [
           {
+            "dates_text": "4 Jan to 31 Jan",
             "end": "2027-01-31",
             "name": "Base",
             "start": "2027-01-04"
@@ -79,11 +95,13 @@
           "change": "added",
           "change_text": "Added",
           "date": "2027-01-05",
+          "date_text": "Tue 5 Jan",
           "day": "Tue 5 Jan",
           "duration": {
             "s": 3600.0,
             "text": "1 h 00"
           },
+          "from_date_text": null,
           "from_day": null,
           "load": 70.0,
           "title": "Sweet spot 3 × 10"
@@ -115,6 +133,7 @@
           },
           "label": "Mon 4 Jan",
           "monday": "2027-01-04",
+          "monday_text": "Week of Mon 4 Jan",
           "phase": "Base"
         }
       ]
@@ -123,7 +142,8 @@
   "retrying": {
     "retrying": {
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
-      "message": "The coach cannot be reached; trying again (2)."
+      "message": "The coach cannot be reached; trying again (2).",
+      "text": "The coach cannot be reached; trying again (2)."
     }
   },
   "sign_in_ended": {
@@ -149,6 +169,16 @@
       "text": "Yes"
     }
   },
+  "tool": {
+    "tool": {
+      "call": "toolu_1",
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "state": "waiting",
+      "text": "Proposing a change",
+      "tool": "propose",
+      "waiting_text": "Waiting for your answer"
+    }
+  },
   "tool_finished": {
     "tool_finished": {
       "call": "toolu_1",
@@ -165,6 +195,28 @@
       "done_label": "Proposed a change",
       "label": "Proposing a change (waiting for you)",
       "tool": "propose"
+    }
+  },
+  "trouble": {
+    "trouble": {
+      "kind": "not_logged_in",
+      "offers": [
+        {
+          "about_text": null,
+          "action": "sign_in",
+          "command": {
+            "sign_in": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Sign in to Claude",
+          "refused_text": null
+        }
+      ],
+      "retry_text": null,
+      "retry_unix_ms": null,
+      "text": "You are not signed in to Claude."
     }
   },
   "turn_ended": {

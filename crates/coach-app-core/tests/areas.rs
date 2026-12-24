@@ -1342,7 +1342,7 @@ async fn nothing_is_left_for_the_interface_to_word() {
     assert_eq!(ride.kind_text, "ERG: the trainer holds the target");
     let device = &preparation.devices[2];
     assert_eq!(
-        (&*device.role_text, &*device.connection_text),
+        (&*device.role_text, &*device.readiness_text),
         ("Heart rate", "Ready")
     );
     let sources: Vec<&str> = preparation

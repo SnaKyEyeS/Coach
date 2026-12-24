@@ -82,6 +82,20 @@ pub enum Action {
     Publish,
     /// Make the file that is missing.
     MakeFile,
+    /// Send the last message again.
+    TryAgain,
+    /// Sign in to Claude.
+    SignIn,
+    /// Install Claude Code, or its latest version, then look again.
+    Install,
+    /// See the plan and the billing of the Claude account.
+    CheckAccount,
+    /// Choose another model for the coach, in the settings.
+    ChooseModel,
+    /// Have the coach started again: the host's `restart`.
+    Restart,
+    /// Begin a new conversation.
+    BeginAnew,
     /// Say yes to a proposal.
     Accept,
     /// Say no to a proposal. A note may go with it: `decline`.
@@ -136,7 +150,7 @@ pub enum Action {
 
 /// A command as it is sent, always an object: `{"stop_search": null}` where there is nothing
 /// to say with it, and not the bare word, which is read as well.
-fn ready(command: &Command) -> Option<Map<String, Value>> {
+fn ready(command: &impl Serialize) -> Option<Map<String, Value>> {
     // A command is plain data: there is nothing to fail.
     match serde_json::to_value(command).ok()? {
         Value::Object(command) => Some(command),
@@ -150,6 +164,16 @@ impl Offer {
     pub(crate) fn new(action: Action, label: impl Into<String>, command: Command) -> Self {
         Self {
             command: ready(&command),
+            ..Self::to_ask(action, label)
+        }
+    }
+
+    /// The same for a command of another part of the app that has its own, such as the chat.
+    /// It is to be sent there.
+    #[must_use]
+    pub fn of_another(action: Action, label: &str, command: Option<&impl Serialize>) -> Self {
+        Self {
+            command: command.and_then(ready),
             ..Self::to_ask(action, label)
         }
     }

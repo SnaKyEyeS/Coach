@@ -4,9 +4,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use coach_app_core::coach::{NOT_INSTALLED, NOT_SIGNED_IN};
+use coach_app_core::offer::{Action, Offer};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+
+use crate::service::ChatCommand;
 
 /// Events kept until they are read; a backend waits when there are more.
 pub(crate) const EVENTS: usize = 256;
@@ -130,6 +133,38 @@ pub enum Remedy {
     Report,
 }
 
+impl Remedy {
+    /// It as something to press. The commands are the chat's own ([`ChatCommand`]); without
+    /// one the interface has to do it, such as lead to the settings.
+    fn offer(self) -> Option<Offer> {
+        let of = |action, label: &str, command: Option<ChatCommand>| {
+            Some(Offer::of_another(action, label, command.as_ref()))
+        };
+        match self {
+            Self::TryAgain => of(Action::TryAgain, "Try again", None),
+            Self::Wait | Self::Report => None,
+            Self::Install => of(
+                Action::Install,
+                "Look again",
+                Some(ChatCommand::CheckStatus),
+            ),
+            Self::SignIn => of(
+                Action::SignIn,
+                "Sign in to Claude",
+                Some(ChatCommand::SignIn),
+            ),
+            Self::CheckAccount => of(Action::CheckAccount, "See your Claude account", None),
+            Self::ChooseModel => of(Action::ChooseModel, "Choose another model", None),
+            Self::Restart => of(Action::Restart, "Start the coach again", None),
+            Self::NewConversation => of(
+                Action::BeginAnew,
+                "Start a new conversation",
+                Some(ChatCommand::New),
+            ),
+        }
+    }
+}
+
 /// The kinds of failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -183,6 +218,11 @@ impl FailureKind {
 }
 
 impl Failure {
+    /// What the interface can offer the rider.
+    pub(crate) fn offers(&self) -> Vec<Offer> {
+        self.remedy.offer().into_iter().collect()
+    }
+
     /// A failure of this kind, with the sentence the rider reads.
     #[must_use]
     pub fn new(kind: FailureKind, message: impl Into<String>) -> Self {

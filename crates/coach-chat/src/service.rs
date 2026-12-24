@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coach_app_core::App;
 use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview, free_change_notice};
+use coach_app_core::offer::Offer;
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
+use coach_app_core::system::CoachState;
 use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use coach_core::model::{Conversation, Id, Message, Proposal, ProposalStatus, Source, Speaker};
 use coach_mcp::{Standing, ToolState, tool_label};
@@ -126,8 +128,18 @@ pub enum TurnOutcome {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatEvent {
-    /// Whether the coach can be talked to.
+    /// Whether the coach can be talked to. Goes with the next version of the protocol: see
+    /// [`Connection`](Self::Connection).
     Status(Status),
+    /// Whether the coach can be reached, in the words of the app's `system.coach_state`.
+    Connection {
+        /// In a word.
+        state: CoachState,
+        /// In a sentence.
+        text: String,
+        /// The version of Claude Code; none if it is not there.
+        version: Option<String>,
+    },
     /// The conversations, the latest first.
     Conversations(Vec<ConversationLine>),
     /// The conversation that is shown now; none for a new one.
@@ -152,7 +164,22 @@ pub enum ChatEvent {
         /// What to add.
         text: String,
     },
-    /// The coach calls a tool.
+    /// Where a call of a tool stands: told when it begins and when it is over.
+    Tool {
+        /// In which conversation.
+        conversation: Id<Conversation>,
+        /// Tells this call from others.
+        call: String,
+        /// The tool.
+        tool: String,
+        /// Where it stands.
+        state: CallState,
+        /// What it is doing or has done, for the rider.
+        text: String,
+        /// That it waits for him; none unless it does.
+        waiting_text: Option<String>,
+    },
+    /// The coach calls a tool. Goes with the next version of the protocol, as the two below.
     ToolStarted {
         /// In which conversation.
         conversation: Id<Conversation>,
@@ -185,6 +212,8 @@ pub enum ChatEvent {
         conversation: Id<Conversation>,
         /// What, for the rider.
         message: String,
+        /// The same.
+        text: String,
     },
     /// The turn is over: the next message can be sent.
     TurnEnded {
@@ -207,6 +236,10 @@ pub enum ChatEvent {
         changes: Vec<String>,
         /// It for the rider, with what he can do.
         message: String,
+        /// The same.
+        text: String,
+        /// What can be done about it. The commands are the app's.
+        offers: Vec<Offer>,
     },
     /// The page on which the rider signs in, to be opened for him. It may show a
     /// code, which goes back as [`ChatCommand::SignInCode`].
@@ -220,8 +253,97 @@ pub enum ChatEvent {
         /// Whether he gave it up.
         cancelled: bool,
     },
-    /// Something could not be done.
+    /// Something could not be done. Goes with the next version of the protocol.
     Failed(Failure),
+    /// Something could not be done.
+    Trouble {
+        /// What kind.
+        kind: FailureKind,
+        /// It for the rider: what is wrong and what he can do.
+        text: String,
+        /// For a limit that is reached: when it starts afresh, if that is known.
+        retry_unix_ms: Option<i64>,
+        /// That in words: "Tue 22 Dec, 18:41".
+        retry_text: Option<String>,
+        /// What can be done about it. The commands are the chat's.
+        offers: Vec<Offer>,
+    },
+}
+
+/// Where a call of a tool stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallState {
+    /// It is being carried out.
+    Running,
+    /// It waits for the rider's answer.
+    Waiting,
+    /// It has worked.
+    Done,
+    /// It could not do it.
+    Failed,
+}
+
+/// What stands at the end of the words for a call that waits.
+const WAITS: &str = " (waiting for you)";
+
+impl ChatEvent {
+    /// Whether the coach can be reached.
+    #[must_use]
+    pub fn connection(status: &Status) -> Self {
+        let (state, text, version) = match status {
+            Status::Ready { version } => {
+                let text = "The coach is ready.".to_owned();
+                (CoachState::Ready, text, Some(version.clone()))
+            }
+            Status::Unavailable(failure) => {
+                let state = match failure.kind {
+                    FailureKind::NotInstalled => CoachState::NotInstalled,
+                    FailureKind::NotLoggedIn => CoachState::NotSignedIn,
+                    _ => CoachState::Failed,
+                };
+                (state, failure.message.clone(), None)
+            }
+        };
+        Self::Connection {
+            state,
+            text,
+            version,
+        }
+    }
+
+    /// Something could not be done. `in_words` says a moment for the rider.
+    #[must_use]
+    pub fn trouble(failure: &Failure, in_words: impl Fn(i64) -> String) -> Self {
+        Self::Trouble {
+            kind: failure.kind,
+            text: failure.message.clone(),
+            retry_unix_ms: failure.retry_at_unix_ms,
+            retry_text: failure.retry_at_unix_ms.map(in_words),
+            offers: failure.offers(),
+        }
+    }
+
+    fn tool(conversation: Id<Conversation>, call: &str, tool: &str, state: ToolState) -> Self {
+        let label = tool_label(tool, state);
+        let (text, waits) = match label.strip_suffix(WAITS) {
+            Some(text) => (text.to_owned(), true),
+            None => (label, false),
+        };
+        Self::Tool {
+            conversation,
+            call: call.to_owned(),
+            tool: tool.to_owned(),
+            state: match state {
+                ToolState::Running if waits => CallState::Waiting,
+                ToolState::Running => CallState::Running,
+                ToolState::Done => CallState::Done,
+                ToolState::Failed => CallState::Failed,
+            },
+            text,
+            waiting_text: waits.then(|| "Waiting for your answer".to_owned()),
+        }
+    }
 }
 
 /// The chat service, as its users hold it. Dropping it shuts it down.
@@ -367,7 +489,12 @@ impl Service {
     }
 
     fn fail(&self, kind: FailureKind, message: impl ToString) {
-        self.tell(ChatEvent::Failed(Failure::new(kind, message.to_string())));
+        self.tell_failure(Failure::new(kind, message.to_string()));
+    }
+
+    fn tell_failure(&self, failure: Failure) {
+        self.tell(ChatEvent::trouble(&failure, |at| self.app.moment_text(at)));
+        self.tell(ChatEvent::Failed(failure));
     }
 
     /// Says what is new among the proposals of the coach, made here or by a
@@ -384,6 +511,8 @@ impl Service {
                     proposal: card.id,
                     changes: card.changes.clone(),
                     message: free_change_notice(),
+                    text: free_change_notice(),
+                    offers: card.offers.clone(),
                 });
             }
         }
@@ -405,7 +534,9 @@ impl Service {
                 let status = self.backend.status();
                 let events = self.events.clone();
                 tokio::spawn(async move {
-                    let _ = events.send(ChatEvent::Status(status.await));
+                    let status = status.await;
+                    let _ = events.send(ChatEvent::connection(&status));
+                    let _ = events.send(ChatEvent::Status(status));
                 });
             }
             ChatCommand::Preview { proposal } => self.preview(proposal).await,
@@ -466,6 +597,7 @@ impl Service {
                 // The child is started anew, and takes the new login up.
                 self.started = None;
                 self.tell(ChatEvent::SignInEnded { cancelled: false });
+                self.tell(ChatEvent::connection(&status));
                 self.tell(ChatEvent::Status(status));
             }
             Some(SignInStep::Cancelled) | None => {
@@ -584,7 +716,7 @@ impl Service {
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
         if self.calls.get(&conversation) >= Some(&CALLS_IN_A_CONVERSATION) {
-            return self.tell(ChatEvent::Failed(too_much_in_the_conversation()));
+            return self.tell_failure(too_much_in_the_conversation());
         }
         // Before the message is kept, so that a digest does not tell of it.
         if let Err(error) = self.take_up(conversation).await {
@@ -705,6 +837,12 @@ impl Service {
                 running.is_broken = !running.text.is_empty();
                 let label = tool_label(&tool, ToolState::Running);
                 let done_label = tool_label(&tool, ToolState::Done);
+                self.tell(ChatEvent::tool(
+                    conversation,
+                    &call,
+                    &tool,
+                    ToolState::Running,
+                ));
                 self.tell(ChatEvent::ToolStarted {
                     conversation,
                     call,
@@ -720,6 +858,7 @@ impl Service {
                     ToolState::Done
                 };
                 let label = tool_label(&tool, state);
+                self.tell(ChatEvent::tool(conversation, &call, &tool, state));
                 self.tell(ChatEvent::ToolFinished {
                     conversation,
                     call,
@@ -730,6 +869,7 @@ impl Service {
             }
             TurnEvent::Retrying(message) => self.tell(ChatEvent::Retrying {
                 conversation,
+                text: message.clone(),
                 message,
             }),
             TurnEvent::Ended(usage) => self.end(TurnOutcome::Answered, Some(usage), None).await,
@@ -774,7 +914,7 @@ impl Service {
                 proposals: Vec::new(),
             };
             self.keep(conversation, message).await;
-            self.tell(ChatEvent::Failed(failure));
+            self.tell_failure(failure);
             // Whatever failed, the next message starts the backend afresh.
             self.started = None;
             self.told.remove(&conversation);

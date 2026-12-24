@@ -69,6 +69,54 @@ pub struct StepLine {
     pub cadence: Option<String>,
 }
 
+/// A step of a workout as it is laid out on the strip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreviewStep {
+    /// Its name, as the rider counts: "Sweet spot 1 of 3".
+    pub name: String,
+    /// How long it is.
+    pub length: Span,
+    /// Its target in words: "171 W", or "90 % FTP" without an FTP.
+    pub target_text: String,
+    /// Which of the lines it is of, from 0.
+    pub line: usize,
+}
+
+/// The lines of a workout in the order in which its steps are ridden.
+fn laid_out(nodes: &[Node], line: &mut usize) -> Vec<usize> {
+    let mut order = Vec::new();
+    for node in nodes {
+        match node {
+            Node::Step(_) => {
+                order.push(*line);
+                *line += 1;
+            }
+            Node::Repeat(repeat) => {
+                let round = laid_out(&repeat.steps, line);
+                (0..repeat.times).for_each(|_| order.extend(&round));
+            }
+        }
+    }
+    order
+}
+
+fn steps(workout: &Workout, resolved: &ResolvedWorkout, lines: &[StepLine]) -> Vec<PreviewStep> {
+    let order = laid_out(&workout.steps, &mut 0);
+    let step = |(step, line): (_, usize)| {
+        let step = coach_session::Step::from(step);
+        PreviewStep {
+            name: step.name.to_string(),
+            length: Span::length(step.duration),
+            target_text: lines
+                .get(line)
+                .map(|line| line.target.clone())
+                .unwrap_or_default(),
+            line,
+        }
+    };
+    resolved.steps().iter().zip(order).map(step).collect()
+}
+
 /// A workout as it is shown.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct WorkoutPreview {
@@ -86,6 +134,8 @@ pub struct WorkoutPreview {
     /// What it is about in a sentence: "3 × 12 min at 167–175 W with 5 min easy
     /// between". Empty if it has no steps.
     pub sentence: String,
+    /// Its steps, repeats laid out: one for each block of the strip, in its order.
+    pub steps: Arc<[PreviewStep]>,
     /// Why it cannot be ridden by this rider, if so.
     pub problem: Option<String>,
     /// The same.
@@ -120,6 +170,7 @@ impl WorkoutPreview {
             load: summary.load.filter(|_| is_known),
             power_zones: zone_times(&summary.time_in_zones),
             blocks: blocks(&stretches(&resolved, share), ftp, &judge.zones).into(),
+            steps: steps(workout, &resolved, &base.lines).into(),
             ..base
         }
     }
@@ -342,5 +393,55 @@ mod tests {
                 .is_some_and(|why| why.contains("above the cap"))
         );
         assert_eq!(preview.duration.text, "10 min");
+    }
+
+    #[test]
+    fn each_block_has_its_step_in_words() {
+        use coach_core::workout::{Step, Target, Workout};
+        let step = |minutes: u64, percent, cue: &str| {
+            Step::new(Duration::from_secs(minutes * 60), Target::percent(percent)).with_cue(cue)
+        };
+        let set = [step(10, 90.0, "Hard"), step(5, 50.0, "Easy")];
+        let workout = Workout::new("Two")
+            .step(step(10, 60.0, "Warm-up"))
+            .repeat(2, &set);
+        let judge = |ftp| Judge {
+            ftp,
+            zones: PowerZones::default(),
+        };
+        let preview = WorkoutPreview::of(&workout, &judge(Some(Watts(200))), 100);
+        assert_eq!(preview.steps.len(), preview.blocks.len());
+        let told = |preview: &WorkoutPreview| -> Vec<(String, String, String, usize)> {
+            let steps = preview.steps.iter();
+            steps
+                .map(|s| {
+                    (
+                        s.name.clone(),
+                        s.length.text.clone(),
+                        s.target_text.clone(),
+                        s.line,
+                    )
+                })
+                .collect()
+        };
+        let is = |name: &str, length: &str, target: &str, line| {
+            (name.to_owned(), length.to_owned(), target.to_owned(), line)
+        };
+        assert_eq!(
+            told(&preview),
+            [
+                is("Warm-up", "10 min", "120 W", 0),
+                is("Hard 1 of 2", "10 min", "180 W", 1),
+                is("Easy", "5 min", "100 W", 2),
+                is("Hard 2 of 2", "10 min", "180 W", 1),
+                is("Easy", "5 min", "100 W", 2),
+            ]
+        );
+        // Without an FTP in the words of the workout.
+        let unknown = WorkoutPreview::of(&workout, &judge(None), 100);
+        assert_eq!(
+            told(&unknown)[1],
+            is("Hard 1 of 2", "10 min", "90 % FTP", 1)
+        );
     }
 }

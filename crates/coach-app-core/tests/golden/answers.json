@@ -78,7 +78,36 @@
         ],
         "problem": null,
         "problem_text": null,
-        "sentence": "25 × 1 min rising from 109 W to 412 W"
+        "sentence": "25 × 1 min rising from 109 W to 412 W",
+        "steps": [
+          {
+            "length": {
+              "s": 300.0,
+              "text": "5 min"
+            },
+            "line": 0,
+            "name": "Warm-up",
+            "target_text": "97 W"
+          },
+          {
+            "length": {
+              "s": 60.0,
+              "text": "1 min"
+            },
+            "line": 1,
+            "name": "Ramp",
+            "target_text": "109 W"
+          },
+          {
+            "length": {
+              "s": 60.0,
+              "text": "1 min"
+            },
+            "line": 2,
+            "name": "Ramp",
+            "target_text": "122 W"
+          }
+        ]
       },
       "workout": {
         "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
