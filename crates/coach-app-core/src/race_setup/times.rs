@@ -52,6 +52,8 @@ pub(super) enum Time {
 #[derive(Default)]
 pub(crate) struct Times {
     asked: Option<Asked>,
+    /// The app ends: nothing more is begun.
+    is_closed: bool,
 }
 
 struct Asked {
@@ -79,7 +81,7 @@ pub(super) fn ask(core: &Arc<Core>, question: Option<Question>) -> Time {
         return asked.time;
     }
     times.drop_asked();
-    let Some(question) = question else {
+    let Some(question) = question.filter(|_| !times.is_closed) else {
         return Time::Unknown;
     };
     let is_dropped = Arc::new(AtomicBool::new(false));
@@ -125,7 +127,113 @@ fn answer(app: &App, is_dropped: &Arc<AtomicBool>, time: Option<Duration>) {
     .forget();
 }
 
-/// Drops the work, as the app ends.
+/// Drops the work, as the app ends, and has none begun after it.
 pub(crate) fn close(core: &Core) {
-    lock(&core.race_times).drop_asked();
+    let mut times = lock(&core.race_times);
+    times.is_closed = true;
+    times.drop_asked();
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use coach_core::race::laps::Laps;
+    use coach_core::race::presets::{FieldLevel, Preset, Temper};
+    use coach_core::units::{GradePercent, Metres};
+    use coach_store::DataDir;
+
+    use super::*;
+    use crate::{DeviceSource, Options};
+
+    /// A race over so many metres of level road.
+    fn question(metres: f64) -> Question {
+        let course = Course::from_gradients(&[(Metres(metres), GradePercent(0.0))]).unwrap();
+        let preset = Preset {
+            level: FieldLevel::Even,
+            temper: Temper::Calm,
+        };
+        let plan = preset.plan(1, &Laps::new(&course, 1), 1);
+        Question {
+            race: plan.resolve(Watts(200), 70.0, &course).unwrap(),
+            course: Arc::new(course),
+            riding: RidingParameters::default(),
+            ftp: Watts(200),
+            mass_kg: 70.0,
+        }
+    }
+
+    /// Days of work in a test, unless somebody drops it.
+    const FOR_EVER: f64 = 1_500_000.0;
+
+    fn app() -> (tempfile::TempDir, App) {
+        let root = tempfile::tempdir().unwrap();
+        let devices = DeviceSource::Simulated { seed: 1 };
+        let app = App::attach(Options::new(DataDir::at(root.path()), devices)).unwrap();
+        (root, app)
+    }
+
+    /// What says that the work asked for last is dropped.
+    fn flag(app: &App) -> Arc<AtomicBool> {
+        let times = lock(&app.core().race_times);
+        Arc::clone(&times.asked.as_ref().unwrap().is_dropped)
+    }
+
+    /// Waits until nobody but the test has it any more: the work has ended.
+    async fn ended(flag: &Arc<AtomicBool>) {
+        let limit = Duration::from_secs(20);
+        let wait = async {
+            while Arc::strong_count(flag) > 1 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(limit, wait).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_work_on_a_race_that_is_no_longer_prepared_ends() {
+        let (_root, app) = app();
+        let core = app.core();
+        assert_eq!(ask(core, Some(question(FOR_EVER))), Time::Unfinished);
+        let first = flag(&app);
+        // Asked again it goes on.
+        assert_eq!(ask(core, Some(question(FOR_EVER))), Time::Unfinished);
+        assert!(Arc::ptr_eq(&first, &flag(&app)) && !first.load(Ordering::Relaxed));
+        // Another one takes its place.
+        assert_eq!(ask(core, Some(question(FOR_EVER + 1.0))), Time::Unfinished);
+        ended(&first).await;
+        // And none at all.
+        let second = flag(&app);
+        assert_eq!(ask(core, None), Time::Unknown);
+        ended(&second).await;
+        app.close().await;
+    }
+
+    #[tokio::test]
+    async fn an_answer_to_an_old_question_is_not_taken_for_one_to_the_present() {
+        let (_root, app) = app();
+        let core = app.core();
+        ask(core, Some(question(FOR_EVER)));
+        let old = flag(&app);
+        ask(core, Some(question(FOR_EVER + 1.0)));
+        // It was just done when the other one was asked.
+        answer(&app, &old, Some(Duration::from_secs(60)));
+        let now = || ask(core, Some(question(FOR_EVER + 1.0)));
+        assert_eq!(now(), Time::Unfinished);
+        answer(&app, &flag(&app), Some(Duration::from_secs(90)));
+        assert_eq!(now(), Time::About(Duration::from_secs(90)));
+        app.close().await;
+    }
+
+    #[tokio::test]
+    async fn nothing_is_begun_once_the_app_closes() {
+        let (_root, app) = app();
+        let core = app.core();
+        ask(core, Some(question(FOR_EVER)));
+        let running = flag(&app);
+        close(core);
+        ended(&running).await;
+        assert_eq!(ask(core, Some(question(FOR_EVER))), Time::Unknown);
+        assert!(lock(&core.race_times).asked.is_none());
+        app.close().await;
+    }
 }
