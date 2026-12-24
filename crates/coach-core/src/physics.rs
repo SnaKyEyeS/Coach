@@ -144,10 +144,20 @@ impl RidingParameters {
 
     /// What the wheel has to push with, in newtons.
     fn force_at(&self, speed: f64, gradient: GradePercent, shelter: f64, gaining: f64) -> f64 {
-        let slope = (f64::from(gradient.0) / 100.0).atan();
+        let slope = angle_of(gradient);
         self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
             + self.air_resistance(shelter) * speed * speed
             + (self.mass + self.wheel_mass) * gaining
+    }
+}
+
+/// The angle of a gradient, in radians. One that is not a finite number counts as flat, for
+/// everything here.
+fn angle_of(gradient: GradePercent) -> f64 {
+    if gradient.0.is_finite() {
+        (f64::from(gradient.0) / 100.0).atan()
+    } else {
+        0.0
     }
 }
 
@@ -324,11 +334,7 @@ impl VirtualBike {
         braking_n: f64,
         duration: Duration,
     ) {
-        let slope = if gradient.0.is_finite() {
-            (f64::from(gradient.0) / 100.0).atan()
-        } else {
-            0.0
-        };
+        let slope = angle_of(gradient);
         let steps = duration.div_duration_f64(MAX_STEP).ceil();
         if steps == 0.0 {
             return;
@@ -741,6 +747,26 @@ mod tests {
         assert!((own.work_to_lift(10.0) - 8038.2).abs() < 0.1);
         assert!(own.steady_speed(0.0, GradePercent(5.0), 0.0) < 1e-6);
         assert!(own.steady_speed(300.0, GradePercent(-20.0), 0.0) > 21.999);
+    }
+
+    #[test]
+    fn a_gradient_that_is_no_number_is_flat_for_forces_too() {
+        let own = RidingParameters::default();
+        let flat = GradePercent(0.0);
+        for gradient in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY].map(GradePercent) {
+            assert_eq!(
+                own.power_at(10.0, gradient, 0.3, 0.1),
+                own.power_at(10.0, flat, 0.3, 0.1)
+            );
+            assert_eq!(
+                own.braking_at(10.0, gradient, 0.0, -2.0),
+                own.braking_at(10.0, flat, 0.0, -2.0)
+            );
+            assert_eq!(
+                own.steady_speed(200.0, gradient, 0.0),
+                own.steady_speed(200.0, flat, 0.0)
+            );
+        }
     }
 
     #[test]
