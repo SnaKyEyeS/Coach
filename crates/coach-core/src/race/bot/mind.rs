@@ -4,6 +4,7 @@ use super::{Bot, Intent, Moment, SPARED, TIRED};
 use crate::race::curve::{Curve, value_at};
 use crate::race::road::{CLIMB, FILE, by_gradient, files, held_for, time_left};
 use crate::race::shelter::BICYCLE_LENGTH;
+use crate::race::sight::Wheels;
 
 /// How far away a wheel may be that a fresh bot rides up to, and one that is tired, in
 /// metres.
@@ -78,7 +79,7 @@ impl Bot {
         }
         self.wheel = match self.intent {
             Intent::Ride => self.reachable_wheel(at),
-            Intent::FallBack => at.sight.free_wheel(1.5, self.wheel),
+            Intent::FallBack => at.sight.free_wheel(Wheels::NotOfAttackers, 1.5, self.wheel),
             _ => None,
         };
         if self.wheel.is_some() {
@@ -122,7 +123,8 @@ impl Bot {
     fn reachable_wheel(&self, at: &Moment<'_>) -> Option<usize> {
         let (fresh, tired) = REACH;
         let within = tired + (fresh - tired) * (self.legs.freshness() / 0.6).min(1.0);
-        at.sight.free_wheel(within, self.wheel)
+        at.sight
+            .free_wheel(Wheels::NotOfAttackers, within, self.wheel)
     }
 
     fn next_intent(&mut self, at: &Moment<'_>) -> Intent {

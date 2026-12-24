@@ -45,6 +45,17 @@ pub(super) struct Seen {
     pub(super) is_home: bool,
 }
 
+/// Whose wheel may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Wheels {
+    /// Everybody's. For the person: whether he goes along with an attack he says with his
+    /// legs.
+    All,
+    /// Not that of one who attacks. For a bot, which makes up its mind about an attack by
+    /// itself.
+    NotOfAttackers,
+}
+
 /// The road as one rider sees it.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Sight<'a> {
@@ -159,7 +170,12 @@ impl<'a> Sight<'a> {
 
     /// The best wheel to sit on, among those within this gap that nobody else sits on. The
     /// one he has is preferred.
-    pub(super) fn free_wheel(&self, within_m: f64, present: Option<usize>) -> Option<usize> {
+    pub(super) fn free_wheel(
+        &self,
+        whose: Wheels,
+        within_m: f64,
+        present: Option<usize>,
+    ) -> Option<usize> {
         let cost = |index: usize, other: &Seen| {
             let stay = if present == Some(index) { 2.0 } else { 0.0 };
             // One who loses contact himself is no good wheel.
@@ -172,7 +188,7 @@ impl<'a> Sight<'a> {
             .filter(|(index, other)| {
                 !other.falls_back
                     && !other.comes_through
-                    && !other.attacks
+                    && (whose == Wheels::All || !other.attacks)
                     && self.ahead(other) > 0.5
                     && self.wheel(other).gap_m <= within_m
                     && !self.is_taken(*index)
@@ -319,7 +335,11 @@ mod tests {
             at(106.4, 0.5, 10.0),
             at(105.0, -0.5, 10.0),
         ];
-        let wheel = |riders: &[Seen]| look(riders, |sight| sight.free_wheel(12.0, None));
+        let wheel = |riders: &[Seen]| {
+            look(riders, |sight| {
+                sight.free_wheel(Wheels::NotOfAttackers, 12.0, None)
+            })
+        };
         assert_eq!(wheel(&riders), Some(1));
         // Who falls back, comes through or attacks is not to be followed.
         for flag in 0..3 {
@@ -330,8 +350,16 @@ mod tests {
             let next = if flag == 0 { 2 } else { 3 };
             assert_eq!(wheel(&riders), Some(next), "{flag}");
         }
+        // The person may go along with an attack.
+        riders[1].attacks = true;
+        let all = look(&riders, |sight| sight.free_wheel(Wheels::All, 12.0, None));
+        assert_eq!(all, Some(1));
+        riders[1].attacks = false;
         // Not one that is too far.
-        assert_eq!(look(&riders, |sight| sight.free_wheel(1.0, None)), None);
+        assert_eq!(
+            look(&riders, |sight| sight.free_wheel(Wheels::All, 1.0, None)),
+            None
+        );
         // One who loses the others is a worse wheel than those he loses.
         riders[1].place.along_m = 103.0;
         riders[2].place.along_m = 112.0;

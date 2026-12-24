@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bot::{BESIDE_THE_BUNCH, Moment};
 use super::drive::Wheel;
+use super::sight::Wheels;
 
 /// The most that the account holds, in joules: a second and a half of riding.
 pub(super) const MOST_KEPT: f64 = 300.0;
@@ -184,7 +185,7 @@ impl Hold {
         } else {
             LINED_UP_WITHIN
         };
-        self.wheel = sight.free_wheel(within, before);
+        self.wheel = sight.free_wheel(Wheels::All, within, before);
         let is_new = self.wheel != before;
         let wheel = self
             .wheel

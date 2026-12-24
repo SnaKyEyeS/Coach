@@ -709,3 +709,54 @@ fn on_a_level_road_he_loses_the_bunch_and_not_the_race() {
         assert!(me(&race).ranked.time_s.is_some() && race.is_over());
     }
 }
+
+/// The person goes along with an attack if his legs do: in the shelter of the one who tries
+/// to get away, and not beside it.
+#[test]
+fn the_human_can_follow_an_attack() {
+    let (mut held, mut saved, mut steps) = (0, 0.0, 0);
+    for seed in 0..6 {
+        let mut plan = plan(seed, (0..8).map(|n| bot(n, 3.5, Style::Steady)).collect());
+        plan.bots[3].orders.push(Order::Attack(Attack {
+            start: AttackStart::DistanceM(1500.0),
+            strength_percent_own_ftp: 170.0,
+            duration_s: 45,
+        }));
+        let mut race = start(&plan, &road(&[(6000.0, 0.0)]));
+        let mut begun = None;
+        while race.elapsed() < 300 * SECOND {
+            let now = race.elapsed().as_secs_f64();
+            let (me, him) = (me(&race), race.state.seen()[4]);
+            if him.attacks && begun.is_none() {
+                begun = Some(now);
+            }
+            // Before, what his wheel takes; then what the wheel of the one who goes does.
+            let gap = him.place.along_m - me.place.along_m - BICYCLE_LENGTH;
+            let watts = if begun.is_some() {
+                let wanted = him.speed + (0.35 * (gap - 0.8)).clamp(-1.0, 1.5);
+                let gain = 0.9 * (wanted - me.speed);
+                human().power_at(me.speed, GradePercent(0.0), me.shelter, gain)
+            } else {
+                race.human()
+                    .wheel
+                    .map_or(200.0, |wheel| 1.05 * wheel.power_w)
+            };
+            race.advance(Watts(watts.clamp(0.0, 700.0) as i16), STEP);
+            match begun.map(|begun| now - begun) {
+                Some(15.0..45.0) => {
+                    held += usize::from(race.human().stance == Stance::Holding);
+                    saved += me.shelter;
+                    steps += 1;
+                }
+                Some(45.0..) => break,
+                _ => {}
+            }
+        }
+    }
+    let steps = f64::from(steps);
+    assert!(
+        f64::from(held as u32) > 0.7 * steps,
+        "held {held} of {steps}"
+    );
+    assert!(saved > 0.2 * steps, "{}", saved / steps);
+}
