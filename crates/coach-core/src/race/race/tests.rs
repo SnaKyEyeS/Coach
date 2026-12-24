@@ -760,3 +760,41 @@ fn the_human_can_follow_an_attack() {
     );
     assert!(saved > 0.2 * steps, "{}", saved / steps);
 }
+
+/// The air does not know of the line: when the one ahead crosses it, nothing changes for the
+/// one behind.
+#[test]
+fn shelter_does_not_end_at_the_line() {
+    let mut largest: f64 = 0.0;
+    for seed in 0..4 {
+        let mut race = equal(seed, 11, &road(&[(1500.0, 0.0)]));
+        let mut is_after = false;
+        while !race.is_over() && race.elapsed() < 400 * SECOND {
+            let before = race.riders();
+            let wheel = race.human().wheel;
+            let watts = wheel.map_or(230.0, |wheel| 1.05 * wheel.power_w).min(700.0);
+            race.advance(Watts(watts as i16), STEP);
+            let home = |views: &[RiderView]| {
+                views
+                    .iter()
+                    .filter(|view| view.ranked.time_s.is_some())
+                    .count()
+            };
+            let after = race.riders();
+            // The step in which somebody comes home, and the next, which is the first to know.
+            let arrives = home(&after) != home(&before);
+            if !arrives && !is_after {
+                continue;
+            }
+            is_after = arrives;
+            for view in &after {
+                let was = before
+                    .iter()
+                    .find(|v| v.ranked.rider == view.ranked.rider)
+                    .unwrap();
+                largest = largest.max((view.shelter - was.shelter).abs());
+            }
+        }
+    }
+    assert!(largest < 0.1, "{largest}");
+}

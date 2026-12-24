@@ -8,8 +8,11 @@
 //! The rider is never in anybody's way and nobody is in his: he cannot steer, so where
 //! there is no way round he goes through. Two bots are never in the same place.
 //!
-//! Whoever has crossed the line rides on easily. He gives no shelter to those who still
-//! race and is not in their way.
+//! Whoever has crossed the line rides on easily. He keeps his place in the
+//! air, so nothing changes for the one behind him at the line. Those who still
+//! race no longer ride by him: they take nobody's wheel who is home, and do not steer around
+//! him. But he is still there, and as two bots are never in the same place he can hold up one
+//! who comes from behind.
 
 mod view;
 
@@ -378,10 +381,9 @@ impl RaceState {
         let mut near = Vec::with_capacity(seen.len());
         for (rider, mine) in self.riders.iter_mut().zip(seen) {
             near.clear();
-            let around = seen.iter().filter(|other| {
-                (other.place.along_m - mine.place.along_m).abs() < SHELTER_WITHIN
-                    && (mine.is_home || !other.is_home)
-            });
+            let around = seen
+                .iter()
+                .filter(|other| (other.place.along_m - mine.place.along_m).abs() < SHELTER_WITHIN);
             near.extend(around.map(|other| other.place));
             rider.shelter = shelter(mine.place, &near);
         }
