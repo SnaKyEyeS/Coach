@@ -7,6 +7,8 @@
 //! - One that was changed by hand stays as it is. What does not fit the road, such as an
 //!   attack at a climb it does not have, is kept, told, and left out of the race. It counts
 //!   again on a road where it fits.
+//! - Without a road, if its file cannot be read, there are the riders and nothing else: no
+//!   laps, no places and no attacks. Those that were planned by hand are kept.
 //!
 //! Distances count every lap, from the beginning of the course.
 
@@ -16,9 +18,10 @@ mod view;
 
 use std::sync::Arc;
 
+use coach_core::course::{AfterTheEnd, Course};
 use coach_core::model::LastRace;
 use coach_core::race::laps::Laps;
-use coach_core::race::plan::{RacePlan, Style};
+use coach_core::race::plan::Style;
 use coach_core::race::presets::Preset;
 use coach_core::race::resolve::ResolvedRace;
 use serde::{Deserialize, Serialize};
@@ -47,8 +50,9 @@ pub struct RaceSetupState {
 pub struct RaceSetup {
     /// It in a line: "Race against 11 riders at 90 to 105 % of your FTP, a few attacks".
     pub about_text: String,
-    /// The laps. On a road that is no loop there is one, "Start to finish".
-    pub laps: Amount,
+    /// The laps. On a road that is no loop there is one, "Start to finish"; none if the road
+    /// cannot be read.
+    pub laps: Option<Amount>,
     /// Whether the end of the road is its start, so that the laps can be chosen.
     pub is_loop: bool,
     /// From the start to the finish, over all laps; 0 if the road cannot be read.
@@ -121,7 +125,7 @@ pub struct RaceBot {
     pub ftp_w: Option<f64>,
     /// His body mass in kg: "55 kg", or "as you".
     pub mass: Amount,
-    /// The attacks planned for him.
+    /// The attacks planned for him; none is shown as long as the road cannot be read.
     pub attacks: Vec<RaceAttack>,
     /// What can be done with him: one more attack, another name, take him out.
     pub offers: Vec<Offer>,
@@ -188,8 +192,34 @@ struct Setup {
     /// It as it is kept.
     last: LastRace,
     ground: Ground,
+    /// Its road, or why there is none, in a sentence.
+    road: std::result::Result<Road, String>,
+}
+
+/// The road of a race.
+struct Road {
+    course: Arc<Course>,
     /// The laps that are ridden: one on a road that is no loop, whatever is wanted elsewhere.
     laps: Laps,
+}
+
+impl Road {
+    /// Of a road that is no loop there is one lap, however many are wanted.
+    fn new(course: Arc<Course>, wanted: u32) -> Self {
+        let count = if is_loop(&course) { wanted } else { 1 };
+        let laps = Laps::new(&course, count);
+        Self { course, laps }
+    }
+
+    fn is_loop(&self) -> bool {
+        is_loop(&self.course)
+    }
+}
+
+/// Whether its end is its start. A road that begins again with a jump is none: it is ridden
+/// once, from its start to its finish.
+fn is_loop(course: &Course) -> bool {
+    course.after_the_end() == AfterTheEnd::Loop
 }
 
 impl Setup {
@@ -199,30 +229,36 @@ impl Setup {
             return Ok(None);
         };
         let last = core.store.read(|reader| reader.last_race())?;
-        let mut last = last.unwrap_or_else(|| LastRace::first(None));
-        let laps = Laps::new(&ground.course, if ground.is_loop() { last.laps } else { 1 });
-        // As long as the road cannot be read the race stays that of the one before.
-        last = last.on(ground.problem.is_none().then_some(&laps));
-        Ok(Some(Self { last, ground, laps }))
+        let last = last.unwrap_or_else(|| LastRace::first(None));
+        let road = ground.road.clone();
+        let road = road.map(|course| Road::new(course, last.laps));
+        Ok(Some(Self {
+            // Without a road the race stays that of the one before.
+            last: last.on(road.as_ref().ok().map(|road| &road.laps)),
+            ground,
+            road,
+        }))
     }
 
-    /// The road; none if it cannot be read.
-    fn road(&self) -> Option<&Laps> {
-        self.ground.problem.is_none().then_some(&self.laps)
+    /// The laps; none without a road.
+    fn laps(&self) -> Option<&Laps> {
+        self.road.as_ref().ok().map(|road| &road.laps)
     }
 
-    /// Changes how many laps are wanted. A race that was not changed by hand has other
-    /// attacks then.
+    /// Changes how many laps are wanted on this road. A race that was not changed by hand has
+    /// other attacks then.
     fn set_laps(&mut self, count: u32) {
         self.last.laps = count;
-        self.laps = Laps::new(&self.ground.course, count);
-        self.last = self.last.clone().on(self.road());
+        if let Ok(road) = &mut self.road {
+            *road = Road::new(Arc::clone(&road.course), count);
+        }
+        self.last = self.last.clone().on(self.laps());
     }
 
     /// Has a preset make the riders and their attacks.
     fn make_anew(&mut self, preset: Preset, bots: u32) {
-        let road = self.road().cloned();
-        self.last.make_anew(preset, bots, road.as_ref());
+        let laps = self.laps().cloned();
+        self.last.make_anew(preset, bots, laps.as_ref());
     }
 
     /// How many riders there are with the rider himself.
@@ -230,23 +266,20 @@ impl Setup {
         self.last.bots.len() + 1
     }
 
-    /// The race as it can be ridden here: with the laps of this road, and without the attacks
-    /// that do not fit it.
-    fn fitting(&self) -> RacePlan {
-        let is_there = |start| self.laps.place(start).is_ok();
-        self.last.plan(self.laps.count(), is_there)
-    }
-
-    /// That in plain numbers, or why it cannot be ridden, in a sentence.
-    fn resolved(&self) -> std::result::Result<ResolvedRace, String> {
-        let ftp = self.ground.ftp.ok_or_else(|| NO_FTP.to_owned())?;
-        if !self.laps.has_room(self.riders()) {
-            return Err(TOO_SHORT.to_owned());
+    /// The race as it can be ridden here, in plain numbers: with the laps of this road, and
+    /// without the attacks that do not fit it. Or what keeps it from being ridden, in a
+    /// sentence each; that there is no road is not among them.
+    fn resolved(&self) -> std::result::Result<ResolvedRace, Vec<String>> {
+        let ftp = self.ground.ftp.ok_or_else(|| vec![NO_FTP.to_owned()])?;
+        let Road { course, laps } = self.road.as_ref().map_err(|_| Vec::new())?;
+        if !laps.has_room(self.riders()) {
+            return Err(vec![TOO_SHORT.to_owned()]);
         }
-        self.fitting()
-            .resolve(ftp, self.ground.mass_kg, &self.ground.course)
+        let is_there = |start| laps.place(start).is_ok();
+        let plan = self.last.plan(laps.count(), is_there);
+        plan.resolve(ftp, self.ground.mass_kg, course)
             // Nothing that is known to happen.
-            .map_err(|problems| format!("This race cannot be ridden: {problems}."))
+            .map_err(|problems| vec![format!("This race cannot be ridden: {problems}.")])
     }
 }
 
@@ -270,15 +303,14 @@ pub(crate) fn refresh(core: &Arc<Core>) -> Vec<String> {
         return Vec::new();
     };
     let resolved = setup.resolved();
-    let has_road = setup.ground.problem.is_none();
-    let race = resolved.as_ref().ok().filter(|_| has_road);
-    let question = race.and_then(|race| Question::of(race, &setup.ground));
+    let question = Question::of(&setup, resolved.as_ref().ok());
     let time = times::ask(core, question);
-    let race = view::of(&setup, &resolved, time);
+    let problems = resolved.err().unwrap_or_default();
+    let race = view::of(&setup, &problems, time);
     core.states.race_setup.publish(RaceSetupState {
         race: Some(Box::new(race)),
     });
-    resolved.err().into_iter().collect()
+    problems
 }
 
 impl App {

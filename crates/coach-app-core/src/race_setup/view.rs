@@ -6,11 +6,10 @@ use coach_core::model::{KeptAttack, KeptBot, MOST_ATTACKS};
 use coach_core::race::laps::{Laps, Misplaced};
 use coach_core::race::plan::{AttackStart, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, Style};
 use coach_core::race::presets::{FieldLevel, MOST_LAPS, Temper};
-use coach_core::race::resolve::ResolvedRace;
 
 use super::edit::{AttackChange, BotChange, ENOUGH, FULL};
 use super::times::Time;
-use super::{Amount, MarkKind, RaceAttack, RaceBot, RaceMark, RaceSetup, Setup};
+use super::{Amount, MarkKind, RaceAttack, RaceBot, RaceMark, RaceSetup, Road, Setup};
 use crate::command::Command;
 use crate::offer::{Action, Offer};
 use crate::review::FigureLine;
@@ -27,10 +26,10 @@ const STRENGTHS: [f64; 9] = [
 /// of five.
 const COARSE_FROM_MIN: f64 = 20.0;
 
-pub(super) fn of(setup: &Setup, resolved: &Result<ResolvedRace, String>, time: Time) -> RaceSetup {
-    let (last, laps) = (&setup.last, &setup.laps);
-    let has_road = setup.ground.problem.is_none();
-    let is_loop = setup.ground.is_loop();
+/// `problems` is what keeps the race from being ridden, besides its road.
+pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
+    let last = &setup.last;
+    let laps = setup.laps();
     let percents: Vec<f64> = last.bots.iter().map(|bot| bot.level_percent).collect();
     let bots: Vec<RaceBot> = last.bots.iter().map(|kept| bot(setup, kept)).collect();
     let attacks = bots.iter().map(|bot| bot.attacks.len()).sum();
@@ -40,62 +39,39 @@ pub(super) fn of(setup: &Setup, resolved: &Result<ResolvedRace, String>, time: T
         Time::About(time) => Some(rounded(time)),
         Time::Unfinished | Time::Unknown => None,
     };
-    let time_text = match (time, &duration) {
-        (_, Some(duration)) => format!("about {}", duration.text),
-        (Time::Unfinished, None) => "estimating…".to_owned(),
-        (_, None) => MISSING.to_owned(),
-    };
     let left_out = bots
         .iter()
         .flat_map(|bot| &bot.attacks)
         .filter(|attack| attack.problem_text.is_some())
         .count();
-    let problems = [
-        setup.ground.problem.clone(),
-        resolved.as_ref().err().cloned(),
-        match left_out {
-            0 => None,
-            _ if !has_road => None,
-            1 => Some("One attack does not fit this road and is left out.".to_owned()),
-            count => Some(format!(
-                "{count} attacks do not fit this road and are left out."
-            )),
-        },
-    ];
-    let problems: Vec<String> = problems.into_iter().flatten().collect();
-    let duration_s = duration.as_ref().map_or(0.0, |span| span.s);
+    let left_out = match left_out {
+        0 => None,
+        1 => Some("One attack does not fit this road and is left out.".to_owned()),
+        count => Some(format!(
+            "{count} attacks do not fit this road and are left out."
+        )),
+    };
+    let no_road = setup.road.as_ref().err().cloned();
+    let problems = no_road.into_iter().chain(problems.iter().cloned());
+    let problems: Vec<String> = problems.chain(left_out).collect();
+    let who = match count {
+        1 => "one rider".to_owned(),
+        count => format!("{count} riders"),
+    };
+    let about = format!("Race against {who} at {level_text}");
+    let road = setup.road.as_ref().ok();
     RaceSetup {
-        about_text: format!(
-            "Race against {} at {level_text}, {temper_text}",
-            match count {
-                1 => "one rider".to_owned(),
-                count => format!("{count} riders"),
-            }
-        ),
-        laps: Amount {
-            value: laps.count(),
-            least: 1,
-            most: if is_loop { MOST_LAPS } else { 1 },
-            text: match laps.count() {
-                _ if !is_loop => "Start to finish".to_owned(),
-                1 => "1 lap".to_owned(),
-                count => format!("{count} laps"),
-            },
+        about_text: match laps {
+            Some(_) => format!("{about}, {temper_text}"),
+            None => about,
         },
-        is_loop,
-        length_m: if has_road { laps.finish_m() } else { 0.0 },
+        laps: road.map(laps_amount),
+        is_loop: road.is_some_and(Road::is_loop),
+        length_m: laps.map_or(0.0, Laps::finish_m),
+        figures: road.map_or_else(Vec::new, |road| figures(road, time, duration.as_ref())),
         duration,
-        figures: if has_road {
-            figures(setup, time_text, duration_s)
-        } else {
-            Vec::new()
-        },
         start_text: "0 km".to_owned(),
-        end_text: if has_road {
-            road_length(laps.finish_m())
-        } else {
-            String::new()
-        },
+        end_text: laps.map_or_else(String::new, |laps| road_length(laps.finish_m())),
         bot_count: Amount {
             value: count,
             least: 1,
@@ -110,7 +86,7 @@ pub(super) fn of(setup: &Setup, resolved: &Result<ResolvedRace, String>, time: T
             0 => "None planned".to_owned(),
             count => format!("{count} planned"),
         },
-        marks: marks(setup, &bots),
+        marks: laps.map_or_else(Vec::new, |laps| marks(laps, &bots)),
         bots,
         is_customized: last.is_customized,
         offers: vec![
@@ -165,8 +141,27 @@ fn rounded(time: Duration) -> Span {
     Span::length(Duration::from_secs(minutes as u64 * 60))
 }
 
-fn figures(setup: &Setup, time_text: String, duration_s: f64) -> Vec<FigureLine> {
-    let (course, laps) = (&setup.ground.course, &setup.laps);
+fn laps_amount(road: &Road) -> Amount {
+    let is_loop = road.is_loop();
+    Amount {
+        value: road.laps.count(),
+        least: 1,
+        most: if is_loop { MOST_LAPS } else { 1 },
+        text: match road.laps.count() {
+            _ if !is_loop => "Start to finish".to_owned(),
+            1 => "1 lap".to_owned(),
+            count => format!("{count} laps"),
+        },
+    }
+}
+
+fn figures(road: &Road, time: Time, duration: Option<&Span>) -> Vec<FigureLine> {
+    let Road { course, laps } = road;
+    let (duration_s, time_text) = match (time, duration) {
+        (_, Some(duration)) => (duration.s, format!("about {}", duration.text)),
+        (Time::Unfinished, None) => (0.0, "estimating…".to_owned()),
+        (_, None) => (0.0, MISSING.to_owned()),
+    };
     let ascent = course.ascent().0 * f64::from(laps.count());
     // Downhill all the way it is none, and no "-0 %".
     let steepest = f64::from(course.steepest().0.max(0.0));
@@ -296,11 +291,10 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
                 None => "as you".to_owned(),
             },
         },
-        attacks: plan
-            .attacks
-            .iter()
-            .map(|kept| attack(setup, plan, kept, ftp_w))
-            .collect(),
+        attacks: setup.laps().map_or_else(Vec::new, |laps| {
+            let kept = plan.attacks.iter();
+            kept.map(|kept| attack(laps, plan, kept, ftp_w)).collect()
+        }),
         offers: vec![
             Offer::new(Action::Add, "Add an attack", add).unless(no_attack),
             Offer::to_ask(Action::Rename, "Rename"),
@@ -321,7 +315,7 @@ fn with_present<T: PartialOrd + Copy>(offered: &[T], present: T) -> Vec<T> {
     before.chain([&present]).chain(after).copied().collect()
 }
 
-fn attack(setup: &Setup, bot: &KeptBot, kept: &KeptAttack, ftp_w: Option<f64>) -> RaceAttack {
+fn attack(laps: &Laps, bot: &KeptBot, kept: &KeptAttack, ftp_w: Option<f64>) -> RaceAttack {
     let (id, attack) = (kept.id.clone(), &kept.attack);
     let edit = |change: AttackChange| Command::EditRaceAttack {
         attack_id: id.clone(),
@@ -345,12 +339,11 @@ fn attack(setup: &Setup, bot: &KeptBot, kept: &KeptAttack, ftp_w: Option<f64>) -
             edit(AttackChange::StrengthPercent(percent.round() as u32)),
         )
     };
-    let place = setup.laps.place(attack.start);
-    let has_road = setup.ground.problem.is_none();
+    let place = laps.place(attack.start);
     let duration = Span::length(Duration::from_secs(attack.duration_s.into()));
-    let at_text = place_text(attack.start, &setup.laps);
+    let at_text = place_text(attack.start, laps);
     RaceAttack {
-        at_m: place.ok().filter(|_| has_road),
+        at_m: place.ok(),
         text: format!("{at_text} · {}", duration.text),
         at_text,
         duration,
@@ -364,7 +357,7 @@ fn attack(setup: &Setup, bot: &KeptBot, kept: &KeptAttack, ftp_w: Option<f64>) -
             .into_iter()
             .map(gives)
             .collect(),
-        problem_text: place.err().filter(|_| has_road).map(misplaced_text),
+        problem_text: place.err().map(misplaced_text),
         offers: vec![Offer::new(
             Action::Remove,
             "Remove",
@@ -404,12 +397,9 @@ fn misplaced_text(why: Misplaced) -> String {
 }
 
 /// Where the laps begin and the attacks do, in the order of the road.
-fn marks(setup: &Setup, bots: &[RaceBot]) -> Vec<RaceMark> {
-    if setup.ground.problem.is_some() {
-        return Vec::new();
-    }
-    let laps = (2..=setup.laps.count()).map(|lap| {
-        let at_m = setup.laps.lap_m() * f64::from(lap - 1);
+fn marks(laps: &Laps, bots: &[RaceBot]) -> Vec<RaceMark> {
+    let seams = (2..=laps.count()).map(|lap| {
+        let at_m = laps.lap_m() * f64::from(lap - 1);
         RaceMark {
             id: format!("lap {lap}"),
             at_m,
@@ -431,7 +421,7 @@ fn marks(setup: &Setup, bots: &[RaceBot]) -> Vec<RaceMark> {
             })
         })
     });
-    let mut marks: Vec<RaceMark> = laps.chain(attacks).collect();
+    let mut marks: Vec<RaceMark> = seams.chain(attacks).collect();
     marks.sort_by(|a, b| a.at_m.total_cmp(&b.at_m));
     marks
 }
@@ -444,7 +434,7 @@ pub(super) fn mark_of(setup: &Setup, attack_id: &str) -> Option<RaceMark> {
         .iter()
         .map(|kept| bot(setup, kept))
         .collect();
-    let mut marks = marks(setup, &bots).into_iter();
+    let mut marks = marks(setup.laps()?, &bots).into_iter();
     marks.find(|mark| mark.kind == MarkKind::Attack && mark.id == attack_id)
 }
 

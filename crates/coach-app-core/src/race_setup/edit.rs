@@ -2,6 +2,7 @@
 //! their attacks make the race one that was changed by hand.
 
 use coach_core::model::{KeptBot, MOST_ATTACKS};
+use coach_core::race::laps::Laps;
 use coach_core::race::plan::{
     Attack, AttackStart, DURATION_S, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, STRENGTH_PERCENT, Style,
 };
@@ -79,38 +80,46 @@ impl Setup {
             .ok_or_else(|| gone("attack"))
     }
 
-    /// Why nobody can be given an attack on this road; none if one can.
-    pub(super) fn no_attack(&self) -> Option<String> {
-        self.ground.problem.clone().or_else(|| {
-            let is_open = self.laps.open_road(self.riders()).is_some();
-            (!is_open).then(|| "This race is too short for an attack.".to_owned())
-        })
+    /// The laps on which an attack can be planned, or why none can.
+    fn open_laps(&self) -> std::result::Result<&Laps, String> {
+        let laps = self.road.as_ref().map(|road| &road.laps);
+        let laps = laps.map_err(Clone::clone)?;
+        if laps.open_road(self.riders()).is_some() {
+            Ok(laps)
+        } else {
+            Err("This race is too short for an attack.".to_owned())
+        }
     }
 
-    /// The start that is meant by a place on the profile.
-    fn start_near(&self, at_m: f64) -> Result<AttackStart> {
-        if let Some(why) = self.no_attack() {
-            return Err(AppError::Conflict(why));
-        }
-        let start = self.laps.start_near(at_m, self.riders());
+    /// Why nobody can be given an attack on this road; none if one can.
+    pub(super) fn no_attack(&self) -> Option<String> {
+        self.open_laps().err()
+    }
+
+    /// The start that is meant by a place on the profile; the best one there is if none is
+    /// given.
+    fn start_near(&self, at_m: Option<f64>) -> Result<AttackStart> {
+        let laps = self.open_laps().map_err(AppError::Conflict)?;
+        let at_m = at_m.unwrap_or_else(|| self.free_place(laps));
+        let start = laps.start_near(at_m, self.riders());
         start.ok_or_else(|| AppError::Conflict("There is no such place.".to_owned()))
     }
 
     /// Where a new attack goes if nobody says where: to the last climb at which there is none
     /// yet, else to the end of the race, or before that where there is room.
-    fn free_place(&self) -> f64 {
-        let finish = self.laps.finish_m();
+    fn free_place(&self, laps: &Laps) -> f64 {
+        let finish = laps.finish_m();
         let attacks = self.last.bots.iter().flat_map(|bot| &bot.attacks);
         let taken: Vec<f64> = attacks
-            .filter_map(|kept| self.laps.place(kept.attack.start).ok())
+            .filter_map(|kept| laps.place(kept.attack.start).ok())
             .collect();
         let is_free = |at: &f64| {
             taken
                 .iter()
                 .all(|other| (other - at).abs() > finish * SAME_PLACE)
         };
-        let open = self.laps.open_road(self.riders()).unwrap_or_default();
-        let feet: Vec<f64> = self.laps.feet().map(|foot| foot.at_m).collect();
+        let open = laps.open_road(self.riders()).unwrap_or_default();
+        let feet: Vec<f64> = laps.feet().map(|foot| foot.at_m).collect();
         let feet = feet
             .into_iter()
             .rev()
@@ -181,7 +190,7 @@ impl Setup {
     }
 
     fn add_attack(&mut self, id: &str, at_m: Option<f64>) -> Result<String> {
-        let start = self.start_near(at_m.unwrap_or_else(|| self.free_place()))?;
+        let start = self.start_near(at_m)?;
         if self.bot(id)?.attacks.len() >= MOST_ATTACKS {
             return Err(AppError::Conflict(ENOUGH.to_owned()));
         }
@@ -199,7 +208,9 @@ impl App {
     /// Has the race go over so many laps, on a road that is a loop.
     pub fn set_race_laps(&self, laps: u32) -> Reply<()> {
         self.change_race(move |setup| {
-            if !setup.ground.is_loop() {
+            let road = setup.road.as_ref();
+            let road = road.map_err(|why| AppError::Conflict(why.clone()))?;
+            if !road.is_loop() {
                 return Err(AppError::Conflict(
                     "This road is no loop: it is ridden once, from its start to its finish."
                         .to_owned(),
@@ -248,8 +259,8 @@ impl App {
     /// as far as the rider does the same.
     pub fn shuffle_race(&self) -> Reply<()> {
         self.change_race(|setup| {
-            let road = setup.road().cloned();
-            setup.last.shuffle(road.as_ref());
+            let laps = setup.laps().cloned();
+            setup.last.shuffle(laps.as_ref());
             Ok(())
         })
     }
@@ -302,7 +313,7 @@ impl App {
     /// start or into the sprint.
     pub fn move_race_attack(&self, attack_id: String, at_m: f64) -> Reply<RaceMark> {
         self.edit_race(move |setup| {
-            let start = setup.start_near(at_m)?;
+            let start = setup.start_near(Some(at_m))?;
             setup.attack(&attack_id)?.start = start;
             setup.placed(&attack_id)
         })

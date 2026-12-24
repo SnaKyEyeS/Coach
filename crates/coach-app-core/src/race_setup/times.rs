@@ -11,8 +11,8 @@ use coach_core::race::estimate::estimate;
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 
+use super::Setup;
 use crate::app::{App, Core, lock};
-use crate::prepare::Ground;
 
 /// Everything that the time depends on.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,14 +25,14 @@ pub(super) struct Question {
 }
 
 impl Question {
-    /// None without an FTP.
-    pub(super) fn of(race: &ResolvedRace, ground: &Ground) -> Option<Self> {
+    /// None without a race that can be ridden.
+    pub(super) fn of(setup: &Setup, race: Option<&ResolvedRace>) -> Option<Self> {
         Some(Self {
-            race: race.clone(),
-            course: Arc::clone(&ground.course),
-            riding: ground.riding,
-            ftp: ground.ftp?,
-            mass_kg: ground.mass_kg,
+            race: race?.clone(),
+            course: Arc::clone(&setup.road.as_ref().ok()?.course),
+            riding: setup.ground.riding,
+            ftp: setup.ground.ftp?,
+            mass_kg: setup.ground.mass_kg,
         })
     }
 }

@@ -8,7 +8,7 @@ mod common;
 use coach_app_core::App;
 use coach_app_core::command::{Answer, Command, Failure};
 use coach_app_core::prepare::RideChoice;
-use coach_app_core::race_setup::RaceSetup;
+use coach_app_core::race_setup::{Amount, RaceSetup};
 use coach_core::model::ProfileValue;
 use common::{Bench, TODAY, clock, make_worlds, options};
 use serde_json::{Value, json};
@@ -107,6 +107,10 @@ fn figure(race: &RaceSetup, key: &str) -> (f64, String) {
     let figure = race.figures.iter().find(|figure| figure.key == key);
     let figure = figure.unwrap();
     (figure.value, figure.text.clone())
+}
+
+fn laps(race: &RaceSetup) -> Amount {
+    race.laps.clone().expect("no road")
 }
 
 /// What the rider of this name is known by.
@@ -404,15 +408,15 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     let add = json!({"add_race_attack": {"bot_id": dora, "at_m": null}});
     send(app, add).await;
     let by_hand = race(app);
-    assert_eq!(by_hand.laps.value, 7);
+    assert_eq!(laps(&by_hand).value, 7);
     let dora = |race: &RaceSetup| race.bots[3].attacks.last().unwrap().clone();
     assert_eq!(dora(&by_hand).at_text, "Lap 7, climb 1");
 
     // A road that is no loop is ridden once.
     go_to(app, "climb", "main").await;
     let once = race(app);
-    assert_eq!((once.laps.value, once.laps.most), (1, 1));
-    assert_eq!(once.laps.text, "Start to finish");
+    assert_eq!((laps(&once).value, laps(&once).most), (1, 1));
+    assert_eq!(laps(&once).text, "Start to finish");
     assert_eq!(
         dora(&once).problem_text.as_deref(),
         Some("This race has only 1 climb: the attack is left out.")
@@ -421,8 +425,8 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     assert!(once.marks.iter().all(|mark| mark.label != "Dora"));
     let told = once.problem_text.unwrap();
     assert!(told.contains("left out"), "{told}");
-    let laps = refused(app, json!({"set_race_laps": {"laps": 3}})).await;
-    assert!(laps.starts_with("This road is no loop"), "{laps}");
+    let no_loop = refused(app, json!({"set_race_laps": {"laps": 3}})).await;
+    assert!(no_loop.starts_with("This road is no loop"), "{no_loop}");
     // It is timed without them, and changed as anywhere.
     timed(app).await;
     send(
@@ -434,7 +438,7 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     // Back on the first one everything is there again.
     go_to(app, "round_hill", "main").await;
     let back = race(app);
-    assert_eq!((back.laps.value, &back.problem_text), (7, &None));
+    assert_eq!((laps(&back).value, &back.problem_text), (7, &None));
     assert_eq!(back.bots[..], by_hand.bots[1..]);
 
     // With fewer laps some of it does not fit either.
@@ -498,20 +502,27 @@ async fn a_road_that_cannot_be_raced_says_why() {
         (gone.figures.len(), gone.marks.len(), gone.length_m),
         (0, 0, 0.0)
     );
+    assert_eq!((&gone.laps, gone.is_loop), (&None, false));
     assert!(
         gone.bots
             .iter()
             .flat_map(|bot| &bot.attacks)
             .all(|a| a.at_m.is_none())
     );
+    let reason = refused(app, json!({"set_race_laps": {"laps": 9}})).await;
+    assert_eq!(reason, told);
+    let add = offer(&seen(app)["bots"][0]["offers"], "Add an attack");
+    assert_eq!(add["refused_text"], told);
     // The riders can be changed all the same, and are there on the next road.
-    send(
-        app,
-        json!({"remove_race_bot": {"bot_id": id_of(app, "Anna")}}),
-    )
-    .await;
+    send(app, json!({"choose_race_temper": {"temper": "lively"}})).await;
+    let lively = race(app);
+    assert!(lively.bots.iter().all(|bot| bot.attacks.is_empty()));
+    assert_eq!(lively.figures, []);
     go_to(app, "round_hill", "main").await;
-    assert_eq!((race(app).bots.len(), race(app).problem_text), (10, None));
+    let there = race(app);
+    assert_eq!((laps(&there).value, there.problem_text), (3, None));
+    let attacks = there.bots.iter().flat_map(|bot| &bot.attacks);
+    assert_eq!(attacks.count(), 4);
     app.close().await;
 }
 

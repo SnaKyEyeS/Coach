@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
-use coach_core::course::{AfterTheEnd, Course, CourseError};
+use coach_core::course::{Course, CourseError};
 use coach_core::physics::{DEFAULT_RIDER_MASS, RidingParameters};
 use coach_core::units::{GradePercent, Metres, Watts};
 
 use super::{Place, RideChoice, course_of, riding};
 use crate::app::{Core, lock};
-use crate::error::{AppError, Result};
+use crate::error::Result;
 use crate::worlds;
 
 /// Why no race can be ridden, whatever is chosen; none once the ride knows them. This is the
@@ -24,24 +24,14 @@ const FLAT_LAP: Metres = Metres(5000.0);
 
 /// Where a race goes, and who rides it.
 pub(crate) struct Ground {
-    /// The road; the flat one if there is a problem with it.
-    pub(crate) course: Arc<Course>,
-    /// Why the road that is chosen cannot be ridden, in a sentence; none if it can.
-    pub(crate) problem: Option<String>,
+    /// The road, or why the one that is chosen cannot be ridden, in a sentence.
+    pub(crate) road: std::result::Result<Arc<Course>, String>,
     /// The rider's FTP, if he has one.
     pub(crate) ftp: Option<Watts>,
     /// His body mass in kg; a usual one if he has not said it.
     pub(crate) mass_kg: f64,
     /// He on his bicycle.
     pub(crate) riding: RidingParameters,
-}
-
-impl Ground {
-    /// Whether its end is its start. A road that begins again with a jump is none: it is
-    /// ridden once, from its start to its finish.
-    pub(crate) fn is_loop(&self) -> bool {
-        self.course.after_the_end() == AfterTheEnd::Loop
-    }
 }
 
 impl RideChoice {
@@ -78,17 +68,15 @@ pub(crate) fn ground(core: &Core) -> Result<Option<Ground>> {
     let rider = core.store.read(|reader| Ok(core.rider(reader)))??;
     let today = rider.profile.on(rider.today);
     let mass = overrides.weight_kg.map(f64::from).or(today.weight_kg);
-    let (course, problem) = match road(core, &place) {
-        Ok(course) => (course, None),
-        Err(error) => (None, Some(format!("The course cannot be read: {error}."))),
-    };
-    let course = match course {
-        Some(course) => course,
-        None => Arc::new(flat_lap().map_err(|error| AppError::Ride(error.to_string()))?),
+    let road = match road(core, &place) {
+        Ok(Some(course)) => Ok(course),
+        Ok(None) => flat_lap()
+            .map(Arc::new)
+            .map_err(|error| format!("There is no road: {error}.")),
+        Err(error) => Err(format!("The course cannot be read: {error}.")),
     };
     Ok(Some(Ground {
-        course,
-        problem,
+        road,
         ftp: overrides.ftp_w.map(Watts).or_else(|| today.ftp_indoors()),
         mass_kg: mass.unwrap_or(DEFAULT_RIDER_MASS),
         riding: riding(core, mass)?,
