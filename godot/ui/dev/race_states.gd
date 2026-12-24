@@ -29,6 +29,13 @@ static func can_start(replay: ReplayCore) -> void:
 	replay.set_area("preparation", preparation)
 
 
+## What the core says beside Start to a rider who has not given his weight.
+static func weight_unknown(replay: ReplayCore) -> void:
+	var preparation := _of(replay, "preparation")
+	preparation.remarks = ["Your weight is not set: speed and distance are those of a rider of 70 kg."]
+	replay.set_area("preparation", preparation)
+
+
 static func setup(replay: ReplayCore) -> Dictionary:
 	return _of(replay, "race_setup").race
 

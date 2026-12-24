@@ -1,6 +1,7 @@
 extends VBoxContainer
-## The pop-up "Riders and attacks" of the Race page: a row for each rider, the
-## profile with the attacks as flags that can be dragged, one more rider, the
+## The pop-up "Riders and attacks" of the Race page: a row for each rider, in
+## quiet words until the pointer or the keyboard is on it and shows what can be
+## changed, in the same places; the profile with the attacks as flags that can be dragged, one more rider, the
 ## same race with other events. An attack's chip gives way to what can be
 ## changed about it, in the same pop-up: Escape goes back from there. All of it
 ## in the core's words and offers (`race_setup`), and every name and id taken
@@ -8,14 +9,27 @@ extends VBoxContainer
 
 signal done
 
-## How wide it is, and the profile under the list.
-const WIDTH := 1040.0
+## How wide it is, and the profile under the list; less high in a low window.
+const WIDTH := 1100.0
 const PROFILE := 120.0
-## The columns of a row.
+const LOW_PROFILE := 90.0
+## In a window narrower than this a rider's attacks stand on a line of their own,
+## under him, and one more is added with a sign beside the remove button.
+const NARROW := 1120.0
+## The columns of a row, and in a narrow window.
 const NAME := 96
 const STYLE := 140
 const LEVEL := 128
 const MASS := 64
+const NAME_NARROW := 72
+const STYLE_NARROW := 124
+const LEVEL_NARROW := 112
+const MASS_NARROW := 52
+const GAP_NARROW := 8
+## The room beside the weight for the choice of the rider's own.
+const MASS_CHOICE := 56
+## Where the dropdown writes, and so the words that stand for it.
+const INSET := 14
 const ATTACKS := 150
 ## A row's controls.
 const HIGH := 36
@@ -39,6 +53,13 @@ var _building := false
 var _waiting := false
 ## After one rider more, the list shows its end.
 var _to_end := false
+## The rows of the list, and where the pointer is.
+var _lines: Array[Control] = []
+var _pointer := -Vector2.ONE
+## Whether the pointer was used last, rather than the keys.
+var _by_mouse := false
+## What the core said of a command that it refused.
+var _refusal := ""
 
 
 ## `window` is the size the pop-up is laid out in.
@@ -50,6 +71,9 @@ func _init(core: CoreProxy, window: Vector2) -> void:
 
 func _ready() -> void:
 	_core.changed.connect(_on_changed)
+	get_viewport().gui_focus_changed.connect(func(_to: Control) -> void:
+		if is_inside_tree():
+			_light.call_deferred())
 	rebuild()
 
 
@@ -87,9 +111,12 @@ func rebuild() -> void:
 	_race = state.race
 	var focus := get_viewport().gui_get_focus_owner()
 	var key := ""
+	var hidden := false
 	var typed: Variant = null
 	if focus != null and is_ancestor_of(focus):
 		key = str(focus.get_meta("focus_key", ""))
+		# A ring the pointer did not leave is not put there anew.
+		hidden = not focus.has_focus(true)
 		if focus.get_parent() is TextField:
 			typed = (focus.get_parent() as TextField).hold()
 	var scrolled := _list.scroll_vertical if is_instance_valid(_list) else 0
@@ -100,7 +127,7 @@ func rebuild() -> void:
 	var found := false
 	for node: Control in find_children("*", "Control", true, false):
 		if not key.is_empty() and str(node.get_meta("focus_key", "")) == key:
-			node.grab_focus()
+			node.grab_focus(hidden)
 			found = true
 			if typed != null and node.get_parent() is TextField:
 				(node.get_parent() as TextField).resume(typed)
@@ -114,7 +141,7 @@ func rebuild() -> void:
 func _focus_on(key: String) -> void:
 	for node: Control in find_children("*", "Control", true, false):
 		if str(node.get_meta("focus_key", "")) == key:
-			node.grab_focus()
+			node.grab_focus(_by_mouse)
 			return
 
 
@@ -138,21 +165,35 @@ func _compose() -> void:
 	var attack := _open_attack()
 	if attack == null:
 		_open = []
+	_lines.clear()
 	var title := UI.label("Riders and attacks" if attack == null else "Attack by " + _open_name(), "H2")
 	title.name = "Title"
-	var count := UI.label("%s and you" % _race.bot_count.text, "SmallMuted")
-	count.size_flags_vertical = Control.SIZE_SHRINK_END
-	add_child(UI.hbox(16, [title, UI.spacer(), count]))
 	if attack == null:
+		var count := UI.label("%s and you" % _race.bot_count.text, "SmallMuted")
+		count.size_flags_vertical = Control.SIZE_SHRINK_END
+		add_child(UI.hbox(16, [title, UI.spacer(), count]))
 		add_child(_heads())
+	else:
+		var back := UI.button("‹ Riders", "Back", _close_one)
+		back.set_meta("focus_key", "back")
+		back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		# Room for the ring of the focused link, which the pop-up would cut.
+		add_child(UI.margin(UI.vbox(2, [back, title]), 3, 3, 3, 0))
 	_list = UI.scroll(_rows() if attack == null else _editor(attack))
 	_list.name = "List"
+	_list.get_v_scroll_bar().value_changed.connect(func(_to: float) -> void: _light.call_deferred())
 	add_child(_list)
 	add_child(_road())
-	var hint := UI.paragraph("Drag a flag to move an attack, or choose it with Tab and the arrows. Riders "
-		+ "without one attack when their style tells them to.", "SmallMuted", 1.3)
-	add_child(hint)
-	add_child(_foot())
+	var words := "Drag a flag to move an attack, or choose it with Tab and the arrows."
+	if attack == null:
+		words += " Riders without one attack when their style tells them to."
+	add_child(UI.paragraph(words, "SmallMuted", 1.3))
+	if _refusal:
+		var refused := UI.paragraph(_refusal, "", 1.3)
+		refused.name = "Refusal"
+		refused.add_theme_color_override("font_color", Tokens.c("bad_text"))
+		add_child(refused)
+	add_child(_foot(attack == null))
 
 
 func _cell(width: int, control: Control) -> Control:
@@ -162,40 +203,77 @@ func _cell(width: int, control: Control) -> Control:
 
 
 func _heads() -> Control:
-	var line := UI.hbox(GAP, [
-		_cell(NAME, UI.label("Rider", "SmallMuted")),
-		_cell(STYLE, UI.label("Style", "SmallMuted")),
-		_cell(LEVEL + 2 * Stepper.BUTTON + 2, UI.label("Level, of your FTP", "SmallMuted")),
-		_cell(MASS + 2 * Stepper.BUTTON + 2, UI.label("Weight", "SmallMuted")),
-		UI.expand(_cell(ATTACKS, UI.label("Attacks", "SmallMuted"))),
+	var level := UI.label("Level, of your FTP", "SmallMuted")
+	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var mass := UI.label("Weight", "SmallMuted")
+	mass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var style := UI.label("Style", "SmallMuted")
+	var wide := _widths()
+	var line := UI.hbox(wide.gap, [
+		_cell(wide.name, UI.label("Rider", "SmallMuted")),
+		_cell(wide.style, UI.margin(style, INSET, 0)),
+		_cell(wide.level + 2 * Stepper.BUTTON + 2, level),
+		_cell(wide.mass + 2 * Stepper.BUTTON + 2, mass),
+		_cell(MASS_CHOICE, Control.new()),
+		UI.expand(Control.new()) if _is_narrow() else UI.expand(_cell(ATTACKS, UI.label("Attacks", "SmallMuted"))),
+		_cell(Stepper.BUTTON, Control.new()) if _is_narrow() else null,
+		_cell(Stepper.BUTTON, Control.new()),
 	])
-	return line
+	return UI.margin(line, 3, 0, 14, 0)
+
+
+func _is_narrow() -> bool:
+	return _window.x < NARROW
+
+
+## The widths of the columns: name, style, the middle of level and of weight,
+## and what parts them.
+func _widths() -> Dictionary:
+	if _is_narrow():
+		return {"name": NAME_NARROW, "style": STYLE_NARROW, "level": LEVEL_NARROW, "mass": MASS_NARROW,
+			"gap": GAP_NARROW}
+	return {"name": NAME, "style": STYLE, "level": LEVEL, "mass": MASS, "gap": GAP}
 
 
 func _rows() -> Control:
-	var rows := UI.vbox(4)
+	var rows := UI.vbox(0)
 	rows.name = "Rows"
 	for bot in _race.bots:
 		rows.add_child(UI.rule())
 		rows.add_child(_row(bot))
+	rows.sort_children.connect(func() -> void: _light.call_deferred())
 	# Room for the scroll bar and the ring of what has the keyboard.
 	return UI.margin(rows, 3, 3, 14, 3)
 
 
+## A rider's row. What is only shown on the row that is pointed at or has the
+## keyboard is there all along, unseen, so that nothing moves and Tab finds it;
+## `quiet` holds the words that stand in its place meanwhile.
 func _row(bot: CoreTypes.RaceBot) -> Control:
+	var shown: Array[Control] = []
+	var quiet: Array[Control] = []
 	var attacks := UI.flow(6)
 	UI.expand(attacks)
 	attacks.custom_minimum_size.x = ATTACKS
 	attacks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for attack in bot.attacks:
 		attacks.add_child(_chip(bot, attack))
-	var remove: Control = UI.spacer()
+	var remove: Control = Control.new()
+	var more: Control = Control.new()
 	for offer in bot.offers:
 		if offer.action == CoreTypes.Action.ADD:
-			var add := UI.button(offer.label, "Link", func() -> void: _send(offer.command), HIGH - 2)
+			var add := UI.button("+" if _is_narrow() else offer.label, "Quiet" if _is_narrow() else "Link",
+				func() -> void: _send(offer.command), HIGH - 2)
 			add.set_meta("focus_key", "attack " + bot.id)
 			_refuse(add, offer)
-			attacks.add_child(add)
+			if _is_narrow():
+				add.add_theme_font_size_override("font_size", 18)
+				if offer.refused_text == null:
+					add.tooltip_text = offer.label
+				more = add
+			else:
+				attacks.add_child(add)
+			shown.append(add)
 		elif offer.action == CoreTypes.Action.REMOVE:
 			var cross := UI.button("×", "Quiet", func() -> void: _send(offer.command), HIGH - 2)
 			cross.add_theme_font_size_override("font_size", 18)
@@ -203,11 +281,74 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 			cross.set_meta("focus_key", "remove " + bot.id)
 			_refuse(cross, offer)
 			remove = cross
-	var line := UI.hbox(GAP, [_cell(NAME, _name(bot)), _cell(STYLE, _style(bot)), _level(bot), _mass(bot),
-		attacks, _cell(Stepper.BUTTON, remove)])
-	line.set_meta("bot", bot.id)
+			shown.append(cross)
+	var style := UI.label(bot.style_text, "Muted")
+	var level := UI.label(bot.level.text, "Muted")
+	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var mass := UI.label(bot.mass.text, "Muted")
+	mass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var wide := _widths()
+	var line := UI.hbox(wide.gap, [
+		_cell(wide.name, _name(bot)),
+		_cell(wide.style, _either(UI.margin(style, INSET, 0), _style(bot), quiet, shown)),
+		_cell(wide.level + 2 * Stepper.BUTTON + 2, _either(level, _level(bot), quiet, shown)),
+		_cell(wide.mass + 2 * Stepper.BUTTON + 2, _either(mass, _mass(bot), quiet, shown)),
+		# For "as you": the core is to offer it.
+		_cell(MASS_CHOICE, Control.new()),
+		UI.expand(Control.new()) if _is_narrow() else attacks,
+		_cell(Stepper.BUTTON, more) if _is_narrow() else null,
+		_cell(Stepper.BUTTON, remove)])
 	line.custom_minimum_size.y = HIGH
-	return line
+	var row: Control = line
+	if not _is_narrow():
+		more.free()
+	elif bot.attacks.is_empty():
+		attacks.free()
+	else:
+		row = UI.vbox(0, [line, UI.margin(attacks, wide.name + wide.gap, 0, 0, 3)])
+	row.set_meta("bot", bot.id)
+	row.set_meta("shown", shown)
+	row.set_meta("quiet", quiet)
+	_show_controls(row, false)
+	_lines.append(row)
+	return row
+
+
+## Words and the control that takes their place, one over the other.
+func _either(words: Control, control: Control, quiet: Array[Control], shown: Array[Control]) -> Control:
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var both := MarginContainer.new()
+	both.add_child(control)
+	both.add_child(words)
+	quiet.append(words)
+	shown.append(control)
+	return both
+
+
+func _show_controls(line: Control, on: bool) -> void:
+	for control: Control in line.get_meta("shown"):
+		control.modulate.a = 1.0 if on else 0.0
+	for words: Control in line.get_meta("quiet"):
+		words.modulate.a = 0.0 if on else 1.0
+
+
+## The row under the pointer and the one with the keyboard show their controls,
+## as does one whose list is open.
+func _light() -> void:
+	if not is_inside_tree() or not is_instance_valid(_list) or not _list.is_inside_tree():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var within := _list.get_global_rect().has_point(_pointer)
+	for line in _lines:
+		if not is_instance_valid(line) or not line.is_inside_tree():
+			continue
+		var on := within and line.get_global_rect().has_point(_pointer)
+		if focus != null and line.is_ancestor_of(focus) and focus.has_focus(true):
+			on = true
+		for list: OptionButton in line.find_children("*", "OptionButton", true, false):
+			on = on or list.get_popup().visible
+		_show_controls(line, on)
 
 
 func _refuse(button: Button, offer: CoreTypes.Offer) -> void:
@@ -239,7 +380,7 @@ func _name(bot: CoreTypes.RaceBot) -> Control:
 		return button
 	var field := TextField.new("", bot.name, "name " + bot.id)
 	(field.get_child(0) as CanvasItem).visible = false
-	field.edit.custom_minimum_size = Vector2(NAME, HIGH - 2)
+	field.edit.custom_minimum_size = Vector2(_widths().name, HIGH - 2)
 	field.edit.add_theme_font_size_override("font_size", Tokens.size("body"))
 	var id := bot.id
 	field.committed.connect(func(text: String) -> void:
@@ -261,7 +402,7 @@ func _style(bot: CoreTypes.RaceBot) -> Control:
 	list.theme_type_variation = "Dropdown"
 	list.fit_to_longest_item = false
 	list.clip_text = true
-	list.custom_minimum_size = Vector2(STYLE, HIGH - 2)
+	list.custom_minimum_size = Vector2(_widths().style, HIGH - 2)
 	list.set_meta("focus_key", "style " + bot.id)
 	var styles := bot.styles
 	for i in styles.size():
@@ -275,26 +416,15 @@ func _style(bot: CoreTypes.RaceBot) -> Control:
 
 func _level(bot: CoreTypes.RaceBot) -> Control:
 	var level := bot.level
-	var stepper := _stepper("level of " + bot.name, "level " + bot.id, level, LEVEL,
+	var stepper := _stepper("level of " + bot.name, "level " + bot.id, level, _widths().level,
 		func(value: int) -> void:
 			_send({"edit_race_bot": {"bot_id": bot.id, "change": {"level_percent": value}}}))
 	return stepper
 
 
-## His weight. Pressing the words makes it the rider's own again.
 func _mass(bot: CoreTypes.RaceBot) -> Control:
-	var mass := bot.mass
-	var stepper := _stepper("weight of " + bot.name, "mass " + bot.id, mass, MASS, func(value: int) -> void:
+	return _stepper("weight of " + bot.name, "mass " + bot.id, bot.mass, _widths().mass, func(value: int) -> void:
 		_send({"edit_race_bot": {"bot_id": bot.id, "change": {"mass_kg": value}}}))
-	var words := stepper.find_child("Value", true, false) as Label
-	words.mouse_filter = Control.MOUSE_FILTER_STOP
-	words.tooltip_text = "Press to give him your weight"
-	words.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	words.gui_input.connect(func(event: InputEvent) -> void:
-		var click := event as InputEventMouseButton
-		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-			_send({"edit_race_bot": {"bot_id": bot.id, "change": {"mass_kg": null}}}))
-	return stepper
 
 
 func _stepper(name_of: String, key: String, amount: CoreTypes.Amount, width: int, send: Callable) -> Stepper:
@@ -312,6 +442,9 @@ func _chip(bot: CoreTypes.RaceBot, attack: CoreTypes.RaceAttack) -> Button:
 	var bot_id := bot.id
 	var id := attack.id
 	var chip := UI.button(attack.text, "", func() -> void: _open_one(bot_id, id), HIGH - 2)
+	# Lower than a row, so that two of them do not touch.
+	chip.custom_minimum_size.y = HIGH - 6
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chip.add_theme_font_size_override("font_size", Tokens.size("small"))
 	chip.set_meta("focus_key", "chip " + id)
 	if attack.problem_text != null:
@@ -354,11 +487,9 @@ func _close_one() -> void:
 
 
 func _editor(attack: CoreTypes.RaceAttack) -> Control:
-	var back := UI.button("‹ Riders", "Back", _close_one, HIGH - 2)
-	back.set_meta("focus_key", "back")
-	back.custom_minimum_size.x = 72
-	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var box := UI.vbox(10, [back, _fact("Where", attack.at_text)])
+	var where := _fact("Where", attack.at_text)
+	where.custom_minimum_size.y = 0
+	var box := UI.vbox(6, [where])
 	if attack.problem_text != null:
 		var problem := UI.paragraph(str(attack.problem_text), "", 1.4)
 		problem.add_theme_color_override("font_color", Tokens.c("warning"))
@@ -426,7 +557,7 @@ func _road() -> Control:
 	_profile = RouteProfile.new(preview)
 	_profile.over_a_race(_race.laps.value, _race.raw.length_m, _race.marks, _race.start_text, _race.end_text, true)
 	_profile.name = "Profile"
-	_profile.custom_minimum_size.y = PROFILE
+	_profile.custom_minimum_size.y = LOW_PROFILE if _window.y < Shell.SHORT else PROFILE
 	_profile.set_meta("focus_key", "race profile")
 	_profile.chosen = _chosen
 	_profile.asked = _asked
@@ -444,9 +575,13 @@ func _road() -> Control:
 	return _profile
 
 
-func _foot() -> Control:
+## Done, and in the list one more rider and other events.
+func _foot(in_list: bool) -> Control:
 	var row := UI.hbox(10)
-	for offer in _race.offers:
+	var offers: Array[CoreTypes.Offer] = []
+	if in_list:
+		offers = _race.offers
+	for offer in offers:
 		var is_add := offer.action == CoreTypes.Action.ADD
 		if not is_add and offer.action != CoreTypes.Action.SHUFFLE:
 			continue
@@ -466,17 +601,42 @@ func _foot() -> Control:
 
 
 func _send(command: Variant) -> void:
-	var proxy := _core
-	var result: Dictionary = await proxy.send(command)
+	_carry(_core, command, weakref(self))
+
+
+## A refusal is said in the pop-up, or as elsewhere if that has gone meanwhile.
+## Static, so that the answer is heard in either case.
+static func _carry(core: CoreProxy, command: Variant, popup: WeakRef) -> void:
+	var result: Dictionary = await core.send(command)
+	var words := ""
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+		words = str(failure.get("message", "The core refused the command."))
+	var up: Variant = popup.get_ref()
+	if up != null and (up as Node).is_inside_tree():
+		up.call(&"_told", words)
+	elif words:
+		core.failed.emit(words)
+
+
+func _told(words: String) -> void:
+	if words != _refusal:
+		_refusal = words
+		_rebuild_later()
 
 
 ## Escape goes back one step: from a name being typed, from an attack, and only
 ## then out of the pop-up, which is the shell's to do.
 func _input(event: InputEvent) -> void:
+	var mouse := event as InputEventMouse
+	if mouse:
+		_pointer = mouse.position
+		_by_mouse = _by_mouse or event is InputEventMouseButton
+		_light.call_deferred()
+		return
 	var key := event as InputEventKey
+	if key and key.pressed:
+		_by_mouse = false
 	if not key or not key.pressed or key.keycode != KEY_ESCAPE or key.echo:
 		return
 	for list: OptionButton in find_children("*", "OptionButton", true, false):

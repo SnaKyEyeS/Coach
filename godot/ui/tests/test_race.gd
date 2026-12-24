@@ -380,3 +380,66 @@ func test_the_chosen_segment_is_filled() -> void:
 			check(style.draw_center and style.bg_color.is_equal_approx(Tokens.c("card_head")), button.text)
 		elif button.theme_type_variation == &"Segment":
 			check(not (button.get_theme_stylebox("normal") as StyleBoxFlat).draw_center, "not " + button.text)
+
+
+func _shows_controls(name_of: String) -> bool:
+	var style := _by_key("style " + _id(name_of))
+	return style.modulate.a > 0.5
+
+
+func _move_to(at: Vector2) -> void:
+	_stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	_mouse(_stage, at, null)
+	await _stage.frames(4)
+
+
+func test_a_row_shows_its_controls_under_the_pointer_or_the_keyboard() -> void:
+	var stage := await _page()
+	await _open_riders()
+	check(not _shows_controls("Anna") and not _shows_controls("Ben"), "quiet words at first")
+	check(stage.texts().contains(_bot("Anna").style_text) and stage.texts().contains(_bot("Anna").mass.text), "told")
+	var row := _row("Ben")
+	equal(roundi(row.size.y), 36, "a low row")
+	var before := {}
+	for node: Control in row.find_children("*", "Control", true, false):
+		before[node] = node.get_global_rect()
+	await _move_to(row.get_global_rect().get_center())
+	check(_shows_controls("Ben") and not _shows_controls("Anna"), "that under the pointer")
+	for node: Control in before:
+		check(node.get_global_rect() == before[node], "nothing shifts: %s" % node)
+	await _move_to(Vector2(2, 2))
+	check(not _shows_controls("Ben"), "left")
+	_by_key("remove " + _id("Anna")).grab_focus()
+	await stage.frames(4)
+	check(_shows_controls("Anna"), "that with the keyboard")
+	_by_key("More: level " + _id("Ben")).grab_focus()
+	await stage.frames(4)
+	check(_shows_controls("Ben") and not _shows_controls("Anna"), "and goes with it")
+
+
+func test_an_attack_s_view_has_only_what_is_its_own() -> void:
+	var stage := await _page()
+	await _open_riders()
+	await _press("chip " + _attack_id("Ben"))
+	var texts := stage.texts()
+	check(_by_key("add") == null and _by_key("shuffle") == null and not texts.contains("riders and you"),
+		"nothing of the list's")
+	check(not texts.contains("when their style tells them to"), "nor its hint")
+	var back := _by_key("back")
+	var title := _find("Title", _popup())
+	check(back.get_global_rect().end.y <= title.get_global_rect().position.y, "the way back above the title")
+	check(_by_key("done") != null, "Done stays")
+
+
+func test_a_refusal_is_said_in_the_pop_up() -> void:
+	var stage := await _page()
+	await _open_riders()
+	await _press("shuffle")
+	_replay.answer(false, "That rider is gone.")
+	await stage.frames(8)
+	var said := _find("Refusal", _popup()) as Label
+	check(said != null and said.text == "That rider is gone." and said.is_visible_in_tree(), "in the pop-up")
+	await _press("shuffle")
+	_replay.answer(true)
+	await stage.frames(8)
+	check(_find("Refusal", _popup()) == null, "gone with the next that is done")

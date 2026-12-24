@@ -96,5 +96,12 @@ func send(command: Variant) -> Signal:
 	return reply.done
 
 
+## Answers the command sent last, as a host would; nothing else is answered.
+func answer(ok: bool, message := "") -> void:
+	var reply: Unanswered = _replies.back()
+	reply.done.emit({"ok": true, "answer": "done"} if ok
+		else {"ok": false, "failure": {"kind": "not_now", "message": message, "details": []}})
+
+
 func restart(service: String) -> void:
 	restarted.append(service)
