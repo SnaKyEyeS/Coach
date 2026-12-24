@@ -8,13 +8,15 @@ use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
-    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp,
+    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, LastRace,
     LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile, PlanSession,
     PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal,
     ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus,
     SettingChange, Sex, Source, Speaker, SyncOperation, SyncState, WorkoutOrigin, WorkoutRef,
     ZoneBasis,
 };
+use coach_core::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
+use coach_core::race::presets::{FieldLevel, Preset, Temper};
 use coach_core::sample::Capability;
 use coach_core::workout::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
 use jiff::Timestamp;
@@ -39,6 +41,49 @@ fn put<T: Entity>(
 ) -> Result<(), Error> {
     writer.create_as(id::<T>(name), source, data)?;
     Ok(())
+}
+
+/// A race with riders of every style, level and start of an attack.
+pub(super) fn last_race() -> LastRace {
+    let starts = [
+        AttackStart::DistanceM(9000.0),
+        AttackStart::BeforeFinishM(2400.0),
+        AttackStart::Climb(3),
+    ];
+    let bots = Style::ALL.iter().zip(1..).map(|(style, number)| BotPlan {
+        name: style.label().to_owned(),
+        level: match number {
+            1 => Level::WattsPerKg(3.5),
+            _ => Level::PercentRiderFtp(90.0 + f64::from(number)),
+        },
+        mass_kg: (number == 2).then_some(55.0),
+        style: *style,
+        orders: starts
+            .iter()
+            .take(number as usize - 1)
+            .map(|start| {
+                Order::Attack(Attack {
+                    start: *start,
+                    strength_percent_own_ftp: 160.0,
+                    duration_s: 45,
+                })
+            })
+            .collect(),
+    });
+    LastRace {
+        preset: Preset {
+            level: FieldLevel::Even,
+            temper: Temper::Mixed,
+        },
+        is_customized: true,
+        plan: RacePlan {
+            name: "Race".to_owned(),
+            seed: 7,
+            laps: 3,
+            bots: bots.collect(),
+            groups: Vec::new(),
+        },
+    }
 }
 
 /// A variant that is new does not compile here: put one into the samples, then name it.
@@ -600,6 +645,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         };
         put(writer, &format!("sync {index}"), App, state)?;
     }
+    put(writer, "last race", User, last_race())?;
     for spec in settings::ALL {
         writer.set_setting(User, spec.key, &spec.default_value())?;
     }

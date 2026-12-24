@@ -18,6 +18,7 @@ mod plan;
 mod plan_file;
 mod profile;
 mod proposal;
+mod race;
 mod record;
 pub mod settings;
 mod sync;
@@ -42,6 +43,7 @@ pub use profile::{
 pub use proposal::{
     Change, Decision, Draft, Fallen, Former, Proposal, ProposalStatus, Reversal, SettingChange,
 };
+pub use race::LastRace;
 pub use record::{EntityLink, Record, Source};
 pub use sync::{PendingOperation, SyncOperation, SyncState};
 

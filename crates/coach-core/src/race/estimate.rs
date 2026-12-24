@@ -29,10 +29,10 @@ const GAP_M: (f64, f64) = (1.0, 5.0);
 /// Who is not home by then never will be.
 const LONGEST: Duration = Duration::from_secs(48 * 3600);
 
-/// How long the race takes a rider of this FTP and body mass on this bicycle, roughly; the same whenever it
-/// is asked. None if he does not get home, or if nobody `is_waiting` any more: that is asked
-/// after every simulated second, for it takes a while. An hour with twenty bots is about a
-/// second of work in a release build.
+/// How long the race takes a rider of this FTP and body mass on this bicycle, roughly; the same
+/// whenever it is asked. None if he does not get home, or if nobody `is_waiting` any more: that
+/// is asked after every simulated second, for it takes a while. An hour with twenty bots is
+/// about a second of work in a release build.
 #[must_use]
 pub fn estimate(
     race: &ResolvedRace,
