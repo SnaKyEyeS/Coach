@@ -381,6 +381,7 @@ pub(crate) fn ride_blocks(facts: &RideFacts, rider: &Rider) -> Arc<[Block]> {
         .map(|bar| Stretch {
             duration: seconds(bar.seconds),
             watts: bar.watts.map(|watts| (watts, watts)),
+            is_free: false,
         })
         .collect();
     let zones = rider.zones_on(facts.date);

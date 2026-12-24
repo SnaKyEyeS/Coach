@@ -530,6 +530,7 @@ fn stretch(step: &StepRecord) -> Stretch {
     Stretch {
         duration: length(step),
         watts: watts.map(|(from, to)| (from.into(), to.into())),
+        is_free: matches!(step.target, TargetRecord::FreeRide),
     }
 }
 

@@ -720,7 +720,7 @@ async fn every_ride_says_which_page_it_has_before_it() {
         // One without a workout is ridden as he likes.
         (json!({"session": session.id}), "free"),
         (json!({"workout": workout}), "workout"),
-        (json!({"ftp_test": "ramp"}), "workout"),
+        (json!({"ftp_test": "ramp"}), "ftp_test"),
     ] {
         send(&bench, &json!({"choose": {"ride": ride}}))
             .await

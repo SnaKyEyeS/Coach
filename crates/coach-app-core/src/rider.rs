@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use coach_core::metrics::PowerZones;
+use coach_core::model::settings::VIRTUAL_GEARS;
 use coach_core::model::{
     Bike, Id, PlannedSession, PlannedTest, ProfileEntry, ProfileField, ProfileValue, Record,
     RiderOn, SessionStatus, Sex, Source, ZoneBasis,
@@ -409,7 +410,7 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
                 },
             )],
         }),
-        tests: ftp_test::offers().into(),
+        tests: ftp_test::offers(reader.setting(&VIRTUAL_GEARS)?).into(),
         past_tests: ftp_test::past(core, reader, today)?.into(),
     })
 }

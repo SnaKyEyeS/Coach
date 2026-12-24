@@ -211,6 +211,7 @@ fn stretches(workout: &ResolvedWorkout, share: f64) -> Vec<Stretch> {
             Stretch {
                 duration: step.duration,
                 watts: ends.map(|(from, to)| (from * share, to * share)),
+                is_free: ends.is_none(),
             }
         })
         .collect()

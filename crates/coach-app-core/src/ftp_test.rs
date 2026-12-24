@@ -182,14 +182,14 @@ fn is_ftp(change: &Change) -> bool {
         if matches!(entry.value.field(), ProfileField::Ftp | ProfileField::IndoorFtp))
 }
 
-/// Every test, those that cannot be ridden included.
-pub(crate) fn offers() -> Vec<TestOffer> {
+/// Every test, those that cannot be ridden included, with virtual gears or without.
+pub(crate) fn offers(has_gears: bool) -> Vec<TestOffer> {
     let offer = |protocol: FtpProtocol| TestOffer {
         protocol,
         name: protocol.name().to_owned(),
         description: protocol.description().to_owned(),
         duration: Span::length(protocol.workout().duration()),
-        unavailable: protocol.unavailable().map(str::to_owned),
+        unavailable: protocol.unavailable(has_gears).map(str::to_owned),
         offers: vec![
             Offer::new(
                 Action::Ride,
@@ -198,7 +198,7 @@ pub(crate) fn offers() -> Vec<TestOffer> {
                     ride: RideChoice::FtpTest(protocol),
                 },
             )
-            .unless(protocol.unavailable()),
+            .unless(protocol.unavailable(has_gears)),
         ],
     };
     FtpProtocol::ALL.into_iter().map(offer).collect()

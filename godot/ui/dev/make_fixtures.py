@@ -32,7 +32,8 @@ def blocks(steps):
     at, out = 0, []
     for duration, height, zone in steps:
         out.append({"left": at / total, "right": (at + duration) / total,
-                    "left_height": height / 100, "right_height": height / 100, "zone": zone + 1})
+                    "left_height": height / 100, "right_height": height / 100, "zone": zone + 1,
+                    "is_free": False})
         at += duration
     return out
 
@@ -372,7 +373,8 @@ def core_words(data):
         share = one["figures"].get("intensity")
         one["figures"]["intensity_text"] = None if share is None else f"{share * 100:.0f} % of FTP"
         if one["planned"]:
-            one["planned"].update({"verdict": "as_planned", "verdict_text": "done as planned"})
+            one["planned"].update({"verdict": "as_planned", "verdict_text": "done as planned",
+                                   "text": "Planned 1 h 05, load 66 · 97 % of the efforts' time on target"})
     states["sync"].update({"compare_problem": None, "compared_unix_ms": None, "differences": [], "would_mirror": None})
     data["ride_setup"]["no_ftp_text"] = None
     states["rider"]["tests"] = []
@@ -452,6 +454,7 @@ def core_words(data):
     for one in states["proposals"]["pending"]:
         one["status_text"] = "Waits for your answer."
         one["topics"] = ["rider"] if one["source"] == "app" else ["calendar"]
+        one["is_about_plan"] = one["source"] != "app"
 
     active = states["plan"]["active"]
     active["goal_text"] = "Sat 3 Apr 2027 · in 101 days"
@@ -720,7 +723,8 @@ def step6(data):
 
     plan_ = states["plan"]
     for week in plan_["active"]["weeks"]:
-        week.update({"monday_date": week["monday"], "monday_text": week["label"]})
+        week.update({"monday_date": week["monday"], "monday_text": week["label"],
+                     "open": offer("open", "Open", {"open_plan_week": {"date": week["monday"]}})})
         say_totals(week["totals"])
     for one in plan_["plans"]:
         one["goal_text"] = plan_["active"]["goal_text"]
@@ -733,11 +737,13 @@ def step6(data):
     ride_next = calendar_state["next"]
     heading = "Today's session" if ride_next["date"] == calendar_state["today"] \
         else "Next session · " + ride_next["day"]
+    preparation_state["test_offers"] = []
     preparation_state["ride_offers"] = [
         offer("ride", f"{ride_next['title']} · {ride_next['duration']['text']}",
               {"choose": {"ride": {"session": ride_next["id"]}}}, about_text=heading,
               is_advised=ride_next["date"] == calendar_state["today"]),
         offer("ride", "Free ride", {"choose": {"ride": "free"}}),
+        offer("ride", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}}),
         offer("ride", "Choose a workout", None)]
     preparation_state.update({
         "start_offer": offer("start", "Start the ride", {"start_ride": None}), "failure_text": None,
@@ -861,21 +867,48 @@ def publish_offer(ride_id):
                  about_text="Puts a file in your downloads and writes the words. You upload it yourself.")
 
 
+def ridden_road(world_id, metres):
+    """The road of a ride of `metres` round a world, as the core gives it: every lap one
+    after the other with its places, and no world drawn under it."""
+    spike = HERE / ".." / ".." / ".." / "spikes" / "world-godot" / "worlds"
+    path = next(p.parent for p in sorted(spike.glob("*/world.json"))
+                if json.loads(p.read_text())["id"] == world_id)
+    one, lap = json.loads((path / "world.json").read_text()), json.loads((path / "route.json").read_text())["points"]
+    points, along, laps = [lap[0]], 0.0, 0
+    while along < metres:
+        for a, b in zip(lap, lap[1:] + lap[:1]):
+            step = math.hypot(b[0] - a[0], b[1] - a[1])
+            if step <= 0:
+                continue
+            share = min((metres - along) / step, 1.0)
+            points.append([a[k] + share * (b[k] - a[k]) for k in range(3)])
+            along += step * share
+            if along >= metres:
+                break
+        laps += 1
+    lap_m = one["length_m"]
+    marks = [(m["name"], (so_far * lap_m + m["at_m"]) / metres) for so_far in range(laps)
+             for m in one.get("landmarks", []) if so_far * lap_m + m["at_m"] <= metres]
+    return preview(points, False, landmarks=marks)
+
+
 def strava_post():
-    """A ride made ready for Strava; the fixture core gives it the ride's id, a road
-    and the answers."""
+    """A ride made ready for Strava, a lap of The Hairpins and a bit; the fixture core
+    gives it the ride's id and the answers."""
+    # As far as an hour at these watts can get with that much climbing.
+    road = ridden_road("hairpins", 17500.0)
     folder = "/home/rider/Downloads"
     name = "2026-12-21 The Hairpins.fit"
     return {"ride_id": "", "title": "The Hairpins · Sweet spot 3 × 10 min",
-            "description": "Indoor ride\n1:04 · 31.0 km · 612 m climbed\nWorkout: 3 × 10 min at 183–193 W\n"
-                           "Average 148 W, normalized 151 W",
+            "description": f"Indoor ride\n1:04 · {road['length_text']} · {road['ascent_text']} climbed\n"
+                           "Workout: 3 × 10 min at 183–193 W\nAverage 148 W, normalized 151 W",
             "file_path": f"{folder}/{name}", "file_name": name, "folder_path": folder,
             "upload_url": "https://www.strava.com/upload/select",
             "notes": ["It is not known yet what Strava makes of such a file. Let only yourself see it at "
                       "first, and look whether it is called a Virtual Ride.",
                       "Strava may look up its own heights for the place, and then shows another profile and "
                       "another climb than yours."],
-            "preview": None, "offers": []}
+            "preview": road, "offers": []}
 
 
 def review_offers(ride):
@@ -925,7 +958,8 @@ def main():
     data["states"]["launch"] = {"is_ready": True, "unfinished": []}
     # The interrupted ride of the mock-up `Recover.dc.html`.
     block = lambda left, right, high, zone: {"left": left / 70.0, "right": right / 70.0,
-                                             "left_height": high, "right_height": high, "zone": zone}
+                                             "left_height": high, "right_height": high, "zone": zone,
+                                             "is_free": False}
     data["unfinished"] = {
         "directory": "2026-12-25T16-31-00Z", "title": "Sweet spot 3 × 12 min",
         "started_at": "2026-12-25T17:31:00", "interrupted_at": "2026-12-25T18:12:00",
