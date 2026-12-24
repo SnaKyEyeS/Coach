@@ -5,6 +5,7 @@
 //! - [`presets`]: races made from two words, how strong the others are and how lively it is.
 //! - [`laps`]: the course as often as it is ridden, and where on it an attack may start.
 //! - [`resolve`]: a race in plain numbers, for one rider on one course.
+//! - [`estimate`]: about how long it takes him.
 //! - [`race`]: the race while it is ridden, and [`events`] and [`result`] of it.
 //!
 //! What it rests on:
@@ -18,6 +19,7 @@ mod burst;
 mod chance;
 mod curve;
 mod drive;
+pub mod estimate;
 pub mod events;
 mod gaps;
 mod groups;
