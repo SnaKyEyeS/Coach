@@ -229,15 +229,15 @@ async fn the_rider_says_which_gears_his_bicycle_has() {
     let before = gearing(&bench);
     assert_eq!(
         (&*before.text, before.is_assumed),
-        ("50/34 with 11-34, 11-speed", true)
+        ("50/34 with 11-34, 12-speed", true)
     );
     assert_eq!(chosen(&before.chainrings), [("2×".into(), "50/34".into())]);
     assert_eq!(
         chosen(&before.cassette),
-        [("11-speed".into(), "11-34".into())]
+        [("12-speed".into(), "11-34".into())]
     );
-    assert_eq!(before.gears.len(), 15);
-    let hardest = &before.gears[14];
+    assert_eq!(before.gears.len(), 16);
+    let hardest = &before.gears[15];
     assert_eq!(
         (
             &*hardest.text,
@@ -248,7 +248,7 @@ async fn the_rider_says_which_gears_his_bicycle_has() {
     );
     assert_eq!(
         before.gears_text,
-        "15 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 17 and 50 × 23."
+        "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19."
     );
 
     // Presets, as they are offered.
@@ -307,7 +307,7 @@ async fn a_ride_keeps_its_gears_and_the_next_one_has_the_new_ones() {
     bench.ride_for(Duration::from_secs(20)).await;
     assert_eq!(gears(&bench), before);
     press(&bench, &offer(&bench, "Harder gear")).await;
-    assert_eq!(gears(&bench).count, Some(15));
+    assert_eq!(gears(&bench).count, Some(16));
     act(&bench, RideAction::Save).await.unwrap();
     bench.end().await;
     bench.app.leave_ride();

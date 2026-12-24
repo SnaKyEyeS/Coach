@@ -231,7 +231,7 @@ fn commands() -> Vec<Command> {
             teeth: vec![34, 50],
         },
         C::SetCassette {
-            teeth: vec![11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
+            teeth: vec![11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34],
         },
         C::Accept { id: id("proposal") },
         C::Decline {

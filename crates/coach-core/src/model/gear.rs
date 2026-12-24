@@ -54,13 +54,13 @@ impl Gearing {
     /// Teeth a sprocket can have.
     pub const SPROCKET_TEETH: RangeInclusive<u8> = 9..=60;
 
-    /// A road bicycle with compact chainrings, 50/34, and an 11-speed 11-34 cassette:
-    /// the owner's (decision 301), and what is taken where nothing is said.
+    /// A road bicycle with compact chainrings, 50/34, and Shimano's 12-speed 11-34 cassette:
+    /// the owner's, as he put it right on 2026-12-24, and what is taken where nothing is said.
     #[must_use]
     pub fn compact_road() -> Self {
         Self {
             chainrings: vec![34, 50],
-            sprockets: vec![11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
+            sprockets: vec![11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34],
         }
     }
 }

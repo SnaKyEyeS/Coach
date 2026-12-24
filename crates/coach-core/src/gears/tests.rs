@@ -93,8 +93,8 @@ fn the_owners_gears_in_one_sequence() {
     let gears = Gears::new(&Gearing::compact_road());
     assert_eq!(
         names(&gears).join(", "),
-        "34 × 34, 34 × 30, 34 × 27, 34 × 25, 34 × 23, 34 × 21, 34 × 19, 34 × 17, \
-         50 × 23, 50 × 21, 50 × 19, 50 × 17, 50 × 15, 50 × 13, 50 × 11"
+        "34 × 34, 34 × 30, 34 × 27, 34 × 24, 34 × 21, 34 × 19, 34 × 17, 34 × 15, 34 × 14, \
+         50 × 19, 50 × 17, 50 × 15, 50 × 14, 50 × 13, 50 × 12, 50 × 11"
     );
 }
 
@@ -124,6 +124,11 @@ fn the_sequence_of_real_bicycles() {
             gravel(),
             "40 × 44, 40 × 38, 40 × 32, 40 × 28, 40 × 24, 40 × 21, 40 × 19, 40 × 17, 40 × 15, \
              40 × 13, 40 × 11, 40 × 10",
+        ),
+        (
+            wide_steps(),
+            "34 × 34, 34 × 30, 34 × 27, 34 × 25, 34 × 23, 34 × 21, 34 × 19, 34 × 17, \
+             50 × 23, 50 × 21, 50 × 19, 50 × 17, 50 × 15, 50 × 13, 50 × 11",
         ),
         (
             semi_compact(),
@@ -161,6 +166,14 @@ fn gravel() -> Gearing {
     }
 }
 
+/// The 11-speed cassette of the same range as the default one.
+fn wide_steps() -> Gearing {
+    Gearing {
+        sprockets: vec![11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
+        ..Gearing::compact_road()
+    }
+}
+
 fn semi_compact() -> Gearing {
     Gearing {
         chainrings: vec![36, 52],
@@ -182,9 +195,10 @@ fn triple() -> Gearing {
     }
 }
 
-fn bicycles() -> [Gearing; 5] {
+fn bicycles() -> [Gearing; 6] {
     [
         Gearing::compact_road(),
+        wide_steps(),
         gravel(),
         semi_compact(),
         standard(),
@@ -220,7 +234,7 @@ fn by_hand_front_and_rear_are_shifted_apart() {
     gears.restore(
         Gear {
             front: 34,
-            rear: 15,
+            rear: 13,
         },
         ShiftMode::Manual,
     );
@@ -272,7 +286,7 @@ fn by_hand_front_and_rear_are_shifted_apart() {
             rear: 19
         }
     );
-    assert_eq!(gears.status().place, Some((11, 15)));
+    assert_eq!(gears.status().place, Some((10, 16)));
     assert!(!gears.status().can_shift_front_down);
 }
 
@@ -600,7 +614,7 @@ fn a_road_that_was_not_taken_does_not_count() {
 #[test]
 fn a_shift_down_never_adds_load() {
     let mut bench = Bench::synchro(RoadPlantConfig::default(), 6.0);
-    bench.put_in(34, 25);
+    bench.put_in(34, 24);
     bench.run(60);
     let cadence = bench.cadence();
     while bench.gears.shift(1) {

@@ -2519,7 +2519,7 @@ class GearingPart:
 		get:
 			return raw["teeth"]
 
-	## It in words: "50/34", "11-34, 11-speed".
+	## It in words: "50/34", "11-34, 12-speed".
 	var text: String:
 		get:
 			return raw["text"]
@@ -2582,7 +2582,7 @@ class GearingPresets:
 class GearingState:
 	extends Read
 
-	## All of it in words: "50/34 with 11-34, 11-speed".
+	## All of it in words: "50/34 with 11-34, 12-speed".
 	var text: String:
 		get:
 			return raw["text"]

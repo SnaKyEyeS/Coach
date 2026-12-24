@@ -62,7 +62,7 @@ pub enum ShiftMode {
 /// How virtual gears behave.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GearsConfig {
-    /// The chainrings and sprockets of the bicycle. Default 50/34 and 11-34, 11-speed.
+    /// The chainrings and sprockets of the bicycle. Default 50/34 and 11-34, 12-speed.
     pub gearing: Gearing,
     /// Circumference of its wheels, in metres. Default 2.136, 700 × 28C.
     pub circumference: f64,

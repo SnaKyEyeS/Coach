@@ -21,7 +21,7 @@ use crate::rider::{assumed_bike, change_bike, default_bike};
 /// The gears of the bicycle.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GearingState {
-    /// All of it in words: "50/34 with 11-34, 11-speed".
+    /// All of it in words: "50/34 with 11-34, 12-speed".
     pub text: String,
     /// Whether it is only assumed: the rider has not said what he has.
     pub is_assumed: bool,
@@ -43,7 +43,7 @@ pub struct GearingState {
 pub struct GearingPart {
     /// The teeth of each, the smallest first.
     pub teeth: Vec<u8>,
-    /// It in words: "50/34", "11-34, 11-speed".
+    /// It in words: "50/34", "11-34, 12-speed".
     pub text: String,
     /// Common ones, in groups. The one the bicycle has is chosen.
     pub presets: Arc<[GearingPresets]>,
