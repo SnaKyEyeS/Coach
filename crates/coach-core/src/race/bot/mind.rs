@@ -29,7 +29,7 @@ const CALM: f64 = 0.86;
 const EASY_START: f64 = 0.75;
 const START_S: f64 = 60.0;
 /// How much is added when others have to be caught, or kept away.
-const URGENT: f64 = 0.13;
+const URGENT: f64 = 0.125;
 /// A gap is urgent when it is this share of the time that is left, both in seconds ...
 const URGENT_GAP: f64 = 0.05;
 /// ... and it is given up when it is this share.
@@ -302,7 +302,8 @@ impl Bot {
         let climbing = at.road.climbing_left(along);
         let seconds = time_left(at.rolling.parameters, self.ftp_w, finish - along, climbing);
         let held = held_for(self.ftp_w, seconds);
-        let uphill = if at.rolling.gradient.0 >= CLIMB {
+        let is_climbing = at.rolling.gradient.0 >= CLIMB;
+        let uphill = if is_climbing {
             self.traits().uphill
         } else {
             1.0
@@ -315,7 +316,7 @@ impl Bot {
         };
         let start = EASY_START + (1.0 - EASY_START) * (at.now_s / START_S).min(1.0);
         let neighbours = self.neighbours(at);
-        let effort = if self.waits(&neighbours) {
+        let effort = if !is_climbing && self.waits(&neighbours) {
             WAITING * calm
         } else {
             calm + URGENT * self.traits().work * urgency(&neighbours, seconds)
@@ -323,7 +324,8 @@ impl Bot {
         held * uphill * start * effort
     }
 
-    /// Whether it is better to be caught by those behind than to stay between two groups.
+    /// Whether it is better to be caught by those behind than to stay between two groups. Not
+    /// on a climb, where there is little shelter to be had.
     fn waits(&self, neighbours: &Neighbours) -> bool {
         let is_between = neighbours.ahead_s.is_some();
         let is_near = neighbours.behind_s.is_some_and(|gap| gap < WORTH_WAITING);

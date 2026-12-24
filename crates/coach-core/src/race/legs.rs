@@ -103,7 +103,8 @@ impl Effort {
             return f64::MAX;
         }
         let whole = self.seconds + seconds;
-        (best.over(Duration::from_secs_f64(whole)) * whole - self.work_j) / seconds
+        let length = Duration::try_from_secs_f64(whole).unwrap_or(Duration::MAX);
+        (best.over(length) * whole - self.work_j) / seconds
     }
 
     fn ride(&mut self, power_w: f64, seconds: f64) {

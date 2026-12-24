@@ -558,3 +558,34 @@ fn the_stronger_wins_more_and_the_kind_of_finish_decides() {
     let found = wins(&uphill, &mixed, 3);
     assert!(found <= 4, "{found}");
 }
+
+/// A race that no plan resolves to is nonsense, and still nothing to break down over.
+#[test]
+fn a_race_that_makes_no_sense_does_no_harm() {
+    let sane = plan(
+        1,
+        vec![bot(0, 3.5, Style::Attacker), bot(1, 3.5, Style::Climber)],
+    );
+    let sane = sane.resolve(Watts(250), 70.0, &hill()).unwrap();
+    for (finish_m, ftp_w, mass_kg) in [
+        (f64::NAN, 200.0, 70.0),
+        (f64::INFINITY, f64::NAN, 70.0),
+        (-5.0, f64::INFINITY, 70.0),
+        (500.0, -200.0, f64::NAN),
+        (0.0, 0.0, 0.0),
+    ] {
+        let mut race = sane.clone();
+        race.finish_m = finish_m;
+        for bot in &mut race.bots {
+            (bot.ftp_w, bot.mass_kg) = (ftp_w, mass_kg);
+        }
+        let mut race = Race::new(&race, hill(), human());
+        race.advance(Watts(200), 100 * SECOND);
+        assert!(
+            race.riders()
+                .iter()
+                .all(|view| view.place.along_m.is_finite())
+        );
+        assert!(race.human().gradient_saved.0.is_finite());
+    }
+}

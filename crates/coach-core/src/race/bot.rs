@@ -252,7 +252,9 @@ impl Bot {
     /// How long it still takes to the line at this speed.
     fn up_to_the_line(&self, at: &Moment<'_>) -> Duration {
         let left = at.road.finish_m() - at.sight.mine().place.along_m;
-        Duration::from_secs_f64((left / at.rolling.speed.max(3.0)).clamp(0.5, 600.0))
+        let seconds = (left / at.rolling.speed.max(3.0)).clamp(0.5, 600.0);
+        // Not a number only if the finish is none.
+        Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX)
     }
 
     /// To a wheel, and on it.
