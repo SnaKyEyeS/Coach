@@ -168,6 +168,8 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 	_mountains(root, far)
 	_ways(root, land)
 	_berm(root, land, rock)
+	_river_berm(root, land, rock)
+	_cottonwoods(root, land, rock)
 	_rim_blocks(root, land, rock)
 
 
@@ -230,6 +232,73 @@ static func _berm(root: Node3D, land: Land, mat: Material) -> void:
 				_instance(root, mesh_of(parts, Color(0.0, 0.0, 0.0)), mat, "berm")
 
 
+## Blocks along the open side of the river road's shelf, so that its edge is
+## seen and the floor reads as a road on a ledge.
+static func _river_berm(root: Node3D, land: Land, mat: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 83
+	var parts: Array = []
+	var s := float(land.geo.river_s[0]) + 150.0
+	while s < float(land.geo.river_s[1]) - 100.0:
+		s += rng.randf_range(2.0, 9.0)
+		var p := land.route.point(s)
+		if p.y < -262.0:
+			continue
+		var right := land.route.right(s)
+		for side: float in [-1.0, 1.0]:
+			var off := rng.randf_range(8.5, 11.5) * side
+			var at := Vector2(p.x + right.x * off, p.z + right.z * off)
+			# Only where the ground falls away beyond.
+			if land.height(p.x + right.x * 24.0 * side, p.z + right.z * 24.0 * side) > p.y - 5.0:
+				continue
+			var y := land.height(at.x, at.y)
+			if absf(y - p.y) > 2.0:
+				continue
+			var r := rng.randf_range(0.4, 1.5)
+			parts.append(tower(at, [[y + r * 0.8, r * 0.7], [y + r * 0.55, r], [y - 0.8, r * 1.1]], 5,
+				parts.size(), 0.45, r * 0.1))
+	if parts:
+		_instance(root, mesh_of(parts, Color(0.0, 0.0, 0.0)), mat, "river road blocks")
+
+
+## Cottonwoods and tamarisk along the water, in groves with gaps.
+static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var trunks: Array = []
+	var crowns: Array = [[], []]
+	var s := float(land.geo.river_s[0])
+	while s < float(land.geo.river_s[1]):
+		s += rng.randf_range(5.0, 11.0)
+		var p := land.route.point(s)
+		if p.y > -265.0 or sin(s / 90.0) + sin(s / 37.0) < -0.4:
+			continue
+		var right := land.route.right(s)
+		# Towards the water: the side where the ground is lower.
+		var side := 1.0 if land.height(p.x + right.x * 24.0, p.z + right.z * 24.0) < land.height(p.x - right.x * 24.0, p.z - right.z * 24.0) else -1.0
+		for k in rng.randi_range(1, 3):
+			var off := rng.randf_range(8.0, 19.0) * side
+			var at := Vector2(p.x + right.x * off + rng.randf_range(-3, 3), p.z + right.z * off + rng.randf_range(-3, 3))
+			var y := land.height(at.x, at.y)
+			if y < -277.0:
+				continue
+			var tall := rng.randf_range(3.0, 8.5)
+			var r := tall * rng.randf_range(0.32, 0.48)
+			var n := trunks.size()
+			trunks.append(tower(at, [[y + tall * 0.55, r * 0.09], [y - 0.3, r * 0.16]], 5, n, 0.2, 0.0))
+			for c in 3:
+				var off_c := Vector2.from_angle(rng.randf() * TAU) * r * (0.0 if c == 0 else 0.8)
+				var h := tall * (1.0 if c == 0 else rng.randf_range(0.6, 0.85))
+				var rc := r * (0.85 if c == 0 else 0.6)
+				crowns[n % 2].append(tower(at + off_c, [[y + h, rc * 0.4], [y + h - rc * 0.45, rc], [y + h - rc * 1.1, rc * 0.9],
+					[y + h - rc * 1.5, rc * 0.35]], 8, 500 + n * 3 + c, 0.5, rc * 0.2))
+	for k in 2:
+		if crowns[k]:
+			_instance(root, mesh_of(crowns[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "cottonwoods%d" % k)
+	if trunks:
+		_instance(root, mesh_of(trunks, Color(0.0, 0.0, 0.0)), mat, "trunks")
+
+
 ## Broken blocks of the cap on the ledges below the track, where it runs high.
 static func _rim_blocks(root: Node3D, land: Land, mat: Material) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -264,7 +333,7 @@ static func _rim_blocks(root: Node3D, land: Land, mat: Material) -> void:
 	if parts:
 		_instance(root, mesh_of(parts, Color(0.0, 0.0, 0.0)), mat, "rim blocks")
 	if caps:
-		_instance(root, mesh_of(caps, Color(0.0, 0.0, 0.0, 0.0)), mat, "cap slabs")
+		_instance(root, mesh_of(caps, Color(0.0, 0.0, 0.0, 0.45)), mat, "cap slabs")
 	# Spires on the hill, beside the climb.
 	var spires: Array = []
 	for group: Vector2 in [Vector2(640, 5), Vector2(905, 4)]:

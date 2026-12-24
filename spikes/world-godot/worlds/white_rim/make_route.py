@@ -272,6 +272,66 @@ def spline(road, way_points, step=8.0):
             road.add(out[0], out[1], y)
 
 
+RIVER_Y = -271.0  # the road beside the water
+BESIDE = 78.0  # m from the river's middle, on the road's side
+
+
+def bank_road(x_from, x_to):
+    """The river road's level reach: beside the outer bank, from the west arm
+    round the loop to the east arm."""
+    water = river()
+    near = lambda p: min(range(len(water)), key=lambda i: math.dist(water[i], p))
+    i0, i1 = near(x_from), near(x_to)
+    pts = []
+    for i in range(i0, i1 + 1):
+        tx, tz = (water[i + 3][j] - water[i - 3][j] for j in (0, 1))
+        d = math.hypot(tx, tz)
+        pts.append((water[i][0] + tz / d * BESIDE, water[i][1] - tx / d * BESIDE))
+    for _ in range(12):  # offsets of a tight bend knot themselves
+        pts = [pts[0]] + [tuple((a[j] + 2 * b[j] + c[j]) / 4 for j in (0, 1))
+                          for a, b, c in zip(pts, pts[1:], pts[2:])] + [pts[-1]]
+    out = [pts[0]]
+    for p in pts[1:]:
+        if math.dist(p, out[-1]) > 70.0:
+            out.append(p)
+    return [list(p) for p in out]
+
+
+def excursion(y0):
+    """Down the near wall and the side of the gorge to the water, along it
+    round the loop, and out by the east. Returns [x, z, y] about every 6 m and
+    the metres at which the river reach begins and ends."""
+    # Clear of the lip however it wanders between two points.
+    wall = lambda x, off: [x, max(edge_z(x + d) for d in range(-60, 61, 10)) + off]
+    down = [[2250, edge_road_z(2250)], [2305, 1160], [2300, 1205]]
+    down += [wall(x, 26) for x in range(2200, 949, -90)]
+    down += [[820, 1600], [850, 1900], [1100, 2350], [1500, 2750], [1950, 3150], [2350, 3380]]
+    bank = bank_road((2600, 3300), (3300, 3150))
+    up = [[3620, 2930], [4050, 2520], [4400, 2100], [4470, 1700], [4200, 1420]]
+    up += [wall(x, 26) for x in range(3850, 3049, -90)]
+    up += [[2900, edge_z(2900) - 6], [2800, edge_z(2800) - 60]]
+    ctrl = down + bank + up
+    line = Road()
+    spline(line, [ctrl[0]] + [c + [0.0] for c in ctrl] + [ctrl[-1]], 6.0)
+    pts = [p[:2] for p in line.pts]
+    along = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        along.append(along[-1] + math.dist(a, b))
+    s_at = lambda q: along[min(range(len(pts)), key=lambda i: math.dist(pts[i], q))]
+    reach = s_at(bank[0]), s_at(bank[-1])
+    top = s_at(up[-3])
+
+    def y_at(s):
+        if s < reach[0]:
+            return y0 + (RIVER_Y - y0) * s / reach[0]
+        if s < reach[1]:
+            return RIVER_Y
+        return RIVER_Y * max(top - s, 0.0) / (top - reach[1])
+
+    print("descent", round(reach[0]), "river", round(reach[1] - reach[0]), "climb", round(top - reach[1]))
+    return [[p[0], p[1], y_at(s)] for p, s in zip(pts, along)], reach
+
+
 def build():
     road = Road()
     marks = {}
@@ -306,11 +366,19 @@ def build():
         x += 45.0
     climb_x = 2540.0
     at = shelf_z(climb_x, 0)
-    # Back north, straight at the stack, and a bend on the flat into its foot.
-    pts += [[2180, edge_road_z(2180) - 40], [2470, 1060], [2660, 930], [2680, 760], [2630, at + 270],
-            [2590, at + 110], [2565, at + 30], [climb_x, at], [climb_x - 40, shelf_z(climb_x - 40, 3)]]
+    pts += [[2180, edge_road_z(2180) - 10], [2250, edge_road_z(2250)], [2300, edge_road_z(2300)]]
     road.pts.pop()
-    spline(road, [pts[0]] + pts[1:])
+    spline(road, pts)
+    marks["river_from"] = road.length
+    way_down, reach = excursion(road.pts[-1][2])
+    marks["reach"] = [road.length + reach[0], road.length + reach[1]]
+    for x, z, y in way_down[1:]:
+        road.add(x, z, y)
+    marks["river_to"] = road.length
+    # Back north, straight at the stack, and a bend on the flat into its foot.
+    pts = [way_down[-12][:2], way_down[-1][:2], [2700, 950], [2680, 760], [2630, at + 270],
+           [2590, at + 110], [2565, at + 30], [climb_x, at], [climb_x - 40, shelf_z(climb_x - 40, 3)]]
+    spline(road, pts)
     road.add(climb_x, at, 0.0)
     marks["bench_from"] = bench_from
     marks["climb_from"] = road.length
@@ -368,11 +436,25 @@ def main():
     hog_up = s_of(440, edge_road_z(440), foot)
     hog_top = s_of(1250, edge_road_z(1250), foot)
     hog_down = s_of(2270, edge_road_z(2270), foot)
+    at_point = lambda s: s_of(*road_at(s), brink + 2000)
+
+    def road_at(s):
+        d = 0.0
+        for a, b in zip(road.pts, road.pts[1:]):
+            d += math.dist(a[:2], b[:2])
+            if d >= s:
+                return b[:2]
+        return road.pts[-1][:2]
+
+    river_from, river_to = at_point(marks["river_from"]), at_point(marks["river_to"])
+    reach = [at_point(s) for s in marks["reach"]]
     # The side the void is on: left going west along a south-facing wall.
     stretches = [("mesa", 0, brink - 90, 0), ("brink", brink - 90, brink + 60, -1),
                  ("drop", brink + 60, brink + 520, 0), ("drop", brink + 520, turn0, -1),
                  ("drop", turn0, foot, 1), ("foot", foot, foot + 500, 1), ("rim", foot + 500, hog_up, 1),
-                 ("hogback", hog_up, hog_down, 1), ("rim", hog_down, climb_foot - 700, 1),
+                 ("hogback", hog_up, hog_down, 1), ("rim", hog_down, river_from, 1),
+                 ("descent", river_from, reach[0], -1), ("river", reach[0], reach[1], 0),
+                 ("ascent", reach[1], river_to, -1), ("rim", river_to, climb_foot - 700, 1),
                  ("return", climb_foot - 700, climb_foot, 0), ("climb", climb_foot, climb_foot + 1300, 0)]
     c0 = s_of(*marks["climb_turn0"], climb_foot + 1500)
     c1 = s_of(*marks["climb_turn1"], c0 + 500)
@@ -396,7 +478,9 @@ def main():
                      2.4, 0.22, -480, round(shelf_z(-480, 270))]],
            # A little of the flat at each foot is cut too, or the wall's toe
            # stands on the road.
-           "drop_s": [off_mesa - 36, foot + 80], "climb_s": [climb_foot - 72, climb_top + 20]}
+           "drop_s": [off_mesa - 36, foot + 80], "climb_s": [climb_foot - 72, climb_top + 20],
+           "river_s": [round(river_from), round(river_to)],
+           "river_road": [[round(p[0], 1), round(p[1], 1), round(p[2], 2)] for p in excursion(bench_y(2300))[0]]}
 
     def view_cost(x):
         lead = (edge_road_z(x + 40) - edge_road_z(x - 10)) / 50.0
@@ -412,7 +496,12 @@ def main():
                ("o1-foot", hog_top - 450), ("o2-up", hog_top - 250), ("o3-near", hog_top - 100),
                ("o4-lip", hog_top + 100), ("o5-lip", hog_top + 250), ("o6-down", hog_top + 420),
                ("s1-stack", brink + 90), ("s2-stack", brink + 320), ("s3-climb", climb_foot - 80),
-               ("d-drop-foot", foot - 150)]
+               ("d-drop-foot", foot - 150),
+               ("r1-leave", river_from + 60), ("r2-under-lip", river_from + 700),
+               ("r3-down", (river_from + reach[0]) / 2 + 300), ("r4-arrive", reach[0] - 350),
+               ("r5-water", reach[0] + 250), ("r6-neck", (reach[0] + reach[1]) / 2),
+               ("r7-east", reach[1] - 200), ("r8-up", reach[1] + 900), ("r9-wall", river_to - 700)]
+    print("river road", round(river_from), "reach", [round(r) for r in reach], "to", round(river_to))
     print("overlook", round(hog_up), round(hog_top), round(hog_down), "stack foot", round(stack_foot))
     data = {
         "comment": "Generated by make_route.py; edit that.",

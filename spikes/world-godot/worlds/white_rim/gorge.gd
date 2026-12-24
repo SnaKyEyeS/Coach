@@ -25,10 +25,15 @@ const NEAR := [[0.0, -278.0], [16.0, -276.0], [26.0, -250.0], [70.0, -246.0], [7
 const CEILING := [[0.0, -68.0], [18.0, -70.0], [22.0, -108.0], [92.0, -114.0], [98.0, -150.0], [230.0, -160.0],
 	[238.0, -202.0], [700.0, -214.0], [1300.0, -208.0], [1800.0, 40.0]]
 ## Columns of the mesh: [from x, to x, cell]; rows: [from z, to z, cell].
-const CELLS_X := [[-7000.0, -1800.0, 80.0], [-1800.0, 400.0, 36.0], [400.0, 1000.0, 22.0], [1000.0, 3400.0, 13.0],
-	[3400.0, 4400.0, 32.0], [4400.0, 9000.0, 80.0]]
-const CELLS_Z := [[950.0, 1250.0, 20.0], [1250.0, 3300.0, 14.0], [3300.0, 4500.0, 24.0], [4500.0, 5500.0, 70.0]]
+const CELLS_X := [[-7000.0, -1800.0, 80.0], [-1800.0, 400.0, 36.0], [400.0, 700.0, 20.0], [700.0, 4400.0, 9.0],
+	[4400.0, 9000.0, 80.0]]
+const CELLS_Z := [[950.0, 1100.0, 20.0], [1100.0, 3400.0, 9.0], [3400.0, 4500.0, 24.0], [4500.0, 5500.0, 70.0]]
 const OVERLOOK := Vector2(1350, 1450)
+## The ground under and beside the river road.
+const FLOOR := 12.0  ## m level each side of its middle: wider than a cell's diagonal less the track
+const FILL := 1.6  ## m down per m out, the debris under it
+const CUT_FACE := 2.4  ## m up per m out, the rock cut over it
+const ROAD_BUCKET := 100.0
 const BUCKET := 300.0
 const REACH := 2  ## buckets searched each way: beyond that the profile is level
 
@@ -38,6 +43,8 @@ var edge: Callable  ## x -> the White Rim's edge, z
 var xs := PackedFloat32Array()
 var zs := PackedFloat32Array()
 var _buckets := {}  ## Vector2i -> PackedInt32Array of segments
+var _road := PackedVector3Array()  ## x, height, z
+var _road_buckets := {}  ## Vector2i -> PackedInt32Array of segments
 
 
 func _init(geo: Dictionary, p_edge: Callable) -> void:
@@ -53,6 +60,17 @@ func _init(geo: Dictionary, p_edge: Callable) -> void:
 			if not _buckets.has(key):
 				_buckets[key] = PackedInt32Array()
 			_buckets[key].append(i)
+	for k in range(0, geo.river_road.size(), 2):
+		var p: Array = geo.river_road[k]
+		_road.append(Vector3(p[0], p[2], p[1]))
+	for i in _road.size() - 1:
+		var at := Vector2i((Vector2(_road[i].x, _road[i].z) / ROAD_BUCKET).floor())
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var key := at + Vector2i(dx, dz)
+				if not _road_buckets.has(key):
+					_road_buckets[key] = PackedInt32Array()
+				_road_buckets[key].append(i)
 	xs = _spread(CELLS_X)
 	zs = _spread(CELLS_Z)
 
@@ -92,7 +110,39 @@ static func _profile(table: Array, t: float) -> float:
 	return table[-1][1]
 
 
+## The ground at (x, z), `natural` there, shaped to carry the river road:
+## [height, mark] with mark 1 on the road's floor, -0.75 on rock cut over it,
+## -0.3 on debris under it, 0 untouched.
+func shaped(x: float, z: float, natural: float) -> Vector2:
+	var p := Vector2(x, z)
+	var best := 1e12
+	var y := 0.0
+	for i: int in _road_buckets.get(Vector2i((p / ROAD_BUCKET).floor()), PackedInt32Array()):
+		var a := Vector2(_road[i].x, _road[i].z)
+		var b := Vector2(_road[i + 1].x, _road[i + 1].z)
+		var t := clampf((p - a).dot(b - a) / maxf(a.distance_squared_to(b), 0.01), 0.0, 1.0)
+		var d := p.distance_squared_to(a.lerp(b, t))
+		if d < best:
+			best = d
+			y = lerpf(_road[i].y, _road[i + 1].y, t) - 0.3
+	var out := sqrt(best) - FLOOR
+	if out <= 0.0:
+		return Vector2(y, 1.0)
+	if natural < y:
+		# Debris just under the road; further down it is the rock's own face.
+		var fill := y - out * FILL
+		if fill <= natural:
+			return Vector2(natural, 0.0)
+		return Vector2(fill, -0.3 if out * FILL < 12.0 else 0.0)
+	var face := y + out * CUT_FACE
+	return Vector2(face, -0.75) if face < natural else Vector2(natural, 0.0)
+
+
 func height(x: float, z: float) -> float:
+	return shaped(x, z, _natural(x, z)).x
+
+
+func _natural(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 	var q := nearest(p)
 	var d := p.distance_to(q) - HALF_WIDTH
@@ -154,7 +204,7 @@ func _vertex(x: float, z: float, cell: float) -> Vector3:
 	var q := nearest(p)
 	var d := p.distance_to(q) - HALF_WIDTH
 	var table: Array = NECK if Geometry2D.is_point_in_polygon(p, neck) else (NEAR if _ours(p, q) else FAR)
-	if d > -cell and d < table[-1][0] + cell:
+	if d > -cell and d < table[-1][0] + cell and shaped(x, z, 1e6).y == 0.0 and shaped(x, z, -1e6).y == 0.0:
 		var best := cell * 0.55
 		var knot := NAN
 		for e: Array in table:
@@ -190,7 +240,23 @@ func piece(from: int, to: int) -> Array:
 				kind = 1.0 if at.y > -1.8 and at.y < -1.2 else 0.5
 			# COLOR.g here: in the shadow of the near wall.
 			var shade := 1.0 if at.y < -62.0 and at.z - lip < 62.0 + _noise(Vector2(at.x, 0) / 70.0, 7) * 60.0 else 0.0
-			col.append(Color(kind, shade, 0.0, 1.0))
+			# A shaped vertex carries the road's marks instead (see the shader).
+			var mark := 0.0
+			if not under:
+				# Read off the height itself: on the floor, or the face or
+				# debris it was shaped to.
+				var road := shaped(at.x, at.z, 1e6)
+				var low := shaped(at.x, at.z, -1e6)
+				if road.y > 0.0:
+					mark = 1.0
+				elif absf(road.x - at.y) < 0.05:
+					mark = road.y
+				elif absf(low.x - at.y) < 0.05:
+					mark = low.y
+			if mark > 0.0:
+				col.append(Color(1.0, 1.0, 0.0, 1.0))
+			else:
+				col.append(Color(kind, shade if mark == 0.0 else 0.0, -mark, 1.0))
 	for i in to - from:
 		for j in rows - 1:
 			var a := i * rows + j
@@ -263,7 +329,7 @@ func river(kit: MeshKit) -> void:
 			band.call([s * mud.call(i), s * HALF_WIDTH], [s * mud.call(i + 1), s * HALF_WIDTH], WATER + 0.5, Color("#8a7453"))
 			var wide := func(k: int) -> float:
 				var w: float = noise.call(k, 5 + int(s))
-				return maxf(w - 0.3, 0.0) * 22.0
+				return maxf(w - 0.4, 0.0) * 14.0
 			band.call([s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i))],
-				[s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i + 1))], WATER + 2.6,
+				[s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i + 1))], WATER + 0.7,
 				Color("#3c4a2c") if noise.call(i, 9) > 0.45 else Color("#4f5c36"))

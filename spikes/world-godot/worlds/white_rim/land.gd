@@ -110,6 +110,10 @@ func _read_bench(from: float, to: float) -> void:
 	var sums := {}
 	while s < to:
 		var p := route.point(s)
+		# The river road is the gorge's to carry.
+		if s >= geo.river_s[0] and s < geo.river_s[1]:
+			s += 2.0
+			continue
 		var b := floori(p.x / 8.0)
 		if not sums.has(b):
 			sums[b] = [0.0, 0.0, 0]

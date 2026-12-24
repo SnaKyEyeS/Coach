@@ -65,8 +65,15 @@ void fragment() {
 		// Dust on the tops of ledges.
 		col = mix(col, col * 1.13 + vec3(0.03), flat_);
 	}
+	// Fresh cuts down in the gorge catch what light there is.
+	if (wp.y < -62.0 && COLOR.b > 0.5) {
+		col *= vec3(1.3, 1.2, 1.12);
+	}
 	// Loose slabs of pale cap rock.
-	if (COLOR.a < 0.5) {
+	if (COLOR.a < 0.4) {
+		// Leaves: two greens, lighter on top.
+		col = (COLOR.a < 0.3 ? vec3(0.42, 0.50, 0.20) : vec3(0.55, 0.56, 0.22)) * (0.75 + 0.4 * max(n.y, 0.0));
+	} else if (COLOR.a < 0.5) {
 		float tone = 0.0;
 		float crack = dist < 300.0 ? plates(wp.xz, 2.2, tone) : 0.0;
 		col = flat_ > 0.5 ? vec3(0.88, 0.70, 0.52) + tone * 0.1 : vec3(0.66, 0.43, 0.31);
@@ -85,7 +92,7 @@ void fragment() {
 		col *= 1.0 - 0.24 * step(0.66, facet(vec2(q / 1.1, wp.y / 0.8))) * (1.0 - smoothstep(60.0, 300.0, dist));
 	}
 	// The near wall's shadow lies across the first benches of the gorge.
-	if (wp.y < -62.0 && COLOR.g > 0.5) {
+	if (wp.y < -62.0 && COLOR.g > 0.5 && COLOR.r < 0.9) {
 		col *= vec3(0.62, 0.56, 0.68);
 	}
 	col = canyon_light(lin(col), n, wp);
