@@ -4993,6 +4993,7 @@
         "remembered": [
           {
             "address": "SIM:00:00:00:00:01",
+            "battery_low_text": null,
             "battery_percent": null,
             "capabilities": [
               "Power",
@@ -5107,6 +5108,7 @@
           },
           {
             "address": "SIM:00:00:00:00:02",
+            "battery_low_text": null,
             "battery_percent": 87,
             "capabilities": [
               "Power",
@@ -5221,6 +5223,7 @@
           },
           {
             "address": "SIM:00:00:00:00:03",
+            "battery_low_text": null,
             "battery_percent": 87,
             "capabilities": [
               "Heart rate"
@@ -5392,6 +5395,7 @@
         "remembered": [
           {
             "address": "SIM:00:00:00:00:01",
+            "battery_low_text": null,
             "battery_percent": null,
             "capabilities": [
               "Power",
@@ -5524,6 +5528,7 @@
           },
           {
             "address": "SIM:00:00:00:00:02",
+            "battery_low_text": null,
             "battery_percent": 87,
             "capabilities": [
               "Power",
@@ -5638,6 +5643,7 @@
           },
           {
             "address": "SIM:00:00:00:00:03",
+            "battery_low_text": null,
             "battery_percent": 87,
             "capabilities": [
               "Heart rate"
@@ -5887,6 +5893,7 @@
         "remembered": [
           {
             "address": "SIM:00:00:00:00:01",
+            "battery_low_text": null,
             "battery_percent": null,
             "capabilities": [
               "Power",
@@ -6001,6 +6008,7 @@
           },
           {
             "address": "SIM:00:00:00:00:02",
+            "battery_low_text": null,
             "battery_percent": 87,
             "capabilities": [
               "Power",
@@ -6115,6 +6123,7 @@
           },
           {
             "address": "SIM:00:00:00:00:03",
+            "battery_low_text": null,
             "battery_percent": 87,
             "capabilities": [
               "Heart rate"
@@ -8184,11 +8193,12 @@
         "is_ready": false,
         "unfinished": [
           {
-            "average_power_w": 264.7142857142857,
+            "average_power_w": 241.84285714285716,
             "cannot_carry_on": null,
             "carrying_on": {
               "devices": [
                 {
+                  "battery_low_text": null,
                   "battery_percent": null,
                   "connection": "searching",
                   "connection_text": "not in reach yet",
@@ -8200,6 +8210,7 @@
                   "text": "Not seen yet. Plug it in, and close other apps that use it."
                 },
                 {
+                  "battery_low_text": null,
                   "battery_percent": 87,
                   "connection": "searching",
                   "connection_text": "not in reach yet",
@@ -8211,6 +8222,7 @@
                   "text": "Not seen yet. Turn the cranks to wake it."
                 },
                 {
+                  "battery_low_text": null,
                   "battery_percent": 87,
                   "connection": "searching",
                   "connection_text": "not in reach yet",
@@ -8233,21 +8245,21 @@
                 }
               ]
             },
-            "directory": "2026-12-22T16-50-44Z",
+            "directory": "2026-12-22T16-51-20Z",
             "discard_question": "Discard 1 minute of riding? This cannot be undone.",
-            "distance_m": 326.7795906516466,
+            "distance_m": 305.79519978961565,
             "efforts_done": 0,
             "efforts_planned": 0,
             "efforts_text": null,
-            "id": "2026-12-22T16-50-44Z",
-            "interrupted_at": "2026-12-22T17:51:55.04",
+            "id": "2026-12-22T16-51-20Z",
+            "interrupted_at": "2026-12-22T17:52:31.04",
             "offers": [
               {
                 "about_text": "The ride goes on where the recording stops, 1:10 in, as soon as you pedal, and the power comes back gently. The time in between is kept as a pause in the same ride.",
                 "action": "go_on",
                 "command": {
                   "carry_on": {
-                    "directory": "2026-12-22T16-50-44Z",
+                    "directory": "2026-12-22T16-51-20Z",
                     "from": "same_second"
                   }
                 },
@@ -8262,7 +8274,7 @@
                 "action": "save",
                 "command": {
                   "save_unfinished": {
-                    "directory": "2026-12-22T16-50-44Z"
+                    "directory": "2026-12-22T16-51-20Z"
                   }
                 },
                 "confirm_text": null,
@@ -8276,7 +8288,7 @@
                 "action": "discard",
                 "command": {
                   "discard_unfinished": {
-                    "directory": "2026-12-22T16-50-44Z"
+                    "directory": "2026-12-22T16-51-20Z"
                   }
                 },
                 "confirm_text": "Discard 1 minute of riding? This cannot be undone.",
@@ -8292,12 +8304,12 @@
               "s": 70.0,
               "text": "1:10"
             },
-            "started_at": "2026-12-22T17:50:45.04",
+            "started_at": "2026-12-22T17:51:21.04",
             "strip": [],
             "strip_position": 0.0,
             "title": "Free ride",
-            "when": "Tue 22 Dec 2026, 17:50 to 17:51",
-            "when_text": "Tue 22 Dec 2026, 17:50 to 17:51"
+            "when": "Tue 22 Dec 2026, 17:51 to 17:52",
+            "when_text": "Tue 22 Dec 2026, 17:51 to 17:52"
           }
         ]
       }
@@ -8310,11 +8322,12 @@
         "is_ready": false,
         "unfinished": [
           {
-            "average_power_w": 125.35142857142857,
+            "average_power_w": 125.37,
             "cannot_carry_on": null,
             "carrying_on": {
               "devices": [
                 {
+                  "battery_low_text": null,
                   "battery_percent": null,
                   "connection": "searching",
                   "connection_text": "not in reach yet",
@@ -8326,6 +8339,7 @@
                   "text": "Not seen yet. Plug it in, and close other apps that use it."
                 },
                 {
+                  "battery_low_text": null,
                   "battery_percent": 87,
                   "connection": "searching",
                   "connection_text": "not in reach yet",
@@ -8337,6 +8351,7 @@
                   "text": "Not seen yet. Turn the cranks to wake it."
                 },
                 {
+                  "battery_low_text": null,
                   "battery_percent": 87,
                   "connection": "searching",
                   "connection_text": "not in reach yet",
@@ -8366,7 +8381,7 @@
             },
             "directory": "2026-12-22T16-30-00Z",
             "discard_question": "Discard 11 minutes of riding? This cannot be undone.",
-            "distance_m": 5256.507422939181,
+            "distance_m": 5256.636751556909,
             "efforts_done": 0,
             "efforts_planned": 3,
             "efforts_text": "0 of 3, the first not started",
@@ -11538,6 +11553,7 @@
         },
         "devices": [
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": "connected",
             "connection_text": "connected",
@@ -11549,6 +11565,7 @@
             "text": "Sets the resistance"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -11557,9 +11574,10 @@
             "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
-            "text": "Reference for the targets · battery 87 %"
+            "text": "Reference for the targets"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -11568,7 +11586,7 @@
             "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
-            "text": "Shown and recorded · battery 87 %"
+            "text": "Shown and recorded"
           }
         ],
         "failure": null,
@@ -11629,6 +11647,7 @@
           "kind": "workout",
           "kind_text": "ERG: the trainer holds the target",
           "level_percent": null,
+          "page": "workout",
           "planned_date": "2026-12-22",
           "planned_date_text": "Tue 22 Dec",
           "planned_day": "Tue 22 Dec",
@@ -11857,6 +11876,7 @@
         },
         "devices": [
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": "connected",
             "connection_text": "connected",
@@ -11868,6 +11888,7 @@
             "text": "Sets the resistance"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -11876,9 +11897,10 @@
             "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
-            "text": "Reference for the targets · battery 87 %"
+            "text": "Reference for the targets"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -11887,7 +11909,7 @@
             "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
-            "text": "Shown and recorded · battery 87 %"
+            "text": "Shown and recorded"
           }
         ],
         "failure": null,
@@ -11948,6 +11970,7 @@
           "kind": "workout",
           "kind_text": "ERG: the trainer holds the target",
           "level_percent": null,
+          "page": "workout",
           "planned_date": "2026-12-22",
           "planned_date_text": "Tue 22 Dec",
           "planned_day": "Tue 22 Dec",
@@ -12137,6 +12160,7 @@
         "course": null,
         "devices": [
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": null,
             "connection_text": null,
@@ -12148,6 +12172,7 @@
             "text": "None is remembered: search for it among the devices."
           },
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": null,
             "connection_text": null,
@@ -12159,6 +12184,7 @@
             "text": "None is remembered: search for it among the devices."
           },
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": null,
             "connection_text": null,
@@ -12306,6 +12332,7 @@
         },
         "devices": [
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": "connected",
             "connection_text": "connected",
@@ -12317,6 +12344,7 @@
             "text": "Sets the resistance"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -12325,9 +12353,10 @@
             "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
-            "text": "Reference for the targets · battery 87 %"
+            "text": "Reference for the targets"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -12336,7 +12365,7 @@
             "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
-            "text": "Shown and recorded · battery 87 %"
+            "text": "Shown and recorded"
           }
         ],
         "failure": null,
@@ -12395,6 +12424,7 @@
           "kind": "course",
           "kind_text": "The trainer follows the road",
           "level_percent": null,
+          "page": "free",
           "planned_date": null,
           "planned_date_text": null,
           "planned_day": null,
@@ -12516,6 +12546,7 @@
         },
         "devices": [
           {
+            "battery_low_text": null,
             "battery_percent": null,
             "connection": "connected",
             "connection_text": "connected",
@@ -12527,6 +12558,7 @@
             "text": "Sets the resistance"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -12535,9 +12567,10 @@
             "readiness_text": "Ready",
             "role": "power_reference",
             "role_text": "Power",
-            "text": "Reference for the targets · battery 87 %"
+            "text": "Reference for the targets"
           },
           {
+            "battery_low_text": null,
             "battery_percent": 87,
             "connection": "connected",
             "connection_text": "connected",
@@ -12546,7 +12579,7 @@
             "readiness_text": "Ready",
             "role": "heart_rate",
             "role_text": "Heart rate",
-            "text": "Shown and recorded · battery 87 %"
+            "text": "Shown and recorded"
           }
         ],
         "failure": null,
@@ -12607,6 +12640,7 @@
           "kind": "workout",
           "kind_text": "ERG: the trainer holds the target",
           "level_percent": null,
+          "page": "workout",
           "planned_date": "2026-12-22",
           "planned_date_text": "Tue 22 Dec",
           "planned_day": "Tue 22 Dec",
@@ -19994,29 +20028,10 @@
     "state": {
       "strava_post": {
         "post": {
-          "altitudes_m": [
-            0.1482897,
-            0.15079162,
-            0.15079162
-          ],
-          "description": "Indoor ride at Muziekberg, Flemish Ardennes\n1:10 · 0.3 km · 17 m climbed\nAverage 245 W, normalized 256 W",
+          "description": "Indoor ride at Muziekberg, Flemish Ardennes\n1:10 · 0.3 km · 17 m climbed\nAverage 242 W, normalized 252 W",
           "file_name": "2026-12-22 The Round Hill.fit",
           "file_path": "/home/rider/Downloads/2026-12-22 The Round Hill.fit",
           "folder_path": "/home/rider/Downloads",
-          "map": [
-            [
-              0.6742093,
-              0.0
-            ],
-            [
-              0.664154,
-              0.00015772054
-            ],
-            [
-              0.6512154,
-              0.0005818699
-            ]
-          ],
           "notes": [
             "It is not known yet what Strava makes of such a file. Let only yourself see it at first, and look whether it is called a Virtual Ride.",
             "Strava may look up its own heights for the place, and then shows another profile and another climb than yours."
@@ -20053,6 +20068,80 @@
               "refused_text": null
             }
           ],
+          "preview": {
+            "ascent_m": 17.198397069974863,
+            "ascent_text": "17 m",
+            "backdrop": null,
+            "bands": [],
+            "climb_count": 0,
+            "climbs": [],
+            "climbs_text": "No climbs",
+            "end_text": "300 m",
+            "figures": [
+              {
+                "key": "distance",
+                "name": "distance",
+                "text": "300 m",
+                "value": 304.6327231252444
+              },
+              {
+                "key": "climbing",
+                "name": "climbing",
+                "text": "17 m",
+                "value": 17.198397069974863
+              },
+              {
+                "key": "highest",
+                "name": "highest point",
+                "text": "17 m",
+                "value": 17.3466854095459
+              }
+            ],
+            "highest_m": 17.3466854095459,
+            "highest_text": "17 m",
+            "is_loop": false,
+            "landmarks": [],
+            "length_m": 304.6327231252444,
+            "length_text": "300 m",
+            "lowest_m": 0.14828799664974213,
+            "lowest_text": "0 m",
+            "map": [
+              [
+                1.0,
+                0.686
+              ],
+              [
+                1.0,
+                0.682
+              ],
+              [
+                1.0,
+                0.679
+              ]
+            ],
+            "map_unit_m": 217.0,
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              }
+            ],
+            "start_text": "0 km",
+            "steepest_percent": 7.776976,
+            "steepest_text": "8 % at its steepest",
+            "track": null
+          },
           "ride_id": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea",
           "title": "The Round Hill",
           "upload_url": "https://www.strava.com/upload/select"

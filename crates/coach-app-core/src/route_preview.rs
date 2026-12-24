@@ -329,7 +329,9 @@ pub(crate) fn preview(loaded: &Loaded) -> RoutePreview {
         map_unit_m: rounded(loaded.map_unit_m, 1),
         backdrop: loaded.backdrop.clone(),
         // Where a world is laid, no map of the streets shows its road.
-        track: (!loaded.is_world).then(|| track(&loaded.course)).flatten(),
+        track: (!loaded.is_elsewhere)
+            .then(|| track(&loaded.course))
+            .flatten(),
     }
 }
 

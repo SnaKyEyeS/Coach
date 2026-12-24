@@ -103,8 +103,7 @@ func test_no_road_and_no_offer() -> void:
 	check(stage.find_text("Prepare for Strava") == null, "nothing to prepare")
 	check(stage.texts().contains("published from there"), "and why")
 	var bare: Dictionary = stage.fixture._strava_post(str(review.open.id))
-	bare.map = []
-	bare.altitudes_m = []
+	bare.preview = null
 	stage.fixture.set_area("strava_post", {"post": bare})
 	await stage.frames(6)
 	check(stage.texts().contains("Ready for Strava"), "shown")

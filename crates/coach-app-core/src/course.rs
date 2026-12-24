@@ -99,8 +99,9 @@ pub(crate) struct Loaded {
     pub(crate) map_unit_m: f64,
     /// What lies under that map.
     pub(crate) backdrop: Option<MapBackdrop>,
-    /// The road of a world: wherever it is laid, it is not there.
-    pub(crate) is_world: bool,
+    /// It is not there where its positions say, or that is not for a map of the streets here:
+    /// the road of a world, or one that was ridden.
+    pub(crate) is_elsewhere: bool,
     /// Made when it is first looked at, once for all who have this road.
     preview: Arc<OnceLock<Arc<RoutePreview>>>,
 }
@@ -129,7 +130,7 @@ impl Loaded {
             landmarks: Arc::default(),
             map_unit_m: Frame::around(&places(&course)).size,
             backdrop: None,
-            is_world: false,
+            is_elsewhere: false,
             preview: Arc::default(),
             course: Arc::new(course),
             view: Arc::new(view),
@@ -147,7 +148,14 @@ impl Loaded {
         Self {
             map_unit_m: frame.size,
             backdrop,
-            is_world: true,
+            ..self.elsewhere()
+        }
+    }
+
+    /// The same, not to be shown over a map of the streets.
+    pub(crate) fn elsewhere(self) -> Self {
+        Self {
+            is_elsewhere: true,
             ..self
         }
     }

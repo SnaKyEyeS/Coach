@@ -171,12 +171,12 @@ def devices():
 
 def preparation(session):
     rows = [("trainer", "KICKR CORE", "connected", "Sets the resistance", None, True),
-            ("power_reference", "Assioma pedals", "connected", "Reference for the targets · battery 34 %", 34, False),
+            ("power_reference", "Assioma pedals", "connected", "Reference for the targets", 34, False),
             ("heart_rate", "Polar H10", "searching", "Not seen yet. Wet the strap and put it on.", None, False)]
     return {"ride": {"kind": "workout", "title": "Sweet spot 3 × 12 min", "session": session,
                      "planned_for": "2026-12-25", "planned_day": "Fri 25 Dec", "workout": workout()},
             "place": "numbers", "course": None, "power_source": "power_meter", "intensity_percent": 100,
-            "devices": [{"role": r, "device": d, "connection": c, "text": t, "battery_percent": b,
+            "devices": [{"role": r, "device": d, "connection": c, "text": t, "battery_percent": b, "battery_low_text": None,
                          "is_required": q} for r, d, c, t, b, q in rows],
             "can_start": True, "missing": [], "remarks": [], "failure": None}
 
@@ -750,7 +750,7 @@ def step6(data):
         entry["readiness_text"] = entry["connection_text"]
         entry["connection_text"] = entry["connection"].replace("_", " ")
     ride = preparation_state["ride"]
-    ride.update({"ride_kind": ride["kind"], "protocol": None, "slope_percent": None, "level_percent": None,
+    ride.update({"page": "workout", "ride_kind": ride["kind"], "protocol": None, "slope_percent": None, "level_percent": None,
                  "planned_date": ride["planned_for"], "planned_date_text": ride["planned_day"]})
     states["route_picker"] = {"worlds": None}
     data["route_worlds"] = route_worlds()
@@ -875,7 +875,7 @@ def strava_post():
                       "first, and look whether it is called a Virtual Ride.",
                       "Strava may look up its own heights for the place, and then shows another profile and "
                       "another climb than yours."],
-            "map": [], "altitudes_m": [], "offers": []}
+            "preview": None, "offers": []}
 
 
 def review_offers(ride):

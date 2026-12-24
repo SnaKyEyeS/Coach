@@ -57,6 +57,8 @@ pub struct ImportOptions {
     pub zone: TimeZone,
     /// Take a ride in although another one was going on at the time.
     pub keep_overlapping: bool,
+    /// The platform the file was fetched from; none for a file of the rider's.
+    pub came_from: Option<String>,
 }
 
 impl Default for ImportOptions {
@@ -64,6 +66,7 @@ impl Default for ImportOptions {
         Self {
             zone: TimeZone::system(),
             keep_overlapping: false,
+            came_from: None,
         }
     }
 }
@@ -144,6 +147,7 @@ pub fn import_ride(
         hash,
         title: Some(title(&activity)),
         recorder: activity.recorder,
+        came_from: options.came_from.clone(),
         imported_at: Some(Timestamp::now()),
     };
     let dir = write(store, bytes, &note, &journal)?;

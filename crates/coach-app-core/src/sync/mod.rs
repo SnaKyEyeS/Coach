@@ -28,7 +28,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use coach_core::model::settings::{MIRROR_CALENDAR, SettingValue};
-use coach_core::model::{EntityLink, Id, Ride, SyncState};
+use coach_core::model::{EntityLink, Id, Record, Ride, SyncState};
+use coach_store::imports::ImportNote;
 use coach_store::{Area, Reader};
 use coach_sync::intervals_icu::{IntervalsIcu, NAME, activity_page};
 use coach_sync::platform::PlatformError;
@@ -626,13 +627,25 @@ fn mirrored_days(core: &Core) -> (Date, Date) {
 
 /// Whether the rider is to be asked about a ride: an account is connected, he has not
 /// answered, and the ride did not go by itself. It did not if it is from before the
-/// account.
-pub(crate) fn asks(core: &Core, reader: &Reader<'_>, ride: Id<Ride>) -> Result<bool> {
+/// account. One that came from there is never asked about.
+pub(crate) fn asks(core: &Core, reader: &Reader<'_>, ride: &Record<Ride>) -> Result<bool> {
     let Some(key) = core.sync.key() else {
         return Ok(false);
     };
-    let is_open = reader.sync_state(&key, EntityLink::Ride(ride))?.is_none();
-    Ok(is_open && core.sync.wishes().asks_about_rides())
+    let is_open = reader
+        .sync_state(&key, EntityLink::Ride(ride.id))?
+        .is_none();
+    Ok(is_open && core.sync.wishes().asks_about_rides() && !came_from_there(core, &ride.data))
+}
+
+/// Whether a ride was imported from intervals.icu, with an account or without.
+pub(crate) fn came_from_there(core: &Core, ride: &Ride) -> bool {
+    ImportNote::of(&core.store.ride_dir(ride)).is_some_and(|note| note.is_from(NAME))
+}
+
+/// Said of such a ride where others say how far their upload is.
+pub(crate) fn taken_in_text() -> String {
+    format!("Taken in from {NAME}")
 }
 
 /// Queues a ride that was just saved, if the rider wants that of every ride.
@@ -658,6 +671,9 @@ pub(crate) fn ride_saved(core: &Core, ride: Id<Ride>) -> Result<()> {
 
 const NO_ACCOUNT: AppError = AppError::NotNow("No account of intervals.icu is connected.");
 
+const CAME_FROM_THERE: AppError =
+    AppError::NotNow("This ride came from intervals.icu: it is there already.");
+
 impl App {
     /// The connection to intervals.icu.
     #[must_use]
@@ -681,7 +697,9 @@ impl App {
         self.submit(move |core| {
             let client = core.sync.client().ok_or(NO_ACCOUNT)?;
             if send {
-                client.queue.send_ride(id)?;
+                if !client.queue.send_ride(id)? {
+                    return Err(CAME_FROM_THERE);
+                }
                 let mut wishes = core.sync.wishes();
                 if wishes.by_rule.remove(&id) {
                     account::keep_wishes(core, wishes)?;

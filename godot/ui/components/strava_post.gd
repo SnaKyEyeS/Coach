@@ -23,7 +23,7 @@ func _init(post: Dictionary, when := "") -> void:
 	add_child(_field("Title", str(post.title), "title"))
 	add_child(_field("Description", str(post.description), "description"))
 	add_child(_file(str(post.file_name), str(post.folder_path)))
-	var drawn := _drawn(post.get("map", []), post.get("altitudes_m", []))
+	var drawn := _drawn(post.get("preview"))
 	if drawn:
 		add_child(drawn)
 	var notes := UI.vbox(2)
@@ -72,7 +72,13 @@ func _file(file_name: String, folder: String) -> Control:
 
 
 ## The road of the file, from above and from the side; null without either.
-func _drawn(map: Array, altitudes: Array) -> Control:
+func _drawn(of: Variant) -> Control:
+	if of == null:
+		return null
+	var preview := CoreTypes.RoutePreview.new(of)
+	var map := preview.map
+	var altitudes: Array = preview.slices.map(func(slice: CoreTypes.Slice) -> float:
+		return lerpf(preview.lowest_m, preview.highest_m, slice.from))
 	var row := UI.hbox(12)
 	if map.size() > 1:
 		var from_above := RouteMap.new(map)

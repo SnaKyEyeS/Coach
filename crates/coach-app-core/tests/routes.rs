@@ -697,3 +697,36 @@ async fn the_places_named_in_a_file_are_named_along_its_road() {
     near(&landmarks[1]["y"], 0.5);
     bench.app.close().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn every_ride_says_which_page_it_has_before_it() {
+    let bench = ready().await;
+    let workout = r#"<workout_file><name>Short</name><workout>
+        <SteadyState Duration="60" Power="0.9"/></workout></workout_file>"#;
+    bench.app.import("short.zwo", workout.into()).await.unwrap();
+    let workout = bench.app.library().latest().workouts[0].id;
+    let session = coach_core::model::PlannedSession::new(TODAY, "Out for an hour");
+    let session = bench
+        .app
+        .store()
+        .write(|writer| writer.insert(coach_core::model::Source::App, session))
+        .unwrap();
+    let road = json!({"made_up": [[1000.0, 5.0]]});
+    for (ride, page) in [
+        (json!("free"), "free"),
+        (json!({"slope": 4.0}), "free"),
+        (json!({"level": 30.0}), "free"),
+        (json!({"course": road}), "free"),
+        // One without a workout is ridden as he likes.
+        (json!({"session": session.id}), "free"),
+        (json!({"workout": workout}), "workout"),
+        (json!({"ftp_test": "ramp"}), "workout"),
+    ] {
+        send(&bench, &json!({"choose": {"ride": ride}}))
+            .await
+            .unwrap();
+        let preparation = serde_json::to_value(bench.app.preparation().latest()).unwrap();
+        assert_eq!(preparation["ride"]["page"], page, "{ride}");
+    }
+    bench.app.close().await;
+}

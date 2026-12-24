@@ -212,6 +212,27 @@ impl RideKind {
     }
 }
 
+/// Which page a ride has before it, in the words of `choose`. There are few of them, and what
+/// makes the ride hard is not among them: that is [`KindWord`]. A race will be the third.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RidePage {
+    /// A workout with targets, an FTP test among them.
+    Workout,
+    /// A ride without targets, along whatever road.
+    Free,
+}
+
+impl RideKind {
+    /// The page it has.
+    fn page(self) -> RidePage {
+        match self {
+            Self::Workout | Self::FtpTest(_) => RidePage::Workout,
+            Self::Slope(_) | Self::Level(_) | Self::Course => RidePage::Free,
+        }
+    }
+}
+
 /// The sources of power, in the words of their setting.
 fn power_sources() -> Vec<ChoiceItem> {
     match SettingForm::from(POWER_SOURCE.spec.kind) {
@@ -242,6 +263,8 @@ pub struct ChosenRide {
     pub kind: RideKind,
     /// That in words: "ERG: the trainer holds the target".
     pub kind_text: String,
+    /// Which page it has before it: that of a workout, or that of a free ride.
+    pub page: RidePage,
     /// What kind it is, in a word.
     pub ride_kind: KindWord,
     /// The FTP test it is; none if it is none.
@@ -638,6 +661,7 @@ fn make(core: &Core) -> Result<Made> {
     made.ride = Some(Arc::new(ChosenRide {
         kind: context.kind(),
         kind_text: context.kind().label().to_owned(),
+        page: context.kind().page(),
         ride_kind: context.kind().word(),
         protocol: context.kind().protocol(),
         slope_percent: match context.kind() {

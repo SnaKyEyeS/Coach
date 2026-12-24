@@ -748,6 +748,15 @@ class ReviewStage:
 	const FAILED := "failed"
 
 
+## Which page a ride has before it, in the words of `choose`. There are few of them, and what
+## makes the ride hard is not among them: that is `KindWord`. A race will be the third.
+class RidePage:
+	## A workout with targets, an FTP test among them.
+	const WORKOUT := "workout"
+	## A ride without targets, along whatever road.
+	const FREE := "free"
+
+
 ## What became of a ride.
 class RideResult:
 	## It is saved.
@@ -1386,6 +1395,11 @@ class ChosenRide:
 		get:
 			return raw["kind_text"]
 
+	## Which page it has before it: that of a workout, or that of a free ride. A word of `RidePage`.
+	var page: String:
+		get:
+			return raw["page"]
+
 	## What kind it is, in a word. A word of `KindWord`.
 	var ride_kind: String:
 		get:
@@ -1903,6 +1917,11 @@ class DeviceCard:
 			var value: Variant = raw["battery_percent"]
 			return null if value == null else int(value)
 
+	## Said when that is getting low, and only then: "Battery low, 15 %". A text, or null.
+	var battery_low_text: Variant:
+		get:
+			return raw["battery_low_text"]
+
 	## It is lent to a ride and cannot be forgotten now.
 	var is_in_use: bool:
 		get:
@@ -1968,6 +1987,11 @@ class DeviceReadiness:
 		get:
 			var value: Variant = raw["battery_percent"]
 			return null if value == null else int(value)
+
+	## Said when that is getting low, and only then: "Battery low, 15 %". A text, or null.
+	var battery_low_text: Variant:
+		get:
+			return raw["battery_low_text"]
 
 	## Whether the ride cannot do without.
 	var is_required: bool:
@@ -5123,8 +5147,8 @@ class RideReview:
 		get:
 			return raw["upload"]
 
-	## That in words: "Uploaded to intervals.icu · 18:42". None if it is not there and not meant to
-	## be. A text, or null.
+	## That in words: "Uploaded to intervals.icu · 18:42", or "Taken in from intervals.icu" of one
+	## that came from there. None if it is not there and not meant to be. A text, or null.
 	var upload_text: Variant:
 		get:
 			return raw["upload_text"]
@@ -6441,16 +6465,13 @@ class StravaPost:
 		get:
 			return raw["notes"]
 
-	## The ride seen from above, as it is in the file: to the east and to the north, between 0 and
-	## 1, both in the same scale. Empty if the file has no positions.
-	var map: Array:
+	## The road as he rode it, every lap one after the other, in the shape routes have everywhere.
+	## It is what is in the file: its map is empty if that has no positions. None without a road.
+	## May be null.
+	var preview: RoutePreview:
 		get:
-			return raw["map"]
-
-	## The altitudes in the file, at even distances; empty without a road.
-	var altitudes_m: Array:
-		get:
-			return raw["altitudes_m"]
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
 
 	## What he says of it afterwards: it is there, or it is not. One of them holds.
 	var offers: Array[Offer]:

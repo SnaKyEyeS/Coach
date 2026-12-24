@@ -27,13 +27,10 @@ func _init(preparation: Dictionary, route: Variant, core: CoreProxy, ready_for_c
 	add_child(_start)
 
 
-## A ride without targets, along whatever road. A guess, until the core says it
-## in one word: it has three for the ways the trainer is set then. A race, when
-## there is one, is none of them and must not be taken for one.
+## A ride without targets, along whatever road: the core says which page it has.
 static func is_free(preparation: Dictionary) -> bool:
 	var ride: Variant = preparation.get("ride")
-	return ride != null and Format.text(ride, "ride_kind") in [CoreTypes.KindWord.SLOPE,
-		CoreTypes.KindWord.LEVEL, CoreTypes.KindWord.COURSE]
+	return ride != null and Format.text(ride, "page") == CoreTypes.RidePage.FREE
 
 
 ## In a short window Start comes first, so that it is never out of sight.

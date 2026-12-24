@@ -29,6 +29,7 @@ use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
 use jiff::civil::date;
+use serde_json::{Value, json};
 
 /// A bench with the example plan and a rider, without devices.
 async fn planned() -> Bench {
@@ -86,6 +87,17 @@ async fn devices_are_used_named_and_forgotten() {
     ));
     assert!(measured.devices[1].text.ends_with(" W"));
     assert_eq!(pedals.battery_percent, Some(87));
+    // Nobody is told of a battery that will last.
+    let shown = serde_json::to_value(&*state).unwrap();
+    assert_eq!(shown["remembered"][1]["battery_low_text"], Value::Null);
+    let preparation = serde_json::to_value(app.preparation().latest()).unwrap();
+    for device in preparation["devices"].as_array().unwrap() {
+        assert_eq!(device["battery_low_text"], Value::Null);
+        assert!(
+            !device["text"].as_str().unwrap().contains("battery"),
+            "{device}"
+        );
+    }
     assert!(!strap.possible_uses.contains(&DeviceUse::Trainer));
 
     // Only the readings change from second to second.
@@ -2136,4 +2148,42 @@ async fn what_can_be_done_with_a_device_is_offered_ready_to_be_sent() {
     press(app, &forget).await;
     assert_eq!(devices().remembered.len(), 2);
     app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_battery_that_is_getting_low_is_told_and_no_other() {
+    let bench = Bench::ready().await;
+    // As last heard: in another run of the app it is known before the device is there.
+    let level = |percent: Option<u8>| {
+        let store = bench.app.store();
+        let all = store
+            .read(|r| r.all::<coach_core::model::Device>())
+            .unwrap();
+        for device in all {
+            let changed = store.write(|w| w.edit(device.id, |d| d.battery_percent = percent));
+            changed.unwrap();
+        }
+    };
+    bench.app.close().await;
+    for (percent, expected) in [
+        (Some(21), json!(null)),
+        (Some(20), json!("Battery low, 20 %")),
+        (Some(3), json!("Battery low, 3 %")),
+        // One that does not say is not said to be low.
+        (None, json!(null)),
+    ] {
+        level(percent);
+        let app = open(&bench.root, &bench.sim, clock(TODAY));
+        let devices = serde_json::to_value(app.devices().latest()).unwrap();
+        for device in devices["remembered"].as_array().unwrap() {
+            assert_eq!(device["battery_low_text"], expected, "{percent:?}");
+        }
+        // Before they are there: then they say what they are charged to now.
+        let preparation = serde_json::to_value(app.preparation().latest()).unwrap();
+        assert_eq!(preparation["devices"].as_array().unwrap().len(), 3);
+        for device in preparation["devices"].as_array().unwrap() {
+            assert_eq!(device["battery_low_text"], expected, "{percent:?}");
+        }
+        app.close().await;
+    }
 }

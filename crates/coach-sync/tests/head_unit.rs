@@ -90,6 +90,7 @@ fn take_in(bytes: &[u8]) -> Taken {
     let options = ImportOptions {
         zone: TimeZone::UTC,
         keep_overlapping: false,
+        came_from: None,
     };
     let Imported::New(ride) = import_ride(&store, bytes, "ride.fit", &options).unwrap() else {
         panic!("it is known already");

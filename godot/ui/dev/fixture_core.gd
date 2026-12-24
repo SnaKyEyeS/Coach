@@ -281,17 +281,14 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("ride", "idle")
 
 
-## The sample post, for this ride: its road is that of a world, its heights are
-## made of that road's shape.
+## The sample post, for this ride: its road is that of a world.
 func _strava_post(id: String) -> Dictionary:
 	var post: Dictionary = _data.strava_post.duplicate(true)
 	post.ride_id = id
 	for world: Dictionary in _data.route_worlds:
 		if world.id == "hairpins":
-			var preview: Dictionary = world.routes[0].preview
-			post.map = preview.map.duplicate(true)
-			post.altitudes_m = preview.slices.map(func(slice: Dictionary) -> float:
-				return lerpf(preview.lowest_m, preview.highest_m, slice.from))
+			post.preview = world.routes[0].preview.duplicate(true)
+			post.preview.backdrop = null
 	post.offers = _publication_answers(id, false)
 	return post
 
@@ -422,7 +419,7 @@ func set_setting(key: String, value: Variant) -> void:
 func _choose(ride: Variant) -> void:
 	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
 	if ride is String and ride == "free":
-		preparation.ride = {"kind": "free", "ride_kind": "slope", "title": "Free ride", "session": null,
+		preparation.ride = {"kind": "free", "page": "free", "ride_kind": "slope", "title": "Free ride", "session": null,
 			"planned_for": null, "planned_day": null, "planned_date": null, "planned_date_text": null,
 			"protocol": null, "slope_percent": null, "level_percent": null, "workout": null}
 	else:

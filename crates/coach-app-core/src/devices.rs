@@ -368,6 +368,8 @@ pub struct DeviceCard {
     /// Charge of its battery in percent, now or when last heard; none from a
     /// device that does not say, such as a trainer on the mains.
     pub battery_percent: Option<u8>,
+    /// Said when that is getting low, and only then: "Battery low, 15 %".
+    pub battery_low_text: Option<String>,
     /// It is lent to a ride and cannot be forgotten now.
     pub is_in_use: bool,
     /// Taking the load off it, if it is a trainer that can be released now.
@@ -610,10 +612,24 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         is_simulated: is_simulated(&known.address),
         possible_uses: DeviceUse::ALL.into_iter().filter(possible).collect(),
         battery_percent: known.battery_percent,
+        battery_low_text: battery_low_text(known.battery_percent),
         is_in_use: state.lease != LeaseState::Free,
         release: release_offer(core, state),
         offers: offers(core, state),
     }
+}
+
+/// From this charge on a battery is said to be low, in percent. Early enough to charge it or
+/// to buy a new cell before it matters: a fifth of a power meter that lasts some fifty hours
+/// is ten hours, a week or two of riding; and a coin cell does not fall evenly, but quickly
+/// at its end. Late enough not to be there all the time.
+const LOW_BATTERY_PERCENT: u8 = 20;
+
+/// What to say of a battery that is getting low; nothing of another, nor of a device that
+/// does not say how its battery is.
+pub(crate) fn battery_low_text(percent: Option<u8>) -> Option<String> {
+    let percent = percent.filter(|percent| *percent <= LOW_BATTERY_PERCENT)?;
+    Some(format!("Battery low, {percent} %"))
 }
 
 /// Words in a row: "Power, cadence". Empty without any.

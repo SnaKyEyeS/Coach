@@ -13,23 +13,26 @@
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use coach_core::course::{AfterTheEnd, Course, CoursePoint, LatLon};
 use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{CourseInfo, EntityLink, Id, Record, Ride, SyncState};
-use coach_core::units::Watts;
-use coach_record::{Ride as Replayed, Second, fit};
+use coach_core::units::{Metres, Watts};
+use coach_record::{Position, Ride as Replayed, fit};
 use coach_store::Reader;
 use coach_sync::strava::{NAME, UPLOAD_PAGE};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
 use crate::command::Command;
-use crate::context::RideContext;
-use crate::course::map_of;
+use crate::context::{CourseChoice, RideContext};
+use crate::course::{self, Loaded};
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::review::{self, RideReview};
+use crate::route_preview::RoutePreview;
 use crate::view::format::{height, power};
 use crate::{sentence, sync, worlds};
 
@@ -39,8 +42,8 @@ const FOLDER: &str = "for-strava";
 const LONGEST: usize = 80;
 /// So many files of one name, and then something is wrong.
 const MOST: u32 = 99;
-/// Points of the map and of the profile, about.
-const POINTS: usize = 300;
+/// Metres between two points of the road as it was ridden, at least.
+const APART_M: f64 = 2.0;
 
 const UNTRIED: &str = "It is not known yet what Strava makes of such a file. Let only yourself \
      see it at first, and look whether it is called a Virtual Ride.";
@@ -78,11 +81,10 @@ pub struct StravaPost {
     pub upload_url: String,
     /// What to know before, each in a sentence or two.
     pub notes: Vec<String>,
-    /// The ride seen from above, as it is in the file: to the east and to the north, between
-    /// 0 and 1, both in the same scale. Empty if the file has no positions.
-    pub map: Vec<(f32, f32)>,
-    /// The altitudes in the file, at even distances; empty without a road.
-    pub altitudes_m: Vec<f32>,
+    /// The road as he rode it, every lap one after the other, in the shape routes have
+    /// everywhere. It is what is in the file: its map is empty if that has no positions. None
+    /// without a road.
+    pub preview: Option<Arc<RoutePreview>>,
     /// What he says of it afterwards: it is there, or it is not. One of them holds.
     pub offers: Vec<Offer>,
 }
@@ -113,22 +115,33 @@ enum Place {
 }
 
 impl Place {
-    fn of(core: &Core, record: &Record<Ride>) -> Result<Self> {
+    /// Where a ride was, and the road there, if it can still be read.
+    fn of(core: &Core, record: &Record<Ride>) -> Result<(Self, Option<Loaded>)> {
         let of = &record.data.annotations;
         if let Some(world) = &of.world {
-            let card = worlds::card_of(core, world);
-            return Ok(card.map_or(Self::Lost, |card| Self::World {
-                name: card.name,
-                laid_at: card.place_text,
-            }));
+            return Ok(match worlds::find(core, world) {
+                None => (Self::Lost, None),
+                Some((card, road)) => {
+                    let place = Self::World {
+                        name: card.name,
+                        laid_at: card.place_text,
+                    };
+                    (place, Some(road))
+                }
+            });
         }
         let Some(id) = of.course else {
-            return Ok(Self::Nowhere);
+            return Ok((Self::Nowhere, None));
         };
         let course: Option<Record<CourseInfo>> = core.store.read(|reader| reader.find(id))?;
-        Ok(course.map_or(Self::Nowhere, |course| Self::Route {
+        let Some(course) = course else {
+            return Ok((Self::Nowhere, None));
+        };
+        let road = course::load(core, &CourseChoice::Library(id)).ok();
+        let place = Self::Route {
             name: course.data.name,
-        }))
+        };
+        Ok((place, road))
     }
 
     fn name(&self) -> Option<&str> {
@@ -259,53 +272,52 @@ fn save(folder: &Path, stem: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
-/// Every so-manieth, so that some [`POINTS`] are left, and the last.
-fn thinned<T: Copy>(all: &[T]) -> Vec<T> {
-    let step = all.len().div_ceil(POINTS).max(1);
-    let last = all.last().filter(|_| all.len() % step != 1 && step > 1);
-    all.iter().step_by(step).chain(last).copied().collect()
-}
-
-/// The ride from above.
-fn map(ride: &Replayed) -> Vec<(f32, f32)> {
-    let places = ride.seconds().filter_map(|second| {
-        let position = second.position?;
-        Some((position.lat?, position.lon?))
-    });
-    let places: Vec<(f64, f64)> = places.collect();
-    let Some(&(first, _)) = places.first() else {
-        return Vec::new();
+/// The road of a ride as it was recorded, with the places named along `road`, which is the one
+/// it went along, in every lap; none if it was on no road, or it cannot be drawn.
+fn ridden(ride: &Replayed, name: &str, road: Option<&Loaded>) -> Option<Loaded> {
+    let mut places = ride.seconds().filter_map(|second| second.position);
+    let start = places.next()?;
+    let point = |place: &Position| CoursePoint {
+        distance: Metres(place.distance_m - start.distance_m),
+        altitude: Metres(place.altitude_m),
+        position: place
+            .lat
+            .zip(place.lon)
+            .map(|(latitude, longitude)| LatLon {
+                latitude,
+                longitude,
+            }),
     };
-    // Degrees of longitude are as long as those of latitude at the equator only.
-    let narrow = first.to_radians().cos();
-    let flat: Vec<_> = places
-        .iter()
-        .map(|(lat, lon)| (lon * narrow, *lat))
-        .collect();
-    map_of(&thinned(&flat))
-}
-
-/// The altitudes at even distances.
-fn altitudes(ride: &Replayed) -> Vec<f32> {
-    let at = |second: &Second| second.position.map(|at| (at.distance_m, at.altitude_m));
-    let road: Vec<(f64, f64)> = ride.seconds().filter_map(at).collect();
-    let (Some(from), Some(to)) = (road.first(), road.last()) else {
-        return Vec::new();
-    };
-    let step = (to.0 - from.0) / (POINTS - 1) as f64;
-    if step <= 0.0 {
-        return Vec::new();
+    let mut points = vec![point(&start)];
+    for point in places.map(|place| point(&place)) {
+        // Where he stood there are many.
+        if points
+            .last()
+            .is_some_and(|last| point.distance.0 - last.distance.0 >= APART_M)
+        {
+            points.push(point);
+        }
     }
-    let mut next = 0;
-    let steps = (0..POINTS).map(|index| from.0 + step * index as f64);
-    steps
-        .map(|distance| {
-            while next + 1 < road.len() && road[next].0 < distance {
-                next += 1;
-            }
-            road[next].1 as f32
-        })
-        .collect()
+    let course = Course::new(points).ok()?;
+    let end = start.distance_m + course.length().0;
+    let named = road.map_or_else(Vec::new, |road| {
+        let lap = road.course.length().0;
+        let laps = match road.course.after_the_end() {
+            AfterTheEnd::Over => 1,
+            AfterTheEnd::Loop | AfterTheEnd::Again => (end / lap).ceil() as u32,
+        };
+        let all = (0..laps).flat_map(|so_far| {
+            let landmarks = road.landmarks.iter();
+            landmarks.map(move |one| (one.name.clone(), f64::from(so_far) * lap + one.at_m))
+        });
+        all.map(|(name, at)| (name, at - start.distance_m))
+            .collect()
+    });
+    let view = course::view(name.to_owned(), &course);
+    // Strava draws it on a map of its own, and what a world looks like is not in the file.
+    let ridden = Loaded::new(course, view).elsewhere();
+    // Those that he did not come to are left out.
+    Some(ridden.with_landmarks(named).0)
 }
 
 fn answers(id: Id<Ride>, is_published: bool) -> Vec<Offer> {
@@ -374,7 +386,7 @@ fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
     if let Some(why) = review::is_from_elsewhere(&record.data) {
         return Err(AppError::NotNow(why));
     }
-    let place = Place::of(core, &record)?;
+    let (place, road) = Place::of(core, &record)?;
     let ride = if place.is_shown() {
         (*ride).clone()
     } else {
@@ -401,6 +413,7 @@ fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
             "the file could not be written to {folder}: {error}"
         ))
     })?;
+    let preview = ridden(&ride, name, road.as_ref()).map(|ridden| ridden.preview());
     let file_name = path.file_name().unwrap_or_default();
     Ok(StravaPost {
         ride_id: id,
@@ -411,8 +424,7 @@ fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
         folder_path: folder.display().to_string(),
         upload_url: UPLOAD_PAGE.to_owned(),
         notes: place.notes(ride.has_places()),
-        map: map(&ride),
-        altitudes_m: altitudes(&ride),
+        preview,
         offers: answers(id, is_published(state_of(core, id)?.as_ref())),
     })
 }
@@ -511,16 +523,5 @@ mod tests {
             assert_eq!(file_stem(name), expected);
         }
         assert_eq!(file_stem(&"x".repeat(500)).len(), LONGEST);
-    }
-
-    #[test]
-    fn what_is_drawn_has_the_first_and_the_last() {
-        for count in [0, 1, 2, 299, 300, 301, 302, 599, 600, 601, 602, 5000] {
-            let all: Vec<usize> = (0..count).collect();
-            let some = thinned(&all);
-            assert!(some.len() <= POINTS + 1, "{count}: {}", some.len());
-            assert_eq!((some.first(), some.last()), (all.first(), all.last()));
-            assert!(some.windows(2).all(|pair| pair[0] < pair[1]), "{count}");
-        }
     }
 }

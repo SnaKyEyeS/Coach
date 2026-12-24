@@ -29,6 +29,9 @@ pub struct ImportNote {
     /// What recorded the ride, if the file says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recorder: Option<String>,
+    /// The platform it was fetched from, if the app fetched it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub came_from: Option<String>,
     /// What to call the ride until the rider names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -38,6 +41,16 @@ pub struct ImportNote {
 }
 
 impl ImportNote {
+    /// Whether the ride came from this platform: the app fetched it there, or the file was
+    /// written by it, as intervals.icu writes those of an archive anew and says so. A file
+    /// that a platform gives back as it was uploaded does not tell.
+    #[must_use]
+    pub fn is_from(&self, platform: &str) -> bool {
+        let names = [&self.came_from, &self.recorder];
+        let mut names = names.into_iter().flatten();
+        names.any(|name| name.trim().eq_ignore_ascii_case(platform))
+    }
+
     /// The note in a ride's directory; `None` if the app recorded the ride. A
     /// damaged note still says that the ride was imported.
     #[must_use]

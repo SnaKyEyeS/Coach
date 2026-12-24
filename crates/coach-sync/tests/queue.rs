@@ -782,6 +782,45 @@ fn a_ride_goes_with_its_session_and_goes_once() {
     ));
 }
 
+/// The owner's history came from files of his intervals.icu account.
+#[test]
+fn a_ride_never_goes_back_to_where_it_came_from() {
+    use coach_store::imports::{ImportNote, NOTE_FILE};
+    let bench = Bench::new();
+    let link = |ride: &Record<Ride>| EntityLink::Ride(ride.id);
+    let ride = bench.ride();
+    let note = |recorder: &str, came_from: Option<&str>| {
+        let note = ImportNote {
+            recorder: Some(recorder.to_owned()),
+            came_from: came_from.map(str::to_owned),
+            ..ImportNote::default()
+        };
+        let path = bench.store.ride_dir(&ride.data).path().join(NOTE_FILE);
+        fs::write(path, serde_json::to_vec(&note).unwrap()).unwrap();
+    };
+    // Written by it, or fetched from it, whoever recorded it.
+    for (recorder, came_from) in [("Fake", None), ("Bryton", Some("fake"))] {
+        note(recorder, came_from);
+        assert!(!bench.queue.send_ride(ride.id).unwrap());
+        assert_eq!(
+            bench.queue.status(link(&ride)).unwrap(),
+            SyncStatus::NotSent
+        );
+        assert_eq!(bench.run(), RunReport::default());
+    }
+    // One that waited already, from before that was known, does not go either.
+    note("Bryton", None);
+    assert!(bench.queue.send_ride(ride.id).unwrap());
+    note("Fake", None);
+    assert_eq!(bench.run().refused, 1);
+    assert!(bench.fake.log().is_empty() && bench.fake.rides.lock().unwrap().is_empty());
+    // A head unit's file may go up.
+    note("Bryton", Some("another"));
+    assert!(bench.queue.send_ride(ride.id).unwrap());
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.rides.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn a_ride_without_a_file_is_refused() {
     let bench = Bench::new();

@@ -332,15 +332,22 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
     match read_workout(bytes, stem) {
         Ok(import) => add_workout(core, import.workout, texts(import.left_out)),
         // A FIT file is a workout or a ride.
-        Err(_) if format == Some(WorkoutFormat::Fit) => take_in_ride(core, bytes, name),
+        Err(_) if format == Some(WorkoutFormat::Fit) => take_in_ride(core, bytes, name, None),
         Err(problems) => Err(file(problems)),
     }
 }
 
-/// Takes in a file that is to be a ride and nothing else.
-pub(crate) fn take_in_ride(core: &Core, bytes: &[u8], name: &str) -> Result<FileImport> {
+/// Takes in a file that is to be a ride and nothing else, and notes the platform it was
+/// fetched from.
+pub(crate) fn take_in_ride(
+    core: &Core,
+    bytes: &[u8],
+    name: &str,
+    came_from: Option<&str>,
+) -> Result<FileImport> {
     let options = ImportOptions {
         zone: core.now().time_zone().clone(),
+        came_from: came_from.map(str::to_owned),
         ..ImportOptions::default()
     };
     Ok(match import_ride(&core.store, bytes, name, &options)? {

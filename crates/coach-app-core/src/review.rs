@@ -232,8 +232,8 @@ pub struct RideReview {
     pub proposals: Vec<Id<Proposal>>,
     /// Where it stands with the platform the app synchronises with.
     pub upload: Transfer,
-    /// That in words: "Uploaded to intervals.icu · 18:42". None if it is not there and
-    /// not meant to be.
+    /// That in words: "Uploaded to intervals.icu · 18:42", or "Taken in from intervals.icu" of
+    /// one that came from there. None if it is not there and not meant to be.
     pub upload_text: Option<String>,
     /// Its page at intervals.icu, to open in the browser; none before it is there.
     pub upload_page: Option<String>,
@@ -877,8 +877,12 @@ pub(crate) fn review(
     let verdict = planned.as_ref().map(|planned| &*planned.verdict_text);
     let facts = [Some(&*when), place, verdict].into_iter().flatten();
     let facts_text = facts.collect::<Vec<_>>().join(" · ");
-    let upload_text = sync::upload_text(&upload, &now);
-    let asks_to_upload = sync::asks(core, reader, record.id)?;
+    let upload_text = if sync::came_from_there(core, data) {
+        Some(sync::taken_in_text())
+    } else {
+        sync::upload_text(&upload, &now)
+    };
+    let asks_to_upload = sync::asks(core, reader, record)?;
     let has_file = fit_path(core, data).is_some();
     let fit_file = if has_file {
         FitFile::Made

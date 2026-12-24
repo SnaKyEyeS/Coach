@@ -61,6 +61,7 @@ fn options() -> ImportOptions {
     ImportOptions {
         zone: TimeZone::UTC,
         keep_overlapping: false,
+        came_from: None,
     }
 }
 
@@ -463,6 +464,7 @@ fn the_day_is_that_of_the_rider() {
     let brussels = ImportOptions {
         zone: TimeZone::fixed(jiff::tz::offset(1)),
         keep_overlapping: false,
+        came_from: None,
     };
     match import_ride(&bench.store, &late, "x", &brussels).unwrap() {
         Imported::New(ride) => assert_eq!(ride.data.facts.date, date(2026, 12, 21)),

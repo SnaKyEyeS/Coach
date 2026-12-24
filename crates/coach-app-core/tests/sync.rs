@@ -970,6 +970,10 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
     let review = app.review().latest().ride().cloned().unwrap();
     assert!(!review.asks_to_upload);
     assert_eq!(
+        review.upload_text.as_deref(),
+        Some("Taken in from intervals.icu")
+    );
+    assert_eq!(
         review.upload_page.as_deref(),
         Some("https://intervals.icu/activities/i55")
     );
@@ -1282,4 +1286,83 @@ async fn the_coach_does_not_decide_what_leaves_the_computer() {
         assert!(error.contains("only the rider"), "{error}");
     }
     app.close().await;
+}
+
+/// The same ride as if another recorder had written the file.
+fn written_by(file: &[u8], recorder: &str) -> Vec<u8> {
+    use rustyfit::profile::{mesgdef, typedef};
+    let mut rest = file;
+    let mut fit = rustyfit::Decoder::new().decode(&mut rest).unwrap().unwrap();
+    for message in &mut fit.messages {
+        if message.num == typedef::MesgNum::FILE_ID {
+            let mut id = mesgdef::FileId::from(&*message);
+            id.product_name = recorder.into();
+            *message = id.into();
+        }
+    }
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let mut file = embedded_io_adapters::std::FromStd::new(&mut bytes);
+    rustyfit::Encoder::new()
+        .encode(&mut file, &mut fit)
+        .unwrap();
+    bytes.into_inner()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_of_his_history_is_never_offered_nor_sent_back() {
+    let elsewhere = Bench::ready().await;
+    let there = ride(&elsewhere).await;
+    let path = elsewhere.app.fit_file(there).await.unwrap();
+    let file = std::fs::read(path).unwrap();
+    elsewhere.app.close().await;
+
+    for (recorder, may_go) in [("Intervals.icu", false), ("Bryton", true)] {
+        let server = Server::new();
+        let bench = bench(&server);
+        let app = &bench.app;
+        bench.set_rider(190).await;
+        // As he did: the files first, the account later.
+        app.import("i1_Morning.fit", written_by(&file, recorder))
+            .await
+            .unwrap();
+        connect(app).await;
+        let always = SettingValue::Text("always".to_owned());
+        app.set_setting(UPLOAD_RIDES.spec.key, always)
+            .await
+            .unwrap();
+        let id = app.rides_between(TODAY, TODAY).await.unwrap()[0].id;
+        app.open_ride(id).await.unwrap();
+        let review = app.review().latest().ride().cloned().unwrap();
+        let offered = |action: &str| {
+            let offers = serde_json::to_value(&review.offers).unwrap();
+            offers
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|offer| offer["action"] == action)
+        };
+        assert_eq!(
+            (review.asks_to_upload, offered("upload")),
+            (may_go, may_go),
+            "{recorder}"
+        );
+        assert_eq!(offered("keep_here"), may_go);
+        let told = (!may_go).then_some("Taken in from intervals.icu");
+        assert_eq!(review.upload_text.as_deref(), told);
+        // Whatever an interface sends.
+        let answer = app.answer_upload(id, true).await;
+        if may_go {
+            answer.unwrap();
+            until_in_sync(app).await;
+        } else {
+            let why = answer.unwrap_err().to_string();
+            assert!(why.contains("came from intervals.icu"), "{why}");
+            app.reindex_rides().await.unwrap();
+            app.sync_now().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(4000)).await;
+        }
+        let sent = server.requests("POST /api/v1/athlete/i7/activities");
+        assert_eq!(sent, usize::from(may_go), "{recorder}");
+        app.close().await;
+    }
 }

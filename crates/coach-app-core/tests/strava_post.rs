@@ -193,9 +193,40 @@ async fn a_ride_in_a_world_is_made_ready_and_nothing_is_said_of_it_before() {
         "{lat} {lon}"
     );
     assert!(places[20].0 < places[0].0 - 5e-5, "{:?}", &places[..21]);
-    // The picture is of what is in the file.
-    assert!(made["map"].as_array().unwrap().len() > 50);
-    assert!(made["altitudes_m"].as_array().unwrap().len() > 50);
+    // It is drawn as he rode it: a little over half a lap of the hill.
+    let preview = &made["preview"];
+    let ridden = preview["length_m"].as_f64().unwrap();
+    assert!((400.0..942.0).contains(&ridden), "{ridden}");
+    assert_eq!(preview["figures"][0]["name"], "distance");
+    assert!(!preview["bands"].as_array().unwrap().is_empty());
+    assert_eq!(preview["slices"].as_array().unwrap().len(), 200);
+    assert!(preview["map"].as_array().unwrap().len() > 50);
+    let named = |preview: &Value| -> Vec<String> {
+        let all = preview["landmarks"].as_array().unwrap().iter();
+        all.map(|one| {
+            format!(
+                "{} {}",
+                one["name"].as_str().unwrap(),
+                one["at_text"].as_str().unwrap()
+            )
+        })
+        .collect()
+    };
+    let expected: &[&str] = if ridden >= 470.0 {
+        &["The top 470 m"]
+    } else {
+        &[]
+    };
+    assert_eq!(named(preview), expected);
+    // Strava has a map of its own.
+    assert_eq!(
+        (&preview["backdrop"], &preview["track"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        (&made["map"], &made["altitudes_m"]),
+        (&Value::Null, &Value::Null)
+    );
     assert_eq!(made["notes"].as_array().unwrap().len(), 2);
 
     // Nothing waits to be sent, and nobody has said that it is there.
@@ -293,10 +324,10 @@ async fn where_no_place_can_be_given_there_is_no_map_and_that_is_said() {
             .unwrap();
         let made = post(&bench);
         let (kind, places) = read(made["file_path"].as_str().unwrap());
-        assert_eq!(
-            (&*kind, places.len(), &made["map"]),
-            ("indoor", 0, &json!([]))
-        );
+        assert_eq!((&*kind, places.len()), ("indoor", 0));
+        if !made["preview"].is_null() {
+            assert_eq!(made["preview"]["map"], json!([]));
+        }
         made
     };
     // A world without an anchor.
@@ -320,7 +351,8 @@ async fn where_no_place_can_be_given_there_is_no_map_and_that_is_said() {
         note.contains("no place on Earth") && note.contains("no map"),
         "{note}"
     );
-    assert!(!made["altitudes_m"].as_array().unwrap().is_empty());
+    // Its heights are in the file.
+    assert_eq!(made["preview"]["slices"].as_array().unwrap().len(), 200);
 
     // A road that exists: not before it is known what Strava makes of such a ride.
     app.import("up.gpx", GPX.into()).await.unwrap();
@@ -356,6 +388,7 @@ async fn where_no_place_can_be_given_there_is_no_map_and_that_is_said() {
     let id = ride(&bench, 40).await;
     let made = prepare(id).await;
     assert_eq!(made["title"], "Indoor ride");
+    assert_eq!(made["preview"], Value::Null);
     assert!(
         !made["description"].as_str().unwrap().contains("climbed"),
         "{made}"
@@ -462,7 +495,7 @@ async fn carried_on_after_a_crash_it_is_still_somewhere() {
         .unwrap();
     let made = post(&bench);
     assert_eq!(
-        (&made["title"], &made["map"]),
+        (&made["title"], &made["preview"]["map"]),
         (&json!("Indoor ride"), &json!([]))
     );
     assert!(
@@ -536,5 +569,36 @@ async fn an_anchor_that_is_no_place_costs_the_place_and_not_the_world() {
     }
     std::fs::write(&file, good).unwrap();
     assert_eq!(hill(&worlds().await), "Muziekberg, Flemish Ardennes");
+    bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_places_of_every_lap_are_named() {
+    let bench = ready().await;
+    let place = json!({"choose_place": {"place": {"world": "round_hill"}}});
+    send(&bench, &place).await.unwrap();
+    // Some 700 m a minute.
+    let id = ride(&bench, 330).await;
+    let prepare = json!({"prepare_strava_post": {"ride_id": id}});
+    send(&bench, &prepare).await.unwrap();
+    let preview = post(&bench)["preview"].clone();
+    let ridden = preview["length_m"].as_f64().unwrap();
+    let landmarks = preview["landmarks"].as_array().unwrap();
+    let laps = ((ridden - 470.0) / 942.0).floor() as usize + 1;
+    assert!(laps >= 2, "{ridden}");
+    assert_eq!(landmarks.len(), laps, "{landmarks:?}");
+    let at = landmarks[1]["at_m"].as_f64().unwrap();
+    // A lap apart, and counted from where the recording begins: the end of its first second.
+    let first = landmarks[0]["at_m"].as_f64().unwrap();
+    assert!((465.0..470.0).contains(&first), "{first}");
+    assert!((at - first - 942.0).abs() < 0.1, "{at}");
+    // The hill is coloured in each of them.
+    let bands = preview["bands"].as_array().unwrap();
+    let after = |share: f64| {
+        bands
+            .iter()
+            .any(|band| band["from"].as_f64().unwrap() > share)
+    };
+    assert!(after(942.0 / ridden), "{bands:?}");
     bench.app.close().await;
 }
