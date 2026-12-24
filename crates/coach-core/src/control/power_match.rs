@@ -53,7 +53,7 @@
 use core::time::Duration;
 
 use super::calibration::{Calibration, Learned, Learner};
-use super::campaign::{Campaign, JUDGED, Progress, RECENT, enough};
+use super::campaign::{Campaign, JUDGED, Progress, RECENT, SURE, enough};
 use super::command_log::CommandLog;
 use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
@@ -89,8 +89,8 @@ const TRIAL: f64 = 10.0;
 const LONGEST_TRIAL: u32 = 24;
 
 /// How far the correction may move, in watts, from where the target was last met
-/// before the reference has shown that it follows. Healthy meters stay within it
-/// once the target was met; a trainer that is a little short would otherwise be
+/// before the reference has shown that it follows, and how far at the start. Healthy
+/// meters mostly stay within it; a trainer that is a little short would otherwise be
 /// told more and more, as long as the scatter hides that nothing comes of it.
 const UNSHOWN: f64 = 12.0;
 
@@ -282,10 +282,9 @@ pub struct PowerMatch {
     matching: Matching,
 
     learner: Learner,
-    /// As it was when the reference last read the target.
+    /// As it was when the reference last read the target; until it has, the assumption
+    /// that the meters agree.
     proven: Learner,
-    /// It has read the target at least once.
-    has_proof: bool,
     /// How far the correction may be from where it was then: [`UNSHOWN`], and as
     /// much again each time the reference has shown that it follows.
     leeway: f64,
@@ -368,7 +367,6 @@ impl PowerMatch {
             config,
             matching,
             proven: learner.clone(),
-            has_proof: false,
             leeway: UNSHOWN,
             held: 0,
             learner,
@@ -412,7 +410,6 @@ impl PowerMatch {
         self.matching = matching;
         self.learner = Learner::new(self.config.uncertainty());
         self.proven = self.learner.clone();
-        self.has_proof = false;
         self.correction = 0.0;
         self.reference_power = None;
         self.reference_cadence = None;
@@ -852,10 +849,9 @@ impl PowerMatch {
         let noise = self.learner.noise();
         if self.campaign.is_surely_met(target, noise) {
             self.proven = self.learner.clone();
-            self.has_proof = true;
             self.leeway = UNSHOWN;
             self.held = 0;
-        } else if self.has_proof && self.correction_wanted(target).abs() >= self.leeway {
+        } else if self.correction_wanted(target).abs() >= self.leeway {
             self.held += 1;
             match self.is_worth_more() {
                 Some(true) => {
@@ -880,8 +876,11 @@ impl PowerMatch {
     fn is_worth_more(&self) -> Option<bool> {
         let noise = self.learner.noise();
         let held = self.held as usize;
-        match self.campaign.guess(noise) {
-            Some(guess) => (held >= enough(noise).min(LONGEST_TRIAL as usize)).then_some(guess),
+        match self.campaign.odds_against(noise) {
+            Some(odds) => {
+                let is_over = held >= enough(noise).min(LONGEST_TRIAL as usize);
+                (odds.abs() >= SURE || is_over).then_some(odds < 0.0)
+            }
             None => (held >= JUDGED).then_some(true),
         }
     }
@@ -890,9 +889,7 @@ impl PowerMatch {
     /// and nothing came of it.
     fn is_in_vain(&self, target: f64) -> bool {
         let moved = self.correction_wanted(target);
-        self.has_proof
-            && moved.abs() >= UNSHOWN * 2.0 / 3.0
-            && self.campaign.is_in_vain(moved, self.learner.noise())
+        moved.abs() >= UNSHOWN * 2.0 / 3.0 && self.campaign.is_in_vain(moved, self.learner.noise())
     }
 
     /// How far the correction for `target` has to move, by what was learned, from
@@ -998,10 +995,8 @@ impl PowerMatch {
         };
         let correction = |learner: &Learner| learner.estimate().command_for(target) - target;
         let mut learned = correction(&self.learner);
-        if self.has_proof {
-            let proven = correction(&self.proven);
-            learned = learned.clamp(proven - self.leeway, proven + self.leeway);
-        }
+        let proven = correction(&self.proven);
+        learned = learned.clamp(proven - self.leeway, proven + self.leeway);
         let learned = (learned + trial).clamp(-limit, limit);
         let change = if is_step {
             self.config.max_command_step

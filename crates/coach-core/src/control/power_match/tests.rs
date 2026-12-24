@@ -290,7 +290,14 @@ fn the_pedals_converge_to_the_target_from_the_first_step() -> TestResult {
             let mut ride = Ride::with_noise(config, Matching::On, noise)?;
             let seconds = ride.step_to(170).ride(300);
             let settled = settling_time(seconds, 170.0, 4.0);
-            assert!(settled <= 45, "{gain} {offset}, {label}: after {settled} s");
+            // Meters further apart than healthy ones mostly are must first show that they
+            // follow: half of them take 50 s then, instead of 35.
+            let is_far = (170.0 * gain + offset - 170.0).abs() > 15.0;
+            let limit = if is_far { 80 } else { 45 };
+            assert!(
+                settled <= limit,
+                "{gain} {offset}, {label}: after {settled} s"
+            );
             let worst = worst_30s(&seconds[90..], 170.0);
             assert!(
                 worst <= tolerance(170.0),
@@ -843,7 +850,7 @@ fn a_ceiling_does_not_wind_the_correction_up() -> TestResult {
                 assert!(moved < 30.0, "{label}: the correction moved by {moved:.0}");
                 // At most a creep not yet noticed is left. A lack of 5 W is
                 // within the noise: it is noticed late, dropped, and tried again.
-                let left = if short == 5 { 22.0 } else { 13.0 };
+                let left = if short == 5 { 28.0 } else { 13.0 };
                 let end = ride.last().correction();
                 ride.plant.limit_power(None);
                 ride.step_to(95).ride(60);
@@ -1494,4 +1501,5 @@ proptest! {
     }
 }
 
+mod following;
 mod hard_cases;
