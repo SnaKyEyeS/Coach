@@ -18,6 +18,8 @@ func _init(options: Array, current: String, height := 42) -> void:
 		# The corners of the ends follow the frame.
 		for state in ["normal", "hover", "pressed"]:
 			var style: StyleBoxFlat = ThemeBuilder.box(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			# A box made clear draws no middle until told to.
+			style.draw_center = value == current or state != "normal"
 			if value == current:
 				style.bg_color = Tokens.c("card_head")
 			elif state != "normal":

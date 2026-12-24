@@ -370,3 +370,13 @@ func test_race_in_the_ride_menu() -> void:
 	check(_by_key("ride free") != _by_key("ride race"), "told apart from the free ride")
 	await _press("ride race")
 	equal(_replay.sent, [{"choose": {"ride": "race"}}], "chosen")
+
+
+func test_the_chosen_segment_is_filled() -> void:
+	var stage := await _page()
+	for button: Button in stage.shell.screen.find_children("*", "Button", true, false):
+		if button.theme_type_variation == &"SegmentOn":
+			var style := button.get_theme_stylebox("normal") as StyleBoxFlat
+			check(style.draw_center and style.bg_color.is_equal_approx(Tokens.c("card_head")), button.text)
+		elif button.theme_type_variation == &"Segment":
+			check(not (button.get_theme_stylebox("normal") as StyleBoxFlat).draw_center, "not " + button.text)
