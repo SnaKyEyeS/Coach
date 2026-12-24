@@ -11,7 +11,7 @@ void vertex() {
 	float d = distance(wp, CAMERA_POSITION_WORLD);
 	float grow = smoothstep(140.0, 450.0, d);
 	// Nothing near at hand: the two edges lie on one another.
-	VERTEX.y += -0.3 - UV.y * grow * clamp(d * 0.008, 0.0, 9.0);
+	VERTEX.y += -0.3 - UV.y * grow * clamp(d * 0.014, 0.0, 12.0);
 }
 
 void fragment() {

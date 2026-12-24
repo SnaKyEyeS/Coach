@@ -25,13 +25,40 @@ def smooth(a, b, v):
     return t * t * (3.0 - 2.0 * t)
 
 
+# The cove under the brink: the rim set back, and a slope in place of the sheer
+# wall above COVE_FOOT, so that a stack of short legs has something to stand on.
+# Below it nothing moves.
+COVE = (-630.0, -320.0)
+COVE_FOOT = 232.0
+COVE_RUN = 1.7  # m out per m down
+
+
+def cove_w(x):
+    return smooth(COVE[0] - 70.0, COVE[0] + 10.0, x) * (1.0 - smooth(COVE[1] - 10.0, COVE[1] + 80.0, x))
+
+
+def fan(y):
+    return 3.0 + (TOP - y) * COVE_RUN
+
+
+def cove_bay():
+    return fan(COVE_FOOT) - depth(COVE_FOOT)
+
+
+def depth_at(x, y):
+    w = cove_w(x)
+    if y >= COVE_FOOT:
+        return depth(y) + (fan(y) - depth(y)) * w
+    return depth(y) + cove_bay() * w
+
+
 def rim_z(x):
-    """The rim line: bays and headlands."""
+    """The rim line: bays, headlands and the cove."""
     near = 75.0 * math.sin(x / 430.0 + 0.4) + 38.0 * math.sin(x / 171.0 + 1.3) + 9.0 * math.sin(x / 67.0)
     far = smooth(2900.0, 3900.0, abs(x - 500.0))
     spur = (430.0 * math.exp(-((x - 640.0) / 260.0) ** 2) + 300.0 * math.exp(-((x - 1800.0) / 240.0) ** 2)
-            + 330.0 * math.exp(-((x + 1050.0) / 230.0) ** 2))
-    return near + spur + far * 420.0 * math.sin(x / 610.0 + 2.0)
+            + 150.0 * math.exp(-((x + 1150.0) / 230.0) ** 2))
+    return near + spur + far * 420.0 * math.sin(x / 610.0 + 2.0) - cove_bay() * cove_w(x)
 
 
 def depth(y):
@@ -41,31 +68,33 @@ def depth(y):
     return PROFILE[-1][1]
 
 
-def depth_smooth(y):
-    return sum(depth(y + k * 3.0) for k in range(-4, 5)) / 9.0
-
-
 def shelf_z(x, y):
-    return rim_z(x) + depth_smooth(y)
+    return rim_z(x) + sum(depth_at(x, min(y + k * 3.0, TOP)) for k in range(-4, 5)) / 9.0
 
 
 # The bench road along the White Rim.
 def edge_road_z(x):
-    return 1150.0 + 48.0 * math.sin(x / 520.0 + 0.6) + 20.0 * math.sin(x / 173.0) + 9.0 * math.sin(x / 47.0)
+    wild = 48.0 * math.sin(x / 520.0 + 0.6) + 20.0 * math.sin(x / 173.0) + 9.0 * math.sin(x / 47.0)
+    # The overlook: the road climbs out south-east onto a point of the White Rim.
+    point = smooth(430.0, 1180.0, x) * (1.0 - smooth(1500.0, 2150.0, x))
+    return 1150.0 + wild * (1.0 - point) + 330.0 * point
+
+
+HOGBACK = 47.0  # m the point stands over the bench
 
 
 def bench_y(x):
     """The bench rolls a little and has one hogback."""
-    ease = smooth(-900.0, -600.0, x) * (1.0 - smooth(1900.0, 2150.0, x))
-    roll = 3.5 * math.sin(x / 190.0) * (1.0 - smooth(380.0, 520.0, x) * (1.0 - smooth(1880.0, 2000.0, x)))
-    ramp = min(max((x - 520.0) / 660.0, 0.0), 1.0) - min(max((x - 1220.0) / 660.0, 0.0), 1.0)
-    return ease * (roll + 47.0 * ramp)
+    ease = smooth(-250.0, 50.0, x) * (1.0 - smooth(1900.0, 2150.0, x))
+    roll = 3.5 * math.sin(x / 190.0) * (1.0 - smooth(380.0, 520.0, x) * (1.0 - smooth(2000.0, 2100.0, x)))
+    ramp = min(max((x - 520.0) / 660.0, 0.0), 1.0) - min(max((x - 1450.0) / 610.0, 0.0), 1.0)
+    return ease * (roll + HOGBACK * ramp)
 
 
 # Headlands of the White Rim: (centre x, how far out, half width). Between them
 # the edge comes back to a few metres from the road: the coves.
 HEADLANDS = [(-760, 70, 80), (-470, 120, 90), (-150, 60, 60), (130, 140, 90), (430, 80, 70),
-             (690, 45, 55), (900, 14, 80), (1200, 10, 90), (1500, 55, 80), (1790, 130, 90),
+             (690, 25, 55), (900, 4, 80), (1200, 4, 90), (1500, 4, 80), (1790, 60, 90),
              (2080, 90, 80), (2400, 160, 110), (2900, 110, 100)]
 
 
@@ -79,8 +108,38 @@ def edge_z(x):
     return base + away * wild
 
 
-def river_z(x):
-    return 2000.0 + 190.0 * math.sin(x / 640.0 + 2.0) + 70.0 * math.sin(x / 233.0)
+# The river: a gooseneck in front of the overlook, its foot towards the road
+# and its neck away from it, along the bearing the point looks. Then on to the
+# east and west, the same water from everywhere.
+APEX = (1854.0, 2297.0)
+AXIS = (0.64, 0.77)
+# [m up the loop's axis from its foot, m across it; + is the south-west side]
+LOOP = [(1600, 500), (1000, 230), (750, 200), (350, 330), (100, 260), (0, 0), (100, -260), (350, -330),
+        (750, -200), (1000, -230), (1600, -500)]
+
+
+WIDE = 1.22  # the loop across
+
+
+def loop_point(u, n):
+    n *= WIDE
+    return [APEX[0] + AXIS[0] * u - AXIS[1] * n, APEX[1] + AXIS[1] * u + AXIS[0] * n]
+
+
+def river():
+    """The river's middle, west to east: a point about every 25 m."""
+    ctrl = [[-12000, 2700], [-7000, 2900], [-4500, 2550], [-2900, 2900], [-1400, 2500], [-300, 2800], [600, 2650],
+            [1150, 3150], [1650, 3750], [2150, 4050]]
+    ctrl += [loop_point(u, n) for u, n in LOOP]
+    ctrl += [[4100, 3050], [5000, 2850], [6500, 3050], [9500, 2800], [13000, 2900]]
+    out = Road()
+    spline(out, ctrl, 25.0)
+    return [[round(p[0], 1), round(p[1], 1)] for p in out.pts]
+
+
+def neck():
+    """The ground the loop holds."""
+    return [[round(c) for c in loop_point(u, n)] for u, n in LOOP[1:-1]]
 
 
 TURN = 22.0  # half the hairpins' width along x, and their least across
@@ -101,7 +160,7 @@ class Road:
         self.pts.append([x, z, y])
 
 
-def leg(road, x0, y0, y1, way, grade, turn_in, turn_out):
+def leg(road, x0, y0, y1, way, grade, turn_in, turn_out, swung=TURN):
     """A shelf leg from x0, heading `way` (+1 east), from height y0 to y1.
     Returns where it ends."""
     x, y = x0, y0
@@ -116,7 +175,7 @@ def leg(road, x0, y0, y1, way, grade, turn_in, turn_out):
     def z_at(x, y, run):
         z = shelf_z(x, y)
         if turn_in:
-            z += (-1 if climbing > 0 else 1) * TURN * max(0.0, 1.0 - run / SPREAD)
+            z += (-1 if climbing > 0 else 1) * swung * max(0.0, 1.0 - run / SPREAD)
         if turn_out:
             z += (1 if climbing > 0 else -1) * TURN * max(0.0, 1.0 - (total - run) / SPREAD)
         return z
@@ -142,7 +201,7 @@ def hairpin(road, x, z0, y, way, climbing, grade):
     """Half a turn from (x, z0), heading `way`, back the other way. On a
     descent it swings out (south), on a climb in (north)."""
     out = 1 if climbing < 0 else -1
-    y_end = y + climbing * grade * math.pi * 30.0
+    y_end = y
     z1 = shelf_z(x, y_end) + out * TURN
     mid, half = (z0 + z1) / 2.0, abs(z1 - z0) / 2.0
     half = max(half, TURN)
@@ -151,8 +210,44 @@ def hairpin(road, x, z0, y, way, climbing, grade):
     for i in range(1, n + 1):
         a = math.pi * i / n
         road.add(x + way * TURN * math.sin(a), mid - out * half * math.cos(a),
-                 y + climbing * grade * math.pi * 30.0 * i / n)
+                 y)
     return x, mid + out * half, y_end
+
+
+BOW = 13.0  # m the two legs of a short turn swing apart, each
+BOW_OVER = 110.0  # over which they come back to the slope's own line
+
+
+def stack(road, y, legs, x_lo, x_hi, grade, climbing, way):
+    """`legs` short legs one above another between x_lo and x_hi, joined by
+    level half circles; the first heads `way`. The last one is left to the
+    caller, to carry on as a traverse: returns (height, way) at its start."""
+    length = x_hi - x_lo
+    turned = False
+    for i in range(legs - 1):
+        x0, x1 = (x_hi, x_lo) if way < 0 else (x_lo, x_hi)
+        n = int(length / 4.0)
+        for k in range(n + 1):
+            x = x0 + (x1 - x0) * k / n
+            height = y + climbing * grade * length * k / n
+            gone = length * k / n
+            # Towards its turn a leg swings away from the one it turns into,
+            # which lies out (south) going down and in going up.
+            bow = climbing * BOW * (1.0 - smooth(0.0, BOW_OVER, length - gone))
+            if turned:
+                bow -= climbing * BOW * (1.0 - smooth(0.0, BOW_OVER, gone))
+            road.add(x, shelf_z(x, height) + bow, height)
+        y += climbing * grade * length
+        z0 = road.pts[-1][1]
+        z1 = shelf_z(x1, y) - climbing * BOW
+        half = (z1 - z0) / 2.0
+        steps = 24
+        for k in range(1, steps + 1):
+            a = math.pi * k / steps
+            road.add(x1 + way * abs(half) * math.sin(a), z0 + half * (1.0 - math.cos(a)), y)
+        way = -way
+        turned = True
+    return y, way
 
 
 def spline(road, way_points, step=8.0):
@@ -179,61 +274,55 @@ def build():
     marks = {}
 
     # The mesa, from the start to the brink.
-    brink_x = -330.0
-    start = [[560, rim_z(560) - 120, TOP], [430, rim_z(430) - 135, TOP], [250, rim_z(250) - 150, TOP],
-             [40, rim_z(40) - 118, TOP], [-140, rim_z(-140) - 70, TOP], [-260, rim_z(-260) - 26, TOP],
-             [brink_x, shelf_z(brink_x, TOP), TOP], [brink_x - 60, shelf_z(brink_x - 60, TOP - 5), TOP - 5]]
+    notch = -345.0
+    lip = shelf_z(notch, TOP)
+    start = [[560, rim_z(560) - 120, TOP], [430, rim_z(430) - 135, TOP], [250, rim_z(250) - 160, TOP],
+             [40, rim_z(40) - 140, TOP], [-150, rim_z(-150) - 90, TOP], [-270, lip - 30, TOP],
+             [notch, lip, TOP], [notch - 60, shelf_z(notch - 60, TOP - 5), TOP - 5]]
     spline(road, start)
     road.add(start[-2][0], start[-2][1], TOP)
 
-    # The drop: the shelf across the red wall, then three legs on the slopes.
-    drop = []
-    x, y = road.pts[-1][0], road.pts[-1][2]
-    heights = [168.0, 112.0, 56.0, 0.0]
-    way = -1
-    z = road.pts[-1][1]
-    for i, y1 in enumerate(heights):
-        first = [x, z]
-        x, z, y = leg(road, x, y, y1, way, 0.085, i > 0, i < len(heights) - 1)
-        if i < len(heights) - 1:
-            turn_from = [x, z]
-            x, z, y = hairpin(road, x, z, y, way, -1, 0.085)
-            marks["turn%d" % len(drop)] = turn_from
-        drop.append([first[0], x])
-        way = -way
+    # The drop: the stack in the cove, then two long legs across the wall.
+    y, way = stack(road, TOP, 5, -575.0, notch, 0.085, -1, -1)
+    marks["stack_foot"] = road.length
+    x = road.pts[-1][0]
+    middle = y * 0.5 - 3.0
+    x, z, y = leg(road, x, y, middle, way, 0.085, True, True, BOW)
+    marks["turn0"] = [x, z]
+    x, z, y = hairpin(road, x, z, y, way, -1, 0.085)
+    x, z, y = leg(road, x, y, 0.0, -way, 0.085, True, False)
 
     # The White Rim: out to the edge, along it, and back to the wall.
     foot = road.pts[-1][:]
     bench_from = road.length
-    pts = [road.pts[-2][:2], foot[:2], [foot[0] + 190, foot[1] + 120], [foot[0] + 300, foot[1] + 420],
-           [foot[0] + 460, edge_road_z(foot[0] + 460) - 60]]
-    x = foot[0] + 640
+    pts = [road.pts[-2][:2], foot[:2], [foot[0] + 110, foot[1] + 110], [foot[0] + 220, foot[1] + 340],
+           [foot[0] + 420, edge_road_z(foot[0] + 420) - 80]]
+    x = foot[0] + 600
     while x < 2060:
         pts.append([x, edge_road_z(x)])
         x += 45.0
-    climb_x = 2320.0
-    # Back north, straight at the wall the climb goes up, and a bend on the
-    # flat into its first leg.
-    pts += [[2200, edge_road_z(2200) - 50], [2520, 1010], [2660, 830], [2650, rim_z(2650) + 560],
-            [2500, rim_z(2500) + 455], [2330, shelf_z(2330, 0) + 58], [2290, shelf_z(2290, 0) + 50],
-            [2274, shelf_z(2274, 0) + 29], [2288, shelf_z(2288, 0) + 7], [climb_x, shelf_z(climb_x, 0)], [climb_x + 40, shelf_z(climb_x + 40, 3)]]
+    climb_x = 2540.0
+    at = shelf_z(climb_x, 0)
+    # Back north, straight at the stack, and a bend on the flat into its foot.
+    pts += [[2180, edge_road_z(2180) - 40], [2470, 1060], [2660, 930], [2680, 760], [2630, at + 270],
+            [2590, at + 110], [2565, at + 30], [climb_x, at], [climb_x - 40, shelf_z(climb_x - 40, 3)]]
     road.pts.pop()
     spline(road, [pts[0]] + pts[1:])
-    road.add(climb_x, shelf_z(climb_x, 0), 0.0)
+    road.add(climb_x, at, 0.0)
     marks["bench_from"] = bench_from
+    marks["climb_from"] = road.length
 
-    # The climb out: three legs on the slopes, then one across the red wall.
-    climb = []
-    x, y, z = climb_x, 0.0, road.pts[-1][1]
-    heights = [62.0, 124.0, 180.0, TOP]
-    way = 1
+    # The climb out: the stack on the lower slopes, then three long legs.
+    y, way = stack(road, 0.0, 5, 2310.0, climb_x, 0.0705, 1, -1)
+    x = road.pts[-1][0]
+    third = (TOP - y) / 3.0
+    heights = [y + third, y + 2.0 * third, TOP]
     for i, y1 in enumerate(heights):
-        first = [x, z]
-        x, z, y = leg(road, x, y, y1, way, 0.0705, i > 0, i < len(heights) - 1)
-        if i < len(heights) - 1:
+        x, z, y = leg(road, x, y, y1, way, 0.0705, True, i < 2, BOW if i == 0 else TURN)
+        if i < 2:
+            marks["climb_turn%d" % i] = [x, z]
             x, z, y = hairpin(road, x, z, y, way, 1, 0.0705)
-        climb.append([first[0], x])
-        way = -way
+            way = -way
 
     # Back over the mesa to the start.
     top = road.pts[-1][:]
@@ -243,11 +332,11 @@ def build():
             start[0], start[1], start[2]]
     road.pts.pop()
     spline(road, tail)
-    return road, drop, climb, marks
+    return road, marks
 
 
 def main():
-    road, drop, climb, marks = build()
+    road, marks = build()
     pts = [[round(p[0], 1), round(p[1], 1), round(p[2], 2)] for p in road.pts]
     # Thin to a point every 8 m at most, closer in the bends.
     out = [pts[0]]
@@ -266,48 +355,62 @@ def main():
         best = min((i for i in range(len(out)) if along[i] >= after), key=lambda i: math.dist(out[i][:2], (x, z)))
         return along[best]
 
-    brink = s_of(-330, shelf_z(-330, TOP))
+    brink = s_of(-345, shelf_z(-345, TOP))
     foot = marks["bench_from"]
-    off_mesa = next(along[i] for i in range(len(out)) if along[i] > brink - 80 and out[i][2] < TOP - 3.0)
-    climb_foot = s_of(2320, shelf_z(2320, 0), foot + 1000)
-    climb_top = s_of(climb[-1][1], shelf_z(climb[-1][1], TOP), climb_foot + 1000)
+    off_mesa = next(along[i] for i in range(len(out)) if along[i] > brink - 80 and out[i][2] < TOP - 0.1)
+    climb_foot = marks["climb_from"]
+    climb_top = next(along[i] for i in range(len(out)) if along[i] > climb_foot and out[i][2] > TOP - 0.5)
+    stack_foot = s_of(*out[min(range(len(out)), key=lambda i: abs(along[i] - marks["stack_foot"]))][:2], brink)
+    turn0 = s_of(*marks["turn0"], brink + 500)
     hog_up = s_of(560, edge_road_z(560), foot)
-    hog_top = s_of(1200, edge_road_z(1200), foot)
-    hog_down = s_of(1840, edge_road_z(1840), foot)
-    stretches = [("mesa", 0, brink - 60, 0), ("brink", brink - 60, brink + 250, -1)]
-    # The void is on the left going west along the south-facing wall, on the
-    # right going east.
-    turns = [s_of(*marks["turn%d" % i]) for i in range(3)]
-    cuts = [brink + 250] + turns + [foot]
-    for i in range(4):
-        stretches.append(("drop", cuts[i], cuts[i + 1], -1 if i % 2 == 0 else 1))
-    stretches += [("foot", foot, foot + 600, 1), ("rim", foot + 600, hog_up, 1), ("hogback", hog_up, hog_down, 1),
-                  ("rim", hog_down, climb_foot - 700, 1), ("return", climb_foot - 700, climb_foot, -1)]
-    ups = [climb_foot]
-    for i, (x0, x1) in enumerate(climb[:-1]):
-        ups.append(s_of(x1, shelf_z(x1, [62, 124, 180][i]), ups[-1] + 200))
-    ups.append(climb_top)
-    for i in range(4):
-        stretches.append(("climb", ups[i], ups[i + 1], 1 if i % 2 == 0 else -1))
-    stretches.append(("top", climb_top, 99999, -1))
+    hog_top = s_of(1180, edge_road_z(1180), foot)
+    hog_down = s_of(2040, edge_road_z(2040), foot)
+    # The side the void is on: left going west along a south-facing wall.
+    stretches = [("mesa", 0, brink - 90, 0), ("brink", brink - 90, brink + 60, -1),
+                 ("drop", brink + 60, brink + 520, 0), ("drop", brink + 520, turn0, -1),
+                 ("drop", turn0, foot, 1), ("foot", foot, foot + 500, 1), ("rim", foot + 500, hog_up, 1),
+                 ("hogback", hog_up, hog_down, 1), ("rim", hog_down, climb_foot - 700, 1),
+                 ("return", climb_foot - 700, climb_foot, 0), ("climb", climb_foot, climb_foot + 1300, 0)]
+    c0 = s_of(*marks["climb_turn0"], climb_foot + 1500)
+    c1 = s_of(*marks["climb_turn1"], c0 + 500)
+    stretches += [("climb", climb_foot + 1300, c0, -1), ("climb", c0, c1, 1), ("climb", c1, climb_top, -1),
+                  ("top", climb_top, 99999, -1)]
     scenery = [{"kind": k, "from": round(a), "to": round(b), "view": v} for k, a, b, v in stretches]
 
     xs = [-7000 + 16 * i for i in range(1001)]
     geo = {"x0": xs[0], "dx": 16, "rim": [round(rim_z(x), 1) for x in xs],
-           "edge": [round(edge_z(x), 1) for x in xs], "river": [round(river_z(x), 1) for x in xs],
-           "profile": PROFILE, "drop": drop, "climb": climb,
-           "drop_s": [off_mesa, foot], "climb_s": [climb_foot, climb_top + 20]}
+           "edge": [round(edge_z(x), 1) for x in xs], "river": river(), "neck": neck(),
+           "cove": [COVE[0], COVE[1], COVE_FOOT, COVE_RUN, round(cove_bay(), 1)],
+           "overlook": [430, 1180, 1500, 2150],
+           "profile": PROFILE,
+           # Where the camera rises and turns towards the gorge: in from, full
+           # from, full to, out by (m along the lap).
+           # [in from, full from, full to, out by (m along the lap), m up,
+           # radians of lean at most, x and z looked towards]
+           "lift": [[round(hog_top - 420), round(hog_top - 160), round(hog_top + 420), round(hog_top + 700),
+                     1.8, 0.2] + [round(c) for c in loop_point(150, 0)],
+                    [round(brink - 200), round(brink - 60), round(brink + 120), round(brink + 320),
+                     2.4, 0.22, -480, round(shelf_z(-480, 270))]],
+           # A little of the flat at each foot is cut too, or the wall's toe
+           # stands on the road.
+           "drop_s": [off_mesa - 36, foot + 80], "climb_s": [climb_foot - 72, climb_top + 20]}
+
     def view_cost(x):
         lead = (edge_road_z(x + 40) - edge_road_z(x - 10)) / 50.0
         near = max(edge_z(x + d) - edge_road_z(x + d) for d in (-5, 10, 25))
         ahead = max(edge_z(x + d) - edge_road_z(x + d) for d in (70, 110, 150))
         return abs(lead + 0.1) * 120.0 + max(near - 12.0, 0.0) + max(70.0 - ahead, 0.0) * 0.5
 
-    bench_x = min(range(-700, 420, 5), key=view_cost)
+    bench_x = min(range(0, 420, 5), key=view_cost)
     print("bench view at x", bench_x)
-    capture = [("1-brink", brink - 45), ("2-mid-drop", turns[1] - 260), ("3-bench", s_of(bench_x, edge_road_z(bench_x), foot)),
-               ("4-climb-foot", s_of(2660, 830, foot)), ("5-hogback", hog_top - 40), ("6-cove", s_of(-300, edge_road_z(-300), foot)),
-               ("7-mid-climb", (ups[2] + ups[3]) / 2), ("8-mesa", 250), ("9-red-wall", brink + 1350)]
+    capture = [("1-brink", brink - 1), ("2-mid-drop", brink + 1500), ("3-bench", s_of(bench_x, edge_road_z(bench_x), foot)),
+               ("4-climb-foot", climb_foot - 380), ("5-overlook", hog_top), ("6-cove", s_of(-100, edge_road_z(-100), foot)),
+               ("7-mid-climb", c0 - 400), ("8-mesa", 250), ("9-red-wall", turn0 - 200),
+               ("o1-foot", hog_up), ("o2-up", (hog_up + hog_top) / 2), ("o3-near", hog_top - 150),
+               ("o4-lip", hog_top + 150), ("o5-lip", hog_top + 300), ("o6-down", hog_top + 500),
+               ("s1-stack", brink + 90), ("s2-stack", brink + 320), ("s3-climb", climb_foot - 80),
+               ("d-drop-foot", foot - 150)]
+    print("overlook", round(hog_up), round(hog_top), round(hog_down), "stack foot", round(stack_foot))
     data = {
         "comment": "Generated by make_route.py; edit that.",
         "loop": True,
@@ -323,8 +426,6 @@ def main():
     print("points", len(out), "length", round(total), "climb", round(climbed))
     print("brink", round(brink), "drop foot", round(foot), "hogback", round(hog_up), round(hog_down),
           "climb", round(climb_foot), round(climb_top))
-    print("drop legs x", [[round(a), round(b)] for a, b in drop])
-    print("climb legs x", [[round(a), round(b)] for a, b in climb])
     print(capture)
 
 

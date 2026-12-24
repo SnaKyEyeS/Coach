@@ -26,7 +26,8 @@ void fragment() {
 	}
 	// Only at the White Rim's own height: elsewhere it is a blend of the two.
 	bool rim = kind > 0.25 && kind <= 0.75 && wp.y < 9.0 && wp.y > -14.0;
-	vec3 col = strata(wp, 1.0 - flat_, near, rim);
+	bool joints = dist < (wp.y < -62.0 ? 900.0 : 2200.0);
+	vec3 col = strata(wp, 1.0 - flat_, near, rim, joints);
 	if (kind > 0.75 && flat_ > 0.5) {
 		// Red dirt, broad patches of darker crust, and pale slickrock showing
 		// through in slabs.
@@ -34,13 +35,13 @@ void fragment() {
 		float broad = facet(p / 38.0) * 0.7 + facet(p / 11.0) * 0.3;
 		col = broad > 0.55 ? vec3(0.75, 0.37, 0.22) : vec3(0.78, 0.40, 0.24);
 		// Dark knobbly crust in small patches.
-		float crust = step(0.66, facet(p / 4.5 + 31.0)) * step(0.45, facet(p / 0.9));
+		float crust = dist < 200.0 ? step(0.66, facet(p / 4.5 + 31.0)) * step(0.45, facet(p / 0.9)) : 0.0;
 		col = mix(col, vec3(0.65, 0.31, 0.21), crust * (1.0 - smoothstep(60.0, 200.0, dist)));
 		float slab = facet(p / 15.0 + 3.0) * 0.75 + facet(p / 3.5) * 0.25;
 		// More bare rock near the road.
 		if (slab > 0.66 - 0.08 * COLOR.g && wp.y < 60.0) {
-			float tone;
-			float crack = plates(p, 2.6, tone);
+			float tone = 0.0;
+			float crack = dist < 250.0 ? plates(p, 2.6, tone) : 0.0;
 			vec3 bare = slab > 0.69 - 0.08 * COLOR.g ? vec3(0.86, 0.66, 0.48) + tone * 0.09 : vec3(0.76, 0.50, 0.35);
 			bare *= 1.0 - 0.28 * crack * near;
 			col = mix(col, bare, 1.0 - 0.6 * smoothstep(120.0, 600.0, dist));
@@ -53,8 +54,8 @@ void fragment() {
 		}
 	} else if (rim && flat_ > 0.5) {
 		// The lip: bare rock in plates, with grit lying in places.
-		float tone;
-		float crack = plates(wp.xz, 3.4, tone);
+		float tone = 0.0;
+		float crack = dist < 500.0 ? plates(wp.xz, 3.4, tone) : 0.0;
 		col = vec3(0.90, 0.75, 0.57) + tone * 0.13;
 		col = mix(col, vec3(0.83, 0.62, 0.45), step(0.62, facet(wp.xz / 5.0 + 2.0)));
 		col *= 1.0 - 0.25 * crack;

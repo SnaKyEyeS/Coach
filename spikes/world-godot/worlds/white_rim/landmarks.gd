@@ -58,10 +58,18 @@ static func butte(at: Vector2, top: float, r: float, floor_y: float, seed_: int)
 		if e[0] < top - 1.0:
 			rings.append([e[0], r * e[1]])
 	for e: Array in [[160.0, 45.0], [112.0, 110.0], [108.0, 130.0], [70.0, 190.0], [66.0, 198.0], [30.0, 232.0],
-			[28.0, 243.0], [12.0, 262.0], [0.0, 300.0], [-12.0, 304.0], [-60.0, 330.0], [-150.0, 470.0]]:
+			[28.0, 243.0], [12.0, 262.0], [0.0, 300.0], [-12.0, 304.0], [-60.0, 330.0], [-150.0, 470.0],
+			[-290.0, 620.0]]:
 		if e[0] > floor_y - 1.0 and e[0] < top - 1.0:
 			rings.append([e[0], r * 1.3 + e[1] * 0.85])
 	return tower(at, rings, 40, seed_, 0.2)
+
+
+## A block of red rock left standing on a lower floor.
+static func butte_fin(at: Vector2, top: float, r: float, floor_y: float, seed_: int) -> Array:
+	var high := top - floor_y
+	return tower(at, [[top, r * 0.8], [top - high * 0.12, r], [top - high * 0.55, r * 1.05],
+		[floor_y + high * 0.2, r * 1.35], [floor_y - 4.0, r * 2.1]], 11, seed_, 0.3)
 
 
 ## A needle of the red columns with its pale hat.
@@ -115,7 +123,10 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 			[-4200.0, 2100.0, 322.0, 240.0], [200.0, 4200.0, 312.0, 130.0], [2900.0, 4700.0, 320.0, 170.0],
 			[-2000.0, 4600.0, 300.0, 110.0], [5600.0, 3300.0, 320.0, 300.0]]:
 		seed_ += 1
-		_instance(root, mesh_of([butte(Vector2(e[0], e[1]), e[2], e[3], -150.0, seed_)]), rock, "butte")
+		var at := Vector2(e[0], e[1])
+		if at.distance_to(land.gorge.nearest(at)) < e[3] * 1.8 + 420.0:
+			continue
+		_instance(root, mesh_of([butte(at, e[2], e[3], -290.0, seed_)]), rock, "butte")
 	# Domes along the mesa, behind the road and beyond the brink: [x, m north of
 	# the rim, height, radius, how many].
 	var domes: Array = []
@@ -134,36 +145,34 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 	var groups := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
-	for spot: Array in [[-610.0, 70.0, 3], [-300.0, 150.0, 5], [-10.0, 120.0, 4], [280.0, 230.0, 6], [560.0, 100.0, 3],
-			[1050.0, 260.0, 7], [1350.0, 90.0, 3], [1650.0, 190.0, 4], [1950.0, 100.0, 3], [700.0, 620.0, 5],
-			[-900.0, 500.0, 6], [2250.0, 420.0, 5]]:
+	for spot: Array in [[-610.0, 70.0, 3], [-300.0, 110.0, 5], [-10.0, 90.0, 4], [280.0, 130.0, 6], [560.0, 100.0, 3],
+			[-900.0, 300.0, 6], [2250.0, 220.0, 5], [2650.0, 160.0, 4]]:
 		var parts: Array = []
 		for i in int(spot[2]):
-			var x: float = spot[0] + rng.randf_range(-55.0, 55.0)
+			var x: float = spot[0] + rng.randf_range(-40.0, 40.0)
 			var z: float = land.edge_z(x) + spot[1] + rng.randf_range(-30.0, 40.0)
 			var top := rng.randf_range(-22.0, -1.0) if i % 3 != 2 else rng.randf_range(-70.0, -35.0)
-			parts.append(needle(Vector2(x, z), top, rng.randf_range(2.6, 6.0), -136.0, seed_))
+			parts.append(needle(Vector2(x, z), top, rng.randf_range(5.0, 10.0), land.height(x, z) - 2.0, seed_))
 			seed_ += 1
 		_instance(root, mesh_of(parts), rock, "needles")
+	# The red fin that stands on the gooseneck's ground.
+	var fin: Array = []
+	var held := land.gorge.neck
+	var middle := held[held.size() / 2].lerp((held[0] + held[-1]) * 0.5, 0.5)
+	for i in 4:
+		var at := middle + Vector2(-58.0, 40.0) * (i - 1.5) + Vector2(rng.randf_range(-15.0, 15.0), 0)
+		fin.append(butte_fin(at, rng.randf_range(-112.0, -88.0), rng.randf_range(30.0, 48.0), -150.0, seed_))
+		seed_ += 1
+	_instance(root, mesh_of(fin), rock, "fin")
 	_river(root, land, far)
 	_mountains(root, far)
 	_ways(root, land)
 
 
-## The Green River: a broad grey-green water between two bands of green.
+## The Green River.
 static func _river(root: Node3D, land: Land, mat: Material) -> void:
 	var kit := MeshKit.new()
-	var strips := [[-92.0, -48.0, -176.5, Color("#6f8350")], [-48.0, 46.0, -179.0, Color("#7f9a92")],
-		[46.0, 86.0, -175.5, Color("#5f7546")]]
-	var x := -5000.0
-	while x < 6000.0:
-		var z0 := land.river_at(x)
-		var z1 := land.river_at(x + 50.0)
-		for e: Array in strips:
-			var y: float = e[2]
-			kit.quad("r", Vector3(x, y, z0 + e[0]), Vector3(x + 50.0, y, z1 + e[0]), Vector3(x + 50.0, y, z1 + e[1]),
-				Vector3(x, y, z0 + e[1]), e[3])
-		x += 50.0
+	land.gorge.river(kit)
 	_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "river")
 
 

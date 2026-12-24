@@ -3,7 +3,7 @@
 	"name": "White Rim Road",
 	"description": "Down a red canyon wall, out along the white rim, and back up",
 	"route": "route.json",
-	"length_m": 15880,
-	"climb_m": 397,
+	"length_m": 16026,
+	"climb_m": 392,
 	"panel_colour": "#241018"
 }

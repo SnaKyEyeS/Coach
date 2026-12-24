@@ -24,6 +24,9 @@ func _land() -> void:
 		x += 40.0 if x < 5000.0 else 80.0
 	for start in range(0, xs.size() - 1, COLUMNS):
 		_jobs.append(_piece.bind(xs.slice(start, start + COLUMNS + 1)))
+	var gorge: Land.Gorge = (land as Land).gorge
+	for start in range(0, gorge.xs.size() - 1, COLUMNS):
+		_jobs.append(gorge.piece.bind(start, mini(start + COLUMNS, gorge.xs.size() - 1)))
 
 
 func _corridor() -> void:
@@ -47,7 +50,8 @@ func _piece(xs: PackedFloat32Array) -> Array:
 				col.append(Color(p.z, p.w, 0.0, 1.0))
 		if not before.is_empty():
 			for k in here.size():
-				var rest := k == here.size() - 1
+				# The last two parts stand alone: no floor under them.
+				var rest := k >= here.size() - 2
 				# The mesa's points lead the first part and match one to one:
 				# their heights wander, and would not pair by height.
 				var head := Land.MESA.size() if k == 0 else 0

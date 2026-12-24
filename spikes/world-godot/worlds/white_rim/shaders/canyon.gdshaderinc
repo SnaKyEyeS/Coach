@@ -39,7 +39,9 @@ vec3 canyon_light(vec3 col, vec3 n, vec3 wp) {
 vec3 canyon_air(vec3 col, vec3 wp, vec3 eye) {
 	float d = distance(wp, eye);
 	float a = clamp((d - haze_near) / (haze_far - haze_near), 0.0, 1.0);
-	return mix(col, haze_colour, pow(a, 0.7) * haze_max);
+	// Clearer down in the gorge: it is the picture, not its far side.
+	float thin = 1.0 - 0.45 * smoothstep(-70.0, -200.0, wp.y) * (1.0 - smoothstep(2500.0, 4500.0, d));
+	return mix(col, haze_colour, pow(a, 0.7) * haze_max * thin);
 }
 
 // A dark line about `w` of a period wide, fading out when it is too thin to draw.
@@ -108,7 +110,9 @@ float blocks(float q, float y, float h, float w, out float crack) {
 
 // The layers, top down, at height y. `steep` is 1 on a face, 0 on a flat;
 // `rim` marks the rock that is the White Rim itself.
-vec3 strata(vec3 wp, float steep, float near, bool rim) {
+// `joints` false: the colours of the beds alone, for what is too far to show
+// more.
+vec3 strata(vec3 wp, float steep, float near, bool rim, bool joints) {
 	float warp = (vnoise(wp.xz / 90.0) - 0.5) * 3.0 + (vnoise(wp.xz / 13.0) - 0.5) * 0.7;
 	float y = wp.y + warp;
 	// Along the face, whichever way it runs.
@@ -162,13 +166,35 @@ vec3 strata(vec3 wp, float steep, float near, bool rim) {
 		// In the shadow of the overhang.
 		col *= mix(1.0, 0.55, steep * smoothstep(-21.0, -13.0, y + (facet(vec2(q / 4.0, 1.0)) - 0.5) * 6.0));
 		bed_h = 7.0; bed_w = 3.2; tone = 0.14; line = 0.24;
-	} else if (y > -149.0) {
-		col = mix(vec3(0.69, 0.39, 0.29), vec3(0.75, 0.47, 0.34), step(0.55, vnoise(wp.xz / 120.0)));
-		col = mix(col, vec3(0.55, 0.30, 0.29), step(0.66, vnoise(wp.xz / 47.0 + 9.0)));
-		bed_h = 8.0; bed_w = 20.0; tone = 0.08; line = 0.2;
 	} else {
-		col = mix(vec3(0.52, 0.27, 0.24), vec3(0.62, 0.35, 0.28), step(0.5, vnoise(vec2(q / 60.0, y / 6.0))));
-		bed_h = 6.0; bed_w = 12.0; tone = 0.1; line = 0.3;
+		// The inner canyon: each terrace a lit tread over a dark riser, a
+		// little cooler and darker the deeper it lies.
+		float deep = clamp((-62.0 - y) / 220.0, 0.0, 1.0);
+		vec3 tread = mix(vec3(0.82, 0.52, 0.36), vec3(0.62, 0.38, 0.33), deep);
+		tread = mix(tread, tread * vec3(0.90, 0.86, 0.90), step(0.62, vnoise(wp.xz / 60.0 + 9.0)));
+		// One pale bed runs round the whole gorge.
+		// On the faces only: a flat at this height would be a sheet of it.
+		float pale = step(-164.0, y) * step(y, -143.0) * step(0.5, steep);
+		tread = mix(tread, vec3(0.90, 0.74, 0.55), pale);
+		// Seen from above the faces are hidden, so the treads tell the steps: a
+		// tone apiece, a pale lip on the river's side of each.
+		float band = (y + 263.0) / 23.0;
+		tread *= mod(floor(band), 2.0) < 0.5 ? 0.86 : 1.04;
+		tread = mix(tread, vec3(0.90, 0.70, 0.54), step(fract(band), 0.11) * step(y, -165.0));
+		// Old stains, the washes that drain to the river, and a dirt track.
+		tread = mix(tread, tread * vec3(0.84, 0.76, 0.82), step(0.64, facet(wp.xz / 130.0 + 21.0)));
+		float wash = abs(vnoise(wp.xz / 170.0) + vnoise(wp.xz / 41.0) * 0.22 - 0.61);
+		tread = mix(tread, vec3(0.46, 0.22, 0.22), 1.0 - smoothstep(0.007, 0.016, wash));
+		float way = abs(vnoise(wp.xz / 420.0 + 40.0) + vnoise(wp.xz / 90.0) * 0.08 - 0.52);
+		tread = mix(tread, vec3(0.93, 0.76, 0.60), 1.0 - smoothstep(0.004, 0.008, way));
+		vec3 riser = mix(vec3(0.55, 0.23, 0.20), vec3(0.38, 0.17, 0.21), deep);
+		riser = mix(riser, vec3(0.74, 0.54, 0.42), pale);
+		riser = mix(riser, riser * 1.22, step(0.5, vnoise(vec2(q / 50.0, y / 7.0))));
+		col = mix(tread, riser, step(0.5, steep));
+		bed_h = 9.0; bed_w = 14.0; tone = 0.08; line = 0.22 * steep;
+	}
+	if (!joints) {
+		return col;
 	}
 	// Beds wander a little, or they would read as ruled lines.
 	// At hand the beds lie straighter: a wandering line there is a scratch.

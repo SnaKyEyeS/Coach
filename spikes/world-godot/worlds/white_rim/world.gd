@@ -65,6 +65,27 @@ func settings(_time: String) -> Dictionary:
 	}
 
 
+## At the brink and along the lip of the overlook the eye rises a little and
+## looks a little towards what lies below, then settles back (route.json "geo"
+## "lift" says where and how much).
+func camera(s: float, eye: Vector3, target: Vector3) -> Array:
+	if OS.has_environment("WHITE_RIM_NO_LIFT"):
+		return [eye, target]
+	var at := fposmod(s, _land.route.length)
+	for e: Array in _land.geo.lift:
+		var w := smoothstep(e[0], e[1], at) * (1.0 - smoothstep(e[2], e[3], at))
+		if w <= 0.0:
+			continue
+		var look := target - eye
+		var to := Vector2(e[6], e[7]) - Vector2(eye.x, eye.z)
+		var lean: float = e[5]
+		look = look.rotated(Vector3.UP, -clampf(Vector2(look.x, look.z).angle_to(to), -lean, lean) * w)
+		var up := Vector3(0, float(e[4]) * w, 0)
+		# The head tips down with the rise, so that the rider keeps his place.
+		return [eye + up, eye + up + look - up * 0.7]
+	return [eye, target]
+
+
 ## A little higher than elsewhere, to see over the rim into the basin.
 func camera_rig() -> Dictionary:
 	return {"height": 3.4, "distance": 5.6, "turn": 0.3}
