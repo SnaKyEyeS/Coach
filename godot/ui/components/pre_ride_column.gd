@@ -19,7 +19,11 @@ func _init(preparation: Dictionary, route: Variant, core: CoreProxy, ready_for_c
 	_core = core
 	_ready_for_commands = ready_for_commands
 	add_theme_constant_override("separation", 12)
-	add_child(_devices(preparation))
+	var devices := _devices(preparation)
+	# The cards of one column have one padding; a race's are the closer ones.
+	if is_race(preparation):
+		devices.theme_type_variation = "Card"
+	add_child(devices)
 	if own:
 		add_child(own)
 	add_child(_options(preparation, route))
@@ -51,7 +55,10 @@ func _devices(preparation: Dictionary) -> Control:
 	change.set_meta("focus_key", "change devices")
 	var head := UI.caps("Devices")
 	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var rows := UI.vbox(10, [UI.hbox(10, [UI.expand(head), change])])
+	# The button is higher than the heading: it reaches into the room around the
+	# line, so that the heading stands where the other cards' do.
+	var link := UI.margin(change, 0, -5)
+	var rows := UI.vbox(10, [UI.hbox(10, [UI.expand(head), link])])
 	for entry: Dictionary in preparation.get("devices", []):
 		var name_text := str(entry.role_text)
 		if entry.get("device"):
