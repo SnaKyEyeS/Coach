@@ -1,3 +1,5 @@
+mod shelter;
+
 use proptest::prelude::*;
 
 use super::sim::{RoadPlant, RoadPlantConfig};
@@ -13,6 +15,10 @@ struct Bench {
     asked: SimulationParameters,
 }
 
+fn alone(grade: f32) -> RoadLoad {
+    RoadLoad::alone(GradePercent(grade))
+}
+
 /// A light rider, with 10 kg of bicycle.
 fn riding() -> RidingParameters {
     RidingParameters::default().with_rider(60.0)
@@ -21,7 +27,7 @@ fn riding() -> RidingParameters {
 impl Bench {
     fn new(config: GearsConfig, plant: RoadPlantConfig, grade: f32) -> Self {
         let mut gears = VirtualGears::new(config, riding(), Instant(0));
-        gears.begin(GradePercent(grade), MetresPerSecond(0.0), Instant(0));
+        gears.begin(alone(grade), MetresPerSecond(0.0), Instant(0));
         gears.take_shifts();
         Self {
             gears,
@@ -50,7 +56,7 @@ impl Bench {
     fn decide(&mut self) {
         let now = Instant(self.now);
         let riding = Riding {
-            grade: GradePercent(self.grade),
+            load: alone(self.grade),
             is_light: self.plant.power().0 == 0,
             is_pending: false,
         };
@@ -337,26 +343,37 @@ fn a_gear_that_is_gone_is_replaced_by_the_one_most_like_it() {
 #[test]
 fn the_pedals_feel_the_road_through_the_gear() {
     let (config, riding) = (GearsConfig::default(), riding());
+    let loads = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (5.0, 0.0),
+        (0.0, 0.35),
+        (2.0, -0.07),
+    ];
     for gear in Gears::new(&config.gearing).all() {
-        for grade in [0.0_f32, 2.0, 5.0] {
+        for (grade, shelter) in loads {
             for rpm in [50.0, 85.0, 100.0] {
                 let turns = rpm / 60.0;
                 let speed = turns * gear.ratio() * config.circumference;
                 let slope = f64::from(grade) / 100.0 + riding.rolling_resistance;
                 let road = riding.mass * 9.806_65 * slope
-                    + 0.5 * riding.air_density * riding.drag_area * speed * speed;
+                    + 0.5 * riding.air_density * riding.drag_area * (1.0 - shelter) * speed * speed;
                 let bicycle = road * speed / riding.efficiency;
 
                 let scale = Scale {
                     speed: gear.ratio() * config.circumference / config.development,
                     trim: 1.0,
                 };
-                let (told, _) = scale.road(&riding, GradePercent(grade), &config);
+                let load = RoadLoad {
+                    gradient: GradePercent(grade),
+                    shelter,
+                };
+                let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config);
                 let wheel = turns * config.development;
                 let trainer = force(&told, wheel, config.trainer_mass) * wheel;
                 assert!(
                     (trainer / bicycle - 1.0).abs() < 1e-4,
-                    "{gear} {grade} {rpm}"
+                    "{gear} {grade} {shelter} {rpm}"
                 );
             }
         }
@@ -514,8 +531,8 @@ fn only_the_rider_shifts() {
     let gear = bench.gear();
     bench.grade = 6.0;
     bench.run(60);
-    let (grade, standing) = (GradePercent(6.0), MetresPerSecond(0.0));
-    bench.gears.begin(grade, standing, Instant(bench.now));
+    let (load, standing) = (alone(6.0), MetresPerSecond(0.0));
+    bench.gears.begin(load, standing, Instant(bench.now));
     assert_eq!((bench.gear(), bench.shifts), (gear, vec![]));
 }
 
@@ -566,7 +583,7 @@ fn a_slow_rider_is_relieved_and_not_loaded_while_he_slows() {
         at += 1000;
         gears.cadence(Rpm(rpm), Instant(at));
         let on = Riding {
-            grade: GradePercent(grade),
+            load: alone(grade),
             is_light: false,
             is_pending: false,
         };
@@ -596,7 +613,7 @@ fn a_road_that_was_not_taken_does_not_count() {
     let held = power_at(&bench.asked, cadence);
     bench.gears.shift(5);
     let riding = Riding {
-        grade: GradePercent(5.0),
+        load: alone(5.0),
         is_light: false,
         is_pending: false,
     };
@@ -667,7 +684,7 @@ fn nothing_is_added_before_the_trainer_has_answered() {
         bench.now += 1000;
         bench.gears.cadence(Rpm(cadence), Instant(bench.now));
         let riding = Riding {
-            grade: GradePercent(5.0),
+            load: alone(5.0),
             is_light: false,
             is_pending,
         };
@@ -688,15 +705,15 @@ proptest! {
         mode in prop_oneof![Just(ShiftMode::Manual), Just(ShiftMode::Synchro)],
         gearing in proptest::sample::select(bicycles().to_vec()),
         steps in proptest::collection::vec(
-            (0.0_f32..130.0, -15.0_f32..20.0, -3_i8..=3, any::<bool>(), 0_i16..600, 3.0_f32..14.0),
+            (0.0_f32..130.0, (-15.0_f32..20.0, -0.1_f64..1.1), -3_i8..=3, any::<bool>(), 0_i16..600, 3.0_f32..14.0),
             1..80,
         ),
     ) {
         let config = GearsConfig { mode, gearing, ..GearsConfig::default() };
         let mut gears = VirtualGears::new(config, riding(), Instant(0));
-        gears.begin(GradePercent(0.0), MetresPerSecond(0.0), Instant(0));
+        gears.begin(alone(0.0), MetresPerSecond(0.0), Instant(0));
         let mut last = SimulationParameters::default();
-        for (second, (rpm, grade, by, is_light, watts, speed)) in steps.into_iter().enumerate() {
+        for (second, (rpm, (grade, shelter), by, is_light, watts, speed)) in steps.into_iter().enumerate() {
             let now = Instant((second as u64 + 1) * 1000);
             gears.cadence(Rpm(rpm), now);
             gears.trainer_speed(MetresPerSecond(speed), now);
@@ -705,7 +722,8 @@ proptest! {
             if mode == ShiftMode::Manual {
                 gears.shift_front(by);
             }
-            let on = Riding { grade: GradePercent(grade), is_light, is_pending: false };
+            let load = RoadLoad { gradient: GradePercent(grade), shelter };
+            let on = Riding { load, is_light, is_pending: false };
             let road = gears.road(on, now);
             let speed = f64::from(rpm) / 60.0 * gears.development();
             let rise = force(&road, speed, 80.0) - force(&last, speed, 80.0);

@@ -17,7 +17,9 @@ use coach_app_core::devices::Wanted;
 use coach_app_core::prepare::RideOverrides;
 use coach_app_core::ride::{RideAction, RideEnd, RideStage, TrainerEnd};
 use coach_app_core::{App, DataDir, DeviceSource, Options};
+use coach_core::gears::sim::shelter_in_a_bunch;
 use coach_core::physics::DEFAULT_RIDER_MASS;
+use coach_core::road_load::{LEAST_SHELTER, MOST_SHELTER, PlayedShelter};
 use coach_core::units::Watts;
 use coach_devices::transport::Transport;
 use coach_record::store::RideDir;
@@ -36,6 +38,9 @@ use mode::{Asked, ModeArgs};
 
 /// How often the view is redrawn, in real time.
 const REFRESH: Duration = Duration::from_secs(1);
+
+/// How long the shelter of a bunch is played.
+const LONGEST_BUNCH_S: u32 = 4 * 3600;
 
 /// Options of `coach ride`.
 #[derive(Args)]
@@ -59,6 +64,12 @@ pub(crate) struct RideArgs {
     /// Ride a road without virtual gears.
     #[arg(long)]
     no_gears: bool,
+    /// Play a shelter from the wind, to try how the trainer follows it: "bunch" for one that
+    /// comes and goes as in a race, or SECONDS:SHARE,SECONDS:SHARE with the share of the air
+    /// drag saved, such as 0:0.35,60:0.35,61:0. Speed and distance stay those of a rider on
+    /// his own.
+    #[arg(long, value_parser = parse_shelter, allow_hyphen_values = true)]
+    shelter: Option<PlayedShelter>,
     /// Do not stop the timer when the legs stop.
     #[arg(long)]
     no_auto_pause: bool,
@@ -109,6 +120,25 @@ fn parse_weight(text: &str) -> std::result::Result<f32, String> {
         .ok()
         .filter(|weight| (30.0..=200.0).contains(weight))
         .ok_or_else(|| "not a number from 30 to 200".to_owned())
+}
+
+fn parse_shelter(text: &str) -> std::result::Result<PlayedShelter, String> {
+    if text == "bunch" {
+        return Ok(shelter_in_a_bunch(LONGEST_BUNCH_S, 1));
+    }
+    let point = |point: &str| {
+        let (at, share) = point.split_once(':')?;
+        let (at, share): (f64, f64) = (at.trim().parse().ok()?, share.trim().parse().ok()?);
+        let is_real = at >= 0.0 && at.is_finite();
+        (is_real && (LEAST_SHELTER..=MOST_SHELTER).contains(&share)).then_some((at, share))
+    };
+    let points: Option<Vec<_>> = text.split(',').map(point).collect();
+    points.map(PlayedShelter::new).ok_or_else(|| {
+        format!(
+            "neither \"bunch\" nor SECONDS:SHARE,SECONDS:SHARE with shares from {LEAST_SHELTER} \
+             to {MOST_SHELTER}"
+        )
+    })
 }
 
 fn parse_speed(text: &str) -> std::result::Result<f64, String> {
@@ -216,6 +246,12 @@ async fn ride_with(
         weight_kg: args.weight,
         matching: args.no_match.then_some(false),
         gears: args.no_gears.then_some(false),
+        shelter: args
+            .shelter
+            .iter()
+            .flat_map(PlayedShelter::points)
+            .copied()
+            .collect(),
         auto_pause: args.no_auto_pause.then_some(false),
         power_reference,
     })

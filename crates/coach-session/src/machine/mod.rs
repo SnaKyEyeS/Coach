@@ -51,8 +51,9 @@ use coach_core::engine::{self, Engine, EventKind, PauseReason, Phase};
 use coach_core::gears::ShiftMode;
 use coach_core::metrics::{MetricsConfig, RideMetrics};
 use coach_core::physics::RidingParameters;
+use coach_core::road_load::RoadLoad;
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
-use coach_core::units::{Bpm, GradePercent, Instant, MetresPerSecond, Rpm, Watts};
+use coach_core::units::{Bpm, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
 use coach_devices::button::Shift;
 use coach_devices::control::Load;
@@ -348,7 +349,7 @@ impl RideMachine {
         )?;
         let record = mode.record();
         let road = (mode.position != PositionSource::None)
-            .then(|| Road::new(mode.course().cloned(), riding));
+            .then(|| Road::new(mode.course().cloned(), riding, config.shelter.clone()));
         let (engine, steps, workout_name) = match mode.resistance {
             ResistanceSource::Workout(workout) => {
                 let steps = workout.steps().iter().map(Step::from).collect();
@@ -574,10 +575,9 @@ impl RideMachine {
         }
     }
 
-    /// Gradient of the course here; level without one.
-    fn gradient(&self) -> GradePercent {
-        let gradient = self.road.as_ref().and_then(Road::gradient);
-        gradient.unwrap_or_default()
+    /// The load of the road here. The gradient is that of the course, level without one.
+    fn road_load(&self) -> RoadLoad {
+        self.road.as_ref().map(Road::load).unwrap_or_default()
     }
 
     fn finish(&mut self, end: End) {
@@ -1215,7 +1215,7 @@ impl RideMachine {
         let situation = Situation {
             is_pedalling: self.is_pedalling(),
             is_trainer_lost: self.is_trainer_lost(),
-            gradient: self.gradient(),
+            road: self.road_load(),
             speed: self.road.as_ref().map_or(MetresPerSecond(0.0), Road::speed),
             now: self.now,
         };

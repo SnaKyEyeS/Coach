@@ -72,7 +72,7 @@ impl RideMachine {
                 .find_map(|device| device.temperature(self.now)),
             devices: self.devices.iter().map(|d| self.device_status(d)).collect(),
             resistance: self.trainer.map(|_| ResistanceStatus {
-                aim: self.resistance.aim(&self.engine, self.gradient()),
+                aim: self.resistance.aim(&self.engine, self.road_load()),
                 held: self.held,
             }),
             gears: self

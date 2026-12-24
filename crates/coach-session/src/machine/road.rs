@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use coach_core::course::Course;
 use coach_core::physics::{RidingParameters, VirtualBike};
+use coach_core::road_load::{PlayedShelter, RoadLoad};
 use coach_core::units::{GradePercent, Metres, MetresPerSecond, Watts};
 use coach_record::journal::{Body, PositionRecord, TravelRecord};
 
@@ -24,6 +25,8 @@ pub(super) struct Road {
     course: Option<Arc<Course>>,
     parameters: RidingParameters,
     bike: VirtualBike,
+    /// Where there are no others to give one.
+    shelter: PlayedShelter,
     /// Ride time up to which the bicycle has moved.
     timer: Duration,
 }
@@ -37,11 +40,16 @@ pub(super) struct Before {
 }
 
 impl Road {
-    pub(super) fn new(course: Option<Arc<Course>>, parameters: RidingParameters) -> Self {
+    pub(super) fn new(
+        course: Option<Arc<Course>>,
+        parameters: RidingParameters,
+        shelter: PlayedShelter,
+    ) -> Self {
         Self {
             course,
             parameters,
             bike: VirtualBike::new(parameters),
+            shelter,
             timer: Duration::ZERO,
         }
     }
@@ -74,6 +82,14 @@ impl Road {
         } else {
             course.gradient_at(self.distance(), SMOOTHING)
         })
+    }
+
+    /// What it asks of the rider here: all that the resistance is made from.
+    pub(super) fn load(&self) -> RoadLoad {
+        RoadLoad {
+            gradient: self.gradient().unwrap_or_default(),
+            shelter: self.shelter.at(self.timer.as_secs_f64()),
+        }
     }
 
     /// Whether the end of the course has been reached. One that repeats has none.

@@ -1,6 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 mod gears;
+mod shelter;
 
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::control::{MatchState, PowerMatchConfig};

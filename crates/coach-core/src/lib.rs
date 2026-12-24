@@ -15,6 +15,7 @@ pub mod metrics;
 pub mod model;
 pub mod physics;
 pub mod problem;
+pub mod road_load;
 pub mod sample;
 pub mod units;
 pub mod workout;
