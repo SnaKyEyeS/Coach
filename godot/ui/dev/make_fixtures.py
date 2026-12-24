@@ -311,17 +311,21 @@ def worlds():
         found.append({"id": one["id"], "name": one["name"], "description": one["description"],
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
                       "route": "route.json"})
-    return {"directory": None, "problems": [], "worlds": found}
+    return {"directory": None, "directory_from": "launch", "directory_text": "Given when the app was started.",
+            "quality": "full", "problems": [], "worlds": found}
 
 
 def core_words(data):
     """The sentences the core writes itself."""
     states = data["states"]
     calendar_state = states["calendar"]
+    status_words = {"done": "Done", "planned": "Planned", "unplanned": "Not planned",
+                    "missed": "Missed", "skipped": "Skipped"}
     for week in calendar_state["weeks"]:
         for day in week["days"]:
             for one in day["cards"]:
                 one["description"] = one["notes"]
+                one["status_text"] = status_words[one["status"]]
     calendar_state["next"]["description"] = calendar_state["next"]["notes"]
     calendar_state["next"]["workout"]["sentence"] = calendar_state["next"]["notes"]
     calendar_state["coach_line"] = {
@@ -353,6 +357,70 @@ def core_words(data):
         one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
+        one["in_use"] = None
+        one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach"}.get(
+            one["group"], "Riding")
+
+    devices_state = states["devices"]
+    for entry in devices_state["status"]:
+        role = {"trainer": "Trainer", "power_reference": "Power", "heart_rate": "Heart rate"}[entry["role"]]
+        trouble = {"searching": ", not seen yet", "lost": ", lost", "silent": ", no signal"}
+        entry["text"] = f"{role} · {entry['device']}{trouble.get(entry['connection'], '')}"
+    devices_state["search_text"] = "Searching…"
+
+    preparation_state = states["preparation"]
+    preparation_state["ride"]["kind_text"] = "ERG: the trainer holds the target"
+    preparation_state["power_sources"] = [{"value": "power_meter", "label": "Pedals"},
+                                          {"value": "trainer", "label": "Trainer"}]
+    for entry in preparation_state["devices"]:
+        entry["role_text"] = {"trainer": "Trainer", "power_reference": "Power",
+                              "heart_rate": "Heart rate"}[entry["role"]]
+        entry["connection_text"] = {"connected": "Ready", "searching": "Searching…"}[entry["connection"]]
+
+    for one in data["reviews"].values():
+        verdict = one["planned"]["verdict_text"] if one["planned"] else None
+        one["facts_text"] = " · ".join(filter(None, [one["when"], "indoor", verdict]))
+        one["publication_text"] = "Not published to Strava"
+        one["can_publish"] = True
+
+    states["sync"].update({"account_text": "Connected", "differences_text": None})
+    states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
+
+    for zone in states["rider"]["power_zones"]:
+        low, high = zone["low"], zone["high"]
+        zone["text"] = (f"under {high + 1} W" if low == 0 else f"over {low - 1} W" if zone["zone"] == 7
+                        else f"{low}–{high} W")
+    states["rider"]["past_tests"] = [{
+        "answer": "", "date": "2026-11-12", "day": "Thu 12 Nov 2026", "name": "20-minute test",
+        "protocol": "twenty_minutes", "outcome": "Accepted.", "proposed": "FTP 182 → 190 W",
+        "proposal": ident(), "ride": ident(), "status": "accepted",
+        "result": {"at": span(900, "15:00"), "best_w": 200.0, "ftp_w": 190, "protocol": "twenty_minutes",
+                   "reasoning": "Your best 20 minutes were 200 W; 95 % of it is 190 W."}}]
+
+    for one in states["proposals"]["pending"]:
+        one["status_text"] = "Waits for your answer."
+        one["topics"] = ["rider"] if one["source"] == "app" else ["calendar"]
+
+    active = states["plan"]["active"]
+    active["goal_text"] = "Sat 3 Apr 2027 · in 101 days"
+    active["week_text"] = f"Week {active['current_week'] + 1} of {len(active['weeks'])}"
+
+    for snapshot in data["replay"]:
+        snapshot["live"].update({"adherence_text": "on target", "is_paused": False, "standstill": None,
+                                 "lap_text": None, "power_source_kind": "power_meter",
+                                 "power_source_text": "Pedals", "next_length": "5:00", "next_aim": "95 W"})
+
+    unfinished = data["unfinished"]
+    unfinished["efforts_text"] = "2 of 3"
+    unfinished["discard_question"] = "Discard 41 minutes of riding? This cannot be undone."
+    unfinished["carrying_on"] = {
+        "devices": preparation_state["devices"], "missing": [],
+        "places": [{"from": "same_second", "label": "At 41:12, where it stopped",
+                    "text": "The ride goes on where the recording stops, 41:12 in, once you say so, and the "
+                            "power comes back gently. The time in between is kept as a pause in the same ride."},
+                   {"from": "step_start", "label": "At the beginning of the step",
+                    "text": "\"Sweet spot\" is ridden again from its beginning, 12 min in full. What was "
+                            "already ridden of it stays in the ride."}]}
 
 
 def main():

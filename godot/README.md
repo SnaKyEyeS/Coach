@@ -16,7 +16,8 @@ ENGINE="--gpu-index 0 --disable-vsync" godot/run.sh    # engine options
 ```
 
 Arguments of `run.sh` go to the interface (after Godot's `--`); engine options go
-in `ENGINE`. Godot comes from nixpkgs (`GODOT` names another).
+in `ENGINE`. Godot comes from nixpkgs, kept as `.godot/engine` once fetched
+(`GODOT` names another).
 
 The owner starts the app with `./coach` (or `./coach --demo`) at the repository
 root, which builds the host, points it at the worlds (`COACH_WORLDS_DIR`) and
@@ -102,18 +103,22 @@ made anew while one of its lists is open.
 ## The world behind the ride
 
 `Shell` owns a `WorldSlot` (`screens/ride/world_slot.gd`) while a ride has a
-world, so that the ride screen can be made anew over it. The slot instances
-`res://world/world_view.tscn`, feeds it the core's speed, cadence, gradient and
-distance, gives it the room the tiles leave, pauses it with the ride and releases
-it when the ride ends. Headless (the tests) it draws a plain backdrop. Project
-settings: `coach/world_quality` (`full`, `igpu`) and `coach/world_layout`
-(`approved`, the mock-up, or `compact`; also `-- --world-layout=compact`). The
+world, so that the ride screen can be made anew over it without building the
+world again. The slot instances `res://world/world_view.tscn`, feeds it the
+core's speed, cadence, gradient and distance, gives it the room the tiles leave,
+pauses it with the ride and frees it when the ride ends, which may be while it
+builds. The "Building…" note stays until a frame of the scene has been drawn.
+Headless (the tests) it draws a plain backdrop. The quality is the core's setting
+`worlds.quality`; the project setting `coach/world_layout` (`approved`, the
+mock-up, or `compact`; also `-- --world-layout=compact`) chooses the layout. The
 panels over a world take `panel_colour` of its `world.json`. They are drawn by
 `ride_layout.gd`, apart from the pieces on them, so that numbers that are faded
 keep their ground.
 
-The shell keeps one `WorldSlot`, and the slot one view, which never leaves the
-tree: freeing a `WorldView` while it builds can hang the app.
+With the real core, `screens/ride/world_preparer.gd` generates the worlds that
+have no cache yet, one at a time while nobody rides, and says so above the device
+bar; it gives way to a ride at once. When the window is closed the interface says
+"Closing…" first (`main.gd`): the engine may wait for the build step under way.
 
 The links keep one copy of the worlds. No script here may take a `class_name`
 of theirs (`WorldView, World, Route, Landscape, Terrain, Planting, Rider,
@@ -128,6 +133,7 @@ godot/ui/tests/check.sh       # every script loads
 godot/capture.sh              # every screen and state -> .plans/ui-godot/
 godot/capture.sh --only=home,ride* --sizes=1440x900 --themes=dark --zooms=100
 godot/real-core.sh            # walk, chat, rides and a killed host against coach-host
+godot/ui/dev/slot_test.sh     # rides ended and the app closed mid-build (some minutes, a window)
 ```
 
 A GDScript error does not stop Godot: it can leave a process that never ends. The

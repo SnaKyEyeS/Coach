@@ -55,16 +55,7 @@ func _init(proposal: Dictionary, style := "coach", preview := {},
 
 
 func _decided(box: Control, proposal: Dictionary, id: String) -> void:
-	var freely := bool(proposal.get("applied_without_asking", false))
-	var status := str(proposal.get("status", ""))
-	var said: String = {"accepted": "Done by your coach." if freely else "Applied.",
-		"declined": "Declined. Nothing changed.",
-		"expired": "Expired. Nothing changed."}.get(status, status.capitalize())
-	if Format.text(proposal, "closed_because"):
-		said = "Closed: %s. Nothing changed." % str(proposal.closed_because).trim_suffix(".")
-	if proposal.get("undone_at_unix_ms") != null:
-		said = "Undone: it is as it was before."
-	var line := UI.hbox(10, [UI.expand(UI.label(said, "SmallMuted"))])
+	var line := UI.hbox(10, [UI.expand(UI.paragraph(str(proposal.get("status_text", "")), "SmallMuted", 1.4))])
 	if proposal.get("can_undo", false):
 		var undo := UI.button("Undo", "Pill", func() -> void: undo_wanted.emit(id))
 		undo.set_meta("focus_key", "undo " + id)

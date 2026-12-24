@@ -67,7 +67,7 @@ func compose() -> Control:
 	var world: WorldSlot = null
 	if _has_world():
 		var id := Format.text(last_setup, "world")
-		world = shell.world_for(id, _world_name(id))
+		world = shell.world_for(id, _world_name(id), Format.text(core.object("worlds"), "quality"))
 	layout = RideLayout.new(last_setup, world, shell, args.get("compact", RideLayout.wanted_compact()))
 	zone_bar = layout.zone_bar
 	zone_bar.by_time = _by_time
@@ -102,7 +102,7 @@ func _world_name(id: String) -> String:
 	for known in core.object("worlds").get("worlds", []):
 		if known.id == id or known.name == id:
 			return known.name
-	return id.capitalize()
+	return id
 
 
 func _has_world() -> bool:
@@ -134,11 +134,10 @@ func escape() -> void:
 		return
 	if overlay.back():
 		return
-	var progress := str(last_live.get("progress", ""))
-	if progress == "riding":
-		act("pause")
-	elif progress.begins_with("paused"):
+	if bool(last_live.get("is_paused", false)):
 		act("resume")
+	elif str(last_live.get("progress", "")) == "riding":
+		act("pause")
 
 
 ## Keys of the ride; true if this one was one of them.

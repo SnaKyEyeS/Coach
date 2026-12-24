@@ -15,6 +15,8 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
+const CONNECTIONS := {"connected": "connected", "silent": "connected, no signal",
+	"searching": "not in reach yet", "lost": "lost, connecting again"}
 const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
 	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync", "system",
 	"worlds"]
@@ -201,6 +203,7 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 				set_area("review", upload)
 		"search_devices", "stop_search":
 			_set_field("devices", "search", "searching" if name_of == "search_devices" else "idle")
+			_set_field("devices", "search_text", "Searching…" if name_of == "search_devices" else null)
 		"use_device":
 			_change_devices(func(devices: Dictionary) -> void:
 				for device in devices.remembered:
@@ -285,6 +288,7 @@ func _answer_proposal(id: String, how: String) -> void:
 		if str(proposal.id) == id:
 			proposals.pending.erase(proposal)
 			proposal.status = how
+			proposal.status_text = "Applied." if how == "accepted" else "Declined. Nothing changed."
 			proposal.can_undo = how == "accepted"
 			proposals.recent.push_front(proposal)
 	set_area("proposals", proposals)
@@ -296,6 +300,7 @@ func _undo_proposal(id: String) -> void:
 		if str(proposal.id) == id:
 			proposal.can_undo = false
 			proposal.undone_at_unix_ms = 1797957000000
+			proposal.status_text = "Undone: it is as it was before."
 	set_area("proposals", proposals)
 
 
@@ -318,16 +323,23 @@ func _change_devices(change: Callable) -> void:
 ## A remembered device as the core describes one.
 static func device_card(address: String, name_of: String, kind: String, connection: String,
 		used_as: String, possible: Array = [], battery: Variant = null, problem: Variant = null) -> Dictionary:
+	var labels := {"power": "Power reference and cadence", "trainer": "Trainer",
+		"heart_rate": "Heart rate", "cadence": "Cadence", "nothing": "Not used"}
+	var uses := possible if possible else ["nothing"]
 	return {"address": address, "name": name_of, "kind": kind, "connection": connection,
-		"problem": problem, "used_as": used_as, "possible_uses": possible if possible else ["nothing"],
+		"connection_text": CONNECTIONS[connection], "problem": problem, "used_as": used_as,
+		"used_as_text": labels[used_as], "uses": uses.map(func(use: String) -> Dictionary:
+			return {"used_as": use, "label": labels[use]}),
+		"possible_uses": uses, "capabilities": [], "is_simulated": false,
 		"battery_percent": battery, "is_in_use": false}
 
 
 ## A devices page in one of the states worth showing.
 func show_devices(state: String) -> void:
 	var devices := {"remembered": [], "nearby": [], "search": "idle", "status": object_of("devices").get("status", [])}
-	var found := [{"address": "D1", "name": "KICKR CORE 2", "kind": "Trainer", "signal_dbm": -58},
-		{"address": "D4", "name": "TEMP 4F2A", "kind": "Temperature sensor", "signal_dbm": -71}]
+	var found := [{"address": "D1", "name": "KICKR CORE 2", "kind": "Trainer", "signal_dbm": -58,
+		"is_simulated": false}, {"address": "D4", "name": "TEMP 4F2A", "kind": "Temperature sensor",
+		"signal_dbm": -71, "is_simulated": false}]
 	var pedals := device_card("D2", "Assioma PRO RS", "Power meter", "connected", "power",
 		["power", "cadence", "nothing"], 34)
 	var strap := device_card("D3", "Polar H10", "Heart-rate strap", "connected", "heart_rate",
@@ -357,6 +369,13 @@ func show_devices(state: String) -> void:
 			trainer.connection = "searching"
 			trainer.problem = "device busy: KICKR CORE 2 (close other apps using it: phone, head unit, Zwift, Wahoo app)"
 			devices.remembered = [pedals, trainer, strap]
+	for card in devices.remembered:
+		card.connection_text = CONNECTIONS[card.connection]
+	devices.search_text = null
+	if devices.search is Dictionary:
+		devices.search_text = "Devices cannot be searched for: " + devices.search.failed
+	elif devices.search == "searching":
+		devices.search_text = "Searching…"
 	set_area("devices", devices)
 	# Only what is connected says something.
 	var said := {"D2": [{"power_w": 172}, "172 W"], "D1": [{"power_w": 175}, "175 W"],
@@ -389,6 +408,26 @@ func coach_stops() -> void:
 	event.emit("chat", {"failed": {"kind": "not_running", "message": why, "remedy": "restart"}})
 
 
+## The words the core puts beside a snapshot's progress and adherence, for the
+## snapshots that are changed here.
+static func _say(live: Dictionary) -> void:
+	var progress := str(live.progress)
+	var still: Variant = {"ready": ["Start pedalling", "The clock starts with your first strokes."],
+		"paused": ["Paused", "The clock waits until you go on."],
+		"paused_not_pedalling": ["Paused", "You stopped pedalling. Pedal to go on."],
+		"paused_trainer_lost": ["Paused", "The trainer is lost. The clock waits for it."],
+		"finished": ["Workout finished", "Save the ride, or discard it."]}.get(progress)
+	live.standstill = {"title": still[0], "explanation": still[1]} if still else null
+	live.is_paused = progress.begins_with("paused")
+	var adherence: Variant = live.get("adherence")
+	live.adherence_text = null
+	if adherence is String:
+		live.adherence_text = "on target"
+	elif adherence is Dictionary:
+		var side: String = adherence.keys()[0]
+		live.adherence_text = "%d W %s" % [int(adherence[side]), side.trim_suffix("_w")]
+
+
 func start_ride(with_world: bool, world_id := "larch_climb") -> void:
 	var setup: Dictionary = _data.ride_setup.duplicate(true)
 	if with_world:
@@ -409,6 +448,7 @@ func show_snapshot(index: int, overrides := {}) -> void:
 	_replay_index = index % _data.replay.size()
 	var live: Dictionary = _data.replay[_replay_index].live.duplicate(true)
 	live.merge(overrides, true)
+	_say(live)
 	set_area("live_ride", {"ride": live})
 
 
@@ -444,10 +484,13 @@ func _act(action: Variant) -> void:
 		"save", "discard":
 			set_process(false)
 			var saved := name_of == "save"
-			set_area("ride", {"over": {"ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c" if saved else null,
+			set_area("ride", {"over": {"title": "Ride saved" if saved else "Ride discarded",
+				"nothing_kept": null, "trainer_warning": null,
+				"ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c" if saved else null,
 				"directory": "2026-12-23T16-00-00Z" if saved else null, "problems": [],
 				"trainer": {"released_by": "level-road"}}})
 			return
+	_say(live)
 	set_process(live.progress == "riding")
 	set_area("live_ride", {"ride": live})
 
@@ -589,7 +632,8 @@ class FixtureChat extends Node:
 		for proposal in proposals.pending:
 			if str(proposal.id) == PROPOSAL:
 				var done: Dictionary = proposal.duplicate(true)
-				done.merge({"id": FREE, "status": "accepted", "can_undo": true, "applied_without_asking": true,
+				done.merge({"id": FREE, "status": "accepted", "status_text": "Done by your coach.", "topics": ["calendar"],
+					"can_undo": true, "applied_without_asking": true,
 					"changes": ["Fri 25 Dec: Sweet spot 3 × 10 moves to Saturday"],
 					"lines": [{"date": "2026-12-25", "day": "Fri 25 Dec", "text": "Sweet spot 3 × 10 moves to Saturday"}]}, true)
 				proposals.recent.push_front(done)

@@ -2,7 +2,7 @@ extends RideWidget
 ## The step being ridden, the time left in it and what comes next.
 
 const HEIGHT := 102.0
-const PLACE_LINE := 26.0
+const PLACE_LINE := 34.0
 
 ## Over a world, what that is called; with the lap it stands above the clock.
 var place := ""
@@ -10,7 +10,7 @@ var place := ""
 
 func key_of(d: Dictionary) -> String:
 	return str([_where(d), Format.span(d.get("elapsed")) if floating else "", d.get("step"), d.get("step_name"), d.get("step_target"),
-		Format.span(d.get("step_left")), d.get("next_name"), d.get("next_target")])
+		Format.span(d.get("step_left")), d.get("next_name"), d.get("next_length"), d.get("next_aim")])
 
 
 ## Its height in design units: over a world the place has a line of its own.
@@ -26,7 +26,7 @@ func paint() -> void:
 	if live.is_empty():
 		return
 	if floating and place:
-		write(Vector2(size.x / 2.0, px(27)), _where(live), 13, Tokens.c("muted"), "regular",
+		write(Vector2(size.x / 2.0, px(31)), _where(live), 13, Tokens.c("muted"), "regular",
 			HORIZONTAL_ALIGNMENT_CENTER)
 	var left := px(29 if floating else 30)
 	var right := size.x - left
@@ -37,15 +37,11 @@ func paint() -> void:
 	# Over a world there is no other clock: without a step it is the time ridden.
 	if countdown.is_empty() and floating:
 		countdown = Format.span(live.get("elapsed"))
-	var next_name := str(live.get("next_name") if live.get("next_name") else "")
-	var next_target := str(live.get("next_target") if live.get("next_target") else "")
-	# "5 min · 95 W" reads as the length beside the name and the target below.
-	var parts := next_target.split(" · ")
-	var next_line := next_name
-	var next_below := next_target
-	if parts.size() == 2:
-		next_line = "%s · %s" % [next_name, parts[0]]
-		next_below = parts[1]
+	var next_name := Format.text(live, "next_name")
+	# The length stands beside the name, what it asks for below.
+	var next_length := Format.text(live, "next_length")
+	var next_line := "%s · %s" % [next_name, next_length] if next_length else next_name
+	var next_below := Format.text(live, "next_aim")
 	var top := px(design_height() - HEIGHT) if floating else px(20)
 	if not floating:
 		var steps: Array = setup.get("steps", [])
@@ -66,5 +62,5 @@ func paint() -> void:
 			"medium", HORIZONTAL_ALIGNMENT_CENTER)
 	if next_name:
 		write(Vector2(right, first), next_line, 22, Tokens.c("text"), "regular", HORIZONTAL_ALIGNMENT_RIGHT)
-		write(Vector2(right, second), ("next · " if floating else "") + next_below, 18 if floating else 22,
+		write(Vector2(right, second), ("next" if floating and next_below.is_empty() else "next · " if floating else "") + next_below, 18 if floating else 22,
 			Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_RIGHT)

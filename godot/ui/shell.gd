@@ -5,6 +5,8 @@ extends Control
 ## everywhere. It does not know its window: `main.gd` (or a capture) scales it.
 
 signal zoom_wanted(factor: float)
+## Told before the screen named is made: whatever must give way to it does now.
+signal going(to: String)
 
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
@@ -39,6 +41,9 @@ var _back := ColorRect.new()
 var _top := VBoxContainer.new()
 var _banner := VBoxContainer.new()
 var _body := MarginContainer.new()
+## What is being got ready behind the screens, in a line above the device bar.
+var _preparing := Label.new()
+var _preparing_box := MarginContainer.new()
 var _foot := VBoxContainer.new()
 var _layers := Control.new()
 var _failure := ""
@@ -51,7 +56,13 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_back)
-	var column := UI.vbox(0, [_top, _banner, _body, _foot])
+	_preparing.theme_type_variation = "SmallMuted"
+	_preparing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_preparing_box.add_theme_constant_override("margin_left", 24)
+	_preparing_box.add_theme_constant_override("margin_bottom", 6)
+	_preparing_box.add_child(_preparing)
+	_preparing_box.visible = false
+	var column := UI.vbox(0, [_top, _banner, _body, _preparing_box, _foot])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)
@@ -85,6 +96,7 @@ func go(to: String, args := {}) -> void:
 	if to in ["home", "recover"]:
 		to = "recover" if _is_interrupted() else "home"
 	close_popover()
+	going.emit(to)
 	screen_name = to
 	_args = args
 	if to != "ride":
@@ -101,12 +113,13 @@ func go(to: String, args := {}) -> void:
 
 ## The world of the ride, behind everything but the plain background. It stays
 ## while the ride screen is made anew.
-func world_for(id: String, title: String) -> WorldSlot:
+func world_for(id: String, title: String, quality := "") -> WorldSlot:
 	if not _slot:
 		_slot = WorldSlot.new()
 		add_child(_slot)
 		move_child(_slot, _back.get_index() + 1)
 	world = _slot
+	world.quality = quality
 	world.visible = true
 	world.show_world(id, title)
 	return world
@@ -130,6 +143,7 @@ func refresh_chrome() -> void:
 	var full := screen_name in FULL
 	UI.clear(_top)
 	UI.clear(_foot)
+	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
 		var bar := TopBar.new(screen_name, screen.top_bar_extra())
 		bar.chosen.connect(func(to: String) -> void: go(to))
@@ -165,6 +179,12 @@ func close_popover() -> void:
 		was.closed.emit()
 		_layers.remove_child(was)
 		was.queue_free()
+
+
+## `text` empty takes the line away. Not over a ride.
+func say_preparing(text: String) -> void:
+	_preparing.text = text
+	_preparing_box.visible = not text.is_empty() and not screen_name in FULL
 
 
 ## Whether the core can be asked for anything now.

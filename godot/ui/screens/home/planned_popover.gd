@@ -21,7 +21,7 @@ func _init(card: Dictionary, date: String, today: String) -> void:
 	if numbers.get("load") != null:
 		facts.append("estimated load " + Format.whole(numbers.load))
 	if card.status != "planned":
-		facts.append(str(card.status))
+		facts.append(str(card.status_text))
 	var title := UI.vbox(6, [UI.paragraph(str(card.title), "Title", 1.2),
 		UI.paragraph(" · ".join(facts), "Muted")])
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)

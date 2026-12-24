@@ -148,7 +148,47 @@ static func _panels(theme: Theme) -> void:
 		theme.set_stylebox("panel", name, pad(box(p[0], p[1], p[2]), p[3], p[4]))
 
 
+## Radio buttons and check boxes: the engine's marks are made for one dark grey
+## and vanish on these surfaces.
+static func _marks(theme: Theme) -> void:
+	for pair in [["radio_checked", true, true], ["radio_unchecked", true, false],
+			["checked", false, true], ["unchecked", false, false]]:
+		var mark := _mark(pair[1], pair[2])
+		theme.set_icon(pair[0], "CheckBox", mark)
+		theme.set_icon(str(pair[0]) + "_disabled", "CheckBox", mark)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		theme.set_stylebox(state, "CheckBox", pad(box(Color.TRANSPARENT, Color.TRANSPARENT, 6), 8, 4))
+	theme.set_stylebox("focus", "CheckBox", focus_ring(6))
+	for item in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color",
+			"font_focus_color"]:
+		theme.set_color(item, "CheckBox", Tokens.c("text"))
+	theme.set_constant("h_separation", "CheckBox", 8)
+	theme.set_font("font", "CheckBox", Fonts.face("regular"))
+	theme.set_font_size("font_size", "CheckBox", Tokens.size("body"))
+
+
+## A ring or a square frame, filled within when chosen.
+static func _mark(round_one: bool, chosen: bool) -> ImageTexture:
+	const SIDE := 16
+	var image := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	var edge := Tokens.c("accent" if chosen else "muted")
+	for y in SIDE:
+		for x in SIDE:
+			var at := Vector2(x + 0.5, y + 0.5) - Vector2(SIDE, SIDE) / 2.0
+			# The distance to the middle, round or square.
+			var far := at.length() if round_one else maxf(absf(at.x), absf(at.y))
+			var ring := clampf(7.5 - far, 0.0, 1.0) * clampf(far - 5.5, 0.0, 1.0)
+			var heart := clampf(3.8 - far, 0.0, 1.0) if chosen else 0.0
+			var cover := maxf(ring, heart)
+			image.set_pixel(x, y, Color(edge, cover))
+	return ImageTexture.create_from_image(image)
+
+
 static func _inputs(theme: Theme) -> void:
+	_marks(theme)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+			"font_hover_pressed_color"]:
+		theme.set_color(state, "LinkButton", Tokens.c("accent"))
 	for state in ["normal", "read_only"]:
 		theme.set_stylebox(state, "LineEdit", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 12, 8))
 	theme.set_stylebox("focus", "LineEdit", focus_ring(8))
@@ -160,6 +200,7 @@ static func _inputs(theme: Theme) -> void:
 	theme.set_type_variation("Message", "LineEdit")
 	theme.set_stylebox("normal", "Message", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 14, 8))
 	theme.set_color("font_color", "LineEdit", Tokens.c("text"))
+	theme.set_color("font_uneditable_color", "LineEdit", Tokens.c("text_soft"))
 	theme.set_color("font_placeholder_color", "LineEdit", Tokens.c("muted"))
 	theme.set_color("caret_color", "LineEdit", Tokens.c("text"))
 	theme.set_color("selection_color", "LineEdit", Color(Tokens.c("accent"), 0.35))

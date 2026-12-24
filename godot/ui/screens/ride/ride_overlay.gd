@@ -13,6 +13,9 @@ var _banner_text := "-"
 ## asking once more.
 var _step := ""
 var _state := ""
+## The core's words for why the ride stands still; {} while it does not.
+var _standstill := {}
+var _is_paused := false
 
 
 func _init() -> void:
@@ -46,6 +49,9 @@ func show_state(live: Dictionary, connection: String) -> void:
 	var progress := str(live.get("progress", ""))
 	if connection != "ready":
 		progress = "away"
+	var still: Variant = live.get("standstill")
+	_standstill = still if still is Dictionary else {}
+	_is_paused = bool(live.get("is_paused", false)) and connection == "ready"
 	if progress != _state:
 		_state = progress
 		_step = ""
@@ -73,11 +79,9 @@ func show_state(live: Dictionary, connection: String) -> void:
 
 func _make() -> void:
 	UI.clear(_centre)
-	var paused := _state.begins_with("paused")
-	_dim.visible = paused or _state == "finished"
+	_dim.visible = _is_paused or _state == "finished"
 	if _state == "ready":
-		_centre.add_child(_box("Start pedalling", "The clock starts with your first strokes.",
-			[["Start now", "Primary", func() -> void: act.emit("start")], ["End ride", "", _ask.bind("end")]]))
+		_still([["Start now", "Primary", func() -> void: act.emit("start")], ["End ride", "", _ask.bind("end")]])
 	elif _step == "end":
 		_centre.add_child(_box("End the ride?", "Saving keeps what you have ridden.",
 			[["Save ride", "Primary", func() -> void: act.emit("save")],
@@ -85,15 +89,15 @@ func _make() -> void:
 	elif _step == "discard":
 		_centre.add_child(_box("Discard this ride?", "It is deleted and cannot be brought back.",
 			[["Discard for good", "", func() -> void: act.emit("discard")], ["Back", "Primary", _ask.bind("end")]]))
-	elif paused:
-		var why: String = {"paused_not_pedalling": "You stopped pedalling. Pedal to go on.",
-			"paused_trainer_lost": "The trainer is lost. The clock waits for it."}.get(_state,
-			"Press Space to go on.")
-		_centre.add_child(_box("Paused", why,
-			[["Resume", "Primary", func() -> void: act.emit("resume")], ["End ride", "", _ask.bind("end")]]))
+	elif _is_paused:
+		_still([["Resume", "Primary", func() -> void: act.emit("resume")], ["End ride", "", _ask.bind("end")]])
 	elif _state == "finished":
-		_centre.add_child(_box("Workout finished", "Well ridden.",
-			[["Save ride", "Primary", func() -> void: act.emit("save")], ["Discard", "", _ask.bind("discard")]]))
+		_still([["Save ride", "Primary", func() -> void: act.emit("save")], ["Discard", "", _ask.bind("discard")]])
+
+
+## A question under the core's title and explanation of the standstill.
+func _still(buttons: Array) -> void:
+	_centre.add_child(_box(Format.text(_standstill, "title"), Format.text(_standstill, "explanation"), buttons))
 
 
 func _ask(step: String) -> void:

@@ -21,6 +21,8 @@ func compose() -> Control:
 	var narrow := layout_key() == "narrow"
 	var title := UI.label("Rider", "H2")
 	var left := UI.vbox(20, [title, _body(rider), _power(rider), _heart(rider)])
+	if not rider.get("past_tests", []).is_empty():
+		left.add_child(_tests(rider.past_tests))
 	var right := UI.vbox(16)
 	for proposal in core.object("proposals").get("pending", []):
 		if _about_profile(proposal):
@@ -64,13 +66,9 @@ func _lately_applied() -> Array:
 		return p.get("can_undo", false) and _about_profile(p)).slice(0, 2)
 
 
-## Calendar changes go to the calendar; what a proposal changes is in its words.
+## Calendar changes go to the calendar; the core says what a proposal is about.
 func _about_profile(proposal: Dictionary) -> bool:
-	for change in proposal.get("changes", []):
-		for word in ["heart rate", "FTP", "Weight", "Height"]:
-			if str(change).contains(word):
-				return true
-	return false
+	return "rider" in proposal.get("topics", [])
 
 
 func _figure(rider: Dictionary, field: String) -> Variant:
@@ -168,20 +166,11 @@ func _power(rider: Dictionary) -> Control:
 			swatch.custom_minimum_size.y = 8
 			var name_label := UI.paragraph("Z%d %s" % [int(zone.zone), zone.name], "Small", 1.3)
 			name_label.add_theme_font_override("font", Fonts.face("medium"))
-			var column := UI.vbox(6, [swatch, name_label, UI.paragraph(_range(zones, i), "TinyMuted", 1.3)])
+			var column := UI.vbox(6, [swatch, name_label, UI.paragraph(str(zone.text), "TinyMuted", 1.3)])
 			column.custom_minimum_size.x = 20
 			bar.add_child(UI.expand(column))
 		parts.append(bar)
 	return UI.card("Power", parts, 14, "CardRoomy")
-
-
-## The bounds as the core gives them, in words.
-func _range(zones: Array, i: int) -> String:
-	if i == 0 and zones.size() > 1:
-		return "under %s W" % Format.whole(zones[1].low)
-	if i == zones.size() - 1:
-		return "over %s W" % Format.whole(zones[i - 1].high)
-	return "%s–%s W" % [Format.whole(zones[i].low), Format.whole(zones[i].high)]
 
 
 func _heart(rider: Dictionary) -> Control:
@@ -190,6 +179,24 @@ func _heart(rider: Dictionary) -> Control:
 		_field(rider, "Threshold · bpm", "threshold_heart_rate"),
 		_field(rider, "Resting · bpm", "resting_heart_rate"),
 	])], 14, "CardRoomy")
+
+
+## The tests ridden, the latest first, as the core words them.
+func _tests(tests: Array) -> Control:
+	var list := UI.vbox(10)
+	for test in tests:
+		var found := Format.text(test, "proposed")
+		if found.is_empty() and test.get("result"):
+			found = "FTP " + Format.whole(test.result.ftp_w, "W")
+		var words := PackedStringArray()
+		for piece in [str(test.name), found, Format.text(test, "outcome")]:
+			if piece:
+				words.append(piece)
+		var day := UI.label(str(test.day), "Muted")
+		day.custom_minimum_size.x = 140
+		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		list.add_child(UI.hbox(12, [day, UI.expand(UI.paragraph(" · ".join(words), "", 1.4))]))
+	return UI.card("Past tests", [list], 14, "CardRoomy")
 
 
 func _history(rider: Dictionary) -> Control:

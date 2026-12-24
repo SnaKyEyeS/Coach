@@ -106,12 +106,8 @@ func _goal(plan: Dictionary) -> Control:
 	if not active or not active.get("goal"):
 		return null
 	var name_label := UI.paragraph(active.goal.name, "Subtitle", 1.3)
-	var date := Format.weekday_date(active.goal.date)
-	var days: Variant = active.get("days_to_goal")
-	if days != null and days >= 0:
-		date += " · in %s days" % Format.whole(days)
-	var parts: Array = [name_label, UI.label(date, "Muted")]
-	if active.get("current_week") != null:
-		parts.append(UI.paragraph("Week %d of %d of the active plan" % [
-			int(active.current_week) + 1, active.weeks.size()], "Muted"))
+	var parts: Array = [name_label]
+	for words in [Format.text(active, "goal_text"), Format.text(active, "week_text")]:
+		if words:
+			parts.append(UI.paragraph(words, "Muted"))
 	return UI.card("Goal", parts, 8)

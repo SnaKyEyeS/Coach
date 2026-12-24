@@ -43,6 +43,11 @@ static func _chosen() -> Node:
 	return load(CLIENT if wanted == "client" else FIXTURE).new()
 
 
+## Whether the core is the real one, not the fixtures.
+func is_real() -> bool:
+	return backend.get_script().resource_path == CLIENT
+
+
 ## The last status announced: what a screen made later starts from.
 func status() -> String:
 	return _status

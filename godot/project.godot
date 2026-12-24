@@ -6,6 +6,9 @@ config/name="Coach"
 run/main_scene="res://ui/main.tscn"
 config/features=PackedStringArray("4.7")
 run/low_processor_mode=true
+; The window opens in the app's own colour, without the engine's picture.
+boot_splash/bg_color=Color(0.129, 0.129, 0.129, 1)
+boot_splash/show_image=false
 
 [autoload]
 
@@ -16,8 +19,6 @@ Core="*res://ui/data/core_proxy.gd"
 ; Where the interface reads from: "auto" (core/core_client.gd if it exists, else
 ; fixtures), "client" or "fixture". `-- --core=fixture` on the command line wins.
 core="auto"
-; The quality the worlds are drawn in: "full" or "igpu" (the lighter look).
-world_quality="full"
 ; The ride screen over a world: "approved" (the mock-up) or "compact" (the art
 ; review's proposal). `-- --world-layout=compact` wins.
 world_layout="approved"

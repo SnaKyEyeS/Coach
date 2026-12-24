@@ -3,11 +3,6 @@ extends PanelContainer
 ## The bar at the foot of every page: each device by its role with a dot that is
 ## full while it is connected, and where the sync stands.
 
-const ROLES := {"trainer": "Trainer", "power_reference": "Power", "power": "Power",
-	"heart_rate": "Heart rate", "cadence": "Cadence"}
-const PROBLEMS := {"searching": "not seen yet", "lost": "lost", "silent": "no signal"}
-
-
 class Dot extends Control:
 	var colour: Color
 	var hollow := false
@@ -38,16 +33,9 @@ func _init(devices: Dictionary, sync_state: Dictionary) -> void:
 	theme_type_variation = "Bare"
 	var row := UI.flow(22)
 	for entry in devices.get("status", []):
-		var text: String = ROLES.get(entry.role, str(entry.role).capitalize())
-		var device := Format.text(entry, "device")
-		if device:
-			text += " · " + device
-		if not device:
-			text += " · not set"
-		elif PROBLEMS.has(entry.connection):
-			text += ", " + PROBLEMS[entry.connection]
-		row.add_child(UI.hbox(8, [dot_of(entry.connection), UI.label(text, "SmallMuted")]))
-	if row.get_child_count() == 0:
+		row.add_child(UI.hbox(8, [dot_of(entry.connection), UI.label(str(entry.text), "SmallMuted")]))
+	# Nothing is said of the devices before the core has.
+	if row.get_child_count() == 0 and not devices.is_empty():
 		row.add_child(UI.label("No devices remembered", "SmallMuted"))
 	UI.expand(row)
 	var words := Format.text(sync_state, "status")

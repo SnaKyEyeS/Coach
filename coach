@@ -49,6 +49,7 @@ fi
 export COACH_WORLDS_DIR="$here/spikes/world-godot/worlds"
 interface=("$here/godot/run.sh" --core=client "${interface[@]}")
 
+echo "coach: starting the background program..."
 if [ -z "$demo" ]; then
 	# The host ends by itself when nobody needs it, and never during a ride.
 	exec "$host" launch -- "${interface[@]}"

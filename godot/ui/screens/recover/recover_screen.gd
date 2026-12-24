@@ -4,10 +4,23 @@ extends Screen
 ## Reads the `launch` area.
 
 var _sure := false
+## Where to carry on from, when the core offers more than one place.
+var _from := ""
 
 
 func watched() -> Array[String]:
 	return ["launch"]
+
+
+## The card is as wide as its words ask, or as the window allows.
+func layout_key() -> String:
+	return "%d" % int(_width())
+
+
+## Of the window, not of this page: a card wider than the window would hold the
+## page at its own width for good.
+func _width() -> float:
+	return minf(720.0, get_viewport_rect().size.x - 48.0)
 
 
 func compose() -> Control:
@@ -24,18 +37,33 @@ func compose() -> Control:
 	if not ride.get("strip", []).is_empty():
 		box.add_child(UI.vbox(6, [Recorded.new(ride.strip, float(ride.reached)),
 			UI.label("Coloured: recorded · dark: not ridden or not recorded", "SmallMuted")]))
-	box.add_child(_choices(ride))
+	var on: Variant = ride.get("carrying_on")
+	var place := _place(on)
+	if on and on.places.size() > 1:
+		var places: Array = []
+		for one in on.places:
+			places.append([str(one.from), str(one.label)])
+		var choice := Segmented.new(places, str(place.from))
+		for button in choice.find_children("*", "Button", true, false):
+			button.set_meta("focus_key", "from " + str(button.get_meta("value")))
+		choice.chosen.connect(func(from: String) -> void:
+			_from = from
+			refresh())
+		var where := UI.vbox(6, [UI.label("Carry on from", "SmallMuted"), UI.flow(0, [choice])])
+		box.add_child(where)
+	# What has to be there before it can go on, a sentence each.
+	for sentence in on.missing if on else []:
+		var missing := UI.paragraph(str(sentence), "", 1.45)
+		missing.add_theme_color_override("font_color", Tokens.c("warning"))
+		box.add_child(missing)
+	box.add_child(_choices(ride, place))
 	var words := "A saved ride goes to the calendar like any other."
-	if ride.get("cannot_carry_on") == null:
-		words = "Carry on picks the ride up where the recording stops, %s in; the time in between is kept as a pause in the same ride. %s" % [
-			Format.span(ride.ridden), words]
-	else:
-		words = "%s %s" % [ride.cannot_carry_on, words]
-	box.add_child(UI.paragraph(words, "SmallMuted", 1.45))
+	var first := str(place.text) if on else Format.text(ride, "cannot_carry_on")
+	box.add_child(UI.paragraph("%s %s" % [first, words], "SmallMuted", 1.45))
 	if unfinished.size() > 1:
 		box.add_child(UI.label("%d more interrupted after this one." % (unfinished.size() - 1), "SmallMuted"))
 	var panel := UI.panel("Modal", UI.margin(box, 16, 16))
-	panel.custom_minimum_size.x = 720.0
+	panel.custom_minimum_size.x = _width()
 	var centre := CenterContainer.new()
 	centre.add_child(panel)
 	centre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -52,8 +80,9 @@ func _figures(ride: Dictionary) -> Control:
 		cells.append(["Distance", Format.km(ride.distance_m), ""])
 	if ride.get("average_power_w") != null:
 		cells.append(["Average power", Format.whole(ride.average_power_w, "W"), ""])
-	if int(ride.get("efforts_planned", 0)) > 0:
-		cells.append(["Efforts", "%d of %d" % [int(ride.efforts_done), int(ride.efforts_planned)], ""])
+	var efforts := Format.text(ride, "efforts_text")
+	if efforts:
+		cells.append(["Efforts", efforts, ""])
 	var row := UI.hbox(12)
 	for cell in cells:
 		var value := UI.label(cell[1], "Title")
@@ -66,11 +95,23 @@ func _figures(ride: Dictionary) -> Control:
 	return row
 
 
-func _choices(ride: Dictionary) -> Control:
+## The chosen place among those the core offers, the first being the usual one.
+func _place(on: Variant) -> Dictionary:
+	if not on or on.places.is_empty():
+		return {}
+	for place in on.places:
+		if str(place.from) == _from:
+			return place
+	return on.places[0]
+
+
+func _choices(ride: Dictionary, place: Dictionary) -> Control:
 	var directory := str(ride.directory)
+	var from := str(place.get("from", ""))
 	var carry := UI.button("Carry on", "Primary",
-		func() -> void: core.act("carry_on", {"directory": directory, "from": "same_second"}), 50)
-	carry.disabled = ride.get("cannot_carry_on") != null or not shell.is_ready_for_commands()
+		func() -> void: core.act("carry_on", {"directory": directory, "from": from}), 50)
+	var on: Variant = ride.get("carrying_on")
+	carry.disabled = from.is_empty() or not on.missing.is_empty() or not shell.is_ready_for_commands()
 	var keep := UI.button("Save it as it is", "",
 		func() -> void: core.act("save_unfinished", {"directory": directory}), 50)
 	var drop := UI.button("Discard it", "", func() -> void:
@@ -82,7 +123,7 @@ func _choices(ride: Dictionary) -> Control:
 		button.set_meta("focus_key", button.text)
 	if not _sure:
 		return buttons
-	var question := UI.paragraph("Discard %s of riding? This cannot be undone." % Format.span(ride.ridden), "", 1.4)
+	var question := UI.paragraph(str(ride.discard_question), "", 1.4)
 	var yes := UI.button("Yes, discard", "", func() -> void:
 		_sure = false
 		core.act("discard_unfinished", {"directory": directory}))

@@ -4,9 +4,8 @@ extends Screen
 ## coach and where the data is. Reads `settings`, `sync` and `system`.
 ## Provisional: the mock-up is not yet reviewed.
 
-## The card each group of settings stands in; another group gets its own.
-const CARDS := {"interface": "Display", "ride": "Riding", "route": "Riding", "worlds": "Riding",
-	"strava": "Riding", "sync": "intervals.icu", "coach": "Coach"}
+## The sections that stand in the left column, in this order. A setting stands in
+## the card of the section the core gives it; another section gets its own.
 const LEFT := ["Display", "Riding"]
 const INTERVALS := "intervals.icu"
 const COACH := "Coach"
@@ -33,6 +32,7 @@ func _ready() -> void:
 	_key.secret = true
 	_key.custom_minimum_size = Vector2(220, Tokens.TARGET)
 	_key.set_meta("focus_key", "api key")
+	_key.placeholder_text = "paste it here"
 	super()
 	if core.status() == "ready":
 		core.act("measure_data")
@@ -56,7 +56,7 @@ func compose() -> Control:
 		return UI.margin(UI.label("Waiting for the settings…", "Muted"), 24, 24)
 	var cards := {}
 	for item in items:
-		var card: String = CARDS.get(item.group, str(item.group).capitalize())
+		var card := str(item.section)
 		if not cards.has(card):
 			cards[card] = []
 		cards[card].append(item)
@@ -98,6 +98,10 @@ func _setting(item: Dictionary) -> Control:
 		var why := UI.paragraph(unavailable, "SmallMuted", 1.4)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		words.add_child(why)
+	# What holds while it is empty.
+	var in_use := Format.text(item, "in_use")
+	if in_use:
+		words.add_child(UI.paragraph("In use: " + in_use, "SmallMuted", 1.4))
 	var control := _control(item)
 	if unavailable:
 		for button in control.find_children("*", "BaseButton", true, false):
@@ -146,20 +150,32 @@ func _segments(key: String, options: Array, current: String, choose: Callable) -
 	return choice
 
 
+## One frame round the choices, the chosen one filled: they read as one control.
 func _radios(key: String, options: Array, current: String, choose: Callable) -> Control:
 	var group := ButtonGroup.new()
-	var buttons: Array = []
+	var rows := UI.vbox(0)
 	for option in options:
 		var button := CheckBox.new()
 		button.text = option[1]
-		button.theme_type_variation = "Quiet"
 		button.button_group = group
 		button.button_pressed = option[0] == current
-		button.custom_minimum_size.y = Tokens.TARGET
+		button.custom_minimum_size = Vector2(300, Tokens.TARGET)
 		button.set_meta("focus_key", "%s=%s" % [key, option[0]])
 		button.pressed.connect(choose.bind(option[0]))
-		buttons.append(button)
-	return UI.vbox(2, buttons)
+		for colour in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color",
+				"font_focus_color"]:
+			button.add_theme_color_override(colour, Tokens.c("text"))
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var fill := Tokens.c("card_head") if option[0] == current else Color.TRANSPARENT
+			if option[0] != current and state.begins_with("hover"):
+				fill = Color(Tokens.c("text"), 0.06)
+			button.add_theme_stylebox_override(state, ThemeBuilder.pad(ThemeBuilder.box(fill, Color.TRANSPARENT, 6), 10, 4))
+		rows.add_child(button)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", ThemeBuilder.pad(
+		ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("line_strong"), 8), 1, 1))
+	frame.add_child(rows)
+	return frame
 
 
 func _number(key: String, value: Variant, form: Dictionary, whole: bool) -> Control:
@@ -197,9 +213,9 @@ func _give(key: String, value: Variant) -> void:
 func _intervals(items: Array) -> Control:
 	var sync := core.object("sync")
 	var connected := str(sync.get("account", "not_connected")) != "not_connected"
-	var status := Format.text(sync, "status")
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if connected else "muted"), not connected)
-	var line := "Connected" if connected else "Not connected"
+	var line := Format.text(sync, "account_text")
+	var status := Format.text(sync, "status")
 	if connected and status:
 		line += " · " + status
 	var before: Array = [UI.hbox(10, [dot, UI.expand(UI.paragraph(line, "", 1.3))])]
@@ -209,9 +225,9 @@ func _intervals(items: Array) -> Control:
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		before.append(why)
 	if connected:
-		var count: int = sync.get("differences", []).size()
-		if count > 0:
-			before.append(UI.label("%d difference%s between here and intervals.icu" % [count, "" if count == 1 else "s"], "Muted"))
+		var differences := Format.text(sync, "differences_text")
+		if differences:
+			before.append(UI.label(differences, "Muted"))
 		var now := UI.button("Sync now", "", func() -> void: core.act("sync_now"))
 		now.disabled = sync.get("is_busy", false)
 		var leave := UI.button("Disconnect", "", func() -> void: core.act("disconnect_intervals"))
@@ -221,8 +237,15 @@ func _intervals(items: Array) -> Control:
 		athlete.edit.text_changed.connect(func(text: String) -> void: _athlete = text)
 		if _key.get_parent():
 			_key.get_parent().remove_child(_key)
+		var show := CheckBox.new()
+		show.text = "Show"
+		show.button_pressed = not _key.secret
+		show.custom_minimum_size.y = Tokens.TARGET
+		show.set_meta("focus_key", "show api key")
+		show.toggled.connect(func(on: bool) -> void: _key.secret = not on)
 		var connect_button := UI.button("Connect", "Primary", _connect_account)
-		before.append_array([athlete, UI.vbox(6, [UI.label("API key", "SmallMuted"), _key]), connect_button])
+		before.append_array([athlete, UI.vbox(6, [UI.label("API key (in intervals.icu under Settings, in Developer Settings)", "SmallMuted"),
+			UI.hbox(10, [UI.expand(_key), show])]), connect_button])
 	var after: Array = [UI.paragraph("The app works without it. It is where rides, plan and profile are mirrored.", "SmallMuted", 1.45)]
 	return _card(INTERVALS, items, before, after)
 
@@ -233,17 +256,14 @@ func _connect_account() -> void:
 		return
 	core.act("connect_intervals", {"athlete_id": athlete, "api_key": _key.text.strip_edges()})
 	_key.clear()
+	# The next one typed is hidden again.
+	_key.secret = true
 
 
 func _coach(items: Array) -> Control:
 	var coach: Variant = core.object("system").get("coach", "unknown")
 	var ready: bool = coach is Dictionary and coach.has("ready")
-	var said := Format.text(core.object("system"), "coach_text")
-	if ready:
-		var plan := Format.text(coach.ready, "subscription")
-		said = "Claude Code found, signed in" + (" with a %s subscription" % plan if plan else "")
-	elif not said:
-		said = "Not looked at yet."
+	var said := Format.text(core.object("system"), "coach_text", Format.text(core.object("system"), "coach_status"))
 	var broken := shell.chat.broken()
 	if broken:
 		said = broken

@@ -4,12 +4,6 @@ extends Screen
 ## its row without making the page anew) and `settings` (whose power counts).
 ## It searches while it is shown. Provisional: the mock-up is not yet reviewed.
 
-## The wire names of the uses and what they are called: the core has these words
-## (`DeviceUse::label`) and does not send them.
-const USES := {"power": "Power reference and cadence", "trainer": "Trainer",
-	"heart_rate": "Heart rate", "cadence": "Cadence", "nothing": "Not used"}
-const STATES := {"connected": "connected", "silent": "connected, no signal",
-	"searching": "not in reach yet", "lost": "lost, connecting again"}
 ## Widths of the columns "Used as", "Now", "Battery" and the last, when wide.
 const COLUMNS := [260, 130, 70, 90]
 const POWER_SOURCE := "ride.power_source"
@@ -118,7 +112,7 @@ func _remembered(devices: Dictionary) -> Control:
 func _device(device: Dictionary) -> Control:
 	var address := str(device.address)
 	var words := UI.vbox(2, [UI.label(str(device.name)),
-		UI.label("%s · %s" % [device.kind, STATES.get(device.connection, device.connection)], "SmallMuted")])
+		UI.label(_about(device.kind, Format.text(device, "connection_text"), device), "SmallMuted")])
 	var dot := DeviceStatus.dot_of(device.connection, 10)
 	var name_cell := UI.hbox(12, [dot, UI.expand(words)])
 	var problem := Format.text(device, "problem")
@@ -131,12 +125,14 @@ func _device(device: Dictionary) -> Control:
 	menu.custom_minimum_size.y = Tokens.TARGET
 	menu.fit_to_longest_item = false
 	menu.set_meta("focus_key", "use of " + address)
-	var possible: Array = device.get("possible_uses", [])
+	var possible: Array = device.get("uses", [])
 	for use in possible:
-		menu.add_item(USES.get(use, str(use)))
-		menu.set_item_metadata(-1, use)
-		if use == device.used_as:
+		menu.add_item(str(use.label))
+		menu.set_item_metadata(-1, use.used_as)
+		if use.used_as == device.used_as:
 			menu.select(menu.item_count - 1)
+	if menu.selected < 0:
+		menu.text = str(device.used_as_text)
 	menu.disabled = possible.size() < 2
 	menu.item_selected.connect(func(index: int) -> void:
 		core.act("use_device", {"address": address, "used_as": menu.get_item_metadata(index)}))
@@ -152,7 +148,17 @@ func _device(device: Dictionary) -> Control:
 	if forget.disabled:
 		words.add_child(UI.label("In use by the ride", "SmallMuted"))
 	return _columns(name_cell, [menu, now,
-		UI.label(Format.whole(battery, " %") if battery != null else "–", "Muted"), forget])
+		UI.label(Format.whole(battery, "%") if battery != null else "–", "Muted"), forget])
+
+
+## The line under a device's name. A made-up device is said to be one.
+func _about(kind: Variant, connection: String, device: Dictionary) -> String:
+	var parts := PackedStringArray([str(kind)])
+	if connection:
+		parts.append(connection)
+	if device.get("is_simulated", false):
+		parts.append("simulated")
+	return " · ".join(parts)
 
 
 ## What each device says now, which changes every second.
@@ -172,20 +178,22 @@ func _nearby(devices: Dictionary) -> Control:
 	var again := UI.button("Stop searching" if searching else "Search again", "",
 		func() -> void: core.act("stop_search" if searching else "search_devices"))
 	again.set_meta("focus_key", "search")
-	var rows: Array = [UI.hbox(12, [UI.expand(UI.caps("Also found nearby")), again])]
+	var head := "Found nearby" if devices.get("remembered", []).is_empty() else "Also found nearby"
+	var rows: Array = [UI.hbox(12, [UI.expand(UI.caps(head)), again])]
+	var said := Format.text(devices, "search_text")
 	if search is Dictionary and search.has("failed"):
-		var failed := UI.paragraph("Bluetooth cannot be used: %s" % search.failed, "", 1.45)
+		var failed := UI.paragraph(said, "", 1.45)
 		failed.add_theme_color_override("font_color", Tokens.c("warning"))
 		rows.append(failed)
 		rows.append(UI.paragraph("Check that this computer has Bluetooth and that it is switched on in the system's settings, then search again.", "Muted"))
-	elif searching:
-		rows.append(UI.label("Searching…", "Muted"))
+	elif said:
+		rows.append(UI.label(said, "Muted"))
 	var nearby: Array = devices.get("nearby", [])
 	if nearby.is_empty() and not search is Dictionary:
 		rows.append(UI.paragraph("Nothing else found so far." if searching else "Nothing else found. A device is seen only while it is awake and connected to nothing else: pedal, wear the strap, and close other apps that use it.", "Muted"))
 	for found in nearby:
 		var address := str(found.address)
-		var about := str(found.kind)
+		var about := _about(found.kind, "", found)
 		if found.get("signal_dbm") != null:
 			about += " · signal %s dBm" % Format.whole(found.signal_dbm)
 		var use := UI.button("Use it", "", func() -> void: core.act("remember_device", {"address": address}))

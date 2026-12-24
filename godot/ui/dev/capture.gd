@@ -89,6 +89,7 @@ func _settings(stage: Stage, account: String) -> void:
 	var sync := stage.fixture.object_of("sync").duplicate(true)
 	sync.account = account
 	sync.status = "in sync" if account == "connected" else "not connected"
+	sync.account_text = "Connected" if account == "connected" else "Not connected"
 	stage.fixture.set_area("sync", sync)
 	stage.shell.go("settings")
 

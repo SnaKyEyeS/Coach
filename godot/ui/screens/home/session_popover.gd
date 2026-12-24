@@ -52,12 +52,7 @@ func _head(ride: Dictionary) -> Control:
 	swatch.custom_minimum_size = Vector2(10, 10)
 	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var title := UI.paragraph(ride.title, "Title", 1.2)
-	var facts := PackedStringArray([str(ride.when)])
-	if not ride.get("is_imported", false):
-		facts.append("indoor")
-	if ride.get("planned"):
-		facts.append(Format.text(ride.planned, "verdict_text", "planned session"))
-	var left := UI.vbox(6, [UI.hbox(10, [swatch, title]), UI.paragraph(" · ".join(facts), "Muted")])
+	var left := UI.vbox(6, [UI.hbox(10, [swatch, title]), UI.paragraph(str(ride.facts_text), "Muted")])
 	UI.expand(left)
 	var hint := PanelContainer.new()
 	hint.add_theme_stylebox_override("panel", ThemeBuilder.pad(
@@ -194,35 +189,12 @@ func _actions(ride: Dictionary) -> Control:
 	else:
 		open.tooltip_text = "This ride is not on intervals.icu."
 	var publish := UI.button("Publish to Strava", "", func() -> void: publish_wanted.emit(str(ride.id)))
-	_say_publication(publish, ride.get("publication"))
+	publish.disabled = not ride.get("can_publish", false)
 	var coach := UI.button("Ask the coach about this ride", "",
 		func() -> void: coach_wanted.emit(str(ride.title)))
 	var row := UI.flow(10, [open, publish, coach])
-	var publication: Variant = ride.get("publication")
-	if publication is Dictionary and publication.has("not_available"):
-		# Said where it is read: a tooltip is found by few.
-		return UI.vbox(8, [row, UI.paragraph(str(publication.not_available), "SmallMuted", 1.4)])
-	return row
-
-
-## The core's word for how far a publication is: "open", "declined",
-## {"wanted": where the ride stands}, or {"not_available": why}.
-func _say_publication(button: Button, publication: Variant) -> void:
-	if publication is Dictionary and publication.has("not_available"):
-		button.disabled = true
-		return
-	if not publication is Dictionary or not publication.has("wanted"):
-		return
-	button.disabled = true
-	var transfer: Variant = publication.wanted
-	button.text = "Will be published to Strava"
-	if transfer is Dictionary and transfer.has("sent"):
-		button.text = "Published to Strava"
-	elif transfer is Dictionary and transfer.has("refused"):
-		button.text = "Strava refused it"
-		button.tooltip_text = str(transfer.refused)
-	elif transfer is Dictionary and transfer.has("waiting"):
-		button.tooltip_text = Format.text(transfer.waiting, "problem")
+	# How far publishing is, or why it cannot be: said where it is read.
+	return UI.vbox(8, [row, UI.paragraph(str(ride.publication_text), "SmallMuted", 1.4)])
 
 
 ## A figure with its unit on the same baseline.

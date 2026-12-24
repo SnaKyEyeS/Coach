@@ -108,7 +108,8 @@ func test_settings_are_changed_by_hand() -> void:
 func test_a_setting_the_core_adds_appears() -> void:
 	var stage := await _on("settings")
 	var settings := stage.fixture.object_of("settings").duplicate(true)
-	settings.items.append({"key": "bell.loud", "group": "bell", "label": "Ring loudly", "help": "",
+	settings.items.append({"key": "bell.loud", "group": "bell", "section": "Bell",
+		"label": "Ring loudly", "help": "", "in_use": null,
 		"form": "toggle", "default": false, "value": false, "is_set": false, "unavailable": "Not on this computer."})
 	stage.fixture.set_area("settings", settings)
 	await stage.frames(5)

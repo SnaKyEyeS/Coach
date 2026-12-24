@@ -32,7 +32,7 @@ func _init(data: Dictionary) -> void:
 			_metrics.append(["Load " + Format.whole(n.load), Tokens.c("text_soft")])
 	else:
 		if data.status in ["missed", "skipped"]:
-			_metrics.append([str(data.status).capitalize(), Tokens.c("warning")])
+			_metrics.append([str(data.status_text), Tokens.c("warning")])
 		if n.get("load") != null:
 			_metrics.append(["Est. load " + Format.whole(n.load), Tokens.c("text_soft")])
 	tooltip_text = "%s, %s" % [data.title, Format.span(n.get("duration"))]

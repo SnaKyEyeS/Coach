@@ -5,9 +5,8 @@ extends Control
 ## the core's readings and the room the tiles leave, and lets it go when the
 ## ride ends. Without a world to show it draws a plain backdrop that says why.
 ## The shell owns one for as long as it lives, so that the ride screen can be
-## made anew over it, and so that the view never leaves the tree: a `WorldView`
-## that is taken out while it builds waits for its thread on the main loop, which
-## can wait for ever.
+## made anew over it without building the world again. A view may be freed at any
+## moment, also while it builds.
 
 ## The world is there, or it will not come.
 signal settled
@@ -18,6 +17,10 @@ const COLOUR_FIELD := "panel_colour"
 
 var world_id := ""
 var title := ""
+## How it is drawn, as the setting `worlds.quality` says.
+var quality := ""
+## For measuring: a quality that wins over the setting.
+static var forced_quality := ""
 var _colour := Color.TRANSPARENT
 var _view: Control
 var _note := ""
@@ -51,10 +54,9 @@ func show_world(id: String, name_of: String) -> void:
 		return
 	_note = "Building %s…" % title
 	_building = true
-	if not _view:
-		_view = _make_view()
-	_view.visible = true
-	_view.prepare(id, "", str(ProjectSettings.get_setting("coach/world_quality", "full")))
+	_view = _make_view()
+	var drawn := forced_quality if forced_quality else quality
+	_view.prepare(id, "", drawn if drawn else "full")
 
 
 func _make_view() -> Control:
@@ -63,16 +65,29 @@ func _make_view() -> Control:
 	view.progress.connect(func(value: float) -> void:
 		_note = "Building %s… %d %%" % [title, int(value * 100.0)]
 		queue_redraw())
-	view.world_ready.connect(func(_info: Dictionary) -> void:
-		_ready_to_ride = true
-		_building = false
-		settled.emit())
+	view.world_ready.connect(func(_info: Dictionary) -> void: _show_when_drawn(view))
 	view.error.connect(func(_message: String) -> void:
 		_note = "%s cannot be shown. The ride goes on." % title
 		_drop()
 		settled.emit())
 	add_child(view)
 	return view
+
+
+## A new scene's first frame can take a second or two, when shaders compile: the
+## note stays up until one has been drawn.
+func _show_when_drawn(view: Control) -> void:
+	view.modulate.a = 0.0
+	for i in 2:
+		queue_redraw()
+		await RenderingServer.frame_post_draw
+		if view != _view:
+			return
+	view.modulate.a = 1.0
+	_ready_to_ride = true
+	_building = false
+	queue_redraw()
+	settled.emit()
 
 
 ## Whether the world declares a colour of its own for the panels.
@@ -103,11 +118,11 @@ func is_settled() -> bool:
 
 ## For every snapshot of the ride: the core's figures, as they are.
 func apply(live: Dictionary) -> void:
-	if not _view or not _view.visible:
+	if not _view:
 		return
 	var progress := str(live.get("progress", ""))
 	# Standing still costs nothing: the last picture stays.
-	if _ready_to_ride and (progress.begins_with("paused") or progress == "finished"):
+	if _ready_to_ride and (bool(live.get("is_paused", false)) or progress == "finished"):
 		_view.pause()
 		return
 	if _view.paused:
@@ -140,8 +155,9 @@ func _drop() -> void:
 	_ready_to_ride = false
 	_building = false
 	if _view:
-		_view.release()
-		_view.visible = false
+		remove_child(_view)
+		_view.queue_free()
+		_view = null
 	queue_redraw()
 
 

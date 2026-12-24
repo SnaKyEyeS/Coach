@@ -63,10 +63,10 @@ func pick(plain: float, over: float, when_small: float) -> float:
 ## is in the world called `place`, the distance that of the lap on a loop.
 static func place_words(place: String, d: Dictionary) -> String:
 	var parts := PackedStringArray([place])
-	var lap: bool = d.get("lap") != null
+	var lap := Format.text(d, "lap_text")
 	if lap:
-		parts.append("lap %d" % (int(d.lap) + 1))
-	var distance: Variant = d.get("lap_distance_m" if lap else "distance_m")
+		parts.append(lap)
+	var distance: Variant = d.get("lap_distance_m" if d.get("lap") != null else "distance_m")
 	if distance != null:
 		parts.append(Format.km(distance))
 	if d.get("speed_kmh") != null:

@@ -5,15 +5,15 @@ extends RideWidget
 
 func key_of(d: Dictionary) -> String:
 	return str([d.get("power_3s_w"), d.get("target_w"), d.get("target_zone"), d.get("adherence"),
-		d.get("power_source")])
+		d.get("adherence_text"), d.get("power_source_text")])
 
 
 func paint() -> void:
 	if not floating:
 		draw_set_transform(Vector2(0, rise(215)))
 	var pad := px(pick(30, 25, 22))
-	var source := "trainer" if str(live.get("power_source", "")).to_lower().contains("trainer") else "pedals"
-	write(Vector2(pad, px(pick(35, 30, 28))), "POWER 3 S · " + source.to_upper(), 13,
+	var source := Format.text(live, "power_source_text")
+	write(Vector2(pad, px(pick(35, 30, 28))), "POWER 3 S" + (" · " + source.to_upper() if source else ""), 13,
 		Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
 	var base := px(pick(178, 141, 116))
 	var power := Format.whole(live.get("power_3s_w"))
@@ -24,7 +24,7 @@ func paint() -> void:
 	if live.get("target_w") == null:
 		return
 	var zone: Variant = live.get("target_zone")
-	var word := _adherence(live.get("adherence"))
+	var word := _adherence(live)
 	if floating:
 		# Right aligned in the panel: the chip, the target and how it goes.
 		# The baselines of this column: chip, "TARGET", the watts, the word, its dot.
@@ -56,11 +56,11 @@ func paint() -> void:
 		write(Vector2(x + px(22), px(178)), word[0], 22, word[1])
 
 
-func _adherence(value: Variant) -> Array:
-	if value is String and value == "on_target":
-		return ["on target", Tokens.c("good")]
-	if value is Dictionary and value.has("under_w"):
-		return ["%s under" % Format.whole(value.under_w, "W"), Tokens.c("warning")]
-	if value is Dictionary and value.has("over_w"):
-		return ["%s over" % Format.whole(value.over_w, "W"), Tokens.c("warning")]
-	return []
+## The core's words for how the power compares, with the colour for them; [] if
+## it says nothing.
+func _adherence(d: Dictionary) -> Array:
+	var words := Format.text(d, "adherence_text")
+	if words.is_empty():
+		return []
+	var on: bool = d.get("adherence") is String and d.adherence == "on_target"
+	return [words, Tokens.c("good" if on else "warning")]

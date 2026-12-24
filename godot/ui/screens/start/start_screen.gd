@@ -2,11 +2,6 @@ extends Screen
 ## Before the ride: what is about to be ridden, the devices, the few options and
 ## Start. Reads the `preparation` area.
 
-const ROLES := {"trainer": "Trainer", "power_reference": "Power", "heart_rate": "Heart rate",
-	"cadence": "Cadence"}
-const STATES := {"connected": "Ready", "searching": "Searching…", "lost": "Lost", "silent": "No signal"}
-
-
 func watched() -> Array[String]:
 	return ["preparation", "worlds"]
 
@@ -90,7 +85,7 @@ func _ride(preparation: Dictionary) -> Control:
 func _devices(preparation: Dictionary) -> Control:
 	var rows := UI.vbox(0, [UI.caps("Devices")])
 	for entry in preparation.get("devices", []):
-		var name_text: String = ROLES.get(entry.role, str(entry.role))
+		var name_text := str(entry.role_text)
 		if entry.get("device"):
 			name_text += " · " + entry.device
 		var name_label := UI.paragraph(name_text, "", 1.3)
@@ -98,7 +93,7 @@ func _devices(preparation: Dictionary) -> Control:
 		var words := UI.vbox(3, [name_label, UI.paragraph(str(entry.text), "SmallMuted", 1.3)])
 		UI.expand(words)
 		var connection: Variant = entry.get("connection")
-		var state := UI.label(STATES.get(connection, "Not set"), "SmallMuted")
+		var state := UI.label(Format.text(entry, "connection_text"), "SmallMuted")
 		if connection == "connected":
 			state.add_theme_color_override("font_color", Tokens.c("good"))
 		var row := UI.hbox(14, [DeviceStatus.dot_of(connection, 10), words, state])
@@ -137,7 +132,10 @@ func _places(place: Variant) -> Control:
 
 
 func _options(preparation: Dictionary) -> Control:
-	var power := Segmented.new([["power_meter", "Pedals"], ["trainer", "Trainer"]], preparation.power_source)
+	var sources: Array = []
+	for source in preparation.get("power_sources", []):
+		sources.append([str(source.value), str(source.label)])
+	var power := Segmented.new(sources, str(preparation.power_source))
 	power.chosen.connect(func(value: String) -> void: core.act("choose_power_source", {"source": value}))
 	var percent := int(preparation.intensity_percent)
 	var less := UI.button("−", "", func() -> void: core.act("choose_intensity", {"percent": percent - 1}))
@@ -176,17 +174,7 @@ func _option(name_of: String, control: Control) -> Control:
 
 
 func _mode(ride: Variant) -> String:
-	if not ride:
-		return Format.DASH
-	var kind: Variant = ride.get("kind")
-	if kind is String:
-		return {"workout": "ERG: the trainer holds the target", "free": "Free ride",
-			"course": "Course: the trainer follows the road"}.get(kind, kind.capitalize())
-	if kind is Dictionary and kind.has("ftp_test"):
-		return "FTP test"
-	if kind is Dictionary and kind.has("slope"):
-		return "Fixed slope"
-	return "Fixed brake level"
+	return Format.text(ride, "kind_text", Format.DASH) if ride else Format.DASH
 
 
 func _start(preparation: Dictionary) -> Control:
@@ -210,9 +198,4 @@ func _start(preparation: Dictionary) -> Control:
 		start.add_theme_stylebox_override(state, ThemeBuilder.box(fill, Color.TRANSPARENT, 10))
 	start.disabled = not preparation.get("can_start", false) or not shell.is_ready_for_commands()
 	box.add_child(start)
-	for entry in preparation.get("devices", []):
-		if entry.role == "heart_rate" and entry.get("device") and entry.get("connection") != "connected" \
-				and preparation.get("can_start", false):
-			box.add_child(UI.paragraph(
-				"You can start without the heart-rate strap; it joins the ride when it appears.", "SmallMuted"))
 	return box

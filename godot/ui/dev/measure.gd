@@ -35,7 +35,7 @@ func _ready() -> void:
 	if _what.begins_with("ride"):
 		for argument in OS.get_cmdline_user_args():
 			if argument.begins_with("--quality="):
-				ProjectSettings.set_setting("coach/world_quality", argument.trim_prefix("--quality="))
+				WorldSlot.forced_quality = argument.trim_prefix("--quality=")
 		_stage = Stage.new(Vector2i(1920, 1080))
 		add_child(_stage)
 		_stage.fixture.start_ride(_what == "ride-world")
