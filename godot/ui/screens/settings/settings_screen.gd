@@ -17,7 +17,7 @@ var _key := LineEdit.new()
 
 
 func watched() -> Array[String]:
-	return ["settings", "sync", "system"]
+	return ["settings", "sync", "system", "gearing"]
 
 
 func layout_key() -> String:
@@ -63,7 +63,8 @@ func compose() -> Control:
 	var left: Array = []
 	var right: Array = [_intervals(cards.get(INTERVALS, [])), _coach(cards.get(COACH, []))]
 	for name_of in LEFT:
-		left.append(_card(name_of, cards.get(name_of, [])))
+		var after: Array = [_gearing()] if name_of == "Riding" else []
+		left.append(_card(name_of, cards.get(name_of, []), [], after))
 	for name_of in cards:
 		if not name_of in LEFT and name_of != INTERVALS and name_of != COACH:
 			left.append(_card(name_of, cards[name_of]))
@@ -82,9 +83,37 @@ func compose() -> Control:
 
 
 func _card(heading: String, items: Array, before: Array = [], after: Array = []) -> Control:
+	after = after.filter(func(one: Variant) -> bool: return one != null)
 	if items.is_empty() and before.is_empty() and after.is_empty():
 		return null
 	return UI.card(heading, before + items.map(_setting) + after, 14)
+
+
+# --- The bicycle's gears: one row, the rest in a pop-up. ----------------------
+
+## Null where the core has not said what gears there are.
+func _gearing() -> Control:
+	var said := core.object("gearing")
+	if said.is_empty():
+		return null
+	var gearing := CoreTypes.GearingState.new(said)
+	var words := UI.vbox(2, [UI.paragraph("Your bicycle's gears", "", 1.3),
+		UI.paragraph("Chainrings and cassette, as on the bike you ride outside.", "SmallMuted", 1.4)])
+	if gearing.is_assumed:
+		words.add_child(UI.paragraph("Assumed until you say what yours are.", "SmallMuted", 1.4))
+	words.custom_minimum_size.x = 220
+	var open := UI.button(gearing.text + "   ›", "Dropdown", open_gearing)
+	open.set_meta("focus_key", "gearing")
+	open.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := UI.flow(10, [UI.expand(words), open])
+	row.set_meta("setting", "gearing")
+	return row
+
+
+func open_gearing() -> void:
+	var editor := GearingEditor.new(core)
+	editor.done.connect(shell.close_popover)
+	shell.open_popover(Popover.new(editor, GearingEditor.WIDTH))
 
 
 # --- One setting, by the kind of values it takes. ----------------------------

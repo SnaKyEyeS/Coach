@@ -14,8 +14,8 @@ const OverlayButton := preload("res://ui/screens/ride/b2/overlay_button.gd")
 const IDLE := 3.0
 
 var caption := "Intensity 100 %"
-## How the gears are shifted, "" in a ride without them: the arrows are theirs
-## then, and the intensity has its buttons only.
+## The keys of the gears, told in a line; "" in a ride without them. With gears the
+## arrows are theirs, and the intensity has its buttons only.
 var shifting := ""
 var easier_text := "− ↓"
 var harder_text := "+ ↑"
@@ -119,9 +119,7 @@ func paint() -> void:
 	var tall := 92.0 if shifting.is_empty() else 114.0 if intensity else 36.0
 	panel(box(16, screen.y - 256 - tall, 236, tall))
 	if not shifting.is_empty():
-		var keys := "↑ ↓ shift · G mode" if shifting != CoreTypes.ShiftingWord.MANUAL \
-			else "↑ ↓ shift · ← → ring · G mode"
-		words(32, screen.y - (346 if intensity else 268), keys, 14, "soft")
+		words(32, screen.y - (346 if intensity else 268), shifting, 14, "soft")
 	if not intensity:
 		return
 	words(32, screen.y - 322, caption.to_upper(), 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)

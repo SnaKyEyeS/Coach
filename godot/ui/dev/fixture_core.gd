@@ -15,7 +15,7 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
+const AREAS := ["calendar", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan",
 	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_picker", "settings",
 	"sync", "system", "worlds"]
 
@@ -81,6 +81,11 @@ func load_scenario(scenario: String) -> void:
 				_content[area] = golden[key].state[area]
 	else:
 		_content = _data.states.duplicate(true)
+	if not _content.has("gearing"):
+		# The presets whole, as a real core said them; the golden examples cut lists.
+		var recorded := ReplayCore.new("empty")
+		_content.gearing = recorded.state("gearing").gearing
+		recorded.free()
 	for area in AREAS:
 		_revisions[area] = 1 if _content.has(area) else 0
 
@@ -245,6 +250,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			pass
 		"show_this_week":
 			_show_month(str(object_of("calendar").today))
+		"set_chainrings":
+			_set_teeth("chainrings", arguments.teeth)
+		"set_cassette":
+			_set_teeth("cassette", arguments.teeth)
 		"set_figure":
 			_set_figure(arguments)
 		"set_bike":
@@ -290,6 +299,43 @@ func _set_field(area: String, field: String, value: Variant) -> void:
 	var content: Dictionary = _content.get(area, {}).duplicate(true)
 	content[field] = value
 	set_area(area, content)
+
+
+## The teeth and which offer they are. The gears that come of them are the
+## core's to work out, and stay.
+func _set_teeth(part: String, teeth: Array) -> void:
+	var gearing: Dictionary = _content.gearing.duplicate(true)
+	var sorted := teeth.map(func(t: Variant) -> float: return float(t))
+	sorted.sort()
+	gearing[part].teeth = sorted
+	var found := false
+	for group: Dictionary in gearing[part].presets:
+		for offer: Dictionary in group.offers:
+			var command: Dictionary = offer.command.values()[0]
+			offer.is_chosen = command.teeth.map(func(t: Variant) -> float: return float(t)) == sorted
+			found = found or offer.is_chosen
+	gearing[part].own.is_chosen = not found
+	set_area("gearing", gearing)
+
+
+## The offers beside a virtual gear, as the core makes them: `refused` names the
+## actions it refuses now, and with one chainring there are the two shifts only.
+static func gear_offers(mode := "synchro", refused: Array = [], chainrings := 2) -> Array:
+	var made := []
+	var offer := func(action: String, label: String, does: Dictionary, chosen := false) -> void:
+		made.append({"action": action, "label": label, "command": {"act": {"action": does}},
+			"refused_text": "Not beyond this one." if action in refused else null, "confirm_text": null,
+			"about_text": null, "is_advised": false, "is_chosen": chosen})
+	offer.call("shift_up", "Harder gear", {"shift": {"by": 1}})
+	offer.call("shift_down", "Easier gear", {"shift": {"by": -1}})
+	if chainrings < 2:
+		return made
+	if mode == "manual":
+		offer.call("larger_chainring", "Larger chainring", {"shift_front": {"by": 1}})
+		offer.call("smaller_chainring", "Smaller chainring", {"shift_front": {"by": -1}})
+	offer.call("choose_shifting", "Synchro", {"set_shifting": {"mode": "synchro"}}, mode == "synchro")
+	offer.call("choose_shifting", "Manual", {"set_shifting": {"mode": "manual"}}, mode == "manual")
+	return made
 
 
 func _zoom(step: String) -> void:

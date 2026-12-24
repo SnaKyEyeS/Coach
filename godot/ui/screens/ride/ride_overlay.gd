@@ -39,7 +39,8 @@ var _state := ""
 var _standstill := {}
 var _is_paused := false
 ## How the gears are shifted, "" in a ride without them.
-var _shifting := ""
+## The keys of the gears, as the core offers them; none in a ride without.
+var _shifting := PackedStringArray()
 
 
 func _init() -> void:
@@ -105,7 +106,7 @@ func show_state(live: Dictionary, connection: String) -> void:
 	_standstill = still if still is Dictionary else {}
 	_is_paused = bool(live.get("is_paused", false)) and connection == "ready"
 	var gears: Variant = live.get("gears")
-	var shifting := str(gears.mode) if gears is Dictionary else ""
+	var shifting := gear_keys(gears, "  ", "chainring", "shifting mode")
 	if shifting != _shifting:
 		_shifting = shifting
 		if progress == _state:
@@ -132,6 +133,20 @@ func show_state(live: Dictionary, connection: String) -> void:
 			var panel := UI.panel("Banner", label)
 			panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_banner.add_child(panel)
+
+
+## The keys that do something with these gears: what the core offers, now or at
+## another moment of the sequence. None for null.
+static func gear_keys(gears: Variant, gap: String, ring: String, mode: String) -> PackedStringArray:
+	var keys := PackedStringArray()
+	if gears is Dictionary:
+		var actions: Array = gears.offers.map(func(one: Dictionary) -> String: return str(one.action))
+		keys.append("↑ ↓" + gap + "shift")
+		if CoreTypes.Action.LARGER_CHAINRING in actions:
+			keys.append("← →" + gap + ring)
+		if CoreTypes.Action.CHOOSE_SHIFTING in actions:
+			keys.append("G" + gap + mode)
+	return keys
 
 
 func _make() -> void:
@@ -166,11 +181,8 @@ func _keys() -> PackedStringArray:
 	for action: String in [Action.PAUSE, Action.GO_ON]:
 		if can.has(action):
 			keys.append("Space  " + str(can[action]).to_lower())
-	if _shifting:
-		keys.append("↑ ↓  shift")
-		if _shifting == CoreTypes.ShiftingWord.MANUAL:
-			keys.append("← →  chainring")
-		keys.append("G  shifting mode")
+	if not _shifting.is_empty():
+		keys.append_array(_shifting)
 	elif can.has(Action.EASIER) or can.has(Action.HARDER):
 		keys.append("↑ ↓  intensity")
 	for key: Array in [[Action.SKIP, "N  next step"], [Action.BACK, "B  back"],
