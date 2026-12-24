@@ -635,3 +635,77 @@ fn a_few_who_share_the_work_are_faster_than_one() {
     let (alone, four) = (seconds(1), seconds(4));
     assert!(four < 0.96 * alone, "{four} against {alone}");
 }
+
+/// Where a rider is in the race, by what he shows.
+fn me(race: &Race) -> RiderView {
+    let riders = race.riders();
+    riders
+        .into_iter()
+        .find(|v| v.ranked.rider == RiderId::Human)
+        .unwrap()
+}
+
+/// Whoever stops pedalling coasts: by the physics, and he is as much in the race as before.
+#[test]
+fn without_a_wheel_he_coasts_as_anybody_does() {
+    // Alone behind a strong bot, on a level road and downhill.
+    for gradient in [0.0, -4.0] {
+        let course = road(&[(1500.0, 0.0), (12_000.0, gradient)]);
+        let mut race = start(&plan(1, vec![bot(0, 7.0, Style::Steady)]), &course);
+        race.advance(Watts(120), 180 * SECOND);
+        for seconds in [5, 20, 60] {
+            let mut plain = race.state.riders[HUMAN].bike.clone();
+            for _ in 0..10 * seconds {
+                plain.advance(Watts(0), race.road.gradient(plain.distance().0), STEP);
+            }
+            race.advance(Watts(0), seconds * SECOND);
+            assert_eq!(race.state.riders[HUMAN].bike, plain);
+            assert!(me(&race).ranked.time_s.is_none() && !race.is_over());
+            race.advance(Watts(200), 30 * SECOND);
+        }
+    }
+}
+
+#[test]
+fn on_a_descent_he_keeps_his_wheel_without_pedalling() {
+    for seconds in [5, 20, 60] {
+        let mut race = equal(3, 11, &road(&[(1500.0, 0.0), (9000.0, -5.0)]));
+        while me(&race).place.along_m < 1900.0 || race.human().stance != Stance::Holding {
+            // As a rider does who looks at his wheel.
+            let wheel = race.human().wheel;
+            let watts = wheel.map_or(180.0, |w| w.power_w + 25.0 * (w.gap_m - 1.0).max(0.0));
+            race.advance(Watts(watts.clamp(0.0, 350.0) as i16), SECOND);
+            assert!(race.elapsed() < 600 * SECOND);
+        }
+        race.advance(Watts(0), seconds * SECOND);
+        let bunch = &race.groups()[0];
+        assert!(
+            bunch.len() > 8 && bunch.contains(&RiderId::Human),
+            "{seconds} s"
+        );
+        assert!(me(&race).speed > 12.0, "{seconds} s: {}", me(&race).speed);
+    }
+}
+
+#[test]
+fn on_a_level_road_he_loses_the_bunch_and_not_the_race() {
+    for (seconds, most_lost, is_lost) in [(5, 8.0, false), (20, 60.0, true), (60, 400.0, true)] {
+        let mut race = equal(3, 11, &road(&[(6000.0, 0.0)]));
+        race.advance(Watts(200), 90 * SECOND);
+        let gap = me(&race).gap_m;
+        race.advance(Watts(0), seconds * SECOND);
+        let lost = me(&race).gap_m - gap;
+        assert!(
+            lost < most_lost && (lost > 15.0) == is_lost,
+            "{seconds} s: {lost} m"
+        );
+        assert!(
+            me(&race).speed > 1.0 || seconds == 60,
+            "{}",
+            me(&race).speed
+        );
+        // On he goes, and home he comes.
+        race.advance(Watts(230), 1200 * SECOND);
+        assert!(me(&race).ranked.time_s.is_some() && race.is_over());
+    }
+}

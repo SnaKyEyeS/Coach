@@ -28,6 +28,9 @@ struct Pair {
     bike: VirtualBike,
     aside_m: f64,
     wheel_m: f64,
+    wheel_speed: f64,
+    /// What it gains, in m/s every second.
+    wheel_gaining: f64,
     seconds: f64,
     pushed_j: f64,
     taken_j: f64,
@@ -45,6 +48,8 @@ impl Pair {
             bike: VirtualBike::moving(parameters, MetresPerSecond(SPEED as f32), zero, zero),
             aside_m: 0.0,
             wheel_m: gap_m + BICYCLE_LENGTH,
+            wheel_speed: SPEED,
+            wheel_gaining: 0.0,
             seconds: 0.0,
             pushed_j: 0.0,
             taken_j: 0.0,
@@ -68,7 +73,8 @@ impl Pair {
             is_home: false,
         };
         let me = seen(state.distance_m, self.aside_m, state.speed_mps);
-        let riders = [me, seen(self.wheel_m, 0.0, SPEED)];
+        let mut riders = [me, seen(self.wheel_m, 0.0, self.wheel_speed)];
+        riders[1].gaining = self.wheel_gaining;
         let order = if self.wheel_m > state.distance_m {
             [1, 0]
         } else {
@@ -111,7 +117,8 @@ impl Pair {
         self.pushed_j += help.push_w * STEP_S;
         self.taken_j += taken_j;
         self.aside_m += (help.line_m - self.aside_m).clamp(-0.08, 0.08);
-        self.wheel_m += SPEED * STEP_S;
+        self.wheel_speed += self.wheel_gaining * STEP_S;
+        self.wheel_m += self.wheel_speed * STEP_S;
         self.seconds += STEP_S;
     }
 
@@ -276,4 +283,23 @@ fn going_hard_to_close_a_gap_is_not_passing() {
     }
     assert!(pair.seconds < 30.0, "{}", pair.seconds);
     assert!(!seen.contains(&Stance::Passing));
+}
+
+/// A bunch that eases off without braking slows down as he does who stops pedalling, and he
+/// needs no power to stay.
+#[test]
+fn behind_a_wheel_that_slows_down_he_freewheels() {
+    for seconds in [5, 20] {
+        let mut pair = Pair::new(1.0);
+        pair.ride(20, |_| 180.0);
+        // It loses 0.2 m/s every second, as much as he does in its shelter.
+        pair.wheel_gaining = -0.2;
+        pair.ride(seconds, |_| 0.0);
+        assert!(
+            (0.0..3.0).contains(&pair.gap()),
+            "{seconds} s: {}",
+            pair.gap()
+        );
+        assert_eq!(pair.hold.stance(), Stance::Holding, "{seconds} s");
+    }
 }
