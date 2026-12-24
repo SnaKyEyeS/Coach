@@ -57,6 +57,9 @@ func _check(id: String, step: float) -> int:
 		return 1
 	var route := Route.load_file(world.route_path())
 	var land := world.make_land(route)
+	if not land:
+		print("%s: FAILED: the land does not build" % id)
+		return 1
 	var terrain := world.make_terrain(land)
 	terrain.begin()
 	while not terrain.done():

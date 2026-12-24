@@ -199,7 +199,9 @@ func flute(x: float, y: float) -> float:
 	# Blocks the size of a house, broken out of the face.
 	var cx := floori(x / 8.0)
 	var cy := floori((y + noise1(x / 90.0, 9) * 6.0) / 11.0)
-	out += (hash2(cx, cy) - 0.5) * (2.6 * sheer + 1.4)
+	var knobs := smoothstep(292.0, 318.0, y)
+	out += (hash2(cx, cy) - 0.5) * (2.6 * sheer + 1.4) * (1.0 - knobs)
+	out += (noise1(x / 6.0 + y / 9.0, 71) - 0.5) * 3.0 * knobs
 	var cove := cove_w(x) if y > _cove[2] - 20.0 else 0.0
 	out *= 1.0 - 0.8 * cove
 	return out + (hash2(floori(x / 13.0), floori(y / 8.0) + 311) - 0.5) * 7.0 * cove
@@ -298,12 +300,18 @@ func line(x: float) -> Array:
 				# Under a shelf the fill falls steeply.
 				var under: Array = cut[k - 1]
 				z = maxf(z, lerpf(z, under[2] + SHELF_OUT + (under[0] - p.y) * 0.22, under[3]))
+			# Negative w marks for the shader: the fill under a shelf.
+			var filled := 0.0
+			# Not on the bench, where the same would paint flat ground.
+			if k > 0 and cut[k - 1][3] > 0.5 and z > p.x + 0.4 and p.y > 14.0:
+				filled = -0.3
 			# Nothing overhangs a road below, however many beds lie between.
 			if i >= MESA.size():
 				z = _clear_of(z, p.y, cut, k)
 			z = maxf(z, floor_z)
 			floor_z = z if p.z < 0.5 else floor_z
-			part.append(Vector4(z, p.y, p.z, 0.0))
+			# Flat ground at the bench's height is dirt, not the face of a bed.
+			part.append(Vector4(z, p.y, 1.0 if p.y <= 12.0 else p.z, filled))
 			i += 1
 		if part.is_empty():
 			var z0 := floor_z if floor_z > -1e8 else rim - 18.0
@@ -329,11 +337,16 @@ func line(x: float) -> Array:
 			var layer := 0 if dy < 2.7 else (1 if dy < 5.3 else (2 if dy < 8.5 else 3))
 			var cell := floori(x / 8.0 + layer * 0.5)
 			var back := layer * 0.7 + hash2(cell, layer + floori(y_cut / 40.0) * 7 + 77) * 2.6 - 0.9
+			# The top sandstone breaks in rounded knobs, not in blocks.
+			if y > 300.0:
+				back = layer * 0.6 + noise1(x / 5.7, layer + 61) * 2.0 + noise1(x / 17.0, 67) * 2.4 - 2.0
 			z = minf(z, lerpf(z, z_in - back * smoothstep(0.2, 0.6, dy), w))
 			z = _clear_of(z, y, cut, k + 1)
 			z = maxf(z, floor_z)
 			floor_z = z
-			face.append(Vector4(z, y, 0.0, 0.0))
+			# The cut face: -1 at its foot, -0.55 at its top.
+			var mark: float = -(0.55 + 0.45 * (1.0 - dy / CUT[0])) if w > 0.5 and y > 9.0 else 0.0
+			face.append(Vector4(z, y, 1.0 if y <= 12.0 else 0.0, mark))
 		# The shelf itself ends this part and begins the next.
 		var y := y_cut - 0.14 * w
 		z_in = maxf(_clear_of(z_in, y, cut, k + 1), floor_z)

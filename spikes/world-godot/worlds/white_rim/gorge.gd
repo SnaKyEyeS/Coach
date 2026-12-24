@@ -211,35 +211,40 @@ func river(kit: MeshKit) -> void:
 			var c: Vector2 = water[i + 1] + side[i + 1] * two[1]
 			var d: Vector2 = water[i] + side[i] * one[1]
 			kit.quad("r", Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y), Vector3(d.x, y, d.y), colour)
-		band.call([-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], [-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], WATER, Color("#5f7a58"))
+		band.call([-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], [-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], WATER, Color("#5b5d47"))
 		# The sky on the water: long broad pools of it that swell and close, not
 		# a line down the middle.
 		var sheen := func(k: int) -> Array:
 			var mid: float = (noise.call(k, 1) - 0.5) * 90.0
-			var half: float = maxf(noise.call(int(k * 0.6), 2) - 0.34, 0.0) * 120.0
+			var half: float = maxf(noise.call(int(k * 0.6), 2) - 0.28, 0.0) * 140.0
 			return [clampf(mid - half, -HALF_WIDTH, HALF_WIDTH), clampf(mid + half, -HALF_WIDTH, HALF_WIDTH)]
 		var here: Array = sheen.call(i)
 		var there: Array = sheen.call(i + 1)
 		if here[1] > here[0] or there[1] > there[0]:
-			band.call(here, there, WATER + 0.1, Color("#93a890"))
-		# The outer wall's shade, and sand on the inside.
+			band.call(here, there, WATER + 0.1, Color("#9daaa7"))
+		# The outer wall's shade; on the inside shallows, then a bar of sand.
 		var turn := func(k: int) -> Array:
 			var amount := clampf(absf(bend[k]) * 1.6, 0.0, 1.0)
 			return [signf(bend[k]), amount]
 		var one: Array = turn.call(i)
 		var two: Array = turn.call(i + 1)
-		band.call([-one[0] * (HALF_WIDTH - 26.0 * one[1]), -one[0] * HALF_WIDTH],
-			[-two[0] * (HALF_WIDTH - 26.0 * two[1]), -two[0] * HALF_WIDTH], WATER + 0.2, Color("#46573f"))
-		if one[1] > 0.25 or two[1] > 0.25:
-			band.call([one[0] * (HALF_WIDTH - 44.0 * maxf(one[1] - 0.25, 0.0)), one[0] * (HALF_WIDTH + 2.0)],
-				[two[0] * (HALF_WIDTH - 44.0 * maxf(two[1] - 0.25, 0.0)), two[0] * (HALF_WIDTH + 2.0)], WATER + 0.3,
-				Color("#d8c092"))
+		band.call([-one[0] * (HALF_WIDTH - 30.0 * one[1]), -one[0] * HALF_WIDTH],
+			[-two[0] * (HALF_WIDTH - 30.0 * two[1]), -two[0] * HALF_WIDTH], WATER + 0.2, Color("#434735"))
+		var inside := func(t: Array, width: float) -> Array:
+			return [t[0] * (HALF_WIDTH - width * maxf(t[1] - 0.15, 0.0)), t[0] * (HALF_WIDTH + 2.0)]
+		if one[1] > 0.15 or two[1] > 0.15:
+			band.call(inside.call(one, 70.0), inside.call(two, 70.0), WATER + 0.3, Color("#7d7854"))
+			var bar_a: float = 32.0 + noise.call(i, 3) * 40.0
+			var bar_b: float = 32.0 + noise.call(i + 1, 3) * 40.0
+			band.call(inside.call(one, bar_a), inside.call(two, bar_b), WATER + 0.4, Color("#c4a578"))
+		# A soft edge: wet mud, then a thin dark line of tamarisk and willow.
 		for s: float in [-1.0, 1.0]:
+			var mud := func(k: int) -> float:
+				return HALF_WIDTH - 3.0 - float(noise.call(k, 11 + int(s))) * 9.0
+			band.call([s * mud.call(i), s * HALF_WIDTH], [s * mud.call(i + 1), s * HALF_WIDTH], WATER + 0.5, Color("#77684b"))
 			var wide := func(k: int) -> float:
 				var w: float = noise.call(k, 5 + int(s))
-				return maxf(w - 0.3, 0.0) * 46.0 * (1.0 + clampf(bend[k] * s * 2.0, 0.0, 1.0))
-			var a: float = wide.call(i)
-			var b: float = wide.call(i + 1)
-			if a > 0.0 or b > 0.0:
-				band.call([s * HALF_WIDTH, s * (HALF_WIDTH + a)], [s * HALF_WIDTH, s * (HALF_WIDTH + b)], WATER + 2.6,
-					Color("#5b7038") if noise.call(i, 9) > 0.45 else Color("#71854a"))
+				return 3.0 + maxf(w - 0.35, 0.0) * 20.0
+			band.call([s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i))],
+				[s * (HALF_WIDTH - 2.0), s * (HALF_WIDTH + wide.call(i + 1))], WATER + 2.6,
+				Color("#3c4a2c") if noise.call(i, 9) > 0.45 else Color("#4f5c36"))

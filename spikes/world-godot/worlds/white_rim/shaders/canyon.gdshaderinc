@@ -126,8 +126,15 @@ vec3 strata(vec3 wp, float steep, float near, bool rim, bool joints) {
 	float tone = 0.12;
 	float line = 0.22;
 	if (y > 315.0) {
-		col = mix(vec3(0.89, 0.73, 0.53), vec3(0.83, 0.62, 0.43), step(0.55, vnoise(vec2(q / 40.0, y / 4.5))));
-		bed_h = 3.4; bed_w = 26.0; tone = 0.08; line = 0.14;
+		// The top sandstone: thin beds of buff, tan, rose and grey-brown,
+		// weathered in patches, dark varnish hanging from the top.
+		float pick = hash21(vec2(floor((y + vnoise(vec2(q / 45.0, 8.0)) * 3.0) / 2.9), 13.0));
+		col = pick < 0.34 ? vec3(0.82, 0.64, 0.46) : pick < 0.6 ? vec3(0.73, 0.53, 0.38)
+				: pick < 0.8 ? vec3(0.74, 0.47, 0.35) : pick < 0.9 ? vec3(0.60, 0.46, 0.38) : vec3(0.87, 0.72, 0.53);
+		col *= 1.0 - 0.13 * step(0.62, facet(vec2(q / 9.0, y / 5.0)));
+		float run = step(0.63, vnoise(vec2(q / 3.6, y / 45.0))) * step(0.45, vnoise(vec2(q / 17.0, 2.0)));
+		col = mix(col, vec3(0.50, 0.31, 0.26), run * smoothstep(322.0, 336.0, y + vnoise(vec2(q / 2.0, 1.0)) * 12.0) * steep);
+		bed_h = 2.9; bed_w = 8.0; tone = 0.14; line = 0.36;
 	} else if (y > 290.0) {
 		col = mix(vec3(0.63, 0.29, 0.21), vec3(0.72, 0.37, 0.24), step(0.5, vnoise(vec2(q / 30.0, y / 3.5))));
 		bed_h = 4.2; bed_w = 7.0; tone = 0.18; line = 0.3;

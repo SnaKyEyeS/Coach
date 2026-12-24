@@ -6,7 +6,7 @@ const Land := preload("land.gd")
 
 
 ## A solid of revolution with a ragged outline: rings of [y, radius].
-static func tower(centre: Vector2, rings: Array, sides: int, seed_: int, ragged: float) -> Array:
+static func tower(centre: Vector2, rings: Array, sides: int, seed_: int, ragged: float, cap := 1.0) -> Array:
 	var v := PackedVector3Array()
 	var idx := PackedInt32Array()
 	var wide := PackedFloat32Array()
@@ -27,7 +27,7 @@ static func tower(centre: Vector2, rings: Array, sides: int, seed_: int, ragged:
 	# The top.
 	var top: float = rings[0][0]
 	var c := v.size()
-	v.append(Vector3(centre.x, top + 1.0, centre.y))
+	v.append(Vector3(centre.x, top + cap, centre.y))
 	for i in sides:
 		idx.append_array([c, i, i + 1])
 	return [v, idx]
@@ -167,6 +167,7 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 	_river(root, land, far)
 	_mountains(root, far)
 	_ways(root, land)
+	_berm(root, land, rock)
 
 
 ## The Green River.
@@ -203,6 +204,29 @@ static func _ways(root: Node3D, land: Land) -> void:
 					kit.index("w", i, i + 2, i + 3)
 				s += 6.0
 			_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "ways")
+
+
+## Loose blocks along the outer edge of the shelf road, in clumps.
+static func _berm(root: Node3D, land: Land, mat: Material) -> void:
+	var route := land.route
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
+		var s: float = span[0]
+		while s < span[1]:
+			var parts: Array = []
+			var end := minf(s + 240.0, span[1])
+			while s < end:
+				s += rng.randf_range(1.0, 2.4)
+				var p := route.point(s)
+				# Not in the turns, and with gaps.
+				if absf(route.right(s).z) < 0.85 or Land.noise1(s / 11.0, 83) < 0.42:
+					continue
+				var r := rng.randf_range(0.25, 0.75) * (1.0 if rng.randf() < 0.9 else 1.8)
+				parts.append(tower(Vector2(p.x, p.z + 3.0 + r * 0.4), [[p.y + r * 0.9, r * 0.55],
+					[p.y + r * 0.2, r], [p.y - 0.9, r * 1.15]], 6, parts.size(), 0.4, r * 0.15))
+			if parts:
+				_instance(root, mesh_of(parts, Color(0.0, 0.0, 0.0)), mat, "berm")
 
 
 ## The La Sal mountains, a long way east: one broad blue mass with a few

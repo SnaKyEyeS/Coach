@@ -47,7 +47,8 @@ func _piece(xs: PackedFloat32Array) -> Array:
 			for p in part:
 				v.append(Vector3(x, p.y, p.x))
 				nor.append(Vector3.UP)
-				col.append(Color(p.z, p.w, 0.0, 1.0))
+				# A negative w is the shelf road's cut face or fill.
+				col.append(Color(p.z, maxf(p.w, 0.0), maxf(-p.w, 0.0), 1.0))
 		if not before.is_empty():
 			for k in here.size():
 				# The last two parts stand alone: no floor under them.

@@ -4,8 +4,10 @@ render_mode unshaded, cull_disabled, fog_disabled;
 #include "canyon.gdshaderinc"
 
 varying vec3 wp;
+varying float south;  // +1 where UV.x grows away from the wall
 
 void vertex() {
+	south = TANGENT.z < 0.0 ? -1.0 : 1.0;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -27,7 +29,13 @@ void fragment() {
 	float ragged = vnoise(vec2(s * 0.8, sign(x) * 4.0)) * 0.3 + vnoise(vec2(s * 2.7, sign(x))) * 0.12;
 	col = mix(col, vec3(0.74, 0.36, 0.23), step(1.5 - ragged, abs(x)));
 	// Seen from far off it is a pale line on the rock.
-	col = mix(col, vec3(0.93, 0.68, 0.47), smoothstep(120.0, 500.0, distance(wp, CAMERA_POSITION_WORLD)));
+	col = mix(col, vec3(0.90, 0.60, 0.41), smoothstep(120.0, 500.0, distance(wp, CAMERA_POSITION_WORLD)));
+	// On the wall, from a little way off: the shadow under the cut on the
+	// inner side and crumbled rock along the drop, so that it reads as a shelf.
+	float shelf = step(9.0, wp.y) * step(wp.y, 334.0) * smoothstep(25.0, 90.0, distance(wp, CAMERA_POSITION_WORLD));
+	float u = x * south;
+	col = mix(col, vec3(0.40, 0.16, 0.15), shelf * step(u, -0.55));
+	col = mix(col, vec3(0.92, 0.68, 0.50), shelf * step(1.5 - ragged * 0.8, u));
 	col = canyon_light(lin(col), vec3(0.0, 1.0, 0.0), wp);
 	ALBEDO = canyon_air(col, wp, CAMERA_POSITION_WORLD);
 }

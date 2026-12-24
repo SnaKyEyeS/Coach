@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 // The land. COLOR.r: 1 ground that carries dirt and slickrock where it is flat,
-// 0.5 the White Rim's own rock. COLOR.g: beside the road.
+// 0.5 the White Rim's own rock. COLOR.g: beside the road. COLOR.b: over 0.5 the
+// cut face above a shelf road (1 at its foot), about 0.3 the fill below one.
 #include "canyon.gdshaderinc"
 
 varying vec3 wp;
@@ -63,6 +64,18 @@ void fragment() {
 	} else if (flat_ > 0.0) {
 		// Dust on the tops of ledges.
 		col = mix(col, col * 1.13 + vec3(0.03), flat_);
+	}
+	// A shelf road is cut into the wall: fresh broken rock over it, darkest
+	// where it meets the road, and the rubble of the cut tipped below.
+	float q = wp.x + wp.z * 0.55;
+	if (COLOR.b > 0.5) {
+		float stone = facet(vec2(q / 2.3, wp.y / 1.6));
+		col *= mix(vec3(0.76, 0.66, 0.63), vec3(0.92, 0.82, 0.76), step(0.5, stone) * (1.0 - smoothstep(300.0, 700.0, dist)));
+		col *= 1.0 - 0.32 * step(0.87, COLOR.b + (facet(vec2(q / 3.1, wp.y / 2.0)) - 0.5) * 0.09);
+	} else if (COLOR.b > 0.14) {
+		vec3 rubble = wp.y > 315.0 ? vec3(0.66, 0.47, 0.34) : wp.y < 9.0 && wp.y > -12.5 ? vec3(0.76, 0.58, 0.43) : vec3(0.68, 0.33, 0.22);
+		col = mix(rubble, rubble * 1.22, step(0.56, facet(vec2(q / 2.4, wp.y / 1.7))));
+		col *= 1.0 - 0.24 * step(0.66, facet(vec2(q / 1.1, wp.y / 0.8))) * (1.0 - smoothstep(60.0, 300.0, dist));
 	}
 	col = canyon_light(lin(col), n, wp);
 	ALBEDO = canyon_air(col, wp, CAMERA_POSITION_WORLD);
