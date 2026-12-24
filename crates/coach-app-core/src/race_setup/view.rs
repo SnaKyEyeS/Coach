@@ -247,10 +247,10 @@ fn whole(range: &std::ops::RangeInclusive<f64>) -> (u32, u32) {
 }
 
 fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
-    let (percent, mass) = (
-        plan.level_percent,
-        plan.mass_kg.unwrap_or(setup.ground.mass_kg),
-    );
+    let percent = plan.level_percent;
+    // Known if he has one of his own, or the rider has said his.
+    let known_mass = plan.mass_kg.or(setup.ground.mass_kg);
+    let mass = plan.mass_kg.unwrap_or_else(|| setup.ground.mass_kg());
     let ftp_w = setup.ground.ftp.map(|ftp| ftp.as_f64() * percent / 100.0);
     let edit = |change: BotChange| Command::EditRaceBot {
         bot_id: plan.id.clone(),
@@ -284,8 +284,8 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
             min: level_least,
             max: level_most,
             unit: "%".to_owned(),
-            value_text: match ftp_w {
-                Some(watts) => format!("{percent:.0} % · {:.1} W/kg", watts / mass),
+            value_text: match ftp_w.zip(known_mass) {
+                Some((watts, mass)) => format!("{percent:.0} % · {:.1} W/kg", watts / mass),
                 None => format!("{percent:.0} %"),
             },
         },

@@ -652,6 +652,23 @@ async fn without_an_ftp_it_is_said_what_to_do() {
 }
 
 #[tokio::test]
+async fn without_a_weight_nothing_is_said_that_rests_on_one() {
+    let bench = with_worlds();
+    let app = &bench.app;
+    app.set_figure(ProfileValue::Ftp(210), None).await.unwrap();
+    send(app, json!({"choose": {"ride": "race"}})).await;
+    let level = |race: &RaceSetup| race.bots[0].level.value_text.clone();
+    assert_eq!(level(&race(app)), "105 %");
+    assert_eq!(race(app).bots[0].ftp_w, Some(220.5));
+    // His own is known.
+    let id = id_of(app, "Anna");
+    let light = json!({"edit_race_bot": {"bot_id": id, "change": {"mass_kg": 49}}});
+    send(app, light).await;
+    assert_eq!(level(&race(app)), "105 % · 4.5 W/kg");
+    app.close().await;
+}
+
+#[tokio::test]
 async fn the_last_race_is_there_the_next_time() {
     let bench = ready().await;
     let app = &bench.app;
@@ -705,6 +722,14 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
         (
             ben(json!({"name": "ANNA"})),
             "Somebody else is called ANNA already.",
+        ),
+        (
+            ben(json!({"name": "Ann\u{200b}a"})),
+            "A name can only have characters that are seen.",
+        ),
+        (
+            ben(json!({"name": "A\nB"})),
+            "A name can only have characters that are seen.",
         ),
         (
             ben(json!({"name": " "})),

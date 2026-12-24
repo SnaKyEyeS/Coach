@@ -1,7 +1,7 @@
 //! Changing the race that is prepared. Each change is kept at once; those of the riders and
 //! their attacks make the race one that was changed by hand.
 
-use coach_core::model::{KeptBot, MOST_ATTACKS};
+use coach_core::model::{KeptBot, LONGEST_BOT_NAME, MOST_ATTACKS, is_seen};
 use coach_core::race::laps::Laps;
 use coach_core::race::plan::{
     Attack, AttackStart, DURATION_S, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, STRENGTH_PERCENT, Style,
@@ -24,8 +24,6 @@ pub(super) const FULL: &str = "There can be 20 riders at most.";
 const PLACES: [f64; 6] = [0.83, 0.72, 0.6, 0.45, 0.3, 0.15];
 /// Attacks closer together than this share of the race are at the same place.
 const SAME_PLACE: f64 = 0.02;
-/// Longest name of a rider that is given here, in characters.
-const LONGEST_NAME: usize = 40;
 
 /// What is changed about a rider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,10 +131,15 @@ impl Setup {
             BotChange::Name(name) => {
                 let name = name.trim();
                 let length = name.chars().count();
-                if !(1..=LONGEST_NAME).contains(&length) {
+                if !(1..=LONGEST_BOT_NAME).contains(&length) {
                     return Err(AppError::Invalid(format!(
-                        "A name has 1 to {LONGEST_NAME} characters, not {length}."
+                        "A name has 1 to {LONGEST_BOT_NAME} characters, not {length}."
                     )));
+                }
+                if !is_seen(name) {
+                    return Err(AppError::Invalid(
+                        "A name can only have characters that are seen.".to_owned(),
+                    ));
                 }
                 let same =
                     |other: &KeptBot| other.name.trim().to_lowercase() == name.to_lowercase();

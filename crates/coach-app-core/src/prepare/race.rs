@@ -28,10 +28,18 @@ pub(crate) struct Ground {
     pub(crate) road: std::result::Result<Arc<Course>, String>,
     /// The rider's FTP, if he has one.
     pub(crate) ftp: Option<Watts>,
-    /// His body mass in kg; a usual one if he has not said it.
-    pub(crate) mass_kg: f64,
+    /// His body mass in kg, if he has said it.
+    pub(crate) mass_kg: Option<f64>,
     /// He on his bicycle.
     pub(crate) riding: RidingParameters,
+}
+
+impl Ground {
+    /// The body mass that is ridden with, in kg: a usual one if he has not said it, as in any
+    /// ride.
+    pub(crate) fn mass_kg(&self) -> f64 {
+        self.mass_kg.unwrap_or(DEFAULT_RIDER_MASS)
+    }
 }
 
 impl RideChoice {
@@ -78,7 +86,7 @@ pub(crate) fn ground(core: &Core) -> Result<Option<Ground>> {
     Ok(Some(Ground {
         road,
         ftp: overrides.ftp_w.map(Watts).or_else(|| today.ftp_indoors()),
-        mass_kg: mass.unwrap_or(DEFAULT_RIDER_MASS),
+        mass_kg: mass,
         riding: riding(core, mass)?,
     }))
 }

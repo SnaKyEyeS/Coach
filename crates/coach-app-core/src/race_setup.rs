@@ -124,12 +124,13 @@ pub struct RaceBot {
     pub style_text: String,
     /// The styles to choose from.
     pub styles: Vec<Offer>,
-    /// How strong he is, in percent of the rider's FTP, and beside it for his own mass:
-    /// "98 % · 4.1 W/kg".
+    /// How strong he is, in percent of the rider's FTP, and beside it for his own mass, if
+    /// that is known: "98 % · 4.1 W/kg".
     pub level: Amount,
     /// His FTP; none as long as the rider has none.
     pub ftp_w: Option<f64>,
-    /// His body mass in kg: "55 kg", or "as you".
+    /// His body mass in kg: "55 kg", or "as you". If the rider has not said his own, that is
+    /// the usual one that every ride takes then, as `preparation.remarks` says.
     pub mass: Amount,
     /// Gives him the body mass of the rider; chosen as long as he has none of his own.
     pub mass_as_you: Offer,
@@ -285,7 +286,7 @@ impl Setup {
         }
         let is_there = |start| laps.place(start).is_ok();
         let plan = self.last.plan(laps.count(), is_there);
-        plan.resolve(ftp, self.ground.mass_kg, course)
+        plan.resolve(ftp, self.ground.mass_kg(), course)
             // Nothing that is known to happen.
             .map_err(|problems| vec![format!("This race cannot be ridden: {problems}.")])
     }

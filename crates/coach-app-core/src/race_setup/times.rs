@@ -32,7 +32,7 @@ impl Question {
             course: Arc::clone(&setup.road.as_ref().ok()?.course),
             riding: setup.ground.riding,
             ftp: setup.ground.ftp?,
-            mass_kg: setup.ground.mass_kg,
+            mass_kg: setup.ground.mass_kg(),
         })
     }
 }

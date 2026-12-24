@@ -281,7 +281,15 @@ fn a_race_that_cannot_be_read_gives_way_to_the_next() {
     let told = listen(&store);
     let last = || store.read(|reader| reader.last_race()).unwrap();
     assert_eq!(last(), None);
-    assert_eq!(told.lock().unwrap().len(), 1);
+    let sentence =
+        "The race you prepared last cannot be read. The next one you prepare takes its place.";
+    let told: Vec<_> = told
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|r| r.sentence.clone())
+        .collect();
+    assert_eq!(told, [sentence]);
     let race = samples::last_race();
     store
         .write(|writer| writer.set_last_race(race.clone()))

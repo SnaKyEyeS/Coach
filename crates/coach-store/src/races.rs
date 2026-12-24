@@ -16,6 +16,12 @@ impl Entity for LastRace {
     fn key(&self) -> Option<String> {
         Some(ONLY.to_owned())
     }
+
+    /// There is only one, so it does not stay for ever.
+    fn unreadable(_key: Option<&str>, _data: &str) -> String {
+        "The race you prepared last cannot be read. The next one you prepare takes its place."
+            .to_owned()
+    }
 }
 
 impl Reader<'_> {

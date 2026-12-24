@@ -10,6 +10,38 @@ use crate::race::laps::Laps;
 use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
 use crate::race::presets::{FieldLevel, MOST_LAPS, Preset, PresetRider, Temper, attack};
 
+/// Longest name of a rider, in characters.
+pub const LONGEST_BOT_NAME: usize = 40;
+
+/// Characters that are not seen, or that change how others are written: spaces without a width,
+/// marks for the direction of writing, joiners, fillers, selectors of a variant, tags. With them
+/// two names could look the same and not be.
+const UNSEEN: [(char, char); 16] = [
+    ('\u{ad}', '\u{ad}'),
+    ('\u{34f}', '\u{34f}'),
+    ('\u{61c}', '\u{61c}'),
+    ('\u{115f}', '\u{1160}'),
+    ('\u{17b4}', '\u{17b5}'),
+    ('\u{180b}', '\u{180f}'),
+    ('\u{200b}', '\u{200f}'),
+    ('\u{2028}', '\u{202e}'),
+    ('\u{2060}', '\u{206f}'),
+    ('\u{2800}', '\u{2800}'),
+    ('\u{3164}', '\u{3164}'),
+    ('\u{fe00}', '\u{fe0f}'),
+    ('\u{feff}', '\u{feff}'),
+    ('\u{ffa0}', '\u{ffa0}'),
+    ('\u{fff0}', '\u{fffb}'),
+    ('\u{e0000}', '\u{e0fff}'),
+];
+
+/// Whether all of a text is seen: nothing in it controls something or has no shape.
+#[must_use]
+pub fn is_seen(text: &str) -> bool {
+    let is_unseen = |c: char| UNSEEN.iter().any(|(from, to)| (*from..=*to).contains(&c));
+    !text.chars().any(|c| c.is_control() || is_unseen(c))
+}
+
 /// Most attacks that one rider can be given.
 pub const MOST_ATTACKS: usize = 5;
 
@@ -234,6 +266,9 @@ impl Validate for LastRace {
         report.field("bots", |report| {
             for (index, bot) in self.bots.iter().enumerate() {
                 report.item(index, |report| {
+                    report.text("name", &bot.name, LONGEST_BOT_NAME);
+                    let is_seen = is_seen(&bot.name);
+                    report.ensure(is_seen, "name", "has characters that are not seen");
                     let count = bot.attacks.len();
                     report.ensure(
                         count <= MOST_ATTACKS,
@@ -375,6 +410,31 @@ mod tests {
         assert_eq!(
             wrong(|race| race.bots[1].id = race.bots[0].id.clone()).as_deref(),
             Some("bots[1].id: \"r1-1\" is there twice")
+        );
+        for (name, problem) in [
+            ("A\nB", "bots[0].name: has characters that are not seen"),
+            (
+                "Anna\u{200b}",
+                "bots[0].name: has characters that are not seen",
+            ),
+            (
+                "\u{202e}xx",
+                "bots[0].name: has characters that are not seen",
+            ),
+            (
+                "Annaannaannaannaannaannaannaannaannaannaanna",
+                "bots[0].name: must have at most 40 characters, not 44",
+            ),
+        ] {
+            let mut race = race.clone();
+            name.clone_into(&mut race.bots[0].name);
+            let problems = race.validate().map_err(|problems| problems.to_string());
+            assert_eq!(problems, Err(problem.to_owned()), "{name:?}");
+        }
+        assert!(
+            ["Zoë", "Анна", "安娜", "O'Neil", "Anna-Lena 2", "😀"]
+                .iter()
+                .all(|n| is_seen(n))
         );
         let many = wrong(|race| {
             let id = race.bots[0].id.clone();
