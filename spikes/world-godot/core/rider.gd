@@ -118,7 +118,8 @@ func advance(distance: float, delta: float) -> void:
 	for i in 2:
 		var x := -1.0 if i == 0 else 1.0
 		var a := _angle + PI * i
-		var pedal := BB + Vector3(0.135 * x, sin(a) * CRANK, -cos(a) * CRANK)
+		# As the angle grows the pedal goes over the top forwards, towards -z.
+		var pedal := BB + Vector3(0.135 * x, sin(a) * CRANK, cos(a) * CRANK)
 		var hip := PELVIS + rise + Vector3(0.092 * x + rock * 0.008, -0.02 - x * rock * 0.012, -0.02)
 		# The foot tips toe-down at the bottom and behind.
 		var tip := 0.28 + 0.22 * cos(a + 0.6)
