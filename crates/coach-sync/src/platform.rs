@@ -78,8 +78,6 @@ pub struct SessionUpload<'a> {
     pub external_id: &'a str,
     /// What the platform calls it, if it is there.
     pub id: Option<&'a str>,
-    /// An earlier attempt had no answer: it may be there without the app knowing.
-    pub may_exist: bool,
     /// The session.
     pub session: &'a PlannedSession,
 }
@@ -140,8 +138,17 @@ pub trait SyncTarget: Send + Sync {
     /// [`PlatformError`].
     fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError>;
 
-    /// Creates a planned session, or brings it up to date. Returns it as it is
-    /// there now.
+    /// The text a planned session is sent with. Kept as a hash, it tells later whether
+    /// what is there is still that.
+    ///
+    /// # Errors
+    /// [`PlatformError`] if it cannot be put into words there.
+    fn text_of(&self, session: &PlannedSession) -> Result<String, PlatformError> {
+        Ok(session.notes.clone())
+    }
+
+    /// Creates a planned session, or replaces the one with this identifier. Whether that
+    /// may be replaced is for the caller to find out. Returns it as it is there now.
     ///
     /// # Errors
     /// [`PlatformError`].

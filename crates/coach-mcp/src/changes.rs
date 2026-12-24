@@ -3,6 +3,12 @@
 //! The coach says less than the store takes: it cannot mark a session done, give
 //! it a ride or rewrite what was ridden, and a session or workout it changes
 //! keeps whatever it does not mention.
+//!
+//! The changes of one proposal are carried out one after the other, so each is
+//! built on what the ones before it leave ([`Working`]): a change holds a whole
+//! session, and one built from the stored session would undo an earlier move.
+
+use std::collections::BTreeMap;
 
 use coach_app_core::App;
 use coach_core::model::{
@@ -85,6 +91,65 @@ pub(crate) enum ChangeInput {
     },
 }
 
+/// What the changes so far leave of what they touch; none for what one removes.
+#[derive(Default)]
+struct Working {
+    sessions: BTreeMap<Id<PlannedSession>, Option<PlannedSession>>,
+    workouts: BTreeMap<Id<LibraryWorkout>, Option<LibraryWorkout>>,
+    plans: BTreeMap<Id<Plan>, Option<Plan>>,
+}
+
+fn gone(what: &str) -> ToolError {
+    ToolError::new(format!(
+        "an earlier change of this proposal removes {what}: leave one of the two out"
+    ))
+}
+
+impl Working {
+    /// Refuses to add something to a plan that a change so far removes.
+    fn keeps_plan(&self, plan: Option<Id<Plan>>) -> Result<(), ToolError> {
+        match plan.and_then(|plan| self.plans.get(&plan)) {
+            Some(None) => Err(gone("the plan")),
+            _ => Ok(()),
+        }
+    }
+
+    /// The session as it stands after the changes so far, and the revision it has
+    /// in the store, if it may still be planned.
+    async fn session(
+        &self,
+        app: &App,
+        id: Id<PlannedSession>,
+    ) -> Result<(u32, PlannedSession), ToolError> {
+        let (revision, stored) = open_session(app, id).await?;
+        let session = match self.sessions.get(&id) {
+            Some(Some(session)) => session.clone(),
+            Some(None) => return Err(gone("the session")),
+            None => stored,
+        };
+        let removed = |plan| matches!(self.plans.get(&plan), Some(None));
+        if session.plan.is_some_and(removed) && session.status == SessionStatus::Planned {
+            return Err(gone("the session, with its plan,"));
+        }
+        Ok((revision, session))
+    }
+
+    /// The workout of the library as it stands, and its stored revision.
+    async fn workout(
+        &self,
+        app: &App,
+        id: Id<LibraryWorkout>,
+    ) -> Result<(u32, LibraryWorkout), ToolError> {
+        let stored = app.library_workout(id).await?;
+        let workout = match self.workouts.get(&id) {
+            Some(Some(workout)) => workout.clone(),
+            Some(None) => return Err(gone("the workout")),
+            None => stored.data,
+        };
+        Ok((stored.revision, workout))
+    }
+}
+
 /// The changes, or every mistake with the change it is in.
 pub(crate) async fn convert(
     app: &App,
@@ -93,8 +158,9 @@ pub(crate) async fn convert(
 ) -> Result<Vec<Change>, ToolError> {
     let mut changes = Vec::new();
     let mut problems = Vec::new();
+    let mut working = Working::default();
     for (index, input) in inputs.into_iter().enumerate() {
-        match one(app, today, input).await {
+        match one(app, &mut working, today, input).await {
             Ok(change) => changes.push(change),
             Err(error) => problems.push(format!("changes[{index}]: {}", error.0)),
         }
@@ -141,7 +207,12 @@ async fn open_session(
     Ok((stored.revision, stored.data))
 }
 
-async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolError> {
+async fn one(
+    app: &App,
+    working: &mut Working,
+    today: Date,
+    input: ChangeInput,
+) -> Result<Change, ToolError> {
     Ok(match input {
         ChangeInput::CreateSession {
             date,
@@ -158,6 +229,7 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             let title = title
                 .or_else(|| workout.as_ref().map(|w| w.workout.name.clone()))
                 .ok_or_else(|| ToolError::new("title: is needed without a workout"))?;
+            working.keeps_plan(plan_id)?;
             if let Some(plan) = plan_id
                 && !plan_names(app).contains_key(&plan)
             {
@@ -180,7 +252,7 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             duration_s,
             notes,
         } => {
-            let (current, mut session) = open_session(app, id).await?;
+            let (current, mut session) = working.session(app, id).await?;
             if let Some(date) = date {
                 session.date = date.0;
             }
@@ -197,6 +269,7 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             if let Some(notes) = notes {
                 session.notes = notes;
             }
+            working.sessions.insert(id, Some(session.clone()));
             Change::ReplaceSession {
                 id,
                 revision: Some(revision.unwrap_or(current)),
@@ -204,7 +277,9 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             }
         }
         ChangeInput::MoveSession { id, revision, to } => {
-            let (current, _) = open_session(app, id).await?;
+            let (current, mut session) = working.session(app, id).await?;
+            session.move_to(to.0);
+            working.sessions.insert(id, Some(session));
             Change::MoveSession {
                 id,
                 revision: Some(revision.unwrap_or(current)),
@@ -212,7 +287,8 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             }
         }
         ChangeInput::RemoveSession { id, revision } => {
-            let (current, _) = open_session(app, id).await?;
+            let (current, _) = working.session(app, id).await?;
+            working.sessions.insert(id, None);
             Change::RemoveSession {
                 id,
                 revision: Some(revision.unwrap_or(current)),
@@ -222,29 +298,38 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             workout,
             code,
             plan_id,
-        } => Change::CreateWorkout(LibraryWorkout {
-            code,
-            plan: plan_id,
-            workout: written(workout)?,
-        }),
+        } => {
+            working.keeps_plan(plan_id)?;
+            Change::CreateWorkout(LibraryWorkout {
+                code,
+                plan: plan_id,
+                workout: written(workout)?,
+            })
+        }
         ChangeInput::ReplaceWorkout {
             id,
             revision,
             workout,
             code,
         } => {
-            let stored = app.library_workout(id).await?;
+            let (current, before) = working.workout(app, id).await?;
+            let after = LibraryWorkout {
+                code: code.or(before.code),
+                plan: before.plan,
+                workout: written(workout)?,
+            };
+            working.workouts.insert(id, Some(after.clone()));
             Change::ReplaceWorkout {
                 id,
-                revision: Some(revision.unwrap_or(stored.revision)),
-                workout: LibraryWorkout {
-                    code: code.or(stored.data.code),
-                    plan: stored.data.plan,
-                    workout: written(workout)?,
-                },
+                revision: Some(revision.unwrap_or(current)),
+                workout: after,
             }
         }
-        ChangeInput::RemoveWorkout { id, revision } => Change::RemoveWorkout { id, revision },
+        ChangeInput::RemoveWorkout { id, revision } => {
+            working.workout(app, id).await?;
+            working.workouts.insert(id, None);
+            Change::RemoveWorkout { id, revision }
+        }
         ChangeInput::SetProfile { value, from, note } => Change::SetProfile(ProfileEntry {
             from: from.map_or(today, |day| day.0),
             value,
@@ -269,28 +354,48 @@ async fn one(app: &App, today: Date, input: ChangeInput) -> Result<Change, ToolE
             notes,
             is_archived,
         } => {
-            let state = app.plan().latest();
-            let card = state
-                .plans
-                .iter()
-                .find(|plan| plan.id == id)
-                .ok_or_else(|| ToolError::new(format!("there is no plan {id}")))?;
-            let overview = app.plan_overview(id).await?;
-            let current = overview.as_ref();
-            let plan = Plan {
-                name: name.unwrap_or_else(|| card.name.clone()),
-                goal: goal.or_else(|| card.goal.clone()),
-                phases: phases.unwrap_or_else(|| {
-                    current.map_or_else(Vec::new, |plan| {
-                        plan.phases.iter().map(|span| span.phase.clone()).collect()
-                    })
-                }),
-                notes: notes
-                    .unwrap_or_else(|| current.map_or_else(String::new, |plan| plan.notes.clone())),
-                is_archived: is_archived.unwrap_or(card.is_archived),
+            let before = match working.plans.get(&id) {
+                Some(Some(plan)) => plan.clone(),
+                Some(None) => return Err(gone("the plan")),
+                None => stored_plan(app, id).await?,
             };
+            let plan = Plan {
+                name: name.unwrap_or(before.name),
+                goal: goal.or(before.goal),
+                phases: phases.unwrap_or(before.phases),
+                notes: notes.unwrap_or(before.notes),
+                is_archived: is_archived.unwrap_or(before.is_archived),
+            };
+            working.plans.insert(id, Some(plan.clone()));
             Change::ReplacePlan { id, revision, plan }
         }
-        ChangeInput::RemovePlan { id, revision } => Change::RemovePlan { id, revision },
+        ChangeInput::RemovePlan { id, revision } => {
+            if matches!(working.plans.get(&id), Some(None)) {
+                return Err(gone("the plan"));
+            }
+            working.plans.insert(id, None);
+            Change::RemovePlan { id, revision }
+        }
+    })
+}
+
+/// A plan as it is stored.
+async fn stored_plan(app: &App, id: Id<Plan>) -> Result<Plan, ToolError> {
+    let state = app.plan().latest();
+    let card = state
+        .plans
+        .iter()
+        .find(|plan| plan.id == id)
+        .ok_or_else(|| ToolError::new(format!("there is no plan {id}")))?;
+    let overview = app.plan_overview(id).await?;
+    let current = overview.as_ref();
+    Ok(Plan {
+        name: card.name.clone(),
+        goal: card.goal.clone(),
+        phases: current.map_or_else(Vec::new, |plan| {
+            plan.phases.iter().map(|span| span.phase.clone()).collect()
+        }),
+        notes: current.map_or_else(String::new, |plan| plan.notes.clone()),
+        is_archived: card.is_archived,
     })
 }

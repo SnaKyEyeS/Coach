@@ -32,6 +32,7 @@ mod machine;
 mod mode;
 mod recorder;
 mod recovery;
+mod refusal;
 mod rig;
 mod roles;
 mod session;
@@ -40,7 +41,7 @@ mod snapshot;
 mod zone;
 
 pub use alert::Alert;
-pub use awake::KeepAwake;
+pub use awake::{KeepAwake, Wakefulness, stay_awake};
 pub use config::{ResistanceConfig, RideConfig};
 pub use device::DeviceInfo;
 pub use machine::{
@@ -49,6 +50,7 @@ pub use machine::{
 };
 pub use mode::{FREE_RIDE_SLOPE, PositionSource, ResistanceSource, RideMode};
 pub use recovery::{Recovered, recover_unfinished};
+pub use refusal::Refusal;
 pub use roles::{Assignment, RoleError, Roles};
 pub use session::{
     Beginning, Outcome, SavedRide, Session, SessionError, Setup, StartError, WallClock,

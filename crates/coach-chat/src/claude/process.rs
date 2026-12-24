@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 use super::ClaudeConfig;
 use super::protocol::{Reading, interrupt_line, qualified, user_line};
 use crate::backend::{Failure, FailureKind, Start, Status, TurnEvent};
+use crate::context;
 
 /// How long a child has to end once its input is closed.
 pub(super) const PATIENCE: Duration = Duration::from_secs(2);
@@ -45,6 +46,8 @@ struct Running {
     child: Child,
     stdin: ChildStdin,
     lines: Lines<BufReader<ChildStdout>>,
+    /// It has shown what it can use, in an earlier turn.
+    is_checked: bool,
 }
 
 /// The conversation and its child.
@@ -188,6 +191,7 @@ fn spawn(config: &ClaudeConfig, model: &str, session: Option<&str>) -> Result<Ru
         child,
         stdin,
         lines: BufReader::new(stdout).lines(),
+        is_checked: false,
     })
 }
 
@@ -276,6 +280,7 @@ impl State {
         };
         self.give(text).await;
         let mut turn = Turn::new(config, cancel);
+        turn.reading.is_checked = self.child.as_ref().is_some_and(|child| child.is_checked);
         let ending = self.listen(&mut turn, events).await;
         self.conclude(ending, &turn, is_resuming).await
     }
@@ -295,10 +300,7 @@ impl State {
     /// Hands the child the message, after the digest if it has not been told it.
     async fn give(&mut self, text: &str) {
         let message = if self.needs_digest && !self.digest.is_empty() {
-            format!(
-                "<context from the app, not said by the rider>\n{}</context>\n\n{text}",
-                self.digest
-            )
+            context::with(&self.digest, text)
         } else {
             text.to_owned()
         };
@@ -338,7 +340,11 @@ impl State {
                 turn.heard = Instant::now();
             }
             let was_begun = turn.reading.is_begun;
-            for event in turn.reading.read(&line) {
+            let events_of_line = turn.reading.read(&line);
+            if let Some(child) = self.child.as_mut() {
+                child.is_checked = turn.reading.is_checked;
+            }
+            for event in events_of_line {
                 if let TurnEvent::Session(session) = &event {
                     self.session = Some(session.clone());
                     self.needs_digest = false;

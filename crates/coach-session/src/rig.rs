@@ -29,8 +29,7 @@ pub(crate) type Freed = oneshot::Receiver<Result<Released, ControlError>>;
 impl Rig {
     /// Takes charge of the trainer, if there is one to be controlled.
     /// `may_be_loaded`: another run of the app may have left it holding
-    /// something. Then control is taken at once, so that the first release is
-    /// told and not thought needless.
+    /// something. Then the first release is told, not thought needless.
     pub(crate) fn new(lease: Option<ControlLease>, may_be_loaded: bool) -> (Self, Freed) {
         let (orders, mut incoming) = mpsc::unbounded_channel();
         let (outgoing, answers) = mpsc::unbounded_channel();
@@ -39,8 +38,7 @@ impl Rig {
             let result = match lease {
                 Some(lease) => {
                     if may_be_loaded {
-                        // If it is refused now, the release asks for it again.
-                        let _ = lease.control().request_control().await;
+                        lease.control().assume_held();
                     }
                     carry_out_orders(lease.control(), incoming, outgoing).await;
                     lease.release().await

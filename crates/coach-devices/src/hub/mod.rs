@@ -8,19 +8,22 @@
 //! ```
 //!
 //! - **Remembered devices** ([`KnownDevice`]) are given to the hub as plain data
-//!   and can be read back at any time to be kept; the hub stores nothing. Each
-//!   is kept connected: tried again and again with a growing delay, at once when
-//!   a scan hears it, until it is [disconnected](DeviceHub::disconnect).
+//!   and can be read back at any time to be kept. Each is kept connected: tried
+//!   again and again with a growing delay, at once when a scan hears it, until it
+//!   is [disconnected](DeviceHub::disconnect).
 //! - **States** ([`DeviceHub::states`]) are for displays: links, batteries, last
 //!   values. **Listeners** ([`DeviceHub::listen`]) get every event, a ride for
 //!   example, or a capture.
 //! - **The control of a trainer** is lent to one holder at a time
 //!   ([`DeviceHub::lease`]). It comes back with the trainer released and still
 //!   connected. A device is not disconnected while it is lent.
+//! - **[Debts]** are the trainers whose release nothing has confirmed. They are all
+//!   the hub stores, if it is given a file for them.
 //!
 //! All events are stamped by the hub's one clock.
 
 mod board;
+mod debts;
 mod keeper;
 mod lease;
 mod state;
@@ -32,12 +35,14 @@ use tokio::sync::{mpsc, watch};
 
 use crate::clock::SessionClock;
 use crate::control::ControlSettings;
-use crate::event::{DeviceEvent, Events};
-use crate::transport::{DeviceId, Discovery, Scan, Transport, TransportError};
+use crate::event::{DeviceEvent, Events, Notice};
+use crate::transport::{Discovery, Scan, Transport, TransportError};
 use board::{Board, Entry, Keeper};
 
 pub use coach_core::model::{Device as KnownDevice, DeviceRole};
+pub use debts::{Debt, Debts};
 pub use lease::ControlLease;
+use lease::Free;
 pub use state::{DeviceState, LeaseState, Link, Readings, Timed};
 
 /// The record of a device just found, without a role.
@@ -59,6 +64,8 @@ pub fn found(discovery: &Discovery) -> KnownDevice {
 pub struct HubOptions {
     /// How trainers are commanded and released.
     pub control: ControlSettings,
+    /// The trainers that may still hold a load. Default: only those of this run.
+    pub debts: Arc<Debts>,
 }
 
 /// Why something cannot be done with a device.
@@ -114,11 +121,7 @@ impl Core {
     fn start(&self, entry: &mut Entry) {
         entry.state.is_wanted = true;
         let previous = entry.keeper.take().map(|keeper| keeper.task);
-        let (source, id) = (
-            entry.state.source,
-            DeviceId(entry.state.known.address.clone()),
-        );
-        entry.keeper = Some(Keeper::start(self, source, id, previous));
+        entry.keeper = Some(Keeper::start(self, &entry.state, previous));
     }
 }
 
@@ -143,11 +146,19 @@ impl DeviceHub {
     pub fn new(transport: Arc<dyn Transport>, options: HubOptions) -> Self {
         let (events, mut incoming) = mpsc::unbounded_channel();
         let board = Arc::new(Board::new());
-        let taking = Arc::clone(&board);
+        let (taking, debts) = (Arc::clone(&board), Arc::clone(&options.debts));
         // Ends when the hub and its last device are gone; so do the listeners.
         tokio::spawn(async move {
             while let Some(event) = incoming.recv().await {
                 taking.take(&event);
+                if let DeviceEvent::Notice {
+                    source,
+                    notice: Notice::Released(_),
+                    ..
+                } = event
+                {
+                    taking.released_late(source, &debts);
+                }
             }
         });
         Self {
@@ -341,8 +352,18 @@ impl DeviceHub {
 
     // ---- Control ------------------------------------------------------------
 
+    /// The trainers that may still hold a load. One is struck out when a
+    /// [lease](Self::lease) of it ends in a release, or when it could be released
+    /// later on.
+    #[must_use]
+    pub fn debts(&self) -> &Debts {
+        &self.core.options.debts
+    }
+
     /// Borrows the control of a trainer. If it is just being released, waits for
-    /// the end of that.
+    /// the end of that. That it has to be released is [written down](Debts) first; if
+    /// it was owed from before, the end of the lease makes up for it, whether or not
+    /// the holder commands anything.
     ///
     /// # Errors
     ///
@@ -350,6 +371,7 @@ impl DeviceHub {
     /// connected now.
     pub async fn lease(&self, source: SourceId) -> Result<ControlLease, HubError> {
         let board = &self.core.board;
+        let debts = &self.core.options.debts;
         loop {
             let lease = board.change(|inner| {
                 let entry = inner.entry(source).ok_or(HubError::Unknown)?;
@@ -362,11 +384,25 @@ impl DeviceHub {
                     return Err(HubError::NotConnected);
                 }
                 let control = entry.control.clone().ok_or(HubError::NotATrainer)?;
+                let known = &entry.state.known;
+                if debts.has(&known.address) {
+                    control.assume_held();
+                }
+                debts.owe(&known.address, &known.name);
+                let free = Free::new(
+                    source,
+                    known.address.clone(),
+                    Arc::clone(board),
+                    Arc::clone(debts),
+                );
                 entry.state.lease = LeaseState::Held;
-                Ok(Some(ControlLease::new(source, control, Arc::clone(board))))
+                Ok(Some(ControlLease::new(control, free)))
             })?;
             match lease {
-                Some(lease) => return Ok(lease),
+                Some(lease) => {
+                    debts.written().await;
+                    return Ok(lease);
+                }
                 None => {
                     board
                         .wait_until(source, |state| state.lease != LeaseState::Releasing)

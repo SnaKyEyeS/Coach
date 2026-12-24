@@ -17,6 +17,7 @@ use coach_mcp::{Endpoint, Handle, ServeOptions};
 use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
+use crate::place::RuntimeDir;
 use crate::service::{Died, Events, NotStarted, Service, StartService};
 
 /// The name of the service: clients [tell](crate::protocol::ToHost::Tell) it
@@ -26,13 +27,15 @@ pub const CHAT: &str = "chat";
 /// The coach through the installed Claude Code. It is not started before the rider
 /// says something.
 #[must_use]
-pub fn claude_code(data: &Path) -> StartService {
+pub fn claude_code(data: &Path, runtime: &RuntimeDir) -> StartService {
     let directory = data.join("coach");
+    // Beside the host's own secret; what a crash leaves there the next host deletes.
+    let secrets = runtime.path().to_owned();
     with_backend(move |server| {
-        Box::new(ClaudeCodeBackend::new(ClaudeConfig::new(
-            directory.clone(),
-            server,
-        )))
+        Box::new(ClaudeCodeBackend::new(ClaudeConfig {
+            secret_directory: Some(secrets.clone()),
+            ..ClaudeConfig::new(directory.clone(), server)
+        }))
     })
 }
 

@@ -444,3 +444,9 @@ async fn a_sign_in_is_given_up_or_runs_out_of_time() {
     };
     assert!(failure.message.contains("too long"), "{failure:?}");
 }
+
+#[tokio::test]
+async fn a_turn_has_an_end_well_before_two_hours() {
+    let bench = Bench::new();
+    assert!(bench.config.turn_limit <= Duration::from_secs(3600));
+}

@@ -207,6 +207,7 @@ fn hub(sim: &SimTransport) -> DeviceHub {
             ],
             ..ControlSettings::default()
         },
+        ..HubOptions::default()
     };
     DeviceHub::new(Arc::new(sim.clone()), options)
 }
@@ -679,8 +680,98 @@ async fn both_a_failed_save_and_a_failed_release_are_told() {
     fs::create_dir(session.dir().fit_path()).unwrap();
     session.send(RideCommand::Finish);
     let outcome = session.outcome().await;
-    assert!(matches!(outcome.ride, Err(SessionError::Export { .. })));
+    // The ride is kept all the same.
+    let ride = outcome.ride.unwrap().unwrap();
+    assert!(ride.fit.is_err());
+    assert!(ride.finalised.summary.timer > Duration::from_secs(55));
+    assert!(ride.dir.state().finished && !ride.dir.state().exported);
     assert_eq!(outcome.trainer, Err(ControlError::NotConnected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_whose_start_was_not_written_is_kept() {
+    let bench = Bench::new();
+    bench.sim.set_cadence(0.0);
+    let session = bench.ride(&short()).await;
+    seconds(5).await;
+    let dir = session.dir().clone();
+    bench.sim.set_cadence(88.0);
+    seconds(120).await;
+    session.send(RideCommand::Pause);
+    seconds(1).await;
+    // As if the disk had been full, or bad, at that moment. The writer appends: it
+    // does not mind.
+    let whole = loop {
+        let text = fs::read_to_string(dir.journal_path()).unwrap();
+        if text.contains("\"pause\"") {
+            break text;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    let holed = whole.replacen("\"k\":\"start\"", "\"k\":\"st", 1);
+    assert_ne!(holed, whole);
+    fs::write(dir.journal_path(), holed).unwrap();
+    session.send(RideCommand::Finish);
+    let ride = session.outcome().await.ride.unwrap().unwrap();
+    assert_consistent(&ride.dir, &ride.finalised.summary);
+    let ridden = ride.finalised.summary.timer.as_secs();
+    assert!((115..=121).contains(&ridden), "{ridden} s");
+}
+
+#[tokio::test(start_paused = true)]
+async fn pedals_that_count_nothing_do_not_pause_the_ride() {
+    let bench = Bench::new();
+    let session = bench.ride(&short()).await;
+    seconds(60).await;
+    bench.sim.stop_counting(PEDALS);
+    seconds(60).await;
+    let snapshot = session.snapshot();
+    assert_eq!(snapshot.state, RideState::Riding);
+    assert_eq!(snapshot.cadence.unwrap().0.round(), 88.0);
+    // Nor do they take the load off.
+    let held = bench.sim.load();
+    assert!(
+        matches!(held, Some(Load::Power(watts)) if watts.0 > 100),
+        "{held:?}"
+    );
+    // Legs that stop still do.
+    bench.sim.set_cadence(0.0);
+    seconds(10).await;
+    let snapshot = session.snapshot();
+    assert_eq!(snapshot.state, RideState::Paused(PauseCause::NotPedalling));
+    assert_eq!(bench.sim.load(), None);
+    session.send(RideCommand::Discard);
+    let _ = session.outcome().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_app_on_the_trainer_is_told_while_it_lasts_and_after() {
+    let bench = Bench::new();
+    let session = bench.ride(&short()).await;
+    seconds(30).await;
+    bench.sim.refuse_control(TRAINER, 1);
+    bench.sim.revoke_control(TRAINER);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let alerts = session.snapshot().alerts.to_vec();
+    assert_eq!(alerts, [Alert::TrainerTaken]);
+    assert!(
+        alerts[0]
+            .explanation()
+            .contains("Close the other app on your phone")
+    );
+    seconds(10).await;
+    assert_eq!(session.snapshot().alerts[..], [Alert::TrainerTakenBack]);
+    assert!(bench.sim.load().is_some());
+    seconds(20).await;
+    assert_eq!(session.snapshot().alerts[..], []);
+    // In a pause there is nothing to take.
+    session.send(RideCommand::Pause);
+    seconds(1).await;
+    bench.sim.revoke_control(TRAINER);
+    seconds(1).await;
+    assert_eq!(session.snapshot().alerts[..], []);
+    session.send(RideCommand::Discard);
+    let _ = session.outcome().await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -1189,8 +1280,8 @@ fn hill() -> Arc<Course> {
 async fn a_route_is_felt_and_can_end_the_ride() {
     let bench = Bench::new();
     bench.connect().await;
-    let mut setup = bench.setup(RideMode::route(hill()));
-    setup.config.finish_at_course_end = true;
+    // Which it does, unless told otherwise (decision 300).
+    let setup = bench.setup(RideMode::route(hill()));
     let session = Session::start(&bench.hub, setup).await.unwrap();
     let at = |metres: f64| move |s: &RideSnapshot| s.distance > Some(Metres(metres));
     until(&session, at(200.0)).await;
@@ -1213,6 +1304,17 @@ async fn a_route_is_felt_and_can_end_the_ride() {
     );
     assert_consistent(&ride.dir, summary);
     bench.assert_free("route");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_end_of_a_route_does_not_cut_a_workout_short() {
+    let bench = Bench::new();
+    let road = Course::from_gradients(&[(Metres(300.0), GradePercent(0.0))]).unwrap();
+    let session = bench.ride_mode(erg(&short()).along(Arc::new(road))).await;
+    let ride = session.outcome().await.ride.unwrap().unwrap();
+    let summary = &ride.finalised.summary;
+    assert!(summary.distance_m.unwrap() > 600.0, "{summary:?}");
+    assert_eq!(summary.timer, short().duration());
 }
 
 #[tokio::test(start_paused = true)]
@@ -1355,6 +1457,12 @@ fn carry_on(bench: Bench, ride: impl AsyncFnOnce(&Bench)) {
     });
 }
 
+/// The rider says when it goes on.
+const WHEN_ASKED: Resumption = Resumption {
+    from: ResumeFrom::SameSecond,
+    pedalling_resumes: false,
+};
+
 fn setup_to_carry_on(bench: &Bench, mode: RideMode, how: Resumption) -> Setup {
     let ride = bench.store.unfinished().unwrap().remove(0);
     let mut setup = bench.setup(mode);
@@ -1378,7 +1486,7 @@ fn an_interrupted_workout_is_carried_on_in_the_same_second() {
     let (bench, before) = crash(&mode, &commands, 200);
     assert_eq!(before.step.map(|step| step.index), Some(2));
     carry_on(bench, async |bench| {
-        let setup = setup_to_carry_on(bench, mode, Resumption::default());
+        let setup = setup_to_carry_on(bench, mode, WHEN_ASKED);
         let session = Session::start(&bench.hub, setup).await.unwrap();
         // The trainer still holds what it was told before the crash.
         assert!(bench.sim.load().is_some());
@@ -1439,6 +1547,43 @@ fn an_interrupted_workout_is_carried_on_in_the_same_second() {
 }
 
 #[test]
+fn pedalling_is_enough_to_carry_on_also_out_of_a_pause() {
+    let mode = erg(&short());
+    for (commands, case) in [
+        (&[][..], "while riding"),
+        (&[(60, RideCommand::Pause)], "in a pause he had asked for"),
+    ] {
+        let (bench, before) = crash(&mode, commands, 90);
+        let mode = mode.clone();
+        carry_on(bench, async |bench| {
+            bench.sim.set_cadence(0.0);
+            seconds(5).await;
+            let setup = setup_to_carry_on(bench, mode, Resumption::default());
+            let session = Session::start(&bench.hub, setup).await.unwrap();
+            seconds(30).await;
+            // Nothing happens, and nothing is held, until the legs turn.
+            let waiting = session.snapshot();
+            assert_eq!(
+                waiting.state,
+                RideState::Paused(PauseCause::NotPedalling),
+                "{case}"
+            );
+            assert_eq!(bench.sim.load(), None, "{case}");
+            let off = before.elapsed.abs_diff(waiting.elapsed);
+            assert!(off < Duration::from_secs(1), "{case}: {off:?}");
+            let from = bench.commands().len();
+            bench.sim.set_cadence(88.0);
+            seconds(5).await;
+            assert_eq!(session.snapshot().state, RideState::Riding, "{case}");
+            assert!(targets(&bench.commands()[from..])[0] <= 50, "{case}");
+            session.send(RideCommand::Finish);
+            let ride = session.outcome().await.ride.unwrap().unwrap();
+            assert_consistent(&ride.dir, &ride.finalised.summary);
+        });
+    }
+}
+
+#[test]
 fn the_interrupted_step_can_begin_again() {
     let mode = erg(&short());
     // In the third step, well into it and just begun.
@@ -1482,7 +1627,7 @@ fn a_route_is_carried_on_at_the_same_place_and_twice() {
     let again = mode.clone();
     let mut reached = Metres(0.0);
     carry_on(bench, async |bench| {
-        let setup = setup_to_carry_on(bench, mode, Resumption::default());
+        let setup = setup_to_carry_on(bench, mode, WHEN_ASKED);
         let session = Session::start(&bench.hub, setup).await.unwrap();
         let after = session.snapshot();
         let there = after.course.unwrap();
@@ -1496,7 +1641,7 @@ fn a_route_is_carried_on_at_the_same_place_and_twice() {
         // Interrupted once more.
         session.abort();
         let _ = session.outcome().await;
-        let mut setup = setup_to_carry_on(bench, again, Resumption::default());
+        let mut setup = setup_to_carry_on(bench, again, WHEN_ASKED);
         setup.wall_clock.now = "2026-12-26T17:20:00Z".parse().unwrap();
         let session = Session::start(&bench.hub, setup).await.unwrap();
         let distance = session.snapshot().distance.unwrap();
@@ -1516,7 +1661,7 @@ fn what_cannot_be_carried_on_is_refused_and_left_alone() {
         let dir = bench.store.unfinished().unwrap().remove(0);
         let before = content(&dir);
         let start = async |mode, change: fn(&mut Setup)| {
-            let mut setup = setup_to_carry_on(bench, mode, Resumption::default());
+            let mut setup = setup_to_carry_on(bench, mode, WHEN_ASKED);
             change(&mut setup);
             match Session::start(&bench.hub, setup).await {
                 Err(StartError::Resume(error)) => error,
@@ -1540,7 +1685,7 @@ fn what_cannot_be_carried_on_is_refused_and_left_alone() {
         assert_eq!(bench.device(TRAINER).lease, LeaseState::Free);
 
         // Saved as it is: finished, and no longer to be carried on.
-        let setup = setup_to_carry_on(bench, mode, Resumption::default());
+        let setup = setup_to_carry_on(bench, mode, WHEN_ASKED);
         assert_eq!(recover_unfinished(&bench.store).unwrap().len(), 1);
         assert!(matches!(
             Session::start(&bench.hub, setup).await,

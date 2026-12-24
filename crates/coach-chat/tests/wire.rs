@@ -31,6 +31,7 @@ fn preview() -> ProposalPreview {
         sessions,
         duration: Span::length(std::time::Duration::from_secs(hours * 3600)),
         load,
+        text: format!("{sessions} sessions, {hours} h, load {load}"),
     };
     ProposalPreview {
         proposal: id("proposal"),
@@ -61,9 +62,11 @@ fn preview() -> ProposalPreview {
             duration: Some(Span::length(std::time::Duration::from_secs(3600))),
             load: Some(70.0),
             change: SessionChange::Added,
+            change_text: "Added".to_owned(),
             from_day: None,
         }],
         sessions_not_listed: 12,
+        not_listed_text: Some("And 12 more sessions.".to_owned()),
     }
 }
 
@@ -177,12 +180,13 @@ fn every_event_can_be_sent() {
                 call: "toolu_1".to_owned(),
                 tool: "propose".to_owned(),
                 label: "Proposing a change (waiting for you)".to_owned(),
+                done_label: "Proposed a change".to_owned(),
             },
             ChatEvent::ToolFinished {
                 conversation,
                 call: "toolu_1".to_owned(),
                 tool: "propose".to_owned(),
-                label: "Proposing a change (waiting for you)".to_owned(),
+                label: "Proposed a change".to_owned(),
                 failed: false,
             },
             ChatEvent::Retrying {

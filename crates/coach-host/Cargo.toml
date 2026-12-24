@@ -20,17 +20,21 @@ coach-app-core.workspace = true
 coach-chat.workspace = true
 coach-core.workspace = true
 coach-mcp.workspace = true
+coach-record.workspace = true
 futures.workspace = true
 jiff.workspace = true
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["process", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net"] }
 
+[build-dependencies]
+sha2.workspace = true
+
 [dev-dependencies]
 coach-devices.workspace = true
-coach-record.workspace = true
+rusqlite.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "test-util"] }

@@ -37,7 +37,13 @@ pub(crate) async fn run(
     log: Option<PathBuf>,
     interrupt: &mut Interrupt,
 ) -> Result<()> {
-    let hub = DeviceHub::new(transport, HubOptions { control });
+    let hub = DeviceHub::new(
+        transport,
+        HubOptions {
+            control,
+            ..HubOptions::default()
+        },
+    );
     let Some(target) = find_one(hub.scan().await?, selector, interrupt).await? else {
         return Ok(());
     };

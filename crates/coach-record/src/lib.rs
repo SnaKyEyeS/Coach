@@ -54,6 +54,7 @@
 //! | `travel` | `distance_m`, `speed_mps` | Simulated speed and distance without a course |
 //! | `suspended` | `ms` | The computer slept for so long; session time goes on |
 //! | `marker` | `text` | A note |
+//! | `matching` | `on` | The rider turned power matching on or off |
 //!
 //! ## Rules
 //!
@@ -73,6 +74,10 @@
 //!   `offset_w` are the reference against the command; without it, against what
 //!   the trainer reported. `offset`, `flat_readings` and `trainer_measures` are
 //!   no longer written, and ignored when read.
+//! - Any line may be missing: a write that fails is not made up for, only counted
+//!   in a `diagnostic`. A ride whose `start` is not there is still a ride: the
+//!   replay concludes when it began. Nobody deletes a journal with samples of
+//!   somebody riding in it but the rider ([`recover`]).
 //! - Values are never `null` or non-finite where a number is expected.
 
 pub mod fit;
@@ -83,7 +88,7 @@ pub mod store;
 mod summary;
 
 pub use replay::{
-    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, SHORTEST_RIDE, Second,
-    TimerChange,
+    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, SHORTEST_RIDE,
+    SIGNS_OF_RIDING, Second, TimerChange,
 };
 pub use summary::{LapSummary, RideSummary, summarise};

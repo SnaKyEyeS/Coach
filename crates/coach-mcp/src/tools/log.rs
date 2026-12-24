@@ -8,8 +8,8 @@ use super::{Call, Day, Done, ToolError, date_schema, object, period};
 
 const ENTRIES: usize = 30;
 const MOST_ENTRIES: usize = 100;
-/// Longest a note is shown, in characters.
-const LONGEST_SHOWN: usize = 2000;
+/// Longest a note may be, and is shown, in characters.
+const LONGEST: usize = 2000;
 
 pub(super) fn list_schema() -> Value {
     object(
@@ -52,7 +52,7 @@ pub(super) async fn get_coach_log(call: Call) -> Result<Done, ToolError> {
         .rev()
         .take(limit)
         .map(|entry| {
-            let text: String = entry.data.text.chars().take(LONGEST_SHOWN).collect();
+            let text: String = entry.data.text.chars().take(LONGEST).collect();
             json!({"date": entry.data.date, "by": entry.source, "text": text})
         })
         .collect();
@@ -69,8 +69,21 @@ pub(super) async fn add_log_entry(call: Call) -> Result<Done, ToolError> {
         session_id: Option<Id<PlannedSession>>,
     }
     let arguments: Arguments = call.arguments()?;
+    let today = call.today();
+    let date = arguments.date.map_or(today, |day| day.0);
+    if date > today {
+        return Err(ToolError::new(format!(
+            "date: {date} is in the future; a note is about a day that has come"
+        )));
+    }
+    let length = arguments.text.chars().count();
+    if length > LONGEST {
+        return Err(ToolError::new(format!(
+            "text: {length} characters; a note has at most {LONGEST}"
+        )));
+    }
     let entry = LogEntry {
-        date: arguments.date.map_or_else(|| call.today(), |day| day.0),
+        date,
         text: arguments.text,
         links: arguments
             .ride_id

@@ -21,6 +21,12 @@ pub struct SystemState {
     pub data_size_bytes: Option<u64>,
     /// That as text: "48 MB".
     pub data_size: Option<String>,
+    /// When the latest copy of the database was made; none if there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backed_up_at_unix_ms: Option<i64>,
+    /// How it stands with the copies, in a sentence.
+    #[serde(default)]
+    pub backup_text: String,
     /// Whether the coach can be reached.
     pub coach: CoachConnection,
     /// What is wrong with that, in the sentence the rider reads; none if nothing is,
@@ -133,13 +139,37 @@ impl Core {
     pub(crate) fn show_system(&self, reader: &Reader<'_>) -> Result<()> {
         let (zoom_percent, theme) = (reader.setting(&ZOOM)?, reader.setting(&THEME)?);
         let data_directory = self.store.data_dir().root().display().to_string();
+        let backed_up = self.store.last_backup();
+        let backup_text = self.backup_text(backed_up);
         self.states.system.change(|state| {
             state.coach_status = state.coach.status();
             state.data_directory = data_directory;
+            state.backed_up_at_unix_ms = backed_up.map(jiff::Timestamp::as_millisecond);
+            state.backup_text = backup_text;
             state.zoom_percent = zoom_percent;
             state.theme = theme;
         });
         Ok(())
+    }
+
+    fn backup_text(&self, last: Option<jiff::Timestamp>) -> String {
+        let when = last.map(|last| {
+            let last = last.to_zoned(self.now().time_zone().clone());
+            last.strftime("%a %-d %b %Y, %H:%M").to_string()
+        });
+        match (self.store.backup_problem(), when) {
+            (None, Some(when)) => format!("Your data was last copied on {when}."),
+            (None, None) => {
+                "There is no copy of your data yet: the first is made when Coach starts again."
+                    .to_owned()
+            }
+            (Some(problem), Some(when)) => {
+                format!(
+                    "Your data could not be copied today: {problem}. The last copy is of {when}."
+                )
+            }
+            (Some(problem), None) => format!("Your data could not be copied: {problem}."),
+        }
     }
 
     /// Looks how much there is. Slow with many rides: not where others wait.

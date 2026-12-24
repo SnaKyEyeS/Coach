@@ -59,21 +59,10 @@ func pick(plain: float, over: float, when_small: float) -> float:
 	return plain if not floating else when_small if small else over
 
 
-## "The Larch Climb · lap 2 · 0.5 km · 24.3 km/h · 130 m climbed": where the rider
-## is in the world called `place`, the distance that of the lap on a loop.
+## Where the rider is in the world called `place`, in the core's one line.
 static func place_words(place: String, d: Dictionary) -> String:
-	var parts := PackedStringArray([place])
-	var lap := Format.text(d, "lap_text")
-	if lap:
-		parts.append(lap)
-	var distance: Variant = d.get("lap_distance_m" if d.get("lap") != null else "distance_m")
-	if distance != null:
-		parts.append(Format.km(distance))
-	if d.get("speed_kmh") != null:
-		parts.append(Format.one_decimal(d.speed_kmh) + " km/h")
-	if d.get("climbed_m") != null:
-		parts.append(Format.whole(d.climbed_m, "m") + " climbed")
-	return " · ".join(parts)
+	var line := Format.text(d, "place_line")
+	return line if line else place
 
 
 ## How far down the content starts in a piece taller than its design.

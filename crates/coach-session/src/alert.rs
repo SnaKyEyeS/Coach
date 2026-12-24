@@ -16,6 +16,10 @@ pub enum Alert {
         /// What it answered.
         reason: Arc<str>,
     },
+    /// Another program controls the trainer.
+    TrainerTaken,
+    /// It did, and has been made to let go.
+    TrainerTakenBack,
     /// The power reference is lost; another meter stands in.
     ReferenceFallback {
         /// The meter that should be used.
@@ -50,6 +54,8 @@ impl Alert {
         match self {
             Self::TrainerLost { .. } => "Trainer lost, reconnecting".to_owned(),
             Self::TrainerNotObeying { .. } => "Trainer does not respond".to_owned(),
+            Self::TrainerTaken => "Another app has taken the trainer".to_owned(),
+            Self::TrainerTakenBack => "Coach has the trainer again".to_owned(),
             Self::ReferenceFallback { lost, using } => format!("{lost} lost, using {using}"),
             Self::NoPower { lost } => format!("{lost} lost, no power"),
             Self::TrainerNotFollowing => "Trainer cannot reach the target".to_owned(),
@@ -72,6 +78,16 @@ impl Alert {
                 "The trainer did not take the last command ({reason}). It is tried again. Another \
                  app or a phone may be controlling it."
             ),
+            Self::TrainerTaken => {
+                "The resistance is not up to Coach for the moment. Close the other app on your \
+                 phone, tablet or computer. Coach takes the trainer back as soon as it can."
+                    .to_owned()
+            }
+            Self::TrainerTakenBack => {
+                "Another app had taken it for a moment. Close that app on your phone, tablet or \
+                 computer, or it may happen again."
+                    .to_owned()
+            }
             Self::ReferenceFallback { lost, using } => format!(
                 "No power from {lost}: power is now read from {using} until it is back. Turning \
                  the cranks may wake it."

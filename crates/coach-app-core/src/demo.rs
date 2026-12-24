@@ -346,6 +346,7 @@ fn ride(
                             }),
                         })),
                         Effect::End(_) => break 'ride,
+                        Effect::Refuse(_) => {}
                     }
                 }
             }

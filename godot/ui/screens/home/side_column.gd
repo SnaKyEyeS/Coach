@@ -4,6 +4,7 @@ extends BoxContainer
 
 signal ride_wanted(choice: Variant)
 signal workouts_wanted
+signal screen_wanted(screen: String)
 ## Opens the coach panel; `text` is put in its input.
 signal coach_wanted(text: String)
 
@@ -13,7 +14,7 @@ const PROMPTS := ["I can't ride on Friday", "How was last week?", "Plan a new go
 func _init(core: CoreProxy, chat: CoachChat, in_a_row: bool) -> void:
 	vertical = not in_a_row
 	add_theme_constant_override("separation", 16)
-	var cards := [_next(core.object("calendar")), _coach(core, chat, core.object("calendar").get("coach_line")), _goal(core.object("plan"))]
+	var cards := [_first_steps(core), _next(core.object("calendar")), _coach(core, chat, core.object("calendar").get("coach_line")), _goal(core.object("plan"))]
 	for card in cards:
 		if card:
 			if in_a_row:
@@ -21,6 +22,22 @@ func _init(core: CoreProxy, chat: CoachChat, in_a_row: bool) -> void:
 				card.custom_minimum_size.x = 200
 				card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			add_child(card)
+
+
+## What is missing before a first ride can be held to a target, while it is.
+func _first_steps(core: CoreProxy) -> Control:
+	var devices := core.object("devices")
+	var rider := core.object("rider")
+	var steps: Array = []
+	if devices.has("remembered") and devices.remembered.is_empty():
+		steps.append(UI.button("Connect your trainer and sensors", "",
+			func() -> void: screen_wanted.emit("devices")))
+	var has_ftp: bool = rider.get("figures", []).any(
+		func(f: Dictionary) -> bool: return f.field == "ftp_w" and f.get("current") != null)
+	if rider.has("figures") and not has_ftp:
+		steps.append(UI.button("Set your weight and FTP", "",
+			func() -> void: screen_wanted.emit("rider")))
+	return null if steps.is_empty() else UI.card("To get started", steps)
 
 
 func _next(calendar: Dictionary) -> Control:

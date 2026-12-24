@@ -45,9 +45,12 @@ pub struct RiderState {
     pub heart_rate_zones: Arc<[ZoneRange]>,
     /// Every change of every figure, the latest first.
     pub history: Arc<[HistoryLine]>,
-    /// The bicycle that gives speed and distance; none until one is set, when a
-    /// plain road bicycle is assumed.
+    /// The bicycle that gives speed and distance. Until the rider has set one it is the
+    /// plain road bicycle that is assumed: changing a figure of it and giving it back
+    /// ([`App::set_bike`]) makes it his.
     pub bike: Option<Bike>,
+    /// Whether that is only assumed.
+    pub bike_is_assumed: bool,
     /// The next FTP test in the calendar.
     pub next_test: Option<NextTest>,
     /// The FTP tests there are, and which of them can be ridden.
@@ -269,6 +272,12 @@ pub(crate) fn default_bike(reader: &Reader<'_>) -> Result<Option<Record<Bike>>> 
     Ok(chosen.or_else(|| bikes.into_iter().next()))
 }
 
+/// What speed and distance are computed with as long as no bicycle is stored: the figures
+/// the speed model assumes by itself.
+fn assumed_bike() -> Bike {
+    Bike::road("Road bike")
+}
+
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<RiderState> {
     let today = core.today();
     as_of(core, reader, today)
@@ -300,6 +309,7 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
         .into_iter()
         .find(|session| session.data.status == SessionStatus::Planned && is_test(&session.data));
     let ftp = on.ftp_indoors();
+    let bike = default_bike(reader)?;
     Ok(RiderState {
         figures,
         watts_per_kg: ftp.zip(on.weight_kg).map(|(ftp, kg)| ftp.as_f64() / kg),
@@ -316,7 +326,8 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
                 entry: record.data,
             })
             .collect(),
-        bike: default_bike(reader)?.map(|bike| bike.data),
+        bike_is_assumed: bike.is_none(),
+        bike: Some(bike.map_or_else(assumed_bike, |bike| bike.data)),
         next_test: next_test.map(|session| NextTest {
             session: session.id,
             date: session.data.date,

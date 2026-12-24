@@ -669,3 +669,131 @@ async fn the_rider_talks_with_the_coach() {
         .collect();
     assert_eq!(texts, ["How was my week?", "Well done."]);
 }
+
+/// The notice that a ride was left standing, by its number, once there are notices.
+async fn note_of_a_left_ride(client: &mut Client) -> Option<u64> {
+    client.subscribe(&[Area::Notices]);
+    let shown = client.until(|states| match states.get(Area::Notices)? {
+        AreaState::Notices(state) => Some(state.notices.clone()),
+        _ => None,
+    });
+    let notices = soon(shown).await.unwrap();
+    let note = notices.iter().find(|notice| {
+        notice
+            .text
+            .starts_with("Your ride \"Free ride\" was left standing for ")
+            && notice.text.ends_with(". Ride saved.")
+    });
+    note.map(|notice| notice.id)
+}
+
+/// The rider gets off, and closes the window or leaves it open.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ride_that_was_left_standing_is_saved_and_the_rider_told() {
+    for has_window in [false, true] {
+        let limit = Duration::from_millis(2500);
+        let bench = Bench::with(|options| {
+            options.left_standing = limit;
+            options.grace = Duration::from_millis(400);
+        })
+        .await;
+        let client = bench.rider().await;
+        let action = RideAction::Pause;
+        client.send(Command::Act { action }).await.unwrap();
+        let left = Instant::now();
+        let window = has_window.then_some(client);
+        sleep(limit / 2).await;
+        assert!(bench.app.ride().latest().is_active());
+        let mut ride = bench.app.ride();
+        let over = soon(ride.until(|stage| matches!(stage, RideStage::Over(_)))).await;
+        assert!(left.elapsed() >= limit);
+        let RideStage::Over(end) = &*over.unwrap() else {
+            panic!("not over");
+        };
+        assert!(matches!(
+            end.trainer,
+            TrainerEnd::ReleasedBy(_) | TrainerEnd::WasFree
+        ));
+        assert_saved(end.directory.as_ref().unwrap());
+        assert_eq!(bench.sim.load(), None);
+        let root = if let Some(mut window) = window {
+            // It says so there, and stays for whoever sits down in front of it.
+            soon(async {
+                while note_of_a_left_ride(&mut window).await.is_none() {
+                    sleep(Duration::from_millis(50)).await;
+                }
+            })
+            .await;
+            assert!(!bench.running.is_finished());
+            bench.stop().await.1
+        } else {
+            assert_eq!(soon(bench.running).await.unwrap(), Farewell::Idle);
+            bench.root
+        };
+
+        // The next start says so, and every one until the rider has put it away.
+        for (is_told, is_put_away) in [(true, false), (true, true), (false, false)] {
+            let host = Host::start(options(&root, &SimTransport::new(3)));
+            let host = host.await.unwrap();
+            let address = host.address().clone();
+            let (stop, stopped) = oneshot::channel::<()>();
+            let running = tokio::spawn(host.run(async {
+                let _ = stopped.await;
+            }));
+            let mut client = Client::connect(&address, "test").await.unwrap();
+            let note = note_of_a_left_ride(&mut client).await;
+            assert_eq!(note.is_some(), is_told, "with a window: {has_window}");
+            if let Some(id) = note.filter(|_| is_put_away) {
+                client.send(Command::DismissNotice { id }).await.unwrap();
+            }
+            // The host looks once a second.
+            sleep(Duration::from_millis(1500)).await;
+            let _ = stop.send(());
+            soon(running).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ride_that_is_ridden_goes_on_with_nobody_there() {
+    let bench = Bench::with(|options| {
+        options.left_standing = Duration::from_secs(1);
+        options.grace = Duration::from_millis(400);
+    })
+    .await;
+    drop(bench.rider().await);
+    sleep(Duration::from_secs(4)).await;
+    assert!(!bench.running.is_finished());
+    bench.assert_trainer_is_held();
+    bench.stop().await;
+}
+
+/// A coach that never comes to an end.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_without_an_end_does_not_keep_the_host_for_ever() {
+    let bench = Bench::with(|options| {
+        options.grace = Duration::from_millis(200);
+        options.unattended_work = Duration::from_secs(1);
+        options.services = vec![StartService {
+            name: "parrot",
+            called: "The parrot",
+            refusal: None,
+            start: Box::new(|_, events| {
+                let parrot = Parrot {
+                    events,
+                    is_busy: Arc::new(AtomicBool::new(true)),
+                    is_stopped: Arc::default(),
+                };
+                Box::pin(async { Ok(Box::new(parrot) as Box<dyn Service>) })
+            }),
+        }];
+    })
+    .await;
+    let since = Instant::now();
+    let client = bench.client().await;
+    sleep(Duration::from_secs(2)).await;
+    assert!(!bench.running.is_finished());
+    drop(client);
+    assert_eq!(soon(bench.running).await.unwrap(), Farewell::Idle);
+    assert!(since.elapsed() >= Duration::from_secs(3));
+}

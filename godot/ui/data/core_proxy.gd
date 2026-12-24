@@ -14,6 +14,8 @@ signal connection_changed(status: String)
 signal event(service: String, event: Variant)
 ## Events were missed: ask the service how things stand.
 signal events_missed()
+## `build_trouble` says something else.
+signal trouble_changed()
 
 const CLIENT := "res://core/core_client.gd"
 const FIXTURE := "res://ui/dev/fixture_core.gd"
@@ -30,6 +32,8 @@ func _init(given: Node = null) -> void:
 	if backend.has_signal("event"):
 		backend.event.connect(func(service: String, told: Variant) -> void: event.emit(service, told))
 		backend.events_missed.connect(func() -> void: events_missed.emit())
+	if backend.has_signal("trouble_changed"):
+		backend.trouble_changed.connect(func() -> void: trouble_changed.emit())
 	add_child(backend)
 
 
@@ -67,6 +71,17 @@ func areas() -> PackedStringArray:
 
 func send(command: Dictionary) -> Signal:
 	return backend.send(command)
+
+
+## "", "older_ride" or "old_window": see the client.
+func build_trouble() -> String:
+	return backend.build_trouble() if backend.has_method("build_trouble") else ""
+
+
+## Starts a core again after it was given up.
+func try_again() -> void:
+	if backend.has_method("try_again"):
+		backend.try_again()
 
 
 ## The services beside the core; empty before the first connection.

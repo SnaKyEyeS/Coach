@@ -175,6 +175,10 @@ impl SyncTarget for IntervalsIcu {
         Some(&self.athlete_id)
     }
 
+    fn text_of(&self, session: &PlannedSession) -> Result<String, PlatformError> {
+        description(session)
+    }
+
     fn session_source(&self) -> Option<&dyn SessionSource> {
         Some(self)
     }
@@ -214,12 +218,8 @@ impl SyncTarget for IntervalsIcu {
             uid: upload.external_id,
             moving_time: session.duration_s,
         };
-        let found = match upload.id {
-            None if upload.may_exist => self.find(upload.external_id)?,
-            id => id.map(str::to_owned),
-        };
-        if let Some(id) = found {
-            let path = self.path(&format!("/events/{}", checked(&id)?));
+        if let Some(id) = upload.id {
+            let path = self.path(&format!("/events/{}", checked(id)?));
             match self.write_session(Method::Put, &path, &[], &event) {
                 // Deleted there: it is wanted, so it is made anew.
                 Err(PlatformError::NotFound) => {}

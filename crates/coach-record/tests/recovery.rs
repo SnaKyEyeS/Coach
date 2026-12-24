@@ -6,7 +6,7 @@ use std::fs;
 
 use coach_core::units::Instant;
 use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header, JournalReader};
-use coach_record::recover::{FinaliseError, finalise};
+use coach_record::recover::{Closed, FinaliseError, close, export, finalise};
 use coach_record::store::{ReopenError, RideDir, RideStore, Upload};
 use coach_record::{Ride, fit};
 use common::AnyError;
@@ -193,5 +193,101 @@ fn an_interrupted_ride_can_be_opened_again_and_goes_on_in_the_same_file() -> Res
     assert_eq!(summary.timer.as_secs(), 29);
     // Now it is over.
     assert!(matches!(dir.reopen(), Err(ReopenError::Finished)));
+    Ok(())
+}
+
+/// Rewrites a journal without the lines that contain `what`.
+fn lose(dir: &RideDir, what: &str) -> Result<(), AnyError> {
+    let text = fs::read_to_string(dir.journal_path())?;
+    let left: String = text
+        .split_inclusive('\n')
+        .filter(|line| !line.contains(what))
+        .collect();
+    assert!(left.len() < text.len());
+    Ok(fs::write(dir.journal_path(), left)?)
+}
+
+#[test]
+fn no_line_that_is_lost_costs_the_ride() -> Result<(), AnyError> {
+    let root = tempfile::tempdir()?;
+    let store = RideStore::new(root.path());
+    let dir = crashed(&store, 7200)?;
+    lose(&dir, "\"start\"")?;
+    let Closed::Ride(ride) = close(&dir)? else {
+        return Err("two hours are not nothing".into());
+    };
+    assert_eq!(ride.summary.timer.as_secs(), 7199);
+    assert!(dir.state().finished && !dir.state().exported);
+    export(&dir)?;
+    assert!(dir.state().exported);
+
+    // Without its header it cannot be read, and is not nothing either.
+    let dir = crashed(&store, 7200)?;
+    lose(&dir, "\"format\"")?;
+    let before = fs::read(dir.journal_path())?;
+    for _ in 0..2 {
+        assert!(matches!(finalise(&dir), Err(FinaliseError::Damaged(_))));
+    }
+    assert_eq!(fs::read(dir.journal_path())?, before);
+    assert!(!dir.state().finished);
+    Ok(())
+}
+
+#[test]
+fn a_ride_is_closed_also_if_its_fit_file_cannot_be_made() -> Result<(), AnyError> {
+    let root = tempfile::tempdir()?;
+    let store = RideStore::new(root.path());
+    let dir = crashed(&store, 100)?;
+    // The FIT file cannot take the place of a directory.
+    fs::create_dir(dir.fit_path())?;
+    assert!(matches!(close(&dir)?, Closed::Ride(_)));
+    assert!(export(&dir).is_err());
+    assert!(dir.state().finished && !dir.state().exported);
+    // Nothing is left of the attempt.
+    assert!(!dir.path().join("ride.fit.tmp").exists());
+    // Later it can.
+    fs::remove_dir(dir.fit_path())?;
+    export(&dir)?;
+    assert!(dir.state().exported);
+    fitparser::from_bytes(&fs::read(dir.fit_path())?)?;
+    Ok(())
+}
+
+#[test]
+fn a_recording_without_a_ride_is_nothing_and_left_as_it_is() -> Result<(), AnyError> {
+    let root = tempfile::tempdir()?;
+    let store = RideStore::new(root.path());
+    let dir = crashed(&store, 0)?;
+    let before = fs::read(dir.journal_path())?;
+    assert_eq!(close(&dir)?, Closed::Nothing);
+    assert_eq!(fs::read(dir.journal_path())?, before);
+    // Never started, and nobody rode.
+    let (dir, mut writer) = store.create(&header()?)?;
+    for second in 0..600 {
+        let heart_rate = Body::HeartRate { src: 3, bpm: 70 };
+        writer.append(&Entry::new(Instant(second * 1000), heart_rate))?;
+    }
+    drop(writer);
+    assert_eq!(close(&dir)?, Closed::Nothing);
+    Ok(())
+}
+
+#[test]
+fn looking_at_a_ride_is_not_recording_it() -> Result<(), AnyError> {
+    let root = tempfile::tempdir()?;
+    let store = RideStore::new(root.path());
+    let dir = crashed(&store, 20)?;
+    let is_done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        // As the index does while the ride is being saved.
+        scope.spawn(|| {
+            while !is_done.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = dir.is_being_recorded();
+            }
+        });
+        let results: Vec<_> = (0..200).map(|_| close(&dir).is_ok()).collect();
+        is_done.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(results.iter().all(|&is_ok| is_ok));
+    });
     Ok(())
 }

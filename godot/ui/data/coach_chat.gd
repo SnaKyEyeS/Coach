@@ -372,6 +372,8 @@ func _tool_finished(body: Dictionary) -> void:
 	for block in blocks:
 		if block.get("tool", "") == str(body.call):
 			block.done = true
+			# The core's words for how it ended.
+			block.label = str(body.label)
 			block.failed = bool(body.failed)
 			return
 	blocks.append({"tool": str(body.call), "label": str(body.label), "done": true,

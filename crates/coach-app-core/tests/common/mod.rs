@@ -127,7 +127,43 @@ impl Bench {
         });
         let limit = time * 2 + Duration::from_secs(60);
         let reached = tokio::time::timeout(limit, reached).await;
-        assert!(reached.is_ok(), "the ride does not come so far");
+        let live = self.app.live_ride().latest();
+        let now = live.ride.as_ref().map(|r| (&*r.elapsed.text, r.progress));
+        assert!(
+            reached.is_ok(),
+            "the ride does not come to {time:?}: {now:?}"
+        );
+    }
+
+    /// The data as another run of the app would find it if this one died now. The
+    /// journal is written in real time, which the simulated one runs ahead of: this
+    /// waits for it first.
+    pub fn crashed(&self) -> TempDir {
+        let now = self.app.hub().clock().now().0;
+        let written = |path: &std::path::Path| {
+            let journal = std::fs::read_to_string(path.join("journal.jsonl")).unwrap();
+            let last = journal.lines().last().and_then(|line| {
+                let entry: serde_json::Value = serde_json::from_str(line).ok()?;
+                entry["t"].as_u64()
+            });
+            // Something is written every second.
+            last.is_some_and(|last| last + 2000 > now)
+        };
+        let rides = self.app.store().data_dir().rides();
+        let riding = std::fs::read_dir(rides).into_iter().flatten().last();
+        if self.app.ride().latest().is_active()
+            && let Some(ride) = riding
+        {
+            let path = ride.unwrap().path();
+            let started = std::time::Instant::now();
+            while !written(&path) {
+                assert!(started.elapsed() < Duration::from_secs(60), "{path:?}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        copy(self.root.path(), root.path());
+        root
     }
 
     pub fn live(&self) -> LiveRide {

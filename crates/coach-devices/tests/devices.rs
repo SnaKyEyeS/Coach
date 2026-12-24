@@ -13,8 +13,10 @@ use coach_devices::clock::SessionClock;
 use coach_devices::control::{ControlError, Load, ReleaseStep, Released, ResistanceLevel};
 use coach_devices::device::{Device, DeviceEvent, DeviceOptions, Direction, Notice};
 use coach_devices::select::find;
-use coach_devices::transport::sim::{HEART_RATE, PEDALS, SimTransport, TRAINER};
-use coach_devices::transport::{Transport, TransportError};
+use coach_devices::transport::sim::{
+    HEART_RATE, PEDALS, PEDALS_ADDRESS, SimTransport, TRAINER, TRAINER_ADDRESS,
+};
+use coach_devices::transport::{DeviceId, Transport, TransportError};
 use tokio::sync::mpsc;
 
 struct Bench {
@@ -345,10 +347,83 @@ async fn an_optional_subscription_that_fails_is_left_out() {
             .any(|n| matches!(n, Notice::Unavailable { .. }))
     );
     assert!(!powers(&seen).is_empty());
+}
 
-    sim.fail_subscription(TRAINER, ch::FITNESS_MACHINE_CONTROL_POINT);
-    let (device, _events) = open(&sim, TRAINER).await;
-    assert!(device.trainer().is_none());
+/// Opens a device by its address; for one that may refuse.
+async fn try_open(
+    sim: &SimTransport,
+    address: &str,
+    change: impl FnOnce(&mut DeviceOptions),
+) -> (
+    Result<Device, TransportError>,
+    mpsc::UnboundedReceiver<DeviceEvent>,
+) {
+    let (sender, events) = mpsc::unbounded_channel();
+    let mut options = DeviceOptions::new(SourceId(0), SessionClock::start());
+    change(&mut options);
+    let transport: Arc<dyn Transport> = Arc::new(sim.clone());
+    let device = Device::open(transport, DeviceId(address.to_owned()), options, sender).await;
+    (device, events)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_trainer_whose_control_fails_is_no_connection() {
+    let sim = SimTransport::new(1);
+    sim.fail_subscriptions(TRAINER, ch::FITNESS_MACHINE_CONTROL_POINT, 1);
+    let (device, mut events) = try_open(&sim, TRAINER_ADDRESS, |_| {}).await;
+    assert!(matches!(device, Err(TransportError::ControlUnavailable(_))));
+    // Said, and nothing is left behind.
+    let said = notices(&run(&mut events, 1).await);
+    assert!(
+        matches!(said[..], [Notice::ControlUnavailable(_)]),
+        "{said:?}"
+    );
+    assert!(!sim.is_connected(TRAINER));
+    let (device, _events) = try_open(&sim, TRAINER_ADDRESS, |_| {}).await;
+    assert!(device.unwrap().trainer().is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_known_trainer_is_not_taken_for_less() {
+    // Whatever does not offer control stands for a trainer whose services were read
+    // in part.
+    let sim = SimTransport::new(1);
+    let (device, _events) = try_open(&sim, PEDALS_ADDRESS, |o| o.is_trainer = true).await;
+    assert!(matches!(device, Err(TransportError::ControlUnavailable(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_power_meter_without_its_power_is_no_connection() {
+    let sim = SimTransport::new(1);
+    sim.fail_subscriptions(PEDALS, ch::CYCLING_POWER_MEASUREMENT, 1);
+    // Its temperature alone would do for "something usable".
+    let (device, _events) = try_open(&sim, PEDALS_ADDRESS, |_| {}).await;
+    assert!(device.is_err());
+    let (device, _events) = try_open(&sim, PEDALS_ADDRESS, |_| {}).await;
+    assert!(device.unwrap().capabilities().contains(&Capability::Power));
+    // A trainer has its power twice.
+    sim.fail_subscription(TRAINER, ch::CYCLING_POWER_MEASUREMENT);
+    let (device, _events) = try_open(&sim, TRAINER_ADDRESS, |_| {}).await;
+    assert!(device.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_is_sent_after_a_request_that_was_refused_or_lost() {
+    for trouble in [
+        (|sim: &SimTransport| sim.refuse_control(TRAINER, 1)) as fn(&SimTransport),
+        |sim| sim.ignore_writes(TRAINER, 100),
+    ] {
+        let b = bench(TRAINER).await;
+        trouble(&b.sim);
+        let trainer = b.device.trainer().unwrap();
+        assert!(trainer.request_control().await.is_err());
+        b.sim.ignore_writes(TRAINER, 0);
+        assert_eq!(
+            trainer.release().await,
+            Ok(Released::By(ReleaseStep::Reset))
+        );
+        assert_eq!(trainer.release().await, Ok(Released::NotHeld));
+    }
 }
 
 #[tokio::test(start_paused = true)]

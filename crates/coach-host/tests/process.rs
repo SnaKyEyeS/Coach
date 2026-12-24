@@ -6,7 +6,7 @@ mod common;
 
 use std::path::PathBuf;
 use std::process::{Command as Process, Output, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coach_app_core::command::{Answer, Command};
 use coach_app_core::ride::TrainerEnd;
@@ -242,4 +242,129 @@ async fn the_launcher_starts_the_host_and_becomes_the_interface() {
     assert_eq!(session, Some(&*address.pid.to_string()));
     kill_process(pid(&address), Signal::TERM).unwrap();
     wait_for_end(&address).await;
+}
+
+/// Has the address file say that the host is of another build.
+fn pretend_another_build(bench: &Bench) {
+    let file = bench.runtime.address_file(&bench.data);
+    let mut address = bench.runtime.address(&bench.data).unwrap().unwrap();
+    assert_eq!(address.build, coach_host::BUILD);
+    address.build = "yesterday".to_owned();
+    std::fs::write(file, serde_json::to_string(&address).unwrap()).unwrap();
+}
+
+/// The scenario of the review: the core was built again, and last night's still runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_of_another_build_gives_way_unless_it_has_a_ride() {
+    let bench = Bench::new();
+    let old = bench.host().await;
+    let mut client = Client::connect(&old, "test").await.unwrap();
+    assert_eq!(client.welcome().build, coach_host::BUILD);
+    get_ready(&mut client).await;
+    start_ride(&mut client).await;
+    pretend_another_build(&bench);
+    let kept = bench.host().await;
+    assert_eq!((kept.pid, &*kept.build), (old.pid, "yesterday"));
+    // The launcher says so, and goes on.
+    let launched = bench.run(&["launch", "--sim", "--grace", "5", "--", "true"]);
+    assert!(launched.status.success());
+    let said = String::from_utf8(launched.stderr).unwrap();
+    assert!(said.contains("still running your ride"), "{said}");
+
+    let action = coach_app_core::ride::RideAction::Save;
+    client.send(Command::Act { action }).await.unwrap();
+    end_of_ride(&mut client).await;
+    let next = bench.host().await;
+    assert_ne!(next.pid, old.pid);
+    assert_eq!(next.build, coach_host::BUILD);
+    wait_for_end(&old).await;
+    // One of the same build stays.
+    assert_eq!(bench.host().await, next);
+    kill_process(pid(&next), Signal::TERM).unwrap();
+    wait_for_end(&next).await;
+}
+
+/// The address file of a host from before builds had names.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_does_not_name_its_build_gives_way() {
+    let bench = Bench::new();
+    let old = bench.host().await;
+    let file = bench.runtime.address_file(&bench.data);
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut address: serde_json::Value = serde_json::from_str(&text).unwrap();
+    address.as_object_mut().unwrap().remove("build");
+    std::fs::write(file, address.to_string()).unwrap();
+    let next = bench.host().await;
+    assert_ne!(next.pid, old.pid);
+    kill_process(pid(&next), Signal::TERM).unwrap();
+    wait_for_end(&next).await;
+}
+
+/// The core dies in the middle of a ride with the window open: how long until it records
+/// again, if the rider says at once that he wants to go on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ride_goes_on_soon_after_its_host_was_killed() {
+    let bench = Bench::new();
+    let killed = bench.host().await;
+    let mut client = Client::connect(&killed, "test").await.unwrap();
+    get_ready(&mut client).await;
+    start_ride(&mut client).await;
+    let since = Instant::now();
+    kill_process(pid(&killed), Signal::KILL).unwrap();
+    while soon(client.changed()).await.is_ok() {}
+    let noticed = since.elapsed();
+    let next = bench.host().await;
+    let mut client = Client::connect(&next, "test").await.unwrap();
+    client.subscribe(Area::ALL);
+    let offered = client.until(|states| match states.get(Area::Launch)? {
+        AreaState::Launch(launch) => launch.unfinished.first().cloned(),
+        _ => None,
+    });
+    let ride = soon(offered).await.unwrap();
+    assert_eq!(ride.cannot_carry_on, None);
+    let offered = since.elapsed();
+    let ridden = ride.ridden.time();
+    let carry_on = Command::CarryOn {
+        directory: ride.directory,
+        from: Default::default(),
+    };
+    // The trainer has to be found again first.
+    soon(async {
+        while let Err(error) = client.send(carry_on.clone()).await {
+            assert!(matches!(error, ClientError::Failed(_)), "{error}");
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    let taken_up = since.elapsed();
+    let action = coach_app_core::ride::RideAction::Resume;
+    client.send(Command::Act { action }).await.unwrap();
+    common::ride_until(&mut client, ridden + Duration::from_secs(1)).await;
+    println!(
+        "noticed after {noticed:?}, offered after {offered:?}, taken up after {taken_up:?}, \
+         a second recorded after {:?}",
+        since.elapsed()
+    );
+    assert!(taken_up < Duration::from_secs(15), "{taken_up:?}");
+    let action = coach_app_core::ride::RideAction::Save;
+    client.send(Command::Act { action }).await.unwrap();
+    let end = end_of_ride(&mut client).await;
+    assert!(matches!(end.trainer, TrainerEnd::ReleasedBy(_)), "{end:?}");
+    kill_process(pid(&next), Signal::TERM).unwrap();
+    wait_for_end(&next).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_data_of_a_newer_build_is_refused_in_words() {
+    let bench = Bench::new();
+    let host = bench.host().await;
+    kill_process(pid(&host), Signal::TERM).unwrap();
+    wait_for_end(&host).await;
+    let database = rusqlite::Connection::open(bench.data.join("coach.db")).unwrap();
+    let newer = "INSERT INTO migration (version, name, applied_ms) VALUES (999, 'later', 0)";
+    database.execute(newer, []).unwrap();
+    let refused = bench.run(&["start", "--sim"]);
+    assert!(!refused.status.success());
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.contains("newer Coach"), "{said}");
 }

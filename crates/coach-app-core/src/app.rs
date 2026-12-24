@@ -21,11 +21,11 @@ use std::time::Duration;
 use coach_core::metrics::PowerZones;
 use coach_core::model::Profile;
 use coach_devices::control::ControlSettings;
-use coach_devices::hub::{DeviceHub, HubOptions};
+use coach_devices::hub::{Debts, DeviceHub, HubOptions};
 use coach_devices::transport::Transport;
 use coach_devices::transport::sim::SimTransport;
 use coach_session::{RideConfig, SleepMeter, SystemSleep, WallClock};
-use coach_store::{Area, DataDir, Reader, Store};
+use coach_store::{Area, DataDir, Reader, SetAside, Store};
 use jiff::Zoned;
 use jiff::civil::Date;
 use tokio::runtime::{Handle, Runtime};
@@ -39,13 +39,15 @@ use crate::reply::Reply;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, devices, fitness, ftp_test, launch, library, plan, prepare, proposals, review, ride,
-    rider, settings, sync, worlds,
+    calendar, coach, devices, fitness, ftp_test, launch, library, plan, prepare, proposals, review,
+    ride, rider, settings, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
 /// changed.
 const HEARTBEAT: Duration = Duration::from_secs(5);
+/// The file in the data directory with the trainers that may still hold a load.
+const HELD_TRAINERS: &str = "held-trainers.json";
 /// How long closing waits for the background work of its own runtime.
 const LAST_WORK: Duration = Duration::from_secs(2);
 
@@ -234,8 +236,10 @@ impl Core {
         }
         let is_any = |areas: &[Area]| areas.iter().any(|area| touched.contains(area));
         let states = &self.states;
-        if is_any(&[Settings]) {
+        if is_any(&[Settings, Sync, Calendar]) {
             self.show(&states.settings, |reader| settings::load(self, reader));
+        }
+        if is_any(&[Settings]) {
             self.show(&states.worlds, |reader| worlds::load(self, reader, false));
             if let Err(error) = self.store.read(|reader| Ok(self.show_system(reader))) {
                 self.notice(error.to_string());
@@ -245,10 +249,13 @@ impl Core {
             self.show(&states.rider, |reader| rider::load(self, reader));
         }
         if is_any(&[Proposals, Profile, Calendar, Library]) {
-            self.show(&states.proposals, proposals::load);
+            self.show(&states.proposals, |reader| proposals::load(self, reader));
         }
         if is_any(&[Library, Courses, Profile, Calendar]) {
             self.show(&states.library, |reader| library::load(self, reader));
+        }
+        if is_any(&[CoachingLog]) {
+            self.show(&states.coach_notes, coach::notes);
         }
         if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
@@ -402,6 +409,7 @@ impl App {
             transport,
             HubOptions {
                 control: options.control.clone(),
+                debts: Arc::new(Debts::kept_in(options.data.root().join(HELD_TRAINERS))),
             },
         );
         let (jobs, queue) = mpsc::unbounded_channel();
@@ -425,6 +433,17 @@ impl App {
             hub,
             options,
         });
+        let noticed = Arc::downgrade(&core);
+        core.store.on_set_aside(move |rows| {
+            if let Some(core) = noticed.upgrade() {
+                for sentence in SetAside::tell(rows) {
+                    core.notice(sentence);
+                }
+            }
+        });
+        if let Some(problem) = core.store.backup_problem() {
+            core.notice(format!("Your data could not be copied today: {problem}"));
+        }
         sync::open(&core);
         core.refresh();
         let noticed = Arc::downgrade(&core);

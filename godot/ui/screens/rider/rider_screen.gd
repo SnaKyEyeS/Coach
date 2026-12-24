@@ -92,6 +92,8 @@ func _set_figure(text: String, field: String) -> void:
 	if not number.is_valid_float():
 		if not text.is_empty():
 			core.failed.emit("“%s” is not a number." % text)
+		else:
+			core.failed.emit("An emptied field changes nothing: the value set before stays.")
 		refresh()
 		return
 	var value: Variant = number.to_float()
@@ -117,24 +119,32 @@ func _grid(fields: Array) -> GridContainer:
 
 func _body(rider: Dictionary) -> Control:
 	var bike: Variant = rider.get("bike")
-	var mass := TextField.new("Bike weight · kg", Format.plain(bike.mass_kg) if bike else "", "bike")
+	var mass := TextField.new("Bike weight · kg (assumed)" if rider.get("bike_is_assumed", false) else "Bike weight · kg", Format.plain(bike.mass_kg) if bike else "", "bike")
 	UI.expand(mass)
 	mass.committed.connect(func(text: String) -> void:
 		var number := text.replace(",", ".")
-		if bike and number.is_valid_float():
+		if not number.is_valid_float():
+			if not text.is_empty():
+				core.failed.emit("“%s” is not a number." % text)
+			refresh()
+		elif not bike:
+			core.failed.emit("The bike’s weight cannot be set yet: the core has no bike to change.")
+			refresh()
+		else:
 			var changed: Dictionary = bike.duplicate()
 			changed.mass_kg = number.to_float()
 			changed.is_default = false
 			changed.wheel_circumference_mm = int(changed.wheel_circumference_mm)
-			core.act("set_bike", {"bike": changed})
-		else:
-			refresh())
-	return UI.card("Body", [_grid([
+			core.act("set_bike", {"bike": changed}))
+	var parts: Array = [_grid([
 		_field(rider, "Weight · kg", "weight_kg"),
 		_field(rider, "Height · cm", "height_cm"),
 		_field(rider, "Birth year", "birth_year"),
 		mass,
-	])], 14, "CardRoomy")
+	])]
+	if rider.get("bike_is_assumed", false):
+		parts.append(UI.paragraph("A usual road bike is assumed until you give its weight.", "SmallMuted"))
+	return UI.card("Body", parts, 14, "CardRoomy")
 
 
 func _power(rider: Dictionary) -> Control:
@@ -156,6 +166,12 @@ func _power(rider: Dictionary) -> Control:
 	UI.expand(words, 3.0)
 	var row := UI.hbox(16, [field, words])
 	var parts: Array = [row]
+	if not ftp:
+		for test: Dictionary in rider.get("tests", []):
+			if test.protocol == "ramp" and test.get("unavailable") == null:
+				var ride := UI.button("Ride the ramp test", "", _ride_test.bind("ramp"))
+				parts.append(UI.vbox(8, [UI.paragraph("Not known? The ramp test measures it (%s)." % Format.span(test.get("duration")), "Muted"),
+					UI.hbox(0, [ride])]))
 	var zones: Array = rider.get("power_zones", [])
 	if not zones.is_empty():
 		var bar := UI.hbox(3)
@@ -171,6 +187,12 @@ func _power(rider: Dictionary) -> Control:
 			bar.add_child(UI.expand(column))
 		parts.append(bar)
 	return UI.card("Power", parts, 14, "CardRoomy")
+
+
+func _ride_test(protocol: String) -> void:
+	var result: Dictionary = await core.act("choose", {"ride": {"ftp_test": protocol}})
+	if result.get("ok", false):
+		shell.go("start")
 
 
 func _heart(rider: Dictionary) -> Control:

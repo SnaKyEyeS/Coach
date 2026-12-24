@@ -21,6 +21,7 @@ use super::{Decision, Order, PERIOD_MS, Situation};
 use crate::alert::Alert;
 use crate::config::ResistanceConfig;
 use crate::device::elapsed;
+use crate::refusal::Refusal;
 
 /// What the numbers of a [`Direct`] mean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,11 +143,15 @@ impl Direct {
         }
     }
 
-    pub(super) fn adjust(&mut self, scale: Scale, by: f32) {
-        if scale == self.scale
-            && let Some(wish) = self.wish
-        {
-            self.wish = Some(self.limited(wish + by));
+    pub(super) fn adjust(&mut self, scale: Scale, by: f32) -> Result<(), Refusal> {
+        let wish = self.wish.filter(|_| scale == self.scale);
+        let wish = wish.ok_or(Refusal::NotUpToTheRider)?;
+        let adjusted = self.limited(wish + by);
+        self.wish = Some(adjusted);
+        if (adjusted - wish).abs() > f32::EPSILON {
+            Ok(())
+        } else {
+            Err(Refusal::AtTheLimit)
         }
     }
 

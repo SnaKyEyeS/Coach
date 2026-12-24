@@ -265,15 +265,10 @@ fn session() -> PlannedSession {
     PlannedSession::with_workout(date(2026, 12, 26), workout)
 }
 
-fn upload<'a>(
-    session: &'a PlannedSession,
-    id: Option<&'a str>,
-    may_exist: bool,
-) -> SessionUpload<'a> {
+fn upload<'a>(session: &'a PlannedSession, id: Option<&'a str>) -> SessionUpload<'a> {
     SessionUpload {
         external_id: "coach-session-1",
         id,
-        may_exist,
         session,
     }
 }
@@ -287,7 +282,7 @@ fn a_new_session_is_created_so_that_it_cannot_be_there_twice() {
     let session = session();
     let remote = server
         .client()
-        .upsert_session(&upload(&session, None, false))
+        .upsert_session(&upload(&session, None))
         .unwrap();
     assert_eq!(
         (remote.id.as_str(), remote.date),
@@ -316,19 +311,20 @@ fn a_new_session_is_created_so_that_it_cannot_be_there_twice() {
 }
 
 #[test]
-fn a_session_that_may_be_there_is_looked_for() {
+fn an_entry_of_ours_is_known_by_our_name_for_it() {
+    // What the queue looks through before it creates one.
     let list = format!("[{{\"id\": 1, \"start_date_local\": \"2026-12-01T00:00:00\"}}, {EVENT}]");
-    let server = Server::new(&[json(&list), json(EVENT)]);
-    server
+    let server = Server::new(&[json(&list)]);
+    let entries = server
         .client()
-        .upsert_session(&upload(&session(), None, true))
+        .sessions(date(2000, 1, 1), date(2100, 1, 1))
         .unwrap();
+    let names: Vec<_> = entries.iter().map(|e| e.external_id.as_deref()).collect();
+    assert_eq!(names, [None, Some("coach-session-1")]);
+    // Its text is what it would be sent with.
     assert_eq!(
-        server.lines(),
-        [
-            "GET /api/v1/athlete/i7/events?oldest=2000-01-01&newest=2100-01-01&category=WORKOUT",
-            "PUT /api/v1/athlete/i7/events/4711",
-        ]
+        server.client().text_of(&session()).unwrap(),
+        "3x\n- Steady 10m 90%\n- 5m 50%\n"
     );
 }
 
@@ -340,10 +336,10 @@ fn a_known_session_is_changed_and_a_lost_one_made_anew() {
     session.duration_s = Some(7200);
     session.notes = "- eat".to_owned();
     client
-        .upsert_session(&upload(&session, Some("4711"), false))
+        .upsert_session(&upload(&session, Some("4711")))
         .unwrap();
     client
-        .upsert_session(&upload(&session, Some("4711"), false))
+        .upsert_session(&upload(&session, Some("4711")))
         .unwrap();
     assert_eq!(
         server.lines(),

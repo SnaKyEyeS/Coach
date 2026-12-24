@@ -20,7 +20,7 @@ use coach_core::model::{ProfileField, ProfileValue, ProposalStatus};
 use coach_core::units::Watts;
 use coach_devices::transport::sim::{HEART_RATE, SimTransport, TRAINER};
 use coach_session::Resumption;
-use common::{Bench, EXAMPLE_PLAN, TODAY, clock, copy, open};
+use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
 
 fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
@@ -204,8 +204,7 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
 
     // The app dies: the journal is copied as it is on the disk, and the trainer
     // keeps what it was told.
-    let after = tempfile::tempdir().unwrap();
-    copy(bench.root.path(), after.path());
+    let after = bench.crashed();
     let ghost = SimTransport::new(3);
     let held = {
         // Another trainer that some process has left at a power.
@@ -292,9 +291,8 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
         .unwrap();
     assert!(app.launched().latest().unfinished.is_empty());
     tokio::time::sleep(Duration::from_secs(5)).await;
-    // The rider says when.
-    assert_eq!(bench.live().progress, Progress::Paused);
-    app.act(RideAction::Resume);
+    // Pedalling is enough.
+    assert_eq!(bench.live().progress, Progress::Riding);
     bench.ride_for(minutes(27)).await;
     let end = bench.end().await;
     assert_eq!(end.problems, [""; 0]);
@@ -320,10 +318,7 @@ async fn an_interrupted_ride_is_saved_or_discarded() {
     bench.app.choose(RideChoice::Free).await.unwrap();
     bench.app.start_ride().await.unwrap();
     bench.ride_for(minutes(3)).await;
-    let copies = [(); 2].map(|()| tempfile::tempdir().unwrap());
-    for root in &copies {
-        copy(bench.root.path(), root.path());
-    }
+    let copies = [(); 2].map(|()| bench.crashed());
     bench.app.close().await;
 
     let app = open(&copies[0], &SimTransport::new(3), clock(TODAY));

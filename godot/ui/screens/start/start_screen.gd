@@ -92,8 +92,9 @@ func _devices(preparation: Dictionary) -> Control:
 		name_label.add_theme_font_override("font", Fonts.face("medium"))
 		var words := UI.vbox(3, [name_label, UI.paragraph(str(entry.text), "SmallMuted", 1.3)])
 		UI.expand(words)
-		var connection: Variant = entry.get("connection")
-		var state := UI.label(Format.text(entry, "connection_text"), "SmallMuted")
+		var known := shell.is_ready_for_commands()
+		var connection: Variant = entry.get("connection") if known else null
+		var state := UI.label(Format.text(entry, "connection_text") if known else "", "SmallMuted")
 		if connection == "connected":
 			state.add_theme_color_override("font_color", Tokens.c("good"))
 		var row := UI.hbox(14, [DeviceStatus.dot_of(connection, 10), words, state])

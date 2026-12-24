@@ -66,8 +66,9 @@ pub struct RideConfig {
     pub history: Duration,
     /// Slopes, courses and levels of the brake.
     pub resistance: ResistanceConfig,
-    /// Whether the ride ends where the course does. Default no: it goes on along
-    /// a flat road until the rider ends it.
+    /// Whether the ride ends where the course does, if the course does not repeat and
+    /// there is no workout, which ends by itself. Default yes (decision 300). If not, it
+    /// goes on along a flat road until the rider ends it.
     pub finish_at_course_end: bool,
     /// The simulated bicycle, which gives speed and distance.
     pub riding: RidingParameters,
@@ -96,7 +97,7 @@ impl Default for RideConfig {
             stale_after: Duration::from_secs(5),
             history: Duration::from_secs(600),
             resistance: ResistanceConfig::default(),
-            finish_at_course_end: false,
+            finish_at_course_end: true,
             riding: RidingParameters::default(),
             weight_kg: None,
             equipment_kg: EQUIPMENT_MASS,

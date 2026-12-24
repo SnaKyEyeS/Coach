@@ -7,6 +7,8 @@ extends Control
 signal zoom_wanted(factor: float)
 ## Told before the screen named is made: whatever must give way to it does now.
 signal going(to: String)
+## The window may close now: see `request_close`.
+signal close_wanted
 
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
@@ -23,12 +25,15 @@ const FULL := ["ride"]
 ## In a window lower than this (design pixels) the device bar gives its room to
 ## the screen; the devices are still shown before a ride.
 const SHORT := 560.0
+const DIED := "The core stopped during your ride. Recording stopped then, and the trainer may have held its last load: check that it is free. The core is running again."
 
 var core: CoreProxy
 var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## The question that closing the window in a ride asks, while it is asked.
+var closing_box: CloseQuestion
 ## Forces dark or light whatever the settings say (captures).
 var forced_theme := ""
 
@@ -39,6 +44,7 @@ var _slot: WorldSlot
 var _args := {}
 var _back := ColorRect.new()
 var _top := VBoxContainer.new()
+var notices := NoticeStrip.new()
 var _banner := VBoxContainer.new()
 var _body := MarginContainer.new()
 ## What is being got ready behind the screens, in a line above the device bar.
@@ -47,6 +53,14 @@ var _preparing_box := MarginContainer.new()
 var _foot := VBoxContainer.new()
 var _layers := Control.new()
 var _failure := ""
+## The core's process ended while a ride was on, and whether that is still to say.
+var _core_died := false
+var _died_note := false
+## Whether the core's question has been put over a screen, and whether it is there now.
+var _asked := false
+var _asking := false
+## The highest number of an urgent notice already shown.
+var _urgent_seen := 0
 var _short := false
 
 
@@ -62,7 +76,7 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	_preparing_box.add_theme_constant_override("margin_bottom", 6)
 	_preparing_box.add_child(_preparing)
 	_preparing_box.visible = false
-	var column := UI.vbox(0, [_top, _banner, _body, _preparing_box, _foot])
+	var column := UI.vbox(0, [_top, notices, _banner, _body, _preparing_box, _foot])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)
@@ -74,7 +88,9 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 func _ready() -> void:
 	core.changed.connect(_on_changed)
 	core.connection_changed.connect(_on_connection)
+	core.trouble_changed.connect(_refresh_banner)
 	core.failed.connect(_on_failure)
+	notices.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
 	_apply_zoom()
@@ -150,17 +166,50 @@ func refresh_chrome() -> void:
 		_top.add_child(bar)
 		_add_status()
 	_refresh_banner()
+	_refresh_notices()
 
 
 func _add_status() -> void:
 	_short = size.y < SHORT
 	if not _short:
-		_foot.add_child(DeviceStatus.new(core.object("devices"), core.object("sync")))
+		_foot.add_child(DeviceStatus.new(core.object("devices"), core.object("sync"),
+			is_ready_for_commands()))
 
 
 func _on_resized() -> void:
 	if (size.y < SHORT) != _short and screen:
 		refresh_chrome()
+
+
+## The rider asked to close the window. In a ride he is asked what becomes of
+## it; otherwise, and without the core, it closes.
+func request_close() -> void:
+	if closing_box:
+		return
+	var stage: Variant = core.content("ride")
+	if not is_ready_for_commands() or not (stage is String and stage in ["starting", "riding"]):
+		close_wanted.emit()
+		return
+	close_popover()
+	closing_box = CloseQuestion.new(core, _is_finished())
+	closing_box.cancelled.connect(_drop_close_question)
+	closing_box.close_wanted.connect(func() -> void:
+		_drop_close_question()
+		close_wanted.emit())
+	_layers.add_child(closing_box)
+
+
+func _is_finished() -> bool:
+	var live: Variant = core.object("live_ride").get("ride")
+	return live is Dictionary and str(live.get("progress", "")) == "finished"
+
+
+func _drop_close_question() -> void:
+	if closing_box:
+		var was := closing_box
+		closing_box = null
+		_layers.remove_child(was)
+		was.queue_free()
 
 
 func open_popover(layer: Popover) -> void:
@@ -192,6 +241,8 @@ func is_ready_for_commands() -> bool:
 	return core.status() == "ready"
 
 
+## How the core is away, above the screen; the ride screen says it itself while
+## a ride is on it.
 func _refresh_banner() -> void:
 	UI.clear(_banner)
 	var text := ""
@@ -200,12 +251,22 @@ func _refresh_banner() -> void:
 			text = "Connecting to the core…"
 		"lost":
 			text = "Connection to the core lost. Trying again…  What is shown may be out of date."
+		"silent":
+			text = "The core does not answer. What is shown is old. Trying again…"
+		"ended":
+			text = "The core has stopped. Starting it again…"
+		"gave_up":
+			text = "The core keeps stopping, so it is not started again by itself."
 		"version_mismatch":
 			text = "This interface and the core are of different versions. Restart Coach."
-	if screen_name == "ride":
-		return  # The ride screen says it in its own words.
-	if text.is_empty():
-		text = _failure
+	# The ride screen says itself how the core is away; only the button is added.
+	if screen_name == "ride" and screen.overlay and core.status() != "gave_up":
+		text = ""
+	match core.build_trouble():
+		"older_ride":
+			text = "An older core is still running your ride. It is replaced after the ride."
+		"old_window":
+			text = "This window is of another build than the core. Close Coach and open it again."
 	if text.is_empty():
 		return
 	var label := UI.paragraph(text, "", 1.3)
@@ -213,7 +274,91 @@ func _refresh_banner() -> void:
 	_banner.add_child(UI.margin(banner, 24, 10, 24, 0))
 
 
-func _on_connection(_status: String) -> void:
+## The notice strip: the interface's own, then the core's, and a command that
+## has just failed.
+func _refresh_notices() -> void:
+	var entries: Array = []
+	if _died_note:
+		entries.append({"key": "died", "urgent": true, "text": DIED})
+	var question := _question()
+	if not question.is_empty():
+		entries.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
+			"actions": [[question.no, "Primary", _answer_question.bind(false)],
+				[question.yes, "", _answer_question.bind(true)]]})
+	var listed: Array = core.object("notices").get("notices", []).duplicate()
+	listed.reverse()
+	for notice in listed:
+		entries.append({"key": int(notice.id), "urgent": bool(notice.is_urgent), "text": str(notice.text)})
+	if _failure:
+		entries.push_front({"key": "failure", "urgent": false, "text": _failure})
+	notices.show_entries(entries)
+
+
+## What the core asks after an account is connected, or {}. Nothing is sent there
+## until it is answered.
+func _question() -> Dictionary:
+	var question: Variant = core.object("sync").get("question")
+	return question if question is Dictionary else {}
+
+
+func _answer_question(yes: bool) -> void:
+	if _asking:
+		close_popover()
+	core.act("set_setting", {"key": "sync.calendar", "value": yes})
+
+
+## Asks it over the screen as soon as it is there, with "no" already chosen. Closed
+## without an answer it stays in the notice strip and in the settings.
+func _follow_question() -> void:
+	var question := _question()
+	if question.is_empty():
+		if _asking:
+			close_popover()
+		_asked = false
+	elif not _asked and not screen_name in FULL:
+		_asked = true
+		var no := UI.button(question.no, "Primary", _answer_question.bind(false))
+		var yes := UI.button(question.yes, "", _answer_question.bind(true))
+		no.ready.connect(func() -> void: no.grab_focus())
+		var box := UI.vbox(18, [UI.paragraph(str(question.text), "Lead", 1.4),
+			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, [no, yes])])
+		var layer := Popover.new(box, 500.0)
+		layer.closed.connect(func() -> void: _asking = false)
+		open_popover(layer)
+		_asking = true
+	_refresh_notices()
+
+
+func _dismiss(key: Variant) -> void:
+	if key is int:
+		core.act("dismiss_notice", {"id": key})
+		return
+	if key == "died":
+		_died_note = false
+	else:
+		_failure = ""
+	_refresh_notices()
+
+
+## An urgent notice that is new must not lie under something the rider opened.
+func _on_notices() -> void:
+	for notice in core.object("notices").get("notices", []):
+		if notice.is_urgent and int(notice.id) > _urgent_seen:
+			_urgent_seen = int(notice.id)
+			close_popover()
+	_refresh_notices()
+
+
+func _on_connection(status: String) -> void:
+	var stage: Variant = core.content("ride")
+	var is_gone := status in ["ended", "gave_up"]
+	if is_gone and stage is String and stage != "idle":
+		_core_died = true
+	elif status == "ready" and _core_died:
+		_core_died = false
+		_died_note = true
+		# A new core counts its notices from the start.
+		_urgent_seen = 0
 	refresh_chrome()
 	if screen:
 		screen.queue_refresh()
@@ -221,29 +366,56 @@ func _on_connection(_status: String) -> void:
 
 func _on_failure(message: String) -> void:
 	_failure = message
-	_refresh_banner()
+	_refresh_notices()
 	get_tree().create_timer(6.0).timeout.connect(func() -> void:
 		if _failure == message:
 			_failure = ""
-			_refresh_banner())
+			_refresh_notices())
 
 
 func _on_changed(area: String) -> void:
 	match area:
+		"calendar":
+			# The month in the top bar is the calendar's.
+			refresh_chrome()
+		"notices":
+			_on_notices()
 		"settings":
 			_apply_zoom()
 			if _wanted_dark() != Tokens.dark:
 				_apply_theme()
 		"devices", "sync":
+			if area == "sync":
+				_follow_question()
 			if not screen_name in FULL:
 				UI.clear(_foot)
 				_add_status()
 		"ride":
+			if closing_box:
+				_follow_close()
 			_follow_ride()
+		"live_ride":
+			# A workout that ends under the question changes what can be asked.
+			if closing_box and not closing_box.is_busy and closing_box.is_finished != _is_finished():
+				_drop_close_question()
+				request_close()
 		"launch":
 			if (screen_name == "home" and _is_interrupted()) \
 					or (screen_name == "recover" and not _is_interrupted()):
 				go("home")
+
+
+## A ride that is over while the question is up: closed if it was asked to be and
+## nothing went wrong, else the question goes and what happened is there to read.
+func _follow_close() -> void:
+	var stage: Variant = core.content("ride")
+	if stage is String and stage in ["starting", "riding", "ending"]:
+		return
+	var wished := closing_box.is_busy
+	var over: Dictionary = stage.over if stage is Dictionary and stage.has("over") else {}
+	_drop_close_question()
+	if wished and (over.get("problems", []) as Array).is_empty():
+		close_wanted.emit()
 
 
 ## The ride decides which screen there is while it lasts.
@@ -302,6 +474,11 @@ func _input(event: InputEvent) -> void:
 				_zoom("reset")
 			_:
 				return
+	elif closing_box and key.keycode != KEY_TAB:
+		# No key reaches the ride past a question; the buttons have their own.
+		if key.keycode != KEY_ESCAPE or key.echo:
+			return
+		_drop_close_question()
 	elif key.keycode == KEY_ESCAPE and not key.echo:
 		if popover:
 			close_popover()
@@ -310,7 +487,7 @@ func _input(event: InputEvent) -> void:
 	elif screen_name == "ride" and screen.handle_key(key):
 		pass
 	elif key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
-		var first := _first_focusable(popover if popover else self)
+		var first := _first_focusable(closing_box if closing_box else (popover if popover else self))
 		if first:
 			first.grab_focus()
 	else:

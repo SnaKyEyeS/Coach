@@ -5,6 +5,9 @@
 //!    address file.
 //! 3. It serves until it is told to stop, until nobody has been there and no ride
 //!    been on for the time of grace, or until a defect.
+//!    A ride that is left standing (paused, or finished and not saved) is ended and saved
+//!    after [`LEFT_STANDING`], with a client or without; one that is ridden never is. A
+//!    service at work keeps the host for [`UNATTENDED_WORK`] at most.
 //! 4. Whatever the reason, it ends in one way: it takes no more clients and no more
 //!    commands; the app ends the ride, saves it and releases the trainer
 //!    ([`App::close`]), which the clients still see; they are told goodbye; the lock
@@ -15,21 +18,31 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_app_core::ride::{Progress, RideAction, RideStage};
 use coach_app_core::wire::Area;
 use coach_app_core::{App, AppError, DeviceSource, Options};
 use futures::FutureExt;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, MissedTickBehavior, interval, sleep, timeout};
+use tokio::time::{MissedTickBehavior, interval, sleep, timeout};
 
+use crate::BUILD;
 use crate::connection::{Phase, Shared, serve};
 use crate::log::log;
+use crate::notes::Notes;
 use crate::place::{Endpoint, Holder, HostAddress, InstanceLock, LockError, RuntimeDir, plain};
 use crate::protocol::{CLIENT_SILENCE, Farewell, PROTOCOL, Welcome};
 use crate::service::{Services, StartService};
+use crate::watch::{self as standing, Limits, Sight, Verdict, Watch};
 
 /// How long a host with nobody to serve and no ride waits before it goes.
 pub const GRACE: Duration = Duration::from_secs(30);
+/// How long a ride may be left standing before it is ended and saved. The owner's choice
+/// (2026-12-24); the time the computer sleeps counts.
+pub const LEFT_STANDING: Duration = Duration::from_secs(3 * 60 * 60);
+/// How long a service at work, such as the coach in the middle of an answer, keeps a host
+/// that nobody listens to.
+pub const UNATTENDED_WORK: Duration = Duration::from_secs(10 * 60);
 /// How long the app may take to close. A trainer that does not answer is asked for
 /// up to 25 s; more than that is a defect, and the recording is on the disk anyway.
 const CLOSING: Duration = Duration::from_secs(45);
@@ -46,6 +59,10 @@ pub struct HostOptions {
     pub runtime: RuntimeDir,
     /// How long the host stays with nobody to serve and no ride.
     pub grace: Duration,
+    /// How long a ride may stand before it is ended and saved; [`LEFT_STANDING`].
+    pub left_standing: Duration,
+    /// How long a service at work keeps it without a client; [`UNATTENDED_WORK`].
+    pub unattended_work: Duration,
     /// How long a client may be silent, or take nothing of what is sent, before it is
     /// taken for gone.
     pub client_silence: Duration,
@@ -61,6 +78,8 @@ impl HostOptions {
             app,
             runtime,
             grace: GRACE,
+            left_standing: LEFT_STANDING,
+            unattended_work: UNATTENDED_WORK,
             client_silence: CLIENT_SILENCE,
             services: Vec::new(),
         }
@@ -103,7 +122,8 @@ pub struct Host {
     app: App,
     services: Arc<Services>,
     endpoint: Endpoint,
-    grace: Duration,
+    limits: Limits,
+    notes: Notes,
     phase: watch::Sender<Phase>,
     shared: Arc<Shared>,
     lock: InstanceLock,
@@ -128,6 +148,10 @@ impl Host {
             },
         })?;
         let is_simulated = !matches!(options.app.devices, DeviceSource::Bluetooth);
+        // We are alone: what is there of another host is of one that was killed.
+        if let Err(error) = options.runtime.sweep() {
+            log(format_args!("an old secret may be left: {error}"));
+        }
         let app = App::attach(options.app)?;
         let endpoint = match Endpoint::open(&options.runtime, &data) {
             Ok(endpoint) => endpoint,
@@ -147,6 +171,7 @@ impl Host {
             address.socket.display(),
             address.pid
         ));
+        let notes = Notes::open(&data, &app);
         let phase = watch::Sender::new(Phase::Open);
         let shared = Arc::new(Shared {
             app: app.clone(),
@@ -155,6 +180,7 @@ impl Host {
                 protocol: PROTOCOL,
                 run: address.run.clone(),
                 host_version: env!("CARGO_PKG_VERSION").to_owned(),
+                build: BUILD.to_owned(),
                 data_directory: data,
                 is_simulated,
                 areas: Area::ALL.to_vec(),
@@ -169,7 +195,12 @@ impl Host {
             app,
             services,
             endpoint,
-            grace: options.grace,
+            limits: Limits {
+                grace: options.grace,
+                ride: options.left_standing,
+                work: options.unattended_work,
+            },
+            notes,
             phase,
             shared,
             lock,
@@ -208,8 +239,13 @@ impl Host {
         connections: &mut JoinSet<()>,
     ) -> Farewell {
         let mut stop = pin!(stop);
-        let mut needed_at = Instant::now();
-        let mut look = interval(LOOK.min(self.grace / 4).max(Duration::from_millis(10)));
+        let mut needs = Watch::default();
+        // The ride that was ended because it was left standing, until it is saved.
+        let mut left: Option<String> = None;
+        let mut look = interval(
+            LOOK.min(self.limits.grace / 4)
+                .max(Duration::from_millis(10)),
+        );
         look.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             tokio::select! {
@@ -226,10 +262,21 @@ impl Host {
                 },
                 Some(_) = connections.join_next() => {}
                 _ = look.tick() => {
-                    if self.is_needed() {
-                        needed_at = Instant::now();
-                    } else if needed_at.elapsed() >= self.grace {
-                        return Farewell::Idle;
+                    let sight = self.sight();
+                    self.notes.forget_dismissed(&self.app);
+                    if !sight.has_ride && let Some(title) = left.take() {
+                        self.note_end_of(&title);
+                    }
+                    match needs.look(sight, &self.limits, standing::now()) {
+                        Verdict::Stay => {}
+                        Verdict::EndRide => {
+                            if left.is_none() {
+                                log("the ride was left standing: saving it");
+                                left = Some(self.title_of_ride());
+                                self.app.act(RideAction::Save);
+                            }
+                        }
+                        Verdict::Go => return Farewell::Idle,
                     }
                     if !self.endpoint.can_be_found()
                         && let Err(error) = self.endpoint.publish_again()
@@ -241,10 +288,39 @@ impl Host {
         }
     }
 
-    fn is_needed(&self) -> bool {
-        *self.shared.clients.borrow() > 0
-            || self.app.ride().latest().is_active()
-            || self.services.are_busy()
+    fn sight(&self) -> Sight {
+        let live = self.app.live_ride().latest();
+        let progress = live.ride.as_ref().map(|ride| ride.progress);
+        Sight {
+            has_client: *self.shared.clients.borrow() > 0,
+            has_ride: self.app.ride().latest().is_active(),
+            is_standing: progress.is_some_and(|progress| progress != Progress::Riding),
+            has_work: self.services.are_busy(),
+        }
+    }
+
+    fn title_of_ride(&self) -> String {
+        let setup = self.app.ride_setup().latest();
+        let ride = setup.ride.as_ref();
+        ride.map_or_else(|| "Ride".to_owned(), |ride| ride.title.clone())
+    }
+
+    /// Notes for the rider what became of the ride he left standing.
+    fn note_end_of(&self, title: &str) {
+        let when = jiff::Zoned::now().strftime("%A at %H:%M");
+        let hours = self.limits.ride.as_secs() / 3600;
+        let mut note = format!(
+            "Your ride \"{title}\" was left standing for {hours} hours, and ended by Coach on \
+             {when}."
+        );
+        // Unless somebody has put the end of the ride away already.
+        if let RideStage::Over(end) = &*self.app.ride().latest() {
+            note = format!("{note} {}.", end.title);
+            if let Some(warning) = &end.trainer_warning {
+                note = format!("{note} {warning}");
+            }
+        }
+        self.notes.add(&self.app, &note);
     }
 
     async fn end(self, farewell: Farewell, mut connections: JoinSet<()>) {

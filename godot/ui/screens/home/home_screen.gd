@@ -12,13 +12,11 @@ const SIDE_WIDTH := 360
 const COACH_WIDTH := 380
 
 var coach_open := false
-## The first day of the month shown; empty for the weeks around today.
-var month := ""
 var _popover: Popover
 
 
 func watched() -> Array[String]:
-	return ["calendar", "plan", "review", "proposals", "system"]
+	return ["calendar", "plan", "review", "proposals", "system", "devices", "rider"]
 
 
 func layout_key() -> String:
@@ -112,6 +110,7 @@ func _connect_side(side: Control) -> void:
 			shell.chat.draft = text
 		toggle_coach(true))
 	side.ride_wanted.connect(_prepare)
+	side.screen_wanted.connect(func(to: String) -> void: shell.go(to))
 	side.workouts_wanted.connect(func() -> void: shell.go("workouts"))
 
 
@@ -166,7 +165,7 @@ func _connect_popover() -> void:
 
 
 func open_planned(card: Dictionary, date: String) -> void:
-	var body := PlannedPopover.new(card, date, str(core.object("calendar").today))
+	var body := PlannedPopover.new(card, date, core.object("calendar"))
 	var layer := Popover.new(body, 640.0)
 	body.close_wanted.connect(shell.close_popover)
 	body.ride_wanted.connect(func(session: String) -> void:
@@ -182,26 +181,16 @@ func top_bar_extra() -> Control:
 	var calendar := core.object("calendar")
 	if calendar.is_empty():
 		return null
-	var first: String = month if month else Dates.month_start(calendar.today)
-	var title := UI.label(Format.month(first), "Subtitle")
+	var title := UI.label(str(calendar.month), "Subtitle")
 	title.custom_minimum_size.x = 140
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.name = "Month"
-	var today := UI.button("Today", "", func() -> void: _show_month(""), 40)
+	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), 40)
 	var row := UI.hbox(8, [
-		UI.icon_button("‹", "Previous month", func() -> void: _show_month(Dates.month_start(first, -1))),
+		UI.icon_button("‹", "Previous month", func() -> void: core.act("show_month", {"of": calendar.month_before})),
 		title,
-		UI.icon_button("›", "Next month", func() -> void: _show_month(Dates.month_start(first, 1))),
+		UI.icon_button("›", "Next month", func() -> void: core.act("show_month", {"of": calendar.month_after})),
 		today,
 	])
 	return row
-
-
-func _show_month(first: String) -> void:
-	month = first
-	if first.is_empty():
-		core.act("show_this_week")
-	else:
-		core.act("show_weeks", {"from": Dates.monday(first), "weeks": 6})
-	shell.refresh_chrome()

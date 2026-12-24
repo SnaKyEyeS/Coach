@@ -196,6 +196,8 @@ impl RideMachine {
             alerts.push(Alert::TrainerLost {
                 name: Arc::clone(&trainer.name),
             });
+        } else if let Some(alert) = self.taken_alert() {
+            alerts.push(alert);
         } else if let Some(reason) = &self.refusal {
             alerts.push(Alert::TrainerNotObeying {
                 reason: Arc::clone(reason),

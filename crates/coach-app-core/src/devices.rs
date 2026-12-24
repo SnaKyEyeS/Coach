@@ -19,6 +19,7 @@ use crate::app::{App, Core, lock};
 use crate::error::{AppError, Result};
 use crate::prepare;
 use crate::reply::{Reply, Watch};
+use crate::ride::{ReleaseOffer, release_offer};
 
 /// How long a search listens.
 const SEARCH: Duration = Duration::from_secs(30);
@@ -309,6 +310,8 @@ pub struct DeviceCard {
     pub battery_percent: Option<u8>,
     /// It is lent to a ride and cannot be forgotten now.
     pub is_in_use: bool,
+    /// Taking the load off it, if it is a trainer that can be released now.
+    pub release: Option<ReleaseOffer>,
 }
 
 /// A device that was found.
@@ -428,7 +431,7 @@ fn live(state: &DeviceState, now: Instant) -> Option<LiveValue> {
         .or_else(temperature)
 }
 
-fn card(state: &DeviceState) -> DeviceCard {
+fn card(core: &Core, state: &DeviceState) -> DeviceCard {
     let known = &state.known;
     let possible = |using: &DeviceUse| using.is_possible(&known.capabilities);
     DeviceCard {
@@ -457,11 +460,12 @@ fn card(state: &DeviceState) -> DeviceCard {
         possible_uses: DeviceUse::ALL.into_iter().filter(possible).collect(),
         battery_percent: known.battery_percent,
         is_in_use: state.lease != LeaseState::Free,
+        release: release_offer(core, state),
     }
 }
 
 fn show(core: &Core, states: &[DeviceState]) {
-    let remembered: Arc<[DeviceCard]> = states.iter().map(card).collect();
+    let remembered: Arc<[DeviceCard]> = states.iter().map(|s| card(core, s)).collect();
     let status = [
         DeviceRole::Trainer,
         DeviceRole::PowerReference,
@@ -810,7 +814,7 @@ impl App {
             if tokio::time::Instant::now() >= deadline {
                 return Err(format!(
                     "{missing} (is it awake, and not connected to a phone, a head unit or \
-                     another app? `coach scan` lists what is around)"
+                     another app?)"
                 ));
             }
             progress(&missing);

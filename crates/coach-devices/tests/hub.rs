@@ -5,17 +5,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_core::gatt::characteristic as ch;
 use coach_core::sample::{Capability, SourceId};
 use coach_core::units::Watts;
 use coach_devices::capture::{CaptureWriter, CapturedDevice, read};
 use coach_devices::control::{ControlError, Load, ReleaseStep, Released};
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_devices::hub::{
-    DeviceHub, DeviceRole, DeviceState, HubError, HubOptions, KnownDevice, LeaseState, Link,
+    Debts, DeviceHub, DeviceRole, DeviceState, HubError, HubOptions, KnownDevice, LeaseState, Link,
     Listener, found,
 };
 use coach_devices::transport::replay::ReplayTransport;
-use coach_devices::transport::sim::{HEART_RATE, PEDALS, SimTransport, TRAINER};
+use coach_devices::transport::sim::{HEART_RATE, PEDALS, SimTransport, TRAINER, TRAINER_ADDRESS};
 use coach_devices::transport::{Discovery, Transport};
 
 const ALL: [&str; 3] = [TRAINER, PEDALS, HEART_RATE];
@@ -198,7 +199,72 @@ async fn an_absent_device_is_tried_less_and_less_and_at_once_when_heard() {
     assert_eq!(bench.state(HEART_RATE).link, Link::Connected);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_trainer_is_connected_with_its_control_or_not_at_all() {
+    let bench = Bench::empty();
+    bench
+        .sim
+        .fail_subscriptions(TRAINER, ch::FITNESS_MACHINE_CONTROL_POINT, 2);
+    let mut listener = bench.hub.listen();
+    bench.remember_all().await;
+    // Refused: it is no power meter meanwhile, and says why it is not there.
+    let state = bench.state(TRAINER);
+    assert_eq!((state.link, state.failures), (Link::Connecting, 1));
+    assert_eq!(state.known.capabilities, []);
+    let why = state.error.unwrap().to_string();
+    assert!(why.contains("its resistance cannot be controlled"), "{why}");
+    let refused = notices(&drain(&mut listener));
+    assert!(
+        refused.iter().any(
+            |(source, n)| *source == state.source && matches!(n, Notice::ControlUnavailable(_))
+        ),
+        "{refused:?}"
+    );
+    // Tried again after 1 s and 2 s more.
+    seconds(4).await;
+    let state = bench.state(TRAINER);
+    assert_eq!((state.link, state.failures), (Link::Connected, 0));
+    assert!(state.can(Capability::TrainerControl));
+    assert!(bench.hub.lease(state.source).await.is_ok());
+
+    // For good: it never passes for anything else.
+    let bench = Bench::empty();
+    bench
+        .sim
+        .fail_subscription(TRAINER, ch::FITNESS_MACHINE_CONTROL_POINT);
+    bench.remember_all().await;
+    seconds(300).await;
+    let state = bench.state(TRAINER);
+    assert_eq!(
+        (state.link, state.known.capabilities),
+        (Link::Connecting, vec![])
+    );
+    assert!(state.failures > 10);
+}
+
 // ---- Losing and letting go -------------------------------------------------------
+
+#[tokio::test(start_paused = true)]
+async fn a_scan_that_hears_a_lost_device_brings_it_back_at_once() {
+    let bench = Bench::new().await;
+    // Nothing is remembered of having been heard while it was connected.
+    let scan = bench.hub.scan().await.unwrap();
+    millis(100).await;
+    drop(scan);
+    bench.sim.fail_connects(PEDALS, 1000);
+    bench.sim.drop_link(PEDALS);
+    millis(500).await;
+    assert_eq!(bench.state(PEDALS).failures, 0);
+    // Long gone: tried every 30 s only.
+    seconds(300).await;
+    assert!(bench.state(PEDALS).failures > 5);
+    bench.sim.fail_connects(PEDALS, 1);
+    let _scan = bench.hub.scan().await.unwrap();
+    millis(100).await;
+    // Even if the first attempt fails, the next follows soon.
+    seconds(3).await;
+    assert_eq!(bench.state(PEDALS).link, Link::Connected);
+}
 
 #[tokio::test(start_paused = true)]
 async fn a_lost_device_comes_back_by_itself() {
@@ -393,6 +459,92 @@ async fn a_release_during_an_outage_is_made_up_for() {
     seconds(40).await;
     assert_eq!(bench.state(TRAINER).link, Link::Connected);
     assert_eq!(bench.sim.load(), None);
+}
+
+/// A hub that keeps what is owed in a file, as each run of the app does.
+fn hub_with_debts(sim: &SimTransport, file: &std::path::Path) -> DeviceHub {
+    let options = HubOptions {
+        debts: Arc::new(Debts::kept_in(file)),
+        ..HubOptions::default()
+    };
+    DeviceHub::new(Arc::new(sim.clone()), options)
+}
+
+/// Waits, in real time, for what is written beside everything else.
+async fn until_owed(file: &std::path::Path, trainers: usize) {
+    for _ in 0..1000 {
+        if Debts::kept_in(file).all().len() == trainers {
+            return;
+        }
+        millis(1).await;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("{:?}", Debts::kept_in(file).all());
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_owed_to_a_trainer_outlives_the_app() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("debts.json");
+    let sim = SimTransport::new(1);
+    let bench = Bench {
+        hub: hub_with_debts(&sim, &file),
+        sim,
+    };
+    bench.remember_all().await;
+    let trainer = bench.source(TRAINER);
+    let lease = bench.hub.lease(trainer).await.unwrap();
+    // Written before anything is asked of the trainer.
+    assert_eq!(bench.sim.control_writes(TRAINER), [[0u8; 0]; 0]);
+    assert_eq!(Debts::kept_in(&file).all()[0].name, TRAINER);
+    lease.control().hold(Load::Power(Watts(200))).await.unwrap();
+    // The link is gone at the end, and so is the app soon after.
+    bench.sim.fail_connects(TRAINER, 1000);
+    bench.sim.drop_link(TRAINER);
+    assert!(lease.release().await.is_err());
+    assert!(bench.hub.debts().has(TRAINER_ADDRESS));
+    let Bench { sim, hub } = bench;
+    hub.close().await;
+    sim.fail_connects(TRAINER, 0);
+
+    // The next run knows. A lease makes up for it although nothing is commanded.
+    let next = hub_with_debts(&sim, &file);
+    let bench = Bench { sim, hub: next };
+    assert_eq!(bench.hub.debts().all().len(), 1);
+    bench.remember_all().await;
+    assert!(bench.sim.load().is_some());
+    let trainer = bench.source(TRAINER);
+    let lease = bench.hub.lease(trainer).await.unwrap();
+    let released = lease.release().await;
+    assert_eq!(released, Ok(Released::By(ReleaseStep::LevelRoad)));
+    assert_eq!(bench.sim.load(), None);
+    until_owed(&file, 0).await;
+    // Paid: nothing is sent for nothing.
+    let lease = bench.hub.lease(trainer).await.unwrap();
+    assert_eq!(lease.release().await, Ok(Released::NotHeld));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_made_up_for_settles_what_was_owed() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("debts.json");
+    let sim = SimTransport::new(1);
+    let bench = Bench {
+        hub: hub_with_debts(&sim, &file),
+        sim,
+    };
+    bench.remember_all().await;
+    let lease = bench.hub.lease(bench.source(TRAINER)).await.unwrap();
+    lease.control().hold(Load::Power(Watts(200))).await.unwrap();
+    bench.sim.fail_connects(TRAINER, 1000);
+    bench.sim.drop_link(TRAINER);
+    assert!(lease.release().await.is_err());
+    until_owed(&file, 1).await;
+    bench.sim.fail_connects(TRAINER, 0);
+    seconds(40).await;
+    assert_eq!(bench.sim.load(), None);
+    until_owed(&file, 0).await;
+    assert!(!bench.hub.debts().has(TRAINER_ADDRESS));
 }
 
 #[tokio::test(start_paused = true)]

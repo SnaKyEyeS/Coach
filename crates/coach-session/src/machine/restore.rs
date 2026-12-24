@@ -6,12 +6,15 @@
 //! so that a workout that is not the one ridden, or a journal with holes, is
 //! noticed. Distance and climbing are those last recorded.
 //!
+//! What the rider had switched, the matching and the power reference, is as he left
+//! it.
+//!
 //! The ride then stands in a pause that began with the last entry before the
 //! interruption. How it goes on, the trainer included, is as after any pause.
 
 use std::collections::VecDeque;
 
-use coach_core::engine::{self, Engine, Phase};
+use coach_core::engine::{self, Engine, PauseReason, Phase};
 use coach_core::metrics::RideMetrics;
 use coach_core::sample::SourceId;
 use coach_core::units::{Bpm, Instant, Rpm, Watts};
@@ -42,12 +45,22 @@ pub enum ResumeFrom {
 }
 
 /// How a ride is carried on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resumption {
     /// Where.
     pub from: ResumeFrom,
-    /// Whether pedalling is enough to go on. Default no: the rider says when.
+    /// Whether pedalling is enough to go on. Default yes, as the rider wants it; else
+    /// he has to say so.
     pub pedalling_resumes: bool,
+}
+
+impl Default for Resumption {
+    fn default() -> Self {
+        Self {
+            from: ResumeFrom::default(),
+            pedalling_resumes: true,
+        }
+    }
 }
 
 /// A ride cannot be carried on. It can still be saved as it is.
@@ -97,6 +110,9 @@ struct Past {
     target: journal::Setpoint,
     /// The last target that says what the rider chose.
     wish: journal::Setpoint,
+    /// The power reference and the matching, if the rider switched them.
+    chosen: Option<u32>,
+    matching: Option<bool>,
     devices: Vec<DeviceRecord>,
 }
 
@@ -120,6 +136,8 @@ impl Past {
             heart_rate: None,
             target: journal::Setpoint::None,
             wish: journal::Setpoint::None,
+            chosen: None,
+            matching: None,
             devices: header.devices.clone(),
         }
     }
@@ -162,10 +180,14 @@ impl Past {
                     metrics.heart_rate(Bpm(bpm), at);
                 }
             }
-            Body::Reference { src, .. } => {
+            Body::Reference { src, reason } => {
                 self.reference = Some(src);
+                if reason == ReferenceReason::User {
+                    self.chosen = Some(src);
+                }
                 self.power.clear();
             }
+            Body::Matching { on } => self.matching = Some(on),
             Body::Link {
                 src,
                 state: LinkStatus::Lost,
@@ -376,6 +398,13 @@ impl RideMachine {
             road.restore(past.before, timer);
         }
         self.resistance.restore(past.wish);
+        self.matching = past.matching.unwrap_or(self.matching);
+        let chosen = past.chosen.map(SourceId);
+        if let Some(chosen) = chosen.filter(|&source| self.can_be_reference(source)) {
+            self.chosen = chosen;
+            self.reference = chosen;
+        }
+        self.resistance.set_matching(self.matching_mode());
         self.recorded_target = past.target;
 
         // First what belongs to the moment of the interruption.
@@ -383,11 +412,16 @@ impl RideMachine {
         for event in &past.expected {
             self.effects.push(Effect::Record(Entry::from_event(event)));
         }
-        self.drive(if how.pedalling_resumes {
-            engine::Input::RiderStopped
+        if how.pedalling_resumes {
+            // Also out of a pause that the rider had asked for: that he carries on
+            // ends it.
+            if self.engine.snapshot().phase == Phase::Paused(PauseReason::User) {
+                self.drive(engine::Input::Resume);
+            }
+            self.drive(engine::Input::RiderStopped);
         } else {
-            engine::Input::Pause
-        });
+            self.drive(engine::Input::Pause);
+        }
         if how.from == ResumeFrom::StepStart && self.has_workout() {
             self.restart_step();
         }

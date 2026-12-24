@@ -573,16 +573,3 @@ fn crc(bytes: &[u8]) -> u16 {
         crc
     })
 }
-
-/// A real file: `COACH_FIT_FILE=… cargo test -p coach-sync --test ride_import -- --ignored --nocapture`.
-/// Prints totals only.
-#[test]
-#[ignore = "needs a file: COACH_FIT_FILE"]
-fn a_real_file() {
-    let path = std::env::var_os("COACH_FIT_FILE").expect("COACH_FIT_FILE");
-    let bench = bench();
-    let ride = import(&bench.store, &fs::read(path).unwrap());
-    let note = ImportNote::of(&bench.store.ride_dir(&ride.data)).unwrap();
-    println!("recorder: {:?}, title: {:?}", note.recorder, note.title);
-    println!("{:#?}", ride.data.facts);
-}

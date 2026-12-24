@@ -20,7 +20,13 @@ signal changed(area: String)
 ## One of:
 ## - `connecting`: no host has been reached yet; it is looked for, or started.
 ## - `ready`: the states are there and commands are carried out.
-## - `lost`: there was a connection. It is being made again.
+## - `lost`: there was a connection to a core whose process lives; it is being made
+##   again.
+## - `silent`: as `lost`, after the core had said nothing for a long while.
+## - `ended`: the process of the core we were connected to is gone. Another is
+##   started.
+## - `gave_up`: the core ended three times within a minute. None is started until
+##   `try_again` is called.
 ## - `version_mismatch`: the host speaks another version. It is asked again.
 ## `problem()` has the reason in words.
 signal connection_changed(status: String)
@@ -29,6 +35,8 @@ signal connection_changed(status: String)
 signal event(service: String, event: Variant)
 ## This client was too slow and has missed events: ask the service how things stand.
 signal events_missed()
+## What `build_trouble` says has changed.
+signal trouble_changed()
 
 ## The version of the protocol this client speaks.
 const PROTOCOL := 1
@@ -43,6 +51,9 @@ const RETRY_MSEC := 500
 const RETRY_STARTING_MSEC := 50
 ## How long after a host could not be started the next is tried.
 const START_AGAIN_MSEC := 5_000
+## After so many ends of the core within this long, no other is started by itself.
+const ENDS := 3
+const ENDS_WITHIN_MSEC := 60_000
 ## How much of a frame may go into messages. One message is always taken in whole.
 const BUDGET_USEC := 4_000
 
@@ -64,6 +75,16 @@ var host_program := ""
 var host_arguments := PackedStringArray()
 ## Another version to speak, for tests.
 var protocol := PROTOCOL
+## Which build of the host this interface came with: `coach-host launch` says it in
+## `COACH_BUILD`. Empty: not checked.
+var build := OS.get_environment("COACH_BUILD")
+
+var _host_build := ""
+## Whether a host of another build was already asked to give way.
+var _has_replaced := false
+var _trouble := ""
+## When the core ended, lately.
+var _ends: Array[int] = []
 
 var _status := "connecting"
 var _problem := ""
@@ -87,6 +108,9 @@ var _retry_at := 0
 ## The program that starts a host: `stdio`, `stderr`, `pid`; empty if none runs.
 var _starter := {}
 var _start_at := 0
+
+## The process of the host last connected to; 0 before there was one.
+var _host_pid := 0
 
 var _last_id := 0
 ## The commands without an answer, by number.
@@ -162,6 +186,24 @@ func status() -> String:
 	return _status
 
 
+## `older_ride`: a core of another build is running a ride, and stays for it.
+## `old_window`: asked to give way, the core is still of another build than this
+## interface, which is then the old one. Empty: nothing is wrong.
+func build_trouble() -> String:
+	return _trouble
+
+
+## Starts a core again after it was given up.
+func try_again() -> void:
+	_ends.clear()
+	_start_at = 0
+	_retry_at = 0
+	if _status == "gave_up":
+		_set_status("ended")
+		# Asked for: not one more end.
+		_ends.clear()
+
+
 ## Why there is no connection, in words; empty if there is one or nothing is known.
 func problem() -> String:
 	return _problem
@@ -182,6 +224,10 @@ func _process(_delta: float) -> void:
 	_tell_failed()
 	var now := Time.get_ticks_msec()
 	_watch_starter(now)
+	# A process that is just ending may still be there when its socket closes.
+	if _status in ["lost", "silent"] and not _is_ready and not is_running(_host_pid):
+		_set_status("ended")
+	_watch_build(now)
 	if not _stream:
 		if now < _retry_at:
 			return
@@ -193,7 +239,7 @@ func _process(_delta: float) -> void:
 		return
 	# After what had arrived was read: a long frame of ours is not the host's silence.
 	if now - _heard_at > SILENCE_MSEC:
-		_lose("The background program does not answer.")
+		_lose("The background program does not answer.", false, "silent")
 		return
 	if now - _said_at > HEARTBEAT_MSEC:
 		_say("alive")
@@ -244,6 +290,11 @@ func _connect(now: int) -> bool:
 	_searched = 0
 	_outgoing.clear()
 	_heard_at = now
+	# Another process than before: the one before is gone, however fast it was.
+	var pid := int(address.get("pid", 0))
+	if _host_pid and pid != _host_pid and _status in ["lost", "silent"]:
+		_set_status("ended")
+	_host_pid = pid
 	_say({"hello": {
 		"protocol": protocol,
 		"secret": str(address.get("secret", "")),
@@ -253,8 +304,29 @@ func _connect(now: int) -> bool:
 	return true
 
 
+## A host of another build than ours is replaced when no ride is on it:
+## `coach-host start` does that.
+func _watch_build(now: int) -> void:
+	var trouble := ""
+	if _is_ready and build and _host_build != build:
+		var ride: Variant = state("ride").get("ride")
+		if ride is String and ride != "idle":
+			trouble = "older_ride"
+		elif _has_replaced and not _starter:
+			trouble = "old_window"
+		elif not _has_replaced and starts_host and not _starter:
+			_has_replaced = true
+			_start_at = 0
+			_start_host(now)
+	elif _is_ready:
+		_has_replaced = false
+	if trouble != _trouble:
+		_trouble = trouble
+		trouble_changed.emit()
+
+
 func _start_host(now: int) -> void:
-	if not starts_host or _starter or now < _start_at:
+	if not starts_host or _starter or now < _start_at or _status == "gave_up":
 		return
 	_start_at = now + START_AGAIN_MSEC
 	var program := host_program
@@ -317,7 +389,7 @@ func _receive(now: int) -> void:
 		_begin = 0
 	# Only when everything it said was taken in.
 	if _stream and not is_connected_still and _incoming.find(10) < 0:
-		_lose("The background program has ended.")
+		_lose("The connection to the background program is gone.")
 
 
 func _take_in(message: Variant) -> void:
@@ -334,6 +406,7 @@ func _take_in(message: Variant) -> void:
 		"failure":
 			_answer(content.id, {"ok": false, "failure": content.failure})
 		"welcome":
+			_host_build = str(content.get("build", ""))
 			_areas = PackedStringArray(content.areas)
 			_services = PackedStringArray(content.services)
 			var wanted := {"services": wanted_services if wanted_services else _services}
@@ -409,7 +482,20 @@ static func _with_whole_numbers(value: Variant) -> Variant:
 # Losing the connection.
 
 
-func _lose(why: String, is_other_version := false) -> void:
+## Whether that process is there and not merely waiting to be collected. Where it
+## cannot be known (no `/proc`), it is taken to be.
+static func is_running(pid: int) -> bool:
+	if pid <= 0 or not DirAccess.dir_exists_absolute("/proc/self"):
+		return true
+	var file := FileAccess.open("/proc/%d/stat" % pid, FileAccess.READ)
+	if not file:
+		return false
+	# "pid (name) state …", and the name may hold anything.
+	var line := file.get_line()
+	return not line.substr(line.rfind(")") + 1).strip_edges().left(1) in ["Z", "X"]
+
+
+func _lose(why: String, is_other_version := false, as_status := "lost") -> void:
 	_stream.disconnect_from_host()
 	_stream = null
 	_problem = why
@@ -421,7 +507,7 @@ func _lose(why: String, is_other_version := false) -> void:
 	if is_other_version:
 		_set_status("version_mismatch")
 	elif _status == "ready":
-		_set_status("lost")
+		_set_status(as_status if is_running(_host_pid) else "ended")
 
 
 func _tell_failed() -> void:
@@ -436,6 +522,18 @@ func _tell_failed() -> void:
 
 
 func _set_status(status_now: String) -> void:
+	# The end of a host that was asked to give way is not counted against it.
+	if status_now == "ended" and _status != "ended" and not (_has_replaced and _starter):
+		var now := Time.get_ticks_msec()
+		_ends.append(now)
+		_ends = _ends.filter(func(at: int) -> bool: return now - at < ENDS_WITHIN_MSEC)
+		# The first is followed at once, a second one after a pause.
+		if _ends.size() > 1:
+			_start_at = maxi(_start_at, now + START_AGAIN_MSEC)
+		if _ends.size() >= ENDS:
+			status_now = "gave_up"
+	elif status_now == "lost" and _status == "gave_up":
+		return
 	if status_now != _status:
 		_status = status_now
 		connection_changed.emit(status_now)

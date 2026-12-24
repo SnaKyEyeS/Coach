@@ -66,7 +66,8 @@ pub enum DifferenceKind {
     SessionChanged,
     /// A planned session was deleted there.
     SessionDeleted,
-    /// A planned session was deleted here and is still there; or several, told in one.
+    /// A planned session was deleted here and could not simply be deleted there, too, as
+    /// it was changed there; or several, told in one.
     SessionStillThere,
     /// A planned session was changed on both sides.
     SessionChangedBoth,
@@ -170,13 +171,9 @@ pub(super) fn compare(
     client: &Client,
     first: Date,
     last: Date,
-) -> std::result::Result<Vec<Difference>, PlatformError> {
-    let found = match client.queue.compare(&client.platform, first, last) {
-        Err(ReconcileError::Platform(error)) => Err(error),
-        // Sending meets the same trouble with the store, and says so.
-        Err(ReconcileError::Store(_)) => Ok(Vec::new()),
-        Ok(differences) => Ok(differences),
-    };
+) -> std::result::Result<Vec<Difference>, NotCompared> {
+    let found = client.queue.compare(&client.platform, first, last);
+    let found = found.map_err(NotCompared::from);
     let mut seen = lock(&core.sync.seen);
     if core.sync.is_current(client) {
         seen.session_problem = found.as_ref().err().map(ToString::to_string);
@@ -185,6 +182,26 @@ pub(super) fn compare(
         }
     }
     found
+}
+
+/// Why the sessions could not be compared. None of ours is sent then, whichever it is.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum NotCompared {
+    /// The platform did not answer as hoped.
+    #[error("{0}")]
+    Platform(PlatformError),
+    /// The sessions here could not be read.
+    #[error("the sessions here could not be read: {0}")]
+    Store(coach_store::Error),
+}
+
+impl From<ReconcileError> for NotCompared {
+    fn from(error: ReconcileError) -> Self {
+        match error {
+            ReconcileError::Platform(error) => Self::Platform(error),
+            ReconcileError::Store(error) => Self::Store(error),
+        }
+    }
 }
 
 // ---- What is shown -----------------------------------------------------------------
@@ -240,6 +257,19 @@ fn session_key(id: Id<PlannedSession>) -> String {
     format!("session:{id}")
 }
 
+/// The steps are in the text, and what is written there cannot be read back into ours.
+const TEXT_AS_WELL: &str = "Its steps or text were changed there, too: they cannot be taken \
+                            over, and you are asked about them next.";
+const LEAVE_TEXT: &str = "Leave the steps there as they are";
+
+fn keep_label(is_text_changed: bool) -> &'static str {
+    if is_text_changed {
+        "Keep mine and replace the steps there"
+    } else {
+        "Keep mine and send it again"
+    }
+}
+
 /// What of a session is not the same; `None` if it is by now.
 fn session(
     difference: &Difference,
@@ -263,20 +293,15 @@ fn session(
             let change = change_there(&ours.data, theirs);
             let text = match (&change, is_text_changed) {
                 (Some(change), false) => format!("{name}: {change} there."),
-                (Some(change), true) => format!(
-                    "{name}: {change} there. Its text or steps were changed as well; those \
-                     cannot be taken over."
-                ),
-                (None, true) => format!(
-                    "{name}: its text or steps were changed there, which cannot be taken over."
-                ),
+                (Some(change), true) => format!("{name}: {change} there. {TEXT_AS_WELL}"),
+                (None, true) => format!("{name}: its steps or text were changed there."),
                 (None, false) => return None,
             };
             (
                 DifferenceKind::SessionChanged,
                 text,
-                change.map(|_| "Take it over"),
-                "Keep mine and send it again",
+                Some(change.map_or(LEAVE_TEXT, |_| "Take it over")),
+                keep_label(*is_text_changed),
             )
         }
         // Told by `still_there`: there is no session here to hold it against.
@@ -287,16 +312,18 @@ fn session(
             ..
         } => {
             let change = change_there(&ours.data, theirs);
-            let what = match (&change, is_text_changed) {
-                (Some(change), _) => change.as_str(),
-                (None, true) => "its text or steps were changed",
+            let both = format!("{name}, was changed here, and there as well");
+            let text = match (&change, is_text_changed) {
+                (Some(change), false) => format!("{both}: {change} there."),
+                (Some(change), true) => format!("{both}: {change} there. {TEXT_AS_WELL}"),
+                (None, true) => format!("{both}: its steps or text are others there."),
                 (None, false) => return None,
             };
             (
                 DifferenceKind::SessionChangedBoth,
-                format!("{name}, was changed here, and there as well: {what} there."),
-                change.as_ref().map(|_| "Take theirs over"),
-                "Keep mine and replace theirs",
+                text,
+                Some(change.map_or(LEAVE_TEXT, |_| "Take theirs over")),
+                keep_label(*is_text_changed),
             )
         }
     };
@@ -316,14 +343,22 @@ const ALL_DELETED: &str = "deleted_here";
 /// Up to so many of them are told one by one: more come from a plan that was deleted.
 const MOST_DELETED: usize = 3;
 
-fn deleted_here(sessions: &[Difference]) -> impl Iterator<Item = (&Difference, &RemoteSession)> {
+/// With what is there, and whether it was changed there.
+fn deleted_here(
+    sessions: &[Difference],
+) -> impl Iterator<Item = (&Difference, &RemoteSession, bool)> {
     sessions.iter().filter_map(|difference| match difference {
-        Difference::DeletedHere { theirs, .. } => Some((difference, theirs)),
+        Difference::DeletedHere {
+            theirs,
+            is_changed_there,
+            ..
+        } => Some((difference, theirs, *is_changed_there)),
         _ => None,
     })
 }
 
-/// The sessions that were deleted here and are still there.
+/// The sessions that were deleted here and are still there, because the rider is to say
+/// what becomes of them.
 fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
     let named = |theirs: &RemoteSession| format!("{}, {}", theirs.title, day(theirs.date));
     let told = |id: String, text: String, them: &str| SyncDifference {
@@ -340,11 +375,12 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
         proposal: None,
     };
     let deleted: Vec<_> = deleted_here(sessions).collect();
-    if let [(_, first), .., (_, last)] = &deleted[..]
+    if let [(_, first, _), .., (_, last, _)] = &deleted[..]
         && deleted.len() > MOST_DELETED
     {
         let text = format!(
-            "{} sessions that were deleted here are still there, from {} to {}.",
+            "{} sessions that were deleted here are still there, from {} to {}: they were \
+             changed there, or could not be deleted.",
             deleted.len(),
             named(first),
             named(last)
@@ -353,8 +389,13 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
     }
     deleted
         .into_iter()
-        .map(|(difference, theirs)| {
-            let text = format!("{}, was deleted here and is still there.", named(theirs));
+        .map(|(difference, theirs, is_changed)| {
+            let why = if is_changed {
+                "changed there"
+            } else {
+                "could not be deleted there"
+            };
+            let text = format!("{}, was deleted here and {why}.", named(theirs));
             told(session_key(difference.session()), text, "it")
         })
         .collect()
@@ -688,7 +729,7 @@ fn find(core: &Core, id: &str, action: DifferenceAction) -> Result<Task> {
     if id == ALL_DELETED {
         let deleted = deleted_here(&seen.sessions);
         return Ok(Task::Sessions(
-            deleted.map(|(difference, _)| difference.clone()).collect(),
+            deleted.map(|(difference, ..)| difference.clone()).collect(),
         ));
     }
     let session = seen
@@ -716,9 +757,14 @@ fn settle_session(
 ) -> Result<Settled> {
     let id = difference.session();
     let is_kept = action == DifferenceAction::KeepMine;
-    if !is_kept && !matches!(difference, Difference::DeletedHere { .. }) {
+    let draft = if is_kept || matches!(difference, Difference::DeletedHere { .. }) {
+        None
+    } else {
+        // Without one there is nothing to take over: the steps there are left alone.
         let ours = core.store.read(|reader| reader.get(id))?;
-        let draft = take_over(difference, &ours).ok_or(SETTLED)?;
+        take_over(difference, &ours)
+    };
+    if let Some(draft) = draft {
         let made = core
             .store
             .write(|writer| put(writer, Source::Sync, draft))?;
@@ -746,4 +792,22 @@ fn settle_session(
         .retain(|known| known.session() != id);
     core.touch(&[Area::Sync]);
     Ok(Settled::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sessions_that_cannot_be_read_are_not_compared() {
+        let broken = coach_store::Error::CannotUndo("a trouble of the store".to_owned());
+        let error = NotCompared::from(ReconcileError::Store(broken));
+        // It is an error like that of the platform, and says what it is.
+        assert!(matches!(error, NotCompared::Store(_)));
+        assert!(
+            error
+                .to_string()
+                .starts_with("the sessions here could not be read")
+        );
+    }
 }

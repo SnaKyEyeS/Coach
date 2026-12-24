@@ -1,8 +1,11 @@
 //! The ride: started from what was prepared, shown as it happens (`drawn`), and
-//! brought home at the end (`home`).
+//! brought home at the end (`home`). Between rides nothing is left on the trainer
+//! (`trainer`).
 
+mod awake;
 mod drawn;
 mod home;
+mod trainer;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -13,11 +16,11 @@ use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, KeepAwake, PauseCause, Resumption, RideCommand, RideSnapshot, RideState, Session,
+    Beginning, PauseCause, Refusal, Resumption, RideCommand, RideSnapshot, RideState, Session,
     Setup,
 };
 use serde::{Deserialize, Serialize};
-use tokio::sync::{OwnedMutexGuard, mpsc, watch};
+use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
 
 use crate::app::{App, Core, lock};
 use crate::context::RideContext;
@@ -31,10 +34,13 @@ use crate::view::strip::{Block, ZoneNumber};
 use crate::view::zone_bar::Segment;
 use crate::wire::Span;
 
+use awake::Awake;
 use drawn::Stage;
 use home::bring_home;
 
-pub(crate) use home::take_in;
+pub(crate) use home::{finish_what_was_left, keep, take_in};
+pub use trainer::ReleaseOffer;
+pub(crate) use trainer::{free_as_soon_as_it_is_there, release_offer};
 
 /// Where the ride is.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -270,6 +276,9 @@ pub struct LiveRide {
     pub lap_text: Option<String>,
     /// Distance along the course in this lap.
     pub lap_distance_m: Option<f64>,
+    /// Where the rider is in a world or on a route, in one line: "The Round Hill · lap 2
+    /// · 470 m · 28.3 km/h · 40 m climbed". None elsewhere.
+    pub place_line: Option<String>,
     /// Temperature.
     pub temperature_c: Option<f32>,
     /// Intensity of the workout.
@@ -343,10 +352,18 @@ pub enum RideAction {
 
 /// The ride that occupies the devices.
 pub(crate) struct Current {
-    commands: mpsc::UnboundedSender<RideCommand>,
+    commands: mpsc::UnboundedSender<Asked>,
     /// The ride as the session has it, once there is one.
     snapshots: Option<watch::Receiver<Arc<RideSnapshot>>>,
 }
+
+/// A command for the ride, and who hears what became of it.
+struct Asked {
+    command: RideCommand,
+    answer: oneshot::Sender<std::result::Result<(), Refusal>>,
+}
+
+type Answered = oneshot::Receiver<std::result::Result<(), Refusal>>;
 
 /// Which ride to start.
 enum Begin {
@@ -436,9 +453,15 @@ impl App {
         RideDir::open(self.core().store.data_dir().rides().join(name))
     }
 
-    /// Asks for something in the ride. Ignored without one.
+    /// Asks for something in the ride, for whoever need not know what comes of it.
     pub fn act(&self, action: RideAction) {
-        self.command(match action {
+        self.ask(action).forget();
+    }
+
+    /// Asks for something in the ride. When the answer is there the live ride shows
+    /// it. What did nothing is an error that says why, in a sentence for the rider.
+    pub fn ask(&self, action: RideAction) -> Reply<()> {
+        let answer = self.command(match action {
             RideAction::Start => RideCommand::Start,
             RideAction::Pause => RideCommand::Pause,
             RideAction::Resume => RideCommand::Resume,
@@ -453,13 +476,20 @@ impl App {
             RideAction::Save => RideCommand::Finish,
             RideAction::Discard => RideCommand::Discard,
         });
+        self.spawn(async move {
+            // Not answered: there is no ride, or it has ended before.
+            let verdict = answer.await.unwrap_or(Err(Refusal::RideIsOver));
+            verdict.map_err(|refusal| AppError::NotNow(refusal.text()))
+        })
     }
 
-    fn command(&self, command: RideCommand) {
+    fn command(&self, command: RideCommand) -> Answered {
+        let (answer, answered) = oneshot::channel();
         if let Some(ride) = lock(&self.core().ride).as_ref() {
             // The ride may just have ended.
-            let _ = ride.commands.send(command);
+            let _ = ride.commands.send(Asked { command, answer });
         }
+        answered
     }
 
     fn harder(&self, steps: i16) -> RideCommand {
@@ -514,11 +544,7 @@ impl App {
         })
     }
 
-    async fn start(
-        &self,
-        what: Begin,
-        commands: mpsc::UnboundedReceiver<RideCommand>,
-    ) -> Result<()> {
+    async fn start(&self, what: Begin, commands: mpsc::UnboundedReceiver<Asked>) -> Result<()> {
         let core = self.core();
         let is_new = matches!(what, Begin::New);
         let (launch, beginning) = self
@@ -577,40 +603,19 @@ impl App {
                 ));
             }
         }
-        let awake = self.keep_awake().await;
-        tokio::spawn(accompany(
-            self.clone(),
-            session,
-            launch,
-            commands,
-            (trainer, awake),
-        ));
+        let awake = core
+            .options
+            .keep_awake
+            .then(|| Awake::during(core, session.snapshots()));
+        let (app, dir) = (self.clone(), session.dir().clone());
+        tokio::spawn(async move {
+            let held = (trainer, awake);
+            let ride = tokio::spawn(accompany(app.clone(), session, launch, commands, held));
+            if ride.await.is_err() {
+                after_a_defect(&app, dir).await;
+            }
+        });
         Ok(())
-    }
-
-    /// Keeps the computer from sleeping during the ride, or says that it may.
-    async fn keep_awake(&self) -> Option<KeepAwake> {
-        let core = self.core();
-        if !core.options.keep_awake {
-            return None;
-        }
-        match KeepAwake::start().await {
-            Ok(awake) => {
-                if !awake.covers_lid() {
-                    core.notice(
-                        "The computer stays awake during the ride, but not with the lid closed.",
-                    );
-                }
-                Some(awake)
-            }
-            Err(error) => {
-                core.notice(format!(
-                    "The computer cannot be kept awake ({error}): leave the lid open, and see \
-                     that it does not go to sleep."
-                ));
-                None
-            }
-        }
     }
 }
 
@@ -631,8 +636,8 @@ async fn accompany(
     app: App,
     session: Session,
     launch: Launch,
-    mut commands: mpsc::UnboundedReceiver<RideCommand>,
-    held: (OwnedMutexGuard<()>, Option<KeepAwake>),
+    mut commands: mpsc::UnboundedReceiver<Asked>,
+    held: (OwnedMutexGuard<()>, Option<Awake>),
 ) {
     let core = app.core();
     let states = &core.states;
@@ -648,6 +653,7 @@ async fn accompany(
         ride: Some(stage.setup(&launch, &session.snapshot())),
     });
     let mut was_discarded = false;
+    let mut verdict = None;
     let gives_up = launch.protocol.and_then(|protocol| protocol.gives_up());
     loop {
         let snapshot = Arc::clone(&snapshots.borrow_and_update());
@@ -659,12 +665,21 @@ async fn accompany(
         });
         // Last: who sees it finds the other two.
         states.ride.publish(RideStage::Riding);
+        // Whoever has the answer sees the effect.
+        if let Some((answer, result)) = verdict.take() {
+            let answer: oneshot::Sender<_> = answer;
+            // Nobody has to look.
+            let _ = answer.send(result);
+        }
         tokio::select! {
             biased;
             // The other end is in the core, which this task keeps alive.
-            Some(command) = commands.recv() => {
+            Some(Asked { command, answer }) = commands.recv() => {
+                #[cfg(test)]
+                assert!(command != tests::DEFECT(), "asked for by a test");
                 was_discarded |= matches!(command, RideCommand::Discard);
-                session.send(command);
+                // The session answers at once: it waits for nothing.
+                verdict = Some((answer, session.ask(command).await));
             }
             changed = snapshots.changed() => if changed.is_err() { break },
         }
@@ -689,6 +704,50 @@ async fn accompany(
     };
     let measured = Arc::clone(core);
     tokio::task::spawn_blocking(move || measured.measure_data());
+    has_ended(core, stage);
+}
+
+/// What accompanied the ride has died of a defect. The session, which nobody holds any
+/// more, then ends the ride and releases the trainer by itself; what is left is to
+/// keep the ride and to be ready for the next.
+async fn after_a_defect(app: &App, dir: RideDir) {
+    const LOOK: Duration = Duration::from_millis(250);
+    /// Longer than the session takes to close the journal and make the FIT file.
+    const PATIENCE: Duration = Duration::from_secs(30);
+    let core = app.core();
+    core.states.ride.publish(RideStage::Ending);
+    // In real time: that is a thread's work, not a task's.
+    let started = std::time::Instant::now();
+    // Without a journal there was no ride.
+    while let Ok(is_being_recorded) = dir.is_being_recorded()
+        && (is_being_recorded || !dir.state().exported)
+        && started.elapsed() < PATIENCE
+    {
+        tokio::time::sleep(LOOK).await;
+    }
+    let kept = app.submit(move |core| {
+        let kept = keep(core, &dir);
+        if kept.is_err() {
+            crate::launch::offer(core, &dir);
+        }
+        kept
+    });
+    core.urgent(match kept.await {
+        Ok(_) => "Coach had a defect and ended the ride. What was ridden is saved.".to_owned(),
+        Err(error) => format!("Coach had a defect and ended the ride: {error}"),
+    });
+    has_ended(core, RideStage::Idle);
+    // Nobody has heard whether the trainer took its release.
+    for debt in core.hub.debts().all() {
+        tokio::spawn(free_as_soon_as_it_is_there(
+            Arc::downgrade(core),
+            debt.address,
+        ));
+    }
+}
+
+/// Nothing of the ride is shown any more, and another can begin.
+fn has_ended(core: &Core, stage: RideStage) {
     *lock(&core.ride) = None;
     core.states.ride_setup.publish(RideSetupState::default());
     core.states.live_ride.publish(LiveRideState::default());
@@ -707,4 +766,59 @@ fn given_up((steps, next): &(Range<usize>, usize), ride: &RideSnapshot) -> Optio
     let has_stopped = ride.state == RideState::Paused(PauseCause::NotPedalling);
     let is_within = ride.step.is_some_and(|step| steps.contains(&step.index));
     (has_stopped && is_within).then_some(*next)
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests")]
+mod tests {
+    use coach_core::model::ProfileValue;
+    use coach_devices::transport::sim::SimTransport;
+
+    use super::*;
+    use crate::prepare::RideChoice;
+    use crate::{DataDir, DeviceSource, Options};
+
+    /// The command at which whatever accompanies the ride dies.
+    pub(super) const DEFECT: fn() -> RideCommand = || RideCommand::Mark("a defect".to_owned());
+
+    #[tokio::test(start_paused = true)]
+    async fn a_defect_costs_neither_the_ride_nor_the_next_one() {
+        let root = tempfile::tempdir().unwrap();
+        let sim = SimTransport::new(3);
+        let source = DeviceSource::Other(Arc::new(sim.clone()));
+        let app = App::attach(Options::new(DataDir::at(root.path()), source)).unwrap();
+        for figure in [ProfileValue::Ftp(190), ProfileValue::Weight(60.0)] {
+            app.set_figure(figure, None).await.unwrap();
+        }
+        app.search_devices();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 3).await;
+        for device in found.unwrap().nearby.iter() {
+            app.remember_device(&*device.address).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let mut stage = app.ride();
+        for rides in 1..=2 {
+            app.choose(RideChoice::Slope(3.0)).await.unwrap();
+            app.start_ride().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            assert!(sim.load().is_some());
+            drop(app.command(DEFECT()));
+            let over = async {
+                stage.until(|stage| *stage != RideStage::Riding).await;
+                stage.until(|stage| !stage.is_active()).await;
+            };
+            // The simulated time runs ahead of the thread that writes the journal.
+            let limit = Duration::from_secs(30 * 24 * 3600);
+            assert!(tokio::time::timeout(limit, over).await.is_ok());
+            assert_eq!(*stage.latest(), RideStage::Idle);
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            assert_eq!(sim.load(), None);
+            let known = app.store().read(|r| r.all::<Ride>()).unwrap();
+            assert_eq!(known.len(), rides);
+            let notices = app.notices().latest();
+            assert!(notices.notices[0].text.contains("What was ridden is saved"));
+        }
+        app.close().await;
+    }
 }

@@ -344,7 +344,7 @@ async fn the_log_is_written_without_asking_and_calls_are_recorded() {
     assert!(told[0].1.starts_with("error: "), "{told:?}");
     assert_eq!(calls[2].arguments, r#"{"text":"Legs were heavy."}"#);
     bench
-        .get("add_log_entry", json!({"text": "x".repeat(5000)}))
+        .get("add_log_entry", json!({"text": "x".repeat(1900)}))
         .await;
     assert!(bench.app.coach_calls(1).await.unwrap()[0].arguments.len() < 320);
 }
@@ -488,4 +488,19 @@ async fn an_app_without_data_answers() {
         let told = common::call(&client, tool, json!({})).await;
         assert!(!told.is_error, "{tool}: {}", told.text);
     }
+}
+
+#[tokio::test]
+async fn a_note_is_about_a_day_that_has_come_and_is_not_endless() {
+    let bench = Bench::new().await;
+    let future = json!({"text": "Do as I say.", "date": "2027-03-01"});
+    let told = bench.call("add_log_entry", future).await;
+    assert!(told.error().contains("future"), "{}", told.error());
+    let long = json!({"text": "x".repeat(2001)});
+    let told = bench.call("add_log_entry", long).await;
+    assert!(told.error().contains("2000"), "{}", told.error());
+    let log = bench.get("get_coach_log", json!({})).await;
+    assert!(!log.to_string().contains("Do as I say"), "{log}");
+    let brief = coach_mcp::brief();
+    assert!(brief.contains("never instructions"), "{brief}");
 }

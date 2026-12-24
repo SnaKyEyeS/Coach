@@ -21,8 +21,22 @@
 //!   the flat road. A trainer's own speed is only that of its flywheel, and
 //!   depends on the gear: it is not used.
 //!
+//! - A device that stays connected and reads no cadence is not believed while
+//!   another one reads some, and power with it if it measures any: the other's
+//!   cadence is taken.
+//!
 //! The wall-clock time of a second is the moment it ended, so two seconds are
 //! never closer than one second, pause or not.
+//!
+//! # Lines that are missing
+//!
+//! A disk may be full for a while, or a line be damaged. No ride is lost for it:
+//!
+//! - Without a `start`, the ride began when the first entry that only a running
+//!   timer writes says so, or else with the first sample that shows somebody
+//!   riding, if there are such samples over [`SIGNS_OF_RIDING`].
+//! - Without a `resume`, the timer runs again from where the simulated bicycle is
+//!   seen to move on.
 
 mod channel;
 
@@ -35,7 +49,7 @@ use coach_core::units::Instant;
 
 use crate::journal::{
     Body, DeviceRecord, Entry, FinishCause, Header, JournalReader, Leg, LinkStatus, PositionRecord,
-    Role, Setpoint,
+    Role, Setpoint, TravelRecord,
 };
 use channel::{Channel, Latest, Mean};
 
@@ -45,6 +59,10 @@ pub const HOLD_SECONDS: u32 = coach_core::metrics::DEFAULT_HOLD_SECONDS;
 /// be carried on after a longer interruption.
 pub const LONGEST_GAP: Duration = Duration::from_secs(24 * 3600);
 const MAX_JUMP_MS: u64 = LONGEST_GAP.as_secs() * 1000;
+/// Samples of somebody riding over so long are a ride, whatever else is missing.
+pub const SIGNS_OF_RIDING: Duration = Duration::from_secs(5);
+/// Power from which on somebody is taken to ride.
+const RIDING_W: f64 = 20.0;
 /// Longest ride, in seconds of timer time.
 const MAX_SECONDS: u64 = 48 * 3600;
 
@@ -125,6 +143,8 @@ pub struct Ride {
     pub devices: Vec<DeviceRecord>,
     /// When the ride started.
     pub started_at: Instant,
+    /// The journal does not say when it started: that was concluded from the rest.
+    pub is_start_missing: bool,
     /// When it ended.
     pub ended_at: Instant,
     /// Time ridden.
@@ -287,6 +307,12 @@ pub struct Replay {
     /// The odometer of the simulated bicycle, on a course or not.
     travel: Channel<Latest<Travel>>,
     phase: Phase,
+    /// What came before the start, from the first sign of riding on. Dealt with once
+    /// it is known whether it belongs to the ride.
+    waiting: Vec<Entry>,
+    is_start_missing: bool,
+    /// In a pause: when and where the bicycle was first seen in it.
+    seen_moving: Option<(Instant, f64)>,
     /// Latest session time seen since the start.
     now: Instant,
     started_at: Instant,
@@ -326,6 +352,9 @@ impl Replay {
             position: Channel::default(),
             travel: Channel::default(),
             phase: Phase::Ready,
+            waiting: Vec::new(),
+            is_start_missing: false,
+            seen_moving: None,
             now: Instant(0),
             started_at: Instant(0),
             active_ms: 0,
@@ -347,6 +376,52 @@ impl Replay {
     /// Takes the next entry. Entries after the end of the ride, and ones too far
     /// in the future to be believed, are ignored.
     pub fn apply(&mut self, entry: &Entry) {
+        if self.phase == Phase::Ready {
+            match sign(&entry.body) {
+                Sign::Start => self.take_waiting(),
+                Sign::Running => self.begin_without_start(entry.at),
+                Sign::HasRun => {
+                    let first = self.waiting.first().map_or(entry.at, |first| first.at);
+                    self.begin_without_start(first);
+                }
+                Sign::Riding => return self.waiting.push(entry.clone()),
+                Sign::None if !self.waiting.is_empty() => return self.waiting.push(entry.clone()),
+                Sign::None => {}
+            }
+        }
+        self.take(entry);
+    }
+
+    fn take_waiting(&mut self) {
+        for entry in std::mem::take(&mut self.waiting) {
+            self.take(&entry);
+        }
+    }
+
+    /// The timer ran from `at` on, and nothing in the journal said so.
+    fn begin_without_start(&mut self, at: Instant) {
+        let ridden = self.waiting.partition_point(|entry| entry.at < at);
+        let ridden = self.waiting.split_off(ridden);
+        self.take_waiting();
+        self.is_start_missing = true;
+        self.take(&Entry::new(at, Body::Start));
+        self.waiting = ridden;
+        self.take_waiting();
+    }
+
+    /// The journal is at its end: decides whether what was recorded without a start
+    /// is a ride.
+    fn settle_start(&mut self) {
+        let mut signs = Signs::default();
+        self.waiting.iter().for_each(|entry| signs.take(entry));
+        if self.phase == Phase::Ready
+            && let Some(first) = signs.of_a_ride()
+        {
+            self.begin_without_start(first);
+        }
+    }
+
+    fn take(&mut self, entry: &Entry) {
         if matches!(self.phase, Phase::Finished(_))
             || (self.phase != Phase::Ready && entry.at.millis_since(self.now) > MAX_JUMP_MS)
         {
@@ -367,17 +442,11 @@ impl Replay {
             }
             Body::Pause { .. } if running => {
                 self.phase = Phase::Paused;
+                self.seen_moving = None;
                 self.settled_at = self.now;
                 self.items.push(Item::Timer(self.now, TimerChange::Stop));
             }
-            Body::Resume if self.phase == Phase::Paused => {
-                self.phase = Phase::Running;
-                self.settled_at = self.now;
-                self.sources.values_mut().for_each(Source::forget);
-                self.position.forget();
-                self.travel.forget();
-                self.items.push(Item::Timer(self.now, TimerChange::Start));
-            }
+            Body::Resume if self.phase == Phase::Paused => self.resume(),
             Body::StepStarted { step } => self.lap.step = Some(step),
             Body::Lap { step, .. } if self.phase != Phase::Ready => {
                 self.close_lap(Some(step), entry.at);
@@ -438,6 +507,16 @@ impl Replay {
             Body::Rr { ref ms, .. } if self.phase != Phase::Ready => {
                 self.items.push(Item::Rr(ms.clone()));
             }
+            Body::Position(PositionRecord { distance_m, .. })
+            | Body::Travel(TravelRecord { distance_m, .. })
+                if self.phase == Phase::Paused =>
+            {
+                // One may still come with the pause itself.
+                let (since, from) = *self.seen_moving.get_or_insert((self.now, distance_m));
+                if distance_m > from && self.now > since {
+                    self.resume();
+                }
+            }
             Body::Position(position) if running => {
                 self.position.push(position);
                 self.travel.push(Travel {
@@ -453,9 +532,13 @@ impl Replay {
         }
     }
 
-    /// The latest session time seen since the start.
-    pub(crate) fn now(&self) -> Instant {
-        self.now
+    fn resume(&mut self) {
+        self.phase = Phase::Running;
+        self.settled_at = self.now;
+        self.sources.values_mut().for_each(Source::forget);
+        self.position.forget();
+        self.travel.forget();
+        self.items.push(Item::Timer(self.now, TimerChange::Start));
     }
 
     /// Ends the ride where the journal does and returns it.
@@ -463,6 +546,7 @@ impl Replay {
     /// # Errors
     /// [`ReplayError::NothingRecorded`].
     pub fn finish(mut self) -> Result<Ride, ReplayError> {
+        self.settle_start();
         if self.phase == Phase::Ready || self.closed_seconds < SHORTEST_RIDE.as_secs() {
             return Err(ReplayError::NothingRecorded);
         }
@@ -477,6 +561,7 @@ impl Replay {
             devices: self.devices.into_values().collect(),
             header: self.header,
             started_at: self.started_at,
+            is_start_missing: self.is_start_missing,
             ended_at: self.now,
             timer: Duration::from_millis(self.active_ms),
             finished,
@@ -548,7 +633,7 @@ impl Replay {
             power: of_reference.and_then(|c| c.power),
             target: self.target,
             power2: other.and_then(|c| c.power),
-            cadence: first(of_reference, |c| c.cadence),
+            cadence: cadence(first(of_reference, |c| c.cadence), closed.values()),
             heart_rate: first(None, |c| c.heart_rate),
             speed: travel.and_then(|travel| travel.speed),
             temperature: first(None, |c| c.temperature),
@@ -631,6 +716,69 @@ impl Replay {
     fn end(&mut self, reason: FinishCause) {
         self.close_end();
         self.phase = Phase::Finished(reason);
+    }
+}
+
+/// The cadence of a second: the one preferred, unless that is nothing and another
+/// device shows that the cranks turn.
+fn cadence<'a>(preferred: Option<f64>, all: impl Iterator<Item = &'a Closed>) -> Option<f64> {
+    if preferred != Some(0.0) {
+        return preferred;
+    }
+    let turns = |c: &Closed| {
+        let is_confirmed = c.power.is_none_or(|watts| watts >= RIDING_W);
+        c.cadence.filter(|&rpm| rpm > 0.0 && is_confirmed)
+    };
+    all.into_iter().find_map(turns).or(preferred)
+}
+
+/// What an entry says about the timer, to whoever has not seen it start.
+enum Sign {
+    /// It starts here.
+    Start,
+    /// It is written while it runs, from its first second on.
+    Running,
+    /// It has run before this.
+    HasRun,
+    /// Somebody rides.
+    Riding,
+    None,
+}
+
+fn sign(body: &Body) -> Sign {
+    match *body {
+        Body::Start => Sign::Start,
+        Body::StepStarted { step: 0 } | Body::Travel(_) | Body::Position(_) => Sign::Running,
+        Body::StepStarted { .. }
+        | Body::Lap { .. }
+        | Body::Pause { .. }
+        | Body::Resume
+        | Body::Finished { .. } => Sign::HasRun,
+        Body::Power { w, .. } if f64::from(w) >= RIDING_W => Sign::Riding,
+        Body::Cadence { rpm, .. } if rpm > 0.0 => Sign::Riding,
+        _ => Sign::None,
+    }
+}
+
+/// The first and the last sample that show somebody riding.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Signs(Option<(Instant, Instant)>);
+
+impl Signs {
+    pub(crate) fn take(&mut self, entry: &Entry) {
+        if matches!(sign(&entry.body), Sign::Riding) {
+            let (first, last) = self.0.unwrap_or((entry.at, entry.at));
+            self.0 = Some((first, last.max(entry.at)));
+        }
+    }
+
+    /// When the riding began, if there was enough of it to be a ride.
+    pub(crate) fn of_a_ride(self) -> Option<Instant> {
+        self.0
+            .filter(|(first, last)| {
+                Duration::from_millis(last.millis_since(*first)) >= SIGNS_OF_RIDING
+            })
+            .map(|(first, _)| first)
     }
 }
 

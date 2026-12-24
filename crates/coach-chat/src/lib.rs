@@ -16,6 +16,7 @@
 
 mod backend;
 mod claude;
+mod context;
 mod digest;
 mod scripted;
 mod service;

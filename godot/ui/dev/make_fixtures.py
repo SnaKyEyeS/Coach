@@ -326,6 +326,13 @@ def core_words(data):
             for one in day["cards"]:
                 one["description"] = one["notes"]
                 one["status_text"] = status_words[one["status"]]
+                one["actions"] = (["open_ride"] if one["ride"] else ["restore"] if one["status"] == "skipped"
+                                  else ["ride", "move", "skip"])
+    today = dt.date.fromisoformat(calendar_state["today"])
+    calendar_state.update({"month": f"{today:%B %Y}", "month_before": "2026-11-01", "month_after": "2027-01-01",
+                           "days_to_come": [{"date": str(today + dt.timedelta(days=i)),
+                                             "label": f"{today + dt.timedelta(days=i):%a %d %b}"}
+                                            for i in range(14)]})
     calendar_state["next"]["description"] = calendar_state["next"]["notes"]
     calendar_state["next"]["workout"]["sentence"] = calendar_state["next"]["notes"]
     calendar_state["coach_line"] = {
@@ -334,10 +341,15 @@ def core_words(data):
                 "efforts, so Friday goes to 3 × 12."}
     for one in data["reviews"].values():
         one["upload_page"] = None
+        share = one["figures"].get("intensity")
+        one["figures"]["intensity_text"] = None if share is None else f"{share * 100:.0f} % of FTP"
         if one["planned"]:
             one["planned"].update({"verdict": "as_planned", "verdict_text": "done as planned"})
-    states["sync"].update({"compare_problem": None, "compared_unix_ms": None, "differences": []})
+    states["sync"].update({"compare_problem": None, "compared_unix_ms": None, "differences": [], "would_mirror": None})
     states["rider"]["tests"] = []
+    states["rider"]["bike_is_assumed"] = False
+    for one in states["proposals"]["pending"]:
+        one.update({"cannot_undo": None, "warnings": []})
     states["system"] = {"coach": {"ready": {"subscription": "Team"}},
                         "data_directory": "/home/rider/.local/share/coach", "data_size": "48 MB",
                         "data_size_bytes": 48000000, "theme": "system", "unavailable": [], "zoom_percent": 100}
@@ -404,6 +416,18 @@ def core_words(data):
     active = states["plan"]["active"]
     active["goal_text"] = "Sat 3 Apr 2027 · in 101 days"
     active["week_text"] = f"Week {active['current_week'] + 1} of {len(active['weeks'])}"
+
+    for snapshot in data["replay"]:
+        snapshot["live"]["place_line"] = None
+    for device in states["devices"].get("remembered", []):
+        device["release"] = None
+    states["sync"]["question"] = None
+    for one in states["proposals"]["pending"]:
+        for line in one.get("lines", []):
+            line.update({"fields": [], "workout": None})
+    for item in states["settings"]["items"]:
+        item["confirm"] = None
+    states["system"]["backup_text"] = "Backed up today."
 
     for snapshot in data["replay"]:
         snapshot["live"].update({"adherence_text": "on target", "is_paused": False, "standstill": None,

@@ -367,7 +367,8 @@ impl RideContext {
     }
 }
 
-const NO_FTP: &str = "Your FTP is not set: enter it in the rider profile.";
+const NO_FTP: &str =
+    "Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it.";
 
 /// Looks at the choices again after a change of them or of the data.
 pub(crate) fn refresh(core: &Core) {
@@ -409,17 +410,25 @@ fn make(core: &Core) -> Result<Made> {
     let Some(meaning) = meaning(core, &choice, &place)? else {
         return Ok(made);
     };
+    let context = &meaning.context;
+    let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
+    let known = ftp.or(on.judge().ftp);
+    let assumed = protocol.and_then(FtpProtocol::assumed_ftp);
     let judge = Judge {
-        ftp: ftp.or(on.judge().ftp),
+        ftp: known.or(assumed),
         zones: on.judge().zones,
     };
-    let context = &meaning.context;
+    if let (None, Some(Watts(assumed))) = (known, assumed) {
+        made.remarks.push(format!(
+            "Your FTP is not set: the test begins as for an FTP of {assumed} W and finds yours. \
+             Its zones and its load mean little."
+        ));
+    }
     if judge.ftp.is_none() {
         made.problems.push(NO_FTP.to_owned());
     }
     let workout = context.workout.as_ref();
     let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
-    let protocol = workout.and_then(FtpProtocol::of);
     if let Some(why) = protocol.and_then(FtpProtocol::unavailable) {
         made.problems.push(why.to_owned());
     }
@@ -575,6 +584,10 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
     let today = rider.profile.on(rider.today);
     let ftp = ftp
         .or_else(|| today.ftp_indoors())
+        .or_else(|| {
+            let protocol = context.workout.as_ref().and_then(FtpProtocol::of)?;
+            protocol.assumed_ftp()
+        })
         .ok_or_else(|| AppError::NotReady(vec![NO_FTP.to_owned()]))?;
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
     let base = &core.options.ride;

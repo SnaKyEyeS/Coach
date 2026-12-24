@@ -162,27 +162,38 @@ fn write<S: Sink>(
     report: &mpsc::Sender<Result<(), String>>,
     shared: &Shared,
 ) {
-    let mut is_failing = false;
+    // Why the last write failed, and how many entries were lost since one went well.
+    let mut failure: Option<(String, u64)> = None;
     while let Ok(message) = messages.recv() {
         shared.busy_since.store(shared.millis(), Ordering::Relaxed);
-        let (result, is_entry) = match message {
-            Message::Entry(entry) => (writer.append(&entry), true),
-            Message::Tick(now) => (writer.tick(now), false),
+        let (result, written) = match message {
+            Message::Entry(entry) => (writer.append(&entry), Some(entry.at)),
+            Message::Tick(now) => (writer.tick(now), None),
         };
         shared.busy_since.store(IDLE, Ordering::Relaxed);
         shared.waiting.fetch_sub(1, Ordering::Relaxed);
         match result {
             // Only an entry that was written shows that it works again: a tick
             // often has nothing to do.
-            Ok(()) if is_failing && is_entry => {
-                is_failing = false;
-                let _ = report.send(Ok(()));
+            Ok(()) => {
+                if let Some(at) = written
+                    && let Some((error, lost)) = failure.take()
+                {
+                    // They are not written now: the replay does without any line,
+                    // and one out of its time would only mislead it.
+                    let message = format!("{lost} entries lost: {error}");
+                    // If this is lost as well, nothing more is.
+                    let _ = writer.append(&Entry::new(at, Body::Diagnostic { message }));
+                    let _ = report.send(Ok(()));
+                }
             }
             // One bad value; the journal itself is fine.
-            Ok(()) | Err(WriteError::Unreadable) => {}
+            Err(WriteError::Unreadable) => {}
             Err(WriteError::Io(error)) => {
-                is_failing = true;
-                let _ = report.send(Err(error.to_string()));
+                let error = error.to_string();
+                let lost = failure.take().map_or(0, |(_, lost)| lost);
+                failure = Some((error.clone(), lost + u64::from(written.is_some())));
+                let _ = report.send(Err(error));
             }
         }
     }
@@ -288,6 +299,9 @@ pub(crate) mod tests {
         recorder.record(entry(31));
         settle(&recorder);
         assert_eq!(recorder.health(), Ok(()));
+        // The hole is told in the journal.
+        let content = String::from_utf8(disk.content.lock().map_err(|_| "poisoned")?.clone())?;
+        assert!(content.contains("28 entries lost"), "{content}");
         Ok(())
     }
 

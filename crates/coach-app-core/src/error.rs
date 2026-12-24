@@ -15,6 +15,12 @@ pub enum AppError {
     /// It makes no sense now.
     #[error("{0}")]
     NotNow(&'static str),
+    /// It cannot be, beside what is there. Why, in a sentence.
+    #[error("{0}")]
+    Conflict(String),
+    /// The value is not one that is taken. Why, in a sentence.
+    #[error("{0}")]
+    Invalid(String),
     /// A ride cannot start yet: everything that is missing, a sentence each.
     #[error("{}", .0.join(" "))]
     NotReady(Vec<String>),
@@ -24,6 +30,9 @@ pub enum AppError {
     /// A device cannot be used so.
     #[error(transparent)]
     Device(#[from] HubError),
+    /// The trainer did not take its release.
+    #[error("the trainer could not be released: {0}. Unplug it for a moment.")]
+    NotReleased(coach_devices::control::ControlError),
     /// Devices cannot be searched for.
     #[error(transparent)]
     Search(#[from] coach_devices::transport::TransportError),

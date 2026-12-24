@@ -1,0 +1,505 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use coach_core::model::settings::{self, SettingValue};
+use coach_core::model::{
+    Bike, Conversation, CourseInfo, Device, LibraryWorkout, LogEntry, Message, Plan,
+    PlannedSession, ProfileEntry, Proposal, Ride, SyncState,
+};
+use jiff::{Timestamp, ToSpan as _};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+use super::{SetAside, samples};
+use crate::schema::{MIGRATIONS, Migration, migrate};
+use crate::{DataDir, Entity, Error, Reader, Store};
+
+const NEXT: Migration = Migration {
+    name: "next",
+    sql: "UPDATE plan SET data = json_set(data, '$.name', 'Migrated')",
+};
+
+/// The database that version `version` of the app wrote, with [`samples`] in it.
+fn fixture(version: usize) -> PathBuf {
+    let name = format!("{}/fixtures/v{version}.db", env!("CARGO_MANIFEST_DIR"));
+    name.into()
+}
+
+/// A data directory with nothing but that database, as somebody has it who used that
+/// version.
+fn directory_of(version: usize) -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    fs::copy(fixture(version), root.path().join("coach.db")).unwrap();
+    root
+}
+
+fn open_at(root: &Path, now: Timestamp) -> Store {
+    Store::open_with_clock(DataDir::at(root), Arc::new(move || now)).unwrap()
+}
+
+fn open(root: &Path) -> Store {
+    open_at(root, samples::now())
+}
+
+/// What a store has told of so far, and what it will.
+fn listen(store: &Store) -> Arc<Mutex<Vec<SetAside>>> {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&told);
+    store.on_set_aside(move |rows| heard.lock().unwrap().extend_from_slice(rows));
+    told
+}
+
+/// The tables of the entities.
+fn tables(connection: &Connection) -> Vec<String> {
+    let sql = "SELECT m.name FROM sqlite_schema m WHERE m.type = 'table' AND EXISTS
+               (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'data')";
+    let mut statement = connection.prepare(sql).unwrap();
+    let names = statement.query_map([], |row| row.get(0)).unwrap();
+    names.map(Result::unwrap).collect()
+}
+
+/// Every row of the entities' tables, as text.
+fn rows(database: &Path) -> BTreeMap<String, String> {
+    let connection = Connection::open(database).unwrap();
+    let mut rows = BTreeMap::new();
+    for table in tables(&connection) {
+        let sql = format!(
+            "SELECT id, format('%s %s %d %d %d %s', key, source, revision, created_ms,
+             updated_ms, data) FROM {table}"
+        );
+        let mut statement = connection.prepare(&sql).unwrap();
+        let read = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+        for (id, row) in read.unwrap().map(Result::<(String, String), _>::unwrap) {
+            rows.insert(format!("{table} {id}"), row);
+        }
+    }
+    rows
+}
+
+/// How many rows of each table can be read, by table.
+fn readable(store: &Store) -> BTreeMap<&'static str, u32> {
+    fn count<T: Entity>(reader: &Reader<'_>, counts: &mut BTreeMap<&'static str, u32>) {
+        counts.insert(T::TABLE, reader.all::<T>().unwrap().len() as u32);
+    }
+    let read = store.read(|reader| {
+        let mut counts = BTreeMap::new();
+        count::<ProfileEntry>(reader, &mut counts);
+        count::<Bike>(reader, &mut counts);
+        count::<Device>(reader, &mut counts);
+        count::<LibraryWorkout>(reader, &mut counts);
+        count::<Plan>(reader, &mut counts);
+        count::<PlannedSession>(reader, &mut counts);
+        count::<Ride>(reader, &mut counts);
+        count::<CourseInfo>(reader, &mut counts);
+        count::<Proposal>(reader, &mut counts);
+        count::<LogEntry>(reader, &mut counts);
+        count::<Conversation>(reader, &mut counts);
+        count::<Message>(reader, &mut counts);
+        count::<SyncState>(reader, &mut counts);
+        Ok(counts)
+    });
+    read.unwrap()
+}
+
+/// How many there are.
+fn present(database: &Path) -> BTreeMap<String, u32> {
+    let connection = Connection::open(database).unwrap();
+    let count = |table: &String| {
+        let sql = format!("SELECT count(*) FROM {table}");
+        connection.query_row(&sql, [], |row| row.get(0)).unwrap()
+    };
+    let tables = tables(&connection);
+    tables.iter().map(|t| (t.clone(), count(t))).collect()
+}
+
+/// If this fails, a stored type has changed: see "Changing what is stored" in
+/// `schema.rs`.
+#[test]
+fn what_is_written_is_what_this_version_writes() {
+    let root = tempfile::tempdir().unwrap();
+    let store = open(root.path());
+    store.write(samples::write).unwrap();
+    let path = fixture(MIGRATIONS.len());
+    if !path.exists() && std::env::var_os("COACH_WRITE_FIXTURE").is_some() {
+        store.copy_to(&path).unwrap();
+    }
+    let (now, then) = (rows(&root.path().join("coach.db")), rows(&path));
+    for (row, then) in &then {
+        assert_eq!(
+            now.get(row),
+            Some(then),
+            "{row} is stored otherwise than version {} does: this needs a migration",
+            MIGRATIONS.len()
+        );
+    }
+    assert_eq!(now.len(), then.len());
+}
+
+/// The promise to whoever has data: the directory of each version ever used opens, and
+/// nothing in it is lost.
+#[test]
+fn the_data_of_every_version_is_read_whole() {
+    for version in 1..=MIGRATIONS.len() {
+        let root = directory_of(version);
+        let database = root.path().join("coach.db");
+        let before = present(&database);
+        assert!(before.values().sum::<u32>() > 30, "{before:?}");
+        let store = open(root.path());
+        let told = listen(&store);
+        let read = readable(&store);
+        let read: BTreeMap<String, u32> = read
+            .into_iter()
+            .map(|(t, count)| (t.to_owned(), count))
+            .collect();
+        // A table that is new has nothing from before.
+        for (table, count) in &before {
+            assert_eq!(read.get(table), Some(count), "version {version}, {table}");
+        }
+        let settings = store.read(|reader| reader.settings()).unwrap();
+        assert!(settings.iter().any(|state| state.is_set));
+        assert_eq!(*told.lock().unwrap(), [], "version {version}");
+        // And every setting that was set is one still, or was moved by a migration.
+        let connection = Connection::open(&database).unwrap();
+        let mut keys = connection.prepare("SELECT key FROM setting").unwrap();
+        for key in keys.query_map([], |row| row.get::<_, String>(0)).unwrap() {
+            let key = key.unwrap();
+            assert!(settings::find(&key).is_some(), "version {version}, {key}");
+        }
+        let has_copy = store.last_backup() == Some(samples::now());
+        assert!(has_copy, "version {version}");
+    }
+}
+
+/// A released migration is never edited: a new database is made exactly as the old ones
+/// were.
+#[test]
+fn released_migrations_are_what_they_were() {
+    let schema = |connection: &Connection| -> Vec<(String, Option<String>)> {
+        let sql = "SELECT name, sql FROM sqlite_schema ORDER BY name";
+        let mut statement = connection.prepare(sql).unwrap();
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+        rows.unwrap().map(Result::unwrap).collect()
+    };
+    for version in 1..=MIGRATIONS.len() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection, &MIGRATIONS[..version], samples::now()).unwrap();
+        let then = Connection::open(fixture(version)).unwrap();
+        assert_eq!(schema(&connection), schema(&then), "version {version}");
+    }
+}
+
+/// Changes the content of rows behind the store's back.
+fn alter(root: &Path, table: &str, change: impl Fn(&mut Value)) {
+    let connection = Connection::open(root.join("coach.db")).unwrap();
+    let sql = format!("SELECT id, data FROM {table}");
+    let mut statement = connection.prepare(&sql).unwrap();
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    let rows: Vec<(String, String)> = rows.unwrap().map(Result::unwrap).collect();
+    for (id, data) in rows {
+        let mut data = serde_json::from_str(&data).unwrap();
+        change(&mut data);
+        let sql = format!("UPDATE {table} SET data = ?2 WHERE id = ?1");
+        connection.execute(&sql, (id, data.to_string())).unwrap();
+    }
+}
+
+/// What a build of another day has written besides is no reason not to read a row.
+#[test]
+fn a_field_that_is_not_known_is_passed_over() {
+    let root = directory_of(1);
+    let path = root.path();
+    // Each kind of object there is, by the place where it is found.
+    let places: &[(&str, &[&str])] = &[
+        ("profile_entry", &["", "/value/heart_rate_zones"]),
+        ("bike", &["", "/gearing"]),
+        ("device", &[""]),
+        ("plan", &["", "/goal", "/phases/0"]),
+        ("workout", &[""]),
+        ("course", &[""]),
+        (
+            "ride",
+            &[
+                "",
+                "/journal",
+                "/facts",
+                "/facts/shape/0",
+                "/facts/best_powers/0",
+                "/annotations",
+            ],
+        ),
+        ("planned_session", &["", "/workout", "/workout/origin"]),
+        (
+            "proposal",
+            &[
+                "",
+                "/draft",
+                "/draft/changes/0/set_profile",
+                "/draft/changes/1/set_setting",
+                "/draft/changes/4/replace_session",
+                "/draft/changes/4/replace_session/session",
+                "/draft/changes/10/create_plan",
+                "/draft/changes/10/create_plan/sessions/0",
+                "/draft/changes/10/create_plan/workouts/0",
+                "/decision",
+                "/decision/reversal/0/thing",
+                "/decision/reversal/0/thing/before",
+            ],
+        ),
+        ("log_entry", &[""]),
+        ("conversation", &[""]),
+        ("message", &[""]),
+        ("sync_state", &["", "/pending"]),
+    ];
+    for (table, places) in places {
+        let found = Mutex::new(0);
+        alter(path, table, |data| {
+            for place in *places {
+                if let Some(Value::Object(object)) = data.pointer_mut(place) {
+                    object.insert("from_another_day".to_owned(), json!({"a": [1]}));
+                    *found.lock().unwrap() += 1;
+                }
+            }
+        });
+        assert!(*found.lock().unwrap() >= places.len(), "{table}");
+    }
+    let store = open(path);
+    let told = listen(&store);
+    let present = present(&path.join("coach.db"));
+    for (table, count) in readable(&store) {
+        assert_eq!(present[table], count, "{table}: {:?}", told.lock().unwrap());
+    }
+}
+
+/// The scenario of the review: one row of the calendar does not parse any more.
+#[test]
+fn a_row_that_cannot_be_read_is_told_and_the_others_are_there() {
+    let root = directory_of(1);
+    alter(root.path(), "planned_session", |data| {
+        if data["title"] == "Skipped" {
+            data["status"] = json!("somewhere else");
+        }
+    });
+    let store = open(root.path());
+    let sessions = || {
+        let read = store.read(|reader| reader.all::<PlannedSession>());
+        read.unwrap()
+    };
+    assert_eq!(sessions().len(), 2);
+    let told = listen(&store);
+    // Once, however often it is come upon.
+    sessions();
+    let told = told.lock().unwrap().clone();
+    let [row] = &told[..] else {
+        panic!("{told:?}");
+    };
+    assert_eq!(
+        row.sentence,
+        "The planned session \"Skipped\" of 2026-12-26 cannot be read and is left out. \
+         It is still in the data."
+    );
+    assert!(row.reason.contains("somewhere else"), "{}", row.reason);
+
+    // Asked for by name it is not taken for missing, and it is not written over.
+    let id = row.id.parse().unwrap();
+    let found = store.read(|reader| reader.get::<PlannedSession>(id));
+    assert!(matches!(found, Err(Error::Unreadable { .. })), "{found:?}");
+    // To whoever only looks at something else with it, it is not there.
+    let found = store.read(|reader| reader.find::<PlannedSession>(id));
+    assert_eq!(found.unwrap(), None);
+    let found = store.write(|writer| writer.find::<PlannedSession>(id));
+    assert!(matches!(found, Err(Error::Unreadable { .. })), "{found:?}");
+    let edited = store.write(|writer| writer.edit::<PlannedSession>(id, |_| {}));
+    assert!(matches!(edited, Err(Error::Unreadable { .. })));
+    assert_eq!(present(&root.path().join("coach.db"))["planned_session"], 3);
+}
+
+/// Whatever it is that cannot be read: the rider learns which one.
+#[test]
+fn every_kind_has_something_to_be_known_by() {
+    let root = directory_of(1);
+    let connection = Connection::open(root.path().join("coach.db")).unwrap();
+    for (table, name) in [
+        (
+            "profile_entry",
+            "The profile value \"birth_year from 2026-12-03\"",
+        ),
+        ("device", "The device \"Everything\""),
+        ("workout", "The workout \"Sweet spot\""),
+        ("ride", "The ride \"Before dinner\" of 2026-12-24"),
+        ("message", "The message \"Words."),
+        ("sync_state", "The sync state \"course "),
+    ] {
+        // One field less, whichever comes first that the type cannot do without.
+        let sql = format!("UPDATE {table} SET data = json_remove(data, ?1)");
+        let field = match table {
+            "profile_entry" => "$.value",
+            "device" => "$.capabilities",
+            "workout" => "$.workout.steps",
+            "ride" => "$.origin",
+            "message" => "$.speaker",
+            _ => "$.target",
+        };
+        connection.execute(&sql, [field]).unwrap();
+        let store = open(root.path());
+        readable(&store);
+        let told = listen(&store);
+        let told = told.lock().unwrap();
+        let is_told = told.iter().any(|row| row.sentence.starts_with(name));
+        assert!(is_told, "{name}: {told:#?}");
+    }
+}
+
+/// A field renamed without a migration: the rider has one sentence, not a hundred.
+#[test]
+fn many_of_a_kind_are_told_as_one() {
+    let root = directory_of(1);
+    alter(root.path(), "sync_state", |data| {
+        data.as_object_mut().unwrap().remove("target");
+    });
+    alter(root.path(), "bike", |data| {
+        data.as_object_mut().unwrap().remove("name");
+    });
+    let store = open(root.path());
+    readable(&store);
+    let told = listen(&store);
+    let sentences = SetAside::tell(&told.lock().unwrap());
+    assert_eq!(sentences.len(), 2, "{sentences:#?}");
+    assert!(sentences[0].starts_with("The bike cannot be read"));
+    assert!(sentences[1].starts_with("7 things of the kind \"sync state\""));
+}
+
+#[test]
+fn a_setting_that_is_not_taken_any_more_is_told() {
+    let root = directory_of(1);
+    let connection = Connection::open(root.path().join("coach.db")).unwrap();
+    let sql = "UPDATE setting SET value = '\"huge\"' WHERE key = 'interface.zoom'";
+    connection.execute(sql, []).unwrap();
+    let store = open(root.path());
+    let told = listen(&store);
+    let settings = store.read(|reader| reader.settings()).unwrap();
+    let zoom = settings
+        .iter()
+        .find(|state| state.spec.key == "interface.zoom");
+    assert!(matches!(zoom.unwrap().value, SettingValue::Integer(100)));
+    let told = told.lock().unwrap();
+    assert!(told[0].sentence.contains("is at its default"), "{told:?}");
+}
+
+/// The names of the copies.
+fn copies(root: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(root.join("backups")) else {
+        return Vec::new();
+    };
+    let mut names: Vec<_> = entries
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn there_is_a_copy_of_each_day_and_not_of_all_days() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let day = |days: i64| {
+        let time = samples::now() + (days * 24).hours();
+        open_at(path, time)
+    };
+    let store = day(0);
+    store.write(samples::write).unwrap();
+    assert_eq!(copies(path), [""; 0]);
+    assert_eq!(store.last_backup(), None);
+    drop(store);
+    // At the next start, and once a day.
+    assert_eq!(day(0).last_backup(), Some(samples::now()));
+    day(0);
+    assert_eq!(copies(path), ["2026-12-24T18-00-00Z.db"]);
+    let copy = path.join("backups").join(&copies(path)[0]);
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&copy), 0o600);
+    assert_eq!(mode(&path.join("backups")), 0o700);
+    assert_eq!(rows(&copy), rows(&path.join("coach.db")));
+
+    for days in 1..20 {
+        assert_eq!(day(days).backup_problem(), None);
+    }
+    let kept = copies(path);
+    assert_eq!(kept.len(), 14, "{kept:?}");
+    assert_eq!(kept[13], "2027-01-12T18-00-00Z.db");
+    assert_eq!(kept[0], "2026-12-30T18-00-00Z.db");
+}
+
+/// Whoever takes a copy back has what there was.
+#[test]
+fn a_copy_can_take_the_place_of_the_database() {
+    let root = directory_of(1);
+    let path = root.path();
+    drop(open(path));
+    let before = rows(&path.join("coach.db"));
+    fs::write(path.join("coach.db"), "no database").unwrap();
+    for extra in ["coach.db-wal", "coach.db-shm"] {
+        let _ = fs::remove_file(path.join(extra));
+    }
+    let failed = Store::open(DataDir::at(path)).unwrap_err().to_string();
+    assert!(failed.contains("not a database"), "{failed}");
+    let copy = path.join("backups").join(&copies(path)[0]);
+    fs::copy(copy, path.join("coach.db")).unwrap();
+    open(path);
+    assert_eq!(rows(&path.join("coach.db")), before);
+}
+
+#[test]
+fn a_copy_that_cannot_be_made_is_told_and_no_migration_goes_without() {
+    let root = directory_of(1);
+    let path = root.path();
+    fs::write(path.join("backups"), "in the way").unwrap();
+    let store = open(path);
+    assert!(store.backup_problem().is_some());
+    drop(store);
+    let before = rows(&path.join("coach.db"));
+    let two = [MIGRATIONS[0], NEXT];
+    let next = || {
+        let clock = Arc::new(samples::now);
+        Store::open_with_migrations(DataDir::at(path), clock, &two)
+    };
+    assert!(matches!(next(), Err(Error::Io { .. })));
+    assert_eq!(rows(&path.join("coach.db")), before);
+
+    fs::remove_file(path.join("backups")).unwrap();
+    let store = next().unwrap();
+    let plans = store.read(|reader| reader.all::<Plan>()).unwrap();
+    assert_eq!(plans[0].data.name, "Migrated");
+    let all = copies(path);
+    assert_eq!(
+        all,
+        [
+            "2026-12-24T18-00-00Z-before-version-2.db",
+            "2026-12-24T18-00-00Z.db"
+        ]
+    );
+    // What was before: the app of that day can go on with it.
+    assert_eq!(rows(&path.join("backups").join(&all[0])), before);
+}
+
+/// The owner starts yesterday's Coach on today's data.
+#[test]
+fn the_data_of_a_newer_app_is_left_alone() {
+    let root = directory_of(1);
+    let path = root.path();
+    let clock = Arc::new(samples::now);
+    let two = [MIGRATIONS[0], NEXT];
+    drop(Store::open_with_migrations(DataDir::at(path), clock, &two).unwrap());
+    let files = || (copies(path), rows(&path.join("coach.db")));
+    let before = files();
+    let refused = Store::open(DataDir::at(path)).unwrap_err();
+    assert!(matches!(
+        refused,
+        Error::NewerDatabase { found: 2, known: 1 }
+    ));
+    let words = refused.to_string();
+    assert!(words.contains("newer Coach"), "{words}");
+    assert_eq!(files(), before);
+}

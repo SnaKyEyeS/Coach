@@ -112,6 +112,11 @@
       "id": "01a29eb2-1280-7ebb-b1d4-93d2e85a4d97"
     }
   },
+  "delete_log_entry": {
+    "delete_log_entry": {
+      "id": "01a29eb2-1280-7e33-8659-3673124fc84e"
+    }
+  },
   "delete_plan": {
     "delete_plan": {
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
@@ -141,6 +146,12 @@
   "dismiss_notice": {
     "dismiss_notice": {
       "id": 1
+    }
+  },
+  "edit_log_entry": {
+    "edit_log_entry": {
+      "id": "01a29eb2-1280-7e33-8659-3673124fc84e",
+      "text": "Slept well."
     }
   },
   "export_plan": {
@@ -180,6 +191,11 @@
   "library_workout": {
     "library_workout": {
       "id": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
+    }
+  },
+  "make_fit_file": {
+    "make_fit_file": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
   "measure_data": "measure_data",
@@ -243,6 +259,11 @@
   },
   "pull_profile": "pull_profile",
   "reindex_rides": "reindex_rides",
+  "release_trainer": {
+    "release_trainer": {
+      "address": "00:11:22:33:44:55"
+    }
+  },
   "reload_worlds": "reload_worlds",
   "remember_device": {
     "remember_device": {
@@ -325,6 +346,11 @@
   "show_fitness": {
     "show_fitness": {
       "days": 90
+    }
+  },
+  "show_month": {
+    "show_month": {
+      "of": "2026-12-01"
     }
   },
   "show_this_week": "show_this_week",

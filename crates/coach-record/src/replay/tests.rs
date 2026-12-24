@@ -297,3 +297,137 @@ fn a_damaged_time_cannot_make_an_endless_ride() -> Result<(), ReplayError> {
     assert_eq!(ride.seconds().count(), 3);
     Ok(())
 }
+
+// ---- Lines that are missing --------------------------------------------------
+
+fn travel(distance_m: f64) -> Body {
+    Body::Travel(TravelRecord {
+        distance_m,
+        speed_mps: 8.0,
+    })
+}
+
+/// A minute of riding from this second on, as a session writes it.
+fn riding(from_s: u64, w: i16) -> Vec<(u64, Body)> {
+    (0..60)
+        .flat_map(|second| {
+            let at = (from_s + second) * 1000;
+            [
+                (at + 500, power(PEDALS, w)),
+                (at + 1000, travel(((from_s + second + 1) * 8) as f64)),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn a_ride_whose_start_is_missing_is_a_ride() -> Result<(), ReplayError> {
+    // Waiting on the bike with the strap on, then the disk is full for the start.
+    let mut entries = vec![
+        (0, Body::HeartRate { src: 3, bpm: 70 }),
+        (900, power(PEDALS, 3)),
+    ];
+    entries.extend(riding(100, 150));
+    let ride = replay(&entries)?;
+    assert!(ride.is_start_missing);
+    assert_eq!(ride.started_at, Instant(101_000));
+    assert_eq!(ride.timer, Duration::from_secs(59));
+
+    // Only the line itself is damaged: what is written right after it says when.
+    entries.insert(2, (100_250, Body::StepStarted { step: 0 }));
+    let ride = replay(&entries)?;
+    assert_eq!(ride.started_at, Instant(100_250));
+
+    // With the line it is no other ride than before.
+    entries.insert(2, (100_250, Body::Start));
+    let whole = replay(&entries)?;
+    assert!(!whole.is_start_missing);
+    assert_eq!((whole.timer, whole.elapsed()), (ride.timer, ride.elapsed()));
+    assert_eq!(powers(&whole), powers(&ride));
+    Ok(())
+}
+
+#[test]
+fn samples_alone_are_a_ride_if_there_are_enough() -> Result<(), ReplayError> {
+    let samples = |seconds: u64, w| -> Vec<_> {
+        (0..seconds)
+            .map(|second| (30_000 + second * 1000, power(PEDALS, w)))
+            .collect()
+    };
+    let ride = replay(&samples(3600, 150))?;
+    assert_eq!(ride.started_at, Instant(30_000));
+    assert_eq!(ride.timer, Duration::from_secs(3599));
+    // The timer had run before a pause, a lap or the end.
+    let mut entries = samples(600, 150);
+    entries.push((630_000, pause()));
+    let ride = replay(&entries)?;
+    assert_eq!(ride.timer, Duration::from_secs(600));
+    // Two turns of the cranks, or an hour of waiting, are none.
+    for entries in [samples(3, 150), samples(3600, 5)] {
+        assert!(matches!(
+            replay(&entries),
+            Err(ReplayError::NothingRecorded)
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_reference_chosen_before_the_missing_start_holds() -> Result<(), ReplayError> {
+    let reference = |src| Body::Reference {
+        src,
+        reason: ReferenceReason::User,
+    };
+    let ride = replay(&[
+        (0, power(PEDALS, 100)),
+        (0, power(TRAINER, 200)),
+        (2500, reference(TRAINER)),
+        (3000, power(TRAINER, 200)),
+        (4000, pause()),
+    ])?;
+    let reference: Vec<_> = powers(&ride);
+    assert_eq!(
+        reference,
+        [Some(100.0), Some(100.0), Some(200.0), Some(200.0)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_ride_whose_resume_is_missing_goes_on() -> Result<(), ReplayError> {
+    let mut entries = vec![(0, Body::Start)];
+    entries.extend(riding(0, 150));
+    entries.push((60_200, pause()));
+    // Comes with the pause: the bicycle does not move on.
+    entries.push((60_250, travel(480.5)));
+    entries.push((70_000, power(PEDALS, 0)));
+    let standing = replay(&entries)?;
+    assert_eq!(standing.timer, Duration::from_millis(60_200));
+    entries.extend(riding(100, 150));
+    let ride = replay(&entries)?;
+    // From the first second in which it is seen to move.
+    assert_eq!(ride.timer, Duration::from_millis(60_200 + 59_000));
+    Ok(())
+}
+
+#[test]
+fn a_meter_that_counts_no_cadence_is_not_believed_beside_one_that_does() -> Result<(), ReplayError>
+{
+    let cadence = |src, rpm| Body::Cadence { src, rpm };
+    let of = |trainer_w| -> Result<_, ReplayError> {
+        let ride = replay(&[
+            (0, Body::Start),
+            (100, cadence(PEDALS, 0.0)),
+            (200, power(PEDALS, 150)),
+            (300, cadence(TRAINER, 88.0)),
+            (400, power(TRAINER, trainer_w)),
+            (1000, finished()),
+        ])?;
+        Ok(ride.seconds().next().and_then(|second| second.cadence))
+    };
+    assert_eq!(of(150)?, Some(88.0));
+    // A KICKR goes on saying 88 for some seconds after the legs have stopped; its
+    // power is at zero at once.
+    assert_eq!(of(0)?, Some(0.0));
+    Ok(())
+}

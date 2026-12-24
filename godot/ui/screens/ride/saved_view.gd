@@ -4,10 +4,15 @@ extends CenterContainer
 
 signal done
 signal upload_answered(id: String, send: bool)
+## To make the FIT file of the ride again.
+signal fit_wanted(id: String)
+
+## The core says in this title, and nowhere else, that the file can be tried again.
+const WITHOUT_FIT := "Ride saved, without its FIT file"
 
 
 ## `ride` is the saved ride as the `review` area has it, or {} while it is not there.
-func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}) -> void:
+func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}, has_fit := false) -> void:
 	var saved: bool = end.get("ride") != null or end.get("directory") != null
 	var list := UI.vbox(14)
 	var title := UI.label(Format.text(end, "title"), "H1")
@@ -33,6 +38,13 @@ func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}) ->
 		var line := UI.paragraph(str(problem), "")
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(line)
+	if has_fit:
+		var made := UI.label("The FIT file has been made.", "")
+		made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(made)
+	elif Format.text(end, "title") == WITHOUT_FIT and end.get("ride") != null:
+		var id := str(end.ride)
+		list.add_child(UI.button("Try the FIT file again", "", func() -> void: fit_wanted.emit(id)))
 	if not ride.is_empty():
 		var kept := UI.label(Format.text(ride, "saved_text"), "SmallMuted")
 		kept.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

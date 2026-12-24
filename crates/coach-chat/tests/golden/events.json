@@ -58,6 +58,7 @@
   },
   "preview": {
     "preview": {
+      "not_listed_text": "And 12 more sessions.",
       "plan": {
         "first": "2027-01-05",
         "goal": "Gran Fondo: Sat 3 Apr",
@@ -76,6 +77,7 @@
       "sessions": [
         {
           "change": "added",
+          "change_text": "Added",
           "date": "2027-01-05",
           "day": "Tue 5 Jan",
           "duration": {
@@ -99,7 +101,8 @@
               "text": "6 h 00"
             },
             "load": 310.0,
-            "sessions": 4
+            "sessions": 4,
+            "text": "4 sessions, 6 h, load 310"
           },
           "before": {
             "duration": {
@@ -107,7 +110,8 @@
               "text": "0 s"
             },
             "load": 0.0,
-            "sessions": 0
+            "sessions": 0,
+            "text": "0 sessions, 0 h, load 0"
           },
           "label": "Mon 4 Jan",
           "monday": "2027-01-04",
@@ -150,7 +154,7 @@
       "call": "toolu_1",
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
       "failed": false,
-      "label": "Proposing a change (waiting for you)",
+      "label": "Proposed a change",
       "tool": "propose"
     }
   },
@@ -158,6 +162,7 @@
     "tool_started": {
       "call": "toolu_1",
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "done_label": "Proposed a change",
       "label": "Proposing a change (waiting for you)",
       "tool": "propose"
     }

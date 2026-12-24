@@ -5,14 +5,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::sample::SourceId;
+use coach_core::sample::Capability;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::Core;
 use super::board::{Board, Keeper};
-use super::state::{LeaseState, Link};
+use super::state::{DeviceState, LeaseState, Link};
 use crate::device::{Device, DeviceOptions, FIRST_RETRY, LAST_RETRY, stopped};
 use crate::event::{Events, Notice, Reporter};
 use crate::transport::{DeviceId, Transport};
@@ -27,15 +27,13 @@ struct Task {
     events: Events,
     options: DeviceOptions,
     id: DeviceId,
-    wake: Arc<Notify>,
 }
 
 impl Keeper {
     /// Starts keeping a device connected, once `previous` has let go of it.
     pub(super) fn start(
         core: &Core,
-        source: SourceId,
-        id: DeviceId,
+        state: &DeviceState,
         previous: Option<JoinHandle<()>>,
     ) -> Self {
         let (stop, stopping) = watch::channel(false);
@@ -46,10 +44,11 @@ impl Keeper {
             events: core.events.clone(),
             options: DeviceOptions {
                 control: core.options.control.clone(),
-                ..DeviceOptions::new(source, core.clock.clone())
+                is_trainer: state.can(Capability::TrainerControl),
+                wake: Arc::clone(&wake),
+                ..DeviceOptions::new(state.source, core.clock.clone())
             },
-            id,
-            wake: Arc::clone(&wake),
+            id: DeviceId(state.known.address.clone()),
         };
         let task = tokio::spawn(async move {
             if let Some(previous) = previous {
@@ -117,7 +116,7 @@ impl Task {
             }
             tokio::select! {
                 () = stopped(stop) => return None,
-                () = self.wake.notified() => {}
+                () = self.options.wake.notified() => delay = FIRST_RETRY,
                 () = tokio::time::sleep(delay) => {}
             }
             delay = (delay * 2).min(LAST_RETRY);

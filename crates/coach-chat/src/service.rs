@@ -8,30 +8,61 @@ use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview, free
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_MODEL;
 use coach_core::model::{Conversation, Id, Message, Proposal, ProposalStatus, Source, Speaker};
-use coach_mcp::Standing;
+use coach_mcp::{Standing, ToolState, tool_label};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::backend::Remedy;
 use crate::backend::{
     ChatBackend, Failure, FailureKind, SignIn, SignInStep, Start, Status, Turn, TurnEvent, Usage,
 };
+use crate::context::{self, quoted};
 use crate::digest::digest;
 
 /// Longest title of a conversation, in characters: the start of its first message.
 const TITLE: usize = 60;
 
+/// Most tool calls in one answer. The chats of the first trials needed 2 at most;
+/// a plan with each of its workouts checked needs about 30.
+const CALLS_IN_A_TURN: u32 = 50;
+/// Most in one conversation, as long as the app runs. The trials needed 4.
+const CALLS_IN_A_CONVERSATION: u32 = 300;
+
+fn too_much_in_the_turn() -> Failure {
+    let message = format!(
+        "The coach used its tools {CALLS_IN_A_TURN} times for one answer, so the app stopped \
+         it. Ask again, for less at once."
+    );
+    Failure::new(FailureKind::TooMuch, message)
+}
+
+fn too_much_in_the_conversation() -> Failure {
+    let message = format!(
+        "The coach has used its tools {CALLS_IN_A_CONVERSATION} times in this conversation, \
+         the most for one. Start a new conversation to go on."
+    );
+    let mut failure = Failure::new(FailureKind::TooMuch, message);
+    failure.remedy = Remedy::NewConversation;
+    failure
+}
+
 /// Most proposals the coach is reminded of.
 const NEWS: usize = 5;
 
+/// Longest a change or an answer of the rider is told in.
+const TOLD: usize = 200;
+
 /// A proposal and where it stands, in a line for the coach.
 fn standing(card: &ProposalCard) -> String {
-    let first = card.changes.first().map_or("", String::as_str);
+    let first = quoted(card.changes.first().map_or("", String::as_str), TOLD);
     let more = match card.changes.len() {
         0 | 1 => String::new(),
         count => format!(" (and {} more)", count - 1),
     };
-    format!("- {first}{more}: {}.", Standing::of(card).short)
+    // It may hold what the rider answered.
+    let stands = context::plain(&Standing::of(card).short).replace('\n', " ");
+    format!("- {first}{more}: {stands}.")
 }
 
 /// What the interface asks of the chat.
@@ -129,8 +160,11 @@ pub enum ChatEvent {
         call: String,
         /// The tool.
         tool: String,
-        /// What it is doing, for the rider.
+        /// What it is doing, for the rider; for a proposal, that it waits for
+        /// him.
         label: String,
+        /// What to show in its place once it has worked.
+        done_label: String,
     },
     /// The tool has returned.
     ToolFinished {
@@ -140,7 +174,7 @@ pub enum ChatEvent {
         call: String,
         /// The tool.
         tool: String,
-        /// What it was doing.
+        /// How it ended, for the rider: what it did, or that it did not work.
         label: String,
         /// Whether it could not do it.
         failed: bool,
@@ -233,6 +267,7 @@ pub fn start(
         started: None,
         turn: None,
         sign_in: None,
+        calls: BTreeMap::new(),
         seen: BTreeSet::new(),
         told: BTreeMap::new(),
     };
@@ -246,6 +281,10 @@ struct Running {
     turn: Turn,
     /// The answer so far.
     text: String,
+    /// The tools it has called.
+    calls: u32,
+    /// Why the app stops it, once it does.
+    over: Option<Failure>,
     /// A tool came after some text: what follows is a new paragraph.
     is_broken: bool,
     /// The proposals there were when it began.
@@ -262,6 +301,8 @@ struct Service {
     started: Option<(Id<Conversation>, String)>,
     turn: Option<Running>,
     sign_in: Option<SignIn>,
+    /// The tool calls of each conversation.
+    calls: BTreeMap<Id<Conversation>, u32>,
     /// The proposals that have been looked at.
     seen: BTreeSet<Id<Proposal>>,
     /// What the coach was last told of the proposals of each conversation.
@@ -543,6 +584,9 @@ impl Service {
             Ok(conversation) => conversation,
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
+        if self.calls.get(&conversation) >= Some(&CALLS_IN_A_CONVERSATION) {
+            return self.tell(ChatEvent::Failed(too_much_in_the_conversation()));
+        }
         // Before the message is kept, so that a digest does not tell of it.
         if let Err(error) = self.take_up(conversation).await {
             return self.fail(FailureKind::Storage, error);
@@ -562,9 +606,7 @@ impl Service {
             Err(error) => return self.fail(FailureKind::Storage, error),
         }
         let said = match self.news(conversation).await {
-            Some(news) => {
-                format!("<context from the app, not said by the rider>\n{news}</context>\n\n{text}")
-            }
+            Some(news) => context::with(&news, &text),
             None => text,
         };
         self.turn = Some(Running {
@@ -572,6 +614,8 @@ impl Service {
             known: self.proposals_of_the_coach(),
             turn: self.backend.send(said),
             text: String::new(),
+            calls: 0,
+            over: None,
             is_broken: false,
         });
     }
@@ -642,17 +686,41 @@ impl Service {
                 self.tell(ChatEvent::Text { conversation, text });
             }
             TurnEvent::ToolStarted { call, tool } => {
+                // What follows the cap is stopped, not shown.
+                if running.over.is_some() {
+                    return;
+                }
+                running.calls += 1;
+                let total = self.calls.entry(conversation).or_default();
+                *total += 1;
+                running.over = if running.calls > CALLS_IN_A_TURN {
+                    Some(too_much_in_the_turn())
+                } else if *total > CALLS_IN_A_CONVERSATION {
+                    Some(too_much_in_the_conversation())
+                } else {
+                    None
+                };
+                if running.over.is_some() {
+                    running.turn.cancel.cancel();
+                }
                 running.is_broken = !running.text.is_empty();
-                let label = coach_mcp::tool_label(&tool).to_owned();
+                let label = tool_label(&tool, ToolState::Running);
+                let done_label = tool_label(&tool, ToolState::Done);
                 self.tell(ChatEvent::ToolStarted {
                     conversation,
                     call,
                     tool,
                     label,
+                    done_label,
                 });
             }
             TurnEvent::ToolFinished { call, tool, failed } => {
-                let label = coach_mcp::tool_label(&tool).to_owned();
+                let state = if failed {
+                    ToolState::Failed
+                } else {
+                    ToolState::Done
+                };
+                let label = tool_label(&tool, state);
                 self.tell(ChatEvent::ToolFinished {
                     conversation,
                     call,
@@ -679,6 +747,11 @@ impl Service {
             return;
         };
         let conversation = running.conversation;
+        // However the child ended it: it was the app that stopped it.
+        let (outcome, usage, failure) = match running.over {
+            Some(over) => (TurnOutcome::Failed, None, Some(over)),
+            None => (outcome, usage, failure),
+        };
         let proposals: Vec<_> = self
             .proposals_of_the_coach()
             .difference(&running.known)
@@ -688,7 +761,8 @@ impl Service {
             let message = Message {
                 conversation,
                 speaker: Speaker::Coach,
-                text: running.text,
+                // Claude Code tells the coach the account's address: none is kept.
+                text: coach_mcp::without_addresses(&running.text),
                 proposals,
             };
             self.keep(conversation, message).await;
@@ -697,7 +771,7 @@ impl Service {
             let message = Message {
                 conversation,
                 speaker: Speaker::App,
-                text: failure.message.clone(),
+                text: coach_mcp::without_addresses(&failure.message),
                 proposals: Vec::new(),
             };
             self.keep(conversation, message).await;

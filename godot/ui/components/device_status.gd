@@ -29,16 +29,18 @@ static func dot_of(connection: Variant, size_px := 8.0) -> Dot:
 	return Dot.new(Tokens.c("muted"), true, size_px)
 
 
-func _init(devices: Dictionary, sync_state: Dictionary) -> void:
+## Without the core (`is_live` false) no device is shown as connected.
+func _init(devices: Dictionary, sync_state: Dictionary, is_live := true) -> void:
 	theme_type_variation = "Bare"
 	var row := UI.flow(22)
 	for entry in devices.get("status", []):
-		row.add_child(UI.hbox(8, [dot_of(entry.connection), UI.label(str(entry.text), "SmallMuted")]))
+		row.add_child(UI.hbox(8, [dot_of(entry.connection if is_live else null),
+			UI.label(str(entry.text), "SmallMuted")]))
 	# Nothing is said of the devices before the core has.
 	if row.get_child_count() == 0 and not devices.is_empty():
 		row.add_child(UI.label("No devices remembered", "SmallMuted"))
 	UI.expand(row)
-	var words := Format.text(sync_state, "status")
+	var words := Format.text(sync_state, "status") if is_live else ""
 	var sync := UI.label("intervals.icu · " + words if words else "", "SmallMuted")
 	sync.tooltip_text = Format.text(sync_state, "problem")
 	sync.mouse_filter = Control.MOUSE_FILTER_PASS

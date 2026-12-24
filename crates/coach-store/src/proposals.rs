@@ -221,7 +221,7 @@ impl Writer<'_> {
             .map_err(|e: uuid::Error| unreadable(e.to_string()))?;
         let data = step
             .before
-            .map(|former| serde_json::from_value::<T>(former.data.clone()))
+            .map(|former| crate::stored::read_value::<T>(former.data.clone()))
             .transpose()
             .map_err(|error| unreadable(error.to_string()))?;
         let current = self.find(id)?;

@@ -4,6 +4,20 @@ extends Control
 
 signal act(action: Variant)
 
+## The ride follows a workout: it has steps to skip, repeat and lengthen.
+var has_steps := false
+
+## What is said over the ride for each way the core can be away. Only where its
+## process lives is the ride said to go on.
+const AWAY := {
+	"lost": "Connection lost. Your ride goes on and is recorded. Trying again…",
+	"ended": "The core has stopped. Recording has stopped and the trainer may hold its last load: ease off. Starting it again…",
+	"gave_up": "The core keeps stopping. Recording has stopped and the trainer may hold its last load: ease off.",
+	"silent": "The core does not answer. What is shown is old. Trying again…",
+	"version_mismatch": "This interface and the core are of different versions: what is shown is not live. Close Coach and open it again.",
+	"connecting": "Connecting to the core…",
+}
+
 var _dim := ColorRect.new()
 var _centre := CenterContainer.new()
 var _banner := MarginContainer.new()
@@ -36,6 +50,11 @@ func _init() -> void:
 	add_child(_banner)
 
 
+## Whether the rider is being asked whether to end the ride.
+func is_asking() -> bool:
+	return not _step.is_empty()
+
+
 ## Goes back one question; false if none is open.
 func back() -> bool:
 	if _step.is_empty():
@@ -58,9 +77,7 @@ func show_state(live: Dictionary, connection: String) -> void:
 		_make()
 	var text := ""
 	if connection != "ready":
-		text = "Connection to the core lost. Your ride goes on: the core records it. Trying again…" \
-			if connection != "version_mismatch" else \
-			"This interface and the core are of different versions. Your ride goes on in the core."
+		text = AWAY.get(connection, AWAY.lost)
 	else:
 		var alerts := PackedStringArray()
 		for alert in live.get("alerts", []):
@@ -90,14 +107,29 @@ func _make() -> void:
 		_centre.add_child(_box("Discard this ride?", "It is deleted and cannot be brought back.",
 			[["Discard for good", "", func() -> void: act.emit("discard")], ["Back", "Primary", _ask.bind("end")]]))
 	elif _is_paused:
-		_still([["Resume", "Primary", func() -> void: act.emit("resume")], ["End ride", "", _ask.bind("end")]])
+		# Only a pause he asked for waits for a press: the others end with his
+		# pedalling, as the core's words say.
+		var buttons: Array = [["End ride", "", _ask.bind("end")]]
+		if _state == "paused":
+			buttons.push_front(["Resume", "Primary", func() -> void: act.emit("resume")])
+		_still(buttons)
 	elif _state == "finished":
 		_still([["Save ride", "Primary", func() -> void: act.emit("save")], ["Discard", "", _ask.bind("discard")]])
 
 
 ## A question under the core's title and explanation of the standstill.
 func _still(buttons: Array) -> void:
-	_centre.add_child(_box(Format.text(_standstill, "title"), Format.text(_standstill, "explanation"), buttons))
+	_centre.add_child(_box(Format.text(_standstill, "title"), Format.text(_standstill, "explanation"),
+		buttons, _keys()))
+
+
+## The ride's keys, told where it stands still and there is time to read.
+func _keys() -> String:
+	var keys := PackedStringArray(["Space  pause", "↑ ↓  intensity"])
+	if has_steps:
+		keys.append_array(["N  next step", "B  back", "E  one minute more"])
+	keys.append_array(["P  power meter", "Z  zones"])
+	return "     ".join(keys)
 
 
 func _ask(step: String) -> void:
@@ -105,7 +137,7 @@ func _ask(step: String) -> void:
 	_make()
 
 
-func _box(title: String, words: String, buttons: Array) -> Control:
+func _box(title: String, words: String, buttons: Array, keys := "") -> Control:
 	var heading := UI.label(title, "H1")
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var text := UI.paragraph(words, "Muted")
@@ -114,5 +146,9 @@ func _box(title: String, words: String, buttons: Array) -> Control:
 	for entry in buttons:
 		var button := UI.button(entry[0], entry[1], entry[2], 46)
 		list.add_child(button)
+	if keys:
+		var told := UI.paragraph(keys, "SmallMuted", 1.6)
+		told.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(told)
 	list.custom_minimum_size.x = 340
 	return UI.panel("Modal", list)

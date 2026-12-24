@@ -31,7 +31,12 @@ mod connection;
 mod frame;
 pub mod host;
 mod log;
+mod notes;
 pub mod place;
 pub mod protocol;
 pub mod service;
 pub mod start;
+mod watch;
+
+/// Names this build of the host: programs made from the same sources have the same.
+pub const BUILD: &str = env!("COACH_BUILD");

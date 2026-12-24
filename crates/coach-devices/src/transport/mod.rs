@@ -172,6 +172,9 @@ pub enum TransportError {
     /// There is no usable Bluetooth adapter.
     #[error("Bluetooth is not available: {0}")]
     AdapterUnavailable(String),
+    /// The peripheral is a trainer, and its control cannot be set up.
+    #[error("the trainer is there, but its resistance cannot be controlled yet: {0}")]
+    ControlUnavailable(Box<TransportError>),
     /// The peripheral cannot be found.
     #[error(
         "device {0} not found (is it awake, in range, and not connected to another app or device?)"
@@ -194,7 +197,7 @@ pub enum TransportError {
     /// No answer in time.
     #[error("timed out: {0}")]
     Timeout(&'static str),
-    /// Anything else the underlying stack reports.
+    /// Anything else the underlying stack reports, in its own words.
     #[error("Bluetooth error: {0}")]
     Backend(String),
 }

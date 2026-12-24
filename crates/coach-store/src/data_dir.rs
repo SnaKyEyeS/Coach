@@ -10,6 +10,7 @@ const OVERRIDE: &str = "COACH_DATA_DIR";
 ///
 /// ```text
 /// <root>/coach.db      the database, with coach.db-wal and coach.db-shm in use
+/// <root>/backups/      copies of the database: of each day, and before each migration
 /// <root>/rides/        recorded rides, one directory each (coach-record)
 /// <root>/sim-rides/    the same for simulated ones, which are never mixed in
 /// <root>/courses/      course files
@@ -88,6 +89,12 @@ impl DataDir {
     #[must_use]
     pub fn database(&self) -> PathBuf {
         self.root.join("coach.db")
+    }
+
+    /// Copies of the database.
+    #[must_use]
+    pub fn backups(&self) -> PathBuf {
+        self.root.join("backups")
     }
 
     /// Recorded rides.

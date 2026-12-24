@@ -48,13 +48,14 @@ func set_window(window: Vector2i) -> void:
 	set_zoom(zoom)
 
 
-func key(code: Key, ctrl := false) -> void:
+func key(code: Key, ctrl := false, echo := false) -> void:
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = code
 		event.physical_keycode = code
 		event.ctrl_pressed = ctrl
 		event.pressed = pressed
+		event.echo = echo and pressed
 		push_input(event, true)
 
 

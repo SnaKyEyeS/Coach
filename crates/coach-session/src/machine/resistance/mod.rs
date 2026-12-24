@@ -14,6 +14,7 @@ use super::Order;
 use crate::alert::Alert;
 use crate::config::ResistanceConfig;
 use crate::mode::ResistanceSource;
+use crate::refusal::Refusal;
 use direct::{Direct, Scale};
 use erg::Erg;
 
@@ -142,15 +143,18 @@ impl Resistance {
         matches!(self, Self::Erg(_))
     }
 
-    pub(super) fn adjust_slope(&mut self, by: f32) {
-        if let Self::Direct(direct) = self {
-            direct.adjust(Scale::Slope, by);
-        }
+    pub(super) fn adjust_slope(&mut self, by: f32) -> Result<(), Refusal> {
+        self.adjust(Scale::Slope, by)
     }
 
-    pub(super) fn adjust_level(&mut self, by: f32) {
-        if let Self::Direct(direct) = self {
-            direct.adjust(Scale::Level, by);
+    pub(super) fn adjust_level(&mut self, by: f32) -> Result<(), Refusal> {
+        self.adjust(Scale::Level, by)
+    }
+
+    fn adjust(&mut self, scale: Scale, by: f32) -> Result<(), Refusal> {
+        match self {
+            Self::Direct(direct) => direct.adjust(scale, by),
+            Self::Erg(_) | Self::None => Err(Refusal::NotUpToTheRider),
         }
     }
 

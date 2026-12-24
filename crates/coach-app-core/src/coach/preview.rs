@@ -46,6 +46,8 @@ pub struct ProposalPreview {
     pub sessions: Vec<PreviewSession>,
     /// How many more sessions it adds, removes or changes.
     pub sessions_not_listed: u32,
+    /// That in words: "And 40 more sessions." None if they are all listed.
+    pub not_listed_text: Option<String>,
 }
 
 /// A plan that would be added.
@@ -86,6 +88,24 @@ pub struct WeekLoad {
     pub duration: Span,
     /// Their load.
     pub load: f64,
+    /// All of it in words: "3 sessions · 4 h 10 · load 210", or "nothing".
+    pub text: String,
+}
+
+impl WeekLoad {
+    /// With what it is in words.
+    fn told(self) -> Self {
+        let text = match self.sessions {
+            0 => "nothing".to_owned(),
+            sessions => format!(
+                "{} · {} · load {:.0}",
+                count(sessions as usize, "session", "sessions"),
+                self.duration.text,
+                self.load
+            ),
+        };
+        Self { text, ..self }
+    }
 }
 
 /// A week now and as it would be.
@@ -130,6 +150,8 @@ pub struct PreviewSession {
     pub load: Option<f64>,
     /// What happens to it.
     pub change: SessionChange,
+    /// That in a word: "new", "removed", "changed".
+    pub change_text: String,
     /// The day it is on now, in words, if it moves.
     pub from_day: Option<String>,
 }
@@ -215,6 +237,12 @@ impl Calendar<'_> {
             duration: numbers.duration,
             load: numbers.load.map(f64::round),
             change,
+            change_text: match change {
+                SessionChange::Added => "new",
+                SessionChange::Removed => "removed",
+                SessionChange::Changed => "changed",
+            }
+            .to_owned(),
             from_day: touched
                 .before
                 .as_ref()
@@ -233,6 +261,8 @@ struct Outlook<'a> {
     new_plan: Option<&'a PlanFile>,
     /// The names of the plans that go.
     removed_plans: Vec<String>,
+    /// What it changes that no calendar shows.
+    beside: Vec<&'static str>,
 }
 
 impl<'a> Outlook<'a> {
@@ -248,6 +278,7 @@ impl<'a> Outlook<'a> {
             added: Vec::new(),
             new_plan: None,
             removed_plans: Vec::new(),
+            beside: Vec::new(),
         };
         for change in changes {
             outlook.carry_out(reader, change)?;
@@ -282,15 +313,25 @@ impl<'a> Outlook<'a> {
                     self.removed_plans.push(plan.data.name);
                 }
             }
-            // Nothing of the calendar.
-            Change::SetProfile(_)
-            | Change::SetSetting(_)
-            | Change::CreateWorkout(_)
+            Change::ReplacePlan { .. } => {
+                self.note("The plan itself changes, as the proposal says. That moves no session.")
+            }
+            Change::CreateWorkout(_)
             | Change::ReplaceWorkout { .. }
-            | Change::RemoveWorkout { .. }
-            | Change::ReplacePlan { .. } => {}
+            | Change::RemoveWorkout { .. } => self.note(
+                "The library changes, as the proposal says. Sessions that are planned keep the \
+                 steps they have.",
+            ),
+            Change::SetProfile(_) | Change::SetSetting(_) => self
+                .note("Figures or settings change, as the proposal says. That moves no session."),
         }
         Ok(())
+    }
+
+    fn note(&mut self, what: &'static str) {
+        if !self.beside.contains(&what) {
+            self.beside.push(what);
+        }
     }
 
     /// Every session before and after, the untouched ones included.
@@ -371,6 +412,7 @@ impl<'a> Outlook<'a> {
                     "The plan {name} is removed with its workouts and its sessions still to do."
                 )
             })
+            .chain(self.beside.iter().map(|what| (*what).to_owned()))
             .collect();
         let parts: Vec<String> = [
             (SessionChange::Added, "added"),
@@ -457,8 +499,8 @@ fn preview(
             monday: week,
             label: day(week),
             phase: outlook.phase(week),
-            before: before.get(&week).cloned().unwrap_or_default(),
-            after: after.get(&week).cloned().unwrap_or_default(),
+            before: before.get(&week).cloned().unwrap_or_default().told(),
+            after: after.get(&week).cloned().unwrap_or_default().told(),
         })
         .collect();
 
@@ -474,6 +516,13 @@ fn preview(
         summary,
         weeks,
         sessions_not_listed: number(total - sessions.len()),
+        not_listed_text: match total - sessions.len() {
+            0 => None,
+            more => Some(format!(
+                "And {}.",
+                count(more, "more session", "more sessions")
+            )),
+        },
         sessions,
     })
 }

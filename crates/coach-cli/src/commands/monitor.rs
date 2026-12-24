@@ -179,6 +179,9 @@ fn message(notice: &Notice) -> String {
         Notice::Silent => "nothing received for too long".to_owned(),
         Notice::Stale(capability) => format!("no {capability:?} data any more"),
         Notice::Resumed(capability) => format!("{capability:?} data is back"),
+        Notice::ControlUnavailable(error) => {
+            format!("resistance cannot be controlled: {error}; connecting again")
+        }
         Notice::Unavailable {
             characteristic,
             error,

@@ -137,10 +137,12 @@ fn commands() -> Vec<Command> {
             name: Some("My pedals".to_owned()),
         },
         C::ForgetDevice { address: address() },
+        C::ReleaseTrainer { address: address() },
         C::ShowWeeks {
             from: first,
             weeks: 5,
         },
+        C::ShowMonth { of: first },
         C::ShowThisWeek,
         C::WeeksBetween { first, last },
         C::PlannedSession { id: id("session") },
@@ -171,6 +173,7 @@ fn commands() -> Vec<Command> {
             publish: false,
         },
         C::FitFile { id: id("ride") },
+        C::MakeFitFile { id: id("ride") },
         C::DeleteRide { id: id("ride") },
         C::ReindexRides,
         C::ImportFile {
@@ -239,6 +242,11 @@ fn commands() -> Vec<Command> {
         C::ReloadWorlds,
         C::MeasureData,
         C::CoachCalls { limit: 20 },
+        C::EditLogEntry {
+            id: id("note"),
+            text: "Slept well.".to_owned(),
+        },
+        C::DeleteLogEntry { id: id("note") },
         C::AddLogEntry {
             source: Source::User,
             entry: LogEntry {
@@ -395,6 +403,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
             let area = self::name(&json["state"]);
             // The later ones only show what is new in them.
             let is_kept = match name {
+                "asked about the calendar" => ["sync"].contains(&&*area),
                 "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
                 "changed without asking" => ["proposals", "calendar"].contains(&&*area),
                 "paused" => ["live_ride"].contains(&&*area),
@@ -526,15 +535,13 @@ async fn every_state_answer_and_failure_can_be_sent() {
     app.open_ride(planned).await.unwrap();
 
     // Connected, and refused; what is there differs; one proposal taken back.
-    // Mirroring the calendar is off until the rider turns it on.
-    app.set_setting("sync.calendar", SettingValue::Bool(true))
-        .await
-        .unwrap();
+    // Whether the calendar goes there is asked for every new account.
     ask(Command::ConnectIntervals {
         athlete_id: "i7".to_owned(),
         api_key: Secret::new("a-key"),
     })
     .await;
+    take("asked about the calendar");
     let Answer::Pulled(Some(pulled)) = ask(Command::PullProfile).await else {
         panic!("nothing pulled");
     };
@@ -554,6 +561,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
     });
     take("connected");
     // The coach has his freedom and uses it.
+    let tempo = Workout::new("Tempo")
+        .step(Step::new(Duration::from_secs(1200), Target::percent(80.0)).with_cue("Steady"));
     let freedom = SettingValue::Text("sessions".to_owned());
     app.set_setting("coach.freedom", freedom).await.unwrap();
     let moved = app.calendar().latest().next.clone().unwrap();
@@ -569,6 +578,25 @@ async fn every_state_answer_and_failure_can_be_sent() {
         expires_at: None,
     };
     app.propose_as_coach(draft).await.unwrap();
+    // And puts another workout and a note in the place of what was planned.
+    let moved = app.planned_session(moved.id).await.unwrap();
+    let mut session = moved.data;
+    session.workout = Some(tempo.into());
+    session.notes = "Easier than planned.".to_owned();
+    let change = Change::ReplaceSession {
+        id: moved.id,
+        revision: None,
+        session,
+    };
+    app.propose_as_coach(Draft {
+        changes: vec![change],
+        reason: "You are tired.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    })
+    .await
+    .unwrap();
     take("changed without asking");
 
     // An interrupted ride, as another run of the app finds it.
@@ -580,6 +608,11 @@ async fn every_state_answer_and_failure_can_be_sent() {
         place: Place::World("round_hill".to_owned()),
     })
     .await;
+    let trainer = app.devices().latest();
+    let mut cards = trainer.remembered.iter();
+    let trainer = cards.find(|card| card.release.is_some()).unwrap();
+    let address = trainer.address.clone();
+    ask(Command::ReleaseTrainer { address }).await;
     ask(Command::StartRide).await;
     bench.ride_for(Duration::from_secs(100)).await;
     take("in a world");

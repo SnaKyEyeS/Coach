@@ -9,10 +9,10 @@ use coach_core::units::Instant;
 use coach_devices::control::{ControlError, Released};
 use coach_devices::hub::{ControlLease, DeviceHub, HubError, Listener};
 use coach_record::journal::{Athlete, Header, WriteError};
-use coach_record::recover::{FinaliseError, Finalised, finalise};
+use coach_record::recover::{self, FinaliseError, Finalised, close, export};
 use coach_record::store::{ReopenError, Reopened, RideDir, RideStore};
 use jiff::Timestamp;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::MissedTickBehavior;
 
@@ -24,6 +24,7 @@ use crate::machine::{
 };
 use crate::mode::RideMode;
 use crate::recorder::{Closed, Recorder};
+use crate::refusal::Refusal;
 use crate::rig::{Freed, Rig};
 use crate::roles::Roles;
 use crate::sleep::SleepMeter;
@@ -131,6 +132,9 @@ pub struct SavedRide {
     pub dir: RideDir,
     /// Its numbers.
     pub finalised: Finalised,
+    /// Whether its FIT file was made; if not, why. The ride is none the worse: the
+    /// file can be made at any time ([`export`]).
+    pub fit: Result<(), String>,
 }
 
 /// What came of a session. The two parts have nothing to do with each other:
@@ -149,10 +153,10 @@ pub struct Outcome {
 /// told apart, in [`Outcome::trainer`].
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
-    /// The FIT file could not be made. The journal is there; it can be tried
-    /// again.
-    #[error("cannot export {}: {source}", dir.path().display())]
-    Export {
+    /// The ride could not be brought to its end. Its recording is there as after a
+    /// crash; it can be tried again.
+    #[error("{source}")]
+    Unfinished {
         /// The ride.
         dir: RideDir,
         /// Why.
@@ -167,12 +171,21 @@ pub enum SessionError {
     Stopped(#[from] tokio::task::JoinError),
 }
 
+/// Tells whoever gave a command what became of it.
+type Verdict = oneshot::Sender<Result<(), Refusal>>;
+
+/// A command, and who wants to know about it.
+struct Request {
+    command: RideCommand,
+    verdict: Option<Verdict>,
+}
+
 /// A ride being ridden.
 ///
 /// Dropping it ends the ride as [`RideCommand::Finish`] does, in the
 /// background. Call [`outcome`](Self::outcome) to wait for the end.
 pub struct Session {
-    commands: mpsc::UnboundedSender<RideCommand>,
+    commands: mpsc::UnboundedSender<Request>,
     snapshots: watch::Receiver<Arc<RideSnapshot>>,
     task: JoinHandle<Result<Option<SavedRide>, SessionError>>,
     freed: Freed,
@@ -270,6 +283,7 @@ impl Session {
             recorder,
             recorder_health: Ok(()),
             frame,
+            verdict: None,
             snapshots: publish,
         };
         actor.carry_out(first);
@@ -289,7 +303,24 @@ impl Session {
 
     /// Asks for something. Ignored once the ride is over.
     pub fn send(&self, command: RideCommand) {
-        let _ = self.commands.send(command);
+        let _ = self.commands.send(Request {
+            command,
+            verdict: None,
+        });
+    }
+
+    /// Asks for something and waits until it is done; the snapshot shows it then.
+    ///
+    /// # Errors
+    /// [`Refusal`] if nothing came of it.
+    pub async fn ask(&self, command: RideCommand) -> Result<(), Refusal> {
+        let (verdict, answer) = oneshot::channel();
+        let _ = self.commands.send(Request {
+            command,
+            verdict: Some(verdict),
+        });
+        // Not answered: the ride has ended before it.
+        answer.await.unwrap_or(Err(Refusal::RideIsOver))
     }
 
     /// The ride as it is now.
@@ -343,13 +374,15 @@ struct Actor {
     sleep: Arc<dyn SleepMeter>,
     /// Sleep already accounted for.
     slept: Duration,
+    /// Who waits to hear about the command being carried out.
+    verdict: Option<Verdict>,
     snapshots: watch::Sender<Arc<RideSnapshot>>,
 }
 
 impl Actor {
     async fn run(
         mut self,
-        mut commands: mpsc::UnboundedReceiver<RideCommand>,
+        mut commands: mpsc::UnboundedReceiver<Request>,
         mut events: Listener,
     ) -> End {
         let mut tick = tokio::time::interval(TICK);
@@ -360,9 +393,16 @@ impl Actor {
                 // that has arrived by the clock.
                 biased;
                 // Whoever gave the commands is gone: end the ride, keeping it.
-                command = commands.recv() => {
-                    let command = command.unwrap_or(RideCommand::Finish);
-                    let Some(command) = self.frame.command(command) else { continue };
+                request = commands.recv() => {
+                    let request = request.unwrap_or(Request {
+                        command: RideCommand::Finish,
+                        verdict: None,
+                    });
+                    self.verdict = request.verdict;
+                    let Some(command) = self.frame.command(request.command) else {
+                        self.answer(Err(Refusal::NoOtherMeter));
+                        continue;
+                    };
                     Input::Command(command)
                 }
                 answer = self.rig.answer() => Input::TrainerAnswer(answer),
@@ -404,11 +444,26 @@ impl Actor {
                 self.machine.handle(Input::Journal(health), now);
             }
         }
+        let is_command = matches!(input, Input::Command(_));
         let effects = self.machine.handle(input, now);
+        let refusal = effects.iter().find_map(|effect| match effect {
+            Effect::Refuse(refusal) => Some(*refusal),
+            _ => None,
+        });
         let end = self.carry_out(effects);
         self.snapshots
             .send_replace(Arc::new(self.machine.snapshot()));
+        if is_command {
+            self.answer(refusal.map_or(Ok(()), Err));
+        }
         end
+    }
+
+    /// Answers whoever gave the last command, if he wants to know.
+    fn answer(&mut self, result: Result<(), Refusal>) {
+        if let Some(verdict) = self.verdict.take() {
+            let _ = verdict.send(result);
+        }
     }
 
     fn carry_out(&mut self, effects: Vec<Effect>) -> Option<End> {
@@ -420,6 +475,8 @@ impl Actor {
                 Effect::Trainer(order) => self.rig.order(order),
                 Effect::Record(entry) => entries.push(entry),
                 Effect::End(how) => end = Some(how),
+                // Told by whoever handed the command in.
+                Effect::Refuse(_) => {}
             }
         }
         for entry in entries {
@@ -455,26 +512,38 @@ async fn conclude(
     // The file is complete once its writer has gone.
     journal_closed.wait().await;
     match end {
-        End::Finished => save(dir).await,
-        End::NothingRidden | End::Discarded => {
+        // Also a ride that never started, as far as this one knows: what was recorded
+        // decides.
+        End::Finished | End::NothingRidden => save(dir).await,
+        End::Discarded => {
             dir.delete().map_err(SessionError::Delete)?;
             Ok(None)
         }
     }
 }
 
-/// Makes the files of a finished ride.
+/// Keeps a ride that is over, or deletes a recording that holds none.
 async fn save(dir: RideDir) -> Result<Option<SavedRide>, SessionError> {
     let ride = dir.clone();
-    match spawn_blocking(move || finalise(&ride)).await? {
-        Ok(finalised) => Ok(Some(SavedRide { dir, finalised })),
-        // Ended within its first second.
-        Err(FinaliseError::NothingToRecover) => {
+    let finalised = match spawn_blocking(move || close(&ride)).await? {
+        Ok(recover::Closed::Ride(finalised)) => *finalised,
+        Ok(recover::Closed::Nothing) => {
             dir.delete().map_err(SessionError::Delete)?;
-            Ok(None)
+            return Ok(None);
         }
-        Err(source) => Err(SessionError::Export { dir, source }),
-    }
+        Err(source) => return Err(SessionError::Unfinished { dir, source }),
+    };
+    let ride = dir.clone();
+    let fit = match spawn_blocking(move || export(&ride)).await {
+        Ok(made) => made.map_err(|error| error.to_string()),
+        // The ride is safe, whatever became of that.
+        Err(_) => Err("a defect in Coach".to_owned()),
+    };
+    Ok(Some(SavedRide {
+        dir,
+        finalised,
+        fit,
+    }))
 }
 
 #[cfg(test)]

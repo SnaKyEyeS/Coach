@@ -16,11 +16,16 @@ use coach_app_core::command::{Answer, Command, Failure, FailureKind};
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::review::Transfer;
 use coach_app_core::ride::RideAction;
+use coach_app_core::settings::SettingItem;
 use coach_app_core::sync::{AccountState, Secret};
-use coach_app_core::sync::{DifferenceAction, DifferenceKind, SyncDifference, SyncOverview};
+use coach_app_core::sync::{
+    DifferenceAction, DifferenceKind, Settled, SyncDifference, SyncOverview,
+};
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
-use coach_core::model::{Id, ProfileField, ProfileValue, ProposalStatus, Ride, Source};
+use coach_core::model::{
+    Change, Draft, Id, ProfileField, ProfileValue, ProposalStatus, Ride, SettingChange, Source,
+};
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, options};
 use serde_json::{Value, json};
 
@@ -182,12 +187,24 @@ fn bench(server: &Server) -> Bench {
     Bench::with(|_, options| options.intervals_server = Some(server.address.clone()))
 }
 
-/// Connects the account with the calendar mirrored, which is off by default.
+/// Connects the account and has the calendar mirrored, which is off until the rider says
+/// so of it.
 async fn connect(app: &App) {
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     app.set_setting("sync.calendar", SettingValue::Bool(true))
         .await
         .unwrap();
-    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+}
+
+/// The value of a setting as the page of the settings has it.
+fn setting(app: &App, key: &str) -> SettingItem {
+    let settings = app.settings().latest();
+    settings
+        .items
+        .iter()
+        .find(|item| item.key == key)
+        .unwrap()
+        .clone()
 }
 
 async fn until_in_sync(app: &App) {
@@ -326,44 +343,67 @@ async fn the_calendar_is_mirrored_as_it_changes() {
         .await
         .unwrap();
     until_in_sync(app).await;
-    // Deleted here, it is still there: the rider says what becomes of that.
+    // Deleted here, it is deleted there, too, without a question.
+    assert_eq!(server.requests("DELETE /api/v1/athlete/i7/events/"), 1);
+    assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), sent);
+
+    // Unless it was changed there: then the rider says what becomes of it.
     let still = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionStillThere).cloned();
+    let other = app.calendar().latest().next.clone().unwrap();
+    server.edit(&other.title, |event| event["name"] = "Mine".into());
+    app.delete_session(other.id).await.unwrap();
     let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
     assert!(
-        shown.text.ends_with("was deleted here and is still there."),
+        shown.text.starts_with("Mine, ")
+            && shown.text.ends_with("was deleted here and changed there."),
         "{shown:?}"
     );
     let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
     assert_eq!(labels, ["Delete it there too", "Leave it there"]);
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
-    assert_eq!(server.requests("DELETE"), 0);
-    app.settle_difference(&*shown.id, DifferenceAction::KeepMine)
+    assert_eq!(server.requests("DELETE"), 1);
+    app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs)
         .await
         .unwrap();
     assert!(still(&app.sync().latest()).is_none());
-    until(app, |s| s.is_busy).await;
-    until_in_sync(app).await;
-    assert_eq!(server.requests("DELETE /api/v1/athlete/i7/events/"), 1);
-    assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), sent);
 
-    // A whole plan is told in one, and can be left there.
+    // One that is skipped stays there.
+    let skipped = app.calendar().latest().next.clone().unwrap();
+    app.skip_session(skipped.id).await.unwrap();
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(server.requests("DELETE"), 1);
+    server.edit(&skipped.title, |_| {});
+
+    // A plan goes with its sessions, but for those that were changed there: told in one.
+    let mut count = 0;
+    for event in server.behaviour.events.lock().unwrap().iter_mut() {
+        if event["name"] != "Mine" && event["name"] != skipped.title.as_str() && count < 5 {
+            event["description"] = "- 3x20m 95%".into();
+            count += 1;
+        }
+    }
+    assert_eq!(count, 5);
     let plan = app.plan().latest().active.clone().unwrap().id;
     app.delete_plan(plan).await.unwrap();
     let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
     assert!(
         shown
             .text
-            .contains("sessions that were deleted here are still there"),
+            .starts_with("5 sessions that were deleted here are still there"),
         "{shown:?}"
     );
+    until(app, |s| s.waiting == 0 && !s.is_busy).await;
+    let deleted = server.requests("DELETE");
+    assert!(deleted > 50, "{deleted}");
     app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs)
         .await
         .unwrap();
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(still(&app.sync().latest()).is_none());
-    assert_eq!(server.requests("DELETE"), 1);
+    assert_eq!(server.requests("DELETE"), deleted);
     app.import_file(EXAMPLE_PLAN).await.unwrap();
     until(app, |s| s.waiting > 0 || s.is_busy).await;
     until_in_sync(app).await;
@@ -387,12 +427,74 @@ async fn connecting_an_account_writes_nothing_until_mirroring_is_on() {
     let app = &bench.app;
     bench.set_rider(190).await;
     app.import_file(EXAMPLE_PLAN).await.unwrap();
-    // The default: an account is connected, the plan stays here.
+    bench.connect().await;
+    assert_eq!(app.sync().latest().question, None);
+    // An account is connected, and nothing is written before he has answered: neither the
+    // plan nor a ride.
+    let writes = || ["POST", "PUT", "DELETE"].map(|method| server.requests(method));
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
-    tokio::time::sleep(Duration::from_secs(120)).await;
-    assert_eq!(server.requests("POST"), 0);
-    assert_eq!(server.requests("PUT"), 0);
-    assert_eq!(server.requests("DELETE"), 0);
+    let state = app.sync().latest();
+    let question = state.question.clone().unwrap();
+    let count = state.would_mirror.unwrap();
+    assert!(
+        question.text.starts_with(&format!(
+            "Send {count} planned sessions to your intervals.icu"
+        )),
+        "{question:?}"
+    );
+    assert_eq!(question.no, "Not the sessions");
+    assert!(
+        question
+            .rides
+            .contains("by themselves once you have answered")
+    );
+    let review = || app.review().latest().ride().cloned().unwrap();
+    let before = ride(&bench).await;
+    assert!(review().asks_to_upload);
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(writes(), [0; 3]);
+    assert!(setting(app, "sync.rides").unavailable.is_some());
+    // The question is still there in another run of the app.
+    app.close().await;
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(server.address.clone());
+    let bench = Bench {
+        app: App::attach(again).unwrap(),
+        ..bench
+    };
+    let app = &bench.app;
+    assert_eq!(app.sync().latest().question, Some(question));
+    // It finds its devices again by itself.
+    let mut devices = app.devices();
+    let connected = |state: &coach_app_core::devices::DevicesState| {
+        let connected = coach_app_core::devices::Connection::Connected;
+        state
+            .remembered
+            .iter()
+            .all(|card| card.connection == connected)
+    };
+    devices.until(connected).await.unwrap();
+
+    // No: the calendar stays here, and his rides go there from now on.
+    let no = SettingValue::Bool(false);
+    app.set_setting("sync.calendar", no).await.unwrap();
+    assert_eq!(app.sync().latest().question, None);
+    let rides = setting(app, "sync.rides");
+    assert_eq!(
+        (rides.value, rides.unavailable),
+        (SettingValue::Text("always".to_owned()), None)
+    );
+    ride(&bench).await;
+    let uploads = "POST /api/v1/athlete/i7/activities";
+    until(app, |s| {
+        s.waiting == 0 && !s.is_busy && server.requests(uploads) == 1
+    })
+    .await;
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(writes(), [1, 0, 0]);
+    // About the one from before he is still asked.
+    app.open_ride(before).await.unwrap();
+    assert!(app.review().latest().ride().unwrap().asks_to_upload);
     app.close().await;
 }
 
@@ -441,17 +543,16 @@ async fn a_ride_goes_there_when_the_rider_says_so() {
         Some("https://intervals.icu/activities/i99")
     );
 
-    // No.
+    // No, of one ride, once he wants to be asked.
+    let ask = SettingValue::Text("ask".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, ask).await.unwrap();
     let id = ride(&bench).await;
     assert!(review().asks_to_upload);
     app.answer_upload(id, false).await.unwrap();
     assert!(!review().asks_to_upload && review().upload == Transfer::NotSent);
 
-    // Always.
-    let always = SettingValue::Text("always".to_owned());
-    app.set_setting(UPLOAD_RIDES.spec.key, always)
-        .await
-        .unwrap();
+    // Always, which is the default.
+    app.reset_setting(UPLOAD_RIDES.spec.key).await.unwrap();
     ride(&bench).await;
     assert!(!review().asks_to_upload);
     until_in_sync(app).await;
@@ -472,9 +573,8 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
     // The key is no longer accepted: nothing is tried again by itself.
     server.says(401);
     let id = ride(&bench).await;
-    app.answer_upload(id, true).await.unwrap();
     let state = sync
-        .until(|s| s.account == AccountState::KeyRefused)
+        .until(|s| s.account == AccountState::KeyRefused && s.waiting == 1 && !s.is_busy)
         .await
         .unwrap();
     assert_eq!(
@@ -739,9 +839,6 @@ async fn nothing_of_one_account_reaches_another() {
     until(app, |s| s.waiting > 0 && s.problem.is_some() && !s.is_busy).await;
 
     // Another one, as somebody types it who does not know what the platform calls him.
-    app.set_setting("sync.calendar", SettingValue::Bool(false))
-        .await
-        .unwrap();
     server.says(0);
     app.connect_intervals("i8", Secret::new(KEY)).await.unwrap();
     until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
@@ -775,17 +872,24 @@ async fn nothing_of_one_account_reaches_another() {
     assert_eq!(app.sync().latest().waiting, 0);
     assert!(review().upload_text.is_none() && !review().asks_to_upload);
 
-    // The first comes back: his ride goes to him, and what was there is known.
-    let before = server.requests("POST /api/v1/athlete/i7/events");
-    connect(app).await;
+    // The first comes back, with everything off again: what waited for him does not go out
+    // because of that. The rider is asked about the ride once more.
+    let before = server.requests("POST");
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(server.requests("POST"), before);
+    assert_eq!(app.sync().latest().waiting, 0);
+    assert!(review().asks_to_upload && review().upload_text.is_none());
+    // What is there is known, and is not sent a second time.
+    app.open_ride(sent).await.unwrap();
+    assert!(review().upload_page.is_some() && !review().asks_to_upload);
+    let entries = server.requests("POST /api/v1/athlete/i7/events");
+    app.set_setting("sync.calendar", SettingValue::Bool(true))
+        .await
+        .unwrap();
     until_in_sync(app).await;
-    assert_eq!(
-        server.requests("POST /api/v1/athlete/i7/activities"),
-        3,
-        "one of them failed"
-    );
-    assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), before);
-    assert!(review().upload_page.is_some());
+    assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), entries);
     app.close().await;
 }
 
@@ -900,5 +1004,268 @@ async fn turning_the_mirror_on_and_off_counts_at_once() {
     })
     .await;
     assert!(server.requests("POST") > tried + 60);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_account_starts_with_nothing_sent_whatever_the_last_one_was_told() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    bench.connect().await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    // Without an account there is nothing to say it of.
+    let mirror = |on| app.set_setting("sync.calendar", SettingValue::Bool(on));
+    assert!(mirror(true).await.is_err());
+    assert!(setting(app, "sync.calendar").unavailable.is_some());
+
+    connect(app).await;
+    let always = SettingValue::Text("always".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, always.clone())
+        .await
+        .unwrap();
+    until_in_sync(app).await;
+    ride(&bench).await;
+    until(app, |s| {
+        s.waiting == 0 && server.requests("POST /api/v1/athlete/i7/activities") == 1
+    })
+    .await;
+    assert_eq!(setting(app, "sync.rides").value, always);
+
+    // Straight to another one, by way of none, and back: with a ride on the way.
+    for (athlete, disconnects) in [("i8", false), ("i9", true), ("i7", true)] {
+        if disconnects {
+            app.disconnect_intervals().await.unwrap();
+            assert_eq!(
+                setting(app, "sync.calendar").value,
+                SettingValue::Bool(false)
+            );
+        }
+        let writes = || ["POST", "PUT", "DELETE"].map(|method| server.requests(method));
+        let before = writes();
+        app.connect_intervals(athlete, Secret::new(KEY))
+            .await
+            .unwrap();
+        assert_eq!(
+            setting(app, "sync.calendar").value,
+            SettingValue::Bool(false)
+        );
+        assert!(app.sync().latest().question.is_some());
+        assert!(setting(app, "sync.rides").unavailable.is_some());
+        ride(&bench).await;
+        app.sync_now().await.unwrap();
+        tokio::time::sleep(Duration::from_secs(4000)).await;
+        assert_eq!(writes(), before, "{athlete}");
+    }
+
+    // The same account with a new key is no other account.
+    connect(app).await;
+    until(app, |s| s.waiting == 0 && !s.is_busy).await;
+    app.connect_intervals("i7", Secret::new("another-key"))
+        .await
+        .unwrap();
+    assert_eq!(
+        setting(app, "sync.calendar").value,
+        SettingValue::Bool(true)
+    );
+    // And another run of the app knows what was said of it.
+    app.close().await;
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(server.address.clone());
+    let app = App::attach(again).unwrap();
+    assert_eq!(
+        setting(&app, "sync.calendar").value,
+        SettingValue::Bool(true)
+    );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_the_mirror_on_says_beforehand_how_much_goes() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    assert_eq!(app.sync().latest().would_mirror, None);
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let would = app.sync().latest().would_mirror.unwrap();
+    let confirm = setting(app, "sync.calendar").confirm.unwrap();
+    assert!(
+        confirm.contains(&format!("Send {would} planned sessions")),
+        "{confirm}"
+    );
+    // It follows the calendar.
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    app.skip_session(next).await.unwrap();
+    assert_eq!(app.sync().latest().would_mirror, Some(would - 1));
+    assert!(
+        setting(app, "sync.calendar")
+            .confirm
+            .unwrap()
+            .contains(&(would - 1).to_string())
+    );
+    app.restore_session(next).await.unwrap();
+
+    app.set_setting("sync.calendar", SettingValue::Bool(true))
+        .await
+        .unwrap();
+    assert_eq!(setting(app, "sync.calendar").confirm, None);
+    assert_eq!(app.sync().latest().would_mirror, None);
+    until_in_sync(app).await;
+    let sent = server.requests("POST /api/v1/athlete/i7/events");
+    assert_eq!(sent, usize::try_from(would).unwrap());
+    // Off and on again, there is nothing new to send, and what was deleted meanwhile is
+    // told.
+    app.set_setting("sync.calendar", SettingValue::Bool(false))
+        .await
+        .unwrap();
+    assert_eq!(app.sync().latest().would_mirror, Some(0));
+    app.delete_session(next).await.unwrap();
+    let confirm = setting(app, "sync.calendar").confirm.unwrap();
+    assert!(
+        confirm.starts_with("Send your planned sessions to the calendar of intervals.icu?")
+            && confirm.ends_with("also the one that you have deleted already."),
+        "{confirm}"
+    );
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(server.requests("DELETE"), 0);
+    app.set_setting("sync.calendar", SettingValue::Bool(true))
+        .await
+        .unwrap();
+    until(app, |_| server.requests("DELETE") == 1).await;
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn rides_that_wait_by_rule_do_not_outlive_the_rule() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let rides = |rule: &str| {
+        let rule = SettingValue::Text(rule.to_owned());
+        app.set_setting(UPLOAD_RIDES.spec.key, rule)
+    };
+    let review = || app.review().latest().ride().cloned().unwrap();
+    server.says(503);
+    // One because of the rule, one because he said so.
+    rides("always").await.unwrap();
+    let by_rule = ride(&bench).await;
+    rides("ask").await.unwrap();
+    let wanted = ride(&bench).await;
+    app.answer_upload(wanted, true).await.unwrap();
+    rides("always").await.unwrap();
+    app.open_ride(by_rule).await.unwrap();
+    // The first was let go when he wanted to be asked: so he is.
+    assert!(review().upload_text.is_none());
+    rides("never").await.unwrap();
+    assert_eq!(app.sync().latest().waiting, 1);
+    server.says(0);
+    app.sync_now().await.unwrap();
+    until(app, |s| {
+        s.waiting == 0 && !s.is_busy && s.last_sync.is_some()
+    })
+    .await;
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    let uploads = "POST /api/v1/athlete/i7/activities";
+    // Tried once in vain, and then the one he wanted.
+    app.open_ride(wanted).await.unwrap();
+    assert!(review().upload_page.is_some());
+    app.open_ride(by_rule).await.unwrap();
+    assert_eq!(review().upload, Transfer::NotSent);
+    assert!(server.requests(uploads) >= 1);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let rewrite = |event: &mut Value| {
+        event["start_date_local"] = "2026-12-24T00:00:00".into();
+        event["description"] = "- 3x20m 95%".into();
+    };
+    server.edit(&next.title, rewrite);
+    app.sync_now().await.unwrap();
+    let changed = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChanged).cloned();
+    let shown = changed(&*until(app, |s| changed(s).is_some()).await).unwrap();
+    assert!(shown.text.contains("cannot be taken over"), "{shown:?}");
+    // The day is taken over. The steps are still in question, and nothing replaces them.
+    let take = app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs);
+    let Settled::Proposed(made) = take.await.unwrap() else {
+        panic!("no proposal");
+    };
+    app.accept(made.id).await.unwrap();
+    let both = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).cloned();
+    let shown = both(&*until(app, |s| both(s).is_some()).await).unwrap();
+    assert!(
+        shown.text.contains("steps or text are others there"),
+        "{shown:?}"
+    );
+    let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
+    assert_eq!(
+        labels,
+        [
+            "Leave the steps there as they are",
+            "Keep mine and replace the steps there"
+        ]
+    );
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(server.requests("PUT"), 0);
+
+    // Left there; the next change here asks again.
+    let left = app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs);
+    assert_eq!(left.await.unwrap(), Settled::Done);
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(app.sync().latest().differences.is_empty());
+    app.move_session(next.id, TODAY).await.unwrap();
+    let shown = both(&*until(app, |s| both(s).is_some()).await).unwrap();
+    assert_eq!(server.requests("PUT"), 0);
+    app.settle_difference(&*shown.id, DifferenceAction::KeepMine)
+        .await
+        .unwrap();
+    until(app, |s| {
+        s.differences.is_empty() && s.waiting == 0 && !s.is_busy
+    })
+    .await;
+    assert_eq!(server.requests("PUT"), 1);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_coach_does_not_decide_what_leaves_the_computer() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    for (key, value) in [
+        ("sync.calendar", SettingValue::Bool(true)),
+        ("sync.rides", SettingValue::Text("always".to_owned())),
+    ] {
+        let draft = Draft {
+            changes: vec![Change::SetSetting(SettingChange {
+                key: key.to_owned(),
+                value,
+            })],
+            reason: "Handy.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        let error = app.propose_as_coach(draft).await.unwrap_err().to_string();
+        assert!(error.contains("only the rider"), "{error}");
+    }
     app.close().await;
 }

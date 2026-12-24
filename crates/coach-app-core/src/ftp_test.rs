@@ -64,6 +64,9 @@ const RAMP_RISE: f64 = 6.0;
 /// a rider whose FTP is roughly right can reach.
 const RAMP_STEPS: u32 = 25;
 const RAMP_SHARE: f64 = 0.75;
+/// See [`FtpProtocol::assumed_ftp`]: warm-up at 92 W, then 104 W and 12 W more each
+/// minute, up to 392 W. A convention of ours.
+const RAMP_ASSUMED: Watts = Watts(200);
 const RAMP_BEST_S: u32 = 60;
 const LONG_SHARE: f64 = 0.95;
 const LONG_BEST_S: u32 = 1200;
@@ -175,7 +178,7 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
     if tests.is_empty() {
         return Ok(Vec::new());
     }
-    let (profile, proposals) = (reader.profile()?, reader.all::<Proposal>()?);
+    let (rider, proposals) = (core.rider(reader)?, reader.all::<Proposal>()?);
     let mut past = Vec::new();
     for (id, (protocol, result)) in tests {
         // It may have been deleted since.
@@ -192,7 +195,7 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
                 && about == Some(EntityLink::Ride(id))
                 && changes.any(is_ftp)
         });
-        let card = proposal.map(|proposal| proposals::card(proposal, &profile, reader));
+        let card = proposal.map(|proposal| proposals::card(core, proposal, &rider, reader));
         let date = ride.data.facts.date;
         past.push((
             ride.data.facts.started_at,
@@ -295,6 +298,13 @@ impl FtpProtocol {
                  against. Ride the ramp test instead.",
             ),
         }
+    }
+
+    /// The FTP to ride it by as long as the rider's is not known. The ramp rises until he
+    /// gives up and its result is his best minute, so where it begins only decides how
+    /// long it takes. The long test is ridden by feel and is of no use without one.
+    pub(crate) fn assumed_ftp(self) -> Option<Watts> {
+        (self == Self::Ramp).then_some(RAMP_ASSUMED)
     }
 
     /// The test as a workout.

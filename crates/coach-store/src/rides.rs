@@ -97,6 +97,8 @@ impl Store {
                 Err(Error::Ride { directory, reason }) => {
                     report.unreadable.push((directory, reason));
                 }
+                // Its place in the index, with what the rider wrote to it.
+                Err(Error::Unreadable { reason, .. }) => report.unreadable.push((name, reason)),
                 Err(error) => return Err(error),
             }
         }

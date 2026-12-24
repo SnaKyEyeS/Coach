@@ -1,6 +1,7 @@
 //! Opening the database, transactions, and telling who changed what.
 
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -9,9 +10,10 @@ use std::time::Duration;
 use jiff::Timestamp;
 use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 
+use crate::backup::Backups;
 use crate::change::{self, Area, Counters};
-use crate::schema::{MIGRATIONS, migrate};
-use crate::{DataDir, Error, Reader, Writer};
+use crate::schema::{MIGRATIONS, Migration, migrate, version};
+use crate::{DataDir, Error, Reader, SetAside, Writer};
 
 /// How long to wait for another process that is writing.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -21,6 +23,8 @@ pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
 
 /// Is told which areas a write has changed.
 type Listener = Arc<dyn Fn(&BTreeSet<Area>) + Send + Sync>;
+/// Is told of rows that cannot be read.
+type SetAsideListener = Box<dyn Fn(&[SetAside]) + Send>;
 
 /// The store. Cheap to clone; all clones are the same store. Calls block for as
 /// long as the disk takes, usually well below a millisecond.
@@ -34,6 +38,16 @@ struct Shared {
     clock: Clock,
     database: Mutex<Database>,
     listeners: Mutex<Vec<Listener>>,
+    set_aside: Mutex<AllSetAside>,
+    /// Why there is no copy of today.
+    backup_problem: Option<String>,
+}
+
+/// What could not be read since the store was opened, by table and identifier.
+#[derive(Default)]
+struct AllSetAside {
+    known: BTreeMap<(&'static str, String), SetAside>,
+    listener: Option<SetAsideListener>,
 }
 
 struct Database {
@@ -72,14 +86,37 @@ impl Store {
     /// # Errors
     /// As [`open`](Self::open).
     pub fn open_with_clock(dir: DataDir, clock: Clock) -> Result<Self, Error> {
+        Self::open_with_migrations(dir, clock, MIGRATIONS)
+    }
+
+    pub(crate) fn open_with_migrations(
+        dir: DataDir,
+        clock: Clock,
+        migrations: &[Migration],
+    ) -> Result<Self, Error> {
         fs::create_dir_all(dir.root()).map_err(Error::io(dir.root()))?;
         let mut connection = Connection::open(dir.database())?;
         connection.busy_timeout(PATIENCE)?;
+        // Before anything is changed: a database of a newer app is left alone.
+        let (found, known) = (version(&connection)?, migrations.len() as u32);
+        if found > known {
+            return Err(Error::NewerDatabase { found, known });
+        }
         use_wal(&connection)?;
         // FULL: a write that was confirmed survives a power cut. There are few.
         connection.pragma_update(None, "synchronous", "FULL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
-        migrate(&mut connection, MIGRATIONS, clock())?;
+        let backups = Backups::at(dir.backups());
+        if (1..known).contains(&found) {
+            backups.before_migration(&connection, clock(), known)?;
+        }
+        migrate(&mut connection, migrations, clock())?;
+        // A database that was only just made has nothing in it.
+        let copied = if found > 0 {
+            backups.of_the_day(&connection, clock())
+        } else {
+            Ok(())
+        };
         let database = Database {
             data_version: change::data_version(&connection)?,
             counters: change::counters(&connection)?,
@@ -91,8 +128,19 @@ impl Store {
                 clock,
                 database: Mutex::new(database),
                 listeners: Mutex::default(),
+                set_aside: Mutex::default(),
+                backup_problem: copied.err().map(|error| error.to_string()),
             }),
         })
+    }
+
+    /// Writes a copy of the database, as it is now, to a file that is not there.
+    #[cfg(test)]
+    pub(crate) fn copy_to(&self, path: &std::path::Path) -> Result<(), Error> {
+        let database = lock(&self.shared.database);
+        let path = path.display().to_string();
+        database.connection.execute("VACUUM INTO ?1", [path])?;
+        Ok(())
     }
 
     /// Where everything is kept.
@@ -110,7 +158,51 @@ impl Store {
     pub fn read<R>(&self, look: impl FnOnce(&Reader<'_>) -> Result<R, Error>) -> Result<R, Error> {
         let mut database = lock(&self.shared.database);
         let transaction = database.connection.transaction()?;
-        look(&Reader::new(&transaction))
+        let reader = Reader::new(&transaction);
+        let result = look(&reader);
+        let set_aside = reader.take_set_aside();
+        drop(transaction);
+        drop(database);
+        self.set_aside(set_aside);
+        result
+    }
+
+    /// Has `listener` told of the rows that cannot be read, of each once: of those found
+    /// so far now, of others when they are come upon, together if they were read
+    /// together. There is one listener. It must not use the store.
+    pub fn on_set_aside(&self, listener: impl Fn(&[SetAside]) + Send + 'static) {
+        let mut all = lock(&self.shared.set_aside);
+        let known: Vec<SetAside> = all.known.values().cloned().collect();
+        if !known.is_empty() {
+            listener(&known);
+        }
+        all.listener = Some(Box::new(listener));
+    }
+
+    fn set_aside(&self, rows: Vec<SetAside>) {
+        let mut all = lock(&self.shared.set_aside);
+        let mut new = Vec::new();
+        for row in rows {
+            if let Entry::Vacant(place) = all.known.entry((row.table, row.id.clone())) {
+                new.push(row.clone());
+                place.insert(row);
+            }
+        }
+        if let Some(listener) = all.listener.as_ref().filter(|_| !new.is_empty()) {
+            listener(&new);
+        }
+    }
+
+    /// When the latest copy of the database was made; none if there is none.
+    #[must_use]
+    pub fn last_backup(&self) -> Option<Timestamp> {
+        Backups::at(self.shared.dir.backups()).last()
+    }
+
+    /// Why there is no copy of today, if none could be made when the store was opened.
+    #[must_use]
+    pub fn backup_problem(&self) -> Option<&str> {
+        self.shared.backup_problem.as_deref()
     }
 
     /// Writes. Everything written inside `change` is kept if it returns `Ok`, and
@@ -133,7 +225,17 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut writer = Writer::new(&transaction, now);
-        let result = change(&mut writer)?;
+        let result = change(&mut writer);
+        let set_aside = writer.take_set_aside();
+        let result = match result {
+            Ok(result) => result,
+            Err(error) => {
+                drop(transaction);
+                drop(database);
+                self.set_aside(set_aside);
+                return Err(error);
+            }
+        };
         let touched = writer.touched().clone();
         let counted = touched
             .iter()
@@ -142,6 +244,7 @@ impl Store {
         transaction.commit()?;
         database.counters.extend(counted);
         drop(database);
+        self.set_aside(set_aside);
         self.tell(&touched);
         Ok(result)
     }
