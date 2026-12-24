@@ -517,6 +517,11 @@ def main():
         "scenery": scenery,
         "water": [],
         "geo": geo,
+        # The named places of the lap, in the order they are ridden.
+        "landmarks": [{"name": n, "at_m": round(a)} for n, a in sorted([
+            ("the rim", 0), ("the brink", brink), ("the drop", brink + 520), ("the cove", s_of(-100, edge_road_z(-100), foot)),
+            ("spire bench", s_of(bench_x, edge_road_z(bench_x), foot)), ("the overlook", hog_top),
+            ("the wash", river_from), ("the river road", reach[0]), ("the climb", reach[1])], key=lambda e: e[1])],
         "capture": [{"name": n, "at": round(a)} for n, a in capture],
     }
     Path(__file__).with_name("route.json").write_text(json.dumps(data) + "\n")

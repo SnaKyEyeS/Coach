@@ -253,16 +253,16 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 			var off := rng.randf_range(14.0, 26.0) * side
 			var at := Vector2(p.x + right.x * off + rng.randf_range(-3, 3), p.z + right.z * off + rng.randf_range(-3, 3))
 			var y := land.height(at.x, at.y)
-			if y < -277.0:
+			if y < -277.0 or y > p.y + 1.5:
 				continue
 			var tall := rng.randf_range(7.0, 10.0) * size
-			var r := tall * rng.randf_range(0.36, 0.46)
+			var r := tall * rng.randf_range(0.32, 0.4)
 			var n := trunks.size()
 			trunks.append(tower(at, [[y + tall * 0.55, r * 0.12], [y - 0.3, r * 0.22]], 5, n, 0.2, 0.0))
-			for c in 4:
-				var off_c := Vector2.from_angle(c * 2.1 + rng.randf()) * r * (0.0 if c == 0 else 0.65)
-				var h := tall * (1.0 if c == 0 else rng.randf_range(0.62, 0.82))
-				crowns[(n + c / 2) % 2].append(_crown(at + off_c, y + h, r * (0.85 if c == 0 else 0.68), 500 + n * 4 + c))
+			for c in 7:
+				var off_c := Vector2.from_angle(c * 1.05 + rng.randf()) * r * (0.0 if c == 0 else rng.randf_range(0.6, 0.95))
+				var h := tall * (1.0 if c == 0 else rng.randf_range(0.56, 0.86))
+				crowns[(n + c / 2) % 2].append(_crown(at + off_c, y + h, r * (0.75 if c == 0 else rng.randf_range(0.42, 0.58)), 500 + n * 7 + c))
 	# Willow and tamarisk, low by the water.
 	s = float(land.geo.river_s[0])
 	while s < float(land.geo.river_s[1]):
@@ -275,11 +275,35 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 		var off := rng.randf_range(11.0, 36.0) * side
 		var at := Vector2(p.x + right.x * off, p.z + right.z * off)
 		var y := land.height(at.x, at.y)
-		if y < -277.0 or y > -266.0:
+		if y < -277.0 or y > -266.0 or y > p.y + 1.5:
 			continue
 		for c in rng.randi_range(2, 5):
 			var r := rng.randf_range(0.7, 1.7)
 			crowns[0].append(_crown(at + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2)), y + r * 1.3, r, 2000 + crowns[0].size()))
+	# Scrub on the sand between the road and the water.
+	var scrub: Array = [[], []]
+	s = float(land.geo.river_s[0])
+	while s < float(land.geo.river_s[1]):
+		s += rng.randf_range(1.0, 4.0)
+		var p := land.route.point(s)
+		if p.y > -265.0:
+			continue
+		var right := land.route.right(s)
+		var side := 1.0 if land.height(p.x + right.x * 24.0, p.z + right.z * 24.0) < land.height(p.x - right.x * 24.0, p.z - right.z * 24.0) else -1.0
+		var off := rng.randf_range(9.0, 40.0) * side
+		var at := Vector2(p.x + right.x * off, p.z + right.z * off)
+		var y := land.height(at.x, at.y)
+		if y < -276.9 or y > p.y + 1.5:
+			continue
+		for c in rng.randi_range(1, 4):
+			var r := rng.randf_range(0.25, 0.8)
+			var k := int(rng.randf() < 0.4)
+			var q := at + Vector2(rng.randf_range(-1.8, 1.8), rng.randf_range(-1.8, 1.8))
+			scrub[k].append(tower(q, [[y + r * 1.1, r * 0.35], [y + r * 0.6, r], [y - 0.2, r * 0.6]], 7,
+				3000 + scrub[0].size() + scrub[1].size(), 0.6, r * 0.2))
+	for k in 2:
+		if scrub[k]:
+			_instance(root, mesh_of(scrub[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "scrub%d" % k)
 	for k in 2:
 		if crowns[k]:
 			_instance(root, mesh_of(crowns[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "cottonwoods%d" % k)
@@ -290,7 +314,7 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 ## A rounded crown of leaves, its top at `top`.
 static func _crown(at: Vector2, top: float, r: float, seed_: int) -> Array:
 	return tower(at, [[top, r * 0.35], [top - r * 0.25, r * 0.74], [top - r * 0.65, r], [top - r * 1.15, r * 0.93],
-		[top - r * 1.5, r * 0.6], [top - r * 1.7, r * 0.2]], 9, seed_, 0.42, r * 0.12)
+		[top - r * 1.5, r * 0.6], [top - r * 1.7, r * 0.2]], 11, seed_, 0.55, r * 0.16)
 
 
 ## Broken blocks of the cap on the ledges below the track, where it runs high.

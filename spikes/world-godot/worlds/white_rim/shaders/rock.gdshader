@@ -79,12 +79,37 @@ void fragment() {
 			col = mix(col, vec3(0.80, 0.48, 0.32), step(0.66, facet(vec2(q / 17.0, wp.y / 1.3 + 9.0))));
 		}
 	}
+	// Broad treads of the shelf's ledges: broken rock, not a painted panel.
+	if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ >= 0.5) {
+		float tone = 0.0;
+		float crack = dist < 200.0 ? plates(wp.xz, 2.2, tone) : 0.0;
+		col *= (0.74 + tone * 0.4 + 0.25 * facet(wp.xz / 5.0)) * (1.0 - 0.35 * crack);
+	}
+	// The river's flat shore: sand in patches and ripples, gravel, dried silt.
+	if (wp.y < -272.5 && flat_ > 0.5 && COLOR.r < 0.25 && COLOR.a > 0.9) {
+		vec2 p = wp.xz;
+		float broad = facet(p / 14.0) * 0.65 + facet(p / 4.0 + 5.0) * 0.35;
+		col = broad > 0.56 ? vec3(0.76, 0.60, 0.41) : broad > 0.42 ? vec3(0.69, 0.52, 0.36) : vec3(0.58, 0.43, 0.31);
+		float ripple = sin(p.x * 1.9 + p.y * 0.7 + vnoise(p / 6.0) * 9.0);
+		col *= 1.0 - 0.13 * step(0.6, ripple) * step(0.45, facet(p / 9.0 + 2.0)) * (1.0 - smoothstep(40.0, 160.0, dist));
+		float tone = 0.0;
+		float crack = dist < 120.0 ? plates(p, 1.3, tone) : 0.0;
+		col *= 1.0 - 0.25 * crack * step(broad, 0.42);
+		col *= 1.0 - 0.3 * step(0.8, vnoise(p / 0.35)) * step(0.62, vnoise(p / 3.5)) * (1.0 - smoothstep(30.0, 80.0, dist));
+		col *= 1.0 - 0.24 * step(wp.y, -276.5 + (vnoise(p / 7.0) - 0.5) * 0.7);
+	}
 	// The shelf road's own faces: beds of unequal tone, with pale hard ledges.
 	if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ < 0.5) {
 		float q = wp.x + wp.z * 0.55;
 		float y = wp.y + (vnoise(vec2(q / 31.0, 2.0)) - 0.5) * 3.0;
-		float bed = facet(vec2(q / 60.0, y / 3.2));
-		col *= 0.78 + 0.5 * bed;
+		// Beds of blocks: each bed its own height of tone, broken by upright
+		// joints that do not line up from one bed to the next.
+		float row = floor(y / 3.0);
+		float run = (q + vnoise(vec2(row, 9.0)) * 23.0 + vnoise(vec2(q / 9.0, row)) * 3.0) / (3.5 + 4.0 * vnoise(vec2(row, 3.0)));
+		col *= 0.78 + 0.5 * vnoise(vec2(floor(run) * 7.3, row * 3.1));
+		if (dist < 160.0) {
+			col *= 1.0 - 0.35 * max(step(fract(run), 0.05), step(fract(y / 3.0), 0.07));
+		}
 		col = mix(col, vec3(0.80, 0.50, 0.34), step(0.82, fract(y / 9.0)) * step(0.35, facet(vec2(q / 13.0, floor(y / 9.0)))));
 		col = mix(col, vec3(0.30, 0.12, 0.12), step(fract(y / 9.0), 0.07));
 	}

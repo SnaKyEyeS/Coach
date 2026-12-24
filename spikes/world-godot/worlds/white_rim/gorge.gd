@@ -135,7 +135,9 @@ func height(x: float, z: float) -> float:
 func ground(x: float, z: float) -> float:
 	var road := near_road(Vector2(x, z))
 	var natural := _natural(x, z)
-	return minf(natural, road.y - SUNK) if road.x < CLEAR else natural
+	# By the water the sunk strip would fill with it: just under the floor there.
+	var deep := 1.5 if road.y < -262.0 else SUNK
+	return minf(natural, road.y - deep) if road.x < CLEAR else natural
 
 
 func _natural(x: float, z: float) -> float:
@@ -148,7 +150,11 @@ func _natural(x: float, z: float) -> float:
 		return _profile(NECK, _ragged(p, d))
 	var table: Array = NEAR if _ours(p, q) else FAR
 	var lip := float(edge.call(x))
-	return minf(_profile(table, _ragged(p, d)), _profile(CEILING, _ragged(p, z - lip)))
+	var y := minf(_profile(table, _ragged(p, d)), _profile(CEILING, _ragged(p, z - lip)))
+	# The shore is uneven, so that the water finds its own line along it.
+	if d < 40.0 and y < -272.0:
+		y += (_noise(p / 13.0, 61) - 0.4) * 4.6 + (_noise(p / 37.0, 63) - 0.45) * 3.6
+	return y
 
 
 ## Value noise over the map, 0 to 1.
@@ -303,24 +309,5 @@ func river(kit: MeshKit) -> void:
 			var two_: Array = sheen.call(i + 1)
 			if one_[1] - one_[0] > 0.5 or two_[1] - two_[0] > 0.5:
 				band.call(one_, two_, WATER + 0.2 + patch * 0.02, Color("#9fb6ae") if patch != 1 else Color("#b9c9c4"))
-		# Each bank: bays and bars of sand reaching into the water, more on the
-		# inside of a bend, then willow and tamarisk where they have taken hold.
-		for s: float in [-1.0, 1.0]:
-			var bar := func(k: int) -> float:
-				var w: float = noise.call(k, 40 + int(s))
-				var inside := clampf(bend[k] * s * 1.6, 0.0, 1.0)
-				return HALF_WIDTH + 2.0 - maxf(w - 0.45, 0.0) * 30.0 - float(fine.call(k, 50 + int(s))) * 9.0 - inside * 11.0
-			var back := func(k: int) -> float:
-				return HALF_WIDTH + 4.0 + float(fine.call(k, 60 + int(s))) * 12.0
-			band.call([s * bar.call(i), s * back.call(i)], [s * bar.call(i + 1), s * back.call(i + 1)],
-				WATER + 1.3, Color("#c3a174") if fine.call(i, 45 + int(s)) > 0.5 else Color("#a98a62"))
-			band.call([s * (bar.call(i) - 2.0), s * bar.call(i)], [s * (bar.call(i + 1) - 2.0), s * bar.call(i + 1)],
-				WATER + 0.5, Color("#77684b"))
-			var green := func(k: int) -> Array:
-				var w := maxf(float(fine.call(k, 70 + int(s))) - 0.45, 0.0) * 24.0
-				var from: float = HALF_WIDTH - 3.0 + float(noise.call(k, 80 + int(s))) * 7.0
-				return [s * from, s * (from + w)]
-			var a1: Array = green.call(i)
-			var a2: Array = green.call(i + 1)
-			if absf(a1[1] - a1[0]) > 0.5 or absf(a2[1] - a2[0]) > 0.5:
-				band.call(a1, a2, WATER + 1.6, Color("#55603a") if noise.call(i, 9) > 0.45 else Color("#67703f"))
+		# The banks are the ground's own: its uneven height draws the waterline
+		# (height), and the shader its sand (rock.gdshader).

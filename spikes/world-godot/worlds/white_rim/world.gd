@@ -6,6 +6,7 @@ extends World
 ## Value plan: a deep blue sky, red rock in the middle values, the White Rim and
 ## the domes the lights, the basin's violet the far dark.
 
+const Shelf := preload("shelf.gd")
 const Kit := preload("../../kits/poster/kit.gd")
 const Land := preload("land.gd")
 const Ground := preload("terrain.gd")
@@ -134,6 +135,11 @@ func rider_material(part: String) -> Material:
 	var colours := {"frame": "#f0e4c8", "black": "#161014", "shorts": "#1d1c28", "jersey": "#1f8f90",
 		"stripe": "#f0e4c8", "skin": "#d9a283", "helmet": "#f4ead2", "shoe": "#ece6d8", "rim": "#6b5a60"}
 	return _material("flat", {"albedo": Color(colours[part]), "air": 0.0})
+
+
+## For tools/check_ground.gd: what is solid beside the terrain.
+func solids(land: Landscape) -> Array:
+	return Shelf.pieces(land)
 
 
 ## The plants' material: kits/poster's, in this world's light and air.

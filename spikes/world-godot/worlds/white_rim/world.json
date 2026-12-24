@@ -5,5 +5,43 @@
 	"route": "route.json",
 	"length_m": 28382,
 	"climb_m": 680,
+	"landmarks": [
+		{
+			"name": "the rim",
+			"at_m": 0
+		},
+		{
+			"name": "the brink",
+			"at_m": 936
+		},
+		{
+			"name": "the drop",
+			"at_m": 1456
+		},
+		{
+			"name": "the cove",
+			"at_m": 6120
+		},
+		{
+			"name": "spire bench",
+			"at_m": 6515
+		},
+		{
+			"name": "the overlook",
+			"at_m": 7458
+		},
+		{
+			"name": "the wash",
+			"at_m": 8608
+		},
+		{
+			"name": "the river road",
+			"at_m": 13269
+		},
+		{
+			"name": "the climb",
+			"at_m": 17188
+		}
+	],
 	"panel_colour": "#241018"
 }

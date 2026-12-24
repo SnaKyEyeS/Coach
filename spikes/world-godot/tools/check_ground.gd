@@ -69,6 +69,9 @@ func _check(id: String, step: float) -> int:
 		terrain._group = -1
 	var pieces: Array = []
 	_gather(terrain.arrays(), pieces)
+	# What a world builds beside its terrain and could stand in the way.
+	if world.has_method("solids"):
+		_gather(world.call("solids", land), pieces)
 	if pieces.is_empty():
 		print("%s: NOT LOOKED AT: its terrain keeps no arrays to read" % id)
 		return 0

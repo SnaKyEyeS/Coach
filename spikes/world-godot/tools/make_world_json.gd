@@ -40,6 +40,9 @@ func _init() -> void:
 			"length_m": roundi(route.length),
 			"climb_m": roundi(_climb(route)),
 		}
+		if route.data.has("landmarks"):
+			card["landmarks"] = route.data.landmarks.map(func(e: Dictionary) -> Dictionary:
+				return {"name": e.name, "at_m": roundi(e.at_m)})
 		var panel: Variant = _constant(world.get_script(), "PANEL_COLOUR", old.get("panel_colour"))
 		if panel:
 			card["panel_colour"] = panel
