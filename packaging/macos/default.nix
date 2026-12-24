@@ -163,7 +163,6 @@ pkgs.stdenvNoCC.mkDerivation {
     done
 
     # Ad hoc: macOS runs no unsigned program on Apple Silicon.
-    rcodesign sign "$contents/MacOS/coach-host"
     rcodesign sign app/Coach.app
     runHook postBuild
   '';
@@ -173,14 +172,27 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preCheck
     for program in Coach coach-host; do
       file=$contents/MacOS/$program
-      [ "$(llvm-lipo -archs "$file")" = arm64 ]
+      [ "$(llvm-lipo -archs "$file" | tr -d ' ')" = arm64 ] || {
+        echo "$program is not for Apple Silicon alone" >&2
+        exit 1
+      }
       if llvm-otool -L "$file" | tail -n +2 | grep -vE '^\s*(/usr/lib/|/System/Library/)'; then
         echo "$program loads a library that a Mac does not have" >&2
         exit 1
       fi
-      rcodesign verify "$file"
+      rcodesign print-signature-info "$file" | grep -q ADHOC || {
+        echo "$program is not signed" >&2
+        exit 1
+      }
+      # It misses a certificate, which an ad hoc signature has not; anything else is wrong.
+      if rcodesign verify "$file" 2>&1 |
+        grep -vE 'known to be buggy|^CMS error: missing further values|^Error: problems reported'; then
+        echo "$program is not signed well" >&2
+        exit 1
+      fi
     done
     llvm-otool -L "$contents/MacOS/coach-host" | grep CoreBluetooth.framework
+    # Without it macOS ends the program at its first use of Bluetooth.
     grep -A1 NSBluetoothAlwaysUsageDescription "$contents/Info.plist"
     runHook postCheck
   '';
