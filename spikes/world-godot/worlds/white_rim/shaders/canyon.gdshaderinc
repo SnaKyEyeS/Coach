@@ -12,7 +12,7 @@ uniform float haze_near = 250.0;
 uniform float haze_far = 7500.0;
 uniform float haze_max = 0.78;
 uniform float shadow_level = -400.0;  // below this height the sun is gone
-uniform vec3 shadow_tint : source_color = vec3(0.55, 0.45, 0.65);
+uniform vec3 shadow_tint : source_color = vec3(0.78, 0.69, 0.84);
 
 vec3 lin(vec3 c) {
 	return pow(c, vec3(2.2));
@@ -20,6 +20,8 @@ vec3 lin(vec3 c) {
 
 vec3 canyon_light(vec3 col, vec3 n, vec3 wp) {
 	float d = dot(n, normalize(light_dir));
+	// A low sun still lies on the flats: red ground does not turn to shade.
+	d += max(n.y, 0.0) * max(0.36 - normalize(light_dir).y, 0.0);
 	// Down in the gorge the far walls throw light back: shade stays readable.
 	float back = smoothstep(-50.0, -90.0, wp.y);
 	vec3 shade = mix(shade_tint, light_tint, 0.3 * back);

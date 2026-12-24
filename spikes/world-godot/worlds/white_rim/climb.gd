@@ -58,9 +58,20 @@ static func pieces(land: Land, solid := false) -> Array:
 					parts.append(Landmarks.tower(Vector2(at.x, at.z), [[y + tall, r * 0.55], [y + tall * 0.93, r * 0.8],
 						[y + tall * 0.6, r * 0.72], [y + tall * 0.55, r * 0.95], [y + tall * 0.3, r], [y + tall * 0.22, r * 1.35],
 						[y - 1.0, r * 2.1]], 13, 4100 + parts.size(), 0.28, r * 0.12))
-			"The spring":
-				# A seep at the wall's foot: cottonwoods round it.
-				for i in 16:
+			"Toadstools":
+				# Hard caps on soft stems, standing about the flat.
+				for i in 11:
+					var off := rng.randf_range(9.0, 38.0) * (1.0 if i % 3 == 0 else -1.0)
+					var at := p + right * off + land.route.forward(s) * (i * 13.0 - 60.0 + rng.randf_range(-5.0, 5.0))
+					var y := land.height(at.x, at.z)
+					var tall := rng.randf_range(3.0, 9.0)
+					var r := tall * rng.randf_range(0.28, 0.4)
+					parts.append(Landmarks.tower(Vector2(at.x, at.z), [[y + tall, r * 0.6], [y + tall * 0.9, r * 1.15],
+						[y + tall * 0.72, r], [y + tall * 0.66, r * 0.42], [y + tall * 0.25, r * 0.55],
+						[y - 2.0, r * 1.05]], 8, 500 + i, 0.3, r * 0.15))
+			"The spring", "The dry wash":
+				# A seep: cottonwoods round it.
+				for i in (16 if mark.name == "The spring" else 24):
 					var off := rng.randf_range(8.0, 28.0) * (1.0 if i % 3 == 0 else -1.0)
 					var at := p + right * off + land.route.forward(s) * rng.randf_range(-45.0, 45.0)
 					var y := land.height(at.x, at.z)
@@ -74,6 +85,16 @@ static func pieces(land: Land, solid := false) -> Array:
 			"The gate":
 				parts.append(_boulder(p + right * 7.2, p.y, 3.4, 11.0, rng))
 				parts.append(_boulder(p - right * 7.2, p.y, 3.2, 8.0, rng))
+			"Talus fan":
+				# Broken rock spilt off the wall as far as the verge.
+				for i in 60:
+					var along := rng.randf_range(-1.0, 1.0)
+					var at := land.route.point(s + along * 24.0)
+					var off := rng.randf_range(4.8, 5.5 + 9.0 * (1.0 - absf(along)))
+					var q := at - land.route.right(s + along * 24.0) * side * off
+					var r := rng.randf_range(0.4, 1.7)
+					var y := clampf(land.height(q.x, q.z), at.y - 0.5, at.y + (off - 4.5) * 0.7)
+					parts.append(_boulder(q, y, r, r * 1.2, rng))
 		if parts:
 			out.append(_piece(parts))
 		if leaves:
@@ -96,6 +117,28 @@ static func _piece(parts: Array, colour := Color(0.0, 0.3, 0.0)) -> Array:
 	col.resize(v.size())
 	col.fill(colour)
 	return [v, nor, col, idx]
+
+
+## What is painted on the wall itself, by the landmark of the same name.
+const PAINTED := {"Varnish wall": 1, "The alcove": 2, "Talus fan": 3, "The white band": 4,
+		"Hanging garden": 5, "Black streaks": 1}
+
+
+## The painted places for rock.gdshader: the road at their middle and its climb
+## per metre, which kind each is, and the way the road heads there in plan.
+static func paintings(land: Land) -> Array:
+	var at := PackedVector4Array()
+	var kind := PackedInt32Array()
+	var heading := PackedVector2Array()
+	for mark: Dictionary in land.route.data.get("landmarks", []):
+		if PAINTED.has(mark.name):
+			var p := land.route.point(mark.at_m)
+			var on := land.route.point(mark.at_m + 20.0) - land.route.point(mark.at_m - 20.0)
+			var flat := Vector2(on.x, on.z)
+			at.append(Vector4(p.x, p.y, p.z, on.y / flat.length()))
+			kind.append(PAINTED[mark.name])
+			heading.append(flat.normalized())
+	return [at, kind, heading]
 
 
 ## The triangles of a part that reach below `height`.

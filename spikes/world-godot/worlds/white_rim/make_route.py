@@ -509,6 +509,9 @@ def main():
                ("r7-east", reach[1] - 200), ("r8-up", reach[1] + 900), ("r9-wall", river_to - 700)]
     # The second half of the climb: over the bench and up the wall.
     capture += [("k%d" % (i + 1), river_to + (climb_top - river_to) * (i + 0.5) / 8) for i in range(8)]
+    capture += [("v%d" % i, climb_foot + (climb_top - climb_foot) * f - 35.0) for i, f in enumerate((0.07, 0.27, 0.46, 0.65, 0.83))]
+    capture += [("v6", reach[1] + 2865)]
+    capture += [("t1", brink + 4470), ("t2", brink + 4890)]
     capture += [("b1", climb_foot - 620), ("b2", climb_foot - 160)]
     capture += [("c%d" % i, climb_foot + (climb_top - climb_foot) * f - 45.0) for i, f in enumerate((0.17, 0.36, 0.55, 0.74, 0.91))]
     print("river road", round(river_from), "reach", [round(r) for r in reach], "to", round(river_to))
@@ -528,8 +531,11 @@ def main():
             ("The wash", river_from), ("The river road", reach[0]), ("The climb", reach[1])]
             + [(n, climb_foot + (climb_top - climb_foot) * f) for n, f in
                [("The fallen block", 0.17), ("The needles", 0.36), ("The arch", 0.55), ("Second needles", 0.74),
-                ("The gate", 0.91)]]
-            + [("Lone butte", climb_foot - 450), ("The spring", climb_foot - 80)], key=lambda e: e[1])],
+                ("The gate", 0.91),
+                ("Varnish wall", 0.65), ("The alcove", 0.27), ("Talus fan", 0.46), ("The white band", 0.07),
+                ("Hanging garden", 0.83), ]]
+            + [("Lone butte", climb_foot - 450), ("The spring", climb_foot - 80), ("Toadstools", brink + 4550), ("The dry wash", brink + 4950),
+               ("Black streaks", reach[1] + 2900)], key=lambda e: e[1])],
         "capture": [{"name": n, "at": round(a)} for n, a in capture],
     }
     Path(__file__).with_name("route.json").write_text(json.dumps(data) + "\n")

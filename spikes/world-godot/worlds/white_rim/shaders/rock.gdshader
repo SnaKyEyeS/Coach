@@ -11,6 +11,84 @@ void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// Events painted on the climb's wall (climb.gd): the road there and its grade.
+uniform vec4 painted_at[12];
+uniform int painted_kind[12];
+uniform vec2 painted_heading[12];
+uniform int painted_count = 0;
+
+vec3 painted(vec3 col) {
+	for (int i = 0; i < painted_count; i++) {
+		vec4 at = painted_at[i];
+		// u along the road, y above it, `off` to either side of it.
+		vec2 to = wp.xz - at.xz;
+		vec2 along = painted_heading[i];
+		float u = dot(to, along);
+		float y = wp.y - at.y - at.w * u;
+		float off = abs(to.x * along.y - to.y * along.x);
+		if (abs(u) > 110.0 || y < 0.5 || y > 40.0 || off < 2.5 || off > 45.0) {
+			continue;
+		}
+		float grain = facet(vec2(wp.x / 2.6, wp.y / 1.8));
+		// Ragged edges, in facets as the rock is.
+		float ru = u + (facet(vec2(wp.x / 4.0, wp.y / 3.0) + 7.0) - 0.5) * 4.0;
+		float ry = y + (facet(vec2(wp.x / 3.0, wp.y / 2.0) + 3.0) - 0.5) * 2.4;
+		float lit = dot(col, vec3(0.45, 0.45, 0.1)) * 0.5 + 0.55;
+		int kind = painted_kind[i];
+		if (kind == 1) {
+			// Desert varnish: blue-black curtains hung from a high ledge.
+			float stripe = facet(vec2((u + facet(vec2(wp.y / 7.0, 2.0)) * 1.5) / 2.2, 11.0));
+			float foot = 2.0 + 14.0 * facet(vec2(u / 5.0, 5.0));
+			if (abs(ru) < 55.0 && ry < 28.0 && ry > foot && stripe > 0.34) {
+				// Black curtains, and the tan water marks between them.
+				col = stripe > 0.78 ? vec3(0.86, 0.58, 0.38) * (0.8 + 0.3 * grain)
+						: mix(col, vec3(0.10, 0.07, 0.12) * (0.8 + 0.5 * grain), stripe > 0.52 ? 0.95 : 0.65);
+			}
+		} else if (kind == 2) {
+			// An alcove: deep shade under a pale brow.
+			float r = length(vec2(ru / 21.0, ry / 17.0));
+			if (r < 1.0) {
+				col = mix(vec3(0.36, 0.14, 0.11), vec3(0.11, 0.04, 0.07), smoothstep(0.1, 0.9, ry / 17.0 / sqrt(max(1.0 - ru * ru / 441.0, 0.05)))) * (0.85 + 0.3 * grain);
+			} else if (r < 1.2) {
+				col = vec3(0.90, 0.56, 0.34) * (0.85 + 0.3 * grain);
+			}
+		} else if (kind == 3) {
+			// Rubble spilt from a notch, down to the road.
+			float half_w = 3.0 + max(27.0 - ry, 0.0) * 1.4;
+			if (ry < 29.0 && abs(ru) < half_w) {
+				float stone = facet(wp.xy / 1.3 + 31.0);
+				col = mix(vec3(0.62, 0.36, 0.24), vec3(0.96, 0.70, 0.48), stone) * (abs(ru) > half_w - 2.0 ? 0.6 : 1.0) * (lit * 0.6 + 0.4);
+			} else if (ry >= 26.0 && abs(ru + (ry - 26.0) * 0.3) < 3.0) {
+				col *= 0.45;
+			}
+		} else if (kind == 4) {
+			// Beds of another colour: cream over maroon.
+			float w = u / 100.0;
+			float bend = sin(u / 23.0) * 0.9;
+			if (abs(w) < 1.0) {
+				float thick = sqrt(1.0 - w * w);
+				if (abs(ry - 8.0 - bend) < 2.4 * thick) {
+					col = vec3(0.92, 0.76, 0.56) * (0.85 + 0.25 * grain) * lit;
+				} else if (abs(ry - 4.0 - bend) < 1.8 * thick) {
+					col = vec3(0.40, 0.14, 0.18) * (0.85 + 0.3 * grain) * lit;
+				}
+			}
+		} else if (kind == 5) {
+			// A seep line and what grows under it.
+			float line = 11.0 + sin(u / 9.0) * 1.3;
+			float hang = 3.0 + 9.0 * pow(facet(vec2(u / 3.4, 9.0)), 2.0);
+			if (abs(ru) < 34.0 && ry < line && ry > line - hang * (1.0 - u * u / 1500.0)) {
+				col = mix(vec3(0.16, 0.24, 0.09), vec3(0.42, 0.50, 0.17), facet(wp.xy / 1.4 + 5.0));
+			} else if (abs(ru) < 40.0 && abs(ry - line - 0.8) < 0.9) {
+				col = vec3(0.20, 0.08, 0.09);
+			} else if (abs(ru) < 26.0 && ry < line) {
+				col = mix(col, vec3(0.14, 0.08, 0.08), 0.45);
+			}
+		}
+	}
+	return col;
+}
+
 void fragment() {
 	vec3 to_eye = CAMERA_POSITION_WORLD - wp;
 	vec3 n = normalize(cross(dFdx(wp), dFdy(wp)));
@@ -139,6 +217,7 @@ void fragment() {
 		col = mix(rubble, rubble * 1.22, step(0.56, facet(vec2(q / 2.4, wp.y / 1.7))));
 		col *= 1.0 - 0.24 * step(0.66, facet(vec2(q / 1.1, wp.y / 0.8))) * (1.0 - smoothstep(60.0, 300.0, dist));
 	}
+	col = painted(col);
 	// The near wall's shadow lies across the first benches of the gorge.
 	if (wp.y < -62.0 && COLOR.g > 0.5 && COLOR.r < 0.9) {
 		col *= vec3(0.62, 0.56, 0.68);
