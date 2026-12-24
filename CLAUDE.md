@@ -6,7 +6,7 @@ A personal project, private use only: a native indoor-cycling trainer app to rep
 
 ## Status
 
-Core layers built and tested on simulated devices; interface being rebuilt in Godot (2026-12-24). **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
+Core, host, coach and a first Godot interface built and tested on simulated devices (2026-12-24); nothing has run on Bluetooth or written to intervals.icu yet. An independent review (`.plans/review-2026-12-24-morning.md`) set the order of work: fixes, then the owner's first real ride, then a consolidation of the wire format, before anything new. **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
 
 ## The `.plans/` folder
 
@@ -44,7 +44,7 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 - Live monitoring: heart rate, power, temperature (nice-to-have), speed, climbed metres.
 - ERG mode first; free rides and simulated climbs later.
 - Power reference switchable between pedals and trainer, pedals by default, one able to drive the other's target.
-- intervals.icu is the source of truth for rides, plan and history; Strava is for publishing only, when the user wants to publish a ride.
+- The app works on its own, with its data on this computer. intervals.icu is the synchronisation point, not the source of truth (the user, 2026-12-23): rides go up and the calendar can be mirrored there, and nothing there is replaced or deleted without the rider settling it. Strava is for publishing only, when the user wants to publish a ride.
 - Training programmed in the app, with Claude as the coach; goal event is RVV (We Ride Flanders 160 km, 2027-04-03). The training plan is a Claude doc, linked from `.plans/decisions.md`.
 
 ## Design direction
