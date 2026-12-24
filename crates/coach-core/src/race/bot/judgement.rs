@@ -12,9 +12,9 @@ use crate::race::curve::Curve;
 // The reserve, from 0 to 1.
 
 /// With less left than this a bot spares itself: in the wind, on a wheel, and for attacks.
-pub(super) const TIRED: f64 = 0.35;
+pub(super) const TIRED: f64 = 0.40;
 /// The rest is for the finish: with less it lets a wheel go rather than spend any.
-pub(super) const EMPTY: f64 = 0.15;
+pub(super) const EMPTY: f64 = 0.20;
 /// It attacks of its own accord only with more than this.
 pub(super) const FRESH: f64 = 0.7;
 
@@ -36,7 +36,7 @@ pub(super) const CALM: f64 = 0.86;
 pub(super) const EASY_START: f64 = 0.75;
 /// What is added in the wind by those who share the work, by how many they are: with it they
 /// are about as fast as their mean shelter allows.
-pub(super) const SHARED: Curve = &[(1.0, 0.0), (2.0, 0.06), (3.0, 0.18), (5.0, 0.36)];
+pub(super) const SHARED: Curve = &[(1.0, 0.0), (2.0, 0.06), (3.0, 0.17), (5.0, 0.32)];
 /// How willingly a group shares the work without a reason, by its size: the more there are,
 /// the less does anybody think that it is up to him.
 pub(super) const WORKING: Curve = &[(6.0, 1.0), (11.0, 0.0)];
@@ -63,7 +63,7 @@ pub(super) const LONGEST_ANSWER: f64 = 45.0;
 pub(super) const LET_GO_FOR: f64 = 60.0;
 /// It takes long to believe that one is stronger than the others, and little to see that one
 /// is not.
-pub(super) const COMPARED_OVER: (f64, f64) = (600.0, 20.0);
+pub(super) const COMPARED_OVER: (f64, f64) = (400.0, 20.0);
 /// Before the line: from here on a stronger one may try it alone, and one who is alone gives
 /// all he has.
 pub(super) const ALL_OUT: Duration = Duration::from_secs(240);
