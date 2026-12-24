@@ -32,5 +32,11 @@
 			"name": "Village",
 			"at_m": 11500
 		}
-	]
+	],
+	"anchor": {
+		"place": "Gorges de Daluis, French Alps",
+		"lat": 44.046,
+		"lon": 6.844,
+		"north_deg": 0
+	}
 }

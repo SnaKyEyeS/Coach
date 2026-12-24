@@ -6,10 +6,12 @@ extends RefCounted
 
 const LIGHT := """
 uniform vec3 sun_shade = vec3(0.6, 0.68, 0.8);
+uniform float sun_foot = 1.0; // light left at the foot of a thing; 1: no contact shade
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		DIFFUSE_LIGHT += mix(sun_shade, vec3(1.0), ATTENUATION);
+		float sun_at = mix(sun_foot, 1.0, smoothstep(0.0, FOOT, sun_height));
+		DIFFUSE_LIGHT += mix(sun_shade, vec3(1.0), ATTENUATION) * sun_at;
 	}
 }
 """
@@ -18,6 +20,8 @@ const AIR := ["blend_add", "blend_mix", "depth_draw_never"]
 ## m: a mesh of planted things lower than this casts nothing. Grass and flowers
 ## by the hundred thousand are most of the shadow pass and little of the shadow.
 const TALL := 1.2
+## m, in the mesh's own measure: how far up the contact shade fades out.
+const FOOT := 0.45
 
 static var _twins := {}  ## Shader -> its lit twin, or null
 static var _sharp := false  ## the engine's shadow settings are ours
@@ -39,6 +43,14 @@ static func _twin(shader: Shader) -> Shader:
 	if not mode.contains("unshaded") or AIR.any(func(m: String) -> bool: return mode.contains(m)):
 		return null
 	code = code.replace(mode, mode.replace("unshaded", "ambient_light_disabled, specular_disabled"))
+	# The height above the mesh's own origin, before anything moves the vertex.
+	var declare := "\nvarying float sun_height;\n"
+	var body := code.find("{", code.find("void vertex()")) if code.contains("void vertex()") else -1
+	if body >= 0:
+		code = code.insert(body + 1, "\n\tsun_height = VERTEX.y;")
+	else:
+		declare += "void vertex() {\n\tsun_height = VERTEX.y;\n}\n"
+	code = code.insert(code.find(";", code.find("render_mode")) + 1, declare)
 	# A shader made here has no path: its includes are named from the root.
 	var include := RegEx.create_from_string("#include \"([^\"]+)\"")
 	var dir := shader.resource_path.get_base_dir()
@@ -55,16 +67,18 @@ static func _twin(shader: Shader) -> Shader:
 		code = code.substr(0, from) + code.substr(from, to - from).replace("CAMERA_POSITION_WORLD",
 			"MAIN_CAM_INV_VIEW_MATRIX[3].xyz") + code.substr(to)
 	var twin := Shader.new()
-	twin.code = code + LIGHT
+	twin.code = code + LIGHT.replace("FOOT", str(FOOT))
 	return twin
 
 
 ## Gives every painted surface under `content` its lit twin and lets it cast.
 ## `look` is the world's: the colours, linear, that a shadow multiplies by,
 ## "shade" on the ground and what stands on it, "leaf_shade" on the planted
-## things, whose own painting already carries most of their shade. The painted
-## map of tree shadows gives way to the real ones.
-static func sunlit(content: Node, look: Dictionary) -> void:
+## things, whose own painting already carries most of their shade. Painted
+## shadows (a world's shade map) stay: the real ones reach less far and fall
+## from a higher sun, and High must not lose what Full shows.
+## `foot` is the light left where a planted thing meets the ground (1: all).
+static func sunlit(content: Node, look: Dictionary, foot := 1.0) -> void:
 	var shade: Color = look.get("shade", Color(0.55, 0.66, 0.82))
 	var leaves: Color = look.get("leaf_shade", Color(0.62, 0.7, 0.8))
 	var done := {}
@@ -94,7 +108,8 @@ static func sunlit(content: Node, look: Dictionary) -> void:
 				m.shader = twin
 				var tint := leaves if node is MultiMeshInstance3D else shade
 				m.set_shader_parameter("sun_shade", Vector3(tint.r, tint.g, tint.b))
-				m.set_shader_parameter("shade_map", null)
+				if node is MultiMeshInstance3D:
+					m.set_shader_parameter("sun_foot", foot)
 			done[m] = twin != null
 			casts = casts or done[m]
 		if node is MultiMeshInstance3D and mesh and mesh.get_aabb().size.y < TALL:
@@ -120,12 +135,12 @@ static func sun(light: DirectionalLight3D, to_sun: Vector3, look: Dictionary) ->
 	light.shadow_normal_bias = 1.2
 
 
-static func sharp(on: bool) -> void:
+static func sharp(on: bool, soft := false) -> void:
 	if not on and not _sharp:
 		return
 	_sharp = on
 	var size: int = 2048 if on else ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096)
-	var filter: int = RenderingServer.SHADOW_QUALITY_SOFT_LOW if on else ProjectSettings.get_setting(
+	var filter: int = (RenderingServer.SHADOW_QUALITY_SOFT_HIGH if soft else RenderingServer.SHADOW_QUALITY_SOFT_LOW) if on else ProjectSettings.get_setting(
 		"rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	RenderingServer.directional_shadow_atlas_set_size(size, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(filter)

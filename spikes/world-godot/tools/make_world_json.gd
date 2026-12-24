@@ -2,9 +2,11 @@ extends SceneTree
 ## Writes each world's `world.json`, the descriptor the application core reads
 ## (.plans/app-core-2026-12-24.md, "Worlds"): id, name, description, the route
 ## file, the lap's length and climb as the route itself gives them, the world's
-## PANEL_COLOUR (the app's panels over it), its picture.webp, if it has one, and
-## its PLAN_PLACES as "landmarks": [{"name", "at_m"}]. A name or description
-## already in the file is kept. With --check nothing is written and
+## PANEL_COLOUR (the app's panels over it), its picture.webp, if it has one, its
+## PLAN_PLACES as "landmarks": [{"name", "at_m"}] and its ANCHOR as "anchor":
+## {"place", "lat", "lon", "north_deg"}, the real place the start of the route
+## sits at, north_deg being the compass bearing of the plan's -z. A name or
+## description already in the file is kept. With --check nothing is written and
 ## the exit code is 1 if a file is missing or out of step.
 ##
 ## Usage: godot --headless --path . -s tools/make_world_json.gd [-- --check]
@@ -48,6 +50,9 @@ func _init() -> void:
 		var places: Array = _constant(world.get_script(), "PLAN_PLACES", [])
 		if not places.is_empty():
 			card["landmarks"] = places.map(func(p: Array) -> Dictionary: return {"name": p[0], "at_m": p[1]})
+		var anchor: Variant = _constant(world.get_script(), "ANCHOR", null)
+		if anchor:
+			card["anchor"] = anchor
 		var text := JSON.stringify(card, "\t", false) + "\n"
 		if FileAccess.get_file_as_string(path) == text:
 			continue

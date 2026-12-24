@@ -27,7 +27,8 @@ const HIGH := {"msaa": "4", "sun-shadows": "1", "air": "1"}
 const High := preload("high.gd")
 
 ## Cost knobs and switches, as the harness's flags: msaa, smaa, scale, density,
-## range, no-glow, no-shadows, no-extras, no-fades, no-cache, sun-shadows, no-air, air, time. Set before
+## range, no-glow, no-shadows, no-extras, no-fades, no-cache, sun-shadows, no-air, air, time,
+## glow-more, contact, long-shadows. Set before
 ## `prepare`.
 var options := {}
 ## A fixed drawing size in pixels; zero: follow the view's own size.
@@ -360,9 +361,20 @@ func _stage(opts: Dictionary) -> void:
 		_env.glow_bloom = 0.05
 		_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 		_env.glow_hdr_threshold = 0.8
-	High.sharp(opts.has("sun-shadows"))
+	# The candidates for the high level (tools/bench_high.sh), off unless asked.
+	if opts.has("glow-more"):
+		_env.glow_enabled = true
+		_env.glow_intensity = 1.6
+		_env.glow_bloom = 0.12
+		_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		_env.glow_hdr_threshold = 0.45
+	var long := opts.has("long-shadows")
+	High.sharp(opts.has("sun-shadows"), long)
 	if opts.has("sun-shadows"):
-		High.sun(_sun, _to_sun(), settings.get("high", {}))
+		var look: Dictionary = settings.get("high", {}).duplicate()
+		if long:
+			look.merge({"elevation": 32.0, "reach": 80.0}, true)
+		High.sun(_sun, _to_sun(), look)
 	_air = 0.0
 	if opts.has("air"):
 		_air = High.air(_env, _sun, settings.get("high", {}).get("air", {}))

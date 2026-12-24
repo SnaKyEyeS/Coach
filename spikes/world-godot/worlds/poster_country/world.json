@@ -36,5 +36,11 @@
 			"name": "Farm",
 			"at_m": 11300
 		}
-	]
+	],
+	"anchor": {
+		"place": "Saint-Félix-Lauragais, Occitanie",
+		"lat": 43.449,
+		"lon": 1.888,
+		"north_deg": 0
+	}
 }

@@ -63,6 +63,13 @@ time under 12 ms, at most 1200 draw calls in a frame, 3 million triangles, 300,0
   in the sun. A world tunes it with `"high"` in `settings()`: `shade`, `leaf_shade` (what a shadow
   multiplies by, linear), `elevation` (of the shadowing sun, degrees, at least), `reach` (m), `air`
   (`density`, `colour`, `sun`).
+- candidates for that level, off until one is measured and chosen (flags of the harness, keys of
+  `WorldView.options`): `contact` (planted things darker at their foot), `glow-more` (a stronger
+  bloom on the brightest), `long-shadows` (a lower, farther, softer sun shadow), and lit shafts, which
+  are what Forward+ adds to `high`. `tools/bench_high.sh` measures them on the NVIDIA card (every
+  world, 1440p and 1080p; a figure taken with a throttled clock is marked invalid);
+  `tools/compare.gd` draws them for side-by-sides with time stopped, so that two runs of the same
+  code give the same picture.
 
 **Fades and the eye.** A shader that draws planted things includes `core/shaders/plants.gdshaderinc`
 and multiplies in `vertex()`:
@@ -226,7 +233,9 @@ colour without it.
 `picture.webp`, 960x540, at the place its `world.gd` names in `const PICTURE_AT`; then
 `tools/make_world_json.gd` names it in `world.json` as `picture`. Run both after a change to how a
 world looks. `const PLAN_PLACES := [[name, metres], ...]` names the places of the lap; it goes to
-`world.json` as `landmarks`, `[{"name", "at_m"}]`. The picture is read with `Image.load_from_file` on its path on disk: no import step.
+`world.json` as `landmarks`, `[{"name", "at_m"}]`. `const ANCHOR := {"place", "lat", "lon",
+"north_deg"}` sets the start of the route at a real place, `north_deg` being the compass bearing of
+the plan's -z; it goes to `world.json` as `anchor`, for the positions of a ride's file. The picture is read with `Image.load_from_file` on its path on disk: no import step.
 
 ## The stand-alone harness
 

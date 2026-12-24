@@ -32,5 +32,11 @@
 			"name": "Hamlet",
 			"at_m": 9350
 		}
-	]
+	],
+	"anchor": {
+		"place": "Lac de Roselend, Beaufortain",
+		"lat": 45.682,
+		"lon": 6.623,
+		"north_deg": 0
+	}
 }
