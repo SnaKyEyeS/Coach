@@ -54,8 +54,8 @@ use tokio::sync::watch;
 use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
-    calendar, coach, devices, fitness, launch, library, notices, plan, prepare, proposals, review,
-    ride, rider, settings, sync, system, worlds,
+    calendar, coach, devices, fitness, launch, library, maps, notices, plan, prepare, proposals,
+    review, ride, rider, settings, sync, system, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -245,6 +245,8 @@ areas! {
     RideReview(review::RideReviewState) = ride_review,
     /// The worlds and routes to choose from, while they are looked at ([`prepare`]).
     RoutePicker(prepare::RoutePickerState) = route_picker,
+    /// The imported route that is open large, over a map ([`maps`]).
+    RouteMap(maps::RouteMapState) = route_map,
     /// The road of the ride, which does not change ([`ride`]).
     RideRoad(ride::RideRoadState) = ride_road,
     /// What was ridden so far, for the graph ([`ride`]).

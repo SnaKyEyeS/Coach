@@ -205,6 +205,7 @@ impl SettingSpec {
             "interface" => "Display",
             "sync" => "intervals.icu",
             "coach" => "Coach",
+            "maps" => "Maps",
             _ => "Riding",
         }
     }
@@ -473,6 +474,24 @@ pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
     "%",
 );
 
+/// Whether imported routes are shown over a map (the owner, 2026-12-24).
+pub static MAPS_SHOWN: Setting<bool> = Setting::toggle(
+    "maps.shown",
+    "Show a map under your routes",
+    "The map comes from OpenStreetMap, only when you open a route large. Its server then sees \
+     which area you look at, and nothing else about you.",
+    true,
+);
+
+/// Where the map comes from. A setting, because the rules of the tile server ask that it can
+/// be changed without a new version of the app.
+pub static MAPS_SERVER: Setting<String> = Setting::text(
+    "maps.server",
+    "Address of the map server",
+    "With {z}, {x} and {y} where the zoom, the column and the row of a tile go.",
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+);
+
 /// Where the worlds are.
 pub static WORLDS_DIRECTORY: Setting<String> = Setting::text(
     "worlds.directory",
@@ -598,6 +617,8 @@ pub static ALL: &[&SettingSpec] = &[
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
     &WORLDS_DIRECTORY.spec,
+    &MAPS_SHOWN.spec,
+    &MAPS_SERVER.spec,
     &ZONE_BAR.spec,
     &UPLOAD_RIDES.spec,
     &MIRROR_CALENDAR.spec,

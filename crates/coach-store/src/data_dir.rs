@@ -111,6 +111,12 @@ impl DataDir {
         self.root.join("sim-rides")
     }
 
+    /// Map tiles that were looked at. They can all be fetched again.
+    #[must_use]
+    pub fn map_tiles(&self) -> PathBuf {
+        self.root.join("map-tiles")
+    }
+
     /// Course files.
     #[must_use]
     pub fn courses(&self) -> PathBuf {

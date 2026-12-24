@@ -125,6 +125,7 @@ For GDScript, `godot/ui/data/core/core_types.gd` has a class for each object of 
 - `route_picker` has the worlds and routes to choose from, with a preview of each. It is null until `open_routes` and after `close_routes`, because it is large. `choose_route` chooses a world and a route in one; every route comes with that command. What is chosen is in `preparation.chosen_place`, whether the picker is open or not.
 - `ride_stage` has where the ride is, as a word, and how it ended; `ride_review` has the ride that is open. They replace `ride` and `review`, which are a word at one time and an object at another, and which stay until protocol 2.
 - Fields that go are marked "Old" in `godot/ui/data/core/core_types.gd`, with what to read instead.
+- `route_map` has one imported route large over a map, null until `open_route_map` {`route_id`, `width_px`, `height_px`} and after `close_route_map`. The line is there with the answer to the command; the tiles are paths of files that follow one by one, each with its place in the picture (parts of its width and height, from the upper left). **`attribution_text` has to be on the picture whenever it is there, and behind nothing.** Close it when it is not looked at: until then the core asks a public server for what is missing.
 - A client that attaches during a ride draws it from the first message (`ride`, `ride_setup`, `ride_road`, `ride_curve`, `live_ride`); the chart of the last ten minutes is the answer to `ride_trace`.
 
 ## Commands

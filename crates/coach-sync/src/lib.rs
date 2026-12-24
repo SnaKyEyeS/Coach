@@ -10,4 +10,5 @@ pub mod queue;
 pub mod ride;
 pub mod route;
 pub mod strava;
+pub mod tiles;
 mod xml;

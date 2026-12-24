@@ -262,6 +262,21 @@ fn choose(world_id: Option<&str>, route_id: &str, name: &str, is_chosen: bool) -
     }
 }
 
+/// An imported route, by its name, with its road.
+pub(crate) fn imported(core: &Core, id: Id<CourseInfo>) -> Result<(String, Arc<Course>)> {
+    let gone = || AppError::Conflict("This route is not there any more.".to_owned());
+    let info = core
+        .store
+        .read(|reader| reader.find(id))?
+        .ok_or_else(gone)?;
+    // Not under the lock: reading the file takes a while.
+    let mut previews = std::mem::take(&mut lock(&core.prepared).previews);
+    let known = previews.of(core, id);
+    lock(&core.prepared).previews = previews;
+    let unreadable = || AppError::Conflict("The file of this route cannot be read.".to_owned());
+    Ok((info.data.name, known.ok_or_else(unreadable)?.course))
+}
+
 /// Whether the route that was chosen has been removed.
 pub(super) fn is_gone(core: &Core, chosen: &Place) -> Result<bool> {
     let Place::Course(CourseChoice::Library(id)) = chosen else {

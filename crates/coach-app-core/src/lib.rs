@@ -122,6 +122,7 @@ pub mod fitness;
 pub mod ftp_test;
 pub mod launch;
 pub mod library;
+pub mod maps;
 mod measure;
 pub mod notices;
 pub mod offer;

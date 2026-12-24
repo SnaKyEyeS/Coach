@@ -48,6 +48,7 @@ async fn the_climbs_of_the_worlds() {
     for world in bench.app.worlds().latest().worlds.clone() {
         let road = start(&bench, RideChoice::Free, &world.id).await;
         assert_eq!(road.world_id.as_ref(), Some(&world.id));
+        assert!(!road.landmarks.is_empty(), "{}", world.name);
         told += &format!("{} {:.0}\n", world.name, road.length_m);
         for climb in &road.climbs {
             told += &format!(
@@ -64,6 +65,10 @@ async fn the_climbs_of_the_worlds() {
         assert_eq!(bench.app.ride_road().latest().road, None);
     }
     assert_eq!(told, include_str!("climbs_of_the_worlds.txt"));
+    // Each has a picture and names on its plan, and says nothing of itself that is not so.
+    let state = bench.app.worlds().latest();
+    assert_eq!(state.problems, [""; 0]);
+    assert!(state.worlds.iter().all(|world| world.picture.is_some()));
     bench.app.close().await;
 }
 

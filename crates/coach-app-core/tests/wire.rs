@@ -29,7 +29,7 @@ use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
-    Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Source,
+    Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
 };
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
@@ -280,6 +280,12 @@ fn commands() -> Vec<Command> {
         },
         C::OpenRoutes,
         C::CloseRoutes,
+        C::OpenRouteMap {
+            route_id: id::<Ride>("course").to_string(),
+            width_px: 900,
+            height_px: 600,
+        },
+        C::CloseRouteMap,
         C::ChooseRoute {
             world_id: Some("round_hill".to_owned()),
             route_id: "main".to_owned(),
@@ -674,6 +680,26 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let address = trainer.address.clone();
     ask(Command::ReleaseTrainer { address }).await;
     ask(Command::OpenRoutes).await;
+    // No map server is asked here: what comes from one is put in by hand.
+    app.set_setting("maps.shown", SettingValue::Bool(false))
+        .await
+        .unwrap();
+    ask(Command::OpenRouteMap {
+        route_id: app.library().latest().courses[0].id.to_string(),
+        width_px: 900,
+        height_px: 600,
+    })
+    .await;
+    let mut open_map = round_trip(&app.snapshot(Area::RouteMap));
+    shorten(&mut open_map);
+    let map = &mut open_map["state"]["route_map"]["map"];
+    map["attribution_text"] = coach_sync::tiles::ATTRIBUTION.into();
+    map["is_loading"] = true.into();
+    map["tiles"] = serde_json::json!([{
+        "path": "/home/rider/coach/data/map-tiles/0123456789abcdef/14/8390/5496.png",
+        "left": 0.25, "top": -0.125, "width": 0.25, "height": 0.375,
+    }]);
+    ask(Command::CloseRouteMap).await;
     ask(Command::StartRide).await;
     // On the way up the hill, not where it turns.
     bench.ride_for(Duration::from_secs(70)).await;
@@ -686,6 +712,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let mut json = round_trip(&snapshot);
     shorten(&mut json);
     states.insert("launch, after a crash".to_owned(), json);
+    states.insert("route_map, open".to_owned(), open_map);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();
     let saved = other

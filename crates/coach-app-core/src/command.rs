@@ -257,6 +257,12 @@ pub enum Command {
     },
     OpenRoutes,
     CloseRoutes,
+    OpenRouteMap {
+        route_id: String,
+        width_px: u32,
+        height_px: u32,
+    },
+    CloseRouteMap,
     ChooseRoute {
         /// None: without a world.
         world_id: Option<String>,
@@ -572,6 +578,12 @@ impl App {
             C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
             C::OpenRoutes => self.answer(self.open_routes(), done),
             C::CloseRoutes => self.answer(self.close_routes(), done),
+            C::OpenRouteMap {
+                route_id,
+                width_px,
+                height_px,
+            } => self.answer(self.open_route_map(route_id, width_px, height_px), done),
+            C::CloseRouteMap => self.answer(self.close_route_map(), done),
             C::ChooseRoute { world_id, route_id } => {
                 self.answer(self.choose_route(world_id, route_id), done)
             }

@@ -31,13 +31,14 @@ use crate::reply::{Reply, Watch};
 use crate::rider::default_bike;
 use crate::settings::{ChoiceItem, SettingForm};
 use crate::view::format::day;
-use crate::worlds;
+use crate::{maps, worlds};
 
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
 pub(crate) use readiness::readiness;
 use readiness::{power_device, remark};
+pub(crate) use routes::imported;
 pub use routes::{ChosenPlace, RouteChoice, RoutePickerState, RoutePreview, Track, WorldChoice};
 
 /// What the intensity can be, in percent: what a ride can be changed to.
@@ -504,6 +505,7 @@ pub(crate) fn refresh(core: &Core) {
     lock(&core.prepared).made = made;
     show(core);
     routes::show(core);
+    maps::refresh(core);
 }
 
 /// The ways into a ride. The session of today is what is best done now.
@@ -917,6 +919,9 @@ impl App {
     fn look_at_routes(&self, is_open: bool) -> Reply<()> {
         self.submit(move |core| {
             core.looks().routes = is_open;
+            if !is_open {
+                maps::close(core);
+            }
             routes::show(core);
             Ok(())
         })

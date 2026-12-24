@@ -15899,6 +15899,78 @@
       }
     }
   },
+  "route_map, after the ride": {
+    "revision": 1,
+    "state": {
+      "route_map": {
+        "map": null
+      }
+    }
+  },
+  "route_map, before the ride": {
+    "revision": 1,
+    "state": {
+      "route_map": {
+        "map": null
+      }
+    }
+  },
+  "route_map, empty": {
+    "revision": 1,
+    "state": {
+      "route_map": {
+        "map": null
+      }
+    }
+  },
+  "route_map, in the ride": {
+    "revision": 1,
+    "state": {
+      "route_map": {
+        "map": null
+      }
+    }
+  },
+  "route_map, open": {
+    "revision": 2,
+    "state": {
+      "route_map": {
+        "map": {
+          "attribution_text": "© OpenStreetMap contributors",
+          "height_px": 600,
+          "is_loading": true,
+          "line": [
+            [
+              0.77290285,
+              0.43501368
+            ],
+            [
+              0.77416414,
+              0.43295118
+            ],
+            [
+              0.77542543,
+              0.43088868
+            ]
+          ],
+          "name": "Demo loop",
+          "problem_text": null,
+          "report_url": "https://www.openstreetmap.org/fixthemap",
+          "route_id": "01a29e96-9b40-724e-bc37-cd9a485c1b28",
+          "tiles": [
+            {
+              "height": 0.375,
+              "left": 0.25,
+              "path": "/home/rider/coach/data/map-tiles/0123456789abcdef/14/8390/5496.png",
+              "top": -0.125,
+              "width": 0.25
+            }
+          ],
+          "width_px": 900
+        }
+      }
+    }
+  },
   "route_picker, after the ride": {
     "revision": 1,
     "state": {

@@ -405,13 +405,13 @@ async fn each_route_tells_how_far_the_workout_gets_on_it() {
 #[tokio::test(start_paused = true)]
 async fn a_world_has_its_landmarks_on_the_plan() {
     let bench = ready().await;
-    let file = bench.root.path().join("worlds/round_hill/route.json");
-    let mut route: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    route["landmarks"] = json!([
+    let file = bench.root.path().join("worlds/round_hill/world.json");
+    let mut world: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    world["landmarks"] = json!([
         {"name": "The Old Mill", "at_m": 471.0},
         {"name": "Too far", "at_m": 5000.0},
     ]);
-    std::fs::write(&file, route.to_string()).unwrap();
+    std::fs::write(&file, world.to_string()).unwrap();
     bench.app.reload_worlds().await.unwrap();
     let preview = routes(&worlds(&bench)[2])[0]["preview"].clone();
     let [mill] = &preview["landmarks"].as_array().unwrap()[..] else {

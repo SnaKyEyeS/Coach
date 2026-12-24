@@ -1,0 +1,578 @@
+//! Map tiles under a route, from OpenStreetMap or a server like it.
+//!
+//! The rules of <https://operations.osmfoundation.org/policies/tiles/> (read 2026-12-24)
+//! are the design:
+//!
+//! - **Only what is looked at.** Whoever uses this asks for the tiles of one picture that
+//!   is open, [`Frame::tiles`], and stops when it is closed. Nothing is fetched ahead, for
+//!   other zooms or for later. There is no way here to ask for an area.
+//! - **A name of its own**, the same with every request and from version to version
+//!   ([`CLIENT`]), without anything about who uses it. No `Referer`.
+//! - **Kept on disk** as long as the server says, or seven days if it does not say. After
+//!   that it is asked whether the tile has changed, and not for the tile.
+//! - **The address is a setting**, so that it can be changed without a new version.
+//! - **Left alone when it says no**: see [`Tiles::pause`].
+//! - The words of [`ATTRIBUTION`] have to stand on every picture with these tiles.
+
+use std::f64::consts::PI;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use coach_core::course::LatLon;
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+use ureq::Agent;
+use ureq::http::Response;
+
+use crate::hash::hex_hash;
+
+/// Where the tiles come from unless another server is chosen.
+pub const SERVER: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/// To be shown on the map, always, and not behind anything.
+pub const ATTRIBUTION: &str = "© OpenStreetMap contributors";
+/// What the program calls itself. It stays the same: a server knows a client by it.
+pub const CLIENT: &str = concat!("CoachIndoorCycling/", env!("CARGO_PKG_VERSION"));
+
+/// Most tiles of a picture. What needs more is shown at a smaller scale.
+const MOST_TILES: usize = 24;
+/// Side of a tile in pixels, as it is drawn for.
+const TILE_PX: f64 = 256.0;
+/// Closer than this the streets say no more about a route.
+const CLOSEST: u8 = 16;
+/// Of the picture, left free around the route on each side.
+const MARGIN: f64 = 0.08;
+/// How long a tile is kept if the server does not say.
+const KEPT: SignedDuration = SignedDuration::from_hours(7 * 24);
+/// Largest tile taken.
+const LARGEST: u64 = 2 * 1024 * 1024;
+const CONNECT: Duration = Duration::from_secs(10);
+const REQUEST: Duration = Duration::from_secs(20);
+/// How long a server is left alone after it has failed or refused: longer each time.
+const PAUSES: [Duration; 4] = [
+    Duration::from_secs(60),
+    Duration::from_secs(5 * 60),
+    Duration::from_secs(30 * 60),
+    Duration::from_secs(4 * 3600),
+];
+
+/// A tile, by its zoom, column and row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Tile {
+    /// The zoom: the world is 2^z tiles wide.
+    pub z: u8,
+    /// Its column, from west to east.
+    pub x: u32,
+    /// Its row, from north to south.
+    pub y: u32,
+}
+
+/// A place in a picture: from its left and its top edge, 1 being its width and its height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    /// From the left.
+    pub x: f64,
+    /// From the top.
+    pub y: f64,
+}
+
+/// What a picture of a route shows, in the projection of the tiles (web Mercator).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    /// Its edges, in widths of the world.
+    west: f64,
+    north: f64,
+    width: f64,
+    height: f64,
+    zoom: u8,
+}
+
+/// A place on the map, both from 0 to 1.
+fn project(place: LatLon) -> (f64, f64) {
+    // Nearer to the poles the map has no end.
+    let latitude = place.latitude.clamp(-85.0, 85.0).to_radians();
+    let x = (place.longitude + 180.0) / 360.0;
+    let y = (1.0 - latitude.tan().asinh() / PI) / 2.0;
+    (x, y)
+}
+
+impl Frame {
+    /// The picture that shows all of these places in so many pixels. `None` without any.
+    #[must_use]
+    pub fn around(places: &[LatLon], width_px: u32, height_px: u32) -> Option<Self> {
+        let points: Vec<_> = places.iter().map(|place| project(*place)).collect();
+        let (first, _) = points.split_first()?;
+        let mut edges = (first.0, first.1, first.0, first.1);
+        for (x, y) in &points {
+            edges = (
+                edges.0.min(*x),
+                edges.1.min(*y),
+                edges.2.max(*x),
+                edges.3.max(*y),
+            );
+        }
+        let (west, north, east, south) = edges;
+        let (wide, high) = (f64::from(width_px.max(1)), f64::from(height_px.max(1)));
+        // Widths of the world to a pixel: as many as the longer way needs.
+        let free = 1.0 - 2.0 * MARGIN;
+        let closest = 1.0 / (TILE_PX * f64::from(CLOSEST).exp2());
+        let scale = ((east - west) / (wide * free))
+            .max((south - north) / (high * free))
+            .max(closest);
+        let (width, height) = (wide * scale, high * scale);
+        let mut frame = Self {
+            west: f64::midpoint(west, east) - width / 2.0,
+            north: f64::midpoint(north, south) - height / 2.0,
+            width,
+            height,
+            // The nearest one: tiles are drawn a little larger or smaller than they are.
+            zoom: (1.0 / (TILE_PX * scale))
+                .log2()
+                .round()
+                .clamp(0.0, f64::from(CLOSEST)) as u8,
+        };
+        while frame.zoom > 0 && frame.tiles().len() > MOST_TILES {
+            frame.zoom -= 1;
+        }
+        Some(frame)
+    }
+
+    /// Where a place is in the picture.
+    #[must_use]
+    pub fn spot(&self, place: LatLon) -> Spot {
+        let (x, y) = project(place);
+        Spot {
+            x: (x - self.west) / self.width,
+            y: (y - self.north) / self.height,
+        }
+    }
+
+    /// The tiles that are seen in it, from the middle outwards.
+    #[must_use]
+    pub fn tiles(&self) -> Vec<Tile> {
+        let count = f64::from(self.zoom).exp2();
+        let range = |from: f64, length: f64| {
+            let last = count - 1.0;
+            let first = (from * count).floor().clamp(0.0, last);
+            // An edge that is that of a tile does not show the next one.
+            let end = ((from + length) * count).ceil() - 1.0;
+            first as u32..=end.clamp(first, last) as u32
+        };
+        let rows = range(self.north, self.height);
+        let mut tiles: Vec<Tile> = rows
+            .flat_map(|y| {
+                let columns = range(self.west, self.width);
+                columns.map(move |x| Tile { z: self.zoom, x, y })
+            })
+            .collect();
+        let far = |tile: &Tile| {
+            let (from, side) = self.place_of(*tile);
+            let (x, y) = (from.x + side.x / 2.0 - 0.5, from.y + side.y / 2.0 - 0.5);
+            x * x + y * y
+        };
+        tiles.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        tiles
+    }
+
+    /// Where a tile is in the picture: its upper left corner, and its width and height.
+    #[must_use]
+    pub fn place_of(&self, tile: Tile) -> (Spot, Spot) {
+        let side = 1.0 / f64::from(tile.z).exp2();
+        let corner = Spot {
+            x: (f64::from(tile.x) * side - self.west) / self.width,
+            y: (f64::from(tile.y) * side - self.north) / self.height,
+        };
+        let size = Spot {
+            x: side / self.width,
+            y: side / self.height,
+        };
+        (corner, size)
+    }
+}
+
+/// Why there is no tile.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TileError {
+    /// The address of the server is none.
+    #[error(
+        "the address of the map server must begin with https:// and have {{z}}, {{x}} and {{y}} in it"
+    )]
+    Address,
+    /// It cannot be reached.
+    #[error("the map server cannot be reached")]
+    Offline,
+    /// It does not want to be asked, or has failed. It is left alone for a while.
+    #[error("the map server refuses to answer (status {0})")]
+    Refused(u16),
+    /// It is left alone.
+    #[error("the map server is left alone for a while")]
+    Paused,
+    /// It has sent something else.
+    #[error("the map server sent no picture")]
+    NoPicture,
+    /// It cannot be kept.
+    #[error("the map cannot be kept on disk: {0}")]
+    Disk(String),
+}
+
+/// What is known of a tile that is kept.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Note {
+    /// Until when it need not be asked for.
+    expires_ms: i64,
+    etag: Option<String>,
+    last_modified: Option<String>,
+    /// The file beside it.
+    file: String,
+}
+
+/// The tiles of one server, and those of it that are kept.
+pub struct Tiles {
+    agent: Agent,
+    template: String,
+    directory: PathBuf,
+    /// How often it has failed in a row, and until when it is left alone.
+    failures: usize,
+    pause: Option<Timestamp>,
+}
+
+impl std::fmt::Debug for Tiles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tiles")
+            .field("template", &self.template)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Tiles {
+    /// The server at an address with `{z}`, `{x}` and `{y}` in it; its tiles are kept below
+    /// this directory.
+    ///
+    /// # Errors
+    /// [`TileError::Address`].
+    pub fn new(template: &str, directory: &Path) -> Result<Self, TileError> {
+        let template = template.trim();
+        // On this very machine for tests.
+        let is_local = template.starts_with("http://127.0.0.1:");
+        let is_whole = ["{z}", "{x}", "{y}"]
+            .iter()
+            .all(|part| template.contains(part));
+        if !(is_local || template.starts_with("https://")) || !is_whole {
+            return Err(TileError::Address);
+        }
+        let config = Agent::config_builder()
+            .https_only(!is_local)
+            .timeout_connect(Some(CONNECT))
+            .timeout_global(Some(REQUEST))
+            .http_status_as_error(false)
+            .user_agent(CLIENT)
+            .proxy(None);
+        Ok(Self {
+            agent: config.build().into(),
+            // Tiles of different servers do not mix.
+            directory: directory.join(&hex_hash(template.as_bytes())[..16]),
+            template: template.to_owned(),
+            failures: 0,
+            pause: None,
+        })
+    }
+
+    /// The address this goes to.
+    #[must_use]
+    pub fn template(&self) -> &str {
+        &self.template
+    }
+
+    fn note_path(&self, tile: Tile) -> PathBuf {
+        let Tile { z, x, y } = tile;
+        self.directory.join(format!("{z}/{x}/{y}.json"))
+    }
+
+    fn note(&self, tile: Tile) -> Option<Note> {
+        serde_json::from_slice(&fs::read(self.note_path(tile)).ok()?).ok()
+    }
+
+    /// The tile as it is kept, and whether it is as good as asked for now.
+    #[must_use]
+    pub fn kept(&self, tile: Tile, now: Timestamp) -> Option<(PathBuf, bool)> {
+        let note = self.note(tile)?;
+        let path = self.note_path(tile).with_file_name(&note.file);
+        path.is_file()
+            .then(|| (path, note.expires_ms > now.as_millisecond()))
+    }
+
+    /// Until when the server is left alone, if it is.
+    #[must_use]
+    pub fn pause(&self, now: Timestamp) -> Option<Timestamp> {
+        self.pause.filter(|until| *until > now)
+    }
+
+    /// The path of a tile: the one that is kept, or a new one. One that has expired is asked
+    /// for, and stays if the server cannot be reached. To be called only for a tile that is
+    /// looked at now.
+    ///
+    /// # Errors
+    /// [`TileError`], if there is none.
+    pub fn get(&mut self, tile: Tile, now: Timestamp) -> Result<PathBuf, TileError> {
+        let kept = match self.kept(tile, now) {
+            Some((path, true)) => return Ok(path),
+            Some((path, false)) => Some(path),
+            None => None,
+        };
+        let fetched = if self.pause(now).is_some() {
+            Err(TileError::Paused)
+        } else {
+            self.fetch(tile, kept.as_deref(), now)
+        };
+        match (fetched, kept) {
+            (Ok(path), _) => Ok(path),
+            // An old map is better than none.
+            (Err(_), Some(path)) => Ok(path),
+            (Err(error), None) => Err(error),
+        }
+    }
+
+    fn fetch(
+        &mut self,
+        tile: Tile,
+        kept: Option<&Path>,
+        now: Timestamp,
+    ) -> Result<PathBuf, TileError> {
+        let url = self
+            .template
+            .replace("{z}", &tile.z.to_string())
+            .replace("{x}", &tile.x.to_string())
+            .replace("{y}", &tile.y.to_string());
+        let mut note = self
+            .note(tile)
+            .filter(|_| kept.is_some())
+            .unwrap_or_default();
+        let mut request = self.agent.get(&url).header("Accept", "image/*");
+        if let Some(etag) = &note.etag {
+            request = request.header("If-None-Match", etag);
+        }
+        if let Some(date) = &note.last_modified {
+            request = request.header("If-Modified-Since", date);
+        }
+        let Ok(mut response) = request.call() else {
+            self.leave_alone(now, None);
+            return Err(TileError::Offline);
+        };
+        let status = response.status().as_u16();
+        note.expires_ms = expiry(&response, now).as_millisecond();
+        if let (304, Some(kept)) = (status, kept) {
+            self.failures = 0;
+            self.keep(tile, &note)?;
+            return Ok(kept.to_owned());
+        }
+        if status != 200 {
+            // A tile that is not there says nothing about the server.
+            if status != 404 {
+                self.leave_alone(now, wait(&response));
+            }
+            return Err(TileError::Refused(status));
+        }
+        let header = |name| Some(response.headers().get(name)?.to_str().ok()?.to_owned());
+        (note.etag, note.last_modified) = (header("etag"), header("last-modified"));
+        let body = response
+            .body_mut()
+            .with_config()
+            .limit(LARGEST)
+            .read_to_vec();
+        let Ok(body) = body else {
+            self.leave_alone(now, None);
+            return Err(TileError::Offline);
+        };
+        let kind = kind(&body).ok_or(TileError::NoPicture)?;
+        self.failures = 0;
+        note.file = format!("{}.{kind}", tile.y);
+        let path = self.note_path(tile).with_file_name(&note.file);
+        let write = || -> std::io::Result<()> {
+            fs::create_dir_all(path.parent().unwrap_or(&self.directory))?;
+            // Whole or not at all: it may be drawn meanwhile.
+            let unfinished = path.with_extension("unfinished");
+            fs::write(&unfinished, &body)?;
+            fs::rename(unfinished, &path)
+        };
+        write().map_err(|error| TileError::Disk(error.kind().to_string()))?;
+        self.keep(tile, &note)?;
+        Ok(path)
+    }
+
+    fn keep(&self, tile: Tile, note: &Note) -> Result<(), TileError> {
+        let disk = |error: std::io::Error| TileError::Disk(error.kind().to_string());
+        let note = serde_json::to_vec(note).unwrap_or_default();
+        fs::write(self.note_path(tile), note).map_err(disk)
+    }
+
+    /// Asks nothing for a while: as long as the server says, or longer with each failure.
+    fn leave_alone(&mut self, now: Timestamp, said: Option<Duration>) {
+        let usual = PAUSES[self.failures.min(PAUSES.len() - 1)];
+        self.failures += 1;
+        let pause = said.map_or(usual, |said| said.max(usual));
+        self.pause = now.checked_add(pause).ok();
+    }
+}
+
+/// How long the server wants to be left alone.
+fn wait<B>(response: &Response<B>) -> Option<Duration> {
+    let value = response.headers().get("retry-after")?.to_str().ok()?;
+    value.trim().parse().ok().map(Duration::from_secs)
+}
+
+/// Until when an answer is good, as the server says.
+fn expiry<B>(response: &Response<B>, now: Timestamp) -> Timestamp {
+    let header = |name| response.headers().get(name)?.to_str().ok();
+    let control = header("cache-control").unwrap_or_default().to_lowercase();
+    let mut parts = control.split(',').map(str::trim);
+    if parts
+        .clone()
+        .any(|part| part == "no-cache" || part == "no-store")
+    {
+        return now;
+    }
+    let age = parts.find_map(|part| part.strip_prefix("max-age=")?.parse::<i64>().ok());
+    if let Some(age) = age {
+        // It may have lain in a cache of theirs for a while.
+        let spent = header("age").and_then(|age| age.trim().parse::<i64>().ok());
+        let left = (age - spent.unwrap_or(0)).clamp(0, 366 * 24 * 3600);
+        return now
+            .checked_add(SignedDuration::from_secs(left))
+            .unwrap_or(now);
+    }
+    let said = header("expires").and_then(|date| jiff::fmt::rfc2822::parse(date).ok());
+    match said {
+        Some(until) => until.timestamp(),
+        None => now.checked_add(KEPT).unwrap_or(now),
+    }
+}
+
+/// What kind of picture it is, by its beginning.
+fn kind(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("png"),
+        [0xff, 0xd8, 0xff, ..] => Some("jpg"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("webp"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn at(latitude: f64, longitude: f64) -> LatLon {
+        LatLon {
+            latitude,
+            longitude,
+        }
+    }
+
+    #[test]
+    fn a_place_is_on_the_tile_the_maps_have_it_on() {
+        // Worked out apart from this, with the formula of the OpenStreetMap wiki.
+        for (place, zoom, x, y) in [
+            (at(50.8467, 4.3525), 14, 8390, 5496),
+            (at(51.512_02, 0.024_35), 17, 65_544, 43_582),
+            (at(-33.8568, 151.2153), 12, 3768, 2457),
+        ] {
+            let (east, south) = project(place);
+            let count = f64::from(zoom).exp2();
+            assert_eq!(((east * count) as u32, (south * count) as u32), (x, y));
+        }
+    }
+
+    #[test]
+    fn a_picture_shows_the_whole_route_with_few_tiles() {
+        let routes = [
+            // The centre of Brussels, a day's ride, a country, and a point.
+            vec![at(50.840, 4.340), at(50.853, 4.365)],
+            vec![at(50.70, 3.40), at(50.95, 3.90)],
+            vec![at(49.5, 2.5), at(51.5, 6.4)],
+            vec![at(50.85, 4.35)],
+        ];
+        for (route, size) in routes
+            .iter()
+            .flat_map(|r| [(r, (900, 600)), (r, (300, 1200))])
+        {
+            let Some(frame) = Frame::around(route, size.0, size.1) else {
+                unreachable!("there are places");
+            };
+            for place in route {
+                let spot = frame.spot(*place);
+                let is_in = |at: f64| (MARGIN - 1e-9..=1.0 - MARGIN + 1e-9).contains(&at);
+                assert!(is_in(spot.x) && is_in(spot.y), "{spot:?}");
+            }
+            let tiles = frame.tiles();
+            assert!((1..=MOST_TILES).contains(&tiles.len()), "{}", tiles.len());
+            // They cover it: no corner is bare, and none is out of sight.
+            for corner in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+                let covers = |tile: &Tile| {
+                    let (from, side) = frame.place_of(*tile);
+                    let is_in = |at: f64, from: f64, side: f64| {
+                        (from - 1e-9..=from + side + 1e-9).contains(&at)
+                    };
+                    is_in(corner.0, from.x, side.x) && is_in(corner.1, from.y, side.y)
+                };
+                assert!(tiles.iter().any(covers), "{corner:?}");
+            }
+            for tile in tiles {
+                let (from, side) = frame.place_of(tile);
+                assert!(
+                    from.x < 1.0 && from.y < 1.0 && from.x + side.x > 0.0 && from.y + side.y > 0.0
+                );
+            }
+        }
+        assert_eq!(Frame::around(&[], 900, 600), None);
+    }
+
+    #[test]
+    fn a_square_on_the_ground_is_one_in_the_picture() {
+        // A degree of longitude is shorter in the north, on the map and on the ground.
+        let place = |north: f64, east: f64| {
+            let latitude = 50.85 + north / 111_320.0;
+            let shrink = 50.85_f64.to_radians().cos();
+            at(latitude, 4.35 + east / (111_320.0 * shrink))
+        };
+        let route = [place(0.0, 0.0), place(1000.0, 1000.0)];
+        let Some(frame) = Frame::around(&route, 900, 600) else {
+            unreachable!("there are places");
+        };
+        let (a, b) = (frame.spot(route[0]), frame.spot(route[1]));
+        let (wide, high) = ((b.x - a.x) * 900.0, (a.y - b.y) * 600.0);
+        assert!((wide / high - 1.0).abs() < 0.01, "{wide} {high}");
+    }
+
+    #[test]
+    fn only_the_address_of_a_server_is_taken() {
+        let here = Path::new("/nowhere");
+        for wrong in [
+            "",
+            "http://tile.example.org/{z}/{x}/{y}.png",
+            "https://tile.example.org/{z}/{x}.png",
+            "file:///{z}/{x}/{y}",
+        ] {
+            assert_eq!(
+                Tiles::new(wrong, here).err(),
+                Some(TileError::Address),
+                "{wrong}"
+            );
+        }
+        assert!(Tiles::new(SERVER, here).is_ok());
+        assert!(CLIENT.starts_with("CoachIndoorCycling/"));
+    }
+}

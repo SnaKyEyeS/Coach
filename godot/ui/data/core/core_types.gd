@@ -149,6 +149,13 @@ static func route_picker(core: Node) -> RoutePickerState:
 	return null if from.is_empty() else RoutePickerState.new(from)
 
 
+## The route that is open large; nothing without one.
+## Null before the core has said it.
+static func route_map(core: Node) -> RouteMapState:
+	var from: Dictionary = core.object("route_map")
+	return null if from.is_empty() else RouteMapState.new(from)
+
+
 ## The road of the ride; nothing without a ride, or without a road.
 ## Null before the core has said it.
 static func ride_road(core: Node) -> RideRoadState:
@@ -3038,6 +3045,96 @@ class LiveRoad:
 			return LiveClimb.new(value) if value is Dictionary else null
 
 
+## A tile of the map, in its place in the picture.
+class MapTile:
+	extends Read
+
+	## The path of its picture.
+	var path: String:
+		get:
+			return raw["path"]
+
+	## Its left edge.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## Its upper edge.
+	var top: float:
+		get:
+			return raw["top"]
+
+	## Its width.
+	var width: float:
+		get:
+			return raw["width"]
+
+	## Its height.
+	var height: float:
+		get:
+			return raw["height"]
+
+
+## A route over a map. Places are parts of the picture: from its left and its top edge, 1 being
+## its width and its height.
+class MappedRoute:
+	extends Read
+
+	## Which route.
+	var route_id: String:
+		get:
+			return raw["route_id"]
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## The width the picture was asked for.
+	var width_px: int:
+		get:
+			return int(raw["width_px"])
+
+	## Its height.
+	var height_px: int:
+		get:
+			return int(raw["height_px"])
+
+	## The route, from its start to its end.
+	var line: Array:
+		get:
+			return raw["line"]
+
+	## The tiles that are there, to be drawn under it. Those at the edges reach beyond the picture.
+	var tiles: Array[MapTile]:
+		get:
+			var all: Array[MapTile] = []
+			for one: Dictionary in raw["tiles"]:
+				all.append(MapTile.new(one))
+			return all
+
+	## Whether more of them are on their way.
+	var is_loading: bool:
+		get:
+			return raw["is_loading"]
+
+	## To be written on the picture, always and behind nothing: the map's licence asks for it. None
+	## as long as there are no tiles. A text, or null.
+	var attribution_text: Variant:
+		get:
+			return raw["attribution_text"]
+
+	## Where to report a mistake in the map; none for another server. A text, or null.
+	var report_url: Variant:
+		get:
+			return raw["report_url"]
+
+	## Why there is no map, or not all of it. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+
 ## Whether planned sessions go to an account that was just connected.
 class MirrorQuestion:
 	extends Read
@@ -5247,6 +5344,17 @@ class RouteChoice:
 		get:
 			var value: Variant = raw["remove"]
 			return Offer.new(value) if value is Dictionary else null
+
+
+## The route that is open large; nothing without one.
+class RouteMapState:
+	extends Read
+
+	## Its map. May be null.
+	var map: MappedRoute:
+		get:
+			var value: Variant = raw["map"]
+			return MappedRoute.new(value) if value is Dictionary else null
 
 
 ## The worlds and routes to choose from, while somebody looks at them: with their previews they

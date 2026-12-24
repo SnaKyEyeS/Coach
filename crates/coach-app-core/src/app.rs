@@ -44,8 +44,8 @@ use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, coach, devices, fitness, ftp_test, launch, library, plan, prepare, proposals, review,
-    ride, rider, settings, sync, worlds,
+    calendar, coach, devices, fitness, ftp_test, launch, library, maps, plan, prepare, proposals,
+    review, ride, rider, settings, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -150,6 +150,7 @@ pub(crate) struct Core {
     pub(crate) previews: Mutex<library::PreviewCache>,
     pub(crate) replays: Mutex<review::ReplayCache>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
+    pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) tests: Mutex<ftp_test::KnownTests>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
@@ -454,6 +455,7 @@ impl App {
             previews: Mutex::default(),
             replays: Mutex::default(),
             worlds: Mutex::default(),
+            maps: Mutex::default(),
             tests: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
@@ -561,6 +563,7 @@ impl App {
     pub async fn close(&self) {
         self.stop_search();
         self.core.sync.stop();
+        maps::close(&self.core);
         self.end_ride_and_wait().await;
         self.core.hub.close().await;
         // Behind everything that was queued.

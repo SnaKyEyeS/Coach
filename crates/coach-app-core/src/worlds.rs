@@ -180,6 +180,9 @@ struct Descriptor {
     climb_m: Option<f64>,
     /// The name of a file beside it.
     picture: Option<String>,
+    /// What along its road has a name.
+    #[serde(default)]
+    landmarks: Vec<Named>,
 }
 
 #[derive(Deserialize)]
@@ -187,9 +190,6 @@ struct Route {
     points: Vec<[f64; 3]>,
     #[serde(default, rename = "loop")]
     is_loop: bool,
-    /// What along it has a name.
-    #[serde(default)]
-    landmarks: Vec<Named>,
 }
 
 #[derive(Deserialize)]
@@ -394,7 +394,10 @@ fn world(
         route_path: path.display().to_string(),
         picture,
     };
-    let named = route.landmarks.into_iter().map(|one| (one.name, one.at_m));
+    let named = descriptor
+        .landmarks
+        .into_iter()
+        .map(|one| (one.name, one.at_m));
     let (loaded, beyond) = Loaded::new(course, view).with_landmarks(named.collect());
     problems.extend(beyond.iter().map(|name| {
         let world = &loaded.view.name;
@@ -539,7 +542,6 @@ mod tests {
             ]
         });
         Route {
-            landmarks: Vec::new(),
             points: points.collect(),
             is_loop: true,
         }
@@ -564,7 +566,6 @@ mod tests {
     #[test]
     fn an_open_road_begins_again() -> std::result::Result<(), String> {
         let climb = Route {
-            landmarks: Vec::new(),
             points: (0..11)
                 .map(|i| [0.0, f64::from(i) * -100.0, f64::from(i) * 5.0])
                 .collect(),
@@ -584,11 +585,7 @@ mod tests {
 
     #[test]
     fn what_is_no_road_is_refused() {
-        let route = |points: Vec<[f64; 3]>, is_loop| Route {
-            points,
-            is_loop,
-            landmarks: Vec::new(),
-        };
+        let route = |points: Vec<[f64; 3]>, is_loop| Route { points, is_loop };
         assert!(road(&route(vec![[0.0; 3]], false)).is_err());
         assert!(road(&route(vec![[0.0; 3], [f64::NAN, 0.0, 0.0]], false)).is_err());
         // All in one place.
