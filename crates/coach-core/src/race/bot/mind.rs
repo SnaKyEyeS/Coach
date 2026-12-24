@@ -1,7 +1,8 @@
 //! What a bot makes up its mind about, once a second.
 
-use super::{Bot, EMPTY, Intent, Moment, TIRED};
-use crate::race::road::{CLIMB, FILE, held_for, time_left};
+use super::{Bot, Intent, Moment, SPARED, TIRED};
+use crate::race::curve::{Curve, value_at};
+use crate::race::road::{CLIMB, FILE, by_gradient, held_for, time_left};
 use crate::race::shelter::BICYCLE_LENGTH;
 
 /// So many riders are led by one; in a larger group two ride at the front, side by side.
@@ -21,9 +22,21 @@ const FRESH: f64 = 0.7;
 /// ... and not in the first seconds of a race.
 const NO_ATTACK_BEFORE: f64 = 90.0;
 
-/// The tempo at the front of a group at the start of a race, as a multiple of what could be
-/// held up to the finish. It rises to 1 at the end.
+/// Up to this [`strength`](Bot::strength) a bot thinks that it is as strong as the others.
+const AS_STRONG: f64 = 0.05;
+/// When a stronger one may try it alone, in seconds before the line, and how likely that is
+/// in a second for each 1 of strength.
+const LATE: (f64, f64) = (75.0, 240.0);
+const GOING_LATE: f64 = 0.25;
+/// The tempo at the front of a bunch at the start of a race, as a multiple of what could be
+/// held up to the finish: everybody leaves the work to the others. It rises to 1 at the end.
 const CALM: f64 = 0.86;
+/// A few riders do share the work, and then each can go harder while he is in the wind: how
+/// much, by how many they are. With these they are as fast as their mean shelter allows.
+const SHARED: Curve = &[(1.0, 0.0), (2.0, 0.06), (3.0, 0.18), (5.0, 0.36)];
+/// How much of that is left, by the size of the group: the more there are, the less does
+/// anybody think that it is up to him.
+const WORKING: Curve = &[(6.0, 1.0), (11.0, 0.0)];
 /// A race starts easily, from this share of the tempo, and is up to speed after so many
 /// seconds.
 const EASY_START: f64 = 0.75;
@@ -40,6 +53,12 @@ const WORTH_WAITING: f64 = 20.0;
 const WAITING: f64 = 0.85;
 /// Those behind are run away from if they are nearer than this, in seconds.
 const PURSUED: f64 = 45.0;
+/// The share of the drag that somebody at the front is thought to feel.
+const AT_THE_FRONT: f64 = 0.95;
+/// Over how many seconds a bot compares itself with those at the front, and down to which
+/// share of its own power: one who hardly pedals tells nothing.
+const COMPARED_OVER: f64 = 120.0;
+const MOST_EASY: f64 = 0.7;
 /// Who has led for longer than this, in seconds, is relieved: the person on the trainer
 /// cannot fall back by himself.
 const LONGEST_LEAD: f64 = 60.0;
@@ -54,6 +73,7 @@ impl Bot {
         self.let_go.retain(|(_, until_s)| *until_s > at.now_s);
         self.tempo_w = self.tempo(at);
         self.watch_the_front(at);
+        self.compare(at);
         self.intent = self.next_intent(at);
         if self.intent != before {
             (self.turn_since_s, self.turn_until_s) = (None, None);
@@ -77,6 +97,24 @@ impl Bot {
         if leader.is_some() {
             self.file_m = at.sight.file(None);
         }
+    }
+
+    /// How strong it is, told by what a rider sees: the speed at the front, and what that
+    /// would take him in the wind against what he would give there himself.
+    fn compare(&mut self, at: &Moment<'_>) {
+        let Some((_, leader)) = at.sight.leader() else {
+            return;
+        };
+        if self.intent != Intent::Ride || at.now_s < START_S || leader.attacks {
+            return;
+        }
+        let rolling = &at.rolling;
+        let takes = rolling
+            .parameters
+            .power_at(leader.speed, rolling.gradient, AT_THE_FRONT, 0.0);
+        let gives = self.tempo_w * by_gradient(rolling.gradient);
+        let more = (gives / takes.max(MOST_EASY * gives) - 1.0).max(-1.0);
+        self.strength += (more - self.strength) / COMPARED_OVER;
     }
 
     fn reachable_wheel(&self, at: &Moment<'_>) -> Option<usize> {
@@ -228,6 +266,9 @@ impl Bot {
     fn wants_to_attack(&mut self, at: &Moment<'_>) -> bool {
         let traits = self.traits();
         let often = traits.attacks.at(at.rolling.gradient);
+        if often > 0.0 && self.goes_late(at) {
+            return true;
+        }
         let done = at.sight.mine().place.along_m / at.road.finish_m();
         if often <= 0.0
             || self.legs.freshness() < FRESH
@@ -240,6 +281,15 @@ impl Bot {
         let late = 2.0 * (1.0 + (traits.attacks_late - 1.0) * done) / (1.0 + traits.attacks_late);
         let share_of_race = at.rolling.speed / at.road.finish_m();
         self.chance.happens(often * late * share_of_race)
+    }
+
+    /// Whether it tries it alone from some minutes before the line: who is stronger than the
+    /// others has more from that than from a sprint against all of them.
+    fn goes_late(&mut self, at: &Moment<'_>) -> bool {
+        let left = self.up_to_the_line(at).as_secs_f64();
+        let is_time = (LATE.0..LATE.1).contains(&left);
+        let more = (self.strength - AS_STRONG).max(0.0);
+        is_time && self.legs.freshness() > TIRED && self.chance.happens(GOING_LATE * more)
     }
 
     /// Whether it goes to the front, because those there are slower than it would be or have
@@ -292,7 +342,8 @@ impl Bot {
             let length = none + (all - none) * self.style.traits().work;
             at.now_s + length * self.chance.between(0.7, 1.3)
         });
-        behind > ahead && (at.now_s > until_s || self.legs.freshness() < EMPTY + 0.1)
+        behind > ahead
+            && (at.now_s > until_s || self.legs.freshness() < f64::midpoint(SPARED.0, SPARED.1))
     }
 
     /// The power it sets in the wind, on the level.
@@ -308,12 +359,15 @@ impl Bot {
         } else {
             1.0
         };
-        let calm = if at.sight.group().next().is_none() {
+        let done = (along / finish).clamp(0.0, 1.0);
+        let calm = CALM + (1.0 - CALM) * done * done;
+        let riders = (at.sight.group().count() + 1) as f64;
+        let shared = if is_climbing {
             1.0
         } else {
-            let done = (along / finish).clamp(0.0, 1.0);
-            CALM + (1.0 - CALM) * done * done
+            1.0 + value_at(SHARED, riders) * self.traits().work
         };
+        let calm = calm + (shared - calm) * value_at(WORKING, riders);
         let start = EASY_START + (1.0 - EASY_START) * (at.now_s / START_S).min(1.0);
         let neighbours = self.neighbours(at);
         let effort = if !is_climbing && self.waits(&neighbours) {

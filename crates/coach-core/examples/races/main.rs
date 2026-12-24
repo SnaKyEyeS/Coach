@@ -1,38 +1,57 @@
 //! Whether the races against bots are believable: many of them, in numbers.
 //!
 //! ```text
-//! cargo run --release -p coach-core --example races             the table, a few minutes
-//! cargo run --release -p coach-core --example races -- 50       with 50 races for each row
-//! cargo run --release -p coach-core --example races -- one 7    one race told, with seed 7
-//! cargo run --release -p coach-core --example races -- breaks   breakaways against Olds 1998
-//! cargo run --release -p coach-core --example races -- bots     only the rows without a person
-//! cargo run --release -p coach-core --example races -- stronger only those with a stronger bot
-//! cargo run --release -p coach-core --example races -- attack   only those with a lone attack
-//! cargo run --release -p coach-core --example races -- people   only those with one
-//! cargo run --release -p coach-core --example races -- speed    how long the computing takes
+//! cargo run --release -p coach-core --example races                    all rows, 200 races each
+//! cargo run --release -p coach-core --example races -- equal attack 50 some of them, 50 races
+//! cargo run --release -p coach-core --example races -- one 7           one race told, seed 7
+//! cargo run --release -p coach-core --example races -- breaks          against Olds 1998
+//! cargo run --release -p coach-core --example races -- speed           how long the computing takes
 //! ```
+//!
+//! The rows, by name, are in [`ROWS`]. They do not depend on each other.
 
 mod breaks;
 mod field;
 mod one;
+mod people;
+mod person;
 mod table;
 
 type Failure = Box<dyn core::error::Error>;
 
+/// Prints a row, or a few that belong together, of so many races.
+type Row = fn(u32) -> Result<(), Failure>;
+
+const ROWS: &[(&str, Row)] = &[
+    ("equal", table::equal_bots),
+    ("stronger", table::a_stronger_bot),
+    ("much-stronger", table::a_much_stronger_bot),
+    ("stronger-hills", table::a_stronger_bot_in_the_hills),
+    ("attack20", table::a_lone_attack_on_twenty),
+    ("attack12", table::a_lone_attack_on_twelve),
+    ("sprinters-flat", table::sprinters_on_the_flat),
+    ("sprinters-summit", table::sprinters_on_a_summit),
+    ("group", table::a_group),
+    ("company", table::company),
+    ("sensible", people::sensible),
+    ("steady-people", people::steady),
+];
+
 fn main() -> Result<(), Failure> {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    let number = |index: usize| words.get(index).and_then(|word| word.parse().ok());
+    let number = words.iter().find_map(|word| word.parse().ok());
     match words.first().map(String::as_str) {
-        Some("one") => one::tell(number(1).unwrap_or(7)),
-        Some("breaks") => breaks::print(),
-        Some("bots") => table::print(number(1).unwrap_or(200)),
-        Some("stronger") => table::a_stronger_bot(number(1).unwrap_or(200)),
-        Some("attack") => table::a_lone_attack(number(1).unwrap_or(200)),
-        Some("people") => table::people(number(1).unwrap_or(50)),
-        Some("speed") => table::speed(),
-        _ => {
-            table::print(number(0).unwrap_or(200))?;
-            table::people(number(0).unwrap_or(200).min(50))
+        Some("one") => return one::tell(number.unwrap_or(7)),
+        Some("breaks") => return breaks::print(),
+        Some("speed") => return table::speed(),
+        _ => {}
+    }
+    let is_wanted = |name: &str| words.iter().any(|word| word == name);
+    let is_any = ROWS.iter().any(|(name, _)| is_wanted(name));
+    for (name, row) in ROWS {
+        if !is_any || is_wanted(name) {
+            row(number.unwrap_or(200))?;
         }
     }
+    Ok(())
 }

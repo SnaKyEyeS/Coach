@@ -3,15 +3,14 @@
 //!
 //! His riders are equal, ride in one line with gaps of 0.5 m and share the work, and nobody
 //! holds back. So does this: it is a calculation with the shelter and the physics that the
-//! races use, not a race. The last part is what bots do of it.
+//! races use, not a race. What bots do of it is the
+//! row `company`.
 
 use coach_core::physics::RidingParameters;
-use coach_core::race::plan::Style;
 use coach_core::race::shelter::{BICYCLE_LENGTH, Place, drag_share};
 use coach_core::units::GradePercent;
 
 use crate::Failure;
-use crate::field::{Human, bots, flat, race, ride};
 
 /// What everybody gives, in watts.
 const POWER: f64 = 260.0;
@@ -65,20 +64,6 @@ pub fn print() -> Result<(), Failure> {
             100.0 * (speed(riders, 0.0) / speed(1, 0.0) - 1.0),
             mean_share(riders)
         );
-    }
-
-    println!(
-        "\nSteady bots by themselves over 20 km flat, mean of 5 races, from the start to the line"
-    );
-    for riders in [1, 2, 3, 5, 10, 20] {
-        let mut seconds = 0.0;
-        for seed in 0..5 {
-            let mut race = race(bots(riders, 100.0, Style::Steady), &flat(20_000.0)?, seed)?;
-            ride(&mut race, Human::Absent, |_| {});
-            let first = race.ranking().first().and_then(|first| first.time_s);
-            seconds += first.unwrap_or(f64::NAN) / 5.0;
-        }
-        println!("{riders:3} bots: {:.1} km/h", 72_000.0 / seconds);
     }
     Ok(())
 }

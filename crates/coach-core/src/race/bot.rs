@@ -26,8 +26,9 @@ use super::style::Traits;
 
 /// How far from the middle one rides who falls back beside a bunch, in metres.
 const BESIDE_THE_BUNCH: f64 = 1.6;
-/// How much slower than the bunch he is, in m/s.
-const FALLING_BACK: f64 = 1.2;
+/// How much slower than the bunch he is, in m/s. A little: he has to get up to its speed again
+/// at its end.
+const FALLING_BACK: f64 = 0.6;
 /// How much faster than the bunch one is who comes to its front, in m/s.
 const COMING_THROUGH: f64 = 1.0;
 /// The most he gives for it, as a multiple of his FTP.
@@ -46,10 +47,14 @@ const ROLLING_OUT: f64 = 0.5;
 /// The most that a bot gives to get to the wheel of one who attacks, as a multiple of its
 /// FTP.
 const ANSWERING: f64 = 2.2;
+/// This long before the line one who is alone starts to give all he has.
+const ALL_OUT: Duration = Duration::from_secs(240);
 /// This long before the line a bot stops sparing itself.
 const FINALE: Duration = Duration::from_secs(40);
-/// With less of the reserve than this, from 0 to 1, a bot no longer rides in the wind above
-/// its critical power, and is careful on a wheel.
+/// With less of the reserve than the second of these, from 0 to 1, a bot spares itself in the
+/// wind, and with less than the first it does nothing there that costs any.
+const SPARED: (f64, f64) = (0.15, 0.35);
+/// With less than this it is careful on a wheel.
 const TIRED: f64 = 0.35;
 /// With less than this it lets a wheel go rather than ride above critical power: the rest is
 /// for the finish.
@@ -124,6 +129,9 @@ pub(super) struct Bot {
     leader_since_s: f64,
     /// The power it sets when it is in the wind, on the level, in watts.
     tempo_w: f64,
+    /// How much more it would do at the front than those who are there, on average over the
+    /// last minutes: 0.1 is 10 % more power.
+    strength: f64,
     /// Since when it has its turn in the wind, and until when that lasts.
     turn_since_s: Option<f64>,
     turn_until_s: Option<f64>,
@@ -151,6 +159,7 @@ impl Bot {
             leader: None,
             leader_since_s: 0.0,
             tempo_w: bot.ftp_w,
+            strength: 0.0,
             turn_since_s: None,
             turn_until_s: None,
             let_go: Vec::new(),
@@ -222,7 +231,7 @@ impl Bot {
                 line_m: sight.open_line(speed + 1.0, self.line_m),
             },
             Intent::Away => Wish {
-                drive: Drive::power(self.in_the_wind(at)),
+                drive: Drive::power(self.alone_to_the_line(at)),
                 line_m: self.file_m,
             },
             Intent::Sprint => Wish {
@@ -321,20 +330,17 @@ impl Bot {
     fn fall_back(&self, at: &Moment<'_>) -> Wish {
         let sight = &at.sight;
         let aside = sight.mine().place.aside_m;
-        let bunch = sight
-            .group()
-            .filter(|(_, other)| !other.falls_back)
-            .map(|(_, other)| other.speed)
-            .fold(f64::MAX, f64::min);
         let most = self.in_the_wind(at);
         let is_out_of_the_way = aside.abs() > BESIDE_THE_BUNCH - 0.5;
-        Wish {
-            drive: if is_out_of_the_way && bunch < f64::MAX {
-                let gain = reach(at.rolling.speed, (bunch - FALLING_BACK).max(1.0));
+        let drive = match sight.last().filter(|_| is_out_of_the_way) {
+            Some(last) => {
+                let gain = reach(at.rolling.speed, (last.speed - FALLING_BACK).max(1.0));
                 at.rolling.gain(gain).at_most(most)
-            } else {
-                Drive::power(most)
-            },
+            }
+            None => Drive::power(most),
+        };
+        Wish {
+            drive,
             line_m: BESIDE_THE_BUNCH.copysign(aside),
         }
     }
@@ -342,11 +348,22 @@ impl Bot {
     /// The power in the wind on this gradient.
     fn in_the_wind(&self, at: &Moment<'_>) -> f64 {
         let wanted = self.tempo_w * by_gradient(at.rolling.gradient);
-        // The last part of the reserve is not for this.
-        if self.legs.freshness() < TIRED {
-            wanted.min(0.97 * self.legs.critical_power_w())
+        // The last part of the reserve is not for this: the less there is, the nearer to what
+        // spends nothing.
+        let easy = wanted.min(0.97 * self.legs.critical_power_w());
+        let hard = wanted.min(self.legs.most(Duration::from_secs(120)));
+        let share = ((self.legs.freshness() - SPARED.0) / (SPARED.1 - SPARED.0)).clamp(0.0, 1.0);
+        easy + (hard - easy).max(0.0) * share
+    }
+
+    /// The same for one who is away alone: near the line all he has, evenly.
+    fn alone_to_the_line(&self, at: &Moment<'_>) -> f64 {
+        let left = self.up_to_the_line(at);
+        let steady = self.in_the_wind(at);
+        if left < ALL_OUT {
+            steady.max(self.legs.most(left))
         } else {
-            wanted.min(self.legs.most(Duration::from_secs(120)))
+            steady
         }
     }
 

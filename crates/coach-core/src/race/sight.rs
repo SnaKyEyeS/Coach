@@ -130,6 +130,14 @@ impl<'a> Sight<'a> {
             .max_by(|a, b| a.place.along_m.total_cmp(&b.place.along_m))
     }
 
+    /// The last one of his group, those who fall back not counted.
+    pub(super) fn last(&self) -> Option<&'a Seen> {
+        self.group()
+            .map(|(_, other)| other)
+            .filter(|other| !other.falls_back)
+            .min_by(|a, b| a.place.along_m.total_cmp(&b.place.along_m))
+    }
+
     /// How many of his group are ahead of him, those who fall back not counted.
     pub(super) fn before(&self) -> usize {
         self.group()
