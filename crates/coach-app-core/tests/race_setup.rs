@@ -297,7 +297,7 @@ async fn an_attack_is_planned_moved_and_taken_out() {
     send(app, json!({"set_race_laps": {"laps": 12}})).await;
     send(app, json!({"choose_race_temper": {"temper": "calm"}})).await;
     let calm = race(app);
-    assert_eq!(calm.attack_count_text, "None planned");
+    assert_eq!(calm.attack_count_text.as_deref(), Some("None planned"));
     assert!(calm.about_text.ends_with(", no planned attacks"));
     assert_eq!(calm.marks.len(), 11);
     let lap_m = calm.length_m.unwrap() / 12.0;
@@ -442,8 +442,8 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     let there = once.marks.iter().filter(|mark| mark.is_movable).count();
     let planned: usize = once.bots.iter().map(|bot| bot.attacks.len()).sum();
     assert!(there < planned);
-    assert_eq!(once.attack_count as usize, there);
-    assert_eq!(by_hand.attack_count, 3);
+    assert_eq!(once.attack_count, Some(there as u32));
+    assert_eq!(by_hand.attack_count, Some(3));
     assert!(by_hand.about_text.ends_with(", a few planned attacks"));
     let no_loop = refused(app, json!({"set_race_laps": {"laps": 3}})).await;
     assert!(no_loop.starts_with("This road is no loop"), "{no_loop}");
@@ -501,7 +501,10 @@ async fn a_road_that_cannot_be_raced_says_why() {
         "{told}"
     );
     assert_eq!(
-        (&*short.attack_count_text, &*short.figures[2].text),
+        (
+            short.attack_count_text.as_deref().unwrap(),
+            &*short.figures[2].text
+        ),
         ("None planned", "–")
     );
     assert!(app.preparation().latest().missing.contains(&told));
@@ -534,16 +537,36 @@ async fn a_road_that_cannot_be_raced_says_why() {
     );
     let reason = refused(app, json!({"set_race_laps": {"laps": 9}})).await;
     assert_eq!(reason, told);
-    let add = offer(&seen(app)["bots"][0]["offers"], "Add an attack");
-    assert_eq!(add["refused_text"], told);
-    // The riders can be changed all the same, and are there on the next road.
+    assert_eq!((gone.attack_count, gone.attack_count_text), (None, None));
+    // Level, temper and number are chosen all the same.
     send(app, json!({"choose_race_temper": {"temper": "lively"}})).await;
+    send(app, json!({"set_race_bots": {"count": 12}})).await;
     let lively = race(app);
     assert!(lively.bots.iter().all(|bot| bot.attacks.is_empty()));
+    // By hand nothing is changed: it would keep attacks that nobody sees, or none at all.
+    let by_hand =
+        format!("Riders and attacks can only be changed on a road that can be read. {told}");
+    let state = seen(app);
+    let bot = &state["bots"][0];
+    for offers in [&state["offers"], &bot["offers"], &bot["styles"]] {
+        assert_eq!(offers[0]["refused_text"], by_hand);
+    }
+    assert_eq!(bot["mass_as_you"]["refused_text"], by_hand);
+    let id = &bot["id"];
+    for command in [
+        json!({"edit_race_bot": {"bot_id": id, "change": {"mass_kg": 80}}}),
+        json!({"remove_race_bot": {"bot_id": id}}),
+        json!("add_race_bot"),
+        json!({"add_race_attack": {"bot_id": id, "at_m": null}}),
+    ] {
+        assert_eq!(refused(app, command).await, by_hand);
+    }
+    assert_eq!(race(app), lively);
     assert_eq!(lively.figures, []);
     go_to(app, "round_hill", "main").await;
     let there = race(app);
     assert_eq!((laps(&there).value, there.problem_text), (3, None));
+    assert_eq!((there.bots.len(), there.is_customized), (12, false));
     let attacks = there.bots.iter().flat_map(|bot| &bot.attacks);
     assert_eq!(attacks.count(), 4);
     app.close().await;
@@ -725,12 +748,16 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
             "Somebody else is called ANNA already.",
         ),
         (
-            ben(json!({"name": "Ann\u{200b}a"})),
-            "A name can only have characters that are seen.",
+            ben(json!({"name": "\u{200b}\u{200d}"})),
+            "A name needs something to be seen, and no control characters.",
+        ),
+        (
+            ben(json!({"name": "An\u{200b}na"})),
+            "Somebody else is called An\u{200b}na already.",
         ),
         (
             ben(json!({"name": "A\nB"})),
-            "A name can only have characters that are seen.",
+            "A name needs something to be seen, and no control characters.",
         ),
         (
             ben(json!({"name": " "})),

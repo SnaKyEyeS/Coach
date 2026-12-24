@@ -7,7 +7,7 @@ use coach_core::race::laps::{Laps, Misplaced};
 use coach_core::race::plan::{AttackStart, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, Style};
 use coach_core::race::presets::{FieldLevel, MOST_LAPS, Temper};
 
-use super::edit::{AttackChange, BotChange, ENOUGH, FULL};
+use super::edit::{AttackChange, BotChange, ENOUGH, FULL, LAST_ONE};
 use super::times::Time;
 use super::{Amount, MarkKind, RaceAttack, RaceBot, RaceMark, RaceSetup, Road, Setup};
 use crate::command::Command;
@@ -83,17 +83,20 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
         level_max_percent,
         level_text,
         tempers: tempers(setup),
-        attack_count,
-        attack_count_text: match attack_count {
+        attack_count: laps.map(|_| attack_count),
+        attack_count_text: laps.map(|_| match attack_count {
             0 => "None planned".to_owned(),
             count => format!("{count} planned"),
-        },
+        }),
         marks: laps.map_or_else(Vec::new, |laps| marks(laps, &bots)),
         bots,
         is_customized: last.is_customized,
         offers: vec![
-            Offer::new(Action::Add, "Add a rider", Command::AddRaceBot)
-                .unless((count >= MOST_BOTS).then_some(FULL)),
+            Offer::new(Action::Add, "Add a rider", Command::AddRaceBot).unless(
+                setup
+                    .no_hand()
+                    .or_else(|| (count >= MOST_BOTS).then(|| FULL.to_owned())),
+            ),
             Offer {
                 about_text: Some(
                     "The same riders, and other events. Without it the race is the same one again."
@@ -256,9 +259,13 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         bot_id: plan.id.clone(),
         change,
     };
+    let no_hand = setup.no_hand();
+    let by_hand = |label: &str, command: Command| {
+        Offer::new(Action::Choose, label, command).unless(no_hand.clone())
+    };
     let style = |style: Style| Offer {
         is_chosen: style == plan.style,
-        ..Offer::new(Action::Choose, style.label(), edit(BotChange::Style(style)))
+        ..by_hand(style.label(), edit(BotChange::Style(style)))
     };
     let ((level_least, level_most), (mass_least, mass_most)) =
         (whole(&RIDER_FTP_PERCENT), whole(&MASS_KG));
@@ -268,7 +275,9 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         bot_id: bot_id(),
         at_m: None,
     };
-    let no_attack = if plan.attacks.len() >= MOST_ATTACKS {
+    let no_attack = if no_hand.is_some() {
+        no_hand.clone()
+    } else if plan.attacks.len() >= MOST_ATTACKS {
         Some(ENOUGH.to_owned())
     } else {
         setup.no_attack()
@@ -302,7 +311,7 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         },
         mass_as_you: Offer {
             is_chosen: plan.mass_kg.is_none(),
-            ..Offer::new(Action::Choose, "As you", edit(BotChange::MassKg(None)))
+            ..by_hand("As you", edit(BotChange::MassKg(None)))
         },
         attacks: setup.laps().map_or_else(Vec::new, |laps| {
             let kept = plan.attacks.iter();
@@ -310,13 +319,13 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         }),
         offers: vec![
             Offer::new(Action::Add, "Add an attack", add).unless(no_attack),
-            Offer::to_ask(Action::Rename, "Rename"),
+            Offer::to_ask(Action::Rename, "Rename").unless(no_hand.clone()),
             Offer::new(
                 Action::Remove,
                 "Remove",
                 Command::RemoveRaceBot { bot_id: bot_id() },
             )
-            .unless(is_last.then_some(super::edit::LAST_ONE)),
+            .unless(no_hand.or_else(|| is_last.then(|| LAST_ONE.to_owned()))),
         ],
     }
 }

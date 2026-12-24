@@ -8,7 +8,8 @@
 //!   attack at a climb it does not have, is kept, told, and left out of the race. It counts
 //!   again on a road where it fits.
 //! - Without a road, if its file cannot be read, there are the riders and nothing else: no
-//!   laps, no places and no attacks. Those that were planned by hand are kept.
+//!   laps, no places and no attacks. Those that were planned by hand are kept, and nothing can
+//!   be changed by hand until there is a road again.
 //!
 //! Distances count every lap, from the beginning of the course.
 
@@ -79,10 +80,10 @@ pub struct RaceSetup {
     pub level_text: String,
     /// How lively the racing is, to choose from. None is chosen once it was changed by hand.
     pub tempers: Vec<Offer>,
-    /// How many attacks are planned that take place on this road.
-    pub attack_count: u32,
+    /// How many attacks are planned that take place on this road; none if it cannot be read.
+    pub attack_count: Option<u32>,
     /// That in words: "2 planned".
-    pub attack_count_text: String,
+    pub attack_count_text: Option<String>,
     /// The riders.
     pub bots: Vec<RaceBot>,
     /// What stands along the profile, in the order of the road: where a lap begins, and where

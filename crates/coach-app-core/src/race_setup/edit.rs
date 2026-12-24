@@ -1,7 +1,7 @@
 //! Changing the race that is prepared. Each change is kept at once; those of the riders and
 //! their attacks make the race one that was changed by hand.
 
-use coach_core::model::{KeptBot, LONGEST_BOT_NAME, MOST_ATTACKS, is_seen};
+use coach_core::model::{KeptBot, LONGEST_BOT_NAME, MOST_ATTACKS, is_name, seen_name};
 use coach_core::race::laps::Laps;
 use coach_core::race::plan::{
     Attack, AttackStart, DURATION_S, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, STRENGTH_PERCENT, Style,
@@ -78,6 +78,15 @@ impl Setup {
             .ok_or_else(|| gone("attack"))
     }
 
+    /// Why nothing can be changed by hand; none if it can. A change by hand keeps the attacks
+    /// as they are, and without a road there are none to be seen.
+    pub(super) fn no_hand(&self) -> Option<String> {
+        let why = self.road.as_ref().err()?;
+        Some(format!(
+            "Riders and attacks can only be changed on a road that can be read. {why}"
+        ))
+    }
+
     /// The laps on which an attack can be planned, or why none can.
     fn open_laps(&self) -> std::result::Result<&Laps, String> {
         let laps = self.road.as_ref().map(|road| &road.laps);
@@ -136,13 +145,12 @@ impl Setup {
                         "A name has 1 to {LONGEST_BOT_NAME} characters, not {length}."
                     )));
                 }
-                if !is_seen(name) {
+                if !is_name(name) {
                     return Err(AppError::Invalid(
-                        "A name can only have characters that are seen.".to_owned(),
+                        "A name needs something to be seen, and no control characters.".to_owned(),
                     ));
                 }
-                let same =
-                    |other: &KeptBot| other.name.trim().to_lowercase() == name.to_lowercase();
+                let same = |other: &KeptBot| seen_name(&other.name) == seen_name(name);
                 let mut others = self.last.bots.iter().filter(|other| other.id != id);
                 if others.any(same) {
                     return Err(AppError::Invalid(format!(
@@ -333,12 +341,16 @@ impl App {
         })
     }
 
-    /// A change by hand. One that changes nothing leaves the race what it was.
+    /// A change by hand, on a road that can be read. One that changes nothing leaves the race
+    /// what it was.
     fn edit_race<T: Send + 'static>(
         &self,
         edit: impl FnOnce(&mut Setup) -> Result<T> + Send + 'static,
     ) -> Reply<T> {
         self.change_race(move |setup| {
+            if let Some(why) = setup.no_hand() {
+                return Err(AppError::Conflict(why));
+            }
             let before = setup.last.bots.clone();
             let answer = edit(setup)?;
             setup.last.is_customized |= setup.last.bots != before;

@@ -13,9 +13,9 @@ use crate::race::presets::{FieldLevel, MOST_LAPS, Preset, PresetRider, Temper, a
 /// Longest name of a rider, in characters.
 pub const LONGEST_BOT_NAME: usize = 40;
 
-/// Characters that are not seen, or that change how others are written: spaces without a width,
-/// marks for the direction of writing, joiners, fillers, selectors of a variant, tags. With them
-/// two names could look the same and not be.
+/// Characters that have no shape of their own: spaces without a width, marks for the direction
+/// of writing, joiners, fillers, selectors of a variant, tags. Within a word or an emoji they
+/// have their use.
 const UNSEEN: [(char, char); 16] = [
     ('\u{ad}', '\u{ad}'),
     ('\u{34f}', '\u{34f}'),
@@ -35,11 +35,28 @@ const UNSEEN: [(char, char); 16] = [
     ('\u{e0000}', '\u{e0fff}'),
 ];
 
-/// Whether all of a text is seen: nothing in it controls something or has no shape.
+/// Characters that break a line or turn the direction of all that follows: as much a control as
+/// those that are called so.
+const CONTROLS: [(char, char); 2] = [('\u{2028}', '\u{202e}'), ('\u{2066}', '\u{2069}')];
+
+fn is_among(c: char, ranges: &[(char, char)]) -> bool {
+    ranges.iter().any(|(from, to)| (*from..=*to).contains(&c))
+}
+
+/// What is seen of a name, to tell two of them apart by: without the characters that have no
+/// shape, and in small letters.
 #[must_use]
-pub fn is_seen(text: &str) -> bool {
-    let is_unseen = |c: char| UNSEEN.iter().any(|(from, to)| (*from..=*to).contains(&c));
-    !text.chars().any(|c| c.is_control() || is_unseen(c))
+pub fn seen_name(name: &str) -> String {
+    let seen: String = name.chars().filter(|c| !is_among(*c, &UNSEEN)).collect();
+    seen.trim().to_lowercase()
+}
+
+/// Whether a rider can be called so: there is something to be seen, and nothing that controls
+/// what stands around it.
+#[must_use]
+pub fn is_name(name: &str) -> bool {
+    let is_control = |c: char| c.is_control() || is_among(c, &CONTROLS);
+    !seen_name(name).is_empty() && !name.chars().any(is_control)
 }
 
 /// Most attacks that one rider can be given.
@@ -267,8 +284,12 @@ impl Validate for LastRace {
             for (index, bot) in self.bots.iter().enumerate() {
                 report.item(index, |report| {
                     report.text("name", &bot.name, LONGEST_BOT_NAME);
-                    let is_seen = is_seen(&bot.name);
-                    report.ensure(is_seen, "name", "has characters that are not seen");
+                    let is_name = is_name(&bot.name);
+                    report.ensure(
+                        is_name,
+                        "name",
+                        "has nothing to be seen, or control characters",
+                    );
                     let count = bot.attacks.len();
                     report.ensure(
                         count <= MOST_ATTACKS,
@@ -411,31 +432,38 @@ mod tests {
             wrong(|race| race.bots[1].id = race.bots[0].id.clone()).as_deref(),
             Some("bots[1].id: \"r1-1\" is there twice")
         );
-        for (name, problem) in [
-            ("A\nB", "bots[0].name: has characters that are not seen"),
-            (
-                "Anna\u{200b}",
-                "bots[0].name: has characters that are not seen",
-            ),
-            (
-                "\u{202e}xx",
-                "bots[0].name: has characters that are not seen",
-            ),
-            (
-                "Annaannaannaannaannaannaannaannaannaannaanna",
-                "bots[0].name: must have at most 40 characters, not 44",
-            ),
-        ] {
+        let race_of = |name: &str| {
             let mut race = race.clone();
             name.clone_into(&mut race.bots[0].name);
-            let problems = race.validate().map_err(|problems| problems.to_string());
-            assert_eq!(problems, Err(problem.to_owned()), "{name:?}");
+            race.validate().map_err(|problems| problems.to_string())
+        };
+        let wrong_name = "bots[0].name: has nothing to be seen, or control characters";
+        for name in [
+            "A\nB",
+            "\u{200b}",
+            "\u{202e}xx",
+            "\u{2066}xx",
+            "\u{fe0f}\u{200d}",
+        ] {
+            assert_eq!(race_of(name), Err(wrong_name.to_owned()), "{name:?}");
         }
-        assert!(
-            ["Zoë", "Анна", "安娜", "O'Neil", "Anna-Lena 2", "😀"]
-                .iter()
-                .all(|n| is_seen(n))
-        );
+        let long = "bots[0].name: must have at most 40 characters, not 41";
+        assert_eq!(race_of(&"x".repeat(41)), Err(long.to_owned()));
+        // Joiners within an emoji and a Persian word, and a selector after a heart.
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        let persian = "\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}";
+        for name in [
+            "Zoë",
+            "Анна",
+            "安娜",
+            "O'Neil",
+            family,
+            persian,
+            "\u{2764}\u{fe0f}",
+        ] {
+            assert_eq!(race_of(name), Ok(()), "{name:?}");
+        }
+        assert_eq!(seen_name(" An\u{200b}na "), "anna");
         let many = wrong(|race| {
             let id = race.bots[0].id.clone();
             race.add_attack(&id, AttackStart::Climb(1));
