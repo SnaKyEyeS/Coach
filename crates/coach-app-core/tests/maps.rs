@@ -17,7 +17,7 @@ use common::{Bench, make_worlds};
 use serde_json::{Value, json};
 
 /// Two kilometres through the centre of Brussels.
-const GPX: &str = r#"<gpx version="1.1"><trk><name>Centre</name><trkseg>
+const GPX: &str = r#"<gpx version="1.1"><wpt lat="50.8600" lon="4.3700"><name>The end</name></wpt><trk><name>Centre</name><trkseg>
     <trkpt lat="50.8467" lon="4.3525"><ele>20</ele></trkpt>
     <trkpt lat="50.8530" lon="4.3600"><ele>25</ele></trkpt>
     <trkpt lat="50.8600" lon="4.3700"><ele>40</ele></trkpt></trkseg></trk></gpx>"#;
@@ -139,6 +139,13 @@ async fn the_line_is_there_first_and_the_tiles_come_under_it() {
         from[0] < 0.5 && from[1] > 0.5 && to[0] > 0.5 && to[1] < 0.5,
         "{from:?} {to:?}"
     );
+    // Its named place is at its end.
+    let named = &first["landmarks"][0];
+    assert_eq!(named["name"], "The end");
+    for (side, expected) in [("left", to[0]), ("top", to[1])] {
+        let is = named[side].as_f64().unwrap();
+        assert!((is - expected).abs() < 1e-3, "{named} {to:?}");
+    }
     // Without tiles there is nothing to credit.
     assert_eq!(first["attribution_text"], Value::Null);
     server.is_held.store(false, Ordering::SeqCst);
@@ -165,11 +172,29 @@ async fn the_line_is_there_first_and_the_tiles_come_under_it() {
         (count(&whole), &json!(false))
     );
     assert_eq!(server.asked(), asked);
-    // It goes with the picker, and with the route.
+    // It has its measure: some 1.5 km on 900 pixels.
+    let share = again["scale_share"].as_f64().unwrap();
+    assert_eq!(again["scale_text"], "500 m");
+    assert!((0.1..=0.22).contains(&share), "{share}");
+    // It goes with the picker, unless its route is the one that is chosen: another page has it.
+    let id = bench.app.library().latest().courses[0].id;
+    send(
+        &bench,
+        json!({"choose_route": {"world_id": null, "route_id": id}}),
+    )
+    .await
+    .unwrap();
+    send(&bench, json!("close_routes")).await.unwrap();
+    assert_eq!(count(&map(&bench)), count(&whole));
+    send(
+        &bench,
+        json!({"choose_route": {"world_id": null, "route_id": "flat"}}),
+    )
+    .await
+    .unwrap();
     send(&bench, json!("close_routes")).await.unwrap();
     assert_eq!(map(&bench), Value::Null);
     open(&bench).await.unwrap();
-    let id = bench.app.library().latest().courses[0].id;
     bench.app.delete_course(id).await.unwrap();
     assert_eq!(map(&bench), Value::Null);
     bench.app.close().await;

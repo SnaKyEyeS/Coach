@@ -4,9 +4,9 @@ extends SceneTree
 ## file, the lap's length and climb as the route itself gives them, the world's
 ## PANEL_COLOUR (the app's panels over it), its picture.webp, if it has one, its
 ## PLAN_PLACES as "landmarks": [{"name", "at_m"}] and its ANCHOR as "anchor":
-## {"place", "lat", "lon", "north_deg"}, the real place the start of the route
-## sits at, north_deg being the compass bearing of the plan's -z. A name or
-## description already in the file is kept. With --check nothing is written and
+## {"place", "lat", "lon"}, the real place the start of the route sits at, the
+## top of the plan (-z) being north. A name or description already in the file
+## is kept. With --check nothing is written and
 ## the exit code is 1 if a file is missing or out of step.
 ##
 ## Usage: godot --headless --path . -s tools/make_world_json.gd [-- --check]

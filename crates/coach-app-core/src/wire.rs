@@ -55,7 +55,7 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, launch, library, maps, notices, plan, prepare,
-    proposals, review, ride, rider, settings, strava_post, sync, system, worlds,
+    proposals, review, ride, rider, route_preview, settings, strava_post, sync, system, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -243,6 +243,8 @@ areas! {
     RideStage(ride::RideStageState) = ride_stage,
     /// The ride that is open ([`review`]).
     RideReview(review::RideReviewState) = ride_review,
+    /// The route the next ride goes along, with what to draw of it ([`route_preview`]).
+    ChosenRoute(route_preview::ChosenRouteState) = chosen_route,
     /// The worlds and routes to choose from, while they are looked at ([`prepare`]).
     RoutePicker(prepare::RoutePickerState) = route_picker,
     /// The routes found in the folder that is watched ([`found`]).

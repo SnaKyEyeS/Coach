@@ -47,9 +47,15 @@ pub struct MappedRoute {
     pub height_px: u32,
     /// The route, from its start to its end.
     pub line: Vec<(f32, f32)>,
+    /// The places along it that have a name.
+    pub landmarks: Vec<MapLandmark>,
     /// The tiles that are there, to be drawn under it. Those at the edges reach beyond the
     /// picture.
     pub tiles: Vec<MapTile>,
+    /// A round distance, to be drawn as a scale: the share of the picture's width it takes.
+    pub scale_share: f32,
+    /// How far that is: "2 km".
+    pub scale_text: String,
     /// Whether more of them are on their way.
     pub is_loading: bool,
     /// To be written on the picture, always and behind nothing: the map's licence asks for
@@ -59,6 +65,17 @@ pub struct MappedRoute {
     pub report_url: Option<String>,
     /// Why there is no map, or not all of it.
     pub problem_text: Option<String>,
+}
+
+/// Something along the route that has a name, in its place in the picture.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MapLandmark {
+    /// Its name.
+    pub name: String,
+    /// How far it is from the left edge.
+    pub left: f32,
+    /// How far from the upper edge.
+    pub top: f32,
 }
 
 /// A tile of the map, in its place in the picture.
@@ -93,6 +110,37 @@ fn places(course: &Course) -> Option<Vec<LatLon>> {
     let places = (0..LINE - 1)
         .map(|index| course.position_at(Metres(length * index as f64 / (LINE - 1) as f64)));
     places.chain([Some(last)]).collect()
+}
+
+/// A round distance that takes up to a fifth of the picture's width: that share, and the
+/// distance in words.
+fn scale(frame: &Frame, line: &[LatLon]) -> (f32, String) {
+    const MOST: f64 = 0.22;
+    const ROUND: [f64; 12] = [
+        50.0, 100.0, 200.0, 500.0, 1e3, 2e3, 5e3, 10e3, 20e3, 50e3, 100e3, 200e3,
+    ];
+    let latitudes = line.iter().map(|place| place.latitude);
+    let latitude = f64::midpoint(
+        latitudes.clone().fold(f64::MAX, f64::min),
+        latitudes.fold(f64::MIN, f64::max),
+    );
+    let at = |longitude| {
+        let place = LatLon {
+            latitude,
+            longitude,
+        };
+        frame.spot(place).x
+    };
+    // Of a degree of longitude there.
+    let metres = 111_320.0 * latitude.to_radians().cos();
+    let of_metre = (at(1.0) - at(0.0)) / metres;
+    let is_short = |metres: &f64| metres * of_metre <= MOST;
+    let metres = ROUND.into_iter().rfind(is_short).unwrap_or(ROUND[0]);
+    let text = match metres {
+        metres if metres < 1000.0 => format!("{metres:.0} m"),
+        metres => format!("{:.0} km", metres / 1000.0),
+    };
+    ((metres * of_metre) as f32, text)
 }
 
 fn placed(frame: &Frame, tile: Tile, path: &std::path::Path) -> MapTile {
@@ -130,6 +178,14 @@ pub(crate) fn close(core: &Core) {
     core.states.route_map.publish(RouteMapState::default());
 }
 
+/// Puts the map away, unless it is that of this route.
+pub(crate) fn close_unless(core: &Core, route_id: Option<&str>) {
+    let open = lock(&core.maps).route.map(|id| id.to_string());
+    if open.as_deref() != route_id {
+        close(core);
+    }
+}
+
 /// Puts the map away if its route is not there any more.
 pub(crate) fn refresh(core: &Core) {
     let route = lock(&core.maps).route;
@@ -157,7 +213,7 @@ const MOST_ON_DISK: u64 = 100 * 1024 * 1024;
 fn open(core: &Core, route_id: &str, width_px: u32, height_px: u32) -> Result<Option<Errand>> {
     let nowhere = || AppError::Invalid("This road has no place on a map.".to_owned());
     let id: Id<CourseInfo> = route_id.parse().map_err(|_| nowhere())?;
-    let (name, course) = prepare::imported(core, id)?;
+    let (name, course, preview) = prepare::imported(core, id)?;
     let (width_px, height_px) = (
         width_px.clamp(*SIDES.start(), *SIDES.end()),
         height_px.clamp(*SIDES.start(), *SIDES.end()),
@@ -167,7 +223,10 @@ fn open(core: &Core, route_id: &str, width_px: u32, height_px: u32) -> Result<Op
     let (is_shown, address) = core
         .store
         .read(|reader| Ok((reader.setting(&MAPS_SHOWN)?, reader.setting(&MAPS_SERVER)?)))?;
+    let (scale_share, scale_text) = scale(&frame, &line);
     let mut map = MappedRoute {
+        scale_share,
+        scale_text,
         route_id: route_id.to_owned(),
         name,
         width_px,
@@ -176,6 +235,18 @@ fn open(core: &Core, route_id: &str, width_px: u32, height_px: u32) -> Result<Op
             .iter()
             .map(|place| frame.spot(*place))
             .map(|spot| (spot.x as f32, spot.y as f32))
+            .collect(),
+        landmarks: preview
+            .landmarks
+            .iter()
+            .filter_map(|landmark| {
+                let spot = frame.spot(course.position_at(Metres(landmark.at_m))?);
+                Some(MapLandmark {
+                    name: landmark.name.clone(),
+                    left: spot.x as f32,
+                    top: spot.y as f32,
+                })
+            })
             .collect(),
         tiles: Vec::new(),
         is_loading: false,

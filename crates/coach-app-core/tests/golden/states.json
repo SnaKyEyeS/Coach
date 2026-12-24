@@ -3815,6 +3815,853 @@
       }
     }
   },
+  "chosen_route, a world": {
+    "revision": 4,
+    "state": {
+      "chosen_route": {
+        "route": {
+          "about_text": "Up and down",
+          "picture_path": null,
+          "preview": {
+            "ascent_m": 23.706186405782862,
+            "ascent_text": "24 m",
+            "backdrop": {
+              "dark_paper": "#23272b",
+              "dark_path": "/home/rider/coach/worlds/round_hill/map-dark.webp",
+              "east": 1.1000007899946234,
+              "light_paper": "#f1efe9",
+              "light_path": "/home/rider/coach/worlds/round_hill/map-light.webp",
+              "north": 1.1000064548847108,
+              "south": -0.3000046050400158,
+              "west": -0.10000868994085678
+            },
+            "bands": [
+              {
+                "from": 0.0616,
+                "steepness": "moderate",
+                "text": "5 %",
+                "to": 0.1704
+              },
+              {
+                "from": 0.1704,
+                "steepness": "hard",
+                "text": "7 %",
+                "to": 0.388
+              },
+              {
+                "from": 0.388,
+                "steepness": "easy",
+                "text": "3 %",
+                "to": 0.4968
+              }
+            ],
+            "climb_count": 1,
+            "climbs": [
+              {
+                "average_percent": 5.5768733,
+                "end_m": 468.0,
+                "gain_m": 22.82970657312897,
+                "start_m": 58.0,
+                "steepest_percent": 7.780236,
+                "steepest_text": "8 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 58.0,
+                    "gradient_percent": 5.121816,
+                    "steepness": "moderate",
+                    "text": "5 %",
+                    "to_m": 158.0
+                  },
+                  {
+                    "from_m": 158.0,
+                    "gradient_percent": 7.648715,
+                    "steepness": "hard",
+                    "text": "8 %",
+                    "to_m": 258.0
+                  },
+                  {
+                    "from_m": 258.0,
+                    "gradient_percent": 6.8878856,
+                    "steepness": "hard",
+                    "text": "7 %",
+                    "to_m": 358.0
+                  }
+                ],
+                "text": "410 m at 6 % · 23 m"
+              }
+            ],
+            "climbs_text": "1 climb",
+            "end_text": "940 m",
+            "figures": [
+              {
+                "key": "distance",
+                "name": "distance a lap",
+                "text": "940 m",
+                "value": 942.0
+              },
+              {
+                "key": "climbing",
+                "name": "climbing a lap",
+                "text": "24 m",
+                "value": 23.706186405782862
+              },
+              {
+                "key": "highest",
+                "name": "highest point",
+                "text": "24 m",
+                "value": 23.853837966918945
+              }
+            ],
+            "highest_m": 23.853837966918945,
+            "highest_text": "24 m",
+            "is_loop": true,
+            "landmarks": [
+              {
+                "at_m": 470.0,
+                "at_text": "470 m",
+                "name": "The top",
+                "position": 0.49893844,
+                "x": 9.882225e-6,
+                "y": 0.49596405
+              }
+            ],
+            "length_m": 942.0,
+            "length_text": "940 m",
+            "lowest_m": 0.14776547253131866,
+            "lowest_text": "0 m",
+            "map": [
+              [
+                1.0,
+                0.5
+              ],
+              [
+                1.0,
+                0.493
+              ],
+              [
+                1.0,
+                0.487
+              ]
+            ],
+            "map_unit_m": 300.0,
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.001
+              },
+              {
+                "from": 0.001,
+                "steepness": "easy",
+                "to": 0.002
+              }
+            ],
+            "start_text": "0 km",
+            "steepest_percent": 7.777839,
+            "steepest_text": "8 % at its steepest",
+            "track": null
+          },
+          "problem_text": null,
+          "route_id": "main",
+          "title": "The Round Hill",
+          "world_id": "round_hill"
+        }
+      }
+    }
+  },
+  "chosen_route, after the ride": {
+    "revision": 3,
+    "state": {
+      "chosen_route": {
+        "route": {
+          "about_text": "Your route, without a world",
+          "picture_path": null,
+          "preview": {
+            "ascent_m": 272.3600386984077,
+            "ascent_text": "272 m",
+            "backdrop": null,
+            "bands": [
+              {
+                "from": 0.1753,
+                "steepness": "moderate",
+                "text": "5 %",
+                "to": 0.182
+              },
+              {
+                "from": 0.182,
+                "steepness": "hard",
+                "text": "8 %",
+                "to": 0.1887
+              },
+              {
+                "from": 0.1887,
+                "steepness": "steep",
+                "text": "9 %",
+                "to": 0.192
+              }
+            ],
+            "climb_count": 4,
+            "climbs": [
+              {
+                "average_percent": 6.433949,
+                "end_m": 5900.0,
+                "gain_m": 50.08125194795437,
+                "start_m": 5120.0,
+                "steepest_percent": 9.2933235,
+                "steepest_text": "9 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 5120.0,
+                    "gradient_percent": 3.8585637,
+                    "steepness": "moderate",
+                    "text": "4 %",
+                    "to_m": 5220.0
+                  },
+                  {
+                    "from_m": 5220.0,
+                    "gradient_percent": 5.7374086,
+                    "steepness": "moderate",
+                    "text": "6 %",
+                    "to_m": 5320.0
+                  },
+                  {
+                    "from_m": 5320.0,
+                    "gradient_percent": 7.5781336,
+                    "steepness": "hard",
+                    "text": "8 %",
+                    "to_m": 5420.0
+                  }
+                ],
+                "text": "780 m at 6 % · 50 m"
+              },
+              {
+                "average_percent": 9.580954,
+                "end_m": 10930.0,
+                "gain_m": 76.29823986379802,
+                "start_m": 10130.0,
+                "steepest_percent": 14.94745,
+                "steepest_text": "15 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 10130.0,
+                    "gradient_percent": 4.24951,
+                    "steepness": "moderate",
+                    "text": "4 %",
+                    "to_m": 10230.0
+                  },
+                  {
+                    "from_m": 10230.0,
+                    "gradient_percent": 7.4360924,
+                    "steepness": "hard",
+                    "text": "7 %",
+                    "to_m": 10330.0
+                  },
+                  {
+                    "from_m": 10330.0,
+                    "gradient_percent": 11.102584,
+                    "steepness": "steep",
+                    "text": "11 %",
+                    "to_m": 10430.0
+                  }
+                ],
+                "text": "800 m at 10 % · 76 m"
+              },
+              {
+                "average_percent": 11.079788,
+                "end_m": 17910.0,
+                "gain_m": 41.847117448968135,
+                "start_m": 17530.0,
+                "steepest_percent": 16.861849,
+                "steepest_text": "17 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 17530.0,
+                    "gradient_percent": 6.04859,
+                    "steepness": "hard",
+                    "text": "6 %",
+                    "to_m": 17630.0
+                  },
+                  {
+                    "from_m": 17630.0,
+                    "gradient_percent": 13.488798,
+                    "steepness": "steep",
+                    "text": "13 %",
+                    "to_m": 17730.0
+                  },
+                  {
+                    "from_m": 17730.0,
+                    "gradient_percent": 16.551153,
+                    "steepness": "steep",
+                    "text": "17 %",
+                    "to_m": 17830.0
+                  }
+                ],
+                "text": "380 m at 11 % · 42 m"
+              }
+            ],
+            "climbs_text": "4 climbs",
+            "end_text": "29.2 km",
+            "figures": [
+              {
+                "key": "distance",
+                "name": "distance",
+                "text": "29.2 km",
+                "value": 29203.09715732928
+              },
+              {
+                "key": "climbing",
+                "name": "climbing",
+                "text": "272 m",
+                "value": 272.3600386984077
+              },
+              {
+                "key": "highest",
+                "name": "highest point",
+                "text": "118 m",
+                "value": 117.96304321289062
+              }
+            ],
+            "highest_m": 117.96304321289062,
+            "highest_text": "118 m",
+            "is_loop": false,
+            "landmarks": [],
+            "length_m": 29203.09715732928,
+            "length_text": "29 km",
+            "lowest_m": 25.0,
+            "lowest_text": "25 m",
+            "map": [
+              [
+                0.963,
+                0.549
+              ],
+              [
+                0.969,
+                0.555
+              ],
+              [
+                0.974,
+                0.561
+              ]
+            ],
+            "map_unit_m": 9213.5,
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              }
+            ],
+            "start_text": "0 km",
+            "steepest_percent": 16.861849,
+            "steepest_text": "17 % at its steepest",
+            "track": {
+              "east": 3.71444,
+              "north": 50.83328,
+              "points": [
+                [
+                  50.8,
+                  3.70963
+                ],
+                [
+                  50.80049,
+                  3.71033
+                ],
+                [
+                  50.80099,
+                  3.71099
+                ]
+              ],
+              "south": 50.7545,
+              "west": 3.58334
+            }
+          },
+          "problem_text": null,
+          "route_id": "01a29e96-9b40-724e-bc37-cd9a485c1b28",
+          "title": "Demo loop",
+          "world_id": null
+        }
+      }
+    }
+  },
+  "chosen_route, before the ride": {
+    "revision": 3,
+    "state": {
+      "chosen_route": {
+        "route": {
+          "about_text": "Your route, without a world",
+          "picture_path": null,
+          "preview": {
+            "ascent_m": 272.3600386984077,
+            "ascent_text": "272 m",
+            "backdrop": null,
+            "bands": [
+              {
+                "from": 0.1753,
+                "steepness": "moderate",
+                "text": "5 %",
+                "to": 0.182
+              },
+              {
+                "from": 0.182,
+                "steepness": "hard",
+                "text": "8 %",
+                "to": 0.1887
+              },
+              {
+                "from": 0.1887,
+                "steepness": "steep",
+                "text": "9 %",
+                "to": 0.192
+              }
+            ],
+            "climb_count": 4,
+            "climbs": [
+              {
+                "average_percent": 6.433949,
+                "end_m": 5900.0,
+                "gain_m": 50.08125194795437,
+                "start_m": 5120.0,
+                "steepest_percent": 9.2933235,
+                "steepest_text": "9 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 5120.0,
+                    "gradient_percent": 3.8585637,
+                    "steepness": "moderate",
+                    "text": "4 %",
+                    "to_m": 5220.0
+                  },
+                  {
+                    "from_m": 5220.0,
+                    "gradient_percent": 5.7374086,
+                    "steepness": "moderate",
+                    "text": "6 %",
+                    "to_m": 5320.0
+                  },
+                  {
+                    "from_m": 5320.0,
+                    "gradient_percent": 7.5781336,
+                    "steepness": "hard",
+                    "text": "8 %",
+                    "to_m": 5420.0
+                  }
+                ],
+                "text": "780 m at 6 % · 50 m"
+              },
+              {
+                "average_percent": 9.580954,
+                "end_m": 10930.0,
+                "gain_m": 76.29823986379802,
+                "start_m": 10130.0,
+                "steepest_percent": 14.94745,
+                "steepest_text": "15 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 10130.0,
+                    "gradient_percent": 4.24951,
+                    "steepness": "moderate",
+                    "text": "4 %",
+                    "to_m": 10230.0
+                  },
+                  {
+                    "from_m": 10230.0,
+                    "gradient_percent": 7.4360924,
+                    "steepness": "hard",
+                    "text": "7 %",
+                    "to_m": 10330.0
+                  },
+                  {
+                    "from_m": 10330.0,
+                    "gradient_percent": 11.102584,
+                    "steepness": "steep",
+                    "text": "11 %",
+                    "to_m": 10430.0
+                  }
+                ],
+                "text": "800 m at 10 % · 76 m"
+              },
+              {
+                "average_percent": 11.079788,
+                "end_m": 17910.0,
+                "gain_m": 41.847117448968135,
+                "start_m": 17530.0,
+                "steepest_percent": 16.861849,
+                "steepest_text": "17 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 17530.0,
+                    "gradient_percent": 6.04859,
+                    "steepness": "hard",
+                    "text": "6 %",
+                    "to_m": 17630.0
+                  },
+                  {
+                    "from_m": 17630.0,
+                    "gradient_percent": 13.488798,
+                    "steepness": "steep",
+                    "text": "13 %",
+                    "to_m": 17730.0
+                  },
+                  {
+                    "from_m": 17730.0,
+                    "gradient_percent": 16.551153,
+                    "steepness": "steep",
+                    "text": "17 %",
+                    "to_m": 17830.0
+                  }
+                ],
+                "text": "380 m at 11 % · 42 m"
+              }
+            ],
+            "climbs_text": "4 climbs",
+            "end_text": "29.2 km",
+            "figures": [
+              {
+                "key": "distance",
+                "name": "distance",
+                "text": "29.2 km",
+                "value": 29203.09715732928
+              },
+              {
+                "key": "climbing",
+                "name": "climbing",
+                "text": "272 m",
+                "value": 272.3600386984077
+              },
+              {
+                "key": "highest",
+                "name": "highest point",
+                "text": "118 m",
+                "value": 117.96304321289062
+              }
+            ],
+            "highest_m": 117.96304321289062,
+            "highest_text": "118 m",
+            "is_loop": false,
+            "landmarks": [],
+            "length_m": 29203.09715732928,
+            "length_text": "29 km",
+            "lowest_m": 25.0,
+            "lowest_text": "25 m",
+            "map": [
+              [
+                0.963,
+                0.549
+              ],
+              [
+                0.969,
+                0.555
+              ],
+              [
+                0.974,
+                0.561
+              ]
+            ],
+            "map_unit_m": 9213.5,
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              }
+            ],
+            "start_text": "0 km",
+            "steepest_percent": 16.861849,
+            "steepest_text": "17 % at its steepest",
+            "track": {
+              "east": 3.71444,
+              "north": 50.83328,
+              "points": [
+                [
+                  50.8,
+                  3.70963
+                ],
+                [
+                  50.80049,
+                  3.71033
+                ],
+                [
+                  50.80099,
+                  3.71099
+                ]
+              ],
+              "south": 50.7545,
+              "west": 3.58334
+            }
+          },
+          "problem_text": null,
+          "route_id": "01a29e96-9b40-724e-bc37-cd9a485c1b28",
+          "title": "Demo loop",
+          "world_id": null
+        }
+      }
+    }
+  },
+  "chosen_route, empty": {
+    "revision": 2,
+    "state": {
+      "chosen_route": {
+        "route": {
+          "about_text": "A flat road, no scenery. Choose a world or one of your routes to see it here.",
+          "picture_path": null,
+          "preview": null,
+          "problem_text": null,
+          "route_id": "flat",
+          "title": "Flat road",
+          "world_id": null
+        }
+      }
+    }
+  },
+  "chosen_route, in the ride": {
+    "revision": 3,
+    "state": {
+      "chosen_route": {
+        "route": {
+          "about_text": "Your route, without a world",
+          "picture_path": null,
+          "preview": {
+            "ascent_m": 272.3600386984077,
+            "ascent_text": "272 m",
+            "backdrop": null,
+            "bands": [
+              {
+                "from": 0.1753,
+                "steepness": "moderate",
+                "text": "5 %",
+                "to": 0.182
+              },
+              {
+                "from": 0.182,
+                "steepness": "hard",
+                "text": "8 %",
+                "to": 0.1887
+              },
+              {
+                "from": 0.1887,
+                "steepness": "steep",
+                "text": "9 %",
+                "to": 0.192
+              }
+            ],
+            "climb_count": 4,
+            "climbs": [
+              {
+                "average_percent": 6.433949,
+                "end_m": 5900.0,
+                "gain_m": 50.08125194795437,
+                "start_m": 5120.0,
+                "steepest_percent": 9.2933235,
+                "steepest_text": "9 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 5120.0,
+                    "gradient_percent": 3.8585637,
+                    "steepness": "moderate",
+                    "text": "4 %",
+                    "to_m": 5220.0
+                  },
+                  {
+                    "from_m": 5220.0,
+                    "gradient_percent": 5.7374086,
+                    "steepness": "moderate",
+                    "text": "6 %",
+                    "to_m": 5320.0
+                  },
+                  {
+                    "from_m": 5320.0,
+                    "gradient_percent": 7.5781336,
+                    "steepness": "hard",
+                    "text": "8 %",
+                    "to_m": 5420.0
+                  }
+                ],
+                "text": "780 m at 6 % · 50 m"
+              },
+              {
+                "average_percent": 9.580954,
+                "end_m": 10930.0,
+                "gain_m": 76.29823986379802,
+                "start_m": 10130.0,
+                "steepest_percent": 14.94745,
+                "steepest_text": "15 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 10130.0,
+                    "gradient_percent": 4.24951,
+                    "steepness": "moderate",
+                    "text": "4 %",
+                    "to_m": 10230.0
+                  },
+                  {
+                    "from_m": 10230.0,
+                    "gradient_percent": 7.4360924,
+                    "steepness": "hard",
+                    "text": "7 %",
+                    "to_m": 10330.0
+                  },
+                  {
+                    "from_m": 10330.0,
+                    "gradient_percent": 11.102584,
+                    "steepness": "steep",
+                    "text": "11 %",
+                    "to_m": 10430.0
+                  }
+                ],
+                "text": "800 m at 10 % · 76 m"
+              },
+              {
+                "average_percent": 11.079788,
+                "end_m": 17910.0,
+                "gain_m": 41.847117448968135,
+                "start_m": 17530.0,
+                "steepest_percent": 16.861849,
+                "steepest_text": "17 % at its steepest",
+                "stretches": [
+                  {
+                    "from_m": 17530.0,
+                    "gradient_percent": 6.04859,
+                    "steepness": "hard",
+                    "text": "6 %",
+                    "to_m": 17630.0
+                  },
+                  {
+                    "from_m": 17630.0,
+                    "gradient_percent": 13.488798,
+                    "steepness": "steep",
+                    "text": "13 %",
+                    "to_m": 17730.0
+                  },
+                  {
+                    "from_m": 17730.0,
+                    "gradient_percent": 16.551153,
+                    "steepness": "steep",
+                    "text": "17 %",
+                    "to_m": 17830.0
+                  }
+                ],
+                "text": "380 m at 11 % · 42 m"
+              }
+            ],
+            "climbs_text": "4 climbs",
+            "end_text": "29.2 km",
+            "figures": [
+              {
+                "key": "distance",
+                "name": "distance",
+                "text": "29.2 km",
+                "value": 29203.09715732928
+              },
+              {
+                "key": "climbing",
+                "name": "climbing",
+                "text": "272 m",
+                "value": 272.3600386984077
+              },
+              {
+                "key": "highest",
+                "name": "highest point",
+                "text": "118 m",
+                "value": 117.96304321289062
+              }
+            ],
+            "highest_m": 117.96304321289062,
+            "highest_text": "118 m",
+            "is_loop": false,
+            "landmarks": [],
+            "length_m": 29203.09715732928,
+            "length_text": "29 km",
+            "lowest_m": 25.0,
+            "lowest_text": "25 m",
+            "map": [
+              [
+                0.963,
+                0.549
+              ],
+              [
+                0.969,
+                0.555
+              ],
+              [
+                0.974,
+                0.561
+              ]
+            ],
+            "map_unit_m": 9213.5,
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              }
+            ],
+            "start_text": "0 km",
+            "steepest_percent": 16.861849,
+            "steepest_text": "17 % at its steepest",
+            "track": {
+              "east": 3.71444,
+              "north": 50.83328,
+              "points": [
+                [
+                  50.8,
+                  3.70963
+                ],
+                [
+                  50.80049,
+                  3.71033
+                ],
+                [
+                  50.80099,
+                  3.71099
+                ]
+              ],
+              "south": 50.7545,
+              "west": 3.58334
+            }
+          },
+          "problem_text": null,
+          "route_id": "01a29e96-9b40-724e-bc37-cd9a485c1b28",
+          "title": "Demo loop",
+          "world_id": null
+        }
+      }
+    }
+  },
   "coach_notes, after the ride": {
     "revision": 3,
     "state": {
@@ -14359,7 +15206,16 @@
           "highest_m": 23.853837966918945,
           "is_loop": true,
           "is_repeating": true,
-          "landmarks": [],
+          "landmarks": [
+            {
+              "at_m": 470.0,
+              "at_text": "470 m",
+              "name": "The top",
+              "position": 0.49893844,
+              "x": 9.882225e-6,
+              "y": 0.49596405
+            }
+          ],
           "length_m": 942.0,
           "length_text": "940 m",
           "lowest_m": 0.14776547253131866,
@@ -16291,6 +17147,13 @@
           "attribution_text": "© OpenStreetMap contributors",
           "height_px": 600,
           "is_loading": true,
+          "landmarks": [
+            {
+              "left": 0.375,
+              "name": "Koppenberg",
+              "top": 0.25
+            }
+          ],
           "line": [
             [
               0.77290285,
@@ -16309,6 +17172,8 @@
           "problem_text": null,
           "report_url": "https://www.openstreetmap.org/fixthemap",
           "route_id": "01a29e96-9b40-724e-bc37-cd9a485c1b28",
+          "scale_share": 0.12771136,
+          "scale_text": "2 km",
           "tiles": [
             {
               "height": 0.375,
@@ -16407,6 +17272,27 @@
                 "preview": {
                   "ascent_m": 272.3600386984077,
                   "ascent_text": "272 m",
+                  "backdrop": null,
+                  "bands": [
+                    {
+                      "from": 0.1753,
+                      "steepness": "moderate",
+                      "text": "5 %",
+                      "to": 0.182
+                    },
+                    {
+                      "from": 0.182,
+                      "steepness": "hard",
+                      "text": "8 %",
+                      "to": 0.1887
+                    },
+                    {
+                      "from": 0.1887,
+                      "steepness": "steep",
+                      "text": "9 %",
+                      "to": 0.192
+                    }
+                  ],
                   "climb_count": 4,
                   "climbs": [
                     {
@@ -16507,6 +17393,27 @@
                     }
                   ],
                   "climbs_text": "4 climbs",
+                  "end_text": "29.2 km",
+                  "figures": [
+                    {
+                      "key": "distance",
+                      "name": "distance",
+                      "text": "29.2 km",
+                      "value": 29203.09715732928
+                    },
+                    {
+                      "key": "climbing",
+                      "name": "climbing",
+                      "text": "272 m",
+                      "value": 272.3600386984077
+                    },
+                    {
+                      "key": "highest",
+                      "name": "highest point",
+                      "text": "118 m",
+                      "value": 117.96304321289062
+                    }
+                  ],
                   "highest_m": 117.96304321289062,
                   "highest_text": "118 m",
                   "is_loop": false,
@@ -16529,6 +17436,7 @@
                       0.561
                     ]
                   ],
+                  "map_unit_m": 9213.5,
                   "slices": [
                     {
                       "from": 0.0,
@@ -16546,6 +17454,7 @@
                       "to": 0.0
                     }
                   ],
+                  "start_text": "0 km",
                   "steepest_percent": 16.861849,
                   "steepest_text": "17 % at its steepest",
                   "track": {
@@ -16618,6 +17527,15 @@
                 "preview": {
                   "ascent_m": 36.990585830295,
                   "ascent_text": "37 m",
+                  "backdrop": null,
+                  "bands": [
+                    {
+                      "from": 0.0201,
+                      "steepness": "hard",
+                      "text": "8 %",
+                      "to": 0.9839
+                    }
+                  ],
                   "climb_count": 1,
                   "climbs": [
                     {
@@ -16654,6 +17572,27 @@
                     }
                   ],
                   "climbs_text": "1 climb",
+                  "end_text": "500 m",
+                  "figures": [
+                    {
+                      "key": "distance",
+                      "name": "distance a lap",
+                      "text": "500 m",
+                      "value": 498.0
+                    },
+                    {
+                      "key": "climbing",
+                      "name": "climbing a lap",
+                      "text": "37 m",
+                      "value": 36.990585830295
+                    },
+                    {
+                      "key": "highest",
+                      "name": "highest point",
+                      "text": "38 m",
+                      "value": 38.41019058227539
+                    }
+                  ],
                   "highest_m": 38.41019058227539,
                   "highest_text": "38 m",
                   "is_loop": false,
@@ -16676,6 +17615,7 @@
                       0.008
                     ]
                   ],
+                  "map_unit_m": 498.0,
                   "slices": [
                     {
                       "from": 0.0,
@@ -16693,6 +17633,7 @@
                       "to": 0.005
                     }
                   ],
+                  "start_text": "0 km",
                   "steepest_percent": 8.025723,
                   "steepest_text": "8 % at its steepest",
                   "track": null
@@ -16733,6 +17674,36 @@
                 "preview": {
                   "ascent_m": 23.706186405782862,
                   "ascent_text": "24 m",
+                  "backdrop": {
+                    "dark_paper": "#23272b",
+                    "dark_path": "/home/rider/coach/worlds/round_hill/map-dark.webp",
+                    "east": 1.1000007899946234,
+                    "light_paper": "#f1efe9",
+                    "light_path": "/home/rider/coach/worlds/round_hill/map-light.webp",
+                    "north": 1.1000064548847108,
+                    "south": -0.3000046050400158,
+                    "west": -0.10000868994085678
+                  },
+                  "bands": [
+                    {
+                      "from": 0.0616,
+                      "steepness": "moderate",
+                      "text": "5 %",
+                      "to": 0.1704
+                    },
+                    {
+                      "from": 0.1704,
+                      "steepness": "hard",
+                      "text": "7 %",
+                      "to": 0.388
+                    },
+                    {
+                      "from": 0.388,
+                      "steepness": "easy",
+                      "text": "3 %",
+                      "to": 0.4968
+                    }
+                  ],
                   "climb_count": 1,
                   "climbs": [
                     {
@@ -16769,10 +17740,40 @@
                     }
                   ],
                   "climbs_text": "1 climb",
+                  "end_text": "940 m",
+                  "figures": [
+                    {
+                      "key": "distance",
+                      "name": "distance a lap",
+                      "text": "940 m",
+                      "value": 942.0
+                    },
+                    {
+                      "key": "climbing",
+                      "name": "climbing a lap",
+                      "text": "24 m",
+                      "value": 23.706186405782862
+                    },
+                    {
+                      "key": "highest",
+                      "name": "highest point",
+                      "text": "24 m",
+                      "value": 23.853837966918945
+                    }
+                  ],
                   "highest_m": 23.853837966918945,
                   "highest_text": "24 m",
                   "is_loop": true,
-                  "landmarks": [],
+                  "landmarks": [
+                    {
+                      "at_m": 470.0,
+                      "at_text": "470 m",
+                      "name": "The top",
+                      "position": 0.49893844,
+                      "x": 9.882225e-6,
+                      "y": 0.49596405
+                    }
+                  ],
                   "length_m": 942.0,
                   "length_text": "940 m",
                   "lowest_m": 0.14776547253131866,
@@ -16791,6 +17792,7 @@
                       0.487
                     ]
                   ],
+                  "map_unit_m": 300.0,
                   "slices": [
                     {
                       "from": 0.0,
@@ -16808,6 +17810,7 @@
                       "to": 0.002
                     }
                   ],
+                  "start_text": "0 km",
                   "steepest_percent": 7.777839,
                   "steepest_text": "8 % at its steepest",
                   "track": null

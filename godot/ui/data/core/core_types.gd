@@ -141,6 +141,13 @@ static func ride_review(core: Node) -> RideReviewState:
 	return null if from.is_empty() else RideReviewState.new(from)
 
 
+## The route the next ride goes along, whether a picker is open or not.
+## Null before the core has said it.
+static func chosen_route(core: Node) -> ChosenRouteState:
+	var from: Dictionary = core.object("chosen_route")
+	return null if from.is_empty() else ChosenRouteState.new(from)
+
+
 ## The worlds and routes to choose from, while somebody looks at them: with their previews they
 ## are large, and nobody else needs them.
 ## Null before the core has said it.
@@ -1423,6 +1430,17 @@ class ChosenRide:
 			return WorkoutPreview.new(value) if value is Dictionary else null
 
 
+## The route the next ride goes along, whether a picker is open or not.
+class ChosenRouteState:
+	extends Read
+
+	## It; none if it is not there any more. May be null.
+	var route: ShownRoute:
+		get:
+			var value: Variant = raw["route"]
+			return ShownRoute.new(value) if value is Dictionary else null
+
+
 ## A piece of a climb.
 class ClimbStretch:
 	extends Read
@@ -2549,6 +2567,16 @@ class Landmark:
 		get:
 			return raw["at_m"]
 
+	## That in words: "7.9 km".
+	var at_text: String:
+		get:
+			return raw["at_text"]
+
+	## The same as a share of the way, 0 to 1.
+	var position: float:
+		get:
+			return raw["position"]
+
 	## Where that is on the map: to the east, in the scale of the map.
 	var x: float:
 		get:
@@ -3237,6 +3265,71 @@ class LiveRoad:
 			return LiveClimb.new(value) if value is Dictionary else null
 
 
+## The map of a world, drawn for it, in a dark and a light picture of the same land.
+class MapBackdrop:
+	extends Read
+
+	## The path of the dark one.
+	var dark_path: String:
+		get:
+			return raw["dark_path"]
+
+	## The path of the light one.
+	var light_path: String:
+		get:
+			return raw["light_path"]
+
+	## Its left edge, in the scale of the route's map, as all four. They may lie beyond 0 and 1.
+	var west: float:
+		get:
+			return raw["west"]
+
+	## Its right edge.
+	var east: float:
+		get:
+			return raw["east"]
+
+	## Its lower edge.
+	var south: float:
+		get:
+			return raw["south"]
+
+	## Its upper edge.
+	var north: float:
+		get:
+			return raw["north"]
+
+	## The colour around the dark one, where the pane is larger: "#23272b".
+	var dark_paper: String:
+		get:
+			return raw["dark_paper"]
+
+	## The colour around the light one.
+	var light_paper: String:
+		get:
+			return raw["light_paper"]
+
+
+## Something along the route that has a name, in its place in the picture.
+class MapLandmark:
+	extends Read
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How far it is from the left edge.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## How far from the upper edge.
+	var top: float:
+		get:
+			return raw["top"]
+
+
 ## A tile of the map, in its place in the picture.
 class MapTile:
 	extends Read
@@ -3297,6 +3390,14 @@ class MappedRoute:
 		get:
 			return raw["line"]
 
+	## The places along it that have a name.
+	var landmarks: Array[MapLandmark]:
+		get:
+			var all: Array[MapLandmark] = []
+			for one: Dictionary in raw["landmarks"]:
+				all.append(MapLandmark.new(one))
+			return all
+
 	## The tiles that are there, to be drawn under it. Those at the edges reach beyond the picture.
 	var tiles: Array[MapTile]:
 		get:
@@ -3304,6 +3405,16 @@ class MappedRoute:
 			for one: Dictionary in raw["tiles"]:
 				all.append(MapTile.new(one))
 			return all
+
+	## A round distance, to be drawn as a scale: the share of the picture's width it takes.
+	var scale_share: float:
+		get:
+			return raw["scale_share"]
+
+	## How far that is: "2 km".
+	var scale_text: String:
+		get:
+			return raw["scale_text"]
 
 	## Whether more of them are on their way.
 	var is_loading: bool:
@@ -3940,7 +4051,8 @@ class PreparationState:
 			var value: Variant = raw["chosen_place"]
 			return ChosenPlace.new(value) if value is Dictionary else null
 
-	## The course, if it goes along one. May be null.
+	## The course, if it goes along one, in an older shape: the area `chosen_route` has it with
+	## everything to draw. May be null.
 	var course: CourseView:
 		get:
 			var value: Variant = raw["course"]
@@ -4070,6 +4182,31 @@ class Profile:
 	var altitudes_m: Array:
 		get:
 			return raw["altitudes_m"]
+
+
+## A coloured piece of a profile.
+class ProfileBand:
+	extends Read
+
+	## Where it begins, as a share of the way.
+	var from: float:
+		get:
+			return raw["from"]
+
+	## Where it ends.
+	var to: float:
+		get:
+			return raw["to"]
+
+	## Its colour. A dip in a climb has that of an easy road. A word of `Steepness`.
+	var steepness: String:
+		get:
+			return raw["steepness"]
+
+	## Its mean gradient: "8 %".
+	var text: String:
+		get:
+			return raw["text"]
 
 
 ## A value of the profile and the day it holds from.
@@ -5585,7 +5722,8 @@ class RoutePickerState:
 			return raw["worlds"]
 
 
-## A route, or a lap of it, before it is ridden.
+## A route as it is shown before a ride, wherever that is: in the pickers and on the page before
+## the ride. It is one lap of a road that has laps; whoever shows several, repeats it.
 class RoutePreview:
 	extends Read
 
@@ -5639,6 +5777,24 @@ class RoutePreview:
 		get:
 			return raw["steepest_text"]
 
+	## Its figures as they stand in a row, each with its name: "14.4 km", "distance a lap".
+	var figures: Array[FigureLine]:
+		get:
+			var all: Array[FigureLine] = []
+			for one: Dictionary in raw["figures"]:
+				all.append(FigureLine.new(one))
+			return all
+
+	## What stands at the start of its profile: "0 km".
+	var start_text: String:
+		get:
+			return raw["start_text"]
+
+	## What stands at its end: "14.4 km".
+	var end_text: String:
+		get:
+			return raw["end_text"]
+
 	## How many climbs it has.
 	var climb_count: int:
 		get:
@@ -5670,6 +5826,15 @@ class RoutePreview:
 		get:
 			return raw["is_loop"]
 
+	## The coloured pieces of its profile: the climbs, by their gradient, in their order. Between
+	## them it has no colour.
+	var bands: Array[ProfileBand]:
+		get:
+			var all: Array[ProfileBand] = []
+			for one: Dictionary in raw["bands"]:
+				all.append(ProfileBand.new(one))
+			return all
+
 	## Its profile in slices of equal length.
 	var slices: Array[Slice]:
 		get:
@@ -5683,7 +5848,20 @@ class RoutePreview:
 		get:
 			return raw["map"]
 
-	## Where on Earth it is; none for a road that is nowhere. May be null.
+	## How many metres one unit of that is, for a scale.
+	var map_unit_m: float:
+		get:
+			return raw["map_unit_m"]
+
+	## The picture that lies under it; none without one. The line is then drawn on the plain ground.
+	## May be null.
+	var backdrop: MapBackdrop:
+		get:
+			var value: Variant = raw["backdrop"]
+			return MapBackdrop.new(value) if value is Dictionary else null
+
+	## Where on Earth it is; none for a road that is nowhere, or only laid somewhere. Such a route
+	## can be shown over a map of the streets: `open_route_map`. May be null.
 	var track: Track:
 		get:
 			var value: Variant = raw["track"]
@@ -5875,6 +6053,47 @@ class SettingsState:
 			for one: Dictionary in raw["items"]:
 				all.append(SettingItem.new(one))
 			return all
+
+
+## The route that is chosen, with the world it goes through.
+class ShownRoute:
+	extends Read
+
+	## The world; none for the plain screen. A text, or null.
+	var world_id: Variant:
+		get:
+			return raw["world_id"]
+
+	## The route, within its world.
+	var route_id: String:
+		get:
+			return raw["route_id"]
+
+	## Its title: the name of the world, or of the route without one.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## It in a line: "A high pass at first light: eight hairpins to the col".
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## The path of the world's picture; none without one. A text, or null.
+	var picture_path: Variant:
+		get:
+			return raw["picture_path"]
+
+	## What to draw of it; none for the flat road, and for a file that cannot be read. May be null.
+	var preview: RoutePreview:
+		get:
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
+
+	## Why it cannot be shown, if so. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
 
 
 ## A slice of the profile, from one height to another.

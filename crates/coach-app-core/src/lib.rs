@@ -136,6 +136,7 @@ mod reply;
 pub mod review;
 pub mod ride;
 pub mod rider;
+pub mod route_preview;
 mod sentence;
 pub mod settings;
 pub mod strava_post;

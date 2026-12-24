@@ -186,14 +186,13 @@ async fn a_ride_in_a_world_is_made_ready_and_nothing_is_said_of_it_before() {
     let (kind, places) = read(path);
     assert_eq!(kind, "virtual");
     assert!(places.len() > 140, "{}", places.len());
-    // The start of the lap lies at the anchor. It goes on south on the plan, whose top is
-    // east here: to the west.
+    // The start of the lap lies at the anchor. It goes down on the plan: to the south.
     let (lat, lon) = places[0];
     assert!(
         (lat - 50.766).abs() < 3e-4 && (lon - 3.644).abs() < 3e-4,
         "{lat} {lon}"
     );
-    assert!(places[20].1 < places[0].1 - 5e-5, "{:?}", &places[..21]);
+    assert!(places[20].0 < places[0].0 - 5e-5, "{:?}", &places[..21]);
     // The picture is of what is in the file.
     assert!(made["map"].as_array().unwrap().len() > 50);
     assert!(made["altitudes_m"].as_array().unwrap().len() > 50);

@@ -699,6 +699,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
         place: Place::World("round_hill".to_owned()),
     })
     .await;
+    let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
+    shorten(&mut chosen_route);
     let trainer = app.devices().latest();
     let mut cards = trainer.remembered.iter();
     let trainer = cards.find(|card| card.release.is_some()).unwrap();
@@ -720,6 +722,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let map = &mut open_map["state"]["route_map"]["map"];
     map["attribution_text"] = coach_sync::tiles::ATTRIBUTION.into();
     map["is_loading"] = true.into();
+    map["landmarks"] = serde_json::json!([
+        {"name": "Koppenberg", "left": 0.375, "top": 0.25},
+    ]);
     map["tiles"] = serde_json::json!([{
         "path": "/home/rider/coach/data/map-tiles/0123456789abcdef/14/8390/5496.png",
         "left": 0.25, "top": -0.125, "width": 0.25, "height": 0.375,
@@ -759,6 +764,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut json);
     states.insert("launch, after a crash".to_owned(), json);
     states.insert("route_map, open".to_owned(), open_map);
+    states.insert("chosen_route, a world".to_owned(), chosen_route);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();

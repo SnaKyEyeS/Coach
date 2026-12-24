@@ -16,7 +16,7 @@ var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 7950.0  ## m along the route: the place of picture.webp
 ## The real place the route is laid at for a ride's positions (world.json).
-const ANCHOR := {"place": "Bourg-Saint-Pierre, Great St Bernard", "lat": 45.949, "lon": 7.209, "north_deg": 180}
+const ANCHOR := {"place": "Bourg-Saint-Pierre, Great St Bernard", "lat": 45.949, "lon": 7.209}
 ## The named places of the lap, m along the road, for the app's plan of it.
 const PLAN_PLACES := [["Pine wood", 1700], ["First hairpin", 2600], ["The col", 7950], ["Descent", 10400], ["Larch wood", 12300]]
 const SUN_AZIMUTH := 14.0  ## behind the peaks, a little east of the col

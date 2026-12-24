@@ -14,7 +14,7 @@ const RAMPS := {
 const PANEL_COLOUR := "#13241b"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 1290.0  ## m along the route: the place of picture.webp
 ## The real place the route is laid at for a ride's positions (world.json).
-const ANCHOR := {"place": "Muziekberg, Flemish Ardennes", "lat": 50.766, "lon": 3.644, "north_deg": 0}
+const ANCHOR := {"place": "Muziekberg, Flemish Ardennes", "lat": 50.766, "lon": 3.644}
 ## The named places of the lap, m along the road, for the app's plan of it.
 const PLAN_PLACES := [["Green lane", 160], ["Sunken climb", 1290], ["Chapel", 1690], ["Meadows", 4600], ["Old gate", 7400]]
 const SUN_AZIMUTH := 95.0

@@ -438,3 +438,262 @@ async fn a_world_has_its_landmarks_on_the_plan() {
     assert!(problems.contains("\"Too far\""), "{problems}");
     bench.app.close().await;
 }
+
+/// The area of the route that is chosen, as the interface has it.
+fn shown(bench: &Bench) -> (Value, Value) {
+    let area = serde_json::from_value(json!("chosen_route")).expect("there is no such area");
+    let snapshot = serde_json::to_value(bench.app.snapshot(area)).unwrap();
+    let state = &snapshot["state"]["chosen_route"];
+    (state["route"].clone(), snapshot["revision"].clone())
+}
+
+fn near(value: &Value, expected: f64) {
+    let is = value.as_f64().unwrap_or(f64::NAN);
+    assert!((is - expected).abs() < 0.006, "{is} is not {expected}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_route_that_is_chosen_is_shown_without_a_picker() {
+    let bench = ready().await;
+    let app = &bench.app;
+    app.close_routes().await.unwrap();
+    // The flat road has a name and nothing to draw.
+    let (flat, _) = shown(&bench);
+    assert_eq!(
+        (&flat["title"], &flat["preview"]),
+        (&json!("Flat road"), &Value::Null)
+    );
+    assert_eq!(
+        (&flat["world_id"], &flat["route_id"]),
+        (&Value::Null, &json!("flat"))
+    );
+    assert!(
+        flat["about_text"]
+            .as_str()
+            .unwrap()
+            .starts_with("A flat road, no scenery.")
+    );
+
+    let place = Place::World("round_hill".to_owned());
+    app.choose_place(place).await.unwrap();
+    let (hill, revision) = shown(&bench);
+    assert_eq!(hill["title"], "The Round Hill");
+    assert_eq!(hill["about_text"], "Up and down");
+    assert_eq!(
+        (&hill["world_id"], &hill["route_id"]),
+        (&json!("round_hill"), &json!("main"))
+    );
+    let preview = &hill["preview"];
+    let figures = preview["figures"].as_array().unwrap().iter();
+    let figures: Vec<_> = figures
+        .map(|f| (f["text"].as_str().unwrap(), f["name"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        figures,
+        [
+            ("940 m", "distance a lap"),
+            ("24 m", "climbing a lap"),
+            ("24 m", "highest point"),
+            ("8 %", "steepest 100 m"),
+            ("1", "climb"),
+        ]
+    );
+    assert_eq!(
+        (&preview["start_text"], &preview["end_text"]),
+        (&json!("0 km"), &json!("940 m"))
+    );
+    // Its bands lie one after the other on the way up, and nowhere else.
+    let bands = preview["bands"].as_array().unwrap();
+    assert!(!bands.is_empty());
+    let mut before = 0.0;
+    for band in bands {
+        let (from, to) = (band["from"].as_f64().unwrap(), band["to"].as_f64().unwrap());
+        assert!(before <= from + 1e-6 && from < to && to < 0.6, "{band}");
+        assert_ne!(band["steepness"], "downhill");
+        assert!(band["text"].as_str().unwrap().ends_with(" %"), "{band}");
+        before = to;
+    }
+    // A circle of 300 m: that is what one of the map's units is long.
+    assert!(
+        (preview["map_unit_m"].as_f64().unwrap() - 300.0).abs() < 2.0,
+        "{}",
+        preview["map_unit_m"]
+    );
+    assert!(preview["backdrop"].is_object());
+    // It is laid somewhere, and is not to be shown on a map of that place.
+    assert_eq!(preview["track"], Value::Null);
+
+    // The picker has the very same.
+    app.open_routes().await.unwrap();
+    assert_eq!(&routes(&worlds(&bench)[2])[0]["preview"], preview);
+    app.close_routes().await.unwrap();
+    // It is not told again for what has nothing to do with it.
+    app.choose_intensity(110).await.unwrap();
+    app.choose(RideChoice::Free).await.unwrap();
+    assert_eq!(shown(&bench).1, revision);
+
+    app.import("up.gpx", GPX.into()).await.unwrap();
+    let id = app.library().latest().courses[0].id;
+    let course = coach_app_core::CourseChoice::Library(id);
+    app.choose_place(Place::Course(course)).await.unwrap();
+    let (up, _) = shown(&bench);
+    assert_eq!((&up["title"], &up["route_id"]), (&json!("Up"), &json!(id)));
+    assert_eq!(up["about_text"], "Your route, without a world");
+    assert_eq!(
+        (&up["world_id"], &up["picture_path"]),
+        (&Value::Null, &Value::Null)
+    );
+    // It has an end, and no laps.
+    assert_eq!(up["preview"]["figures"][0]["name"], "distance");
+    assert_eq!(up["preview"]["figures"][1]["name"], "climbing");
+    assert!(up["preview"]["track"].is_object());
+    let unit = up["preview"]["map_unit_m"].as_f64().unwrap();
+    assert!((unit - 2224.0).abs() < 10.0, "{unit}");
+    app.delete_course(id).await.unwrap();
+    assert_eq!(shown(&bench).0["title"], "Flat road");
+
+    // Another smoothing makes another road of a bump.
+    let bump = [
+        (50.80, 20),
+        (50.801, 20),
+        (50.802, 30),
+        (50.803, 20),
+        (50.82, 20),
+    ];
+    let bump = bump.map(|(lat, height)| {
+        format!(r#"<trkpt lat="{lat}" lon="3.6"><ele>{height}</ele></trkpt>"#)
+    });
+    let bump = format!(
+        r#"<gpx version="1.1"><trk><name>Bump</name><trkseg>{}</trkseg></trk></gpx>"#,
+        bump.concat()
+    );
+    app.import("bump.gpx", bump.into()).await.unwrap();
+    let id = app.library().latest().courses[0].id;
+    let course = coach_app_core::CourseChoice::Library(id);
+    app.choose_place(Place::Course(course)).await.unwrap();
+    let ascent = || shown(&bench).0["preview"]["ascent_m"].as_f64().unwrap();
+    let before = ascent();
+    let smoothing = coach_core::model::settings::SettingValue::Integer(300);
+    app.set_setting("route.smoothing", smoothing).await.unwrap();
+    assert!(ascent() < before - 1.0, "{} {before}", ascent());
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_worlds_map_lies_under_its_line() {
+    let bench = ready().await;
+    let folder = bench.root.path().join("worlds/round_hill");
+    let file = folder.join("world.json");
+    let plain: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    // The road is a circle of 150 m around the plan's middle. The map goes 60 m further, and
+    // 210 m to the south.
+    let good = json!({"dark": "map-dark.webp", "light": "map-light.webp",
+        "west": -210, "east": 210, "south": -360, "north": 210.0,
+        "paper": {"dark": "#23272b", "light": "#f1efe9"}});
+    let with = async |map: Value| {
+        let mut world = plain.clone();
+        world["map"] = map;
+        std::fs::write(&file, world.to_string()).unwrap();
+        bench.app.reload_worlds().await.unwrap();
+        let problems = bench.app.worlds().latest().problems.join(" ");
+        (shown(&bench).0["preview"]["backdrop"].clone(), problems)
+    };
+    let place = Place::World("round_hill".to_owned());
+    bench.app.choose_place(place).await.unwrap();
+    let before = with(Value::Null).await.1;
+    let (map, problems) = with(good.clone()).await;
+    assert_eq!(problems, before);
+    assert_eq!(map["dark_path"], json!(folder.join("map-dark.webp")));
+    assert_eq!(map["light_path"], json!(folder.join("map-light.webp")));
+    assert_eq!(
+        (&map["dark_paper"], &map["light_paper"]),
+        (&json!("#23272b"), &json!("#f1efe9"))
+    );
+    // In the scale of the line, which goes from 0 to 1: 300 m.
+    near(&map["west"], -0.2);
+    near(&map["east"], 1.2);
+    near(&map["south"], -0.7);
+    near(&map["north"], 1.2);
+
+    for (field, wrong, told) in [
+        ("dark", json!("no.webp"), "no.webp"),
+        ("light", json!("../climb/route.json"), "route.json"),
+        ("east", json!(-300), "map"),
+        ("north", json!("up"), "map"),
+        (
+            "paper",
+            json!({"dark": "#23272", "light": "#f1efe9"}),
+            "map",
+        ),
+    ] {
+        let mut map = good.clone();
+        map[field] = wrong;
+        let (map, problems) = with(map).await;
+        assert_eq!(map, Value::Null, "{field}");
+        let new = problems.replace(&before, "");
+        assert!(
+            new.contains("The Round Hill") && new.contains(told),
+            "{field}: {problems}"
+        );
+        // The world is there all the same.
+        assert_eq!(shown(&bench).0["title"], "The Round Hill");
+    }
+    // A map that does not hold the road is told, and shown.
+    let mut small = good.clone();
+    small["east"] = json!(100);
+    let (map, problems) = with(small).await;
+    assert!(
+        map.is_object() && problems.contains("does not hold all of its road"),
+        "{problems}"
+    );
+    // A world that is not there any more.
+    std::fs::remove_dir_all(&folder).unwrap();
+    bench.app.reload_worlds().await.unwrap();
+    assert_eq!(shown(&bench).0, Value::Null);
+    bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_places_named_in_a_file_are_named_along_its_road() {
+    let bench = ready().await;
+    // North for 2.2 km, and the same way back.
+    let gpx = r#"<gpx version="1.1">
+        <wpt lat="50.8100" lon="3.6002"><name>The top &amp; chapel</name></wpt>
+        <wpt lat="50.8000" lon="3.6000"><name>Start</name></wpt>
+        <wpt lat="50.8150" lon="3.6030"><name>Bakery</name></wpt>
+        <wpt lat="50.8120" lon="3.6000"></wpt>
+        <wpt lat="north" lon="3.6000"><name>Nonsense</name></wpt>
+        <trk><name>There and back</name><trkseg>
+        <trkpt lat="50.80" lon="3.60"><ele>20</ele></trkpt>
+        <trkpt lat="50.82" lon="3.60"><ele>90</ele></trkpt>
+        <trkpt lat="50.80" lon="3.60"><ele>20</ele></trkpt></trkseg></trk></gpx>"#;
+    let answer = bench.app.import("there.gpx", gpx.into()).await.unwrap();
+    let left_out = serde_json::to_value(&answer).unwrap()["course"]["left_out"].to_string();
+    assert!(
+        left_out.contains("Bakery") && left_out.contains("211 m from the road"),
+        "{left_out}"
+    );
+    assert!(left_out.contains("Nonsense"), "{left_out}");
+    let id = bench.app.library().latest().courses[0].id;
+    let course = coach_app_core::CourseChoice::Library(id);
+    bench.app.choose_place(Place::Course(course)).await.unwrap();
+    let (shown, _) = shown(&bench);
+    let landmarks = shown["preview"]["landmarks"].as_array().unwrap();
+    let seen: Vec<_> = landmarks
+        .iter()
+        .map(|one| (&one["name"], &one["at_text"]))
+        .collect();
+    // On the way there, and not on the way back; the start is not the end.
+    let expected = [("Start", "0 m"), ("The top & chapel", "1.1 km")];
+    let expected = expected.map(|(name, at)| (json!(name), json!(at)));
+    assert_eq!(
+        seen,
+        expected
+            .iter()
+            .map(|(name, at)| (name, at))
+            .collect::<Vec<_>>()
+    );
+    near(&landmarks[1]["position"], 0.25);
+    near(&landmarks[1]["y"], 0.5);
+    bench.app.close().await;
+}

@@ -5,10 +5,9 @@
 
 use std::sync::Arc;
 
-use coach_core::course::{Course, LatLon};
+use coach_core::course::Course;
 use coach_core::model::settings::ROUTE_SMOOTHING;
 use coach_core::model::{CourseInfo, Id};
-use coach_core::units::Metres;
 use serde::{Deserialize, Serialize};
 
 use super::reach::{Pace, Reach};
@@ -16,20 +15,18 @@ use super::{Place, Prepared, RideChoice};
 use crate::app::{Core, lock};
 use crate::command::Command;
 use crate::context::CourseChoice;
-use crate::course::{self, Landmark, Loaded, Slice};
+use crate::course;
 use crate::error::{AppError, Result};
 use crate::library::remove_route;
 use crate::offer::{Action, Offer};
-use crate::ride::RoadClimb;
-use crate::view::format::{climbs_text, distance, height};
+use crate::route_preview::{ChosenRouteState, RoutePreview, ShownRoute};
 use crate::worlds;
 
-/// Places of the track of an imported route, at most.
-const TRACK: usize = 400;
 /// The identifier of the flat road.
 const FLAT: &str = "flat";
 const FLAT_NAME: &str = "Flat road";
 const NO_WORLD: &str = "No world";
+const UNREADABLE: &str = "The file of this route cannot be read.";
 /// The identifier of the only route a world has today.
 const MAIN: &str = "main";
 
@@ -94,62 +91,6 @@ pub struct RouteChoice {
     pub remove: Option<Offer>,
 }
 
-/// A route, or a lap of it, before it is ridden.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RoutePreview {
-    /// Its length.
-    pub length_m: f64,
-    /// That in words: "11 km".
-    pub length_text: String,
-    /// What it climbs.
-    pub ascent_m: f64,
-    /// That in words: "166 m".
-    pub ascent_text: String,
-    /// Its lowest altitude.
-    pub lowest_m: f64,
-    /// That in words.
-    pub lowest_text: String,
-    /// Its highest altitude.
-    pub highest_m: f64,
-    /// That in words.
-    pub highest_text: String,
-    /// The gradient of its steepest 100 m.
-    pub steepest_percent: f32,
-    /// That in words: "14 % at its steepest".
-    pub steepest_text: String,
-    /// How many climbs it has.
-    pub climb_count: usize,
-    /// That in words: "7 climbs".
-    pub climbs_text: String,
-    /// They themselves, in order.
-    pub climbs: Vec<RoadClimb>,
-    /// What along it has a name, to be written on its map.
-    pub landmarks: Vec<Landmark>,
-    /// Whether its end is its start.
-    pub is_loop: bool,
-    /// Its profile in slices of equal length.
-    pub slices: Vec<Slice>,
-    /// The road seen from above, as in [`CourseView::map`](crate::course::CourseView::map).
-    pub map: Vec<(f32, f32)>,
-    /// Where on Earth it is; none for a road that is nowhere.
-    pub track: Option<Track>,
-}
-
-/// Where on Earth a route is, to be drawn over a map. All in degrees.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Track {
-    /// Latitude and longitude along it, from its start to its end.
-    pub points: Vec<(f64, f64)>,
-    /// Its southernmost latitude.
-    pub south: f64,
-    /// Its westernmost longitude.
-    pub west: f64,
-    /// Its northernmost latitude.
-    pub north: f64,
-    /// Its easternmost longitude.
-    pub east: f64,
-}
-
 /// The previews of the imported routes: a file is read once.
 #[derive(Default)]
 pub(super) struct Previews {
@@ -172,81 +113,11 @@ impl Previews {
         }
         let read = course::load(core, &CourseChoice::Library(id));
         let known = read.ok().map(|loaded| Known {
-            preview: Arc::new(preview(&loaded)),
+            preview: loaded.preview(),
             course: loaded.course,
         });
         self.known.push((id, known.clone()));
         known
-    }
-}
-
-fn rounded(value: f64, decimals: i32) -> f64 {
-    let scale = 10_f64.powi(decimals);
-    (value * scale).round() / scale
-}
-
-fn track(course: &Course) -> Option<Track> {
-    // The end of a road that begins again would be its start.
-    let last = course.points().last()?.position?;
-    let length = course.length().0;
-    let places = (0..TRACK - 1)
-        .map(|index| course.position_at(Metres(length * index as f64 / (TRACK - 1) as f64)));
-    let places: Vec<_> = places.chain([Some(last)]).collect::<Option<_>>()?;
-    // A metre is enough.
-    let degrees = |value| rounded(value, 5);
-    let least =
-        |pick: fn(&LatLon) -> f64| degrees(places.iter().map(pick).fold(f64::MAX, f64::min));
-    let most = |pick: fn(&LatLon) -> f64| degrees(places.iter().map(pick).fold(f64::MIN, f64::max));
-    Some(Track {
-        south: least(|place| place.latitude),
-        west: least(|place| place.longitude),
-        north: most(|place| place.latitude),
-        east: most(|place| place.longitude),
-        points: places
-            .iter()
-            .map(|place| (degrees(place.latitude), degrees(place.longitude)))
-            .collect(),
-    })
-}
-
-fn preview(loaded: &Loaded) -> RoutePreview {
-    let view = &loaded.view;
-    let (lowest_m, highest_m) = (f64::from(view.lowest_m), f64::from(view.highest_m));
-    let steepest = loaded.course.steepest();
-    let climb_count = loaded.climbs.len();
-    // A card is some hundred pixels wide.
-    let short = |value: f32| rounded(f64::from(value), 3) as f32;
-    RoutePreview {
-        length_m: view.length_m,
-        length_text: distance(view.length_m),
-        ascent_m: view.ascent_m,
-        ascent_text: height(view.ascent_m),
-        lowest_m,
-        lowest_text: height(lowest_m),
-        highest_m,
-        highest_text: height(highest_m),
-        steepest_percent: steepest.0,
-        steepest_text: format!("{:.0} % at its steepest", steepest.0),
-        climb_count,
-        climbs_text: climbs_text(climb_count),
-        landmarks: loaded.landmarks.to_vec(),
-        climbs: loaded.climbs.iter().map(RoadClimb::from).collect(),
-        is_loop: view.is_loop,
-        slices: view
-            .slices
-            .iter()
-            .map(|slice| Slice {
-                from: short(slice.from),
-                to: short(slice.to),
-                ..*slice
-            })
-            .collect(),
-        map: view
-            .map
-            .iter()
-            .map(|&(x, y)| (short(x), short(y)))
-            .collect(),
-        track: track(&loaded.course),
     }
 }
 
@@ -262,19 +133,34 @@ fn choose(world_id: Option<&str>, route_id: &str, name: &str, is_chosen: bool) -
     }
 }
 
-/// An imported route, by its name, with its road.
-pub(crate) fn imported(core: &Core, id: Id<CourseInfo>) -> Result<(String, Arc<Course>)> {
+/// What is known of the imported routes, read with the smoothing of now.
+fn previewed<T>(core: &Core, look: impl FnOnce(&mut Previews) -> T) -> Result<T> {
+    let smoothing = core.store.read(|reader| reader.setting(&ROUTE_SMOOTHING))?;
+    // Not under the lock: reading a file takes a while.
+    let mut previews = std::mem::take(&mut lock(&core.prepared).previews);
+    if previews.smoothing != smoothing {
+        previews.known.clear();
+        previews.smoothing = smoothing;
+    }
+    let seen = look(&mut previews);
+    lock(&core.prepared).previews = previews;
+    Ok(seen)
+}
+
+/// An imported route: its name, its road, and what is shown of it.
+pub(crate) fn imported(
+    core: &Core,
+    id: Id<CourseInfo>,
+) -> Result<(String, Arc<Course>, Arc<RoutePreview>)> {
     let gone = || AppError::Conflict("This route is not there any more.".to_owned());
     let info = core
         .store
         .read(|reader| reader.find(id))?
         .ok_or_else(gone)?;
-    // Not under the lock: reading the file takes a while.
-    let mut previews = std::mem::take(&mut lock(&core.prepared).previews);
-    let known = previews.of(core, id);
-    lock(&core.prepared).previews = previews;
-    let unreadable = || AppError::Conflict("The file of this route cannot be read.".to_owned());
-    Ok((info.data.name, known.ok_or_else(unreadable)?.course))
+    let known = previewed(core, |previews| previews.of(core, id))?;
+    let unreadable = || AppError::Conflict(UNREADABLE.to_owned());
+    let known = known.ok_or_else(unreadable)?;
+    Ok((info.data.name, known.course, known.preview))
 }
 
 /// Whether the route that was chosen has been removed.
@@ -287,18 +173,7 @@ pub(super) fn is_gone(core: &Core, chosen: &Place) -> Result<bool> {
 
 /// The flat road and the imported routes.
 fn without_world(core: &Core, chosen: &Place, pace: Option<&Pace>) -> Result<Vec<RouteChoice>> {
-    let (courses, smoothing) = core.store.read(|reader| {
-        let courses = reader.all::<CourseInfo>()?;
-        Ok((courses, reader.setting(&ROUTE_SMOOTHING)?))
-    })?;
-    let mut previews = std::mem::take(&mut lock(&core.prepared).previews);
-    if previews.smoothing != smoothing {
-        previews.known.clear();
-        previews.smoothing = smoothing;
-    }
-    previews
-        .known
-        .retain(|(id, _)| courses.iter().any(|course| course.id == *id));
+    let courses = core.store.read(|reader| reader.all::<CourseInfo>())?;
     let is_flat = *chosen == Place::Numbers;
     let mut routes = vec![RouteChoice {
         id: FLAT.to_owned(),
@@ -311,13 +186,16 @@ fn without_world(core: &Core, chosen: &Place, pace: Option<&Pace>) -> Result<Vec
         source_text: "Plain road".to_owned(),
         remove: None,
     }];
-    for stored in courses {
+    let known = previewed(core, |previews| {
+        let is_there = |id: &Id<CourseInfo>| courses.iter().any(|course| course.id == *id);
+        previews.known.retain(|(id, _)| is_there(id));
+        let all = courses.iter().map(|course| previews.of(core, course.id));
+        all.collect::<Vec<_>>()
+    })?;
+    for (stored, known) in courses.into_iter().zip(known) {
         let (id, name) = (stored.id.to_string(), stored.data.name);
         let is_chosen = *chosen == Place::Course(CourseChoice::Library(stored.id));
-        let known = previews.of(core, stored.id);
-        let problem = known
-            .is_none()
-            .then_some("The file of this route cannot be read.");
+        let problem = known.is_none().then_some(UNREADABLE);
         routes.push(RouteChoice {
             reach: pace
                 .zip(known.as_ref())
@@ -332,7 +210,6 @@ fn without_world(core: &Core, chosen: &Place, pace: Option<&Pace>) -> Result<Vec
             id,
         });
     }
-    lock(&core.prepared).previews = previews;
     Ok(routes)
 }
 
@@ -372,6 +249,57 @@ pub(super) fn chosen(core: &Core) -> Result<Option<ChosenPlace>> {
     })
 }
 
+/// The route that is chosen, as it is shown before a ride; none if it is not there any more.
+fn shown(core: &Core) -> Result<Option<ShownRoute>> {
+    let place = place(&lock(&core.prepared));
+    let Some(chosen) = chosen(core)? else {
+        return Ok(None);
+    };
+    let base = ShownRoute {
+        world_id: chosen.world_id,
+        route_id: chosen.route_id,
+        title: chosen.route_name,
+        about_text: String::new(),
+        picture_path: None,
+        preview: None,
+        problem_text: None,
+    };
+    Ok(Some(match &place {
+        Place::Numbers => ShownRoute {
+            about_text: "A flat road, no scenery. Choose a world or one of your routes to see it \
+                         here."
+                .to_owned(),
+            ..base
+        },
+        Place::World(world) => {
+            let Some((card, loaded)) = worlds::find(core, world) else {
+                return Ok(None);
+            };
+            ShownRoute {
+                title: card.name,
+                about_text: card.description,
+                picture_path: card.picture,
+                preview: Some(loaded.preview()),
+                ..base
+            }
+        }
+        Place::Course(course) => {
+            let preview = match course {
+                CourseChoice::Library(id) => {
+                    previewed(core, |previews| previews.of(core, *id))?.map(|known| known.preview)
+                }
+                CourseChoice::MadeUp(_) => Some(course::load(core, course)?.preview()),
+            };
+            ShownRoute {
+                about_text: "Your route, without a world".to_owned(),
+                problem_text: preview.is_none().then(|| UNREADABLE.to_owned()),
+                preview,
+                ..base
+            }
+        }
+    }))
+}
+
 /// Everything there is to choose from.
 fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
     let chosen = place(&lock(&core.prepared));
@@ -399,11 +327,7 @@ fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
                 name: card.name.clone(),
                 about_text: None,
                 reach: pace.map(|pace| pace.reach(Some(&loaded.course))),
-                preview: Some(Arc::new(RoutePreview {
-                    // It is only laid there, and no map of that place shows it.
-                    track: None,
-                    ..preview(&loaded)
-                })),
+                preview: Some(loaded.preview()),
                 is_chosen,
                 choose: choose(Some(&card.id), MAIN, &card.name, is_chosen),
                 source_text: "Virtual road".to_owned(),
@@ -419,8 +343,15 @@ fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
     Ok(std::iter::once(none).chain(worlds).collect())
 }
 
-/// Shows the picker as it is now, if it is open.
+/// Shows the route that is chosen, and the picker as it is now, if it is open.
 pub(super) fn show(core: &Core) {
+    match shown(core) {
+        Ok(route) => {
+            let state = ChosenRouteState { route };
+            core.states.chosen_route.publish(state);
+        }
+        Err(error) => core.notice(error.to_string()),
+    }
     let is_open = core.looks().routes;
     let worlds = is_open.then(|| worlds(core)).transpose();
     let worlds = worlds.unwrap_or_else(|error| {

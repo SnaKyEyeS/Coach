@@ -16,7 +16,7 @@ var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 const PANEL_COLOUR := "#2a2236"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 986.0  ## m along the route: the place of picture.webp
 ## The real place the route is laid at for a ride's positions (world.json).
-const ANCHOR := {"place": "Saint-Félix-Lauragais, Occitanie", "lat": 43.449, "lon": 1.888, "north_deg": 0}
+const ANCHOR := {"place": "Saint-Félix-Lauragais, Occitanie", "lat": 43.449, "lon": 1.888}
 ## The named places of the lap, m along the road, for the app's plan of it.
 const PLAN_PLACES := [["Avenue", 360], ["Village", 1600], ["Wheat", 3100], ["Sunflowers", 4500], ["Windmills", 5700], ["Orchard", 7500], ["Farm", 11300]]
 const SUN_AZIMUTH := 283.0  ## low in the west, ahead of the long southern side

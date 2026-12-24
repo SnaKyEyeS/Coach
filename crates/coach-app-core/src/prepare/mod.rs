@@ -42,7 +42,7 @@ pub use readiness::DeviceReadiness;
 pub(crate) use readiness::readiness;
 use readiness::{power_device, remark};
 pub(crate) use routes::imported;
-pub use routes::{ChosenPlace, RouteChoice, RoutePickerState, RoutePreview, Track, WorldChoice};
+pub use routes::{ChosenPlace, RouteChoice, RoutePickerState, WorldChoice};
 
 /// What the intensity can be, in percent: what a ride can be changed to.
 const INTENSITIES: std::ops::RangeInclusive<u16> = 50..=150;
@@ -274,7 +274,8 @@ pub struct PreparationState {
     /// That by name: the world and the route. None if they are not there any more. What
     /// there is to choose from is in [`RoutePickerState`].
     pub chosen_place: Option<ChosenPlace>,
-    /// The course, if it goes along one.
+    /// The course, if it goes along one, in an older shape: the area `chosen_route` has it
+    /// with everything to draw.
     pub course: Option<Arc<CourseView>>,
     /// Whose power counts.
     pub power_source: PowerSource,
@@ -941,7 +942,9 @@ impl App {
         self.submit(move |core| {
             core.looks().routes = is_open;
             if !is_open {
-                maps::close(core);
+                // The page before the ride may show that of the chosen route.
+                let chosen = routes::chosen(core)?.map(|chosen| chosen.route_id);
+                maps::close_unless(core, chosen.as_deref());
             }
             routes::show(core);
             Ok(())

@@ -233,9 +233,9 @@ colour without it.
 `picture.webp`, 960x540, at the place its `world.gd` names in `const PICTURE_AT`; then
 `tools/make_world_json.gd` names it in `world.json` as `picture`. Run both after a change to how a
 world looks. `const PLAN_PLACES := [[name, metres], ...]` names the places of the lap; it goes to
-`world.json` as `landmarks`, `[{"name", "at_m"}]`. `const ANCHOR := {"place", "lat", "lon",
-"north_deg"}` sets the start of the route at a real place, `north_deg` being the compass bearing of
-the plan's -z; it goes to `world.json` as `anchor`, for the positions of a ride's file. The picture is read with `Image.load_from_file` on its path on disk: no import step.
+`world.json` as `landmarks`, `[{"name", "at_m"}]`. `const ANCHOR := {"place", "lat", "lon"}`
+sets the start of the route at a real place; the top of the plan (-z) is north, there as on every
+map; it goes to `world.json` as `anchor`, for the positions of a ride's file. The picture is read with `Image.load_from_file` on its path on disk: no import step.
 
 ## The stand-alone harness
 
