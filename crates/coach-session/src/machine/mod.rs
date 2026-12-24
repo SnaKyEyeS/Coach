@@ -490,11 +490,28 @@ impl RideMachine {
             }
         }
         self.record_target();
+        self.note_added();
         if is_over {
             self.control(true);
             self.finish(End::Finished);
         }
         !update.events.is_empty()
+    }
+
+    /// Has the steps say what was added to them.
+    fn note_added(&mut self) {
+        let mut added = (0..).map(|step| self.engine.added(step));
+        let is_said = self
+            .steps
+            .iter()
+            .all(|step| Some(step.added) == added.next());
+        if !is_said {
+            let steps = self.steps.iter().enumerate().map(|(index, step)| Step {
+                added: self.engine.added(index),
+                ..step.clone()
+            });
+            self.steps = steps.collect();
+        }
     }
 
     fn record_target(&mut self) {

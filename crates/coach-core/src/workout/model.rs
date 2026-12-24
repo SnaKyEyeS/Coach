@@ -160,6 +160,9 @@ pub struct Step<T = Target> {
     /// repeats out; in a plan, where the [`Repeat`] around the step says it, it
     /// is `None`.
     pub repeat: Option<RepeatPosition>,
+    /// The same in the outermost block, where one repeat holds another: what the rider
+    /// counts as a set.
+    pub set: Option<RepeatPosition>,
 }
 
 impl<T> Step<T> {
@@ -172,6 +175,7 @@ impl<T> Step<T> {
             cue: None,
             cadence: None,
             repeat: None,
+            set: None,
         }
     }
 
@@ -327,6 +331,7 @@ pub(super) fn lay_out(nodes: &[Node]) -> Vec<Step> {
         match node {
             Node::Step(step) => steps.push(Step {
                 repeat: None,
+                set: None,
                 ..step.clone()
             }),
             Node::Repeat(repeat) => {
@@ -338,12 +343,15 @@ pub(super) fn lay_out(nodes: &[Node]) -> Vec<Step> {
                     steps.extend((1..).zip(&block).map(|(number, step)| {
                         let mut step = step.clone();
                         if repeat.times > 1 {
-                            step.repeat.get_or_insert(RepeatPosition {
+                            let position = RepeatPosition {
                                 iteration,
                                 iterations: repeat.times,
                                 step: number,
                                 steps: block.len() as u32,
-                            });
+                            };
+                            // The innermost keeps the first, the outermost has the last.
+                            step.repeat.get_or_insert(position);
+                            step.set = Some(position);
                         }
                         step
                     }));

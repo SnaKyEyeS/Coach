@@ -1,0 +1,114 @@
+# Fields of the states that break a rule of src/wire.rs because they are older than it.
+#
+#   Type.field  rule  -> what has taken its place, if anything has
+#
+# The test `reading` holds this list to the types: a breach that is not here fails, and so
+# does a line whose field is gone. Lines are only ever taken out, and arrows put in. What
+# has an arrow goes when the protocol gets its next number.
+
+CalendarCard.actions                     7
+CalendarCard.moved_from                  4
+CalendarState.month                      4
+CalendarState.month_after                4
+CalendarState.month_before               4
+CarryingOn.places                        7
+CarryOnPlace.label                       7
+ChangeLine.day                           4
+ChosenRide.kind                          5
+ChosenRide.planned_day                   4
+ChosenRide.planned_for                   4
+CoachLine.day                            4
+CoachLine.undo                           7
+CoachNote.day                            4
+DayItem.label                            4
+Day.label                                4
+DeviceCard.capabilities                  1  -> DeviceCard.capabilities_text
+DeviceCard.kind                          1  -> DeviceCard.kind_text
+DeviceCard.possible_uses                 7  -> DeviceCard.use_offers
+DeviceCard.problem                       1  -> DeviceCard.problem_text
+DeviceCard.release                       7  -> DeviceCard.offers
+DeviceCard.uses                          7  -> DeviceCard.use_offers
+DeviceReading.value                      5
+DevicesState.search                      5  -> DevicesState.search_state
+DevicesState.status                      8  -> DevicesState.bar
+DifferenceChoice.label                   7
+LiveRide.adherence                       5
+LiveRide.is_paused                       1
+LiveRide.matching                        2
+LiveRide.next_aim                        1  -> RideStep.target_text
+LiveRide.next_length                     1  -> RideStep.length
+LiveRide.next_name                       1  -> RideStep.name
+LiveRide.next_target                     1  -> RideStep.length, RideStep.target_text
+LiveRide.power_source                    1
+LiveRide.resistance                      2
+LiveRide.second_power_source             2
+LiveRide.speed_kmh                       1
+LiveRide.step_name                       1  -> RideStep.name
+LiveRide.step_target                     2  -> RideStep.target_text, RideStep.share_text
+MirrorQuestion.no                        7
+MirrorQuestion.yes                       7
+NearbyDevice.kind                        1  -> NearbyDevice.kind_text
+NextSession.day                          4
+NextTest.day                             4
+PastTest.day                             4
+Phase.end                                4
+Phase.start                              4
+PlanWeek.label                           4
+PlanWeek.monday                          4
+PreparationState.can_start               7
+PreparationState.failure                 8
+PreparationState.place                   5
+PreparationState.power_sources           7
+ProfileEntry.from                        4
+ProfileEntry.value                       5
+ProposalCard.about                       5
+ProposalCard.cannot_undo                 7
+ProposalCard.can_undo                    7
+ProposalCard.changes                     1
+ProposalCard.decided_at_unix_ms          4
+ProposalCard.expires_at_unix_ms          4
+ProposalCard.made_at_unix_ms             4
+ProposalCard.undone_at_unix_ms           4
+ReleaseOffer.label                       7  -> DeviceCard.offers
+review                                   5
+ride                                     5
+RideEnd.directory                        8
+RideEnd.trainer                          5
+RideFigures.speed_kmh                    1
+RideReview.asks_to_upload                7
+RideReview.can_publish                   7
+RideReview.publication                   5
+RideReview.saved_at_unix_ms              4
+RideReview.upload                        5
+RideReview.when                          4
+RideSetup.kind                           5
+RideSetup.planned                        1  -> RideWorkout.length
+RideSetup.steps                          1  -> RideStep.name
+RideSetup.strip                          1  -> RideWorkout.steps
+ServiceFailure.called                    8
+ServiceFailure.why                       8
+SettingItem.confirm                      8
+SettingItem.form                         5
+SettingItem.in_use                       8
+SettingItem.unavailable                  8
+SyncDifference.choices                   7
+SyncOverview.compare_problem             8
+SyncOverview.last_sync                   1
+SyncOverview.problem                     8
+SyncOverview.status                      8
+SystemState.backed_up_at_unix_ms         4
+SystemState.coach                        5
+SystemState.coach_status                 1
+SystemState.data_directory               8
+SystemState.data_size                    1
+SystemState.unavailable                  8
+TestOffer.unavailable                    8
+Transfer.problem                         8
+UnfinishedRide.cannot_carry_on           7
+UnfinishedRide.directory                 8
+UnfinishedRide.discard_question          7
+UnfinishedRide.when                      4
+UseItem.label                            7  -> DeviceCard.use_offers
+Week.monday                              4
+WorkoutPreview.problem                   8
+WorldsState.directory                    1

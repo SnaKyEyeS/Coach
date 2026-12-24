@@ -5,7 +5,9 @@
 mod awake;
 mod drawn;
 mod home;
+mod offers;
 mod trainer;
+mod workout;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -26,6 +28,7 @@ use crate::app::{App, Core, lock};
 use crate::context::RideContext;
 use crate::course::{Ahead, CourseView};
 use crate::error::{AppError, Result};
+use crate::offer::Offer;
 use crate::prepare::{self, Launch, Origin, PowerSource, RideKind};
 use crate::preview::ZoneTime;
 use crate::reply::{Reply, Watch};
@@ -35,12 +38,13 @@ use crate::view::zone_bar::Segment;
 use crate::wire::Span;
 
 use awake::Awake;
-use drawn::Stage;
+use drawn::{Stage, Turn};
 use home::bring_home;
 
 pub(crate) use home::{finish_what_was_left, keep, take_in};
 pub use trainer::ReleaseOffer;
 pub(crate) use trainer::{free_as_soon_as_it_is_there, release_offer};
+pub use workout::{RideSet, RideStep, RideWorkout};
 
 /// Where the ride is.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -100,14 +104,16 @@ pub enum TrainerEnd {
     NotReleased,
 }
 
-/// What of the ride does not change while it is ridden; nothing without one.
+/// What of the ride changes only with what the rider does and with the steps of its
+/// workout; nothing without one.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct RideSetupState {
     /// The ride.
     pub ride: Option<RideSetup>,
 }
 
-/// What the ride screen draws once.
+/// What the ride screen draws, but for the numbers. It is told again when a step begins,
+/// the rider changes something, or the ride pauses.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RideSetup {
     /// Its name.
@@ -119,11 +125,15 @@ pub struct RideSetup {
     /// What is missing without it, and what to do: in the place of the zones. None if
     /// it is known.
     pub no_ftp_text: Option<String>,
-    /// The length of its workout, if it has one.
+    /// Its workout as it is now, if it has one.
+    pub workout: Option<RideWorkout>,
+    /// What the rider can do now.
+    pub offers: Vec<Offer>,
+    /// As `workout.length`.
     pub planned: Option<Span>,
-    /// The strip of the workout, a block for each step; empty without one.
+    /// As `workout.steps`: the strip, a block for each step; empty without one.
     pub strip: Arc<[Block]>,
-    /// The names of the steps, as the rider counts them.
+    /// As `workout.steps`: their names.
     pub steps: Vec<String>,
     /// The zone bar: the rider's zones on a scale of power. Empty without an FTP.
     pub zone_bar: Vec<Segment>,
@@ -221,6 +231,12 @@ pub struct LiveRide {
     pub step_target: Option<String>,
     /// Time left in it.
     pub step_left: Option<Span>,
+    /// Time ridden in it.
+    pub step_elapsed: Option<Span>,
+    /// How long it is, with what was added.
+    pub step_length: Option<Span>,
+    /// How much of it is done, 0 to 1.
+    pub step_progress: Option<f32>,
     /// The name of the step after it.
     pub next_name: Option<String>,
     /// Its length and what it asks for: "5 min · 95 W".
@@ -391,7 +407,7 @@ impl App {
         self.core().states.ride.watch()
     }
 
-    /// What of the ride does not change while it is ridden.
+    /// What of the ride changes only with its steps and with what the rider does.
     #[must_use]
     pub fn ride_setup(&self) -> Watch<RideSetupState> {
         self.core().states.ride_setup.watch()
@@ -653,9 +669,7 @@ async fn accompany(
         rider: launch.rider.clone(),
         course: launch.course.clone(),
     };
-    states.ride_setup.publish(RideSetupState {
-        ride: Some(stage.setup(&launch, &session.snapshot())),
-    });
+    let mut set_up_for = None;
     let mut was_discarded = false;
     let mut verdict = None;
     let gives_up = launch.protocol.and_then(|protocol| protocol.gives_up());
@@ -663,6 +677,13 @@ async fn accompany(
         let snapshot = Arc::clone(&snapshots.borrow_and_update());
         if let Some(step) = gives_up.as_ref().and_then(|test| given_up(test, &snapshot)) {
             session.send(RideCommand::SkipTo(step));
+        }
+        let turn = Turn::of(&snapshot);
+        if set_up_for.as_ref() != Some(&turn) {
+            states.ride_setup.publish(RideSetupState {
+                ride: Some(stage.setup(&launch, &snapshot)),
+            });
+            set_up_for = Some(turn);
         }
         states.live_ride.publish(LiveRideState {
             ride: Some(stage.live(&snapshot)),

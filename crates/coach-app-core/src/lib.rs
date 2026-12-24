@@ -99,6 +99,9 @@
 //! | [`system`] | [`App::system`] | The data directory, the coach's connection |
 //! | [`notices`] | [`App::notices`] | What went wrong in the background |
 //!
+//! What can be done about something in a state stands beside it as an
+//! [`Offer`](offer::Offer).
+//!
 //! To add an area: a module with its state, a line in [`wire`]'s list of areas, a
 //! `load` that makes it from the store with a line in `Core::refresh` saying what it
 //! depends on, or a task that publishes it, and its commands as methods of [`App`]
@@ -121,6 +124,7 @@ pub mod launch;
 pub mod library;
 mod measure;
 pub mod notices;
+pub mod offer;
 pub mod plan;
 pub mod prepare;
 pub mod preview;

@@ -11,7 +11,7 @@ use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
 use super::*;
 use crate::alert::Alert;
-use crate::snapshot::{LinkState, PauseCause, RideState};
+use crate::snapshot::{LinkState, PauseCause, RideState, total_duration};
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
 
@@ -1331,12 +1331,16 @@ fn the_snapshot_follows_the_ride() -> TestResult {
     assert_eq!(snapshot.current_step().map(|s| &*s.name), Some("Free ride"));
     assert_eq!(snapshot.next_step().map(|s| s.duration), Some(minutes(5)));
 
-    // Extending holds the position at the planned end of the step.
+    // What is added is part of the step, and of the workout: the position goes on.
     bench.command(RideCommand::ExtendStep(minutes(1)));
     bench.run(150);
     let snapshot = bench.machine.snapshot();
-    assert_eq!(snapshot.position(), minutes(7));
+    assert_eq!(snapshot.position(), Duration::from_secs(300 + 151));
     assert_eq!(snapshot.step.map(|s| s.remaining.as_secs()), Some(29));
+    let step = snapshot.current_step().ok_or("no step")?;
+    assert_eq!((step.added, step.length()), (minutes(1), minutes(3)));
+    let position = snapshot.position() + snapshot.remaining;
+    assert_eq!(total_duration(&snapshot.steps), position);
     Ok(())
 }
 

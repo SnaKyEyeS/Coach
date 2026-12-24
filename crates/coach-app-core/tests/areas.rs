@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use coach_app_core::calendar::CardStatus;
-use coach_app_core::devices::{Connection, DeviceUse, DevicesState, LiveValue};
+use coach_app_core::devices::{Connection, DeviceUse, DevicesState, LiveValue, SearchState};
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::library::{FileImport, LibraryFilter};
+use coach_app_core::offer::{Action, Offer};
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideKind};
 use coach_app_core::preview::WorkoutPreview;
 use coach_app_core::proposals::ChangeLine;
@@ -1907,5 +1908,102 @@ async fn deleting_always_asks_at_every_step_of_the_coachs_freedom() {
         assert_eq!(made.status, ProposalStatus::Pending);
         app.decline(made.id, "").await.unwrap();
     }
+    app.close().await;
+}
+
+/// The offer for this action, if there is one.
+fn offer(offers: &[Offer], action: Action) -> Option<&Offer> {
+    offers.iter().find(|offer| offer.action == action)
+}
+
+/// Sends what an offer has ready, as an interface does: without knowing what it is.
+async fn press(app: &App, offer: &Offer) {
+    let command = offer.command.clone().expect("nothing is ready to be sent");
+    let command = serde_json::from_value(command).unwrap();
+    app.dispatch(command).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_can_be_done_with_a_device_is_offered_ready_to_be_sent() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let devices = || app.devices().latest();
+    assert_eq!(devices().offers[0].label, "Search again");
+    press(app, &devices().offers[0]).await;
+    let mut found = app.devices();
+    found.until(|state| state.nearby.len() == 3).await.unwrap();
+    assert_eq!(devices().search_state, SearchState::Searching);
+    let stop = devices().offers[0].clone();
+    assert_eq!(
+        (stop.action, &*stop.label),
+        (Action::StopSearch, "Stop searching")
+    );
+    for near in devices().nearby.iter() {
+        let add = offer(&near.offers, Action::Remember).unwrap();
+        assert_eq!(add.label, "Use it");
+        press(app, add).await;
+    }
+    press(app, &stop).await;
+    let is_there = |state: &DevicesState| {
+        let mut cards = state.remembered.iter();
+        state.remembered.len() == 3 && cards.all(|card| card.connection == Connection::Connected)
+    };
+    found.until(is_there).await.unwrap();
+
+    let card = |name: &str| {
+        let state = devices();
+        let card = state.remembered.iter().find(|card| card.name == name);
+        card.unwrap().clone()
+    };
+    let trainer = card(TRAINER);
+    assert_eq!(&*trainer.kind_text, "Trainer");
+    assert_eq!(
+        trainer.capabilities_text,
+        "Power, cadence, speed, heart rate, resistance"
+    );
+    let release = offer(&trainer.offers, Action::Release).unwrap();
+    assert!(
+        release
+            .about_text
+            .as_ref()
+            .unwrap()
+            .contains("takes the load off")
+    );
+    // What it is used for is one of several, and the one that holds is marked.
+    let chosen = |name: &str| {
+        let offers = card(name).use_offers;
+        let chosen: Vec<_> = offers.iter().filter(|o| o.is_chosen).collect();
+        assert_eq!(chosen.len(), 1, "{offers:?}");
+        chosen[0].label.clone()
+    };
+    assert_eq!(chosen(TRAINER), "Trainer");
+    let as_power = card(TRAINER).use_offers;
+    let as_power = as_power
+        .iter()
+        .find(|o| o.label.starts_with("Power reference"));
+    press(app, as_power.unwrap()).await;
+    assert_eq!(chosen(TRAINER), "Power reference and cadence");
+    // A name has to be typed first: there is nothing ready.
+    let rename = offer(&trainer.offers, Action::Rename).unwrap().clone();
+    assert_eq!((rename.command, rename.refused_text), (None, None));
+
+    // In a ride none of them can be forgotten, which is said and not left out.
+    bench.set_rider(190).await;
+    app.choose(RideChoice::Free).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(5)).await;
+    let forget = offer(&card(TRAINER).offers, Action::Forget)
+        .unwrap()
+        .clone();
+    assert_eq!(forget.refused_text.as_deref(), Some("In use by the ride."));
+    assert_eq!(offer(&card(TRAINER).offers, Action::Release), None);
+    app.act(RideAction::Discard);
+    bench.end().await;
+    let forget = offer(&card(TRAINER).offers, Action::Forget)
+        .unwrap()
+        .clone();
+    assert_eq!(forget.refused_text, None);
+    press(app, &forget).await;
+    assert_eq!(devices().remembered.len(), 2);
     app.close().await;
 }

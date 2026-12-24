@@ -6,7 +6,7 @@ use std::time::Duration;
 use coach_core::control::{FreezeReason, MatchState, Matching};
 use coach_core::metrics::ZONE_COUNT;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
-use coach_core::workout::{self, CadenceTarget, ResolvedTarget};
+use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
 use coach_devices::control::Load;
 
 use crate::alert::Alert;
@@ -68,10 +68,25 @@ pub struct Step {
     pub name: Arc<str>,
     /// Planned length.
     pub duration: Duration,
+    /// What the rider has added to it.
+    pub added: Duration,
     /// Planned target.
     pub target: StepTarget,
+    /// The bounds of a target that is met anywhere between them; `target` has their
+    /// middle then.
+    pub range: Option<(f64, f64)>,
+    /// Where it is in a set, if it is repeated.
+    pub set: Option<RepeatPosition>,
     /// Suggested cadence.
     pub cadence: Option<CadenceTarget>,
+}
+
+impl Step {
+    /// How long it is, with what was added.
+    #[must_use]
+    pub fn length(&self) -> Duration {
+        self.duration + self.added
+    }
 }
 
 impl From<&workout::Step<ResolvedTarget>> for Step {
@@ -94,16 +109,22 @@ impl From<&workout::Step<ResolvedTarget>> for Step {
         Self {
             name: name.into(),
             duration: step.duration,
+            added: Duration::ZERO,
             target,
+            range: match step.target {
+                ResolvedTarget::Range { low, high } => Some((low.as_f64(), high.as_f64())),
+                _ => None,
+            },
+            set: step.set,
             cadence: step.cadence,
         }
     }
 }
 
-/// Total planned length of a workout.
+/// Total length of a workout, with what was added to its steps.
 #[must_use]
 pub fn total_duration(steps: &[Step]) -> Duration {
-    steps.iter().map(|step| step.duration).sum()
+    steps.iter().map(Step::length).sum()
 }
 
 /// Where the ride is inside the workout.
@@ -302,15 +323,15 @@ impl RideSnapshot {
         self.steps.get(self.step?.index + 1)
     }
 
-    /// Position in the planned workout; differs from `elapsed` after a skip.
-    /// An extended step stands at its planned end.
+    /// Position in the workout as it is now, with what was added to its steps; differs
+    /// from `elapsed` after a skip.
     #[must_use]
     pub fn position(&self) -> Duration {
         let Some(position) = self.step else {
             return total_duration(&self.steps);
         };
         let done = self.steps.get(..position.index).unwrap_or_default();
-        let planned = self.steps.get(position.index).map(|step| step.duration);
+        let planned = self.steps.get(position.index).map(Step::length);
         total_duration(done) + position.elapsed.min(planned.unwrap_or_default())
     }
 

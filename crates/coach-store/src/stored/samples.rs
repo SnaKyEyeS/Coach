@@ -120,6 +120,7 @@ fn workout(name: &str) -> Workout {
             cue: cue.map(str::to_owned),
             cadence,
             repeat: None,
+            set: None,
         })
     };
     let (percent, watts) = (PowerUnit::PercentFtp, PowerUnit::Watts);

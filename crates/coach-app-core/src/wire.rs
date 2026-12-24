@@ -3,15 +3,36 @@
 //!
 //! # Rules
 //!
-//! - Every state, command, answer and failure is plain data that serde writes and
-//!   reads back the same. A test holds every one of them to that, and keeps an
-//!   example of each in `tests/golden/`.
-//! - A field with a number says its unit: `_w`, `_m`, `_s`, `_kmh`, `_rpm`,
-//!   `_percent`, `_unix_ms`. Heart rates are in beats per minute, loads and shares
-//!   (0 to 1) have none.
-//! - A length of time is a [`Span`]: seconds, and the text to show.
-//! - An instant is in milliseconds since 1970-01-01T00:00:00Z. A day is
-//!   `"2026-12-25"`, a time where the rider was `"2026-12-25T17:31:00"`.
+//! Every state, command, answer and failure is plain data that serde writes and reads
+//! back the same. A test holds every one of them to that, and keeps an example of each in
+//! `tests/golden/`. For the states:
+//!
+//! 1. A fact has one value and at most one text: `<fact>` and `<fact>_text`.
+//! 2. A text does not stand alone if somebody may want to decide by it. Sentences that
+//!    only inform may.
+//! 3. A length of time is a [`Span`]: seconds, and the text to show. It is the only fact
+//!    with its text inside.
+//! 4. A number says its unit: `_w`, `_m`, `_s`, `_mps`, `_rpm`, `_percent`. Heart rates
+//!    are in beats per minute, loads and shares (0 to 1) have none. An instant is
+//!    `<fact>_unix_ms`, in milliseconds since 1970-01-01T00:00:00Z; a day `<fact>_date`,
+//!    `"2026-12-25"`; in words both are `<fact>_text`. A time where the rider was is
+//!    `"2026-12-25T17:31:00"`.
+//! 5. An enumeration is a plain word. What belongs to one of its words is a field beside
+//!    it, null with the others.
+//! 6. Every field is always there. `null`: it does not apply, or is not known. An empty
+//!    list: there are none.
+//! 7. What the rider can do is an [`Offer`](crate::offer::Offer): its words, its command,
+//!    and why not. Nobody has to work it out.
+//! 8. A word means the same in every area. `id` is what commands name a thing by; `kind`,
+//!    `status` and `connection` are enumerations; `problem_text` is what is wrong, for the
+//!    rider; `text` is the whole of a line; a path ends in `_path`.
+//!
+//! Fields older than these rules may break them until protocol 2. They are listed in
+//! `tests/wire_breaches.txt`, which only gets shorter: the test `reading` fails for a new
+//! one. The same test writes the layer through which the interface reads the states.
+//!
+//! In commands and answers:
+//!
 //! - A choice between kinds is the kind alone, `"free"`, or an object with one field,
 //!   `{"slope": 3.0}`, as everywhere in Coach.
 //! - What a file format of Coach defines is written as there: workouts, plans, the
