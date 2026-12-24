@@ -84,7 +84,7 @@ fn offer(setup: &RideSetup, action: Action) -> Option<&Offer> {
 async fn press(bench: &Bench, action: Action) {
     let setup = setup(bench);
     let offer = offer(&setup, action).unwrap_or_else(|| panic!("no {action:?}"));
-    let command = serde_json::from_value(offer.command.clone().unwrap()).unwrap();
+    let command = serde_json::from_value(offer.command.clone().unwrap().into()).unwrap();
     bench.app.dispatch(command).await.unwrap();
 }
 
@@ -276,6 +276,7 @@ async fn what_can_be_done_follows_the_ride() {
     );
     press(&bench, Pause).await;
     assert_eq!((actions()[0], bench.live().is_paused), (GoOn, true));
+    assert_eq!(offer(&setup(&bench), GoOn).unwrap().label, "Carry on");
     press(&bench, GoOn).await;
     // What it says follows what holds.
     let label = |action| offer(&setup(&bench), action).unwrap().label.clone();

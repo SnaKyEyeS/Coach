@@ -50,6 +50,12 @@ pub fn distance(metres: f64) -> String {
     }
 }
 
+/// Metres of height: "166 m".
+#[must_use]
+pub fn height(metres: f64) -> String {
+    format!("{metres:.0} m")
+}
+
 /// Where in a world the ride is, in one line: "The Round Hill · lap 2 · 940 m · 28.3 km/h
 /// · 40 m climbed". What is not known is left out.
 #[must_use]

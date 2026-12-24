@@ -127,6 +127,28 @@ static func ride_setup(core: Node) -> RideSetupState:
 	return null if from.is_empty() else RideSetupState.new(from)
 
 
+## The worlds and routes to choose from, while somebody looks at them: with their previews they
+## are large, and nobody else needs them.
+## Null before the core has said it.
+static func route_picker(core: Node) -> RoutePickerState:
+	var from: Dictionary = core.object("route_picker")
+	return null if from.is_empty() else RoutePickerState.new(from)
+
+
+## The road of the ride; nothing without a ride, or without a road.
+## Null before the core has said it.
+static func ride_road(core: Node) -> RideRoadState:
+	var from: Dictionary = core.object("ride_road")
+	return null if from.is_empty() else RideRoadState.new(from)
+
+
+## What was ridden so far, for the graph; nothing without a ride.
+## Null before the core has said it.
+static func ride_curve(core: Node) -> RideCurveState:
+	var from: Dictionary = core.object("ride_curve")
+	return null if from.is_empty() else RideCurveState.new(from)
+
+
 ## The ride as it is now; nothing without one.
 ## Null before the core has said it.
 static func live_ride(core: Node) -> LiveRideState:
@@ -184,6 +206,10 @@ class AccountState:
 
 ## What an `Offer` is about.
 class Action:
+	## Take this one of several.
+	const CHOOSE := "choose"
+	## Take it out of the app's data.
+	const REMOVE := "remove"
 	## Look for devices.
 	const SEARCH := "search"
 	## Stop that.
@@ -202,7 +228,7 @@ class Action:
 	const START := "start"
 	## Stop its clock.
 	const PAUSE := "pause"
-	## Go on after a pause.
+	## Carry on after a pause, or with a ride that was interrupted.
 	const GO_ON := "go_on"
 	## Go to the next step of the workout.
 	const SKIP := "skip"
@@ -260,6 +286,16 @@ class CarryOnFrom:
 	const SAME_SECOND := "same_second"
 	## At the beginning of the step it was in.
 	const STEP_START := "step_start"
+
+
+## Where a ride is with a climb.
+class ClimbStage:
+	## Its foot comes.
+	const ANNOUNCED := "announced"
+	## Between foot and top.
+	const CLIMBING := "climbing"
+	## Its top is just behind.
+	const OVER := "over"
 
 
 ## How a device is connected.
@@ -333,6 +369,26 @@ class DifferenceKind:
 class FtpProtocol:
 	const RAMP := "ramp"
 	const TWENTY_MINUTES := "twenty_minutes"
+
+
+## Why the graph of a ride shows this part.
+class GraphReason:
+	## It is everything there is, or it is moving back there.
+	const WHOLE := "whole"
+	## Short steps come or are ridden, too narrow to be seen in the whole.
+	const SHORT_STEPS := "short_steps"
+	## A climb comes or is ridden.
+	const CLIMB := "climb"
+	## The route is long: this is the part around the rider.
+	const STRETCH := "stretch"
+
+
+## What the graph of a ride is made of.
+class GraphShows:
+	## The steps of the workout, with what was ridden: `ride_setup` and `ride_curve`.
+	const WORKOUT := "workout"
+	## The profile of the road: `ride_road`.
+	const ROAD := "road"
 
 
 ## How a ride met its session. The first that fits, in this order.
@@ -780,6 +836,11 @@ class CardNumbers:
 		get:
 			return raw["load"]
 
+	## Why there is no load, if that is for want of an FTP. A text, or null.
+	var no_ftp_text: Variant:
+		get:
+			return raw["no_ftp_text"]
+
 
 ## Where a ride can go on.
 class CarryOnPlace:
@@ -790,7 +851,7 @@ class CarryOnPlace:
 		get:
 			return raw["from"]
 
-	## It on a button: "At 41:12, where it stopped". Old.
+	## It on a button: "At 41:12, where it stopped". Old: read `Offer.label`.
 	var label: String:
 		get:
 			return raw["label"]
@@ -805,7 +866,7 @@ class CarryOnPlace:
 class CarryingOn:
 	extends Read
 
-	## Where the ride can go on, the usual place first. Old.
+	## Where the ride can go on, the usual place first. Old: read `UnfinishedRide.offers`.
 	var places: Array[CarryOnPlace]:
 		get:
 			var all: Array[CarryOnPlace] = []
@@ -880,6 +941,31 @@ class ChoiceItem:
 			return raw["label"]
 
 
+## Where the ride goes, by name: for the buttons that open the picker.
+class ChosenPlace:
+	extends Read
+
+	## The world; none for the plain screen. A text, or null.
+	var world_id: Variant:
+		get:
+			return raw["world_id"]
+
+	## Its name; "No world" for the plain screen.
+	var world_name: String:
+		get:
+			return raw["world_name"]
+
+	## The route.
+	var route_id: String:
+		get:
+			return raw["route_id"]
+
+	## Its name.
+	var route_name: String:
+		get:
+			return raw["route_name"]
+
+
 ## The ride that is chosen.
 class ChosenRide:
 	extends Read
@@ -926,6 +1012,36 @@ class ChosenRide:
 		get:
 			var value: Variant = raw["workout"]
 			return WorkoutPreview.new(value) if value is Dictionary else null
+
+
+## A piece of a climb.
+class ClimbStretch:
+	extends Read
+
+	## Where it begins, in metres from the start of the lap.
+	var from_m: float:
+		get:
+			return raw["from_m"]
+
+	## Where it ends.
+	var to_m: float:
+		get:
+			return raw["to_m"]
+
+	## Its mean gradient.
+	var gradient_percent: float:
+		get:
+			return raw["gradient_percent"]
+
+	## That in words: "8 %".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## How steep that is. A word of `Steepness`.
+	var steepness: String:
+		get:
+			return raw["steepness"]
 
 
 ## What the coach says on the home screen: what he has just changed without asking, or else the
@@ -1742,6 +1858,56 @@ class LibraryState:
 			return all
 
 
+## A climb that is near.
+class LiveClimb:
+	extends Read
+
+	## Which of the climbs of the road, from 0.
+	var index: int:
+		get:
+			return int(raw["index"])
+
+	## Where the ride is with it. A word of `ClimbStage`.
+	var stage: String:
+		get:
+			return raw["stage"]
+
+	## Metres to its foot; 0 once that is behind.
+	var to_foot_m: float:
+		get:
+			return raw["to_foot_m"]
+
+	## Metres to its top; 0 once that is behind.
+	var to_top_m: float:
+		get:
+			return raw["to_top_m"]
+
+	## That in words: "1.2 km to the top".
+	var to_top_text: String:
+		get:
+			return raw["to_top_text"]
+
+	## Metres of height still to climb on it.
+	var height_left_m: float:
+		get:
+			return raw["height_left_m"]
+
+	## Metres of it that were ridden.
+	var done_m: float:
+		get:
+			return raw["done_m"]
+
+	## Where the ride is with it: "Climb in 670 m", "1.5 km climbed", "At the top".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## What it is, or what is left of it: "2.7 km at 8 % · 213 m", "1.2 km · 104 m to the top".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+
 ## The ride as it is now. What was not measured is not there.
 class LiveRide:
 	extends Read
@@ -2038,6 +2204,19 @@ class LiveRide:
 				all.append(Ahead.new(one))
 			return all
 
+	## Where on its road the ride is; none in a ride without one. May be null.
+	var road: LiveRoad:
+		get:
+			var value: Variant = raw["road"]
+			return LiveRoad.new(value) if value is Dictionary else null
+
+	## The part of the workout or of the road that the graph shows now; none in a ride that has
+	## neither. May be null.
+	var graph: RideGraph:
+		get:
+			var value: Variant = raw["graph"]
+			return RideGraph.new(value) if value is Dictionary else null
+
 	## What the rider has to know now, the most important first.
 	var alerts: Array[AlertText]:
 		get:
@@ -2056,6 +2235,96 @@ class LiveRideState:
 		get:
 			var value: Variant = raw["ride"]
 			return LiveRide.new(value) if value is Dictionary else null
+
+
+## Where on the road the ride is.
+class LiveRoad:
+	extends Read
+
+	## Laps completed; none on a road that does not begin again. An int, or null.
+	var lap: Variant:
+		get:
+			var value: Variant = raw["lap"]
+			return null if value == null else int(value)
+
+	## The lap ridden now: "lap 2". A text, or null.
+	var lap_text: Variant:
+		get:
+			return raw["lap_text"]
+
+	## Distance in this lap, or on the road.
+	var lap_distance_m: float:
+		get:
+			return raw["lap_distance_m"]
+
+	## That in words.
+	var lap_distance_text: String:
+		get:
+			return raw["lap_distance_text"]
+
+	## Distance to the end of it.
+	var to_go_m: float:
+		get:
+			return raw["to_go_m"]
+
+	## That in words.
+	var to_go_text: String:
+		get:
+			return raw["to_go_text"]
+
+	## How far along it is, 0 to 1.
+	var position: float:
+		get:
+			return raw["position"]
+
+	## Altitude.
+	var altitude_m: float:
+		get:
+			return raw["altitude_m"]
+
+	## Gradient.
+	var gradient_percent: float:
+		get:
+			return raw["gradient_percent"]
+
+	## That in words: "7.4 %".
+	var gradient_text: String:
+		get:
+			return raw["gradient_text"]
+
+	## How steep that is. A word of `Steepness`.
+	var steepness: String:
+		get:
+			return raw["steepness"]
+
+	## Metres climbed, every lap included.
+	var climbed_m: float:
+		get:
+			return raw["climbed_m"]
+
+	## That in words: "213 m".
+	var climbed_text: String:
+		get:
+			return raw["climbed_text"]
+
+	## The next kilometre.
+	var ahead: Array[Ahead]:
+		get:
+			var all: Array[Ahead] = []
+			for one: Dictionary in raw["ahead"]:
+				all.append(Ahead.new(one))
+			return all
+
+	## Where the rider is, in one line: "The Round Hill · lap 2 · 470 m · 28.3 km/h · 40 m climbed".
+	var line_text: String:
+		get:
+			return raw["line_text"]
+
+	## The climb that comes, is ridden or was just ridden; none if none is near. May be null.
+	var climb: LiveClimb:
+		get:
+			var value: Variant = raw["climb"]
+			return LiveClimb.new(value) if value is Dictionary else null
 
 
 ## Whether planned sessions go to an account that was just connected.
@@ -2253,7 +2522,7 @@ class Offer:
 			return raw["label"]
 
 	## The command to send, as it is. None if the rider has to give something first, such as a name
-	## or a day: `action` says what. Anything, or null.
+	## or a day: `action` says what. A dictionary, or null.
 	var command: Variant:
 		get:
 			return raw["command"]
@@ -2553,10 +2822,18 @@ class PreparationState:
 			var value: Variant = raw["ride"]
 			return ChosenRide.new(value) if value is Dictionary else null
 
-	## Where it goes. One of "numbers", {"world": ...}, {"course": ...}. Old.
+	## Where it goes. One of "numbers", {"world": ...}, {"course": ...}. Old: read
+	## `PreparationState.chosen_place, RouteChoice.is_chosen`.
 	var place: Variant:
 		get:
 			return raw["place"]
+
+	## That by name: the world and the route. None if they are not there any more. What there is to
+	## choose from is in `RoutePickerState`. May be null.
+	var chosen_place: ChosenPlace:
+		get:
+			var value: Variant = raw["chosen_place"]
+			return ChosenPlace.new(value) if value is Dictionary else null
 
 	## The course, if it goes along one. May be null.
 	var course: CourseView:
@@ -2609,6 +2886,22 @@ class PreparationState:
 	var failure: Variant:
 		get:
 			return raw["failure"]
+
+
+## Altitudes along a road.
+class Profile:
+	extends Read
+
+	## Metres from one to the next.
+	var spacing_m: float:
+		get:
+			return raw["spacing_m"]
+
+	## The altitudes, from the start to the end. The last one is at the end, even if that is less
+	## than a whole space away.
+	var altitudes_m: Array:
+		get:
+			return raw["altitudes_m"]
 
 
 ## A value of the profile and the day it holds from.
@@ -2848,6 +3141,44 @@ class RideAnnotations:
 			return raw.get("world")
 
 
+## What was ridden so far, as far as it is drawn. It is told again when another place of the
+## line is full, and at least every ten seconds.
+class RideCurve:
+	extends Read
+
+	## The mean power in each of the places the strip is divided into, all equally wide. Heights are
+	## those of the strip: 1 is its top, and a sprint may be above. None: nothing was ridden there,
+	## because it is still to come or was skipped. A part that was ridden again has what was ridden
+	## last. Empty without a workout.
+	var heights: Array:
+		get:
+			return raw["heights"]
+
+	## How far along the strip the ride was when this was told, 0 to 1.
+	var until: float:
+		get:
+			return raw["until"]
+
+	## The time spent in each zone so far. Empty without an FTP.
+	var zone_times: Array[ZoneTime]:
+		get:
+			var all: Array[ZoneTime] = []
+			for one: Dictionary in raw["zone_times"]:
+				all.append(ZoneTime.new(one))
+			return all
+
+
+## What was ridden so far, for the graph; nothing without a ride.
+class RideCurveState:
+	extends Read
+
+	## The ride. May be null.
+	var ride: RideCurve:
+		get:
+			var value: Variant = raw["ride"]
+			return RideCurve.new(value) if value is Dictionary else null
+
+
 ## How a ride ended.
 class RideEnd:
 	extends Read
@@ -3001,6 +3332,60 @@ class RideFigures:
 			return raw["on_target"]
 
 
+## What the graph shows now.
+class RideGraph:
+	extends Read
+
+	## Whether it is the workout or the road. A ride with a workout shows the workout, on a climb as
+	## well. A word of `GraphShows`.
+	var shows: String:
+		get:
+			return raw["shows"]
+
+	## Why this part of it. A word of `GraphReason`.
+	var reason: String:
+		get:
+			return raw["reason"]
+
+	## Where it begins: seconds of the workout, or metres since the start of the ride. On a road
+	## that repeats the place in the lap is what is left after whole laps.
+	var from: float:
+		get:
+			return raw["from"]
+
+	## Where it ends, in the same.
+	var to: float:
+		get:
+			return raw["to"]
+
+	## The altitude at the bottom of the graph; none for a workout. A float, or null.
+	var low_m: Variant:
+		get:
+			return raw["low_m"]
+
+	## The altitude at its top; none for a workout. A float, or null.
+	var high_m: Variant:
+		get:
+			return raw["high_m"]
+
+	## It is the whole workout, or the whole road or lap. If not, a line of the whole with this part
+	## marked helps.
+	var is_whole: bool:
+		get:
+			return raw["is_whole"]
+
+	## What to say at its left edge: "Climb in 670 m", "1.5 km climbed". A text, or null.
+	var left_text: Variant:
+		get:
+			return raw["left_text"]
+
+	## What to say at its right edge: "2.7 km at 8 % · 213 m", "1.2 km · 104 m to the top". A text,
+	## or null.
+	var right_text: Variant:
+		get:
+			return raw["right_text"]
+
+
 ## Everything there is to show about a ride.
 class RideReview:
 	extends Read
@@ -3152,6 +3537,91 @@ class RideReview:
 	var facts_text: String:
 		get:
 			return raw["facts_text"]
+
+
+## The road a ride goes along, a world's or a route's. It does not change.
+class RideRoad:
+	extends Read
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## The world it is in, by its identifier; none on a route of its own. A text, or null.
+	var world_id: Variant:
+		get:
+			return raw["world_id"]
+
+	## How long it is, or one lap of it.
+	var length_m: float:
+		get:
+			return raw["length_m"]
+
+	## That in words: "11 km".
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## What it climbs.
+	var ascent_m: float:
+		get:
+			return raw["ascent_m"]
+
+	## That in words: "166 m".
+	var ascent_text: String:
+		get:
+			return raw["ascent_text"]
+
+	## Its lowest altitude.
+	var lowest_m: float:
+		get:
+			return raw["lowest_m"]
+
+	## Its highest altitude.
+	var highest_m: float:
+		get:
+			return raw["highest_m"]
+
+	## Whether it begins again when it is over.
+	var is_repeating: bool:
+		get:
+			return raw["is_repeating"]
+
+	## Whether its end is its start.
+	var is_loop: bool:
+		get:
+			return raw["is_loop"]
+
+	## The road seen from above: x to the east and y to the north, both from 0 to 1 in the same
+	## scale. Empty if it has no places.
+	var map: Array:
+		get:
+			return raw["map"]
+
+	## Its whole profile.
+	var profile: Profile:
+		get:
+			return Profile.new(raw["profile"])
+
+	## Its climbs, in order.
+	var climbs: Array[RoadClimb]:
+		get:
+			var all: Array[RoadClimb] = []
+			for one: Dictionary in raw["climbs"]:
+				all.append(RoadClimb.new(one))
+			return all
+
+
+## The road of the ride; nothing without a ride, or without a road.
+class RideRoadState:
+	extends Read
+
+	## The road. May be null.
+	var road: RideRoad:
+		get:
+			var value: Variant = raw["road"]
+			return RideRoad.new(value) if value is Dictionary else null
 
 
 ## A ride over time, evenly sampled: each value is the mean of `step_s` seconds ridden, pauses
@@ -3517,6 +3987,209 @@ class RiderState:
 			for one: Dictionary in raw["past_tests"]:
 				all.append(PastTest.new(one))
 			return all
+
+
+## A climb of the road.
+class RoadClimb:
+	extends Read
+
+	## Its foot, in metres from the start of the lap.
+	var start_m: float:
+		get:
+			return raw["start_m"]
+
+	## Its top. Past the length of the road if it goes on in the next lap.
+	var end_m: float:
+		get:
+			return raw["end_m"]
+
+	## What it gains.
+	var gain_m: float:
+		get:
+			return raw["gain_m"]
+
+	## Its mean gradient.
+	var average_percent: float:
+		get:
+			return raw["average_percent"]
+
+	## The steepest 100 m of it.
+	var steepest_percent: float:
+		get:
+			return raw["steepest_percent"]
+
+	## It in words: "2.7 km at 8 % · 213 m".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## "14 % at its steepest".
+	var steepest_text: String:
+		get:
+			return raw["steepest_text"]
+
+	## It in pieces, counted like the climb.
+	var stretches: Array[ClimbStretch]:
+		get:
+			var all: Array[ClimbStretch] = []
+			for one: Dictionary in raw["stretches"]:
+				all.append(ClimbStretch.new(one))
+			return all
+
+
+## A route of a world, or without one.
+class RouteChoice:
+	extends Read
+
+	## What it is chosen by, within its world.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## Where it comes from: "Imported GPX", "Virtual road".
+	var source_text: String:
+		get:
+			return raw["source_text"]
+
+	## It in a sentence, if there is something to say that is not in the preview. A text, or null.
+	var about_text: Variant:
+		get:
+			return raw["about_text"]
+
+	## What to show of it; none for the flat road, and for a file that cannot be read. May be null.
+	var preview: RoutePreview:
+		get:
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
+
+	## Whether the ride goes along it.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+	## Chooses it, and its world.
+	var choose: Offer:
+		get:
+			return Offer.new(raw["choose"])
+
+	## Takes it out of the routes; none for one that is not the rider's. May be null.
+	var remove: Offer:
+		get:
+			var value: Variant = raw["remove"]
+			return Offer.new(value) if value is Dictionary else null
+
+
+## The worlds and routes to choose from, while somebody looks at them: with their previews they
+## are large, and nobody else needs them.
+class RoutePickerState:
+	extends Read
+
+	## "No world" first; none while the picker is closed.
+	var worlds: Variant:
+		get:
+			return raw["worlds"]
+
+
+## A route, or a lap of it, before it is ridden.
+class RoutePreview:
+	extends Read
+
+	## Its length.
+	var length_m: float:
+		get:
+			return raw["length_m"]
+
+	## That in words: "11 km".
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## What it climbs.
+	var ascent_m: float:
+		get:
+			return raw["ascent_m"]
+
+	## That in words: "166 m".
+	var ascent_text: String:
+		get:
+			return raw["ascent_text"]
+
+	## Its lowest altitude.
+	var lowest_m: float:
+		get:
+			return raw["lowest_m"]
+
+	## That in words.
+	var lowest_text: String:
+		get:
+			return raw["lowest_text"]
+
+	## Its highest altitude.
+	var highest_m: float:
+		get:
+			return raw["highest_m"]
+
+	## That in words.
+	var highest_text: String:
+		get:
+			return raw["highest_text"]
+
+	## The gradient of its steepest 100 m.
+	var steepest_percent: float:
+		get:
+			return raw["steepest_percent"]
+
+	## That in words: "14 % at its steepest".
+	var steepest_text: String:
+		get:
+			return raw["steepest_text"]
+
+	## How many climbs it has.
+	var climb_count: int:
+		get:
+			return int(raw["climb_count"])
+
+	## That in words: "7 climbs".
+	var climbs_text: String:
+		get:
+			return raw["climbs_text"]
+
+	## They themselves, in order.
+	var climbs: Array[RoadClimb]:
+		get:
+			var all: Array[RoadClimb] = []
+			for one: Dictionary in raw["climbs"]:
+				all.append(RoadClimb.new(one))
+			return all
+
+	## Whether its end is its start.
+	var is_loop: bool:
+		get:
+			return raw["is_loop"]
+
+	## Its profile in slices of equal length.
+	var slices: Array[Slice]:
+		get:
+			var all: Array[Slice] = []
+			for one: Dictionary in raw["slices"]:
+				all.append(Slice.new(one))
+			return all
+
+	## The road seen from above, as in `CourseView::map`.
+	var map: Array:
+		get:
+			return raw["map"]
+
+	## Where on Earth it is; none for a road that is nowhere. May be null.
+	var track: Track:
+		get:
+			var value: Variant = raw["track"]
+			return Track.new(value) if value is Dictionary else null
 
 
 ## One zone on the bar. Positions are fractions of the bar's width.
@@ -4014,6 +4687,36 @@ class TestOffer:
 			return raw["unavailable"]
 
 
+## Where on Earth a route is, to be drawn over a map. All in degrees.
+class Track:
+	extends Read
+
+	## Latitude and longitude along it, from its start to its end.
+	var points: Array:
+		get:
+			return raw["points"]
+
+	## Its southernmost latitude.
+	var south: float:
+		get:
+			return raw["south"]
+
+	## Its westernmost longitude.
+	var west: float:
+		get:
+			return raw["west"]
+
+	## Its northernmost latitude.
+	var north: float:
+		get:
+			return raw["north"]
+
+	## Its easternmost longitude.
+	var east: float:
+		get:
+			return raw["east"]
+
+
 ## A ride that was interrupted.
 class UnfinishedRide:
 	extends Read
@@ -4092,7 +4795,7 @@ class UnfinishedRide:
 		get:
 			return raw["efforts_text"]
 
-	## Why it cannot be carried on; none if it can. A text, or null. Old.
+	## Why it cannot be carried on; none if it can. A text, or null. Old: read `Offer.refused_text`.
 	var cannot_carry_on: Variant:
 		get:
 			return raw["cannot_carry_on"]
@@ -4104,10 +4807,18 @@ class UnfinishedRide:
 			return CarryingOn.new(value) if value is Dictionary else null
 
 	## What to ask before it is discarded: "Discard 41 minutes of riding? This cannot be undone."
-	## Old.
+	## Old: read `Offer.confirm_text`.
 	var discard_question: String:
 		get:
 			return raw["discard_question"]
+
+	## What can be done with it: carry on from one place or another, save it, discard it.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
 
 
 ## An effort that was not planned.
@@ -4380,6 +5091,49 @@ class WorldCard:
 	var route: String:
 		get:
 			return raw["route"]
+
+	## The path of a still picture of it; none if it has none. A text, or null.
+	var picture: Variant:
+		get:
+			return raw["picture"]
+
+
+## A world to ride in, or none.
+class WorldChoice:
+	extends Read
+
+	## What it is chosen by; none for the plain screen. A text, or null.
+	var id: Variant:
+		get:
+			return raw["id"]
+
+	## Its name; "No world" for the plain screen.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## It in a line.
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## The path of a still picture of it; none if it has none. A text, or null.
+	var picture_path: Variant:
+		get:
+			return raw["picture_path"]
+
+	## Whether the ride goes there.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+	## The routes through it, one at least.
+	var routes: Array[RouteChoice]:
+		get:
+			var all: Array[RouteChoice] = []
+			for one: Dictionary in raw["routes"]:
+				all.append(RouteChoice.new(one))
+			return all
 
 
 ## The worlds there are.

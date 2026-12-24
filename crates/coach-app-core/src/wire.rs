@@ -236,8 +236,15 @@ areas! {
     Review(review::ReviewState) = review,
     /// Where the ride is, from its start to its end ([`ride`]).
     Ride(ride::RideStage) = ride,
-    /// What of the ride does not change while it is ridden ([`ride`]).
+    /// What of the ride changes only with its steps and with what the rider does
+    /// ([`ride`]).
     RideSetup(ride::RideSetupState) = ride_setup,
+    /// The worlds and routes to choose from, while they are looked at ([`prepare`]).
+    RoutePicker(prepare::RoutePickerState) = route_picker,
+    /// The road of the ride, which does not change ([`ride`]).
+    RideRoad(ride::RideRoadState) = ride_road,
+    /// What was ridden so far, for the graph ([`ride`]).
+    RideCurve(ride::RideCurveState) = ride_curve,
     /// The ride as it is now: the only area that changes several times a second
     /// ([`ride`]).
     LiveRide(ride::LiveRideState) = live_ride,

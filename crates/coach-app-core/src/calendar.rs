@@ -17,6 +17,7 @@ use crate::coach::{self, CoachLine};
 use crate::error::{AppError, Result};
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
+use crate::review::JUDGED_WITHOUT_FTP;
 use crate::view::format::day;
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -252,6 +253,8 @@ pub struct CardNumbers {
     pub normalized_power_w: Option<f64>,
     /// Load; of a planned session an estimate.
     pub load: Option<f64>,
+    /// Why there is no load, if that is for want of an FTP.
+    pub no_ftp_text: Option<String>,
 }
 
 /// The session to ride next.
@@ -294,6 +297,7 @@ pub(crate) fn ride_numbers(facts: &RideFacts) -> CardNumbers {
         average_heart_rate: facts.average_heart_rate,
         normalized_power_w: facts.normalized_power_w,
         load: facts.load,
+        no_ftp_text: (facts.ftp_w <= 0).then(|| JUDGED_WITHOUT_FTP.to_owned()),
     }
 }
 
@@ -307,9 +311,12 @@ pub(crate) fn session_numbers(core: &Core, session: &PlannedSession, rider: &Rid
     let planned = || session.duration_s.map(seconds);
     CardNumbers {
         duration: workout
+            .as_ref()
             .map(|workout| workout.duration())
             .or_else(planned)
             .map(Span::length),
+        no_ftp_text: (workout.is_some() && judge.ftp.is_none())
+            .then(|| "Your FTP is not set: the load of this session is not known.".to_owned()),
         load: preview.and_then(|preview| preview.load),
         ..CardNumbers::default()
     }

@@ -31,7 +31,7 @@ pub(super) fn offers(ride: &RideSnapshot, kind: RideKind) -> Vec<Offer> {
         RideState::Riding => offers.push(offer(Action::Pause, "Pause", RideAction::Pause)),
         RideState::Paused(_) => offers.push(Offer {
             is_advised: true,
-            ..offer(Action::GoOn, "Go on", RideAction::Resume)
+            ..offer(Action::GoOn, "Carry on", RideAction::Resume)
         }),
         RideState::Finished => {}
     }

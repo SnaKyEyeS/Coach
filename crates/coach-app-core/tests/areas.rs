@@ -1919,7 +1919,7 @@ fn offer(offers: &[Offer], action: Action) -> Option<&Offer> {
 /// Sends what an offer has ready, as an interface does: without knowing what it is.
 async fn press(app: &App, offer: &Offer) {
     let command = offer.command.clone().expect("nothing is ready to be sent");
-    let command = serde_json::from_value(command).unwrap();
+    let command = serde_json::from_value(command.into()).unwrap();
     app.dispatch(command).await.unwrap();
 }
 

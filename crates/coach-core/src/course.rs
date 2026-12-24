@@ -5,6 +5,10 @@
 //! GPX are turned into a [`Course`] by importers outside this crate; a made-up
 //! course comes from [`Course::from_gradients`].
 
+mod climbs;
+
+pub use climbs::{Climb, LEAST_AVERAGE, LEAST_GAIN, SHORTEST, Stretch};
+
 use crate::units::{GradePercent, Metres};
 
 /// A position on the map (WGS 84).
@@ -191,6 +195,19 @@ impl Course {
                 .map(|pair| (pair[1].altitude.0 - pair[0].altitude.0).max(0.0))
                 .sum(),
         )
+    }
+
+    /// Its climbs, in order. On a loop one may go on past the seam: its end is then past
+    /// the length of a lap.
+    #[must_use]
+    pub fn climbs(&self) -> Vec<Climb> {
+        climbs::find(self)
+    }
+
+    /// The gradient of its steepest 100 m uphill; of all of it if it is shorter.
+    #[must_use]
+    pub fn steepest(&self) -> GradePercent {
+        climbs::steepest(self)
     }
 
     /// Altitude at a distance. Before the start, and past the end of a course that

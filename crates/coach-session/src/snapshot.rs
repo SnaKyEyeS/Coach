@@ -177,6 +177,17 @@ pub struct HistorySample {
     pub heart_rate: Option<Bpm>,
 }
 
+/// The power of one second of a workout, by where in the workout it was ridden.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RiddenSecond {
+    /// The step.
+    pub step: usize,
+    /// How far into the step.
+    pub at: Duration,
+    /// Reference power.
+    pub power: Option<Watts>,
+}
+
 /// A power meter's current value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PowerReading {
@@ -308,6 +319,10 @@ pub struct RideSnapshot {
     pub alerts: Arc<[Alert]>,
     /// Recent samples, oldest first.
     pub history: Arc<[HistorySample]>,
+    /// The power of the whole workout so far, second by second in the order of the
+    /// workout. A skipped part is missing; of one that was gone back to there is what was
+    /// ridden last. Empty without a workout.
+    pub ridden: Arc<[RiddenSecond]>,
 }
 
 impl RideSnapshot {

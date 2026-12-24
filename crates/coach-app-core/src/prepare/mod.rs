@@ -2,6 +2,7 @@
 //! the ride is started with.
 
 mod readiness;
+mod routes;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,6 +32,7 @@ use crate::worlds;
 pub use readiness::DeviceReadiness;
 pub(crate) use readiness::readiness;
 use readiness::{power_device, remark};
+pub use routes::{ChosenPlace, RouteChoice, RoutePickerState, RoutePreview, Track, WorldChoice};
 
 /// What the intensity can be, in percent: what a ride can be changed to.
 const INTENSITIES: std::ops::RangeInclusive<u16> = 50..=150;
@@ -193,6 +195,9 @@ pub struct PreparationState {
     pub ride: Option<Arc<ChosenRide>>,
     /// Where it goes.
     pub place: Place,
+    /// That by name: the world and the route. None if they are not there any more. What
+    /// there is to choose from is in [`RoutePickerState`].
+    pub chosen_place: Option<ChosenPlace>,
     /// The course, if it goes along one.
     pub course: Option<Arc<CourseView>>,
     /// Whose power counts.
@@ -218,6 +223,7 @@ impl Default for PreparationState {
         Self {
             ride: None,
             place: Place::Numbers,
+            chosen_place: None,
             course: None,
             power_source: PowerSource::PowerMeter,
             power_sources: power_sources(),
@@ -242,8 +248,11 @@ pub(crate) struct Prepared {
     intensity: Option<u16>,
     overrides: RideOverrides,
     failure: Option<String>,
+    /// The route he had chosen was removed, and he has not chosen another yet.
+    was_removed: bool,
     made: Made,
     course: Option<(CourseChoice, i64, Loaded)>,
+    previews: routes::Previews,
 }
 
 /// What the choices amount to with the data of now.
@@ -251,6 +260,7 @@ pub(crate) struct Prepared {
 struct Made {
     ride: Option<Arc<ChosenRide>>,
     course: Option<Arc<CourseView>>,
+    chosen_place: Option<ChosenPlace>,
     needs_trainer: bool,
     default_source: Option<PowerSource>,
     problems: Vec<String>,
@@ -373,6 +383,13 @@ const NO_FTP: &str =
 
 /// Looks at the choices again after a change of them or of the data.
 pub(crate) fn refresh(core: &Core) {
+    let place = lock(&core.prepared).place.clone();
+    // What cannot be read now is told where the road is read.
+    if routes::is_gone(core, &place).unwrap_or(false) {
+        let mut prepared = lock(&core.prepared);
+        prepared.place = Place::Numbers;
+        prepared.was_removed = true;
+    }
     let mut made = make(core).unwrap_or_else(|error| Made {
         problems: vec![error.to_string()],
         ..Made::default()
@@ -382,8 +399,18 @@ pub(crate) fn refresh(core: &Core) {
         lock(&core.prepared).choice = None;
         made.problems.push("Nothing is chosen yet.".to_owned());
     }
+    match routes::chosen(core) {
+        Ok(chosen) => made.chosen_place = chosen,
+        Err(error) => made.problems.push(error.to_string()),
+    }
+    if lock(&core.prepared).was_removed {
+        made.remarks.push(
+            "The route you had chosen was removed. The ride goes along the flat road.".to_owned(),
+        );
+    }
     lock(&core.prepared).made = made;
     show(core);
+    routes::show(core);
 }
 
 fn make(core: &Core) -> Result<Made> {
@@ -524,6 +551,7 @@ pub(crate) fn show(core: &Core) {
         can_start: made.ride.is_some() && missing.is_empty(),
         ride: made.ride.clone(),
         place: prepared.place.clone(),
+        chosen_place: made.chosen_place.clone(),
         course: made.course.clone(),
         power_source: source,
         power_sources: power_sources(),
@@ -698,7 +726,54 @@ impl App {
 
     /// Chooses where to ride.
     pub fn choose_place(&self, place: Place) -> Reply<()> {
-        self.prepare(move |prepared| prepared.place = place)
+        self.prepare(move |prepared| {
+            prepared.place = place;
+            prepared.was_removed = false;
+        })
+    }
+
+    /// The worlds and routes to choose from, while they are looked at.
+    #[must_use]
+    pub fn route_picker(&self) -> Watch<RoutePickerState> {
+        self.core().states.route_picker.watch()
+    }
+
+    /// Shows the worlds and routes to choose from, with their previews, until
+    /// [`close_routes`](Self::close_routes).
+    pub fn open_routes(&self) -> Reply<()> {
+        self.look_at_routes(true)
+    }
+
+    /// Puts them away again.
+    pub fn close_routes(&self) -> Reply<()> {
+        self.look_at_routes(false)
+    }
+
+    fn look_at_routes(&self, is_open: bool) -> Reply<()> {
+        self.submit(move |core| {
+            core.looks().routes = is_open;
+            routes::show(core);
+            Ok(())
+        })
+    }
+
+    /// Chooses the route to ride along and the world it goes through, by the identifiers
+    /// they have in [`RoutePickerState`]. A course that was chosen as the ride
+    /// itself gives way to a free ride along the new route.
+    pub fn choose_route(&self, world_id: Option<String>, route_id: String) -> Reply<()> {
+        self.submit(move |core| {
+            let place = routes::find(core, world_id.as_deref(), &route_id)?;
+            {
+                let mut prepared = lock(&core.prepared);
+                prepared.place = place;
+                prepared.was_removed = false;
+                if matches!(prepared.choice, Some(RideChoice::Course(_))) {
+                    prepared.choice = Some(RideChoice::Free);
+                }
+            }
+            refresh(core);
+            Ok(())
+        })
     }
 
     /// Chooses whose power counts in the next ride.

@@ -19,7 +19,6 @@ use coach_app_core::{App, CourseChoice};
 use coach_core::model::{ProfileField, ProfileValue, ProposalStatus};
 use coach_core::units::Watts;
 use coach_devices::transport::sim::{HEART_RATE, SimTransport, TRAINER};
-use coach_session::Resumption;
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
 
 fn minutes(minutes: u64) -> Duration {
@@ -292,9 +291,13 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     bench.assert_trainer_is_free();
     assert_eq!(app.notices().latest().notices.len(), 0);
 
-    app.carry_on(&ride.directory, Resumption::default())
-        .await
-        .unwrap();
+    // As an interface does it: with what the first offer has ready.
+    let offers = app.launched().latest().unfinished[0].offers.clone();
+    assert!(offers.iter().all(|offer| offer.refused_text.is_none()));
+    assert_eq!(offers.len(), 4);
+    let command = offers[0].command.clone().unwrap();
+    let command = serde_json::from_value(command.into()).unwrap();
+    app.dispatch(command).await.unwrap();
     assert!(app.launched().latest().unfinished.is_empty());
     tokio::time::sleep(Duration::from_secs(5)).await;
     // Pedalling is enough.
@@ -333,6 +336,18 @@ async fn an_interrupted_ride_is_saved_or_discarded() {
     assert_eq!(ride.efforts_text, None);
     // There is no step to begin again.
     assert_eq!(ride.carrying_on.as_ref().unwrap().places.len(), 1);
+    // The same as offers, ready to be sent: without devices it cannot go on yet.
+    let told: Vec<_> = ride.offers.iter().map(|offer| &*offer.label).collect();
+    assert_eq!(
+        told,
+        ["Carry on where it stopped", "Save ride", "Discard ride"]
+    );
+    let carry_on = &ride.offers[0];
+    let missing = ride.carrying_on.as_ref().unwrap().missing.join(" ");
+    assert_eq!(carry_on.refused_text.as_ref(), Some(&missing));
+    assert!(carry_on.is_advised && !missing.is_empty());
+    let question = ride.offers[2].confirm_text.as_ref();
+    assert_eq!(question, Some(&ride.discard_question));
     let id = app.save_unfinished(&ride.directory).await.unwrap();
     assert!(app.launched().latest().unfinished.is_empty());
     let calendar = app.calendar().latest();
@@ -495,8 +510,10 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     let why = live.standstill.clone().unwrap();
     assert_eq!(
         (live.is_paused, &*why.title, &*why.explanation),
-        (true, "Paused", "You stopped pedalling. Pedal to go on.")
+        (true, "Paused", "You stopped pedalling. Pedal to carry on.")
     );
+    // Who stands still is not told that he is under his target.
+    assert!(live.target_w.is_some() && live.adherence_text.is_none());
     assert_eq!(live.power_source_text, "Pedals");
     bench.sim.set_cadence(85.0);
     let end = bench.end().await;

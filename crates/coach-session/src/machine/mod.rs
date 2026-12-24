@@ -537,7 +537,7 @@ impl RideMachine {
             return;
         }
         let sample = self.history_sample(timer);
-        self.history.push(sample);
+        self.history.push(sample, self.step_position());
         let Some(road) = &self.road else { return };
         let is_over = road.is_over();
         self.record(road.record());
@@ -1207,13 +1207,18 @@ impl RideMachine {
     // ---- For the view -------------------------------------------------------
 
     fn step_position(&self) -> Option<StepPosition> {
-        let snapshot = self.engine.snapshot();
-        snapshot.step.map(|index| StepPosition {
-            index,
-            elapsed: snapshot.time_in_step,
-            remaining: snapshot.time_left_in_step,
-        })
+        step_position(&self.engine)
     }
+}
+
+/// Where in the workout it is, if there is one.
+fn step_position(engine: &Engine) -> Option<StepPosition> {
+    let snapshot = engine.snapshot();
+    snapshot.step.map(|index| StepPosition {
+        index,
+        elapsed: snapshot.time_in_step,
+        remaining: snapshot.time_left_in_step,
+    })
 }
 
 impl From<Order> for TrainerCommand {

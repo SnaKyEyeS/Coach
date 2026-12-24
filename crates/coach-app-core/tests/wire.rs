@@ -9,10 +9,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
+mod settle;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use coach_app_core::CourseChoice;
@@ -73,15 +74,29 @@ fn shorten(value: &mut Value) {
     }
 }
 
+/// Makes the example files again, if that is asked for.
+fn write_golden(files: &[(&str, &BTreeMap<String, Value>)], directories: &[&Path]) {
+    if std::env::var_os("COACH_WRITE_GOLDEN").is_none() {
+        return;
+    }
+    let read = |file: &str| {
+        let text = std::fs::read_to_string(golden(file)).unwrap_or_else(|_| "{}".to_owned());
+        serde_json::from_str::<BTreeMap<String, Value>>(&text).unwrap()
+    };
+    let files = files.iter();
+    let (names, mut examples): (Vec<&str>, Vec<_>) = files
+        .map(|&(file, examples)| (file, (read(file), examples.clone())))
+        .unzip();
+    settle::settle(&mut examples, directories);
+    for (file, (_, examples)) in names.into_iter().zip(examples) {
+        let text = serde_json::to_string_pretty(&examples).unwrap();
+        std::fs::write(golden(file), text + "\n").unwrap();
+    }
+}
+
 /// Holds an example file to the types: it reads as `T`, which writes the same.
 fn check_golden<T: Serialize + DeserializeOwned>(file: &str, examples: &BTreeMap<String, Value>) {
-    let path = golden(file);
-    if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let text = serde_json::to_string_pretty(examples).unwrap();
-        std::fs::write(&path, text + "\n").unwrap();
-    }
-    let text = std::fs::read_to_string(&path).unwrap();
+    let text = std::fs::read_to_string(golden(file)).unwrap();
     let kept: BTreeMap<String, Value> = serde_json::from_str(&text).unwrap();
     let names = |examples: &BTreeMap<String, Value>| -> BTreeSet<String> {
         examples.keys().cloned().collect()
@@ -261,6 +276,12 @@ fn commands() -> Vec<Command> {
         C::ChoosePlace {
             place: Place::Course(CourseChoice::Library(id("course"))),
         },
+        C::OpenRoutes,
+        C::CloseRoutes,
+        C::ChooseRoute {
+            world_id: Some("round_hill".to_owned()),
+            route_id: "main".to_owned(),
+        },
         C::ChoosePowerSource {
             source: PowerSource::PowerMeter,
         },
@@ -305,6 +326,7 @@ fn every_command_and_choice_can_be_sent() {
     let unknown = serde_json::from_str::<Command>("\"no_such_command\"");
     let known = unknown.unwrap_err().to_string().matches('`').count() / 2 - 1;
     assert_eq!(examples.len(), known, "a command has no example");
+    write_golden(&[("commands.json", &examples)], &[]);
     check_golden::<Command>("commands.json", &examples);
 
     let hill = CourseChoice::MadeUp(vec![(500.0, 0.0), (800.0, 6.0)]);
@@ -406,9 +428,16 @@ async fn every_state_answer_and_failure_can_be_sent() {
                 "asked about the calendar" => ["sync"].contains(&&*area),
                 "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
                 "changed without asking" => ["proposals", "calendar"].contains(&&*area),
-                "paused" => ["live_ride"].contains(&&*area),
+                "paused" => ["live_ride", "ride_curve"].contains(&&*area),
                 "after a test" => ["rider"].contains(&&*area),
-                "in a world" => ["live_ride", "ride_setup", "preparation"].contains(&&*area),
+                "in a world" => [
+                    "live_ride",
+                    "ride_setup",
+                    "ride_road",
+                    "preparation",
+                    "route_picker",
+                ]
+                .contains(&&*area),
                 _ => true,
             };
             if !is_kept {
@@ -511,6 +540,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
     })
     .await;
     bench.end().await;
+    // It is measured on the side as well, sooner or later.
+    app.measure_data().await.unwrap();
     take("after the ride");
 
     let planned = app.review().latest().ride().unwrap().id;
@@ -520,12 +551,23 @@ async fn every_state_answer_and_failure_can_be_sent() {
     })
     .await;
     ask(Command::StartRide).await;
-    bench.ride_for(Duration::from_secs(480)).await;
+    // Well inside a step: at its edge the same second does not always show the same.
+    bench.ride_for(Duration::from_secs(520)).await;
     bench.sim.set_cadence(0.0);
     let mut live = app.live_ride();
     live.until(|state| state.ride.as_ref().is_some_and(|ride| ride.is_paused))
         .await
         .unwrap();
+    // The simulated pedals are never quite at zero: until they say that nobody pedals.
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    live.until(|state| {
+        state
+            .ride
+            .as_ref()
+            .is_some_and(|ride| ride.power_zone.is_none())
+    })
+    .await
+    .unwrap();
     take("paused");
     bench.sim.set_cadence(85.0);
     app.act(RideAction::Save);
@@ -613,8 +655,10 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let trainer = cards.find(|card| card.release.is_some()).unwrap();
     let address = trainer.address.clone();
     ask(Command::ReleaseTrainer { address }).await;
+    ask(Command::OpenRoutes).await;
     ask(Command::StartRide).await;
-    bench.ride_for(Duration::from_secs(100)).await;
+    // On the way up the hill, not where it turns.
+    bench.ride_for(Duration::from_secs(70)).await;
     take("in a world");
     let copy = tempfile::tempdir().unwrap();
     common::copy(bench.root.path(), copy.path());
@@ -650,6 +694,10 @@ async fn every_state_answer_and_failure_can_be_sent() {
         known,
         "an answer has no example: {:?}",
         answers.keys()
+    );
+    write_golden(
+        &[("states.json", &states), ("answers.json", &answers)],
+        &[bench.root.path(), copy.path()],
     );
     check_golden::<Snapshot>("states.json", &states);
     check_golden::<Answer>("answers.json", &answers);
@@ -710,6 +758,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
         failures.insert(json["kind"].as_str().unwrap().to_owned(), json);
     }
     assert_eq!(failures.len(), 12, "{:?}", failures.keys());
+    write_golden(&[("failures.json", &failures)], &[bench.root.path()]);
     check_golden::<Failure>("failures.json", &failures);
 }
 
@@ -756,7 +805,7 @@ async fn a_ride_goes_on_without_anybody_and_whoever_comes_late_sees_it() {
     }
     assert_eq!(
         news.keys().copied().collect::<Vec<_>>(),
-        [Area::Readings, Area::LiveRide]
+        [Area::Readings, Area::RideCurve, Area::LiveRide]
     );
     assert!(news[&Area::Readings] <= 61, "{news:?}");
     assert!(news[&Area::LiveRide] >= 59, "{news:?}");

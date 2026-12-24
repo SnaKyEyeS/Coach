@@ -11,7 +11,7 @@ use coach_session::{RideSnapshot, RideState, Step, StepTarget};
 use serde::{Deserialize, Serialize};
 
 use crate::view::format::length;
-use crate::view::strip::{Block, Stretch, ZoneNumber, blocks};
+use crate::view::strip::{Block, Stretch, ZoneNumber, blocks, top};
 use crate::wire::Span;
 
 /// Up to so many steps of a round are named in the text of a set: "3 × 10 / 5 min". Of
@@ -106,14 +106,23 @@ pub(super) fn target_text(ride: &RideSnapshot, step: &Step) -> String {
     }
 }
 
-/// The steps side by side.
-pub(super) fn strip(ride: &RideSnapshot, ftp: Watts, zones: &PowerZones) -> Vec<Block> {
+fn stretches(ride: &RideSnapshot) -> Vec<Stretch> {
     let stretch = |step: &Step| Stretch {
         duration: step.length(),
         watts: aims(ride, step).map(|(from, to)| (from.as_f64(), to.as_f64())),
     };
-    let stretches: Vec<Stretch> = ride.steps.iter().map(stretch).collect();
-    blocks(&stretches, ftp, zones)
+    ride.steps.iter().map(stretch).collect()
+}
+
+/// The steps side by side.
+pub(super) fn strip(ride: &RideSnapshot, ftp: Watts, zones: &PowerZones) -> Vec<Block> {
+    blocks(&stretches(ride), ftp, zones)
+}
+
+/// The watts that reach the top of the strip; none without a workout.
+pub(super) fn full_height(ride: &RideSnapshot) -> Option<f64> {
+    let ftp = ride.ftp.filter(|_| !ride.steps.is_empty())?;
+    Some(top(&stretches(ride), ftp) * ftp.as_f64())
 }
 
 /// The sets of a workout, as the steps they are made of.

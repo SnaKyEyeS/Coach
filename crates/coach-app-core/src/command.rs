@@ -255,6 +255,13 @@ pub enum Command {
     ChoosePlace {
         place: Place,
     },
+    OpenRoutes,
+    CloseRoutes,
+    ChooseRoute {
+        /// None: without a world.
+        world_id: Option<String>,
+        route_id: String,
+    },
     ChoosePowerSource {
         source: PowerSource,
     },
@@ -563,6 +570,11 @@ impl App {
             C::MeasureData => self.answer(self.measure_data(), done),
             C::Choose { ride } => self.answer(self.choose(ride), done),
             C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
+            C::OpenRoutes => self.answer(self.open_routes(), done),
+            C::CloseRoutes => self.answer(self.close_routes(), done),
+            C::ChooseRoute { world_id, route_id } => {
+                self.answer(self.choose_route(world_id, route_id), done)
+            }
             C::ChoosePowerSource { source } => self.answer(self.choose_power_source(source), done),
             C::ChooseIntensity { percent } => self.answer(self.choose_intensity(percent), done),
             C::OverrideRide { overrides } => self.answer(self.override_ride(overrides), done),

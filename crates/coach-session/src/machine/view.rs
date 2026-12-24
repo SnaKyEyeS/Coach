@@ -78,6 +78,7 @@ impl RideMachine {
             control: self.control_status(),
             alerts: self.alerts().into(),
             history: self.history.shared(),
+            ridden: self.history.ridden(),
         }
     }
 

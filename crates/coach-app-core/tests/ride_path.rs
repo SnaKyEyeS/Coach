@@ -551,6 +551,12 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
     let cards = &calendar.day(TODAY).unwrap().cards;
     assert_eq!(cards.len(), 5);
     assert!(cards.iter().all(|card| card.numbers.load.is_none()));
+    let why = |card: &coach_app_core::calendar::CalendarCard| card.numbers.no_ftp_text.clone();
+    assert!(
+        cards
+            .iter()
+            .all(|card| why(card).unwrap().contains("no load"))
+    );
     assert_eq!(app.fitness().latest().rides_without_load, 5);
 
     // Set later, it changes no ride that is over, even if they are all read again.
@@ -565,6 +571,30 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
     assert_eq!(setup["ride"]["ftp_w"], 190);
     assert!(setup["ride"]["no_ftp_text"].is_null());
     assert!(wire(bench.live())["power_zone"].is_number());
+    app.close().await;
+}
+
+/// Two rides on simulated devices are never quite the same: how many seconds pass between a
+/// command and the ride hangs on the threads of the store. What is worked out from one
+/// recording is the same every time, to the last digit.
+#[tokio::test(start_paused = true)]
+async fn the_same_recording_gives_the_same_numbers_every_time() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    bench.free_ride(300).await;
+    app.act(RideAction::Save);
+    bench.end().await;
+    let numbers = || {
+        app.calendar().latest().day(TODAY).unwrap().cards[0]
+            .numbers
+            .clone()
+    };
+    let before = numbers();
+    assert!(before.load.unwrap() > 1.0 && before.no_ftp_text.is_none());
+    for _ in 0..5 {
+        app.reindex_rides().await.unwrap();
+        assert_eq!(numbers(), before);
+    }
     app.close().await;
 }
 

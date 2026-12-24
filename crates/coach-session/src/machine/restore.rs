@@ -228,7 +228,7 @@ impl Past {
         if !self.history.is_due(timer) {
             return;
         }
-        self.history.push(HistorySample {
+        let sample = HistorySample {
             at: std::time::Duration::from_secs(timer.as_secs()),
             power: self.power.latest(self.at),
             target: match self.engine.planned_setpoint() {
@@ -239,7 +239,9 @@ impl Past {
                 .heart_rate
                 .filter(|&(_, at)| elapsed(at, self.at) <= LIFETIME)
                 .map(|(bpm, _)| bpm),
-        });
+        };
+        self.history
+            .push(sample, super::step_position(&self.engine));
     }
 
     fn is_expected(&self, entry: &Entry) -> bool {

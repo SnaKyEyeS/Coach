@@ -454,7 +454,7 @@ fn heart_rate_zones(ride: &Replayed, rider: &RiderOn) -> Vec<ZoneTime> {
 
 /// Said of a ride that began without an FTP. Its numbers are made from its own
 /// recording, so what the rider sets later never comes into them.
-const JUDGED_WITHOUT_FTP: &str = "Your FTP was not set when you rode this: it has no zones, no intensity and no load. Setting \
+pub(crate) const JUDGED_WITHOUT_FTP: &str = "Your FTP was not set when you rode this: it has no zones, no intensity and no load. Setting \
      it now does not change that.";
 
 /// The zones of the day, with the FTP the ride was ridden at. None without one.

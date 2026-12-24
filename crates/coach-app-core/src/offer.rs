@@ -10,7 +10,7 @@
 //! out, like any other.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::command::Command;
 
@@ -23,7 +23,7 @@ pub struct Offer {
     pub label: String,
     /// The command to send, as it is. None if the rider has to give something first, such
     /// as a name or a day: `action` says what.
-    pub command: Option<Value>,
+    pub command: Option<Map<String, Value>>,
     /// Why it cannot be done now, in a sentence; none if it can. The button is there, and
     /// cannot be pressed.
     pub refused_text: Option<String>,
@@ -42,6 +42,10 @@ pub struct Offer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
+    /// Take this one of several.
+    Choose,
+    /// Take it out of the app's data.
+    Remove,
     /// Look for devices.
     Search,
     /// Stop that.
@@ -60,7 +64,7 @@ pub enum Action {
     Start,
     /// Stop its clock.
     Pause,
-    /// Go on after a pause.
+    /// Carry on after a pause, or with a ride that was interrupted.
     GoOn,
     /// Go to the next step of the workout.
     Skip,
@@ -82,12 +86,22 @@ pub enum Action {
     Discard,
 }
 
+/// A command as it is sent, always an object: `{"stop_search": null}` where there is nothing
+/// to say with it, and not the bare word, which is read as well.
+fn ready(command: &Command) -> Option<Map<String, Value>> {
+    // A command is plain data: there is nothing to fail.
+    match serde_json::to_value(command).ok()? {
+        Value::Object(command) => Some(command),
+        Value::String(word) => Some(Map::from_iter([(word, Value::Null)])),
+        _ => None,
+    }
+}
+
 impl Offer {
     /// Something that can be done now, with the command that does it.
     pub(crate) fn new(action: Action, label: impl Into<String>, command: Command) -> Self {
         Self {
-            // A command is plain data: there is nothing to fail.
-            command: serde_json::to_value(command).ok(),
+            command: ready(&command),
             ..Self::to_ask(action, label)
         }
     }
@@ -112,5 +126,21 @@ impl Offer {
             refused_text: reason.map(Into::into),
             ..self
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ready_command_is_an_object_that_is_read_back() -> Result<(), serde_json::Error> {
+        let address = "00:11:22:33:44:55".to_owned();
+        for command in [Command::StopSearch, Command::ForgetDevice { address }] {
+            let offer = Offer::new(Action::Forget, "Do it", command.clone());
+            let sent = Value::from(offer.command.unwrap_or_default()).to_string();
+            assert_eq!(serde_json::from_str::<Command>(&sent)?, command, "{sent}");
+        }
+        Ok(())
     }
 }

@@ -13,7 +13,7 @@ mod gdscript;
 mod shape;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use coach_app_core::wire::AreaState;
 use serde_json::Value;
@@ -191,7 +191,7 @@ fn listed() -> BTreeMap<String, (u8, Option<String>)> {
 /// How many there were when the list was begun, and how many had nothing in their place.
 /// These numbers go down with the list and never up.
 const LISTED: usize = 106;
-const OPEN: usize = 86;
+const OPEN: usize = 81;
 
 #[test]
 fn no_new_field_breaks_a_rule() {
@@ -280,6 +280,38 @@ fn every_field_is_always_there() {
         }
     }
     assert_eq!(left_out.into_iter().collect::<Vec<_>>(), LEFT_OUT);
+}
+
+/// Within the layer a class would hide one of the interface with the same name, and Godot
+/// refuses that. The core's names stay: the interface gives its own another one.
+#[test]
+fn no_class_of_the_layer_has_the_name_of_one_of_the_interface() {
+    fn named(directory: &Path, names: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                named(&path, names);
+            } else if path.extension().is_some_and(|extension| extension == "gd") {
+                let script = std::fs::read_to_string(&path).unwrap();
+                let lines = script
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("class_name "));
+                let name = |line: &str| line.split_whitespace().next().map(str::to_owned);
+                names.extend(lines.filter_map(name));
+            }
+        }
+    }
+    let mut theirs = BTreeSet::new();
+    named(&beside("../../../godot"), &mut theirs);
+    assert!(theirs.contains("CoreTypes"), "{theirs:?}");
+    let layer = std::fs::read_to_string(beside("../../../godot/ui/data/core/core_types.gd"));
+    let layer = layer.unwrap();
+    let classes = layer.lines().filter_map(|line| line.strip_prefix("class "));
+    let twice: Vec<_> = classes
+        .map(|line| line.trim_end_matches(':'))
+        .filter(|name| theirs.contains(*name))
+        .collect();
+    assert_eq!(twice, [""; 0], "give the interface's class another name");
 }
 
 /// The layer the interface reads the states through is that of the types of now.

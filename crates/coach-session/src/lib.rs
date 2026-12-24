@@ -58,7 +58,7 @@ pub use session::{
 pub use sleep::{SleepMeter, SystemSleep};
 pub use snapshot::{
     ControlStatus, CourseProgress, DeviceStatus, HistorySample, LinkState, PauseCause,
-    PowerReading, ResistanceStatus, RideSnapshot, RideState, Step, StepPosition, StepTarget,
-    total_duration,
+    PowerReading, ResistanceStatus, RiddenSecond, RideSnapshot, RideState, Step, StepPosition,
+    StepTarget, total_duration,
 };
 pub use zone::Zone;

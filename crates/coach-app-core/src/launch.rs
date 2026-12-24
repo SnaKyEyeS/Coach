@@ -21,11 +21,12 @@ use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
 use crate::app::{App, Core};
-use crate::command::CarryOnFrom;
+use crate::command::{CarryOnFrom, Command};
 use crate::context::RideContext;
 use crate::efforts::{self, Effort};
 use crate::error::{AppError, Result};
 use crate::ftp_test;
+use crate::offer::{Action, Offer};
 use crate::prepare::{DeviceReadiness, readiness, usual_source};
 use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
@@ -84,6 +85,54 @@ pub struct UnfinishedRide {
     /// What to ask before it is discarded: "Discard 41 minutes of riding? This cannot
     /// be undone."
     pub discard_question: String,
+    /// What can be done with it: carry on from one place or another, save it, discard it.
+    pub offers: Vec<Offer>,
+}
+
+impl UnfinishedRide {
+    /// Needs the rest of it, with the devices as they are now.
+    fn offers(&self) -> Vec<Offer> {
+        let directory = || self.directory.clone();
+        let carry_on = |from| Command::CarryOn {
+            directory: directory(),
+            from,
+        };
+        let mut offers = Vec::new();
+        match &self.carrying_on {
+            Some(on) => offers.extend(on.places.iter().map(|place| {
+                let label = match place.from {
+                    CarryOnFrom::SameSecond => "Carry on where it stopped",
+                    CarryOnFrom::StepStart => "Carry on from the beginning of the step",
+                };
+                let missing = (!on.missing.is_empty()).then(|| on.missing.join(" "));
+                Offer {
+                    about_text: Some(place.text.clone()),
+                    is_advised: place.from == CarryOnFrom::SameSecond,
+                    ..Offer::new(Action::GoOn, label, carry_on(place.from))
+                }
+                .unless(missing)
+            })),
+            None => offers.push(
+                Offer::new(Action::GoOn, "Carry on", carry_on(CarryOnFrom::SameSecond))
+                    .unless(self.cannot_carry_on.clone()),
+            ),
+        }
+        let save = Command::SaveUnfinished {
+            directory: directory(),
+        };
+        offers.push(Offer {
+            is_advised: self.carrying_on.is_none(),
+            ..Offer::new(Action::Save, "Save ride", save)
+        });
+        let discard = Command::DiscardUnfinished {
+            directory: directory(),
+        };
+        offers.push(Offer {
+            confirm_text: Some(self.discard_question.clone()),
+            ..Offer::new(Action::Discard, "Discard ride", discard)
+        });
+        offers
+    }
 }
 
 /// What carrying an interrupted ride on means.
@@ -314,8 +363,9 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
     let powers: Vec<_> = ride.seconds().map(|second| second.power).collect();
     let strip: Vec<Stretch> = steps.iter().map(stretch).collect();
     let started_at = offset.to_datetime(at(ride.started_at));
-    Ok(Some(Found {
+    let mut found = Found {
         ride: UnfinishedRide {
+            offers: Vec::new(),
             directory: name_of(dir),
             title: workout.map_or_else(|| "Free ride".to_owned(), |w| w.name.clone()),
             when: when(started_at, offset.to_datetime(interrupted_at)),
@@ -345,7 +395,9 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
         },
         trainer,
         is_over,
-    }))
+    };
+    found.ride.offers = found.ride.offers();
+    Ok(Some(found))
 }
 
 fn needs_trainer(context: Option<&RideContext>, ftp: i16) -> bool {
@@ -383,6 +435,7 @@ pub(crate) fn show_devices(core: &Core) {
                 let now = carrying_on(core, trainer.is_none_or(|trainer| trainer.is_required));
                 (shown.devices, shown.missing) = (now.devices, now.missing);
             }
+            ride.offers = ride.offers();
             ride
         });
         state.unfinished = shown.collect();

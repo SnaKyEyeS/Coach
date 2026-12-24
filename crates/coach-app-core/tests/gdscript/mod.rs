@@ -277,6 +277,7 @@ fn hint(shape: &Shape) -> Option<String> {
             return Some(format!("One of {}{or_null}.", words.join(", ")));
         }
         Kind::Object { .. } if shape.is_optional => return Some("May be null.".to_owned()),
+        Kind::Map(_) => "a dictionary",
         Kind::Any => "anything",
         _ => return None,
     };

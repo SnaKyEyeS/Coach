@@ -11,8 +11,8 @@ CalendarCard.moved_from                  4
 CalendarState.month                      4
 CalendarState.month_after                4
 CalendarState.month_before               4
-CarryingOn.places                        7
-CarryOnPlace.label                       7
+CarryingOn.places                        7  -> UnfinishedRide.offers
+CarryOnPlace.label                       7  -> Offer.label
 ChangeLine.day                           4
 ChosenRide.kind                          5
 ChosenRide.planned_day                   4
@@ -57,7 +57,7 @@ PlanWeek.label                           4
 PlanWeek.monday                          4
 PreparationState.can_start               7
 PreparationState.failure                 8
-PreparationState.place                   5
+PreparationState.place                   5  -> PreparationState.chosen_place, RouteChoice.is_chosen
 PreparationState.power_sources           7
 ProfileEntry.from                        4
 ProfileEntry.value                       5
@@ -104,9 +104,9 @@ SystemState.data_size                    1
 SystemState.unavailable                  8
 TestOffer.unavailable                    8
 Transfer.problem                         8
-UnfinishedRide.cannot_carry_on           7
+UnfinishedRide.cannot_carry_on           7  -> Offer.refused_text
 UnfinishedRide.directory                 8
-UnfinishedRide.discard_question          7
+UnfinishedRide.discard_question          7  -> Offer.confirm_text
 UnfinishedRide.when                      4
 UseItem.label                            7  -> DeviceCard.use_offers
 Week.monday                              4

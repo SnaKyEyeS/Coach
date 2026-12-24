@@ -8,9 +8,10 @@ use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_session::{PauseCause, RideSnapshot, RideState, Step, StepTarget};
 
+use super::graph::Graph;
 use super::offers::offers;
 use super::workout::{strip, workout};
-use super::{AlertText, LiveRide, Progress, RideSetup};
+use super::{AlertText, LiveRide, Progress, RideRoad, RideSetup, road};
 use crate::course::{Loaded, ahead};
 use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
 use crate::preview::zone_times;
@@ -85,7 +86,12 @@ impl Stage {
         }
     }
 
-    pub(super) fn live(&self, ride: &RideSnapshot) -> LiveRide {
+    pub(super) fn road(&self, launch: &Launch) -> Option<RideRoad> {
+        let road = self.course.as_ref()?;
+        Some(road::road(road, launch.context.world.clone()))
+    }
+
+    pub(super) fn live(&self, ride: &RideSnapshot, graph: &mut Graph) -> LiveRide {
         let zones = &self.rider.power_zones;
         let on_bar = |watts: Watts| Some(position(watts, ride.ftp?, zones));
         let zone = |watts: Watts| power_zone(zones, watts.as_f64(), ride.ftp?);
@@ -124,7 +130,9 @@ impl Stage {
         let (step, next) = (ride.current_step(), ride.next_step());
         let next_length = next.map(|step| length(step.length()));
         let next_aim = next.map(|step| target_text(ride, step.target, false));
+        // Who stands still is not told that he is under his target.
         let adherence = pedalled
+            .filter(|_| !progress(ride.state).is_paused())
             .zip(ride.target)
             .map(|(power, target)| adherence(power, target));
         let power_source = PowerSource::of_trainer(ride.power.is_trainer);
@@ -204,6 +212,8 @@ impl Stage {
             altitude_m: ride.course.map(|course| course.altitude.0),
             gradient_percent: ride.course.map(|course| course.gradient.0),
             ahead: place.map(|(_, _, ahead)| ahead).unwrap_or_default(),
+            road: self.course.as_ref().and_then(|road| road::live(road, ride)),
+            graph: graph.now(ride, self.course.as_ref()),
             alerts: ride
                 .alerts
                 .iter()

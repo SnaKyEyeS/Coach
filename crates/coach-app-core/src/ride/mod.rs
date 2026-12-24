@@ -3,9 +3,12 @@
 //! (`trainer`).
 
 mod awake;
+mod curve;
 mod drawn;
+mod graph;
 mod home;
 mod offers;
+mod road;
 mod trainer;
 mod workout;
 
@@ -41,7 +44,10 @@ use awake::Awake;
 use drawn::{Stage, Turn};
 use home::bring_home;
 
+pub use curve::RideCurve;
+pub use graph::{GraphReason, GraphShows, RideGraph};
 pub(crate) use home::{finish_what_was_left, keep, take_in};
+pub use road::{ClimbStage, ClimbStretch, LiveClimb, LiveRoad, Profile, RideRoad, RoadClimb};
 pub use trainer::ReleaseOffer;
 pub(crate) use trainer::{free_as_soon_as_it_is_there, release_offer};
 pub use workout::{RideSet, RideStep, RideWorkout};
@@ -143,6 +149,20 @@ pub struct RideSetup {
     pub world: Option<String>,
 }
 
+/// The road of the ride; nothing without a ride, or without a road.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RideRoadState {
+    /// The road.
+    pub road: Option<Arc<RideRoad>>,
+}
+
+/// What was ridden so far, for the graph; nothing without a ride.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RideCurveState {
+    /// The ride.
+    pub ride: Option<RideCurve>,
+}
+
 /// The ride as it is now; nothing without one.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct LiveRideState {
@@ -178,8 +198,8 @@ impl Progress {
                 "Start pedalling",
                 "The clock starts with your first strokes.",
             ),
-            Self::Paused => ("Paused", "The clock waits until you go on."),
-            Self::PausedNotPedalling => ("Paused", "You stopped pedalling. Pedal to go on."),
+            Self::Paused => ("Paused", "The clock waits until you carry on."),
+            Self::PausedNotPedalling => ("Paused", "You stopped pedalling. Pedal to carry on."),
             Self::PausedTrainerLost => ("Paused", "The trainer is lost. The clock waits for it."),
             Self::Finished => ("Workout finished", "Save the ride, or discard it."),
         };
@@ -320,6 +340,11 @@ pub struct LiveRide {
     pub gradient_percent: Option<f32>,
     /// The next kilometre of it.
     pub ahead: Vec<Ahead>,
+    /// Where on its road the ride is; none in a ride without one.
+    pub road: Option<LiveRoad>,
+    /// The part of the workout or of the road that the graph shows now; none in a ride that
+    /// has neither.
+    pub graph: Option<RideGraph>,
     /// What the rider has to know now, the most important first.
     pub alerts: Vec<AlertText>,
 }
@@ -411,6 +436,18 @@ impl App {
     #[must_use]
     pub fn ride_setup(&self) -> Watch<RideSetupState> {
         self.core().states.ride_setup.watch()
+    }
+
+    /// The road of the ride: its profile and its climbs. It does not change.
+    #[must_use]
+    pub fn ride_road(&self) -> Watch<RideRoadState> {
+        self.core().states.ride_road.watch()
+    }
+
+    /// What was ridden so far, for the graph and the times in the zones.
+    #[must_use]
+    pub fn ride_curve(&self) -> Watch<RideCurveState> {
+        self.core().states.ride_curve.watch()
     }
 
     /// The ride as it is now: the only state that changes several times a second.
@@ -669,7 +706,12 @@ async fn accompany(
         rider: launch.rider.clone(),
         course: launch.course.clone(),
     };
+    states.ride_road.publish(RideRoadState {
+        road: stage.road(&launch).map(Arc::new),
+    });
     let mut set_up_for = None;
+    let mut told = None;
+    let mut graph = graph::Graph::default();
     let mut was_discarded = false;
     let mut verdict = None;
     let gives_up = launch.protocol.and_then(|protocol| protocol.gives_up());
@@ -685,8 +727,15 @@ async fn accompany(
             });
             set_up_for = Some(turn);
         }
+        let now = curve::Told::of(&snapshot);
+        if told.as_ref() != Some(&now) {
+            states.ride_curve.publish(RideCurveState {
+                ride: Some(curve::curve(&snapshot)),
+            });
+            told = Some(now);
+        }
         states.live_ride.publish(LiveRideState {
-            ride: Some(stage.live(&snapshot)),
+            ride: Some(stage.live(&snapshot, &mut graph)),
         });
         // Last: who sees it finds the other two.
         states.ride.publish(RideStage::Riding);
@@ -775,6 +824,8 @@ async fn after_a_defect(app: &App, dir: RideDir) {
 fn has_ended(core: &Core, stage: RideStage) {
     *lock(&core.ride) = None;
     core.states.ride_setup.publish(RideSetupState::default());
+    core.states.ride_curve.publish(RideCurveState::default());
+    core.states.ride_road.publish(RideRoadState::default());
     core.states.live_ride.publish(LiveRideState::default());
     core.states.ride.publish(stage);
 }
