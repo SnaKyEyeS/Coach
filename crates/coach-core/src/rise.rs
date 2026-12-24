@@ -7,7 +7,7 @@
 //!
 //! | | Virtual gears | Real gears |
 //! |---|---|---|
-//! | The speed | The cadence tells it as long as the cranks drive the wheel, whose one gear is known. Else as with real gears | What the trainer tells of its wheel, and not less than its road and the rider's power make it ([`speed_held`]) |
+//! | The speed | The cadence tells it as long as the cranks drive the wheel, whose one gear is known. Else as with real gears | What the trainer tells of its wheel, or what the rider's power and the trainer's road have made of it, if that is more ([`Wheel`]) |
 //! | They slow down | The cadence falls ([`Legs::are_slowing`]): there is one gear, so the wheel does as well | The wheel does ([`Wheel::is_slowing`]). The cadence falls with every harder gear, without anybody slowing down. Only where the trainer tells no speed it is all there is |
 //! | They rest | The power is 0, or the cadence, whichever is told first ([`Legs::are_resting`]) | The same |
 //!
@@ -179,17 +179,91 @@ impl Legs {
     }
 }
 
-/// What is known of the trainer's wheel.
-#[derive(Debug, Clone, Default)]
+/// Mass of the flywheel of a KICKR CORE 2 with a Zwift Cog while it simulates a road, as felt
+/// at the speed of its wheel, in kg: fitted to the first two rides with gears (2026-12-24; 56 to
+/// 69 kg), where ERG mode had shown 24 to 27.
+pub const FLYWHEEL: f64 = 62.0;
+/// The least force of a trainer's brake, in newtons, whatever road it has: a KICKR CORE 2 told
+/// a road without any resistance took 90 to 110 W at 90 to 96 rpm.
+const LEAST_FORCE: f64 = 8.0;
+/// Faster than this no wheel is taken to turn, in m/s.
+const FASTEST: f64 = 25.0;
+/// In such steps it is reckoned on, in seconds.
+const STEP: f64 = 0.1;
+
+/// Between which speeds a wheel is that is reckoned on from its energy, in m/s. What it had
+/// before that is not known: it may have stood, or have been as fast as the power holds it. The
+/// longer it is reckoned on, the less that matters, and the two come together.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reckoned {
+    /// It is at least this fast.
+    pub least: f64,
+    /// And at most this.
+    pub most: f64,
+}
+
+/// What is known of the trainer's wheel: what the trainer tells, and what follows from the
+/// energy that goes in and out.
+///
+/// Whether a trainer tells a wrong speed cannot be seen from the speed: a steady one is steady,
+/// too. But the rider's power goes into the wheel, the road that the trainer has takes it out
+/// again, and what is left over speeds the wheel up, no faster than its mass allows. A wheel
+/// that is reckoned on like that needs nobody to tell its speed. When the rider pushes harder it
+/// gains speed as the real one does, and not at once what he would come to in the end.
+///
+/// It is as good as what goes into it: the mass of the flywheel is that of one trainer, and the
+/// trainer's brake may be off by some percent.
+#[derive(Debug, Clone)]
 pub struct Wheel {
     told: Recent,
-    held: Recent,
+    flywheel: f64,
+    /// As it is reckoned to be, and when.
+    reckoned: Option<(Reckoned, Instant)>,
 }
 
 impl Wheel {
+    /// One with a flywheel of this mass, as felt at its speed.
+    #[must_use]
+    pub fn new(flywheel: f64) -> Self {
+        Self {
+            told: Recent::default(),
+            flywheel: flywheel.max(1.0),
+            reckoned: None,
+        }
+    }
+
     /// The speed that the trainer tells.
     pub fn turn(&mut self, speed: MetresPerSecond, at: Instant) {
         self.told.tell(speed.0, at);
+    }
+
+    /// Goes on to this moment with the rider's power, none if it is not known, against the
+    /// force that the trainer's road makes at a speed. A road may go down, but a trainer does
+    /// not push.
+    pub fn roll(&mut self, power: Option<Watts>, road: impl Fn(f64) -> f64, now: Instant) {
+        let Some(power) = power else {
+            self.reckoned = None;
+            return;
+        };
+        let power = power.as_f64().max(0.0);
+        let force = |speed: f64| road(speed).max(LEAST_FORCE);
+        let before = self
+            .reckoned
+            .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS);
+        let begin = || Reckoned {
+            least: 0.0,
+            most: speed_in_the_end(power, force),
+        };
+        let (mut wheel, at) = before.unwrap_or_else(|| (begin(), now));
+        let passed = now.millis_since(at) as f64 / 1000.0;
+        let steps = (passed / STEP).ceil();
+        for _ in 0..steps as u32 {
+            for speed in [&mut wheel.least, &mut wheel.most] {
+                let gain = (power / speed.max(1.0) - force(*speed)) / self.flywheel;
+                *speed = (*speed + gain * passed / steps).clamp(0.0, FASTEST);
+            }
+        }
+        self.reckoned = Some((wheel, now));
     }
 
     /// The speed the trainer told, if that is not long ago.
@@ -198,22 +272,19 @@ impl Wheel {
         self.told.now(now).map(f64::from)
     }
 
-    /// The speed to work with: the one told, and not less than it must be by the rider's power
-    /// and the road that the trainer has, `held`. Whether a trainer tells a wrong speed cannot
-    /// be seen from the speed: a steady one is steady, too. But one that is 0, or too low for
-    /// the power that goes into the wheel, would make every force look cheap. What was held a
-    /// moment ago counts, for the wheel is heavy. None if there is neither.
-    pub fn speed(&mut self, held: Option<f64>, now: Instant) -> Option<f64> {
-        if let Some(held) = held {
-            self.held.tell(held as f32, now);
-        }
-        let held = self.held.now(now).map(|_| {
-            let speeds = self.held.readings.iter().map(|&(speed, _)| speed);
-            f64::from(speeds.fold(0.0, f32::max))
-        });
-        match (self.told(now), held) {
-            (Some(told), Some(held)) => Some(told.max(held)),
-            (told, held) => told.or(held),
+    /// As it is reckoned to be, if the power is known.
+    #[must_use]
+    pub fn reckoned(&self) -> Option<Reckoned> {
+        self.reckoned.map(|(wheel, _)| wheel)
+    }
+
+    /// The speed to work with: the one told, or the most that it is reckoned to have if that is
+    /// more. One that is too low would make every force look cheap. None if there is neither.
+    #[must_use]
+    pub fn speed(&self, now: Instant) -> Option<f64> {
+        match (self.told(now), self.reckoned()) {
+            (Some(told), Some(reckoned)) => Some(told.max(reckoned.most)),
+            (told, reckoned) => told.or(reckoned.map(|wheel| wheel.most)),
         }
     }
 
@@ -225,17 +296,13 @@ impl Wheel {
     }
 }
 
-/// Faster than this no wheel is taken to turn, in m/s.
-const FASTEST: f64 = 25.0;
-
 /// The speed at which this force, one that grows with it, takes so many watts.
-#[must_use]
-pub fn speed_held(power: Watts, force: impl Fn(f64) -> f64) -> f64 {
+fn speed_in_the_end(power: f64, force: impl Fn(f64) -> f64) -> f64 {
     let (mut low, mut high) = (0.0, FASTEST);
     // To a millimetre a second.
     for _ in 0..15 {
         let middle = f64::midpoint(low, high);
-        if force(middle) * middle > power.as_f64() {
+        if force(middle) * middle > power {
             high = middle;
         } else {
             low = middle;
@@ -377,59 +444,96 @@ mod tests {
         assert!(legs.are_resting(Instant(6000)));
     }
 
-    #[test]
-    fn a_wheel_is_not_slower_than_its_road_and_the_power_make_it() {
-        // 200 W against 10 N and the wind.
-        let held = speed_held(Watts(200), |speed| 10.0 + 0.1 * speed * speed);
-        assert!(
-            (held * (10.0 + 0.1 * held * held) - 200.0).abs() < 1.0,
-            "{held}"
-        );
-        assert!(speed_held(Watts(200), |_| 0.0) > FASTEST * 0.99);
+    /// 10 N and the wind.
+    fn road(speed: f64) -> f64 {
+        10.0 + 0.1 * speed * speed
+    }
 
-        let mut wheel = Wheel::default();
-        assert_eq!(wheel.speed(None, Instant(0)), None);
+    #[test]
+    fn a_wheel_is_reckoned_from_the_energy_that_goes_in_and_out() {
+        let power = |speed: f64| Watts::rounded(road(speed) * speed);
+        let mut wheel = Wheel::new(60.0);
+        assert_eq!(wheel.speed(Instant(0)), None);
+        // It begins where the power holds it, and stays there.
+        let reckoned = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.most);
+        let least = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.least);
+        for second in 0..20 {
+            wheel.roll(Some(power(9.0)), road, Instant(second * 1000));
+            assert!(
+                (reckoned(&wheel) - 9.0).abs() < 0.05,
+                "{}",
+                reckoned(&wheel)
+            );
+            // Or it stood, which matters less and less.
+            assert!(second > 0 || least(&wheel) < 0.1);
+            assert!(second < 19 || least(&wheel) > 7.0, "{}", least(&wheel));
+        }
+        // 200 W more are 200 J in a second, for a wheel that has 2430: 0.36 m/s, not the 13 m/s
+        // that they would come to.
+        let more = Watts(power(9.0).0 + 200);
+        wheel.roll(Some(more), road, Instant(20_000));
+        assert!(
+            (reckoned(&wheel) - 9.36).abs() < 0.05,
+            "{}",
+            reckoned(&wheel)
+        );
+        // Without power it slows down, and does not stop at once.
+        for second in 21..24 {
+            wheel.roll(Some(Watts(0)), road, Instant(second * 1000));
+        }
+        assert!(
+            (8.3..8.7).contains(&reckoned(&wheel)),
+            "{}",
+            reckoned(&wheel)
+        );
+        // Nobody knows the power any more.
+        wheel.roll(None, road, Instant(25_000));
+        assert_eq!(wheel.reckoned(), None);
+    }
+
+    #[test]
+    fn a_descent_does_not_push_the_wheel() {
+        let mut wheel = Wheel::new(60.0);
+        for second in 0..60 {
+            wheel.roll(
+                Some(Watts(80)),
+                |speed| 0.05 * speed * speed - 40.0,
+                Instant(second * 1000),
+            );
+        }
+        // 80 W against the least that a brake takes.
         assert!(
             wheel
-                .speed(Some(9.0), Instant(0))
-                .is_some_and(|speed| speed > 8.9)
+                .reckoned()
+                .is_some_and(|wheel| (wheel.most - 10.0).abs() < 0.1)
         );
-        // It says 0, or stands at too little.
-        wheel.turn(MetresPerSecond(0.0), Instant(500));
-        assert!(
-            wheel
-                .speed(Some(9.0), Instant(500))
-                .is_some_and(|speed| speed > 8.9)
-        );
-        // Heavier now: it does not stop at once.
-        assert!(
-            wheel
-                .speed(Some(6.0), Instant(1000))
-                .is_some_and(|speed| speed > 8.9)
-        );
-        assert!(
-            wheel
-                .speed(Some(6.0), Instant(4000))
-                .is_some_and(|speed| speed < 6.1)
-        );
-        wheel.turn(MetresPerSecond(12.0), Instant(4000));
-        assert!(
-            wheel
-                .speed(Some(6.0), Instant(4500))
-                .is_some_and(|speed| speed > 11.9)
-        );
+    }
+
+    #[test]
+    fn the_larger_of_the_two_speeds_counts() {
+        let mut wheel = Wheel::new(60.0);
+        let power = Some(Watts::rounded(road(9.0) * 9.0));
+        // It tells 0, or stands at too little.
+        for (at, told) in [(0, 0.0), (1000, 2.0)] {
+            wheel.turn(MetresPerSecond(told), Instant(at));
+            wheel.roll(power, road, Instant(at));
+            assert!(wheel.speed(Instant(at)).is_some_and(|speed| speed > 8.9));
+        }
+        wheel.turn(MetresPerSecond(12.0), Instant(2000));
+        wheel.roll(power, road, Instant(2000));
+        assert!(wheel.speed(Instant(2000)).is_some_and(|speed| speed > 11.9));
         // What was told long ago is not known any more.
-        assert!(
-            wheel
-                .speed(Some(6.0), Instant(8500))
-                .is_some_and(|speed| speed < 6.1)
-        );
-        assert_eq!(wheel.speed(None, Instant(20_000)), None);
+        for second in 3..8 {
+            wheel.roll(power, road, Instant(second * 1000));
+        }
+        assert!(wheel.speed(Instant(7000)).is_some_and(|speed| speed < 9.1));
+        wheel.roll(None, road, Instant(8000));
+        assert_eq!(wheel.speed(Instant(8000)), None);
     }
 
     #[test]
     fn a_wheel_slows_down_by_its_own_speed() {
-        let mut wheel = Wheel::default();
+        let mut wheel = Wheel::new(FLYWHEEL);
         assert_eq!(wheel.is_slowing(Instant(0)), None);
         for (second, speed) in [(0, 11.0), (1, 10.9), (2, 10.8)] {
             wheel.turn(MetresPerSecond(speed), Instant(second * 1000));

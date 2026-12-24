@@ -662,6 +662,40 @@ async fn after_a_refusal_the_last_setting_that_was_taken_counts() {
     assert_eq!(last(), Some(vec![0x05, 100, 0]));
 }
 
+/// What is put back on a new connection counts as taken, too; and a setting that was taken once
+/// and is refused now is not wanted for ever.
+#[tokio::test(start_paused = true)]
+async fn what_a_restoration_finds_is_noted() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    let last = || b.sim.control_writes(TRAINER).last().cloned();
+    trainer.set_target_power(Watts(100)).await.unwrap();
+    // Asked for while nobody was there.
+    b.sim.fail_connects(TRAINER, 1);
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 1).await;
+    let missed = trainer.set_target_power(Watts(150)).await;
+    assert_eq!(missed, Err(ControlError::NotConnected));
+    run(&mut b.events, 20).await;
+    assert_eq!(last(), Some(vec![0x05, 150, 0]));
+
+    b.sim.answer_next(TRAINER, ResultCode::InvalidParameter);
+    let refused = trainer.set_target_power(Watts(3000)).await;
+    assert_eq!(refused, Err(ControlError::InvalidParameter));
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 20).await;
+    assert_eq!(last(), Some(vec![0x05, 150, 0]));
+
+    b.sim.drop_link(TRAINER);
+    b.sim.answer_next(TRAINER, ResultCode::InvalidParameter);
+    run(&mut b.events, 20).await;
+    let writes = b.sim.control_writes(TRAINER).len();
+    b.sim.drop_link(TRAINER);
+    run(&mut b.events, 20).await;
+    let again = b.sim.control_writes(TRAINER);
+    assert_eq!(again[writes..], [vec![0x00]], "only control is asked for");
+}
+
 /// What counted before the load was taken off does not come back with a later refusal.
 #[tokio::test(start_paused = true)]
 async fn a_refusal_does_not_bring_back_what_was_before_a_release() {

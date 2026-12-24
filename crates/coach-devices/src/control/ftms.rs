@@ -32,12 +32,28 @@ pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// How many times a command that failed or went unanswered is sent.
 const ATTEMPTS: u32 = 4;
 const RETRY_DELAY: Duration = Duration::from_millis(500);
-/// In this time a setting that is sent is answered or given up, all attempts together.
-pub const SETTING_ANSWERED_WITHIN: Duration = Duration::from_millis(
-    ATTEMPTS as u64 * (DEFAULT_COMMAND_TIMEOUT.as_millis() as u64 + RETRY_DELAY.as_millis() as u64),
-);
-/// The same for a release: control asked for, then every step of the ladder.
-pub const RELEASE_ANSWERED_WITHIN: Duration = Duration::from_secs(40);
+/// In this time a setting that is sent is answered or given up, all attempts together. It may
+/// have to wait for others before it: an earlier command, a request for control, the start of a
+/// session, each of which is given up as late. So this is no bound on how long an answer can take,
+/// but on how long a trainer can be silent before the first of them has failed.
+pub const SETTING_ANSWERED_WITHIN: Duration = times(attempt_of(DEFAULT_COMMAND_TIMEOUT), ATTEMPTS);
+/// The same for a release, which waits for nothing but a moment: control asked for as often as
+/// it is refused, then every step of the ladder once.
+pub const RELEASE_ANSWERED_WITHIN: Duration = OVERTAKE_GRACE
+    .saturating_add(times(attempt_of(DEFAULT_COMMAND_TIMEOUT), RELEASE_ATTEMPTS))
+    .saturating_add(times(
+        DEFAULT_COMMAND_TIMEOUT,
+        ReleaseStep::DEFAULT_ORDER.len() as u32,
+    ));
+
+const fn attempt_of(timeout: Duration) -> Duration {
+    timeout.saturating_add(RETRY_DELAY)
+}
+
+const fn times(duration: Duration, count: u32) -> Duration {
+    duration.saturating_mul(count)
+}
+
 /// How often a step of a release is tried when it cannot even be written. One
 /// that is refused or goes unanswered is not repeated: the next may work.
 const RELEASE_ATTEMPTS: u32 = 3;

@@ -20,7 +20,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::RidingParameters;
-use coach_core::rise::{Air, Legs, Rise, Wheel, speed_held};
+use coach_core::rise::{Air, FLYWHEEL, Legs, Rise, Wheel};
 use coach_core::road_load::{RoadLoad, air_left};
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
@@ -102,7 +102,7 @@ impl Direct {
             wish: None,
             config,
             riding: *riding,
-            wheel: Wheel::default(),
+            wheel: Wheel::new(FLYWHEEL),
             legs: Legs::default(),
             value: 0.0,
             taken: 0.0,
@@ -182,17 +182,21 @@ impl Direct {
         self.load(self.target(road.gradient), air_left(road.shelter()))
     }
 
-    /// The speed of the trainer's wheel: as it says, and not less than its road and the rider's
-    /// power make it. If neither is known it is taken for a usual one, or for that of the
-    /// bicycle if that is faster: without a power the bicycle rolls to a stop.
-    fn wheel_speed(&mut self, bicycle: MetresPerSecond, now: Instant) -> f64 {
-        // A trainer does not push.
-        let slope = f64::from(self.value.max(0.0)) / 100.0 + self.riding.rolling_resistance;
+    /// Reckons the trainer's wheel on with the road that it has had until now.
+    fn roll_the_wheel(&mut self, now: Instant) {
+        let slope = f64::from(self.value) / 100.0 + self.riding.rolling_resistance;
         let slope = self.riding.mass * GRAVITY * slope;
         let wind = 0.5 * self.wind_resistance(self.air.given().unwrap_or(1.0));
-        let power = self.legs.power(now).filter(|watts| watts.0 > 0);
-        let held = power.map(|watts| speed_held(watts, |speed| slope + wind * speed * speed));
-        let speed = self.wheel.speed(held, now);
+        let power = self.legs.power(now);
+        self.wheel
+            .roll(power, |speed| slope + wind * speed * speed, now);
+    }
+
+    /// The speed of the trainer's wheel. If nothing is known of it, it is taken for a usual one,
+    /// or for that of the bicycle if that is faster: without a power the bicycle rolls to a
+    /// stop.
+    fn wheel_speed(&self, bicycle: MetresPerSecond, now: Instant) -> f64 {
+        let speed = self.wheel.speed(now);
         speed.unwrap_or(f64::from(bicycle.0).max(USUAL_SPEED))
     }
 
@@ -302,6 +306,7 @@ impl Direct {
             return Decision::Tell(Order::Release);
         }
 
+        self.roll_the_wheel(now);
         let target = road.gradient.0;
         let is_light = situation.is_trainer_lost || situation.is_pedalling != Some(true);
         let wanted = air_left(road.shelter());
