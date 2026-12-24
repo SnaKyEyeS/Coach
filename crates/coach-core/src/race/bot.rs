@@ -191,11 +191,6 @@ impl Bot {
         self.style.traits()
     }
 
-    #[cfg(test)]
-    pub(super) fn legs(&self) -> &Legs {
-        &self.legs
-    }
-
     pub(super) fn legs_mut(&mut self) -> &mut Legs {
         &mut self.legs
     }

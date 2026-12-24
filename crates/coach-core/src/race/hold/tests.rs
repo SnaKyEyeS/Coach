@@ -1,9 +1,8 @@
-//! One rider behind one wheel, second by second.
+//! One rider behind one wheel, second by second: what he holds, passes and loses. That none of
+//! it gives him energy is tested on whole races.
 #![allow(clippy::unwrap_used)]
 
 use core::time::Duration;
-
-use proptest::prelude::*;
 
 use super::*;
 use crate::course::Course;
@@ -32,8 +31,6 @@ struct Pair {
     /// What it gains, in m/s every second.
     wheel_gaining: f64,
     seconds: f64,
-    pushed_j: f64,
-    taken_j: f64,
     road: Road,
 }
 
@@ -51,8 +48,6 @@ impl Pair {
             wheel_speed: SPEED,
             wheel_gaining: 0.0,
             seconds: 0.0,
-            pushed_j: 0.0,
-            taken_j: 0.0,
             road: Road::new(course, 1e5),
         }
     }
@@ -115,8 +110,6 @@ impl Pair {
         self.bike = ride(&self.bike, help.braking_n);
         let taken_j = motion(&free) - motion(&self.bike);
         self.hold.book(help.push_w * STEP_S, taken_j);
-        self.pushed_j += help.push_w * STEP_S;
-        self.taken_j += taken_j;
         self.aside_m += (help.line_m - self.aside_m).clamp(-0.08, 0.08);
         self.wheel_speed += self.wheel_gaining * STEP_S;
         self.wheel_m += self.wheel_speed * STEP_S;
@@ -220,7 +213,6 @@ fn a_little_less_loses_it_too_in_the_end() {
     pair.ride(30, |_| 200.0);
     pair.ride(300, |_| 145.0);
     assert!(pair.gap() > 20.0, "{}", pair.gap());
-    assert!(pair.pushed_j <= pair.taken_j);
 }
 
 /// On the edge between passing and not, he does one of them, and not both in turn.
@@ -237,28 +229,6 @@ fn on_the_edge_it_does_not_go_back_and_forth() {
             before = pair.hold.stance();
         }
         assert!(changes <= 4, "{power} W: {changes}");
-    }
-}
-
-proptest! {
-    /// Rule 4: what is added was taken before, whatever he does.
-    #[test]
-    fn it_gives_nothing_that_it_did_not_take(
-        gap in 0.0_f64..5.0,
-        powers in prop::collection::vec(
-            (prop_oneof![100.0_f64..300.0, Just(0.0), 0.0_f64..2000.0], 1_u32..80), 1..30
-        ),
-    ) {
-        let mut pair = Pair::new(gap);
-        for (power, steps) in powers {
-            for _ in 0..steps {
-                pair.step(power.floor());
-                prop_assert!(pair.taken_j >= 0.0);
-                prop_assert!(pair.pushed_j <= pair.taken_j + 1e-6);
-                prop_assert!((0.0..=MOST_KEPT).contains(&pair.hold.kept_j()));
-                prop_assert!(pair.bike.state().speed_mps.is_finite());
-            }
-        }
     }
 }
 

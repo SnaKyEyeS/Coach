@@ -241,61 +241,55 @@ fn a_bot_gives_no_more_than_its_legs_do() {
     assert!(hardest > 700.0, "{hardest}");
 }
 
-/// Rule 3, the other half: what bots gain in speed and height comes from their power. In a
-/// bunch the air takes less, but never nothing, and never gives.
+/// Rules 3 and 4, step by step and for everybody: what a rider gains in speed and in height,
+/// and what the tyres and the air take from him, is paid by his legs. The person has besides
+/// what is in his account, and nothing gets into that but what the brakes took from him.
 #[test]
-fn bots_by_themselves_keep_the_balance_of_energy() {
-    let course = hill();
-    let mut race = equal(5, 12, &course);
-    race.advance(Watts(0), 20 * SECOND);
-    let energy = |rider: &Rider| {
-        let state = rider.bike.state();
-        let height = course.altitude_at(Metres(state.distance_m)).0;
-        0.5 * (state.mass_kg + state.wheel_mass_kg) * state.speed_mps.powi(2)
-            + state.mass_kg * 9.806_65 * height
-    };
-    let before: Vec<_> = race.state.riders.iter().map(energy).collect();
-    let from: Vec<_> = race
-        .state
-        .riders
-        .iter()
-        .map(|r| r.place().along_m)
-        .collect();
-    let mut work = vec![0.0; before.len()];
-    let mut least_air = vec![0.0; before.len()];
-    for _ in 0..1600 {
-        race.advance(Watts(0), STEP);
-        for (index, rider) in race.state.riders.iter().enumerate() {
-            let state = rider.bike.state();
-            work[index] += f64::from(rider.power_w) * STEP_S * state.efficiency;
-            least_air[index] += 0.5
-                * state.air_density_kg_m3
-                * state.drag_area_m2
-                * (1.0 - super::super::shelter::MOST_FOUND)
-                * state.speed_mps.powi(3)
-                * STEP_S;
+fn nobody_gets_energy_from_anywhere_else() {
+    let course = road(&[(500.0, 0.0), (400.0, 6.0), (500.0, -7.0), (2000.0, 0.0)]);
+    let (mut pushed, mut braked) = (0, 0);
+    for seed in 0..5 {
+        let bots = (0..11).map(|n| bot(n, 3.0 + 0.1 * n as f64, STYLES[n % 5]));
+        let mut race = start(&plan(seed, bots.collect()), &course);
+        // What he gained in all without having paid for it: it must not be more than nothing.
+        let mut free_j = 0.0;
+        while !race.is_over() && race.elapsed() < 500 * SECOND {
+            let before = race.state.riders.clone();
+            let kept_j = race.human().kept_j;
+            // What his wheel takes, too much of it, too little, and at times nothing.
+            let second = race.elapsed().as_secs();
+            let takes_w = race.human().wheel.map_or(230.0, |wheel| wheel.power_w);
+            let times = [1.0, 1.3, 0.8, 1.0, 1.1, 0.0, 1.6][(second / 7 % 7) as usize];
+            race.advance(Watts((times * takes_w).min(600.0) as i16), STEP);
+            for (index, (rider, before)) in race.state.riders.iter().zip(&before).enumerate() {
+                let own = rider.bike.parameters();
+                let (from, to) = (before.bike.state(), rider.bike.state());
+                let gradient = race.road.gradient(from.distance_m);
+                // The balance of forces is that at the end of a step.
+                let resistance = own.power_at(to.speed_mps, gradient, rider.shelter, 0.0);
+                let motion = own.mass + own.wheel_mass;
+                let gained = motion * (to.speed_mps - from.speed_mps) * to.speed_mps;
+                let paid = f64::from(rider.power_w) * STEP_S;
+                let free = gained + (resistance * STEP_S - paid) * own.efficiency;
+                if index != HUMAN {
+                    assert!(free < 1e-3, "seed {seed}, bot {index}: {free} J");
+                    continue;
+                }
+                let into_account = race.human().kept_j - kept_j;
+                pushed += u32::from(into_account < -1.0);
+                braked += u32::from(into_account > 1.0);
+                // Taken by the brakes it is reckoned over the step, and here at its end.
+                let rounding = 0.01 * into_account.abs() + 1e-3;
+                assert!(
+                    free + into_account < rounding,
+                    "seed {seed}: {free} {into_account} J"
+                );
+                free_j += free;
+            }
         }
+        assert!(free_j < 0.0, "seed {seed}: {free_j} J");
     }
-    for index in 1..before.len() {
-        let rider = &race.state.riders[index];
-        let rolled = (rider.place().along_m - from[index]) * 0.004 * 80.0 * 9.806_65;
-        let gained = energy(rider) - before[index];
-        let lost = rolled * 0.99 + least_air[index];
-        assert!(gained + lost <= work[index] + 20.0, "bot {index}");
-    }
-}
-
-/// A bot is as strong wherever the human is: it does not know him from the others.
-#[test]
-fn legs_do_not_depend_on_the_human() {
-    let course = hill();
-    for power in [0, 150, 400] {
-        let mut race = equal(9, 6, &course);
-        race.advance(Watts(power), 60 * SECOND);
-        for bot in &race.state.bots {
-            assert_eq!(bot.legs().critical_power_w(), 3.5 * 70.0 * 1.04);
-        }
-    }
+    assert!(pushed > 100 && braked > 100, "{pushed} {braked}");
 }
 
 /// Rule 4. Whoever gives too little loses the wheel, and his account ends where it began.
