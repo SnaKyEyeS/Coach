@@ -147,7 +147,8 @@ pub enum Input {
     Command(RideCommand),
     /// A device said something.
     Device(DeviceEvent),
-    /// How an [`Order`] went. One overtaken by a newer one needs no answer.
+    /// How an [`Order`] went. One overtaken by a newer one needs no answer; one that comes
+    /// all the same changes nothing.
     TrainerAnswer(Answer),
     /// The computer slept for so long. To be given with the time of falling
     /// asleep, before any other input; later times count the sleep.
@@ -169,6 +170,8 @@ pub enum Order {
 /// What became of an order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
+    /// The number the order was given with.
+    pub number: u64,
     /// The order.
     pub order: Order,
     /// The outcome.
@@ -203,7 +206,13 @@ pub enum Effect {
     /// Write this to the journal.
     Record(Entry),
     /// Tell the trainer.
-    Trainer(Order),
+    Trainer {
+        /// Counts the orders of the ride, from 1. The answer has it, too: two orders may
+        /// be the same.
+        number: u64,
+        /// What it is to do.
+        order: Order,
+    },
     /// Tell whoever gave the command that it did nothing, and why.
     Refuse(Refusal),
     /// The ride is over: free the trainer and close everything. Always the last
@@ -231,9 +240,9 @@ pub enum SetupError {
 /// Another program has taken the trainer.
 #[derive(Debug, Clone, Copy)]
 struct Taken {
-    /// Whether the trainer has been told something since. Its answer to what it was told
-    /// before says nothing about whose it is now.
-    is_told: bool,
+    /// How many orders had been given by then. That one of them was still carried out says
+    /// nothing about whose the trainer is now.
+    after_order: u64,
     /// Since when it is ours again.
     back_since: Option<Instant>,
 }
@@ -268,6 +277,8 @@ pub struct RideMachine {
     recorded_target: journal::Setpoint,
     /// What the trainer was last told to hold.
     held: Option<Load>,
+    /// How many orders the trainer was given.
+    orders_given: u64,
     commands_held_until: Instant,
     /// Why the trainer did not do what it was told.
     refusal: Option<Arc<str>>,
@@ -371,6 +382,7 @@ impl RideMachine {
             commands_held_until: now,
             refusal: None,
             taken: None,
+            orders_given: 0,
             failures: 0,
             step_began: now,
             still_since: None,
@@ -987,7 +999,7 @@ impl RideMachine {
                 // nothing, and it is asked for again before the next one.
                 Notice::ControlLost if self.held.is_some() => {
                     self.taken = Some(Taken {
-                        is_told: false,
+                        after_order: self.orders_given,
                         back_since: None,
                     });
                 }
@@ -1225,11 +1237,12 @@ impl RideMachine {
                 Order::Hold(load) => Some(load),
                 Order::Release => None,
             };
-            if let Some(taken) = &mut self.taken {
-                taken.is_told = true;
-            }
+            self.orders_given += 1;
             self.record(Body::Command(order.into()));
-            self.effects.push(Effect::Trainer(order));
+            self.effects.push(Effect::Trainer {
+                number: self.orders_given,
+                order,
+            });
         } else if order.is_some() {
             // Not told: it has to be asked for again.
             self.resistance.forget_command();
@@ -1246,16 +1259,24 @@ impl RideMachine {
     }
 
     fn trainer_answer(&mut self, answer: Answer) {
+        // It was under way when a newer order was given: what the trainer makes of that one
+        // is still to be heard.
+        let is_overtaken = answer.number < self.orders_given;
         let (result, how, error) = match answer.reply {
+            Reply::Done(how) if is_overtaken => (AnswerResult::Done, how, None),
+            Reply::Kept if is_overtaken => (AnswerResult::Kept, None, None),
+            Reply::Failed(reason) if is_overtaken => (AnswerResult::Failed, None, Some(reason)),
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
                 self.resistance.command_taken(answer.order);
                 match answer.order {
-                    Order::Hold(_) if self.taken.is_some_and(|taken| taken.is_told) => {
-                        self.has_trainer_back();
+                    Order::Hold(_) => {
+                        let is_since = |taken: Taken| answer.number > taken.after_order;
+                        if self.taken.is_some_and(is_since) {
+                            self.has_trainer_back();
+                        }
                     }
-                    Order::Hold(_) => {}
                     Order::Release => self.taken = None,
                 }
                 (AnswerResult::Done, how, None)
@@ -1279,7 +1300,7 @@ impl RideMachine {
             command: answer.order.into(),
             result,
             how: how.map(str::to_owned),
-            count: error.is_some().then_some(self.failures),
+            count: (error.is_some() && !is_overtaken).then_some(self.failures),
             error,
         }));
     }
