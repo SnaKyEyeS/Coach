@@ -92,6 +92,7 @@ fn start(session: Option<&str>) -> Start {
         session: session.map(str::to_owned),
         digest: "FTP 210 W.".to_owned(),
         model: String::new(),
+        effort: String::new(),
     }
 }
 
@@ -378,7 +379,49 @@ async fn the_rider_s_model_is_the_one_run() {
         ..start(None)
     });
     finish(backend.send("Hi".to_owned())).await;
-    assert!(bench.file("args.txt").contains("--model\nopus"));
+    let given = bench.file("args.txt");
+    assert!(given.contains("--model\nopus"), "{given}");
+    // What he has not chosen is the usual one.
+    assert!(given.contains("--effort\nmedium"), "{given}");
+}
+
+#[tokio::test]
+async fn the_rider_s_effort_is_told_and_the_conversation_goes_on() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    finish(backend.send("Hi".to_owned())).await;
+    // Another effort is another child that takes the same conversation up.
+    backend.start(Start {
+        effort: "xhigh".to_owned(),
+        ..start(Some("session-1"))
+    });
+    let events = finish(backend.send("Think harder".to_owned())).await;
+    assert_eq!(failure(&events), None);
+    let given = bench.file("args.txt");
+    assert!(given.contains("--effort\nxhigh"), "{given}");
+    assert!(given.contains("--resume\nsession-1"), "{given}");
+}
+
+#[tokio::test]
+async fn a_claude_code_that_does_not_know_the_effort_says_so() {
+    let bench = Bench::new();
+    for session in [None, Some("session-1")] {
+        let mut backend = bench.backend();
+        backend.start(Start {
+            effort: "fake:unknown".to_owned(),
+            ..start(session)
+        });
+        let events = finish(backend.send("Hi".to_owned())).await;
+        assert_eq!(failure(&events), Some(FailureKind::Outdated));
+        let Some(TurnEvent::Failed(failure)) = events.last() else {
+            panic!("{events:?}");
+        };
+        assert!(failure.message.contains("too old"), "{failure:?}");
+        assert!(!failure.message.contains("--"), "{failure:?}");
+        // Asked once, not again without the conversation.
+        assert_eq!(bench.file("starts.txt").lines().count(), 1);
+        std::fs::remove_file(bench.directory.path().join("workspace/starts.txt")).unwrap();
+    }
 }
 
 /// The next step of a sign-in, with a limit.

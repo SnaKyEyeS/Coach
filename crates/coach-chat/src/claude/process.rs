@@ -8,9 +8,10 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
 
@@ -46,6 +47,8 @@ struct Running {
     child: Child,
     stdin: ChildStdin,
     lines: Lines<BufReader<ChildStdout>>,
+    /// Whether it refused to start because it does not know an option.
+    refusal: JoinHandle<bool>,
     /// It has shown what it can use, in an earlier turn.
     is_checked: bool,
 }
@@ -58,6 +61,8 @@ pub(super) struct State {
     digest: String,
     /// The rider's choice; empty for the configured one.
     model: String,
+    /// The same for the effort.
+    effort: String,
     /// The child has not been told the digest it needs.
     needs_digest: bool,
 }
@@ -150,12 +155,23 @@ pub(super) fn cannot_start(error: &io::Error) -> Failure {
     }
 }
 
-fn spawn(config: &ClaudeConfig, model: &str, session: Option<&str>) -> Result<Running, Failure> {
-    let model = if model.is_empty() {
-        &config.model
-    } else {
-        model
-    };
+/// Whether the child says on its way out that it does not know an option. What it says may
+/// name files of the user's: nothing of it is kept or shown.
+async fn refuses(mut errors: ChildStderr) -> bool {
+    const MOST: u64 = 4096;
+    let mut said = Vec::new();
+    let _ = (&mut errors).take(MOST).read_to_end(&mut said).await;
+    // The rest is read as well, or a talkative child would wait for it.
+    let _ = tokio::io::copy(&mut errors, &mut tokio::io::sink()).await;
+    String::from_utf8_lossy(&said).contains("unknown option")
+}
+
+fn spawn(
+    config: &ClaudeConfig,
+    (model, effort): (&str, &str),
+    session: Option<&str>,
+) -> Result<Running, Failure> {
+    let or = |chosen: &str, usual: &str| if chosen.is_empty() { usual } else { chosen }.to_owned();
     let mut command = command(config)?;
     let servers = write_secret(config).map_err(|error| cannot_start(&error))?;
     let allowed: Vec<String> = coach_mcp::tools()
@@ -174,14 +190,17 @@ fn spawn(config: &ClaudeConfig, model: &str, session: Option<&str>) -> Result<Ru
         // Anything not allowed here is refused, never asked about.
         .args(["--permission-mode", "dontAsk"])
         .args(["--allowedTools", &allowed.join(",")])
-        .args(["--model", model])
+        .args(["--model", &or(model, &config.model)])
+        .args(["--effort", &or(effort, &config.effort)])
         .args(["--system-prompt", &format!("{}{PANEL}", coach_mcp::brief())])
-        .stdin(Stdio::piped());
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped());
     if let Some(session) = session {
         command.args(["--resume", session]);
     }
     let mut child = command.spawn().map_err(|error| cannot_start(&error))?;
-    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+    let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+    let (Some(stdin), Some(stdout), Some(stderr)) = pipes else {
         return Err(Failure::new(
             FailureKind::Stopped,
             "Claude Code cannot be spoken to.",
@@ -191,6 +210,7 @@ fn spawn(config: &ClaudeConfig, model: &str, session: Option<&str>) -> Result<Ru
         child,
         stdin,
         lines: BufReader::new(stdout).lines(),
+        refusal: tokio::spawn(refuses(stderr)),
         is_checked: false,
     })
 }
@@ -226,6 +246,7 @@ impl State {
         self.session = start.session;
         self.digest = start.digest;
         self.model = start.model;
+        self.effort = start.effort;
     }
 
     pub(super) async fn stop(&mut self) {
@@ -293,7 +314,11 @@ impl State {
         }
         let is_resuming = self.session.is_some();
         self.needs_digest = !is_resuming;
-        self.child = Some(spawn(config, &self.model, self.session.as_deref())?);
+        self.child = Some(spawn(
+            config,
+            (&self.model, &self.effort),
+            self.session.as_deref(),
+        )?);
         Ok(is_resuming)
     }
 
@@ -373,15 +398,20 @@ impl State {
                 })
             }
             Ending::Closed => {
-                let status = match self.child.take() {
-                    Some(mut running) => timeout(PATIENCE, running.child.wait())
-                        .await
-                        .ok()
-                        .and_then(Result::ok),
-                    None => None,
+                let (status, is_refused) = match self.child.take() {
+                    Some(mut running) => {
+                        let status = timeout(PATIENCE, running.child.wait()).await;
+                        let refusal = timeout(PATIENCE, running.refusal).await;
+                        let is_refused = matches!(refusal, Ok(Ok(true)));
+                        (status.ok().and_then(Result::ok), is_refused)
+                    }
+                    None => (None, false),
                 };
                 if is_interrupted {
                     Attempt::Over(TurnEvent::Cancelled)
+                } else if is_refused && !turn.reading.is_begun {
+                    // Before the conversation is given up for lost: it is not to blame.
+                    Attempt::Over(TurnEvent::Failed(outdated()))
                 } else if is_resuming && !turn.reading.is_begun {
                     Attempt::SessionLost
                 } else {
@@ -450,6 +480,14 @@ impl<'a> Turn<'a> {
             |at| at + self.config.interrupt_limit,
         )
     }
+}
+
+fn outdated() -> Failure {
+    Failure::new(
+        FailureKind::Outdated,
+        "This version of Claude Code is too old for the coach: it does not know something the \
+         app asks of it, such as the coach's effort. Update Claude Code, then try again.",
+    )
 }
 
 fn stopped(status: Option<std::process::ExitStatus>) -> Failure {
