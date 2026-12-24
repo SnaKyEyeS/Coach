@@ -66,6 +66,12 @@ impl Legs {
         self.reserve.critical_power_w()
     }
 
+    /// What can be spent of the reserve until so much of it is left, from 0 to 1; in joules.
+    #[must_use]
+    pub fn spare_j(&self, left: f64) -> f64 {
+        (self.reserve.left_j() - left * self.reserve.full_j()).max(0.0)
+    }
+
     /// How much of the reserve is left, from 0 to 1.
     #[must_use]
     pub fn freshness(&self) -> f64 {

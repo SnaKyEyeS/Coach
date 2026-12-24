@@ -5,14 +5,22 @@
 //! brakes and a line across the road; this is what is here.
 //!
 //! What it knows is what a rider knows: where the others are and how fast, the road, and
-//! its own legs. It does not know which of the others is a person, and nothing in here asks
+//! its own legs. How it judges them is in [`judgement`]. It does not know which of the others is a person, and nothing in here asks
 //! for the style: the [`Traits`] are numbers.
 
+mod company;
+mod judgement;
 mod mind;
 
 use core::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+pub(super) use judgement::BESIDE_THE_BUNCH;
+use judgement::{
+    ALL_OUT, ANSWERING, COMING_THROUGH, EASY_GAP, EMPTY, FALLING_BACK, FINALE, HALF_A_WHEEL,
+    LOOKING_AFTER, NO_HURRY, RISING, ROLLING_OUT, TAKING_OVER, TIRED,
+};
 
 use super::chance::Chance;
 use super::drive::{Drive, Rolling, reach};
@@ -24,45 +32,6 @@ use super::road::{Road, by_gradient};
 use super::shelter::BICYCLE_LENGTH;
 use super::sight::{Seen, Sight};
 use super::style::Traits;
-
-/// How far from the middle one rides who falls back beside a bunch, in metres.
-pub(super) const BESIDE_THE_BUNCH: f64 = 1.6;
-/// How much slower than the bunch he is, in m/s. A little: he has to get up to its speed again
-/// at its end.
-const FALLING_BACK: f64 = 0.6;
-/// How much faster than the bunch one is who comes to its front, in m/s.
-const COMING_THROUGH: f64 = 1.0;
-/// The most he gives for it, as a multiple of his FTP.
-const NO_HURRY: f64 = 1.35;
-/// For so long after he has come to the front, in seconds, one takes care that the others
-/// can follow. For every metre that the next one is further behind than this, he is so many
-/// m/s slower than him.
-const TAKING_OVER: f64 = 20.0;
-const EASY_GAP: f64 = 1.2;
-const WAITING: f64 = 0.2;
-/// How far behind the foremost one rides who works beside him, in metres.
-const HALF_A_WHEEL: f64 = 0.3;
-/// How easily a bot rides once it is home, as a multiple of its FTP.
-const ROLLING_OUT: f64 = 0.5;
-
-/// How fast its power rises, as a multiple of its FTP in every second: a sprint takes it
-/// some two seconds to get going, as it does a person.
-const RISING: f64 = 1.5;
-/// The most that a bot gives to get to the wheel of one who attacks, as a multiple of its
-/// FTP.
-const ANSWERING: f64 = 2.2;
-/// This long before the line one who is alone starts to give all he has.
-const ALL_OUT: Duration = Duration::from_secs(240);
-/// This long before the line a bot stops sparing itself.
-const FINALE: Duration = Duration::from_secs(40);
-/// With less of the reserve than the second of these, from 0 to 1, a bot spares itself in the
-/// wind, and with less than the first it does nothing there that costs any.
-const SPARED: (f64, f64) = (0.15, 0.35);
-/// With less than this it is careful on a wheel.
-const TIRED: f64 = 0.35;
-/// With less than this it lets a wheel go rather than ride above critical power: the rest is
-/// for the finish.
-const EMPTY: f64 = 0.15;
 
 /// What everything a bot decides on is taken from: the state at the start of a step.
 #[derive(Debug, Clone, Copy)]
@@ -317,7 +286,7 @@ impl Bot {
                 let drive = Drive::power(self.in_the_wind(at));
                 let drive = match self.brought_along(at) {
                     Some((behind, gap)) => {
-                        let wanted = behind.speed + WAITING * (EASY_GAP - gap);
+                        let wanted = behind.speed + LOOKING_AFTER * (EASY_GAP - gap);
                         let gain = reach(at.rolling.speed, wanted);
                         drive.or_slower(at.rolling.gain(gain).without_brakes())
                     }
@@ -368,7 +337,7 @@ impl Bot {
         // spends nothing.
         let easy = wanted.min(0.97 * self.legs.critical_power_w());
         let hard = wanted.min(self.legs.most(Duration::from_secs(120)));
-        let share = ((self.legs.freshness() - SPARED.0) / (SPARED.1 - SPARED.0)).clamp(0.0, 1.0);
+        let share = ((self.legs.freshness() - EMPTY) / (TIRED - EMPTY)).clamp(0.0, 1.0);
         easy + (hard - easy).max(0.0) * share
     }
 

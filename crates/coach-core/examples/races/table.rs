@@ -265,22 +265,16 @@ fn chi_squared(counts: &[usize]) -> f64 {
     counts.iter().map(off).sum()
 }
 
-/// How fast equal riders are over 20 km by themselves, by how many they are. One of them is on
-/// the trainer; the one who is alone is a bot, and there the person does not ride.
+/// How fast equal bots are over 20 km by themselves, by how many they are. The
+/// person does not ride: the bots go round him.
 pub fn company(races: u32) -> Result<(), Failure> {
     let races = races.min(40);
     let mut speeds = Vec::new();
     for count in [1, 2, 3, 5, 10] {
         let mut seconds = 0.0;
         for seed in 0..races {
-            let field = bots(count.max(2) - 1, 100.0, Style::Steady);
-            let mut race = race(field, &flat(20_000.0)?, seed)?;
-            let manner = if count == 1 {
-                Manner::Absent
-            } else {
-                Manner::Sensible
-            };
-            ride(&mut race, &mut Person::new(manner, seed), |_| {});
+            let mut race = race(bots(count, 100.0, Style::Steady), &flat(20_000.0)?, seed)?;
+            ride(&mut race, &mut Person::new(Manner::Absent, seed), |_| {});
             let first = race.ranking().first().and_then(|first| first.time_s);
             seconds += first.ok_or("nobody came home")?;
         }
@@ -292,7 +286,7 @@ pub fn company(races: u32) -> Result<(), Failure> {
         .map(|(count, kmh)| format!("{count}: {kmh:.1} ({:+.0} %)", 100.0 * (kmh / alone - 1.0)))
         .collect();
     row(
-        "Equal riders by themselves, 20 km flat, km/h",
+        "Equal bots by themselves, 20 km flat, km/h",
         &told.join(", "),
         "3: +5 % or more, 5: +10 % or more",
     );

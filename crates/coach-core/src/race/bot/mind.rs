@@ -1,75 +1,16 @@
 //! What a bot makes up its mind about, once a second.
 
-use super::{Bot, Intent, Moment, SPARED, TIRED};
-use crate::race::curve::{Curve, value_at};
+use super::company::{Others, Pays, Situation};
+use super::judgement::{
+    ALL_OUT, ANSWERED_WITHIN, AS_STRONG, AT_THE_FRONT, CALM, CHASING, CLOSING, COMPARED_OVER,
+    EASY_START, EMPTY, FRESH, GOING_LATE, LAST_TURNS, LET_GO_FOR, LETS_OTHERS_LEAD, LONGEST_ANSWER,
+    LONGEST_LEAD, MOST_EASY, REACH, SHARED, START_S, TIRED, TURN_S, TURNS_VARY, WAITING, WORKING,
+};
+use super::{Bot, Intent, Moment};
+use crate::race::curve::value_at;
 use crate::race::road::{CLIMB, FILE, by_gradient, files, held_for, time_left};
 use crate::race::shelter::BICYCLE_LENGTH;
 use crate::race::sight::Wheels;
-
-/// How far away a wheel may be that a fresh bot rides up to, and one that is tired, in
-/// metres.
-const REACH: (f64, f64) = (15.0, 3.0);
-/// An attack is answered up to this gap, in metres, ...
-const ANSWERED_WITHIN: f64 = 25.0;
-/// ... for so long at most, in seconds.
-const LONGEST_ANSWER: f64 = 45.0;
-/// Who has let somebody go does not think about him again for so long, in seconds.
-const LET_GO_FOR: f64 = 60.0;
-/// A bot attacks by its own choice only if so much of its reserve is left, from 0 to 1.
-const FRESH: f64 = 0.7;
-/// ... and not in the first seconds of a race.
-const NO_ATTACK_BEFORE: f64 = 90.0;
-
-/// Up to this [`strength`](Bot::strength) a bot thinks that it is as strong as the others.
-const AS_STRONG: f64 = 0.07;
-/// When a stronger one may try it alone, in seconds before the line, and how likely that is
-/// in a second for each 1 of strength.
-const LATE: (f64, f64) = (75.0, 240.0);
-const GOING_LATE: f64 = 0.4;
-/// The tempo at the front of a bunch at the start of a race, as a multiple of what could be
-/// held up to the finish: everybody leaves the work to the others. It rises to 1 at the end.
-const CALM: f64 = 0.86;
-/// A few riders do share the work, and then each can go harder while he is in the wind: how
-/// much, by how many they are. With these they are as fast as their mean shelter allows.
-const SHARED: Curve = &[(1.0, 0.0), (2.0, 0.06), (3.0, 0.18), (5.0, 0.36)];
-/// How much of that is left, by the size of the group: the more there are, the less does
-/// anybody think that it is up to him.
-const WORKING: Curve = &[(6.0, 1.0), (11.0, 0.0)];
-/// A race starts easily, from this share of the tempo, and is up to speed after so many
-/// seconds.
-const EASY_START: f64 = 0.75;
-const START_S: f64 = 60.0;
-/// How much is added when others have to be caught, or kept away.
-const URGENT: f64 = 0.115;
-/// A gap is urgent when it is this share of the time that is left, both in seconds ...
-const URGENT_GAP: f64 = 0.05;
-/// ... and it is given up when it is this share.
-const LOST_GAP: f64 = 0.15;
-/// Who is between two groups lets those behind come if they are more than those he is with
-/// and nearer than this, in seconds; until then he rides at this share of his tempo.
-const WORTH_WAITING: f64 = 20.0;
-const WAITING: f64 = 0.85;
-/// Those behind are run away from if they are nearer than this, in seconds.
-const PURSUED: f64 = 45.0;
-/// The shelter that somebody at the front is thought to have.
-const AT_THE_FRONT: f64 = 0.05;
-/// Over how many seconds a bot comes to believe that it is stronger than those at the front,
-/// and that it is not; and down to which share of its own power that counts: one who hardly
-/// pedals tells nothing.
-const COMPARED_OVER: (f64, f64) = (600.0, 20.0);
-const MOST_EASY: f64 = 0.7;
-/// Who has led for longer than this, in seconds, is relieved: the person on the trainer
-/// cannot fall back by himself.
-const LONGEST_LEAD: f64 = 60.0;
-/// How long a turn in the wind is, in seconds: for one who does no work, and for one who
-/// does all of it.
-const TURN_S: (f64, f64) = (6.0, 45.0);
-/// So long before the line, in seconds, nobody wants to be in front any more, and how likely
-/// one gives it up in a second.
-const LAST_TURNS: f64 = 75.0;
-const LETS_OTHERS_LEAD: f64 = 0.15;
-/// Between which multiples of that a turn may be. No two are alike.
-const TURNS_VARY: (f64, f64) = (0.3, 1.7);
 
 impl Bot {
     /// Makes up its mind. To be called once a second.
@@ -282,7 +223,7 @@ impl Bot {
         let done = at.sight.mine().place.along_m / at.road.finish_m();
         if often <= 0.0
             || self.legs.freshness() < FRESH
-            || at.now_s < NO_ATTACK_BEFORE
+            || at.now_s < START_S
             || at.sight.group().next().is_none()
         {
             return false;
@@ -297,7 +238,7 @@ impl Bot {
     /// others has more from that than from a sprint against all of them.
     fn goes_late(&mut self, at: &Moment<'_>) -> bool {
         let left = self.up_to_the_line(at).as_secs_f64();
-        let is_time = (LATE.0..LATE.1).contains(&left);
+        let is_time = (LAST_TURNS..ALL_OUT.as_secs_f64()).contains(&left);
         let more = (self.strength - AS_STRONG).max(0.0);
         is_time && self.legs.freshness() > TIRED && self.chance.happens(GOING_LATE * more)
     }
@@ -350,10 +291,11 @@ impl Bot {
             let length = none + (all - none) * self.style.traits().work;
             at.now_s + length * self.chance.between(TURNS_VARY.0, TURNS_VARY.1)
         });
-        // Nobody likes to lead the others to the line.
-        let is_late = self.up_to_the_line(at).as_secs_f64() < LAST_TURNS;
+        // Nobody likes to lead the others to the line, unless there is somebody to catch.
+        let leads_the_race = at.sight.groups.of(at.sight.me) == Some(0);
+        let is_late = leads_the_race && self.up_to_the_line(at).as_secs_f64() < LAST_TURNS;
         let is_over = at.now_s > until_s || is_late && self.chance.happens(LETS_OTHERS_LEAD);
-        let is_tired = self.legs.freshness() < f64::midpoint(SPARED.0, SPARED.1);
+        let is_tired = self.legs.freshness() < f64::midpoint(EMPTY, TIRED);
         behind > ahead && (is_over || is_tired)
     }
 
@@ -378,68 +320,56 @@ impl Bot {
         } else {
             1.0 + value_at(SHARED, riders) * self.traits().work
         };
-        let calm = calm + (shared - calm) * value_at(WORKING, riders);
         let start = EASY_START + (1.0 - EASY_START) * (at.now_s / START_S).min(1.0);
-        let neighbours = self.neighbours(at);
-        let effort = if !is_climbing && self.waits(&neighbours) {
-            WAITING * calm
+        // Uphill there is little shelter to be had, and the legs decide.
+        let pays = if is_climbing || self.intent != Intent::Ride {
+            Pays::RidingOn(0.0)
         } else {
-            calm + URGENT * self.traits().work * urgency(&neighbours, seconds)
+            self.situation(at, climbing, seconds).pays()
+        };
+        let effort = match pays {
+            Pays::Closing => CLOSING,
+            Pays::Waiting => WAITING * calm,
+            Pays::RidingOn(open) => {
+                let willing = (CHASING * open).max(value_at(WORKING, riders));
+                calm + (shared - calm).max(0.0) * willing
+            }
         };
         held * uphill * start * effort
     }
 
-    /// Whether it is better to be caught by those behind than to stay between two groups. Not
-    /// on a climb, where there is little shelter to be had.
-    fn waits(&self, neighbours: &Neighbours) -> bool {
-        let is_between = neighbours.ahead_s.is_some();
-        let is_near = neighbours.behind_s.is_some_and(|gap| gap < WORTH_WAITING);
-        is_between && is_near && neighbours.is_smaller && self.intent == Intent::Ride
-    }
-
-    /// The groups before and after its own.
-    fn neighbours(&self, at: &Moment<'_>) -> Neighbours {
+    /// The groups around its own, for whether to ride up to one of them or to wait.
+    fn situation<'a>(&self, at: &Moment<'a>, climbing_m: f64, seconds: f64) -> Situation<'a> {
         let groups = at.sight.groups;
         let own = groups.of(at.sight.me);
         let group = |index: Option<usize>| groups.all().get(index?).map(Vec::as_slice);
-        let ahead = group(own.and_then(|own| own.checked_sub(1)));
-        let behind = group(own.map(|own| own + 1));
-        let own = group(own);
         let along = |rider: Option<&usize>| {
             let seen = at.sight.riders.get(*rider?)?;
             Some(seen.place.along_m)
         };
-        let seconds = |front: Option<&[usize]>, back: Option<&[usize]>| {
-            let metres = along(front?.last())? - along(back?.first())?;
-            Some((metres / at.rolling.speed.max(3.0)).max(0.0))
+        let others = |front: Option<&[usize]>, back: Option<&[usize]>, them: Option<&[usize]>| {
+            let gap_m = along(front?.last())? - along(back?.first())? - BICYCLE_LENGTH;
+            Some(Others {
+                riders: them?.len(),
+                gap_m,
+            })
         };
-        Neighbours {
-            ahead_s: seconds(ahead, own),
-            behind_s: seconds(own, behind),
-            is_smaller: own.map(<[usize]>::len) < behind.map(<[usize]>::len),
+        let ahead = group(own.and_then(|own| own.checked_sub(1)));
+        let behind = group(own.map(|own| own + 1));
+        let own = group(own);
+        let lifting = at.rolling.parameters.work_to_lift(climbing_m);
+        Situation {
+            own: own.map_or(1, <[usize]>::len),
+            ahead: others(ahead, own, ahead),
+            behind: others(own, behind, behind),
+            left_m: at.road.finish_m() - at.sight.mine().place.along_m,
+            in_the_air: ON_THE_LEVEL * (1.0 - lifting / (self.ftp_w * seconds)).max(0.0),
+            speed: at.rolling.speed,
+            spare_j: self.legs.spare_j(TIRED),
+            parameters: at.rolling.parameters,
         }
     }
 }
 
-/// The groups before and after that of a rider.
-struct Neighbours {
-    /// How far away they are, in seconds; none if there is no such group.
-    ahead_s: Option<f64>,
-    behind_s: Option<f64>,
-    /// Whether the own one is smaller than the one behind.
-    is_smaller: bool,
-}
-
-/// How much there is to do about those ahead and behind, from 0 to 1.
-fn urgency(neighbours: &Neighbours, seconds_left: f64) -> f64 {
-    let chase = neighbours.ahead_s.map_or(0.0, |gap| {
-        let share = gap / seconds_left.max(1.0);
-        if share > LOST_GAP {
-            0.0
-        } else {
-            (share / URGENT_GAP).min(1.0)
-        }
-    });
-    let is_pursued = neighbours.behind_s.is_some_and(|gap| gap < PURSUED);
-    chase.max(if is_pursued { 0.6 } else { 0.0 })
-}
+/// The part of the work that goes into the air on a level road; the rest is for the tyres.
+const ON_THE_LEVEL: f64 = 0.87;
