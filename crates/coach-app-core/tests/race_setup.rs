@@ -515,6 +515,39 @@ async fn a_road_that_cannot_be_raced_says_why() {
     app.close().await;
 }
 
+/// Figures for a tool have the limits of the profile, or the race would be refused for them in
+/// words that are not true.
+#[tokio::test]
+async fn figures_that_nobody_has_are_not_taken() {
+    let bench = ready().await;
+    let app = &bench.app;
+    let before = race(app);
+    for (figures, sentence) in [
+        (
+            json!({"ftp_w": 40}),
+            "ftp_w: must be from 50 to 600, not 40.",
+        ),
+        (json!({"ftp_w": -5}), "ftp_w: must not be -5."),
+        (
+            json!({"ftp_w": 700}),
+            "ftp_w: must be from 50 to 600, not 700.",
+        ),
+        (
+            json!({"weight_kg": 25.0}),
+            "weight_kg: must be from 30 to 200, not 25.",
+        ),
+    ] {
+        let command = json!({"override_ride": {"overrides": figures}});
+        assert_eq!(refused(app, command).await, sentence);
+        assert_eq!(race(app).bots, before.bots);
+    }
+    let figures = json!({"ftp_w": 300, "weight_kg": 75.0});
+    send(app, json!({"override_ride": {"overrides": figures}})).await;
+    assert_eq!(race(app).bots[0].level.text, "105 % · 4.2 W/kg");
+    assert_eq!(race(app).problem_text, None);
+    app.close().await;
+}
+
 #[tokio::test]
 async fn the_time_belongs_to_the_race_it_was_worked_out_for() {
     let bench = ready().await;

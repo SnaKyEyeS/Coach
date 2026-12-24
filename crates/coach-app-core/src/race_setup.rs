@@ -240,11 +240,13 @@ impl Setup {
     /// That in plain numbers, or why it cannot be ridden, in a sentence.
     fn resolved(&self) -> std::result::Result<ResolvedRace, String> {
         let ftp = self.ground.ftp.ok_or_else(|| NO_FTP.to_owned())?;
+        if !self.laps.has_room(self.riders()) {
+            return Err(TOO_SHORT.to_owned());
+        }
         self.fitting()
             .resolve(ftp, self.ground.mass_kg, &self.ground.course)
-            // The race by itself is one that was kept, the rider's figures are those of his
-            // profile, and the orders fit: what is left is its length.
-            .map_err(|_| TOO_SHORT.to_owned())
+            // Nothing that is known to happen.
+            .map_err(|problems| format!("This race cannot be ridden: {problems}."))
     }
 }
 

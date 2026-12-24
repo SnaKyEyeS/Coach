@@ -173,6 +173,12 @@ impl Laps {
         }
     }
 
+    /// Whether so many riders have room to line up: the race is longer than their rows.
+    #[must_use]
+    pub fn has_room(&self, riders: usize) -> bool {
+        self.finish_m() > line_up_m(riders)
+    }
+
     /// From where to where an attack makes sense, in metres: past the rows in which so many
     /// riders line up, and before everybody sprints. None in a race that is over by then.
     #[must_use]

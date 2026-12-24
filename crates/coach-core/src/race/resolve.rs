@@ -89,7 +89,7 @@ impl RacePlan {
             + self.bots.len();
         let rows_m = line_up_m(bots_in_all + 1);
         report.ensure(
-            finish_m > rows_m,
+            laps.has_room(bots_in_all + 1),
             "laps",
             format!(
                 "make a race of {finish_m:.0} m, and its riders line up over the first \

@@ -13,8 +13,9 @@ use coach_core::gears::{GearsConfig, ShiftMode};
 use coach_core::model::settings::{
     AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE, VIRTUAL_GEARS,
 };
-use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
+use coach_core::model::{Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
 use coach_core::physics::RidingParameters;
+use coach_core::problem::{Problems, Validate as _};
 use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
@@ -148,6 +149,22 @@ pub struct RideOverrides {
     pub auto_pause: Option<bool>,
     /// The address of the device whose power counts.
     pub power_reference: Option<String>,
+}
+
+impl RideOverrides {
+    /// The figures of the rider have the limits they have in the profile.
+    fn check(&self) -> Result<()> {
+        let ftp = self.ftp_w.map(|watts| match u16::try_from(watts) {
+            Ok(watts) => ProfileValue::Ftp(watts).validate(),
+            Err(_) => Err(Problems::one("ftp_w", format!("must not be {watts}"))),
+        });
+        let weight = self.weight_kg.map(f64::from);
+        let weight = weight.map(|kg| ProfileValue::Weight(kg).validate());
+        for checked in [ftp, weight].into_iter().flatten() {
+            checked.map_err(|problems| AppError::Invalid(format!("{problems}.")))?;
+        }
+        Ok(())
+    }
 }
 
 /// What kind of ride it is.
@@ -1042,7 +1059,12 @@ impl App {
     /// Replaces the profile's figures and the settings for the rides of this run,
     /// for development tools.
     pub fn override_ride(&self, overrides: RideOverrides) -> Reply<()> {
-        self.prepare(move |prepared| prepared.overrides = overrides)
+        self.submit(move |core| {
+            overrides.check()?;
+            lock(&core.prepared).overrides = overrides;
+            refresh(core);
+            Ok(())
+        })
     }
 
     fn prepare(&self, change: impl FnOnce(&mut Prepared) + Send + 'static) -> Reply<()> {
