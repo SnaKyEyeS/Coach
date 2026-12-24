@@ -85,7 +85,7 @@ func find_text(text: String, under: Node = null) -> Control:
 	var root: Node = under if under else shell
 	for type in ["Button", "Label"]:
 		for node in root.find_children("*", type, true, false):
-			if node.text == text and node.is_visible_in_tree():
+			if node.get("text") == text and (node as Control).is_visible_in_tree():
 				return node
 	return null
 
@@ -96,7 +96,7 @@ func texts() -> String:
 	for type in ["Button", "Label", "RichTextLabel", "LineEdit"]:
 		for node in shell.find_children("*", type, true, false):
 			if node.is_visible_in_tree():
-				all.append(node.get_parsed_text() if node is RichTextLabel else node.text)
+				all.append((node as RichTextLabel).get_parsed_text() if node is RichTextLabel else str(node.get("text")))
 	return "\n".join(all)
 
 

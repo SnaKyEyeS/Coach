@@ -118,7 +118,7 @@ func _choices(ride: Dictionary, place: Dictionary) -> Control:
 		_sure = true
 		refresh(), 50)
 	var buttons := UI.flow(12, [UI.expand(carry), UI.expand(keep), UI.expand(drop)])
-	for button: Control in buttons.get_children():
+	for button: Button in buttons.get_children():
 		button.custom_minimum_size.x = 180
 		button.set_meta("focus_key", button.text)
 	if not _sure:

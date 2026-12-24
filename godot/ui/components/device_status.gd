@@ -30,15 +30,16 @@ static func dot_of(connection: Variant, size_px := 8.0) -> Dot:
 
 
 ## Without the core (`is_live` false) no device is shown as connected.
-func _init(devices: Dictionary, sync_state: Dictionary, is_live := true) -> void:
+func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true) -> void:
 	theme_type_variation = "Bare"
 	var row := UI.flow(22)
-	for entry in devices.get("status", []):
-		row.add_child(UI.hbox(8, [dot_of(entry.connection if is_live else null),
-			UI.label(str(entry.text), "SmallMuted")]))
 	# Nothing is said of the devices before the core has.
-	if row.get_child_count() == 0 and not devices.is_empty():
-		row.add_child(UI.label("No devices remembered", "SmallMuted"))
+	var bar: Array[CoreTypes.StatusItem] = []
+	if devices != null:
+		bar = devices.bar
+	for entry in bar:
+		row.add_child(UI.hbox(8, [dot_of(entry.connection if is_live else null),
+			UI.label(entry.text, "SmallMuted")]))
 	UI.expand(row)
 	var words := Format.text(sync_state, "status") if is_live else ""
 	var sync := UI.label("intervals.icu · " + words if words else "", "SmallMuted")

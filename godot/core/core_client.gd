@@ -148,7 +148,7 @@ func areas() -> PackedStringArray:
 ## `{"ok": false, "failure": {"kind", "message", "details"}}`; when it does, the states
 ## show the effect. Without a connection the kind is `disconnected`, which the host
 ## never says: whether the command was carried out is then not known.
-func send(command: Dictionary) -> Signal:
+func send(command: Variant) -> Signal:
 	var request := Request.new()
 	if _is_ready:
 		_last_id += 1

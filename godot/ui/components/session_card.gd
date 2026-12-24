@@ -7,6 +7,7 @@ const HEAD_PAD := 8.0
 const PAD_X := 10.0
 ## The head is narrower inside, so that time and distance stand side by side.
 const HEAD_X := 7.0
+const STRIP := 26.0
 
 var card: Dictionary
 var _planned := false
@@ -91,11 +92,16 @@ func _title_height(width: float) -> float:
 	return ceilf(lines.y / Fonts.face().get_height(12)) * 16.0
 
 
+## The strip and the gap under it; a ride without an FTP has none.
+func _strip_room() -> float:
+	return 0.0 if (card.blocks as Array).is_empty() else STRIP + 7.0
+
+
 func _get_minimum_size() -> Vector2:
 	var width := maxf((size.x if size.x > 0 else 120.0) - 2.0 - 2 * _pad(), 30.0)
 	_width = size.x
 	var rows := _metric_rows(width).size()
-	var body := 8.0 + rows * 16.0 + (7.0 if rows else 0.0) + 26.0 + 7.0 + _title_height(width) + 10.0
+	var body := 8.0 + rows * 16.0 + (7.0 if rows else 0.0) + _strip_room() + _title_height(width) + 10.0
 	return Vector2(40, 1 + _head_height() + body + 1)
 
 
@@ -134,8 +140,8 @@ func _draw() -> void:
 		y += 16.0
 	if rows:
 		y += 7.0
-	Draw.blocks(self, Rect2(x, y, width, 26), card.blocks, 1.0, 1.0)
-	y += 26.0 + 7.0
+	Draw.blocks(self, Rect2(x, y, width, STRIP), card.blocks, 1.0, 1.0)
+	y += _strip_room()
 	draw_multiline_string(Fonts.face(), Vector2(x, y + 12.0), card.title, HORIZONTAL_ALIGNMENT_LEFT,
 		width, 12, 4, Tokens.c("text"),
 		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)

@@ -50,6 +50,11 @@ func _init() -> void:
 	add_child(_banner)
 
 
+## Asks how the ride is to end.
+func ask_to_end() -> void:
+	_ask("end")
+
+
 ## Whether the rider is being asked whether to end the ride.
 func is_asking() -> bool:
 	return not _step.is_empty()

@@ -5,6 +5,7 @@ extends Node
 ##   --only=A,B       only the shots whose name contains one of these
 ##   --sizes=1440x900,1920x1080  --themes=dark,light  --zooms=100,150
 
+const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
 const ZOOMS := [100, 150]
@@ -35,10 +36,8 @@ var _shots := {
 	"home-coach-gone": ["mockup", "ready", _coach.bind("gone")],
 	"home-coach-signing-in": ["mockup", "ready", _coach.bind("signing-in")],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
-	"devices-searching": ["mockup", "ready", _devices.bind("searching")],
-	"devices-off": ["mockup", "ready", _devices.bind("off")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
-	"devices-connecting": ["mockup", "ready", _devices.bind("connecting")],
+	"devices-off": ["mockup", "ready", _devices.bind("off")],
 	"devices-connected": ["mockup", "ready", _devices.bind("connected")],
 	"devices-lost": ["mockup", "ready", _devices.bind("lost")],
 	"devices-held": ["mockup", "ready", _devices.bind("held")],
@@ -50,9 +49,20 @@ var _shots := {
 	"home-golden": ["golden:after the ride", "ready", _nothing],
 	"start": ["mockup", "ready", _page.bind("start")],
 	"start-empty": ["golden:empty", "ready", _page.bind("start")],
+	"start-road-world": ["mockup", "ready", _road.bind("world")],
+	"start-road-route": ["mockup", "ready", _road.bind("route")],
+	"start-road-list": ["mockup", "ready", _road.bind("list")],
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
 	"workouts": ["mockup", "ready", _page.bind("workouts")],
+	"b2-riding": ["replay:ride", "ready", _over.bind("flemish_sky", "")],
+	"b2-controls": ["replay:ride", "ready", _over.bind("holloway", "controls")],
+	"b2-zone-time": ["replay:ride", "ready", _over.bind("larch_climb", "time")],
+	"b2-steps": ["replay:steps", "ready", _over.bind("hairpins", "controls")],
+	"b2-paused": ["replay:pause", "ready", _over.bind("high_pasture", "paused")],
+	"b2-short": ["replay:short_steps", "ready", _over.bind("larch_climb", "")],
+	"b2-last10": ["replay:ride", "ready", _over.bind("flemish_sky", "last10")],
+	"b2-sprint": ["replay:ride", "ready", _over.bind("larch_climb", "sprint")],
 	"ride": ["mockup", "ready", _ride.bind(false, "")],
 	"ride-time": ["mockup", "ready", _ride.bind(false, "time")],
 	"ride-ready": ["mockup", "ready", _ride.bind(false, "ready")],
@@ -61,9 +71,10 @@ var _shots := {
 	"ride-lost": ["mockup", "ready", _ride.bind(false, "lost")],
 	"ride-saved": ["mockup", "ready", _ride.bind(false, "saved")],
 	"ride-world": ["mockup", "ready", _ride.bind(true, "")],
-	"ride-world-compact": ["mockup", "ready", _ride.bind(true, "compact")],
 	"ride-world-time": ["mockup", "ready", _ride.bind(true, "time")],
 	"ride-world-paused": ["mockup", "ready", _ride.bind(true, "paused")],
+	"ride-no-ftp": ["mockup", "ready", _no_ftp.bind(false)],
+	"ride-world-no-ftp": ["mockup", "ready", _no_ftp.bind(true)],
 }
 
 ## The tiles in each of their states over a bright world and a dark one, to judge
@@ -82,7 +93,10 @@ var _out := ""
 func _devices(stage: Stage, state: String) -> void:
 	stage.shell.go("devices")
 	await stage.frames(3)
-	stage.fixture.show_devices(state)
+	var devices := DeviceStates.of(state)
+	if state == "none":
+		devices.remembered = []
+	stage.fixture.set_area("devices", devices)
 
 
 func _settings(stage: Stage, account: String) -> void:
@@ -109,7 +123,6 @@ func _ready() -> void:
 	if str(options.get("only", "")).begins_with("tiles"):
 		for world in TILE_WORLDS:
 			_shots["tiles-%s-lost" % world] = ["mockup", "ready", _tiles.bind(world)]
-			_shots["tiles-%s-compact" % world] = ["mockup", "ready", _ride.bind(true, "compact", world)]
 	if options.get("aa", "") == "lcd":
 		Fonts.reset(TextServer.FONT_ANTIALIASING_LCD)
 	var sizes := SIZES
@@ -135,7 +148,9 @@ func _ready() -> void:
 
 func _shoot(out: String, name_of: String, window: Vector2i, theme: String, zoom: int) -> void:
 	var shot: Array = _shots[name_of]
-	var stage := Stage.new(window, shot[0], shot[1], theme)
+	var scene := str(shot[0])
+	var replay: ReplayCore = ReplayCore.new(scene.trim_prefix("replay:")) if scene.begins_with("replay:") else null
+	var stage := Stage.new(window, "mockup" if replay else scene, shot[1], theme, replay)
 	add_child(stage)
 	await stage.frames(3)
 	if zoom != 100:
@@ -151,6 +166,88 @@ func _shoot(out: String, name_of: String, window: Vector2i, theme: String, zoom:
 	await get_tree().process_frame
 
 
+## A free ride of a rider without an FTP, as the core says it.
+func _no_ftp(stage: Stage, world: bool) -> void:
+	var mockup := Stage.Fixture.read("mockup.json")
+	var setup: Dictionary = mockup.ride_setup.duplicate(true)
+	setup.merge({"kind": "free", "title": "Free ride", "ftp_w": null, "planned": null, "strip": [], "steps": [],
+		"zone_bar": [], "world": "larch_climb" if world else null, "no_ftp_text": "Your FTP is not set: this ride "
+		+ "has no power zones and no load. Set it on the Rider page to have them from the next ride on."}, true)
+	var live: Dictionary = mockup.replay[40].live.duplicate(true)
+	for gone in ["power_zone", "target_zone", "needle", "target_mark", "target_w", "adherence", "adherence_text",
+			"step", "step_name", "step_target", "step_left", "next_name", "next_target", "remaining"]:
+		live[gone] = null
+	live.zone_times = []
+	stage.fixture.hold()
+	stage.fixture.set_area("ride_setup", {"ride": setup})
+	stage.fixture.set_area("live_ride", {"ride": live})
+	stage.fixture.set_area("ride", "riding")
+	await stage.frames(4)
+	if world and stage.shell.world and not stage.shell.world.is_settled():
+		await stage.shell.world.settled
+		for i in 30:
+			await stage.frames(1)
+			RenderingServer.force_draw(false)
+
+
+## Before a ride with a world chosen, with an imported route chosen, and with
+## the list of worlds open.
+func _road(stage: Stage, state: String) -> void:
+	var library := {"courses": [{"id": "gpx", "data": {"name": "Oude Kwaremont loop", "length_m": 29203.0,
+		"ascent_m": 272.0}}]}
+	stage.fixture.set_area("library", library)
+	var preparation := stage.fixture.object_of("preparation").duplicate(true)
+	if state == "world":
+		var world: Dictionary = stage.fixture.object_of("worlds").worlds[6]
+		preparation.place = {"world": world.id}
+		preparation.course = {"name": world.name}
+	elif state == "route":
+		preparation.place = {"course": {"library": "gpx"}}
+	stage.fixture.set_area("preparation", preparation)
+	stage.shell.go("start")
+	await stage.frames(4)
+	if state == "list":
+		(stage.shell.screen.find_children("*", "OptionButton", true, false)[0] as OptionButton).show_popup()
+
+
+## The ride over a world, on the states a real core said. `state` adds what a
+## still of a recording does not have.
+func _over(stage: Stage, world_id: String, state: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	var set_up: Dictionary = stage.core.object("ride_setup").duplicate(true)
+	set_up.ride.world = world_id
+	replay.set_area("ride_setup", set_up)
+	await stage.frames(6)
+	if stage.shell.world and not stage.shell.world.is_settled():
+		await stage.shell.world.settled
+		for i in 30:
+			await stage.frames(1)
+			RenderingServer.force_draw(false)
+	var view: Control = (stage.shell.screen as RideScreen).layout
+	match state:
+		"controls":
+			(view.get(&"controls") as Control).call("wake")
+		"time":
+			view.call("toggle_zones")
+		"paused":
+			var still: Dictionary = stage.core.object("live_ride").duplicate(true)
+			still.ride.progress = "paused"
+			still.ride.is_paused = true
+			still.ride.standstill = {"title": "Paused", "explanation": "Press Space or Resume to go on."}
+			replay.set_area("live_ride", still)
+		"last10":
+			var live: Dictionary = stage.core.object("live_ride").duplicate(true)
+			live.ride.step_left = {"s": 7.0, "text": "0:07"}
+			replay.set_area("live_ride", live)
+		"sprint":
+			var curve: Dictionary = stage.core.object("ride_curve").duplicate(true)
+			var heights: Array = curve.ride.heights
+			var said := heights.filter(func(h: Variant) -> bool: return h != null).size()
+			for i in range(said / 3, said / 3 + 8):
+				heights[i] = 1.35
+			replay.set_area("ride_curve", curve)
+
+
 func _nothing(_stage: Stage) -> void:
 	pass
 
@@ -162,15 +259,17 @@ func _page(stage: Stage, page: String) -> void:
 func _popover(stage: Stage) -> void:
 	# The session of the mock-up: Monday's.
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
-		if card is SessionCard and card.card.get("ride") != null and card.get_parent().get_parent().get_meta("date") == "2026-12-21":
-			card.pressed.emit()
+		var session := card as SessionCard
+		if session and session.card.get("ride") != null and session.get_parent().get_parent().get_meta("date") == "2026-12-21":
+			session.pressed.emit()
 			return
 
 
 func _planned(stage: Stage, move: bool) -> void:
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
-		if card is SessionCard and card.card.get("ride") == null:
-			card.pressed.emit()
+		var session := card as SessionCard
+		if session and session.card.get("ride") == null:
+			session.pressed.emit()
 			break
 	await stage.frames()
 	if move:
@@ -255,7 +354,6 @@ func _tiles(stage: Stage, world: String) -> void:
 
 
 func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") -> void:
-	ProjectSettings.set_setting("coach/world_layout", "compact" if state == "compact" else "approved")
 	stage.fixture.start_ride(world, world_id)
 	stage.fixture.hold()
 	await stage.frames(4)
@@ -268,7 +366,7 @@ func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") 
 			RenderingServer.force_draw(false)
 	match state:
 		"time":
-			stage.shell.screen.zone_bar.toggle()
+			(stage.shell.screen as RideScreen).layout.toggle_zones()
 		"ready":
 			stage.fixture.show_snapshot(0, {"progress": "ready"})
 		"paused":

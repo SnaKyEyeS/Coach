@@ -2,16 +2,12 @@ class_name RideWidget
 extends Control
 ## A piece of the ride screen. It draws itself in design units scaled by `k`, so
 ## that text is rendered at its final size, and only redraws when what it shows
-## has changed. `floating` pieces lie over the world, on panels the layout draws:
-## numbers that are faded keep their ground.
+## has changed.
 
 ## How often any piece was drawn, for measuring: only what changes is redrawn.
 static var draws := 0
 
 var k := 1.0
-var floating := false
-## Over a world, a piece that shares its panel or has a low one: drawn smaller.
-var small := false
 var edge := Color.TRANSPARENT
 var live: Dictionary = {}
 var setup: Dictionary = {}
@@ -52,17 +48,6 @@ func fs(value: int) -> int:
 
 func at(x: float, y: float) -> Vector2:
 	return Vector2(x, y) * k
-
-
-## A size or place for the plain screen, over a world, and over a world when small.
-func pick(plain: float, over: float, when_small: float) -> float:
-	return plain if not floating else when_small if small else over
-
-
-## Where the rider is in the world called `place`, in the core's one line.
-static func place_words(place: String, d: Dictionary) -> String:
-	var line := Format.text(d, "place_line")
-	return line if line else place
 
 
 ## How far down the content starts in a piece taller than its design.

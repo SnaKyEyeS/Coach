@@ -1,0 +1,294 @@
+extends "res://ui/screens/ride/b2/piece.gd"
+## The workout bottom centre, with no panel behind it: a soft shade over the
+## foot of the picture, the steps as blocks, the power ridden as a white line,
+## where the rider is, and a text under each end. It lies along the whole bottom
+## of the screen, HEIGHT design units high; the plot keeps LEFT and RIGHT free.
+## When it shows a part of the workout, the whole is drawn under it as a
+## hairline with that part marked.
+
+const HEIGHT := 220.0
+const LEFT := 484.0
+const RIGHT := 416.0
+## The heights of the blocks and of the line are on a scale where 1 is this high.
+const SCALE := 120.0
+const SCALE_WINDOWED := 102.0
+
+
+## A step, or a part of one: from `left` to `right` of the whole workout, 0 to 1,
+## its top from `left_height` to `right_height`.
+class Block extends RefCounted:
+	var left := 0.0
+	var right := 0.0
+	var left_height := 0.0
+	var right_height := 0.0
+	var zone := 0
+
+	func _init(from := 0.0, to := 0.0, high_from := 0.0, high_to := 0.0, number := 0) -> void:
+		left = from
+		right = to
+		left_height = high_from
+		right_height = high_to
+		zone = number
+
+
+var blocks: Array[Block] = []
+## The power ridden, evenly spaced over the whole workout; NAN where there is none.
+var heights := PackedFloat32Array()
+## Where the rider is in the whole, 0 to 1.
+var now := 0.0
+## The part of the whole that is shown.
+var from := 0.0
+var to := 1.0
+## The block that is about to begin, drawn solid and outlined; -1 if none.
+var next := -1
+## Written in it, if it is wide enough: "95 W".
+var next_text := ""
+## Under the ends of the plot: a figure and the word after it.
+var left_figure := ""
+var left_word := ""
+var right_figure := ""
+var right_word := ""
+
+
+func is_whole() -> bool:
+	return from <= 0.0 and to >= 1.0
+
+
+## The plot, in design units.
+func plot() -> Rect2:
+	var height := SCALE if is_whole() else SCALE_WINDOWED
+	var base := HEIGHT - (42.0 if is_whole() else 60.0)
+	return Rect2(LEFT, base - height, maxf(size.x / k - LEFT - RIGHT, 1.0), height)
+
+
+## Where a place in the whole stands on the plot, in design units.
+func x_of(place: float) -> float:
+	var area := plot()
+	return area.position.x + area.size.x * (place - from) / maxf(to - from, 1e-6)
+
+
+func y_of(height: float) -> float:
+	var area := plot()
+	# Above the box the line runs along its top, with a mark: see `_paint_over`.
+	return area.end.y - area.size.y * clampf(height, 0.0, 1.0)
+
+
+## The parts of the blocks that are drawn: {block, a, b, done, next}, `a` and `b`
+## places in the whole. A block the rider is in is in two parts.
+func parts() -> Array:
+	var list := []
+	for i in blocks.size():
+		var a := maxf(blocks[i].left, from)
+		var b := minf(blocks[i].right, to)
+		if b <= a:
+			continue
+		if now > a and now < b:
+			list.append({"block": i, "a": a, "b": now, "done": true, "next": false})
+			list.append({"block": i, "a": now, "b": b, "done": false, "next": i == next})
+		else:
+			list.append({"block": i, "a": a, "b": b, "done": b <= now, "next": i == next})
+	return list
+
+
+## The white line in its unbroken stretches, in design units: a gap in the
+## heights is a gap in the line.
+func runs() -> Array[PackedVector2Array]:
+	var list: Array[PackedVector2Array] = []
+	var run := PackedVector2Array()
+	var step := 1.0 / maxf(heights.size() - 1, 1)
+	for i in heights.size():
+		var place := i * step
+		var seen := place >= from - 1e-6 and place <= minf(to, now) + 1e-6
+		if seen and not is_nan(heights[i]):
+			run.append(Vector2(x_of(place), y_of(heights[i])))
+		elif not run.is_empty():
+			list.append(run)
+			run = PackedVector2Array()
+	if not run.is_empty():
+		list.append(run)
+	return list
+
+
+## Where the dot stands: at the end of the line, if the line reaches the rider;
+## else (-1, -1).
+func dot() -> Vector2:
+	var list := runs()
+	if list.is_empty() or now < from or now > to:
+		return Vector2(-1, -1)
+	var last := list[-1][-1]
+	var spacing := plot().size.x / maxf(heights.size() - 1, 1) / maxf(to - from, 1e-6)
+	return Vector2(x_of(now), last.y) if x_of(now) - last.x <= spacing + 1.0 else Vector2(-1, -1)
+
+
+func paint() -> void:
+	_paint_shade()
+	for part: Dictionary in parts():
+		_paint_part(part)
+	_paint_next()
+	_paint_line()
+	_paint_over()
+	if not is_whole():
+		_paint_hairline()
+	_paint_ends()
+
+
+func _paint_shade() -> void:
+	var shade := Tokens.ride("shade")
+	var stops := [[0.0, 0.0], [0.45, 0.22], [1.0, 0.5]]
+	for i in stops.size() - 1:
+		var top: float = size.y * stops[i][0]
+		var bottom: float = size.y * stops[i + 1][0]
+		var above := Color(shade, stops[i][1])
+		var below := Color(shade, stops[i + 1][1])
+		draw_polygon(PackedVector2Array([Vector2(0, top), Vector2(size.x, top), Vector2(size.x, bottom),
+			Vector2(0, bottom)]), PackedColorArray([above, above, below, below]))
+
+
+## The height of a block's top at a place in the whole.
+func _height_at(block: Block, place: float) -> float:
+	var share := (place - block.left) / maxf(block.right - block.left, 1e-6)
+	return lerpf(block.left_height, block.right_height, share)
+
+
+## The ends of a part's top, in pixels, with the gap to its neighbours.
+func _top(part: Dictionary) -> PackedVector2Array:
+	var block: Block = blocks[part.block]
+	var x0 := x_of(part.a)
+	var x1 := x_of(part.b)
+	var gap := minf(2.0, (x1 - x0) * 0.15) / 2.0
+	return PackedVector2Array([at(x0 + gap, y_of(_height_at(block, part.a))),
+		at(x1 - gap, y_of(_height_at(block, part.b)))])
+
+
+func _paint_part(part: Dictionary) -> void:
+	var top := _top(part)
+	var base := px(plot().end.y)
+	if top[1].x - top[0].x < 0.5:
+		return
+	# At least a pixel high, or there is no shape to fill.
+	var shape := PackedVector2Array([Vector2(top[0].x, base), Vector2(top[0].x, minf(top[0].y, base - 1.0)),
+		Vector2(top[1].x, minf(top[1].y, base - 1.0)), Vector2(top[1].x, base)])
+	var colour := Tokens.ride_zone(blocks[part.block].zone)
+	var shade := Tokens.ride("shade")
+	draw_colored_polygon(shape, Color(shade, 0.42 if part.done else 0.5))
+	draw_colored_polygon(shape, Color(colour, 0.95 if part.next else 0.3 if part.done else 0.62))
+	draw_line(top[0], top[1], Color(shade, 0.7), px(5), true)
+	draw_line(top[0], top[1], Color(colour, 0.75 if part.done else 1.0), px(2.5), true)
+
+
+func _paint_next() -> void:
+	for part: Dictionary in parts():
+		if not part.next:
+			continue
+		var top := _top(part)
+		var base := px(plot().end.y)
+		draw_polyline(PackedVector2Array([Vector2(top[0].x, base), top[0], top[1], Vector2(top[1].x, base)]),
+			Tokens.ride("ink"), px(2.5), true)
+		if next_text and next_width() >= 60.0:
+			write(Vector2((top[0].x + top[1].x) / 2.0, base - px(14)), next_text, 22, Tokens.ride("on_zone"),
+				"semibold", HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## How wide the next block is drawn, in design units.
+func next_width() -> float:
+	for part: Dictionary in parts():
+		if part.next:
+			return x_of(part.b) - x_of(part.a)
+	return 0.0
+
+
+func _paint_line() -> void:
+	for run in runs():
+		if run.size() < 2:
+			continue
+		var line := PackedVector2Array()
+		for point in run:
+			line.append(point * k)
+		draw_polyline(line, Color(Tokens.ride("shadow"), 0.7), px(5), true)
+		draw_polyline(line, Tokens.ride("line"), px(2), true)
+	if now < from or now > to:
+		return
+	var area := plot()
+	var x := px(x_of(now))
+	var top := Vector2(x, px(area.position.y - 4))
+	var bottom := Vector2(x, px(area.end.y))
+	draw_line(top, bottom, Color(Tokens.ride("shadow"), 0.7), px(5))
+	draw_line(top, bottom, Tokens.ride("line"), px(2))
+	var centre := dot()
+	if centre.x >= 0.0:
+		draw_circle(centre * k, px(8.5), Tokens.ride("dot_edge"), true, -1.0, true)
+		draw_circle(centre * k, px(5.5), Tokens.ride("line"), true, -1.0, true)
+
+
+## The highest place of each stretch of the line that goes over the top of the
+## box (a sprint), in design units.
+func over_marks() -> PackedVector2Array:
+	var marks := PackedVector2Array()
+	var step := 1.0 / maxf(heights.size() - 1, 1)
+	var highest := 1.0
+	var where := -1.0
+	for i in heights.size() + 1:
+		var place := i * step
+		var over := i < heights.size() and not is_nan(heights[i]) and heights[i] > 1.0 \
+			and place >= from - 1e-6 and place <= minf(to, now) + 1e-6
+		if over:
+			if heights[i] > highest:
+				highest = heights[i]
+				where = place
+		elif where >= 0.0:
+			marks.append(Vector2(x_of(where), plot().position.y))
+			highest = 1.0
+			where = -1.0
+	return marks
+
+
+func _paint_over() -> void:
+	for mark in over_marks():
+		var tip := (mark + Vector2(0, -12)) * k
+		var points := PackedVector2Array([tip, (mark + Vector2(7, -3)) * k, (mark + Vector2(-7, -3)) * k])
+		draw_colored_polygon(points, Tokens.ride("line"))
+		points.append(tip)
+		draw_polyline(points, Color(Tokens.ride("shadow"), 0.7), maxf(px(1), 1.0), true)
+
+
+func _paint_hairline() -> void:
+	var area := plot()
+	var whole := func(place: float) -> float: return area.position.x + area.size.x * place
+	Draw.rounded(self, box(area.position.x - 4, HEIGHT - 54, area.size.x + 8, 14),
+		Color(Tokens.ride("shade"), 0.55), px(4))
+	for block in blocks:
+		var x0: float = whole.call(block.left)
+		var colour := Tokens.ride_zone(block.zone)
+		draw_rect(box(x0, HEIGHT - 50, maxf(whole.call(block.right) - x0 - 1.0, 1.0), 6),
+			Color(colour, 0.45 if block.right <= now else 1.0))
+	var start: float = whole.call(from)
+	Draw.rounded(self, box(start, HEIGHT - 55, whole.call(to) - start, 16), Color.TRANSPARENT, px(3),
+		Tokens.ride("ink"), maxi(1, int(px(2))))
+	draw_rect(box(whole.call(now) - 1.5, HEIGHT - 56, 3, 18), Tokens.ride("line"))
+
+
+func _paint_ends() -> void:
+	var area := plot()
+	var base := px(HEIGHT - 13.0)
+	var x := px(area.position.x)
+	if left_figure:
+		x += _glowing(Vector2(x, base), left_figure, 26, "ink", "semibold") + px(6)
+	_glowing(Vector2(x, base), left_word, 16, "soft")
+	x = px(area.end.x)
+	if right_word:
+		x -= _glowing(Vector2(x, base), right_word, 16, "soft", "regular", true) + px(6)
+	_glowing(Vector2(x, base), right_figure, 26, "ink", "semibold", true)
+
+
+## Text on the bare picture, with a dark glow around it. Returns its width.
+func _glowing(where: Vector2, text: String, size_name: int, colour: String, weight := "regular",
+		at_end := false) -> float:
+	if text.is_empty():
+		return 0.0
+	var w := advance(text, size_name, weight)
+	var start := Vector2(where.x - (w if at_end else 0.0), where.y).round()
+	for glow: Array in [[8, 0.25], [4, 0.55]]:
+		draw_string_outline(Fonts.face(weight), start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(size_name),
+			maxi(1, int(px(glow[0]))), Color(Tokens.ride("shadow"), glow[1]))
+	draw_string(Fonts.face(weight), start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(size_name), Tokens.ride(colour))
+	return w

@@ -49,7 +49,7 @@ func compose() -> Control:
 		var waiting := UI.label("Waiting for the calendar…", "Muted")
 		return UI.margin(waiting, 24, 24)
 	var narrow := layout_key().begins_with("narrow")
-	var panel: Control = null
+	var panel: CoachPanel = null
 	if coach_open:
 		panel = CoachPanel.new(core, shell.chat)
 		panel.closed.connect(toggle_coach.bind(false))
@@ -104,7 +104,7 @@ func _sideways(grid: Control) -> ScrollContainer:
 	return scroll
 
 
-func _connect_side(side: Control) -> void:
+func _connect_side(side: SideColumn) -> void:
 	side.coach_wanted.connect(func(text: String) -> void:
 		if text:
 			shell.chat.draft = text
@@ -150,7 +150,7 @@ func _sync_popover() -> void:
 
 
 func _connect_popover() -> void:
-	var body: Control = _popover.find_child("Session", true, false)
+	var body := _popover.find_child("Session", true, false) as SessionPopover
 	if not body:
 		return
 	body.close_wanted.connect(shell.close_popover)
@@ -186,11 +186,10 @@ func top_bar_extra() -> Control:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.name = "Month"
-	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), 40)
-	var row := UI.hbox(8, [
-		UI.icon_button("‹", "Previous month", func() -> void: core.act("show_month", {"of": calendar.month_before})),
-		title,
-		UI.icon_button("›", "Next month", func() -> void: core.act("show_month", {"of": calendar.month_after})),
-		today,
-	])
+	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), Tokens.BAR_BUTTON)
+	var before := UI.icon_button("‹", "Previous month", func() -> void: core.act("show_month", {"of": calendar.month_before}))
+	var after := UI.icon_button("›", "Next month", func() -> void: core.act("show_month", {"of": calendar.month_after}))
+	for arrow: Button in [before, after]:
+		arrow.custom_minimum_size.y = Tokens.BAR_BUTTON
+	var row := UI.hbox(8, [before, title, after, today])
 	return row

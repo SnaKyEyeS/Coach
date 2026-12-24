@@ -1,6 +1,10 @@
 extends TestCase
 
 
+const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
+const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
+const WorldLayout := preload("res://ui/screens/ride/b2/layout.gd")
+
 func _riding(window := Vector2i(1440, 900), world := false) -> Stage:
 	var stage := await open(window)
 	stage.fixture.start_ride(world)
@@ -9,8 +13,8 @@ func _riding(window := Vector2i(1440, 900), world := false) -> Stage:
 	return stage
 
 
-func _layout(stage: Stage) -> Control:
-	return stage.shell.screen.layout
+func _layout(stage: Stage) -> RideLayout:
+	return (stage.shell.screen as RideScreen).layout
 
 
 func test_a_ride_takes_the_screen_and_snapshots_reach_it() -> void:
@@ -63,7 +67,7 @@ func test_end_of_ride_is_confirmed_and_leads_home() -> void:
 
 func test_zone_bar_switches_on_click() -> void:
 	var stage := await _riding()
-	var bar: ZoneBar = stage.shell.screen.zone_bar
+	var bar: ZoneBar = _layout(stage).zone_bar
 	var scale := bar.segments()
 	equal(scale.size(), 7, "seven zones on the power scale")
 	check(scale[0].w > scale[2].w * 3.0, "widths follow the power scale")
@@ -80,13 +84,17 @@ func test_zone_bar_switches_on_click() -> void:
 
 func test_needle_glides_between_snapshots_and_stops() -> void:
 	var stage := await _riding()
-	var bar: ZoneBar = stage.shell.screen.zone_bar
+	var bar: ZoneBar = _layout(stage).zone_bar
 	var from := bar.needle()
 	stage.fixture.show_snapshot(0, {"needle": 0.8})
 	check(bar.is_gliding(), "gliding")
 	check(bar.needle() >= from and bar.needle() < 0.8, "from the old place")
 	await get_tree().create_timer(0.5).timeout
 	check(not bar.is_gliding() and is_equal_approx(bar.needle(), 0.8), "arrives and stops")
+
+
+func _view(stage: Stage) -> WorldLayout:
+	return (stage.shell.screen as RideScreen).layout
 
 
 func test_pieces_stay_inside_the_window_at_every_size() -> void:
@@ -96,53 +104,131 @@ func test_pieces_stay_inside_the_window_at_every_size() -> void:
 				var stage := await _riding(window, world)
 				stage.fixture.set_setting("interface.zoom", zoom)
 				await stage.frames(5)
-				var layout := _layout(stage)
+				var layout: Control = (stage.shell.screen as RideScreen).layout
 				var inside := true
-				for piece in layout.pieces:
+				for piece: Control in layout.get(&"pieces"):
 					var rect: Rect2 = piece.get_rect()
 					inside = inside and rect.position.x >= -1 and rect.position.y >= -1 \
 						and rect.end.x <= layout.size.x + 1 and rect.end.y <= layout.size.y + 1
 				check(inside, "%s %d%% world=%s" % [window, zoom, world])
 
 
-func test_the_world_variant_has_the_slot() -> void:
-	var stage := await _riding(Vector2i(1440, 810), true)
-	check(_layout(stage).world is WorldSlot, "the placeholder world")
-	check(_layout(stage).summary == null, "no top line over the world")
+func test_over_a_world_the_pieces_say_what_the_core_says() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var view := _view(stage)
+	var live: Dictionary = stage.fixture.object_of("live_ride").ride
+	var workout: Dictionary = stage.fixture.object_of("ride_setup").ride.workout
+	equal(view.power.power, "172", "power")
+	equal(view.power.target, "171", "target")
+	equal(view.power.adherence, "on target", "how it goes")
+	equal(view.power.zones.size(), 7, "the zones")
+	stage.fixture.show_snapshot(0, {"adherence": {"under_w": 24.0}, "adherence_text": "24 W under"})
+	await stage.frames()
+	check(view.power.adherence == "24 W under" and not view.power.on_target, "off the target")
+	stage.fixture.show_snapshot(0)
+	await stage.frames()
+	equal(view.rail.current.name, workout.steps[1].name, "the step")
+	equal(view.rail.current.countdown, str(live.step_left.text), "its time left")
+	equal(view.rail.rows[0].name, workout.steps[2].name, "the next")
+	equal(view.graph.blocks.size(), workout.steps.size(), "a block a step")
+	equal(view.graph.right_figure, str(live.remaining.text), "what is left")
+	check(view.graph.heights.is_empty(), "no line before the core says one")
+	stage.fixture.set_area("ride_curve", {"ride": {"heights": [0.5, null, 1.3], "until": 0.5, "zone_times": []}})
+	await stage.frames()
+	check(view.graph.heights.size() == 3 and is_nan(view.graph.heights[1]), "the line, with its gap")
+	stage.fixture.show_snapshot(0, {"step_left": {"s": 7.0, "text": "0:07"}})
+	await stage.frames()
+	check(view.rail.closing and view.graph.next == 2, "the last ten seconds open the next step")
+
+
+func test_a_new_set_up_changes_the_pieces_without_a_new_page() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var view := _view(stage)
+	var kept := stage.shell.world
+	var set_up: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	set_up.ride.workout.steps[2].name = "Easier now"
+	stage.fixture.set_area("ride_setup", set_up)
+	await stage.frames(3)
+	check(is_instance_valid(view) and view.is_inside_tree() and stage.shell.world == kept, "the same page")
+	equal(view.rail.rows[0].name, "Easier now", "the new step")
+
+
+func test_the_controls_send_what_the_core_offers() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var view := _view(stage)
+	view.controls.wake()
+	await stage.frames(3)
+	check(view.controls.pause.visible and view.rail.back.visible and view.rail.skip.visible, "shown")
+	equal(view.rail.skip.text, "Skip to Easy · 95 W", "in the core's words")
+	var long: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	for offer: Dictionary in long.ride.offers:
+		if offer.action == "skip":
+			offer.label = "Skip to Sweet spot 2 of 3 · 183–193 W"
+	stage.fixture.set_area("ride_setup", long)
+	await stage.frames(3)
+	var skip: Button = view.rail.skip
+	var needed := Draw.width(skip.text, skip.get_theme_font_size("font_size"), "medium")
+	check(needed <= skip.size.x - 16.0, "long words fit the button: %s in %s" % [needed, skip.size.x])
+	stage.fixture.sent.clear()
+	for button: Button in [view.rail.back, view.rail.minute, view.rail.skip, view.controls.harder]:
+		button.pressed.emit()
+	await stage.frames(3)
+	equal(stage.fixture.sent.map(func(c: Dictionary) -> Variant: return c.act.action),
+		["back", {"extend_step": 60}, "skip_step", {"harder": 1}], "the offers' commands")
+	var set_up: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	set_up.ride.offers = set_up.ride.offers.filter(func(o: Dictionary) -> bool: return o.action != "back")
+	for offer: Dictionary in set_up.ride.offers:
+		if offer.action == "skip":
+			offer.refused_text = "Pedal first."
+	stage.fixture.set_area("ride_setup", set_up)
+	await stage.frames(3)
+	check(not view.rail.back.visible, "what is not offered is not there")
+	check(view.rail.skip.disabled and view.rail.skip.tooltip_text == "Pedal first.", "a refused one says why")
+	stage.fixture.sent.clear()
+	stage.key(KEY_B)
+	stage.key(KEY_N)
+	await stage.frames()
+	equal(stage.fixture.sent, [], "a key does what its button would")
+	view.controls.end.pressed.emit()
+	await stage.frames()
+	check(stage.texts().contains("End the ride?"), "End asks")
+
+
+func test_over_a_world_a_click_on_the_zones_shows_the_time_in_each() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var view := _view(stage)
+	stage.click(view.power.get_global_rect().position + view.power.size * Vector2(0.5, 0.85))
+	await stage.frames()
+	check(view.by_time and view.power.by_time, "time in zone")
+	equal(view.power.times.size(), 4, "only zones visited")
+	stage.key(KEY_Z)
+	await stage.frames()
+	check(not view.by_time, "and back")
 
 
 func test_the_world_is_behind_the_screen_and_let_go_with_the_ride() -> void:
-	for layout_name in ["approved", "compact"]:
-		ProjectSettings.set_setting("coach/world_layout", layout_name)
-		var stage := await open()
-		stage.fixture.start_ride(true)
-		stage.fixture.hold()
-		await stage.frames(6)
-		check(stage.shell.world != null and stage.shell.world.world_id == "larch_climb", layout_name + ": the world")
-		var layout: Control = stage.shell.screen.layout
-		equal(layout.compact, layout_name == "compact", "the arrangement")
-		for piece: Control in layout.pieces:
-			check(Rect2(Vector2.ZERO, layout.size).grow(1).encloses(Rect2(piece.position, piece.size)),
-				"%s: a piece inside %s" % [layout_name, Rect2(piece.position, piece.size)])
-		var kept := stage.shell.world
-		stage.fixture.set_area("ride_setup", stage.fixture.object_of("ride_setup").duplicate(true))
-		await stage.frames(4)
-		check(stage.shell.world == kept, "the screen made anew keeps the world")
-		stage.fixture.send({"act": {"action": "save"}})
-		await stage.frames(8)
-		check(stage.shell.world == null, "released when the ride ends")
-	ProjectSettings.set_setting("coach/world_layout", "approved")
+	var stage := await open()
+	stage.fixture.start_ride(true)
+	stage.fixture.hold()
+	await stage.frames(6)
+	check(stage.shell.world != null and stage.shell.world.world_id == "larch_climb", "the world")
+	check(_view(stage).world is WorldSlot, "behind the pieces")
+	var kept := stage.shell.world
+	stage.fixture.set_area("ride_setup", stage.fixture.object_of("ride_setup").duplicate(true))
+	await stage.frames(4)
+	check(stage.shell.world == kept, "a new set-up keeps the world")
+	stage.fixture.send({"act": {"action": "save"}})
+	await stage.frames(8)
+	check(stage.shell.world == null, "released when the ride ends")
 
 
 func test_over_a_world_faded_numbers_keep_their_panels() -> void:
-	var stage := await _riding(Vector2i(1440, 810), true)
+	var stage := await _riding(Vector2i(1920, 1080), true)
 	stage.fixture.set_status("lost")
 	await stage.frames(5)
-	var layout := _layout(stage)
-	var panels := layout.find_children("*", "Panel", false, false)
-	check(panels.size() >= 5, "a panel for the header, the tiles and the foot")
-	check(layout.power.modulate.a < 1.0, "the number fades")
-	check(panels.all(func(p: Control) -> bool: return p.modulate.a == 1.0), "its panel does not")
+	var view := _view(stage)
+	check(view.power.faded and view.rail.faded and view.vitals.faded, "the numbers fade")
+	check(view.power.modulate.a == 1.0, "their panels do not")
 
 
 func test_the_panels_over_a_world_without_a_colour_are_neutral() -> void:

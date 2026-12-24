@@ -27,7 +27,7 @@ func test_the_question_after_connecting_cannot_be_missed() -> void:
 	await stage.frames(5)
 	check(stage.shell.popover != null, "asked over the screen")
 	var focused := stage.shell.get_viewport().gui_get_focus_owner()
-	equal(focused.text if focused is Button else "", question.no, "no is chosen already")
+	equal((focused as Button).text if focused is Button else "", question.no, "no is chosen already")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(3)
 	check(stage.shell.popover == null, "closed")
@@ -133,7 +133,7 @@ func test_a_card_shows_all_the_core_says_of_each_line() -> void:
 			continue
 		for list in ["pending", "recent"]:
 			for proposal: Dictionary in states[key].state.proposals.get(list, []):
-				var card := ProposalCard.new(proposal, "coach")
+				var card := ProposalPanel.new(proposal, "coach")
 				stage.shell.add_child(card)
 				await stage.frames(1)
 				var texts := "\n".join(card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))

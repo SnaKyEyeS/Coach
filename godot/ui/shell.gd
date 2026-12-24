@@ -172,7 +172,7 @@ func refresh_chrome() -> void:
 func _add_status() -> void:
 	_short = size.y < SHORT
 	if not _short:
-		_foot.add_child(DeviceStatus.new(core.object("devices"), core.object("sync"),
+		_foot.add_child(DeviceStatus.new(CoreTypes.devices(core), core.object("sync"),
 			is_ready_for_commands()))
 
 
@@ -260,7 +260,7 @@ func _refresh_banner() -> void:
 		"version_mismatch":
 			text = "This interface and the core are of different versions. Restart Coach."
 	# The ride screen says itself how the core is away; only the button is added.
-	if screen_name == "ride" and screen.overlay and core.status() != "gave_up":
+	if screen_name == "ride" and screen.get(&"overlay") and core.status() != "gave_up":
 		text = ""
 	match core.build_trouble():
 		"older_ride":
@@ -497,6 +497,7 @@ func _input(event: InputEvent) -> void:
 
 func _first_focusable(under: Node) -> Control:
 	for node in under.find_children("*", "Control", true, false):
-		if node.focus_mode == Control.FOCUS_ALL and node.is_visible_in_tree():
-			return node
+		var control := node as Control
+		if control.focus_mode == Control.FOCUS_ALL and control.is_visible_in_tree():
+			return control
 	return null

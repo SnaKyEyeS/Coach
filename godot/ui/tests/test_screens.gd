@@ -50,8 +50,9 @@ func test_rider_field_is_sent_when_changed() -> void:
 	stage.shell.go("rider")
 	await stage.frames()
 	var fields := stage.shell.find_children("*", "LineEdit", true, false)
-	fields[0].text = "61,5"
-	fields[0].text_submitted.emit("61,5")
+	var field := fields[0] as LineEdit
+	field.text = "61,5"
+	field.text_submitted.emit("61,5")
 	await stage.frames()
 	equal(stage.fixture.sent[-1], {"set_figure": {"from": "2026-12-23", "value": {"weight_kg": 61.5}}}, "weight")
 

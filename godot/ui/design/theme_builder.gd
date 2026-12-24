@@ -128,17 +128,22 @@ static func _buttons(theme: Theme) -> void:
 
 static func _panels(theme: Theme) -> void:
 	var clear := Color.TRANSPARENT
+	# A box's padding is counted from the outside, so the line is added to it.
+	var card: int = Tokens.PADDING.card + 1
+	var roomy: int = Tokens.PADDING.roomy + 1
+	var dialog: int = Tokens.PADDING.dialog
+	var inset: int = Tokens.PADDING.inset
 	# name: fill, edge, radius, horizontal and vertical padding
 	var panels := {
-		"Card": [clear, Tokens.c("line"), 10, 19, 19],
-		"CardRoomy": [clear, Tokens.c("line"), 10, 21, 21],
-		"CardAccent": [clear, Tokens.c("accent"), 10, 21, 21],
-		"Well": [Tokens.c("bg"), Tokens.c("line_strong"), 10, 14, 14],
-		"Effort": [clear, Tokens.c("line_modal"), 8, 14, 12],
-		"Bubble": [Tokens.c("card_head"), clear, 12, 14, 10],
+		"Card": [clear, Tokens.c("line"), 10, card, card],
+		"CardRoomy": [clear, Tokens.c("line"), 10, roomy, roomy],
+		"CardAccent": [clear, Tokens.c("accent"), 10, roomy, roomy],
+		"Well": [Tokens.c("bg"), Tokens.c("line_strong"), 10, inset, inset],
+		"Effort": [clear, Tokens.c("line_modal"), 8, inset, inset - 2],
+		"Bubble": [Tokens.c("card_head"), clear, 12, inset, inset - 2],
 		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 10, 1, 1],
-		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, 24, 24],
-		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, 14, 10],
+		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog, dialog],
+		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
 		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
 		"Bare": [clear, clear, 0, 0, 0],
 	}
@@ -192,7 +197,8 @@ static func _inputs(theme: Theme) -> void:
 	for state in ["normal", "read_only"]:
 		theme.set_stylebox(state, "LineEdit", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 12, 8))
 	theme.set_stylebox("focus", "LineEdit", focus_ring(8))
-	theme.set_stylebox("panel", "PopupMenu", pad(box(Tokens.c("surface_float"), Tokens.c("line_strong")), 4, 4))
+	# Opaque: what lies under an open list is not to be read through it.
+	theme.set_stylebox("panel", "PopupMenu", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 4, 4))
 	theme.set_stylebox("hover", "PopupMenu", box(Color(Tokens.c("text"), 0.1), Color.TRANSPARENT, 6))
 	for item in ["font_color", "font_hover_color"]:
 		theme.set_color(item, "PopupMenu", Tokens.c("text"))

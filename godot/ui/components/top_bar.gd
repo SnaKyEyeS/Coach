@@ -18,12 +18,12 @@ func _init(current: String, extra: Control = null) -> void:
 		var id: String = page[0]
 		var here := id == current or (id == "home" and current in ["start", "recover"])
 		var button := UI.button(page[1], "NavCurrent" if here else "Nav",
-			func() -> void: chosen.emit(id), 40)
+			func() -> void: chosen.emit(id), Tokens.BAR_BUTTON)
 		button.set_meta("page", id)
 		pages.add_child(button)
 	var row := UI.flow(28, [brand, pages])
 	for child in row.get_children():
-		child.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		(child as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UI.expand(pages)
 	if extra:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -1,14 +1,15 @@
 class_name Popover
 extends Control
-## A dialog above a darkened page, 72 px down, at most `width` wide. Escape and a
-## click beside it close it.
+## A dialog above a darkened page, in the middle of the window, at most `width`
+## wide. Escape and a click beside it close it.
 
 ## A click beside it; the shell closes it then.
 signal close_requested
 ## It has been closed, however that came about.
 signal closed
 
-const TOP := 72.0
+## The least room left above and below; a taller content scrolls.
+const EDGE := 12.0
 
 var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
@@ -68,7 +69,7 @@ func _place() -> void:
 	var wide := minf(_width, size.x * 0.94)
 	var padding := _panel.get_theme_stylebox("panel").get_minimum_size().y
 	var tall := content.get_combined_minimum_size().y + padding
-	var top := minf(TOP, maxf(12.0, size.y - tall - 12.0))
-	_panel.position = Vector2(round((size.x - wide) / 2.0), top)
-	_panel.size = Vector2(wide, minf(tall, size.y - top - 12.0))
+	var high := minf(tall, size.y - 2.0 * EDGE)
+	_panel.position = ((size - Vector2(wide, high)) / 2.0).round()
+	_panel.size = Vector2(wide, high)
 	_gutter.add_theme_constant_override("margin_right", 14 if tall > _panel.size.y else 0)

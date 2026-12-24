@@ -76,6 +76,12 @@ func refresh() -> void:
 	_pending = false
 	if not is_inside_tree():
 		return
+	# A rebuild would take an open list away from under the pointer; it waits.
+	for list: OptionButton in find_children("*", "OptionButton", true, false):
+		if list.get_popup().visible:
+			if not list.get_popup().popup_hide.is_connected(queue_refresh):
+				list.get_popup().popup_hide.connect(queue_refresh, CONNECT_DEFERRED)
+			return
 	var focused := get_viewport().gui_get_focus_owner()
 	var focus_key := ""
 	var typed: Variant = null
@@ -86,7 +92,8 @@ func refresh() -> void:
 	var scrolls := {}
 	for node in find_children("*", "ScrollContainer", true, false):
 		if node.has_meta("scroll_key"):
-			scrolls[node.get_meta("scroll_key")] = [node.scroll_horizontal, node.scroll_vertical]
+			var scroll := node as ScrollContainer
+			scrolls[node.get_meta("scroll_key")] = [scroll.scroll_horizontal, scroll.scroll_vertical]
 	UI.clear(self)
 	add_child(compose())
 	for node in find_children("*", "", true, false):

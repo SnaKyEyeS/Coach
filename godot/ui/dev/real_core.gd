@@ -185,7 +185,7 @@ func _appearance() -> void:
 func _popovers() -> void:
 	var cards := func(ridden: bool) -> Array:
 		return _stage.shell.find_children("*", "BaseButton", true, false).filter(
-			func(n: Node) -> bool: return n is SessionCard and (n.card.get("ride") != null) == ridden)
+			func(n: Node) -> bool: return n is SessionCard and ((n as SessionCard).card.get("ride") != null) == ridden)
 	cards.call(true)[-1].pressed.emit()
 	if await _until("the ride in the popover", func() -> bool: return _stage.find_text("Publish to Strava") != null):
 		await _shot("popover")
@@ -245,7 +245,7 @@ func _in_a_world() -> void:
 	var view: Node = _stage.shell.world.get_child(0) if _stage.shell.world.get_child_count() else null
 	var live: Dictionary = _stage.core.object("live_ride").get("ride", {})
 	_log("the core says %s m at %s m/s; the world is at %s m" % [live.get("distance_m"),
-		live.get("speed_mps"), view.ride_position if view else "no view"])
+		live.get("speed_mps"), view.get("ride_position") if view else "no view"])
 	await _shot("world-ride")
 	_stage.key(KEY_SPACE)
 	await _wait(1.5)
@@ -356,7 +356,7 @@ func _ridden() -> int:
 
 func _cards(ridden: bool) -> Array:
 	return _stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard and (n.card.get("ride") != null) == ridden)
+		func(n: Node) -> bool: return n is SessionCard and ((n as SessionCard).card.get("ride") != null) == ridden)
 
 
 ## The ride saved last is sent from its popover; without a network it waits.

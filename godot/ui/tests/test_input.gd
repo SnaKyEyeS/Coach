@@ -45,7 +45,7 @@ func test_home_buttons_are_where_they_are_drawn() -> void:
 func test_devices_and_settings_buttons_are_where_they_are_drawn() -> void:
 	for zoom in ZOOMS:
 		var stage := await _open_at(zoom, "devices")
-		stage.fixture.show_devices("connected")
+		stage.fixture.set_area("devices", DeviceStates.of("connected"))
 		await stage.frames(5)
 		await _sweep(stage, stage.shell, "devices")
 		stage.shell.go("settings")
@@ -188,7 +188,7 @@ func test_enter_presses_what_has_the_focus() -> void:
 		stage.key(KEY_TAB)
 		await stage.frames(1)
 		var owner := stage.gui_get_focus_owner()
-		if owner is Button and owner.text == "Rider":
+		if owner is Button and (owner as Button).text == "Rider":
 			break
 	stage.key(KEY_ENTER)
 	await stage.frames(4)
@@ -238,15 +238,15 @@ func _seen(stage: Stage, control: Control) -> Rect2:
 	var seen := control.get_global_rect().intersection(Rect2(Vector2.ZERO, Vector2(stage.size_2d_override)))
 	var parent := control.get_parent()
 	while parent is Control:
-		if parent is ScrollContainer or parent.clip_contents:
+		if parent is ScrollContainer or (parent as Control).clip_contents:
 			seen = seen.intersection(parent.get_global_rect())
 		parent = parent.get_parent()
 	return seen
 
 
 func _name(control: Control) -> String:
-	if control is Button and control.text:
-		return "“%s”" % control.text
+	if control is Button and (control as Button).text:
+		return "“%s”" % (control as Button).text
 	if control is BaseButton and control.tooltip_text:
 		return "“%s”" % control.tooltip_text
 	return "%s %s" % [control.get_class(), control.name]
@@ -296,11 +296,11 @@ func _type(stage: Stage, letter: String) -> void:
 
 func _cards(stage: Stage, ridden: bool) -> Array:
 	return _buttons(stage.shell).filter(
-		func(n: Node) -> bool: return n is SessionCard and (n.card.get("ride") != null) == ridden)
+		func(n: Node) -> bool: return n is SessionCard and ((n as SessionCard).card.get("ride") != null) == ridden)
 
 
 func _panel(stage: Stage) -> Node:
 	for node in stage.shell.find_children("*", "PanelContainer", true, false):
-		if node.theme_type_variation == "SidePanel" and node.is_visible_in_tree():
+		if node.get("theme_type_variation") == "SidePanel" and (node as Control).is_visible_in_tree():
 			return node
 	return null

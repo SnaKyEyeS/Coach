@@ -62,11 +62,11 @@ func show_world(id: String, name_of: String) -> void:
 func _make_view() -> Control:
 	var view: Control = (load(SCENE) as PackedScene).instantiate()
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	view.progress.connect(func(value: float) -> void:
+	view.connect("progress", func(value: float) -> void:
 		_note = "Building %s… %d %%" % [title, int(value * 100.0)]
 		queue_redraw())
-	view.world_ready.connect(func(_info: Dictionary) -> void: _show_when_drawn(view))
-	view.error.connect(func(_message: String) -> void:
+	view.connect("world_ready", func(_info: Dictionary) -> void: _show_when_drawn(view))
+	view.connect("error", func(_message: String) -> void:
 		_note = "%s cannot be shown. The ride goes on." % title
 		_drop()
 		settled.emit())
@@ -125,7 +125,7 @@ func apply(live: Dictionary) -> void:
 	if _ready_to_ride and (bool(live.get("is_paused", false)) or progress == "finished"):
 		_view.pause()
 		return
-	if _view.paused:
+	if _view.get(&"paused"):
 		_view.resume()
 	var slope: Variant = live.get("gradient_percent")
 	var distance: Variant = live.get("distance_m")
