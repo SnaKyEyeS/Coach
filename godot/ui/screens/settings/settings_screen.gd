@@ -231,25 +231,18 @@ func _number(key: String, form: Dictionary, whole: bool) -> Control:
 	var put := func(to: float) -> void:
 		var held := clampf(to, form.min, form.max)
 		_give(key, int(round(held)) if whole else held)
-	var less := UI.icon_button("−", "Less: " + key, func() -> void: put.call(float(value) - step))
-	var more := UI.icon_button("+", "More: " + key, func() -> void: put.call(float(value) + step))
-	less.disabled = float(value) <= form.min
-	more.disabled = float(value) >= form.max
-	var field := TextField.new("", Format.plain(value), key)
-	(field.get_child(0) as CanvasItem).visible = false
-	field.edit.custom_minimum_size.x = 70
-	field.edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	field.committed.connect(func(text: String) -> void:
+	var stepper := Stepper.new(str(form.label), Format.plain(value), key, str(form.unit))
+	stepper.less.disabled = float(value) <= form.min
+	stepper.more.disabled = float(value) >= form.max
+	stepper.stepped.connect(func(direction: int) -> void: put.call(float(value) + direction * step))
+	stepper.committed.connect(func(text: String) -> void:
 		var typed := text.replace(",", ".")
 		if typed.is_valid_float():
 			put.call(typed.to_float())
 		else:
 			core.failed.emit("“%s” is not a number." % text)
 			queue_refresh())
-	var parts: Array = [less, field, more]
-	if str(form.unit):
-		parts.append(UI.label(str(form.unit), "Muted"))
-	return UI.hbox(6, parts)
+	return stepper
 
 
 ## Turns a setting on only after the core's question was answered.
