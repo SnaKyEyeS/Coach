@@ -135,6 +135,8 @@ pub struct GearStatus {
     pub place: Option<(usize, usize)>,
     /// Who decides on it.
     pub mode: ShiftMode,
+    /// How many chainrings the bicycle has. With one, both modes are the same.
+    pub chainrings: usize,
     /// Whether there is a harder gear to shift to, and an easier one.
     pub can_shift_up: bool,
     /// See `can_shift_up`.
@@ -296,13 +298,16 @@ impl VirtualGears {
         self.mode
     }
 
-    /// Puts it in the gear of an earlier part of the ride, if there is such a gear.
+    /// Puts it in the gear of an earlier part of the ride. If the bicycle has been given other
+    /// gears since, that is the one that feels most like it.
     pub fn restore(&mut self, gear: Gear, mode: ShiftMode) {
         self.mode = mode;
-        if self.gears.has(gear) {
-            self.gear = gear;
-            self.is_chosen = true;
-        }
+        self.gear = if self.gears.has(gear) {
+            gear
+        } else {
+            self.gears.nearest(gear.ratio())
+        };
+        self.is_chosen = true;
     }
 
     /// The next gear, harder or easier, in the mode of now.
@@ -409,6 +414,7 @@ impl VirtualGears {
                 .position(self.gear)
                 .map(|position| (position + 1, self.gears.all().len())),
             mode: self.mode,
+            chainrings: self.gears.chainrings(),
             can_shift_up: self.next(self.gear, true).is_some(),
             can_shift_down: self.next(self.gear, false).is_some(),
             can_shift_front_up: is_manual && self.gears.front(self.gear, true).is_some(),

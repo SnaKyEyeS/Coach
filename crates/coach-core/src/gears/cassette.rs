@@ -31,9 +31,15 @@ impl fmt::Display for Gear {
 /// costs this much, and is only taken if there is no other way.
 const LEAST_STEP: f64 = 1.05;
 const NO_STEP: f64 = 10.0;
+/// Of so many sprockets one is left out at each end where the chain would run crossed: two
+/// of a cassette of ten to thirteen.
+const SPROCKETS_FOR_ONE_CROSSED: usize = 5;
 
 /// The combinations of chainrings and sprockets, and the sequence of the synchronised
 /// shift through them.
+///
+/// The sequence follows from the teeth by one rule, for any number of chainrings; with one
+/// it is the cassette.
 ///
 /// The sequence goes from the easiest gear to the hardest, each harder than the one before.
 /// It has not every combination: on two chainrings many are nearly the same, and in the order
@@ -41,7 +47,9 @@ const NO_STEP: f64 = 10.0;
 /// an electronic synchronised shift, the sprockets are gone through on one ring, then
 /// the ring changes together with the sprockets so that the step is one like the others,
 /// and it goes on there. Where the ring changes is chosen so that the steps are as even
-/// as possible.
+/// as possible: the least sum of their squares, as logarithms. Left out are the gears in
+/// which the chain would run crossed, as an electronic shift does: the smallest sprockets on
+/// a ring that has a larger one beside it, and the largest on one that has a smaller one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gears {
     /// Teeth, the smallest first; never empty.
@@ -75,6 +83,12 @@ impl Gears {
                 by_ease.map(move |(place, &rear)| (ring, place, Gear { front, rear }))
             })
             .collect();
+        let left_out = sprockets.len() / SPROCKETS_FOR_ONE_CROSSED;
+        let is_crossed = |ring: usize, place: usize| {
+            let (is_smallest, is_largest) = (ring == 0, ring + 1 == rings.len());
+            (!is_largest && place + left_out >= sprockets.len())
+                || (!is_smallest && place < left_out)
+        };
         // For each gear, the most even way to it from the easiest: the sum of the
         // squared steps, and the gear before.
         let mut ways: Vec<Option<(f64, usize)>> = vec![None; all.len()];
@@ -82,6 +96,9 @@ impl Gears {
             *first = Some((0.0, 0));
         }
         for (to, &(ring, place, gear)) in all.iter().enumerate().skip(1) {
+            if is_crossed(ring, place) {
+                continue;
+            }
             ways[to] = all[..to]
                 .iter()
                 .enumerate()
@@ -110,6 +127,11 @@ impl Gears {
             sprockets,
             sequence,
         }
+    }
+
+    /// How many chainrings there are.
+    pub(super) fn chainrings(&self) -> usize {
+        self.rings.len()
     }
 
     /// The sequence, the easiest gear first.

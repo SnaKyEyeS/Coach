@@ -44,8 +44,8 @@ use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, coach, devices, fitness, found, ftp_test, launch, library, maps, plan, prepare,
-    proposals, review, ride, rider, settings, sync, worlds,
+    calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
+    prepare, proposals, review, ride, rider, settings, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -279,6 +279,9 @@ impl Core {
         }
         if is_any(&[Profile, Bikes, Calendar, Rides, Proposals]) {
             self.show(&states.rider, |reader| rider::load(self, reader));
+        }
+        if is_any(&[Bikes]) {
+            self.show(&states.gearing, gearing::load);
         }
         if is_any(&[Proposals, Profile, Calendar, Library]) {
             self.show(&states.proposals, |reader| proposals::load(self, reader));

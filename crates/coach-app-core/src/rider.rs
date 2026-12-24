@@ -322,7 +322,7 @@ pub(crate) fn default_bike(reader: &Reader<'_>) -> Result<Option<Record<Bike>>> 
 
 /// What speed and distance are computed with as long as no bicycle is stored: the figures
 /// the speed model assumes by itself.
-fn assumed_bike() -> Bike {
+pub(crate) fn assumed_bike() -> Bike {
     Bike::road("Road bike")
 }
 
@@ -422,6 +422,22 @@ fn is_test(session: &PlannedSession) -> bool {
     }
 }
 
+/// Changes the bicycle that is used, or makes the assumed one the rider's with the change.
+pub(crate) fn change_bike(core: &Core, change: impl FnOnce(&mut Bike)) -> Result<()> {
+    let known = core.store.read(|reader| Ok(default_bike(reader)))??;
+    let (id, mut bike) = match known {
+        Some(known) => (Some(known.id), known.data),
+        None => (None, assumed_bike()),
+    };
+    change(&mut bike);
+    bike.is_default = true;
+    core.store.write(|writer| match id {
+        Some(id) => writer.update(id, bike, None),
+        None => writer.insert(Source::User, bike),
+    })?;
+    Ok(())
+}
+
 impl App {
     /// The rider.
     #[must_use]
@@ -451,18 +467,7 @@ impl App {
 
     /// Changes the bicycle that speed and distance are computed for, or makes one.
     pub fn set_bike(&self, bike: Bike) -> Reply<()> {
-        self.submit(move |core| {
-            let bike = Bike {
-                is_default: true,
-                ..bike
-            };
-            let known = core.store.read(|reader| Ok(default_bike(reader)))??;
-            core.store.write(|writer| match known {
-                Some(known) => writer.update(known.id, bike, None),
-                None => writer.insert(Source::User, bike),
-            })?;
-            Ok(())
-        })
+        self.submit(move |core| change_bike(core, |known| *known = bike))
     }
 }
 

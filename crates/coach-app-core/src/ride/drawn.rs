@@ -10,7 +10,7 @@ use coach_devices::control::Load;
 use coach_session::{PauseCause, RideSnapshot, RideState, Step, StepTarget};
 
 use super::graph::Graph;
-use super::offers::offers;
+use super::offers::{of_gears, offers};
 use super::workout::{strip, workout};
 use super::{
     AdherenceWord, AlertText, HeldWord, LiveGears, LiveRide, MatchingWord, PauseWord, Progress,
@@ -298,6 +298,7 @@ fn gears(status: GearStatus) -> LiveGears {
         can_shift_down: status.can_shift_down,
         can_shift_front_up: status.can_shift_front_up,
         can_shift_front_down: status.can_shift_front_down,
+        offers: of_gears(&status),
         limit_text: status
             .is_beyond_trainer
             .then(|| "The trainer cannot make this gear any harder here.".to_owned()),
