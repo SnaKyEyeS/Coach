@@ -36,6 +36,7 @@ const ROWS: &[(&str, Row)] = &[
     ("company", table::company),
     ("alone", table::alone),
     ("long", table::a_long_race),
+    ("160km", people::a_very_long_race),
     ("sensible", people::sensible),
     ("200w", people::steady_200),
     ("steady-people", people::steady),

@@ -37,7 +37,8 @@ const HELD: Curve = &[(1200.0, 1.04), (3600.0, 1.0)];
 /// How fast it falls beyond an hour: with the time to minus this. Judgement: over 38 studies
 /// of all kinds of people, mostly on shorter efforts, it is 0.157 (Olds 1998, doi
 /// 10.1007/s004210050365), and trained riders are usually given about 0.07 (from memory,
-/// not checked).
+/// not checked). It is how a rider plans his tempo at the start of so long a race. What the work
+/// does to his legs meanwhile is not in it, but in [`reserve`](super::reserve).
 const FADING: f64 = 0.10;
 
 /// In how many lines a group of so many rides.

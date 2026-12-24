@@ -305,7 +305,10 @@ impl Bot {
         let finish = at.road.finish_m();
         let climbing = at.road.climbing_left(along);
         let seconds = time_left(at.rolling.parameters, self.ftp_w, finish - along, climbing);
-        let held = held_for(self.ftp_w, seconds);
+        // Planned for fresh legs. That they tire on the way they show themselves, and nobody
+        // plans for more than he can hold by now.
+        let planned = held_for(self.ftp_w, seconds);
+        let held = planned.min(self.legs.critical_power_w());
         let is_climbing = at.rolling.gradient.0 >= CLIMB;
         let uphill = if is_climbing {
             self.traits().uphill

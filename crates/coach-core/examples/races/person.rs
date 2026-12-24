@@ -10,7 +10,7 @@ use coach_core::race::race::{Race, RiderView};
 use coach_core::race::result::RiderId;
 use coach_core::units::{GradePercent, Watts};
 
-use crate::field::FTP;
+use crate::field::{FTP, MASS};
 
 /// How long his turns at the front are on average, in seconds: as long as those of the bots.
 const TURN_S: u32 = 45;
@@ -54,7 +54,7 @@ impl Person {
         let share = f64::from(seed.wrapping_mul(2_654_435_761) >> 16) / 65_536.0;
         Self {
             manner,
-            legs: traits.legs(f64::from(FTP)),
+            legs: traits.legs(f64::from(FTP), MASS),
             sprint_s: latest + (earliest - latest) * share,
             pace: 0.0,
             leads_s: 0,
@@ -62,6 +62,11 @@ impl Person {
             wanted_w: 0.0,
             given_w: 0.0,
         }
+    }
+
+    /// What is left of his legs: of the reserve, from 0 to 1, and of critical power, in watts.
+    pub fn legs(&self) -> (f64, f64) {
+        (self.legs.freshness(), self.legs.critical_power_w())
     }
 
     pub fn is_absent(&self) -> bool {

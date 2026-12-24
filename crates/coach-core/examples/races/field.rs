@@ -111,6 +111,19 @@ pub fn long_hills() -> Result<Course, Failure> {
     Ok(Course::from_gradients(&stretches)?)
 }
 
+/// 160 km of gentle ups and downs.
+pub fn rolling() -> Result<Course, Failure> {
+    let stretch = |index: usize| {
+        (
+            Metres(4000.0),
+            GradePercent([0.0, 2.0, 0.0, -2.0][index % 4]),
+        )
+    };
+    Ok(Course::from_gradients(
+        &(0..40).map(stretch).collect::<Vec<_>>(),
+    )?)
+}
+
 /// A race of these bots at its start.
 pub fn race(bots: Vec<BotPlan>, course: &Course, seed: u32) -> Result<Race, Failure> {
     let plan = RacePlan {

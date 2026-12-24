@@ -224,7 +224,7 @@ fn a_bot_gives_no_more_than_its_legs_do() {
     let mut legs: Vec<_> = resolved
         .bots
         .iter()
-        .map(|bot| bot.style.traits().legs(bot.ftp_w))
+        .map(|bot| bot.style.traits().legs(bot.ftp_w, bot.mass_kg))
         .collect();
     let mut hardest: f64 = 0.0;
     while !race.is_over() && race.elapsed() < 400 * SECOND {

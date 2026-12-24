@@ -1,12 +1,14 @@
 //! The person on the trainer among equal bots: does he get a fair race?
 
+use std::time::Duration;
+
 use coach_core::race::hold::Stance;
 use coach_core::race::plan::Style;
 use coach_core::race::race::Race;
 use coach_core::race::result::RiderId;
 
 use crate::Failure;
-use crate::field::{bots, flat, race, ride};
+use crate::field::{bots, flat, race, ride, rolling};
 use crate::person::{Manner, Person};
 use crate::table::{percent, row};
 
@@ -22,6 +24,52 @@ const IN_THE_WIND: f64 = 0.15;
 pub fn sensible(races: u32) -> Result<(), Failure> {
     among_equals("sensible", Manner::Sensible, 11, races)?;
     among_equals("sensible", Manner::Sensible, 4, races)
+}
+
+/// 160 km among eleven equal bots: what is left of legs like theirs a kilometre before the
+/// line, where they are fresh with 260 W and 16 kJ.
+pub fn a_very_long_race(races: u32) -> Result<(), Failure> {
+    let races = races.min(12);
+    let (mut hours, mut fresh, mut critical_w, mut with) = (0.0, 0.0, 0.0, 0);
+    for seed in 0..races {
+        let mut race = race(bots(11, 100.0, Style::Steady), &rolling()?, seed)?;
+        let mut person = Person::new(Manner::Sensible, seed);
+        let mut at_the_end = None;
+        for tenths in 0..250_000 {
+            let power = person.power(tenths, &race);
+            race.advance(power, Duration::from_millis(100));
+            let ranking = race.ranking();
+            let me = ranking.iter().find(|r| r.rider == RiderId::Human);
+            if at_the_end.is_none() && me.is_some_and(|me| me.distance_m > 159_000.0) {
+                at_the_end = Some(person.legs());
+            }
+            if race.is_over() {
+                break;
+            }
+        }
+        let first = race.ranking().first().and_then(|first| first.time_s);
+        let first = first.ok_or("nobody came home")?;
+        let (freshness, watts) = at_the_end.ok_or("he did not come home")?;
+        hours += first / 3600.0;
+        fresh += freshness;
+        critical_w += watts;
+        let is_with = |time: &f64| time - first < WITH_THE_FIRST;
+        let times: Vec<f64> = race.ranking().iter().filter_map(|r| r.time_s).collect();
+        with += times.iter().filter(|time| is_with(time)).count();
+    }
+    let each = f64::from(races);
+    row(
+        &format!("12 equal riders, 160 km, {races} races"),
+        &format!(
+            "{:.1} h, {:.1} within 15 s; 1 km before the line {:.0} % of the reserve, CP {:.0} W",
+            hours / each,
+            with as f64 / each,
+            100.0 * fresh / each,
+            critical_w / each
+        ),
+        "",
+    );
+    Ok(())
 }
 
 /// The one whom the owner may well be: somewhat more than a wheel takes, and all the time.

@@ -157,12 +157,12 @@ impl Style {
 }
 
 impl Traits {
-    /// Fresh legs of this kind for a rider with this FTP.
+    /// Fresh legs of this kind for a rider with this FTP and body mass.
     #[must_use]
-    pub fn legs(&self, ftp_w: f64) -> Legs {
+    pub fn legs(&self, ftp_w: f64, mass_kg: f64) -> Legs {
         let [five_seconds, one_minute, five_minutes] = self.best.map(|times| times * ftp_w);
         Legs::new(
-            Reserve::new(self.critical_power * ftp_w, self.reserve_s * ftp_w),
+            Reserve::new(self.critical_power * ftp_w, self.reserve_s * ftp_w).tiring(mass_kg),
             BestPowers::new(five_seconds, one_minute, five_minutes),
         )
     }
@@ -203,7 +203,7 @@ mod tests {
         for style in ALL {
             let traits = style.traits();
             let length = Duration::from_secs_f64(traits.attack_s);
-            let most = traits.legs(250.0).most(length);
+            let most = traits.legs(250.0, 70.0).most(length);
             assert!(most >= traits.attack_power * 250.0, "{style:?}: {most}");
         }
     }

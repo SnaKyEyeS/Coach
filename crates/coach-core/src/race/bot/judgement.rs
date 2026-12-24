@@ -41,7 +41,7 @@ pub(super) const SHARED: Curve = &[(1.0, 0.0), (2.0, 0.06), (3.0, 0.18), (5.0, 0
 /// the less does anybody think that it is up to him.
 pub(super) const WORKING: Curve = &[(6.0, 1.0), (11.0, 0.0)];
 /// How willingly a bunch does when somebody has to be caught, or kept away.
-pub(super) const CHASING: f64 = 0.5;
+pub(super) const CHASING: f64 = 0.6;
 /// The tempo while closing a gap to others, and while waiting for others.
 pub(super) const CLOSING: f64 = 1.2;
 pub(super) const WAITING: f64 = 0.85;

@@ -122,7 +122,7 @@ impl Bot {
         Self {
             style: bot.style,
             ftp_w: bot.ftp_w,
-            legs: traits.legs(bot.ftp_w),
+            legs: traits.legs(bot.ftp_w, bot.mass_kg),
             orders,
             sprint_s: chance.between(traits.sprint_s.0, traits.sprint_s.1),
             gap_m: chance.between(0.5, 0.9),
@@ -167,7 +167,7 @@ impl Bot {
         is_intent
             && self.ftp_w > 0.0
             && self.legs.is_sound()
-            && self.legs.are_those_of(&traits.legs(self.ftp_w))
+            && self.legs.are_those_of(&traits.legs(self.ftp_w, f64::NAN))
             && self.orders.iter().all(is_order)
             && (traits.sprint_s.0..=traits.sprint_s.1).contains(&self.sprint_s)
             && (0.0..=2.0).contains(&self.gap_m)

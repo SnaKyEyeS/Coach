@@ -27,7 +27,7 @@ impl Legs {
     #[must_use]
     pub fn new(reserve: Reserve, best: BestPowers) -> Self {
         Self {
-            effort: Effort::above(reserve.critical_power_w()),
+            effort: Effort::above(reserve.fresh_power_w()),
             sprint: Effort::above(best.over(Duration::from_secs(60))),
             reserve,
             best,
@@ -38,7 +38,7 @@ impl Legs {
     pub(super) fn is_sound(&self) -> bool {
         self.reserve.is_sound()
             && self.best.is_sound()
-            && self.effort.is_sound(self.reserve.critical_power_w())
+            && self.effort.is_sound(self.reserve.fresh_power_w())
             && self
                 .sprint
                 .is_sound(self.best.over(Duration::from_secs(60)))
@@ -237,6 +237,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn tired_legs_are_still_those_of_the_same_rider() {
+        let best = BestPowers::new(1075.0, 525.0, 295.0);
+        let fresh = Legs::new(Reserve::new(260.0, 16_000.0).tiring(50.0), best);
+        let mut legs = fresh.clone();
+        for _ in 0..7000 {
+            legs.ride(220.0, Duration::from_secs(1));
+        }
+        assert!(
+            legs.critical_power_w() < 240.0,
+            "{}",
+            legs.critical_power_w()
+        );
+        assert!(legs.is_sound() && legs.are_those_of(&fresh));
     }
 
     #[test]
