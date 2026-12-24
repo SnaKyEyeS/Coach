@@ -357,3 +357,211 @@ mod tests {
         }
     }
 }
+
+// Riding among others: sheltered from the air, and braking.
+
+/// The most a share of the air drag may be. Beside another rider it is a little more
+/// than 1; beyond this it is a mistake.
+const MOST_DRAG_SHARE: f64 = 2.0;
+
+impl VirtualBike {
+    /// Rides as [`advance`](Self::advance) does, with a share of the air drag (1 is alone)
+    /// and the brakes held with a force of `braking_n` newtons (0 is not at all). With 1
+    /// and 0 it is `advance`, to the last bit.
+    ///
+    /// The brakes act as rolling resistance does: against the motion, never beyond a stop.
+    /// A share that is not a number counts as 1 and one out of range is put within it; a
+    /// force that is not a finite number above 0 counts as 0.
+    pub fn advance_sheltered(
+        &mut self,
+        power: Watts,
+        gradient: GradePercent,
+        drag_share: f64,
+        braking_n: f64,
+        duration: Duration,
+    ) {
+        let own = self.parameters;
+        if drag_share.is_finite() {
+            self.parameters.drag_area *= drag_share.clamp(0.0, MOST_DRAG_SHARE);
+        }
+        if braking_n.is_finite() && braking_n > 0.0 {
+            let slope = if gradient.0.is_finite() {
+                (f64::from(gradient.0) / 100.0).atan()
+            } else {
+                0.0
+            };
+            self.parameters.rolling_resistance += braking_n / (own.mass * GRAVITY * slope.cos());
+        }
+        self.advance(power, gradient, duration);
+        self.parameters = own;
+    }
+}
+
+impl RidingParameters {
+    /// The force of still air at this speed on a rider who is alone, as a share of the
+    /// weight: what the slope of a hill is to gravity. A speed out of range is put within
+    /// it.
+    #[must_use]
+    pub fn air_drag_per_weight(&self, speed: MetresPerSecond) -> f64 {
+        // In this order NaN becomes 0.
+        let speed = f64::from(speed.0.max(0.0).min(self.max_speed.0));
+        0.5 * self.air_density * self.drag_area * speed * speed / (self.mass * GRAVITY)
+    }
+}
+
+#[cfg(test)]
+mod sheltered_tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const MINUTE: Duration = Duration::from_secs(60);
+
+    fn bits(bike: &VirtualBike) -> [u64; 3] {
+        [bike.speed, bike.distance, bike.climbed].map(f64::to_bits)
+    }
+
+    fn at_speed(speed: f32) -> VirtualBike {
+        VirtualBike::moving(
+            RidingParameters::default(),
+            MetresPerSecond(speed),
+            Metres(0.0),
+            Metres(0.0),
+        )
+    }
+
+    #[test]
+    fn a_share_of_the_drag_against_a_hand_calculation() {
+        // At 10 m/s: rolling 3.138 N, air 0.7 · 19.6 = 13.72 N; 16.858 N · 10 m/s /
+        // 0.976 = 172.73 W, where alone it takes 233 W.
+        let mut bike = at_speed(0.0);
+        let flat = GradePercent(0.0);
+        bike.advance_sheltered(Watts(173), flat, 0.7, 0.0, 10 * MINUTE);
+        // 0.27 W more is 0.27 · 0.976 / (3.138 + 3 · 13.72) = 0.006 m/s more.
+        assert!((bike.speed - 10.006).abs() < 0.001, "{}", bike.speed);
+        assert_eq!(bike.parameters, RidingParameters::default());
+    }
+
+    #[test]
+    fn brakes_against_a_hand_calculation() {
+        // Without air: (400 + 3.138) N / 81.4 kg = 4.9526 m/s², so 10 m/s is gone after
+        // 2.019 s and v is 5.047 m/s after one.
+        let second = Duration::from_secs(1);
+        let mut bike = at_speed(10.0);
+        bike.advance_sheltered(Watts(0), GradePercent(0.0), 0.0, 400.0, second);
+        assert!((bike.speed - 5.0474).abs() < 1e-3, "{}", bike.speed);
+        // On a slope of 10 % the weight, 78.06 N, takes its part and no more.
+        let mut bike = at_speed(10.0);
+        bike.advance_sheltered(Watts(0), GradePercent(-10.0), 0.0, 400.0, second);
+        // 10 - (400 + 3.122 - 78.064) / 81.4
+        assert!((bike.speed - 6.0066).abs() < 1e-3, "{}", bike.speed);
+    }
+
+    #[test]
+    fn a_brake_stops_the_bicycle_and_holds_it() {
+        for gradient in [-10.0, 0.0, 10.0] {
+            let mut bike = at_speed(15.0);
+            let gradient = GradePercent(gradient);
+            bike.advance_sheltered(Watts(0), gradient, 1.0, 300.0, MINUTE);
+            assert_eq!(bike.speed, 0.0);
+            let stopped_at = bike.distance;
+            assert!(stopped_at > 0.0);
+            bike.advance_sheltered(Watts(0), gradient, 1.0, 300.0, MINUTE);
+            assert_eq!((bike.speed, bike.distance), (0.0, stopped_at));
+        }
+    }
+
+    #[test]
+    fn what_is_no_share_and_no_force_changes_nothing() {
+        let ride = |share, braking| {
+            let mut bike = at_speed(8.0);
+            bike.advance_sheltered(Watts(200), GradePercent(1.0), share, braking, MINUTE);
+            bits(&bike)
+        };
+        let alone = ride(1.0, 0.0);
+        for share in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(ride(share, 0.0), alone);
+        }
+        for braking in [f64::NAN, f64::INFINITY, -100.0] {
+            assert_eq!(ride(1.0, braking), alone);
+        }
+        assert_eq!(ride(-3.0, 0.0), ride(0.0, 0.0));
+        assert_eq!(ride(9.0, 0.0), ride(MOST_DRAG_SHARE, 0.0));
+    }
+
+    #[test]
+    fn the_air_against_the_weight() {
+        let parameters = RidingParameters::default();
+        // 19.6 N at 10 m/s, of 784.532 N.
+        let share = parameters.air_drag_per_weight(MetresPerSecond(10.0));
+        assert!((share - 0.024_983).abs() < 1e-6);
+        for speed in [f32::NAN, -5.0] {
+            assert_eq!(parameters.air_drag_per_weight(MetresPerSecond(speed)), 0.0);
+        }
+        assert_eq!(
+            parameters.air_drag_per_weight(MetresPerSecond(f32::INFINITY)),
+            parameters.air_drag_per_weight(parameters.max_speed)
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn alone_and_without_brakes_it_is_advance(
+            speed in 0.0_f32..22.0,
+            inputs in proptest::collection::vec(
+                (any::<i16>(), any::<f32>(), 0_u64..3000), 1..20
+            ),
+        ) {
+            let (mut plain, mut sheltered) = (at_speed(speed), at_speed(speed));
+            for (watts, gradient, millis) in inputs {
+                let (power, gradient) = (Watts(watts), GradePercent(gradient));
+                let duration = Duration::from_millis(millis);
+                plain.advance(power, gradient, duration);
+                sheltered.advance_sheltered(power, gradient, 1.0, 0.0, duration);
+                prop_assert_eq!(bits(&plain), bits(&sheltered));
+                prop_assert_eq!(sheltered.parameters, RidingParameters::default());
+            }
+        }
+
+        #[test]
+        fn whatever_is_asked_it_never_goes_backwards(
+            inputs in proptest::collection::vec(
+                (any::<i16>(), any::<f32>(), any::<f64>(), any::<f64>(), 0_u64..3000), 1..20
+            ),
+        ) {
+            let mut bike = at_speed(12.0);
+            let mut distance = 0.0;
+            for (watts, gradient, share, braking, millis) in inputs {
+                bike.advance_sheltered(
+                    Watts(watts),
+                    GradePercent(gradient),
+                    share,
+                    braking,
+                    Duration::from_millis(millis),
+                );
+                prop_assert!((0.0..=22.0).contains(&bike.speed));
+                prop_assert!(bike.distance >= distance && bike.distance.is_finite());
+                prop_assert!(bike.climbed.is_finite());
+                distance = bike.distance;
+            }
+        }
+
+        #[test]
+        fn less_drag_is_never_slower_and_more_brake_never_faster(
+            watts in 0_i16..600,
+            gradient in -10.0_f32..10.0,
+            share in 0.0_f64..1.0,
+            braking in 0.0_f64..500.0,
+        ) {
+            let ride = |share, braking| {
+                let mut bike = at_speed(8.0);
+                let gradient = GradePercent(gradient);
+                bike.advance_sheltered(Watts(watts), gradient, share, braking, MINUTE);
+                bike.distance
+            };
+            let alone = ride(1.0, 0.0);
+            prop_assert!(ride(share, 0.0) >= alone - 1e-6);
+            prop_assert!(ride(1.0, braking) <= alone + 1e-6);
+        }
+    }
+}
