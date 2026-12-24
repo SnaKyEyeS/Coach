@@ -48,7 +48,7 @@ let
       fileset = fs.unions [
         (root + "/Cargo.toml")
         (root + "/Cargo.lock")
-        # Compiled into the maker of the example data, which the program does not use.
+        # Compiled into the program, for the example data it can fill itself with.
         (root + "/examples/plans/ronde-van-vlaanderen.json")
         # The retired interface is no part of this.
         (fs.difference (root + "/crates") (root + "/crates/coach-app"))
