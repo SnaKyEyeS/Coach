@@ -37,5 +37,17 @@
 		"place": "Lac de Roselend, Beaufortain",
 		"lat": 45.682,
 		"lon": 6.623
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -2178.3,
+		"east": 2286.1,
+		"south": -2159.2,
+		"north": 2405.9,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

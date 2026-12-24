@@ -118,6 +118,14 @@ func sky_material() -> Material:
 	return _material("sky", params)
 
 
+## The fields of shaders/ground.gdshader; a meadow has none.
+func map_parcel(land: Landscape, x: float, z: float) -> int:
+	if look.ground.get("meadow", false):
+		return 0
+	var cell: Vector2i = land.field(x, z)[0]
+	return (cell.x + 5000) * 10000 + cell.y + 5000
+
+
 func ground_material(land: Landscape) -> Material:
 	var params: Dictionary = look.ground.duplicate()
 	params.merge({"fields": ImageTexture.create_from_image(land.field_image), "field_size": Landscape.FIELD, "to_sun": to_sun()})

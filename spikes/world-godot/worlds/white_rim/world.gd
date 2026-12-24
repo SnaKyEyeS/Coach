@@ -52,6 +52,11 @@ func land_rules() -> Dictionary:
 	return rules
 
 
+## The canyon goes on: the river and the buttes well beyond the road.
+func map_bounds(road: Rect2) -> Rect2:
+	return road.grow(1800.0)
+
+
 func make_land(route: Route) -> Landscape:
 	_land = Land.new(route, land_rules())
 	return _land

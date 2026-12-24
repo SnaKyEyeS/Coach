@@ -33,5 +33,17 @@
 		"place": "Damse Vaart, Damme",
 		"lat": 51.272,
 		"lon": 3.304
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -937.8,
+		"east": 1793.5,
+		"south": -1178.2,
+		"north": 7509.9,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

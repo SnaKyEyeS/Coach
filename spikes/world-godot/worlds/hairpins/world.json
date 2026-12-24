@@ -33,5 +33,17 @@
 		"place": "Bourg-Saint-Pierre, Great St Bernard",
 		"lat": 45.949,
 		"lon": 7.209
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -1174.5,
+		"east": 1983.2,
+		"south": -3176.4,
+		"north": 1950.1,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

@@ -3,6 +3,7 @@ extends World
 ## painted cumulus, with a church tower that stays on the horizon for the whole
 ## ride. Flat country but for one cobbled rise to a windmill.
 
+const ShaderNoise := preload("../../core/noise.gd")
 const Kit := preload("../../kits/paintedsky/kit.gd")
 const Cloudscape := preload("../../kits/paintedsky/cloudscape.gd")
 const Hour := preload("../../kits/paintedsky/hour.gd")
@@ -66,6 +67,11 @@ func land_rules() -> Dictionary:
 	# The polder is built here (polder.gd); core's relief is not wanted.
 	rules.merge({"own_relief": true, "relief": 0.0, "rise": 0.0, "valley_slope": 0.0, "bank": 0.0}, true)
 	return rules
+
+
+## The flat sheet to the horizon goes where the eye goes (polder.gd).
+func map_floor() -> float:
+	return -0.06
 
 
 func make_terrain(land: Landscape) -> Terrain:
@@ -189,6 +195,21 @@ func far_material() -> Material:
 	# so that hidden ground is not shaded.
 	m.render_priority = 2
 	return m
+
+
+## The parcels of kits/paintedsky/shaders/fields.gdshaderinc: keep the two
+## alike.
+func map_parcel(_land: Landscape, x: float, z: float) -> int:
+	var p := Vector2(0.995 * x - 0.1 * z, 0.1 * x + 0.995 * z)
+	var quarter := (p / Vector2(360.0, 460.0)).floor()
+	if ShaderNoise.hash21(quarter + Vector2.ONE * 5.0) > 0.58:
+		p = Vector2(p.y, p.x) + Vector2(31.0, 57.0)
+	var deep := p.y / 31.0 + (ShaderNoise.vnoise(Vector2(p.y / 75.0, 1.5)) - 0.5) * 1.3 \
+		+ (ShaderNoise.vnoise(p / 90.0) - 0.5) * 0.06
+	var row := floorf(deep)
+	var along := p.x / lerpf(90.0, 210.0, ShaderNoise.hash21(Vector2(row, 7.0))) + ShaderNoise.hash21(Vector2(row, 2.0)) * 9.0
+	# Parcels also end where a quarter does.
+	return hash([quarter, int(row), floori(along)])
 
 
 func ground_material(_land: Landscape) -> Material:

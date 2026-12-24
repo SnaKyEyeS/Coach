@@ -117,5 +117,17 @@
 		"place": "White Rim Road, Canyonlands",
 		"lat": 38.46065,
 		"lon": -109.78495
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -3641.9,
+		"east": 6283.0,
+		"south": -5185.5,
+		"north": 2030.4,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

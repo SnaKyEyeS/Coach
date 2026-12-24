@@ -37,5 +37,17 @@
 		"place": "Gorges de Daluis, French Alps",
 		"lat": 44.046,
 		"lon": 6.844
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -1302.3,
+		"east": 1296.8,
+		"south": -1486.6,
+		"north": 5518.9,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

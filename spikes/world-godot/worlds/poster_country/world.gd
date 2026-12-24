@@ -7,6 +7,7 @@ extends World
 ## middle ground, rose and violet distance, the sky the lightest thing near
 ## the horizon.
 
+const ShaderNoise := preload("../../core/noise.gd")
 const Kit := preload("../../kits/poster/kit.gd")
 const Land = preload("land.gd")
 const Scatter := preload("scatter.gd")
@@ -92,6 +93,15 @@ func sky_material() -> Material:
 			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["bars", bars], ["bar_count", bars.size()]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
+
+
+## The fields of kits/poster/shaders/fields.gdshader: keep the two alike.
+func map_parcel(_land: Landscape, x: float, z: float) -> int:
+	var p := Vector2(x, z) + 34.0 * Vector2(ShaderNoise.vnoise(Vector2(x, z) / 190.0), ShaderNoise.vnoise(Vector2(z, x) / 170.0))
+	var block := (p / 340.0).floor()
+	var q := (p - (block + Vector2.ONE * 0.5) * 340.0).rotated(ShaderNoise.hash21(block) * 3.1416)
+	var row := floorf(q.y / 66.0)
+	return hash([block, int(row), floori(q.x / 230.0 + ShaderNoise.hash21(Vector2(row, block.x)))])
 
 
 func ground_material(_l: Landscape) -> Material:

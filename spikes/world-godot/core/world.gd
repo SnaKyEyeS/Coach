@@ -159,6 +159,32 @@ func plant_jobs() -> Array[Callable]:
 	return [plant]
 
 
+## For the map (tools/make_maps.gd): the field the ground shader paints at a
+## point, as any number that differs from the neighbouring fields'; 0 where it
+## paints none. A world that paints fields says here what its shader does.
+func map_parcel(_land: Landscape, _x: float, _z: float) -> int:
+	return 0
+
+
+## For the map: what is worth showing around the route's box `road`, both in
+## plan x and z (the box's top is its north). Core's land is built in detail to
+## 900 m; past that there is only backdrop.
+func map_bounds(road: Rect2) -> Rect2:
+	return road.grow(850.0)
+
+
+## For the map: the level of flat land that no mesh shows where it is, because
+## it follows the eye; NAN for land that is all meshes.
+func map_floor() -> float:
+	return NAN
+
+
+## For the map: the outlines, in plan x and z, of still water that only a
+## shader shapes. Water with its own mesh needs nothing here.
+func map_ponds(_land: Landscape) -> Array[PackedVector2Array]:
+	return []
+
+
 ## Landmarks, air effects and anything else.
 func extras(_root: Node3D, _p: Planting) -> void:
 	pass

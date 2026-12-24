@@ -29,5 +29,17 @@
 		"place": "Val Roseg, Pontresina",
 		"lat": 46.488,
 		"lon": 9.897
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -852.3,
+		"east": 1550.2,
+		"south": -991.5,
+		"north": 3580.3,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

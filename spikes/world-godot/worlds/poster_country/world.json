@@ -41,5 +41,17 @@
 		"place": "Saint-Félix-Lauragais, Occitanie",
 		"lat": 43.449,
 		"lon": 1.888
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -3274.6,
+		"east": 3264.1,
+		"south": -1816.5,
+		"north": 1861.5,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }
