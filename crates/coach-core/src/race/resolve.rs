@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::plan::{Attack, AttackStart, BotPlan, GroupPlan, Level, Order, RacePlan, Spread, Style};
+use super::laps::Laps;
+use super::plan::{Attack, BotPlan, GroupPlan, Level, Order, RacePlan, Spread, Style};
 use super::road::line_up_m;
 use crate::course::{AfterTheEnd, Course};
 use crate::problem::{Problems, Report, Validate};
@@ -78,7 +79,8 @@ impl RacePlan {
                 self.laps
             ),
         );
-        let road = Road::new(course, self.laps);
+        let laps = Laps::new(course, self.laps);
+        let finish_m = laps.finish_m();
         let bots_in_all = self
             .groups
             .iter()
@@ -87,30 +89,30 @@ impl RacePlan {
             + self.bots.len();
         let rows_m = line_up_m(bots_in_all + 1);
         report.ensure(
-            road.finish_m > rows_m,
+            finish_m > rows_m,
             "laps",
             format!(
-                "make a race of {:.0} m, and its riders line up over the first {rows_m:.0} m",
-                road.finish_m
+                "make a race of {finish_m:.0} m, and its riders line up over the first \
+                 {rows_m:.0} m"
             ),
         );
         let mut bots = Vec::new();
         report.field("bots", |report| {
             for (index, bot) in self.bots.iter().enumerate() {
-                let attacks = report.item(index, |report| road.attacks(&bot.orders, report));
+                let attacks = report.item(index, |report| attacks(&laps, &bot.orders, report));
                 bots.push(rider.bot(bot, &attacks));
             }
         });
         report.field("groups", |report| {
             for (index, group) in self.groups.iter().enumerate() {
-                let attacks = report.item(index, |report| road.attacks(&group.orders, report));
+                let attacks = report.item(index, |report| attacks(&laps, &group.orders, report));
                 bots.extend(group.members().map(|bot| rider.bot(&bot, &attacks)));
             }
         });
         report.finish()?;
         Ok(ResolvedRace {
             seed: self.seed,
-            finish_m: road.finish_m,
+            finish_m,
             bots,
         })
     }
@@ -173,79 +175,28 @@ impl Rider {
     }
 }
 
-/// All the laps of the course, one after another.
-struct Road {
-    finish_m: f64,
-    /// Where the climbs begin.
-    climbs_m: Vec<f64>,
-}
-
-impl Road {
-    fn new(course: &Course, laps: u32) -> Self {
-        let lap_m = course.length().0;
-        let feet: Vec<f64> = course.climbs().iter().map(|climb| climb.start.0).collect();
-        let climbs_m = (0..laps)
-            .flat_map(|lap| feet.iter().map(move |foot| foot + f64::from(lap) * lap_m))
-            .collect();
-        Self {
-            finish_m: lap_m * f64::from(laps),
-            climbs_m,
-        }
-    }
-
-    /// The attacks among the orders with where they start, in the order of the road.
-    fn attacks(&self, orders: &[Order], report: &mut Report) -> Vec<(f64, Attack)> {
-        let mut attacks = Vec::new();
-        report.field("orders", |report| {
-            for (index, Order::Attack(attack)) in orders.iter().enumerate() {
-                let start = report.item(index, |report| {
-                    report.field("attack", |report| self.start(attack.start, report))
-                });
-                attacks.extend(start.map(|start| (start, *attack)));
-            }
-        });
-        attacks.sort_by(|(a, _), (b, _)| a.total_cmp(b));
-        attacks
-    }
-
-    /// Where on the road that is, if it is on it.
-    fn start(&self, start: AttackStart, report: &mut Report) -> Option<f64> {
-        let finish = self.finish_m;
-        let found = match start {
-            AttackStart::DistanceM(metres) if metres < finish => Ok(metres),
-            AttackStart::DistanceM(metres) => Err(format!(
-                "is {metres} m into the race, which is over after {finish:.0} m"
-            )),
-            AttackStart::BeforeFinishM(metres) if metres > 0.0 && metres <= finish => {
-                Ok(finish - metres)
-            }
-            AttackStart::BeforeFinishM(metres) => Err(format!(
-                "must be more than 0 m and at most the {finish:.0} m of the race before the \
-                 finish, not {metres} m"
-            )),
-            AttackStart::Climb(number) => number
-                .checked_sub(1)
-                .and_then(|index| self.climbs_m.get(index as usize))
-                .copied()
-                .ok_or_else(|| match self.climbs_m.len() {
-                    0 => format!("is climb {number}, and the race has none"),
-                    count => {
-                        format!("is climb {number}, and the race has {count}, all laps counted")
-                    }
+/// The attacks among the orders with where they start, in the order of the road.
+fn attacks(laps: &Laps, orders: &[Order], report: &mut Report) -> Vec<(f64, Attack)> {
+    let mut attacks = Vec::new();
+    report.field("orders", |report| {
+        for (index, Order::Attack(attack)) in orders.iter().enumerate() {
+            match laps.place(attack.start) {
+                Ok(start) => attacks.push((start, *attack)),
+                Err(misplaced) => report.item(index, |report| {
+                    report.field("attack", |report| {
+                        report.field("start", |report| report.problem(misplaced.to_string()));
+                    });
                 }),
-        };
-        match found {
-            Ok(metres) => Some(metres),
-            Err(message) => {
-                report.field("start", |report| report.problem(message));
-                None
             }
         }
-    }
+    });
+    attacks.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    attacks
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::plan::AttackStart;
     use super::*;
     use crate::units::{GradePercent, Metres};
 
