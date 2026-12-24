@@ -15,7 +15,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "results" / "bench.jsonl"
-WORLDS = ["holloway"]
+WORLDS = ["holloway", "larch_climb"]
 INTEL, NVIDIA = "0", "1"  # Vulkan device indices on this laptop
 
 # (name, device, renderer, world, extra scene options)

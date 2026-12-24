@@ -1,102 +1,319 @@
 class_name Rider
 extends Node3D
-## A road rider and bike, built from tubes. Local -z is forward, y up, the
-## tyres touch y = 0. `advance` turns the wheels and the legs.
+## A road rider and bike, lofted from cross-sections. Local -z is forward, y up,
+## the tyres touch y = 0. `advance` turns the wheels and pedals the legs.
+##
+## Postures: on the hoods; out of the saddle when it is steep and the cadence
+## low; freewheeling, pedals level and back low, on descents or at cadence 0.
+## Surfaces are named frame, black, shorts, jersey, stripe, skin, helmet, shoe,
+## rim and shadow (a flat quad under the bike); the world supplies a material
+## for each.
 
 const WHEEL := 0.34
 const CRANK := 0.17
-const THIGH := 0.43
-const SHIN := 0.44
+const THIGH := 0.45
+const SHIN := 0.45
+const UPPER_ARM := 0.256
+const FOREARM := 0.261
+const BB := Vector3(0, 0.27, 0.0)
+const REAR := Vector3(0, WHEEL, 0.42)
+const FRONT := Vector3(0, WHEEL, -0.60)
+const PELVIS := Vector3(0, 1.0, 0.19)
 
+## Pedalling rate in rev/min, if the caller knows it; below 0 it is guessed from
+## the speed.
+var cadence := -1.0
+## Lean into the bend, radians about the direction of travel, for whoever
+## places the rider.
+var roll := 0.0
+
+var _grade := 0.0
+var _bend := 0.0  # curvature of the road, 1/m, positive to the right
+var _stand := 0.0
+var _tuck := 0.0
+var _hips: Node3D
+var _arms: Array = []  # per side: [upper arm, forearm]
+var _shade: Node3D  # the contact shadow, which does not lean
 var _wheels: Array[Node3D] = []
-var _legs: Array = []  # per side: [thigh, shin, shoe, crank]
-var _crank_angle := 0.0
-var _mats: Dictionary = {}
+var _legs: Array = []  # per side: [thigh, shin, foot, crank, pedal]
+var _upper: Node3D  # everything above the pelvis, so it can sway
+var _chainring: Node3D
+var _angle := 0.9
+var _mats := {}
 var _world: World
 
 
-## Parts are named frame, black, shorts, jersey, stripe, skin, helmet, shoe,
-## rim and shadow (a flat quad under the bike); the world supplies a material
-## for each.
 func _init(world: World) -> void:
 	_world = world
 
 
 func _ready() -> void:
-	var bb := Vector3(0, 0.29, 0.05)
-	var rear := Vector3(0, WHEEL, 0.47)
-	var front := Vector3(0, WHEEL, -0.55)
-	var seat := Vector3(0, 0.86, 0.22)
-	var head := Vector3(0, 0.80, -0.36)
-	for hub: Vector3 in [rear, front]:
-		_wheels.append(_wheel(hub))
-	var frame := "frame"
-	for t in [[bb, seat, 0.019], [bb, head, 0.022], [seat + Vector3(0, -0.05, 0), head + Vector3(0, 0.03, 0), 0.017],
-			[bb, rear, 0.013], [seat, rear, 0.012], [head + Vector3(0, -0.02, 0), front, 0.015]]:
-		_tube(t[0], t[1], t[2], frame)
-	_tube(seat, seat + Vector3(0, 0.09, 0.03), 0.012, "black")
-	_ball(seat + Vector3(0, 0.1, 0.04), Vector3(0.042, 0.016, 0.125), "black")
-	var bar := head + Vector3(0, 0.08, -0.08)
-	_tube(head, bar, 0.014, "black")
-	_tube(bar + Vector3(-0.21, 0, 0), bar + Vector3(0.21, 0, 0), 0.013, "black")
-	for x in [-0.21, 0.21]:
-		_tube(bar + Vector3(x, 0, 0), bar + Vector3(x, -0.02, -0.11), 0.016, "black")
-		_tube(bar + Vector3(x, -0.02, -0.11), bar + Vector3(x, -0.14, -0.05), 0.014, "black")
-
-	var hip := Vector3(0, 0.96, 0.17)
-	var chest := Vector3(0, 1.28, -0.14)
-	var neck := Vector3(0, 1.38, -0.24)
-	_tube(hip + Vector3(0, -0.02, 0.02), hip.lerp(chest, 0.3), 0.108, "shorts")
-	_tapered(hip.lerp(chest, 0.22), hip.lerp(chest, 0.55), 0.112, 0.128, "jersey")
-	_tapered(hip.lerp(chest, 0.55), chest, 0.128, 0.16, "jersey")
-	_ball(chest, Vector3(0.175, 0.11, 0.13), "jersey")
-	_tapered(hip.lerp(chest, 0.34), hip.lerp(chest, 0.44), 0.121, 0.126, "stripe")
-	_tube(chest, neck, 0.05, "skin")
-	_ball(neck + Vector3(0, 0.09, -0.05), Vector3(0.095, 0.11, 0.11), "skin")
-	_ball(neck + Vector3(0, 0.14, -0.05), Vector3(0.112, 0.082, 0.15), "helmet")
-	_ball(neck + Vector3(0, 0.12, 0.04), Vector3(0.07, 0.05, 0.11), "helmet")
-	_tube(bb.lerp(head, 0.45) + Vector3(0, 0.07, 0), bb.lerp(head, 0.75) + Vector3(0, 0.07, 0), 0.037, "stripe")
-	for x in [-1.0, 1.0]:
-		var shoulder := chest + Vector3(0.19 * x, 0.0, -0.01)
-		var elbow := Vector3(0.23 * x, 1.07, -0.33)
-		var hand := bar + Vector3(0.21 * x, 0.02, -0.07)
-		_tube(shoulder, shoulder.lerp(elbow, 0.55), 0.048, "jersey")
-		_tube(shoulder.lerp(elbow, 0.5), elbow, 0.042, "skin")
-		_tube(elbow, hand, 0.032, "skin")
-		_ball(hand, Vector3(0.038, 0.035, 0.05), "black")
-		_legs.append([_bone(0.074, "shorts"), _bone(0.046, "skin"), _bone(0.04, "shoe"), _bone(0.014, "black")])
-	var ground := QuadMesh.new()
-	ground.size = Vector2(1.0, 2.1)
-	ground.orientation = PlaneMesh.FACE_Y
-	_mesh(ground, "shadow").position = Vector3(0.12, 0.03, 0.0)
+	_bike()
+	_body()
+	_shadow()
 	advance(0.0, 0.0)
+
+
+## The road under him: its gradient and its curvature (1/m, right positive).
+func set_ride(grade: float, bend: float) -> void:
+	_grade = grade
+	_bend = bend
+
+
+## A soft spot under each tyre and the body's shadow lying away from the sun.
+func _shadow() -> void:
+	_shade = Node3D.new()
+	add_child(_shade)
+	for wheel: Vector3 in [REAR, FRONT]:
+		_patch(Vector3(0, 0.03, wheel.z), Vector2(0.26, 0.55), 0.0)
+
+
+func _patch(at: Vector3, size: Vector2, yaw: float) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = size
+	quad.orientation = PlaneMesh.FACE_Y
+	var mi := _mesh(quad, "shadow", _shade)
+	mi.position = at
+	mi.rotation.y = yaw
+	return mi
+
+
+## Lays the body's shadow for a sun in direction `sun`, given in the rider's
+## own frame.
+func cast_shadow_from(sun: Vector3) -> void:
+	var flat := Vector2(sun.x, sun.z)
+	if flat.length() < 0.01:
+		flat = Vector2(0, 1)
+	var long := clampf(flat.length() / maxf(sun.y, 0.05), 0.2, 1.8)
+	var away := -flat.normalized()
+	if _shade.get_child_count() < 3:
+		_patch(Vector3.ZERO, Vector2.ONE, 0.0)
+	var body: Node3D = _shade.get_child(2)
+	body.position = Vector3(away.x * long * 0.65, 0.032, away.y * long * 0.65 - 0.1)
+	body.rotation.y = atan2(away.x, away.y)
+	body.scale = Vector3(0.75, 1.0, 0.8 + long * 1.1)
 
 
 func advance(distance: float, delta: float) -> void:
 	for w in _wheels:
 		w.rotation.x -= distance / WHEEL
-	# About 85 rpm while moving.
-	if distance > 0.0:
-		_crank_angle = fmod(_crank_angle + delta * TAU * 85.0 / 60.0, TAU)
-	var bb := Vector3(0, 0.29, 0.05)
+	var speed := distance / delta if delta > 0.0 else 0.0
+	var rpm := cadence
+	if rpm < 0.0:
+		rpm = 0.0 if speed < 0.3 or _grade < -0.04 else clampf(52.0 + speed * 4.2, 55.0, 96.0)
+	var coasting := speed > 2.0 and rpm < 1.0
+	var standing := speed > 0.3 and _grade > 0.08 and rpm > 1.0 and rpm < 75.0
+	var ease := 1.0 - exp(-delta * 3.0)
+	_stand = lerpf(_stand, 1.0 if standing else 0.0, ease)
+	_tuck = lerpf(_tuck, 1.0 if coasting else 0.0, ease)
+	_angle = fmod(_angle + delta * TAU * rpm / 60.0, TAU)
+	if coasting:
+		# The cranks come to rest level.
+		_angle = lerp_angle(_angle, 0.0 if cos(_angle) > 0.0 else PI, ease)
+	_chainring.rotation.x = -_angle
+	var effort := clampf(rpm / 90.0, 0.0, 1.0)
+	# The hips rock and the shoulders answer them.
+	var rock := sin(_angle) * effort
+	var lean := atan(speed * speed * _bend / 9.81)
+	roll = lerpf(roll, clampf(lean, -0.3, 0.3), ease)
+	# Out of the saddle the bike is thrown from side to side under him.
+	var throw := sin(_angle) * 0.065 * _stand
+	rotation.z = throw
+	_shade.rotation.z = -throw - roll
+	var rise := Vector3(-throw * 0.6, 0.11, -0.17) * _stand
+	_hips.position = rise
+	# The trunk turns about the hips: lower when freewheeling, up when standing.
+	var turn := Basis.from_euler(Vector3(-0.13 * _tuck + 0.06 * _stand, rock * 0.02, -rock * 0.028 - throw * 0.5))
+	var sway := Vector3(rock * 0.008, absf(cos(_angle)) * 0.006 * effort, 0)
+	_upper.transform = Transform3D(turn, PELVIS + rise + sway - turn * PELVIS)
 	for i in 2:
 		var x := -1.0 if i == 0 else 1.0
-		var a := _crank_angle + PI * i
-		var pedal := bb + Vector3(0.14 * x, sin(a) * CRANK, -cos(a) * CRANK)
-		var hip := Vector3(0.095 * x, 0.94, 0.16)
-		var ankle := pedal + Vector3(0, 0.09, 0.05)
-		var to := ankle - hip
-		var len := minf(to.length(), THIGH + SHIN - 0.005)
-		var dir := to.normalized()
-		var along := (THIGH * THIGH - SHIN * SHIN + len * len) / (2.0 * len)
-		var out := sqrt(maxf(THIGH * THIGH - along * along, 0.0))
-		var bend := Vector3(0, 0, -1) - dir * dir.dot(Vector3(0, 0, -1))
-		var knee := hip + dir * along + bend.normalized() * out
-		_stretch(_legs[i][0], hip, knee)
-		_stretch(_legs[i][1], knee, ankle)
-		_stretch(_legs[i][2], ankle + Vector3(0, -0.04, 0.03), pedal + Vector3(0, 0.02, -0.08))
-		_stretch(_legs[i][3], bb + Vector3(0.09 * x, 0, 0), pedal)
+		var shoulder := _upper.transform * Vector3(0.162 * x, 1.325, -0.245)
+		var hand := Vector3(0.198 * x, 0.945, -0.55)
+		_reach(_arms[i][0], _arms[i][1], shoulder, hand, UPPER_ARM, FOREARM, Vector3(x, -0.45, 0.25))
+	for i in 2:
+		var x := -1.0 if i == 0 else 1.0
+		var a := _angle + PI * i
+		var pedal := BB + Vector3(0.135 * x, sin(a) * CRANK, -cos(a) * CRANK)
+		var hip := PELVIS + rise + Vector3(0.092 * x + rock * 0.008, -0.02 - x * rock * 0.012, -0.02)
+		# The foot tips toe-down at the bottom and behind.
+		var tip := 0.28 + 0.22 * cos(a + 0.6)
+		var sole := Basis(Vector3.RIGHT, -tip)
+		var ankle := pedal + sole * Vector3(0, 0.1, 0.09)
+		_reach(_legs[i][0], _legs[i][1], hip, ankle, THIGH, SHIN, Vector3(x * 0.12, 0, -1))
+		_legs[i][2].transform = Transform3D(sole, pedal)
+		_aim(_legs[i][3], BB + Vector3(0.085 * x, 0, 0), pedal - Vector3(0.04 * x, 0, 0))
+		_legs[i][4].position = pedal
 
+
+# --- the bike ---------------------------------------------------------------
+
+func _bike() -> void:
+	for hub: Vector3 in [REAR, FRONT]:
+		_wheels.append(_wheel(hub))
+	var seat := Vector3(0, 0.80, 0.19)
+	var head_top := Vector3(0, 0.83, -0.40)
+	var head_low := Vector3(0, 0.69, -0.45)
+	_rod(BB, seat, 0.022, 0.019, "frame")
+	_rod(BB, head_low, 0.032, 0.026, "frame")
+	_rod(seat + Vector3(0, -0.02, 0), head_top + Vector3(0, -0.02, 0), 0.017, 0.02, "frame")
+	_rod(head_low, head_top, 0.028, 0.026, "frame")
+	for x in [-1.0, 1.0]:
+		var side := Vector3(0.05 * x, 0, 0)
+		_rod(BB + side * 0.5, REAR + side, 0.014, 0.01, "frame")
+		_rod(seat + Vector3(0.012 * x, -0.04, 0), REAR + side, 0.011, 0.009, "frame")
+		_rod(head_low + Vector3(0.028 * x, 0, 0), FRONT + side, 0.019, 0.01, "frame")
+		# Bars: tops, hoods and the drop.
+		var top := Vector3(0.19 * x, 0.90, -0.49)
+		var hood := Vector3(0.195 * x, 0.915, -0.57)
+		_path([Vector3(0, 0.90, -0.49), top, hood, Vector3(0.20 * x, 0.83, -0.60),
+			Vector3(0.20 * x, 0.78, -0.55), Vector3(0.20 * x, 0.775, -0.47)], 0.013, "black")
+		_rod(hood + Vector3(0, -0.005, 0), hood + Vector3(0, 0.04, -0.035), 0.022, 0.016, "black")
+	_rod(head_top, Vector3(0, 0.90, -0.49), 0.018, 0.016, "black")
+	_rod(seat, Vector3(0, 0.93, 0.225), 0.014, 0.014, "black")
+	# Saddle: wide behind, a long narrow nose.
+	_loft(self, "black", [[Vector3(0, 0.945, 0.34), 0.03, 0.012], [Vector3(0, 0.95, 0.31), 0.07, 0.022],
+		[Vector3(0, 0.948, 0.24), 0.052, 0.022], [Vector3(0, 0.945, 0.15), 0.022, 0.018],
+		[Vector3(0, 0.94, 0.06), 0.012, 0.012]], 10)
+	# Bottle, chainring, cassette, chain, rear mech.
+	_rod(BB.lerp(head_low, 0.3) + Vector3(0, 0.075, 0.01), BB.lerp(head_low, 0.68) + Vector3(0, 0.075, 0.01), 0.038, 0.034, "stripe")
+	_chainring = Node3D.new()
+	_chainring.position = BB + Vector3(0.055, 0, 0)
+	add_child(_chainring)
+	_disc(_chainring, 0.078, 0.1, "black")
+	for k in 4:
+		var a := PI * 0.5 * k
+		_rod(Vector3.ZERO, Vector3(0, cos(a), sin(a)) * 0.085, 0.009, 0.008, "black", _chainring)
+	var cassette := Node3D.new()
+	cassette.position = REAR + Vector3(0.05, 0, 0)
+	add_child(cassette)
+	_disc(cassette, 0.02, 0.055, "rim")
+	for y in [1.0, -1.0]:
+		_rod(BB + Vector3(0.055, 0.098 * y, 0), REAR + Vector3(0.05, 0.05 * y - (0.05 if y < 0 else 0.0), 0), 0.005, 0.005, "black")
+	_rod(REAR + Vector3(0.05, -0.02, 0.0), REAR + Vector3(0.055, -0.14, 0.01), 0.014, 0.012, "black")
+
+
+func _wheel(hub: Vector3) -> Node3D:
+	var node := Node3D.new()
+	node.position = hub
+	add_child(node)
+	_ring(node, WHEEL - 0.036, WHEEL, 0.015, "black")
+	_ring(node, WHEEL - 0.078, WHEEL - 0.032, 0.011, "rim")
+	_rod(Vector3(-0.05, 0, 0), Vector3(0.05, 0, 0), 0.016, 0.016, "black", node)
+	for i in 16:
+		var a := TAU * i / 16
+		var flange := Vector3(0.028 if i % 2 == 0 else -0.028, 0, 0)
+		_rod(flange, Vector3(0, cos(a), sin(a)) * (WHEEL - 0.07), 0.0022, 0.0022, "rim", node, 4)
+	return node
+
+
+# --- the rider ----------------------------------------------------------------
+
+func _body() -> void:
+	# Saddle contact and hips stay put; the trunk above sways.
+	_hips = Node3D.new()
+	add_child(_hips)
+	_loft(_hips, "shorts", [[PELVIS + Vector3(0, -0.075, 0.035), 0.05, 0.03], [PELVIS + Vector3(0, -0.035, 0.045), 0.118, 0.072],
+		[PELVIS + Vector3(0, 0.035, 0.02), 0.126, 0.092], [PELVIS + Vector3(0, 0.085, -0.03), 0.114, 0.09]], 20)
+	_upper = Node3D.new()
+	add_child(_upper)
+	# The back, hips to neck: [centre, half width, half depth].
+	var spine := [
+		[Vector3(0, 1.075, 0.165), 0.122, 0.09], [Vector3(0, 1.135, 0.085), 0.112, 0.083],
+		[Vector3(0, 1.165, 0.045), 0.114, 0.082], [Vector3(0, 1.185, 0.015), 0.12, 0.085],
+		[Vector3(0, 1.245, -0.075), 0.145, 0.097], [Vector3(0, 1.31, -0.17), 0.178, 0.098],
+		[Vector3(0, 1.345, -0.245), 0.188, 0.08], [Vector3(0, 1.365, -0.29), 0.13, 0.062],
+		[Vector3(0, 1.375, -0.315), 0.058, 0.05]]
+	_loft(_upper, "jersey", spine.slice(0, 3), 24)
+	_loft(_upper, "stripe", spine.slice(2, 4), 24)
+	_loft(_upper, "jersey", spine.slice(3, 8), 24)
+	_loft(_upper, "stripe", spine.slice(7, 9), 24)  # collar
+	# Neck, head, ears, hair under the helmet.
+	_loft(_upper, "skin", [[Vector3(0, 1.36, -0.30), 0.052, 0.052], [Vector3(0, 1.44, -0.365), 0.047, 0.05],
+		[Vector3(0, 1.49, -0.39), 0.06, 0.062]], 14)
+	_ball(_upper, Vector3(0, 1.505, -0.405), Vector3(0.078, 0.09, 0.092), "skin")
+	_ball(_upper, Vector3(0, 1.51, -0.385), Vector3(0.08, 0.072, 0.078), "black")
+	for x in [-1.0, 1.0]:
+		_ball(_upper, Vector3(0.078 * x, 1.495, -0.39), Vector3(0.014, 0.026, 0.018), "skin")
+		_rod(Vector3(0.082 * x, 1.52, -0.45), Vector3(0.084 * x, 1.51, -0.385), 0.006, 0.005, "black", _upper, 5)
+	# Helmet: a tapered shell, a dark rim below, vents along the top.
+	var shell := [[Vector3(0, 1.545, -0.505), 0.02, 0.012], [Vector3(0, 1.557, -0.48), 0.088, 0.05],
+		[Vector3(0, 1.572, -0.43), 0.114, 0.07], [Vector3(0, 1.57, -0.37), 0.108, 0.068],
+		[Vector3(0, 1.55, -0.32), 0.07, 0.042], [Vector3(0, 1.532, -0.285), 0.012, 0.008]]
+	_loft(_upper, "helmet", shell, 20)
+	for x: float in [-0.052, 0.0, 0.052]:
+		var lift := 0.0 if x == 0.0 else -0.014
+		_path([Vector3(x * 0.8, 1.600 + lift, -0.465), Vector3(x, 1.631 + lift, -0.42), Vector3(x, 1.627 + lift, -0.365),
+			Vector3(x * 0.75, 1.590 + lift, -0.32)], 0.012, "black", _upper)
+	_path([Vector3(-0.092, 1.53, -0.43), Vector3(-0.088, 1.525, -0.355), Vector3(0, 1.525, -0.29),
+		Vector3(0.088, 1.525, -0.355), Vector3(0.092, 1.53, -0.43)], 0.009, "black", _upper)
+	for x in [-1.0, 1.0]:
+		var upper := Node3D.new()
+		var fore := Node3D.new()
+		add_child(upper)
+		add_child(fore)
+		_loft(upper, "jersey", [_at(-0.05, 0.045, 0.045), _at(0.0, 0.064, 0.062), _at(0.09, 0.048, 0.048),
+			_at(0.165, 0.043, 0.043)], 14)
+		_loft(upper, "stripe", [_at(0.165, 0.045, 0.045), _at(0.19, 0.043, 0.043)], 14)
+		_loft(upper, "skin", [_at(0.185, 0.04, 0.04), _at(UPPER_ARM, 0.036, 0.036), _at(UPPER_ARM + 0.02, 0.02, 0.02)], 12)
+		_loft(fore, "skin", [_at(-0.015, 0.025, 0.025), _at(0.07, 0.041, 0.041), _at(FOREARM * 0.85, 0.024, 0.026)], 12)
+		_loft(fore, "black", [_at(FOREARM * 0.82, 0.028, 0.03), _at(FOREARM, 0.036, 0.04), _at(FOREARM + 0.045, 0.02, 0.022)], 10)
+		_arms.append([upper, fore])
+	for i in 2:
+		var thigh := Node3D.new()
+		var shin := Node3D.new()
+		var foot := Node3D.new()
+		var crank := Node3D.new()
+		var pedal := Node3D.new()
+		for n: Node3D in [thigh, shin, foot, crank, pedal]:
+			add_child(n)
+		# Limbs run along local +y from their upper joint.
+		_loft(thigh, "shorts", [_at(-0.03, 0.07, 0.072), _at(0.08, 0.08, 0.086), _at(0.22, 0.066, 0.072),
+			_at(0.34, 0.052, 0.056)], 16)
+		_loft(thigh, "stripe", [_at(0.34, 0.054, 0.058), _at(0.37, 0.052, 0.056)], 16)
+		_loft(thigh, "skin", [_at(0.37, 0.048, 0.052), _at(0.45, 0.042, 0.048), _at(0.475, 0.02, 0.022)], 14)
+		_loft(shin, "skin", [_at(-0.025, 0.022, 0.025), _at(0.02, 0.042, 0.047), _at(0.11, 0.05, 0.06, 0.012),
+			_at(0.21, 0.041, 0.048, 0.008), _at(0.32, 0.027, 0.029)], 14)
+		_loft(shin, "stripe", [_at(0.32, 0.031, 0.033), _at(0.45, 0.029, 0.031)], 14)  # sock
+		_loft(foot, "shoe", [[Vector3(0, 0.07, 0.125), 0.02, 0.02], [Vector3(0, 0.068, 0.095), 0.044, 0.045],
+			[Vector3(0, 0.052, 0.02), 0.047, 0.036], [Vector3(0, 0.035, -0.055), 0.046, 0.022],
+			[Vector3(0, 0.028, -0.115), 0.02, 0.012]], 14)
+		_loft(foot, "black", [[Vector3(0, 0.022, 0.1), 0.036, 0.008], [Vector3(0, 0.02, -0.1), 0.038, 0.007]], 10)
+		_rod(Vector3.ZERO, Vector3(0, 1, 0), 0.015, 0.012, "black", crank)
+		_rod(Vector3(-0.045, 0, 0), Vector3(0.045, 0, 0), 0.012, 0.012, "rim", pedal)
+		_legs.append([thigh, shin, foot, crank, pedal])
+
+
+## A ring of a limb, `y` down it; `back` shifts the muscle behind the bone.
+func _at(y: float, rx: float, rz: float, back := 0.0) -> Array:
+	return [Vector3(0, y, back), rx, rz]
+
+
+## Two bones from `root` to `end`, the joint between them bent towards `pole`.
+func _reach(first: Node3D, second: Node3D, root: Vector3, end: Vector3, a: float, b: float, pole: Vector3) -> void:
+	var to := end - root
+	var reach := minf(to.length(), a + b - 0.004)
+	var dir := to.normalized()
+	var along := (a * a - b * b + reach * reach) / (2.0 * reach)
+	var out := sqrt(maxf(a * a - along * along, 0.0))
+	var bend := (pole - dir * dir.dot(pole)).normalized()
+	var joint := root + dir * along + bend * out
+	_aim(first, root, joint)
+	_aim(second, joint, root + dir * reach)
+
+
+## Turns a limb's local +y from `a` towards `b`, its x staying sideways.
+func _aim(node: Node3D, a: Vector3, b: Vector3) -> void:
+	var y := (b - a).normalized()
+	var x := (Vector3.RIGHT - y * y.x).normalized()
+	var basis := Basis(x, y, x.cross(y))
+	# Cranks are unit rods stretched to length; limbs keep their own.
+	if node.get_child(0).has_meta("unit"):
+		basis.y *= a.distance_to(b)
+	node.transform = Transform3D(basis, a)
+
+
+# --- meshes -------------------------------------------------------------------
 
 func _mat(name: String) -> Material:
 	if not _mats.has(name):
@@ -104,7 +321,7 @@ func _mat(name: String) -> Material:
 	return _mats[name]
 
 
-func _mesh(mesh: Mesh, mat: String, parent: Node3D = self) -> MeshInstance3D:
+func _mesh(mesh: Mesh, mat: String, parent: Node3D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = _mat(mat)
@@ -112,77 +329,105 @@ func _mesh(mesh: Mesh, mat: String, parent: Node3D = self) -> MeshInstance3D:
 	return mi
 
 
-## A capsule of unit length that `_stretch` lays between two points.
-func _bone(radius: float, mat: String) -> MeshInstance3D:
-	var m := CylinderMesh.new()
-	m.top_radius = radius * 0.72
-	m.bottom_radius = radius
-	m.height = 1.0
-	m.radial_segments = 10
-	m.rings = 0
-	var bone := _mesh(m, mat)
-	_ball(Vector3(0, -0.5, 0), Vector3(radius, radius / 0.45, radius), mat, bone)
-	return bone
+## A skin over elliptical rings [centre, half width, half depth], each square to
+## the path through the centres, closed at both ends.
+func _loft(parent: Node3D, mat: String, rings: Array, sides: int) -> MeshInstance3D:
+	var v := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var all := [[rings[0][0], 0.0, 0.0]] + rings + [[rings[-1][0], 0.0, 0.0]]
+	var n := rings.size()
+	for j in all.size():
+		var r := clampi(j - 1, 0, n - 1)
+		var t: Vector3 = (rings[mini(r + 1, n - 1)][0] - rings[maxi(r - 1, 0)][0]).normalized()
+		var side := Vector3.RIGHT - t * t.x
+		side = side.normalized() if side.length() > 0.1 else (Vector3.UP - t * t.y).normalized()
+		var deep := side.cross(t)
+		# How fast the radius grows along the path tilts the normal.
+		var run: float = maxf(rings[mini(r + 1, n - 1)][0].distance_to(rings[maxi(r - 1, 0)][0]), 0.001)
+		var grow: float = (rings[mini(r + 1, n - 1)][1] + rings[mini(r + 1, n - 1)][2]
+			- rings[maxi(r - 1, 0)][1] - rings[maxi(r - 1, 0)][2]) * 0.5 / run
+		for k in sides:
+			var a := TAU * k / sides
+			var c: Vector3 = all[j][0]
+			v.append(c + side * cos(a) * all[j][1] + deep * sin(a) * all[j][2])
+			var out: Vector3 = (side * cos(a) / maxf(rings[r][1], 0.001) + deep * sin(a) / maxf(rings[r][2], 0.001)).normalized()
+			if j == 0:
+				nor.append(-t)
+			elif j == all.size() - 1:
+				nor.append(t)
+			else:
+				nor.append((out - t * grow).normalized())
+	for j in all.size() - 1:
+		for k in sides:
+			var a := j * sides + k
+			var b := j * sides + (k + 1) % sides
+			idx.append_array([a, b, b + sides, a, b + sides, a + sides])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = nor
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _mesh(mesh, mat, parent)
 
 
-func _stretch(bone: MeshInstance3D, a: Vector3, b: Vector3) -> void:
-	var y := b - a
-	var x := y.cross(Vector3.FORWARD if absf(y.normalized().z) < 0.95 else Vector3.RIGHT).normalized()
-	var z := x.cross(y.normalized())
-	bone.transform = Transform3D(Basis(x, y, z), (a + b) * 0.5)
+## A straight tube; a rod from the origin to (0, 1, 0) may be stretched by _aim.
+func _rod(a: Vector3, b: Vector3, ra: float, rb: float, mat: String, parent: Node3D = self, sides := 10) -> void:
+	var mi := _loft(parent, mat, [[a, ra, ra], [b, rb, rb]], sides)
+	if a == Vector3.ZERO and b == Vector3(0, 1, 0):
+		mi.set_meta("unit", true)
 
 
-func _tube(a: Vector3, b: Vector3, radius: float, mat: String) -> void:
-	var m := CapsuleMesh.new()
-	m.radius = radius
-	m.height = a.distance_to(b) + radius * 2.0
-	m.radial_segments = 12
-	m.rings = 3
-	var mi := _mesh(m, mat)
-	var y := (b - a).normalized()
-	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.95 else Vector3.RIGHT).normalized()
-	mi.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+func _path(points: Array, radius: float, mat: String, parent: Node3D = self) -> void:
+	var rings := []
+	for p: Vector3 in points:
+		rings.append([p, radius, radius])
+	_loft(parent, mat, rings, 8)
 
 
-func _tapered(a: Vector3, b: Vector3, ra: float, rb: float, mat: String) -> void:
-	var m := CylinderMesh.new()
-	m.bottom_radius = ra
-	m.top_radius = rb
-	m.height = 1.0
-	m.radial_segments = 16
-	m.rings = 0
-	_stretch(_mesh(m, mat), a, b)
-
-
-func _ball(at: Vector3, radius: Vector3, mat: String, parent: Node3D = self) -> void:
+func _ball(parent: Node3D, at: Vector3, radius: Vector3, mat: String) -> void:
 	var m := SphereMesh.new()
 	m.radius = 1.0
 	m.height = 2.0
-	m.radial_segments = 14
-	m.rings = 8
+	m.radial_segments = 16
+	m.rings = 10
 	var mi := _mesh(m, mat, parent)
 	mi.position = at
 	mi.scale = radius
 
 
-func _wheel(hub: Vector3) -> Node3D:
-	var node := Node3D.new()
-	node.position = hub
-	add_child(node)
-	for part in [[WHEEL - 0.028, WHEEL, "black"], [WHEEL - 0.062, WHEEL - 0.03, "rim"]]:
-		var t := TorusMesh.new()
-		t.inner_radius = part[0]
-		t.outer_radius = part[1]
-		t.rings = 40
-		t.ring_segments = 8
-		_mesh(t, part[2], node).rotation.z = PI / 2
-	for i in 8:
-		var a := PI * i / 8
-		var s := CylinderMesh.new()
-		s.top_radius = 0.0022
-		s.bottom_radius = 0.0022
-		s.height = (WHEEL - 0.04) * 2.0
-		s.radial_segments = 4
-		s.rings = 0
-		_mesh(s, "rim", node).rotation.x = a
-	return node
+func _disc(parent: Node3D, inner: float, outer: float, mat: String) -> void:
+	_ring(parent, inner, outer, 0.004, mat)
+
+
+## A flat or deep ring in the y-z plane.
+func _ring(parent: Node3D, inner: float, outer: float, half: float, mat: String) -> void:
+	var v := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var mid := (inner + outer) * 0.5
+	var profile := [Vector2(outer, 0), Vector2(mid, half), Vector2(inner, 0), Vector2(mid, -half)]
+	var seg := 48
+	for i in seg:
+		var a := TAU * i / seg
+		var d := Vector3(0, cos(a), sin(a))
+		for p: Vector2 in profile:
+			v.append(d * p.x + Vector3(p.y, 0, 0))
+			nor.append((d * (p.x - mid) + Vector3(p.y * 2.0, 0, 0)).normalized())
+	for i in seg:
+		for k in 4:
+			var a := i * 4 + k
+			var b := i * 4 + (k + 1) % 4
+			var c := ((i + 1) % seg) * 4 + (k + 1) % 4
+			var e := ((i + 1) % seg) * 4 + k
+			idx.append_array([a, b, c, a, c, e])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = nor
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_mesh(mesh, mat, parent)

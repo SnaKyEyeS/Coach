@@ -13,6 +13,22 @@ var rng := RandomNumberGenerator.new()
 
 var _bins := {}  # [kind, variant, begin, end, cell] -> [[Transform3D, Color]]
 var _meshes := {}
+var _fading := {}
+
+## Half the width of a hand-over between levels, as a share of its distance.
+const FADE := 0.08
+
+
+## Whether every surface of the mesh is drawn by a shader that includes
+## plants.gdshaderinc, and so can fade itself.
+func _fades(mesh: Mesh) -> bool:
+	if not _fading.has(mesh):
+		var all := mesh.get_surface_count() > 0
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i) as ShaderMaterial
+			all = all and m != null and m.shader.code.contains("plants.gdshaderinc")
+		_fading[mesh] = all
+	return _fading[mesh]
 
 
 func _init(l: Landscape, p_world: World) -> void:
@@ -20,6 +36,23 @@ func _init(l: Landscape, p_world: World) -> void:
 	route = l.route
 	world = p_world
 	rng.seed = 1234
+
+
+## A planting of its own for one job of World.plant_jobs, so that jobs can run
+## on separate threads. `merge` puts their work together again.
+func fork(job: int) -> Planting:
+	var p := Planting.new(land, world)
+	p.detail = detail
+	p.reach = reach
+	p.rng.seed = 1234 + job * 7919
+	return p
+
+
+func merge(other: Planting) -> void:
+	for key: Array in other._bins:
+		if not _bins.has(key):
+			_bins[key] = []
+		_bins[key].append_array(other._bins[key])
 
 
 func xform(p: Vector3, scale: Vector3, yaw: float, lean := Vector3.ZERO) -> Transform3D:
@@ -77,31 +110,64 @@ func multimesh(parent: Node3D, mesh: Mesh, mat: Material, list: Array[Transform3
 
 
 func flush(parent: Node3D) -> void:
+	spawn(parent, bake())
+
+
+## Packs what was put into one buffer per cell: the form that is cached on disk
+## and handed to the GPU.
+func bake() -> Array:
+	var cells := []
 	for key: Array in _bins:
-		var mesh_key := "%s/%d" % [key[0], key[1]]
-		if not _meshes.has(mesh_key):
-			_meshes[mesh_key] = world.mesh(key[0], key[1])
 		var cell: Vector3i = key[4]
 		var list: Array = _bins[key]
 		var centre := Vector3((cell.x + 0.5) * cell.y, 0, (cell.z + 0.5) * cell.y)
 		for e: Array in list:
 			centre.y += (e[0] as Transform3D).origin.y / list.size()
+		# Rows of the 3x4 transform, then the custom data.
+		var buffer := PackedFloat32Array()
+		buffer.resize(list.size() * 16)
+		var o := 0
+		for e: Array in list:
+			var t: Transform3D = e[0]
+			var p := t.origin - centre
+			var c: Color = e[1]
+			var row := [t.basis.x.x, t.basis.y.x, t.basis.z.x, p.x, t.basis.x.y, t.basis.y.y, t.basis.z.y, p.y,
+				t.basis.x.z, t.basis.y.z, t.basis.z.z, p.z, c.r, c.g, c.b, c.a]
+			for k in 16:
+				buffer[o + k] = row[k]
+			o += 16
+		cells.append([key[0], key[1], key[2], key[3], centre, buffer, cell.y * 0.75])
+	_bins.clear()
+	return cells
+
+
+func spawn(parent: Node3D, cells: Array) -> void:
+	for e: Array in cells:
+		var mesh_key := "%s/%d" % [e[0], e[1]]
+		if not _meshes.has(mesh_key):
+			_meshes[mesh_key] = world.mesh(e[0], e[1])
+		var buffer: PackedFloat32Array = e[5]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = _meshes[mesh_key]
-		mm.instance_count = list.size()
-		for i in list.size():
-			var t: Transform3D = list[i][0]
-			t.origin -= centre
-			mm.set_instance_transform(i, t)
-			mm.set_instance_custom_data(i, list[i][1])
+		mm.instance_count = buffer.size() / 16
+		mm.buffer = buffer
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
-		node.position = centre
-		node.visibility_range_begin = key[2] * reach
-		node.visibility_range_end = key[3] * (reach if key[3] < 400.0 else 1.0)
+		node.position = e[4]
+		var begin: float = e[2] * reach
+		var end: float = e[3] * (reach if e[3] < 400.0 else 1.0)
+		if _fades(mm.mesh):
+			# Each instance fades for itself in the shader, so the cell must be
+			# drawn as long as any of its instances shows.
+			var slack: float = e[6] if e.size() > 6 else 24.0
+			node.set_instance_shader_parameter("lod_range", Vector4(begin * (1.0 - FADE), begin * (1.0 + FADE),
+				end * (1.0 - FADE), end * (1.0 + FADE)))
+			begin = maxf(begin * (1.0 - FADE) - slack, 0.0)
+			end = end * (1.0 + FADE) + slack
+		node.visibility_range_begin = begin
+		node.visibility_range_end = end
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node)
-		instances += list.size()
-	_bins.clear()
+		instances += mm.instance_count

@@ -9,6 +9,9 @@ var land: Landscape
 var route: Route
 var world: World
 var _ground: Material
+var _jobs: Array[Callable] = []  ## array builders, run on worker threads
+var _built: Array = []  ## their results, in job order
+var _group := -1
 
 
 func _init(l: Landscape, p_world: World) -> void:
@@ -18,9 +21,44 @@ func _init(l: Landscape, p_world: World) -> void:
 
 
 func build(parent: Node3D) -> void:
+	begin()
+	while not done():
+		OS.delay_msec(5)
+	finish(parent)
+
+
+## The same in three steps, for a caller that wants to keep drawing meanwhile.
+func begin(cached: Array = []) -> void:
+	if not cached.is_empty():
+		_built = cached
+		return
+	_land()
+	_corridor()
+	_built.resize(_jobs.size())
+	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _built[i] = _jobs[i].call(), _jobs.size())
+
+
+func done() -> bool:
+	return _group < 0 or WorkerThreadPool.is_group_task_completed(_group)
+
+
+func progress() -> float:
+	if _group < 0:
+		return 1.0
+	return float(WorkerThreadPool.get_group_processed_element_count(_group)) / _jobs.size()
+
+
+## The finished arrays, for the cache.
+func arrays() -> Array:
+	return _built
+
+
+func finish(parent: Node3D) -> void:
+	if _group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
 	_ground = world.ground_material(land)
-	_land(parent)
-	_corridor(parent)
+	for r: Array in _built:
+		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground, r[4])
 	_road(parent)
 	_stream(parent)
 	_ridges(parent)
@@ -52,7 +90,7 @@ static func _mesh(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorAr
 	return mesh
 
 
-func _land(parent: Node3D) -> void:
+func _land() -> void:
 	var span := Vector2(land.size - Vector2i.ONE) * Landscape.GRID
 	var nx := ceili(span.x / CHUNK)
 	var nz := ceili(span.y / CHUNK)
@@ -61,10 +99,10 @@ func _land(parent: Node3D) -> void:
 			var o := land.origin + Vector2(cx, cz) * CHUNK
 			var mid := o + Vector2(CHUNK, CHUNK) * 0.5
 			var near := route.nearest(mid.x, mid.y, 340.0)[0] < 340.0 as bool
-			_chunk(parent, o, 6.0 if near else 16.0)
+			_jobs.append(_chunk.bind(o, 6.0 if near else 16.0))
 
 
-func _chunk(parent: Node3D, o: Vector2, step: float) -> void:
+func _chunk(o: Vector2, step: float) -> Array:
 	var n := int(CHUNK / step) + 1
 	var v := PackedVector3Array()
 	var nor := PackedVector3Array()
@@ -118,57 +156,59 @@ func _chunk(parent: Node3D, o: Vector2, step: float) -> void:
 		var c := first + r
 		var d := first + (r + 1) % rim.size()
 		idx.append_array([a, c, b, b, c, d])
-	_instance(parent, _mesh(v, nor, col, PackedVector2Array(), idx), _ground)
+	return [v, nor, col, idx, false]
 
 
-func _corridor(parent: Node3D) -> void:
-	var offsets := [1.45, 1.75, 2.05, 2.4, 2.9, 3.5, 4.2, 5.0, 5.9, 7.0, 8.5, 10.5, 13.0, 14.0]
-	var rows_per_chunk := 40
+func _corridor() -> void:
 	var total := int(route.length / Route.STEP)
 	for side: float in [-1.0, 1.0]:
-		var start := 0
-		while start < total:
-			var count := mini(rows_per_chunk, total - start) + 1
-			var v := PackedVector3Array()
-			var col := PackedColorArray()
-			var nor := PackedVector3Array()
-			var idx := PackedInt32Array()
-			for r in count:
-				var s := (start + r) * Route.STEP
-				var centre := route.point(s)
-				var right := route.right(s) * side
-				for k in offsets.size():
-					var d: float = offsets[k]
-					var p := centre + right * d
-					var y := land.profile(d, s, side)
-					if d > 6.5:
-						y = lerpf(y, land.base_height(p.x, p.z), smoothstep(6.5, Landscape.CORRIDOR, d))
-					if route.scenery(s) == "stream":
-						y = land.into_stream(y, p.x, p.z, d)
-					if k == offsets.size() - 1:
-						y -= 1.2
-					elif k > 2:
-						y += sin(s * 0.9 + d * 2.3) * 0.05 + sin(s * 0.23 + d) * 0.08
-					v.append(Vector3(p.x, y, p.z))
-					var steep := 1.0 if land.bank(s, side) > 1.0 and d < 6.0 else 0.0
-					col.append(Color(land.woodness(p.x, p.z) * smoothstep(3.5, 6.0, d), 1.0 - smoothstep(4.5, 9.0, d), steep,
-						land.canopy(s) * (1.0 - smoothstep(6.0, 12.0, d))))
-			var w := offsets.size()
-			for r in count:
-				for k in w:
-					var along := v[mini(r + 1, count - 1) * w + k] - v[maxi(r - 1, 0) * w + k]
-					var across := v[r * w + mini(k + 1, w - 1)] - v[r * w + maxi(k - 1, 0)]
-					var n := across.cross(along).normalized()
-					nor.append(n if n.y > 0.0 else -n)
-			for r in count - 1:
-				for k in w - 1:
-					var a := r * w + k
-					if side > 0.0:
-						idx.append_array([a, a + w, a + w + 1, a, a + w + 1, a + 1])
-					else:
-						idx.append_array([a, a + w + 1, a + w, a, a + 1, a + w + 1])
-			_instance(parent, _mesh(v, nor, col, PackedVector2Array(), idx), _ground, true)
-			start += rows_per_chunk
+		for start in range(0, total, 40):
+			_jobs.append(_strip.bind(side, start, total))
+
+
+func _strip(side: float, start: int, total: int) -> Array:
+	var offsets := [1.45, 1.75, 2.05, 2.4, 2.9, 3.5, 4.2, 5.0, 5.9, 7.0, 8.5, 10.5, 13.0, 14.0]
+	var rows_per_chunk := 40
+	var count := mini(rows_per_chunk, total - start) + 1
+	var v := PackedVector3Array()
+	var col := PackedColorArray()
+	var nor := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for r in count:
+		var s := (start + r) * Route.STEP
+		var centre := route.point(s)
+		var right := route.right(s) * side
+		for k in offsets.size():
+			var d: float = offsets[k]
+			var p := centre + right * d
+			var y := land.profile(d, s, side)
+			if d > 6.5:
+				y = lerpf(y, land.base_height(p.x, p.z), smoothstep(6.5, Landscape.CORRIDOR, d))
+			if route.scenery(s) == "stream":
+				y = land.into_stream(y, p.x, p.z, d)
+			if k == offsets.size() - 1:
+				y -= 1.2
+			elif k > 2:
+				y += sin(s * 0.9 + d * 2.3) * 0.05 + sin(s * 0.23 + d) * 0.08
+			v.append(Vector3(p.x, y, p.z))
+			var steep := 1.0 if land.bank(s, side) > 1.0 and d < 6.0 else 0.0
+			col.append(Color(land.woodness(p.x, p.z) * smoothstep(3.5, 6.0, d), 1.0 - smoothstep(4.5, 9.0, d), steep,
+				land.canopy(s) * (1.0 - smoothstep(6.0, 12.0, d))))
+	var w := offsets.size()
+	for r in count:
+		for k in w:
+			var along := v[mini(r + 1, count - 1) * w + k] - v[maxi(r - 1, 0) * w + k]
+			var across := v[r * w + mini(k + 1, w - 1)] - v[r * w + maxi(k - 1, 0)]
+			var n := across.cross(along).normalized()
+			nor.append(n if n.y > 0.0 else -n)
+	for r in count - 1:
+		for k in w - 1:
+			var a := r * w + k
+			if side > 0.0:
+				idx.append_array([a, a + w, a + w + 1, a, a + w + 1, a + 1])
+			else:
+				idx.append_array([a, a + w + 1, a + w, a, a + 1, a + w + 1])
+	return [v, nor, col, idx, true]
 
 
 func _road(parent: Node3D) -> void:
@@ -176,10 +216,11 @@ func _road(parent: Node3D) -> void:
 	var roads := [world.road_material(0), world.road_material(1), world.road_material(2)]
 	var across := [-1.62, -1.25, -0.7, 0.0, 0.7, 1.25, 1.62]
 	var s := 0.0
-	while s < route.length - 1.0:
+	var last := route.length if route.loop else route.length - 1.0
+	while s < last:
 		var kind := route.surface(s)
 		var end := s
-		while end < minf(s + 80.0, route.length - 1.0) and route.surface(end) == kind:
+		while end < minf(s + 80.0, last) and route.surface(end) == kind:
 			end += 1.0
 		var v := PackedVector3Array()
 		var nor := PackedVector3Array()

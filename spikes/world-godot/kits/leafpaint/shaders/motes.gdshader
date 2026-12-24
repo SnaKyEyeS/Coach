@@ -17,6 +17,7 @@ void vertex() {
 	p = mod(p - eye + box * 0.5, box) - box * 0.5 + eye;
 	float d = distance(p, eye);
 	fade = smoothstep(2.0, 5.0, d) * (1.0 - smoothstep(10.0, 15.0, d)) * (0.6 + 0.4 * sin(TIME * 2.0 + seed.x * 3.0));
+	fade *= 1.0 - smoothstep(-0.3, 0.5, p.y - eye.y);  // none against the sky
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
 	vec3 up = INV_VIEW_MATRIX[1].xyz;
 	vec3 world = p + (right * VERTEX.x + up * VERTEX.y) * size;

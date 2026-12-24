@@ -19,9 +19,15 @@ var _base := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
 var _wood_noise := FastNoiseLite.new()
 var field_image: Image
+## A `snapshot` for the next Landscape to take instead of computing its own.
+static var pending := {}
+
+var _wet := {}  ## cells near enough to the stream for it to matter
 
 
 func _init(r: Route, p_rules: Dictionary) -> void:
+	var cached := pending
+	pending = {}
 	route = r
 	rules = p_rules
 	_noise.seed = 7
@@ -29,6 +35,9 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 	_noise.fractal_octaves = 4
 	_wood_noise.seed = 21
 	_wood_noise.frequency = 1.0 / 170.0
+	# A subclass with its own relief (World.make_land) builds it itself.
+	if rules.get("own_relief", false):
+		return
 	_make_fields()
 	var lo := Vector2(1e9, 1e9)
 	var hi := Vector2(-1e9, -1e9)
@@ -39,11 +48,38 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 	centre = Vector3(mid.x, 0.0, mid.y)
 	origin = lo - Vector2(900, 900)
 	size = Vector2i(((hi - lo + Vector2(1800, 1800)) / GRID).ceil()) + Vector2i.ONE
-	_make_base()
-	_make_water()
-	if rules.valley_slope > 0.0:
-		_deepen_valley()
-	_drop_views()
+	if cached.is_empty():
+		_make_base()
+		_make_water()
+		if rules.valley_slope > 0.0:
+			_deepen_valley()
+		_drop_views()
+	else:
+		_base = cached.base
+		water = cached.water
+	for w in water:
+		for i in range(-1, 2):
+			for j in range(-1, 2):
+				_wet[Vector2i(floori(w.x / GRID) + i, floori(w.z / GRID) + j)] = true
+
+
+func snapshot() -> Dictionary:
+	return {"base": _base, "water": water}
+
+
+## Grid nodes within `reach` metres of the road, roughly: 1 where near.
+func _near_mask(reach: float) -> PackedByteArray:
+	var mask := PackedByteArray()
+	mask.resize(size.x * size.y)
+	var r := ceili((reach + 40.0) / GRID)
+	for i in range(0, route.pos.size(), 20):
+		var ci := roundi((route.pos[i].x - origin.x) / GRID)
+		var cj := roundi((route.pos[i].z - origin.y) / GRID)
+		for j in range(maxi(cj - r, 0), mini(cj + r + 1, size.y)):
+			for k in range(maxi(ci - r, 0), mini(ci + r + 1, size.x)):
+				if (k - ci) * (k - ci) + (j - cj) * (j - cj) <= r * r:
+					mask[j * size.x + k] = 1
+	return mask
 
 
 func _make_base() -> void:
@@ -133,8 +169,11 @@ func _drop_views() -> void:
 	if rules.falls.is_empty():
 		return
 	var lower := PackedFloat32Array(_base)
+	var mask := _near_mask(200.0)
 	for j in size.y:
 		for i in size.x:
+			if mask[j * size.x + i] == 0:
+				continue
 			var x := origin.x + i * GRID
 			var z := origin.y + j * GRID
 			var n := route.nearest(x, z, 200.0)
@@ -202,11 +241,12 @@ func base_height(x: float, z: float) -> float:
 ## How high the bank stands beside the road at `s`; none on a side that looks out.
 func bank(s: float, side: float) -> float:
 	var h := 0.0
-	for k in range(-3, 4):
+	# Over 72 m, so that a bank rises and sinks instead of starting.
+	for k in range(-4, 5):
 		var at := clampf(s + k * 9.0, 0.0, route.length - 1.0)
 		if open_side(at) != side:
 			h += rules.banks.get(route.scenery(at), rules.bank)
-	h /= 7.0
+	h /= 9.0
 	return h * (1.0 + 0.35 * _noise.get_noise_2d(s * 6.0, side * 300.0))
 
 
@@ -223,6 +263,8 @@ func profile(d: float, s: float, side: float) -> float:
 
 ## Lowers the roadside into the stream bed where the two come close.
 func into_stream(y: float, x: float, z: float, d: float) -> float:
+	if not _wet.has(Vector2i(floori(x / GRID), floori(z / GRID))):
+		return y
 	var best := 1e9
 	var level := 0.0
 	for i in water.size():
@@ -273,10 +315,7 @@ func woodness(x: float, z: float) -> float:
 
 ## How closed the canopy is over the road at `s`, 0 to 1.
 func canopy(s: float) -> float:
-	var v := 0.0
-	for k in range(-3, 4):
-		v += rules.canopy.get(route.scenery(clampf(s + k * 6.0, 0.0, route.length - 1.0)), 0.0)
-	return v / 7.0
+	return route.weighted(s, rules.canopy, 0.0)
 
 
 func _make_fields() -> void:

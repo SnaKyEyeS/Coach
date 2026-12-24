@@ -1,10 +1,9 @@
-extends World
+extends "res://kits/leafpaint/world.gd"
 ## The Holloway: a sunken Flemish lane in deep summer, roofed with leaves,
 ## opening now and then onto a valley. Painted, not lit: every colour below is
 ## the colour on screen.
 
-const Kit := preload("res://kits/leafpaint/kit.gd")
-const SHADERS := "res://kits/leafpaint/shaders/"
+const Props := preload("props.gd")
 
 const RAMPS := {
 	"leaf": ["#0d251c", "#1b4029", "#2c6034", "#4a8638", "#8fb443", "#d9e274"],
@@ -21,9 +20,53 @@ const ARCH := [
 	Vector2(3.4, 5.8), Vector2(2.2, 6.5), Vector2(0.8, 6.9),
 ]
 
-var _materials := {}
-var _rider_parts: Array[ShaderMaterial] = []
-var _noise := FastNoiseLite.new()
+const PAINTS := {
+	"bark": ["#2e2b1f", {"streaks": 0.25, "shade": Color(0.6, 0.65, 0.75)}],
+	"flower_cream": ["#fdf3c4", {"shade": Color(0.8, 0.85, 0.85)}],
+	"flower_yellow": ["#f2cf3a", {"shade": Color(0.8, 0.8, 0.7)}],
+	"flower_lilac": ["#c8a2d8", {"shade": Color(0.75, 0.75, 0.9)}],
+	"flower_coral": ["#e8735a", {"shade": Color(0.75, 0.65, 0.75)}],
+	"wall_white": ["#efe6cc", {"vertex_shade": 1.0}],
+	"wall_brick": ["#b9705a", {"vertex_shade": 1.0}],
+	"roof_red": ["#a8503f", {"vertex_shade": 1.0}],
+	"roof_slate": ["#536a70", {"vertex_shade": 1.0}],
+	"window": ["#2f4248", {}],
+	"window_dark": ["#2f4248", {}],
+	"frame": ["#e8e2cc", {}],
+	"wood_dark": ["#4a3a2a", {}],
+	"root": ["#4c3d2a", {"streaks": 0.2, "shade": Color(0.6, 0.62, 0.7)}],
+	"stone": ["#98957c", {"shade": Color(0.55, 0.62, 0.68), "rim": 0.35}],
+	"moss": ["#5c8a36", {"shade": Color(0.5, 0.66, 0.66), "rim": 0.3}],
+	"wood": ["#b39a6a", {"streaks": 0.15, "shade": Color(0.6, 0.62, 0.7)}],
+	"whitewash": ["#f2ecd6", {"shade": Color(0.68, 0.74, 0.8)}],
+	"tile": ["#b4553e", {"shade": Color(0.66, 0.6, 0.72)}],
+	"niche": ["#35503f", {}],
+	"candle": ["#ffd36a", {"shade": Color(1, 1, 1)}],
+	"straw": ["#d9c06a", {"shade": Color(0.66, 0.68, 0.66), "streaks": 0.12}],
+	"straw_end": ["#c4a753", {"shade": Color(0.66, 0.68, 0.66)}],
+}
+
+
+func _init() -> void:
+	look = {
+		"open_coins": 0.1,
+		"sun": [SUN_AZIMUTH, SUN_ELEVATION],
+		"ramps": RAMPS,
+		"paints": PAINTS,
+		"sky": {"zenith": Color("#9fd0cc"), "middle": Color("#cfe7d6"), "horizon": Color("#e6efcf"),
+			"glow": Color("#fdf0ba"), "cloud": Color("#f8f6dc")},
+		"ground": {"crop_0": Color("#a9c062"), "crop_1": Color("#7fa552"), "crop_2": Color("#c9c878"), "crop_3": Color("#5f8f55"),
+			"soil": Color("#80623c"), "soil_2": Color("#95784c"), "pebble": Color("#c2b892"),
+			"verge": Color("#3f7236"), "bank": Color("#2a5130"), "litter": Color("#35532c"), "hedge": Color("#3c6b42"),
+			"shade_tint": Color(0.66, 0.74, 0.76), "sun_tint": Color(2.1, 1.95, 1.25)},
+		"road": [["#8d8a72", "#a5a086"], ["#8f805c", "#b3a076"], ["#9a9478", "#77765f"]],
+		"grass": ["#3f7236", "#6f9a40"],
+		"water": ["#2f5c52", "#bfe0d4"],
+		"ridges": ["#6d9c70", "#7aa991", "#8db8ac", "#a3c7bf"],
+		"haze": "#d5e8cf",
+		"rider": {"frame": "#e8e4da", "black": "#1b2024", "shorts": "#1f2f3d", "jersey": "#e8735a",
+			"stripe": "#fdf3c4", "skin": "#d9a07c", "helmet": "#f4ecd8", "shoe": "#e8e4d8", "rim": "#8a938c"},
+	}
 
 
 func land_rules() -> Dictionary:
@@ -49,113 +92,10 @@ func settings(_time: String) -> Dictionary:
 	}
 
 
-func _to_sun() -> Vector3:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-
-
-func _material(shader: String, params: Dictionary) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	for k in params:
-		m.set_shader_parameter(k, params[k])
-	return m
-
-
-func _paint(colour: String, extra := {}) -> ShaderMaterial:
-	var params := {"albedo": Color(colour), "to_sun": _to_sun()}
-	params.merge(extra)
-	return _material("paint", params)
-
-
-## Materials by the part names used in the kit.
-func part(name: String) -> Material:
-	if _materials.has(name):
-		return _materials[name]
-	var m: ShaderMaterial
-	if RAMPS.has(name):
-		var params := {"to_sun": _to_sun(), "sway": 0.035}
-		for i in 6:
-			params["c%d" % i] = Color(RAMPS[name][i])
-		match name:
-			"grass":
-				params.merge({"leaf_weight": 0.3, "height_weight": 0.6, "sun_weight": 0.0, "dapple": 0.55, "sway": 0.07}, true)
-			"fern":
-				params.merge({"leaf_weight": 0.2, "height_weight": 0.45, "sun_weight": 0.0, "dapple": 0.5, "sway": 0.05}, true)
-		m = _material("puff" if name == "puff" else "leaf", params)
-	else:
-		match name:
-			"bark": m = _paint("#2e2b1f", {"streaks": 0.25, "shade": Color(0.6, 0.65, 0.75)})
-			"flower_cream": m = _paint("#fdf3c4", {"shade": Color(0.8, 0.85, 0.85)})
-			"flower_yellow": m = _paint("#f2cf3a", {"shade": Color(0.8, 0.8, 0.7)})
-			"flower_lilac": m = _paint("#c8a2d8", {"shade": Color(0.75, 0.75, 0.9)})
-			"flower_coral": m = _paint("#e8735a", {"shade": Color(0.75, 0.65, 0.75)})
-			"wall_white": m = _paint("#efe6cc", {"vertex_shade": 1.0})
-			"wall_brick": m = _paint("#b9705a", {"vertex_shade": 1.0})
-			"roof_red": m = _paint("#a8503f", {"vertex_shade": 1.0})
-			"roof_slate": m = _paint("#536a70", {"vertex_shade": 1.0})
-			"window", "window_dark": m = _paint("#2f4248")
-			"frame": m = _paint("#e8e2cc")
-			"wood_dark": m = _paint("#4a3a2a")
-			_: m = _paint("#ff00ff")
-	_materials[name] = m
-	return m
-
-
-func sky_material() -> Material:
-	return _material("sky", {"zenith": Color("#9fd0cc"), "middle": Color("#cfe7d6"), "horizon": Color("#e6efcf"),
-		"glow": Color("#fdf0ba"), "cloud": Color("#f8f6dc"), "to_sun": _to_sun()})
-
-
-func ground_material(land: Landscape) -> Material:
-	return _material("ground", {
-		"fields": ImageTexture.create_from_image(land.field_image), "field_size": Landscape.FIELD,
-		"crop_0": Color("#a9c062"), "crop_1": Color("#7fa552"), "crop_2": Color("#c9c878"), "crop_3": Color("#5f8f55"),
-		"verge": Color("#3f7236"), "bank": Color("#2a5130"), "litter": Color("#35532c"), "hedge": Color("#3c6b42"),
-		"shade_tint": Color(0.66, 0.74, 0.76), "sun_tint": Color(2.1, 1.95, 1.25), "to_sun": _to_sun()})
-
-
-func road_material(surface: int) -> Material:
-	var colours: Array = [["#8d8a72", "#a5a086"], ["#8f805c", "#b3a076"], ["#9a9478", "#77765f"]][surface]
-	return _material("road", {"surface": surface, "albedo": Color(colours[0]), "albedo_2": Color(colours[1]),
-		"grass": Color("#3f7236"), "grass_2": Color("#6f9a40"),
-		"shade_tint": Color(0.68, 0.72, 0.74), "sun_tint": Color(1.85, 1.72, 1.28)})
-
-
-func water_material() -> Material:
-	return _material("water", {"deep": Color("#2f5c52"), "sky": Color("#bfe0d4")})
-
-
-func ridge_material(layer: int) -> Material:
-	var m := ShaderMaterial.new()
-	m.shader = load("res://core/shaders/ridge.gdshader")
-	m.set_shader_parameter("near_colour", Color(["#6d9c70", "#7aa991", "#8db8ac", "#a3c7bf"][layer]))
-	m.set_shader_parameter("haze", Color("#d5e8cf"))
-	m.set_shader_parameter("amount", [0.1, 0.16, 0.22, 0.3][layer])
-	m.set_shader_parameter("mist", 0.6)
-	return m
-
-
-func rider_material(name: String) -> Material:
-	if name == "shadow":
-		return _material("shadow", {"colour": Color("#0c1a18"), "strength": 0.5})
-	var colours := {"frame": "#e8e4da", "black": "#1b2024", "shorts": "#1f2f3d", "jersey": "#e8735a",
-		"stripe": "#fdf3c4", "skin": "#d9a07c", "helmet": "#f4ecd8", "shoe": "#e8e4d8", "rim": "#8a938c"}
-	var m := _paint(colours[name], {"rim": 0.0 if name in ["shorts", "black"] else 0.85, "shade": Color(0.66, 0.66, 0.8)})
-	_rider_parts.append(m)
-	return m
-
-
-func update(_s: float, canopy: float) -> void:
-	for m in _rider_parts:
-		m.set_shader_parameter("dapple", canopy * 0.55)
-
-
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	match kind:
-		"clump0": kit = Kit.clump(72, 0.27, 0.72, variant)
+		"clump0": kit = Kit.clump(58, 0.29, 0.72, variant, true)
 		"clump1": kit = Kit.clump(24, 0.52, 0.72, variant)
 		"clump2": kit = Kit.clump(9, 0.95, 0.66, variant)
 		"trunk": kit = Kit.trunk(variant)
@@ -169,27 +109,18 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"puff0": kit = Kit.puff(2, variant)
 		"puff1": kit = Kit.puff(1, variant)
 		"post": kit = Kit.post()
-		"herb0": kit = Kit.herb(24, 0.2, variant)
+		"stone": kit = Props.stone(variant)
+		"roots": kit = Props.roots(variant)
+		"fallen": kit = Props.fallen(variant)
+		"gate": kit = Props.gate()
+		"chapel": kit = Props.chapel()
+		"bale": kit = Props.bale()
+		"herb0": kit = Kit.herb(18, 0.23, variant, true)
 		"herb1": kit = Kit.herb(7, 0.45, variant)
 	return kit.build(part)
 
 
 # --- scatter ---------------------------------------------------------------
-
-## One leaf mass, at every distance.
-func _mass(p: Planting, at: Vector3, size: float, tone: float, canopy: float) -> void:
-	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU,
-		Vector3(p.rng.randf_range(-0.3, 0.3), 0, p.rng.randf_range(-0.3, 0.3)))
-	var custom := Color(tone, p.rng.randf(), canopy, 0)
-	p.put("clump0", t, 24, 0.0, 46.0, custom)
-	p.put("clump1", t, 24, 46.0, 130.0, custom)
-	p.put("clump2", t, 24, 130.0, 420.0, custom)
-
-
-func _ground(p: Planting, kind: String, at: Vector3, size: float, tone: float, canopy: float, range_end := 70.0) -> void:
-	p.put(kind, p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU), 24, 0.0, range_end,
-		Color(tone, p.rng.randf(), canopy, 0))
-
 
 ## A whole tree away from the lane: a trunk and a few masses, a puff afar.
 func _tree(p: Planting, x: float, z: float, size: float, tone: float, near: bool) -> void:
@@ -212,23 +143,31 @@ func _tree(p: Planting, x: float, z: float, size: float, tone: float, near: bool
 
 
 func plant(p: Planting) -> void:
+	for job in plant_jobs():
+		job.call(p)
+
+
+## The lane in 150 m stretches and the country in bands, for the worker threads.
+func plant_jobs() -> Array[Callable]:
 	_noise.seed = 11
 	_noise.frequency = 1.0
-	_lane(p)
-	_verges(p)
-	_carpet(p)
-	_stream(p)
-	_woods(p)
-	_hedgerows(p)
+	var jobs: Array[Callable] = [_stream, _set_pieces]
+	for i in 20:
+		for f: Callable in [_lane, _verges, _carpet, _banks]:
+			jobs.append(f.bind(i * 150.0, (i + 1) * 150.0))
+	for i in 16:
+		jobs.append(_woods.bind(i / 16.0, (i + 1) / 16.0))
+		jobs.append(_hedgerows.bind(i / 16.0, (i + 1) / 16.0))
+	return jobs
 
 
 ## The hedges, banks, roof and framing trees of the lane itself.
-func _lane(p: Planting) -> void:
+func _lane(p: Planting, from: float, to: float) -> void:
 	var rng := p.rng
 	var route := p.route
-	var s := 0.0
-	var k := 0
-	while s < route.length:
+	var k := ceili(from / 0.85)
+	var s := k * 0.85
+	while s < minf(to, route.length):
 		var kind := route.scenery(s)
 		var roof := p.land.canopy(s)
 		var open := p.land.open_side(s)
@@ -259,7 +198,13 @@ func _lane(p: Planting) -> void:
 					continue
 				var d := a.x + rng.randf_range(-0.35, 0.55)
 				var y := here.y + a.y + rng.randf_range(-0.4, 0.4)
-				if lower:
+				if lower and bank > 2.0:
+					# Over a deep cutting the leaves start at the top of the bank.
+					if i == 0:
+						continue
+					d += bank * 0.35 + 0.7
+					y += bank * 0.82 - i * 0.25
+				elif lower:
 					d += bank * 0.35
 					y += bank * (0.55 - i * 0.12)
 				var at := here + right * side * d + route.forward(s) * rng.randf_range(-0.5, 0.5)
@@ -268,16 +213,19 @@ func _lane(p: Planting) -> void:
 				if looks_out and lower:
 					at = p.at(s, side, rng.randf_range(3.4, 5.0)) + Vector3(0, 0.3, 0)
 					size = rng.randf_range(0.6, 1.0)
-				if not p.clear_of_road(at, minf(d - 0.6, 2.4)):
+				if not p.clear_of_road(at, minf(d - 0.6, 2.4)) or (i < 3 and _gap(p, s, side)):
 					continue
 				# Patches of sun on the leaves; dark low down and deep in.
 				var patchy := _noise.get_noise_2d(s * 0.11 + side * 31.0, i * 0.4)
-				var tone := 0.2 + 0.055 * i + patchy * 0.75 + rng.randf_range(-0.07, 0.07)
+				var tone := 0.2 + 0.055 * i + patchy * 0.75 + rng.randf_range(-0.07, 0.07) + (0.22 if kind == "glade" else 0.0)
+				if lower and kind != "glade":
+					# Calm and dark low down: the light is the far end of the lane.
+					tone = 0.1 + 0.06 * i + patchy * 0.3 + rng.randf_range(-0.05, 0.05)
 				if looks_out:
 					tone = (0.5 if lower else 0.3) + patchy * 0.4
 				_mass(p, at, size, clampf(tone, 0.02, 1.0), roof)
 			# A darker wall behind, so that no daylight leaks through low down.
-			if not looks_out and (roof > 0.2 or kind == "opening"):
+			if not looks_out and (roof > 0.2 or kind in ["opening", "glade"]) and not _gap(p, s, side):
 				for i in 4:
 					if kind == "opening" and i > 1:
 						continue
@@ -297,7 +245,7 @@ func _lane(p: Planting) -> void:
 				if looks_out:
 					d = rng.randf_range(4.0, 6.0)
 				var at := p.at(s, side, d)
-				if p.clear_of_road(at, 2.6):
+				if p.clear_of_road(at, 2.6) and not _gap(p, s, side):
 					var scale := rng.randf_range(0.8, 1.15)
 					var t := p.xform(at, Vector3(scale, scale * rng.randf_range(0.9, 1.2), scale), rng.randf() * TAU,
 						-right * side * rng.randf_range(0.02, 0.2))
@@ -319,31 +267,36 @@ func _lane(p: Planting) -> void:
 
 
 ## Broad low leaves wherever bare earth would show beside the lane.
-func _carpet(p: Planting) -> void:
+func _carpet(p: Planting, from: float, to: float) -> void:
 	var rng := p.rng
-	var s := 0.0
-	while s < p.route.length:
+	var s := from
+	while s < minf(to, p.route.length):
 		var roof := p.land.canopy(s)
 		var open := p.land.open_side(s)
 		for side: float in [-1.0, 1.0]:
 			var looks_out := open == side
 			var bank := p.land.bank(s, side)
-			var count := roundi((3.0 if looks_out else 4.0 + bank * 2.0) * p.detail)
+			var count := 0 if _gap(p, s, side) else roundi((3.0 if looks_out else 4.0 + bank * 2.0) * p.detail)
 			for i in count:
 				var d := rng.randf_range(1.9, 3.5 if looks_out else 6.5)
 				var at := p.at(s + rng.randf(), side, d)
-				if not p.clear_of_road(at, 1.8):
+				# On a deep bank the plants hang in patches between bare earth.
+				if not p.clear_of_road(at, 1.8) or (bank > 2.0 and d < 5.0
+						and _noise.get_noise_2d(s * 0.16, d * 0.9 + side * 11.0) < 0.12):
 					continue
 				var tone := rng.randf_range(0.12, 0.46) + _noise.get_noise_2d(s * 0.15, side * 5.0 + d * 0.5) * 0.4
 				var size := rng.randf_range(0.8, 1.5)
 				# Lay the rosette along the bank, not flat in it.
 				var down := p.at(s, side, d - 0.5)
 				var rise := atan2(at.y - down.y, 0.5)
-				var t := Transform3D(Basis(p.route.forward(s), -rise * side) * Basis(Vector3.UP, rng.randf() * TAU), at)
+				# Turned out from the bank and back to the rider: seen edge-on, flat
+				# leaves turn into streaks.
+				var face := (Vector3.UP - p.route.right(s) * side * minf(rise, 1.0) * 0.8 - p.route.forward(s) * 0.55).normalized()
+				var t := Transform3D(Basis(Quaternion(Vector3.UP, face)) * Basis(Vector3.UP, rng.randf() * TAU), at)
 				t = t.scaled_local(Vector3.ONE * size)
 				var custom := Color(tone, rng.randf(), roof, 0)
-				p.put("herb0", t, 24, 0.0, 32.0, custom)
-				p.put("herb1", t, 24, 32.0, 90.0, custom)
+				_lod(p, "herb0", t, 4, custom)
+				_lod(p, "herb1", t, 5, custom)
 			# Short tufts that break the straight edge of the lane.
 			for i in roundi(3 * p.detail):
 				_ground(p, "grass0", p.at(s + rng.randf(), side, rng.randf_range(1.45, 1.75)), rng.randf_range(0.3, 0.55),
@@ -351,11 +304,71 @@ func _carpet(p: Planting) -> void:
 		s += 1.0
 
 
-## Grass, ferns and flowers from the wheel to the foot of the hedge.
-func _verges(p: Planting) -> void:
+## True where the hedge breaks for a gate.
+func _gap(p: Planting, s: float, side: float) -> bool:
+	for e: Dictionary in p.route.data.places:
+		var ahead: float = s - float(e.get("at", -1000.0))
+		if e.kind in ["gate", "chapel"] and e.get("side", 1.0) == side and ahead > -9.0 and ahead < 4.0:
+			return true
+	return false
+
+
+## Stones along the foot of the banks and roots down the deep ones.
+func _banks(p: Planting, from: float, to: float) -> void:
 	var rng := p.rng
-	var s := 0.0
-	while s < p.route.length:
+	var s := from
+	while s < minf(to, p.route.length):
+		for side: float in [-1.0, 1.0]:
+			var bank := p.land.bank(s, side)
+			if bank > 0.9 and rng.randf() < (0.5 if bank > 2.0 else 0.12):
+				var d := rng.randf_range(2.0, 3.3 if bank > 2.0 else 2.6)
+				var size := rng.randf_range(0.12, 0.36 if bank > 2.0 else 0.24)
+				p.put("stone", p.xform(p.at(s, side, d) + Vector3(0, size * 0.15, 0), Vector3.ONE * size, rng.randf() * TAU),
+					48, 0.0, 90.0)
+			if bank > 2.0 and rng.randf() < 0.07:
+				var top := p.at(s, side, 3.9)
+				top.y = p.at(s, side, 5.0).y
+				var into := p.route.right(s) * side
+				var t := Transform3D(Basis(into, Vector3.UP, into.cross(Vector3.UP)), top)
+				p.put("roots", t.scaled_local(Vector3.ONE * rng.randf_range(0.85, 1.15)), 48, 0.0, 130.0)
+		s += 1.0
+
+
+## What the route file places by the metre.
+func _set_pieces(p: Planting) -> void:
+	for e: Dictionary in p.route.data.places:
+		if not e.has("at") or not e.kind in ["gate", "fallen", "chapel", "bales"]:
+			continue
+		var s: float = e.at
+		var side: float = e.get("side", 1.0)
+		var right := p.route.right(s)
+		var across := Basis(right, Vector3.UP, right.cross(Vector3.UP))
+		match e.kind:
+			"gate":
+				var at := p.at(s, side, 3.3)
+				p.put("gate", Transform3D(across * Basis(Vector3.UP, 0.0 if side > 0 else PI), at), 48, 0.0, 200.0)
+			"fallen":
+				var t := Transform3D(across, p.route.point(s))
+				p.put("fallen", t, 48, 0.0, 420.0)
+				# Ivy trailing from it.
+				for i in 9:
+					_mass(p, t * Vector3(p.rng.randf_range(-6.0, 6.0), p.rng.randf_range(4.2, 4.9), p.rng.randf_range(-0.6, 0.4)),
+						p.rng.randf_range(0.35, 0.6), p.rng.randf_range(0.4, 0.8), 0.4)
+			"chapel":
+				var at := p.at(s, side, float(e.get("offset", 3.6)))
+				p.put("chapel", Transform3D(across * Basis(Vector3.UP, 0.0 if side > 0 else PI), at), 48, 0.0, 400.0)
+			"bales":
+				for i in 26:
+					var at := p.at(s + p.rng.randf_range(-70.0, 70.0), side, p.rng.randf_range(24.0, 110.0))
+					if p.clear_of_road(at, 20.0):
+						p.put("bale", p.xform(at, Vector3.ONE, p.rng.randf() * TAU), 96, 0.0, 700.0)
+
+
+## Grass, ferns and flowers from the wheel to the foot of the hedge.
+func _verges(p: Planting, from: float, to: float) -> void:
+	var rng := p.rng
+	var s := from
+	while s < minf(to, p.route.length):
 		var roof := p.land.canopy(s)
 		var open := p.land.open_side(s)
 		var drift := sin(s * 0.063) + sin(s * 0.021 + 2.0)
@@ -366,22 +379,29 @@ func _verges(p: Planting) -> void:
 				_ground(p, "grass0", p.at(s + rng.randf(), side, d), rng.randf_range(0.7, 1.2), rng.randf_range(0.28, 0.6), roof)
 			for i in roundi(3 * p.detail):
 				var at := p.at(s + rng.randf(), side, rng.randf_range(2.4, 6.0))
-				if not p.clear_of_road(at, 2.0):
+				if not p.clear_of_road(at, 2.0) or (p.land.bank(s, side) > 2.0 and rng.randf() < 0.65):
 					continue
+				# The undergrowth changes every hundred metres or so.
+				var zone := int(s / 115.0) % 3
 				var pick := rng.randf()
 				var tone := rng.randf_range(0.25, 0.7) + (0.12 if looks_out else 0.0)
-				if not looks_out and pick < 0.45 + roof * 0.25:
+				if not looks_out and pick < [0.85, 0.25, 0.1][zone]:
 					_ground(p, "fern0", at, rng.randf_range(0.8, 1.6), tone, roof, 34.0)
-					p.put("fern1", p.xform(at, Vector3.ONE * rng.randf_range(0.9, 1.5), rng.randf() * TAU), 24, 34.0, 80.0,
+					_lod(p, "fern1", p.xform(at, Vector3.ONE * rng.randf_range(0.9, 1.5), rng.randf() * TAU), 5,
 						Color(tone, rng.randf(), roof, 0))
 				else:
 					_ground(p, "grass_tall", at, rng.randf_range(0.7, 1.3), tone + 0.08, roof)
 			# Flowers in drifts at the lane's edge.
 			for i in roundi(2 * p.detail):
-				if rng.randf() > (0.35 if drift < 0.0 else 0.85):
+				var zone := int(s / 115.0) % 3
+				var glade := p.route.scenery(s) == "glade"
+				if rng.randf() > (0.95 if glade or zone > 0 else (0.2 if drift < 0.0 else 0.6)):
 					continue
 				var d := rng.randf_range(1.7, 3.6)
-				var choice: String = "flower_cream" if drift > 0.8 else "flower_yellow" if sin(s * 0.11 + side) > 0.2 else "flower_lilac"
+				var choice: String = "flower_cream" if zone == 1 else "flower_lilac" if zone == 2 else "flower_yellow"
+				if glade:
+					choice = ["flower_cream", "flower_yellow", "flower_coral", "flower_lilac"][rng.randi() % 4]
+					d = rng.randf_range(1.7, 7.0)
 				if looks_out and rng.randf() < 0.2:
 					choice = "flower_coral"
 				_ground(p, choice, p.at(s + rng.randf(), side, d), rng.randf_range(0.6, 0.95), 0.6, roof)
@@ -394,8 +414,8 @@ func _verges(p: Planting) -> void:
 					var at := p.at(s + rng.randf(), side, rng.randf_range(4.0, 14.0))
 					var t := p.xform(at, Vector3.ONE * rng.randf_range(0.9, 1.7), rng.randf() * TAU)
 					var custom := Color(rng.randf_range(0.45, 0.75), rng.randf(), 0.0, 0)
-					p.put("herb0", t, 24, 0.0, 32.0, custom)
-					p.put("herb1", t, 24, 32.0, 90.0, custom)
+					_lod(p, "herb0", t, 4, custom)
+					_lod(p, "herb1", t, 5, custom)
 				if int(s) % 3 == 0:
 					var a := p.at(s, side, 3.1)
 					var b := p.at(s + 3.0, side, 3.1)
@@ -422,10 +442,12 @@ func _stream(p: Planting) -> void:
 					_tree(p, at.x, at.z, p.rng.randf_range(0.6, 1.0), p.rng.randf_range(0.4, 0.7), true)
 
 
-func _woods(p: Planting) -> void:
+func _woods(p: Planting, from: float, to: float) -> void:
 	var area := p.area(150.0)
-	var z := area.position.y
-	while z < area.end.y:
+	var rows := ceili(area.size.y / 8.0)
+	var z := area.position.y + floori(rows * from) * 8.0
+	var end := area.position.y + floori(rows * to) * 8.0
+	while z < end:
 		var x := area.position.x
 		while x < area.end.x:
 			var px := x + p.rng.randf_range(-3.0, 3.0)
@@ -442,10 +464,12 @@ func _woods(p: Planting) -> void:
 
 
 ## Hedges and standing trees along the field boundaries of the valley.
-func _hedgerows(p: Planting) -> void:
+func _hedgerows(p: Planting, from: float, to: float) -> void:
 	var area := p.area(250.0)
-	var z := area.position.y
-	while z < area.end.y:
+	var rows := ceili(area.size.y / 4.0)
+	var z := area.position.y + floori(rows * from) * 4.0
+	var end := area.position.y + floori(rows * to) * 4.0
+	while z < end:
 		var x := area.position.x
 		while x < area.end.x:
 			var px := x + p.rng.randf_range(-1.0, 1.0)
@@ -480,35 +504,5 @@ func _hedgerows(p: Planting) -> void:
 
 func extras(root: Node3D, p: Planting) -> void:
 	Buildings.build(root, p.land, part)
-	_beams(root, p)
-	_air(root, p)
-
-
-## Sunbeams slanting through the holes in the roof.
-func _beams(root: Node3D, p: Planting) -> void:
-	var sun := _to_sun()
-	var axis := (Vector3(sun.x, 0, sun.z).normalized() * 0.55 + Vector3.UP * 0.84).normalized()
-	var list: Array[Transform3D] = []
-	var s := 0.0
-	while s < p.route.length:
-		if p.land.canopy(s) > 0.6:
-			var side := 1.0 if p.rng.randf() < 0.5 else -1.0
-			var at := p.route.point(s) + p.route.right(s) * side * p.rng.randf_range(0.0, 3.0)
-			var x := axis.cross(Vector3.RIGHT).normalized() * p.rng.randf_range(0.4, 1.4)
-			var z := x.cross(axis).normalized()
-			list.append(Transform3D(Basis(x, axis * 9.0, z), at + axis * 3.5))
-		s += 7.0
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	p.multimesh(root, quad, _material("shaft", {"colour": Color("#fdf0b0"), "strength": 0.16}), list, 20.0)
-
-
-## Pollen and the odd falling leaf around the camera.
-func _air(root: Node3D, p: Planting) -> void:
-	for kind: Array in [["motes", 220, Color("#fdf3c4")], ["falling", 24, Color("#c9d45e")]]:
-		var list: Array[Transform3D] = []
-		for i in int(kind[1]):
-			list.append(Transform3D(Basis.IDENTITY, Vector3(p.rng.randf() * 30.0, p.rng.randf() * 6.0, p.rng.randf() * 30.0)))
-		var quad := QuadMesh.new()
-		quad.size = Vector2(2, 2)
-		p.multimesh(root, quad, _material(kind[0], {"colour": kind[2]}), list, 100000.0)
+	_beams(root, p, Color("#fdf0b0"), 0.16)
+	_air(root, p, [["motes", 220, Color("#fdf3c4")], ["falling", 24, Color("#c9d45e")]])

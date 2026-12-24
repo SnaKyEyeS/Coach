@@ -6,7 +6,13 @@ extends Node
 ## distance of plants), --smaa, --log, --no-glow, --no-extras, --world NAME, --speed M_PER_S, --from METRES, --loop,
 ## --capture DIR, --shots 1234, --film DIR (frames of a ride from --from), --bench SECONDS, --report FILE, --udp PORT, --speed-file PATH,
 ## --scale FACTOR, --msaa 0|2|4, --density FACTOR, --no-shadows,
-## --time NAME, --frames N
+## --time NAME, --frames N, --no-cache
+## Framing: --free x,y,w,h and --gap x,y,w,h (the band and the hole the app's
+## tiles leave clear, in picture pixels), --hud (draw the tiles).
+## --sheet DIR [--every 100] (one film frame every so many metres), --prepare
+## (generate the geometry cache and quit; works headless), --route FILE,
+## --clock MINUTES (where the ride's clock starts), --report-to PORT (events
+## to the app; see README, "Contract with the app").
 
 const RENDER_SIZE := Vector2i(1920, 1080)
 const IGPU := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.6", "range": "0.8"}
@@ -26,13 +32,23 @@ var _udp: PacketPeerUDP
 var _heard := 0  ## when the last UDP speed arrived, ms
 var _s := 0.0
 var _speed := 0.0
-var _cam_pos := Vector3.ZERO
-var _cam_target := Vector3.ZERO
+var _frame := RideCamera.new()
 var _build_seconds := 0.0
+var _minutes := 0.0  ## the ride's clock, for worlds whose light moves
+var _sun: DirectionalLight3D
+var _env: Environment
+var _clock_due := 0.0
+var _laps := 0
+var _app_grade := NAN  ## the gradient the app says the trainer is set to
+var _fade: ColorRect
+var _events: PacketPeerUDP
+var _event_due := 0.0
 
 
 func _ready() -> void:
 	_parse_args()
+	_frame.free = RideCamera.rect(opts.get("free", ""), RideCamera.FREE)
+	_frame.gap = RideCamera.rect(opts.get("gap", ""), RideCamera.GAP)
 	_viewport = SubViewport.new()
 	_viewport.size = RENDER_SIZE
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -45,7 +61,17 @@ func _ready() -> void:
 	add_child(screen)
 	_s = float(opts.from)
 	_speed = float(opts.speed)
-	_build(opts.world)
+	_minutes = float(opts.get("clock", "0"))
+	if opts.has("report-to"):
+		_events = PacketPeerUDP.new()
+		_events.set_dest_address("127.0.0.1", int(opts["report-to"]))
+	await _build(opts.world)
+	if opts.has("prepare"):
+		get_tree().quit()
+		return
+	_overlay()
+	_tell({"event": "ready", "world": opts.world, "length": route.length, "loop": route.loop,
+		"build_s": _build_seconds})
 	if opts.has("udp"):
 		_udp = PacketPeerUDP.new()
 		var err := _udp.bind(int(opts.udp), "127.0.0.1")
@@ -57,6 +83,41 @@ func _ready() -> void:
 		_bench()
 	elif opts.has("film"):
 		_film()
+	elif opts.has("sheet"):
+		_sheet()
+
+
+## Drawn over the picture, inside the viewport so that captures carry it: the
+## seam's fade, and with --hud the app's tiles.
+func _overlay() -> void:
+	var layer := CanvasLayer.new()
+	_viewport.add_child(layer)
+	if opts.has("hud"):
+		# Where the app's ride screen puts its tiles (1440x810 design units).
+		for r: Rect2 in [Rect2(270, 16, 900, 102), Rect2(16, 492, 500, 170), Rect2(894, 492, 276, 170),
+				Rect2(1182, 492, 242, 170), Rect2(16, 675, 1408, 120)]:
+			var tile := ColorRect.new()
+			tile.color = Color(0.13, 0.13, 0.13, 0.94)
+			tile.position = r.position * 4.0 / 3.0
+			tile.size = r.size * 4.0 / 3.0
+			layer.add_child(tile)
+		for r: Rect2 in [_frame.free, _frame.gap]:
+			var edge := ReferenceRect.new()
+			edge.editor_only = false
+			edge.border_color = Color(1, 1, 0, 0.8)
+			edge.border_width = 2.0
+			edge.position = r.position
+			edge.size = r.size
+			layer.add_child(edge)
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.size = Vector2(RENDER_SIZE)
+	layer.add_child(_fade)
+
+
+func _tell(event: Dictionary) -> void:
+	if _events:
+		_events.put_packet(JSON.stringify(event).to_utf8_buffer())
 
 
 func _parse_args() -> void:
@@ -76,30 +137,94 @@ func _parse_args() -> void:
 		opts.merge(IGPU)
 
 
+## Loading progress, 0 to 1, for whoever shows the world.
+signal progress_changed(value: float)
+
+var _building := true
+var _progress: ProgressBar
+
+
+func _show_progress(value: float) -> void:
+	progress_changed.emit(value)
+	_progress.value = value * 100.0
+	_tell({"event": "progress", "value": value})
+	await get_tree().process_frame
+
+
 func _build(name: String) -> void:
+	_building = true
 	var t0 := Time.get_ticks_msec()
+	if not _progress:
+		_progress = ProgressBar.new()
+		_progress.set_anchors_preset(Control.PRESET_CENTER)
+		_progress.custom_minimum_size = Vector2(400, 24)
+		_progress.position = Vector2(440, 348)
+		add_child(_progress)
+	_progress.show()
+	await _show_progress(0.0)
+	_tell({"event": "progress", "value": 0.0})
 	if _root:
 		_root.free()
 	DisplayServer.window_set_title("Coach world: " + name)
+	var marks: Array = [["start", t0]]
+	var mark := func(label: String) -> void: marks.append([label, Time.get_ticks_msec()])
 	world = World.load_world(name)
+	if not world:
+		push_error("cannot load world " + name)
+		_tell({"event": "error", "message": "cannot load world " + name})
+		get_tree().quit(1)
+		await get_tree().process_frame
+		return
+	world.route_override = opts.get("route", "")
 	route = Route.load_file(world.route_path())
-	land = Landscape.new(route, world.land_rules())
+	var detail := float(opts.get("density", "1"))
+	var cache_path := WorldCache.path(world, detail)
+	var cache := {} if opts.has("no-cache") else WorldCache.read(cache_path)
+	# A world with a land or terrain of its own computes them itself each time.
+	var source: String = world.get_script().source_code
+	var own_land := source.contains("func make_land") or source.contains("func make_terrain")
+	Landscape.pending = {} if own_land else cache.get("land", {})
+	land = world.make_land(route)
+	mark.call("land")
 	settings = world.settings(opts.time)
 	_root = Node3D.new()
 	_viewport.add_child(_root)
 	_environment()
-	Terrain.new(land, world).build(_root)
+	var terrain := world.make_terrain(land)
+	terrain.begin([] if own_land else cache.get("terrain", []))
+	while not terrain.done():
+		await _show_progress(0.05 + 0.25 * terrain.progress())
+	terrain.finish(_root)
+	mark.call("terrain")
 	_planting = Planting.new(land, world)
-	_planting.detail = float(opts.get("density", "1"))
+	_planting.detail = detail
 	_planting.reach = float(opts.get("range", "1"))
-	world.plant(_planting)
-	_planting.flush(_root)
+	var cells: Array = cache.get("cells", [])
+	if cells.is_empty():
+		await _plant()
+		mark.call("scatter")
+		cells = _planting.bake()
+		if opts.has("prepare") and not opts.has("no-cache"):
+			WorldCache.write(cache_path, world.id,
+				{"land": land.snapshot(), "terrain": terrain.arrays(), "cells": cells})
+		elif not opts.has("no-cache"):
+			# Written behind the ride's back; a failure only costs the next load.
+			WorkerThreadPool.add_task(WorldCache.write.bind(cache_path, world.id,
+				{"land": land.snapshot(), "terrain": terrain.arrays(), "cells": cells}))
+		mark.call("bake")
+	if opts.has("prepare"):
+		_tell({"event": "prepared", "world": name, "seconds": (Time.get_ticks_msec() - t0) / 1000.0})
+		print("prepared %s in %.1f s: %s" % [name, (Time.get_ticks_msec() - t0) / 1000.0, cache_path])
+		return
+	_planting.spawn(_root, cells)
+	mark.call("meshes")
 	if not opts.has("no-extras"):
 		world.extras(_root, _planting)
+	mark.call("extras")
 	_rider = Rider.new(world)
 	_root.add_child(_rider)
 	_camera = Camera3D.new()
-	_camera.fov = 62.0
+	_camera.fov = settings.get("fov", 62.0)
 	_camera.near = 0.15
 	_camera.far = 14000.0
 	_root.add_child(_camera)
@@ -110,6 +235,14 @@ func _build(name: String) -> void:
 	_viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus" else Viewport.SCALING_3D_MODE_BILINEAR
 	_place(0.0, true)
 	_build_seconds = (Time.get_ticks_msec() - t0) / 1000.0
+	var stages := ""
+	for i in range(1, marks.size()):
+		stages += " %s %.2f" % [marks[i][0], (marks[i][1] - marks[i - 1][1]) / 1000.0]
+	print("stages:", stages, " (engine up at %.2f s)" % (t0 / 1000.0))
+	_first_frame()
+	_progress.hide()
+	_building = false
+	_clock_due = 0.0
 	print("built %s in %.1f s, route %.0f m, %d instances" % [name, _build_seconds, route.length, _planting.instances])
 
 
@@ -122,6 +255,7 @@ func _to_sun() -> Vector3:
 
 func _environment() -> void:
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.basis = Basis.looking_at(-_to_sun())
 	sun.light_color = settings.sun.colour
 	sun.shadow_enabled = settings.get("shadows", false) and not opts.has("no-shadows")
@@ -134,6 +268,7 @@ func _environment() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 
 	var e := Environment.new()
+	_env = e
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
@@ -163,35 +298,127 @@ func _environment() -> void:
 func _read_speed() -> void:
 	if _udp:
 		while _udp.get_available_packet_count() > 0:
-			var text := _udp.get_packet().get_string_from_utf8().strip_edges()
-			if text.is_valid_float():
-				_speed = clampf(text.to_float(), 0.0, 30.0)
+			if _take(_udp.get_packet().get_string_from_utf8()):
 				_heard = Time.get_ticks_msec()
 		# A silent sender has stopped or died: do not ride on for ever.
 		if _heard > 0 and Time.get_ticks_msec() - _heard > 3000:
 			_speed = 0.0
 			_heard = 0
 	if opts.has("speed-file") and Engine.get_process_frames() % 10 == 0:
-		var text := FileAccess.get_file_as_string(opts["speed-file"]).strip_edges()
-		if text.is_valid_float():
-			_speed = clampf(text.to_float(), 0.0, 30.0)
+		_take(FileAccess.get_file_as_string(opts["speed-file"]))
+
+
+## One reading from outside: "speed [cadence]" (m/s, rev/min), or a JSON object
+## with any of speed, cadence, grade (rise over run), distance (m along the
+## route, ridden from its start, laps included).
+func _take(text: String) -> bool:
+	var words := text.strip_edges().split(" ", false)
+	if words.is_empty():
+		return false
+	if words[0].begins_with("{"):
+		var v: Variant = JSON.parse_string(text)
+		if not v is Dictionary:
+			return false
+		if _number(v, "speed"):
+			_speed = clampf(v.speed, 0.0, 30.0)
+		_rider.cadence = clampf(v.cadence, 0.0, 200.0) if _number(v, "cadence") else -1.0
+		_app_grade = clampf(v.grade, -0.3, 0.3) if _number(v, "grade") else NAN
+		if _number(v, "distance"):
+			_follow(float(v.distance))
+		return true
+	if not words[0].is_valid_float():
+		return false
+	_speed = clampf(words[0].to_float(), 0.0, 30.0)
+	_rider.cadence = clampf(words[1].to_float(), 0.0, 200.0) if words.size() > 1 and words[1].is_valid_float() else -1.0
+	return true
+
+
+func _number(v: Dictionary, key: String) -> bool:
+	return typeof(v.get(key)) == TYPE_FLOAT
+
+
+## The app's distance rules: a small error is eased out, a large one jumped.
+func _follow(distance: float) -> void:
+	var s := fposmod(distance, route.length)
+	var off := s - _s
+	if absf(off) > route.length * 0.5:
+		off -= signf(off) * route.length
+	if absf(off) > 30.0:
+		_s = s
+		_place(0.0, true)
+	else:
+		_s = fposmod(_s + off * 0.1, route.length)
 
 
 func _process(delta: float) -> void:
-	if opts.has("capture") or opts.has("film"):
+	if _building or opts.has("capture") or opts.has("film") or opts.has("sheet") or opts.has("prepare"):
 		return
 	_read_speed()
 	var step := _speed * delta
 	_s += step
-	if _s > route.length:
-		if opts.has("speed") and not opts.has("loop") and not opts.has("udp") and not opts.has("bench"):
+	_minutes += delta / 60.0
+	if _s >= route.length:
+		var once := opts.has("speed") and not opts.has("loop") and not opts.has("udp") and not opts.has("bench")
+		if once:
 			get_tree().quit()
-		_s = 0.0
-		_place(0.0, true)
+		if route.loop:
+			# Round again: the same place, so nothing to snap.
+			_s -= route.length
+			_lap()
+		else:
+			# The route does not close: the jump back happens in the dark.
+			_s = route.length
+			if _fade.color.a >= 1.0:
+				_s = 0.0
+				_lap()
+				_place(0.0, true)
+	var seam := 1.0 if not route.loop and _s >= route.length - _speed * 1.0 and _speed > 0.0 else 0.0
+	_fade.color.a = move_toward(_fade.color.a, seam, delta * 1.2)
+	_move_clock(delta)
 	_rider.advance(step, delta)
 	_place(delta, false)
+	_event_due -= delta
+	if _event_due <= 0.0:
+		_event_due = 0.5
+		_tell({"event": "position", "distance": _s, "lap": _laps, "length": route.length, "grade": route.grade(_s)})
 	if opts.has("log") and Engine.get_process_frames() % 60 == 0:
 		print("at %.1f m, %.1f m/s" % [_s, _speed])
+
+
+func _lap() -> void:
+	_laps += 1
+	_tell({"event": "lap", "lap": _laps})
+
+
+## Moves a world's light along its keyed states, a few times a minute.
+func _move_clock(delta: float) -> void:
+	_clock_due -= delta
+	var keys := world.clock_keys()
+	if keys.is_empty() or _clock_due > 0.0:
+		return
+	_clock_due = 2.0
+	var state := World.clock_state(keys, _minutes)
+	if state.has("sun"):
+		settings.sun.merge(state.sun, true)
+		_sun.basis = Basis.looking_at(-_to_sun())
+		_sun.light_color = settings.sun.colour
+	if state.has("fog"):
+		_env.fog_light_color = state.fog
+	world.apply_clock(state)
+
+
+## The world's scatter jobs, on the worker threads.
+func _plant() -> void:
+	var jobs := world.plant_jobs()
+	var forks: Array[Planting] = []
+	for k in jobs.size():
+		forks.append(_planting.fork(k))
+	var group := WorkerThreadPool.add_group_task(func(k: int) -> void: jobs[k].call(forks[k]), jobs.size())
+	while not WorkerThreadPool.is_group_task_completed(group):
+		await _show_progress(0.3 + 0.65 * WorkerThreadPool.get_group_processed_element_count(group) / jobs.size())
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	for f in forks:
+		_planting.merge(f)
 
 
 ## Puts the rider at `_s` and the camera behind him.
@@ -203,27 +430,16 @@ func _place(delta: float, snap: bool) -> void:
 	var lateral := 0.45
 	var at := here + right * lateral
 	var tilt := (fw + Vector3.UP * slope).normalized()
-	_rider.global_transform = Transform3D(Basis.looking_at(tilt, Vector3.UP), at + Vector3(0, 0.03, 0))
-	var back := route.point(maxf(_s - 4.3, 0.0))
-	if _s < 4.3:
-		back = here - fw * (4.3 - _s)
+	var bend := route.forward(_s + 6.0).dot(route.right(_s - 6.0)) / 12.0
+	_rider.set_ride(slope if is_nan(_app_grade) else _app_grade, bend)
+	var basis := Basis.looking_at(tilt, Vector3.UP) * Basis(Vector3.BACK, -_rider.roll)
+	_rider.global_transform = Transform3D(basis, at + Vector3(0, 0.03, 0))
+	_rider.cast_shadow_from(basis.inverse() * _to_sun())
 	world.update(_s, land.canopy(_s))
-	var pos := back + route.right(_s - 4.3) * lateral * 0.3 + Vector3(0, 2.05, 0)
-	var target := route.point(_s + 9.0) + right * lateral * 0.5 + Vector3(0, 1.05, 0)
-	# Keep the eye nearly level so that gradients show: the road rises in the
-	# frame on a climb and drops away on a descent.
-	target.y = lerpf(target.y, here.y + 1.05, 0.55)
-	# Where the land falls away, lift the eye and turn it to the view.
 	var vista := _vista(_s)
-	pos.y += vista * 0.55
-	if vista > 0.0:
-		var side := land.open_side(_s)
-		target += right * side * vista * 2.2
-		target.y += vista * 0.25
-	var k := 1.0 if snap else 1.0 - exp(-delta * 6.0)
-	_cam_pos = _cam_pos.lerp(pos, k)
-	_cam_target = _cam_target.lerp(target, k)
-	_camera.look_at_from_position(_cam_pos, _cam_target)
+	_frame.place(route, _s, world.camera_rig(), _camera.fov, vista, land.open_side(_s) if vista > 0.0 else 0.0,
+		world.camera, delta, snap)
+	_camera.look_at_from_position(_frame.eye, _frame.target)
 
 
 func _river(s: float) -> float:
@@ -240,9 +456,47 @@ func _vista(s: float) -> float:
 	return v / 5.0
 
 
+func _first_frame() -> void:
+	await RenderingServer.frame_post_draw
+	print("first frame at %.2f s after engine start" % (Time.get_ticks_msec() / 1000.0))
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## Puts the rider at `_s` in the posture he would have there.
+func _settle() -> void:
+	_place(0.0, true)
+	for i in 25:
+		_rider.advance(0.6, 0.12)
+	_place(0.0, true)
+
+
+## One frame every --every metres, as the film camera sees it: the whole route
+## at a glance, with the real framing.
+func _sheet() -> void:
+	var dir: String = opts.sheet
+	DirAccess.make_dir_recursive_absolute(dir)
+	if _speed <= 0.0:
+		_speed = 8.0
+	var every := maxf(float(opts.get("every", "100")), 10.0)
+	var mark := every * 0.5
+	while mark < route.length:
+		# Ride the last three seconds up to the mark, so that every damped
+		# movement is where a rider would find it.
+		_s = maxf(mark - _speed * 3.0, 0.0)
+		_settle()
+		while _s < mark:
+			_s += _speed / 30.0
+			_rider.advance(_speed / 30.0, 1.0 / 30.0)
+			_place(1.0 / 30.0, false)
+		await _frames(8)
+		await RenderingServer.frame_post_draw
+		_viewport.get_texture().get_image().save_jpg("%s/at-%05d.jpg" % [dir, roundi(mark)], 0.9)
+		mark += every
+	get_tree().quit()
 
 
 ## Stills at the points named in the route file.
@@ -255,8 +509,7 @@ func _capture() -> void:
 			continue
 		var shot: Dictionary = route.data.capture[i]
 		_s = shot.at
-		_rider.advance(0.6, 0.12)
-		_place(0.0, true)
+		_settle()
 		await _frames(12)
 		await RenderingServer.frame_post_draw
 		var img := _viewport.get_texture().get_image()
@@ -279,6 +532,8 @@ func _film() -> void:
 	await _frames(10)
 	for i in int(opts.get("frames", "90")):
 		_s += _speed / 30.0
+		if route.loop:
+			_s = fposmod(_s, route.length)
 		_rider.advance(_speed / 30.0, 1.0 / 30.0)
 		_place(1.0 / 30.0, false)
 		await _frames(1)
@@ -347,6 +602,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed():
 		return
 	var key := (event as InputEventKey).keycode
+	if _building and key != KEY_ESCAPE:
+		return
 	var ids := World.ids()
 	if key >= KEY_1 and key < KEY_1 + ids.size():
 		opts.world = ids[key - KEY_1]

@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled;
 // Solid things, painted in two tones with a warm edge on the sunlit side.
 
 #include "res://core/shaders/noise.gdshaderinc"
+#include "res://core/shaders/plants.gdshaderinc"
 
 uniform vec3 albedo : source_color;
 uniform vec3 shade : source_color = vec3(0.55, 0.6, 0.7);
@@ -12,11 +13,16 @@ uniform float rim = 0.0;
 uniform float streaks = 0.0;
 uniform float vertex_shade = 0.0;
 uniform float dapple = 0.0;  // set each frame for the rider
+uniform float near_shrink = 0.0;  // small plants: gone at the eye, whole from here
 
 varying vec3 world;
 varying vec3 world_normal;
 
 void vertex() {
+	VERTEX *= lod_scale(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
+	if (near_shrink > 0.0) {
+		VERTEX *= smoothstep(1.0, near_shrink, distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD));
+	}
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }

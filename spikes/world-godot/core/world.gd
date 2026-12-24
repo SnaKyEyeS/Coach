@@ -5,10 +5,14 @@ extends RefCounted
 ## See README.md.
 
 var id := ""
+var route_override := ""  ## a route file from outside, instead of the world's
 
 
 static func load_world(p_id: String) -> World:
-	var w: World = load("res://worlds/%s/world.gd" % p_id).new()
+	var script: GDScript = load("res://worlds/%s/world.gd" % p_id)
+	if not script or not script.can_instantiate():
+		return null
+	var w: World = script.new()
 	w.id = p_id
 	return w
 
@@ -28,7 +32,7 @@ func dir() -> String:
 
 
 func route_path() -> String:
-	return dir() + "/route.json"
+	return route_override if route_override != "" else dir() + "/route.json"
 
 
 ## Landform rules, read by Landscape and Terrain. Override and merge.
@@ -45,6 +49,29 @@ func land_rules() -> Dictionary:
 		# [radius, crest height, variation] of each distant hill line, m.
 		"ridges": [[1750.0, 55.0, 55.0], [2500.0, 105.0, 80.0], [3500.0, 170.0, 120.0], [5000.0, 260.0, 170.0]],
 	}
+
+
+## The land itself. A world whose relief the rules cannot describe returns its
+## own Landscape (and Terrain below); everything else reads them.
+func make_land(route: Route) -> Landscape:
+	return Landscape.new(route, land_rules())
+
+
+func make_terrain(land: Landscape) -> Terrain:
+	return Terrain.new(land, self)
+
+
+## The camera's three numbers: eye height above the road and distance behind
+## the rear wheel (metres, at a 62 degree field of view), and how far the head
+## turns to a view (radians). See core/camera.gd; merge over these.
+func camera_rig() -> Dictionary:
+	return {"height": 2.8, "distance": 5.2, "turn": 0.22}
+
+
+## A last word on the camera: given the rider's distance and the usual eye and
+## target, returns [eye, target].
+func camera(_s: float, eye: Vector3, target: Vector3) -> Array:
+	return [eye, target]
 
 
 ## Light, air and camera cues. `time` picks a time of day if the world has several.
@@ -90,6 +117,13 @@ func plant(_p: Planting) -> void:
 	pass
 
 
+## `plant` cut into independent jobs, each given its own Planting and run on a
+## worker thread: they may read anything but must write nothing shared. The
+## default is one job.
+func plant_jobs() -> Array[Callable]:
+	return [plant]
+
+
 ## Landmarks, air effects and anything else.
 func extras(_root: Node3D, _p: Planting) -> void:
 	pass
@@ -98,3 +132,40 @@ func extras(_root: Node3D, _p: Planting) -> void:
 ## Called every frame with the rider's distance.
 func update(_s: float, _canopy: float) -> void:
 	pass
+
+
+## The light over the ride: two or three states, each {"minute": m, "sun":
+## {azimuth, elevation, colour}, "fog": colour, and anything else numeric or
+## Color the world wants back}. Empty (the default): the light stands still.
+func clock_keys() -> Array:
+	return []
+
+
+## The state between the keys at the current minute; repaint materials here
+## (the palette's top steps, `to_sun` uniforms). The core moves its own sun and
+## fog colour itself.
+func apply_clock(_state: Dictionary) -> void:
+	pass
+
+
+static func clock_state(keys: Array, minute: float) -> Dictionary:
+	var i := 0
+	while i < keys.size() - 2 and minute > float(keys[i + 1].minute):
+		i += 1
+	var a: Dictionary = keys[i]
+	var b: Dictionary = keys[mini(i + 1, keys.size() - 1)]
+	var span := maxf(float(b.minute) - float(a.minute), 0.001)
+	return _mix(a, b, smoothstep(0.0, 1.0, (minute - float(a.minute)) / span))
+
+
+static func _mix(a: Variant, b: Variant, t: float) -> Variant:
+	if a is Dictionary:
+		var out := {}
+		for k: Variant in a:
+			out[k] = _mix(a[k], b.get(k, a[k]), t)
+		return out
+	if a is Color:
+		return a.lerp(b, t)
+	if a is float or a is int:
+		return lerpf(a, b, t)
+	return a

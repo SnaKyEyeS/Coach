@@ -12,6 +12,18 @@ uniform vec3 grass : source_color;
 uniform vec3 grass_2 : source_color;
 uniform vec3 shade_tint : source_color;
 uniform vec3 sun_tint : source_color;
+uniform float open_coins = 0.35;  // strength of the dapple with no canopy
+uniform float canopy_coins = 1.0;  // and under a full one
+uniform float sunlit = 0.0;  // warmth of the lane wherever no shadow falls
+
+uniform sampler2D shade_map : hint_default_black, filter_linear;
+uniform vec4 shade_area = vec4(0.0, 0.0, 1.0, 1.0);
+
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 
 void fragment() {
 	float x = UV.x;
@@ -43,6 +55,9 @@ void fragment() {
 	col = mix(col, mix(grass, grass_2, step(0.5, vnoise(vec2(x, s) * 7.0))), creep);
 	float canopy = COLOR.r;
 	col *= mix(vec3(1.0), shade_tint, canopy);
-	col = mix(col, col * sun_tint, coins(vec2(x, s), TIME) * mix(0.35, 1.0, canopy));
+	float cast = texture(shade_map, (world.xz - shade_area.xy) * shade_area.zw).r;
+	col *= mix(vec3(1.0), shade_tint * vec3(0.95, 0.98, 1.06), cast);
+	col = mix(col, col * sun_tint, coins(vec2(x, s), TIME) * mix(open_coins, canopy_coins, canopy) * (1.0 - cast));
+	col = mix(col, col * sun_tint, sunlit * (1.0 - smoothstep(0.0, 0.5, cast)));
 	ALBEDO = col;
 }

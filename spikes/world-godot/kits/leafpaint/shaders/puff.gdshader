@@ -5,6 +5,7 @@ render_mode unshaded;
 // INSTANCE_CUSTOM: r tone, g warm or cool.
 
 #include "res://core/shaders/noise.gdshaderinc"
+#include "res://core/shaders/plants.gdshaderinc"
 
 uniform vec3 c0 : source_color;
 uniform vec3 c1 : source_color;
@@ -19,6 +20,7 @@ varying float warmth;
 varying vec3 world;
 
 void vertex() {
+	VERTEX *= plant_scale(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	tone = INSTANCE_CUSTOM.r + dot(n, to_sun) * 0.24 + n.y * 0.18 - 0.1;

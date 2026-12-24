@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled;
 // INSTANCE_CUSTOM: r tone of the mass, g warm or cool, b canopy overhead.
 
 #include "res://core/shaders/noise.gdshaderinc"
+#include "res://core/shaders/plants.gdshaderinc"
 
 uniform vec3 c0 : source_color;
 uniform vec3 c1 : source_color;
@@ -19,7 +20,6 @@ uniform float leaf_weight = 0.34;
 uniform float height_weight = 0.34;
 uniform float sun_weight = 0.16;
 uniform float dapple = 0.0;
-
 varying float tone;
 varying float warmth;
 varying float canopy;
@@ -27,6 +27,8 @@ varying vec3 world;
 
 void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
+	// Levels of detail grow and shrink, and no single leaf looms at the eye.
+	VERTEX *= plant_scale(at, CAMERA_POSITION_WORLD);
 	float phase = TIME * 1.3 + at.x * 0.31 + at.z * 0.23 + VERTEX.x * 2.0 + VERTEX.y * 1.3;
 	VERTEX.x += sin(phase) * sway * COLOR.a;
 	VERTEX.y += sin(phase * 1.7) * sway * COLOR.a * 0.5;
@@ -43,7 +45,9 @@ void fragment() {
 	float t = tone;
 	if (dapple > 0.0 && canopy > 0.01) {
 		float spot = smoothstep(0.55, 0.68, vnoise(world.xz * 1.1 + world.y * 0.7 + vec2(sin(TIME * 0.5), 0.0) * 0.15));
-		t += canopy * (spot * dapple - 0.1);
+		// Sun comes in pools, with calm shade between them.
+		float pool = smoothstep(0.4, 0.6, vnoise(world.xz * 0.06));
+		t += canopy * (spot * pool * dapple - 0.1 - (1.0 - pool) * 0.07);
 	}
 	t = clamp(t, 0.0, 1.0) * 5.0;
 	// Mostly flat steps, softened so they do not crawl.

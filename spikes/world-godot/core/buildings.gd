@@ -12,6 +12,9 @@ static func build(parent: Node3D, land: Landscape, material: Callable) -> void:
 	for place: Dictionary in land.route.data.get("places", []):
 		var at: Vector3
 		var yaw := 0.0
+		# Entries of other kinds are a world's own set pieces.
+		if not place.has("pos") and not place.has("offset"):
+			continue
 		if place.has("pos"):
 			at = Vector3(place.pos[0], 0, place.pos[1])
 		else:
