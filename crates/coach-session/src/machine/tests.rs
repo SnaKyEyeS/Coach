@@ -1686,6 +1686,108 @@ fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
     Ok(())
 }
 
+/// Slope, virtual gears and a workout: the load waits for the answer to the last order. If that
+/// never comes the order counts as failed: the rider is told, it is given again, and the load
+/// goes on.
+#[test]
+fn an_order_that_is_never_answered_is_given_up() -> TestResult {
+    let steep = || RideMode::slope(GradePercent(6.0));
+    let with_gears = RideConfig {
+        gears: Some(coach_core::gears::GearsConfig::default()),
+        ..config()
+    };
+    let workout = workout().resolve(Watts(200), &Limits::default())?;
+    for (mode, config) in [
+        (steep(), config()),
+        (steep(), with_gears),
+        (RideMode::workout(workout), config()),
+    ] {
+        let load = |bench: &Bench| match bench.orders().last() {
+            Some(Order::Hold(Load::Power(watts))) => watts.as_f64(),
+            Some(Order::Hold(Load::Road(road))) => f64::from(road.grade.0),
+            // Fails every comparison.
+            _ => f64::NAN,
+        };
+        let mut answered =
+            Bench::in_mode(mode.clone(), devices(), Roles::default(), config.clone())?;
+        answered.command(RideCommand::Start);
+        answered.run(60);
+
+        let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        bench.command(RideCommand::Start);
+        bench.run(1);
+        bench.answers = Answers::ByHand;
+        bench.run(3);
+        let stuck = load(&bench);
+        assert!(
+            stuck < load(&answered) * 0.95,
+            "it is still to grow: {stuck}"
+        );
+        bench.run(15);
+        assert_eq!(bench.alerts(), []);
+        assert!(
+            load(&bench) < load(&answered) * 0.95,
+            "it waits: {}",
+            load(&bench)
+        );
+        let given = bench.given;
+        bench.run(12);
+        let reason = "the trainer does not answer".into();
+        assert_eq!(bench.alerts(), [Alert::TrainerNotObeying { reason }]);
+        assert!(bench.given > given, "it is told again");
+        // Now it hears, and does what it is told.
+        bench.answers = Answers::AtOnce;
+        let last = *bench.orders().last().ok_or("no order")?;
+        bench.answers_with(last, Reply::Done(None));
+        for bench in [&mut bench, &mut answered] {
+            while bench.now < 95_000 {
+                if let Some(Order::Hold(Load::Power(watts))) = bench.orders().last() {
+                    bench.trainer = Some((watts.0, 85.0));
+                    bench.pedals = Some((watts.0 + watts.0 / 17, 85.0));
+                }
+                bench.run(1);
+            }
+        }
+        assert_eq!(bench.alerts(), []);
+        let (load, expected) = (load(&bench), load(&answered));
+        assert!(
+            (load / expected - 1.0).abs() < 0.05,
+            "{load}, not {expected}"
+        );
+    }
+    Ok(())
+}
+
+/// A trainer that takes its time and is told something new meanwhile, again and again, answers
+/// all the same: only silence is a failure.
+#[test]
+fn a_slow_trainer_is_not_taken_for_a_silent_one() -> TestResult {
+    for is_silent in [false, true] {
+        let mut bench = Bench::in_mode(
+            RideMode::slope(GradePercent(1.0)),
+            devices(),
+            Roles::default(),
+            config(),
+        )?;
+        bench.command(RideCommand::Start);
+        bench.run(5);
+        bench.answers = Answers::ByHand;
+        let mut alerts = 0;
+        for second in 0..60 {
+            let (number, last) = (bench.given, *bench.orders().last().ok_or("no order")?);
+            let by = if second % 2 == 0 { -0.5 } else { 0.3 };
+            bench.command(RideCommand::AdjustSlope(by));
+            bench.run(1);
+            if !is_silent && bench.given > number {
+                bench.answer_to(number, last, Reply::Done(None));
+            }
+            alerts += bench.alerts().len();
+        }
+        assert_eq!(alerts > 0, is_silent, "{alerts}");
+    }
+    Ok(())
+}
+
 /// What became of an order that a newer one has overtaken goes to the journal and nowhere else;
 /// and so does an answer to one that was never given.
 #[test]

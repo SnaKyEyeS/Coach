@@ -234,6 +234,16 @@ impl Resistance {
             .unwrap_or_default()
     }
 
+    /// The power that counts for the ride, whichever meter it is from.
+    pub(super) fn effort(&mut self, watts: Watts, at: Instant) {
+        if let Self::Direct(direct) = self {
+            direct.effort(watts, at);
+        }
+        if let Some(geared) = self.all_gears() {
+            geared.gears.effort(watts, at);
+        }
+    }
+
     /// The power that counts for the ride, from the meter that was chosen.
     pub(super) fn ride_power(&mut self, watts: Watts, at: Instant) {
         if let Some(geared) = self.all_gears() {

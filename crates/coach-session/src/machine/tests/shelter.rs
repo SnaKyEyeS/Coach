@@ -9,6 +9,14 @@ use super::*;
 
 type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
 
+/// What the trainer says of its wheel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Speedometer {
+    Right,
+    Stuck(f32),
+    Silent,
+}
+
 /// The machine, the trainer and the rider in steps of a tenth of a second. The trainer answers
 /// after a moment, and only then has the road. As in `FtmsControl` it is told one thing at a
 /// time, and of what waits only the newest; as in the rig an answer to an order that is no
@@ -26,6 +34,11 @@ struct Bunch {
     is_coasting: bool,
     /// Nothing tells the cadence.
     has_no_cadence: bool,
+    /// The cadence goes on being told for so long after the legs have stopped, as sensors do.
+    keeps_cadence_ms: u64,
+    /// The last cadence while they turned, and when.
+    turned: (Rpm, u64),
+    speedometer: Speedometer,
     /// Each road that was given: when, how much more power than the one before it takes at the
     /// speed of the wheel then, and that power.
     given: Vec<(u64, f64, f64)>,
@@ -70,6 +83,9 @@ impl Bunch {
             delay: 200,
             is_coasting: false,
             has_no_cadence: false,
+            keeps_cadence_ms: 0,
+            turned: (Rpm(0.0), 0),
+            speedometer: Speedometer::Right,
             given: Vec::new(),
             last: None,
             has: None,
@@ -112,19 +128,38 @@ impl Bunch {
         // No meter reads the same twice.
         let swing = 1.0 + 0.05 * (self.bench.now as f64 * 0.0023).sin();
         let power = Watts::rounded(self.plant.power().as_f64() * swing);
+        let turning = self.cadence();
         for source in [TRAINER, PEDALS] {
+            if source == PEDALS && self.bench.pedals.is_none() {
+                continue;
+            }
             self.bench.sample(source, Reading::Power(power));
             if !self.has_no_cadence {
-                let turning = if self.is_coasting {
-                    Rpm(0.0)
-                } else {
-                    self.plant.cadence()
-                };
                 self.bench.sample(source, Reading::Cadence(turning));
             }
         }
-        let speed = Reading::Speed(self.plant.speed());
-        self.bench.sample(TRAINER, speed);
+        let speed = match self.speedometer {
+            Speedometer::Right => self.plant.speed(),
+            Speedometer::Stuck(speed) => MetresPerSecond(speed),
+            Speedometer::Silent => return,
+        };
+        self.bench.sample(TRAINER, Reading::Speed(speed));
+    }
+
+    /// What the sensors say.
+    fn cadence(&mut self) -> Rpm {
+        let now = self.bench.now;
+        if !self.is_coasting {
+            self.turned = (self.plant.cadence(), now);
+        }
+        let (last, at) = self.turned;
+        let is_told = now - at <= self.keeps_cadence_ms;
+        if is_told { last } else { Rpm(0.0) }
+    }
+
+    /// Another sprocket on the bicycle itself: the wheel turns as before, the legs do not.
+    fn shift_the_bicycle(&mut self, ratio: f64) {
+        self.plant.config.development *= ratio;
     }
 
     fn take_orders(&mut self) {
@@ -722,18 +757,30 @@ fn with_real_gears_legs_that_rest_or_slow_down_get_no_more_wind() -> TestResult 
     bench.run(8);
     assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
 
-    // Lost at second 24, when they have been slowing down for a while.
-    let mut bench = real_gears_in(PlayedShelter::new([(24.0, 0.65), (24.1, 0.0)]))?;
-    let mut rpm = 90.0;
-    for _ in 0..10 {
-        rpm -= 2.0;
-        bench.trainer = Some((130, rpm));
-        bench.pedals = Some((130, rpm));
-        bench.run(1);
-        assert!((wind_told(&bench)? - 0.35).abs() < 1e-6, "{rpm} rpm");
+    // Lost at second 24, when he has been slowing down for a while. The wheel tells; if it does
+    // not, the cadence.
+    for tells_speed in [true, false] {
+        let mut bench = real_gears_in(PlayedShelter::new([(24.0, 0.65), (24.1, 0.0)]))?;
+        if !tells_speed {
+            // What is no number is not told.
+            bench.wheel = f32::NAN;
+        }
+        for step in 1..=10_u8 {
+            let slower = 1.0 - f32::from(step) * 0.022;
+            if tells_speed {
+                bench.wheel = REAL_SPEED as f32 * slower;
+            }
+            bench.trainer = Some((130, 90.0 * slower));
+            bench.pedals = Some((130, 90.0 * slower));
+            bench.run(1);
+            assert!(
+                (wind_told(&bench)? - 0.35).abs() < 1e-6,
+                "{step} {tells_speed}"
+            );
+        }
+        bench.run(12);
+        assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
     }
-    bench.run(8);
-    assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
     Ok(())
 }
 
@@ -765,6 +812,24 @@ fn wind_waits_for_a_slope_that_rises() -> TestResult {
     );
     bench.run(12);
     assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
+    Ok(())
+}
+
+/// Neither the wheel's speed nor a power, only a cadence: a usual speed is taken, and the wind
+/// does not come in one blow.
+#[test]
+fn with_real_gears_and_nothing_but_a_cadence_the_wind_comes_in_steps() -> TestResult {
+    let mut bench = real_gears_in(PlayedShelter::new([(30.0, 0.65), (30.1, 0.0)]))?;
+    (bench.trainer, bench.pedals) = (None, None);
+    let mut told = vec![wind_told(&bench)?];
+    for _ in 0..22 {
+        bench.sample(PEDALS, Reading::Cadence(Rpm(85.0)));
+        bench.run(1);
+        told.push(wind_told(&bench)?);
+    }
+    let steps: Vec<f64> = told.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    assert!(steps.iter().all(|step| *step < 0.5), "{told:?}");
+    assert!((told[told.len() - 1] - 1.0).abs() < 1e-6, "{told:?}");
     Ok(())
 }
 
@@ -829,6 +894,100 @@ fn a_free_step_does_not_wait_for_the_wind_either() -> TestResult {
             })
             .collect::<Outcome<_>>()?;
         assert!(firsts.iter().all(|after| *after <= 600), "{firsts:?}");
+    }
+    Ok(())
+}
+
+/// A harder gear of the bicycle makes the legs turn more slowly and nobody slow down: the wind
+/// goes on coming.
+#[test]
+fn with_real_gears_a_shift_does_not_keep_the_wind_away() -> TestResult {
+    for tenths in 0..10 {
+        let lost_at = 60.05 + f64::from(tenths) / 10.0;
+        let loss = Loss {
+            with_gears: false,
+            ..LOSS
+        };
+        let mut bunch = loss.ride(lost_at, lost_at)?;
+        bunch.shift_the_bicycle(1.13);
+        bunch.until(lost_at + 2.0);
+        bunch.shift_the_bicycle(1.13);
+        bunch.until(lost_at + 4.5);
+        let told = f64::from(bunch.last.ok_or("no road")?.wind_resistance);
+        let riding = config().riding;
+        let whole = riding.drag_area * riding.air_density;
+        assert!(told > whole * 0.95, "{told}");
+        assert_bounded(&bunch, lost_at, "two shifts of the bicycle");
+    }
+    Ok(())
+}
+
+/// A trainer that tells no speed, or a wrong one. The bound is held by what its road and the
+/// rider's power make of its wheel.
+#[test]
+fn a_speed_that_is_wrong_or_missing_does_not_undo_the_bound() -> TestResult {
+    let speeds = [
+        Speedometer::Stuck(0.0),
+        Speedometer::Stuck(2.0),
+        Speedometer::Silent,
+    ];
+    let fast = Loss {
+        speed: 50.0,
+        power: 233.0,
+        ..LOSS
+    };
+    for speedometer in speeds {
+        for has_no_cadence in [false, true] {
+            for loss in [LOSS, fast] {
+                for with_gears in [true, false] {
+                    for tenths in 0..10 {
+                        let lost_at = 60.05 + f64::from(tenths) / 10.0;
+                        let loss = Loss { with_gears, ..loss };
+                        let mut bunch = loss.ride(lost_at, 45.0)?;
+                        bunch.speedometer = speedometer;
+                        bunch.has_no_cadence = has_no_cadence;
+                        bunch.until(lost_at + 12.0);
+                        let (one, within) = bunch.rises_since(lost_at);
+                        // What a rider makes of a road is known less exactly than a speed that
+                        // is told.
+                        let of = format!("{loss:?} {speedometer:?} {has_no_cadence}");
+                        assert!(one < ONE_ORDER * 1.3, "{one} W in one order, {of}");
+                        assert!(within < A_SECOND, "{within} W within a second, {of}");
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sensors tell the last cadence for some seconds after the legs have stopped. The power is 0
+/// at once, also that of the trainer where it stands in for pedals that are lost.
+#[test]
+fn a_coast_is_noticed_by_the_power_if_the_cadence_is_late() -> TestResult {
+    for are_pedals_lost in [false, true] {
+        LOSS.each(|loss, _, lost_at| {
+            let mut bunch = loss.ride(lost_at, 45.0)?;
+            if are_pedals_lost {
+                bunch.bench.lose(PEDALS);
+            }
+            bunch.until(lost_at - 0.5);
+            bunch.keeps_cadence_ms = 2500;
+            let before = bunch.told();
+            bunch.is_coasting = true;
+            bunch.until(lost_at + 1.7);
+            let turn = bunch.told();
+            bunch.is_coasting = false;
+            bunch.until(lost_at + 2.2);
+            let after = bunch.told();
+            bunch.until(lost_at + 12.0);
+            // It was 183 and 231 W, with real gears 242, when only the cadence counted.
+            let of = format!("{loss:?}, pedals lost {are_pedals_lost}");
+            assert!(turn < before + 45.0, "{before} {turn} {of}");
+            assert!(after < turn + ONE_ORDER, "{turn} {after} {of}");
+            assert_bounded(&bunch, lost_at - 0.5, &of);
+            Ok(())
+        })?;
     }
     Ok(())
 }

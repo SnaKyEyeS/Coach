@@ -13,16 +13,16 @@
 //! wheel is lost weighs most at high speed, where a force is worth many watts, and has the
 //! bound of [`coach_core::rise`], in watts. The two share: the wind waits for what the slope
 //! takes of its watts, and the slope for what the wind has just risen by. They are worked out
-//! at the speed that the trainer tells of its wheel, for it is with that speed that it turns
-//! the coefficient into a force, and the legs meet that force there; with real gears the
-//! cadence says nothing about it.
+//! at the speed of the trainer's wheel, for it is with that speed that it turns the
+//! coefficient into a force, and the legs meet that force there; with real gears the cadence
+//! says nothing about it.
 
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::RidingParameters;
-use coach_core::rise::{Air, LIFETIME_MS, Legs, Rise};
+use coach_core::rise::{Air, Legs, Rise, Wheel, speed_held};
 use coach_core::road_load::{RoadLoad, air_left};
-use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm};
+use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
 use coach_record::journal::Setpoint;
 
@@ -43,6 +43,8 @@ pub(super) enum Scale {
 }
 
 const GRAVITY: f64 = 9.806_65;
+/// Of the wheel of somebody who rides on the flat, in m/s: 36 km/h.
+const USUAL_SPEED: f64 = 10.0;
 
 /// Longest time that one decision may account for: after a stall the load goes
 /// on from where it was.
@@ -64,8 +66,7 @@ pub(in crate::machine) struct Direct {
     wish: Option<f32>,
     config: ResistanceConfig,
     riding: RidingParameters,
-    /// Speed of the trainer's wheel as it last told it.
-    wheel: Option<(MetresPerSecond, Instant)>,
+    wheel: Wheel,
     legs: Legs,
     /// How far the load has grown.
     value: f32,
@@ -101,7 +102,7 @@ impl Direct {
             wish: None,
             config,
             riding: *riding,
-            wheel: None,
+            wheel: Wheel::default(),
             legs: Legs::default(),
             value: 0.0,
             taken: 0.0,
@@ -144,9 +145,11 @@ impl Direct {
     }
 
     pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        if speed.0.is_finite() {
-            self.wheel = Some((speed, at));
-        }
+        self.wheel.turn(speed, at);
+    }
+
+    pub(super) fn effort(&mut self, watts: Watts, at: Instant) {
+        self.legs.push(watts, at);
     }
 
     pub(super) fn cadence(&mut self, rpm: Rpm, at: Instant) {
@@ -179,6 +182,20 @@ impl Direct {
         self.load(self.target(road.gradient), air_left(road.shelter()))
     }
 
+    /// The speed of the trainer's wheel: as it says, and not less than its road and the rider's
+    /// power make it. If neither is known it is taken for a usual one, or for that of the
+    /// bicycle if that is faster: without a power the bicycle rolls to a stop.
+    fn wheel_speed(&mut self, bicycle: MetresPerSecond, now: Instant) -> f64 {
+        // A trainer does not push.
+        let slope = f64::from(self.value.max(0.0)) / 100.0 + self.riding.rolling_resistance;
+        let slope = self.riding.mass * GRAVITY * slope;
+        let wind = 0.5 * self.wind_resistance(self.air.given().unwrap_or(1.0));
+        let power = self.legs.power(now).filter(|watts| watts.0 > 0);
+        let held = power.map(|watts| speed_held(watts, |speed| slope + wind * speed * speed));
+        let speed = self.wheel.speed(held, now);
+        speed.unwrap_or(f64::from(bicycle.0).max(USUAL_SPEED))
+    }
+
     /// The share of the wind to tell now that the slope has risen by so many percent.
     fn grown_air(
         &mut self,
@@ -187,15 +204,13 @@ impl Direct {
         bicycle: MetresPerSecond,
         now: Instant,
     ) -> f64 {
-        let told = self
-            .wheel
-            .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS)
-            .map(|(speed, _)| speed);
-        // A trainer that does not tell it is taken to turn like the bicycle's wheel.
-        let speed = f64::from(told.unwrap_or(bicycle).0);
+        let speed = self.wheel_speed(bicycle, now);
         let slope = self.riding.mass * GRAVITY * f64::from(risen) / 100.0;
         self.rise.spend(slope, speed);
-        if self.is_pending || self.legs.are_slowing(now) {
+        // The cadence falls with a harder gear, too: it counts only if the wheel is silent.
+        let slows = self.wheel.is_slowing(now);
+        let slows = slows.unwrap_or_else(|| self.legs.are_slowing(now));
+        if self.is_pending || slows || self.legs.are_resting(now) {
             return self.air.hold(wanted);
         }
         let before = self.air.hold(wanted);

@@ -2,13 +2,19 @@
 //! the wind with real ones.
 //!
 //! What the legs meet is a power: so many watts at once, so many more a second, nothing while
-//! they slow down. A trainer makes forces, and a force is worth its power at the speed of the
-//! trainer's wheel, whoever or whatever turns it. As long as the cranks drive the wheel their
-//! cadence tells that speed. When they rest, or turn more slowly than the wheel runs on, only
-//! the trainer knows it, and the wind that it is told then waits for the legs' first turn.
-//! [`Air`] keeps account of that wind.
+//! they slow down or rest. A trainer makes forces, and a force is worth its power at the speed
+//! of the trainer's wheel, whoever or whatever turns it.
+//!
+//! | | Virtual gears | Real gears |
+//! |---|---|---|
+//! | The speed | The cadence tells it as long as the cranks drive the wheel, whose one gear is known. Else as with real gears | What the trainer tells of its wheel, and not less than its road and the rider's power make it ([`speed_held`]) |
+//! | They slow down | The cadence falls ([`Legs::are_slowing`]): there is one gear, so the wheel does as well | The wheel does ([`Wheel::is_slowing`]). The cadence falls with every harder gear, without anybody slowing down. Only where the trainer tells no speed it is all there is |
+//! | They rest | The power is 0, or the cadence, whichever is told first ([`Legs::are_resting`]) | The same |
+//!
+//! While the cranks do not drive the wheel nobody feels the wind that the trainer is told, and
+//! it would be there in one blow at the next turn. [`Air`] keeps account of it.
 
-use crate::units::{Instant, Rpm};
+use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
 
 /// Most power by which a load rises at once, in watts.
 pub const AT_ONCE: f64 = 60.0;
@@ -75,61 +81,167 @@ impl Rise {
 }
 
 /// How long a reading counts.
-pub const LIFETIME_MS: u64 = 4000;
-/// A rider this much slower than a moment ago slows down: the load does not rise.
-const SLOWING: f32 = 4.0;
+const LIFETIME_MS: u64 = 4000;
+/// Legs this much slower than a moment ago slow down: the load does not rise.
+const LEGS_SLOWING: f32 = 4.0;
+/// The same of the trainer's wheel, in m/s: what it does in a gear like that of a KICKR CORE 2
+/// with a Zwift Cog when the legs do.
+const WHEEL_SLOWING: f32 = 0.5;
 /// That moment.
 const RECENT_MS: u64 = 3000;
 
-/// The cadence of the last seconds.
+/// The last seconds of something that turns.
+#[derive(Debug, Clone, Default)]
+struct Recent {
+    /// The latest last.
+    readings: Vec<(f32, Instant)>,
+}
+
+impl Recent {
+    fn tell(&mut self, value: f32, at: Instant) {
+        self.readings.push((value, at));
+        self.readings
+            .retain(|&(_, taken)| at.millis_since(taken) <= RECENT_MS);
+    }
+
+    fn now(&self, now: Instant) -> Option<f32> {
+        self.readings
+            .last()
+            .filter(|(value, at)| now.millis_since(*at) <= LIFETIME_MS && value.is_finite())
+            .map(|&(value, _)| value)
+    }
+
+    /// Change from the highest and from the lowest in the last seconds; none if it is not
+    /// known any more.
+    fn change(&self, now: Instant) -> (f32, f32) {
+        let Some(latest) = self.now(now) else {
+            return (0.0, 0.0);
+        };
+        self.readings
+            .iter()
+            .fold((0.0, 0.0), |(down, up), &(value, _)| {
+                let change = latest - value;
+                (change.min(down), change.max(up))
+            })
+    }
+}
+
+/// What is known of the rider's legs.
 #[derive(Debug, Clone, Default)]
 pub struct Legs {
-    /// The latest last.
-    readings: Vec<(Rpm, Instant)>,
+    turning: Recent,
+    power: Option<(Watts, Instant)>,
 }
 
 impl Legs {
-    /// A reading.
+    /// The cadence that counts.
     pub fn turn(&mut self, rpm: Rpm, at: Instant) {
-        self.readings.push((rpm, at));
-        self.readings
-            .retain(|&(_, taken)| at.millis_since(taken) <= RECENT_MS);
+        self.turning.tell(rpm.0, at);
+    }
+
+    /// The power that counts, whichever meter it is from.
+    pub fn push(&mut self, watts: Watts, at: Instant) {
+        self.power = Some((watts, at));
     }
 
     /// The cadence, if it is known.
     #[must_use]
     pub fn cadence(&self, now: Instant) -> Option<Rpm> {
-        self.readings
-            .last()
-            .filter(|(rpm, at)| now.millis_since(*at) <= LIFETIME_MS && rpm.0.is_finite())
-            .map(|&(rpm, _)| rpm)
+        self.turning.now(now).map(Rpm)
     }
 
-    /// Change of the cadence from its highest and its lowest in the last seconds.
-    /// None if it is not known any more.
-    fn change(&self, now: Instant) -> (f32, f32) {
-        let Some(latest) = self.cadence(now) else {
-            return (0.0, 0.0);
-        };
-        self.readings
-            .iter()
-            .fold((0.0, 0.0), |(down, up), &(rpm, _)| {
-                let change = latest.0 - rpm.0;
-                (change.min(down), change.max(up))
-            })
+    /// The power, if it is known.
+    #[must_use]
+    pub fn power(&self, now: Instant) -> Option<Watts> {
+        self.power
+            .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS)
+            .map(|(watts, _)| watts)
+    }
+
+    /// Whether they rest. A sensor may go on telling the last cadence for some seconds; the
+    /// power is 0 by then.
+    #[must_use]
+    pub fn are_resting(&self, now: Instant) -> bool {
+        self.power(now).is_some_and(|watts| watts.0 <= 0)
+            || self.cadence(now).is_some_and(|rpm| rpm.0 <= 0.0)
     }
 
     /// Whether they slow down.
     #[must_use]
     pub fn are_slowing(&self, now: Instant) -> bool {
-        self.change(now).0 <= -SLOWING
+        self.turning.change(now).0 <= -LEGS_SLOWING
     }
 
     /// Whether they speed up.
     #[must_use]
     pub fn are_speeding_up(&self, now: Instant) -> bool {
-        self.change(now).1 >= SLOWING
+        self.turning.change(now).1 >= LEGS_SLOWING
     }
+}
+
+/// What is known of the trainer's wheel.
+#[derive(Debug, Clone, Default)]
+pub struct Wheel {
+    told: Recent,
+    held: Recent,
+}
+
+impl Wheel {
+    /// The speed that the trainer tells.
+    pub fn turn(&mut self, speed: MetresPerSecond, at: Instant) {
+        self.told.tell(speed.0, at);
+    }
+
+    /// The speed the trainer told, if that is not long ago.
+    #[must_use]
+    pub fn told(&self, now: Instant) -> Option<f64> {
+        self.told.now(now).map(f64::from)
+    }
+
+    /// The speed to work with: the one told, and not less than it must be by the rider's power
+    /// and the road that the trainer has, `held`. Whether a trainer tells a wrong speed cannot
+    /// be seen from the speed: a steady one is steady, too. But one that is 0, or too low for
+    /// the power that goes into the wheel, would make every force look cheap. What was held a
+    /// moment ago counts, for the wheel is heavy. None if there is neither.
+    pub fn speed(&mut self, held: Option<f64>, now: Instant) -> Option<f64> {
+        if let Some(held) = held {
+            self.held.tell(held as f32, now);
+        }
+        let held = self.held.now(now).map(|_| {
+            let speeds = self.held.readings.iter().map(|&(speed, _)| speed);
+            f64::from(speeds.fold(0.0, f32::max))
+        });
+        match (self.told(now), held) {
+            (Some(told), Some(held)) => Some(told.max(held)),
+            (told, held) => told.or(held),
+        }
+    }
+
+    /// Whether it slows down; none if the trainer does not tell.
+    #[must_use]
+    pub fn is_slowing(&self, now: Instant) -> Option<bool> {
+        self.told.now(now)?;
+        Some(self.told.change(now).0 <= -WHEEL_SLOWING)
+    }
+}
+
+/// Faster than this no wheel is taken to turn, in m/s.
+const FASTEST: f64 = 25.0;
+
+/// The speed at which this force, one that grows with it, takes so many watts.
+#[must_use]
+pub fn speed_held(power: Watts, force: impl Fn(f64) -> f64) -> f64 {
+    let (mut low, mut high) = (0.0, FASTEST);
+    // To a millimetre a second.
+    for _ in 0..15 {
+        let middle = f64::midpoint(low, high);
+        if force(middle) * middle > power.as_f64() {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    low
 }
 
 /// How much of the wind the trainer has been given. The unit is up to whoever keeps the
@@ -143,6 +255,12 @@ pub struct Air {
 }
 
 impl Air {
+    /// How much that is; none as long as nothing was.
+    #[must_use]
+    pub fn given(&self) -> Option<f64> {
+        self.given
+    }
+
     /// Gives all of it: something else bounds the load.
     pub fn give(&mut self, wanted: f64) -> f64 {
         self.given = Some(wanted);
@@ -238,6 +356,88 @@ mod tests {
         legs.turn(Rpm(70.0), Instant(7000));
         legs.turn(Rpm(75.0), Instant(8000));
         assert!(!legs.are_slowing(Instant(8000)) && legs.are_speeding_up(Instant(8000)));
+    }
+
+    #[test]
+    fn legs_rest_when_the_power_or_the_cadence_says_so_first() {
+        let mut legs = Legs::default();
+        legs.turn(Rpm(85.0), Instant(0));
+        assert!(!legs.are_resting(Instant(500)));
+        legs.push(Watts(180), Instant(500));
+        assert!(!legs.are_resting(Instant(500)));
+        // The cadence is still told.
+        legs.push(Watts(0), Instant(1000));
+        legs.turn(Rpm(85.0), Instant(1000));
+        assert!(legs.are_resting(Instant(1000)));
+        // A meter that has fallen silent says nothing.
+        legs.turn(Rpm(85.0), Instant(5500));
+        assert!(!legs.are_resting(Instant(5500)));
+        legs.push(Watts(120), Instant(6000));
+        legs.turn(Rpm(0.0), Instant(6000));
+        assert!(legs.are_resting(Instant(6000)));
+    }
+
+    #[test]
+    fn a_wheel_is_not_slower_than_its_road_and_the_power_make_it() {
+        // 200 W against 10 N and the wind.
+        let held = speed_held(Watts(200), |speed| 10.0 + 0.1 * speed * speed);
+        assert!(
+            (held * (10.0 + 0.1 * held * held) - 200.0).abs() < 1.0,
+            "{held}"
+        );
+        assert!(speed_held(Watts(200), |_| 0.0) > FASTEST * 0.99);
+
+        let mut wheel = Wheel::default();
+        assert_eq!(wheel.speed(None, Instant(0)), None);
+        assert!(
+            wheel
+                .speed(Some(9.0), Instant(0))
+                .is_some_and(|speed| speed > 8.9)
+        );
+        // It says 0, or stands at too little.
+        wheel.turn(MetresPerSecond(0.0), Instant(500));
+        assert!(
+            wheel
+                .speed(Some(9.0), Instant(500))
+                .is_some_and(|speed| speed > 8.9)
+        );
+        // Heavier now: it does not stop at once.
+        assert!(
+            wheel
+                .speed(Some(6.0), Instant(1000))
+                .is_some_and(|speed| speed > 8.9)
+        );
+        assert!(
+            wheel
+                .speed(Some(6.0), Instant(4000))
+                .is_some_and(|speed| speed < 6.1)
+        );
+        wheel.turn(MetresPerSecond(12.0), Instant(4000));
+        assert!(
+            wheel
+                .speed(Some(6.0), Instant(4500))
+                .is_some_and(|speed| speed > 11.9)
+        );
+        // What was told long ago is not known any more.
+        assert!(
+            wheel
+                .speed(Some(6.0), Instant(8500))
+                .is_some_and(|speed| speed < 6.1)
+        );
+        assert_eq!(wheel.speed(None, Instant(20_000)), None);
+    }
+
+    #[test]
+    fn a_wheel_slows_down_by_its_own_speed() {
+        let mut wheel = Wheel::default();
+        assert_eq!(wheel.is_slowing(Instant(0)), None);
+        for (second, speed) in [(0, 11.0), (1, 10.9), (2, 10.8)] {
+            wheel.turn(MetresPerSecond(speed), Instant(second * 1000));
+        }
+        assert_eq!(wheel.is_slowing(Instant(2000)), Some(false));
+        wheel.turn(MetresPerSecond(10.4), Instant(3000));
+        assert_eq!(wheel.is_slowing(Instant(3000)), Some(true));
+        assert_eq!(wheel.is_slowing(Instant(8000)), None);
     }
 
     #[test]

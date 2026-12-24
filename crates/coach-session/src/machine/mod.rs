@@ -56,7 +56,7 @@ use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
 use coach_devices::button::Shift;
-use coach_devices::control::Load;
+use coach_devices::control::{Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN};
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
     self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, LinkStatus,
@@ -280,6 +280,8 @@ pub struct RideMachine {
     held: Option<Load>,
     /// How many orders the trainer was given.
     orders_given: u64,
+    /// Since when it has said nothing to them, if one is to be answered.
+    waiting_since: Option<Instant>,
     commands_held_until: Instant,
     /// Why the trainer did not do what it was told.
     refusal: Option<Arc<str>>,
@@ -384,6 +386,7 @@ impl RideMachine {
             refusal: None,
             taken: None,
             orders_given: 0,
+            waiting_since: None,
             failures: 0,
             step_began: now,
             still_since: None,
@@ -500,6 +503,7 @@ impl RideMachine {
         }
         self.update_reference();
         self.watch_rider();
+        self.give_up_waiting();
         self.control(false);
         self.progress();
     }
@@ -889,6 +893,7 @@ impl RideMachine {
                 self.update_reference();
                 if source == self.reference {
                     self.recent_power.push(watts, at);
+                    self.resistance.effort(watts, at);
                     if source == self.chosen {
                         self.resistance.ride_power(watts, at);
                     }
@@ -1238,6 +1243,7 @@ impl RideMachine {
                 Order::Release => None,
             };
             self.orders_given += 1;
+            self.waiting_since.get_or_insert(self.now);
             self.record(Body::Command(order.into()));
             self.effects.push(Effect::Trainer {
                 number: self.orders_given,
@@ -1258,10 +1264,36 @@ impl RideMachine {
         }
     }
 
+    /// Takes the last order for failed if the trainer has said nothing for longer than its
+    /// control can take over one. Until it is answered the load does not rise, and an answer
+    /// that never comes would leave it there, without a word.
+    fn give_up_waiting(&mut self) {
+        let order = self.held.map_or(Order::Release, Order::Hold);
+        let limit = match order {
+            Order::Hold(_) => SETTING_ANSWERED_WITHIN,
+            Order::Release => RELEASE_ANSWERED_WITHIN,
+        };
+        // The control gives up first, and says why.
+        let is_over = |since| elapsed(since, self.now) > limit;
+        if self.waiting_since.is_some_and(is_over) {
+            self.trainer_answer(Answer {
+                number: self.orders_given,
+                order,
+                reply: Reply::Failed("the trainer does not answer".to_owned()),
+            });
+        }
+    }
+
     fn trainer_answer(&mut self, answer: Answer) {
         // It was under way when a newer order was given: what the trainer makes of that one
         // is still to be heard. An answer to an order never given says nothing either.
         let is_overtaken = answer.number != self.orders_given;
+        if !is_overtaken {
+            self.waiting_since = None;
+        } else if matches!(answer.reply, Reply::Done(_)) && self.waiting_since.is_some() {
+            // It is slow, but it does what it is told.
+            self.waiting_since = Some(self.now);
+        }
         let (result, how, error) = match answer.reply {
             Reply::Done(how) if is_overtaken => (AnswerResult::Done, how, None),
             Reply::Kept if is_overtaken => (AnswerResult::Kept, None, None),

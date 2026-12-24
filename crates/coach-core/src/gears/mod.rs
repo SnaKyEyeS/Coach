@@ -41,7 +41,7 @@ mod tests;
 use crate::codec::ftms::SimulationParameters;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike};
-use crate::rise::{A_SECOND, AT_ONCE, Air, LIFETIME_MS, Legs, Rise, as_force};
+use crate::rise::{A_SECOND, AT_ONCE, Air, Legs, Rise, Wheel, as_force, speed_held};
 use crate::road_load::{RoadLoad, air_left};
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
@@ -203,8 +203,7 @@ pub struct VirtualGears {
     development: Development,
     trim: Trim,
     legs: Legs,
-    /// The speed of the trainer's wheel as it last told it.
-    wheel: Option<(f64, Instant)>,
+    wheel: Wheel,
     /// The road last asked for, and the last one the trainer is known to have taken.
     asked: SimulationParameters,
     taken: SimulationParameters,
@@ -233,7 +232,7 @@ impl VirtualGears {
             development: Development::new(config.development),
             trim: Trim::new(config.flywheel),
             legs: Legs::default(),
-            wheel: None,
+            wheel: Wheel::default(),
             asked: SimulationParameters::default(),
             taken: SimulationParameters::default(),
             rise: Rise::new(config.rise_at_once, config.rise),
@@ -261,6 +260,12 @@ impl VirtualGears {
         self.trim.power(watts, cadence, expected, at);
     }
 
+    /// The power that counts for the ride, also that of a meter that stands in for the one
+    /// chosen: whether the legs push at all.
+    pub fn effort(&mut self, watts: Watts, at: Instant) {
+        self.legs.push(watts, at);
+    }
+
     /// The cadence that counts for the ride.
     pub fn cadence(&mut self, rpm: Rpm, at: Instant) {
         self.legs.turn(rpm, at);
@@ -268,9 +273,7 @@ impl VirtualGears {
 
     /// The speed the trainer reports: that of its wheel.
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        if speed.0.is_finite() {
-            self.wheel = Some((f64::from(speed.0), at));
-        }
+        self.wheel.turn(speed, at);
         if !self.legs.are_slowing(at) && !self.legs.are_speeding_up(at) {
             let cadence = self.legs.cadence(at);
             self.development.speed(speed, cadence);
@@ -387,6 +390,7 @@ impl VirtualGears {
         let wind = self.limit_wind(&mut full, &riding, may_rise, cadence, now);
         let wanted = self.force_at(&full, speed);
         let felt = self.force_at(&self.asked, speed) * eased_to + wind.more * speed * speed;
+        let easing = self.easing(cadence);
         let force = if riding.is_light {
             wanted.min(as_force(self.config.start_power, speed))
         } else {
@@ -395,14 +399,16 @@ impl VirtualGears {
             } else {
                 0.0
             };
-            let force = (wanted * self.easing(cadence)).min(felt + rise);
+            let force = (wanted * easing).min(felt + rise);
             self.trim.is_frozen |= force < wanted * 0.98;
             force
         };
         if wind.is_driven {
             // All of the wind is told, and what the bound leaves out is taken off the slope. Of
             // wind that is new that much was not given: should the legs rest now, it is owed.
-            let left_out = (wanted - force).max(0.0) / (wind.whole * speed * speed).max(1e-9);
+            // What slow legs are spared is not: that is theirs at any time.
+            let left_out = (wanted * easing - force).max(0.0) / easing.max(0.1);
+            let left_out = left_out / (wind.whole * speed * speed).max(1e-9);
             self.air.give((wind.wanted - left_out).max(wind.before));
         }
         self.asked = told(&full, speed, force, self.config.trainer_mass);
@@ -431,11 +437,9 @@ impl VirtualGears {
         let legs = cadence
             .map(|rpm| self.wheel_speed(rpm))
             .filter(|speed| *speed > 0.0);
-        let wheel = self
-            .wheel
-            .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS)
-            .map(|(speed, _)| speed);
-        let is_driven = legs.is_some_and(|legs| wheel.is_none_or(|w| legs >= w * DRIVEN));
+        let wheel = self.wheel.told(now);
+        let rests = self.legs.are_resting(now);
+        let is_driven = !rests && legs.is_some_and(|legs| wheel.is_none_or(|w| legs >= w * DRIVEN));
         let mut wind = Wind {
             wanted,
             whole,
@@ -446,12 +450,19 @@ impl VirtualGears {
         if is_driven {
             return wind;
         }
-        // Legs at rest have earned nothing.
-        let given = if !may_rise {
+        let given = if rests || !may_rise {
             before
         } else {
-            // A trainer that does not tell its speed is taken to run as at a usual cadence.
-            let speed = wheel.unwrap_or_else(|| self.wheel_speed(Rpm(START_CADENCE as f32)));
+            // What the road that it has makes of the rider's power. It does not push.
+            let has = SimulationParameters {
+                grade: GradePercent(self.asked.grade.0.max(0.0)),
+                ..self.asked
+            };
+            let power = self.legs.power(now);
+            let held = power.map(|watts| speed_held(watts, |speed| self.force_at(&has, speed)));
+            // Where nothing tells, it is taken to run as at a usual cadence.
+            let usual = self.wheel_speed(Rpm(START_CADENCE as f32));
+            let speed = self.wheel.speed(held, now).unwrap_or(usual);
             let force = whole * wanted * speed * speed;
             self.air.grow(wanted, force, speed, &mut self.rise)
         };

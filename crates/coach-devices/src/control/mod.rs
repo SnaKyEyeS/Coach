@@ -18,7 +18,9 @@ use coach_core::units::Watts;
 use crate::event::Reporter;
 use crate::transport::{Connection, Service, TransportError};
 
-pub use ftms::{DEFAULT_COMMAND_TIMEOUT, FtmsControl};
+pub use ftms::{
+    DEFAULT_COMMAND_TIMEOUT, FtmsControl, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN,
+};
 pub use load::{Load, ResistanceLevel};
 
 /// Why a command failed.

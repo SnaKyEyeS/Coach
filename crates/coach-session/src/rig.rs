@@ -99,7 +99,8 @@ async fn carry_out_orders(
     }
 }
 
-/// Carries out one order. `None` if a newer one has made it pointless.
+/// Carries out one order. `None` if a newer one has made it pointless before the trainer said
+/// anything to it. The newest is always answered: the ride waits for it.
 async fn carry_out(
     control: &dyn TrainerControl,
     order: Order,
@@ -131,10 +132,10 @@ async fn carry_out(
         // The control remembers what is wanted, and sees to it when the link is
         // back.
         Err(ControlError::NotConnected) => Reply::Kept,
-        Err(ControlError::Overtaken) => return None,
+        Err(ControlError::Overtaken) if is_overtaken() => return None,
         Err(error) => Reply::Failed(error.to_string()),
     };
-    (!is_overtaken()).then_some(Answer {
+    Some(Answer {
         number,
         order,
         reply,
@@ -157,10 +158,12 @@ mod tests {
 
     use super::*;
 
-    /// The trainer answers to what it was told; whoever has given something newer meanwhile
-    /// hears only of that.
+    /// What the trainer has answered is told, also if a newer order has come meanwhile; what it
+    /// was never asked is not. The newest is always answered, also if somebody else takes the
+    /// trainer's load off under it.
     #[tokio::test(start_paused = true)]
-    async fn only_the_newest_order_is_answered() -> Result<(), Box<dyn std::error::Error>> {
+    async fn every_order_that_was_sent_is_answered_and_the_newest_always()
+    -> Result<(), Box<dyn std::error::Error>> {
         let sim = SimTransport::new(1);
         let transport: Arc<dyn Transport> = Arc::new(sim.clone());
         let scan = transport.scan().await?;
@@ -174,21 +177,28 @@ mod tests {
         let (give, orders) = mpsc::unbounded_channel();
         let (answers, mut answered) = mpsc::unbounded_channel();
         let give_orders = async {
-            // The third comes while the second is under way.
-            for (number, watts, then_wait_ms) in [(1, 100, 8000), (2, 110, 300), (3, 120, 8000)] {
-                give.send((number, Order::Hold(Load::Power(Watts(watts)))))?;
+            let hold = |watts| Order::Hold(Load::Power(Watts(watts)));
+            // The third and the fourth come while the second is under way.
+            for (number, watts, then_wait_ms) in [
+                (1, 100, 8000),
+                (2, 110, 300),
+                (3, 120, 300),
+                (4, 130, 8000),
+                (5, 140, 300),
+            ] {
+                give.send((number, hold(watts)))?;
                 tokio::time::sleep(Duration::from_millis(then_wait_ms)).await;
             }
+            trainer.release().await?;
             drop(give);
             Ok::<_, Box<dyn std::error::Error>>(())
         };
         let (given, ()) = tokio::join!(give_orders, carry_out_orders(&*trainer, orders, answers));
         given?;
-        let numbers: Vec<u64> = std::iter::from_fn(|| answered.try_recv().ok())
-            .map(|answer| answer.number)
+        let heard: Vec<(u64, bool)> = std::iter::from_fn(|| answered.try_recv().ok())
+            .map(|answer| (answer.number, matches!(answer.reply, Reply::Done(_))))
             .collect();
-        assert_eq!(numbers, [1, 3]);
-        assert_eq!(sim.load(), Some(Load::Power(Watts(120))));
+        assert_eq!(heard, [(1, true), (2, true), (4, true), (5, false)]);
         Ok(())
     }
 }
