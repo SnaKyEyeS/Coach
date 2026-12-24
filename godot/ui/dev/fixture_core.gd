@@ -170,6 +170,9 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 		# The answers that say something.
 		if name_of == "release_trainer":
 			result.answer = {"trainer_released": "The trainer is free."}
+		# A workout file only: a route's answer is read by nobody.
+		if name_of == "import_file" and str(command.import_file.path).get_extension().to_lower() != "gpx":
+			result.answer = {"imported": _import_workout(str(command.import_file.path))}
 	reply.done.emit(result)
 
 
@@ -200,7 +203,8 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"delete_course":
 			_remove_route(str(arguments.id))
 		"import_file":
-			_import_route(str(arguments.path))
+			if str(arguments.path).get_extension().to_lower() == "gpx":
+				_import_route(str(arguments.path))
 		"choose_power_source":
 			_choose_power_source(str(arguments.source))
 		"choose_intensity":
@@ -389,6 +393,18 @@ func _import_route(path: String) -> void:
 	route.remove.confirm_text = "Remove \"%s\"? Rides along it keep their recording." % route.name
 	routes.append(route)
 	_open_routes()
+
+
+## Adds a copy of the first workout under the file's name, as the rider's own.
+func _import_workout(path: String) -> Dictionary:
+	var library: Dictionary = object_of("library").duplicate(true)
+	var workout: Dictionary = library.workouts[0].duplicate(true)
+	workout.id = "file-" + path.get_file().get_basename()
+	workout.name = path.get_file().get_basename()
+	workout.plan = null
+	library.workouts.push_front(workout)
+	set_area("library", library)
+	return {"workout": {"workout": workout.id, "left_out": []}}
 
 
 func _answer_proposal(id: String, how: String) -> void:

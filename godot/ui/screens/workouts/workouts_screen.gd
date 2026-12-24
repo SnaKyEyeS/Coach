@@ -7,6 +7,15 @@ extends Screen
 const WIDTH := 900
 ## Below this width the profile gives its room to the name.
 const NARROW := 700
+## What the core reads as a workout or a plan; it goes by what is in the file.
+const FILTERS: Array[String] = [
+	"*.json, *.zwo, *.erg, *.mrc, *.fit, *.JSON, *.ZWO, *.ERG, *.MRC, *.FIT ; Workouts and plans",
+	"* ; All files",
+]
+
+var file_dialog: FileDialog
+## What the last import answered (`imported`), to say so under the heading.
+var _imported := {}
 
 
 func watched() -> Array[String]:
@@ -22,12 +31,18 @@ func escape() -> void:
 
 
 func compose() -> Control:
-	var column := UI.vbox(8, [UI.label("Workouts", "H2")])
+	var bring := UI.button("Import…", "", ask_for_file, Tokens.BAR_BUTTON)
+	bring.name = "Import"
+	bring.disabled = not shell.is_ready_for_commands()
+	bring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var column := UI.vbox(8, [UI.hbox(16, [UI.expand(UI.label("Workouts", "H2")), bring])])
 	var library := CoreTypes.library(core)
 	var workouts: Array[CoreTypes.WorkoutCard] = []
 	if library:
 		workouts = library.workouts
-	else:
+	if not _imported.is_empty():
+		column.add_child(UI.paragraph(said(_imported, workouts), "SmallMuted"))
+	if not library:
 		column.add_child(UI.label("Reading the library…", "Muted"))
 	if library and workouts.is_empty():
 		# Not a dead end: the coach is who makes them.
@@ -53,6 +68,59 @@ func compose() -> Control:
 	var scroll := UI.scroll(UI.margin(column, 24, 20))
 	scroll.set_meta("scroll_key", "workouts")
 	return scroll
+
+
+## The computer's own file dialog, for a workout or a plan.
+func ask_for_file() -> void:
+	if file_dialog == null:
+		file_dialog = UI.file_dialog("Import a workout", PackedStringArray(FILTERS), import_file)
+		# Internal, so that a rebuild of the screen leaves it open.
+		add_child(file_dialog, false, Node.INTERNAL_MODE_BACK)
+	file_dialog.popup_centered(Vector2i(800, 560))
+
+
+func import_file(path: String) -> void:
+	_imported = {}
+	queue_refresh()
+	# A failure is announced by `act`, with the core's reason.
+	var result: Dictionary = await core.act("import_file", {"path": path})
+	var answer: Variant = result.get("answer")
+	if result.get("ok", false) and answer is Dictionary:
+		_imported = answer.get("imported", {})
+		queue_refresh()
+
+
+## What an import brought, in a line. A file may turn out to hold something else
+## than a workout.
+static func said(imported: Dictionary, workouts: Array[CoreTypes.WorkoutCard]) -> String:
+	var kind: String = imported.keys()[0]
+	var what: Dictionary = imported[kind]
+	var line := ""
+	var left_out: Array = []
+	match kind:
+		"workout":
+			left_out = what.left_out
+			line = "Imported a workout."
+			for workout in workouts:
+				if workout.id == str(what.workout):
+					line = "Imported “%s”." % workout.name
+		"plan":
+			line = "Imported a plan: %s, %s." % [_count(int(what.workouts), "workout"),
+				_count(int(what.sessions), "session")]
+		"course":
+			left_out = what.left_out
+			line = "Imported a route, not a workout."
+			if not what.has_altitude:
+				line += " The file has no altitude, so it is flat."
+		"ride":
+			line = "That file is a ride you have already." if what.is_known else "Imported a ride, not a workout."
+	if not left_out.is_empty():
+		line += " Left out: %s." % "; ".join(PackedStringArray(left_out))
+	return line
+
+
+static func _count(number: int, thing: String) -> String:
+	return "%d %s%s" % [number, thing, "" if number == 1 else "s"]
 
 
 ## So that the arrows work at once, unless something has the keyboard already.

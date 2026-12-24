@@ -167,13 +167,8 @@ func steps(key: Key) -> int:
 ## The computer's own file dialog, for a GPX file.
 func ask_for_file() -> void:
 	if file_dialog == null:
-		file_dialog = FileDialog.new()
-		file_dialog.title = "Import a GPX file"
-		file_dialog.use_native_dialog = true
-		file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-		file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-		file_dialog.filters = PackedStringArray(["*.gpx, *.GPX ; GPX routes"])
-		file_dialog.file_selected.connect(import_file)
+		file_dialog = UI.file_dialog("Import a GPX file",
+			PackedStringArray(["*.gpx, *.GPX ; GPX routes"]), import_file)
 		add_child(file_dialog)
 	file_dialog.popup_centered(Vector2i(800, 560))
 

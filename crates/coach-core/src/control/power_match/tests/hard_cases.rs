@@ -213,6 +213,56 @@ fn a_change_of_the_meters_is_still_followed_by_a_restless_rider() -> TestResult 
 }
 
 #[test]
+fn meters_that_changed_in_a_pause_are_matched_in_short_intervals() -> TestResult {
+    // In a step of two minutes the command hardly moves once it is held: that
+    // says nothing about whether the pedals follow.
+    for (noise, wander) in RESTLESS {
+        for change in [-15.0, 20.0] {
+            let (mut missed, mut alarms, mut steps) = (0.0, 0.0, 0.0);
+            for seed in 1..=30 {
+                let config = restless_by(noise, wander);
+                let mut ride = Ride::warmed_up_with_noise(config, seed)?;
+                ride.step_to(200).ride(300);
+                ride.pause().ride(60);
+                ride.plant.set_pedal_offset(change);
+                ride.config.pedal_offset = change;
+                for target in [200, 120].repeat(10) {
+                    let seconds = ride.step_to(target).ride(120);
+                    let target = f64::from(target);
+                    let mean = mean(seconds[20..].iter().map(|s| s.pedals));
+                    missed += f64::from(u8::from((mean - target).abs() > 0.05 * target));
+                    alarms += share(seconds, |state| state == NOT_FOLLOWING);
+                    steps += 1.0;
+                }
+            }
+            let (missed, alarms) = (missed / steps, alarms / steps);
+            let label = format!("{change} W, noise {noise}: {missed:.2} missed, {alarms:.3} alarm");
+            assert!(missed < 0.2 && alarms < 0.02, "{label}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_new_step_starts_the_question_whether_the_pedals_follow_anew() -> TestResult {
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(200, 120);
+    for _ in 0..200 {
+        // More than may be corrected without a proof.
+        ride.second(200, 85.0, ride.told - 25.0);
+        if ride.controller.held >= 3 {
+            break;
+        }
+    }
+    assert_eq!(ride.controller.held, 3);
+    // The readings are dropped with the step, and their count with them.
+    ride.segment += 1;
+    ride.second(150, 85.0, ride.told - 25.0);
+    assert_eq!(ride.controller.held, 0);
+    Ok(())
+}
+
+#[test]
 fn a_shift_of_gear_is_learned_without_alarms() -> TestResult {
     for (before, after) in [(30.0, 45.0), (30.0, 65.0), (65.0, 30.0)] {
         let mut alarms = 0.0;
@@ -491,6 +541,87 @@ fn a_lost_trainer_teaches_nothing_and_is_loaded_anew() -> TestResult {
         let rises = |pair: &[Second]| pair[1].commanded() - pair[0].commanded();
         assert!(back.windows(2).all(|pair| rises(pair) <= 41.0));
         assert!((back[19].pedals - f64::from(target)).abs() < 4.0);
+    }
+    Ok(())
+}
+
+/// The load is on its way back when the workout goes on to `target`, at `rpm`.
+/// What was held before, and what is asked for in the next seconds.
+fn new_step_on_the_way_back(target: i16, rpm: f32) -> Result<(f64, Vec<f64>), ConfigError> {
+    let mut ride = on_the_way_back()?;
+    let held = ride.told;
+    ride.segment += 1;
+    let told = (0..40).map(|_| {
+        ride.second(target, rpm, ride.told);
+        ride.told
+    });
+    Ok((held, told.collect()))
+}
+
+#[test]
+fn a_new_step_is_no_way_around_the_growth() -> TestResult {
+    for (target, planned) in [(270, 0.0), (300, 30.0), (200, 0.0), (100, 0.0)] {
+        let (held, told) = new_step_on_the_way_back(target, 55.0)?;
+        let label = format!("{held} W, then a step of {target}: {told:?}");
+        // What the workout adds may come at once, the rest climbs as before.
+        assert!(told[0] - held <= planned + 20.0, "{label}");
+        assert!(told.windows(2).all(|w| w[1] - w[0] <= 20.0), "{label}");
+        assert!((told[39] - f64::from(target)).abs() <= 1.0, "{label}");
+    }
+    // A step down that is below what is held is given at once.
+    let (held, told) = new_step_on_the_way_back(40, 55.0)?;
+    assert!(told[0] <= held.min(40.0), "{held} {told:?}");
+    Ok(())
+}
+
+#[test]
+fn a_new_step_at_a_slow_cadence_adds_its_eased_share() -> TestResult {
+    let mut ride = Imposed::new(1)?;
+    ride.healthy(100, 60);
+    ride.second(100, 5.0, ride.told);
+    let held = ride.told;
+    assert!(held < 5.0, "{held}");
+    // At 40 rpm the load is eased to 0.64 of the target: of the 170 W planned
+    // 109 come at once, and the rest of what is missing climbs.
+    ride.segment += 1;
+    ride.second(270, 40.0, ride.told);
+    let rise = ride.told - held;
+    assert!((100.0..=110.0).contains(&rise), "{rise}");
+    Ok(())
+}
+
+#[test]
+fn a_new_step_right_after_a_start_does_not_hurry_it() -> TestResult {
+    let mut controller = PowerMatch::new(PowerMatchConfig::default(), Matching::Off)?;
+    let mut last = 0.0;
+    for second in 0..20 {
+        let at = Instant(second * 1000);
+        controller.reference_cadence(Rpm(70.0), at);
+        // The rider skips a step two seconds after the start.
+        let step = if second < 2 {
+            demand(95, 0)
+        } else {
+            demand(270, 1)
+        };
+        let told = obeyed(&mut controller, Some(step), at)
+            .diagnostics
+            .commanded
+            .map_or(0.0, Watts::as_f64);
+        assert!(told - last <= 55.0, "{last} to {told} W after {second} s");
+        last = told;
+    }
+    assert_eq!(last, 270.0);
+    Ok(())
+}
+
+#[test]
+fn a_new_step_from_a_load_that_is_there_comes_at_once() -> TestResult {
+    for (from, to) in [(95, 270), (270, 95), (150, 160)] {
+        let mut ride = Imposed::new(1)?;
+        ride.healthy(from, 60);
+        ride.segment += 1;
+        ride.second(to, 85.0, ride.told);
+        assert!((ride.told - f64::from(to)).abs() <= 1.0, "{}", ride.told);
     }
     Ok(())
 }

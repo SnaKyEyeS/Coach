@@ -797,6 +797,64 @@ fn a_trainer_that_comes_back_is_loaded_as_at_a_start() -> TestResult {
 }
 
 #[test]
+fn a_command_that_failed_just_before_or_during_the_loss_brings_no_load_back() -> TestResult {
+    // After a failure orders wait for 2 s; what a lost trainer is to be told on
+    // its return does not.
+    for fails_when_gone in [false, true] {
+        for gone in [0, 1, 2, 3] {
+            let mut bench = riding_hard()?;
+            bench.answers = Answers::ByHand;
+            bench.command(RideCommand::AdjustIntensity(-5));
+            bench.run(1);
+            // What its control keeps for it: the last order it was given.
+            let mut wish = *new_powers(&mut bench).last().ok_or("no order")?;
+            assert!(wish > 200);
+            if !fails_when_gone {
+                bench.input(failed(power(wish), "no answer in time"));
+            }
+            bench.lose(TRAINER);
+            for watts in new_powers(&mut bench) {
+                wish = watts;
+                if fails_when_gone {
+                    bench.input(failed(power(watts), "no answer in time"));
+                }
+            }
+            bench.run(gone);
+            let orders = new_powers(&mut bench);
+            // One a second at most, however often it fails.
+            assert!(orders.len() as u64 <= gone + 1, "{orders:?}");
+            wish = orders.last().copied().unwrap_or(wish);
+            assert!(wish <= 50, "{wish} W at once, gone for {gone} s");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_new_step_while_the_load_comes_back_does_not_jump() -> TestResult {
+    let step = || workout::Step::new(Duration::from_secs(60), Target::watts(270.0));
+    let steps = Workout::new("steps").step(step()).step(step());
+    let mut bench = Bench::with(&steps, devices(), Roles::default(), RideConfig::default())?;
+    bench.trainer = Some((270, 85.0));
+    bench.pedals = Some((270, 85.0));
+    bench.command(RideCommand::Start);
+    bench.run(55);
+    let mut held = *new_powers(&mut bench).last().ok_or("no load")?;
+    // The rider nearly stops in the last seconds of the first step.
+    for second in 0..30 {
+        let rpm = if second < 3 { 15.0 } else { 53.0 };
+        bench.pedals = Some((60, rpm));
+        bench.run(1);
+        for watts in new_powers(&mut bench) {
+            assert!(watts - held <= 20, "{held} to {watts} W after {second} s");
+            held = watts;
+        }
+    }
+    assert!(held > 250, "{held}");
+    Ok(())
+}
+
+#[test]
 fn a_trainer_lost_right_after_the_order_is_told_a_light_load_in_time() -> TestResult {
     // Back within the second: before the next decision was due.
     let mut bench = riding_hard()?;
