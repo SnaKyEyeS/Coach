@@ -1,6 +1,7 @@
 extends Node
 ## Starts the interface: the shell over the core, scaled to the chosen zoom.
 
+const Quit := preload("res://ui/quit.gd")
 const WorldPreparer := preload("res://ui/screens/ride/world_preparer.gd")
 
 var shell: Shell
@@ -37,7 +38,7 @@ func _check(core: CoreProxy) -> void:
 	# A few frames, so that what arrived has been drawn.
 	await get_tree().create_timer(1.0).timeout
 	print("coach: ready, showing %s" % shell.screen_name)
-	get_tree().quit()
+	_close()
 
 
 func _notification(what: int) -> void:
@@ -46,30 +47,17 @@ func _notification(what: int) -> void:
 		shell.request_close()
 
 
-## The engine may wait, when it ends, for the step of a world's build under way
-## (up to half a minute): the window says it is closing, rather than looking
-## frozen.
+## The window goes, the host is left in good order, and the engine quits; if it
+## does not come to an end, it is ended (`quit.gd`).
 func _close() -> void:
 	if _closing:
 		return
 	_closing = true
+	(get_node("/root/Core") as CoreProxy).leave()
+	Quit.watch()
+	# Heeded by few tiling compositors: there the window goes with the process.
 	if DisplayServer.get_name() != "headless":
-		var cover := ColorRect.new()
-		cover.color = Tokens.c("bg")
-		cover.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var words := UI.label("Closing…", "H2")
-		words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		cover.add_child(words)
-		cover.theme = shell.theme
-		var above := CanvasLayer.new()
-		above.layer = 100
-		above.add_child(cover)
-		# Not at once: the request is still being passed down the tree.
-		add_child.call_deferred(above)
-		for i in 2:
-			await RenderingServer.frame_post_draw
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 	get_tree().quit()
 
 

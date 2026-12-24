@@ -22,6 +22,7 @@ const FIXTURE := "res://ui/dev/fixture_core.gd"
 
 var backend: Node
 var _status := "connecting"
+var _left := false
 
 
 ## `given` replaces the chosen backend: tests bring their own.
@@ -45,6 +46,20 @@ static func _chosen() -> Node:
 	if wanted == "auto":
 		wanted = "client" if ResourceLoader.exists(CLIENT) else "fixture"
 	return load(CLIENT if wanted == "client" else FIXTURE).new()
+
+
+## For an app that is closing: the backend is taken off the tree, at which the
+## client closes its connection (the host sees it leave) and no longer looks for
+## one. What was asked has been sent; no answer comes any more.
+func leave() -> void:
+	if not _left:
+		_left = true
+		remove_child(backend)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _left:
+		backend.free()
 
 
 ## Whether the core is the real one, not the fixtures.
