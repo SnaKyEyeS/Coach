@@ -54,6 +54,37 @@ func _popup() -> Control:
 	return _stage.shell.popover
 
 
+## A rider, and an attack of his, as the latest state has them: ids are the
+## core's, and nothing is read from them.
+func _bot(name_of: String) -> Dictionary:
+	for bot: Dictionary in RaceStates.setup(_replay).bots:
+		if bot.name == name_of:
+			return bot
+	return {}
+
+
+func _id(name_of: String) -> String:
+	return str(_bot(name_of).id)
+
+
+func _attack_id(name_of: String) -> String:
+	return str(_bot(name_of).attacks[0].id)
+
+
+func _offer(offers: Array, label: String) -> Dictionary:
+	for offer: Dictionary in offers:
+		if offer.label == label:
+			return offer.command
+	return {}
+
+
+func _row(name_of: String) -> Control:
+	for node: Control in _popup().find_children("*", "HBoxContainer", true, false):
+		if str(node.get_meta("bot", "")) == _id(name_of):
+			return node
+	return null
+
+
 func _open_riders() -> void:
 	await _press("riders")
 	await _stage.frames(8)
@@ -146,6 +177,9 @@ func test_start_and_the_profile_are_in_sight_in_a_low_window() -> void:
 		check(_within(_find("Profile"), Vector2i(1280, 720)), "the profile: %s" % _find("Profile").get_global_rect())
 	var stage := await _page()
 	check(_within(_by_key("Start"), Vector2i(1440, 900)), "Start at 1440")
+	var start := _by_key("Start")
+	equal(start.get_parent().get_index(), start.get_parent().get_parent().get_child_count() - 1,
+		"where all fits it closes the column")
 	var scroll := stage.shell.screen.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
 	check((scroll.get_child(0) as Control).size.y <= scroll.size.y, "nothing to scroll at 900")
 
@@ -156,8 +190,7 @@ func test_the_pop_up_has_a_row_for_each_rider() -> void:
 	var race := RaceStates.setup(_replay)
 	check(_popup() != null, "open")
 	for bot: Dictionary in race.bots:
-		var row := _find(bot.id, _popup())
-		check(row != null, bot.name)
+		check(_row(bot.name) != null, bot.name)
 	check(stage.texts().contains("11 riders and you"), "how many")
 	check(stage.texts().contains(race.bots[1].attacks[0].text), "an attack on a chip")
 	check(stage.texts().contains(race.bots[0].level.text), "level with W/kg")
@@ -166,16 +199,17 @@ func test_the_pop_up_has_a_row_for_each_rider() -> void:
 func test_what_is_changed_about_a_rider() -> void:
 	var stage := await _page()
 	await _open_riders()
-	var list := _by_key("style Anna") as OptionButton
+	var anna := _id("Anna")
+	var list := _by_key("style " + anna) as OptionButton
 	list.item_selected.emit(1)
-	await _press("More: level Anna")
-	await _press("Less: mass Anna")
-	await _press("attack Anna")
-	await _press("remove Ben")
-	equal(_sent("edit_race_bot"), [{"bot_id": "Anna", "change": {"style": "climber"}},
-		{"bot_id": "Anna", "change": {"level_percent": 106}}, {"bot_id": "Anna", "change": {"mass_kg": 67}}], "edits")
-	equal(_sent("add_race_attack"), [{"at_m": null, "bot_id": "Anna"}], "one more attack")
-	equal(_sent("remove_race_bot"), [{"bot_id": "Ben"}], "one rider less")
+	await _press("More: level " + anna)
+	await _press("Less: mass " + anna)
+	await _press("attack " + anna)
+	await _press("remove " + _id("Ben"))
+	equal(_sent("edit_race_bot"), [_bot("Anna").styles[1].command.edit_race_bot,
+		{"bot_id": anna, "change": {"level_percent": 106}}, {"bot_id": anna, "change": {"mass_kg": 67}}], "edits")
+	equal(_sent("add_race_attack"), [_bot("Anna").offers[0].command.add_race_attack], "one more attack")
+	equal(_sent("remove_race_bot"), [{"bot_id": _id("Ben")}], "one rider less")
 	await _press("add")
 	await _press("shuffle")
 	equal(_replay.sent.slice(-2), [{"add_race_bot": null}, {"shuffle_race": null}], "at the foot")
@@ -184,7 +218,8 @@ func test_what_is_changed_about_a_rider() -> void:
 func test_a_name_is_typed_and_a_new_state_does_not_take_it() -> void:
 	var stage := await _page()
 	await _open_riders()
-	await _press("rename Anna")
+	var anna := _id("Anna")
+	await _press("rename " + anna)
 	var edit := stage.gui_get_focus_owner() as LineEdit
 	check(edit != null, "a field with the keyboard")
 	if edit == null:
@@ -198,8 +233,8 @@ func test_a_name_is_typed_and_a_new_state_does_not_take_it() -> void:
 	check(_replay.sent.is_empty(), "and not given half typed")
 	edit.text_submitted.emit(edit.text)
 	await stage.frames(8)
-	equal(_sent("edit_race_bot"), [{"bot_id": "Anna", "change": {"name": "Ann"}}], "given on Enter")
-	await _press("rename Ben")
+	equal(_sent("edit_race_bot"), [{"bot_id": anna, "change": {"name": "Ann"}}], "given on Enter")
+	await _press("rename " + _id("Ben"))
 	(stage.gui_get_focus_owner() as LineEdit).text = "Bo"
 	await _key(KEY_ESCAPE)
 	equal(_sent("edit_race_bot").size(), 1, "Escape gives up the name")
@@ -209,18 +244,21 @@ func test_a_name_is_typed_and_a_new_state_does_not_take_it() -> void:
 func test_an_attack_is_opened_changed_and_left() -> void:
 	var stage := await _page()
 	await _open_riders()
-	await _press("chip Ben/1")
-	check(stage.texts().contains("150 % of Ben's own FTP") and stage.texts().contains("Lap 2, climb 2"), "told")
+	var id := _attack_id("Ben")
+	var attack: Dictionary = _bot("Ben").attacks[0]
+	await _press("chip " + id)
+	check(stage.texts().contains(attack.strength_text) and stage.texts().contains(attack.at_text), "told")
+	check(stage.texts().contains("Attack by Ben"), "whose")
 	await _press("duration 30 s")
 	await _press("strength 120 %")
-	equal(_sent("edit_race_attack"), [{"attack_id": "Ben/1", "change": {"duration_s": 30.0}},
-		{"attack_id": "Ben/1", "change": {"strength_percent": 120.0}}], "changed")
+	equal(_sent("edit_race_attack"), [_offer(attack.durations, "30 s").edit_race_attack,
+		_offer(attack.strengths, "120 %").edit_race_attack], "changed")
 	await _key(KEY_ESCAPE)
 	check(_popup() != null and _by_key("back") == null, "Escape goes back to the list")
-	equal(stage.gui_get_focus_owner(), _by_key("chip Ben/1"), "on the chip")
-	await _press("chip Ben/1")
+	equal(stage.gui_get_focus_owner(), _by_key("chip " + id), "on the chip")
+	await _press("chip " + id)
 	await _press("remove attack")
-	equal(_sent("remove_race_attack"), [{"attack_id": "Ben/1"}], "taken out")
+	equal(_sent("remove_race_attack"), [{"attack_id": id}], "taken out")
 	check(_by_key("back") == null, "back in the list")
 	await _key(KEY_ESCAPE)
 	check(_popup() == null, "Escape closes the pop-up")
@@ -247,7 +285,8 @@ func test_a_flag_is_dragged_moved_by_keys_and_pressed() -> void:
 	var race := RaceStates.setup(_replay)
 	var profile := _find("Profile", _popup()) as RouteProfile
 	var box := profile.get_global_rect()
-	var mark: Dictionary = race.marks.filter(func(one: Dictionary) -> bool: return one.id == "Ben/1")[0]
+	var id := _attack_id("Ben")
+	var mark: Dictionary = race.marks.filter(func(one: Dictionary) -> bool: return one.id == id)[0]
 	var from := box.position + Vector2(box.size.x * mark.at_m / race.length_m, box.size.y - 40.0)
 	var to := Vector2(box.position.x + box.size.x * 0.25, from.y)
 	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)

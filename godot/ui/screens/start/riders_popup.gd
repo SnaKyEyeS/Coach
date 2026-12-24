@@ -138,7 +138,7 @@ func _compose() -> void:
 	var attack := _open_attack()
 	if attack == null:
 		_open = []
-	var title := UI.label("Riders and attacks" if attack == null else "Attack by " + str(_open[0]), "H2")
+	var title := UI.label("Riders and attacks" if attack == null else "Attack by " + _open_name(), "H2")
 	title.name = "Title"
 	var count := UI.label("%s and you" % _race.bot_count.text, "SmallMuted")
 	count.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -205,7 +205,7 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 			remove = cross
 	var line := UI.hbox(GAP, [_cell(NAME, _name(bot)), _cell(STYLE, _style(bot)), _level(bot), _mass(bot),
 		attacks, _cell(Stepper.BUTTON, remove)])
-	line.name = bot.id
+	line.set_meta("bot", bot.id)
 	line.custom_minimum_size.y = HIGH
 	return line
 
@@ -337,6 +337,14 @@ func _open_attack() -> CoreTypes.RaceAttack:
 	return null
 
 
+## The name of the rider whose attack is open.
+func _open_name() -> String:
+	for bot in _race.bots:
+		if bot.id == _open[0]:
+			return bot.name
+	return ""
+
+
 ## Back to the list, the keyboard on the chip it came from.
 func _close_one() -> void:
 	var id: String = _open[1]
@@ -348,6 +356,7 @@ func _close_one() -> void:
 func _editor(attack: CoreTypes.RaceAttack) -> Control:
 	var back := UI.button("‹ Riders", "Back", _close_one, HIGH - 2)
 	back.set_meta("focus_key", "back")
+	back.custom_minimum_size.x = 72
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var box := UI.vbox(10, [back, _fact("Where", attack.at_text)])
 	if attack.problem_text != null:
@@ -415,7 +424,7 @@ func _road() -> Control:
 	if route != null:
 		preview = CoreTypes.ShownRoute.new(route).preview
 	_profile = RouteProfile.new(preview)
-	_profile.over_a_race(_race.laps.value, _race.length_m, _race.marks, _race.start_text, _race.end_text, true)
+	_profile.over_a_race(_race.laps.value, _race.raw.length_m, _race.marks, _race.start_text, _race.end_text, true)
 	_profile.name = "Profile"
 	_profile.custom_minimum_size.y = PROFILE
 	_profile.set_meta("focus_key", "race profile")

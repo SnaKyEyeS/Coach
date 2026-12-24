@@ -54,7 +54,7 @@ static func ends_of(race: CoreTypes.RaceSetup) -> RouteMap.Ends:
 func _profile(preview: CoreTypes.RoutePreview, race: CoreTypes.RaceSetup) -> RouteProfile:
 	var profile := RouteProfile.new(preview)
 	if race != null:
-		profile.over_a_race(race.laps.value, race.length_m, race.marks, race.start_text, race.end_text)
+		profile.over_a_race(race.laps.value, race.raw.length_m, race.marks, race.start_text, race.end_text)
 	profile.name = "Profile"
 	profile.custom_minimum_size.y = PROFILE
 	profile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -125,7 +125,10 @@ func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String, figures: Ar
 	add_child(drawing)
 	if race != null:
 		add_child(_figures(figures))
-		add_child(_profile(null, race))
+		# A level line needs no more than its least: the drawing has the room.
+		var level := _profile(null, race)
+		level.size_flags_vertical = Control.SIZE_FILL
+		add_child(level)
 	var world := UI.button("Choose a world", "", func() -> void: world_wanted.emit(), 36)
 	var route := UI.button("Choose a route", "", func() -> void: route_wanted.emit(), 36)
 	world.set_meta("focus_key", "choose a world")

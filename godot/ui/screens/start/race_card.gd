@@ -106,8 +106,8 @@ func _question(name_of: String) -> Control:
 		_asking.clear()
 		asked.emit(), 36)
 	no.set_meta("focus_key", "no")
-	if _asking.get("fresh", false):
-		_asking.fresh = false
+	# The keyboard goes there when the question first appears.
+	if _asking.erase("fresh"):
 		no.ready.connect(no.grab_focus, CONNECT_DEFERRED)
 	var box := UI.vbox(8, [UI.label(name_of), UI.paragraph(str(_asking.words), "SmallMuted", 1.4),
 		UI.flow(8, [yes, no])])

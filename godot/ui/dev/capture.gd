@@ -61,6 +61,15 @@ var _shots := {
 	"start-empty": ["golden:empty", "ready", _page.bind("start")],
 	"start-road-route": ["mockup", "ready", _road.bind("chosen-route")],
 	"start-road-world": ["mockup", "ready", _road.bind("chosen-world")],
+	"race": ["replay:race", "ready", _race.bind("loop", "")],
+	"race-laps": ["replay:race", "ready", _race.bind("eight", "")],
+	"race-one-way": ["replay:race", "ready", _race.bind("oneway", "")],
+	"race-flat": ["replay:race", "ready", _race.bind("flat", "")],
+	"race-device": ["replay:race", "ready", _race.bind("away", "")],
+	"race-question": ["replay:race", "ready", _race.bind("loop", "question")],
+	"race-riders": ["replay:race", "ready", _race.bind("loop", "riders")],
+	"race-riders-20": ["replay:race", "ready", _race.bind("twenty", "riders")],
+	"race-attack": ["replay:race", "ready", _race.bind("loop", "attack")],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -342,6 +351,42 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 
 func _nothing(_stage: Stage) -> void:
 	pass
+
+
+## The Race page on the recorded race or a state made from it. `open`: "" the
+## page, "question" a level asked about, "riders" the pop-up, "attack" one of its
+## attacks.
+func _race(stage: Stage, road: String, open: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	RaceStates.local_files(replay)
+	RaceStates.can_start(replay)
+	match road:
+		"eight":
+			RaceStates.laps(replay, 8)
+		"oneway":
+			RaceStates.one_way(replay)
+		"flat":
+			RaceStates.flat(replay)
+		"away":
+			RaceStates.device_away(replay)
+		"twenty":
+			RaceStates.riders(replay, 20)
+	stage.shell.go("start")
+	await stage.frames(10)
+	var screen := stage.shell.screen
+	match open:
+		"question":
+			(screen.find_child("Level", true, false).find_children("*", "Button", true, false)[2] as Button) \
+				.pressed.emit()
+		"riders", "attack":
+			(screen.find_child("Riders and attacks", true, false) as Button).pressed.emit()
+	await stage.frames(10)
+	if open == "attack":
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if str(button.get_meta("focus_key", "")).begins_with("chip "):
+				button.pressed.emit()
+				break
+	await stage.frames(10)
 
 
 func _page(stage: Stage, page: String) -> void:

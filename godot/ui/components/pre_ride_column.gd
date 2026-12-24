@@ -40,8 +40,8 @@ static func is_race(preparation: Dictionary) -> bool:
 
 
 ## In a short window Start comes first, so that it is never out of sight.
-func start_first() -> void:
-	move_child(_start, 0)
+func start_first(first := true) -> void:
+	move_child(_start, 0 if first else get_child_count() - 1)
 
 
 ## A line for each device; one that is not ready says why under it.

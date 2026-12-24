@@ -67,11 +67,12 @@ func _init(preview: CoreTypes.RoutePreview) -> void:
 
 
 ## Draws it for a race of so many laps. `marks` are the core's, over all laps;
-## with `movable` those that can be are dragged.
-func over_a_race(laps: int, length_m: float, marks: Array[CoreTypes.RaceMark], start_text: String,
+## with `movable` those that can be are dragged. `length_m` is the course's over
+## all laps, or null: then nothing is placed by metres.
+func over_a_race(laps: int, length_m: Variant, marks: Array[CoreTypes.RaceMark], start_text: String,
 		end_text: String, movable := false) -> void:
 	_laps = maxi(laps, 1)
-	_length_m = length_m
+	_length_m = 0.0 if length_m == null else float(length_m)
 	_marks = marks
 	_start_text = start_text
 	_end_text = end_text

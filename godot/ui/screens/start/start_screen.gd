@@ -6,9 +6,6 @@ extends Screen
 
 const RaceCard := preload("res://ui/screens/start/race_card.gd")
 const RidersPopup := preload("res://ui/screens/start/riders_popup.gd")
-## Below this height a race's column does not fit.
-const SHORT_RACE := 760.0
-
 ## The question the race's card asks, kept across rebuilds (see there).
 var _asking := {}
 
@@ -20,8 +17,7 @@ func watched() -> Array[String]:
 func layout_key() -> String:
 	var width := "narrow" if size.x < Tokens.ONE_COLUMN else "wide"
 	# The column fits from about this height on.
-	var fits := SHORT_RACE if PreRideColumn.is_race(core.object("preparation")) else 600.0
-	return width + (" short" if size.y < fits else "")
+	return width + (" short" if size.y < 600 else "")
 
 
 ## A question is taken back first.
@@ -56,6 +52,12 @@ func compose() -> Control:
 	right.picker_wanted.connect(open_picker)
 	if layout_key().ends_with("short"):
 		right.start_first()
+	elif is_race:
+		# A race's column is the longer one: where it does not fit, as in a low
+		# window or with a device that is not ready, Start comes first too.
+		# Asked at every size: the first ones, before its lines have wrapped, are
+		# far too tall.
+		right.resized.connect(func() -> void: right.start_first(right.size.y > size.y - 32.0))
 	var columns: BoxContainer = BoxContainer.new()
 	columns.vertical = narrow
 	columns.add_theme_constant_override("separation", 24)
