@@ -275,10 +275,10 @@ pub struct GearRecord {
 pub enum ShiftMode {
     /// The rider, chainring and sprocket apart.
     Manual,
-    /// The rider, through one sequence.
+    /// The rider, through one sequence. The first rides with gears also knew
+    /// `automatic`, on the same sequence.
+    #[serde(alias = "automatic")]
     Synchro,
-    /// The app.
-    Automatic,
 }
 
 /// Why a gear is written.
@@ -289,10 +289,12 @@ pub enum GearReason {
     Start,
     /// The rider shifted.
     Rider,
-    /// Automatic shifting did.
-    Automatic,
     /// Another mode was chosen.
     Mode,
+    /// Something else: the app itself, in the first rides with gears. Not written any
+    /// more.
+    #[serde(other)]
+    Other,
 }
 
 /// How the trainer compares with the road of a virtual gear.

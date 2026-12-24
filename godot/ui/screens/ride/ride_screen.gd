@@ -190,7 +190,7 @@ func _offers(action: String) -> bool:
 
 
 ## Up and down shift, right and left change the chainring where the rider does
-## that himself, G goes round the ways of shifting. What cannot be done now
+## that himself, G changes between the two ways of shifting. What cannot be done now
 ## sends nothing.
 func _shift(code: Key, gears: Dictionary) -> void:
 	match code:
@@ -207,9 +207,8 @@ func _shift(code: Key, gears: Dictionary) -> void:
 			if gears.mode == CoreTypes.ShiftingWord.MANUAL and gears.can_shift_front_down:
 				_tell("shift_front", {"by": -1})
 		KEY_G:
-			var modes := [CoreTypes.ShiftingWord.SYNCHRO, CoreTypes.ShiftingWord.AUTOMATIC,
-				CoreTypes.ShiftingWord.MANUAL]
-			_tell("set_shifting", {"mode": modes[(modes.find(str(gears.mode)) + 1) % modes.size()]})
+			var is_manual: bool = gears.mode == CoreTypes.ShiftingWord.MANUAL
+			_tell("set_shifting", {"mode": CoreTypes.ShiftingWord.SYNCHRO if is_manual else CoreTypes.ShiftingWord.MANUAL})
 
 
 ## Something done in the ride that no offer carries.

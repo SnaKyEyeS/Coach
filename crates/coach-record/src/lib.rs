@@ -54,7 +54,7 @@
 //! | `travel` | `distance_m`, `speed_mps` | Simulated speed and distance without a course |
 //! | `suspended` | `ms` | The computer slept for so long; session time goes on |
 //! | `marker` | `text` | A note |
-//! | `gear` | `front`, `rear`, `mode` (`manual`, `synchro`, `automatic`), `reason` (`start`, `rider`, `automatic`, `mode`) | The virtual gear from this moment |
+//! | `gear` | `front`, `rear`, `mode` (`manual`, `synchro`), `reason` (`start`, `rider`, `mode`) | The virtual gear from this moment |
 //! | `gear_trim` | `expected_w`, `measured_w`, `trim`, `applied`, `development_m` | The trainer against the road of the gear, every 5 s of steady riding |
 //! | `matching` | `on` | The rider turned power matching on or off |
 //!

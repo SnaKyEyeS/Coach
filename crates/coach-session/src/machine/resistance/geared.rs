@@ -95,7 +95,6 @@ impl Geared {
         keep(&mut self.held_back_since, is_unknown, now);
         let riding = Riding {
             grade,
-            ahead: situation.ahead.map(|ahead| self.road.gradient(ahead)),
             is_light: has_begun
                 || situation.is_trainer_lost
                 || situation.is_pedalling != Some(true),
@@ -137,17 +136,17 @@ impl Geared {
 
     // ---- The rider's gears ---------------------------------------------------------
 
-    pub(in crate::machine) fn shift(&mut self, by: i8, now: Instant) -> Result<(), Refusal> {
-        did(self.gears.shift(by, now))?;
+    pub(in crate::machine) fn shift(&mut self, by: i8) -> Result<(), Refusal> {
+        did(self.gears.shift(by))?;
         self.note();
         Ok(())
     }
 
-    pub(in crate::machine) fn shift_front(&mut self, by: i8, now: Instant) -> Result<(), Refusal> {
+    pub(in crate::machine) fn shift_front(&mut self, by: i8) -> Result<(), Refusal> {
         if self.gears.mode() != ShiftMode::Manual {
             return Err(Refusal::FrontFollows);
         }
-        did(self.gears.shift_front(by, now))?;
+        did(self.gears.shift_front(by))?;
         self.note();
         Ok(())
     }
@@ -177,7 +176,6 @@ impl Geared {
         if self.recorded != Some((status.gear, status.mode)) {
             let reason = match shifted {
                 Some(ShiftReason::Rider) => GearReason::Rider,
-                Some(ShiftReason::Automatic) => GearReason::Automatic,
                 Some(ShiftReason::Start) => GearReason::Start,
                 None if is_new => GearReason::Start,
                 None => GearReason::Mode,
@@ -189,7 +187,6 @@ impl Geared {
                 mode: match status.mode {
                     ShiftMode::Manual => journal::ShiftMode::Manual,
                     ShiftMode::Synchro => journal::ShiftMode::Synchro,
-                    ShiftMode::Automatic => journal::ShiftMode::Automatic,
                 },
                 reason,
             }));
@@ -239,6 +236,5 @@ fn mode(mode: journal::ShiftMode) -> ShiftMode {
     match mode {
         journal::ShiftMode::Manual => ShiftMode::Manual,
         journal::ShiftMode::Synchro => ShiftMode::Synchro,
-        journal::ShiftMode::Automatic => ShiftMode::Automatic,
     }
 }

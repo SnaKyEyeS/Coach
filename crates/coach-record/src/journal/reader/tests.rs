@@ -3,8 +3,9 @@ use coach_core::units::Instant;
 use super::*;
 use crate::journal::{
     AnswerRecord, AnswerResult, Athlete, Capability, ControlState, ControllerRecord, DeviceRecord,
-    FinishCause, JournalWriter, LapEndCause, Leg, LinkStatus, PauseCause, PositionRecord,
-    ReferenceReason, Role, Setpoint, TrainerCommand, TravelRecord,
+    FinishCause, GearReason, GearRecord, GearTrimRecord, JournalWriter, LapEndCause, Leg,
+    LinkStatus, PauseCause, PositionRecord, ReferenceReason, Role, Setpoint, ShiftMode,
+    TrainerCommand, TravelRecord,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -60,6 +61,19 @@ fn every_body() -> Vec<Body> {
         Body::Finished {
             reason: FinishCause::Completed,
         },
+        Body::Gear(GearRecord {
+            front: 50,
+            rear: 17,
+            mode: ShiftMode::Synchro,
+            reason: GearReason::Rider,
+        }),
+        Body::GearTrim(GearTrimRecord {
+            expected_w: 171.25,
+            measured_w: 168.5,
+            trim: 1.02,
+            applied: 1.01,
+            development_m: 7.45,
+        }),
         Body::Target(Setpoint::Erg { watts: 180 }),
         Body::Target(Setpoint::FreeRide),
         Body::Target(Setpoint::Slope { percent: 3.5 }),
@@ -260,5 +274,36 @@ fn a_controller_entry_from_before_the_pedals_closed_the_loop_is_read() -> TestRe
     assert_eq!((record.gain, record.commanded), (Some(1.02), Some(118)));
     // This is what tells the two kinds apart.
     assert_eq!(record.command_average, None);
+    Ok(())
+}
+
+/// The first rides with gears were partly shifted by the app, which it does no more. They
+/// are read in full all the same.
+#[test]
+fn a_ride_that_was_shifted_by_the_app_is_read() -> TestResult {
+    let mut journal = serde_json::to_string(&header())?;
+    journal.push_str(concat!(
+        "\n",
+        r#"{"t":1,"k":"gear","front":34,"rear":25,"mode":"automatic","reason":"automatic"}"#,
+        "\n",
+        r#"{"t":2,"k":"gear","front":34,"rear":27,"mode":"automatic","reason":"rider"}"#,
+        "\n",
+    ));
+    let mut reader = JournalReader::new(journal.as_bytes())?;
+    let gears: Vec<_> = reader
+        .by_ref()
+        .filter_map(|entry| match entry.ok()?.body {
+            Body::Gear(gear) => Some((gear.rear, gear.mode, gear.reason)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        gears,
+        [
+            (25, ShiftMode::Synchro, GearReason::Other),
+            (27, ShiftMode::Synchro, GearReason::Rider),
+        ]
+    );
+    assert_eq!(reader.stats(), ReadStats::default());
     Ok(())
 }

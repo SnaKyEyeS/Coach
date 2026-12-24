@@ -41,8 +41,6 @@ pub(super) struct Situation {
     pub(super) is_trainer_lost: bool,
     /// Gradient of the course here.
     pub(super) gradient: GradePercent,
-    /// Gradient of the course in some seconds, if there is a course.
-    pub(super) ahead: Option<GradePercent>,
     /// Speed of the simulated bicycle.
     pub(super) speed: MetresPerSecond,
     pub(super) now: Instant,
@@ -223,10 +221,10 @@ impl Resistance {
             .unwrap_or_default()
     }
 
-    /// The power that counts for the ride; `is_stand_in` if the chosen meter is lost.
-    pub(super) fn ride_power(&mut self, watts: Watts, is_stand_in: bool, at: Instant) {
+    /// The power that counts for the ride, from the meter that was chosen.
+    pub(super) fn ride_power(&mut self, watts: Watts, at: Instant) {
         if let Some(geared) = self.all_gears() {
-            geared.gears.power(watts, is_stand_in, at);
+            geared.gears.power(watts, at);
         }
     }
 

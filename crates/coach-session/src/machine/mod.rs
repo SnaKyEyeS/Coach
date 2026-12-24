@@ -657,12 +657,12 @@ impl RideMachine {
             }
             RideCommand::Shift(by) => {
                 let gears = self.resistance.gears(&self.engine);
-                gears.ok_or(Refusal::NoGears)?.shift(by, self.now)?;
+                gears.ok_or(Refusal::NoGears)?.shift(by)?;
                 self.record_gears();
             }
             RideCommand::ShiftFront(by) => {
                 let gears = self.resistance.gears(&self.engine);
-                gears.ok_or(Refusal::NoGears)?.shift_front(by, self.now)?;
+                gears.ok_or(Refusal::NoGears)?.shift_front(by)?;
                 self.record_gears();
             }
             RideCommand::SetShifting(mode) => {
@@ -874,8 +874,9 @@ impl RideMachine {
                 self.update_reference();
                 if source == self.reference {
                     self.recent_power.push(watts, at);
-                    let is_stand_in = source != self.chosen;
-                    self.resistance.ride_power(watts, is_stand_in, at);
+                    if source == self.chosen {
+                        self.resistance.ride_power(watts, at);
+                    }
                     if let Some(metrics) = &mut self.metrics {
                         metrics.power(watts, at);
                     }
@@ -1197,7 +1198,6 @@ impl RideMachine {
             is_pedalling: self.is_pedalling(),
             is_trainer_lost: self.is_trainer_lost(),
             gradient: self.gradient(),
-            ahead: self.road.as_ref().and_then(Road::ahead),
             speed: self.road.as_ref().map_or(MetresPerSecond(0.0), Road::speed),
             now: self.now,
         };

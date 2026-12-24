@@ -737,8 +737,6 @@ class ShiftingWord:
 	const MANUAL := "manual"
 	## The rider, up and down one sequence; the chainring follows.
 	const SYNCHRO := "synchro"
-	## The app, by cadence.
-	const AUTOMATIC := "automatic"
 
 
 ## Who or what something came from.

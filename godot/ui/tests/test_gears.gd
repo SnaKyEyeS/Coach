@@ -71,8 +71,8 @@ func test_each_key_sends_its_command_once() -> void:
 		close()
 
 
-func test_g_goes_round_the_modes() -> void:
-	for pair: Array in [["synchro", "automatic"], ["automatic", "manual"]]:
+func test_g_changes_the_mode() -> void:
+	for pair: Array in [["synchro", "manual"], ["manual", "synchro"]]:
 		var stage := await _riding({"mode": pair[0]})
 		stage.key(KEY_G)
 		await stage.frames(3)

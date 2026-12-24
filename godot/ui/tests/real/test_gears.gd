@@ -27,8 +27,6 @@ func test_the_keys_shift_in_a_free_ride() -> void:
 	stage.key(KEY_DOWN)
 	await until(func() -> bool: return int(_gears().index) == was, "down: back again", 5.0)
 	stage.key(KEY_G)
-	await until(func() -> bool: return _gears().mode == CoreTypes.ShiftingWord.AUTOMATIC, "G: automatic", 5.0)
-	stage.key(KEY_G)
 	await until(func() -> bool: return _gears().mode == CoreTypes.ShiftingWord.MANUAL, "G: manual", 5.0)
 	var front := int(_gears().front)
 	stage.key(KEY_LEFT if _gears().can_shift_front_down else KEY_RIGHT)
@@ -40,6 +38,6 @@ func test_the_keys_shift_in_a_free_ride() -> void:
 func test_the_gear_settings_stand_in_the_settings() -> void:
 	var stage := await open_real("gear settings")
 	stage.shell.go("settings")
-	for key: String in ["ride.virtual_gears", "ride.shifting_mode", "ride.preferred_cadence", "ride.shifting_eagerness"]:
+	for key: String in ["ride.virtual_gears", "ride.shifting_mode"]:
 		await until(func() -> bool: return stage.shell.screen.find_children("*", "Control", true, false).any(
 			func(n: Node) -> bool: return str(n.get_meta("setting", "")) == key), key, 15.0)

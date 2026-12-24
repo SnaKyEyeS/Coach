@@ -8,14 +8,13 @@ mod routes;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::gears::{Eagerness, GearsConfig, ShiftMode};
+use coach_core::gears::{GearsConfig, ShiftMode};
 use coach_core::model::settings::{
-    AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, PREFERRED_CADENCE, SHIFTING_EAGERNESS,
-    SHIFTING_MODE, VIRTUAL_GEARS,
+    AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE, VIRTUAL_GEARS,
 };
 use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
 use coach_core::physics::RidingParameters;
-use coach_core::units::{GradePercent, Rpm, Watts};
+use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
 use coach_session::{RideConfig, RideMode, Roles};
@@ -787,15 +786,8 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         );
         let gears = GearsConfig {
             mode: match reader.setting(&SHIFTING_MODE)?.as_str() {
-                "automatic" => ShiftMode::Automatic,
                 "manual" => ShiftMode::Manual,
                 _ => ShiftMode::Synchro,
-            },
-            cadence: Rpm(reader.setting(&PREFERRED_CADENCE)? as f32),
-            eagerness: match reader.setting(&SHIFTING_EAGERNESS)?.as_str() {
-                "calm" => Eagerness::Calm,
-                "eager" => Eagerness::Eager,
-                _ => Eagerness::Normal,
             },
             ..GearsConfig::default()
         };

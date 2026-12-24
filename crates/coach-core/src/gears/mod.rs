@@ -30,7 +30,6 @@
 //! gives way below a low cadence as a workout does, and is light for legs at rest, at the
 //! start, and while the trainer is gone.
 
-mod automatic;
 mod cassette;
 mod measured;
 mod road;
@@ -43,11 +42,9 @@ use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike};
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
-use automatic::{Automatic, Circumstances, Way};
 use measured::{Development, Trim};
 use road::{Scale, force, told};
 
-pub use automatic::Eagerness;
 pub use cassette::{Gear, Gears};
 pub use measured::TrimReading;
 
@@ -60,9 +57,6 @@ pub enum ShiftMode {
     /// follow: an electronic synchronised shift.
     #[default]
     Synchro,
-    /// The gears of that sequence are shifted by themselves, by cadence. A shift of the
-    /// rider is obeyed, and after a while it goes on from there.
-    Automatic,
 }
 
 /// How virtual gears behave.
@@ -74,10 +68,6 @@ pub struct GearsConfig {
     pub circumference: f64,
     /// The mode a ride begins in. Default synchro.
     pub mode: ShiftMode,
-    /// The cadence that automatic shifting aims for. Default 85 rpm.
-    pub cadence: Rpm,
-    /// How soon it shifts. Default normal.
-    pub eagerness: Eagerness,
     /// Metres the trainer's wheel goes in a turn of the cranks, until it has been
     /// measured. Default 7.5: 50 × 14 and 2.1 m, as measured on a KICKR CORE 2 with
     /// a Zwift Cog.
@@ -113,8 +103,6 @@ impl Default for GearsConfig {
             gearing: Gearing::compact_road(),
             circumference: 2.136,
             mode: ShiftMode::default(),
-            cadence: Rpm(85.0),
-            eagerness: Eagerness::default(),
             development: 7.5,
             trainer_mass: 80.0,
             flywheel: 62.0,
@@ -135,8 +123,6 @@ pub enum ShiftReason {
     Start,
     /// The rider.
     Rider,
-    /// Automatic shifting.
-    Automatic,
 }
 
 /// What there is to show.
@@ -166,8 +152,6 @@ pub struct GearStatus {
 pub struct Riding {
     /// The gradient to be felt.
     pub grade: GradePercent,
-    /// That of the next few seconds of road, if it is known.
-    pub ahead: Option<GradePercent>,
     /// Whether the load must be light: the cranks do not turn, or nobody knows, or
     /// the trainer is gone.
     pub is_light: bool,
@@ -190,6 +174,8 @@ const SLOW: f64 = 6.0;
 const STANDING: MetresPerSecond = MetresPerSecond(2.0);
 /// Power with which a rider is assumed to set off, in W for each kg that moves.
 const START_POWER: f64 = 1.8;
+/// And the cadence.
+const START_CADENCE: f64 = 85.0;
 
 /// The gears of a ride, and the road they make of the one that is ridden.
 #[derive(Debug, Clone)]
@@ -199,7 +185,6 @@ pub struct VirtualGears {
     gears: Gears,
     gear: Gear,
     mode: ShiftMode,
-    automatic: Automatic,
     /// The gear is one that the rider chose, or rode in before: it stays when the
     /// bicycle sets off.
     is_chosen: bool,
@@ -207,7 +192,6 @@ pub struct VirtualGears {
     trim: Trim,
     /// Cadence of the last seconds, the latest last.
     cadence: Vec<(Rpm, Instant)>,
-    power: Option<(Watts, Instant)>,
     /// The road last asked for, and the last one the trainer is known to have taken.
     asked: SimulationParameters,
     taken: SimulationParameters,
@@ -230,12 +214,10 @@ impl VirtualGears {
         let mut made = Self {
             gear: gears.all()[0],
             mode: config.mode,
-            automatic: Automatic::new(config.cadence, config.eagerness),
             is_chosen: false,
             development: Development::new(config.development),
             trim: Trim::new(config.flywheel),
             cadence: Vec::new(),
-            power: None,
             asked: SimulationParameters::default(),
             taken: SimulationParameters::default(),
             allowance: 0.0,
@@ -253,14 +235,9 @@ impl VirtualGears {
 
     // ---- What is measured ----------------------------------------------------------
 
-    /// The power that counts for the ride. `is_stand_in`: of another meter while the
-    /// chosen one is lost; nothing is learned from that.
-    pub fn power(&mut self, watts: Watts, is_stand_in: bool, at: Instant) {
-        self.power = Some((watts, at));
-        self.automatic.power(watts, at);
-        if is_stand_in {
-            return;
-        }
+    /// The power according to the meter that was chosen for the ride. Not that of
+    /// another one that stands in for it: the trainer is compared with this.
+    pub fn power(&mut self, watts: Watts, at: Instant) {
         let cadence = self.cadence_at(at);
         let speed = cadence.map(|rpm| self.wheel_speed(rpm));
         let expected = speed.map(|speed| (speed, self.force_at(&self.asked, speed) * speed));
@@ -286,24 +263,24 @@ impl VirtualGears {
 
     /// Shifts by so many gears, up if positive: through the sequence, or in manual mode
     /// through the sprockets. False if there is none further on.
-    pub fn shift(&mut self, by: i8, now: Instant) -> bool {
+    pub fn shift(&mut self, by: i8) -> bool {
         let mut gear = self.gear;
         for _ in 0..by.unsigned_abs() {
             gear = self.next(gear, by > 0).unwrap_or(gear);
         }
-        self.shift_by_hand(gear, now)
+        self.shift_by_hand(gear)
     }
 
     /// Goes to the next larger chainring, or to the next smaller one if `by` is
     /// negative, the sprocket staying. False if there is none.
-    pub fn shift_front(&mut self, by: i8, now: Instant) -> bool {
+    pub fn shift_front(&mut self, by: i8) -> bool {
         self.gears
             .front(self.gear, by > 0)
-            .is_some_and(|gear| self.shift_by_hand(gear, now))
+            .is_some_and(|gear| self.shift_by_hand(gear))
     }
 
-    fn shift_by_hand(&mut self, gear: Gear, now: Instant) -> bool {
-        let is_done = self.go_to(gear, ShiftReason::Rider, now);
+    fn shift_by_hand(&mut self, gear: Gear) -> bool {
+        let is_done = self.go_to(gear, ShiftReason::Rider);
         self.is_chosen |= is_done;
         is_done
     }
@@ -332,22 +309,16 @@ impl VirtualGears {
     fn next(&self, gear: Gear, is_up: bool) -> Option<Gear> {
         match self.mode {
             ShiftMode::Manual => self.gears.rear(gear, is_up),
-            ShiftMode::Synchro | ShiftMode::Automatic => self.gears.next(gear, is_up),
+            ShiftMode::Synchro => self.gears.next(gear, is_up),
         }
     }
 
-    fn go_to(&mut self, gear: Gear, reason: ShiftReason, now: Instant) -> bool {
+    fn go_to(&mut self, gear: Gear, reason: ShiftReason) -> bool {
         if gear == self.gear {
             return false;
         }
-        let ratio = self.gear.ratio() / gear.ratio();
+        self.eased_to *= (gear.ratio() / self.gear.ratio()).min(1.0);
         self.gear = gear;
-        self.eased_to *= (1.0 / ratio).min(1.0);
-        // At a start nothing turns yet that would slow down.
-        if reason != ShiftReason::Start {
-            self.automatic
-                .shifted(ratio, reason == ShiftReason::Rider, now);
-        }
         self.shifts.push(reason);
         true
     }
@@ -358,24 +329,19 @@ impl VirtualGears {
     pub fn begin(&mut self, grade: GradePercent, speed: MetresPerSecond, now: Instant) {
         self.at = now;
         self.allowance = 0.0;
-        // Only automatic shifting looks for the gear again after a stop; else it is up to
-        // the rider, once there is a gear at all.
+        // Once there is a gear it is up to the rider, also after a stop.
         if speed < STANDING && !self.is_chosen {
-            self.go_to(self.gear_to_start(grade), ShiftReason::Start, now);
+            self.go_to(self.gear_to_start(grade), ShiftReason::Start);
         }
-        self.is_chosen = self.mode != ShiftMode::Automatic;
+        self.is_chosen = true;
     }
 
-    /// The road to tell the trainer now, for the gradient that is to be felt. Shifts
-    /// first, if that is due.
+    /// The road to tell the trainer now, for the gradient that is to be felt.
     pub fn road(&mut self, riding: Riding, now: Instant) -> SimulationParameters {
         let passed = now.millis_since(self.at).min(LONGEST_STEP_MS);
         self.at = now;
         self.trim.advance(passed);
         let cadence = self.cadence_at(now);
-        if self.mode == ShiftMode::Automatic {
-            self.shift_by_itself(&riding, cadence, now);
-        }
 
         let (full, is_beyond) = self.scale().road(&self.riding, riding.grade, &self.config);
         self.is_beyond_trainer = is_beyond && !riding.is_light;
@@ -527,42 +493,13 @@ impl VirtualGears {
         share.clamp(0.0, 1.0).powi(2)
     }
 
-    fn shift_by_itself(&mut self, riding: &Riding, cadence: Option<Rpm>, now: Instant) {
-        let makes_power = self
-            .power
-            .is_some_and(|(watts, at)| watts.0 > 0 && now.millis_since(at) <= LIFETIME_MS);
-        let (up, down) = (self.next(self.gear, true), self.next(self.gear, false));
-        let step = |other: Option<Gear>| Some((other?.ratio() / self.gear.ratio()).ln().abs());
-        let way = self.automatic.decide(
-            &Circumstances {
-                cadence: cadence.filter(|_| makes_power && !riding.is_light),
-                is_slowing: self.is_slowing(),
-                is_speeding_up: self.is_speeding_up(),
-                grade: riding.grade,
-                ahead: riding.ahead,
-                // A harder gear would be no harder.
-                step_up: step(up).filter(|_| !self.is_beyond_trainer),
-                step_down: step(down),
-            },
-            now,
-        );
-        let gear = match way {
-            Some(Way::Up) => up,
-            Some(Way::Down) => down,
-            None => None,
-        };
-        if let Some(gear) = gear {
-            self.go_to(gear, ShiftReason::Automatic, now);
-        }
-    }
-
-    /// The gear in which a rider sets off on this slope: the one for the cadence he
-    /// likes at the speed that a moderate power gives there.
+    /// The gear in which a rider sets off on this slope: the one for a usual
+    /// cadence at the speed that a moderate power gives there.
     fn gear_to_start(&self, grade: GradePercent) -> Gear {
         let mut bike = VirtualBike::new(self.riding);
         let power = Watts::rounded(self.riding.mass * START_POWER);
         bike.advance(power, grade, core::time::Duration::from_secs(300));
-        let turns = f64::from(self.config.cadence.0.max(1.0)) / 60.0;
+        let turns = START_CADENCE / 60.0;
         self.gears
             .nearest(f64::from(bike.speed().0) / turns / self.config.circumference)
     }

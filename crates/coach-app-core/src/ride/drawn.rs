@@ -285,7 +285,6 @@ fn gears(status: GearStatus) -> LiveGears {
     let (mode, mode_text) = match status.mode {
         ShiftMode::Manual => (ShiftingWord::Manual, "Manual"),
         ShiftMode::Synchro => (ShiftingWord::Synchro, "Synchro"),
-        ShiftMode::Automatic => (ShiftingWord::Automatic, "Automatic"),
     };
     LiveGears {
         text: status.gear.to_string(),

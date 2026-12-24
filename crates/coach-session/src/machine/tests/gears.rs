@@ -95,34 +95,6 @@ fn hills() -> Result<RideMode, Box<dyn core::error::Error>> {
 }
 
 #[test]
-fn on_a_climb_automatic_shifts_down_and_the_cadence_stays() -> TestResult {
-    let mut ride = Ride::new(hills()?, geared(ShiftMode::Automatic))?;
-    ride.run(60);
-    let flat = ride.gear().ok_or("no gear")?;
-    // Well up the climb.
-    let (mut least, mut climbing) = (f32::INFINITY, flat);
-    while let Some(course) = ride.bench.machine.snapshot().course {
-        if ride.bench.machine.snapshot().distance > Some(Metres(2200.0)) {
-            break;
-        }
-        ride.second();
-        if course.gradient.0 > 6.9 {
-            least = least.min(ride.plant.cadence().0);
-            climbing = ride.gear().ok_or("no gear")?;
-        }
-    }
-    assert!(climbing.ratio() < flat.ratio() * 0.7, "{flat} {climbing}");
-    assert!(least > 58.0, "{least}");
-    assert!((72.0..99.0).contains(&ride.plant.cadence().0));
-    assert!(
-        ride.records()
-            .iter()
-            .any(|g| g.reason == GearReason::Automatic)
-    );
-    Ok(())
-}
-
-#[test]
 fn a_shift_changes_the_road_that_is_asked_for() -> TestResult {
     let mut ride = Ride::new(
         RideMode::slope(GradePercent(4.0)),
@@ -337,7 +309,7 @@ impl Bench {
 
 #[test]
 fn a_press_on_a_shifter_is_a_shift() -> TestResult {
-    for mode in [ShiftMode::Synchro, ShiftMode::Automatic, ShiftMode::Manual] {
+    for mode in [ShiftMode::Synchro, ShiftMode::Manual] {
         let ride = RideMode::slope(GradePercent(1.0));
         let start = |devices| Bench::in_mode(ride.clone(), devices, Roles::default(), geared(mode));
         let (mut pressed, mut asked) = (start(with_pod())?, start(devices())?);
@@ -395,7 +367,7 @@ fn without_gears_a_free_step_still_releases() -> TestResult {
     let mut bench = Bench::riding(310)?;
     assert_eq!(bench.orders().last(), Some(&RELEASED));
     assert_eq!(bench.machine.snapshot().gears, None);
-    bench.command(RideCommand::SetShifting(ShiftMode::Automatic));
+    bench.command(RideCommand::SetShifting(ShiftMode::Manual));
     let is_refused = |(_, effect): &(u64, Effect)| *effect == Effect::Refuse(Refusal::NoGears);
     assert!(bench.effects.iter().any(is_refused));
     Ok(())

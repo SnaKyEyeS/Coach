@@ -363,7 +363,7 @@ fn every_command_and_choice_can_be_sent() {
         RideAction::Shift { by: 1 },
         RideAction::ShiftFront { by: -1 },
         RideAction::SetShifting {
-            mode: ShiftingWord::Automatic,
+            mode: ShiftingWord::Manual,
         },
         RideAction::SwitchPowerSource,
         RideAction::ToggleMatching,

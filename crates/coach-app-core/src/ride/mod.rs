@@ -543,8 +543,6 @@ pub enum ShiftingWord {
     Manual,
     /// The rider, up and down one sequence; the chainring follows.
     Synchro,
-    /// The app, by cadence.
-    Automatic,
 }
 
 /// The last minutes of the ride, a value for each second ridden.
@@ -746,7 +744,6 @@ impl App {
             RideAction::SetShifting { mode } => RideCommand::SetShifting(match mode {
                 ShiftingWord::Manual => ShiftMode::Manual,
                 ShiftingWord::Synchro => ShiftMode::Synchro,
-                ShiftingWord::Automatic => ShiftMode::Automatic,
             }),
             RideAction::SwitchPowerSource => RideCommand::SwitchReference,
             RideAction::ToggleMatching => RideCommand::ToggleMatching,

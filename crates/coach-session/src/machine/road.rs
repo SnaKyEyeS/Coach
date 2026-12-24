@@ -17,9 +17,6 @@ use crate::snapshot::CourseProgress;
 /// Stretch of road over which the gradient is averaged.
 const SMOOTHING: Metres = Metres(20.0);
 
-/// How far ahead automatic shifting looks.
-const AHEAD_SECONDS: f64 = 5.0;
-
 /// Where the rider is.
 #[derive(Debug, Clone)]
 pub(super) struct Road {
@@ -76,17 +73,6 @@ impl Road {
             GradePercent(0.0)
         } else {
             course.gradient_at(self.distance(), SMOOTHING)
-        })
-    }
-
-    /// Gradient of the course where the rider will be in some seconds.
-    pub(super) fn ahead(&self) -> Option<GradePercent> {
-        let course = self.course.as_ref()?;
-        let further = Metres(self.distance().0 + f64::from(self.speed().0) * AHEAD_SECONDS);
-        Some(if course.is_over_at(further) {
-            GradePercent(0.0)
-        } else {
-            course.gradient_at(further, SMOOTHING)
         })
     }
 

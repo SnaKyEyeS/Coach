@@ -497,38 +497,9 @@ pub static SHIFTING_MODE: Setting<String> = Setting::choice(
             "Synchro: you shift up or down, the chainring follows",
         ),
         option(
-            "automatic",
-            "Automatic: the app shifts to keep your cadence",
-        ),
-        option(
             "manual",
             "Manual: you shift chainrings and sprockets separately",
         ),
-    ],
-);
-
-/// The cadence that automatic shifting keeps.
-pub static PREFERRED_CADENCE: Setting<i64> = Setting::integer(
-    "ride.preferred_cadence",
-    "Preferred cadence",
-    "Automatic shifting keeps your cadence near this. Every ride also sets off in the gear \
-     for it.",
-    85,
-    (60, 110),
-    "rpm",
-);
-
-/// How closely it is kept.
-pub static SHIFTING_EAGERNESS: Setting<String> = Setting::choice(
-    "ride.shifting_eagerness",
-    "How soon it shifts by itself",
-    "Automatic shifting only: sooner keeps your cadence closer, later leaves you in a gear \
-     for longer.",
-    "normal",
-    &[
-        option("calm", "Late: fewer shifts"),
-        option("normal", "Normal"),
-        option("eager", "Soon: more shifts"),
     ],
 );
 
@@ -673,8 +644,6 @@ pub static ALL: &[&SettingSpec] = &[
     &GRADIENT_FELT.spec,
     &VIRTUAL_GEARS.spec,
     &SHIFTING_MODE.spec,
-    &PREFERRED_CADENCE.spec,
-    &SHIFTING_EAGERNESS.spec,
     &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
