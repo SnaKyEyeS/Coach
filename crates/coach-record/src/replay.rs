@@ -168,7 +168,10 @@ impl Ride {
     pub fn shape(&self) -> Vec<(Duration, Option<f64>)> {
         const SHORTEST_S: usize = 60;
         const MOST: usize = 24;
-        let series: Vec<_> = self.seconds().map(|second| (second.at, second.power)).collect();
+        let series: Vec<_> = self
+            .seconds()
+            .map(|second| (second.at, second.power))
+            .collect();
         if self.laps().nth(1).is_none() {
             let powers: Vec<_> = series.iter().map(|(_, power)| *power).collect();
             return metrics::stretches(&powers, SHORTEST_S, MOST)

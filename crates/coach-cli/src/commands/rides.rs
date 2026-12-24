@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
+use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_record::RideSummary;
 use coach_record::recover::finalise;
 use coach_record::store::{RideDir, RideStore};
 use coach_session::format::clock;
-use coach_session::recover_unfinished;
 
 use super::{last_word, say};
 use crate::Result;
@@ -39,48 +39,27 @@ pub(crate) enum FilesCommand {
 
 /// Carries out one of them.
 pub(crate) fn run(command: &FilesCommand, is_simulated: bool) -> Result<()> {
-    let store = |dir: &Option<PathBuf>| store(dir.as_deref(), is_simulated);
+    let dir = |dir: &Option<PathBuf>| rides_dir(dir.as_deref(), is_simulated);
+    let store = |given: &Option<PathBuf>| dir(given).map(RideStore::new);
     match command {
         FilesCommand::Rides { rides_dir } => list(&store(rides_dir)?),
         FilesCommand::Export { ride, rides_dir } => export(&store(rides_dir)?, ride),
-        FilesCommand::Recover { rides_dir } => recover(&store(rides_dir)?),
+        FilesCommand::Recover { rides_dir } => recover(dir(rides_dir)?),
     }
 }
 
-/// Where rides are kept, in Coach's data directory.
-const RIDES_DIR: &str = "rides";
-/// The same for simulated rides, which must never mix with real ones.
-const SIMULATED_RIDES_DIR: &str = "sim-rides";
-
-/// The ride store: in `dir`, or in the user's data directory. Simulated rides are
-/// kept apart from real ones.
-pub(crate) fn store(dir: Option<&Path>, is_simulated: bool) -> Result<RideStore> {
-    let dir = match dir {
-        Some(dir) => dir.to_owned(),
-        None => {
-            let name = if is_simulated {
-                SIMULATED_RIDES_DIR
-            } else {
-                RIDES_DIR
-            };
-            data_dir()
-                .ok_or("no home directory: give --rides-dir")?
-                .join(name)
-        }
-    };
-    Ok(RideStore::new(dir))
-}
-
-/// Coach's directory for user data, by the XDG convention.
-fn data_dir() -> Option<PathBuf> {
-    let absolute = |name| {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    absolute("XDG_DATA_HOME")
-        .or_else(|| Some(absolute("HOME")?.join(".local/share")))
-        .map(|data| data.join("coach"))
+/// Where rides are kept: in `dir`, or in the user's data directory. Simulated
+/// rides are kept apart from real ones.
+pub(crate) fn rides_dir(dir: Option<&Path>, is_simulated: bool) -> Result<PathBuf> {
+    if let Some(dir) = dir {
+        return Ok(dir.to_owned());
+    }
+    let data = DataDir::of_user()?;
+    Ok(if is_simulated {
+        data.simulated_rides()
+    } else {
+        data.rides()
+    })
 }
 
 fn name(ride: &RideDir) -> String {
@@ -162,27 +141,34 @@ fn export(store: &RideStore, selector: &str) -> Result<()> {
     Ok(())
 }
 
-/// Finalises the rides that were not finished.
-fn recover(store: &RideStore) -> Result<()> {
-    let recovered = recover_unfinished(store)?;
+/// Saves the rides that were not finished, as the app does it.
+fn recover(rides: PathBuf) -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let app = App::launch(Options {
+        index_rides: false,
+        ..Options::new(
+            DataDir::at(scratch.path()).with_rides(rides),
+            // None is remembered, so none is looked for.
+            DeviceSource::Simulated { seed: 0 },
+        )
+    })?;
+    let unfinished = app.launched().latest().unfinished.clone();
     let mut failures = 0;
-    for ride in &recovered {
-        match &ride.result {
-            Ok(finalised) => say(format_args!(
-                "{}: saved, {}",
-                name(&ride.dir),
-                clock(finalised.summary.timer)
-            ))?,
+    for ride in unfinished.iter().rev() {
+        let name = &ride.directory;
+        match app.save_unfinished(name).wait() {
+            Ok(_) => say(format_args!("{name}: saved, {}", ride.ridden.text))?,
             Err(error) => {
-                failures += u32::from(!matches!(
-                    error,
-                    coach_record::recover::FinaliseError::NothingToRecover
-                ));
-                say(format_args!("{}: {error}", name(&ride.dir)))?;
+                failures += 1;
+                say(format_args!("{name}: {error}"))?;
             }
         }
     }
-    say(format_args!("{} unfinished ride(s)", recovered.len()))?;
+    // Those that cannot even be read.
+    for notice in app.notices().latest().notices.iter() {
+        say(&notice.text)?;
+    }
+    say(format_args!("{} unfinished ride(s)", unfinished.len()))?;
     if failures > 0 {
         return Err(format!("{failures} ride(s) could not be saved").into());
     }

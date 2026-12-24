@@ -1,0 +1,763 @@
+//! The devices: those remembered, those around, and what they say now.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_core::gatt::service as svc;
+use coach_core::model::{Device, DeviceRole, Source};
+use coach_core::sample::Capability;
+use coach_core::units::Instant;
+use coach_devices::hub::{DeviceState, LeaseState, Link, Timed, found};
+use coach_devices::profile::is_usable;
+use coach_devices::select::{SelectError, find, one_of_each_kind, scan_for};
+use coach_devices::transport::Discovery;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core, lock};
+use crate::error::{AppError, Result};
+use crate::prepare;
+use crate::reply::{Reply, Watch};
+
+/// How long a search listens.
+const SEARCH: Duration = Duration::from_secs(30);
+/// How often what the devices measure is shown.
+const READINGS_PACE: Duration = Duration::from_secs(1);
+/// How old a value may be to be shown.
+const FRESH_MS: u64 = 4000;
+/// How long to listen for devices named, and for whatever is around.
+const FIND: Duration = Duration::from_secs(12);
+const LOOK_AROUND: Duration = Duration::from_secs(8);
+
+/// The devices.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct DevicesState {
+    /// Those remembered, in the order they were first used.
+    pub remembered: Arc<[DeviceCard]>,
+    /// Those a search has found that are not remembered.
+    pub nearby: Arc<[NearbyDevice]>,
+    /// The search.
+    pub search: Search,
+    /// The status bar: who sets the resistance, gives the power and the heart
+    /// rate.
+    pub status: Arc<[StatusItem]>,
+}
+
+/// Where a search for devices stands.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Search {
+    /// None is going on.
+    #[default]
+    Idle,
+    /// Looking.
+    Searching,
+    /// It could not be done. Why.
+    Failed(String),
+}
+
+/// How a device is connected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Connection {
+    /// Connected, and what it is needed for arrives.
+    Connected,
+    /// Connected, but it says nothing.
+    Silent,
+    /// Not in reach yet; it is connected as soon as it is.
+    Searching,
+    /// It was connected and dropped out; it is connected again as soon as it is
+    /// back.
+    Lost,
+}
+
+/// The value that shows that a device works.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum LiveValue {
+    /// In watts.
+    #[serde(rename = "power_w")]
+    Power(i16),
+    /// In beats per minute.
+    #[serde(rename = "heart_rate")]
+    HeartRate(u16),
+    /// In revolutions per minute.
+    #[serde(rename = "cadence_rpm")]
+    Cadence(f32),
+    /// In °C.
+    #[serde(rename = "temperature_c")]
+    Temperature(f32),
+}
+
+impl std::fmt::Display for LiveValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Power(watts) => write!(f, "{watts} W"),
+            Self::HeartRate(bpm) => write!(f, "{bpm} bpm"),
+            Self::Cadence(rpm) => write!(f, "{rpm:.0} rpm"),
+            Self::Temperature(celsius) => write!(f, "{celsius:.1} °C"),
+        }
+    }
+}
+
+/// What the devices measure now. Apart from what else there is to say about them,
+/// because it changes every second.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ReadingsState {
+    /// One for each device that says something.
+    pub devices: Vec<DeviceReading>,
+}
+
+impl ReadingsState {
+    /// What a device measures.
+    #[must_use]
+    pub fn of(&self, address: &str) -> Option<LiveValue> {
+        let reading = self.devices.iter().find(|r| r.address == address);
+        reading.map(|reading| reading.value)
+    }
+}
+
+/// What one device measures now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceReading {
+    /// The device's address.
+    pub address: String,
+    /// The value that shows that it works.
+    pub value: LiveValue,
+    /// That as text: "172 W".
+    pub text: String,
+}
+
+/// What a device is used for, as one choice for the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceUse {
+    /// Its power is that of the ride, and its cadence as long as it gives one: a
+    /// ride takes the cadence from the power reference by itself, and from the
+    /// trainer when that is lost. A role of its own would take the second away.
+    Power,
+    /// It is the trainer that is controlled.
+    Trainer,
+    /// It gives the heart rate.
+    HeartRate,
+    /// It gives the cadence only.
+    Cadence,
+    /// It stays connected and has no part of its own.
+    Nothing,
+}
+
+impl DeviceUse {
+    /// Every use.
+    pub const ALL: [Self; 5] = [
+        Self::Power,
+        Self::Trainer,
+        Self::HeartRate,
+        Self::Cadence,
+        Self::Nothing,
+    ];
+
+    /// Its name on the screen.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Power => "Power reference and cadence",
+            Self::Trainer => "Trainer",
+            Self::HeartRate => "Heart rate",
+            Self::Cadence => "Cadence",
+            Self::Nothing => "Not used",
+        }
+    }
+
+    /// The roles it stands for, as far as a device can fill them.
+    fn roles(self, capabilities: &[Capability]) -> Vec<DeviceRole> {
+        let roles: &[DeviceRole] = match self {
+            Self::Power => &[DeviceRole::PowerReference],
+            Self::Trainer => &[DeviceRole::Trainer],
+            Self::HeartRate => &[DeviceRole::HeartRate],
+            Self::Cadence => &[DeviceRole::Cadence],
+            Self::Nothing => &[],
+        };
+        let can = |role: &&DeviceRole| capabilities.contains(&role.capability());
+        roles.iter().filter(can).copied().collect()
+    }
+
+    fn of(roles: &[DeviceRole]) -> Self {
+        let has = |role| roles.contains(&role);
+        if has(DeviceRole::Trainer) {
+            Self::Trainer
+        } else if has(DeviceRole::PowerReference) {
+            Self::Power
+        } else if has(DeviceRole::HeartRate) {
+            Self::HeartRate
+        } else if has(DeviceRole::Cadence) {
+            Self::Cadence
+        } else {
+            Self::Nothing
+        }
+    }
+
+    /// Whether a device can be used so.
+    fn is_possible(self, capabilities: &[Capability]) -> bool {
+        match self {
+            Self::Power => capabilities.contains(&Capability::Power),
+            Self::Trainer => capabilities.contains(&Capability::TrainerControl),
+            Self::HeartRate => capabilities.contains(&Capability::HeartRate),
+            Self::Cadence => capabilities.contains(&Capability::Cadence),
+            Self::Nothing => true,
+        }
+    }
+}
+
+/// A device that is remembered.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceCard {
+    /// Its address, by which commands name it.
+    pub address: String,
+    /// What to call it.
+    pub name: String,
+    /// What it is: "Trainer", "Power meter", "Heart-rate strap".
+    pub kind: String,
+    /// How it is connected.
+    pub connection: Connection,
+    /// Why it cannot be connected, once that was tried.
+    pub problem: Option<String>,
+    /// What it is used for.
+    pub used_as: DeviceUse,
+    /// What it could be used for. Only [`DeviceUse::Nothing`] until it has been
+    /// connected once.
+    pub possible_uses: Vec<DeviceUse>,
+    /// Charge of its battery in percent, now or when last heard; none from a
+    /// device that does not say, such as a trainer on the mains.
+    pub battery_percent: Option<u8>,
+    /// It is lent to a ride and cannot be forgotten now.
+    pub is_in_use: bool,
+}
+
+/// A device that was found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NearbyDevice {
+    /// Its address, by which commands name it.
+    pub address: String,
+    /// Its name.
+    pub name: String,
+    /// What it seems to be, from what it says about itself.
+    pub kind: String,
+    /// How strong it is heard, in dBm.
+    pub signal_dbm: Option<i16>,
+}
+
+/// One entry of the status bar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatusItem {
+    /// What for.
+    pub role: DeviceRole,
+    /// The device that fills the role; none if there is none.
+    pub device: Option<String>,
+    /// How that is connected.
+    pub connection: Option<Connection>,
+}
+
+/// Which device fills each role: the one chosen for it, else the one a ride would
+/// take by itself.
+pub(crate) fn holder(states: &[DeviceState], role: DeviceRole) -> Option<&DeviceState> {
+    let can = |state: &&DeviceState| state.can(role.capability());
+    let is_trainer = |state: &&DeviceState| state.can(Capability::TrainerControl);
+    states
+        .iter()
+        .filter(can)
+        .find(|state| state.known.roles.contains(&role))
+        .or_else(|| match role {
+            DeviceRole::Trainer => states.iter().find(can),
+            // A trainer only relays a strap, and is the last to ask for power.
+            _ => states
+                .iter()
+                .filter(can)
+                .find(|state| !is_trainer(state))
+                .or_else(|| match role {
+                    DeviceRole::PowerReference | DeviceRole::Cadence => states.iter().find(can),
+                    _ => None,
+                }),
+        })
+}
+
+pub(crate) fn connection(state: &DeviceState) -> Connection {
+    match state.link {
+        Link::Connected if state.stale.is_empty() => Connection::Connected,
+        Link::Connected => Connection::Silent,
+        Link::Lost => Connection::Lost,
+        Link::Connecting | Link::Off => Connection::Searching,
+    }
+}
+
+pub(crate) fn display_name(state: &DeviceState) -> String {
+    let known = &state.known;
+    known.label.clone().unwrap_or_else(|| known.name.clone())
+}
+
+fn kind(capabilities: &[Capability]) -> &'static str {
+    let can = |capability| capabilities.contains(&capability);
+    if can(Capability::TrainerControl) {
+        "Trainer"
+    } else if can(Capability::Power) {
+        "Power meter"
+    } else if can(Capability::HeartRate) {
+        "Heart-rate strap"
+    } else if can(Capability::Cadence) {
+        "Cadence sensor"
+    } else if can(Capability::Temperature) {
+        "Temperature sensor"
+    } else {
+        "Device"
+    }
+}
+
+fn advertised_kind(discovery: &Discovery) -> &'static str {
+    [
+        (svc::FITNESS_MACHINE, "Trainer"),
+        (svc::CYCLING_POWER, "Power meter"),
+        (svc::HEART_RATE, "Heart-rate strap"),
+        (svc::ENVIRONMENTAL_SENSING, "Temperature sensor"),
+    ]
+    .into_iter()
+    .find(|(service, _)| discovery.advertises(*service))
+    .map_or("Sensor", |(_, kind)| kind)
+}
+
+fn live(state: &DeviceState, now: Instant) -> Option<LiveValue> {
+    fn fresh<T: Copy>(value: Option<Timed<T>>, now: Instant) -> Option<T> {
+        value
+            .filter(|value| now.millis_since(value.at) <= FRESH_MS)
+            .map(|value| value.value)
+    }
+    let readings = &state.readings;
+    let power = || fresh(readings.power, now).map(|watts| LiveValue::Power(watts.0));
+    let heart_rate = || fresh(readings.heart_rate, now).map(|bpm| LiveValue::HeartRate(bpm.0));
+    let cadence = || fresh(readings.cadence, now).map(|rpm| LiveValue::Cadence(rpm.0));
+    let temperature = || fresh(readings.temperature, now).map(|c| LiveValue::Temperature(c.0));
+    let first = match DeviceUse::of(&state.known.roles) {
+        DeviceUse::HeartRate => heart_rate(),
+        DeviceUse::Cadence => cadence(),
+        _ => None,
+    };
+    first
+        .or_else(power)
+        .or_else(heart_rate)
+        .or_else(cadence)
+        .or_else(temperature)
+}
+
+fn card(state: &DeviceState) -> DeviceCard {
+    let known = &state.known;
+    let possible = |using: &DeviceUse| using.is_possible(&known.capabilities);
+    DeviceCard {
+        address: known.address.clone(),
+        name: display_name(state),
+        kind: kind(&known.capabilities).to_owned(),
+        connection: connection(state),
+        problem: state.error.as_ref().map(ToString::to_string),
+        used_as: DeviceUse::of(&known.roles),
+        possible_uses: DeviceUse::ALL.into_iter().filter(possible).collect(),
+        battery_percent: known.battery_percent,
+        is_in_use: state.lease != LeaseState::Free,
+    }
+}
+
+fn show(core: &Core, states: &[DeviceState]) {
+    let remembered: Arc<[DeviceCard]> = states.iter().map(card).collect();
+    let status = [
+        DeviceRole::Trainer,
+        DeviceRole::PowerReference,
+        DeviceRole::HeartRate,
+    ]
+    .into_iter()
+    .map(|role| {
+        let device = holder(states, role);
+        StatusItem {
+            role,
+            device: device.map(display_name),
+            connection: device.map(connection),
+        }
+    })
+    .collect();
+    core.states.devices.change(|shown| {
+        shown.nearby = shown
+            .nearby
+            .iter()
+            .filter(|near| remembered.iter().all(|card| card.address != near.address))
+            .cloned()
+            .collect();
+        shown.remembered = remembered;
+        shown.status = status;
+    });
+    prepare::show(core);
+}
+
+fn show_readings(core: &Core, states: &[DeviceState]) {
+    let now = core.hub.clock().now();
+    let devices = states.iter().filter_map(|state| {
+        let value = live(state, now)?;
+        Some(DeviceReading {
+            address: state.known.address.clone(),
+            value,
+            text: value.to_string(),
+        })
+    });
+    core.states.readings.publish(ReadingsState {
+        devices: devices.collect(),
+    });
+}
+
+/// Has a command's effect seen when it is answered, not a moment later.
+fn show_now(core: &Core) {
+    let states = Arc::clone(&core.hub.states().borrow());
+    show(core, &states);
+}
+
+/// Gives a device its natural role when it is seen to be up to it for the first
+/// time, unless another has it.
+fn take_natural_role(core: &Core, states: &[DeviceState], state: &DeviceState) {
+    let can = |capability| state.can(capability);
+    let natural: &[DeviceRole] = if can(Capability::TrainerControl) {
+        &[DeviceRole::Trainer]
+    } else if can(Capability::Power) {
+        &[DeviceRole::PowerReference]
+    } else if can(Capability::HeartRate) {
+        &[DeviceRole::HeartRate]
+    } else {
+        &[DeviceRole::Cadence]
+    };
+    for &role in natural {
+        let is_free = states
+            .iter()
+            .all(|other| !other.known.roles.contains(&role));
+        if is_free && can(role.capability()) {
+            // It is there and can do it: nothing to go wrong.
+            let _ = core.hub.assign(role, Some(state.source));
+        }
+    }
+}
+
+/// Whether a device is worth writing down again. When it was last seen changes all
+/// the time: that is noted when something else is, and when the link does.
+fn has_changed(old: &Device, new: &Device) -> bool {
+    let without_time = |device: &Device| Device {
+        last_seen: None,
+        ..device.clone()
+    };
+    without_time(old) != without_time(new)
+}
+
+/// Hands the remembered devices to the hub and follows what becomes of them.
+pub(crate) fn start(app: &App) -> Result<()> {
+    let core = app.core();
+    let known = core.store.read(|reader| reader.all::<Device>())?;
+    for device in &known {
+        core.hub.remember(device.data.clone());
+    }
+    show_now(core);
+    let mut kept: BTreeMap<String, (Device, Link)> = known
+        .into_iter()
+        .map(|record| (record.data.address.clone(), (record.data, Link::Connecting)))
+        .collect();
+    let mut changes = core.hub.states();
+    let core = Arc::downgrade(core);
+    tokio::spawn(async move {
+        let mut readings_due = tokio::time::Instant::now();
+        loop {
+            {
+                let Some(core) = core.upgrade() else { break };
+                let states = Arc::clone(&changes.borrow_and_update());
+                for state in states.iter() {
+                    let old = kept.get(&state.known.address);
+                    let is_first_time = !state.known.capabilities.is_empty()
+                        && old.is_none_or(|(device, _)| device.capabilities.is_empty());
+                    if is_first_time {
+                        take_natural_role(&core, &states, state);
+                    }
+                    let is_news = old.is_none_or(|(device, link)| {
+                        has_changed(device, &state.known) || *link != state.link
+                    });
+                    if is_news {
+                        let device = state.known.clone();
+                        kept.insert(device.address.clone(), (device.clone(), state.link));
+                        App::of(&core)
+                            .submit(move |core| keep(core, device))
+                            .forget();
+                    }
+                }
+                kept.retain(|address, _| states.iter().any(|s| s.known.address == *address));
+                show(&core, &states);
+                let now = tokio::time::Instant::now();
+                if now >= readings_due {
+                    show_readings(&core, &states);
+                    readings_due = now + READINGS_PACE;
+                }
+            }
+            if changes.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Writes a device down, unless it was forgotten meanwhile.
+fn keep(core: &Arc<Core>, device: Device) -> Result<()> {
+    let states = core.hub.states();
+    let address = &device.address;
+    if !states.borrow().iter().any(|s| s.known.address == *address) {
+        return Ok(());
+    }
+    core.store.write(|writer| {
+        let known = writer.all::<Device>()?;
+        match known
+            .iter()
+            .find(|known| known.data.address == device.address)
+        {
+            Some(known) => writer.update(known.id, device, None).map(|_| ()),
+            None => writer.insert(Source::User, device).map(|_| ()),
+        }
+    })?;
+    Ok(())
+}
+
+/// Which devices to look for, for [`App::find_devices`].
+#[derive(Debug, Clone, Default)]
+pub struct Wanted {
+    /// Parts of names, or addresses; none for one of each kind of whatever is
+    /// around.
+    pub selectors: Vec<String>,
+    /// Whether a trainer has to be among them.
+    pub needs_trainer: bool,
+    /// How long to go on searching.
+    pub patience: Duration,
+}
+
+impl App {
+    /// What the devices measure now, once a second.
+    #[must_use]
+    pub fn readings(&self) -> Watch<ReadingsState> {
+        self.core().states.readings.watch()
+    }
+
+    /// The devices.
+    #[must_use]
+    pub fn devices(&self) -> Watch<DevicesState> {
+        self.core().states.devices.watch()
+    }
+
+    /// Looks around for devices, for half a minute. Those remembered are connected
+    /// by themselves and need no search.
+    pub fn search_devices(&self) {
+        self.stop_search();
+        let core = Arc::downgrade(self.core());
+        let Some(this) = core.upgrade() else { return };
+        this.states.devices.change(|state| {
+            state.search = Search::Searching;
+            state.nearby = Arc::default();
+        });
+        let task = this.handle().spawn(async move {
+            let end = match search(&core).await {
+                Ok(()) => Search::Idle,
+                Err(error) => Search::Failed(error.to_string()),
+            };
+            if let Some(core) = core.upgrade() {
+                core.states.devices.change(|state| state.search = end);
+            }
+        });
+        *lock(&this.search) = Some(task.abort_handle());
+    }
+
+    /// Ends a search. What it has found stays.
+    pub fn stop_search(&self) {
+        let core = self.core();
+        if let Some(search) = lock(&core.search).take() {
+            search.abort();
+        }
+        core.states.devices.change(|state| {
+            if state.search == Search::Searching {
+                state.search = Search::Idle;
+            }
+        });
+    }
+
+    /// Uses a device that was found: it is connected and remembered.
+    pub fn remember_device(&self, address: impl Into<String>) -> Reply<()> {
+        let address = address.into();
+        self.submit(move |core| {
+            let shown = core.states.devices.latest();
+            let device = shown
+                .nearby
+                .iter()
+                .find(|device| device.address == address)
+                .ok_or(AppError::UnknownDevice)?;
+            core.hub.remember(Device {
+                address: device.address.clone(),
+                name: device.name.clone(),
+                label: None,
+                capabilities: Vec::new(),
+                roles: Vec::new(),
+                last_seen: None,
+                battery_percent: None,
+            });
+            show_now(core);
+            Ok(())
+        })
+    }
+
+    /// Says what a device is used for. Whoever had the same use loses it.
+    pub fn use_device(&self, address: impl Into<String>, used_as: DeviceUse) -> Reply<()> {
+        let address = address.into();
+        self.submit(move |core| {
+            let state = state_of(core, &address)?;
+            if !used_as.is_possible(&state.known.capabilities) {
+                return Err(coach_devices::hub::HubError::Incapable.into());
+            }
+            for role in &state.known.roles {
+                core.hub.assign(*role, None)?;
+            }
+            for role in used_as.roles(&state.known.capabilities) {
+                core.hub.assign(role, Some(state.source))?;
+            }
+            show_now(core);
+            Ok(())
+        })
+    }
+
+    /// Gives a device a name of the rider's own, or takes it away.
+    pub fn name_device(&self, address: impl Into<String>, name: Option<String>) -> Reply<()> {
+        let address = address.into();
+        self.submit(move |core| {
+            let state = state_of(core, &address)?;
+            core.hub.remember(Device {
+                label: name,
+                ..state.known
+            });
+            show_now(core);
+            Ok(())
+        })
+    }
+
+    /// Forgets a device: it is disconnected and no longer looked for. Refused
+    /// while a ride uses it.
+    pub fn forget_device(&self, address: impl Into<String>) -> Reply<()> {
+        let address = address.into();
+        self.submit(move |core| {
+            let state = state_of(core, &address)?;
+            core.hub.forget(state.source)?;
+            core.store.write(|writer| {
+                let known = writer.all::<Device>()?;
+                let known = known.iter().find(|known| known.data.address == address);
+                known.map_or(Ok(()), |known| writer.delete::<Device>(known.id))
+            })?;
+            show_now(core);
+            Ok(())
+        })
+    }
+
+    /// Searches until everything wanted is there, for development tools: the app
+    /// itself shows what is around and lets the rider choose. `progress` is told
+    /// what is still missing after each round.
+    ///
+    /// # Errors
+    /// What is missing at the end, or why two that fit cannot be told apart.
+    pub async fn find_devices(
+        &self,
+        wanted: &Wanted,
+        mut progress: impl FnMut(&str),
+    ) -> std::result::Result<Vec<Discovery>, String> {
+        let deadline = tokio::time::Instant::now() + wanted.patience;
+        loop {
+            let scan = self.core().hub.scan().await.map_err(|e| e.to_string())?;
+            let missing = if wanted.selectors.is_empty() {
+                let around = scan_for(scan, LOOK_AROUND, |_| None).await;
+                let chosen = one_of_each_kind(around).map_err(|error| match error {
+                    SelectError::SeveralOfAKind { .. } => {
+                        format!("{error}. Name your devices with --device")
+                    }
+                    error => error.to_string(),
+                })?;
+                let has_trainer = chosen.iter().any(|d| d.advertises(svc::FITNESS_MACHINE));
+                if has_trainer || (!wanted.needs_trainer && !chosen.is_empty()) {
+                    return Ok(chosen);
+                }
+                let what = if wanted.needs_trainer {
+                    "trainer"
+                } else {
+                    "sensor"
+                };
+                format!("no {what} found")
+            } else {
+                match find(scan, &wanted.selectors, FIND).await {
+                    Ok(mut found) => {
+                        // Two names may mean the same device.
+                        found.sort_by(|a, b| a.id.cmp(&b.id));
+                        found.dedup_by(|a, b| a.id == b.id);
+                        return Ok(found);
+                    }
+                    Err(SelectError::NotFound(name)) => format!("\"{name}\" not found"),
+                    Err(error) => return Err(error.to_string()),
+                }
+            };
+            if tokio::time::Instant::now() >= deadline {
+                return Err(format!(
+                    "{missing} (is it awake, and not connected to a phone, a head unit or \
+                     another app? `coach scan` lists what is around)"
+                ));
+            }
+            progress(&missing);
+        }
+    }
+}
+
+pub(crate) fn state_of(core: &Core, address: &str) -> Result<DeviceState> {
+    let states = core.hub.states();
+    let state = states
+        .borrow()
+        .iter()
+        .find(|state| state.known.address == address)
+        .cloned();
+    state.ok_or(AppError::UnknownDevice)
+}
+
+async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
+    let scan = match core.upgrade() {
+        Some(core) => core.hub.scan().await,
+        None => return Ok(()),
+    };
+    let mut scan = scan.map_err(AppError::Search)?;
+    let end = tokio::time::Instant::now() + SEARCH;
+    while let Ok(Some(discovery)) = tokio::time::timeout_at(end, scan.recv()).await {
+        let Some(core) = core.upgrade() else { break };
+        // Those the system only remembers are not around, and what cannot be used
+        // (the second of a pair of pedals) would only confuse.
+        if discovery.rssi.is_none() || !is_usable(&discovery) {
+            continue;
+        }
+        let states = core.hub.states();
+        let is_known = states
+            .borrow()
+            .iter()
+            .any(|state| state.known.address == discovery.id.0);
+        if is_known {
+            continue;
+        }
+        let device = NearbyDevice {
+            name: found(&discovery).name,
+            kind: advertised_kind(&discovery).to_owned(),
+            signal_dbm: discovery.rssi,
+            address: discovery.id.0,
+        };
+        core.states.devices.change(|state| {
+            let mut nearby = state.nearby.to_vec();
+            match nearby
+                .iter_mut()
+                .find(|near| near.address == device.address)
+            {
+                Some(near) => *near = device,
+                None => nearby.push(device),
+            }
+            state.nearby = nearby.into();
+        });
+    }
+    Ok(())
+}

@@ -1,0 +1,568 @@
+//! What leaves the process: every state, command, answer and failure is written as
+//! JSON and read back the same, and a client that comes and goes gets what it needs.
+//!
+//! `tests/golden/` has an example of each for whoever writes the interface. After a
+//! change of a type, make them again with
+//! `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test wire`, and look at the
+//! difference: that is what the interface has to follow.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use coach_app_core::CourseChoice;
+use coach_app_core::command::{Answer, CarryOnFrom, Command, Failure, FailureKind};
+use coach_app_core::devices::DeviceUse;
+use coach_app_core::ftp_test::FtpProtocol;
+use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
+use coach_app_core::review::Annotation;
+use coach_app_core::ride::{RideAction, RideStage};
+use coach_app_core::settings::Zoom;
+use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
+use coach_core::model::settings::SettingValue;
+use coach_core::model::{Bike, Change, Draft, Id, LogEntry, ProfileEntry, ProfileValue, Source};
+use coach_core::workout::{Step, Target, Workout};
+use common::{Bench, TODAY};
+use jiff::civil::date;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+fn golden(name: &str) -> PathBuf {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
+    PathBuf::from(path).join(name)
+}
+
+/// Writes and reads a value; returns what was written.
+fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T) -> Value {
+    let text = serde_json::to_string(value).unwrap();
+    let read: T = serde_json::from_str(&text).unwrap_or_else(|error| {
+        panic!("{error}: {}", &text[..text.len().min(2000)]);
+    });
+    assert_eq!(read, *value);
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The name of the variant in JSON.
+fn name(value: &Value) -> String {
+    match value {
+        Value::String(name) => name.clone(),
+        Value::Object(fields) => fields.keys().next().unwrap().clone(),
+        other => panic!("{other}"),
+    }
+}
+
+/// Long lists say nothing more than their beginning.
+fn shorten(value: &mut Value) {
+    const MOST: usize = 3;
+    match value {
+        Value::Array(items) => {
+            items.truncate(MOST);
+            items.iter_mut().for_each(shorten);
+        }
+        Value::Object(fields) => fields.values_mut().for_each(shorten),
+        _ => {}
+    }
+}
+
+/// Holds an example file to the types: it reads as `T`, which writes the same.
+fn check_golden<T: Serialize + DeserializeOwned>(file: &str, examples: &BTreeMap<String, Value>) {
+    let path = golden(file);
+    if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = serde_json::to_string_pretty(examples).unwrap();
+        std::fs::write(&path, text + "\n").unwrap();
+    }
+    let text = std::fs::read_to_string(&path).unwrap();
+    let kept: BTreeMap<String, Value> = serde_json::from_str(&text).unwrap();
+    let names = |examples: &BTreeMap<String, Value>| -> BTreeSet<String> {
+        examples.keys().cloned().collect()
+    };
+    assert_eq!(names(&kept), names(examples), "{file}: make it again");
+    for (name, example) in &kept {
+        let read: T = serde_json::from_value(example.clone())
+            .unwrap_or_else(|error| panic!("{file}, {name}: {error}"));
+        // Through text: that is how short numbers stay short.
+        let written = serde_json::to_string(&read).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&written).unwrap(),
+            *example,
+            "{file}, {name}: the type has changed, make it again"
+        );
+    }
+}
+
+fn id<T>(name: &str) -> Id<T> {
+    Id::derived("2026-12-22T17:00:00Z".parse().unwrap(), name)
+}
+
+/// One of every command. The match below does not compile if one is missing there;
+/// the count does not add up if one is missing here.
+#[expect(clippy::too_many_lines, reason = "one for each command")]
+fn commands() -> Vec<Command> {
+    use Command as C;
+    let directory = || "2026-12-22T17-00-00Z".to_owned();
+    let address = || "00:11:22:33:44:55".to_owned();
+    let (first, last) = (date(2026, 12, 1), date(2026, 12, 31));
+    let workout = Workout::new("Tempo")
+        .step(Step::new(Duration::from_secs(1200), Target::percent(80.0)).with_cue("Steady"));
+    vec![
+        C::CarryOn {
+            directory: directory(),
+            from: CarryOnFrom::SameSecond,
+        },
+        C::SaveUnfinished {
+            directory: directory(),
+        },
+        C::DiscardUnfinished {
+            directory: directory(),
+        },
+        C::SearchDevices,
+        C::StopSearch,
+        C::RememberDevice { address: address() },
+        C::UseDevice {
+            address: address(),
+            used_as: DeviceUse::Power,
+        },
+        C::NameDevice {
+            address: address(),
+            name: Some("My pedals".to_owned()),
+        },
+        C::ForgetDevice { address: address() },
+        C::ShowWeeks {
+            from: first,
+            weeks: 5,
+        },
+        C::ShowThisWeek,
+        C::WeeksBetween { first, last },
+        C::PlannedSession { id: id("session") },
+        C::MoveSession {
+            id: id("session"),
+            to: last,
+        },
+        C::SkipSession { id: id("session") },
+        C::RestoreSession { id: id("session") },
+        C::DeleteSession { id: id("session") },
+        C::FulfilSession {
+            id: id("session"),
+            ride: id("ride"),
+        },
+        C::OpenRide { id: id("ride") },
+        C::CloseRide,
+        C::RideReview {
+            id: id("ride"),
+            points: 300,
+        },
+        C::RidesBetween { first, last },
+        C::AnnotateRide {
+            id: id("ride"),
+            annotation: Annotation::Effort(Some(7)),
+        },
+        C::AnswerPublication {
+            id: id("ride"),
+            publish: false,
+        },
+        C::FitFile { id: id("ride") },
+        C::DeleteRide { id: id("ride") },
+        C::ReindexRides,
+        C::ImportFile {
+            path: "/home/rider/tempo.zwo".to_owned(),
+        },
+        C::CheckWorkout {
+            json: workout.to_json(),
+        },
+        C::LibraryWorkout { id: id("workout") },
+        C::Schedule {
+            workout: id("workout"),
+            date: last,
+        },
+        C::DeleteWorkout { id: id("workout") },
+        C::DeleteCourse { id: id("course") },
+        C::PlanOverview { id: id("plan") },
+        C::ExportPlan { id: id("plan") },
+        C::ArchivePlan {
+            id: id("plan"),
+            is_archived: true,
+        },
+        C::DeletePlan { id: id("plan") },
+        C::SetFigure {
+            value: ProfileValue::Ftp(200),
+            from: Some(first),
+        },
+        C::RemoveFigure { id: id("figure") },
+        C::SetBike {
+            bike: Bike::road("Road bike"),
+        },
+        C::Accept { id: id("proposal") },
+        C::Decline {
+            id: id("proposal"),
+            note: "Not now.".to_owned(),
+        },
+        C::ProposeAsCoach {
+            draft: Draft {
+                changes: vec![Change::MoveSession {
+                    id: id("session"),
+                    revision: Some(1),
+                    to: last,
+                }],
+                reason: "You cannot ride on Friday.".to_owned(),
+                evidence: vec!["You said so.".to_owned()],
+                about: None,
+                expires_at: Some("2026-12-25T00:00:00Z".parse().unwrap()),
+            },
+        },
+        C::CoachLog { first, last },
+        C::AddLogEntry {
+            source: Source::User,
+            entry: LogEntry {
+                date: last,
+                text: "Slept badly.".to_owned(),
+                links: Vec::new(),
+            },
+        },
+        C::Choose {
+            ride: RideChoice::Session(id("session")),
+        },
+        C::ChoosePlace {
+            place: Place::Course(CourseChoice::Library(id("course"))),
+        },
+        C::ChoosePowerSource {
+            source: PowerSource::PowerMeter,
+        },
+        C::ChooseIntensity { percent: 95 },
+        C::OverrideRide {
+            overrides: RideOverrides {
+                ftp_w: Some(190),
+                ..RideOverrides::default()
+            },
+        },
+        C::StartRide,
+        C::Act {
+            action: RideAction::Harder(1),
+        },
+        C::RideTrace,
+        C::LeaveRide,
+        C::ShowFitness { days: 90 },
+        C::FitnessBetween { first, last },
+        C::SetSetting {
+            key: "interface.zoom".to_owned(),
+            value: SettingValue::Integer(110),
+        },
+        C::ResetSetting {
+            key: "interface.zoom".to_owned(),
+        },
+        C::Zoom { zoom: Zoom::In },
+        C::DismissNotice { id: 1 },
+        C::FillWithDemo,
+    ]
+}
+
+#[test]
+fn every_command_and_choice_can_be_sent() {
+    let examples: BTreeMap<String, Value> = commands()
+        .iter()
+        .map(|command| {
+            let json = round_trip(command);
+            (name(&json), json)
+        })
+        .collect();
+    // Serde names every variant it knows when it is given one it does not.
+    let unknown = serde_json::from_str::<Command>("\"no_such_command\"");
+    let known = unknown.unwrap_err().to_string().matches('`').count() / 2 - 1;
+    assert_eq!(examples.len(), known, "a command has no example");
+    check_golden::<Command>("commands.json", &examples);
+
+    let hill = CourseChoice::MadeUp(vec![(500.0, 0.0), (800.0, 6.0)]);
+    for ride in [
+        RideChoice::Workout(id("workout")),
+        RideChoice::Given(Box::new(FtpProtocol::Ramp.workout())),
+        RideChoice::FtpTest(FtpProtocol::TwentyMinutes),
+        RideChoice::Free,
+        RideChoice::Slope(3.0),
+        RideChoice::Level(40.0),
+        RideChoice::Course(hill),
+    ] {
+        round_trip(&ride);
+    }
+    for place in [Place::Numbers, Place::World("The Holloway".to_owned())] {
+        round_trip(&place);
+    }
+    for action in [
+        RideAction::Start,
+        RideAction::Pause,
+        RideAction::Resume,
+        RideAction::TogglePause,
+        RideAction::SkipStep,
+        RideAction::Back,
+        RideAction::ExtendStep(60),
+        RideAction::SwitchPowerSource,
+        RideAction::ToggleMatching,
+        RideAction::Mark("note".to_owned()),
+        RideAction::Save,
+        RideAction::Discard,
+    ] {
+        round_trip(&action);
+    }
+    for annotation in [
+        Annotation::Title(None),
+        Annotation::Feel(Some(5)),
+        Annotation::Note("Good.".to_owned()),
+    ] {
+        round_trip(&annotation);
+    }
+}
+
+/// Every state in every stage of a ride, and the answers and failures on the way.
+#[tokio::test(start_paused = true)]
+async fn every_state_answer_and_failure_can_be_sent() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let mut states: BTreeMap<String, Value> = BTreeMap::new();
+    let mut take = |name: &str| {
+        for snapshot in app.changed_since(&Revisions::new()) {
+            let mut json = round_trip(&snapshot);
+            shorten(&mut json);
+            let area = self::name(&json["state"]);
+            states.insert(format!("{area}, {name}"), json);
+        }
+    };
+    take("empty");
+    app.fill_with_demo().await.unwrap();
+    let mut answers: BTreeMap<String, Value> = BTreeMap::new();
+    let mut ask = async |command: Command| {
+        let answer = app.dispatch(command).await.unwrap();
+        let mut json = round_trip(&answer);
+        shorten(&mut json);
+        answers.insert(name(&json), json);
+        answer
+    };
+    let (first, last) = (date(2026, 12, 1), date(2026, 12, 31));
+    ask(Command::SearchDevices).await;
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    let workout = app.library().latest().workouts[2].id;
+    ask(Command::PlannedSession { id: next }).await;
+    ask(Command::LibraryWorkout { id: workout }).await;
+    ask(Command::Schedule {
+        workout,
+        date: last,
+    })
+    .await;
+    ask(Command::WeeksBetween { first, last }).await;
+    ask(Command::CoachLog { first, last }).await;
+    ask(Command::FitnessBetween { first, last }).await;
+    ask(Command::CheckWorkout {
+        json: FtpProtocol::Ramp.workout().to_json(),
+    })
+    .await;
+    let plan = app.plan().latest().active.clone().unwrap().id;
+    ask(Command::PlanOverview { id: plan }).await;
+    ask(Command::ExportPlan { id: plan }).await;
+    let entry = LogEntry {
+        date: TODAY,
+        text: "Slept badly.".to_owned(),
+        links: Vec::new(),
+    };
+    ask(Command::AddLogEntry {
+        source: Source::User,
+        entry,
+    })
+    .await;
+    let Answer::Rides(rides) = ask(Command::RidesBetween { first, last }).await else {
+        panic!("no rides");
+    };
+    let ride = rides[0].id;
+    ask(Command::RideReview {
+        id: ride,
+        points: 300,
+    })
+    .await;
+    ask(Command::FitFile { id: ride }).await;
+    ask(Command::OpenRide { id: ride }).await;
+    let draft = Draft {
+        changes: vec![Change::SetProfile(ProfileEntry {
+            from: TODAY,
+            value: ProfileValue::Ftp(215),
+            note: String::new(),
+        })],
+        reason: "You ride above your targets.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    ask(Command::ProposeAsCoach { draft }).await;
+
+    let place = Place::Course(CourseChoice::Library(app.library().latest().courses[0].id));
+    ask(Command::ChoosePlace { place }).await;
+    ask(Command::Choose {
+        ride: RideChoice::Session(next),
+    })
+    .await;
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    take("before the ride");
+    ask(Command::StartRide).await;
+    bench.ride_for(Duration::from_secs(700)).await;
+    ask(Command::RideTrace).await;
+    take("in the ride");
+    ask(Command::Act {
+        action: RideAction::Save,
+    })
+    .await;
+    bench.end().await;
+    take("after the ride");
+
+    // An interrupted ride, as another run of the app finds it.
+    ask(Command::Choose {
+        ride: RideChoice::Free,
+    })
+    .await;
+    ask(Command::ChoosePlace {
+        place: Place::Numbers,
+    })
+    .await;
+    ask(Command::StartRide).await;
+    bench.ride_for(Duration::from_secs(100)).await;
+    let copy = tempfile::tempdir().unwrap();
+    common::copy(bench.root.path(), copy.path());
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let other = common::open(&copy, &sim, common::clock(TODAY.tomorrow().unwrap()));
+    let snapshot = other.snapshot(Area::Launch);
+    let mut json = round_trip(&snapshot);
+    shorten(&mut json);
+    states.insert("launch, after a crash".to_owned(), json);
+    let directory = other.launched().latest().unfinished[0].directory.clone();
+    let saved = other
+        .dispatch(Command::SaveUnfinished { directory })
+        .await
+        .unwrap();
+    let json = round_trip(&saved);
+    answers.insert(name(&json), json);
+    let path = common::EXAMPLE_PLAN.to_owned();
+    let imported = other.dispatch(Command::ImportFile { path }).await.unwrap();
+    let json = round_trip(&imported);
+    answers.insert(name(&json), json);
+    other.close().await;
+
+    let shown: BTreeSet<String> = states
+        .keys()
+        .map(|name| name.split(',').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(shown.len(), Area::ALL.len());
+    let unknown = serde_json::from_str::<Answer>("\"no_such_answer\"");
+    let known = unknown.unwrap_err().to_string().matches('`').count() / 2 - 1;
+    assert_eq!(
+        answers.len(),
+        known,
+        "an answer has no example: {:?}",
+        answers.keys()
+    );
+    check_golden::<Snapshot>("states.json", &states);
+    check_golden::<Answer>("answers.json", &answers);
+
+    // Failures.
+    let mut failures: BTreeMap<String, Value> = BTreeMap::new();
+    let mut fail = async |command: Command, kind: FailureKind| {
+        let failure = Failure::from(&app.dispatch(command).await.unwrap_err());
+        assert_eq!(failure.kind, kind, "{failure:?}");
+        let json = round_trip(&failure);
+        failures.insert(json["kind"].as_str().unwrap().to_owned(), json);
+    };
+    fail(Command::StartRide, FailureKind::NotNow).await;
+    fail(
+        Command::MoveSession {
+            id: id("none"),
+            to: last,
+        },
+        FailureKind::NotFound,
+    )
+    .await;
+    let value = ProfileValue::Ftp(9);
+    fail(
+        Command::SetFigure { value, from: None },
+        FailureKind::Invalid,
+    )
+    .await;
+    let json = "{}".to_owned();
+    fail(Command::CheckWorkout { json }, FailureKind::BadFile).await;
+    let path = "/nowhere".to_owned();
+    fail(Command::ImportFile { path }, FailureKind::Storage).await;
+    let trainer = app.devices().latest().remembered[0].address.clone();
+    fail(
+        Command::ForgetDevice { address: trainer },
+        FailureKind::Device,
+    )
+    .await;
+    app.act(RideAction::Discard);
+    bench.end().await;
+    let proposal = app.proposals().latest().pending[0].id;
+    app.accept(proposal).await.unwrap();
+    fail(Command::Accept { id: proposal }, FailureKind::Conflict).await;
+    let gone = app.library().latest().workouts[0].id;
+    app.choose(RideChoice::Workout(gone)).await.unwrap();
+    app.delete_workout(gone).await.unwrap();
+    fail(Command::StartRide, FailureKind::NotReady).await;
+    app.close().await;
+    // Every kind but that of an app that is gone.
+    let closed = Failure::from(&coach_app_core::AppError::Closed);
+    failures.insert("closed".to_owned(), round_trip(&closed));
+    assert_eq!(failures.len(), 9, "{:?}", failures.keys());
+    check_golden::<Failure>("failures.json", &failures);
+}
+
+/// A client that attaches in the middle of a ride that nobody looks at.
+#[tokio::test(start_paused = true)]
+async fn a_ride_goes_on_without_anybody_and_whoever_comes_late_sees_it() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    app.choose(RideChoice::Free).await.unwrap();
+    app.start_ride().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(300)).await;
+
+    // Nothing seen: everything is sent.
+    let all = app.changed_since(&Revisions::new());
+    assert_eq!(all.len(), Area::ALL.len());
+    let mut seen: Revisions = all.iter().map(|s| (s.state.area(), s.revision)).collect();
+    let has = |wanted: fn(&AreaState) -> bool| all.iter().any(|s| wanted(&s.state));
+    assert!(has(
+        |s| matches!(s, AreaState::Ride(stage) if **stage == RideStage::Riding)
+    ));
+    assert!(has(
+        |s| matches!(s, AreaState::RideSetup(setup) if setup.ride.is_some())
+    ));
+    assert!(has(|s| {
+        let AreaState::LiveRide(live) = s else {
+            return false;
+        };
+        live.ride
+            .as_ref()
+            .is_some_and(|ride| ride.elapsed.s > 290.0)
+    }));
+
+    // From here on only what moves is news.
+    let mut changes = app.changes();
+    let mut news: BTreeMap<Area, u32> = BTreeMap::new();
+    let end = tokio::time::Instant::now() + Duration::from_secs(60);
+    while tokio::time::timeout_at(end, changes.next()).await == Ok(true) {
+        for snapshot in app.changed_since(&seen) {
+            let area = snapshot.state.area();
+            assert!(snapshot.revision > seen[&area]);
+            seen.insert(area, snapshot.revision);
+            *news.entry(area).or_default() += 1;
+        }
+    }
+    assert_eq!(
+        news.keys().copied().collect::<Vec<_>>(),
+        [Area::Readings, Area::LiveRide]
+    );
+    assert!(news[&Area::Readings] <= 61, "{news:?}");
+    assert!(news[&Area::LiveRide] >= 59, "{news:?}");
+    // A few hundred bytes to a few kilobytes, several times a second.
+    let live = serde_json::to_string(&app.snapshot(Area::LiveRide)).unwrap();
+    assert!(live.len() < 4096, "{}", live.len());
+    app.close().await;
+}

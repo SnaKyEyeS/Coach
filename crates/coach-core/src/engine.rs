@@ -500,7 +500,10 @@ impl Engine {
     }
 
     fn enter_step(&mut self, step: usize, events: &mut Vec<Event>) {
-        if self.workout().is_some_and(|workout| step >= workout.steps().len()) {
+        if self
+            .workout()
+            .is_some_and(|workout| step >= workout.steps().len())
+        {
             self.finish(FinishReason::Completed, events);
             return;
         }

@@ -1,0 +1,135 @@
+//! The application behind every interface: whatever a rider can do is a command
+//! here, and whatever a screen shows is a state here. The window, the coach's
+//! tools, the command line and the tests all drive this and nothing below it.
+//!
+//! ```text
+//!   window · coach's tools · command line · tests
+//!        │ commands                 ▲ states
+//!        ▼                          │
+//!   ┌─ App ─────────────────────────────────────┐
+//!   │ queue of commands ─▶ store ─▶ states      │
+//!   │ device hub ─▶ devices, preparation        │
+//!   │ ride session ─▶ ride ─▶ index, proposals  │
+//!   └───────────────────────────────────────────┘
+//! ```
+//!
+//! # The boundary
+//!
+//! - **An [`App`] can be used from any thread**, async or not. No method waits for
+//!   a disk, a device or another caller.
+//! - **A command** gives a [`Reply`]: await it, wait for it, ask it once a frame, or
+//!   drop it. When the answer is there, the states show the effect.
+//! - **A state** is plain data behind an [`Arc`](std::sync::Arc), one for each area of
+//!   the screen, seen through a [`Watch`]. A state that has been taken does not
+//!   change; the next one is another. States hold no colour, no font and no
+//!   position on a screen, but where bars and lines go as shares of the space
+//!   (see [`view`]), and sentences for the rider.
+//! - **Failures of the background**, which no command was there to report, are
+//!   [notices](App::notices).
+//!
+//! - **Everything can leave the process**: each state, each command and each answer
+//!   is data that serde writes and reads ([`wire`]). A host passes commands on with
+//!   [`App::dispatch`] and sends an interface what
+//!   [has changed](App::changed_since) since what it has seen.
+//! - **Nobody has to be there**: a ride goes on whether or not anybody looks, and
+//!   whoever comes late reads the states as they are.
+//!
+//! A window that draws frames:
+//!
+//! ```no_run
+//! use coach_app_core::{App, DataDir, DeviceSource, Options};
+//!
+//! # fn draw(_: &coach_app_core::calendar::CalendarState) {}
+//! # let is_open = || false;
+//! let app = App::launch(Options::new(DataDir::of_user()?, DeviceSource::Bluetooth))?;
+//! let mut calendar = app.calendar();
+//! let mut asked = None;
+//! while is_open() {
+//!     if let Some(state) = calendar.news() {
+//!         draw(&state);
+//!     }
+//!     asked = asked.or_else(|| Some(app.show_this_week()));
+//!     if let Some(Err(error)) = asked.as_mut().and_then(|reply| reply.poll_now()) {
+//!         eprintln!("{error}");
+//!     }
+//! }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! A task, on its own runtime:
+//!
+//! ```no_run
+//! # use coach_app_core::{App, DataDir, DeviceSource, Options};
+//! # use coach_app_core::prepare::RideChoice;
+//! # async fn ride() -> Result<(), Box<dyn std::error::Error>> {
+//! let options = Options::new(DataDir::at("/tmp/coach"), DeviceSource::Simulated { seed: 1 });
+//! let app = App::attach(options)?;
+//! app.choose(RideChoice::Free).await?;
+//! app.start_ride().await?;
+//! let mut ride = app.ride();
+//! while let Some(stage) = ride.changed().await {
+//!     if !stage.is_active() {
+//!         break;
+//!     }
+//! }
+//! app.close().await;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Areas
+//!
+//! | Module | State | What for |
+//! |---|---|---|
+//! | [`launch`] | [`App::launched`] | An interrupted ride: carry on, save, discard |
+//! | [`devices`] | [`App::devices`], [`App::readings`] | The panel and the status bar; what they measure |
+//! | [`calendar`] | [`App::calendar`] | Weeks, days, the next session |
+//! | [`review`] | [`App::review`] | A ride looked at, and the summary after one |
+//! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
+//! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
+//! | [`rider`] | [`App::rider`] | The rider's figures, zones and bicycle |
+//! | [`proposals`] | [`App::proposals`] | What the coach and the app suggest |
+//! | [`fitness`] | [`App::fitness`] | Load, fitness, fatigue, power curve |
+//! | [`prepare`] | [`App::preparation`] | Before the ride |
+//! | [`ride`] | [`App::ride`], [`App::ride_setup`], [`App::live_ride`] | The ride: its stage, what stands still, what moves |
+//! | [`settings`] | [`App::settings`] | Settings |
+//! | [`notices`] | [`App::notices`] | What went wrong in the background |
+//!
+//! To add an area: a module with its state, a line in [`wire`]'s list of areas, a
+//! `load` that makes it from the store with a line in `Core::refresh` saying what it
+//! depends on, or a task that publishes it, and its commands as methods of [`App`]
+//! and variants of [`Command`](command::Command).
+
+mod app;
+mod bluetooth;
+pub mod calendar;
+pub mod command;
+mod context;
+pub mod course;
+pub mod demo;
+pub mod devices;
+pub mod efforts;
+mod error;
+pub mod fitness;
+pub mod ftp_test;
+pub mod launch;
+pub mod library;
+mod measure;
+pub mod notices;
+pub mod plan;
+pub mod prepare;
+pub mod preview;
+pub mod proposals;
+mod reply;
+pub mod review;
+pub mod ride;
+pub mod rider;
+pub mod settings;
+pub mod view;
+pub mod wire;
+
+pub use app::{App, Clock, DeviceSource, Options, RunningApp};
+pub use coach_store::DataDir;
+pub use context::CourseChoice;
+pub use error::{AppError, Result};
+pub use reply::{Reply, Watch};

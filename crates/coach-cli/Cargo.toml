@@ -15,13 +15,17 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+coach-app-core.workspace = true
 coach-core.workspace = true
 coach-devices.workspace = true
 coach-record.workspace = true
 coach-session.workspace = true
+coach-store.workspace = true
 crossterm.workspace = true
 futures.workspace = true
 serde_json.workspace = true
+# A ride of the harness has a database of its own, for as long as it lasts.
+tempfile.workspace = true
 # test-util: `ride --sim --speed` runs on a clock of its own.
 tokio = { workspace = true, features = ["test-util"] }
 uuid.workspace = true
@@ -29,4 +33,3 @@ uuid.workspace = true
 [dev-dependencies]
 fitparser.workspace = true
 rustix.workspace = true
-tempfile.workspace = true

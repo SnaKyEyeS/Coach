@@ -13,8 +13,9 @@ use crate::Result;
 const CODE_MARK: char = '#';
 
 /// Reads the workout named on the command line: `plan.json#CODE`, a workout file,
-/// or a file with an intervals.icu `workout_doc` or the event around it.
-pub(super) fn load(name: &str, ftp: Option<Watts>) -> Result<ResolvedWorkout> {
+/// or a file with an intervals.icu `workout_doc` or the event around it. It comes
+/// as it is planned and in watts.
+pub(super) fn load(name: &str, ftp: Option<Watts>) -> Result<(Workout, ResolvedWorkout)> {
     let (path, code) = match name.rsplit_once(CODE_MARK) {
         // A file may have the mark in its own name.
         Some((path, code)) if !Path::new(name).exists() => (path, Some(code)),
@@ -24,7 +25,8 @@ pub(super) fn load(name: &str, ftp: Option<Watts>) -> Result<ResolvedWorkout> {
     let ftp = ftp
         .or(file_ftp)
         .ok_or("the workout is in percent of FTP: give yours with --ftp")?;
-    Ok(workout.resolve(ftp, &Limits::default())?)
+    let resolved = workout.resolve(ftp, &Limits::default())?;
+    Ok((workout, resolved))
 }
 
 /// Whether it asks for power, which takes a trainer that can be controlled.
@@ -113,7 +115,7 @@ mod tests {
     #[test]
     fn a_workout_of_a_plan_is_named_by_its_code_and_needs_an_ftp() {
         let ss1 = format!("{PLAN}#ss1");
-        let workout = load(&ss1, Some(Watts(190))).unwrap();
+        let (_, workout) = load(&ss1, Some(Watts(190))).unwrap();
         assert_eq!(workout.name(), "Sweet spot 3 × 10");
         assert!(needs_trainer(&workout));
         assert!(load(&ss1, None).unwrap_err().to_string().contains("--ftp"));
@@ -127,7 +129,7 @@ mod tests {
             {"duration_s":600,"target":{"type":"free_ride"}}]}"#;
         let easy = file(workout);
         let path = easy.path().to_str().unwrap();
-        let workout = load(path, Some(Watts(190))).unwrap();
+        let (_, workout) = load(path, Some(Watts(190))).unwrap();
         assert_eq!(workout.name(), "Easy");
         assert!(!needs_trainer(&workout));
         assert!(error(&format!("{path}#E")).contains("a single workout"));
@@ -137,17 +139,17 @@ mod tests {
     fn a_file_is_a_document_or_the_event_around_it() {
         let doc = file(DOC);
         let path = doc.path().to_str().unwrap();
-        let workout = load(path, None).unwrap();
+        let (_, workout) = load(path, None).unwrap();
         assert_eq!(workout.ftp(), Watts(200));
         assert_eq!(
             workout.steps()[0].target,
             ResolvedTarget::Steady(Watts(160))
         );
         // What is said on the command line wins.
-        assert_eq!(load(path, Some(Watts(190))).unwrap().ftp(), Watts(190));
+        assert_eq!(load(path, Some(Watts(190))).unwrap().1.ftp(), Watts(190));
 
         let event = file(&format!(r#"{{"name":"Tempo","workout_doc":{DOC}}}"#));
-        let workout = load(event.path().to_str().unwrap(), None).unwrap();
+        let (_, workout) = load(event.path().to_str().unwrap(), None).unwrap();
         assert_eq!(workout.name(), "Tempo");
     }
 

@@ -1,0 +1,758 @@
+//! Before the ride: what is chosen, whether everything is there for it, and what
+//! the ride is started with.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_core::model::settings::{AUTO_PAUSE, POWER_MATCHING, POWER_SOURCE};
+use coach_core::model::{DeviceRole, Id, LibraryWorkout, PlannedSession, RiderOn};
+use coach_core::sample::Capability;
+use coach_core::units::{GradePercent, Watts};
+use coach_core::workout::Workout;
+use coach_devices::control::ResistanceLevel;
+use coach_devices::hub::DeviceState;
+use coach_session::{RideConfig, RideMode, Roles};
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core, lock};
+use crate::context::{CourseChoice, Resistance, RideContext};
+use crate::course::{self, CourseView, Loaded};
+use crate::devices::{Connection, connection, display_name, holder};
+use crate::error::{AppError, Result};
+use crate::ftp_test::FtpProtocol;
+use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve};
+use crate::reply::{Reply, Watch};
+use crate::rider::default_bike;
+use crate::view::format::day;
+
+/// What the intensity can be, in percent: what a ride can be changed to.
+const INTENSITIES: std::ops::RangeInclusive<u16> = 50..=150;
+
+/// What to ride.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RideChoice {
+    /// A session of the calendar: its workout, or a free ride if it has none. The
+    /// ride fulfils it.
+    Session(Id<PlannedSession>),
+    /// A workout of the library.
+    Workout(Id<LibraryWorkout>),
+    /// This workout, kept nowhere.
+    Given(Box<Workout>),
+    /// An FTP test.
+    FtpTest(FtpProtocol),
+    /// No plan: a road whose slope the rider changes, flat at first.
+    Free,
+    /// The same, beginning with this slope in percent.
+    Slope(f32),
+    /// A fixed brake, in percent of what the trainer can do.
+    Level(f32),
+    /// A course, whose gradient is felt.
+    Course(CourseChoice),
+}
+
+/// Where a ride goes, which is a choice of its own: along a course a workout keeps
+/// its targets, and climbs change only the speed (decision 133).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// Nowhere in particular: the numbers only.
+    #[default]
+    Numbers,
+    /// A virtual world, by its name. The app only passes it on to whoever draws it,
+    /// and notes it with the ride.
+    World(String),
+    /// A course.
+    Course(CourseChoice),
+}
+
+/// Whose power counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerSource {
+    /// The power meter: the pedals.
+    PowerMeter,
+    /// The trainer.
+    Trainer,
+}
+
+impl PowerSource {
+    fn from_setting(value: &str) -> Self {
+        if value == "trainer" {
+            Self::Trainer
+        } else {
+            Self::PowerMeter
+        }
+    }
+}
+
+/// Figures and behaviour for one ride in place of the profile's and the settings',
+/// for development tools. Nothing of it is kept.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RideOverrides {
+    /// The FTP.
+    pub ftp_w: Option<i16>,
+    /// The rider's mass in kg.
+    pub weight_kg: Option<f32>,
+    /// Whether the trainer is matched to the power reference.
+    pub matching: Option<bool>,
+    /// Whether the timer stops with the legs.
+    pub auto_pause: Option<bool>,
+    /// The address of the device whose power counts.
+    pub power_reference: Option<String>,
+}
+
+/// What kind of ride it is.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RideKind {
+    /// A workout with power targets.
+    Workout,
+    /// An FTP test.
+    FtpTest(FtpProtocol),
+    /// A road whose slope is up to the rider, beginning with this one in percent.
+    Slope(f32),
+    /// A fixed brake, in percent.
+    Level(f32),
+    /// The gradient of the course.
+    Course,
+}
+
+/// The ride that is chosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChosenRide {
+    /// What kind it is.
+    pub kind: RideKind,
+    /// Its name.
+    pub title: String,
+    /// The session it would fulfil.
+    pub session: Option<Id<PlannedSession>>,
+    /// The day that is planned for.
+    pub planned_for: Option<Date>,
+    /// That in words: "Fri 25 Dec".
+    pub planned_day: Option<String>,
+    /// Its workout at the intensity chosen, if it has one.
+    pub workout: Option<Arc<WorkoutPreview>>,
+}
+
+/// Before the ride.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreparationState {
+    /// What is chosen; nothing at first.
+    pub ride: Option<Arc<ChosenRide>>,
+    /// Where it goes.
+    pub place: Place,
+    /// The course, if it goes along one.
+    pub course: Option<Arc<CourseView>>,
+    /// Whose power counts.
+    pub power_source: PowerSource,
+    /// The intensity in percent.
+    pub intensity_percent: u16,
+    /// The devices the ride would use.
+    pub devices: Arc<[DeviceReadiness]>,
+    /// Whether the ride can start now.
+    pub can_start: bool,
+    /// What keeps the ride from starting, a sentence each. Nothing: it can start.
+    pub missing: Arc<[String]>,
+    /// What is good to know before starting, a sentence each.
+    pub remarks: Arc<[String]>,
+    /// Why the last start failed.
+    pub failure: Option<String>,
+}
+
+impl Default for PreparationState {
+    fn default() -> Self {
+        Self {
+            ride: None,
+            place: Place::Numbers,
+            course: None,
+            power_source: PowerSource::PowerMeter,
+            intensity_percent: 100,
+            devices: Arc::default(),
+            can_start: false,
+            missing: Arc::default(),
+            remarks: Arc::default(),
+            failure: None,
+        }
+    }
+}
+
+/// A device of the ride to come.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceReadiness {
+    /// What for.
+    pub role: DeviceRole,
+    /// Which; none if none is remembered that could do it.
+    pub device: Option<String>,
+    /// How it is connected.
+    pub connection: Option<Connection>,
+    /// What it does in the ride, or what to do to get it.
+    pub text: String,
+    /// Charge of its battery in percent.
+    pub battery_percent: Option<u8>,
+    /// Whether the ride cannot do without.
+    pub is_required: bool,
+}
+
+/// The choices, and what was made of them.
+#[derive(Default)]
+pub(crate) struct Prepared {
+    choice: Option<RideChoice>,
+    place: Place,
+    /// None: as the setting says.
+    power_source: Option<PowerSource>,
+    /// None: 100.
+    intensity: Option<u16>,
+    overrides: RideOverrides,
+    failure: Option<String>,
+    made: Made,
+    course: Option<(CourseChoice, i64, Loaded)>,
+}
+
+/// What the choices amount to with the data of now.
+#[derive(Default, Clone)]
+struct Made {
+    ride: Option<Arc<ChosenRide>>,
+    needs_trainer: bool,
+    default_source: Option<PowerSource>,
+    problems: Vec<String>,
+    remarks: Vec<String>,
+}
+
+/// Everything a session is started with.
+pub(crate) struct Launch {
+    pub(crate) mode: RideMode,
+    pub(crate) roles: Roles,
+    pub(crate) config: RideConfig,
+    pub(crate) context: RideContext,
+    pub(crate) course: Option<Loaded>,
+    pub(crate) title: String,
+    pub(crate) intensity: u16,
+    pub(crate) protocol: Option<FtpProtocol>,
+    pub(crate) rider: RiderOn,
+}
+
+/// What a choice means: how the ride is made hard, and what is noted with it.
+struct Meaning {
+    context: RideContext,
+    title: String,
+    date: Option<Date>,
+}
+
+/// Reads what was chosen. `None` if it is not there any more.
+fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Meaning>> {
+    let course = match (choice, place) {
+        (RideChoice::Course(course), _) | (_, Place::Course(course)) => Some(course.clone()),
+        _ => None,
+    };
+    let world = match place {
+        Place::World(name) => Some(name.clone()),
+        Place::Numbers | Place::Course(_) => None,
+    };
+    let context = move |resistance, workout| RideContext {
+        resistance,
+        session: None,
+        workout,
+        course,
+        world,
+    };
+    let plain = |resistance, title: &str| Meaning {
+        context: context.clone()(resistance, None),
+        title: title.to_owned(),
+        date: None,
+    };
+    let of_workout = |workout: Workout| Meaning {
+        title: workout.name.clone(),
+        context: context.clone()(Resistance::Workout, Some(workout)),
+        date: None,
+    };
+    Ok(Some(match choice {
+        RideChoice::Session(id) => {
+            let Some(session) = core.store.read(|reader| reader.find(*id))? else {
+                return Ok(None);
+            };
+            let session = session.data;
+            let base = match session.workout {
+                Some(planned) => of_workout(planned.workout),
+                None => plain(Resistance::Slope(coach_session::FREE_RIDE_SLOPE.0), ""),
+            };
+            Meaning {
+                title: session.title,
+                date: Some(session.date),
+                context: RideContext {
+                    session: Some(*id),
+                    ..base.context
+                },
+            }
+        }
+        RideChoice::Workout(id) => match core.store.read(|reader| reader.find(*id))? {
+            Some(workout) => of_workout(workout.data.workout),
+            None => return Ok(None),
+        },
+        RideChoice::Given(workout) => of_workout(Workout::clone(workout)),
+        RideChoice::FtpTest(protocol) => of_workout(protocol.workout()),
+        RideChoice::Free => plain(
+            Resistance::Slope(coach_session::FREE_RIDE_SLOPE.0),
+            "Free ride",
+        ),
+        RideChoice::Slope(slope) => plain(Resistance::Slope(*slope), "Free ride"),
+        RideChoice::Level(level) => plain(Resistance::Level(*level), "Free ride"),
+        RideChoice::Course(_) => plain(Resistance::Course, "Course"),
+    }))
+}
+
+impl RideContext {
+    /// What kind of ride it is.
+    pub(crate) fn kind(&self) -> RideKind {
+        match self.resistance {
+            Resistance::Workout => self
+                .workout
+                .as_ref()
+                .and_then(FtpProtocol::of)
+                .map_or(RideKind::Workout, RideKind::FtpTest),
+            Resistance::Slope(slope) => RideKind::Slope(slope),
+            Resistance::Level(level) => RideKind::Level(level),
+            Resistance::Course => RideKind::Course,
+        }
+    }
+}
+
+const NO_FTP: &str = "Your FTP is not set: enter it in the rider profile.";
+
+/// Looks at the choices again after a change of them or of the data.
+pub(crate) fn refresh(core: &Core) {
+    let mut made = make(core).unwrap_or_else(|error| Made {
+        problems: vec![error.to_string()],
+        ..Made::default()
+    });
+    if made.ride.is_none() && made.problems.is_empty() {
+        // Nothing chosen, or it is gone.
+        lock(&core.prepared).choice = None;
+        made.problems.push("Nothing is chosen yet.".to_owned());
+    }
+    lock(&core.prepared).made = made;
+    show(core);
+}
+
+fn make(core: &Core) -> Result<Made> {
+    let (choice, place, intensity, ftp) = {
+        let prepared = lock(&core.prepared);
+        (
+            prepared.choice.clone(),
+            prepared.place.clone(),
+            prepared.intensity.unwrap_or(100),
+            prepared.overrides.ftp_w.map(Watts),
+        )
+    };
+    let (rider, default_source) = core.store.read(|reader| {
+        let source = reader.setting(&POWER_SOURCE)?;
+        Ok((core.rider(reader), PowerSource::from_setting(&source)))
+    })?;
+    let on = rider?;
+    let mut made = Made {
+        default_source: Some(default_source),
+        ..Made::default()
+    };
+    let Some(choice) = choice else {
+        return Ok(made);
+    };
+    let Some(meaning) = meaning(core, &choice, &place)? else {
+        return Ok(made);
+    };
+    let judge = Judge {
+        ftp: ftp.or(on.judge().ftp),
+        zones: on.judge().zones,
+    };
+    let context = &meaning.context;
+    if judge.ftp.is_none() {
+        made.problems.push(NO_FTP.to_owned());
+    }
+    let workout = context.workout.as_ref();
+    let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
+    if let Some(problem) = preview
+        .as_ref()
+        .and_then(|preview| preview.problem.as_ref())
+    {
+        made.problems
+            .push(format!("This workout cannot be ridden: {problem}."));
+    }
+    made.needs_trainer = workout
+        .zip(judge.ftp)
+        .and_then(|(workout, ftp)| resolve(workout, ftp).ok())
+        .is_none_or(|workout| asks_for_power(&workout));
+    if let Some(course) = &context.course
+        && let Err(error) = course_of(core, course)
+    {
+        made.problems
+            .push(format!("The course cannot be read: {error}."));
+    }
+    if on.profile.on(on.today).weight_kg.is_none() {
+        made.remarks.push(
+            "Your weight is not set: speed and distance are those of a rider of 70 kg.".to_owned(),
+        );
+    }
+    made.ride = Some(Arc::new(ChosenRide {
+        kind: context.kind(),
+        session: context.session,
+        planned_for: meaning.date,
+        planned_day: meaning.date.map(day),
+        title: meaning.title,
+        workout: preview,
+    }));
+    Ok(made)
+}
+
+/// A course, read once for as long as it is chosen and the smoothing stays.
+fn course_of(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
+    let smoothing = core
+        .store
+        .read(|reader| reader.setting(&coach_core::model::settings::ROUTE_SMOOTHING))?;
+    if let Some((known, reach, loaded)) = &lock(&core.prepared).course
+        && (known, *reach) == (choice, smoothing)
+    {
+        return Ok(loaded.clone());
+    }
+    let loaded = course::load(core, choice)?;
+    lock(&core.prepared).course = Some((choice.clone(), smoothing, loaded.clone()));
+    Ok(loaded)
+}
+
+/// Shows the choices with the devices as they are now.
+pub(crate) fn show(core: &Core) {
+    let states = Arc::clone(&core.hub.states().borrow());
+    let prepared = lock(&core.prepared);
+    let made = &prepared.made;
+    let source = prepared
+        .power_source
+        .or(made.default_source)
+        .unwrap_or(PowerSource::PowerMeter);
+    let (devices, missing) = readiness(&states, made.needs_trainer, source);
+    let mut remarks = made.remarks.clone();
+    remarks.extend(devices.iter().filter_map(remark));
+    let has_course = made
+        .ride
+        .as_ref()
+        .is_some_and(|ride| ride.kind == RideKind::Course)
+        || matches!(prepared.place, Place::Course(_));
+    let missing: Arc<[String]> = made.problems.iter().cloned().chain(missing).collect();
+    let state = PreparationState {
+        can_start: made.ride.is_some() && missing.is_empty(),
+        ride: made.ride.clone(),
+        place: prepared.place.clone(),
+        course: prepared
+            .course
+            .as_ref()
+            .filter(|_| has_course)
+            .map(|(_, _, loaded)| Arc::clone(&loaded.view)),
+        power_source: source,
+        intensity_percent: prepared.intensity.unwrap_or(100),
+        missing,
+        devices: devices.into(),
+        remarks: remarks.into(),
+        failure: prepared.failure.clone(),
+    };
+    drop(prepared);
+    core.states.preparation.publish(state);
+}
+
+/// Which device gives the power with this source.
+fn power_device(states: &[DeviceState], source: PowerSource) -> Option<&DeviceState> {
+    let trainer =
+        || holder(states, DeviceRole::Trainer).filter(|trainer| trainer.can(Capability::Power));
+    match source {
+        PowerSource::Trainer => trainer().or_else(|| holder(states, DeviceRole::PowerReference)),
+        PowerSource::PowerMeter => holder(states, DeviceRole::PowerReference),
+    }
+}
+
+/// The devices, and what of them is missing.
+fn readiness(
+    states: &[DeviceState],
+    needs_trainer: bool,
+    source: PowerSource,
+) -> (Vec<DeviceReadiness>, Vec<String>) {
+    let is_there = |state: &DeviceState| {
+        matches!(
+            connection(state),
+            Connection::Connected | Connection::Silent
+        )
+    };
+    let row = |role, device: Option<&DeviceState>, does: &str, wake: &str, is_required| {
+        let battery = device.and_then(|device| device.known.battery_percent);
+        DeviceReadiness {
+            role,
+            device: device.map(display_name),
+            connection: device.map(connection),
+            text: match device {
+                None => "None is remembered: search for it among the devices.".to_owned(),
+                Some(device) if is_there(device) => {
+                    battery.map_or_else(|| does.to_owned(), |b| format!("{does} · battery {b} %"))
+                }
+                Some(_) => format!("Not seen yet. {wake}"),
+            },
+            battery_percent: battery,
+            is_required,
+        }
+    };
+    let trainer = holder(states, DeviceRole::Trainer);
+    let power = power_device(states, source);
+    let rows = vec![
+        row(
+            DeviceRole::Trainer,
+            trainer,
+            "Sets the resistance",
+            "Plug it in, and close other apps that use it.",
+            needs_trainer,
+        ),
+        row(
+            DeviceRole::PowerReference,
+            power,
+            "Reference for the targets",
+            "Turn the cranks to wake it.",
+            // Another meter stands in for it until it is there.
+            false,
+        ),
+        row(
+            DeviceRole::HeartRate,
+            holder(states, DeviceRole::HeartRate),
+            "Shown and recorded",
+            "Wet the strap and put it on.",
+            false,
+        ),
+    ];
+    let mut missing = Vec::new();
+    if needs_trainer {
+        match trainer {
+            None => missing
+                .push("No trainer is remembered: search for it among the devices.".to_owned()),
+            Some(trainer) if !is_there(trainer) => missing.push(format!(
+                "{} is not connected yet: plug it in, and close other apps that use it.",
+                display_name(trainer)
+            )),
+            Some(_) => {}
+        }
+    }
+    let has_power = states
+        .iter()
+        .any(|state| state.can(Capability::Power) && is_there(state));
+    if !has_power && missing.is_empty() {
+        missing.push(match power {
+            Some(power) => format!(
+                "Nothing measures your power yet: turn the cranks to wake {}.",
+                display_name(power)
+            ),
+            None => "Nothing that measures power is remembered: search for it among the devices."
+                .to_owned(),
+        });
+    }
+    (rows, missing)
+}
+
+/// What to say about a device that is not there and not needed.
+fn remark(device: &DeviceReadiness) -> Option<String> {
+    let name = device.device.as_ref()?;
+    let is_there = matches!(
+        device.connection,
+        Some(Connection::Connected | Connection::Silent)
+    );
+    if is_there || device.is_required {
+        return None;
+    }
+    match device.role {
+        DeviceRole::HeartRate => Some(format!(
+            "You can start without {name}; it joins the ride when it appears."
+        )),
+        DeviceRole::PowerReference => Some(format!(
+            "{name} is not there yet: until it is, the trainer's power stands in."
+        )),
+        DeviceRole::Trainer | DeviceRole::Cadence => None,
+    }
+}
+
+/// How an interrupted ride is taken up: as it was started, or as what is chosen
+/// now.
+pub(crate) enum Origin {
+    Prepared,
+    /// With the FTP it was ridden at.
+    Started(RideContext, Watts),
+}
+
+/// Puts together what a ride is started with.
+pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
+    let (choice, place, source, intensity, overrides) = {
+        let prepared = lock(&core.prepared);
+        (
+            prepared.choice.clone(),
+            prepared.place.clone(),
+            prepared.power_source,
+            prepared.intensity.unwrap_or(100),
+            prepared.overrides.clone(),
+        )
+    };
+    let (context, title, ftp) = match origin {
+        Origin::Started(context, ftp) => {
+            let title = context.workout.as_ref().map(|workout| workout.name.clone());
+            (
+                context,
+                title.unwrap_or_else(|| "Free ride".to_owned()),
+                Some(ftp),
+            )
+        }
+        Origin::Prepared => {
+            let nothing = AppError::NotNow("Nothing is chosen yet.");
+            let choice = choice.ok_or(nothing)?;
+            let gone = AppError::NotNow("What was chosen is not there any more.");
+            let meaning = meaning(core, &choice, &place)?.ok_or(gone)?;
+            (meaning.context, meaning.title, overrides.ftp_w.map(Watts))
+        }
+    };
+    let on = core.store.read(|reader| {
+        let settings = (
+            reader.setting(&POWER_MATCHING)?,
+            reader.setting(&AUTO_PAUSE)?,
+            reader.setting(&POWER_SOURCE)?,
+        );
+        Ok((core.rider(reader), default_bike(reader), settings))
+    })?;
+    let (rider, bike, (matching, auto_pause, default_source)) = on;
+    let rider = rider?;
+    let today = rider.profile.on(rider.today);
+    let ftp = ftp
+        .or_else(|| today.ftp_indoors())
+        .ok_or_else(|| AppError::NotReady(vec![NO_FTP.to_owned()]))?;
+    let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
+    let base = &core.options.ride;
+    let mut config = RideConfig {
+        matching: overrides.matching.unwrap_or(base.matching && matching),
+        weight_kg: overrides
+            .weight_kg
+            .or_else(|| today.weight_kg.map(|kg| kg as f32)),
+        ftp: Some(ftp),
+        zones: today.power_zones,
+        ..base.clone()
+    };
+    if !overrides.auto_pause.unwrap_or(auto_pause) {
+        config.auto_pause = None;
+    }
+    if protocol.is_some_and(|protocol| protocol.gives_up().is_some()) {
+        // Legs that stop are how it ends.
+        config.auto_pause = config.auto_pause.or(Some(Duration::from_secs(2)));
+    }
+    if let Some(bike) = bike? {
+        config.riding = bike.data.riding_parameters(0.0);
+        config.equipment_kg = bike.data.mass_kg;
+        // Without the rider's mass there is still one to move.
+        config.riding.mass += coach_core::physics::DEFAULT_RIDER_MASS;
+    }
+    let course = context
+        .course
+        .as_ref()
+        .map(|c| course_of(core, c))
+        .transpose()?;
+    let mode = mode(&context, ftp, course.as_ref())?;
+    let source = source.unwrap_or_else(|| PowerSource::from_setting(&default_source));
+    Ok(Launch {
+        roles: roles(core, source, overrides.power_reference.as_deref())?,
+        mode,
+        config,
+        title: match (&course, context.resistance) {
+            (Some(course), Resistance::Course) => course.view.name.clone(),
+            _ => title,
+        },
+        course,
+        context,
+        intensity,
+        protocol,
+        rider: today,
+    })
+}
+
+fn mode(context: &RideContext, ftp: Watts, course: Option<&Loaded>) -> Result<RideMode> {
+    let cannot = |why: String| AppError::NotReady(vec![format!("It cannot be ridden: {why}.")]);
+    let mode = match (context.resistance, &context.workout) {
+        (Resistance::Workout, Some(workout)) => {
+            let workout = resolve(workout, ftp).map_err(|error| cannot(error.to_string()))?;
+            RideMode::workout(workout)
+        }
+        (Resistance::Workout, None) => return Err(cannot("its workout is not known".to_owned())),
+        (Resistance::Slope(slope), _) => RideMode::slope(GradePercent(slope)),
+        (Resistance::Level(level), _) => RideMode::level(ResistanceLevel::percent(level)),
+        (Resistance::Course, _) => {
+            let course = course.ok_or_else(|| cannot("its course is not known".to_owned()))?;
+            return Ok(RideMode::route(Arc::clone(&course.course)));
+        }
+    };
+    Ok(match course {
+        Some(course) => mode.along(Arc::clone(&course.course)),
+        None => mode,
+    })
+}
+
+fn roles(core: &Core, source: PowerSource, reference: Option<&str>) -> Result<Roles> {
+    let states = Arc::clone(&core.hub.states().borrow());
+    let mut roles = Roles::of(&states);
+    if let Some(address) = reference {
+        let state = crate::devices::state_of(core, address)?;
+        roles.power_reference = Some(state.source);
+    } else if let Some(device) = power_device(&states, source) {
+        roles.power_reference = Some(device.source);
+    }
+    Ok(roles)
+}
+
+impl App {
+    /// Before the ride: what is chosen, and whether it can start.
+    #[must_use]
+    pub fn preparation(&self) -> Watch<PreparationState> {
+        self.core().states.preparation.watch()
+    }
+
+    /// Chooses what to ride, with the usual power source, at 100 %.
+    pub fn choose(&self, choice: RideChoice) -> Reply<()> {
+        self.prepare(move |prepared| {
+            prepared.choice = Some(choice);
+            prepared.power_source = None;
+            prepared.intensity = None;
+            prepared.failure = None;
+        })
+    }
+
+    /// Chooses where to ride.
+    pub fn choose_place(&self, place: Place) -> Reply<()> {
+        self.prepare(move |prepared| prepared.place = place)
+    }
+
+    /// Chooses whose power counts in the next ride.
+    pub fn choose_power_source(&self, source: PowerSource) -> Reply<()> {
+        self.prepare(move |prepared| prepared.power_source = Some(source))
+    }
+
+    /// Makes the workout harder or easier before it starts, in percent of its
+    /// targets, from 50 to 150.
+    pub fn choose_intensity(&self, percent: u16) -> Reply<()> {
+        let percent = percent.clamp(*INTENSITIES.start(), *INTENSITIES.end());
+        self.prepare(move |prepared| prepared.intensity = Some(percent))
+    }
+
+    /// Replaces the profile's figures and the settings for the rides of this run,
+    /// for development tools.
+    pub fn override_ride(&self, overrides: RideOverrides) -> Reply<()> {
+        self.prepare(move |prepared| prepared.overrides = overrides)
+    }
+
+    fn prepare(&self, change: impl FnOnce(&mut Prepared) + Send + 'static) -> Reply<()> {
+        self.submit(move |core| {
+            change(&mut lock(&core.prepared));
+            refresh(core);
+            Ok(())
+        })
+    }
+}
+
+/// Notes why a start failed, for the screen.
+pub(crate) fn failed(core: &Core, why: Option<String>) {
+    lock(&core.prepared).failure = why;
+    show(core);
+}

@@ -1,0 +1,517 @@
+//! The app itself: what it owns, how commands are carried out and states made.
+//!
+//! # How it works
+//!
+//! - **Commands** that read or write the store go through one queue and are carried
+//!   out one after the other on a thread that may block. So two commands given one
+//!   after the other happen in that order, and nobody who gives one waits for a
+//!   disk.
+//! - **States.** The store says which of its areas a write has touched. After each
+//!   command the states that depend on those areas are made again, before the
+//!   command is answered: who has the answer sees the effect.
+//! - **Devices and the ride** have tasks of their own that publish what they see.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::ops::Deref;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
+
+use coach_core::metrics::PowerZones;
+use coach_core::model::Profile;
+use coach_devices::control::ControlSettings;
+use coach_devices::hub::{DeviceHub, HubOptions};
+use coach_devices::transport::Transport;
+use coach_devices::transport::sim::SimTransport;
+use coach_session::{RideConfig, SleepMeter, SystemSleep, WallClock};
+use coach_store::{Area, DataDir, Reader, Store};
+use jiff::Zoned;
+use jiff::civil::Date;
+use tokio::runtime::{Handle, Runtime};
+use tokio::sync::mpsc;
+use tokio::task::spawn_blocking;
+
+use crate::bluetooth::Bluetooth;
+use crate::error::{AppError, Result};
+use crate::preview::Judge;
+use crate::reply::Reply;
+use crate::wire::{State, States};
+use crate::{
+    calendar, devices, fitness, launch, library, plan, prepare, proposals, review, ride, rider,
+    settings,
+};
+
+/// How often the app looks whether the day or, by another program, the data has
+/// changed.
+const HEARTBEAT: Duration = Duration::from_secs(5);
+/// How long closing waits for the background work of its own runtime.
+const LAST_WORK: Duration = Duration::from_secs(2);
+
+/// Says what time it is, where the rider is.
+pub type Clock = Arc<dyn Fn() -> Zoned + Send + Sync>;
+
+/// How devices are reached.
+#[derive(Clone)]
+pub enum DeviceSource {
+    /// Bluetooth. An adapter that is off or missing does not keep the app from
+    /// starting: it is looked for whenever it is needed.
+    Bluetooth,
+    /// A trainer, pedals and a strap that are not there, ridden by nobody.
+    Simulated {
+        /// Decides the noise of their readings.
+        seed: u64,
+    },
+    /// Any other way: a recording, or simulated devices that a test disturbs.
+    Other(Arc<dyn Transport>),
+}
+
+/// What the app is started with.
+#[derive(Clone)]
+pub struct Options {
+    /// Where everything is kept.
+    pub data: DataDir,
+    /// How devices are reached.
+    pub devices: DeviceSource,
+    /// How trainers are commanded and released.
+    pub control: ControlSettings,
+    /// How rides behave, as far as neither the settings nor the profile say it.
+    pub ride: RideConfig,
+    /// Keep the computer awake during a ride. Default yes, unless the devices are
+    /// simulated.
+    pub keep_awake: bool,
+    /// Take the rides on disk into the index at the start. Default yes; a tool that
+    /// throws its data away afterwards need not read them all.
+    pub index_rides: bool,
+    /// Tells when the computer slept.
+    pub sleep: Arc<dyn SleepMeter>,
+    /// What time it is.
+    pub clock: Clock,
+}
+
+impl Options {
+    /// The usual way to run on this data with these devices.
+    #[must_use]
+    pub fn new(data: DataDir, devices: DeviceSource) -> Self {
+        Self {
+            data,
+            keep_awake: matches!(devices, DeviceSource::Bluetooth),
+            devices,
+            control: ControlSettings::default(),
+            ride: RideConfig::default(),
+            index_rides: true,
+            sleep: Arc::new(SystemSleep),
+            clock: Arc::new(Zoned::now),
+        }
+    }
+}
+
+/// What the screens look at: decides what of the data the states show.
+#[derive(Default)]
+pub(crate) struct Looks {
+    pub(crate) calendar: Option<calendar::Range>,
+    pub(crate) fitness: fitness::Period,
+    pub(crate) review: Option<review::Open>,
+}
+
+type Done = Box<dyn FnOnce() + Send>;
+type Job = Box<dyn FnOnce(&Arc<Core>) -> Done + Send>;
+
+pub(crate) struct Core {
+    pub(crate) store: Store,
+    pub(crate) hub: DeviceHub,
+    pub(crate) options: Options,
+    pub(crate) states: States,
+    pub(crate) looks: Mutex<Looks>,
+    pub(crate) prepared: Mutex<prepare::Prepared>,
+    pub(crate) ride: Mutex<Option<ride::Current>>,
+    /// Held by whoever commands the trainer: a ride, or the release at launch.
+    pub(crate) trainer: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
+    pub(crate) previews: Mutex<library::PreviewCache>,
+    pub(crate) replays: Mutex<review::ReplayCache>,
+    touched: Mutex<BTreeSet<Area>>,
+    jobs: mpsc::UnboundedSender<Job>,
+    handle: Handle,
+}
+
+/// Locks even after a panic of another holder: each of these is written in one
+/// step.
+pub(crate) fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The profile with what is always asked of it.
+pub(crate) struct Rider {
+    pub(crate) profile: Profile,
+    pub(crate) today: Date,
+}
+
+impl Rider {
+    pub(crate) fn judge_on(&self, date: Date) -> Judge {
+        let rider = self.profile.on(date);
+        Judge {
+            ftp: rider.ftp_indoors(),
+            zones: rider.power_zones,
+        }
+    }
+
+    /// The rider as of now. A day to come is ridden with today's figures.
+    pub(crate) fn judge(&self) -> Judge {
+        self.judge_on(self.today)
+    }
+
+    pub(crate) fn zones_on(&self, date: Date) -> PowerZones {
+        self.profile.on(date).power_zones
+    }
+}
+
+impl Core {
+    pub(crate) fn now(&self) -> Zoned {
+        (self.options.clock)()
+    }
+
+    pub(crate) fn today(&self) -> Date {
+        self.now().date()
+    }
+
+    pub(crate) fn wall_clock(&self) -> WallClock {
+        let now = self.now();
+        WallClock {
+            now: now.timestamp(),
+            utc_offset_s: Some(now.offset().seconds()),
+        }
+    }
+
+    pub(crate) fn rider(&self, reader: &Reader<'_>) -> Result<Rider> {
+        Ok(Rider {
+            profile: reader.profile()?,
+            today: self.today(),
+        })
+    }
+
+    /// The runtime of the app's tasks.
+    pub(crate) fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub(crate) fn looks(&self) -> MutexGuard<'_, Looks> {
+        lock(&self.looks)
+    }
+
+    /// Has these states made again with the next command.
+    pub(crate) fn touch(&self, areas: &[Area]) {
+        lock(&self.touched).extend(areas);
+    }
+
+    /// Queues work on the store. Dropped if the app is gone.
+    fn enqueue(&self, job: Job) {
+        let _ = self.jobs.send(job);
+    }
+
+    /// Makes the states again that depend on what was touched.
+    fn refresh(self: &Arc<Self>) {
+        use Area::{Bikes, Calendar, Courses, Library, Profile, Proposals, Rides, Settings, Sync};
+        let touched = std::mem::take(&mut *lock(&self.touched));
+        if touched.is_empty() {
+            return;
+        }
+        let is_any = |areas: &[Area]| areas.iter().any(|area| touched.contains(area));
+        let states = &self.states;
+        if is_any(&[Settings]) {
+            self.show(&states.settings, settings::load);
+        }
+        if is_any(&[Profile, Bikes, Calendar]) {
+            self.show(&states.rider, |reader| rider::load(self, reader));
+        }
+        if is_any(&[Proposals, Profile, Calendar, Library]) {
+            self.show(&states.proposals, proposals::load);
+        }
+        if is_any(&[Library, Courses, Profile, Calendar]) {
+            self.show(&states.library, |reader| library::load(self, reader));
+        }
+        if is_any(&[Calendar, Rides, Profile]) {
+            self.show(&states.calendar, |reader| calendar::load(self, reader));
+            self.show(&states.plan, |reader| plan::load(self, reader));
+        }
+        if is_any(&[Rides]) {
+            self.show(&states.fitness, |reader| fitness::load(self, reader));
+        }
+        if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
+            review::refresh(self);
+        }
+        if is_any(&[Calendar, Courses, Library, Profile, Bikes, Settings]) {
+            prepare::refresh(self);
+        }
+    }
+
+    fn show<T: PartialEq + Default>(
+        &self,
+        state: &State<T>,
+        load: impl FnOnce(&Reader<'_>) -> Result<T>,
+    ) {
+        match self.store.read(|reader| Ok(load(reader))) {
+            Ok(Ok(new)) => state.publish(new),
+            // What was shown stays.
+            Ok(Err(error)) => self.notice(error.to_string()),
+            Err(error) => self.notice(error.to_string()),
+        }
+    }
+}
+
+/// Carries out what is queued, one after the other, until the app is gone.
+async fn work(core: Weak<Core>, mut jobs: mpsc::UnboundedReceiver<Job>) {
+    while let Some(job) = jobs.recv().await {
+        let Some(core) = core.upgrade() else { break };
+        // A job that panics gives no answer; the next one is none the worse.
+        let _ = spawn_blocking(move || {
+            let done = job(&core);
+            core.refresh();
+            // The answer comes last, and does not keep the app alive.
+            drop(core);
+            done();
+        })
+        .await;
+    }
+}
+
+/// Notices a new day, what other programs have written, and what is out of date.
+async fn heartbeat(core: Weak<Core>, mut today: Date) {
+    let mut beat = tokio::time::interval(HEARTBEAT);
+    beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        beat.tick().await;
+        let Some(core) = core.upgrade() else { break };
+        let now = core.today();
+        let is_new_day = std::mem::replace(&mut today, now) != now;
+        core.enqueue(Box::new(move |core| {
+            if is_new_day {
+                core.touch(&[Area::Calendar, Area::Profile, Area::Rides]);
+            }
+            let noted = core.store.poll().and_then(|_| {
+                let is_due = core
+                    .states
+                    .proposals
+                    .latest()
+                    .pending
+                    .iter()
+                    .any(|proposal| {
+                        proposal
+                            .expires_at_unix_ms
+                            .is_some_and(|at| at <= core.now().timestamp().as_millisecond())
+                    });
+                if is_due {
+                    core.store.write(|writer| writer.expire_proposals())?;
+                }
+                Ok(())
+            });
+            if let Err(error) = noted {
+                core.notice(error.to_string());
+            }
+            Box::new(|| {})
+        }));
+    }
+}
+
+/// The app. Cheap to clone: every clone is the same app, usable from any thread.
+///
+/// It gives [`Reply`]s to commands and shows its state as [`Watch`](crate::Watch)es, one for each
+/// area; see the [crate's documentation](crate) for how to use both.
+#[derive(Clone)]
+pub struct App {
+    core: Arc<Core>,
+}
+
+impl fmt::Debug for App {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("App")
+            .field("data", self.core.store.data_dir())
+            .finish_non_exhaustive()
+    }
+}
+
+impl App {
+    /// Starts the app on a runtime of its own, for callers that have none: a window
+    /// that draws frames, a plain program.
+    ///
+    /// # Errors
+    /// If the runtime cannot be made or the data cannot be opened.
+    pub fn launch(options: Options) -> Result<RunningApp> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("coach")
+            .enable_all()
+            .build()
+            .map_err(|source| AppError::Io {
+                name: "the app's background work".to_owned(),
+                source,
+            })?;
+        let app = {
+            let _inside = runtime.enter();
+            Self::attach(options)?
+        };
+        Ok(RunningApp {
+            app,
+            runtime: Some(runtime),
+        })
+    }
+
+    /// Starts the app on the runtime this is called in. [`close`](Self::close) it
+    /// at the end.
+    ///
+    /// The states of the data are there when this returns; the devices are being
+    /// connected and the rides on disk looked at.
+    ///
+    /// # Errors
+    /// If the data cannot be opened.
+    pub fn attach(options: Options) -> Result<Self> {
+        let clock = Arc::clone(&options.clock);
+        let store =
+            Store::open_with_clock(options.data.clone(), Arc::new(move || clock().timestamp()))?;
+        let transport: Arc<dyn Transport> = match &options.devices {
+            DeviceSource::Bluetooth => Arc::new(Bluetooth::default()),
+            DeviceSource::Simulated { seed } => Arc::new(SimTransport::new(*seed)),
+            DeviceSource::Other(transport) => Arc::clone(transport),
+        };
+        let hub = DeviceHub::new(
+            transport,
+            HubOptions {
+                control: options.control.clone(),
+            },
+        );
+        let (jobs, queue) = mpsc::unbounded_channel();
+        let today = (options.clock)().date();
+        let core = Arc::new(Core {
+            states: States::new(),
+            looks: Mutex::default(),
+            prepared: Mutex::default(),
+            ride: Mutex::default(),
+            trainer: Arc::default(),
+            search: Mutex::default(),
+            previews: Mutex::default(),
+            replays: Mutex::default(),
+            touched: Mutex::new(Area::ALL.iter().copied().collect()),
+            jobs,
+            handle: Handle::current(),
+            store,
+            hub,
+            options,
+        });
+        core.refresh();
+        let noticed = Arc::downgrade(&core);
+        core.store.on_change(move |areas| {
+            if let Some(core) = noticed.upgrade() {
+                lock(&core.touched).extend(areas);
+                // Whoever else writes to the store is noticed as well; after a
+                // command of ours there is nothing left to do.
+                core.enqueue(Box::new(|_| Box::new(|| {})));
+            }
+        });
+        tokio::spawn(work(Arc::downgrade(&core), queue));
+        tokio::spawn(heartbeat(Arc::downgrade(&core), today));
+        let app = Self { core };
+        devices::start(&app)?;
+        launch::start(&app);
+        Ok(app)
+    }
+
+    pub(crate) fn core(&self) -> &Arc<Core> {
+        &self.core
+    }
+
+    pub(crate) fn of(core: &Arc<Core>) -> Self {
+        Self {
+            core: Arc::clone(core),
+        }
+    }
+
+    /// Queues work that may block, in the order of the calls.
+    pub(crate) fn submit<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Arc<Core>) -> Result<T> + Send + 'static,
+    ) -> Reply<T> {
+        let (sender, reply) = Reply::new();
+        self.core.enqueue(Box::new(move |core| {
+            let answer = work(core);
+            Box::new(move || {
+                // Nobody has to look.
+                let _ = sender.send(answer);
+            })
+        }));
+        reply
+    }
+
+    /// Starts work that waits for devices.
+    pub(crate) fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T>> + Send + 'static,
+    ) -> Reply<T> {
+        let (sender, reply) = Reply::new();
+        self.core.handle.spawn(async move {
+            let _ = sender.send(work.await);
+        });
+        reply
+    }
+
+    /// Where everything is kept, for the settings screen.
+    #[must_use]
+    pub fn data_directory(&self) -> PathBuf {
+        self.core.store.data_dir().root().to_owned()
+    }
+
+    /// The devices themselves, for development tools that record what they say.
+    /// Everything a rider needs is in [`devices`](Self::devices).
+    #[must_use]
+    pub fn hub(&self) -> &DeviceHub {
+        &self.core.hub
+    }
+
+    /// The store itself, for what synchronises it with other places. What is
+    /// written there shows in the states like everything else.
+    #[must_use]
+    pub fn store(&self) -> &Store {
+        &self.core.store
+    }
+
+    /// Ends the app: a ride in progress is ended and saved, the trainer released,
+    /// every device disconnected and what was asked for before is done.
+    pub async fn close(&self) {
+        self.stop_search();
+        self.end_ride_and_wait().await;
+        self.core.hub.close().await;
+        // Behind everything that was queued.
+        let _ = self.submit(|_| Ok(())).await;
+    }
+}
+
+/// An app with a runtime of its own. Dropping it closes the app and waits for that,
+/// a moment as a rule and up to half a minute if a trainer does not answer.
+#[derive(Debug)]
+pub struct RunningApp {
+    app: App,
+    runtime: Option<Runtime>,
+}
+
+impl Deref for RunningApp {
+    type Target = App;
+
+    fn deref(&self) -> &App {
+        &self.app
+    }
+}
+
+impl Drop for RunningApp {
+    fn drop(&mut self) {
+        let Some(runtime) = self.runtime.take() else {
+            return;
+        };
+        if Handle::try_current().is_ok() {
+            // Inside another runtime nothing may wait. The devices are let go in
+            // the background as far as there is time.
+            runtime.shutdown_background();
+            return;
+        }
+        runtime.block_on(self.app.close());
+        runtime.shutdown_timeout(LAST_WORK);
+    }
+}

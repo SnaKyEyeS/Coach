@@ -1,0 +1,29 @@
+[package]
+name = "coach-app-core"
+description = "The application behind every interface: typed commands in, state out per area. Owns the store, the devices, the ride and the background work."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+coach-core.workspace = true
+coach-devices.workspace = true
+coach-record.workspace = true
+coach-session.workspace = true
+coach-store.workspace = true
+coach-sync.workspace = true
+jiff.workspace = true
+# rc: states share what is large.
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

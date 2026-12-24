@@ -232,3 +232,25 @@ fn errors_are_plain_messages() {
         assert!(!error.contains("panicked"), "{error}");
     }
 }
+
+#[test]
+fn example_data_are_made_where_there_is_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("demo");
+    let directory = data.to_str().unwrap();
+    let text = stdout(&run(&["demo", directory]));
+    assert!(text.contains("a plan, a rider, a course and"), "{text}");
+    assert!(text.contains(&format!("COACH_DATA_DIR={directory}")));
+    assert!(data.join("coach.db").is_file());
+    let rides = data.join("rides");
+    let listed = stdout(&run(&["rides", "--rides-dir", rides.to_str().unwrap()]));
+    assert!(
+        listed.contains("saved           Sweet spot 3 × 10"),
+        "{listed}"
+    );
+    // Never over what is there.
+    let again = run(&["demo", directory]);
+    assert!(!again.status.success());
+    let error = String::from_utf8_lossy(&again.stderr);
+    assert!(error.contains("plans or rides already"), "{error}");
+}

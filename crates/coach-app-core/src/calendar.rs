@@ -1,0 +1,516 @@
+//! The calendar: weeks of days with what was planned and what was ridden, and the
+//! session to ride next.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_core::model::{Id, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus};
+use coach_core::units::Watts;
+use coach_store::{Area, Reader, Writer};
+use jiff::ToSpan as _;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core, Rider};
+use crate::error::{AppError, Result};
+use crate::preview::WorkoutPreview;
+use crate::reply::{Reply, Watch};
+use crate::view::format::day;
+use crate::view::strip::{Block, Stretch, blocks};
+use crate::wire::{Span, Stored};
+
+/// Weeks shown until the rider asks for others: the last one and what comes.
+const WEEKS: u8 = 5;
+/// Most weeks shown at once.
+const MOST_WEEKS: u8 = 60;
+/// How far ahead the next session is looked for.
+const AHEAD_DAYS: i64 = 60;
+
+/// The weeks that are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Range {
+    monday: Date,
+    weeks: u8,
+}
+
+impl Range {
+    fn around(date: Date, weeks: u8) -> Self {
+        Self {
+            monday: monday(date),
+            weeks: weeks.clamp(1, MOST_WEEKS),
+        }
+    }
+
+    fn usual(today: Date) -> Self {
+        Self::around(today.saturating_sub(7.days()), WEEKS)
+    }
+}
+
+pub(crate) fn monday(date: Date) -> Date {
+    date.saturating_sub(i64::from(date.weekday().to_monday_zero_offset()).days())
+}
+
+/// The calendar.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CalendarState {
+    /// The day it is.
+    pub today: Date,
+    /// The weeks shown, oldest first.
+    pub weeks: Arc<[Week]>,
+    /// The next session to ride.
+    pub next: Option<NextSession>,
+    /// Whether something planned for today has been done.
+    pub is_today_done: bool,
+}
+
+impl CalendarState {
+    /// A day, if it is among those shown.
+    #[must_use]
+    pub fn day(&self, date: Date) -> Option<&Day> {
+        self.weeks
+            .iter()
+            .flat_map(|week| &week.days)
+            .find(|day| day.date == date)
+    }
+}
+
+/// A week, from Monday to Sunday.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Week {
+    /// Its Monday.
+    pub monday: Date,
+    /// Its days.
+    pub days: Vec<Day>,
+    /// What it adds up to.
+    pub totals: WeekTotals,
+}
+
+/// What a week adds up to.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct WeekTotals {
+    /// Time ridden.
+    pub done_time: Span,
+    /// Load of the rides.
+    pub done_load: f64,
+    /// Distance ridden, in metres.
+    pub done_distance_m: f64,
+    /// Time planned at first, of all sessions but those skipped.
+    pub planned_time: Span,
+    /// Load of those sessions, as far as their workouts tell it.
+    pub planned_load: f64,
+}
+
+/// A day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Day {
+    /// Which.
+    pub date: Date,
+    /// What stands in its corner: "25", and "1 Jan" for the first of a month.
+    pub label: String,
+    /// What was planned and ridden, in this order: planned sessions, with the ride
+    /// that fulfilled them, then other rides.
+    pub cards: Vec<CalendarCard>,
+}
+
+/// Where the content of a card stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardStatus {
+    /// To do, today or later.
+    Planned,
+    /// To do, but its day has passed.
+    Missed,
+    /// Left out on purpose.
+    Skipped,
+    /// A session that was ridden, or marked done.
+    Done,
+    /// A ride that nobody planned.
+    Unplanned,
+}
+
+/// A session, a ride, or both in one, as the calendar shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CalendarCard {
+    /// The planned session, if there is one.
+    pub session: Option<Id<PlannedSession>>,
+    /// The ride, if there is one.
+    pub ride: Option<Id<Ride>>,
+    /// Where it stands.
+    pub status: CardStatus,
+    /// Its name.
+    pub title: String,
+    /// The numbers: of the ride if there is one, else of the plan.
+    pub numbers: CardNumbers,
+    /// What was planned, for a ride that fulfilled a session.
+    pub planned: Option<CardNumbers>,
+    /// The small picture: a ride's as it was ridden, a session's as planned.
+    pub blocks: Arc<[Block]>,
+    /// Notes on the session.
+    pub notes: String,
+    /// The day it was first planned for, if it was moved.
+    pub moved_from: Option<Date>,
+    /// Whether the ride was recorded elsewhere and taken in.
+    pub is_imported: bool,
+}
+
+/// The numbers of a card; each only if it is known.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CardNumbers {
+    /// Time ridden, or planned.
+    pub duration: Option<Span>,
+    /// Distance in metres.
+    pub distance_m: Option<f64>,
+    /// Average heart rate in bpm.
+    pub average_heart_rate: Option<f64>,
+    /// Normalized power in watts.
+    pub normalized_power_w: Option<f64>,
+    /// Load; of a planned session an estimate.
+    pub load: Option<f64>,
+}
+
+/// The session to ride next.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NextSession {
+    /// Which.
+    pub id: Id<PlannedSession>,
+    /// Its day.
+    pub date: Date,
+    /// Its day in words: "Fri 25 Dec".
+    pub day: String,
+    /// Its name.
+    pub title: String,
+    /// Notes on it.
+    pub notes: String,
+    /// Its planned length.
+    pub duration: Option<Span>,
+    /// Its workout; none for a ride that is up to the rider.
+    pub workout: Option<Arc<WorkoutPreview>>,
+}
+
+fn seconds(seconds: u32) -> Duration {
+    Duration::from_secs(seconds.into())
+}
+
+pub(crate) fn ride_numbers(facts: &RideFacts) -> CardNumbers {
+    CardNumbers {
+        duration: Some(Span::length(seconds(facts.timer_s))),
+        distance_m: facts.distance_m,
+        average_heart_rate: facts.average_heart_rate,
+        normalized_power_w: facts.normalized_power_w,
+        load: facts.load,
+    }
+}
+
+/// What a session was planned to be, judged with the figures of its day.
+pub(crate) fn session_numbers(core: &Core, session: &PlannedSession, rider: &Rider) -> CardNumbers {
+    let judge = rider.judge_on(session.date.min(rider.today));
+    let workout = session.workout.as_ref();
+    let preview = workout.map(|planned| core.preview(&planned.workout, &judge));
+    CardNumbers {
+        duration: session.planned_duration().map(Span::length),
+        load: preview.and_then(|preview| preview.load),
+        ..CardNumbers::default()
+    }
+}
+
+/// A ride as it was ridden.
+pub(crate) fn ride_blocks(facts: &RideFacts, rider: &Rider) -> Arc<[Block]> {
+    let stretches: Vec<Stretch> = facts
+        .shape
+        .iter()
+        .map(|bar| Stretch {
+            duration: seconds(bar.seconds),
+            watts: bar.watts.map(|watts| (watts, watts)),
+        })
+        .collect();
+    let zones = rider.zones_on(facts.date);
+    blocks(&stretches, Watts(facts.ftp_w), &zones).into()
+}
+
+fn session_card(
+    core: &Core,
+    record: &Record<PlannedSession>,
+    ride: Option<&Record<Ride>>,
+    rider: &Rider,
+) -> CalendarCard {
+    let session = &record.data;
+    let planned = session_numbers(core, session, rider);
+    let status = match session.status {
+        SessionStatus::Done => CardStatus::Done,
+        SessionStatus::Skipped => CardStatus::Skipped,
+        SessionStatus::Planned if session.date < rider.today => CardStatus::Missed,
+        SessionStatus::Planned => CardStatus::Planned,
+    };
+    let judge = rider.judge_on(session.date.min(rider.today));
+    let blocks = match (ride, &session.workout) {
+        (Some(ride), _) => ride_blocks(&ride.data.facts, rider),
+        (None, Some(planned)) => Arc::clone(&core.preview(&planned.workout, &judge).blocks),
+        (None, None) => Arc::default(),
+    };
+    CalendarCard {
+        session: Some(record.id),
+        ride: ride.map(|ride| ride.id),
+        status,
+        title: ride
+            .and_then(|ride| ride.data.annotations.title.clone())
+            .unwrap_or_else(|| session.title.clone()),
+        numbers: ride.map_or_else(|| planned.clone(), |ride| ride_numbers(&ride.data.facts)),
+        planned: ride.map(|_| planned),
+        blocks,
+        notes: session.notes.clone(),
+        moved_from: session.moved_from,
+        is_imported: ride.is_some_and(|ride| ride.data.origin == RideOrigin::Import),
+    }
+}
+
+fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
+    let ride = &record.data;
+    CalendarCard {
+        session: None,
+        ride: Some(record.id),
+        status: CardStatus::Unplanned,
+        title: ride.title().to_owned(),
+        numbers: ride_numbers(&ride.facts),
+        planned: None,
+        blocks: ride_blocks(&ride.facts, rider),
+        notes: String::new(),
+        moved_from: None,
+        is_imported: ride.origin == RideOrigin::Import,
+    }
+}
+
+/// What a week adds up to, while it is added up.
+#[derive(Default)]
+struct Sums {
+    done: Duration,
+    planned: Duration,
+    totals: WeekTotals,
+}
+
+impl Sums {
+    fn done(self) -> WeekTotals {
+        WeekTotals {
+            done_time: Span::length(self.done),
+            planned_time: Span::length(self.planned),
+            ..self.totals
+        }
+    }
+}
+
+/// The weeks from one Monday on.
+pub(crate) fn weeks(
+    core: &Core,
+    reader: &Reader<'_>,
+    monday: Date,
+    count: u8,
+) -> Result<Vec<Week>> {
+    let rider = core.rider(reader)?;
+    let last = monday.saturating_add((i64::from(count) * 7 - 1).days());
+    let sessions = reader.sessions_between(monday, last)?;
+    let mut rides: BTreeMap<Id<Ride>, Record<Ride>> = reader
+        .rides_between(monday, last)?
+        .into_iter()
+        .map(|ride| (ride.id, ride))
+        .collect();
+    let mut days: BTreeMap<Date, Day> = (0..i64::from(count) * 7)
+        .map(|day| {
+            let date = monday.saturating_add(day.days());
+            let cards = Vec::new();
+            let label = match date.day() {
+                1 => date.strftime("%-d %b").to_string(),
+                day => day.to_string(),
+            };
+            (date, Day { date, label, cards })
+        })
+        .collect();
+    let mut totals: BTreeMap<Date, Sums> = BTreeMap::new();
+    for ride in rides.values() {
+        let facts = &ride.data.facts;
+        let week = totals.entry(self::monday(facts.date)).or_default();
+        week.done += seconds(facts.timer_s);
+        let week = &mut week.totals;
+        week.done_load += facts.load.unwrap_or(0.0);
+        week.done_distance_m += facts.distance_m.unwrap_or(0.0);
+    }
+    for session in &sessions {
+        // As a rule of the same day: see `fulfil`.
+        let ride = match session.data.ride {
+            Some(id) => rides
+                .remove(&id)
+                .map_or_else(|| reader.find(id), |ride| Ok(Some(ride)))?,
+            None => None,
+        };
+        let card = session_card(core, session, ride.as_ref(), &rider);
+        if card.status != CardStatus::Skipped {
+            let planned = card.planned.as_ref().unwrap_or(&card.numbers);
+            let week = totals.entry(self::monday(session.data.date)).or_default();
+            week.planned += planned.duration.as_ref().map_or(Duration::ZERO, Span::time);
+            week.totals.planned_load += planned.load.unwrap_or(0.0);
+        }
+        if let Some(day) = days.get_mut(&session.data.date) {
+            day.cards.push(card);
+        }
+    }
+    for ride in rides.values() {
+        // Fulfils a session of a week that is not shown: shown there.
+        if let Some(day) = days.get_mut(&ride.data.facts.date)
+            && reader.session_of_ride(ride.id)?.is_none()
+        {
+            day.cards.push(ride_card(ride, &rider));
+        }
+    }
+    let mut days = days.into_values();
+    Ok((0..i64::from(count))
+        .map(|week| {
+            let monday = monday.saturating_add((week * 7).days());
+            Week {
+                monday,
+                days: days.by_ref().take(7).collect(),
+                totals: totals.remove(&monday).unwrap_or_default().done(),
+            }
+        })
+        .collect())
+}
+
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
+    let rider = core.rider(reader)?;
+    let today = rider.today;
+    let range = core.looks().calendar.unwrap_or_else(|| Range::usual(today));
+    let to_come = reader.sessions_between(today, today.saturating_add(AHEAD_DAYS.days()))?;
+    let is_today_done = to_come
+        .iter()
+        .any(|s| s.data.date == today && s.data.status == SessionStatus::Done);
+    let next = to_come
+        .into_iter()
+        .find(|session| session.data.status == SessionStatus::Planned)
+        .map(|record| NextSession {
+            id: record.id,
+            date: record.data.date,
+            day: day(record.data.date),
+            duration: record.data.planned_duration().map(Span::length),
+            workout: record
+                .data
+                .workout
+                .as_ref()
+                .map(|planned| core.preview(&planned.workout, &rider.judge())),
+            title: record.data.title,
+            notes: record.data.notes,
+        });
+    Ok(CalendarState {
+        today,
+        weeks: weeks(core, reader, range.monday, range.weeks)?.into(),
+        next,
+        is_today_done,
+    })
+}
+
+/// Marks a session done by a ride. It moves to the day of the ride: the calendar
+/// shows what was done when it was done, and the session remembers its first day.
+pub(crate) fn fulfil(
+    writer: &mut Writer<'_>,
+    session: Id<PlannedSession>,
+    ride: Id<Ride>,
+) -> std::result::Result<(), coach_store::Error> {
+    let date = writer.get(ride)?.data.facts.date;
+    if writer.get(session)?.data.date != date {
+        writer.move_session(session, date)?;
+    }
+    writer.fulfil_session(session, ride)?;
+    Ok(())
+}
+
+impl App {
+    /// The calendar.
+    #[must_use]
+    pub fn calendar(&self) -> Watch<CalendarState> {
+        self.core().states.calendar.watch()
+    }
+
+    /// Shows so many weeks from the one of this day on.
+    pub fn show_weeks(&self, from: Date, weeks: u8) -> Reply<()> {
+        self.look(Some(Range::around(from, weeks)))
+    }
+
+    /// Shows the usual weeks again: the last one, this one and the next ones.
+    pub fn show_this_week(&self) -> Reply<()> {
+        self.look(None)
+    }
+
+    fn look(&self, range: Option<Range>) -> Reply<()> {
+        self.submit(move |core| {
+            core.looks().calendar = range;
+            core.touch(&[Area::Calendar]);
+            Ok(())
+        })
+    }
+
+    /// The weeks that hold the days from one to another, without showing them.
+    pub fn weeks_between(&self, first: Date, last: Date) -> Reply<Vec<Week>> {
+        self.submit(move |core| {
+            let monday = monday(first);
+            let days = monday.until(last).map_or(0, |span| span.get_days());
+            let count = (days.max(0) / 7 + 1).min(i32::from(MOST_WEEKS));
+            core.store
+                .read(|reader| Ok(weeks(core, reader, monday, count as u8)))?
+        })
+    }
+
+    /// A planned session in full, with its workout.
+    pub fn planned_session(&self, id: Id<PlannedSession>) -> Reply<Stored<PlannedSession>> {
+        self.submit(move |core| Ok(core.store.read(|reader| reader.get(id))?.into()))
+    }
+
+    /// Puts a session on another day.
+    pub fn move_session(&self, id: Id<PlannedSession>, to: Date) -> Reply<()> {
+        self.submit(move |core| {
+            let is_done = core.store.write(|writer| {
+                let is_done = writer.get(id)?.data.status == SessionStatus::Done;
+                if !is_done {
+                    writer.move_session(id, to)?;
+                }
+                Ok(is_done)
+            })?;
+            if is_done {
+                return Err(AppError::NotNow(
+                    "The session is done: it stays on its day.",
+                ));
+            }
+            Ok(())
+        })
+    }
+
+    /// Leaves a session out.
+    pub fn skip_session(&self, id: Id<PlannedSession>) -> Reply<()> {
+        self.set_status(id, SessionStatus::Skipped)
+    }
+
+    /// Has a session to do again that was skipped, or marked done. A ride that
+    /// fulfilled it stands on its own then.
+    pub fn restore_session(&self, id: Id<PlannedSession>) -> Reply<()> {
+        self.set_status(id, SessionStatus::Planned)
+    }
+
+    fn set_status(&self, id: Id<PlannedSession>, status: SessionStatus) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                writer.edit(id, |session| {
+                    session.status = status;
+                    session.ride = None;
+                })
+            })?;
+            Ok(())
+        })
+    }
+
+    /// Takes a session out of the calendar.
+    pub fn delete_session(&self, id: Id<PlannedSession>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+
+    /// Says that a ride fulfilled a session: for one that was ridden without it, or
+    /// taken in from another recorder.
+    pub fn fulfil_session(&self, id: Id<PlannedSession>, ride: Id<Ride>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| fulfil(writer, id, ride))?))
+    }
+}

@@ -83,9 +83,16 @@ enum Command {
     },
     /// Ride: a workout, a slope, a course or just so. Live values, everything
     /// recorded.
-    Ride(commands::ride::RideArgs),
+    Ride(Box<commands::ride::RideArgs>),
     #[command(flatten)]
     Files(commands::rides::FilesCommand),
+    /// Fill a directory with example data: a plan under way, a rider, a course and
+    /// some weeks of rides. For work on the app without devices.
+    Demo {
+        /// Where. It must have no plans and no rides. Default: a new temporary
+        /// directory.
+        directory: Option<PathBuf>,
+    },
 }
 
 async fn run(cli: Cli) -> Result<()> {
@@ -123,8 +130,9 @@ async fn run(cli: Cli) -> Result<()> {
             let control = control.settings();
             commands::erg::run(transport, &trainer, order, control, log, &mut interrupt).await
         }
-        Command::Ride(args) => commands::ride::run(transport, args, cli.sim, &mut interrupt).await,
+        Command::Ride(args) => commands::ride::run(transport, *args, cli.sim, &mut interrupt).await,
         Command::Files(command) => commands::rides::run(&command, cli.sim),
+        Command::Demo { directory } => commands::demo::run(directory),
     }
 }
 
@@ -132,6 +140,7 @@ fn start(cli: Cli) -> Result<()> {
     match &cli.command {
         // Needs neither devices nor a runtime.
         Command::Files(command) => commands::rides::run(command, cli.sim),
+        Command::Demo { directory } => commands::demo::run(directory.clone()),
         Command::Ride(args) if cli.sim && args.speed().is_some() => {
             fast_forward::block_on(args.speed().unwrap_or(1.0), run(cli))?
         }

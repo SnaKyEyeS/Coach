@@ -1,0 +1,5710 @@
+{
+  "calendar, after the ride": {
+    "revision": 5,
+    "state": {
+      "calendar": {
+        "is_today_done": true,
+        "next": {
+          "date": "2026-12-23",
+          "day": "Wed 23 Dec",
+          "duration": {
+            "s": 4500.0,
+            "text": "1 h 15"
+          },
+          "id": "01a29e96-9b40-772f-9a8d-4c8361db876d",
+          "notes": "",
+          "title": "Endurance",
+          "workout": {
+            "blocks": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.13333333,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.13333333,
+                "left_height": 0.6595238,
+                "right": 0.93333334,
+                "right_height": 0.6595238,
+                "zone": 2
+              },
+              {
+                "left": 0.93333334,
+                "left_height": 0.65238094,
+                "right": 1.0,
+                "right_height": 0.45238096,
+                "zone": 1
+              }
+            ],
+            "duration": {
+              "s": 4500.0,
+              "text": "1 h 15"
+            },
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "95 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Endurance",
+                "length": "1 h 00",
+                "target": "128–149 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Cool-down",
+                "length": "5 min",
+                "target": "137 → 95 W"
+              }
+            ],
+            "load": 52.2713442159067,
+            "power_zones": [
+              {
+                "share": 0.089555554,
+                "time": {
+                  "s": 403.0,
+                  "text": "6:43"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.91044444,
+                "time": {
+                  "s": 4097.0,
+                  "text": "1:08:17"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.0,
+                "time": {
+                  "s": 0.0,
+                  "text": "0:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null
+          }
+        },
+        "today": "2026-12-22",
+        "weeks": [
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-14",
+                "label": "14"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.5733333,
+                        "right": 0.16666666,
+                        "right_height": 0.5733333,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.8952381,
+                        "right": 0.3333333,
+                        "right_height": 0.8952381,
+                        "zone": 3
+                      },
+                      {
+                        "left": 0.3333333,
+                        "left_height": 0.50238097,
+                        "right": 0.4166667,
+                        "right_height": 0.50238097,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": 142.70436232286747,
+                      "distance_m": 30230.09142841595,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.40077640156917,
+                      "normalized_power_w": 163.23033892042395
+                    },
+                    "planned": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.35054918052395,
+                      "normalized_power_w": null
+                    },
+                    "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
+                    "session": "01a29e96-9b40-772f-9a8d-4c7df656e871",
+                    "status": "done",
+                    "title": "Sweet spot 3 × 10"
+                  }
+                ],
+                "date": "2026-12-15",
+                "label": "15"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.93333334,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.2713442159067,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c7e4a6d3239",
+                    "status": "missed",
+                    "title": "Endurance"
+                  }
+                ],
+                "date": "2026-12-16",
+                "label": "16"
+              }
+            ],
+            "monday": "2026-12-14",
+            "totals": {
+              "done_distance_m": 171272.94134256645,
+              "done_load": 293.57738002221754,
+              "done_time": {
+                "s": 20700.0,
+                "text": "5 h 45"
+              },
+              "planned_load": 229.0232356868512,
+              "planned_time": {
+                "s": 25200.0,
+                "text": "7 h 00"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-21",
+                "label": "21"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.5761905,
+                        "right": 0.85714287,
+                        "right_height": 0.5761905,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.85714287,
+                        "left_height": 0.8919048,
+                        "right": 1.0,
+                        "right_height": 0.8919048,
+                        "zone": 3
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": 121.67571428571429,
+                      "distance_m": 5297.119795215722,
+                      "duration": {
+                        "s": 700.0,
+                        "text": "11 min 40 s"
+                      },
+                      "load": 8.383678437452728,
+                      "normalized_power_w": 137.89192396998016
+                    },
+                    "planned": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.35054918052395,
+                      "normalized_power_w": null
+                    },
+                    "ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
+                    "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+                    "status": "done",
+                    "title": "Sweet spot 3 × 10"
+                  }
+                ],
+                "date": "2026-12-22",
+                "label": "22"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.93333334,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.2713442159067,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8361db876d",
+                    "status": "planned",
+                    "title": "Endurance"
+                  }
+                ],
+                "date": "2026-12-23",
+                "label": "23"
+              }
+            ],
+            "monday": "2026-12-21",
+            "totals": {
+              "done_distance_m": 5297.119795215722,
+              "done_load": 8.383678437452728,
+              "done_time": {
+                "s": 700.0,
+                "text": "11 min 40 s"
+              },
+              "planned_load": 229.0232356868512,
+              "planned_time": {
+                "s": 26100.0,
+                "text": "7 h 15"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-28",
+                "label": "28"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.6595238,
+                        "right": 0.9166667,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.9166667,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 41.38288151324139,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c870bcb95a6",
+                    "status": "planned",
+                    "title": "Endurance 60 min"
+                  }
+                ],
+                "date": "2026-12-29",
+                "label": "29"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.6595238,
+                        "right": 0.9166667,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.9166667,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "Easy: the test is tomorrow.",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 41.38288151324139,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8881fb1be6",
+                    "status": "planned",
+                    "title": "Endurance 60 min"
+                  }
+                ],
+                "date": "2026-12-30",
+                "label": "30"
+              }
+            ],
+            "monday": "2026-12-28",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 195.38765642291344,
+              "planned_time": {
+                "s": 24300.0,
+                "text": "6 h 45"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "calendar, before the ride": {
+    "revision": 4,
+    "state": {
+      "calendar": {
+        "is_today_done": false,
+        "next": {
+          "date": "2026-12-22",
+          "day": "Tue 22 Dec",
+          "duration": {
+            "s": 3600.0,
+            "text": "1 h 00"
+          },
+          "id": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+          "notes": "",
+          "title": "Sweet spot 3 × 10",
+          "workout": {
+            "blocks": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.16666666,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.16666666,
+                "left_height": 0.8952381,
+                "right": 0.3333333,
+                "right_height": 0.8952381,
+                "zone": 3
+              },
+              {
+                "left": 0.3333333,
+                "left_height": 0.5,
+                "right": 0.4166667,
+                "right_height": 0.5,
+                "zone": 1
+              }
+            ],
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "95 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Sweet spot",
+                "length": "3 × 10 min",
+                "target": "183–193 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Easy",
+                "length": "3 × 5 min",
+                "target": "105 W"
+              }
+            ],
+            "load": 60.35054918052395,
+            "power_zones": [
+              {
+                "share": 0.36194444,
+                "time": {
+                  "s": 1303.0,
+                  "text": "21:43"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.13805556,
+                "time": {
+                  "s": 497.0,
+                  "text": "8:17"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.5,
+                "time": {
+                  "s": 1800.0,
+                  "text": "30:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null
+          }
+        },
+        "today": "2026-12-22",
+        "weeks": [
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-14",
+                "label": "14"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.5733333,
+                        "right": 0.16666666,
+                        "right_height": 0.5733333,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.8952381,
+                        "right": 0.3333333,
+                        "right_height": 0.8952381,
+                        "zone": 3
+                      },
+                      {
+                        "left": 0.3333333,
+                        "left_height": 0.50238097,
+                        "right": 0.4166667,
+                        "right_height": 0.50238097,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": 142.70436232286747,
+                      "distance_m": 30230.09142841595,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.40077640156917,
+                      "normalized_power_w": 163.23033892042395
+                    },
+                    "planned": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.35054918052395,
+                      "normalized_power_w": null
+                    },
+                    "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
+                    "session": "01a29e96-9b40-772f-9a8d-4c7df656e871",
+                    "status": "done",
+                    "title": "Sweet spot 3 × 10"
+                  }
+                ],
+                "date": "2026-12-15",
+                "label": "15"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.93333334,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.2713442159067,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c7e4a6d3239",
+                    "status": "missed",
+                    "title": "Endurance"
+                  }
+                ],
+                "date": "2026-12-16",
+                "label": "16"
+              }
+            ],
+            "monday": "2026-12-14",
+            "totals": {
+              "done_distance_m": 171272.94134256645,
+              "done_load": 293.57738002221754,
+              "done_time": {
+                "s": 20700.0,
+                "text": "5 h 45"
+              },
+              "planned_load": 229.0232356868512,
+              "planned_time": {
+                "s": 25200.0,
+                "text": "7 h 00"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-21",
+                "label": "21"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.8952381,
+                        "right": 0.3333333,
+                        "right_height": 0.8952381,
+                        "zone": 3
+                      },
+                      {
+                        "left": 0.3333333,
+                        "left_height": 0.5,
+                        "right": 0.4166667,
+                        "right_height": 0.5,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.35054918052395,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+                    "status": "planned",
+                    "title": "Sweet spot 3 × 10"
+                  }
+                ],
+                "date": "2026-12-22",
+                "label": "22"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.93333334,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.2713442159067,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8361db876d",
+                    "status": "planned",
+                    "title": "Endurance"
+                  }
+                ],
+                "date": "2026-12-23",
+                "label": "23"
+              }
+            ],
+            "monday": "2026-12-21",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 229.0232356868512,
+              "planned_time": {
+                "s": 26100.0,
+                "text": "7 h 15"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-28",
+                "label": "28"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.6595238,
+                        "right": 0.9166667,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.9166667,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 41.38288151324139,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c870bcb95a6",
+                    "status": "planned",
+                    "title": "Endurance 60 min"
+                  }
+                ],
+                "date": "2026-12-29",
+                "label": "29"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.6595238,
+                        "right": 0.9166667,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.9166667,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "Easy: the test is tomorrow.",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 41.38288151324139,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8881fb1be6",
+                    "status": "planned",
+                    "title": "Endurance 60 min"
+                  }
+                ],
+                "date": "2026-12-30",
+                "label": "30"
+              }
+            ],
+            "monday": "2026-12-28",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 195.38765642291344,
+              "planned_time": {
+                "s": 24300.0,
+                "text": "6 h 45"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "calendar, empty": {
+    "revision": 2,
+    "state": {
+      "calendar": {
+        "is_today_done": false,
+        "next": null,
+        "today": "2026-12-22",
+        "weeks": [
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-14",
+                "label": "14"
+              },
+              {
+                "cards": [],
+                "date": "2026-12-15",
+                "label": "15"
+              },
+              {
+                "cards": [],
+                "date": "2026-12-16",
+                "label": "16"
+              }
+            ],
+            "monday": "2026-12-14",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 0.0,
+              "planned_time": {
+                "s": 0.0,
+                "text": "0 s"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-21",
+                "label": "21"
+              },
+              {
+                "cards": [],
+                "date": "2026-12-22",
+                "label": "22"
+              },
+              {
+                "cards": [],
+                "date": "2026-12-23",
+                "label": "23"
+              }
+            ],
+            "monday": "2026-12-21",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 0.0,
+              "planned_time": {
+                "s": 0.0,
+                "text": "0 s"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-28",
+                "label": "28"
+              },
+              {
+                "cards": [],
+                "date": "2026-12-29",
+                "label": "29"
+              },
+              {
+                "cards": [],
+                "date": "2026-12-30",
+                "label": "30"
+              }
+            ],
+            "monday": "2026-12-28",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 0.0,
+              "planned_time": {
+                "s": 0.0,
+                "text": "0 s"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "calendar, in the ride": {
+    "revision": 4,
+    "state": {
+      "calendar": {
+        "is_today_done": false,
+        "next": {
+          "date": "2026-12-22",
+          "day": "Tue 22 Dec",
+          "duration": {
+            "s": 3600.0,
+            "text": "1 h 00"
+          },
+          "id": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+          "notes": "",
+          "title": "Sweet spot 3 × 10",
+          "workout": {
+            "blocks": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.16666666,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.16666666,
+                "left_height": 0.8952381,
+                "right": 0.3333333,
+                "right_height": 0.8952381,
+                "zone": 3
+              },
+              {
+                "left": 0.3333333,
+                "left_height": 0.5,
+                "right": 0.4166667,
+                "right_height": 0.5,
+                "zone": 1
+              }
+            ],
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "95 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Sweet spot",
+                "length": "3 × 10 min",
+                "target": "183–193 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Easy",
+                "length": "3 × 5 min",
+                "target": "105 W"
+              }
+            ],
+            "load": 60.35054918052395,
+            "power_zones": [
+              {
+                "share": 0.36194444,
+                "time": {
+                  "s": 1303.0,
+                  "text": "21:43"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.13805556,
+                "time": {
+                  "s": 497.0,
+                  "text": "8:17"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.5,
+                "time": {
+                  "s": 1800.0,
+                  "text": "30:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null
+          }
+        },
+        "today": "2026-12-22",
+        "weeks": [
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-14",
+                "label": "14"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.5733333,
+                        "right": 0.16666666,
+                        "right_height": 0.5733333,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.8952381,
+                        "right": 0.3333333,
+                        "right_height": 0.8952381,
+                        "zone": 3
+                      },
+                      {
+                        "left": 0.3333333,
+                        "left_height": 0.50238097,
+                        "right": 0.4166667,
+                        "right_height": 0.50238097,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": 142.70436232286747,
+                      "distance_m": 30230.09142841595,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.40077640156917,
+                      "normalized_power_w": 163.23033892042395
+                    },
+                    "planned": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.35054918052395,
+                      "normalized_power_w": null
+                    },
+                    "ride": "01a27a8a-1740-7900-a636-bca3df0a281c",
+                    "session": "01a29e96-9b40-772f-9a8d-4c7df656e871",
+                    "status": "done",
+                    "title": "Sweet spot 3 × 10"
+                  }
+                ],
+                "date": "2026-12-15",
+                "label": "15"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.93333334,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.2713442159067,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c7e4a6d3239",
+                    "status": "missed",
+                    "title": "Endurance"
+                  }
+                ],
+                "date": "2026-12-16",
+                "label": "16"
+              }
+            ],
+            "monday": "2026-12-14",
+            "totals": {
+              "done_distance_m": 171272.94134256645,
+              "done_load": 293.57738002221754,
+              "done_time": {
+                "s": 20700.0,
+                "text": "5 h 45"
+              },
+              "planned_load": 229.0232356868512,
+              "planned_time": {
+                "s": 25200.0,
+                "text": "7 h 00"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-21",
+                "label": "21"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.8952381,
+                        "right": 0.3333333,
+                        "right_height": 0.8952381,
+                        "zone": 3
+                      },
+                      {
+                        "left": 0.3333333,
+                        "left_height": 0.5,
+                        "right": 0.4166667,
+                        "right_height": 0.5,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 60.35054918052395,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+                    "status": "planned",
+                    "title": "Sweet spot 3 × 10"
+                  }
+                ],
+                "date": "2026-12-22",
+                "label": "22"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.93333334,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.2713442159067,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8361db876d",
+                    "status": "planned",
+                    "title": "Endurance"
+                  }
+                ],
+                "date": "2026-12-23",
+                "label": "23"
+              }
+            ],
+            "monday": "2026-12-21",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 229.0232356868512,
+              "planned_time": {
+                "s": 26100.0,
+                "text": "7 h 15"
+              }
+            }
+          },
+          {
+            "days": [
+              {
+                "cards": [],
+                "date": "2026-12-28",
+                "label": "28"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.6595238,
+                        "right": 0.9166667,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.9166667,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 41.38288151324139,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c870bcb95a6",
+                    "status": "planned",
+                    "title": "Endurance 60 min"
+                  }
+                ],
+                "date": "2026-12-29",
+                "label": "29"
+              },
+              {
+                "cards": [
+                  {
+                    "blocks": [
+                      {
+                        "left": 0.0,
+                        "left_height": 0.45238096,
+                        "right": 0.16666666,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.16666666,
+                        "left_height": 0.6595238,
+                        "right": 0.9166667,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "left": 0.9166667,
+                        "left_height": 0.65238094,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "is_imported": false,
+                    "moved_from": null,
+                    "notes": "Easy: the test is tomorrow.",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "distance_m": null,
+                      "duration": {
+                        "s": 3600.0,
+                        "text": "1 h 00"
+                      },
+                      "load": 41.38288151324139,
+                      "normalized_power_w": null
+                    },
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-772f-9a8d-4c8881fb1be6",
+                    "status": "planned",
+                    "title": "Endurance 60 min"
+                  }
+                ],
+                "date": "2026-12-30",
+                "label": "30"
+              }
+            ],
+            "monday": "2026-12-28",
+            "totals": {
+              "done_distance_m": 0.0,
+              "done_load": 0.0,
+              "done_time": {
+                "s": 0.0,
+                "text": "0 s"
+              },
+              "planned_load": 195.38765642291344,
+              "planned_time": {
+                "s": 24300.0,
+                "text": "6 h 45"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "devices, after the ride": {
+    "revision": 10,
+    "state": {
+      "devices": {
+        "nearby": [],
+        "remembered": [
+          {
+            "address": "SIM:00:00:00:00:01",
+            "battery_percent": null,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Trainer",
+            "name": "SIM Trainer",
+            "possible_uses": [
+              "power",
+              "trainer",
+              "heart_rate"
+            ],
+            "problem": null,
+            "used_as": "trainer"
+          },
+          {
+            "address": "SIM:00:00:00:00:02",
+            "battery_percent": 87,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Power meter",
+            "name": "SIM Pedals",
+            "possible_uses": [
+              "power",
+              "cadence",
+              "nothing"
+            ],
+            "problem": null,
+            "used_as": "power"
+          },
+          {
+            "address": "SIM:00:00:00:00:03",
+            "battery_percent": 87,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Heart-rate strap",
+            "name": "SIM HR Strap",
+            "possible_uses": [
+              "heart_rate",
+              "nothing"
+            ],
+            "problem": null,
+            "used_as": "heart_rate"
+          }
+        ],
+        "search": "idle",
+        "status": [
+          {
+            "connection": "connected",
+            "device": "SIM Trainer",
+            "role": "trainer"
+          },
+          {
+            "connection": "connected",
+            "device": "SIM Pedals",
+            "role": "power_reference"
+          },
+          {
+            "connection": "connected",
+            "device": "SIM HR Strap",
+            "role": "heart_rate"
+          }
+        ]
+      }
+    }
+  },
+  "devices, before the ride": {
+    "revision": 7,
+    "state": {
+      "devices": {
+        "nearby": [],
+        "remembered": [
+          {
+            "address": "SIM:00:00:00:00:01",
+            "battery_percent": null,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Trainer",
+            "name": "SIM Trainer",
+            "possible_uses": [
+              "power",
+              "trainer",
+              "heart_rate"
+            ],
+            "problem": null,
+            "used_as": "trainer"
+          },
+          {
+            "address": "SIM:00:00:00:00:02",
+            "battery_percent": 87,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Power meter",
+            "name": "SIM Pedals",
+            "possible_uses": [
+              "power",
+              "cadence",
+              "nothing"
+            ],
+            "problem": null,
+            "used_as": "power"
+          },
+          {
+            "address": "SIM:00:00:00:00:03",
+            "battery_percent": 87,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Heart-rate strap",
+            "name": "SIM HR Strap",
+            "possible_uses": [
+              "heart_rate",
+              "nothing"
+            ],
+            "problem": null,
+            "used_as": "heart_rate"
+          }
+        ],
+        "search": "searching",
+        "status": [
+          {
+            "connection": "connected",
+            "device": "SIM Trainer",
+            "role": "trainer"
+          },
+          {
+            "connection": "connected",
+            "device": "SIM Pedals",
+            "role": "power_reference"
+          },
+          {
+            "connection": "connected",
+            "device": "SIM HR Strap",
+            "role": "heart_rate"
+          }
+        ]
+      }
+    }
+  },
+  "devices, empty": {
+    "revision": 2,
+    "state": {
+      "devices": {
+        "nearby": [],
+        "remembered": [],
+        "search": "idle",
+        "status": [
+          {
+            "connection": null,
+            "device": null,
+            "role": "trainer"
+          },
+          {
+            "connection": null,
+            "device": null,
+            "role": "power_reference"
+          },
+          {
+            "connection": null,
+            "device": null,
+            "role": "heart_rate"
+          }
+        ]
+      }
+    }
+  },
+  "devices, in the ride": {
+    "revision": 9,
+    "state": {
+      "devices": {
+        "nearby": [],
+        "remembered": [
+          {
+            "address": "SIM:00:00:00:00:01",
+            "battery_percent": null,
+            "connection": "connected",
+            "is_in_use": true,
+            "kind": "Trainer",
+            "name": "SIM Trainer",
+            "possible_uses": [
+              "power",
+              "trainer",
+              "heart_rate"
+            ],
+            "problem": null,
+            "used_as": "trainer"
+          },
+          {
+            "address": "SIM:00:00:00:00:02",
+            "battery_percent": 87,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Power meter",
+            "name": "SIM Pedals",
+            "possible_uses": [
+              "power",
+              "cadence",
+              "nothing"
+            ],
+            "problem": null,
+            "used_as": "power"
+          },
+          {
+            "address": "SIM:00:00:00:00:03",
+            "battery_percent": 87,
+            "connection": "connected",
+            "is_in_use": false,
+            "kind": "Heart-rate strap",
+            "name": "SIM HR Strap",
+            "possible_uses": [
+              "heart_rate",
+              "nothing"
+            ],
+            "problem": null,
+            "used_as": "heart_rate"
+          }
+        ],
+        "search": "idle",
+        "status": [
+          {
+            "connection": "connected",
+            "device": "SIM Trainer",
+            "role": "trainer"
+          },
+          {
+            "connection": "connected",
+            "device": "SIM Pedals",
+            "role": "power_reference"
+          },
+          {
+            "connection": "connected",
+            "device": "SIM HR Strap",
+            "role": "heart_rate"
+          }
+        ]
+      }
+    }
+  },
+  "fitness, after the ride": {
+    "revision": 4,
+    "state": {
+      "fitness": {
+        "days": [
+          {
+            "date": "2026-09-24",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-25",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-26",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          }
+        ],
+        "power_curve": [
+          {
+            "date": "2026-12-20",
+            "power_w": 475.0,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 1.0,
+              "text": "1 s"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "power_w": 473.8,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 5.0,
+              "text": "5 s"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "power_w": 472.3,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 10.0,
+              "text": "10 s"
+            }
+          }
+        ],
+        "rides_without_load": 0
+      }
+    }
+  },
+  "fitness, before the ride": {
+    "revision": 3,
+    "state": {
+      "fitness": {
+        "days": [
+          {
+            "date": "2026-09-24",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-25",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-26",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          }
+        ],
+        "power_curve": [
+          {
+            "date": "2026-12-20",
+            "power_w": 475.0,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 1.0,
+              "text": "1 s"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "power_w": 473.8,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 5.0,
+              "text": "5 s"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "power_w": 472.3,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 10.0,
+              "text": "10 s"
+            }
+          }
+        ],
+        "rides_without_load": 0
+      }
+    }
+  },
+  "fitness, empty": {
+    "revision": 2,
+    "state": {
+      "fitness": {
+        "days": [
+          {
+            "date": "2026-09-24",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-25",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-26",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          }
+        ],
+        "power_curve": [],
+        "rides_without_load": 0
+      }
+    }
+  },
+  "fitness, in the ride": {
+    "revision": 3,
+    "state": {
+      "fitness": {
+        "days": [
+          {
+            "date": "2026-09-24",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-25",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          },
+          {
+            "date": "2026-09-26",
+            "fatigue": 0.0,
+            "fitness": 0.0,
+            "form": 0.0,
+            "load": 0.0
+          }
+        ],
+        "power_curve": [
+          {
+            "date": "2026-12-20",
+            "power_w": 475.0,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 1.0,
+              "text": "1 s"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "power_w": 473.8,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 5.0,
+              "text": "5 s"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "power_w": 472.3,
+            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "time": {
+              "s": 10.0,
+              "text": "10 s"
+            }
+          }
+        ],
+        "rides_without_load": 0
+      }
+    }
+  },
+  "launch, after a crash": {
+    "revision": 2,
+    "state": {
+      "launch": {
+        "is_ready": false,
+        "unfinished": [
+          {
+            "average_power_w": 155.1,
+            "cannot_carry_on": null,
+            "directory": "2026-12-22T16-41-44Z",
+            "distance_m": 761.4268477892778,
+            "efforts_done": 0,
+            "efforts_planned": 0,
+            "interrupted_at": "2026-12-22T17:43:25.25",
+            "planned": null,
+            "reached": 0.0,
+            "ridden": {
+              "s": 100.0,
+              "text": "1:40"
+            },
+            "started_at": "2026-12-22T17:41:45.25",
+            "strip": [],
+            "title": "Free ride",
+            "when": "Tue 22 Dec 2026, 17:41 to 17:43"
+          }
+        ]
+      }
+    }
+  },
+  "launch, after the ride": {
+    "revision": 2,
+    "state": {
+      "launch": {
+        "is_ready": true,
+        "unfinished": []
+      }
+    }
+  },
+  "launch, before the ride": {
+    "revision": 2,
+    "state": {
+      "launch": {
+        "is_ready": true,
+        "unfinished": []
+      }
+    }
+  },
+  "launch, empty": {
+    "revision": 1,
+    "state": {
+      "launch": {
+        "is_ready": false,
+        "unfinished": []
+      }
+    }
+  },
+  "launch, in the ride": {
+    "revision": 2,
+    "state": {
+      "launch": {
+        "is_ready": true,
+        "unfinished": []
+      }
+    }
+  },
+  "library, after the ride": {
+    "revision": 2,
+    "state": {
+      "library": {
+        "courses": [
+          {
+            "data": {
+              "ascent_m": 272.3600386984077,
+              "file": "fd973feee4cb901c3ac03f549451bd10.gpx",
+              "length_m": 29203.09715732928,
+              "name": "Demo loop"
+            },
+            "id": "01a29e96-9b40-7280-afc3-6c0a79037714",
+            "revision": 1,
+            "source": "import"
+          }
+        ],
+        "tags": [
+          "climbing",
+          "endurance",
+          "openers"
+        ],
+        "workouts": [
+          {
+            "code": "E",
+            "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+            "id": "01a29e96-9b40-707c-9056-f755f3fe47cb",
+            "name": "Endurance",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.13333333,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.13333333,
+                  "left_height": 0.6595238,
+                  "right": 0.93333334,
+                  "right_height": 0.6595238,
+                  "zone": 2
+                },
+                {
+                  "left": 0.93333334,
+                  "left_height": 0.65238094,
+                  "right": 1.0,
+                  "right_height": 0.45238096,
+                  "zone": 1
+                }
+              ],
+              "duration": {
+                "s": 4500.0,
+                "text": "1 h 15"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Endurance",
+                  "length": "1 h 00",
+                  "target": "128–149 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Cool-down",
+                  "length": "5 min",
+                  "target": "137 → 95 W"
+                }
+              ],
+              "load": 52.2713442159067,
+              "power_zones": [
+                {
+                  "share": 0.089555554,
+                  "time": {
+                    "s": 403.0,
+                    "text": "6:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.91044444,
+                  "time": {
+                    "s": 4097.0,
+                    "text": "1:08:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.0,
+                  "time": {
+                    "s": 0.0,
+                    "text": "0:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "endurance"
+            ]
+          },
+          {
+            "code": "E+T",
+            "description": "Zone 2 with three tempo blocks.",
+            "id": "01a29e96-9b40-707c-9056-f7561b73c88b",
+            "name": "Endurance with tempo",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.13333333,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.13333333,
+                  "left_height": 0.8,
+                  "right": 0.26666665,
+                  "right_height": 0.8,
+                  "zone": 3
+                },
+                {
+                  "left": 0.26666665,
+                  "left_height": 0.6595238,
+                  "right": 0.33333334,
+                  "right_height": 0.6595238,
+                  "zone": 2
+                }
+              ],
+              "duration": {
+                "s": 4500.0,
+                "text": "1 h 15"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Tempo",
+                  "length": "3 × 10 min",
+                  "target": "160–176 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Endurance",
+                  "length": "3 × 5 min",
+                  "target": "128–149 W"
+                }
+              ],
+              "load": 64.12999807451382,
+              "power_zones": [
+                {
+                  "share": 0.089555554,
+                  "time": {
+                    "s": 403.0,
+                    "text": "6:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.51044446,
+                  "time": {
+                    "s": 2297.0,
+                    "text": "38:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.4,
+                  "time": {
+                    "s": 1800.0,
+                    "text": "30:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "endurance",
+              "tempo"
+            ]
+          },
+          {
+            "code": "SS1",
+            "description": "Hard but steady.",
+            "id": "01a29e96-9b40-707c-9056-f75779bae2bc",
+            "name": "Sweet spot 3 × 10",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.16666666,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.16666666,
+                  "left_height": 0.8952381,
+                  "right": 0.3333333,
+                  "right_height": 0.8952381,
+                  "zone": 3
+                },
+                {
+                  "left": 0.3333333,
+                  "left_height": 0.5,
+                  "right": 0.4166667,
+                  "right_height": 0.5,
+                  "zone": 1
+                }
+              ],
+              "duration": {
+                "s": 3600.0,
+                "text": "1 h 00"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Sweet spot",
+                  "length": "3 × 10 min",
+                  "target": "183–193 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Easy",
+                  "length": "3 × 5 min",
+                  "target": "105 W"
+                }
+              ],
+              "load": 60.35054918052395,
+              "power_zones": [
+                {
+                  "share": 0.36194444,
+                  "time": {
+                    "s": 1303.0,
+                    "text": "21:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.13805556,
+                  "time": {
+                    "s": 497.0,
+                    "text": "8:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.5,
+                  "time": {
+                    "s": 1800.0,
+                    "text": "30:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "sweet spot"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "library, before the ride": {
+    "revision": 2,
+    "state": {
+      "library": {
+        "courses": [
+          {
+            "data": {
+              "ascent_m": 272.3600386984077,
+              "file": "fd973feee4cb901c3ac03f549451bd10.gpx",
+              "length_m": 29203.09715732928,
+              "name": "Demo loop"
+            },
+            "id": "01a29e96-9b40-7280-afc3-6c0a79037714",
+            "revision": 1,
+            "source": "import"
+          }
+        ],
+        "tags": [
+          "climbing",
+          "endurance",
+          "openers"
+        ],
+        "workouts": [
+          {
+            "code": "E",
+            "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+            "id": "01a29e96-9b40-707c-9056-f755f3fe47cb",
+            "name": "Endurance",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.13333333,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.13333333,
+                  "left_height": 0.6595238,
+                  "right": 0.93333334,
+                  "right_height": 0.6595238,
+                  "zone": 2
+                },
+                {
+                  "left": 0.93333334,
+                  "left_height": 0.65238094,
+                  "right": 1.0,
+                  "right_height": 0.45238096,
+                  "zone": 1
+                }
+              ],
+              "duration": {
+                "s": 4500.0,
+                "text": "1 h 15"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Endurance",
+                  "length": "1 h 00",
+                  "target": "128–149 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Cool-down",
+                  "length": "5 min",
+                  "target": "137 → 95 W"
+                }
+              ],
+              "load": 52.2713442159067,
+              "power_zones": [
+                {
+                  "share": 0.089555554,
+                  "time": {
+                    "s": 403.0,
+                    "text": "6:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.91044444,
+                  "time": {
+                    "s": 4097.0,
+                    "text": "1:08:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.0,
+                  "time": {
+                    "s": 0.0,
+                    "text": "0:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "endurance"
+            ]
+          },
+          {
+            "code": "E+T",
+            "description": "Zone 2 with three tempo blocks.",
+            "id": "01a29e96-9b40-707c-9056-f7561b73c88b",
+            "name": "Endurance with tempo",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.13333333,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.13333333,
+                  "left_height": 0.8,
+                  "right": 0.26666665,
+                  "right_height": 0.8,
+                  "zone": 3
+                },
+                {
+                  "left": 0.26666665,
+                  "left_height": 0.6595238,
+                  "right": 0.33333334,
+                  "right_height": 0.6595238,
+                  "zone": 2
+                }
+              ],
+              "duration": {
+                "s": 4500.0,
+                "text": "1 h 15"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Tempo",
+                  "length": "3 × 10 min",
+                  "target": "160–176 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Endurance",
+                  "length": "3 × 5 min",
+                  "target": "128–149 W"
+                }
+              ],
+              "load": 64.12999807451382,
+              "power_zones": [
+                {
+                  "share": 0.089555554,
+                  "time": {
+                    "s": 403.0,
+                    "text": "6:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.51044446,
+                  "time": {
+                    "s": 2297.0,
+                    "text": "38:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.4,
+                  "time": {
+                    "s": 1800.0,
+                    "text": "30:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "endurance",
+              "tempo"
+            ]
+          },
+          {
+            "code": "SS1",
+            "description": "Hard but steady.",
+            "id": "01a29e96-9b40-707c-9056-f75779bae2bc",
+            "name": "Sweet spot 3 × 10",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.16666666,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.16666666,
+                  "left_height": 0.8952381,
+                  "right": 0.3333333,
+                  "right_height": 0.8952381,
+                  "zone": 3
+                },
+                {
+                  "left": 0.3333333,
+                  "left_height": 0.5,
+                  "right": 0.4166667,
+                  "right_height": 0.5,
+                  "zone": 1
+                }
+              ],
+              "duration": {
+                "s": 3600.0,
+                "text": "1 h 00"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Sweet spot",
+                  "length": "3 × 10 min",
+                  "target": "183–193 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Easy",
+                  "length": "3 × 5 min",
+                  "target": "105 W"
+                }
+              ],
+              "load": 60.35054918052395,
+              "power_zones": [
+                {
+                  "share": 0.36194444,
+                  "time": {
+                    "s": 1303.0,
+                    "text": "21:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.13805556,
+                  "time": {
+                    "s": 497.0,
+                    "text": "8:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.5,
+                  "time": {
+                    "s": 1800.0,
+                    "text": "30:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "sweet spot"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "library, empty": {
+    "revision": 1,
+    "state": {
+      "library": {
+        "courses": [],
+        "tags": [],
+        "workouts": []
+      }
+    }
+  },
+  "library, in the ride": {
+    "revision": 2,
+    "state": {
+      "library": {
+        "courses": [
+          {
+            "data": {
+              "ascent_m": 272.3600386984077,
+              "file": "fd973feee4cb901c3ac03f549451bd10.gpx",
+              "length_m": 29203.09715732928,
+              "name": "Demo loop"
+            },
+            "id": "01a29e96-9b40-7280-afc3-6c0a79037714",
+            "revision": 1,
+            "source": "import"
+          }
+        ],
+        "tags": [
+          "climbing",
+          "endurance",
+          "openers"
+        ],
+        "workouts": [
+          {
+            "code": "E",
+            "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+            "id": "01a29e96-9b40-707c-9056-f755f3fe47cb",
+            "name": "Endurance",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.13333333,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.13333333,
+                  "left_height": 0.6595238,
+                  "right": 0.93333334,
+                  "right_height": 0.6595238,
+                  "zone": 2
+                },
+                {
+                  "left": 0.93333334,
+                  "left_height": 0.65238094,
+                  "right": 1.0,
+                  "right_height": 0.45238096,
+                  "zone": 1
+                }
+              ],
+              "duration": {
+                "s": 4500.0,
+                "text": "1 h 15"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Endurance",
+                  "length": "1 h 00",
+                  "target": "128–149 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Cool-down",
+                  "length": "5 min",
+                  "target": "137 → 95 W"
+                }
+              ],
+              "load": 52.2713442159067,
+              "power_zones": [
+                {
+                  "share": 0.089555554,
+                  "time": {
+                    "s": 403.0,
+                    "text": "6:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.91044444,
+                  "time": {
+                    "s": 4097.0,
+                    "text": "1:08:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.0,
+                  "time": {
+                    "s": 0.0,
+                    "text": "0:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "endurance"
+            ]
+          },
+          {
+            "code": "E+T",
+            "description": "Zone 2 with three tempo blocks.",
+            "id": "01a29e96-9b40-707c-9056-f7561b73c88b",
+            "name": "Endurance with tempo",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.13333333,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.13333333,
+                  "left_height": 0.8,
+                  "right": 0.26666665,
+                  "right_height": 0.8,
+                  "zone": 3
+                },
+                {
+                  "left": 0.26666665,
+                  "left_height": 0.6595238,
+                  "right": 0.33333334,
+                  "right_height": 0.6595238,
+                  "zone": 2
+                }
+              ],
+              "duration": {
+                "s": 4500.0,
+                "text": "1 h 15"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Tempo",
+                  "length": "3 × 10 min",
+                  "target": "160–176 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Endurance",
+                  "length": "3 × 5 min",
+                  "target": "128–149 W"
+                }
+              ],
+              "load": 64.12999807451382,
+              "power_zones": [
+                {
+                  "share": 0.089555554,
+                  "time": {
+                    "s": 403.0,
+                    "text": "6:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.51044446,
+                  "time": {
+                    "s": 2297.0,
+                    "text": "38:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.4,
+                  "time": {
+                    "s": 1800.0,
+                    "text": "30:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "endurance",
+              "tempo"
+            ]
+          },
+          {
+            "code": "SS1",
+            "description": "Hard but steady.",
+            "id": "01a29e96-9b40-707c-9056-f75779bae2bc",
+            "name": "Sweet spot 3 × 10",
+            "plan": {
+              "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+              "name": "Ronde van Vlaanderen 160 km"
+            },
+            "preview": {
+              "blocks": [
+                {
+                  "left": 0.0,
+                  "left_height": 0.45238096,
+                  "right": 0.16666666,
+                  "right_height": 0.7,
+                  "zone": 2
+                },
+                {
+                  "left": 0.16666666,
+                  "left_height": 0.8952381,
+                  "right": 0.3333333,
+                  "right_height": 0.8952381,
+                  "zone": 3
+                },
+                {
+                  "left": 0.3333333,
+                  "left_height": 0.5,
+                  "right": 0.4166667,
+                  "right_height": 0.5,
+                  "zone": 1
+                }
+              ],
+              "duration": {
+                "s": 3600.0,
+                "text": "1 h 00"
+              },
+              "lines": [
+                {
+                  "cadence": null,
+                  "cue": "Warm-up",
+                  "length": "10 min",
+                  "target": "95 → 147 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Sweet spot",
+                  "length": "3 × 10 min",
+                  "target": "183–193 W"
+                },
+                {
+                  "cadence": null,
+                  "cue": "Easy",
+                  "length": "3 × 5 min",
+                  "target": "105 W"
+                }
+              ],
+              "load": 60.35054918052395,
+              "power_zones": [
+                {
+                  "share": 0.36194444,
+                  "time": {
+                    "s": 1303.0,
+                    "text": "21:43"
+                  },
+                  "zone": 1
+                },
+                {
+                  "share": 0.13805556,
+                  "time": {
+                    "s": 497.0,
+                    "text": "8:17"
+                  },
+                  "zone": 2
+                },
+                {
+                  "share": 0.5,
+                  "time": {
+                    "s": 1800.0,
+                    "text": "30:00"
+                  },
+                  "zone": 3
+                }
+              ],
+              "problem": null
+            },
+            "revision": 1,
+            "source": "coach",
+            "tags": [
+              "sweet spot"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "live_ride, after the ride": {
+    "revision": 3506,
+    "state": {
+      "live_ride": {
+        "ride": null
+      }
+    }
+  },
+  "live_ride, before the ride": {
+    "revision": 1,
+    "state": {
+      "live_ride": {
+        "ride": null
+      }
+    }
+  },
+  "live_ride, empty": {
+    "revision": 1,
+    "state": {
+      "live_ride": {
+        "ride": null
+      }
+    }
+  },
+  "live_ride, in the ride": {
+    "revision": 3504,
+    "state": {
+      "live_ride": {
+        "ride": {
+          "adherence": "on_target",
+          "ahead": [
+            {
+              "gradient_percent": 7.9882793,
+              "in_m": 0.0,
+              "steepness": "hard"
+            },
+            {
+              "gradient_percent": 8.859897,
+              "in_m": 200.0,
+              "steepness": "hard"
+            },
+            {
+              "gradient_percent": 4.0842032,
+              "in_m": 400.0,
+              "steepness": "moderate"
+            }
+          ],
+          "alerts": [],
+          "altitude_m": 37.87551612985356,
+          "cadence_rpm": 88.02293,
+          "climbed_m": 12.828300026554981,
+          "course_position": 0.18151568,
+          "distance_m": 5300.820164028095,
+          "elapsed": {
+            "s": 700.0,
+            "text": "11:40"
+          },
+          "gradient_percent": 6.3017945,
+          "heart_rate": 137,
+          "heart_rate_zone": 2,
+          "intensity_percent": 100,
+          "matching": "matched to the power meter",
+          "needle": 0.5026455,
+          "next_name": "Easy",
+          "next_target": "5 min · 105 W",
+          "power_3s_w": 190,
+          "power_source": "Power meter",
+          "power_w": 188,
+          "power_zone": 3,
+          "progress": "riding",
+          "remaining": {
+            "s": 2900.0,
+            "text": "48:20"
+          },
+          "resistance": "183 W",
+          "second_power_source": "Trainer",
+          "second_power_w": 181,
+          "speed_kmh": 13.2430725,
+          "step": 1,
+          "step_average_w": 187,
+          "step_left": {
+            "s": 500.0,
+            "text": "8:20"
+          },
+          "step_name": "Sweet spot 1 of 3",
+          "step_target": "188 W · 90 % FTP",
+          "strip_position": 0.19444445,
+          "target_mark": 0.4973545,
+          "target_w": 188,
+          "target_zone": 3,
+          "temperature_c": 21.53,
+          "to_go_m": 23902.276993301188,
+          "zone_times": [
+            {
+              "share": 0.35142857,
+              "time": {
+                "s": 246.0,
+                "text": "4:06"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.5057143,
+              "time": {
+                "s": 354.0,
+                "text": "5:54"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.11571429,
+              "time": {
+                "s": 81.0,
+                "text": "1:21"
+              },
+              "zone": 3
+            }
+          ]
+        }
+      }
+    }
+  },
+  "notices, after the ride": {
+    "revision": 1,
+    "state": {
+      "notices": {
+        "counted": 0,
+        "notices": []
+      }
+    }
+  },
+  "notices, before the ride": {
+    "revision": 1,
+    "state": {
+      "notices": {
+        "counted": 0,
+        "notices": []
+      }
+    }
+  },
+  "notices, empty": {
+    "revision": 1,
+    "state": {
+      "notices": {
+        "counted": 0,
+        "notices": []
+      }
+    }
+  },
+  "notices, in the ride": {
+    "revision": 1,
+    "state": {
+      "notices": {
+        "counted": 0,
+        "notices": []
+      }
+    }
+  },
+  "plan, after the ride": {
+    "revision": 4,
+    "state": {
+      "plan": {
+        "active": {
+          "current_week": 2,
+          "days_to_goal": 102,
+          "goal": {
+            "date": "2027-04-03",
+            "name": "We Ride Flanders 160 km",
+            "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+          },
+          "highest_load": 293.57738002221754,
+          "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+          "name": "Ronde van Vlaanderen 160 km",
+          "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
+          "phases": [
+            {
+              "first_week": 0,
+              "last_week": 3,
+              "phase": {
+                "end": "2027-01-03",
+                "name": "Restart",
+                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+                "start": "2026-12-07"
+              }
+            },
+            {
+              "first_week": 4,
+              "last_week": 7,
+              "phase": {
+                "end": "2027-01-31",
+                "name": "Base",
+                "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
+                "start": "2027-01-04"
+              }
+            },
+            {
+              "first_week": 8,
+              "last_week": 11,
+              "phase": {
+                "end": "2027-02-28",
+                "name": "Build",
+                "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
+                "start": "2027-02-01"
+              }
+            }
+          ],
+          "weeks": [
+            {
+              "label": "7 Dec",
+              "monday": "2026-12-07",
+              "totals": {
+                "done_distance_m": 118241.26771735969,
+                "done_load": 184.0937777814843,
+                "done_time": {
+                  "s": 14400.0,
+                  "text": "4 h 00"
+                },
+                "planned_load": 95.83390256959208,
+                "planned_time": {
+                  "s": 14400.0,
+                  "text": "4 h 00"
+                }
+              }
+            },
+            {
+              "label": "14 Dec",
+              "monday": "2026-12-14",
+              "totals": {
+                "done_distance_m": 171272.94134256645,
+                "done_load": 293.57738002221754,
+                "done_time": {
+                  "s": 20700.0,
+                  "text": "5 h 45"
+                },
+                "planned_load": 229.0232356868512,
+                "planned_time": {
+                  "s": 25200.0,
+                  "text": "7 h 00"
+                }
+              }
+            },
+            {
+              "label": "21 Dec",
+              "monday": "2026-12-21",
+              "totals": {
+                "done_distance_m": 5297.119795215722,
+                "done_load": 8.383678437452728,
+                "done_time": {
+                  "s": 700.0,
+                  "text": "11 min 40 s"
+                },
+                "planned_load": 229.0232356868512,
+                "planned_time": {
+                  "s": 26100.0,
+                  "text": "7 h 15"
+                }
+              }
+            }
+          ]
+        },
+        "plans": [
+          {
+            "goal": {
+              "date": "2027-04-03",
+              "name": "We Ride Flanders 160 km",
+              "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+            },
+            "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+            "is_archived": false,
+            "name": "Ronde van Vlaanderen 160 km"
+          }
+        ]
+      }
+    }
+  },
+  "plan, before the ride": {
+    "revision": 3,
+    "state": {
+      "plan": {
+        "active": {
+          "current_week": 2,
+          "days_to_goal": 102,
+          "goal": {
+            "date": "2027-04-03",
+            "name": "We Ride Flanders 160 km",
+            "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+          },
+          "highest_load": 293.57738002221754,
+          "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+          "name": "Ronde van Vlaanderen 160 km",
+          "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
+          "phases": [
+            {
+              "first_week": 0,
+              "last_week": 3,
+              "phase": {
+                "end": "2027-01-03",
+                "name": "Restart",
+                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+                "start": "2026-12-07"
+              }
+            },
+            {
+              "first_week": 4,
+              "last_week": 7,
+              "phase": {
+                "end": "2027-01-31",
+                "name": "Base",
+                "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
+                "start": "2027-01-04"
+              }
+            },
+            {
+              "first_week": 8,
+              "last_week": 11,
+              "phase": {
+                "end": "2027-02-28",
+                "name": "Build",
+                "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
+                "start": "2027-02-01"
+              }
+            }
+          ],
+          "weeks": [
+            {
+              "label": "7 Dec",
+              "monday": "2026-12-07",
+              "totals": {
+                "done_distance_m": 118241.26771735969,
+                "done_load": 184.0937777814843,
+                "done_time": {
+                  "s": 14400.0,
+                  "text": "4 h 00"
+                },
+                "planned_load": 95.83390256959208,
+                "planned_time": {
+                  "s": 14400.0,
+                  "text": "4 h 00"
+                }
+              }
+            },
+            {
+              "label": "14 Dec",
+              "monday": "2026-12-14",
+              "totals": {
+                "done_distance_m": 171272.94134256645,
+                "done_load": 293.57738002221754,
+                "done_time": {
+                  "s": 20700.0,
+                  "text": "5 h 45"
+                },
+                "planned_load": 229.0232356868512,
+                "planned_time": {
+                  "s": 25200.0,
+                  "text": "7 h 00"
+                }
+              }
+            },
+            {
+              "label": "21 Dec",
+              "monday": "2026-12-21",
+              "totals": {
+                "done_distance_m": 0.0,
+                "done_load": 0.0,
+                "done_time": {
+                  "s": 0.0,
+                  "text": "0 s"
+                },
+                "planned_load": 229.0232356868512,
+                "planned_time": {
+                  "s": 26100.0,
+                  "text": "7 h 15"
+                }
+              }
+            }
+          ]
+        },
+        "plans": [
+          {
+            "goal": {
+              "date": "2027-04-03",
+              "name": "We Ride Flanders 160 km",
+              "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+            },
+            "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+            "is_archived": false,
+            "name": "Ronde van Vlaanderen 160 km"
+          }
+        ]
+      }
+    }
+  },
+  "plan, empty": {
+    "revision": 1,
+    "state": {
+      "plan": {
+        "active": null,
+        "plans": []
+      }
+    }
+  },
+  "plan, in the ride": {
+    "revision": 3,
+    "state": {
+      "plan": {
+        "active": {
+          "current_week": 2,
+          "days_to_goal": 102,
+          "goal": {
+            "date": "2027-04-03",
+            "name": "We Ride Flanders 160 km",
+            "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+          },
+          "highest_load": 293.57738002221754,
+          "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+          "name": "Ronde van Vlaanderen 160 km",
+          "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
+          "phases": [
+            {
+              "first_week": 0,
+              "last_week": 3,
+              "phase": {
+                "end": "2027-01-03",
+                "name": "Restart",
+                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+                "start": "2026-12-07"
+              }
+            },
+            {
+              "first_week": 4,
+              "last_week": 7,
+              "phase": {
+                "end": "2027-01-31",
+                "name": "Base",
+                "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
+                "start": "2027-01-04"
+              }
+            },
+            {
+              "first_week": 8,
+              "last_week": 11,
+              "phase": {
+                "end": "2027-02-28",
+                "name": "Build",
+                "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
+                "start": "2027-02-01"
+              }
+            }
+          ],
+          "weeks": [
+            {
+              "label": "7 Dec",
+              "monday": "2026-12-07",
+              "totals": {
+                "done_distance_m": 118241.26771735969,
+                "done_load": 184.0937777814843,
+                "done_time": {
+                  "s": 14400.0,
+                  "text": "4 h 00"
+                },
+                "planned_load": 95.83390256959208,
+                "planned_time": {
+                  "s": 14400.0,
+                  "text": "4 h 00"
+                }
+              }
+            },
+            {
+              "label": "14 Dec",
+              "monday": "2026-12-14",
+              "totals": {
+                "done_distance_m": 171272.94134256645,
+                "done_load": 293.57738002221754,
+                "done_time": {
+                  "s": 20700.0,
+                  "text": "5 h 45"
+                },
+                "planned_load": 229.0232356868512,
+                "planned_time": {
+                  "s": 25200.0,
+                  "text": "7 h 00"
+                }
+              }
+            },
+            {
+              "label": "21 Dec",
+              "monday": "2026-12-21",
+              "totals": {
+                "done_distance_m": 0.0,
+                "done_load": 0.0,
+                "done_time": {
+                  "s": 0.0,
+                  "text": "0 s"
+                },
+                "planned_load": 229.0232356868512,
+                "planned_time": {
+                  "s": 26100.0,
+                  "text": "7 h 15"
+                }
+              }
+            }
+          ]
+        },
+        "plans": [
+          {
+            "goal": {
+              "date": "2027-04-03",
+              "name": "We Ride Flanders 160 km",
+              "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+            },
+            "id": "01a29e96-9b40-77cb-9d09-dab303947e7e",
+            "is_archived": false,
+            "name": "Ronde van Vlaanderen 160 km"
+          }
+        ]
+      }
+    }
+  },
+  "preparation, after the ride": {
+    "revision": 8,
+    "state": {
+      "preparation": {
+        "can_start": true,
+        "course": {
+          "ascent_m": 272.3600386984077,
+          "highest_m": 117.96304,
+          "length_m": 29203.09715732928,
+          "lowest_m": 25.0,
+          "map": [
+            [
+              0.96329045,
+              0.54904795
+            ],
+            [
+              0.968599,
+              0.55491203
+            ],
+            [
+              0.9736325,
+              0.5610145
+            ]
+          ],
+          "name": "Demo loop",
+          "slices": [
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            }
+          ]
+        },
+        "devices": [
+          {
+            "battery_percent": null,
+            "connection": "connected",
+            "device": "SIM Trainer",
+            "is_required": true,
+            "role": "trainer",
+            "text": "Sets the resistance"
+          },
+          {
+            "battery_percent": 87,
+            "connection": "connected",
+            "device": "SIM Pedals",
+            "is_required": false,
+            "role": "power_reference",
+            "text": "Reference for the targets · battery 87 %"
+          },
+          {
+            "battery_percent": 87,
+            "connection": "connected",
+            "device": "SIM HR Strap",
+            "is_required": false,
+            "role": "heart_rate",
+            "text": "Shown and recorded · battery 87 %"
+          }
+        ],
+        "failure": null,
+        "intensity_percent": 100,
+        "missing": [],
+        "place": {
+          "course": {
+            "library": "01a29e96-9b40-7280-afc3-6c0a79037714"
+          }
+        },
+        "power_source": "power_meter",
+        "remarks": [],
+        "ride": {
+          "kind": "workout",
+          "planned_day": "Tue 22 Dec",
+          "planned_for": "2026-12-22",
+          "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+          "title": "Sweet spot 3 × 10",
+          "workout": {
+            "blocks": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.16666666,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.16666666,
+                "left_height": 0.8952381,
+                "right": 0.3333333,
+                "right_height": 0.8952381,
+                "zone": 3
+              },
+              {
+                "left": 0.3333333,
+                "left_height": 0.5,
+                "right": 0.4166667,
+                "right_height": 0.5,
+                "zone": 1
+              }
+            ],
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "95 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Sweet spot",
+                "length": "3 × 10 min",
+                "target": "183–193 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Easy",
+                "length": "3 × 5 min",
+                "target": "105 W"
+              }
+            ],
+            "load": 60.35054918052395,
+            "power_zones": [
+              {
+                "share": 0.36194444,
+                "time": {
+                  "s": 1303.0,
+                  "text": "21:43"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.13805556,
+                "time": {
+                  "s": 497.0,
+                  "text": "8:17"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.5,
+                "time": {
+                  "s": 1800.0,
+                  "text": "30:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null
+          }
+        }
+      }
+    }
+  },
+  "preparation, before the ride": {
+    "revision": 8,
+    "state": {
+      "preparation": {
+        "can_start": true,
+        "course": {
+          "ascent_m": 272.3600386984077,
+          "highest_m": 117.96304,
+          "length_m": 29203.09715732928,
+          "lowest_m": 25.0,
+          "map": [
+            [
+              0.96329045,
+              0.54904795
+            ],
+            [
+              0.968599,
+              0.55491203
+            ],
+            [
+              0.9736325,
+              0.5610145
+            ]
+          ],
+          "name": "Demo loop",
+          "slices": [
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            }
+          ]
+        },
+        "devices": [
+          {
+            "battery_percent": null,
+            "connection": "connected",
+            "device": "SIM Trainer",
+            "is_required": true,
+            "role": "trainer",
+            "text": "Sets the resistance"
+          },
+          {
+            "battery_percent": 87,
+            "connection": "connected",
+            "device": "SIM Pedals",
+            "is_required": false,
+            "role": "power_reference",
+            "text": "Reference for the targets · battery 87 %"
+          },
+          {
+            "battery_percent": 87,
+            "connection": "connected",
+            "device": "SIM HR Strap",
+            "is_required": false,
+            "role": "heart_rate",
+            "text": "Shown and recorded · battery 87 %"
+          }
+        ],
+        "failure": null,
+        "intensity_percent": 100,
+        "missing": [],
+        "place": {
+          "course": {
+            "library": "01a29e96-9b40-7280-afc3-6c0a79037714"
+          }
+        },
+        "power_source": "power_meter",
+        "remarks": [],
+        "ride": {
+          "kind": "workout",
+          "planned_day": "Tue 22 Dec",
+          "planned_for": "2026-12-22",
+          "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+          "title": "Sweet spot 3 × 10",
+          "workout": {
+            "blocks": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.16666666,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.16666666,
+                "left_height": 0.8952381,
+                "right": 0.3333333,
+                "right_height": 0.8952381,
+                "zone": 3
+              },
+              {
+                "left": 0.3333333,
+                "left_height": 0.5,
+                "right": 0.4166667,
+                "right_height": 0.5,
+                "zone": 1
+              }
+            ],
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "95 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Sweet spot",
+                "length": "3 × 10 min",
+                "target": "183–193 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Easy",
+                "length": "3 × 5 min",
+                "target": "105 W"
+              }
+            ],
+            "load": 60.35054918052395,
+            "power_zones": [
+              {
+                "share": 0.36194444,
+                "time": {
+                  "s": 1303.0,
+                  "text": "21:43"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.13805556,
+                "time": {
+                  "s": 497.0,
+                  "text": "8:17"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.5,
+                "time": {
+                  "s": 1800.0,
+                  "text": "30:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null
+          }
+        }
+      }
+    }
+  },
+  "preparation, empty": {
+    "revision": 2,
+    "state": {
+      "preparation": {
+        "can_start": false,
+        "course": null,
+        "devices": [
+          {
+            "battery_percent": null,
+            "connection": null,
+            "device": null,
+            "is_required": false,
+            "role": "trainer",
+            "text": "None is remembered: search for it among the devices."
+          },
+          {
+            "battery_percent": null,
+            "connection": null,
+            "device": null,
+            "is_required": false,
+            "role": "power_reference",
+            "text": "None is remembered: search for it among the devices."
+          },
+          {
+            "battery_percent": null,
+            "connection": null,
+            "device": null,
+            "is_required": false,
+            "role": "heart_rate",
+            "text": "None is remembered: search for it among the devices."
+          }
+        ],
+        "failure": null,
+        "intensity_percent": 100,
+        "missing": [
+          "Nothing is chosen yet.",
+          "Nothing that measures power is remembered: search for it among the devices."
+        ],
+        "place": "numbers",
+        "power_source": "power_meter",
+        "remarks": [],
+        "ride": null
+      }
+    }
+  },
+  "preparation, in the ride": {
+    "revision": 8,
+    "state": {
+      "preparation": {
+        "can_start": true,
+        "course": {
+          "ascent_m": 272.3600386984077,
+          "highest_m": 117.96304,
+          "length_m": 29203.09715732928,
+          "lowest_m": 25.0,
+          "map": [
+            [
+              0.96329045,
+              0.54904795
+            ],
+            [
+              0.968599,
+              0.55491203
+            ],
+            [
+              0.9736325,
+              0.5610145
+            ]
+          ],
+          "name": "Demo loop",
+          "slices": [
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            }
+          ]
+        },
+        "devices": [
+          {
+            "battery_percent": null,
+            "connection": "connected",
+            "device": "SIM Trainer",
+            "is_required": true,
+            "role": "trainer",
+            "text": "Sets the resistance"
+          },
+          {
+            "battery_percent": 87,
+            "connection": "connected",
+            "device": "SIM Pedals",
+            "is_required": false,
+            "role": "power_reference",
+            "text": "Reference for the targets · battery 87 %"
+          },
+          {
+            "battery_percent": 87,
+            "connection": "connected",
+            "device": "SIM HR Strap",
+            "is_required": false,
+            "role": "heart_rate",
+            "text": "Shown and recorded · battery 87 %"
+          }
+        ],
+        "failure": null,
+        "intensity_percent": 100,
+        "missing": [],
+        "place": {
+          "course": {
+            "library": "01a29e96-9b40-7280-afc3-6c0a79037714"
+          }
+        },
+        "power_source": "power_meter",
+        "remarks": [],
+        "ride": {
+          "kind": "workout",
+          "planned_day": "Tue 22 Dec",
+          "planned_for": "2026-12-22",
+          "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+          "title": "Sweet spot 3 × 10",
+          "workout": {
+            "blocks": [
+              {
+                "left": 0.0,
+                "left_height": 0.45238096,
+                "right": 0.16666666,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "left": 0.16666666,
+                "left_height": 0.8952381,
+                "right": 0.3333333,
+                "right_height": 0.8952381,
+                "zone": 3
+              },
+              {
+                "left": 0.3333333,
+                "left_height": 0.5,
+                "right": 0.4166667,
+                "right_height": 0.5,
+                "zone": 1
+              }
+            ],
+            "duration": {
+              "s": 3600.0,
+              "text": "1 h 00"
+            },
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "95 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Sweet spot",
+                "length": "3 × 10 min",
+                "target": "183–193 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Easy",
+                "length": "3 × 5 min",
+                "target": "105 W"
+              }
+            ],
+            "load": 60.35054918052395,
+            "power_zones": [
+              {
+                "share": 0.36194444,
+                "time": {
+                  "s": 1303.0,
+                  "text": "21:43"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.13805556,
+                "time": {
+                  "s": 497.0,
+                  "text": "8:17"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.5,
+                "time": {
+                  "s": 1800.0,
+                  "text": "30:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null
+          }
+        }
+      }
+    }
+  },
+  "proposals, after the ride": {
+    "revision": 3,
+    "state": {
+      "proposals": {
+        "pending": [
+          {
+            "about": {
+              "ride": "01a29449-e340-7435-bc5a-8722284e8a74"
+            },
+            "answer": "",
+            "changes": [
+              "Maximum heart rate 186 → 189 bpm"
+            ],
+            "evidence": [
+              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+            ],
+            "examples": [],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-7641-b91d-45cd591e9d30",
+            "made_at_unix_ms": 1797957000000,
+            "reason": "Your heart rate was higher than your maximum.",
+            "source": "app",
+            "status": "pending"
+          },
+          {
+            "about": null,
+            "answer": "",
+            "changes": [
+              "FTP 210 → 215 W"
+            ],
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_w": 137,
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_w": 189,
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_w": 210,
+                "then_w": 215
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-7518-896d-1d0291236c35",
+            "made_at_unix_ms": 1797957000000,
+            "reason": "You ride above your targets.",
+            "source": "coach",
+            "status": "pending"
+          }
+        ],
+        "recent": []
+      }
+    }
+  },
+  "proposals, before the ride": {
+    "revision": 3,
+    "state": {
+      "proposals": {
+        "pending": [
+          {
+            "about": {
+              "ride": "01a29449-e340-7435-bc5a-8722284e8a74"
+            },
+            "answer": "",
+            "changes": [
+              "Maximum heart rate 186 → 189 bpm"
+            ],
+            "evidence": [
+              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+            ],
+            "examples": [],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-7641-b91d-45cd591e9d30",
+            "made_at_unix_ms": 1797957000000,
+            "reason": "Your heart rate was higher than your maximum.",
+            "source": "app",
+            "status": "pending"
+          },
+          {
+            "about": null,
+            "answer": "",
+            "changes": [
+              "FTP 210 → 215 W"
+            ],
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_w": 137,
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_w": 189,
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_w": 210,
+                "then_w": 215
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-7518-896d-1d0291236c35",
+            "made_at_unix_ms": 1797957000000,
+            "reason": "You ride above your targets.",
+            "source": "coach",
+            "status": "pending"
+          }
+        ],
+        "recent": []
+      }
+    }
+  },
+  "proposals, empty": {
+    "revision": 1,
+    "state": {
+      "proposals": {
+        "pending": [],
+        "recent": []
+      }
+    }
+  },
+  "proposals, in the ride": {
+    "revision": 3,
+    "state": {
+      "proposals": {
+        "pending": [
+          {
+            "about": {
+              "ride": "01a29449-e340-7435-bc5a-8722284e8a74"
+            },
+            "answer": "",
+            "changes": [
+              "Maximum heart rate 186 → 189 bpm"
+            ],
+            "evidence": [
+              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+            ],
+            "examples": [],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-7641-b91d-45cd591e9d30",
+            "made_at_unix_ms": 1797957000000,
+            "reason": "Your heart rate was higher than your maximum.",
+            "source": "app",
+            "status": "pending"
+          },
+          {
+            "about": null,
+            "answer": "",
+            "changes": [
+              "FTP 210 → 215 W"
+            ],
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_w": 137,
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_w": 189,
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_w": 210,
+                "then_w": 215
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "id": "01a29e96-9b40-7518-896d-1d0291236c35",
+            "made_at_unix_ms": 1797957000000,
+            "reason": "You ride above your targets.",
+            "source": "coach",
+            "status": "pending"
+          }
+        ],
+        "recent": []
+      }
+    }
+  },
+  "readings, after the ride": {
+    "revision": 700,
+    "state": {
+      "readings": {
+        "devices": [
+          {
+            "address": "SIM:00:00:00:00:01",
+            "text": "159 W",
+            "value": {
+              "power_w": 159
+            }
+          },
+          {
+            "address": "SIM:00:00:00:00:02",
+            "text": "163 W",
+            "value": {
+              "power_w": 163
+            }
+          },
+          {
+            "address": "SIM:00:00:00:00:03",
+            "text": "128 bpm",
+            "value": {
+              "heart_rate": 128
+            }
+          }
+        ]
+      }
+    }
+  },
+  "readings, before the ride": {
+    "revision": 1,
+    "state": {
+      "readings": {
+        "devices": []
+      }
+    }
+  },
+  "readings, empty": {
+    "revision": 1,
+    "state": {
+      "readings": {
+        "devices": []
+      }
+    }
+  },
+  "readings, in the ride": {
+    "revision": 697,
+    "state": {
+      "readings": {
+        "devices": [
+          {
+            "address": "SIM:00:00:00:00:01",
+            "text": "181 W",
+            "value": {
+              "power_w": 181
+            }
+          },
+          {
+            "address": "SIM:00:00:00:00:02",
+            "text": "188 W",
+            "value": {
+              "power_w": 188
+            }
+          },
+          {
+            "address": "SIM:00:00:00:00:03",
+            "text": "137 bpm",
+            "value": {
+              "heart_rate": 137
+            }
+          }
+        ]
+      }
+    }
+  },
+  "review, after the ride": {
+    "revision": 3,
+    "state": {
+      "review": {
+        "open": {
+          "annotations": {
+            "course": "01a29e96-9b40-7280-afc3-6c0a79037714"
+          },
+          "efforts": [
+            {
+              "average_cadence": 87.99773376464844,
+              "average_heart_rate": 135.92,
+              "average_power_w": 187.31,
+              "is_completed": false,
+              "max_heart_rate": 137.0,
+              "name": "Sweet spot 1",
+              "on_target": 0.97,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 100.0,
+                "text": "1:40"
+              },
+              "start_s": 600.0,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            },
+            {
+              "average_cadence": null,
+              "average_heart_rate": null,
+              "average_power_w": null,
+              "is_completed": false,
+              "max_heart_rate": null,
+              "name": "Sweet spot 2",
+              "on_target": null,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 0.0,
+                "text": "0:00"
+              },
+              "start_s": null,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            },
+            {
+              "average_cadence": null,
+              "average_heart_rate": null,
+              "average_power_w": null,
+              "is_completed": false,
+              "max_heart_rate": null,
+              "name": "Sweet spot 3",
+              "on_target": null,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 0.0,
+                "text": "0:00"
+              },
+              "start_s": null,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            }
+          ],
+          "ended_at": "2026-12-22T17:41:41.25",
+          "figures": {
+            "ascent_m": 12.645906106766923,
+            "average_heart_rate": 121.67571428571429,
+            "average_power_w": 130.43285714285713,
+            "best_20_minutes_w": null,
+            "best_minute_w": 187.9,
+            "cadence_rpm": 87.99773402622768,
+            "distance_m": 5297.119795215722,
+            "duration": {
+              "s": 700.0,
+              "text": "11:40"
+            },
+            "elapsed": {
+              "s": 700.0,
+              "text": "11:40"
+            },
+            "ftp_w": 210,
+            "intensity": 0.6566282093808579,
+            "load": 8.383678437452728,
+            "max_heart_rate": 137.0,
+            "max_power_w": 192.0,
+            "normalized_power_w": 137.89192396998016,
+            "on_target": 0.97,
+            "speed_kmh": 27.24233037539514,
+            "temperature_c": 21.500371428898404,
+            "work_kj": 91.303
+          },
+          "heart_rate_zones": [
+            {
+              "share": 0.15571429,
+              "time": {
+                "s": 109.0,
+                "text": "1:49"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.8442857,
+              "time": {
+                "s": 591.0,
+                "text": "9:51"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.0,
+              "time": {
+                "s": 0.0,
+                "text": "0:00"
+              },
+              "zone": 3
+            }
+          ],
+          "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
+          "is_imported": false,
+          "planned": {
+            "planned": {
+              "average_heart_rate": null,
+              "distance_m": null,
+              "duration": {
+                "s": 3600.0,
+                "text": "1 h 00"
+              },
+              "load": 60.35054918052395,
+              "normalized_power_w": null
+            },
+            "session": "01a29e96-9b40-772f-9a8d-4c8235f85c6d",
+            "title": "Sweet spot 3 × 10"
+          },
+          "power_zones": [
+            {
+              "share": 0.35142857,
+              "time": {
+                "s": 246.0,
+                "text": "4:06"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.5057143,
+              "time": {
+                "s": 354.0,
+                "text": "5:54"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.11571429,
+              "time": {
+                "s": 81.0,
+                "text": "1:21"
+              },
+              "zone": 3
+            }
+          ],
+          "proposals": [],
+          "publication": {
+            "open": {
+              "suggested": false
+            }
+          },
+          "series": {
+            "altitude_m": [
+              25.0,
+              25.0,
+              25.0
+            ],
+            "cadence_rpm": [
+              87.991425,
+              88.02293,
+              87.991425
+            ],
+            "heart_rate": [
+              116.5,
+              110.0,
+              110.5
+            ],
+            "heart_rate_scale": [
+              110.0,
+              140.0
+            ],
+            "power_scale_w": 200.0,
+            "power_w": [
+              103.0,
+              83.0,
+              90.0
+            ],
+            "step_s": 2,
+            "target_w": [
+              95.0,
+              95.0,
+              95.0
+            ]
+          },
+          "started_at": "2026-12-22T17:30:01.25",
+          "test": null,
+          "title": "Sweet spot 3 × 10",
+          "upload": "not_sent",
+          "when": "Tue 22 Dec 2026, 17:30 to 17:41"
+        }
+      }
+    }
+  },
+  "review, before the ride": {
+    "revision": 2,
+    "state": {
+      "review": {
+        "open": {
+          "annotations": {},
+          "efforts": [
+            {
+              "average_cadence": 88.11466002146403,
+              "average_heart_rate": 157.53833333333333,
+              "average_power_w": 187.87166666666667,
+              "is_completed": true,
+              "max_heart_rate": 160.0,
+              "name": "Sweet spot 1",
+              "on_target": 0.9916666666666667,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "start_s": 600.0,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            },
+            {
+              "average_cadence": 87.99157341003418,
+              "average_heart_rate": 157.21166666666667,
+              "average_power_w": 187.67,
+              "is_completed": true,
+              "max_heart_rate": 161.0,
+              "name": "Sweet spot 2",
+              "on_target": 0.99,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "start_s": 1500.0,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            }
+          ],
+          "ended_at": "2026-12-08T18:15:00",
+          "figures": {
+            "ascent_m": null,
+            "average_heart_rate": 140.5909596146721,
+            "average_power_w": 146.57428677287885,
+            "best_20_minutes_w": 167.275,
+            "best_minute_w": 188.9,
+            "cadence_rpm": 87.98085216452961,
+            "distance_m": 22447.616090426003,
+            "duration": {
+              "s": 2700.0,
+              "text": "45:00"
+            },
+            "elapsed": {
+              "s": 2700.0,
+              "text": "45:00"
+            },
+            "ftp_w": 210,
+            "intensity": 0.7621003677044976,
+            "load": 43.543639534970474,
+            "max_heart_rate": 161.0,
+            "max_power_w": 194.0,
+            "normalized_power_w": 160.0410772179445,
+            "on_target": 0.9908333333333333,
+            "speed_kmh": 29.93015478723467,
+            "temperature_c": null,
+            "work_kj": 395.604
+          },
+          "heart_rate_zones": [
+            {
+              "share": 0.034827713,
+              "time": {
+                "s": 94.0,
+                "text": "1:34"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.512412,
+              "time": {
+                "s": 1383.0,
+                "text": "23:03"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.2782512,
+              "time": {
+                "s": 751.0,
+                "text": "12:31"
+              },
+              "zone": 3
+            }
+          ],
+          "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
+          "is_imported": false,
+          "planned": {
+            "planned": {
+              "average_heart_rate": null,
+              "distance_m": null,
+              "duration": {
+                "s": 2700.0,
+                "text": "45 min"
+              },
+              "load": 43.56255835368538,
+              "normalized_power_w": null
+            },
+            "session": "01a29e96-9b40-707c-9056-f76139b3a877",
+            "title": "Sweet spot 2 × 10"
+          },
+          "power_zones": [
+            {
+              "share": 0.3653205,
+              "time": {
+                "s": 986.0,
+                "text": "16:26"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.19007039,
+              "time": {
+                "s": 513.0,
+                "text": "8:33"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.3323453,
+              "time": {
+                "s": 897.0,
+                "text": "14:57"
+              },
+              "zone": 3
+            }
+          ],
+          "proposals": [],
+          "publication": {
+            "open": {
+              "suggested": false
+            }
+          },
+          "series": {
+            "altitude_m": [
+              null,
+              null,
+              null
+            ],
+            "cadence_rpm": [
+              88.139496,
+              87.742,
+              87.814
+            ],
+            "heart_rate": [
+              93.25,
+              94.8,
+              97.4
+            ],
+            "heart_rate_scale": [
+              90.0,
+              170.0
+            ],
+            "power_scale_w": 200.0,
+            "power_w": [
+              73.25,
+              86.8,
+              95.6
+            ],
+            "step_s": 5,
+            "target_w": [
+              95.0,
+              95.8,
+              96.0
+            ]
+          },
+          "started_at": "2026-12-08T17:30:00",
+          "test": null,
+          "title": "Sweet spot 2 × 10",
+          "upload": "not_sent",
+          "when": "Tue 8 Dec 2026, 17:30 to 18:15"
+        }
+      }
+    }
+  },
+  "review, empty": {
+    "revision": 1,
+    "state": {
+      "review": "closed"
+    }
+  },
+  "review, in the ride": {
+    "revision": 2,
+    "state": {
+      "review": {
+        "open": {
+          "annotations": {},
+          "efforts": [
+            {
+              "average_cadence": 88.11466002146403,
+              "average_heart_rate": 157.53833333333333,
+              "average_power_w": 187.87166666666667,
+              "is_completed": true,
+              "max_heart_rate": 160.0,
+              "name": "Sweet spot 1",
+              "on_target": 0.9916666666666667,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "start_s": 600.0,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            },
+            {
+              "average_cadence": 87.99157341003418,
+              "average_heart_rate": 157.21166666666667,
+              "average_power_w": 187.67,
+              "is_completed": true,
+              "max_heart_rate": 161.0,
+              "name": "Sweet spot 2",
+              "on_target": 0.99,
+              "planned": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "ridden": {
+                "s": 600.0,
+                "text": "10:00"
+              },
+              "start_s": 1500.0,
+              "target_w": [
+                183.0,
+                193.0
+              ]
+            }
+          ],
+          "ended_at": "2026-12-08T18:15:00",
+          "figures": {
+            "ascent_m": null,
+            "average_heart_rate": 140.5909596146721,
+            "average_power_w": 146.57428677287885,
+            "best_20_minutes_w": 167.275,
+            "best_minute_w": 188.9,
+            "cadence_rpm": 87.98085216452961,
+            "distance_m": 22447.616090426003,
+            "duration": {
+              "s": 2700.0,
+              "text": "45:00"
+            },
+            "elapsed": {
+              "s": 2700.0,
+              "text": "45:00"
+            },
+            "ftp_w": 210,
+            "intensity": 0.7621003677044976,
+            "load": 43.543639534970474,
+            "max_heart_rate": 161.0,
+            "max_power_w": 194.0,
+            "normalized_power_w": 160.0410772179445,
+            "on_target": 0.9908333333333333,
+            "speed_kmh": 29.93015478723467,
+            "temperature_c": null,
+            "work_kj": 395.604
+          },
+          "heart_rate_zones": [
+            {
+              "share": 0.034827713,
+              "time": {
+                "s": 94.0,
+                "text": "1:34"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.512412,
+              "time": {
+                "s": 1383.0,
+                "text": "23:03"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.2782512,
+              "time": {
+                "s": 751.0,
+                "text": "12:31"
+              },
+              "zone": 3
+            }
+          ],
+          "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
+          "is_imported": false,
+          "planned": {
+            "planned": {
+              "average_heart_rate": null,
+              "distance_m": null,
+              "duration": {
+                "s": 2700.0,
+                "text": "45 min"
+              },
+              "load": 43.56255835368538,
+              "normalized_power_w": null
+            },
+            "session": "01a29e96-9b40-707c-9056-f76139b3a877",
+            "title": "Sweet spot 2 × 10"
+          },
+          "power_zones": [
+            {
+              "share": 0.3653205,
+              "time": {
+                "s": 986.0,
+                "text": "16:26"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.19007039,
+              "time": {
+                "s": 513.0,
+                "text": "8:33"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.3323453,
+              "time": {
+                "s": 897.0,
+                "text": "14:57"
+              },
+              "zone": 3
+            }
+          ],
+          "proposals": [],
+          "publication": {
+            "open": {
+              "suggested": false
+            }
+          },
+          "series": {
+            "altitude_m": [
+              null,
+              null,
+              null
+            ],
+            "cadence_rpm": [
+              88.139496,
+              87.742,
+              87.814
+            ],
+            "heart_rate": [
+              93.25,
+              94.8,
+              97.4
+            ],
+            "heart_rate_scale": [
+              90.0,
+              170.0
+            ],
+            "power_scale_w": 200.0,
+            "power_w": [
+              73.25,
+              86.8,
+              95.6
+            ],
+            "step_s": 5,
+            "target_w": [
+              95.0,
+              95.8,
+              96.0
+            ]
+          },
+          "started_at": "2026-12-08T17:30:00",
+          "test": null,
+          "title": "Sweet spot 2 × 10",
+          "upload": "not_sent",
+          "when": "Tue 8 Dec 2026, 17:30 to 18:15"
+        }
+      }
+    }
+  },
+  "ride, after the ride": {
+    "revision": 5,
+    "state": {
+      "ride": {
+        "over": {
+          "directory": "/tmp/nix-shell.PhMbZJ/.tmpodvqns/data/rides/2026-12-22T16-30-00Z",
+          "problems": [],
+          "ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
+          "trainer": {
+            "released_by": "level-road"
+          }
+        }
+      }
+    }
+  },
+  "ride, before the ride": {
+    "revision": 1,
+    "state": {
+      "ride": "idle"
+    }
+  },
+  "ride, empty": {
+    "revision": 1,
+    "state": {
+      "ride": "idle"
+    }
+  },
+  "ride, in the ride": {
+    "revision": 3,
+    "state": {
+      "ride": "riding"
+    }
+  },
+  "ride_setup, after the ride": {
+    "revision": 3,
+    "state": {
+      "ride_setup": {
+        "ride": null
+      }
+    }
+  },
+  "ride_setup, before the ride": {
+    "revision": 1,
+    "state": {
+      "ride_setup": {
+        "ride": null
+      }
+    }
+  },
+  "ride_setup, empty": {
+    "revision": 1,
+    "state": {
+      "ride_setup": {
+        "ride": null
+      }
+    }
+  },
+  "ride_setup, in the ride": {
+    "revision": 2,
+    "state": {
+      "ride_setup": {
+        "ride": {
+          "course": {
+            "ascent_m": 272.3600386984077,
+            "highest_m": 117.96304,
+            "length_m": 29203.09715732928,
+            "lowest_m": 25.0,
+            "map": [
+              [
+                0.96329045,
+                0.54904795
+              ],
+              [
+                0.968599,
+                0.55491203
+              ],
+              [
+                0.9736325,
+                0.5610145
+              ]
+            ],
+            "name": "Demo loop",
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              }
+            ]
+          },
+          "ftp_w": 210,
+          "kind": "workout",
+          "planned": {
+            "s": 3600.0,
+            "text": "1 h 00"
+          },
+          "steps": [
+            "Warm-up",
+            "Sweet spot 1 of 3",
+            "Easy"
+          ],
+          "strip": [
+            {
+              "left": 0.0,
+              "left_height": 0.45238096,
+              "right": 0.16666666,
+              "right_height": 0.7,
+              "zone": 2
+            },
+            {
+              "left": 0.16666666,
+              "left_height": 0.8952381,
+              "right": 0.3333333,
+              "right_height": 0.8952381,
+              "zone": 3
+            },
+            {
+              "left": 0.3333333,
+              "left_height": 0.5,
+              "right": 0.4166667,
+              "right_height": 0.5,
+              "zone": 1
+            }
+          ],
+          "title": "Sweet spot 3 × 10",
+          "world": null,
+          "zone_bar": [
+            {
+              "end": 0.30555555,
+              "start": 0.0,
+              "upper_w": 116,
+              "zone": 1
+            },
+            {
+              "end": 0.41666666,
+              "start": 0.30555555,
+              "upper_w": 158,
+              "zone": 2
+            },
+            {
+              "end": 0.5,
+              "start": 0.41666666,
+              "upper_w": 189,
+              "zone": 3
+            }
+          ]
+        }
+      }
+    }
+  },
+  "rider, after the ride": {
+    "revision": 3,
+    "state": {
+      "rider": {
+        "bike": {
+          "drag_area_m2": 0.32,
+          "drivetrain_efficiency": 0.976,
+          "is_default": true,
+          "mass_kg": 10.0,
+          "name": "Road bike",
+          "rolling_resistance": 0.004,
+          "wheel_circumference_mm": 2136
+        },
+        "figures": [
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "weight_kg": 68.0
+              }
+            },
+            "field": "weight_kg",
+            "name": "Weight",
+            "unit": "kg"
+          },
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "height_cm": 178.0
+              }
+            },
+            "field": "height_cm",
+            "name": "Height",
+            "unit": "cm"
+          },
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "birth_year": 1988
+              }
+            },
+            "field": "birth_year",
+            "name": "Birth year",
+            "unit": ""
+          }
+        ],
+        "heart_rate_zones": [
+          {
+            "high": 115,
+            "low": 0,
+            "name": "Recovery",
+            "zone": 1
+          },
+          {
+            "high": 141,
+            "low": 116,
+            "name": "Endurance",
+            "zone": 2
+          },
+          {
+            "high": 159,
+            "low": 142,
+            "name": "Tempo",
+            "zone": 3
+          }
+        ],
+        "history": [
+          {
+            "entry": {
+              "from": "2026-12-07",
+              "value": {
+                "ftp_w": 210
+              }
+            },
+            "id": "01a29e96-9b40-71e2-b08a-ca1a884dfad8",
+            "text": "FTP set to 210 W"
+          },
+          {
+            "entry": {
+              "from": "2026-11-07",
+              "value": {
+                "ftp_w": 200
+              }
+            },
+            "id": "01a29e96-9b40-719f-8853-15dc1e574ad8",
+            "text": "FTP set to 200 W"
+          },
+          {
+            "entry": {
+              "from": "2026-11-07",
+              "value": {
+                "resting_heart_rate": 52
+              }
+            },
+            "id": "01a29e96-9b40-719f-8853-15db105d90e3",
+            "text": "Resting heart rate set to 52 bpm"
+          }
+        ],
+        "next_test": {
+          "date": "2026-12-31",
+          "day": "Thu 31 Dec",
+          "session": "01a29e96-9b40-772f-9a8d-4c89279df04b"
+        },
+        "power_zones": [
+          {
+            "high": 116,
+            "low": 0,
+            "name": "Recovery",
+            "zone": 1
+          },
+          {
+            "high": 158,
+            "low": 117,
+            "name": "Endurance",
+            "zone": 2
+          },
+          {
+            "high": 190,
+            "low": 159,
+            "name": "Tempo",
+            "zone": 3
+          }
+        ],
+        "watts_per_kg": 3.088235294117647
+      }
+    }
+  },
+  "rider, before the ride": {
+    "revision": 3,
+    "state": {
+      "rider": {
+        "bike": {
+          "drag_area_m2": 0.32,
+          "drivetrain_efficiency": 0.976,
+          "is_default": true,
+          "mass_kg": 10.0,
+          "name": "Road bike",
+          "rolling_resistance": 0.004,
+          "wheel_circumference_mm": 2136
+        },
+        "figures": [
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "weight_kg": 68.0
+              }
+            },
+            "field": "weight_kg",
+            "name": "Weight",
+            "unit": "kg"
+          },
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "height_cm": 178.0
+              }
+            },
+            "field": "height_cm",
+            "name": "Height",
+            "unit": "cm"
+          },
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "birth_year": 1988
+              }
+            },
+            "field": "birth_year",
+            "name": "Birth year",
+            "unit": ""
+          }
+        ],
+        "heart_rate_zones": [
+          {
+            "high": 115,
+            "low": 0,
+            "name": "Recovery",
+            "zone": 1
+          },
+          {
+            "high": 141,
+            "low": 116,
+            "name": "Endurance",
+            "zone": 2
+          },
+          {
+            "high": 159,
+            "low": 142,
+            "name": "Tempo",
+            "zone": 3
+          }
+        ],
+        "history": [
+          {
+            "entry": {
+              "from": "2026-12-07",
+              "value": {
+                "ftp_w": 210
+              }
+            },
+            "id": "01a29e96-9b40-71e2-b08a-ca1a884dfad8",
+            "text": "FTP set to 210 W"
+          },
+          {
+            "entry": {
+              "from": "2026-11-07",
+              "value": {
+                "ftp_w": 200
+              }
+            },
+            "id": "01a29e96-9b40-719f-8853-15dc1e574ad8",
+            "text": "FTP set to 200 W"
+          },
+          {
+            "entry": {
+              "from": "2026-11-07",
+              "value": {
+                "resting_heart_rate": 52
+              }
+            },
+            "id": "01a29e96-9b40-719f-8853-15db105d90e3",
+            "text": "Resting heart rate set to 52 bpm"
+          }
+        ],
+        "next_test": {
+          "date": "2026-12-31",
+          "day": "Thu 31 Dec",
+          "session": "01a29e96-9b40-772f-9a8d-4c89279df04b"
+        },
+        "power_zones": [
+          {
+            "high": 116,
+            "low": 0,
+            "name": "Recovery",
+            "zone": 1
+          },
+          {
+            "high": 158,
+            "low": 117,
+            "name": "Endurance",
+            "zone": 2
+          },
+          {
+            "high": 190,
+            "low": 159,
+            "name": "Tempo",
+            "zone": 3
+          }
+        ],
+        "watts_per_kg": 3.088235294117647
+      }
+    }
+  },
+  "rider, empty": {
+    "revision": 2,
+    "state": {
+      "rider": {
+        "bike": null,
+        "figures": [
+          {
+            "current": null,
+            "field": "weight_kg",
+            "name": "Weight",
+            "unit": "kg"
+          },
+          {
+            "current": null,
+            "field": "height_cm",
+            "name": "Height",
+            "unit": "cm"
+          },
+          {
+            "current": null,
+            "field": "birth_year",
+            "name": "Birth year",
+            "unit": ""
+          }
+        ],
+        "heart_rate_zones": [],
+        "history": [],
+        "next_test": null,
+        "power_zones": [],
+        "watts_per_kg": null
+      }
+    }
+  },
+  "rider, in the ride": {
+    "revision": 3,
+    "state": {
+      "rider": {
+        "bike": {
+          "drag_area_m2": 0.32,
+          "drivetrain_efficiency": 0.976,
+          "is_default": true,
+          "mass_kg": 10.0,
+          "name": "Road bike",
+          "rolling_resistance": 0.004,
+          "wheel_circumference_mm": 2136
+        },
+        "figures": [
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "weight_kg": 68.0
+              }
+            },
+            "field": "weight_kg",
+            "name": "Weight",
+            "unit": "kg"
+          },
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "height_cm": 178.0
+              }
+            },
+            "field": "height_cm",
+            "name": "Height",
+            "unit": "cm"
+          },
+          {
+            "current": {
+              "from": "2026-11-07",
+              "value": {
+                "birth_year": 1988
+              }
+            },
+            "field": "birth_year",
+            "name": "Birth year",
+            "unit": ""
+          }
+        ],
+        "heart_rate_zones": [
+          {
+            "high": 115,
+            "low": 0,
+            "name": "Recovery",
+            "zone": 1
+          },
+          {
+            "high": 141,
+            "low": 116,
+            "name": "Endurance",
+            "zone": 2
+          },
+          {
+            "high": 159,
+            "low": 142,
+            "name": "Tempo",
+            "zone": 3
+          }
+        ],
+        "history": [
+          {
+            "entry": {
+              "from": "2026-12-07",
+              "value": {
+                "ftp_w": 210
+              }
+            },
+            "id": "01a29e96-9b40-71e2-b08a-ca1a884dfad8",
+            "text": "FTP set to 210 W"
+          },
+          {
+            "entry": {
+              "from": "2026-11-07",
+              "value": {
+                "ftp_w": 200
+              }
+            },
+            "id": "01a29e96-9b40-719f-8853-15dc1e574ad8",
+            "text": "FTP set to 200 W"
+          },
+          {
+            "entry": {
+              "from": "2026-11-07",
+              "value": {
+                "resting_heart_rate": 52
+              }
+            },
+            "id": "01a29e96-9b40-719f-8853-15db105d90e3",
+            "text": "Resting heart rate set to 52 bpm"
+          }
+        ],
+        "next_test": {
+          "date": "2026-12-31",
+          "day": "Thu 31 Dec",
+          "session": "01a29e96-9b40-772f-9a8d-4c89279df04b"
+        },
+        "power_zones": [
+          {
+            "high": 116,
+            "low": 0,
+            "name": "Recovery",
+            "zone": 1
+          },
+          {
+            "high": 158,
+            "low": 117,
+            "name": "Endurance",
+            "zone": 2
+          },
+          {
+            "high": 190,
+            "low": 159,
+            "name": "Tempo",
+            "zone": 3
+          }
+        ],
+        "watts_per_kg": 3.088235294117647
+      }
+    }
+  },
+  "settings, after the ride": {
+    "revision": 2,
+    "state": {
+      "settings": {
+        "items": [
+          {
+            "default": "nothing",
+            "form": {
+              "choice": [
+                {
+                  "label": "Nothing: always ask",
+                  "value": "nothing"
+                },
+                {
+                  "label": "Sessions of the calendar",
+                  "value": "sessions"
+                },
+                {
+                  "label": "Sessions, workouts and plans",
+                  "value": "plan"
+                }
+              ]
+            },
+            "group": "coach",
+            "help": "Whatever is not covered here comes as a proposal that you accept or decline. The rider profile and the settings always do.",
+            "is_set": false,
+            "key": "coach.freedom",
+            "label": "What the coach may change without asking",
+            "value": "nothing"
+          },
+          {
+            "default": false,
+            "form": "toggle",
+            "group": "coach",
+            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "is_set": false,
+            "key": "coach.sees_live_ride",
+            "label": "Let the coach follow the ride",
+            "value": false
+          },
+          {
+            "default": true,
+            "form": "toggle",
+            "group": "ride",
+            "help": "The timer stops when the legs do and goes on with them.",
+            "is_set": false,
+            "key": "ride.auto_pause",
+            "label": "Pause when you stop pedalling",
+            "value": true
+          }
+        ]
+      }
+    }
+  },
+  "settings, before the ride": {
+    "revision": 2,
+    "state": {
+      "settings": {
+        "items": [
+          {
+            "default": "nothing",
+            "form": {
+              "choice": [
+                {
+                  "label": "Nothing: always ask",
+                  "value": "nothing"
+                },
+                {
+                  "label": "Sessions of the calendar",
+                  "value": "sessions"
+                },
+                {
+                  "label": "Sessions, workouts and plans",
+                  "value": "plan"
+                }
+              ]
+            },
+            "group": "coach",
+            "help": "Whatever is not covered here comes as a proposal that you accept or decline. The rider profile and the settings always do.",
+            "is_set": false,
+            "key": "coach.freedom",
+            "label": "What the coach may change without asking",
+            "value": "nothing"
+          },
+          {
+            "default": false,
+            "form": "toggle",
+            "group": "coach",
+            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "is_set": false,
+            "key": "coach.sees_live_ride",
+            "label": "Let the coach follow the ride",
+            "value": false
+          },
+          {
+            "default": true,
+            "form": "toggle",
+            "group": "ride",
+            "help": "The timer stops when the legs do and goes on with them.",
+            "is_set": false,
+            "key": "ride.auto_pause",
+            "label": "Pause when you stop pedalling",
+            "value": true
+          }
+        ]
+      }
+    }
+  },
+  "settings, empty": {
+    "revision": 2,
+    "state": {
+      "settings": {
+        "items": [
+          {
+            "default": "nothing",
+            "form": {
+              "choice": [
+                {
+                  "label": "Nothing: always ask",
+                  "value": "nothing"
+                },
+                {
+                  "label": "Sessions of the calendar",
+                  "value": "sessions"
+                },
+                {
+                  "label": "Sessions, workouts and plans",
+                  "value": "plan"
+                }
+              ]
+            },
+            "group": "coach",
+            "help": "Whatever is not covered here comes as a proposal that you accept or decline. The rider profile and the settings always do.",
+            "is_set": false,
+            "key": "coach.freedom",
+            "label": "What the coach may change without asking",
+            "value": "nothing"
+          },
+          {
+            "default": false,
+            "form": "toggle",
+            "group": "coach",
+            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "is_set": false,
+            "key": "coach.sees_live_ride",
+            "label": "Let the coach follow the ride",
+            "value": false
+          },
+          {
+            "default": true,
+            "form": "toggle",
+            "group": "ride",
+            "help": "The timer stops when the legs do and goes on with them.",
+            "is_set": false,
+            "key": "ride.auto_pause",
+            "label": "Pause when you stop pedalling",
+            "value": true
+          }
+        ]
+      }
+    }
+  },
+  "settings, in the ride": {
+    "revision": 2,
+    "state": {
+      "settings": {
+        "items": [
+          {
+            "default": "nothing",
+            "form": {
+              "choice": [
+                {
+                  "label": "Nothing: always ask",
+                  "value": "nothing"
+                },
+                {
+                  "label": "Sessions of the calendar",
+                  "value": "sessions"
+                },
+                {
+                  "label": "Sessions, workouts and plans",
+                  "value": "plan"
+                }
+              ]
+            },
+            "group": "coach",
+            "help": "Whatever is not covered here comes as a proposal that you accept or decline. The rider profile and the settings always do.",
+            "is_set": false,
+            "key": "coach.freedom",
+            "label": "What the coach may change without asking",
+            "value": "nothing"
+          },
+          {
+            "default": false,
+            "form": "toggle",
+            "group": "coach",
+            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "is_set": false,
+            "key": "coach.sees_live_ride",
+            "label": "Let the coach follow the ride",
+            "value": false
+          },
+          {
+            "default": true,
+            "form": "toggle",
+            "group": "ride",
+            "help": "The timer stops when the legs do and goes on with them.",
+            "is_set": false,
+            "key": "ride.auto_pause",
+            "label": "Pause when you stop pedalling",
+            "value": true
+          }
+        ]
+      }
+    }
+  }
+}

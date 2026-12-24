@@ -1,0 +1,247 @@
+//! The plans, and the one that is followed: its goal, its phases and how its weeks
+//! went.
+
+use std::sync::Arc;
+
+use coach_core::model::{GoalEvent, Id, Phase, Plan, PlannedSession, Record};
+use coach_store::Reader;
+use jiff::ToSpan as _;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core};
+use crate::calendar::{WeekTotals, monday, weeks};
+use crate::error::Result;
+use crate::reply::{Reply, Watch};
+
+/// The plans.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PlanState {
+    /// Every plan, in the order they were made.
+    pub plans: Arc<[PlanCard]>,
+    /// The one that is followed.
+    pub active: Option<Arc<PlanOverview>>,
+}
+
+/// A plan in a list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanCard {
+    /// Which.
+    pub id: Id<Plan>,
+    /// Its name.
+    pub name: String,
+    /// What it works towards.
+    pub goal: Option<GoalEvent>,
+    /// No longer followed.
+    pub is_archived: bool,
+}
+
+/// A plan as a whole.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanOverview {
+    /// Which.
+    pub id: Id<Plan>,
+    /// Its name.
+    pub name: String,
+    /// What it works towards.
+    pub goal: Option<GoalEvent>,
+    /// Days until the goal; negative once it is over.
+    pub days_to_goal: Option<i32>,
+    /// Its rules and notes.
+    pub notes: String,
+    /// Its phases with their weeks.
+    pub phases: Vec<PhaseSpan>,
+    /// Its weeks.
+    pub weeks: Vec<PlanWeek>,
+    /// The highest load of a week, planned or done: where its bars reach the top.
+    pub highest_load: f64,
+    /// Which of the weeks is now, from 0; none before and after the plan.
+    pub current_week: Option<usize>,
+}
+
+/// A phase of a plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PhaseSpan {
+    /// The phase.
+    pub phase: Phase,
+    /// The first of its weeks, from 0.
+    pub first_week: usize,
+    /// The last of its weeks. A week belongs to the phase of its Monday.
+    pub last_week: usize,
+}
+
+/// A week of a plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanWeek {
+    /// Its Monday.
+    pub monday: Date,
+    /// That day in words: "21 Dec".
+    pub label: String,
+    /// Planned and done. What was done counts every ride of the week.
+    pub totals: WeekTotals,
+}
+
+/// The first and the last day a plan says anything about.
+fn span(plan: &Plan, sessions: &[Record<PlannedSession>]) -> Option<(Date, Date)> {
+    let days = sessions.iter().map(|session| session.data.date);
+    let phases = plan
+        .phases
+        .iter()
+        .flat_map(|phase| [phase.start, phase.end]);
+    let goal = plan.goal.iter().map(|goal| goal.date);
+    let days: Vec<Date> = days.chain(phases).chain(goal).collect();
+    Some((*days.iter().min()?, *days.iter().max()?))
+}
+
+fn days_between(from: Date, to: Date) -> i32 {
+    from.until(to).map_or(0, |span| span.get_days())
+}
+
+/// The plan as a whole; `None` if it says nothing about any day.
+pub(crate) fn overview(
+    core: &Core,
+    reader: &Reader<'_>,
+    record: &Record<Plan>,
+) -> Result<Option<PlanOverview>> {
+    let plan = &record.data;
+    let sessions = reader.sessions_of(record.id)?;
+    let Some((first, last)) = span(plan, &sessions) else {
+        return Ok(None);
+    };
+    let today = core.today();
+    let start = monday(first);
+    let week_of = |date: Date| usize::try_from(days_between(start, date) / 7).unwrap_or(0);
+    let count = u8::try_from(week_of(last) + 1).unwrap_or(u8::MAX);
+    let weeks: Vec<PlanWeek> = weeks(core, reader, start, count)?
+        .into_iter()
+        .map(|week| PlanWeek {
+            label: week.monday.strftime("%-d %b").to_string(),
+            monday: week.monday,
+            totals: week.totals,
+        })
+        .collect();
+    let phases = plan
+        .phases
+        .iter()
+        .map(|phase| {
+            let begins_on = monday(phase.start);
+            let first_week = week_of(if begins_on == phase.start {
+                phase.start
+            } else {
+                begins_on.saturating_add(7.days())
+            });
+            PhaseSpan {
+                phase: phase.clone(),
+                first_week,
+                last_week: week_of(phase.end).max(first_week),
+            }
+        })
+        .collect();
+    let loads = weeks
+        .iter()
+        .flat_map(|w| [w.totals.planned_load, w.totals.done_load]);
+    let highest_load = loads.fold(0.0, f64::max);
+    let is_now = (start..=last).contains(&today);
+    Ok(Some(PlanOverview {
+        id: record.id,
+        name: plan.name.clone(),
+        days_to_goal: plan
+            .goal
+            .as_ref()
+            .map(|goal| days_between(today, goal.date)),
+        goal: plan.goal.clone(),
+        notes: plan.notes.clone(),
+        phases,
+        current_week: is_now.then(|| week_of(today)),
+        weeks,
+        highest_load,
+    }))
+}
+
+/// The plan that is followed: of those not archived the one under way, or that
+/// begins next, or else the one that ended last.
+fn active(today: Date, reader: &Reader<'_>, plans: &[Record<Plan>]) -> Result<Option<usize>> {
+    let mut best: Option<((u8, i32), usize)> = None;
+    for (index, record) in plans.iter().enumerate() {
+        let sessions = reader.sessions_of(record.id)?;
+        let Some((first, last)) = span(&record.data, &sessions) else {
+            continue;
+        };
+        if record.data.is_archived {
+            continue;
+        }
+        let rank = if last < today {
+            (2, days_between(last, today))
+        } else if first > today {
+            (1, days_between(today, first))
+        } else {
+            // Of two under way, the one that ends first.
+            (0, days_between(today, last))
+        };
+        if best.is_none_or(|(known, _)| rank < known) {
+            best = Some((rank, index));
+        }
+    }
+    Ok(best.map(|(_, index)| index))
+}
+
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
+    let plans = reader.all::<Plan>()?;
+    let active = match active(core.today(), reader, &plans)? {
+        Some(index) => overview(core, reader, &plans[index])?,
+        None => None,
+    };
+    Ok(PlanState {
+        active: active.map(Arc::new),
+        plans: plans
+            .into_iter()
+            .map(|record| PlanCard {
+                id: record.id,
+                name: record.data.name,
+                goal: record.data.goal,
+                is_archived: record.data.is_archived,
+            })
+            .collect(),
+    })
+}
+
+impl App {
+    /// The plans.
+    #[must_use]
+    pub fn plan(&self) -> Watch<PlanState> {
+        self.core().states.plan.watch()
+    }
+
+    /// Any plan as a whole; `None` if it says nothing about any day.
+    pub fn plan_overview(&self, id: Id<Plan>) -> Reply<Option<PlanOverview>> {
+        self.submit(move |core| {
+            core.store.read(|reader| {
+                let plan = reader.get(id)?;
+                Ok(overview(core, reader, &plan))
+            })?
+        })
+    }
+
+    /// A plan as a file: what is planned, without what became of it.
+    pub fn export_plan(&self, id: Id<Plan>) -> Reply<String> {
+        self.submit(move |core| {
+            let plan = core.store.read(|reader| reader.export_plan(id))?;
+            Ok(plan.to_json())
+        })
+    }
+
+    /// Puts a plan aside, or takes it up again. Its sessions stay in the calendar.
+    pub fn archive_plan(&self, id: Id<Plan>, is_archived: bool) -> Reply<()> {
+        self.submit(move |core| {
+            core.store
+                .write(|writer| writer.edit(id, |plan| plan.is_archived = is_archived))?;
+            Ok(())
+        })
+    }
+
+    /// Deletes a plan with its workouts and the sessions still to do. Those done or
+    /// skipped stay.
+    pub fn delete_plan(&self, id: Id<Plan>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+}

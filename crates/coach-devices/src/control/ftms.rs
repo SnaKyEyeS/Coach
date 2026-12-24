@@ -161,7 +161,11 @@ impl FtmsControl {
     }
 
     /// Writes one command once and waits for its response.
-    async fn exchange(&self, link: &mut Link, command: ControlPointCommand) -> Result<(), ControlError> {
+    async fn exchange(
+        &self,
+        link: &mut Link,
+        command: ControlPointCommand,
+    ) -> Result<(), ControlError> {
         // Drop late answers to earlier commands that timed out.
         while link.responses.try_recv().is_ok() {}
         let exchange = async {

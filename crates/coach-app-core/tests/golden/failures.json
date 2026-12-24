@@ -1,0 +1,54 @@
+{
+  "bad_file": {
+    "details": [
+      "name: is missing",
+      "steps: is missing"
+    ],
+    "kind": "bad_file",
+    "message": "the workout: name: is missing; steps: is missing"
+  },
+  "closed": {
+    "details": [],
+    "kind": "closed",
+    "message": "the app is closing"
+  },
+  "conflict": {
+    "details": [],
+    "kind": "conflict",
+    "message": "the proposal is Accepted already"
+  },
+  "device": {
+    "details": [],
+    "kind": "device",
+    "message": "the trainer is in use"
+  },
+  "invalid": {
+    "details": [
+      "value.ftp_w: must be from 50 to 600, not 9"
+    ],
+    "kind": "invalid",
+    "message": "profile value is not valid: value.ftp_w: must be from 50 to 600, not 9"
+  },
+  "not_found": {
+    "details": [],
+    "kind": "not_found",
+    "message": "there is no planned session 01a29eb2-1280-7e1e-9a59-3660d841c7f6"
+  },
+  "not_now": {
+    "details": [],
+    "kind": "not_now",
+    "message": "A ride is in progress."
+  },
+  "not_ready": {
+    "details": [
+      "Nothing is chosen yet."
+    ],
+    "kind": "not_ready",
+    "message": "Nothing is chosen yet."
+  },
+  "storage": {
+    "details": [],
+    "kind": "storage",
+    "message": "nowhere: No such file or directory (os error 2)"
+  }
+}

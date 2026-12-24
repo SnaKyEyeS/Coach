@@ -1,0 +1,473 @@
+//! What a rider does with the app, from one screen to the next, on simulated
+//! devices and in simulated time.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::time::Duration;
+
+use coach_app_core::AppError;
+use coach_app_core::calendar::CardStatus;
+use coach_app_core::devices::DeviceUse;
+use coach_app_core::library::FileImport;
+use coach_app_core::prepare::{Place, RideChoice, RideKind};
+use coach_app_core::ride::{Progress, RideAction, RideStage};
+use coach_app_core::{App, CourseChoice};
+use coach_core::model::{ProfileField, ProfileValue, ProposalStatus};
+use coach_core::units::Watts;
+use coach_devices::transport::sim::{HEART_RATE, SimTransport, TRAINER};
+use coach_session::Resumption;
+use common::{Bench, EXAMPLE_PLAN, TODAY, clock, copy, open};
+
+fn minutes(minutes: u64) -> Duration {
+    Duration::from_secs(minutes * 60)
+}
+
+#[tokio::test(start_paused = true)]
+async fn from_the_first_launch_to_a_session_done() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    assert!(app.calendar().latest().next.is_none());
+    assert!(app.plan().latest().active.is_none());
+
+    // The plan.
+    let imported = app.import_file(EXAMPLE_PLAN).await.unwrap();
+    assert!(matches!(imported, FileImport::Plan { sessions: 81, .. }));
+    let next = app.calendar().latest().next.clone().unwrap();
+    assert_eq!((next.date, &*next.title), (TODAY, "Sweet spot 3 × 10"));
+    let plan = app.plan().latest().active.clone().unwrap();
+    assert_eq!((plan.weeks.len(), plan.current_week), (17, Some(2)));
+    assert_eq!(plan.days_to_goal, Some(102));
+
+    // Without a rider and devices nothing starts, and the app says why.
+    app.choose(RideChoice::Session(next.id)).await.unwrap();
+    let preparation = app.preparation().latest();
+    let missing = preparation.missing.join(" ");
+    assert!(missing.contains("FTP is not set"), "{missing}");
+    assert!(missing.contains("No trainer is remembered"), "{missing}");
+    assert!(matches!(
+        app.start_ride().await,
+        Err(AppError::NotReady(why)) if why.len() == 2
+    ));
+    assert_eq!(*app.ride().latest(), RideStage::Idle);
+
+    bench.set_rider(190).await;
+    // Below what the simulated heart does at 170 W.
+    let maximum = ProfileValue::MaxHeartRate(125);
+    app.set_figure(maximum, None).await.unwrap();
+    let preview = app.preparation().latest().ride.clone().unwrap();
+    let preview = preview.workout.clone().unwrap();
+    assert_eq!(preview.lines[1].target, "165–175 W");
+    assert_eq!(preview.lines[1].length, "3 × 10 min");
+
+    bench.connect().await;
+    let uses: Vec<_> = app
+        .devices()
+        .latest()
+        .remembered
+        .iter()
+        .map(|card| card.used_as)
+        .collect();
+    assert_eq!(
+        uses,
+        [DeviceUse::Trainer, DeviceUse::Power, DeviceUse::HeartRate]
+    );
+    let mut preparation = app.preparation();
+    let ready = preparation.until(|state| state.can_start).await.unwrap();
+    assert_eq!(ready.devices.len(), 3);
+
+    // The ride.
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(15)).await;
+    let (live, setup) = (bench.live(), app.ride_setup().latest());
+    let setup = setup.ride.as_ref().unwrap();
+    assert_eq!(setup.title, "Sweet spot 3 × 10");
+    assert_eq!((setup.strip.len(), setup.zone_bar.len()), (8, 7));
+    assert_eq!(setup.steps[1], "Sweet spot 1 of 3");
+    assert_eq!(live.target_w, Some(170));
+    assert_eq!(live.step_target.as_deref(), Some("170 W · 89 % FTP"));
+    assert_eq!(live.next_target.as_deref(), Some("5 min · 95 W"));
+    assert_eq!(live.step_left.as_ref().unwrap().text, "5:00");
+    assert_eq!((live.target_zone, live.power_zone), (Some(3), Some(3)));
+    assert!((live.strip_position - 0.25).abs() < 0.01);
+    let shares: f32 = live.zone_times.iter().map(|zone| zone.share).sum();
+    assert!((shares - 1.0).abs() < 1e-3 && live.zone_times[2].share > 0.2);
+    let trace = app.ride_trace().await.unwrap();
+    assert!((600..=601).contains(&trace.power_w.len()));
+    assert_eq!(trace.power_w.len(), trace.heart_rate.len());
+    // Nothing else can start meanwhile, and the trainer cannot be forgotten.
+    assert!(matches!(app.start_ride().await, Err(AppError::NotNow(_))));
+    let trainer = app.devices().latest().remembered[0].clone();
+    assert!(trainer.is_in_use);
+    assert!(app.forget_device(trainer.address).await.is_err());
+
+    let end = bench.end().await;
+    assert_eq!(end.problems, [""; 0]);
+    bench.assert_trainer_is_free();
+
+    // The summary.
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert_eq!(Some(review.id), end.ride);
+    let against = review.planned.clone().unwrap();
+    assert_eq!(against.session, next.id);
+    assert_eq!(against.planned.duration.unwrap().text, "1 h 00");
+    assert_eq!(review.figures.duration.text, "1:00:00");
+    let (done, planned) = (review.figures.load.unwrap(), against.planned.load.unwrap());
+    assert!((done - planned).abs() < 3.0, "{done} {planned}");
+    let efforts: Vec<_> = review
+        .efforts
+        .iter()
+        .map(|effort| (&*effort.name, effort.is_completed))
+        .collect();
+    assert_eq!(
+        efforts,
+        [
+            ("Sweet spot 1", true),
+            ("Sweet spot 2", true),
+            ("Sweet spot 3", true)
+        ]
+    );
+    assert_eq!(review.efforts[0].target_w, Some((165.0, 175.0)));
+    assert!(review.figures.on_target.unwrap() > 0.9);
+    assert_eq!(review.series.power_w.len(), 600);
+    assert_eq!(review.series.target_w[150], Some(170.0));
+
+    // What it says about the rider waits for him.
+    assert_eq!(review.proposals.len(), 1);
+    let proposals = app.proposals().latest();
+    let proposal = &proposals.pending[0];
+    assert_eq!(proposal.id, review.proposals[0]);
+    assert!(
+        proposal.changes[0].starts_with("Maximum heart rate 125 → 1"),
+        "{:?}",
+        proposal.changes
+    );
+    assert!(proposal.evidence[0].contains("clean signal"));
+    let known = || bench.rider_value(ProfileField::MaxHeartRate);
+    assert_eq!(known(), Some(ProfileValue::MaxHeartRate(125)));
+    app.accept(proposal.id).await.unwrap();
+    assert!(matches!(
+        known(),
+        Some(ProfileValue::MaxHeartRate(131..=145))
+    ));
+    let recent = app.proposals().latest().recent.clone();
+    assert_eq!(recent[0].status, ProposalStatus::Accepted);
+
+    // The calendar.
+    let calendar = app.calendar().latest();
+    let card = &calendar.day(TODAY).unwrap().cards[0];
+    assert_eq!((card.status, card.ride), (CardStatus::Done, end.ride));
+    assert_eq!(card.blocks.len(), 8);
+    assert_eq!(card.numbers.duration.as_ref().unwrap().s, 3600.0);
+    assert!(calendar.is_today_done);
+    assert_ne!(calendar.next.as_ref().map(|next| next.id), Some(next.id));
+    let fitness = app.fitness().latest();
+    assert_eq!(fitness.days.last().map(|day| day.load), review.figures.load);
+    assert_eq!(fitness.power_curve.len(), 16);
+
+    // Another run of the app shows the same.
+    let shown = |app: &App| {
+        (
+            app.calendar().latest(),
+            app.rider().latest(),
+            app.fitness().latest(),
+            app.plan().latest(),
+            app.library().latest(),
+        )
+    };
+    let before = shown(app);
+    app.close().await;
+    let again = open(&bench.root, &bench.sim, clock(TODAY));
+    let mut launched = again.launched();
+    launched.until(|state| state.is_ready).await.unwrap();
+    assert_eq!(shown(&again), before);
+    assert_eq!(again.devices().latest().remembered.len(), 3);
+    again.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
+    let bench = Bench::ready().await;
+    bench.app.import_file(EXAMPLE_PLAN).await.unwrap();
+    let session = bench.app.calendar().latest().next.clone().unwrap();
+    bench
+        .app
+        .choose(RideChoice::Session(session.id))
+        .await
+        .unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(minutes(26)).await;
+
+    // The app dies: the journal is copied as it is on the disk, and the trainer
+    // keeps what it was told.
+    let after = tempfile::tempdir().unwrap();
+    copy(bench.root.path(), after.path());
+    let ghost = SimTransport::new(3);
+    let held = {
+        // Another trainer that some process has left at a power.
+        let hub = coach_devices::hub::DeviceHub::new(
+            std::sync::Arc::new(ghost.clone()),
+            coach_devices::hub::HubOptions::default(),
+        );
+        let mut scan = hub.scan().await.unwrap();
+        let found = coach_devices::hub::found(&scan.recv().await.unwrap());
+        let source = hub.remember(found);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let lease = hub.lease(source).await.unwrap();
+        lease.control().set_target_power(Watts(170)).await.unwrap();
+        ghost.load()
+    };
+    assert!(held.is_some());
+    bench.app.close().await;
+
+    let app = open(&after, &ghost, {
+        let base = clock(TODAY);
+        std::sync::Arc::new(move || base() + jiff::ToSpan::minutes(60))
+    });
+    let bench = Bench {
+        app,
+        sim: ghost,
+        root: after,
+    };
+    let app = &bench.app;
+    let unfinished = app.launched().latest().unfinished.clone();
+    assert_eq!(unfinished.len(), 1);
+    let ride = &unfinished[0];
+    assert_eq!(ride.title, "Sweet spot 3 × 10");
+    assert_eq!(ride.cannot_carry_on, None);
+    assert_eq!(ride.ridden.time().as_secs() / 60, 26);
+    assert_eq!(ride.planned.as_ref().unwrap().text, "1 h 00");
+    assert_eq!((ride.efforts_done, ride.efforts_planned), (1, 3));
+    assert!(
+        (ride.reached - 26.0 / 60.0).abs() < 0.01,
+        "{}",
+        ride.reached
+    );
+
+    // Without being asked, the app frees the trainer.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    bench.assert_trainer_is_free();
+    assert_eq!(app.notices().latest().notices.len(), 0);
+
+    app.carry_on(&ride.directory, Resumption::default())
+        .await
+        .unwrap();
+    assert!(app.launched().latest().unfinished.is_empty());
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    // The rider says when.
+    assert_eq!(bench.live().progress, Progress::Paused);
+    app.act(RideAction::Resume);
+    bench.ride_for(minutes(27)).await;
+    let end = bench.end().await;
+    assert_eq!(end.problems, [""; 0]);
+
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert_eq!(review.figures.duration.text, "1:00:00");
+    let elapsed = &review.figures.elapsed;
+    assert!(elapsed.time() > minutes(65), "{elapsed:?}");
+    assert_eq!(review.efforts.iter().filter(|e| e.is_completed).count(), 3);
+    let calendar = app.calendar().latest();
+    let cards = &calendar.day(TODAY).unwrap().cards;
+    assert_eq!(cards.len(), 1);
+    assert_eq!(
+        (cards[0].status, cards[0].ride),
+        (CardStatus::Done, end.ride)
+    );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_ride_is_saved_or_discarded() {
+    let bench = Bench::ready().await;
+    bench.app.choose(RideChoice::Free).await.unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(minutes(3)).await;
+    let copies = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    for root in &copies {
+        copy(bench.root.path(), root.path());
+    }
+    bench.app.close().await;
+
+    let app = open(&copies[0], &SimTransport::new(3), clock(TODAY));
+    let ride = app.launched().latest().unfinished[0].clone();
+    assert_eq!((&*ride.title, ride.efforts_planned), ("Free ride", 0));
+    let id = app.save_unfinished(&ride.directory).await.unwrap();
+    assert!(app.launched().latest().unfinished.is_empty());
+    let calendar = app.calendar().latest();
+    let card = &calendar.day(TODAY).unwrap().cards[0];
+    assert_eq!((card.status, card.ride), (CardStatus::Unplanned, Some(id)));
+    // Decided on.
+    assert!(app.discard_unfinished(&ride.directory).await.is_err());
+    app.close().await;
+
+    let app = open(&copies[1], &SimTransport::new(3), clock(TODAY));
+    app.discard_unfinished(&ride.directory).await.unwrap();
+    assert!(app.launched().latest().unfinished.is_empty());
+    let rides = app.store().data_dir().rides();
+    assert_eq!(std::fs::read_dir(rides).unwrap().count(), 0);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_free_ride_is_changed_as_it_goes() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    app.choose(RideChoice::Free).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(1)).await;
+    app.act(RideAction::Harder(20));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let live = bench.live();
+    assert!(live.remaining.is_none() && live.adherence.is_none());
+    assert!(live.needle.is_some() && live.target_mark.is_none());
+    assert_eq!(live.resistance.as_deref(), Some("2.0 %"));
+    app.act(RideAction::Save);
+    let end = bench.end().await;
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert_eq!(Some(review.id), end.ride);
+    assert!(review.planned.is_none() && review.efforts.is_empty());
+    assert!(review.figures.distance_m.unwrap() > 400.0);
+    bench.assert_trainer_is_free();
+    app.leave_ride();
+    assert_eq!(*app.ride().latest(), RideStage::Idle);
+
+    // One that the rider does not want to keep leaves nothing.
+    let rides = || {
+        std::fs::read_dir(app.store().data_dir().rides())
+            .unwrap()
+            .count()
+    };
+    assert_eq!(rides(), 1);
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(1)).await;
+    app.act(RideAction::Discard);
+    assert_eq!(bench.end().await.ride, None);
+    assert_eq!(rides(), 1);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_course_is_ridden_with_and_without_a_workout() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    let hill = CourseChoice::MadeUp(vec![(300.0, 0.0), (1500.0, 6.0), (4000.0, 0.0)]);
+    app.choose(RideChoice::Course(hill.clone())).await.unwrap();
+    let preparation = app.preparation().latest();
+    assert_eq!(preparation.ride.as_ref().unwrap().kind, RideKind::Course);
+    assert!((preparation.course.as_ref().unwrap().ascent_m - 89.8).abs() < 0.5);
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(2)).await;
+    let live = bench.live();
+    assert!((0.05..0.5).contains(&live.course_position.unwrap()));
+    assert_eq!(live.ahead[0].gradient_percent.round(), 6.0);
+    assert_eq!(live.gradient_percent.map(f32::round), Some(6.0));
+    let setup = app.ride_setup().latest();
+    assert_eq!(
+        setup
+            .ride
+            .as_ref()
+            .unwrap()
+            .course
+            .as_ref()
+            .unwrap()
+            .slices
+            .len(),
+        200
+    );
+    assert!(bench.sim.load().is_some());
+    app.act(RideAction::Save);
+    bench.end().await;
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert!(review.figures.ascent_m.unwrap() > 5.0);
+    assert!(review.series.altitude_m.iter().flatten().count() > 100);
+
+    // Along it a workout keeps its targets.
+    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    let workout = app.library().latest();
+    let easy = workout
+        .workouts
+        .iter()
+        .find(|w| w.code.as_deref() == Some("SS1"));
+    app.choose(RideChoice::Workout(easy.unwrap().id))
+        .await
+        .unwrap();
+    app.choose_place(Place::Course(hill)).await.unwrap();
+    app.choose_intensity(110).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(12)).await;
+    let live = bench.live();
+    assert_eq!(live.target_w, Some(187));
+    assert!(live.course_position.is_some());
+    app.act(RideAction::Save);
+    bench.end().await;
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_that_fails_leaves_everything_as_it_was() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    app.choose(RideChoice::Free).await.unwrap();
+    // Everything looks ready, but no file can be made.
+    let rides = app.store().data_dir().rides();
+    std::fs::create_dir_all(rides.parent().unwrap()).unwrap();
+    std::fs::write(&rides, "in the way").unwrap();
+    assert!(matches!(app.start_ride().await, Err(AppError::Start(_))));
+    assert_eq!(*app.ride().latest(), RideStage::Idle);
+    assert!(app.preparation().latest().failure.is_some());
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    bench.assert_trainer_is_free();
+    for name in [TRAINER, HEART_RATE] {
+        assert!(bench.sim.is_connected(name));
+    }
+    std::fs::remove_file(rides).unwrap();
+    app.start_ride().await.unwrap();
+    assert!(app.preparation().latest().failure.is_none());
+    bench.ride_for(minutes(1)).await;
+    // Closing the app in the middle saves the ride.
+    app.close().await;
+    assert_eq!(bench.sim.load(), None);
+    let store = coach_store::Store::open(app.store().data_dir().clone()).unwrap();
+    let rides = store.read(|reader| reader.all::<coach_core::model::Ride>());
+    assert_eq!(rides.unwrap().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
+    use coach_app_core::ftp_test::FtpProtocol;
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
+        .await
+        .unwrap();
+    let ride = app.preparation().latest().ride.clone().unwrap();
+    assert_eq!(ride.kind, RideKind::FtpTest(FtpProtocol::Ramp));
+    app.start_ride().await.unwrap();
+    // 5 min of warm-up and 15 steps: the last is 46 + 14 × 6 = 130 % of 190 W.
+    bench.ride_for(minutes(20)).await;
+    bench.sim.set_cadence(0.0);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let live = bench.live();
+    assert_eq!(live.step_name.as_deref(), Some("Cool-down"));
+    assert_eq!(live.progress, Progress::PausedNotPedalling);
+    bench.sim.set_cadence(85.0);
+    let end = bench.end().await;
+    assert!(end.ride.is_some());
+    let review = app.review().latest().ride().cloned().unwrap();
+    let test = review.test.clone().unwrap();
+    // 75 % of 247 W is 185 W; the first seconds of a step lag behind.
+    assert!((180..=187).contains(&test.ftp_w), "{test:?}");
+    let proposals = app.proposals().latest();
+    let proposal = &proposals.pending[0];
+    assert_eq!(proposal.changes, [format!("FTP 190 → {} W", test.ftp_w)]);
+    assert_eq!(proposal.examples[2].now_w, 190);
+    assert_eq!(proposal.examples[2].then_w, test.ftp_w);
+    app.decline(proposal.id, "Bad legs").await.unwrap();
+    assert_eq!(
+        bench.rider_value(ProfileField::Ftp),
+        Some(ProfileValue::Ftp(190))
+    );
+    assert_eq!(app.proposals().latest().recent[0].answer, "Bad legs");
+    app.close().await;
+}

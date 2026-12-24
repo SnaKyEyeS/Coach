@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use coach_core::metrics::{CURVE_SECONDS, best_averages};
 use coach_core::model::{
-    BestPower, Id, JournalStamp, Record, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus, Source,
+    BestPower, Id, JournalStamp, Record, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin,
+    SessionStatus, Source,
 };
 use coach_record::Ride as RecordedRide;
 use coach_record::store::{RideDir, RideStore};

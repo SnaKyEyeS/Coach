@@ -1,12 +1,10 @@
 //! Which kind of ride: the options, and what they mean together.
 
-use std::sync::Arc;
-
 use clap::Args;
+use coach_app_core::CourseChoice;
+use coach_app_core::prepare::{Place, RideChoice};
 use coach_core::course::Course;
 use coach_core::units::{GradePercent, Metres, Watts};
-use coach_devices::control::ResistanceLevel;
-use coach_session::{PositionSource, ResistanceSource, RideMode};
 
 use super::plan;
 use crate::Result;
@@ -32,87 +30,103 @@ pub(super) struct ModeArgs {
     /// commas: 500:0,800:6,400:-4. Alone, its gradient is felt; with a workout it
     /// only decides the speed.
     #[arg(long, value_parser = parse_course, allow_hyphen_values = true)]
-    course: Option<Arc<Course>>,
+    course: Option<MadeUp>,
 }
 
-fn parse_course(text: &str) -> std::result::Result<Arc<Course>, String> {
+/// A made-up course, checked.
+#[derive(Debug, Clone)]
+struct MadeUp {
+    stretches: Vec<(f64, f32)>,
+    course: Course,
+}
+
+impl MadeUp {
+    fn choice(&self) -> CourseChoice {
+        CourseChoice::MadeUp(self.stretches.clone())
+    }
+}
+
+fn parse_course(text: &str) -> std::result::Result<MadeUp, String> {
     let stretches = text
         .split(',')
         .map(|stretch| {
             let (length, gradient) = stretch.split_once(':')?;
-            Some((
-                Metres(length.trim().parse().ok()?),
-                GradePercent(gradient.trim().parse().ok()?),
-            ))
+            Some((length.trim().parse().ok()?, gradient.trim().parse().ok()?))
         })
-        .collect::<Option<Vec<_>>>()
+        .collect::<Option<Vec<(f64, f32)>>>()
         .ok_or("not of the form LENGTH:GRADIENT,LENGTH:GRADIENT")?;
-    let course = Course::from_gradients(&stretches).map_err(|error| error.to_string())?;
-    Ok(Arc::new(course))
+    let road: Vec<_> = stretches
+        .iter()
+        .map(|&(length, gradient)| (Metres(length), GradePercent(gradient)))
+        .collect();
+    let course = Course::from_gradients(&road).map_err(|error| error.to_string())?;
+    Ok(MadeUp { stretches, course })
+}
+
+/// What was asked for on the command line.
+pub(super) struct Asked {
+    pub(super) ride: RideChoice,
+    pub(super) place: Place,
+    /// Whether it takes a trainer that can be controlled.
+    pub(super) needs_trainer: bool,
+    pub(super) ftp: Watts,
+    /// It in a few words.
+    pub(super) description: String,
 }
 
 impl ModeArgs {
-    /// The ride these options ask for, and whether it takes a trainer that can
-    /// be controlled.
-    pub(super) fn mode(&self, ftp: Option<Watts>) -> Result<(RideMode, bool)> {
-        let (mode, needs_trainer) = if let Some(workout) = &self.workout {
-            let workout = plan::load(workout, ftp)?;
-            let needs_trainer = plan::needs_trainer(&workout);
-            (RideMode::workout(workout), needs_trainer)
+    /// The ride these options ask for.
+    pub(super) fn asked(&self, ftp: Option<Watts>) -> Result<Asked> {
+        let mut needs_trainer = true;
+        let mut ridden_at = ftp;
+        let (ride, what) = if let Some(workout) = &self.workout {
+            let (workout, resolved) = plan::load(workout, ftp)?;
+            needs_trainer = plan::needs_trainer(&resolved);
+            ridden_at = Some(resolved.ftp());
+            let what = format!(
+                "{}, {} min at an FTP of {} W",
+                resolved.name(),
+                resolved.duration().as_secs() / 60,
+                resolved.ftp().0
+            );
+            (RideChoice::Given(Box::new(workout)), what)
+        } else if let Some(slope) = self.slope {
+            let what = format!("free ride, slope {slope} %");
+            (RideChoice::Slope(slope), what)
+        } else if let Some(level) = self.level {
+            let what = format!("free ride, brake at {level} %");
+            (RideChoice::Level(level), what)
+        } else if self.free {
+            (RideChoice::Free, "free ride, slope 0 %".to_owned())
+        } else if let Some(course) = &self.course {
+            let what = "the course, as steep as it is".to_owned();
+            (RideChoice::Course(course.choice()), what)
         } else {
-            let mode = if let Some(slope) = self.slope {
-                RideMode::slope(GradePercent(slope))
-            } else if let Some(level) = self.level {
-                RideMode::level(ResistanceLevel::percent(level))
-            } else if self.free {
-                RideMode::free()
-            } else if let Some(course) = &self.course {
-                RideMode::route(Arc::clone(course))
-            } else {
-                return Err(
-                    "say what to ride: a workout, --free, --slope, --level or --course".into(),
-                );
-            };
-            if ftp.is_none() {
-                return Err("a ride without a workout needs your FTP: give it with --ftp".into());
-            }
-            (mode, true)
+            return Err("say what to ride: a workout, --free, --slope, --level or --course".into());
         };
-        let mode = match &self.course {
-            Some(course) => mode.along(Arc::clone(course)),
-            None => mode,
+        let ftp = ridden_at.ok_or("a ride without a workout needs your FTP: give it with --ftp")?;
+        let with_ftp = match &ride {
+            RideChoice::Given(_) => String::new(),
+            _ => format!(", FTP {} W", ftp.0),
         };
-        Ok((mode, needs_trainer))
+        let along = self.course.as_ref().map_or_else(String::new, |made_up| {
+            format!(
+                ", along {:.1} km with {:.0} m of climbing",
+                made_up.course.length().0 / 1000.0,
+                made_up.course.ascent().0
+            )
+        });
+        Ok(Asked {
+            ride,
+            place: self
+                .course
+                .as_ref()
+                .map_or(Place::Numbers, |course| Place::Course(course.choice())),
+            needs_trainer,
+            ftp,
+            description: format!("{what}{with_ftp}{along}"),
+        })
     }
-}
-
-/// The ride in a few words.
-pub(super) fn describe(mode: &RideMode, ftp: Option<Watts>) -> String {
-    let what = match &mode.resistance {
-        ResistanceSource::Workout(workout) => format!(
-            "{}, {} min at an FTP of {} W",
-            workout.name(),
-            workout.duration().as_secs() / 60,
-            workout.ftp().0
-        ),
-        ResistanceSource::Slope(slope) => format!("free ride, slope {} %", slope.0),
-        ResistanceSource::Course => "the course, as steep as it is".to_owned(),
-        ResistanceSource::Level(level) => format!("free ride, brake at {} %", level.as_percent()),
-        ResistanceSource::None => "free ride".to_owned(),
-    };
-    let ftp = match (&mode.resistance, ftp) {
-        (ResistanceSource::Workout(_), _) | (_, None) => String::new(),
-        (_, Some(ftp)) => format!(", FTP {} W", ftp.0),
-    };
-    let course = match &mode.position {
-        PositionSource::Course(course) => format!(
-            ", along {:.1} km with {:.0} m of climbing",
-            course.length().0 / 1000.0,
-            course.ascent().0
-        ),
-        PositionSource::Road | PositionSource::None => String::new(),
-    };
-    format!("{what}{ftp}{course}")
 }
 
 #[cfg(test)]
@@ -122,7 +136,7 @@ mod tests {
     #[test]
     fn a_course_is_a_list_of_stretches() -> std::result::Result<(), String> {
         let course = parse_course("500:0, 800:6,400:-4")?;
-        assert_eq!(course.length(), Metres(1700.0));
+        assert_eq!(course.course.length(), Metres(1700.0));
         for wrong in ["", "500", "a:b", "0:5", "100:NaN"] {
             assert!(parse_course(wrong).is_err(), "{wrong}");
         }

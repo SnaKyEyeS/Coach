@@ -1,0 +1,387 @@
+//! The rider: his figures with their history, his zones, his bicycle.
+
+use std::sync::Arc;
+
+use coach_core::metrics::PowerZones;
+use coach_core::model::{
+    Bike, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, Record, RiderOn,
+    SessionStatus, Sex, Source, ZoneBasis,
+};
+use coach_core::units::{Bpm, Watts};
+use coach_store::Reader;
+use jiff::ToSpan as _;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core};
+use crate::error::Result;
+use crate::ftp_test::FtpProtocol;
+use crate::reply::{Reply, Watch};
+use crate::view::format::day;
+use crate::view::strip::ZoneNumber;
+
+const POWER_ZONE_NAMES: [&str; 7] = [
+    "Recovery",
+    "Endurance",
+    "Tempo",
+    "Threshold",
+    "VO2 max",
+    "Anaerobic",
+    "Sprint",
+];
+/// Names of Coggan's five heart-rate zones; another number of zones has none.
+const HEART_RATE_ZONE_NAMES: [&str; 5] = ["Recovery", "Endurance", "Tempo", "Threshold", "VO2 max"];
+
+/// The rider.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RiderState {
+    /// Each figure with its history.
+    pub figures: Arc<[Figure]>,
+    /// FTP over body mass, if both are known.
+    pub watts_per_kg: Option<f64>,
+    /// The power zones in watts; none without an FTP.
+    pub power_zones: Arc<[ZoneRange]>,
+    /// The heart-rate zones in bpm; none without the heart rate they rest on.
+    pub heart_rate_zones: Arc<[ZoneRange]>,
+    /// Every change of every figure, the latest first.
+    pub history: Arc<[HistoryLine]>,
+    /// The bicycle that gives speed and distance; none until one is set, when a
+    /// plain road bicycle is assumed.
+    pub bike: Option<Bike>,
+    /// The next FTP test in the calendar.
+    pub next_test: Option<NextTest>,
+}
+
+impl RiderState {
+    /// The value of a figure today.
+    #[must_use]
+    pub fn value(&self, field: ProfileField) -> Option<&ProfileValue> {
+        let figure = self.figures.iter().find(|figure| figure.field == field)?;
+        Some(&figure.current.as_ref()?.value)
+    }
+}
+
+/// A change of a figure.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryLine {
+    /// Which it is, to take it out.
+    pub id: Id<ProfileEntry>,
+    /// The day it holds from, its value, where it comes from.
+    pub entry: ProfileEntry,
+    /// It in words: "FTP set to 190 W".
+    pub text: String,
+}
+
+/// The next FTP test.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NextTest {
+    /// The session.
+    pub session: Id<PlannedSession>,
+    /// Its day.
+    pub date: Date,
+    /// That in words: "Thu 31 Dec".
+    pub day: String,
+}
+
+/// One figure of the profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Figure {
+    /// Which.
+    pub field: ProfileField,
+    /// Its name on the screen.
+    pub name: String,
+    /// Its unit; empty if it has none.
+    pub unit: String,
+    /// Its value today, and since when. None if it is not set.
+    pub current: Option<ProfileEntry>,
+}
+
+/// A zone and what it covers. The bounds belong to it; the first zone begins at 0,
+/// the last has no end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneRange {
+    /// Its number, from 1.
+    pub zone: ZoneNumber,
+    /// Its name; empty if it has none.
+    pub name: String,
+    /// Lowest whole value.
+    pub low: u16,
+    /// Highest whole value.
+    pub high: Option<u16>,
+}
+
+/// What a figure is called on the screen.
+#[must_use]
+pub fn field_name(field: ProfileField) -> &'static str {
+    match field {
+        ProfileField::Weight => "Weight",
+        ProfileField::Height => "Height",
+        ProfileField::BirthYear => "Birth year",
+        ProfileField::Sex => "Sex",
+        ProfileField::Ftp => "FTP",
+        ProfileField::IndoorFtp => "FTP indoors",
+        ProfileField::MaxHeartRate => "Maximum heart rate",
+        ProfileField::ThresholdHeartRate => "Threshold heart rate",
+        ProfileField::RestingHeartRate => "Resting heart rate",
+        ProfileField::PowerZones => "Power zones",
+        ProfileField::HeartRateZones => "Heart-rate zones",
+    }
+}
+
+/// The unit of a figure that is one number.
+fn field_unit(field: ProfileField) -> &'static str {
+    match field {
+        ProfileField::Weight => "kg",
+        ProfileField::Height => "cm",
+        ProfileField::Ftp | ProfileField::IndoorFtp => "W",
+        ProfileField::MaxHeartRate
+        | ProfileField::ThresholdHeartRate
+        | ProfileField::RestingHeartRate => "bpm",
+        ProfileField::BirthYear
+        | ProfileField::Sex
+        | ProfileField::PowerZones
+        | ProfileField::HeartRateZones => "",
+    }
+}
+
+fn history_text(entry: &ProfileEntry) -> String {
+    let (value, unit) = value_text(&entry.value);
+    let text = format!("{} set to {value} {unit}", field_name(entry.value.field()));
+    text.trim_end().to_owned()
+}
+
+/// A value as text and its unit; the unit may be empty.
+#[must_use]
+pub fn value_text(value: &ProfileValue) -> (String, &'static str) {
+    let bounds = |bounds: &[f64]| {
+        let bounds: Vec<String> = bounds.iter().map(ToString::to_string).collect();
+        bounds.join(" / ")
+    };
+    match value {
+        ProfileValue::Weight(kg) => (kg.to_string(), "kg"),
+        ProfileValue::Height(cm) => (cm.to_string(), "cm"),
+        ProfileValue::BirthYear(year) => (year.to_string(), ""),
+        ProfileValue::Sex(Sex::Female) => ("female".to_owned(), ""),
+        ProfileValue::Sex(Sex::Male) => ("male".to_owned(), ""),
+        ProfileValue::Ftp(watts) | ProfileValue::IndoorFtp(Some(watts)) => (watts.to_string(), "W"),
+        ProfileValue::IndoorFtp(None) => ("as outdoors".to_owned(), ""),
+        ProfileValue::MaxHeartRate(bpm)
+        | ProfileValue::ThresholdHeartRate(bpm)
+        | ProfileValue::RestingHeartRate(bpm) => (bpm.to_string(), "bpm"),
+        ProfileValue::PowerZones(zones) => (bounds(&zones.upper_percent()), "% of FTP"),
+        ProfileValue::HeartRateZones(zones) => (
+            bounds(&zones.upper_percent),
+            match zones.basis {
+                ZoneBasis::Threshold => "% of threshold",
+                ZoneBasis::Max => "% of maximum",
+            },
+        ),
+    }
+}
+
+/// The power zones in watts.
+pub(crate) fn power_zone_ranges(zones: &PowerZones, ftp: Watts) -> Vec<ZoneRange> {
+    let is_in = |zone: usize, watts: u16| zones.index_of(f64::from(watts), ftp) <= zone;
+    ranges(
+        &zones.upper_percent(),
+        ftp.as_f64(),
+        is_in,
+        &POWER_ZONE_NAMES,
+    )
+}
+
+/// The heart rate a rider's zones are a share of, if it is known.
+pub(crate) fn zone_reference(rider: &RiderOn) -> Option<Bpm> {
+    match rider.heart_rate_zones.basis {
+        ZoneBasis::Threshold => rider.threshold_heart_rate,
+        ZoneBasis::Max => rider.max_heart_rate,
+    }
+}
+
+pub(crate) fn heart_rate_zone_ranges(rider: &RiderOn) -> Vec<ZoneRange> {
+    let Some(reference) = zone_reference(rider) else {
+        return Vec::new();
+    };
+    let zones = &rider.heart_rate_zones;
+    let is_in = |zone: usize, bpm: u16| zones.index_of(f64::from(bpm), reference) <= zone;
+    let names: &[&'static str] = if zones.upper_percent.len() + 1 == HEART_RATE_ZONE_NAMES.len() {
+        &HEART_RATE_ZONE_NAMES
+    } else {
+        &[]
+    };
+    ranges(&zones.upper_percent, f64::from(reference.0), is_in, names)
+}
+
+/// `is_in` says whether a value belongs to a zone (from 0) or a lower one: the
+/// bounds shown are those that are used, whatever the rounding.
+fn ranges(
+    upper_percent: &[f64],
+    reference: f64,
+    is_in: impl Fn(usize, u16) -> bool,
+    names: &[&'static str],
+) -> Vec<ZoneRange> {
+    let mut low = 0;
+    (0..=upper_percent.len())
+        .map(|index| {
+            let high = upper_percent.get(index).map(|percent| {
+                // Within a value or two of the exact bound.
+                let mut high = (percent / 100.0 * reference).round() as u16 + 2;
+                while high > low && !is_in(index, high) {
+                    high -= 1;
+                }
+                high
+            });
+            let range = ZoneRange {
+                zone: index as ZoneNumber + 1,
+                name: names.get(index).copied().unwrap_or_default().to_owned(),
+                low,
+                high,
+            };
+            low = high.map_or(low, |high| high + 1);
+            range
+        })
+        .collect()
+}
+
+/// The bicycle to use: the one chosen, or the only one there is.
+pub(crate) fn default_bike(reader: &Reader<'_>) -> Result<Option<Record<Bike>>> {
+    let bikes = reader.all::<Bike>()?;
+    let chosen = bikes.iter().find(|bike| bike.data.is_default).cloned();
+    Ok(chosen.or_else(|| bikes.into_iter().next()))
+}
+
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<RiderState> {
+    let rider = core.rider(reader)?;
+    let today = rider.today;
+    let mut history = reader.all::<ProfileEntry>()?;
+    history.sort_by_key(|record| (record.data.from, record.updated_at));
+    history.reverse();
+    let on = rider.profile.on(today);
+    let figures = ProfileField::ALL
+        .iter()
+        .map(|&field| Figure {
+            field,
+            name: field_name(field).to_owned(),
+            unit: field_unit(field).to_owned(),
+            current: rider
+                .profile
+                .series(field)
+                .take_while(|entry| entry.from <= today)
+                .last()
+                .cloned(),
+        })
+        .collect();
+    let next_test = reader
+        .sessions_between(today, today.saturating_add(1.year()))?
+        .into_iter()
+        .find(|session| session.data.status == SessionStatus::Planned && is_test(&session.data));
+    let ftp = on.ftp_indoors();
+    Ok(RiderState {
+        figures,
+        watts_per_kg: ftp.zip(on.weight_kg).map(|(ftp, kg)| ftp.as_f64() / kg),
+        power_zones: ftp
+            .map(|ftp| power_zone_ranges(&on.power_zones, ftp))
+            .unwrap_or_default()
+            .into(),
+        heart_rate_zones: heart_rate_zone_ranges(&on).into(),
+        history: history
+            .into_iter()
+            .map(|record| HistoryLine {
+                id: record.id,
+                text: history_text(&record.data),
+                entry: record.data,
+            })
+            .collect(),
+        bike: default_bike(reader)?.map(|bike| bike.data),
+        next_test: next_test.map(|session| NextTest {
+            session: session.id,
+            date: session.data.date,
+            day: day(session.data.date),
+        }),
+    })
+}
+
+/// Whether a session is an FTP test: by its workout, or by its name if it has
+/// none, as in a plan that leaves the protocol to the rider.
+fn is_test(session: &PlannedSession) -> bool {
+    match &session.workout {
+        Some(planned) => FtpProtocol::of(&planned.workout).is_some(),
+        None => session.title.to_lowercase().contains("ftp test"),
+    }
+}
+
+impl App {
+    /// The rider.
+    #[must_use]
+    pub fn rider(&self) -> Watch<RiderState> {
+        self.core().states.rider.watch()
+    }
+
+    /// Gives a figure a value from a day on; today, if none is given. Rides before
+    /// that day keep the value they had.
+    pub fn set_figure(&self, value: ProfileValue, from: Option<Date>) -> Reply<()> {
+        self.submit(move |core| {
+            let entry = ProfileEntry {
+                from: from.unwrap_or_else(|| core.today()),
+                value,
+                note: String::new(),
+            };
+            core.store
+                .write(|writer| writer.set_profile(Source::User, entry))?;
+            Ok(())
+        })
+    }
+
+    /// Takes a value out of the history, as if it had never been set.
+    pub fn remove_figure(&self, id: Id<ProfileEntry>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+
+    /// Changes the bicycle that speed and distance are computed for, or makes one.
+    pub fn set_bike(&self, bike: Bike) -> Reply<()> {
+        self.submit(move |core| {
+            let bike = Bike {
+                is_default: true,
+                ..bike
+            };
+            core.store.write(|writer| match default_bike(writer) {
+                Ok(Some(known)) => writer.update(known.id, bike, None),
+                _ => writer.insert(Source::User, bike),
+            })?;
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zones_are_told_in_whole_values_without_holes() {
+        // Those of the mock-up, at an FTP of 190 W.
+        let zones = power_zone_ranges(&PowerZones::default(), Watts(190));
+        let bounds: Vec<_> = zones.iter().map(|zone| (zone.low, zone.high)).collect();
+        for (zone, watts) in (0..).zip([0, 106, 144, 172, 201, 229, 286]) {
+            assert_eq!(bounds[zone].0, watts, "{bounds:?}");
+        }
+        assert_eq!(bounds[6].1, None);
+        assert_eq!(zones[3].name, "Threshold");
+        for watts in 0..400_u16 {
+            let zone = PowerZones::default().index_of(f64::from(watts), Watts(190));
+            let range = &zones[zone];
+            assert!(
+                range.low <= watts && range.high.is_none_or(|high| watts <= high),
+                "{watts}"
+            );
+        }
+        let rider = RiderOn {
+            threshold_heart_rate: Some(Bpm(180)),
+            ..RiderOn::default()
+        };
+        let zones = heart_rate_zone_ranges(&rider);
+        assert_eq!(zones.len(), 5);
+        assert_eq!(zones[0].high, Some(123));
+        assert!(heart_rate_zone_ranges(&RiderOn::default()).is_empty());
+    }
+}

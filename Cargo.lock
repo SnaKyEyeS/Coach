@@ -1015,10 +1015,12 @@ name = "coach-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "coach-app-core",
  "coach-core",
  "coach-devices",
  "coach-record",
  "coach-session",
+ "coach-store",
  "crossterm",
  "fitparser",
  "futures",

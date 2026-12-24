@@ -312,11 +312,7 @@ impl RideMachine {
             _ => {
                 let ftp = config.ftp.ok_or(SetupError::NoFtp)?;
                 check_ftp(ftp)?;
-                (
-                    Engine::open_ended(ftp, config.engine),
-                    Arc::from([]),
-                    None,
-                )
+                (Engine::open_ended(ftp, config.engine), Arc::from([]), None)
             }
         };
         Ok(Self {

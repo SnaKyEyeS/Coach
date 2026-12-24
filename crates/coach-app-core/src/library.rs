@@ -1,0 +1,395 @@
+//! The library: workouts and courses, taken in from files, put in the calendar.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use coach_core::model::{
+    CourseInfo, Document, Id, LibraryWorkout, Plan, PlannedSession, PlannedWorkout, Ride, Source,
+};
+use coach_core::problem::{Problems, Validate as _};
+use coach_core::workout::Workout;
+use coach_store::Reader;
+use coach_sync::format::{WorkoutFormat, read as read_workout};
+use coach_sync::ride::{ImportOptions, Imported, import_ride};
+use coach_sync::route::import_route;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core, lock};
+use crate::error::{AppError, Result};
+use crate::preview::{Judge, WorkoutPreview};
+use crate::reply::{Reply, Watch};
+use crate::wire::Stored;
+
+/// Most previews kept; the least that saves working them out for every change.
+const MOST_PREVIEWS: usize = 1000;
+
+/// The workouts and courses there are.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct LibraryState {
+    /// The workouts: those of the rider first, then each plan's.
+    pub workouts: Arc<[WorkoutCard]>,
+    /// Every tag there is, in alphabetical order.
+    pub tags: Arc<[String]>,
+    /// The courses.
+    pub courses: Arc<[Stored<CourseInfo>]>,
+}
+
+/// A workout of the library as a card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkoutCard {
+    /// Which.
+    pub id: Id<LibraryWorkout>,
+    /// Its revision, for whoever wants to change what he has seen.
+    pub revision: u32,
+    /// Its short name, such as "SS1".
+    pub code: Option<String>,
+    /// Its name.
+    pub name: String,
+    /// What it is for.
+    pub description: String,
+    /// Words to find it by.
+    pub tags: Vec<String>,
+    /// Where it came from: made by hand, by the coach, from a file.
+    pub source: Source,
+    /// The plan it belongs to, with its name.
+    pub plan: Option<PlanName>,
+    /// What it amounts to at the rider's FTP of today.
+    pub preview: Arc<WorkoutPreview>,
+}
+
+/// A plan by its name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanName {
+    /// Which.
+    pub id: Id<Plan>,
+    /// Its name.
+    pub name: String,
+}
+
+/// Which workouts to show.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryFilter {
+    /// Part of the name, the code or a tag, in upper or lower case.
+    pub text: String,
+    /// Only those from there.
+    pub source: Option<Source>,
+    /// Only those with this tag.
+    pub tag: Option<String>,
+}
+
+impl LibraryState {
+    /// The workouts that pass a filter.
+    pub fn filtered<'a>(
+        &'a self,
+        filter: &'a LibraryFilter,
+    ) -> impl Iterator<Item = &'a WorkoutCard> {
+        let text = filter.text.trim().to_lowercase();
+        let has = move |card: &WorkoutCard| {
+            let words = card.tags.iter().chain(card.code.iter());
+            text.is_empty()
+                || words
+                    .chain([&card.name])
+                    .any(|word| word.to_lowercase().contains(&text))
+        };
+        self.workouts.iter().filter(move |card| {
+            has(card)
+                && filter.source.is_none_or(|source| card.source == source)
+                && filter
+                    .tag
+                    .as_ref()
+                    .is_none_or(|tag| card.tags.contains(tag))
+        })
+    }
+
+    /// The workout with this identifier.
+    #[must_use]
+    pub fn workout(&self, id: Id<LibraryWorkout>) -> Option<&WorkoutCard> {
+        self.workouts.iter().find(|card| card.id == id)
+    }
+}
+
+/// Previews already worked out, by everything they depend on.
+pub(crate) type PreviewCache = HashMap<String, Arc<WorkoutPreview>>;
+
+impl Core {
+    /// What a workout amounts to for this rider.
+    pub(crate) fn preview(&self, workout: &Workout, judge: &Judge) -> Arc<WorkoutPreview> {
+        let key = format!(
+            "{:?} {:?} {}",
+            judge.ftp,
+            judge.zones.upper_percent(),
+            workout.to_json()
+        );
+        if let Some(known) = lock(&self.previews).get(&key) {
+            return Arc::clone(known);
+        }
+        let preview = Arc::new(WorkoutPreview::of(workout, judge, 100));
+        let mut previews = lock(&self.previews);
+        if previews.len() >= MOST_PREVIEWS {
+            previews.clear();
+        }
+        previews.insert(key, Arc::clone(&preview));
+        preview
+    }
+}
+
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
+    let judge = core.rider(reader)?.judge();
+    let plans: HashMap<Id<Plan>, String> = reader
+        .all::<Plan>()?
+        .into_iter()
+        .map(|plan| (plan.id, plan.data.name))
+        .collect();
+    let mut workouts: Vec<WorkoutCard> = reader
+        .all::<LibraryWorkout>()?
+        .into_iter()
+        .map(|record| {
+            let workout = record.data.workout;
+            WorkoutCard {
+                id: record.id,
+                revision: record.revision,
+                code: record.data.code,
+                preview: core.preview(&workout, &judge),
+                name: workout.name,
+                description: workout.description,
+                tags: workout.tags,
+                source: record.source,
+                plan: record.data.plan.map(|id| PlanName {
+                    id,
+                    name: plans.get(&id).cloned().unwrap_or_default(),
+                }),
+            }
+        })
+        .collect();
+    // Stable: otherwise in the order they were made.
+    workouts.sort_by_key(|card| card.plan.as_ref().map(|plan| plan.id));
+    let mut tags: Vec<String> = workouts.iter().flat_map(|card| card.tags.clone()).collect();
+    tags.sort();
+    tags.dedup();
+    Ok(LibraryState {
+        workouts: workouts.into(),
+        tags: tags.into(),
+        courses: reader
+            .all::<CourseInfo>()?
+            .into_iter()
+            .map(Stored::from)
+            .collect(),
+    })
+}
+
+/// What came of taking in a file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileImport {
+    /// A plan with its workouts and sessions.
+    Plan {
+        /// The new plan.
+        plan: Id<Plan>,
+        /// How many workouts it has.
+        workouts: usize,
+        /// How many sessions it has.
+        sessions: usize,
+    },
+    /// A workout.
+    Workout {
+        /// The new workout.
+        workout: Id<LibraryWorkout>,
+        /// What the file says that a workout of ours cannot hold.
+        left_out: Vec<String>,
+    },
+    /// A course; one that was there already is not taken in twice.
+    Course {
+        /// The course.
+        course: Id<CourseInfo>,
+        /// Whether the file says how high the road is. Without, it is flat.
+        has_altitude: bool,
+        /// What the file says that a course of ours cannot hold.
+        left_out: Vec<String>,
+    },
+    /// A ride of another recorder.
+    Ride {
+        /// The ride.
+        ride: Id<Ride>,
+        /// It was there already; nothing was changed.
+        is_known: bool,
+    },
+}
+
+/// A workout that was only looked at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkoutCheck {
+    /// What was read.
+    pub workout: Workout,
+    /// What it amounts to for the rider of today.
+    pub preview: Arc<WorkoutPreview>,
+}
+
+/// The kinds of file, by what is in them: extensions are often wrong.
+fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<FileImport> {
+    let file = |problems: Problems| AppError::File {
+        name: name.to_owned(),
+        problems,
+    };
+    // What to call a workout or a course whose file has no name for it.
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let texts = |left_out: Vec<coach_core::problem::Problem>| -> Vec<String> {
+        left_out.iter().map(ToString::to_string).collect()
+    };
+    let start = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_lowercase();
+    if start.contains("<gpx") {
+        let (record, route) = import_route(&core.store, bytes, stem)?;
+        return Ok(FileImport::Course {
+            course: record.id,
+            has_altitude: route.has_altitude,
+            left_out: texts(route.left_out),
+        });
+    }
+    let format = WorkoutFormat::of(bytes);
+    if format == Some(WorkoutFormat::Coach) {
+        let text = String::from_utf8_lossy(bytes);
+        return match Document::from_json(&text).map_err(file)? {
+            Document::Plan(plan) => {
+                let made = core
+                    .store
+                    .write(|writer| writer.import_plan(Source::Import, &plan))?;
+                Ok(FileImport::Plan {
+                    plan: made.plan,
+                    workouts: made.workouts,
+                    sessions: made.sessions,
+                })
+            }
+            Document::Workout(workout) => add_workout(core, workout, Vec::new()),
+        };
+    }
+    match read_workout(bytes, stem) {
+        Ok(import) => add_workout(core, import.workout, texts(import.left_out)),
+        // A FIT file is a workout or a ride.
+        Err(_) if format == Some(WorkoutFormat::Fit) => {
+            let options = ImportOptions {
+                zone: core.now().time_zone().clone(),
+                ..ImportOptions::default()
+            };
+            Ok(match import_ride(&core.store, bytes, name, &options)? {
+                Imported::New(record) => FileImport::Ride {
+                    ride: record.id,
+                    is_known: false,
+                },
+                Imported::Known { ride, .. } => FileImport::Ride {
+                    ride,
+                    is_known: true,
+                },
+            })
+        }
+        Err(problems) => Err(file(problems)),
+    }
+}
+
+fn add_workout(core: &Core, workout: Workout, left_out: Vec<String>) -> Result<FileImport> {
+    let workout = LibraryWorkout {
+        code: None,
+        plan: None,
+        workout,
+    };
+    let record = core
+        .store
+        .write(|writer| writer.insert(Source::Import, workout))?;
+    Ok(FileImport::Workout {
+        workout: record.id,
+        left_out,
+    })
+}
+
+impl App {
+    /// The library.
+    #[must_use]
+    pub fn library(&self) -> Watch<LibraryState> {
+        self.core().states.library.watch()
+    }
+
+    /// Takes a file in, whatever it holds: a plan, a workout (ours, ZWO, ERG, MRC,
+    /// FIT), a course (GPX) or a ride (FIT). `name` is what the file is called.
+    pub fn import(&self, name: impl Into<String>, bytes: Vec<u8>) -> Reply<FileImport> {
+        let name = name.into();
+        self.submit(move |core| take_in(core, &bytes, &name))
+    }
+
+    /// Takes in the file at this path; see [`import`](Self::import).
+    pub fn import_file(&self, path: impl Into<std::path::PathBuf>) -> Reply<FileImport> {
+        let path = path.into();
+        self.submit(move |core| {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            let name = name.to_string_lossy().into_owned();
+            let bytes = std::fs::read(&path).map_err(|source| AppError::Io {
+                name: name.clone(),
+                source,
+            })?;
+            take_in(core, &bytes, &name)
+        })
+    }
+
+    /// Reads a workout in our JSON format without keeping it: every mistake with
+    /// its place, or what it amounts to for this rider.
+    pub fn check_workout(&self, json: impl Into<String>) -> Reply<WorkoutCheck> {
+        let json = json.into();
+        self.submit(move |core| {
+            let file = |problems| AppError::File {
+                name: "the workout".to_owned(),
+                problems,
+            };
+            let workout = Workout::from_json(&json).map_err(file)?;
+            workout.validate().map_err(file)?;
+            let judge = core.store.read(|reader| Ok(core.rider(reader)))??.judge();
+            Ok(WorkoutCheck {
+                preview: core.preview(&workout, &judge),
+                workout,
+            })
+        })
+    }
+
+    /// A workout of the library in full, as the tree it is.
+    pub fn library_workout(&self, id: Id<LibraryWorkout>) -> Reply<Stored<LibraryWorkout>> {
+        self.submit(move |core| Ok(core.store.read(|reader| reader.get(id))?.into()))
+    }
+
+    /// Puts a workout of the library in the calendar.
+    pub fn schedule(&self, workout: Id<LibraryWorkout>, date: Date) -> Reply<Id<PlannedSession>> {
+        self.submit(move |core| {
+            let session = core.store.write(|writer| {
+                let workout = writer.get(workout)?;
+                let planned = PlannedWorkout::from(&workout);
+                let session = PlannedSession {
+                    plan: workout.data.plan,
+                    ..PlannedSession::with_workout(date, planned)
+                };
+                writer.insert(Source::User, session)
+            })?;
+            Ok(session.id)
+        })
+    }
+
+    /// Takes a workout out of the library. Sessions keep their copy of it.
+    pub fn delete_workout(&self, id: Id<LibraryWorkout>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+
+    /// Takes a course out of the library, with its file. Rides on it stay.
+    pub fn delete_course(&self, id: Id<CourseInfo>) -> Reply<()> {
+        self.submit(move |core| {
+            let course = core.store.write(|writer| {
+                let course = writer.get(id)?;
+                writer.delete(id)?;
+                Ok(course.data)
+            })?;
+            let path = core.store.data_dir().courses().join(&course.file);
+            match std::fs::remove_file(path) {
+                Err(source) if source.kind() != std::io::ErrorKind::NotFound => Err(AppError::Io {
+                    name: course.file,
+                    source,
+                }),
+                _ => Ok(()),
+            }
+        })
+    }
+}

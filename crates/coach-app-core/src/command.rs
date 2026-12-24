@@ -1,0 +1,500 @@
+//! Every command as data, for whoever passes commands on: the process that hosts
+//! the app decodes a [`Command`], hands it to [`App::dispatch`] and sends back the
+//! [`Answer`] or the [`Failure`]. Each stands for the method of [`App`] of the same
+//! name, where it is explained.
+
+use coach_core::model::settings::SettingValue;
+use coach_core::model::{
+    Bike, CourseInfo, Draft, Id, LibraryWorkout, LogEntry, Plan, PlannedSession, ProfileEntry,
+    ProfileValue, Proposal, Ride, Source,
+};
+use coach_session::{ResumeFrom, Resumption};
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::app::App;
+use crate::calendar::Week;
+use crate::devices::DeviceUse;
+use crate::error::AppError;
+use crate::fitness::FitnessState;
+use crate::library::{FileImport, WorkoutCheck};
+use crate::plan::PlanOverview;
+use crate::prepare::{Place, PowerSource, RideChoice, RideOverrides};
+use crate::proposals::Proposed;
+use crate::reply::Reply;
+use crate::review::{Annotation, RideLine, RideReview};
+use crate::ride::{RideAction, RideTrace};
+use crate::settings::Zoom;
+use crate::wire::Stored;
+
+/// Where an interrupted ride goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarryOnFrom {
+    /// In the second it was interrupted.
+    #[default]
+    SameSecond,
+    /// At the beginning of the step it was in.
+    StepStart,
+}
+
+impl From<CarryOnFrom> for Resumption {
+    fn from(from: CarryOnFrom) -> Self {
+        Self {
+            from: match from {
+                CarryOnFrom::SameSecond => ResumeFrom::SameSecond,
+                CarryOnFrom::StepStart => ResumeFrom::StepStart,
+            },
+            ..Self::default()
+        }
+    }
+}
+
+/// Something to do.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[expect(missing_docs, reason = "each is the method of App of the same name")]
+pub enum Command {
+    // At the start.
+    CarryOn {
+        directory: String,
+        from: CarryOnFrom,
+    },
+    SaveUnfinished {
+        directory: String,
+    },
+    DiscardUnfinished {
+        directory: String,
+    },
+    // Devices.
+    SearchDevices,
+    StopSearch,
+    RememberDevice {
+        address: String,
+    },
+    UseDevice {
+        address: String,
+        used_as: DeviceUse,
+    },
+    NameDevice {
+        address: String,
+        name: Option<String>,
+    },
+    ForgetDevice {
+        address: String,
+    },
+    // Calendar.
+    ShowWeeks {
+        from: Date,
+        weeks: u8,
+    },
+    ShowThisWeek,
+    WeeksBetween {
+        first: Date,
+        last: Date,
+    },
+    PlannedSession {
+        id: Id<PlannedSession>,
+    },
+    MoveSession {
+        id: Id<PlannedSession>,
+        to: Date,
+    },
+    SkipSession {
+        id: Id<PlannedSession>,
+    },
+    RestoreSession {
+        id: Id<PlannedSession>,
+    },
+    DeleteSession {
+        id: Id<PlannedSession>,
+    },
+    FulfilSession {
+        id: Id<PlannedSession>,
+        ride: Id<Ride>,
+    },
+    // Rides.
+    OpenRide {
+        id: Id<Ride>,
+    },
+    CloseRide,
+    RideReview {
+        id: Id<Ride>,
+        points: u16,
+    },
+    RidesBetween {
+        first: Date,
+        last: Date,
+    },
+    AnnotateRide {
+        id: Id<Ride>,
+        annotation: Annotation,
+    },
+    AnswerPublication {
+        id: Id<Ride>,
+        publish: bool,
+    },
+    FitFile {
+        id: Id<Ride>,
+    },
+    DeleteRide {
+        id: Id<Ride>,
+    },
+    ReindexRides,
+    // Library and plans.
+    ImportFile {
+        path: String,
+    },
+    CheckWorkout {
+        json: String,
+    },
+    LibraryWorkout {
+        id: Id<LibraryWorkout>,
+    },
+    Schedule {
+        workout: Id<LibraryWorkout>,
+        date: Date,
+    },
+    DeleteWorkout {
+        id: Id<LibraryWorkout>,
+    },
+    DeleteCourse {
+        id: Id<CourseInfo>,
+    },
+    PlanOverview {
+        id: Id<Plan>,
+    },
+    ExportPlan {
+        id: Id<Plan>,
+    },
+    ArchivePlan {
+        id: Id<Plan>,
+        is_archived: bool,
+    },
+    DeletePlan {
+        id: Id<Plan>,
+    },
+    // Rider.
+    SetFigure {
+        value: ProfileValue,
+        from: Option<Date>,
+    },
+    RemoveFigure {
+        id: Id<ProfileEntry>,
+    },
+    SetBike {
+        bike: Bike,
+    },
+    // Proposals and the coach.
+    Accept {
+        id: Id<Proposal>,
+    },
+    Decline {
+        id: Id<Proposal>,
+        note: String,
+    },
+    ProposeAsCoach {
+        draft: Draft,
+    },
+    CoachLog {
+        first: Date,
+        last: Date,
+    },
+    AddLogEntry {
+        source: Source,
+        entry: LogEntry,
+    },
+    // Before the ride.
+    Choose {
+        ride: RideChoice,
+    },
+    ChoosePlace {
+        place: Place,
+    },
+    ChoosePowerSource {
+        source: PowerSource,
+    },
+    ChooseIntensity {
+        percent: u16,
+    },
+    OverrideRide {
+        overrides: RideOverrides,
+    },
+    // The ride.
+    StartRide,
+    Act {
+        action: RideAction,
+    },
+    RideTrace,
+    LeaveRide,
+    // Fitness.
+    ShowFitness {
+        days: u32,
+    },
+    FitnessBetween {
+        first: Date,
+        last: Date,
+    },
+    // Settings and notices.
+    SetSetting {
+        key: String,
+        value: SettingValue,
+    },
+    ResetSetting {
+        key: String,
+    },
+    Zoom {
+        zoom: Zoom,
+    },
+    DismissNotice {
+        id: u64,
+    },
+    // Example data.
+    FillWithDemo,
+}
+
+/// What a command gives.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    /// It is done; the states show it.
+    Done,
+    /// The session that was made.
+    MadeSession(Id<PlannedSession>),
+    /// The note that was made.
+    MadeLogEntry(Id<LogEntry>),
+    /// The ride that was saved.
+    SavedRide(Id<Ride>),
+    /// What a file held.
+    Imported(FileImport),
+    /// Weeks of the calendar.
+    Weeks(Vec<Week>),
+    /// A session in full.
+    Session(Box<Stored<PlannedSession>>),
+    /// A workout in full.
+    Workout(Box<Stored<LibraryWorkout>>),
+    /// A workout that was looked at.
+    Checked(Box<WorkoutCheck>),
+    /// A ride in full.
+    Review(Box<RideReview>),
+    /// Rides in a list.
+    Rides(Vec<RideLine>),
+    /// A plan as a whole; none if it says nothing about any day.
+    Plan(Option<Box<PlanOverview>>),
+    /// Notes of the coaching log.
+    Log(Vec<Stored<LogEntry>>),
+    /// What became of a proposal of the coach.
+    Proposed(Proposed),
+    /// The last minutes of the ride.
+    Trace(RideTrace),
+    /// Fitness over a period.
+    Fitness(FitnessState),
+    /// A file as text.
+    Text(String),
+    /// Where a file is.
+    Path(String),
+}
+
+/// Why a command was not carried out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    /// What kind of failure it is, for whoever has to react to it.
+    pub kind: FailureKind,
+    /// It in a sentence for the rider.
+    pub message: String,
+    /// Each thing that is missing or wrong by itself, if there are several.
+    pub details: Vec<String>,
+}
+
+/// The kinds of failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureKind {
+    /// The app is closing.
+    Closed,
+    /// It makes no sense now.
+    NotNow,
+    /// A ride cannot start: something is missing.
+    NotReady,
+    /// The value is not one that is taken.
+    Invalid,
+    /// There is no such thing any more.
+    NotFound,
+    /// Somebody else has changed it, or decided on it, meanwhile: look again.
+    Conflict,
+    /// The file is not what it should be.
+    BadFile,
+    /// A device did not do its part.
+    Device,
+    /// Something could not be read or written.
+    Storage,
+}
+
+impl From<&AppError> for Failure {
+    fn from(error: &AppError) -> Self {
+        use coach_store::Error as Store;
+        let kind = match error {
+            AppError::Closed => FailureKind::Closed,
+            AppError::NotNow(_) => FailureKind::NotNow,
+            AppError::NotReady(_) => FailureKind::NotReady,
+            AppError::Start(_) | AppError::Device(_) | AppError::Search(_) => FailureKind::Device,
+            AppError::UnknownDevice => FailureKind::NotFound,
+            AppError::File { .. } | AppError::Course(_) | AppError::Import(_) => {
+                FailureKind::BadFile
+            }
+            AppError::Store(error) => match error {
+                Store::NotFound { .. } => FailureKind::NotFound,
+                Store::Stale { .. } | Store::NotPending(_) => FailureKind::Conflict,
+                Store::Invalid { .. } | Store::Duplicate { .. } | Store::Setting(_) => {
+                    FailureKind::Invalid
+                }
+                _ => FailureKind::Storage,
+            },
+            AppError::Ride(_) | AppError::Io { .. } => FailureKind::Storage,
+        };
+        let problems = |problems: &coach_core::problem::Problems| {
+            problems.all().iter().map(ToString::to_string).collect()
+        };
+        Self {
+            kind,
+            message: error.to_string(),
+            details: match error {
+                AppError::NotReady(missing) => missing.clone(),
+                AppError::File {
+                    problems: found, ..
+                }
+                | AppError::Store(Store::Invalid {
+                    problems: found, ..
+                }) => problems(found),
+                _ => Vec::new(),
+            },
+        }
+    }
+}
+
+impl App {
+    /// Carries a command out. Commands are begun in the order of the calls.
+    #[expect(clippy::too_many_lines, reason = "one line for each command")]
+    pub fn dispatch(&self, command: Command) -> Reply<Answer> {
+        use Command as C;
+        match command {
+            C::CarryOn { directory, from } => {
+                self.answer(self.carry_on(&directory, from.into()), done)
+            }
+            C::SaveUnfinished { directory } => {
+                self.answer(self.save_unfinished(&directory), Answer::SavedRide)
+            }
+            C::DiscardUnfinished { directory } => {
+                self.answer(self.discard_unfinished(&directory), done)
+            }
+            C::SearchDevices => self.at_once(|| self.search_devices()),
+            C::StopSearch => self.at_once(|| self.stop_search()),
+            C::RememberDevice { address } => self.answer(self.remember_device(address), done),
+            C::UseDevice { address, used_as } => {
+                self.answer(self.use_device(address, used_as), done)
+            }
+            C::NameDevice { address, name } => self.answer(self.name_device(address, name), done),
+            C::ForgetDevice { address } => self.answer(self.forget_device(address), done),
+            C::ShowWeeks { from, weeks } => self.answer(self.show_weeks(from, weeks), done),
+            C::ShowThisWeek => self.answer(self.show_this_week(), done),
+            C::WeeksBetween { first, last } => {
+                self.answer(self.weeks_between(first, last), Answer::Weeks)
+            }
+            C::PlannedSession { id } => {
+                self.answer(self.planned_session(id), |s| Answer::Session(Box::new(s)))
+            }
+            C::MoveSession { id, to } => self.answer(self.move_session(id, to), done),
+            C::SkipSession { id } => self.answer(self.skip_session(id), done),
+            C::RestoreSession { id } => self.answer(self.restore_session(id), done),
+            C::DeleteSession { id } => self.answer(self.delete_session(id), done),
+            C::FulfilSession { id, ride } => self.answer(self.fulfil_session(id, ride), done),
+            C::OpenRide { id } => self.answer(self.open_ride(id), done),
+            C::CloseRide => self.answer(self.close_ride(), done),
+            C::RideReview { id, points } => {
+                let review = self.ride_review(id, points.into());
+                self.answer(review, |review| Answer::Review(Box::new(review)))
+            }
+            C::RidesBetween { first, last } => {
+                self.answer(self.rides_between(first, last), Answer::Rides)
+            }
+            C::AnnotateRide { id, annotation } => {
+                self.answer(self.annotate_ride(id, annotation), done)
+            }
+            C::AnswerPublication { id, publish } => {
+                self.answer(self.answer_publication(id, publish), done)
+            }
+            C::FitFile { id } => self.answer(self.fit_file(id), |path| {
+                Answer::Path(path.display().to_string())
+            }),
+            C::DeleteRide { id } => self.answer(self.delete_ride(id), done),
+            C::ReindexRides => self.answer(self.reindex_rides(), done),
+            C::ImportFile { path } => self.answer(self.import_file(path), Answer::Imported),
+            C::CheckWorkout { json } => self.answer(self.check_workout(json), |check| {
+                Answer::Checked(Box::new(check))
+            }),
+            C::LibraryWorkout { id } => {
+                self.answer(self.library_workout(id), |w| Answer::Workout(Box::new(w)))
+            }
+            C::Schedule { workout, date } => {
+                self.answer(self.schedule(workout, date), Answer::MadeSession)
+            }
+            C::DeleteWorkout { id } => self.answer(self.delete_workout(id), done),
+            C::DeleteCourse { id } => self.answer(self.delete_course(id), done),
+            C::PlanOverview { id } => {
+                self.answer(self.plan_overview(id), |p| Answer::Plan(p.map(Box::new)))
+            }
+            C::ExportPlan { id } => self.answer(self.export_plan(id), Answer::Text),
+            C::ArchivePlan { id, is_archived } => {
+                self.answer(self.archive_plan(id, is_archived), done)
+            }
+            C::DeletePlan { id } => self.answer(self.delete_plan(id), done),
+            C::SetFigure { value, from } => self.answer(self.set_figure(value, from), done),
+            C::RemoveFigure { id } => self.answer(self.remove_figure(id), done),
+            C::SetBike { bike } => self.answer(self.set_bike(bike), done),
+            C::Accept { id } => self.answer(self.accept(id), done),
+            C::Decline { id, note } => self.answer(self.decline(id, note), done),
+            C::ProposeAsCoach { draft } => {
+                self.answer(self.propose_as_coach(draft), Answer::Proposed)
+            }
+            C::CoachLog { first, last } => self.answer(self.coach_log(first, last), Answer::Log),
+            C::AddLogEntry { source, entry } => {
+                self.answer(self.add_log_entry(source, entry), Answer::MadeLogEntry)
+            }
+            C::Choose { ride } => self.answer(self.choose(ride), done),
+            C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
+            C::ChoosePowerSource { source } => self.answer(self.choose_power_source(source), done),
+            C::ChooseIntensity { percent } => self.answer(self.choose_intensity(percent), done),
+            C::OverrideRide { overrides } => self.answer(self.override_ride(overrides), done),
+            C::StartRide => self.answer(self.start_ride(), done),
+            C::Act { action } => self.at_once(|| self.act(action)),
+            C::RideTrace => self.answer(self.ride_trace(), Answer::Trace),
+            C::LeaveRide => self.at_once(|| self.leave_ride()),
+            C::ShowFitness { days } => self.answer(self.show_fitness(days), done),
+            C::FitnessBetween { first, last } => {
+                self.answer(self.fitness_between(first, last), Answer::Fitness)
+            }
+            C::SetSetting { key, value } => self.answer(self.set_setting(key, value), done),
+            C::ResetSetting { key } => self.answer(self.reset_setting(key), done),
+            C::Zoom { zoom } => self.answer(self.zoom(zoom), done),
+            C::DismissNotice { id } => self.at_once(|| self.dismiss_notice(id)),
+            C::FillWithDemo => self.answer(self.fill_with_demo(), |_| Answer::Done),
+        }
+    }
+
+    fn answer<T: Send + 'static>(
+        &self,
+        reply: Reply<T>,
+        answer: impl FnOnce(T) -> Answer + Send + 'static,
+    ) -> Reply<Answer> {
+        self.spawn(async move { reply.await.map(answer) })
+    }
+
+    fn at_once(&self, act: impl FnOnce()) -> Reply<Answer> {
+        act();
+        self.spawn(async { Ok(Answer::Done) })
+    }
+}
+
+fn done((): ()) -> Answer {
+    Answer::Done
+}

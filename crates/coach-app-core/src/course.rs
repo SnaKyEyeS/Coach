@@ -1,0 +1,261 @@
+//! A course as it is drawn: its profile, its map, and what comes next.
+
+use std::sync::Arc;
+
+use coach_core::course::Course;
+use coach_core::units::{GradePercent, Metres};
+use coach_sync::route::open_route;
+use serde::{Deserialize, Serialize};
+
+use crate::app::Core;
+use crate::context::CourseChoice;
+use crate::error::{AppError, Result};
+
+/// Slices of the profile: fine enough for a wide screen.
+const SLICES: usize = 200;
+/// Points of the map.
+const MAP_POINTS: usize = 400;
+/// What is shown of the road ahead, and in which steps, in metres.
+const AHEAD_M: f64 = 1000.0;
+const AHEAD_STEP_M: f64 = 200.0;
+
+/// How steep a piece of road is, in the classes the profile is coloured by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Steepness {
+    /// Below 0 %.
+    Downhill,
+    /// 0 to 3 %.
+    Easy,
+    /// 3 to 6 %.
+    Moderate,
+    /// 6 to 9 %.
+    Hard,
+    /// 9 % and more.
+    Steep,
+}
+
+impl Steepness {
+    fn of(gradient: f32) -> Self {
+        match gradient {
+            g if g < 0.0 => Self::Downhill,
+            g if g < 3.0 => Self::Easy,
+            g if g < 6.0 => Self::Moderate,
+            g if g < 9.0 => Self::Hard,
+            _ => Self::Steep,
+        }
+    }
+}
+
+/// A slice of the profile, from one height to another.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Slice {
+    /// Height at its start, 0 at the lowest place of the course and 1 at the
+    /// highest.
+    pub from: f32,
+    /// Height at its end.
+    pub to: f32,
+    /// How steep it is.
+    pub steepness: Steepness,
+}
+
+/// A course as it is drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CourseView {
+    /// Its name.
+    pub name: String,
+    /// Its length in metres.
+    pub length_m: f64,
+    /// What it climbs, in metres.
+    pub ascent_m: f64,
+    /// Its lowest altitude in metres.
+    pub lowest_m: f32,
+    /// Its highest altitude in metres.
+    pub highest_m: f32,
+    /// The profile in slices of equal length.
+    pub slices: Vec<Slice>,
+    /// The road seen from above: x to the east and y to the north, both from 0 to 1
+    /// in the same scale. Empty if the course has no places.
+    pub map: Vec<(f32, f32)>,
+}
+
+/// A course that can be ridden and drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Loaded {
+    pub(crate) course: Arc<Course>,
+    pub(crate) view: Arc<CourseView>,
+}
+
+/// What comes at some distance.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Ahead {
+    /// In how many metres.
+    pub in_m: f64,
+    /// The gradient of the 200 m from there.
+    pub gradient_percent: f32,
+    /// How steep that is.
+    pub steepness: Steepness,
+}
+
+/// Mean gradient of a stretch of road.
+fn gradient(course: &Course, from: f64, to: f64) -> GradePercent {
+    course.gradient_at(Metres(f64::midpoint(from, to)), Metres(to - from))
+}
+
+/// The next kilometre from here, in steps of 200 m; less near the end.
+pub(crate) fn ahead(course: &Course, here: f64) -> Vec<Ahead> {
+    let end = course.length().0;
+    let mut in_m = 0.0;
+    let mut road = Vec::new();
+    while in_m < AHEAD_M && here + in_m < end {
+        let from = here + in_m;
+        let gradient = gradient(course, from, (from + AHEAD_STEP_M).min(end));
+        road.push(Ahead {
+            in_m,
+            gradient_percent: gradient.0,
+            steepness: Steepness::of(gradient.0),
+        });
+        in_m += AHEAD_STEP_M;
+    }
+    road
+}
+
+fn map(course: &Course) -> Vec<(f32, f32)> {
+    let length = course.length().0;
+    let places: Option<Vec<(f64, f64)>> = (0..=MAP_POINTS)
+        .map(|i| {
+            let at = Metres(length * i as f64 / MAP_POINTS as f64);
+            let place = course.position_at(at)?;
+            Some((place.longitude, place.latitude))
+        })
+        .collect();
+    let places = places.unwrap_or_default();
+    let Some(&(_, latitude)) = places.first() else {
+        return Vec::new();
+    };
+    // Meridians come closer towards the poles: good enough for a day's ride.
+    let shrink = latitude.to_radians().cos();
+    let places = places.into_iter().map(|(x, y)| (x * shrink, y));
+    let places: Vec<(f64, f64)> = places.collect();
+    let least = |pick: fn(&(f64, f64)) -> f64| places.iter().map(pick).fold(f64::MAX, f64::min);
+    let most = |pick: fn(&(f64, f64)) -> f64| places.iter().map(pick).fold(f64::MIN, f64::max);
+    let (west, south) = (least(|p| p.0), least(|p| p.1));
+    let size = (most(|p| p.0) - west).max(most(|p| p.1) - south).max(1e-9);
+    places
+        .iter()
+        .map(|(x, y)| (((x - west) / size) as f32, ((y - south) / size) as f32))
+        .collect()
+}
+
+pub(crate) fn view(name: String, course: &Course) -> CourseView {
+    let length = course.length().0;
+    let at = |slice: usize| length * slice as f64 / SLICES as f64;
+    let altitudes: Vec<f32> = (0..=SLICES)
+        .map(|slice| course.altitude_at(Metres(at(slice))).0 as f32)
+        .collect();
+    let lowest_m = altitudes.iter().copied().fold(f32::MAX, f32::min);
+    let highest_m = altitudes.iter().copied().fold(f32::MIN, f32::max);
+    // A flat road lies at the bottom.
+    let height = |altitude: f32| (altitude - lowest_m) / (highest_m - lowest_m).max(1.0);
+    let slices = (0..SLICES)
+        .map(|slice| Slice {
+            from: height(altitudes[slice]),
+            to: height(altitudes[slice + 1]),
+            steepness: Steepness::of(gradient(course, at(slice), at(slice + 1)).0),
+        })
+        .collect();
+    CourseView {
+        name,
+        length_m: length,
+        ascent_m: course.ascent().0,
+        lowest_m,
+        highest_m,
+        map: map(course),
+        slices,
+    }
+}
+
+/// Reads or makes a course.
+pub(crate) fn load(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
+    let (name, course) = match choice {
+        CourseChoice::Library(id) => {
+            let info = core.store.read(|reader| reader.get(*id))?.data;
+            let route = open_route(&core.store, &info)?;
+            (info.name, route.course)
+        }
+        CourseChoice::MadeUp(stretches) => {
+            let stretches: Vec<_> = stretches
+                .iter()
+                .map(|&(length, gradient)| (Metres(length), GradePercent(gradient)))
+                .collect();
+            let course = Course::from_gradients(&stretches)
+                .map_err(|error| AppError::Ride(error.to_string()))?;
+            ("Made-up course".to_owned(), course)
+        }
+    };
+    Ok(Loaded {
+        view: Arc::new(view(name, &course)),
+        course: Arc::new(course),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_core::course::{CourseError, CoursePoint, LatLon};
+
+    use super::*;
+
+    #[test]
+    fn a_course_is_drawn_by_its_steepness() -> std::result::Result<(), CourseError> {
+        let stretches = [(1000.0, 0.0), (1000.0, 10.0), (2000.0, -5.0)];
+        let stretches = stretches.map(|(m, g)| (Metres(m), GradePercent(g)));
+        let course = Course::from_gradients(&stretches)?;
+        let view = view("Hill".to_owned(), &course);
+        assert_eq!(view.slices.len(), SLICES);
+        let at = |share: f64| view.slices[(share * SLICES as f64) as usize].steepness;
+        assert_eq!(
+            [at(0.1), at(0.4), at(0.9)],
+            [Steepness::Easy, Steepness::Steep, Steepness::Downhill]
+        );
+        assert!((view.highest_m - 99.5).abs() < 0.1, "{}", view.highest_m);
+        // The descent ends a little below the start.
+        assert!(view.slices[0].from < 0.01 && view.slices[199].to == 0.0);
+        assert_eq!(view.slices[99].to, 1.0);
+        assert!(view.map.is_empty());
+
+        let road = ahead(&course, 700.0);
+        assert_eq!(road.len(), 5);
+        assert_eq!(road[0].steepness, Steepness::Easy);
+        // Half of the second 200 m climbs.
+        assert!((road[1].gradient_percent - 5.0).abs() < 0.1, "{road:?}");
+        assert_eq!(road[2].steepness, Steepness::Steep);
+        assert_eq!(ahead(&course, 3900.0).len(), 1);
+        assert!(ahead(&course, 4000.0).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_map_keeps_its_proportions() -> std::result::Result<(), CourseError> {
+        // North, then as far east: at 60° a degree of longitude is half as long.
+        let point = |distance: f64, latitude: f64, longitude: f64| CoursePoint {
+            distance: Metres(distance),
+            altitude: Metres(0.0),
+            position: Some(LatLon {
+                latitude,
+                longitude,
+            }),
+        };
+        let course = Course::new(vec![
+            point(0.0, 60.0, 5.0),
+            point(1000.0, 60.01, 5.0),
+            point(2000.0, 60.01, 5.02),
+        ])?;
+        let map = view("Corner".to_owned(), &course).map;
+        let close =
+            |(x, y): (f32, f32), at: (f32, f32)| (x - at.0).abs() < 0.01 && (y - at.1).abs() < 0.01;
+        assert!(close(map[0], (0.0, 0.0)));
+        assert!(close(map[MAP_POINTS / 2], (0.0, 1.0)));
+        assert!(close(map[MAP_POINTS], (1.0, 1.0)), "{:?}", map[MAP_POINTS]);
+        Ok(())
+    }
+}

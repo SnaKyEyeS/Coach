@@ -6,31 +6,33 @@ mod mode;
 mod plan;
 mod view;
 
+use std::fs::File;
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use clap::{Args, ValueEnum};
+use coach_app_core::devices::Wanted;
+use coach_app_core::prepare::RideOverrides;
+use coach_app_core::ride::{RideAction, RideEnd, RideStage, TrainerEnd};
+use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_core::physics::DEFAULT_RIDER_MASS;
 use coach_core::units::Watts;
-use coach_devices::hub::{DeviceHub, HubOptions};
 use coach_devices::transport::Transport;
-use coach_record::store::RideStore;
-use coach_session::{
-    Alert, Beginning, KeepAwake, Outcome, ResumeFrom, Resumption, RideCommand, RideConfig,
-    RideMode, RideSnapshot, Roles, Session, Setup, SystemSleep, WallClock,
-};
+use coach_record::store::RideDir;
+use coach_record::summarise;
+use coach_session::{Alert, ResumeFrom, Resumption, RideSnapshot};
 
 use super::devices::Recording;
-use super::rides::{print_summary, store};
-use super::{ControlArgs, describe_release, guarded, last_word, open_log, say, unless_interrupted};
+use super::rides::{print_summary, rides_dir};
+use super::{ControlArgs, guarded, last_word, open_log, say, unless_interrupted};
 use crate::Result;
 use crate::interrupt::Interrupt;
 use crate::terminal::Live;
-use gather::{Wanted, gather, reference, search};
+use gather::{gather, reference, search};
 use keys::{Action, HINTS, Keys, QUESTION};
-use mode::ModeArgs;
+use mode::{Asked, ModeArgs};
 
 /// How often the view is redrawn, in real time.
 const REFRESH: Duration = Duration::from_secs(1);
@@ -130,90 +132,103 @@ pub(crate) async fn run(
         return Err("--speed only works with --sim".into());
     }
     // Everything that can be wrong without a device is found out first.
-    let ftp = args.ftp.map(Watts);
-    let (mode, needs_trainer) = args.mode.mode(ftp)?;
-    let store = store(args.rides_dir.as_deref(), is_simulated)?;
+    let asked = args.mode.asked(args.ftp.map(Watts))?;
+    let rides = rides_dir(args.rides_dir.as_deref(), is_simulated)?;
     let log = open_log(args.log.as_deref())?;
-    say(mode::describe(&mode, ftp))?;
+    say(&asked.description)?;
     if args.weight.is_none() {
         say(format_args!(
             "no --weight given: speed and distance are those of a rider of {DEFAULT_RIDER_MASS} kg"
         ))?;
     }
-    let beginning = beginning(&store, args.carry_on)?;
-
-    let wanted = Wanted {
-        selectors: &args.devices,
-        trainer: needs_trainer,
-        patience: Duration::from_secs(args.wait),
+    // What is said here counts, not the rider's own data: those are left alone.
+    let scratch = tempfile::tempdir()?;
+    let app = App::attach(Options {
+        control: args.control.settings(),
+        keep_awake: !is_simulated,
+        index_rides: false,
+        ..Options::new(
+            DataDir::at(scratch.path()).with_rides(rides),
+            DeviceSource::Other(transport),
+        )
+    })?;
+    let result = prepare_and_ride(&app, args, asked, log, interrupt).await;
+    let (recording, result) = match result {
+        Ok((recording, result)) => (recording, result),
+        Err(error) => (None, Err(error)),
     };
-    let hub = DeviceHub::new(
-        transport,
-        HubOptions {
-            control: args.control.settings(),
-        },
-    );
-    let Some(found) = unless_interrupted(search(&hub, &wanted), interrupt).await else {
-        return Ok(());
-    };
-    let found = found?;
-    let recording = Recording::start(&hub, log, &found)?;
-    let result = match unless_interrupted(gather(&hub, &found, &wanted), interrupt).await {
-        Some(Ok(())) => {
-            let what = (mode, beginning, store);
-            ride_with(&hub, what, args, is_simulated, interrupt).await
-        }
-        Some(Err(error)) => Err(error),
-        None => Ok(()),
-    };
-    recording.finish(hub).await;
+    app.close().await;
+    let hub = app.hub().clone();
+    drop(app);
+    if let Some(recording) = recording {
+        recording.finish(hub).await;
+    }
     result
 }
 
-/// Rides with the devices of the hub.
-async fn ride_with(
-    hub: &DeviceHub,
-    (mode, beginning, store): (RideMode, Beginning, RideStore),
+/// Finds the devices and rides. The recording of what they say is given back to be
+/// finished once they are let go.
+async fn prepare_and_ride(
+    app: &App,
     args: RideArgs,
-    is_simulated: bool,
+    asked: Asked,
+    log: Option<File>,
+    interrupt: &mut Interrupt,
+) -> Result<(Option<Recording>, Result<()>)> {
+    let carried_on = carried_on(app, args.carry_on)?;
+    let wanted = Wanted {
+        selectors: args.devices.clone(),
+        needs_trainer: asked.needs_trainer,
+        patience: Duration::from_secs(args.wait),
+    };
+    let Some(found) = unless_interrupted(search(app, &wanted), interrupt).await else {
+        return Ok((None, Ok(())));
+    };
+    let found = found?;
+    let recording = Recording::start(app.hub(), log, &found)?;
+    let gathered = gather(app.hub(), &found, asked.needs_trainer);
+    let result = match unless_interrupted(gathered, interrupt).await {
+        Some(Ok(())) => ride_with(app, args, asked, carried_on, interrupt).await,
+        Some(Err(error)) => Err(error),
+        None => Ok(()),
+    };
+    Ok((Some(recording), result))
+}
+
+/// Rides with the devices that are connected.
+async fn ride_with(
+    app: &App,
+    args: RideArgs,
+    asked: Asked,
+    carried_on: Option<(String, Resumption)>,
     interrupt: &mut Interrupt,
 ) -> Result<()> {
-    let roles = Roles {
-        power_reference: args
-            .reference
-            .as_deref()
-            .map(|selector| reference(&hub.states().borrow(), selector))
-            .transpose()?,
-        ..Roles::default()
-    };
-    let mut config = RideConfig {
-        matching: !args.no_match,
+    let power_reference = args
+        .reference
+        .as_deref()
+        .map(|selector| reference(&app.hub().states().borrow(), selector))
+        .transpose()?;
+    app.override_ride(RideOverrides {
+        ftp_w: Some(asked.ftp.0),
         weight_kg: args.weight,
-        ftp: args.ftp.map(Watts),
-        ..RideConfig::default()
-    };
-    if args.no_auto_pause {
-        config.auto_pause = None;
+        matching: args.no_match.then_some(false),
+        auto_pause: args.no_auto_pause.then_some(false),
+        power_reference,
+    })
+    .await?;
+    app.choose_place(asked.place).await?;
+    app.choose(asked.ride).await?;
+    match carried_on {
+        Some((directory, how)) => app.carry_on_as_prepared(&directory, how).await?,
+        None => app.start_ride().await?,
     }
-    let setup = Setup {
-        beginning,
-        mode,
-        roles,
-        config,
-        wall_clock: WallClock::read(),
-        sleep: Arc::new(SystemSleep),
-        store,
-    };
-    let session = Session::start(hub, setup).await?;
     interrupt.set_holds_trainer(true);
     if let Some(note) = args.note {
-        session.send(RideCommand::Mark(note));
+        app.act(RideAction::Mark(note));
     }
-    let _awake = if is_simulated {
-        None
-    } else {
-        keep_awake().await
-    };
+    for notice in app.notices().latest().notices.iter() {
+        last_word(format_args!("! {}", notice.text));
+    }
     #[cfg(debug_assertions)]
     let panic_after = args.panic_after;
     #[cfg(not(debug_assertions))]
@@ -222,17 +237,22 @@ async fn ride_with(
         seconds: args.seconds,
         panic_after,
     };
-    let shown = guarded(ride(&session, interrupt, limits)).await;
-    session.send(RideCommand::Finish);
+    let shown = guarded(ride(app, interrupt, limits)).await;
+    app.act(RideAction::Save);
     last_word("saving the ride and releasing the trainer...");
-    let outcome = session.outcome().await;
+    let mut stages = app.ride();
+    let stage = stages.until(|stage| !stage.is_active()).await;
     interrupt.set_holds_trainer(false);
-    conclude(outcome).and(shown)
+    let end = match stage.as_deref() {
+        Some(RideStage::Over(end)) => conclude(end),
+        _ => Err("the ride ended unexpectedly: `coach recover` saves it".into()),
+    };
+    end.and(shown)
 }
 
-/// A new ride, or the last one that was interrupted.
-fn beginning(store: &RideStore, carry_on: Option<From>) -> Result<Beginning> {
-    let mut unfinished = store.unfinished()?;
+/// The last ride that was interrupted, if it is to go on.
+fn carried_on(app: &App, carry_on: Option<From>) -> Result<Option<(String, Resumption)>> {
+    let unfinished = &app.launched().latest().unfinished;
     let Some(from) = carry_on else {
         if !unfinished.is_empty() {
             say(format_args!(
@@ -241,44 +261,21 @@ fn beginning(store: &RideStore, carry_on: Option<From>) -> Result<Beginning> {
                 unfinished.len()
             ))?;
         }
-        return Ok(Beginning::New);
+        return Ok(None);
     };
     let ride = unfinished
-        .pop()
+        .first()
         .ok_or("no ride was interrupted: there is nothing to carry on")?;
-    say(format_args!("carrying on {}", ride.path().display()))?;
-    Ok(Beginning::CarryOn {
-        ride,
-        how: Resumption {
-            from: match from {
-                From::Second => ResumeFrom::SameSecond,
-                From::Step => ResumeFrom::StepStart,
-            },
-            // Without a keyboard nobody could say when.
-            pedalling_resumes: !std::io::stdin().is_terminal(),
+    say(format_args!("carrying on {}", ride.directory))?;
+    let how = Resumption {
+        from: match from {
+            From::Second => ResumeFrom::SameSecond,
+            From::Step => ResumeFrom::StepStart,
         },
-    })
-}
-
-/// Keeps the computer from sleeping during the ride, or says that it may.
-async fn keep_awake() -> Option<KeepAwake> {
-    match KeepAwake::start().await {
-        Ok(awake) => {
-            last_word(if awake.covers_lid() {
-                "the computer stays awake during the ride, also with the lid closed"
-            } else {
-                "the computer stays awake during the ride, but NOT with the lid closed"
-            });
-            Some(awake)
-        }
-        Err(error) => {
-            last_word(format_args!(
-                "! the computer cannot be kept awake ({error}): leave the lid open, and see that \
-                 it does not go to sleep"
-            ));
-            None
-        }
-    }
+        // Without a keyboard nobody could say when.
+        pedalling_resumes: !std::io::stdin().is_terminal(),
+    };
+    Ok(Some((ride.directory.clone(), how)))
 }
 
 /// When the ride is to end other than by the rider, in seconds ridden.
@@ -289,7 +286,11 @@ struct Limits {
 }
 
 /// Shows the ride and passes the keys on until it is over.
-async fn ride(session: &Session, interrupt: &mut Interrupt, limits: Limits) {
+async fn ride(app: &App, interrupt: &mut Interrupt, limits: Limits) {
+    // None if it is over already.
+    let Some(mut snapshots) = app.session_snapshots() else {
+        return;
+    };
     let mut screen = match Live::open() {
         Ok(Some(live)) => Screen::Live(live),
         // Without a terminal, or one that cannot do this: lines of text.
@@ -298,7 +299,6 @@ async fn ride(session: &Session, interrupt: &mut Interrupt, limits: Limits) {
         },
     };
     let mut keys = Keys::default();
-    let mut snapshots = session.snapshots();
     let mut is_stopping = false;
     let mut shown_at: Option<Instant> = None;
     loop {
@@ -307,12 +307,12 @@ async fn ride(session: &Session, interrupt: &mut Interrupt, limits: Limits) {
             () = interrupt.wait(), if !is_stopping => {
                 is_stopping = true;
                 screen.keep();
-                session.send(RideCommand::Finish);
+                app.act(RideAction::Save);
             }
             key = screen.key() => {
-                match keys.press(key, &session.snapshot()) {
+                match keys.press(key, &Arc::clone(&snapshots.borrow())) {
                     Action::None => {}
-                    Action::Ride(command) => session.send(command),
+                    Action::Ride(action) => app.act(action),
                     Action::Interrupt => interrupt.press(),
                 }
                 is_due = true;
@@ -323,11 +323,11 @@ async fn ride(session: &Session, interrupt: &mut Interrupt, limits: Limits) {
                 }
             }
         }
-        let ridden = session.snapshot().elapsed;
+        let ridden = snapshots.borrow().elapsed;
         let is_enough = |limit| ridden >= Duration::from_secs(limit);
         if limits.seconds.is_some_and(is_enough) && !is_stopping {
             is_stopping = true;
-            session.send(RideCommand::Finish);
+            app.act(RideAction::Save);
         }
         if is_due {
             shown_at = Some(Instant::now());
@@ -340,12 +340,12 @@ async fn ride(session: &Session, interrupt: &mut Interrupt, limits: Limits) {
             if screen.show(&snapshot, &keys).is_err() && !is_stopping {
                 // Nobody is watching any more: the terminal was closed.
                 is_stopping = true;
-                session.send(RideCommand::Finish);
+                app.act(RideAction::Save);
             }
         }
     }
     // Leave the last state on the screen.
-    let _ = screen.show(&session.snapshot(), &Keys::default());
+    let _ = screen.show(&Arc::clone(&snapshots.borrow()), &Keys::default());
 }
 
 enum Screen {
@@ -392,28 +392,26 @@ impl Screen {
 }
 
 /// Says what came of the ride and of the trainer: each may have failed.
-fn conclude(outcome: Outcome) -> Result<()> {
-    let mut problems = Vec::new();
-    match outcome.trainer {
-        Ok(released) => last_word(describe_release(released)),
-        // First: it matters most to somebody on the bike.
-        Err(error) => problems.push(format!(
-            "THE TRAINER MAY STILL HOLD THE LAST POWER, it could not be released: {error}. Unplug \
-             it for a moment"
-        )),
+fn conclude(end: &RideEnd) -> Result<()> {
+    match &end.trainer {
+        TrainerEnd::ReleasedBy(step) => last_word(format_args!("trainer released ({step})")),
+        TrainerEnd::WasFree => last_word("trainer released (it was not held)"),
+        // Among the problems.
+        TrainerEnd::NotReleased => {}
     }
-    match outcome.ride {
-        Ok(Some(ride)) => {
-            print_summary(&ride.finalised.summary);
-            last_word(format_args!("ride saved in {}", ride.dir.path().display()));
-            last_word(format_args!("FIT file: {}", ride.dir.fit_path().display()));
+    match &end.directory {
+        Some(directory) => {
+            let ride = RideDir::open(directory);
+            print_summary(&summarise(ride.read_journal()?)?);
+            last_word(format_args!("ride saved in {directory}"));
+            last_word(format_args!("FIT file: {}", ride.fit_path().display()));
         }
-        Ok(None) => last_word("no ride saved"),
-        Err(error) => problems.push(error.to_string()),
+        None if end.problems.is_empty() => last_word("no ride saved"),
+        None => {}
     }
-    if problems.is_empty() {
+    if end.problems.is_empty() {
         Ok(())
     } else {
-        Err(problems.join("; ").into())
+        Err(end.problems.join("; ").into())
     }
 }

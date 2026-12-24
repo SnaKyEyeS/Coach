@@ -1,0 +1,679 @@
+//! A ride looked at: the popover of the calendar and the summary after a ride.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
+use coach_core::model::settings::STRAVA_PUBLISH;
+use coach_core::model::{
+    EntityLink, Id, JournalStamp, LogEntry, PlannedSession, Proposal, Record, Ride,
+    RideAnnotations, RideOrigin, RiderOn, SyncState,
+};
+use coach_core::units::Watts;
+use coach_record::{LapSpan, Ride as Replayed, Second};
+use coach_store::{Reader, Reindex};
+use coach_sync::queue::SyncStatus;
+use coach_sync::{intervals_icu, strava};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::Offset;
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core, lock};
+use crate::calendar::{CardNumbers, ride_numbers, session_numbers};
+use crate::context::RideContext;
+use crate::efforts::{Effort, StepSecond, of_ride, on_target};
+use crate::error::{AppError, Result};
+use crate::ftp_test::{FtpProtocol, FtpResult};
+use crate::preview::{ZoneTime, zone_times};
+use crate::reply::{Reply, Watch};
+use crate::rider::zone_reference;
+use crate::view::chart::round_up;
+use crate::view::format::when;
+use crate::wire::{Span, Stored};
+
+/// Points of the chart of a ride: about one for every two pixels of a wide one.
+const CHART_POINTS: usize = 600;
+
+/// The ride that is open.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewState {
+    /// None.
+    #[default]
+    Closed,
+    /// This one.
+    Open(Arc<RideReview>),
+    /// It cannot be shown. Why.
+    Failed(String),
+}
+
+impl ReviewState {
+    /// The ride, if one is open.
+    #[must_use]
+    pub fn ride(&self) -> Option<&Arc<RideReview>> {
+        match self {
+            Self::Open(review) => Some(review),
+            Self::Closed | Self::Failed(_) => None,
+        }
+    }
+}
+
+/// A ride in a list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RideLine {
+    /// Which.
+    pub id: Id<Ride>,
+    /// Its day.
+    pub date: Date,
+    /// When it began.
+    pub started_at_unix_ms: i64,
+    /// Its name.
+    pub title: String,
+    /// Its numbers.
+    pub numbers: CardNumbers,
+    /// Whether it was recorded elsewhere and taken in.
+    pub is_imported: bool,
+}
+
+fn line(record: &Record<Ride>) -> RideLine {
+    let ride = &record.data;
+    RideLine {
+        id: record.id,
+        date: ride.facts.date,
+        started_at_unix_ms: ride.facts.started_at.as_millisecond(),
+        title: ride.title().to_owned(),
+        numbers: ride_numbers(&ride.facts),
+        is_imported: ride.origin == RideOrigin::Import,
+    }
+}
+
+/// Everything there is to show about a ride.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RideReview {
+    /// Which.
+    pub id: Id<Ride>,
+    /// Its name.
+    pub title: String,
+    /// When it began, where the rider was.
+    pub started_at: DateTime,
+    /// When it ended.
+    pub ended_at: DateTime,
+    /// That in words: "Fri 25 Dec 2026, 17:31 to 18:41".
+    pub when: String,
+    /// Whether it was recorded elsewhere and taken in.
+    pub is_imported: bool,
+    /// The session it fulfilled, and how it met it.
+    pub planned: Option<AgainstPlan>,
+    /// Its numbers.
+    pub figures: RideFigures,
+    /// The efforts of its workout, none without one.
+    pub efforts: Vec<Effort>,
+    /// Its course over time.
+    pub series: RideSeries,
+    /// Time in each power zone of the rider that day, easiest first.
+    pub power_zones: Vec<ZoneTime>,
+    /// Time in each heart-rate zone of the rider that day; none if his zones are
+    /// not known.
+    pub heart_rate_zones: Vec<ZoneTime>,
+    /// What the rider says about it.
+    pub annotations: RideAnnotations,
+    /// What an FTP test says, if it was one.
+    pub test: Option<FtpResult>,
+    /// The proposals it gave rise to, whatever became of them; they are among
+    /// [`App::proposals`].
+    pub proposals: Vec<Id<Proposal>>,
+    /// Where it stands with the platform the app synchronises with.
+    pub upload: Transfer,
+    /// Where it stands with Strava.
+    pub publication: Publication,
+}
+
+/// A ride against the session it fulfilled.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgainstPlan {
+    /// The session.
+    pub session: Id<PlannedSession>,
+    /// Its name.
+    pub title: String,
+    /// What was planned.
+    pub planned: CardNumbers,
+}
+
+/// The numbers of a ride; each only if it was measured.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RideFigures {
+    /// Time ridden.
+    pub duration: Span,
+    /// Time from start to end.
+    pub elapsed: Span,
+    /// Distance in metres.
+    pub distance_m: Option<f64>,
+    /// Metres climbed, on a course.
+    pub ascent_m: Option<f64>,
+    /// Average speed in km/h.
+    pub speed_kmh: Option<f64>,
+    /// Average power in watts.
+    pub average_power_w: Option<f64>,
+    /// Normalized power in watts.
+    pub normalized_power_w: Option<f64>,
+    /// Highest power of one second, in watts.
+    pub max_power_w: Option<f64>,
+    /// Best average over a minute, in watts.
+    pub best_minute_w: Option<f64>,
+    /// Best average over 20 minutes, in watts.
+    pub best_20_minutes_w: Option<f64>,
+    /// Normalized power over FTP: 0.8 is 80 %.
+    pub intensity: Option<f64>,
+    /// Load.
+    pub load: Option<f64>,
+    /// Work in kJ.
+    pub work_kj: f64,
+    /// Average cadence while pedalling, in rpm.
+    pub cadence_rpm: Option<f64>,
+    /// Average heart rate in bpm.
+    pub average_heart_rate: Option<f64>,
+    /// Highest heart rate in bpm.
+    pub max_heart_rate: Option<f64>,
+    /// Average temperature in °C.
+    pub temperature_c: Option<f64>,
+    /// The FTP it is judged by, in watts.
+    pub ftp_w: i16,
+    /// Share of the efforts' time that was on target, 0 to 1.
+    pub on_target: Option<f64>,
+}
+
+/// A ride over time, evenly sampled: each value is the mean of `step_s` seconds
+/// ridden, pauses cut out; the last one may be of fewer.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RideSeries {
+    /// Seconds from one value to the next.
+    pub step_s: u32,
+    /// Power in watts.
+    pub power_w: Vec<Option<f32>>,
+    /// Power asked for, in watts.
+    pub target_w: Vec<Option<f32>>,
+    /// Heart rate in bpm.
+    pub heart_rate: Vec<Option<f32>>,
+    /// Cadence in rpm.
+    pub cadence_rpm: Vec<Option<f32>>,
+    /// Altitude in metres, on a course.
+    pub altitude_m: Vec<Option<f32>>,
+    /// Where the power scale of the chart ends, from 0 on.
+    pub power_scale_w: f32,
+    /// The least and the most of the chart's scale of heart rates.
+    pub heart_rate_scale: [f32; 2],
+}
+
+/// Where a ride stands with a platform it is sent to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Transfer {
+    /// It is not there and not meant to be.
+    NotSent,
+    /// It is there.
+    Sent {
+        /// Since when.
+        at_unix_ms: i64,
+    },
+    /// It is still to be sent.
+    Waiting {
+        /// Since when.
+        since_unix_ms: i64,
+        /// When it is tried again; none: as soon as possible.
+        next_attempt_unix_ms: Option<i64>,
+        /// Why it has not been sent yet, if it was tried.
+        problem: Option<String>,
+    },
+    /// It was given up. Why.
+    Refused(String),
+}
+
+impl From<SyncStatus> for Transfer {
+    fn from(status: SyncStatus) -> Self {
+        match status {
+            SyncStatus::NotSent => Self::NotSent,
+            SyncStatus::Done { at } => Self::Sent {
+                at_unix_ms: at.as_millisecond(),
+            },
+            SyncStatus::Waiting {
+                since,
+                next_attempt,
+                problem,
+                ..
+            } => Self::Waiting {
+                since_unix_ms: since.as_millisecond(),
+                next_attempt_unix_ms: next_attempt.map(|at| at.as_millisecond()),
+                problem,
+            },
+            SyncStatus::Refused { reason } => Self::Refused(reason),
+        }
+    }
+}
+
+/// Where a ride stands with Strava, which it only goes to when the rider says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Publication {
+    /// The rider has not been asked, or not answered. `suggested` says what his
+    /// setting would do.
+    Open {
+        /// Whether publishing is the default.
+        suggested: bool,
+    },
+    /// He does not want to publish it.
+    Declined,
+    /// He wants to: this is how far it is.
+    Wanted(Transfer),
+}
+
+/// The ride that is looked at.
+pub(crate) struct Open {
+    pub(crate) id: Id<Ride>,
+}
+
+/// The ride last read: opening it takes a while, and every note the rider makes
+/// would do it again.
+#[derive(Default)]
+pub(crate) struct ReplayCache(Option<(String, JournalStamp, Arc<Replayed>)>);
+
+pub(crate) fn replay(core: &Core, ride: &Ride) -> Result<Arc<Replayed>> {
+    if let Some((directory, stamp, replayed)) = &lock(&core.replays).0
+        && (directory, stamp) == (&ride.directory, &ride.journal)
+    {
+        return Ok(Arc::clone(replayed));
+    }
+    let dir = core.store.ride_dir(ride);
+    let fail = |error: &dyn std::fmt::Display| AppError::Ride(error.to_string());
+    let mut journal = dir.read_journal().map_err(|error| fail(&error))?;
+    let replayed = Arc::new(Replayed::read(&mut journal).map_err(|error| fail(&error))?);
+    lock(&core.replays).0 = Some((ride.directory.clone(), ride.journal, Arc::clone(&replayed)));
+    Ok(replayed)
+}
+
+/// Every second with the step of the workout it was ridden in.
+pub(crate) fn by_step(ride: &Replayed) -> Vec<StepSecond<'_>> {
+    let laps: Vec<&LapSpan> = ride.laps().collect();
+    let has_workout = ride.header.workout.is_some();
+    ride.seconds()
+        .map(|second| {
+            let next = laps.partition_point(|lap| lap.ended_at < second.at);
+            let step = laps.get(next).and_then(|lap| lap.step);
+            (step.filter(|_| has_workout), second)
+        })
+        .collect()
+}
+
+fn sampled(
+    seconds: &[&Second],
+    step: usize,
+    pick: impl Fn(&Second) -> Option<f64>,
+) -> Vec<Option<f32>> {
+    seconds
+        .chunks(step)
+        .map(|chunk| {
+            let values: Vec<_> = chunk.iter().map(|second| pick(second)).collect();
+            mean(&values).map(|value| value as f32)
+        })
+        .collect()
+}
+
+/// The ride over time in at most `most` values.
+pub(crate) fn series(ride: &Replayed, most: usize) -> RideSeries {
+    let seconds: Vec<&Second> = ride.seconds().collect();
+    let step = seconds.len().div_ceil(most.max(1)).max(1);
+    let power_w = sampled(&seconds, step, |s| s.power);
+    let target_w = sampled(&seconds, step, |s| s.target);
+    let heart_rate = sampled(&seconds, step, |s| s.heart_rate);
+    let known = |series: &[Option<f32>]| series.iter().flatten().copied().collect::<Vec<_>>();
+    let highest = known(&power_w).into_iter().chain(known(&target_w));
+    let beats = known(&heart_rate);
+    RideSeries {
+        step_s: step as u32,
+        power_scale_w: round_up(highest.fold(1.0, f32::max), 50.0),
+        heart_rate_scale: [
+            beats
+                .iter()
+                .copied()
+                .reduce(f32::min)
+                .map_or(60.0, |b| (b / 10.0).floor() * 10.0),
+            beats
+                .iter()
+                .copied()
+                .reduce(f32::max)
+                .map_or(200.0, |b| round_up(b + 1.0, 10.0)),
+        ],
+        power_w,
+        target_w,
+        heart_rate,
+        cadence_rpm: sampled(&seconds, step, |s| s.cadence),
+        altitude_m: sampled(&seconds, step, |s| s.position.map(|p| p.altitude_m)),
+    }
+}
+
+fn heart_rate_zones(ride: &Replayed, rider: &RiderOn) -> Vec<ZoneTime> {
+    let Some(reference) = zone_reference(rider) else {
+        return Vec::new();
+    };
+    let zones = &rider.heart_rate_zones;
+    let mut times = vec![Duration::ZERO; zones.upper_percent.len() + 1];
+    for bpm in ride.seconds().filter_map(|second| second.heart_rate) {
+        if let Some(time) = times.get_mut(zones.index_of(bpm, reference)) {
+            *time += Duration::from_secs(1);
+        }
+    }
+    zone_times(&times)
+}
+
+/// The zones of the day, with the FTP the ride was ridden at.
+fn power_zones(ride: &Replayed, zones: &PowerZones) -> Vec<ZoneTime> {
+    let powers = ride.seconds().map(|second| second.power);
+    zone_times(&power_summary(powers, Watts(ride.ftp()), *zones).time_in_zones)
+}
+
+fn figures(record: &Ride, ride: &Replayed, efforts: &[Effort]) -> RideFigures {
+    let facts = &record.facts;
+    let powers: Vec<_> = ride.seconds().map(|second| second.power).collect();
+    let temperatures: Vec<_> = ride.seconds().map(|second| second.temperature).collect();
+    let has_power = facts.average_power_w.is_some();
+    let best = best_averages(&powers, &[60, 1200]);
+    let best = |index: usize| {
+        let best = best.get(index).copied().flatten();
+        best.filter(|_| has_power).map(|best| best.value)
+    };
+    let ridden = f64::from(facts.timer_s);
+    RideFigures {
+        duration: Span::ridden(Duration::from_secs(facts.timer_s.into())),
+        elapsed: Span::ridden(Duration::from_secs(facts.elapsed_s.into())),
+        distance_m: facts.distance_m,
+        ascent_m: facts.ascent_m,
+        speed_kmh: facts
+            .distance_m
+            .filter(|_| ridden > 0.0)
+            .map(|metres| metres / ridden * 3.6),
+        average_power_w: facts.average_power_w,
+        normalized_power_w: facts.normalized_power_w,
+        max_power_w: facts.max_power_w,
+        best_minute_w: best(0),
+        best_20_minutes_w: best(1),
+        intensity: facts.intensity,
+        load: facts.load,
+        work_kj: facts.work_kj,
+        cadence_rpm: facts.average_cadence,
+        average_heart_rate: facts.average_heart_rate,
+        max_heart_rate: facts.max_heart_rate,
+        temperature_c: mean(&temperatures),
+        ftp_w: ride.ftp(),
+        on_target: on_target(efforts),
+    }
+}
+
+/// The test a ride was, and what it says.
+pub(crate) fn test_result(core: &Core, record: &Ride, ride: &Replayed) -> Option<FtpResult> {
+    let context = RideContext::of(&core.store.ride_dir(record))?;
+    let protocol = FtpProtocol::of(context.workout.as_ref()?)?;
+    protocol.evaluate(&by_step(ride))
+}
+
+fn publication(state: Option<&SyncState>, suggested: bool) -> Publication {
+    match (state, SyncStatus::of(state)) {
+        (None, _) => Publication::Open { suggested },
+        // Neither waiting nor sent: the answer was no.
+        (Some(_), SyncStatus::NotSent) => Publication::Declined,
+        (Some(_), status) => Publication::Wanted(status.into()),
+    }
+}
+
+fn local(record: &Ride, ride: &Replayed) -> (DateTime, DateTime) {
+    let offset = ride
+        .header
+        .utc_offset_s
+        .and_then(|seconds| Offset::from_seconds(seconds).ok())
+        .unwrap_or(Offset::UTC);
+    let start = offset.to_datetime(record.facts.started_at);
+    let elapsed = jiff::SignedDuration::from_secs(record.facts.elapsed_s.into());
+    (start, start.saturating_add(elapsed))
+}
+
+pub(crate) fn review(
+    core: &Core,
+    reader: &Reader<'_>,
+    record: &Record<Ride>,
+    ride: &Replayed,
+    points: usize,
+) -> Result<RideReview> {
+    let data = &record.data;
+    let rider = core.rider(reader)?;
+    let on_the_day = rider.profile.on(data.facts.date);
+    let efforts = ride
+        .header
+        .workout
+        .as_ref()
+        .map(|workout| of_ride(workout, &on_the_day.power_zones, &by_step(ride)));
+    let efforts = efforts.unwrap_or_default();
+    let session = reader.session_of_ride(record.id)?;
+    let link = EntityLink::Ride(record.id);
+    let state_on = |platform| -> Result<Option<SyncState>> {
+        let state = reader.sync_state(platform, link)?;
+        Ok(state.map(|record| record.data))
+    };
+    let about = reader.all::<Proposal>()?;
+    let (started_at, ended_at) = local(data, ride);
+    let publishes = reader.setting(&STRAVA_PUBLISH)?;
+    Ok(RideReview {
+        id: record.id,
+        title: match &session {
+            Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
+            _ => data.title().to_owned(),
+        },
+        when: when(started_at, ended_at),
+        started_at,
+        ended_at,
+        is_imported: data.origin == RideOrigin::Import,
+        planned: session.map(|session| AgainstPlan {
+            session: session.id,
+            planned: session_numbers(core, &session.data, &rider),
+            title: session.data.title,
+        }),
+        figures: figures(data, ride, &efforts),
+        efforts,
+        series: series(ride, points),
+        power_zones: power_zones(ride, &on_the_day.power_zones),
+        heart_rate_zones: heart_rate_zones(ride, &on_the_day),
+        annotations: data.annotations.clone(),
+        test: test_result(core, data, ride),
+        proposals: about
+            .into_iter()
+            .filter(|proposal| proposal.data.draft.about == Some(link))
+            .map(|proposal| proposal.id)
+            .collect(),
+        upload: SyncStatus::of(state_on(intervals_icu::NAME)?.as_ref()).into(),
+        publication: publication(state_on(strava::NAME)?.as_ref(), publishes == "always"),
+    })
+}
+
+/// Reads a ride and everything about it.
+fn read(core: &Core, id: Id<Ride>, points: usize) -> Result<RideReview> {
+    let record = core.store.read(|reader| reader.get(id))?;
+    // Not while the store is locked: it takes a while.
+    let ride = replay(core, &record.data)?;
+    core.store
+        .read(|reader| Ok(review(core, reader, &record, &ride, points)))?
+}
+
+/// Shows the open ride as it is now.
+pub(crate) fn refresh(core: &Core) {
+    let open = core.looks().review.as_ref().map(|open| open.id);
+    let state = match open.map(|id| read(core, id, CHART_POINTS)) {
+        None => ReviewState::Closed,
+        Some(Ok(review)) => ReviewState::Open(Arc::new(review)),
+        // Deleted: there is nothing to look at any more.
+        Some(Err(AppError::Store(coach_store::Error::NotFound { .. }))) => {
+            core.looks().review = None;
+            ReviewState::Closed
+        }
+        Some(Err(error)) => ReviewState::Failed(error.to_string()),
+    };
+    core.states.review.publish(state);
+}
+
+/// Something the rider says about a ride.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Annotation {
+    /// A name of its own; without one it has that of its session or workout.
+    Title(Option<String>),
+    /// How hard it was, from 1 (nothing at all) to 10 (everything).
+    Effort(Option<u8>),
+    /// How it felt, from 1 (bad) to 5 (very good).
+    Feel(Option<u8>),
+    /// A note.
+    Note(String),
+}
+
+impl App {
+    /// The ride that is open.
+    #[must_use]
+    pub fn review(&self) -> Watch<ReviewState> {
+        self.core().states.review.watch()
+    }
+
+    /// Opens a ride.
+    pub fn open_ride(&self, id: Id<Ride>) -> Reply<()> {
+        self.look_at(Some(id))
+    }
+
+    /// Closes the ride that is open.
+    pub fn close_ride(&self) -> Reply<()> {
+        self.look_at(None)
+    }
+
+    fn look_at(&self, id: Option<Id<Ride>>) -> Reply<()> {
+        self.submit(move |core| {
+            core.looks().review = id.map(|id| Open { id });
+            refresh(core);
+            Ok(())
+        })
+    }
+
+    /// A ride in full without opening it, its series in at most `points` values.
+    pub fn ride_review(&self, id: Id<Ride>, points: usize) -> Reply<RideReview> {
+        self.submit(move |core| read(core, id, points))
+    }
+
+    /// The rides from one day to another, both included, oldest first.
+    pub fn rides_between(&self, first: Date, last: Date) -> Reply<Vec<RideLine>> {
+        self.submit(move |core| {
+            let rides = core
+                .store
+                .read(|reader| reader.rides_between(first, last))?;
+            Ok(rides.iter().map(line).collect())
+        })
+    }
+
+    /// Notes what the rider says about a ride.
+    pub fn annotate_ride(&self, id: Id<Ride>, annotation: Annotation) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                let mut annotations = writer.get(id)?.data.annotations;
+                match annotation {
+                    Annotation::Title(title) => annotations.title = title,
+                    Annotation::Effort(rpe) => annotations.rpe = rpe,
+                    Annotation::Feel(feel) => annotations.feel = feel,
+                    Annotation::Note(note) => annotations.note = note,
+                }
+                writer.annotate_ride(id, annotations)
+            })?;
+            Ok(())
+        })
+    }
+
+    /// The rider's answer to "publish to Strava?". Yes puts the ride among what
+    /// waits to be sent; whether anything is sent is up to the synchronisation.
+    pub fn answer_publication(&self, id: Id<Ride>, publish: bool) -> Reply<()> {
+        self.submit(move |core| {
+            let entity = EntityLink::Ride(id);
+            core.store.write(|writer| {
+                // Fails if there is no such ride.
+                writer.get(id)?;
+                let known = writer.sync_state(strava::NAME, entity)?;
+                let mut state = known.map_or_else(|| new_state(entity), |known| known.data);
+                state.pending = (publish && state.remote_id.is_none()).then(|| {
+                    coach_core::model::PendingOperation {
+                        operation: coach_core::model::SyncOperation::Push,
+                        since: writer.now(),
+                        attempts: 0,
+                        not_before: None,
+                    }
+                });
+                writer.set_sync_state(state)
+            })?;
+            Ok(())
+        })
+    }
+
+    /// The FIT file of a ride, to upload or copy it by hand.
+    pub fn fit_file(&self, id: Id<Ride>) -> Reply<std::path::PathBuf> {
+        self.submit(move |core| {
+            let ride = core.store.read(|reader| reader.get(id))?;
+            let dir = core.store.ride_dir(&ride.data);
+            let original = dir.path().join(coach_store::imports::ORIGINAL_FILE);
+            [dir.fit_path(), original]
+                .into_iter()
+                .find(|path| path.is_file())
+                .ok_or_else(|| AppError::Ride("there is no FIT file".to_owned()))
+        })
+    }
+
+    /// Deletes a ride with its files. A session it fulfilled is to do again.
+    pub fn delete_ride(&self, id: Id<Ride>) -> Reply<()> {
+        self.submit(move |core| {
+            let ride = core.store.read(|reader| reader.get(id))?;
+            RideContext::delete(&core.store.ride_dir(&ride.data))
+                .map_err(|error| AppError::Ride(error.to_string()))?;
+            Ok(core.store.delete_ride(id)?)
+        })
+    }
+
+    /// Makes the numbers of every ride again from what was recorded, for when the
+    /// way they are made has changed.
+    pub fn reindex_rides(&self) -> Reply<()> {
+        self.submit(|core| {
+            for (ride, reason) in core.store.index_rides(Reindex::All)?.unreadable {
+                core.notice(format!("The ride {ride} cannot be read: {reason}"));
+            }
+            Ok(())
+        })
+    }
+
+    /// The notes of the coaching log about these days.
+    pub fn coach_log(&self, first: Date, last: Date) -> Reply<Vec<Stored<LogEntry>>> {
+        self.submit(move |core| {
+            let entries = core.store.read(|reader| reader.log_between(first, last))?;
+            Ok(entries.into_iter().map(Stored::from).collect())
+        })
+    }
+
+    /// Adds a note to the coaching log.
+    pub fn add_log_entry(
+        &self,
+        source: coach_core::model::Source,
+        entry: LogEntry,
+    ) -> Reply<Id<LogEntry>> {
+        self.submit(move |core| {
+            let record = core.store.write(|writer| writer.insert(source, entry))?;
+            Ok(record.id)
+        })
+    }
+}
+
+fn new_state(entity: EntityLink) -> SyncState {
+    SyncState {
+        target: strava::NAME.to_owned(),
+        entity,
+        remote_id: None,
+        content_hash: None,
+        last_sync: None,
+        pending: None,
+        last_error: None,
+    }
+}

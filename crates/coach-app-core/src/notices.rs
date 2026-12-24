@@ -1,0 +1,77 @@
+//! What went wrong in the background, where no command was there to say it.
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Core};
+use crate::reply::Watch;
+
+/// How many notices are kept; older ones give way.
+const MOST: usize = 20;
+
+/// The notices the rider has not put away, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NoticesState {
+    /// The notices.
+    pub notices: Arc<[Notice]>,
+    /// How many there have been so far.
+    pub counted: u64,
+}
+
+/// Something the rider should know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notice {
+    /// Its number, to put it away.
+    pub id: u64,
+    /// When it happened.
+    pub at_unix_ms: i64,
+    /// It matters at once: the trainer may still hold a load.
+    pub is_urgent: bool,
+    /// What.
+    pub text: String,
+}
+
+impl Core {
+    pub(crate) fn notice(&self, text: impl Into<String>) {
+        self.add_notice(text.into(), false);
+    }
+
+    pub(crate) fn urgent(&self, text: impl Into<String>) {
+        self.add_notice(text.into(), true);
+    }
+
+    fn add_notice(&self, text: String, is_urgent: bool) {
+        let at = self.now().timestamp().as_millisecond();
+        self.states.notices.change(|state| {
+            // The same trouble over and over is one.
+            let mut notices: Vec<_> = state.notices.to_vec();
+            notices.retain(|notice| notice.text != text);
+            state.counted += 1;
+            notices.push(Notice {
+                id: state.counted,
+                at_unix_ms: at,
+                is_urgent,
+                text,
+            });
+            let too_many = notices.len().saturating_sub(MOST);
+            state.notices = notices.drain(too_many..).collect();
+        });
+    }
+}
+
+impl App {
+    /// What went wrong in the background.
+    #[must_use]
+    pub fn notices(&self) -> Watch<NoticesState> {
+        self.core().states.notices.watch()
+    }
+
+    /// Puts a notice away.
+    pub fn dismiss_notice(&self, id: u64) {
+        self.core().states.notices.change(|state| {
+            let left = state.notices.iter().filter(|notice| notice.id != id);
+            state.notices = left.cloned().collect();
+        });
+    }
+}
