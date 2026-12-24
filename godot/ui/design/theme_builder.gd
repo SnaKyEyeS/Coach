@@ -1,0 +1,190 @@
+class_name ThemeBuilder
+## Makes the Godot `Theme` of the whole interface from the tokens. Views choose a
+## look with `theme_type_variation`, never with style boxes of their own.
+##
+## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
+## Lead, Subtitle, Title, H2, H1.
+## Button variations: (plain Button is the secondary button), Primary, Quiet,
+## Nav, NavCurrent, Pill, Segment, SegmentOn, Field, Back.
+## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float.
+
+
+static func build() -> Theme:
+	var theme := Theme.new()
+	theme.default_font = Fonts.face("regular")
+	theme.default_font_size = Tokens.size("body")
+	_labels(theme)
+	_buttons(theme)
+	_panels(theme)
+	_inputs(theme)
+	_scroll(theme)
+	return theme
+
+
+static func box(fill: Color, edge := Color.TRANSPARENT, radius := 8, width := 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	# Antialiasing blends towards the other colour even where that is not seen,
+	# and `Color.TRANSPARENT` is white: a clear part takes its neighbour's hue.
+	style.bg_color = fill if fill.a > 0.0 else Color(edge, 0.0)
+	style.draw_center = fill.a > 0.0
+	if edge.a == 0.0:
+		edge = Color(fill, 0.0)
+	style.border_color = edge
+	style.set_border_width_all(width if edge.a > 0.0 else 0)
+	style.set_corner_radius_all(radius)
+	style.anti_aliasing = true
+	return style
+
+
+static func pad(style: StyleBox, x: float, y: float) -> StyleBox:
+	style.content_margin_left = x
+	style.content_margin_right = x
+	style.content_margin_top = y
+	style.content_margin_bottom = y
+	return style
+
+
+## The 2 px accent outline, 2 px away from what has the keyboard.
+static func focus_ring(radius: int) -> StyleBoxFlat:
+	var ring := box(Color.TRANSPARENT, Tokens.c("accent"), radius + 2, 2)
+	ring.set_expand_margin_all(3)
+	return ring
+
+
+static func _labels(theme: Theme) -> void:
+	theme.set_color("font_color", "Label", Tokens.c("text"))
+	theme.set_constant("line_spacing", "Label", 3)
+	# name: size token, colour token, weight
+	var variations := {
+		"Muted": ["body", "muted", "regular"],
+		"Soft": ["body", "text_soft", "regular"],
+		"Small": ["small", "text", "regular"],
+		"SmallMuted": ["small", "muted", "regular"],
+		"Tiny": ["tiny", "text", "regular"],
+		"TinyMuted": ["tiny", "muted", "regular"],
+		"Lead": ["lead", "text", "medium"],
+		"Subtitle": ["subtitle", "text", "medium"],
+		"Title": ["title", "text", "medium"],
+		"H2": ["h2", "text", "medium"],
+		"H1": ["h1", "text", "medium"],
+		"Brand": ["subtitle", "text", "semibold"],
+	}
+	for name in variations:
+		var v: Array = variations[name]
+		theme.set_type_variation(name, "Label")
+		theme.set_font_size("font_size", name, Tokens.size(v[0]))
+		theme.set_color("font_color", name, Tokens.c(v[1]))
+		theme.set_font("font", name, Fonts.face(v[2]))
+	theme.set_type_variation("Caps", "Label")
+	theme.set_font_size("font_size", "Caps", Tokens.size("tiny"))
+	theme.set_color("font_color", "Caps", Tokens.c("muted"))
+	theme.set_font("font", "Caps", Fonts.tracked("regular", 1))
+
+
+static func _button(theme: Theme, type: String, looks: Dictionary, ink: Color, ink_hover: Color,
+		x: float, weight := "regular") -> void:
+	if type != "Button":
+		theme.set_type_variation(type, "Button")
+	var radius: int = looks.get("radius", 8)
+	var edge: Color = looks.get("edge", Color.TRANSPARENT)
+	for state in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		var fill: Color = looks.get(state, looks.get("normal", Color.TRANSPARENT))
+		var line := edge
+		if state == "disabled":
+			fill.a *= 0.4
+			line.a *= 0.5
+		theme.set_stylebox(state, type, pad(box(fill, line, radius), x, 4))
+	theme.set_stylebox("focus", type, focus_ring(radius))
+	for item in ["font_color", "font_focus_color"]:
+		theme.set_color(item, type, ink)
+	for item in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		theme.set_color(item, type, ink_hover)
+	theme.set_color("font_disabled_color", type, Color(ink, 0.45))
+	theme.set_font("font", type, Fonts.face(weight))
+	theme.set_font_size("font_size", type, Tokens.size("body"))
+
+
+static func _buttons(theme: Theme) -> void:
+	var text := Tokens.c("text")
+	var muted := Tokens.c("muted")
+	var wash := Color(text, 0.06)
+	var press := Color(text, 0.11)
+	_button(theme, "Button", {"edge": Tokens.c("line_strong"), "hover": wash, "pressed": press}, text, text, 16)
+	_button(theme, "Primary", {"normal": Tokens.c("accent"), "hover": Tokens.c("accent_hover"),
+		"pressed": Tokens.c("accent_hover")}, Tokens.c("on_accent"), Tokens.c("on_accent"), 16, "semibold")
+	_button(theme, "Quiet", {"radius": 6, "hover": wash, "pressed": press}, muted, text, 12)
+	_button(theme, "Nav", {"radius": 6, "hover": wash, "pressed": press}, muted, text, 14)
+	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
+		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
+	_button(theme, "Pill", {"radius": 22, "edge": Tokens.c("line"), "hover": wash, "pressed": press},
+		Tokens.c("text_soft"), text, 12)
+	theme.set_font_size("font_size", "Pill", Tokens.size("small"))
+	_button(theme, "Segment", {"radius": 0, "hover": wash, "pressed": press}, muted, text, 16)
+	_button(theme, "SegmentOn", {"radius": 0, "normal": Tokens.c("card_head")}, text, text, 16, "medium")
+	_button(theme, "Field", {"edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
+		"hover": Tokens.c("panel"), "pressed": press}, muted, muted, 14)
+	_button(theme, "Back", {"radius": 6, "hover": wash}, muted, text, 0)
+
+
+static func _panels(theme: Theme) -> void:
+	var clear := Color.TRANSPARENT
+	# name: fill, edge, radius, horizontal and vertical padding
+	var panels := {
+		"Card": [clear, Tokens.c("line"), 10, 19, 19],
+		"CardRoomy": [clear, Tokens.c("line"), 10, 21, 21],
+		"CardAccent": [clear, Tokens.c("accent"), 10, 21, 21],
+		"Well": [Tokens.c("bg"), Tokens.c("line_strong"), 10, 14, 14],
+		"Effort": [clear, Tokens.c("line_modal"), 8, 14, 12],
+		"Bubble": [Tokens.c("card_head"), clear, 12, 14, 10],
+		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 10, 1, 1],
+		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, 24, 24],
+		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, 14, 10],
+		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
+		"Bare": [clear, clear, 0, 0, 0],
+	}
+	for name in panels:
+		var p: Array = panels[name]
+		theme.set_type_variation(name, "PanelContainer")
+		theme.set_stylebox("panel", name, pad(box(p[0], p[1], p[2]), p[3], p[4]))
+
+
+static func _inputs(theme: Theme) -> void:
+	for state in ["normal", "read_only"]:
+		theme.set_stylebox(state, "LineEdit", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 12, 8))
+	theme.set_stylebox("focus", "LineEdit", focus_ring(8))
+	theme.set_type_variation("Message", "LineEdit")
+	theme.set_stylebox("normal", "Message", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 14, 8))
+	theme.set_color("font_color", "LineEdit", Tokens.c("text"))
+	theme.set_color("font_placeholder_color", "LineEdit", Tokens.c("muted"))
+	theme.set_color("caret_color", "LineEdit", Tokens.c("text"))
+	theme.set_color("selection_color", "LineEdit", Color(Tokens.c("accent"), 0.35))
+	theme.set_font_size("font_size", "LineEdit", Tokens.size("input"))
+	theme.set_font_size("font_size", "Message", Tokens.size("body"))
+	theme.set_font("normal_font", "RichTextLabel", Fonts.face("regular"))
+	theme.set_font("bold_font", "RichTextLabel", Fonts.face("semibold"))
+	theme.set_font("mono_font", "RichTextLabel", Fonts.face("mono"))
+	for item in ["normal_font_size", "bold_font_size", "mono_font_size"]:
+		theme.set_font_size(item, "RichTextLabel", Tokens.size("body"))
+	theme.set_color("default_color", "RichTextLabel", Tokens.c("text"))
+	theme.set_color("selection_color", "RichTextLabel", Color(Tokens.c("accent"), 0.35))
+	theme.set_constant("line_separation", "RichTextLabel", 3)
+	theme.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
+	theme.set_stylebox("focus", "RichTextLabel", StyleBoxEmpty.new())
+	theme.set_stylebox("panel", "TooltipPanel", pad(box(Tokens.c("card_head"), Tokens.c("line_strong"), 6), 10, 6))
+	theme.set_color("font_color", "TooltipLabel", Tokens.c("text"))
+
+
+static func _scroll(theme: Theme) -> void:
+	for type in ["VScrollBar", "HScrollBar"]:
+		var track := StyleBoxEmpty.new()
+		track.content_margin_left = 3
+		track.content_margin_right = 3
+		track.content_margin_top = 3
+		track.content_margin_bottom = 3
+		theme.set_stylebox("scroll", type, track)
+		theme.set_stylebox("scroll_focus", type, track)
+		theme.set_stylebox("grabber", type, box(Color(Tokens.c("muted"), 0.3), Color.TRANSPARENT, 4))
+		theme.set_stylebox("grabber_highlight", type, box(Color(Tokens.c("muted"), 0.55), Color.TRANSPARENT, 4))
+		theme.set_stylebox("grabber_pressed", type, box(Color(Tokens.c("muted"), 0.7), Color.TRANSPARENT, 4))
+	theme.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	theme.set_stylebox("focus", "ScrollContainer", StyleBoxEmpty.new())

@@ -1,0 +1,100 @@
+extends BoxContainer
+## The next (or today's) session, the coach and the goal. A column beside the
+## calendar, a row above it when the window is narrow.
+
+signal ride_wanted(choice: Variant)
+signal workouts_wanted
+## Opens the coach panel; `text` is put in its input.
+signal coach_wanted(text: String)
+
+const PROMPTS := ["I can't ride on Friday", "How was last week?", "Plan a new goal"]
+
+
+func _init(core: CoreProxy, chat: CoachChat, in_a_row: bool) -> void:
+	vertical = not in_a_row
+	add_theme_constant_override("separation", 16)
+	var cards := [_next(core.object("calendar")), _coach(chat), _goal(core.object("plan"))]
+	for card in cards:
+		if card:
+			if in_a_row:
+				UI.expand(card)
+				card.custom_minimum_size.x = 200
+				card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			add_child(card)
+
+
+func _next(calendar: Dictionary) -> Control:
+	var next: Variant = calendar.get("next")
+	var done_today: bool = calendar.get("is_today_done", false)
+	var parts: Array = []
+	var heading := "Next session"
+	if next:
+		heading = "Today's session" if next.date == calendar.today else "Next session · " + next.day
+	if done_today:
+		var line := UI.hbox(8, [DeviceStatus.Dot.new(Tokens.c("good"), false), UI.label("Today's session is done")])
+		line.get_child(1).add_theme_color_override("font_color", Tokens.c("good"))
+		parts.append(line)
+	if next:
+		parts.append(UI.paragraph(next.title, "Title", 1.2))
+		var words := PackedStringArray()
+		for piece in [Format.span(next.get("duration")), Format.text(next, "notes").get_slice("\n", 0)]:
+			if piece:
+				words.append(piece)
+		var workout: Variant = next.get("workout")
+		if workout and workout.get("load") != null:
+			words.append("estimated load " + Format.whole(workout.load))
+		parts.append(UI.paragraph(" · ".join(words), "Muted", 1.45))
+		if workout:
+			parts.append(ProfileView.new(workout.blocks, 64, 2.0, 2.0, "Workout profile"))
+	else:
+		parts.append(UI.paragraph("Nothing is planned.", "Muted"))
+	var buttons := UI.vbox(10)
+	if next:
+		buttons.add_child(UI.button("Ride", "Primary",
+			func() -> void: ride_wanted.emit({"session": next.id}), 46))
+	var other := UI.button("Another workout", "", func() -> void: workouts_wanted.emit(), 46)
+	var free := UI.button("Free ride", "", func() -> void: ride_wanted.emit("free"), 46)
+	buttons.add_child(UI.flow(10, [UI.expand(other), UI.expand(free)]))
+	parts.append(buttons)
+	return UI.card(heading, parts)
+
+
+func _coach(chat: CoachChat) -> Control:
+	var parts: Array = []
+	var word := chat.last_word() if chat else ""
+	if word:
+		var said := UI.paragraph(word.get_slice("\n", 0).replace("**", ""), "", 1.5)
+		said.max_lines_visible = 4
+		said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		parts.append(said)
+	var ask := UI.button("Ask your coach…", "Field", func() -> void: coach_wanted.emit(""), 46)
+	ask.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	ask.mouse_default_cursor_shape = Control.CURSOR_IBEAM
+	var arrow := UI.label("→")
+	arrow.add_theme_color_override("font_color", Tokens.c("accent"))
+	arrow.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	arrow.offset_left = -30
+	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ask.add_child(arrow)
+	parts.append(ask)
+	var pills := UI.flow(8)
+	for prompt in PROMPTS:
+		pills.add_child(UI.button(prompt, "Pill", func() -> void: coach_wanted.emit(prompt)))
+	parts.append(pills)
+	return UI.card("Coach", parts)
+
+
+func _goal(plan: Dictionary) -> Control:
+	var active: Variant = plan.get("active")
+	if not active or not active.get("goal"):
+		return null
+	var name_label := UI.paragraph(active.goal.name, "Subtitle", 1.3)
+	var date := Format.weekday_date(active.goal.date)
+	var days: Variant = active.get("days_to_goal")
+	if days != null and days >= 0:
+		date += " · in %s days" % Format.whole(days)
+	var parts: Array = [name_label, UI.label(date, "Muted")]
+	if active.get("current_week") != null:
+		parts.append(UI.paragraph("Week %d of %d of the active plan" % [
+			int(active.current_week) + 1, active.weeks.size()], "Muted"))
+	return UI.card("Goal", parts, 8)

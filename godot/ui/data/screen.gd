@@ -1,0 +1,100 @@
+class_name Screen
+extends MarginContainer
+## A page of the interface. To add one: extend this, name the areas it reads in
+## `watched`, make its controls from their content in `compose`, and register it
+## in `Shell.SCREENS`. It is made anew when one of its areas changes, when it
+## crosses a layout width, and when the theme changes, so it keeps nothing of
+## its own that a rebuild may not lose. What has the keyboard (`focus_key` meta)
+## and how far pages are scrolled (`scroll_key` meta) survive.
+
+var core: CoreProxy
+var shell: Shell
+var args := {}
+var _layout := ""
+var _pending := false
+
+
+func setup(with_core: CoreProxy, in_shell: Shell, with_args := {}) -> Screen:
+	core = with_core
+	shell = in_shell
+	args = with_args
+	return self
+
+
+func _ready() -> void:
+	core.changed.connect(_on_changed)
+	resized.connect(_on_resized)
+	_layout = layout_key()
+	refresh()
+
+
+## The areas of the core this screen draws.
+func watched() -> Array[String]:
+	return []
+
+
+## The controls of the screen as things are now.
+func compose() -> Control:
+	return Control.new()
+
+
+## Which of its layouts fits the width.
+func layout_key() -> String:
+	return ""
+
+
+## What Escape does when nothing is open above the screen.
+func escape() -> void:
+	pass
+
+
+## A control for the right end of the top bar.
+func top_bar_extra() -> Control:
+	return null
+
+
+func _on_changed(area: String) -> void:
+	if area in watched():
+		queue_refresh()
+
+
+func _on_resized() -> void:
+	var key := layout_key()
+	if key != _layout:
+		_layout = key
+		queue_refresh()
+
+
+## Refreshes once at the end of this frame, however often it is asked.
+func queue_refresh() -> void:
+	if not _pending:
+		_pending = true
+		refresh.call_deferred()
+
+
+func refresh() -> void:
+	_pending = false
+	if not is_inside_tree():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	var focus_key := ""
+	if focused and is_ancestor_of(focused):
+		focus_key = str(focused.get_meta("focus_key", ""))
+	var scrolls := {}
+	for node in find_children("*", "ScrollContainer", true, false):
+		if node.has_meta("scroll_key"):
+			scrolls[node.get_meta("scroll_key")] = [node.scroll_horizontal, node.scroll_vertical]
+	UI.clear(self)
+	add_child(compose())
+	for node in find_children("*", "", true, false):
+		if not focus_key.is_empty() and node is Control and str(node.get_meta("focus_key", "")) == focus_key:
+			node.grab_focus(true)
+			focus_key = ""
+		if node is ScrollContainer and scrolls.has(node.get_meta("scroll_key", "")):
+			_restore_scroll.call_deferred(node, scrolls[node.get_meta("scroll_key")])
+
+
+func _restore_scroll(node: ScrollContainer, to: Array) -> void:
+	if is_instance_valid(node):
+		node.scroll_horizontal = to[0]
+		node.scroll_vertical = to[1]

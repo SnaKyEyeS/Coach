@@ -1,0 +1,139 @@
+class_name UI
+## Short ways to make the controls every screen is made of. Looks come from the
+## theme (`ThemeBuilder`), by variation name.
+
+
+static func label(text: String, variation := "") -> Label:
+	var node := Label.new()
+	node.text = text
+	node.theme_type_variation = variation
+	return node
+
+
+## A label that wraps; `line` is the line height as a multiple of the size.
+static func paragraph(text: String, variation := "", line := 1.45) -> Label:
+	var node := label(text, variation)
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	node.custom_minimum_size.x = 20
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.ready.connect(func() -> void:
+		var size := node.get_theme_font_size("font_size")
+		var font := node.get_theme_font("font")
+		node.add_theme_constant_override("line_spacing", maxi(0, int(round(size * line - font.get_height(size))))))
+	return node
+
+
+## A small upper-case heading.
+static func caps(text: String) -> Label:
+	return label(text.to_upper(), "Caps")
+
+
+static func button(text: String, variation := "", pressed := Callable(), height := Tokens.TARGET) -> Button:
+	var node := Button.new()
+	node.text = text
+	node.theme_type_variation = variation
+	node.custom_minimum_size.y = height
+	node.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	node.set_meta("focus_key", text)
+	if pressed.is_valid():
+		node.pressed.connect(pressed)
+	return node
+
+
+## A square button that holds one sign.
+static func icon_button(sign_text: String, name_of: String, pressed: Callable, size := 18,
+		variation := "Quiet") -> Button:
+	var node := button(sign_text, variation, pressed)
+	node.custom_minimum_size = Vector2(Tokens.TARGET, Tokens.TARGET)
+	node.add_theme_font_size_override("font_size", size)
+	node.tooltip_text = name_of
+	node.set_meta("focus_key", name_of)
+	return node
+
+
+static func vbox(gap: int, children: Array = []) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", gap)
+	for child in children:
+		if child:
+			box.add_child(child)
+	return box
+
+
+static func hbox(gap: int, children: Array = []) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", gap)
+	for child in children:
+		if child:
+			box.add_child(child)
+	return box
+
+
+static func flow(gap: int, children: Array = []) -> HFlowContainer:
+	var box := HFlowContainer.new()
+	box.add_theme_constant_override("h_separation", gap)
+	box.add_theme_constant_override("v_separation", gap)
+	for child in children:
+		if child:
+			box.add_child(child)
+	return box
+
+
+static func margin(child: Control, left: int, top: int, right := -1, bottom := -1) -> MarginContainer:
+	var node := MarginContainer.new()
+	node.add_theme_constant_override("margin_left", left)
+	node.add_theme_constant_override("margin_top", top)
+	node.add_theme_constant_override("margin_right", left if right < 0 else right)
+	node.add_theme_constant_override("margin_bottom", top if bottom < 0 else bottom)
+	node.add_child(child)
+	return node
+
+
+static func panel(variation: String, child: Control) -> PanelContainer:
+	var node := PanelContainer.new()
+	node.theme_type_variation = variation
+	node.add_child(child)
+	return node
+
+
+## A card with its caps heading and its content under it.
+static func card(heading: String, children: Array, gap := 12, variation := "Card") -> PanelContainer:
+	var all := [caps(heading)] if heading else []
+	return panel(variation, vbox(gap, all + children))
+
+
+static func expand(node: Control, ratio := 1.0) -> Control:
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.size_flags_stretch_ratio = ratio
+	return node
+
+
+static func spacer() -> Control:
+	var node := Control.new()
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+static func rule(vertical := false) -> ColorRect:
+	var node := ColorRect.new()
+	node.color = Tokens.c("line")
+	node.custom_minimum_size = Vector2(1, 0) if vertical else Vector2(0, 1)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+static func scroll(child: Control, horizontal := false) -> ScrollContainer:
+	var node := ScrollContainer.new()
+	node.follow_focus = true
+	node.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if horizontal else ScrollContainer.SCROLL_MODE_DISABLED
+	child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.add_child(child)
+	return node
+
+
+static func clear(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()

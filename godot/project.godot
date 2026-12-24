@@ -1,0 +1,39 @@
+config_version=5
+
+[application]
+
+config/name="Coach"
+run/main_scene="res://ui/main.tscn"
+config/features=PackedStringArray("4.7")
+run/low_processor_mode=true
+
+[autoload]
+
+Core="*res://ui/data/core_proxy.gd"
+
+[coach]
+
+; Where the interface reads from: "auto" (core/core_client.gd if it exists, else
+; fixtures), "client" or "fixture". `-- --core=fixture` on the command line wins.
+core="auto"
+; A scene that fills the world slot of the ride screen; empty: the placeholder.
+world_scene=""
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/dpi/allow_hidpi=true
+window/size/min_width=960
+window/size/min_height=600
+
+[gui]
+
+timers/tooltip_delay_sec=0.4
+common/snap_controls_to_pixels=true
+
+[rendering]
+
+renderer/rendering_method="mobile"
+environment/defaults/default_clear_color=Color(0.129, 0.129, 0.129, 1)
+anti_aliasing/quality/msaa_2d=1

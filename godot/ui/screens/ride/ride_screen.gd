@@ -1,0 +1,125 @@
+extends Screen
+## The ride. Plain, or over the world slot when the ride has a world. Made anew
+## when the ride's set-up changes; every snapshot of `live_ride` only updates the
+## pieces. It fills the window whatever its size: everything scales with it.
+
+const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
+const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
+const SavedView := preload("res://ui/screens/ride/saved_view.gd")
+
+var layout: RideLayout
+var zone_bar: ZoneBar
+var overlay: Overlay
+var _by_time := false
+## The last snapshot, kept for the confirmation at the end and while the core
+## is away.
+var last_live := {}
+var last_setup := {}
+
+
+func watched() -> Array[String]:
+	return ["ride", "ride_setup", "live_ride"]
+
+
+func _ready() -> void:
+	OS.low_processor_usage_mode_sleep_usec = 6900
+	super()
+
+
+func _exit_tree() -> void:
+	OS.low_processor_usage_mode_sleep_usec = 16000
+
+
+func _on_changed(area: String) -> void:
+	if area == "live_ride":
+		_apply()
+	elif area in watched():
+		queue_refresh()
+
+
+func compose() -> Control:
+	var stage: Variant = core.content("ride")
+	var set_up: Variant = core.object("ride_setup").get("ride")
+	if set_up:
+		last_setup = set_up
+	var live: Variant = core.object("live_ride").get("ride")
+	if live:
+		last_live = live
+	layout = null
+	overlay = null
+	if stage is Dictionary and stage.has("over"):
+		var saved := SavedView.new(stage.over, last_setup, last_live)
+		saved.done.connect(func() -> void: core.act("leave_ride"))
+		return saved
+	if last_setup.is_empty():
+		var text := "Starting the ride…" if core.status() == "ready" else "Connecting to the core…"
+		var waiting := UI.label(text, "Muted")
+		waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return waiting
+	layout = RideLayout.new(last_setup, _has_world(), shell)
+	zone_bar = layout.zone_bar
+	zone_bar.by_time = _by_time
+	overlay = Overlay.new()
+	overlay.act.connect(act)
+	layout.add_child(overlay)
+	_apply.call_deferred()
+	return layout
+
+
+func _has_world() -> bool:
+	if last_setup.get("world"):
+		return true
+	return args.get("world", false)
+
+
+func _apply() -> void:
+	var live: Variant = core.object("live_ride").get("ride")
+	if live:
+		last_live = live
+	if not layout or last_live.is_empty():
+		return
+	layout.show_live(last_live)
+	var connected: bool = core.status() == "ready"
+	layout.set_stale(not connected)
+	overlay.show_state(last_live, core.status())
+
+
+func act(action: Variant) -> void:
+	core.act("act", {"action": action})
+
+
+func escape() -> void:
+	if not overlay:
+		if core.content("ride") is Dictionary:
+			core.act("leave_ride")
+		return
+	if overlay.back():
+		return
+	var progress := str(last_live.get("progress", ""))
+	if progress == "riding":
+		act("pause")
+	elif progress.begins_with("paused"):
+		act("resume")
+
+
+## Keys of the ride; true if this one was one of them.
+func handle_key(key: InputEventKey) -> bool:
+	if not overlay:
+		return false
+	match key.keycode:
+		KEY_SPACE:
+			if not key.echo:
+				act("toggle_pause")
+		KEY_UP, KEY_RIGHT:
+			act({"harder": 1})
+		KEY_DOWN, KEY_LEFT:
+			act({"harder": -1})
+		KEY_N:
+			if not key.echo:
+				act("skip_step")
+		KEY_Z:
+			zone_bar.toggle()
+			_by_time = zone_bar.by_time
+		_:
+			return false
+	return true

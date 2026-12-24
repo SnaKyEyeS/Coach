@@ -1,0 +1,361 @@
+{
+  "accept": {
+    "accept": {
+      "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+    }
+  },
+  "act": {
+    "act": {
+      "action": {
+        "harder": 1
+      }
+    }
+  },
+  "add_log_entry": {
+    "add_log_entry": {
+      "entry": {
+        "date": "2026-12-31",
+        "text": "Slept badly."
+      },
+      "source": "user"
+    }
+  },
+  "annotate_ride": {
+    "annotate_ride": {
+      "annotation": {
+        "effort": 7
+      },
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "answer_publication": {
+    "answer_publication": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
+      "publish": false
+    }
+  },
+  "answer_upload": {
+    "answer_upload": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
+      "send": true
+    }
+  },
+  "archive_plan": {
+    "archive_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
+      "is_archived": true
+    }
+  },
+  "carry_on": {
+    "carry_on": {
+      "directory": "2026-12-22T17-00-00Z",
+      "from": "same_second"
+    }
+  },
+  "check_workout": {
+    "check_workout": {
+      "json": "{\n  \"format\": \"coach-workout\",\n  \"version\": 1,\n  \"name\": \"Tempo\",\n  \"steps\": [\n    {\n      \"duration_s\": 1200,\n      \"target\": {\n        \"type\": \"steady\",\n        \"value\": 80,\n        \"unit\": \"percent_ftp\"\n      },\n      \"cue\": \"Steady\"\n    }\n  ]\n}"
+    }
+  },
+  "choose": {
+    "choose": {
+      "ride": {
+        "session": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+      }
+    }
+  },
+  "choose_intensity": {
+    "choose_intensity": {
+      "percent": 95
+    }
+  },
+  "choose_place": {
+    "choose_place": {
+      "place": {
+        "course": {
+          "library": "01a29eb2-1280-7ebb-b1d4-93d2e85a4d97"
+        }
+      }
+    }
+  },
+  "choose_power_source": {
+    "choose_power_source": {
+      "source": "power_meter"
+    }
+  },
+  "close_ride": "close_ride",
+  "coach_calls": {
+    "coach_calls": {
+      "limit": 20
+    }
+  },
+  "coach_log": {
+    "coach_log": {
+      "first": "2026-12-01",
+      "last": "2026-12-31"
+    }
+  },
+  "connect_intervals": {
+    "connect_intervals": {
+      "api_key": "the-key",
+      "athlete_id": "i12345"
+    }
+  },
+  "decline": {
+    "decline": {
+      "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f",
+      "note": "Not now."
+    }
+  },
+  "delete_course": {
+    "delete_course": {
+      "id": "01a29eb2-1280-7ebb-b1d4-93d2e85a4d97"
+    }
+  },
+  "delete_plan": {
+    "delete_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
+  "delete_ride": {
+    "delete_ride": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "delete_session": {
+    "delete_session": {
+      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+    }
+  },
+  "delete_workout": {
+    "delete_workout": {
+      "id": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
+    }
+  },
+  "discard_unfinished": {
+    "discard_unfinished": {
+      "directory": "2026-12-22T17-00-00Z"
+    }
+  },
+  "disconnect_intervals": "disconnect_intervals",
+  "dismiss_notice": {
+    "dismiss_notice": {
+      "id": 1
+    }
+  },
+  "export_plan": {
+    "export_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
+  "fill_with_demo": "fill_with_demo",
+  "fit_file": {
+    "fit_file": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "fitness_between": {
+    "fitness_between": {
+      "first": "2026-12-01",
+      "last": "2026-12-31"
+    }
+  },
+  "forget_device": {
+    "forget_device": {
+      "address": "00:11:22:33:44:55"
+    }
+  },
+  "fulfil_session": {
+    "fulfil_session": {
+      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
+      "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "import_file": {
+    "import_file": {
+      "path": "/home/rider/tempo.zwo"
+    }
+  },
+  "leave_ride": "leave_ride",
+  "library_workout": {
+    "library_workout": {
+      "id": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
+    }
+  },
+  "measure_data": "measure_data",
+  "move_session": {
+    "move_session": {
+      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
+      "to": "2026-12-31"
+    }
+  },
+  "name_device": {
+    "name_device": {
+      "address": "00:11:22:33:44:55",
+      "name": "My pedals"
+    }
+  },
+  "open_ride": {
+    "open_ride": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "override_ride": {
+    "override_ride": {
+      "overrides": {
+        "auto_pause": null,
+        "ftp_w": 190,
+        "matching": null,
+        "power_reference": null,
+        "weight_kg": null
+      }
+    }
+  },
+  "plan_overview": {
+    "plan_overview": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
+  "planned_session": {
+    "planned_session": {
+      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+    }
+  },
+  "propose_as_coach": {
+    "propose_as_coach": {
+      "draft": {
+        "changes": [
+          {
+            "move_session": {
+              "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
+              "revision": 1,
+              "to": "2026-12-31"
+            }
+          }
+        ],
+        "evidence": [
+          "You said so."
+        ],
+        "expires_at": "2026-12-25T00:00:00Z",
+        "reason": "You cannot ride on Friday."
+      }
+    }
+  },
+  "pull_profile": "pull_profile",
+  "reindex_rides": "reindex_rides",
+  "reload_worlds": "reload_worlds",
+  "remember_device": {
+    "remember_device": {
+      "address": "00:11:22:33:44:55"
+    }
+  },
+  "remove_figure": {
+    "remove_figure": {
+      "id": "01a29eb2-1280-773f-b36b-d504716f069b"
+    }
+  },
+  "reset_setting": {
+    "reset_setting": {
+      "key": "interface.zoom"
+    }
+  },
+  "restore_session": {
+    "restore_session": {
+      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+    }
+  },
+  "ride_review": {
+    "ride_review": {
+      "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
+      "points": 300
+    }
+  },
+  "ride_trace": "ride_trace",
+  "rides_between": {
+    "rides_between": {
+      "first": "2026-12-01",
+      "last": "2026-12-31"
+    }
+  },
+  "save_unfinished": {
+    "save_unfinished": {
+      "directory": "2026-12-22T17-00-00Z"
+    }
+  },
+  "schedule": {
+    "schedule": {
+      "date": "2026-12-31",
+      "workout": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
+    }
+  },
+  "search_devices": "search_devices",
+  "set_bike": {
+    "set_bike": {
+      "bike": {
+        "drag_area_m2": 0.32,
+        "drivetrain_efficiency": 0.976,
+        "is_default": false,
+        "mass_kg": 10.0,
+        "name": "Road bike",
+        "rolling_resistance": 0.004,
+        "wheel_circumference_mm": 2136
+      }
+    }
+  },
+  "set_figure": {
+    "set_figure": {
+      "from": "2026-12-01",
+      "value": {
+        "ftp_w": 200
+      }
+    }
+  },
+  "set_setting": {
+    "set_setting": {
+      "key": "interface.zoom",
+      "value": 110
+    }
+  },
+  "show_fitness": {
+    "show_fitness": {
+      "days": 90
+    }
+  },
+  "show_this_week": "show_this_week",
+  "show_weeks": {
+    "show_weeks": {
+      "from": "2026-12-01",
+      "weeks": 5
+    }
+  },
+  "skip_session": {
+    "skip_session": {
+      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+    }
+  },
+  "start_ride": "start_ride",
+  "stop_search": "stop_search",
+  "sync_now": "sync_now",
+  "undo": {
+    "undo": {
+      "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+    }
+  },
+  "use_device": {
+    "use_device": {
+      "address": "00:11:22:33:44:55",
+      "used_as": "power"
+    }
+  },
+  "weeks_between": {
+    "weeks_between": {
+      "first": "2026-12-01",
+      "last": "2026-12-31"
+    }
+  },
+  "zoom": {
+    "zoom": {
+      "zoom": "in"
+    }
+  }
+}
