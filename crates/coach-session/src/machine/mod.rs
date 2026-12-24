@@ -920,6 +920,8 @@ impl RideMachine {
         self.record(body);
         if is_trainer {
             match notice {
+                // Whatever is wanted when it comes back, it is told at once then.
+                Notice::Lost => self.control(true),
                 // Without a load there is nothing to take from it: the rider notices
                 // nothing, and it is asked for again before the next one.
                 Notice::ControlLost if self.held.is_some() => {
@@ -1170,13 +1172,17 @@ impl RideMachine {
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
+                self.resistance.command_taken(answer.order);
                 match answer.order {
                     Order::Hold(_) => self.has_trainer_back(),
                     Order::Release => self.taken = None,
                 }
                 (AnswerResult::Done, how, None)
             }
-            Reply::Kept => (AnswerResult::Kept, None, None),
+            Reply::Kept => {
+                self.resistance.command_taken(answer.order);
+                (AnswerResult::Kept, None, None)
+            }
             Reply::Failed(reason) => {
                 self.failures += 1;
                 self.resistance.forget_command();

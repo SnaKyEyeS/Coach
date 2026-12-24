@@ -55,6 +55,11 @@ pub(in crate::machine) struct Direct {
     wind_resistance: f32,
     /// How far the load has grown.
     value: f32,
+    /// How far it had grown when the trainer last took it.
+    taken: f32,
+    /// The trainer has not answered to the last load yet: until it does, no more
+    /// is asked for.
+    is_pending: bool,
     told: Told,
     is_running: bool,
     decided_at: Instant,
@@ -76,6 +81,8 @@ impl Direct {
             rolling_resistance: riding.rolling_resistance as f32,
             wind_resistance: (riding.drag_area * riding.air_density) as f32,
             value: 0.0,
+            taken: 0.0,
+            is_pending: false,
             told: Told::Unknown,
             is_running: false,
             decided_at: now,
@@ -155,8 +162,16 @@ impl Direct {
         }
     }
 
+    /// The trainer did not take the last load: it grows on from the one before.
     pub(super) fn forget_command(&mut self) {
         self.told = Told::Unknown;
+        self.value = self.value.min(self.taken);
+        self.is_pending = false;
+    }
+
+    pub(super) fn command_taken(&mut self) {
+        self.taken = self.value;
+        self.is_pending = false;
     }
 
     pub(super) fn decide(
@@ -176,6 +191,7 @@ impl Direct {
         self.decided_at = now;
         if !is_running {
             self.held_back_since = None;
+            self.is_pending = false;
             if self.told == Told::Released {
                 return Decision::Unchanged;
             }
@@ -192,7 +208,11 @@ impl Direct {
                 Scale::Slope => self.config.gradient_rise,
                 Scale::Level => self.config.level_rise,
             };
-            let seconds = passed.min(LONGEST_STEP_MS) as f32 / 1000.0;
+            let seconds = if self.is_pending {
+                0.0
+            } else {
+                passed.min(LONGEST_STEP_MS) as f32 / 1000.0
+            };
             target.min(self.value.max(target.min(0.0)) + rise * seconds)
         };
         let is_unknown = situation.is_pedalling.is_none() && target > 0.0;
@@ -204,6 +224,7 @@ impl Direct {
             return Decision::Unchanged;
         }
         self.told = Told::Value(value);
+        self.is_pending = true;
         Decision::Tell(Order::Hold(self.load(value)))
     }
 

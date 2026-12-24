@@ -232,8 +232,13 @@ impl ControlStatus {
             MatchState::Frozen(FreezeReason::Settling | FreezeReason::Collecting) => "settling",
             MatchState::Frozen(FreezeReason::LowCadence) => "eased for a slow cadence",
             MatchState::Frozen(FreezeReason::UnsteadyCadence) => "waiting for a steady cadence",
-            MatchState::Frozen(FreezeReason::TrainerNotFollowing) => "trainer at its limit",
-            MatchState::Frozen(FreezeReason::ReferenceUnexpected) => "power meter off, waiting",
+            MatchState::Frozen(FreezeReason::Interrupted) => "waiting for steady pedalling",
+            MatchState::Frozen(FreezeReason::TrainerNotFollowing) => {
+                "power does not follow the trainer"
+            }
+            MatchState::Frozen(FreezeReason::ReferenceUnexpected) => {
+                "power meter differs, checking"
+            }
             MatchState::ReferenceLost => "power meter lost, correction kept",
             MatchState::ReferenceImplausible => "power meter too low, correction kept",
         }

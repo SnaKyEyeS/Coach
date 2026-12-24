@@ -11,7 +11,7 @@ use coach_core::units::Instant;
 use coach_devices::control::Load;
 use coach_record::journal::ControllerRecord;
 
-use super::{Decision, Order, PERIOD_MS};
+use super::{Decision, Order, PERIOD_MS, Situation};
 use crate::alert::Alert;
 use crate::device::elapsed;
 
@@ -60,7 +60,13 @@ impl Erg {
         })
     }
 
-    pub(super) fn decide(&mut self, engine: &Engine, now: Instant, force: bool) -> Decision {
+    pub(super) fn decide(
+        &mut self,
+        engine: &Engine,
+        situation: &Situation,
+        force: bool,
+    ) -> Decision {
+        let now = situation.now;
         let demand = Demand::from_engine(engine);
         let segment = demand.map(|demand| demand.segment);
         if !force && segment == self.segment && now < self.due {
@@ -68,6 +74,7 @@ impl Erg {
         }
         self.segment = segment;
         self.due = Instant(now.0 + PERIOD_MS);
+        self.controller.set_trainer_lost(situation.is_trainer_lost);
         let decision = self.controller.update(demand, now);
         let diagnostics = decision.diagnostics;
         self.diagnostics = Some(diagnostics);
