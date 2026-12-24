@@ -1,32 +1,14 @@
 //! One race, told so that a person can read it.
 
-use coach_core::race::plan::Style;
 use coach_core::race::result::RiderId;
 
 use crate::Failure;
-use crate::field::{attack_at, bot, hills, race, ride};
+use crate::field::{all_kinds, hills, race, ride};
 use crate::person::{Manner, Person};
 
 /// Eleven bots of all kinds over two hills, and a person at 200 W with uneven pedalling.
 pub fn tell(seed: u32) -> Result<(), Failure> {
-    let styles = [
-        (Style::Climber, 100.0),
-        (Style::Climber, 104.0),
-        (Style::Sprinter, 98.0),
-        (Style::Sprinter, 102.0),
-        (Style::Attacker, 100.0),
-        (Style::Attacker, 96.0),
-        (Style::Steady, 104.0),
-        (Style::Steady, 98.0),
-        (Style::Steady, 92.0),
-        (Style::WheelSucker, 100.0),
-        (Style::WheelSucker, 94.0),
-    ];
-    let mut bots: Vec<_> = (1..)
-        .zip(styles)
-        .map(|(number, (style, percent))| bot(number, percent, style))
-        .collect();
-    bots[4].orders.push(attack_at(9000.0, 175.0, 50));
+    let bots = all_kinds();
     let names: Vec<String> = bots.iter().map(|bot| bot.name.clone()).collect();
     let name = |rider: RiderId| match rider {
         RiderId::Human => "YOU".to_owned(),

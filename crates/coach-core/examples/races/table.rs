@@ -9,7 +9,7 @@ use coach_core::race::result::RiderId;
 
 use crate::Failure;
 use crate::field::{
-    attack_at, bot, bots, bots_by_rank, flat, hills, long_hills, race, ride, summit,
+    all_kinds, attack_at, bot, bots, bots_by_rank, flat, hills, long_hills, race, ride, summit,
 };
 use crate::person::{Manner, Person};
 
@@ -295,6 +295,64 @@ pub fn company(races: u32) -> Result<(), Failure> {
         "Equal riders by themselves, 20 km flat, km/h",
         &told.join(", "),
         "3: +5 % or more, 5: +10 % or more",
+    );
+    Ok(())
+}
+
+/// How much of their time bots ride alone although others are near: on the level parts of 20 km
+/// with two climbs, for they lose one another on those.
+pub fn alone(races: u32) -> Result<(), Failure> {
+    const NEAR_S: f64 = 15.0;
+    let (mut all, mut near, mut joined, mut stints) = (0, 0, 0, Vec::new());
+    for seed in 0..races {
+        let mut race = race(all_kinds(), &hills()?, seed)?;
+        let mut stint = [0; 12];
+        let mut steps = 0;
+        ride(&mut race, &mut one_more(seed), |race| {
+            steps += 1;
+            if steps % 10 != 0 {
+                return;
+            }
+            let riders = race.riders();
+            let sizes: Vec<usize> = race.groups().iter().map(Vec::len).collect();
+            for view in riders.iter().filter(|view| view.ranked.time_s.is_none()) {
+                let along = view.place.along_m;
+                let RiderId::Bot(bot) = view.ranked.rider else {
+                    continue;
+                };
+                if !(8000.0..11_000.0).contains(&along) && along < 14_000.0 {
+                    continue;
+                }
+                let is_alone = view.group.and_then(|group| sizes.get(group)) == Some(&1);
+                let is_near = riders.iter().any(|other| {
+                    let away = (other.place.along_m - along).abs() / view.speed.max(3.0);
+                    other.ranked.rider != view.ranked.rider
+                        && other.ranked.time_s.is_none()
+                        && away < NEAR_S
+                });
+                all += 1;
+                if is_alone && is_near {
+                    near += 1;
+                    stint[bot] += 1;
+                } else if stint[bot] > 0 {
+                    joined += usize::from(!is_alone);
+                    stints.push(stint[bot]);
+                    stint[bot] = 0;
+                }
+            }
+        });
+    }
+    stints.sort_unstable();
+    row(
+        "All kinds, 20 km hills: alone within 15 s of others, level",
+        &format!(
+            "{:.1} % of the time, half of the stints over {} s, {} of {} end in company",
+            100.0 * f64::from(near) / f64::from(all.max(1)),
+            stints.get(stints.len() / 2).unwrap_or(&0),
+            joined,
+            stints.len(),
+        ),
+        "as little as can be",
     );
     Ok(())
 }

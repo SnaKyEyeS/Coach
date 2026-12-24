@@ -34,6 +34,29 @@ pub fn bots(count: usize, percent: f64, style: Style) -> Vec<BotPlan> {
         .collect()
 }
 
+/// Eleven bots of all kinds, from 92 to 104 %, one of them with an order to attack at 9 km.
+pub fn all_kinds() -> Vec<BotPlan> {
+    let styles = [
+        (Style::Climber, 100.0),
+        (Style::Climber, 104.0),
+        (Style::Sprinter, 98.0),
+        (Style::Sprinter, 102.0),
+        (Style::Attacker, 100.0),
+        (Style::Attacker, 96.0),
+        (Style::Steady, 104.0),
+        (Style::Steady, 98.0),
+        (Style::Steady, 92.0),
+        (Style::WheelSucker, 100.0),
+        (Style::WheelSucker, 94.0),
+    ];
+    let mut bots: Vec<_> = (1..)
+        .zip(styles)
+        .map(|(number, (style, percent))| bot(number, percent, style))
+        .collect();
+    bots[4].orders.push(attack_at(9000.0, 175.0, 50));
+    bots
+}
+
 /// An attack so many metres into the race.
 pub fn attack_at(metres: f64, percent: f64, seconds: u32) -> Order {
     Order::Attack(Attack {
