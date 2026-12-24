@@ -77,9 +77,9 @@ pub(super) const FINALE: Duration = Duration::from_secs(40);
 /// Giving up the front in the last [`LAST_TURNS`].
 pub(super) const LETS_OTHERS_LEAD: f64 = 0.15;
 /// Trying it alone late, for each 1 of strength above [`AS_STRONG`].
-pub(super) const GOING_LATE: f64 = 0.4;
+pub(super) const GOING_LATE: f64 = 0.5;
 /// Up to this strength one thinks that one is as strong as the others.
-pub(super) const AS_STRONG: f64 = 0.07;
+pub(super) const AS_STRONG: f64 = 0.05;
 
 // Places on the road, in metres, and speeds, in m/s.
 
