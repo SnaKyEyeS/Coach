@@ -40,7 +40,8 @@ func _material(shader: String, params := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + shader + ".gdshader")
 	var all := {"light_dir": LIGHT.normalized(), "haze_colour": Color("#4d727a"), "glow_colour": Color("#a9b58c"),
-		"haze_near": 150.0, "haze_far": 3800.0, "haze_max": 0.7}
+		"haze_near": 150.0, "haze_far": 3800.0, "haze_max": 0.7,
+		"away_air": Color(0.66, 0.47, 0.55, 0.6)}
 	all.merge(params, true)
 	for k in all:
 		m.set_shader_parameter(k, all[k])
@@ -123,7 +124,8 @@ func sky_material() -> Material:
 		lines.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), c[3]))
 	for k: Array in [["top", Color("#102b3d")], ["middle", Color("#2f6068")], ["horizon", Color("#8ea891")],
 			["below", Color("#54797f")], ["glow", Color("#f0dc9e")], ["cloud", GOLD],
-			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["lines", lines]]:
+			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["lines", lines],
+			["belt", Color(0.82, 0.55, 0.57, 0.8)]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
 
@@ -131,7 +133,8 @@ func sky_material() -> Material:
 func ground_material(_l: Landscape) -> Material:
 	return _material("ground", {"valley": Color("#1d4650"), "slope": Color("#1b3f47"), "high": Color("#2c5357"),
 		"wood": Color("#112e38"), "line": Color("#4f8272"), "scree": Color("#6f9089"), "sunlit": Color("#d9c48a"), "haze_max": 0.55,
-		"pasture": Color("#4f6b45"), "snow": Color("#cfd2b0"), "snow_from": 330.0})
+		"pasture": Color("#4f6b45"), "snow": Color("#cfd2b0"), "snow_from": 330.0, "east_from": 330.0,
+		"east_grass": Color("#5c7446"), "east_gold": Color("#a98d48"), "east_rose": Color("#8d5650")})
 
 
 func road_material(_surface: int) -> Material:

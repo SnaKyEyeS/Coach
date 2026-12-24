@@ -1,45 +1,85 @@
 #!/usr/bin/env python3
-"""Writes route.json: Poster Country. A closed lap of about 13 km over gentle
-rollers, starting down the long poplar avenue towards the evening sun."""
+"""Writes route.json: Poster Country. A closed lap of about 13 km that winds
+and rolls: west along the southern side, at the low sun, over a crest down into
+the village, through wheat and sunflowers, up to the windmills, and home along
+the northern side."""
 import json
 import math
 from pathlib import Path
 
-RADIUS = 1780.0
-COUNT = 190
-# Where the lap starts on the figure: the road there heads west, at the sun.
-START = math.radians(80.0)
-STRETCHES = [("avenue", 0.11), ("village", 0.07), ("wheat", 0.13), ("orchard", 0.11), ("windmills", 0.13),
-             ("sunflowers", 0.11), ("copses", 0.14), ("alley", 0.08), ("farm", 0.12)]
+HALF_X, HALF_Z = 2350.0, 900.0
+SQUARE = 0.78  # below 1: longer, straighter sides than an ellipse
+SWELL = 1.22  # how much the heights of PROFILE are stretched
+START = math.radians(48.0)
+STRETCHES = [("avenue", 0.10), ("village", 0.07), ("wheat", 0.16), ("sunflowers", 0.12), ("windmills", 0.12),
+             ("orchard", 0.11), ("copses", 0.13), ("alley", 0.08), ("farm", 0.11)]
+# Height of the road: (stretch, fraction of it, metres). The crest at the end of
+# the avenue shows the village below; the windmill crest shows the whole plain.
+PROFILE = [("avenue", 0.0, 14), ("avenue", 0.32, 27), ("avenue", 0.42, 19), ("avenue", 0.72, 46),
+           ("village", 0.2, 9), ("village", 0.65, 14), ("village", 1.0, 12),
+           ("wheat", 0.22, 30), ("wheat", 0.40, 17), ("wheat", 0.66, 36), ("wheat", 0.88, 18),
+           ("sunflowers", 0.28, 33), ("sunflowers", 0.52, 19), ("sunflowers", 0.80, 30), ("sunflowers", 1.0, 24),
+           ("windmills", 0.45, 56), ("windmills", 0.66, 48), ("windmills", 0.84, 58),
+           ("orchard", 0.45, 24), ("orchard", 0.75, 33),
+           ("copses", 0.10, 18), ("copses", 0.36, 36), ("copses", 0.60, 17), ("copses", 0.85, 31),
+           ("alley", 0.45, 14), ("farm", 0.02, 30), ("farm", 0.35, 13), ("farm", 0.64, 28), ("farm", 0.86, 11)]
 
 
-def radius(a: float) -> float:
-    # The quick terms wind the road between the fields, gently on the avenue.
-    return RADIUS * (1.0 + 0.16 * math.sin(3 * a + 0.6) + 0.045 * math.sin(7 * a + 1.0) + 0.016 * math.sin(13 * a)
-                     + 0.0085 * math.sin(23 * a + 2.0) + 0.004 * math.sin(37 * a))
+def shape(a: float) -> tuple:
+    c, s = math.cos(a), math.sin(a)
+    return (HALF_X * math.copysign(abs(c) ** SQUARE, c), HALF_Z * math.copysign(abs(s) ** SQUARE, s))
+
+
+def lengths(points: list) -> list:
+    along = [0.0]
+    for p, q in zip(points, points[1:] + points[:1]):
+        along.append(along[-1] + math.dist(p, q))
+    return along
+
+
+def bend(points: list, step: float) -> list:
+    """The figure resampled every `step` metres, each point pushed aside."""
+    along = lengths(points)
+    total = along[-1]
+    closed = points + points[:1]
+    count = round(total / step)
+    waves = [(round(total / 215.0), 9.0, 4.1), (round(total / 330.0), 16.0, 2.0), (round(total / 540.0), 26.0, 0.0), (round(total / 980.0), 52.0, 1.3), (round(total / 2300.0), 60.0, 2.6)]
+    out = []
+    i = 0
+    for k in range(count):
+        s = total * k / count
+        while along[i + 1] < s:
+            i += 1
+        (x0, z0), (x1, z1) = closed[i], closed[i + 1]
+        t = (s - along[i]) / (along[i + 1] - along[i])
+        d = math.dist((x0, z0), (x1, z1))
+        aside = sum(h * math.sin(math.tau * n * s / total + ph) for n, h, ph in waves)
+        out.append((x0 + (x1 - x0) * t - (z1 - z0) / d * aside, z0 + (z1 - z0) * t + (x1 - x0) / d * aside))
+    return out
+
+
+def height(s: float, keys: list, total: float) -> float:
+    keys = [(keys[-1][0] - total, keys[-1][1])] + keys + [(keys[0][0] + total, keys[0][1])]
+    for (s0, y0), (s1, y1) in zip(keys, keys[1:]):
+        if s0 <= s < s1:
+            return y0 + (y1 - y0) * (1.0 - math.cos(math.pi * (s - s0) / (s1 - s0))) / 2.0
+    return keys[-1][1]
 
 
 def main() -> None:
-    flat = []
-    for i in range(COUNT):
-        a = START + math.tau * i / COUNT
-        flat.append((radius(a) * math.cos(a), radius(a) * math.sin(a)))
-    along = [0.0]
-    for p, q in zip(flat, flat[1:] + flat[:1]):
-        along.append(along[-1] + math.dist(p, q))
-    length = along[-1]
-    # Whole numbers of waves round the lap, so that the seam is smooth.
-    waves = [(round(length / 430.0), 5.0, 0.0), (round(length / 1550.0), 7.0, 1.0), (round(length / 230.0), 1.0, 2.0)]
-    points = []
-    for (x, z), s in zip(flat, along):
-        y = 16.0 + sum(h * math.sin(math.tau * n * s / length + ph) for n, h, ph in waves)
-        points.append([round(x), round(z), round(y, 1)])
-    scenery = []
+    flat = bend([shape(START + math.tau * i / 720) for i in range(720)], 48.0)
+    along = lengths(flat)
+    total = along[-1]
+    spans = {}
     s = 0.0
     for name, share in STRETCHES:
-        scenery.append({"kind": name, "from": round(s), "to": round(s + share * length)})
-        s += share * length
+        spans[name] = (s, s + share * total)
+        s += share * total
+    keys = sorted((spans[n][0] + f * (spans[n][1] - spans[n][0]), 24 + SWELL * (y - 24)) for n, f, y in PROFILE)
+    points = [[round(x, 1), round(z, 1), round(height(a, keys, total), 1)] for (x, z), a in zip(flat, along)]
+    scenery = [{"kind": n, "from": round(a), "to": round(b)} for n, (a, b) in spans.items()]
     scenery[-1]["to"] = 99999
+    place = lambda n, f: round(spans[n][0] + f * (spans[n][1] - spans[n][0]))
     data = {
         "comment": "Generated by make_route.py; edit that.",
         "loop": True,
@@ -47,12 +87,14 @@ def main() -> None:
         "surfaces": [{"from": 0, "to": 99999, "surface": "tarmac"}],
         "scenery": scenery,
         "water": [],
-        "capture": [{"name": n, "at": a} for n, a in [
-            ("1-avenue", 420), ("2-avenue-sun", 1250), ("3-village", 1450), ("4-wheat", 3000), ("5-orchard", 4500),
-            ("6-windmill", 5420), ("7-sunflowers", 7300), ("8-copses", 8800), ("9-farm", 11800)]],
+        "capture": [{"name": n, "at": place(k, f)} for n, k, f in [
+            ("1-avenue", "avenue", 0.3), ("2-crest-village", "avenue", 0.82), ("3-village", "village", 0.45),
+            ("4-wheat", "wheat", 0.55), ("5-sunflowers", "sunflowers", 0.4), ("6-windmills", "windmills", 0.17),
+            ("7-plain", "windmills", 0.86), ("8-copses", "copses", 0.25), ("9-farm", "farm", 0.5)]],
     }
     Path(__file__).with_name("route.json").write_text(json.dumps(data) + "\n")
-    print("length about", round(length))
+    worst = max(abs(q[2] - p[2]) / max(math.dist(p[:2], q[:2]), 1.0) for p, q in zip(points, points[1:]))
+    print("length about", round(total), "steepest", round(worst * 100, 1), "%")
     for e in scenery:
         print(e)
 

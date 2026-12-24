@@ -16,6 +16,12 @@ uniform float sun_down_to = 430.0;  // how far down the flanks the first sun has
 uniform vec3 pasture : source_color = vec3(0.25, 0.36, 0.22);
 uniform vec3 snow : source_color = vec3(0.82, 0.8, 0.64);
 uniform float snow_from = 100000.0;
+// East of this line (world x) the morning is already on the land: warmer
+// slopes, and a chequer of meadows on the level ground.
+uniform float east_from = 1e9;
+uniform vec3 east_grass : source_color = vec3(0.33, 0.43, 0.27);
+uniform vec3 east_gold : source_color = vec3(0.6, 0.5, 0.27);
+uniform vec3 east_rose : source_color = vec3(0.5, 0.33, 0.3);
 
 varying vec3 wp;
 varying vec3 wn;
@@ -51,6 +57,30 @@ void fragment() {
 
 	float far = length(wp - CAMERA_POSITION_WORLD);
 
+	float east = smoothstep(east_from, east_from + 350.0, wp.x);
+	if (east_from < 1e8) {
+		// And over the col, and along the floor towards home.
+		east = max(east, smoothstep(-200.0, 100.0, wp.x) * (1.0 - smoothstep(-1400.0, -1300.0, wp.z)));
+		east = max(east, smoothstep(-150.0, 100.0, wp.x) * smoothstep(1100.0, 1500.0, wp.z));
+	}
+	if (east > 0.0) {
+		float level_ground = smoothstep(0.88, 0.95, n.y) * (1.0 - smoothstep(130.0, 210.0, h));
+		vec3 warm = mix(east_grass, east_gold, smoothstep(90.0, 300.0, h) * 0.8);
+		warm *= lit > 0.1 ? 1.12 : 0.78;
+		col = mix(col, warm, east * (1.0 - woodness * 0.8) * 0.62);
+		vec2 f = mat2(vec2(0.92, 0.39), vec2(-0.39, 0.92)) * wp.xz / vec2(58.0, 38.0);
+		f.x += 0.5 * step(0.5, fract(f.y * 0.5));
+		vec2 plot = floor(f);
+		float pick = hash21(plot + 41.0);
+		vec3 crop = pick < 0.3 ? east_gold : pick < 0.45 ? east_rose : pick < 0.75 ? east_grass : col;
+		vec2 in_plot = fract(f);
+		// Rows along each plot, and a dark hedge line round it.
+		crop *= 1.0 - 0.14 * stripe(in_plot.y * 9.0 + pick, 0.45) * drawable(f.y * 9.0);
+		float edge = max(1.0 - smoothstep(0.02, 0.05, in_plot.x), 1.0 - smoothstep(0.03, 0.08, in_plot.y));
+		crop = mix(crop, wood, edge * 0.8 * drawable(f.x * 8.0));
+		col = mix(col, crop, east * level_ground * (1.0 - woodness));
+	}
+
 	// Gullies down the flank and the ribs between them, pastures and snow:
 	// broad shapes of value, so that the mountain has a drawing from afar.
 	float flank = smoothstep(75.0, 130.0, h) * smoothstep(0.015, 0.06, 1.0 - n.y);
@@ -68,6 +98,8 @@ void fragment() {
 	float crest = smoothstep(sun_down_to, sun_down_to + 210.0, h + 90.0 * (broad.z - 0.5))
 		* smoothstep(120.0, 420.0, far);
 	col = mix(col, sunlit, crest * smoothstep(0.25, 0.65, lit) * 0.42);
+	// Down the far valley the sun has reached lower.
+	col = mix(col, sunlit, east * smoothstep(110.0, 260.0, h + 90.0 * (broad.z - 0.5)) * smoothstep(0.2, 0.6, lit) * 0.38);
 
 	// Rock bands across the steep flanks, in broken lengths.
 	float bed = (wp.y + 22.0 * rise) / 47.0;

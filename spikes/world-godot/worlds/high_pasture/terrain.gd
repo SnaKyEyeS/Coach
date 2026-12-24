@@ -2,6 +2,7 @@ extends Terrain
 ## The ground in square tiles, finer near the road, the tarns' water and the road.
 
 const TILE := 192.0
+const Batch := preload("../../kits/paintedsky/batch.gd")
 
 var _tiles: Array = []  # [origin, step]
 
@@ -39,6 +40,9 @@ func finish(parent: Node3D) -> void:
 	_ground = world.ground_material(land)
 	for r: Array in _built:
 		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground)
+	# Whole, the ground is far more draw calls than triangles: join the tiles.
+	Batch.weld(parent, parent.get_children().filter(func(n: Node) -> bool:
+		return n is MeshInstance3D and n.material_override == _ground), TILE * 3.0)
 	_road(parent)
 	for n in land.lakes.size():
 		var lake: Array = land.lakes[n]

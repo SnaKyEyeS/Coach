@@ -46,7 +46,7 @@ func solid() -> ShaderMaterial:
 
 func land_rules() -> Dictionary:
 	var rules := super.land_rules()
-	rules.merge({"relief": 9.0, "rise": 30.0, "valley_slope": 0.0, "bank": 0.25,
+	rules.merge({"relief": 9.0, "rise": 30.0, "valley_slope": 0.0, "bank": 0.25, "falls": {"rise": 42.0},
 		"ridges": [[2500.0, 40.0, 40.0], [3200.0, 90.0, 60.0], [4300.0, 160.0, 90.0]]}, true)
 	return rules
 
@@ -83,9 +83,38 @@ func sky_material() -> Material:
 	return m
 
 
-func ground_material(_l: Landscape) -> Material:
-	return _material("floor", {"ground": Color("#1a3b3f"), "moss": Color("#1f4543"), "pool": Color("#55774f"),
-		"line": Color("#4f8a70")})
+## The floor of each stretch, in the route's order: ground, moss, pool of light.
+const FLOORS := [
+	["#1a3b3f", "#1f4543", "#55774f"],  # cathedral
+	["#66844a", "#769150", "#c6bf6c"],  # glade, in the sun
+	["#122a36", "#16313d", "#3c5f66"],  # hollow, cold and deep
+	["#54392f", "#684535", "#b07c46"],  # beeches, last year's leaves
+	["#182c42", "#1d3449", "#4c5c6e"],  # lanterns, evening blue
+	["#24472f", "#2d5434", "#728c4c"],  # fallen, all moss
+	["#33484c", "#3c555a", "#849a8a"],  # boulders, stone grey
+	["#5a4850", "#6b5358", "#b8905e"],  # rise, heather
+]
+
+
+func ground_material(l: Landscape) -> Material:
+	# The lap goes once round the origin, so a place's bearing says which
+	# stretch of floor it is.
+	var route := l.route
+	var bearing := func(s: float) -> float:
+		var p := route.point(s)
+		return atan2(p.z, p.x)
+	var first: float = bearing.call(0.0)
+	var ends := PackedFloat32Array()
+	for e: Dictionary in route.data.scenery:
+		ends.append(fposmod(bearing.call(minf(e.to, route.length - 1.0)) - first, TAU))
+	ends[ends.size() - 1] = TAU
+	var colours := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	for row: Array in FLOORS:
+		for i in 3:
+			var c := Color(row[i]).srgb_to_linear()
+			colours[i].append(Vector3(c.r, c.g, c.b))
+	return _material("floor", {"first": first, "ends": ends, "grounds": colours[0], "mosses": colours[1],
+		"pools": colours[2], "line": Color("#4f8a70")})
 
 
 func road_material(_surface: int) -> Material:
@@ -130,18 +159,23 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"tuft_gold1": kit = Kit.tuft(Color("#b39442"), Color("#efd888"), 7, 3, 0.05, variant)
 		"tuft_coral0": kit = Kit.tuft(Color("#a9523f"), Color("#e8825c"), 15, 5, 0.022, variant)
 		"tuft_coral1": kit = Kit.tuft(Color("#a9523f"), Color("#e8825c"), 7, 3, 0.05, variant)
+		"crown": kit = Kit.fir(Color("#1d4640") if variant == 0 else Color("#3a6248"), 5, 7, variant)
 		"rock": kit = Kit.rock(Color("#2c5254") if variant == 0 else Color("#3f6658"), variant)
 		_:
 			push_error("unknown kind " + kind)
 			return null
 	var m := solid()
+	# The wood seen from above keeps its colour much further than the wood one
+	# rides through.
+	if kind == "crown":
+		m = _material("solid", {"haze_near": 110.0, "haze_far": 1600.0, "haze_max": 0.8})
 	return kit.build(func(_n: String) -> Material: return m)
 
 
 func plant_jobs() -> Array[Callable]:
 	_scatter = Scatter.new(_land)
 	var s := _scatter
-	return [s.verges.bind(0), s.verges.bind(1), s.trees, s.depths.bind(0), s.depths.bind(1), s.depths.bind(2),
+	return [s.verges.bind(0), s.verges.bind(1), s.trees, s.canopy, s.depths.bind(0), s.depths.bind(1), s.depths.bind(2),
 		s.depths.bind(3)]
 
 

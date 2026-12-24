@@ -50,6 +50,26 @@ func quality_rules(_quality: String) -> Dictionary:
 	return {}
 
 
+## The material of the rider's shadow. By default flat and hard-edged in the
+## colour and strength of the world's rider_material("shadow"). A kit styles it
+## with a shader that includes core/shaders/rider_shadow.gdshaderinc.
+func rider_shadow() -> Material:
+	var mat := ShaderMaterial.new()
+	mat.shader = load(World.root().path_join("core/shaders/rider_shadow.gdshader"))
+	var own := rider_material("shadow") as ShaderMaterial
+	if own:
+		for pair: Array in [["colour", "shadow_colour"], ["strength", "shadow_strength"]]:
+			var value: Variant = own.get_shader_parameter(pair[0])
+			if value != null:
+				mat.set_shader_parameter(pair[1], value)
+	return mat
+
+
+## How much of the rider's shadow shows at `s`: 0 where he is in shade already.
+func shadow_amount(_s: float) -> float:
+	return 1.0
+
+
 ## Landform rules, read by Landscape and Terrain. Override and merge.
 func land_rules() -> Dictionary:
 	return {

@@ -45,6 +45,40 @@ static func build(parent: Node3D, land: Land, cliffs: Cliffs, mat: Material) -> 
 	_bridges(parent, land, mat)
 	_street(parent, land, mat)
 	_wayside(parent, land, mat)
+	_far_balcony(parent, land, mat)
+
+
+## The balcony road as the valley sees it: a pale wall along its outer edge,
+## drawn only from far off, where the road itself is too thin to find.
+static func _far_balcony(parent: Node3D, land: Land, mat: Material) -> void:
+	var to := 0.0
+	for z: Array in land.zones:
+		if z[0] == "balcony":
+			to = z[2]
+	var from := 0.0
+	while from < to - 200.0:
+		var middle := land.route.point(from + 100.0)
+		var kit := MeshKit.new()
+		var s := from
+		while s < from + 200.0:
+			if not (land.in_mark("tunnel", s, 4.0) or land.in_mark("waterfall", s, 4.0)):
+				var side := land.open_side(s)
+				var a := land.route.point(s) + land.route.right(s) * side * 2.6 - middle
+				var b := land.route.point(s + 8.0) + land.route.right(s + 8.0) * side * 2.6 - middle
+				var out := land.route.right(s) * side
+				var up := Vector3(0, 1.6, 0)
+				var down := Vector3(0, -4.5, 0)
+				Kit.panel(kit, a, b, b + up, a + up, out, Color("#fbeac0"))
+				if int(s / 8.0) % 3 != 0:
+					Kit.panel(kit, a + down, a.lerp(b, 0.55) + down, a.lerp(b, 0.55), a, out, Color("#8a5560"))
+			s += 8.0
+		var mi := MeshInstance3D.new()
+		mi.mesh = kit.build(func(_n: String) -> Material: return mat)
+		mi.position = middle
+		mi.visibility_range_begin = 330.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		from += 200.0
 
 
 ## A house of the valley, its front (+z) with everything that makes it one: a
@@ -113,7 +147,35 @@ static func _chapel(parent: Node3D, land: Land, mat: Material) -> void:
 	Kit.house(kit, Vector3.ZERO, 0.0, 6.0, 4.2, 3.2, CHURCH_WALL, Color(ROOFS[0]), WINDOW)
 	Kit.house(kit, Vector3(-3.4, 0, 0), 0.0, 1.9, 1.9, 5.0, CHURCH_WALL, SPIRE, WINDOW)
 	Kit.cone(kit, Vector3(-3.4, 5.6, 0), 1.35, 4.2, 4, SPIRE, 0.0, PI / 4)
+	# A porch over the door on the road's side, a bell in its little arch and
+	# two dark cypresses to stand by it.
+	var z := -side * 2.1
+	var deep := -side * 1.5
+	for x: float in [-0.9, 0.9]:
+		kit.box(Kit.S, Vector3(x, 1.1, z + deep), Vector3(0.18, 2.3, 0.18), Color("#8a5a4c"))
+	for x: float in [-1.0, 1.0]:
+		Kit.panel(kit, Vector3(0, 3.0, z), Vector3(0, 3.0, z + deep * 1.2), Vector3(x * 1.3, 2.2, z + deep * 1.2),
+			Vector3(x * 1.3, 2.2, z), Vector3(x, 1, 0), Color(ROOFS[1]))
+	Kit.face(kit, Vector3(-1.3, 2.2, z + deep), Vector3(0, 3.0, z + deep), Vector3(1.3, 2.2, z + deep), Vector3(0, 0, -side),
+		CHURCH_WALL)
+	var door := z - side * 0.08
+	Kit.panel(kit, Vector3(-0.55, 0, door), Vector3(0.55, 0, door), Vector3(0.55, 1.9, door), Vector3(-0.55, 1.9, door),
+		Vector3(0, 0, -side), Color("#6d4a55"))
+	for x: float in [1.5, 2.3]:
+		Kit.panel(kit, Vector3(x, 1.1, door), Vector3(x + 0.4, 1.1, door), Vector3(x + 0.4, 2.2, door), Vector3(x, 2.2, door),
+			Vector3(0, 0, -side), WINDOW)
+	kit.box(Kit.S, Vector3(3.0, 3.75, 0), Vector3(0.2, 1.2, 0.3), CHURCH_WALL)
+	kit.box(Kit.S, Vector3(2.2, 3.75, 0), Vector3(0.2, 1.2, 0.3), CHURCH_WALL)
+	Kit.cone(kit, Vector3(2.6, 4.3, 0), 0.75, 0.6, 4, Color(ROOFS[0]), 0.0, PI / 4)
+	kit.box(Kit.S, Vector3(2.6, 3.8, 0), Vector3(0.34, 0.4, 0.34), Color("#d9a441"))
 	_add(parent, kit, mat, at, yaw)
+	var cypress := Kit.poplar(Color("#335a4c"), Color("#4a3346"), 0)
+	for e: Array in [[-6.0, 8.6, 9.0], [5.2, 9.6, 7.5], [6.6, 10.4, 10.5]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = cypress.build(func(_n: String) -> Material: return mat)
+		mi.position = land.route.point(s + e[0]) + land.route.right(s + e[0]) * side * e[1] + Vector3(0, -0.4, 0)
+		mi.scale = Vector3.ONE * e[2]
+		parent.add_child(mi)
 
 
 ## A low wall round the outer edge and a bench looking down the valley.
@@ -248,6 +310,20 @@ static func _street(parent: Node3D, land: Land, mat: Material) -> void:
 				Color(WALLS[i % 3]), Color(ROOFS[(i * 2) % 3]), rng)
 			_add(parent, kit, mat, spot[0], spot[1])
 			i += 1
+			# A second house behind, between and higher, and a garden fence.
+			spot = _spot(land, s + 7.0, side, rng.randf_range(21.0, 31.0))
+			if rng.randf() < 0.6 and not land.over_water(spot[0]) and land.route.nearest(spot[0].x, spot[0].z, 20.0)[0] >= 17.0:
+				kit = MeshKit.new()
+				_chalet(kit, rng.randf_range(6.5, 9.0), rng.randf_range(5.0, 6.0), rng.randf_range(5.0, 7.0),
+					Color(WALLS[(i + 1) % 3]), Color(ROOFS[i % 3]), rng)
+				_add(parent, kit, mat, spot[0], spot[1] + rng.randf_range(-0.6, 0.6))
+			spot = _spot(land, s, side, 5.4)
+			if not land.over_water(spot[0]):
+				kit = MeshKit.new()
+				for k in 9:
+					kit.box(Kit.S, Vector3(k * 0.6 - 2.4, 0.45, 0), Vector3(0.09, 0.9, 0.06), Color("#f3e3bd"))
+				kit.box(Kit.S, Vector3(0, 0.66, 0), Vector3(5.0, 0.09, 0.05), Color("#e6d3ac"))
+				_add(parent, kit, mat, spot[0], spot[1])
 		s += 14.0
 	var mid: float = lerpf(span[0], span[1], 0.55)
 	var spot := _spot(land, mid, -1.0, 27.0)

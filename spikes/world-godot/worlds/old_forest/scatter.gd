@@ -7,6 +7,7 @@ const Kit := preload("../../kits/patterned/kit.gd")
 const BARK := Color("#10262d")
 const BOUGH := Color("#1b454a")
 const CROWN := Color("#0c2129")
+const CREST := 36.0  ## road height above which the rise looks out
 
 var land: Landscape
 var route: Route
@@ -43,7 +44,7 @@ static func giant(variant: int, detail: int) -> MeshKit:
 	var boughs: int = [3, 6, 9][detail]
 	for i in boughs:
 		var a := i * 2.4 + variant * 1.3
-		var y := 5.4 + i * 19.0 / boughs + rng.randf_range(-0.8, 0.8)
+		var y := 7.6 + i * 17.0 / boughs + rng.randf_range(-0.8, 0.8)
 		var dir := Vector3(cos(a), 0, sin(a))
 		Kit.bough(kit, dir * 0.6 + Vector3(0, y, 0), dir, rng.randf_range(6.5, 9.5), [4, 7, 11][detail], BOUGH, rng)
 	var crowns: int = [2, 4, 6][detail]
@@ -59,7 +60,7 @@ static func beech(variant: int, detail: int) -> MeshKit:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 720 + variant
 	var pale := Color("#6c8478") if variant == 0 else Color("#5d756c")
-	Kit.trunk(kit, 0.42, 22.0, 8 if detail > 0 else 5, pale, Kit.BEDDED, rng, 3)
+	Kit.trunk(kit, 0.42, 22.0, 8 if detail > 0 else 5, pale, Kit.BEECH, rng, 3)
 	for i in 2 + detail:
 		var a := i * 2.2 + variant
 		var from := Vector3(0, 8.0 + i * 2.6, 0)
@@ -208,6 +209,8 @@ func trees(p: Planting) -> void:
 						if _clear(at, 7.0):
 							_fir(p, at, rng.randf_range(6.0, 14.0))
 				"rise":
+					if side == land.open_side(here) and route.point(here).y > CREST:
+						continue
 					if turn % 21 == 0:
 						var at := _beside(here, side, rng.randf_range(7.0, 11.0))
 						if _clear(at, 6.0):
@@ -216,6 +219,30 @@ func trees(p: Planting) -> void:
 						var at := _beside(here, side, rng.randf_range(12.0, 40.0))
 						if _clear(at, 10.0):
 							_fir(p, at, rng.randf_range(4.0, 9.0))
+
+
+## What the crest of the rise looks down on: the tops of the wood, crown
+## against crown, out to where the mist takes them.
+func canopy(p: Planting) -> void:
+	var rng := p.rng
+	var s := 0.0
+	while s < route.length:
+		var here := s
+		s += 9.0
+		if route.scenery(here) != "rise" or route.point(here).y < CREST - 8.0:
+			continue
+		var side := land.open_side(here)
+		var road := route.point(here).y
+		var d := rng.randf_range(10.0, 16.0)
+		while d < 260.0:
+			var at := _beside(here + rng.randf() * 9.0, side, d + rng.randf_range(-4.0, 4.0))
+			d += 11.0 + d * 0.03
+			# No tip may stand up into the road's own height.
+			var height := minf(rng.randf_range(10.0, 19.0), road - 4.0 - d * 0.02 - at.y)
+			if height < 4.0 or not _clear(at, height * 0.45 + 3.0):
+				continue
+			p.put("crown", p.xform(at, Vector3(height * 1.3, height, height * 1.3), rng.randf() * TAU), 96, 0.0, 900.0,
+				Color(rng.randf_range(0.3, 0.7), 0, 0, 0))
 
 
 ## The wood behind: giants and young firs over the whole land, thinner far from
@@ -240,13 +267,23 @@ func depths(p: Planting, quarter: int) -> void:
 			if near < 27.0 or near >= 70.0 and rng.randf() > 0.4:
 				continue
 			var kind := route.scenery(route.nearest(px, pz, 70.0)[1]) if near < 70.0 else ""
-			if kind == "glade" and near < 60.0:
+			if kind == "glade" and near < 110.0:
 				continue
 			# Clearings, so that there are depths to look into.
 			var thick := n.get_noise_2d(px, pz)
 			if thick < -0.12:
 				continue
 			var at := Vector3(px, land.height(px, pz) - 0.4, pz)
+			# Up on the rise only young firs that end below the road, on the
+			# side that looks out, so that the eye passes over them.
+			if near < 70.0 and kind == "rise":
+				var n_at := route.nearest(px, pz, 70.0)
+				var road := route.point(n_at[1]).y
+				if road > CREST and n_at[2] == land.open_side(n_at[1]):
+					var height := minf(rng.randf_range(5.0, 12.0), road - 3.0 - at.y)
+					if height > 3.0:
+						_fir(p, at, height)
+					continue
 			if thick > 0.22 and near < 120.0:
 				_giant(p, at, rng.randf_range(0.6, 1.0))
 			else:

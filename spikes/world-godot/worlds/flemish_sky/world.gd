@@ -6,6 +6,7 @@ extends World
 const Kit := preload("../../kits/paintedsky/kit.gd")
 const Cloudscape := preload("../../kits/paintedsky/cloudscape.gd")
 const Hour := preload("../../kits/paintedsky/hour.gd")
+const Batch := preload("../../kits/paintedsky/batch.gd")
 const Section := preload("section.gd")
 const Polder := preload("polder.gd")
 const Structures := preload("structures.gd")
@@ -48,6 +49,8 @@ var _church_mats: Array[ShaderMaterial] = []
 var _sails: Node3D
 var _mill: Node3D
 var _tower: Node3D
+var _props: Batch
+var _trees := {}  # variant -> Array[Transform3D]
 var _barges: Array = []  # [node, home s, offset right]
 var _route: Route
 
@@ -231,31 +234,31 @@ func mesh(kind: String, variant: int) -> Mesh:
 	match kind:
 		"tuft":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 19, 0.42, 0.058, 0.33, 0.65, variant)
+			Kit.tuft(kit, "grass", 42, 0.42, 0.058, 0.48, 0.65, variant)
 		"tuft_long":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 16, 0.74, 0.076, 0.3, 0.5, variant)
+			Kit.tuft(kit, "grass", 36, 0.74, 0.076, 0.46, 0.5, variant)
 		"tuft_short":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 16, 0.2, 0.034, 0.3, 0.8, variant)
+			Kit.tuft(kit, "grass", 36, 0.2, 0.034, 0.4, 0.8, variant)
 		"tuft_mid":
 			kit = MeshKit.new()
-			Kit.tuft(kit, "grass", 9, 0.5, 0.16, 0.38, 0.6, variant)
+			Kit.tuft(kit, "grass", 22, 0.5, 0.16, 0.6, 0.6, variant)
 		"tuft_far":
 			kit = MeshKit.new()
 			Kit.tuft(kit, "grass", 7, 0.55, 0.22, 0.7, 0.55, variant)
 		"flower_white":
 			kit = MeshKit.new()
-			Kit.flowers(kit, "flower_white", 9, 0.82, 0.055, 7, 0.3, variant)
+			Kit.flowers(kit, "flower_white", 13, 0.82, 0.055, 7, 0.4, variant)
 		"flower_red":
 			kit = MeshKit.new()
-			Kit.flowers(kit, "flower_red", 6, 0.62, 0.055, 5, 0.4, variant)
+			Kit.flowers(kit, "flower_red", 9, 0.62, 0.055, 5, 0.52, variant)
 		"flower_orange":
 			kit = MeshKit.new()
-			Kit.flowers(kit, "flower_orange", 9, 0.55, 0.05, 6, 0.4, variant)
+			Kit.flowers(kit, "flower_orange", 13, 0.55, 0.05, 6, 0.52, variant)
 		"flower_yellow":
 			kit = MeshKit.new()
-			Kit.flowers(kit, "flower_yellow", 11, 0.45, 0.036, 6, 0.4, variant)
+			Kit.flowers(kit, "flower_yellow", 16, 0.45, 0.036, 6, 0.52, variant)
 		"reeds": kit = Kit.reeds(34, 1.35, 0.05, variant)
 		"reeds_far": kit = Kit.reeds(11, 1.35, 0.14, variant)
 		"willow0", "willow1", "willow2": kit = Kit.willow(int(kind.right(1)), variant)
@@ -308,34 +311,34 @@ func _verge(p: Planting, side: float) -> void:
 		var drift := _noisy(s, 1.0 + side * 0.3)
 		if village:
 			for i in 2:
-				_put(p, "tuft_short", section.at(s + rng.randf(), side, rng.randf_range(1.6, 1.85)), rng.randf_range(0.5, 0.8), 0.55, 24, 0.0, 42.0)
+				_put(p, "tuft_short", section.at(s + rng.randf(), side, rng.randf_range(1.75, 1.95)), rng.randf_range(0.5, 0.8), 0.55, 24, 0.0, 42.0)
 			s += 1.0
 			continue
-		for i in roundi(3 * p.detail):
-			_put(p, "tuft_short", section.at(s + rng.randf(), side, rng.randf_range(1.62, 2.0)), rng.randf_range(0.6, 1.1),
+		for i in roundi(1.3 * p.detail + rng.randf() - 0.5):
+			_put(p, "tuft_short", section.at(s + rng.randf(), side, rng.randf_range(1.78, 2.1)), rng.randf_range(0.6, 1.1),
 				rng.randf_range(0.35, 0.8), 24, 0.0, 30.0)
-		for i in roundi(clampf(reach, 7.0, 16.0) * 0.72 * p.detail):
-			var d := rng.randf_range(1.9, maxf(reach, 2.4))
+		for i in roundi(clampf(reach, 7.0, 16.0) * 0.32 * p.detail):
+			var d := rng.randf_range(2.1, maxf(reach, 2.4))
 			var at := section.at(s + rng.randf(), side, d)
 			var tall := d > 2.7 and _noisy(s + d * 7.0, 2.3) > -0.05 and not village
 			var size := rng.randf_range(0.7, 1.15) * (0.6 if village else 1.0)
 			var tone := clampf(0.46 + drift * 0.2 + _noisy(s * 3.0 + d * 11.0, 2.1) * 0.45 + rng.randf_range(-0.12, 0.12), 0, 1)
 			_put(p, "tuft_long" if tall else "tuft", at, size, tone, 24, 0.0, 25.0)
-			if rng.randf() < 0.4:
+			if rng.randf() < 0.3:
 				_put(p, "tuft_mid", at, size * (1.35 if tall else 1.0), tone, 48, 25.0, 55.0)
 		if int(s) % 3 == 0:
 			for i in 2:
 				_put(p, "tuft_far", section.at(s + rng.randf() * 3.0, side, rng.randf_range(2.0, maxf(reach, 2.6))),
 					rng.randf_range(0.8, 1.2), 0.5 + drift * 0.25, 48, 60.0, 170.0)
 		for i in 2:
-			if rng.randf() > (0.75 if drift > -0.2 else 0.25) * p.detail:
+			if rng.randf() > (0.52 if drift > -0.2 else 0.18) * p.detail:
 				continue
 			var pick := _noisy(s + side * 37.0, 0.37)
 			var flower := "flower_white" if pick > 0.35 else "flower_red" if pick > 0.0 else "flower_orange" if pick > -0.35 else "flower_yellow"
 			_put(p, flower, section.at(s, side, rng.randf_range(1.85, maxf(minf(reach, 4.2), 2.2))), rng.randf_range(0.7, 1.15), 0.5, 32, 0.0, 65.0)
 		# Coarse growth on the landward side of the ditch.
 		if not wet and section.has_ditch(s):
-			for i in roundi(2 * p.detail):
+			for i in roundi(p.detail):
 				_put(p, "tuft_long", section.at(s + rng.randf(), side, section.foot(s) + rng.randf_range(3.4, 5.0)),
 					rng.randf_range(0.7, 1.0), rng.randf_range(0.3, 0.7), 32, 0.0, 70.0)
 		s += 1.0
@@ -600,13 +603,26 @@ func _fields(p: Planting) -> void:
 
 # --- landmarks ----------------------------------------------------------------
 
+## A built thing that moves or grows as the ride goes: a node of its own.
 func _add(root: Node3D, kit: MeshKit, at: Vector3, yaw: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = kit.build(part)
+	mi.mesh = _props.single(kit.build(part))
 	mi.position = at
 	mi.rotation.y = yaw
 	root.add_child(mi)
 	return mi
+
+
+## A built thing that stands still, drawn together with its neighbours.
+func _build(kit: MeshKit, at: Vector3, yaw: float) -> void:
+	_props.add(kit.build(part), Transform3D(Basis(Vector3.UP, yaw), at))
+
+
+## A single tree among the buildings; they are all drawn at the end.
+func _plant_tree(variant: int, at: Vector3, size: float) -> void:
+	if not _trees.has(variant):
+		_trees[variant] = [] as Array[Transform3D]
+	_trees[variant].append(Transform3D(Basis.from_scale(Vector3.ONE * size), at))
 
 
 ## Yaw that turns a model's +z to face `dir`.
@@ -619,14 +635,16 @@ func extras(root: Node3D, p: Planting) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	_paint_clouds(root)
+	_props = Batch.new(_material("prop", {"to_sun": _to_sun()}), 360.0)
+	_trees.clear()
 	for place: Dictionary in p.route.data.places:
 		var at := section.at(place.s, place.side, place.d)
 		var to_road: Vector3 = -p.route.right(place.s) * float(place.side)
 		match place.kind:
 			"farm":
-				_add(root, Structures.farm(rng), at, _facing(to_road) + rng.randf_range(-0.3, 0.3))
+				_build(Structures.farm(rng), at, _facing(to_road) + rng.randf_range(-0.3, 0.3))
 			"lockhouse":
-				_add(root, Structures.lockhouse(), at, _facing(to_road))
+				_build(Structures.lockhouse(), at, _facing(to_road))
 			"mill":
 				var mill := _add(root, Structures.mill(), at, 0.0)
 				# The sails face the climb.
@@ -646,24 +664,22 @@ func extras(root: Node3D, p: Planting) -> void:
 			var mid := s + w * 0.5
 			var yaw := _facing(-p.route.right(mid) * side)
 			var at := section.at(mid, side, back)
-			_add(root, Structures.house(rng, w), at, yaw)
-			_add(root, Structures.front(rng, w + 0.4, back - 1.75), at, yaw)
+			_build(Structures.house(rng, w), at, yaw)
+			_build(Structures.front(rng, w + 0.4, back - 1.75), at, yaw)
 			var gap := rng.randf_range(0.15, 0.5)
 			if rng.randf() < 0.2:
 				# A side lane: a garden wall with a tree leaning over it.
 				gap = rng.randf_range(5.0, 8.0)
 				var here := s + w + gap * 0.5
 				var back_yaw := _facing(-p.route.right(here) * side)
-				_add(root, Structures.garden_wall(gap), section.at(here, side, 6.4), back_yaw)
-				var tree := MeshInstance3D.new()
-				tree.mesh = mesh("tree0", rng.randi() % 3)
-				tree.position = section.at(here, side, rng.randf_range(9.0, 11.0))
-				tree.scale = Vector3.ONE * rng.randf_range(0.6, 0.85)
-				root.add_child(tree)
+				_build(Structures.garden_wall(gap), section.at(here, side, 6.4), back_yaw)
+				var variant := rng.randi() % 3
+				var spot := section.at(here, side, rng.randf_range(9.0, 11.0))
+				_plant_tree(variant, spot, rng.randf_range(0.6, 0.85))
 			s += w + gap
 	for s: float in p.route.data.bridges:
 		var at := p.route.point(s)
-		_add(root, Structures.drawbridge(at.y), at, _facing(-p.route.forward(s)))
+		_build(Structures.drawbridge(at.y), at, _facing(-p.route.forward(s)))
 	var locks: Array = p.route.data.locks
 	var mid: float = (locks[0] + locks[1]) * 0.5
 	var c := section.canal(mid)
@@ -671,14 +687,17 @@ func extras(root: Node3D, p: Planting) -> void:
 	start.y = 0.0
 	var fw := p.route.forward(mid)
 	# Gates span the canal: x across to the right, z back along the route.
-	_add(root, Structures.lock_gates(c.y, locks[1] - locks[0]), start, _facing(-fw))
+	_build(Structures.lock_gates(c.y, locks[1] - locks[0]), start, _facing(-fw))
 	for i in p.route.data.barges.size():
 		var home: float = p.route.data.barges[i]
 		var node := _add(root, Structures.barge(), Vector3.ZERO, 0.0)
 		_barges.append([node, home, 0.5])
 	_add_church(root)
 	_add_water_tower(root)
-	_wayside(root)
+	_wayside()
+	_props.flush(root)
+	for variant: int in _trees:
+		p.multimesh(root, mesh("tree0", variant), null, _trees[variant])
 	_birds(root)
 
 
@@ -718,7 +737,7 @@ func _add_church(root: Node3D) -> void:
 	mi.rotation.y = 0.3
 	_church = mi
 	root.add_child(mi)
-	_add(root, Structures.churchyard(), Vector3(at[0], 0.0, at[1]), 0.3)
+	_build(Structures.churchyard(), Vector3(at[0], 0.0, at[1]), 0.3)
 
 
 ## The second far mark, ahead on the way home: a water tower beyond the south
@@ -730,25 +749,21 @@ func _add_water_tower(root: Node3D) -> void:
 
 ## Things to ride towards on the long stretches home: shrines under limes, iron
 ## wind pumps in the fields, anglers on the bank.
-func _wayside(root: Node3D) -> void:
+func _wayside() -> void:
 	for spot: Array in [[9250.0, -1.0], [14650.0, -1.0], [3700.0, -1.0]]:
 		var s: float = spot[0]
 		var side: float = -section.canal_side(s)
 		var yaw := _facing(-_route.right(s) * side)
-		_add(root, Structures.shrine(), section.at(s, side, 4.4), yaw)
+		_build(Structures.shrine(), section.at(s, side, 4.4), yaw)
 		for k: float in [-3.2, 3.2]:
-			var tree := MeshInstance3D.new()
-			tree.mesh = mesh("tree0", int(k > 0.0))
-			tree.position = section.at(s + k, side, 6.2)
-			tree.scale = Vector3.ONE * 0.75
-			root.add_child(tree)
+			_plant_tree(int(k > 0.0), section.at(s + k, side, 6.2), 0.75)
 	for spot: Array in [[8600.0, 1.0, 34.0], [10150.0, -1.0, 28.0], [13350.0, -1.0, 40.0], [14150.0, -1.0, 24.0]]:
 		var side: float = -section.canal_side(spot[0]) if section.canal_side(spot[0]) == spot[1] else spot[1]
-		_add(root, Structures.wind_pump(), section.at(spot[0], side, spot[2]), _facing(-_route.forward(spot[0])))
+		_build(Structures.wind_pump(), section.at(spot[0], side, spot[2]), _facing(-_route.forward(spot[0])))
 	for s: float in [640.0, 4700.0, 13250.0, 13900.0, 14900.0]:
 		var side := section.canal_side(s)
 		var at := section.at(s, side, section.canal(s).x - 0.35)
-		_add(root, Structures.angler(), at, _facing(_route.right(s) * side))
+		_build(Structures.angler(), at, _facing(_route.right(s) * side))
 
 
 ## Flocks wheeling over the fields and the water.

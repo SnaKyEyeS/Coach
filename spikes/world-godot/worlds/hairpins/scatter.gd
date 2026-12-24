@@ -77,6 +77,10 @@ func verges(p: Planting, half: int) -> void:
 			var colour := "coral" if drift > 1.0 else "gold" if drift > 0.1 else "olive" if drift > -0.8 else "green"
 			var leg := land.leg_of(here)
 			var meadow := "green"
+			# The way down is in flower, in longer drifts of one colour.
+			if route.scenery(here) in ["descent", "floor"]:
+				meadow = "gold" if sin(here * 0.012 + side) > 0.3 else "coral" if sin(here * 0.0071 + 2.0 * side) > 0.55 else "olive"
+				colour = meadow if drift > -0.9 else "green"
 			if leg >= 0:
 				colour = LEGS[leg].verge if drift > -0.9 else "green"
 				meadow = LEGS[leg].meadow
@@ -115,7 +119,7 @@ func roadside(p: Planting) -> void:
 			var up := -view if view != 0.0 else -1.0
 			var cut := sin(here * 0.047) + sin(here * 0.0131 + 2.0)
 			var leg := land.leg_of(here)
-			var ground: Dictionary = LEGS[leg] if leg >= 0 else {"rock": "crag", "trees": 0.3, "wall": true, "boulders": 0.0}
+			var ground: Dictionary = LEGS[leg] if leg >= 0 else {"rock": "crag_pale", "trees": 0.3, "wall": true, "boulders": 0.0}
 			var stone: String = ground.rock
 			for i in 2 if stone != "" else 0:
 				var at := _beside(here + rng.randf() * 5.0, up, rng.randf_range(3.6, 5.0))

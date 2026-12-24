@@ -667,19 +667,19 @@ func _waterfall(parent: Node3D) -> void:
 	var top := wall[5].y
 	# Three leaps, each ledge throwing its own foam.
 	_ribbon(parent, s, -view, [Vector2(9.6, top + 1.5), Vector2(7.6, top * 0.72), Vector2(7.2, top * 0.68),
-		Vector2(5.6, top * 0.4), Vector2(5.2, top * 0.36), Vector2(3.2, 0.2)], 2.6, 7.0)
+		Vector2(5.6, top * 0.4), Vector2(5.2, top * 0.36), Vector2(3.2, 0.2)], 5.0, 11.0)
 	for side_f: float in [-1.0, 1.0]:
-		_ribbon(parent, s + side_f * 8.5, -view, [Vector2(8.8, top * 0.55), Vector2(5.0, top * 0.3), Vector2(3.4, 0.2)], 0.5, 1.3)
+		_ribbon(parent, s + side_f * 8.5, -view, [Vector2(8.8, top * 0.55), Vector2(5.0, top * 0.3), Vector2(3.4, 0.2)], 1.2, 2.6)
 	# The pool under it, and the water coming out below the road.
-	_ribbon(parent, s, -view, [Vector2(4.4, 0.14), Vector2(1.9, 0.08)], 5.5, 4.0)
+	_ribbon(parent, s, -view, [Vector2(4.4, 0.14), Vector2(1.9, 0.08)], 9.0, 7.0)
 	_ribbon(parent, s, view, [Vector2(skirt[2].x + 0.3, skirt[2].y), Vector2(skirt[3].x + 0.9, skirt[3].y),
 		Vector2(skirt[4].x + 1.0, skirt[4].y)], 2.8, 5.0)
 	var kit := MeshKit.new()
 	var f := route.forward(s)
 	# Spray where it lands.
-	for e: Array in [[3.3, 0.1, 14, 1.4], [5.4, top * 0.37, 6, 1.1], [7.4, top * 0.69, 5, 0.9]]:
+	for e: Array in [[3.3, 0.1, 26, 1.7], [5.4, top * 0.37, 8, 1.2], [7.4, top * 0.69, 6, 1.0]]:
 		for k in int(e[2]):
-			var at := point(s + _rng.randf_range(-6.0, 6.0), -view, Vector2(e[0] + _rng.randf_range(-0.3, 0.5), e[1]))
+			var at := point(s + _rng.randf_range(-1.0, 1.0) * (8.0 if e[1] < 1.0 else 4.0), -view, Vector2(e[0] + _rng.randf_range(-0.3, 0.5), e[1]))
 			Poster.puff(kit, at, _rng.randf_range(0.4, 1.0) * e[3], Color("#cfe6e0"), Color("#f4efdd"), _rng, 0.3)
 	for k in range(-5, 6):
 		var at := point(s + k * 1.7, view, Vector2(2.15, 0.32))

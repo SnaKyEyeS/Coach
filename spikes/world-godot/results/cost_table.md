@@ -1,16 +1,18 @@
 | world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |
 |---|---|---|---|---|---|---|---|---|---|
-| balcony_road | full | 912 | 2.0 | 259 | 5.4 | 20.8 | 5.1 | 11 | over: p95 |
-| balcony_road | igpu | 894 | 1.9 | 226 | 4.3 | 10.2 | 4.1 | 14 | within |
-| flemish_sky | full | 1044 | 1.6 | 459 | 7.6 | 8.7 | 7.2 | 13 | over: instances |
-| flemish_sky | igpu | 1009 | 1.4 | 282 | 5.7 | 15.8 | 5.0 | 12 | over: p95 |
-| hairpins | full | 622 | 1.7 | 267 | 17.5 | 21.1 | 8.8 | 7 | over: p95 |
-| hairpins | igpu | 584 | 1.6 | 208 | 6.0 | 8.1 | 5.7 | 8 | within |
-| high_pasture | full | 3475 | 1.0 | 406 | 22.2 | 35.7 | 16.9 | 9 | over: p95, calls, instances |
-| high_pasture | igpu | 1572 | 0.9 | 253 | 8.9 | 15.9 | 9.9 | 7 | over: p95, calls |
-| holloway | full | 537 | 5.0 | 947 | 10.4 | 16.6 | 10.2 | 6 | over: p95, triangles, instances |
-| holloway | igpu | 518 | 4.6 | 771 | 5.9 | 8.1 | 5.8 | 11 | over: triangles, instances |
-| larch_climb | full | 438 | 2.7 | 284 | 12.7 | 18.4 | 10.6 | 21 | over: p95 |
-| larch_climb | igpu | 412 | 2.3 | 185 | 17.7 | 32.9 | 7.1 | 23 | over: p95 |
-| poster_country | full | 439 | 1.4 | 140 | 4.3 | 13.5 | 4.0 | 23 | over: p95 |
-| poster_country | igpu | 414 | 1.3 | 104 | 2.7 | 23.9 | 2.7 | 17 | over: p95 |
+| balcony_road | full | 1033 | 2.0 | 259 | 9.0 | 21.4 | 8.5 | 20 | over: p95 |
+| balcony_road | igpu | 1012 | 2.0 | 226 | 16.5 | 30.6 | 7.2 | 14 | over: p95 |
+| flemish_sky | full | 1106 | 1.6 | 458 | 8.8 | 12.6 | 8.5 | 12 | over: p95, instances |
+| flemish_sky | igpu | 1066 | 1.4 | 281 | 6.7 | 8.9 | 5.9 | 11 | within |
+| hairpins | full | 663 | 1.8 | 267 | 20.9 | 24.6 | 12.1 | 10 | over: p95 |
+| hairpins | igpu | 623 | 1.7 | 208 | 10.6 | 16.4 | 9.4 | 16 | over: p95 |
+| high_pasture | full | 267 | 1.2 | 238 | 28.3 | 38.5 | 28.4 | 15 | over: p95 |
+| high_pasture | igpu | 244 | 1.0 | 143 | 12.2 | 16.6 | 11.7 | 9 | over: p95 |
+| holloway | full | 302 | 3.1 | 947 | 12.1 | 14.0 | 7.3 | 15 | over: p95, triangles, instances |
+| holloway | igpu | 283 | 2.8 | 771 | 7.7 | 14.7 | 6.5 | 14 | over: p95, instances |
+| larch_climb | full | 476 | 2.3 | 284 | 7.7 | 10.5 | 7.1 | 15 | within |
+| larch_climb | igpu | 438 | 1.9 | 185 | 21.6 | 24.0 | 5.1 | 13 | over: p95 |
+| old_forest | full | 314 | 0.8 | 151 | 5.2 | 16.0 | 4.9 | 11 | over: p95 |
+| old_forest | igpu | 277 | 0.7 | 115 | 5.6 | 10.8 | 3.5 | 18 | within |
+| poster_country | full | 567 | 1.2 | 142 | 9.6 | 17.9 | 4.8 | 17 | over: p95 |
+| poster_country | igpu | 552 | 1.1 | 111 | 4.5 | 18.9 | 4.2 | 12 | over: p95 |

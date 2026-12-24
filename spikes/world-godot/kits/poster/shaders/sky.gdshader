@@ -9,6 +9,7 @@ uniform vec3 sun : source_color;
 uniform vec3 cloud : source_color;
 uniform vec3 to_sun = vec3(0.4, 0.35, -0.85);
 uniform float sun_size = 0.045;
+uniform float third_ring = 0.0;  // strength of a wider third ring
 // (azimuth, elevation, half length, half height), radians; azimuth 0 = north.
 uniform vec4 bars[16];
 uniform int bar_count = 0;
@@ -20,6 +21,7 @@ void sky() {
 	col = mix(col, top, smoothstep(0.16, 0.5, e));
 	col = mix(col, below, smoothstep(0.02, -0.08, e));
 	float a = acos(clamp(dot(d, normalize(to_sun)), -1.0, 1.0));
+	col = mix(col, sun, third_ring * step(a, sun_size * 3.1));
 	col = mix(col, sun, 0.10 * step(a, sun_size * 2.2));
 	col = mix(col, sun, 0.16 * step(a, sun_size * 1.5));
 	float az = atan(d.x, -d.z);

@@ -12,5 +12,5 @@ cp "$here"/host/* "$build/"
 cp -r "$world/core" "$world/kits" "$world/worlds" "$world/world_view.tscn" "$build/vendor/coach-world/"
 "$godot" --headless --path "$build" --import >/dev/null 2>&1
 echo "host project: $build"
-timeout 200 "$godot" --path "$build" --rendering-method mobile --gpu-index 0 2>&1 |
+timeout 600 "$godot" --path "$build" --rendering-method mobile --gpu-index 0 2>&1 |
 	grep -E -A3 "^ok|^FAIL|^RESULT|^shot|SCRIPT ERROR|SHADER ERROR|res://core|res://kits|res://worlds" || true

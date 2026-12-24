@@ -34,6 +34,9 @@
 - (core owner) core/world_view.gd: an open route's rider is drawn 8 m in at its start (no road behind the first metre); core/route.gd: scenery and surface spans wrap on a loop. 2026-12-24
 - (core owner) Camera at 11514 m on the Balcony Road: with tools/check_camera.gd (new) the shared camera is smooth there; jerks of up to 0.34 m a frame elsewhere on that route came from the world's camera() sway and were gone after its builder's change of 02:57. All six worlds now ride their whole route without one. 2026-12-24
 - (core owner) tools/make_world_json.gd (new) writes worlds/*/world.json for the application core; run it after a route changes (`-- --check` says whether needed). Names and descriptions in the files are kept. 2026-12-24
+- (core owner) The rider's ellipse shadow is gone: core/shaders/rider_shadow.gdshader(inc) (new), core/rider.gd draws each part's mesh a second time flattened along the sun (Rider.cast_shadow replaces cast_shadow_from), core/world.gd rider_shadow() (colour and strength from your rider_material("shadow"), which now only supplies those) and shadow_amount(s). kits/*/shaders/shadow.gdshader are no longer drawn by the rider. Balcony: return 0 from shadow_amount in the cliff's shade. 2026-12-24
+- (core owner) worlds/balcony_road/world.gd (mechanical): the birds not added to the scene are freed; 29 nodes and their meshes leaked at every release. 2026-12-24
+- (core owner) tools/flicker.py: the reviewer's strobing measure, beside pops.py. 2026-12-24
 
 ## For the builders: your bill (--bench / --stats, 2026-12-24 ~04:00; budget p95 12 ms, 1200 calls, 3 M triangles, 300 k instances)
 
@@ -55,3 +58,8 @@
 ### Poster Country (new)
 - Within budget in counts. A first build spends 16 s in terrain and 9 s in land: override takes_snapshot() (and return after super() when `restored`), return your arrays from Terrain.arrays() and accept them in begin(cached).
 - (Holloway and Larch builder) no core file changed. kits/leafpaint: clump(core), leaf shader `calm` (look.calm, Holloway only), fewer points per leaf, road_shade, sky cloud join. Holloway route 11.17 km, Larch 6.74 km, both loops. A stream in route.json that crosses the road can lie above it (seen on the Holloway, avoided by keeping the water clear). 2026-12-24 03:50
+
+## Asked by the application's interface (godot/), 2026-12-24
+
+- **A field `panel_colour` in `worlds/<id>/world.json`**, a string such as `"#13241b"`: the colour of the ride screen's panels over that world (the art review, `.plans/world-review-2026-12-24.md`, "The tiles over the worlds": the world's deepest shadow, darkened to a lightness under 15 of 100). The interface draws it at 0.90 opacity; without the field it draws its neutral panel, as it does now. The review's values: holloway `#13241b`, larch_climb `#15261f`, flemish_sky `#1b2733`, high_pasture `#1d2a35`, balcony_road `#2a2236`, hairpins `#0e2228`. `tools/make_world_json.gd` writes only the keys it knows and would drop the field: it has to carry it over, as it does the name. `godot/world/` links to `core/`, `kits/`, `worlds/` and `world_view.tscn` here, so the app reads the files as they are.
+- core/main.gd _bench: --from METRES holds every stretch of the run at that place (worst-place frame time); nothing changes without it. (worlds builder) 2026-12-24 04:15

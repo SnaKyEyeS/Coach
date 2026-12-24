@@ -2,7 +2,7 @@
 
 float coins(vec2 p, float time) {
 	p += vec2(sin(time * 0.8 + p.y * 0.4), cos(time * 0.6 + p.x * 0.5)) * 0.05;
-	float patchy = vnoise(p * 0.22 + 4.0);
+	float patchy = tnoise(p * 0.22 + 4.0);
 	float light = 0.0;
 	for (int layer = 0; layer < 2; layer++) {
 		float cell = layer == 0 ? 0.62 : 0.29;

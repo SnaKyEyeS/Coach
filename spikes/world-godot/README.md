@@ -27,6 +27,7 @@ minutes on vsync; prefix any of them with `ENGINE="--gpu-index 0 --disable-vsync
     ./run.sh --world NAME --sheet /tmp/sheet --every 100 --hud    # look at every frame
     ./run.sh --world NAME --film /tmp/film --from M --frames 300  # the longest straight
     python3 -I tools/pops.py /tmp/film                            # bursts of change: pops
+    python3 -I tools/flicker.py /tmp/film                         # shimmer: change that reverses the next frame (needs numpy, PIL; 300 frames)
     python3 -I tools/hud.py IN.png OUT.jpg panels                 # tiles with numbers (or: bare)
     tools/stills.sh DIR                                           # one still of every world
     godot --path . --rendering-method mobile -s tools/check_fades.gd
@@ -75,8 +76,17 @@ costs draw calls; measure.
 Lower height: more sky. `turn` is how far the head turns to a view (`settings().vista`). `camera()`
 is still called after the rig, for tunnels and the like, but the rear wheel is then forced back into
 the gap of the tiles. The rider pedals to the given cadence (0 stops the legs and tucks him), stands
-above 8 % under 75 rpm, leans in bends, and casts his shadow away from the world's sun; a world gives
+above 8 % under 75 rpm, leans in bends, and throws a shadow away from the world's sun; a world gives
 `rider_material` (colours and light) only.
+
+**The rider's shadow** is the silhouette of rider and bicycle laid flat on the road: a second
+drawing of his meshes, hard-edged, darkening each pixel once (stencil). Colour and strength are taken
+from the world's `rider_material("shadow")` (shader parameters `colour`, `strength`). To style it,
+return your own material from `rider_shadow()`: a shader that includes
+`core/shaders/rider_shadow.gdshaderinc` and writes only `fragment()` (from `shadow_colour`,
+`shadow_strength`, `shadow_amount` and the road position `shadow_at`: dither, strokes, a pattern);
+`shadow_wobble` in metres breaks the edge. `shadow_amount(s)` returns 0 where the rider is in shade
+already (under a cliff, in a tunnel) and the shadow should not show.
 
 **Transitions.** Banks and canopy change over 70 m. In scatter rules use
 `route.scenery_mixed(s, rng.randf())` instead of `route.scenery(s)`, and `route.weighted(s, table,
@@ -96,28 +106,31 @@ Core moves its sun, the fog colour and the rider's shadow; anything painted is t
 
 ## What each world costs
 
-2026-12-24, about 04:00, Iris Xe at 1920x1080, stand-alone (`python3 -I tools/cost_table.py GODOT_BINARY`).
-The machine was never quiet (load average 6 to 23, other agents capturing on the same GPU): counts are
-exact, **frame times are upper bounds that varied by a factor of two between runs** and need measuring
-again alone. GPU time per frame was 4 to 11 ms in all but High Pasture (17 ms). Worlds were being
-changed while this was measured. Cached start to first frame: 2 to 5 s for every world.
+2026-12-24, about 05:00, Iris Xe at 1920x1080, stand-alone, with the rider's silhouette shadow
+(`python3 -I tools/cost_table.py GODOT_BINARY`). The machine was never quiet (load average 9 to 20,
+other agents on the same GPU): counts are exact, **frame times are upper bounds that varied by a
+factor of two between runs** and must be measured again alone before a world is judged on them. High
+Pasture's GPU time (28 ms full) is high enough to be real. Worlds were being changed during the
+night. Cached start to first frame: 2 to 5 s.
 
 | world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |
 |---|---|---|---|---|---|---|---|---|---|
-| balcony_road | full | 912 | 2.0 | 259 | 5.4 | 20.8 | 5.1 | 11 | over: p95 |
-| balcony_road | igpu | 894 | 1.9 | 226 | 4.3 | 10.2 | 4.1 | 14 | within |
-| flemish_sky | full | 1044 | 1.6 | 459 | 7.6 | 8.7 | 7.2 | 13 | over: instances |
-| flemish_sky | igpu | 1009 | 1.4 | 282 | 5.7 | 15.8 | 5.0 | 12 | over: p95 |
-| hairpins | full | 622 | 1.7 | 267 | 17.5 | 21.1 | 8.8 | 7 | over: p95 |
-| hairpins | igpu | 584 | 1.6 | 208 | 6.0 | 8.1 | 5.7 | 8 | within |
-| high_pasture | full | 3475 | 1.0 | 406 | 22.2 | 35.7 | 16.9 | 9 | over: p95, calls, instances |
-| high_pasture | igpu | 1572 | 0.9 | 253 | 8.9 | 15.9 | 9.9 | 7 | over: p95, calls |
-| holloway | full | 537 | 5.0 | 947 | 10.4 | 16.6 | 10.2 | 6 | over: p95, triangles, instances |
-| holloway | igpu | 518 | 4.6 | 771 | 5.9 | 8.1 | 5.8 | 11 | over: triangles, instances |
-| larch_climb | full | 438 | 2.7 | 284 | 12.7 | 18.4 | 10.6 | 21 | over: p95 |
-| larch_climb | igpu | 412 | 2.3 | 185 | 17.7 | 32.9 | 7.1 | 23 | over: p95 |
-| poster_country | full | 439 | 1.4 | 140 | 4.3 | 13.5 | 4.0 | 23 | over: p95 |
-| poster_country | igpu | 414 | 1.3 | 104 | 2.7 | 23.9 | 2.7 | 17 | over: p95 |
+| balcony_road | full | 1033 | 2.0 | 259 | 9.0 | 21.4 | 8.5 | 20 | over: p95 |
+| balcony_road | igpu | 1012 | 2.0 | 226 | 16.5 | 30.6 | 7.2 | 14 | over: p95 |
+| flemish_sky | full | 1106 | 1.6 | 458 | 8.8 | 12.6 | 8.5 | 12 | over: p95, instances |
+| flemish_sky | igpu | 1066 | 1.4 | 281 | 6.7 | 8.9 | 5.9 | 11 | within |
+| hairpins | full | 663 | 1.8 | 267 | 20.9 | 24.6 | 12.1 | 10 | over: p95 |
+| hairpins | igpu | 623 | 1.7 | 208 | 10.6 | 16.4 | 9.4 | 16 | over: p95 |
+| high_pasture | full | 267 | 1.2 | 238 | 28.3 | 38.5 | 28.4 | 15 | over: p95 |
+| high_pasture | igpu | 244 | 1.0 | 143 | 12.2 | 16.6 | 11.7 | 9 | over: p95 |
+| holloway | full | 302 | 3.1 | 947 | 12.1 | 14.0 | 7.3 | 15 | over: p95, triangles, instances |
+| holloway | igpu | 283 | 2.8 | 771 | 7.7 | 14.7 | 6.5 | 14 | over: p95, instances |
+| larch_climb | full | 476 | 2.3 | 284 | 7.7 | 10.5 | 7.1 | 15 | within |
+| larch_climb | igpu | 438 | 1.9 | 185 | 21.6 | 24.0 | 5.1 | 13 | over: p95 |
+| old_forest | full | 314 | 0.8 | 151 | 5.2 | 16.0 | 4.9 | 11 | over: p95 |
+| old_forest | igpu | 277 | 0.7 | 115 | 5.6 | 10.8 | 3.5 | 18 | within |
+| poster_country | full | 567 | 1.2 | 142 | 9.6 | 17.9 | 4.8 | 17 | over: p95 |
+| poster_country | igpu | 552 | 1.1 | 111 | 4.5 | 18.9 | 4.2 | 12 | over: p95 |
 
 ## Embedding (how the app uses this)
 
@@ -247,6 +260,8 @@ stitches, tuft of arching blades, bedded rock and prism, house with lit windows)
 
 - `cloudscape.gd`: clouds strewn and baked once into two panoramas that the sky and the water read.
 - `kit.gd`: painted dabs, grass, reeds, flowers, willows, poplars, crowns, firs, boulders.
+- `batch.gd` (with `shaders/prop.gdshader`): built things merged into one mesh per square of map, their
+  colours in the vertices; `weld` joins ground pieces that share a material.
 - `shaders/`: `sky`, `weather` (cloud shadows), `brush` (strokes that keep their size on screen),
   `fields`, `foliage`, `solid` (and `solid_planted`, the same with the core fades), `road`, `water`,
   `bank`, `land`, `horizon`, `flyer`, `shadow`, `cloudbake`.
@@ -297,6 +312,7 @@ Create `worlds/<name>/` with:
 | `extras(root, planting)` | landmarks, light shafts, particles |
 | `update(s, canopy)` | called each frame with the rider's place |
 | `camera_rig()`, `camera(s, eye, target)` | see above |
+| `rider_shadow()`, `shadow_amount(s)`, `quality_rules(quality)` | see above |
 | `clock_keys()`, `apply_clock(state)` | see above |
 
 Keys 1..n switch between the worlds found under `worlds/`. Nothing else needs registering.

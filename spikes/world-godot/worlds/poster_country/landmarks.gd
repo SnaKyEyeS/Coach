@@ -21,11 +21,11 @@ static func build(parent: Node3D, land: Landscape, mat: Material) -> void:
 	var v: Array = marks.village
 	var kit := MeshKit.new()
 	Kit.church(kit, Vector3.ZERO, 0.0, Color("#e8b88a"), Color("#8a3a44"), Color("#4a3550"), WINDOW)
-	_stand(parent, land, mat, kit, v[0] + 230.0, 1.0, 22.0, 2.0)
+	_stand(parent, land, mat, kit, v[0] + 230.0, 1.0, 17.0, 2.7)
 	var mills: Array = marks.windmills
 	for i in 3:
 		_stand(parent, land, mat, _windmill(), lerpf(mills[0], mills[1], [0.24, 0.5, 0.83][i]),
-			[1.0, -1.0, 1.0][i], [21.0, 30.0, 18.0][i], 1.5)
+			[1.0, -1.0, 1.0][i], [26.0, 34.0, 24.0][i], 1.9)
 	var farm: Array = marks.farm
 	for at: float in [0.3, 0.72]:
 		var barn := MeshKit.new()
@@ -74,7 +74,8 @@ static func _village(parent: Node3D, land: Landscape, mat: Material, mark: Array
 	var i := 0
 	while s < mark[1] - 80.0:
 		for side: float in [-1.0, 1.0]:
-			if rng.randf() < 0.92:
+			# Gaps between the houses show the fields; a wide one is the square.
+			if rng.randf() < 0.82 and not (i >= 16 and i < 20):
 				var kit := MeshKit.new()
 				var h := rng.randf_range(3.6, 5.6)
 				var w := rng.randf_range(7.0, 11.0)
@@ -82,7 +83,9 @@ static func _village(parent: Node3D, land: Landscape, mat: Material, mark: Array
 				Kit.house(kit, Vector3.ZERO, 0.0, w, d, h, Color(WALLS[i % 4]), Color(ROOFS[(i * 2) % 3]), WINDOW)
 				_dress(kit, w, d, h, Color(ROOFS[(i + 1) % 3]), rng)
 				kit.box(Kit.S, Vector3(2.0, h + 3.0, 0), Vector3(0.6, 1.8, 0.6), Color("#7a4652"))
-				_stand(parent, land, mat, kit, s + rng.randf_range(-3.0, 3.0), side, rng.randf_range(7.5, 10.0), 1.0)
+				_stand(parent, land, mat, kit, s + rng.randf_range(-3.0, 3.0), side, rng.randf_range(8.0, 13.0), 1.0)
+				i += 1
+			elif i >= 16 and i < 20:
 				i += 1
 		s += rng.randf_range(11.0, 15.0)
 
@@ -101,30 +104,74 @@ static func _dress(kit: MeshKit, w: float, d: float, h: float, paint: Color, rng
 			pane.call(at + 0.4, at + 0.7, h * 0.36, h * 0.72, shutter)
 		pane.call(-0.28, 0.28, h + d * 0.1, h + d * 0.24, WINDOW)
 		pane.call(-d * 0.5, d * 0.5, -0.2, 0.5, Color("#8f5f66"))
+		pane.call(-d * 0.5, d * 0.5, h - 0.22, h, Color("#6d3f50"))
+	# Along the front: a plinth, a string course, pale stones at the corners,
+	# and a window or two with a lamp already lit.
+	var z := d * 0.5 + 0.07
+	for f: float in [-1.0, 1.0]:
+		var strip := func(x0: float, x1: float, y0: float, y1: float, col: Color) -> void:
+			Kit.panel(kit, Vector3(x0, y0, z * f), Vector3(x1, y0, z * f), Vector3(x1, y1, z * f), Vector3(x0, y1, z * f),
+				Vector3(0, 0, f), col)
+		strip.call(-w * 0.5, w * 0.5, -0.2, 0.55, Color("#8f5f66"))
+		strip.call(-w * 0.5, w * 0.5, h - 0.45, h - 0.2, Color("#6d3f50"))
+		for k in int(h / 0.7):
+			for x: float in [-w * 0.5, w * 0.5 - 0.5]:
+				strip.call(x + (0.0 if k % 2 == 0 else 0.1), x + 0.5 - (0.0 if k % 2 == 0 else 0.1), 0.6 + k * 0.7,
+					1.05 + k * 0.7, Color("#fbe3b0"))
+		var count := maxi(int(w / 2.6), 2)
+		for i in count:
+			var x := (i + 0.5) * w / count - w * 0.5
+			if i == count / 2:
+				strip.call(x - 0.55, x + 0.55, 0.0, h * 0.5, Color("#5a3448"))
+				continue
+			strip.call(x - 0.42, x + 0.42, h * 0.34, h * 0.74, Color("#ffd878") if rng.randf() < 0.35 else WINDOW)
+			strip.call(x - 0.8, x - 0.48, h * 0.34, h * 0.74, shutter)
+			strip.call(x + 0.48, x + 0.8, h * 0.34, h * 0.74, shutter)
 
 
-## A round tower under a pointed cap, four sails set square to the road.
+## A round stone tower with a dark turning cap, a gallery round it, and four
+## lattice sails set square to the road.
 static func _windmill() -> MeshKit:
 	var kit := MeshKit.new()
-	var n := 10
+	var n := 16
+	var rings := [[0.0, 4.2], [3.0, 3.5], [8.0, 2.9], [11.5, 2.6]]
+	for r in rings.size() - 1:
+		for i in n:
+			var a := TAU * i / n
+			var b := TAU * (i + 1) / n
+			var at := func(angle: float, ring: Array) -> Vector3:
+				return Vector3(cos(angle) * ring[1], ring[0], sin(angle) * ring[1])
+			Kit.panel(kit, at.call(a, rings[r]), at.call(b, rings[r]), at.call(b, rings[r + 1]), at.call(a, rings[r + 1]),
+				Vector3(cos((a + b) * 0.5), 0, sin((a + b) * 0.5)), Color("#f1cf8e") if r > 0 else Color("#a9707a"))
 	for i in n:
 		var a := TAU * i / n
 		var b := TAU * (i + 1) / n
-		var lo_a := Vector3(cos(a) * 3.6, 0, sin(a) * 3.6)
-		var lo_b := Vector3(cos(b) * 3.6, 0, sin(b) * 3.6)
-		var hi_a := Vector3(cos(a) * 2.5, 11.0, sin(a) * 2.5)
-		var hi_b := Vector3(cos(b) * 2.5, 11.0, sin(b) * 2.5)
-		Kit.panel(kit, lo_a, lo_b, hi_b, hi_a, (lo_a + lo_b) * 0.5, Color("#f1cf8e"))
-	Kit.cone(kit, Vector3(0, 11.0, 0), 3.0, 4.2, n, Color("#8a3a44"))
-	var hub := Vector3(0, 11.2, 3.3)
+		var p := Vector3(cos(a), 0, sin(a))
+		var q := Vector3(cos(b), 0, sin(b))
+		Kit.panel(kit, p * 4.3 + Vector3(0, 3.0, 0), q * 4.3 + Vector3(0, 3.0, 0), q * 4.3 + Vector3(0, 3.5, 0),
+			p * 4.3 + Vector3(0, 3.5, 0), p + q, Color("#4a3040"))
+		Kit.panel(kit, p * 3.3 + Vector3(0, 3.0, 0), q * 3.3 + Vector3(0, 3.0, 0), q * 4.3 + Vector3(0, 3.0, 0),
+			p * 4.3 + Vector3(0, 3.0, 0), Vector3.DOWN, Color("#4a3040"))
+	Kit.cone(kit, Vector3(0, 11.3, 0), 3.2, 4.6, n, Color("#6d3346"))
+	Kit.cone(kit, Vector3(0, 15.4, 0), 0.35, 1.6, 6, Color("#f1cf8e"))
+	var hub := Vector3(0, 11.8, 3.7)
+	var wood := Color("#4a2f3c")
+	var cloth := Color("#fbe7bc")
 	for k in 4:
 		var a := 0.5 + TAU * k / 4.0
 		var out := Vector3(cos(a), sin(a), 0)
 		var across := Vector3(-sin(a), cos(a), 0)
-		Kit.panel(kit, hub + out * 1.2, hub + out * 11.0, hub + out * 11.0 + across * 2.2, hub + out * 2.4 + across * 2.2,
-			Vector3.BACK, Color("#fbe7bc"))
-		Kit.panel(kit, hub, hub + out * 11.2, hub + out * 11.2 - across * 0.3, hub - across * 0.3, Vector3.BACK,
-			Color("#4a3040"))
-	for y: float in [3.0, 6.5]:
-		kit.box(Kit.S, Vector3(0, y, 3.45 - y * 0.09), Vector3(0.9, 1.4, 0.1), WINDOW)
+		var strip := func(r0: float, r1: float, w0: float, w1: float, col: Color, lift: float) -> void:
+			var up := Vector3(0, 0, lift)
+			Kit.panel(kit, hub + up + out * r0 + across * w0, hub + up + out * r1 + across * w0,
+				hub + up + out * r1 + across * w1, hub + up + out * r0 + across * w1, Vector3.BACK, col)
+		strip.call(0.0, 11.6, -0.22, 0.22, wood, 0.1)
+		strip.call(2.2, 11.4, 0.2, 2.7, cloth, 0.0)
+		strip.call(2.2, 11.4, 2.55, 2.8, wood, 0.05)
+		for j in 6:
+			var r := 2.2 + j * 1.8
+			strip.call(r, r + 0.22, 0.2, 2.7, wood, 0.05)
+	kit.box(Kit.S, hub, Vector3(1.0, 1.0, 1.0), wood)
+	for y: float in [1.3, 5.5, 8.6]:
+		kit.box(Kit.S, Vector3(0, y, 4.0 - y * 0.14), Vector3(1.0, 1.8 if y < 2.0 else 1.3, 0.5), WINDOW)
 	return kit

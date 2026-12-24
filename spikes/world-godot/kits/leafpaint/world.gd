@@ -23,6 +23,29 @@ var _rider_parts: Array[ShaderMaterial] = []
 var _noise := FastNoiseLite.new()
 var _route: Route
 var _lit: Array[ShaderMaterial] = []  ## ground and road, which take tree shadows
+var _noise_map: ImageTexture
+
+
+## The lattice of tnoise.gdshaderinc: 256 x 256 random values.
+func _lattice() -> ImageTexture:
+	if not _noise_map:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 256
+		var bytes := PackedByteArray()
+		bytes.resize(65536)
+		for i in 65536:
+			bytes[i] = rng.randi() % 256
+		_noise_map = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_R8, bytes))
+	return _noise_map
+
+
+## Ground and road are drawn after the plants, so that nothing hidden behind a
+## leaf is ever shaded: on the Intel GPU their fragments are the dearest.
+func _underfoot(m: ShaderMaterial) -> ShaderMaterial:
+	m.set_shader_parameter("lattice", _lattice())
+	m.render_priority = 1
+	_lit.append(m)
+	return m
 
 
 func to_sun() -> Vector3:
@@ -96,8 +119,7 @@ func ground_material(land: Landscape) -> Material:
 	var params: Dictionary = look.ground.duplicate()
 	params.merge({"fields": ImageTexture.create_from_image(land.field_image), "field_size": Landscape.FIELD, "to_sun": to_sun()})
 	_lit.clear()
-	_lit.append(_material("ground", params))
-	return _lit[0]
+	return _underfoot(_material("ground", params))
 
 
 func road_material(surface: int) -> Material:
@@ -106,8 +128,7 @@ func road_material(surface: int) -> Material:
 		"grass": Color(look.grass[0]), "grass_2": Color(look.grass[1]),
 		"shade_tint": look.get("road_shade", Color(0.68, 0.72, 0.74)), "sun_tint": Color(1.85, 1.72, 1.28),
 		"open_coins": look.get("open_coins", 0.35), "canopy_coins": look.get("road_coins", 1.0), "sunlit": look.get("sunlit", 0.0)})
-	_lit.append(m)
-	return m
+	return _underfoot(m)
 
 
 func water_material() -> Material:

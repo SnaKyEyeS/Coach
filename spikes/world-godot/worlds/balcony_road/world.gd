@@ -12,7 +12,7 @@ const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
-const SUN_AZIMUTH := 31.0  ## the disc in the sky, ahead and to the right
+const SUN_AZIMUTH := 46.0  ## the disc in the sky, right of where the clock tile stands
 const SUN_ELEVATION := 21.0
 ## The painted light that decides which faces are lit: from the south-east, so
 ## that the faces of the west wall part into lit ones and shaded ones.
@@ -312,6 +312,7 @@ func _add_birds(root: Node3D) -> void:
 			var home := route.point(s) + route.forward(s) * (90.0 + i * 16.0) + out * (90.0 + i * 11.0) + Vector3(0, i * 3.5 - 4.0, 0)
 			# Out over the valley only: never where another stretch of road passes.
 			if route.nearest(home.x, home.z, 80.0)[0] < 70.0:
+				bird.free()
 				continue
 			bird.set_meta("home", home)
 			bird.position = home

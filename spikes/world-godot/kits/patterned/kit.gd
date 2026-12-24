@@ -10,7 +10,8 @@ const BEDDED := 2.0
 const LIT := 3.0  ## a window: no light or air on it
 const BLADE := 4.0
 const BARK := 5.0  ## gold lines up a great trunk; model it in metres about the origin
-const FRINGE := 6.0  ## gold stitches down the hanging teeth of a bough
+const FRINGE := 6.0
+const BEECH := 7.0  ## gold stitches down the hanging teeth of a bough
 
 
 ## A triangle looking towards `hint`, all of one normal.
@@ -223,7 +224,7 @@ static func bough(kit: MeshKit, from: Vector3, dir: Vector3, length: float, teet
 		var t1 := float(i + 1) / teeth
 		var a: Vector3 = spine.call(t0)
 		var b: Vector3 = spine.call(t1)
-		var hang := length * (0.46 - 0.22 * t0) * rng.randf_range(0.75, 1.25)
+		var hang := length * (0.3 - 0.14 * t0) * rng.randf_range(0.75, 1.2)
 		var thick := Vector3(0, length * 0.05 * (1.0 - t0 * 0.7), 0)
 		panel(kit, a + thick, b + thick * 0.8, b - thick, a - thick, side, col, FRINGE)
 		for f: float in [-1.0, 1.0]:

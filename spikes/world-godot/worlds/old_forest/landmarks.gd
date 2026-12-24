@@ -27,7 +27,7 @@ static func build(parent: Node3D, land: Landscape, mat: Material) -> void:
 	var s: float = span[0] + 10.0
 	var side := 1.0
 	while s < span[1]:
-		_stand(parent, land, lamp, s, side, 2.9)
+		_stand(parent, land, lamp, s, side, 3.8)
 		side = -side
 		s += 22.0
 	# Fallen giants, resting across the road on their own broken limbs.

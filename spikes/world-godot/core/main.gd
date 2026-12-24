@@ -352,6 +352,8 @@ func _bench() -> void:
 	view.silence_timeout = 0.0
 	# Jump through the route in equal stretches so a short run covers all of it.
 	var stretches := 8
+	# --from holds the whole run at one place, to time the worst of a lap.
+	var held := float(opts.get("from", "-1"))
 	var times := PackedFloat32Array()
 	var gpu := 0.0
 	var cpu := 0.0
@@ -359,7 +361,7 @@ func _bench() -> void:
 	var tris := 0
 	await _frames(60)
 	for k in stretches:
-		view.settle(view.route_length * (k + 0.25) / stretches)
+		view.settle(held if held >= 0.0 else view.route_length * (k + 0.25) / stretches)
 		view.manual = false
 		await _frames(20)
 		var start := Time.get_ticks_usec()

@@ -3,6 +3,6 @@
 	"name": "Poster Country",
 	"description": "Poster Country",
 	"route": "route.json",
-	"length_m": 12280,
-	"climb_m": 277
+	"length_m": 12060,
+	"climb_m": 268
 }

@@ -56,6 +56,44 @@ static func corn(variant: int) -> MeshKit:
 	return kit
 
 
+## A small fine grass of the roadside, about 1 high and 2 across, some with
+## little heads of colour (none if `head` is clear).
+static func grass(head: Color, variant: int) -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 170 + variant
+	for i in 26:
+		var at := Vector3(rng.randf_range(-0.9, 0.9), -0.05, rng.randf_range(-0.9, 0.9))
+		var top := at + Vector3(rng.randf_range(-0.35, 0.35), rng.randf_range(0.45, 1.0), rng.randf_range(-0.35, 0.35))
+		var turn := rng.randf() * PI
+		var side := Vector3(cos(turn), 0, sin(turn)) * 0.06
+		Kit.face(kit, at - side, top, at + side, Vector3.UP, Color("#2f5040") if i % 3 else Color("#63804a"))
+		if head.a > 0.0 and i % 4 == 0:
+			var r := Vector3(0.11, 0, 0)
+			var up := Vector3(0, 0.11, 0)
+			for f: float in [-1.0, 1.0]:
+				Kit.face(kit, top - r, top + up * f, top + r, Vector3.BACK, head)
+	return kit
+
+
+## What a crop is from far off: a low block of its own colour, 1 across, with
+## its heads standing on it.
+static func patch(body: Color, head: Color, tall: float, variant: int) -> MeshKit:
+	var kit := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 180 + variant
+	for i in 14:
+		var at := Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
+		var h := tall * 0.2 * rng.randf_range(0.8, 1.2)
+		var r := Vector3(0.14, 0, 0).rotated(Vector3.UP, rng.randf() * PI)
+		Kit.face(kit, at - r, at + Vector3(0, h, 0), at + r, Vector3.UP, body)
+		var top := at + Vector3(0, h, 0)
+		var across := r * 0.55
+		Kit.face(kit, top - across, top + Vector3(0, tall * 0.07, 0), top + across, Vector3.UP, head)
+		Kit.face(kit, top - across, top - Vector3(0, tall * 0.05, 0), top + across, Vector3.UP, head)
+	return kit
+
+
 ## A round bale lying on the stubble, 1 across.
 static func bale() -> MeshKit:
 	var kit := MeshKit.new()
@@ -119,11 +157,12 @@ func verges(p: Planting, half: int) -> void:
 		var drift := sin(here * 0.061) + sin(here * 0.023 + 2.0)
 		var flower := "flower_cream" if drift > 0.5 else "flower_orange" if sin(here * 0.017) > 0.0 else "flower_coral"
 		for side: float in [-1.0, 1.0]:
+			var bloom := "grass_red" if flower == "flower_coral" else "grass_white"
 			for i in roundi(2.0 * p.detail):
-				_put(p, "tuft" if rng.randf() < 0.55 else "tuft_dark", _beside(here + rng.randf(), side, rng.randf_range(1.8, 2.8)),
-					rng.randf_range(0.24, 0.52), 32, 90.0)
-			if rng.randf() < (0.55 if drift > -0.2 else 0.12) * p.detail:
-				_put(p, flower, _beside(here + rng.randf(), side, rng.randf_range(1.9, 3.1)), rng.randf_range(0.32, 0.55), 32, 100.0)
+				_put(p, bloom if rng.randf() < (0.3 if drift > -0.2 else 0.05) else "grass",
+					_beside(here + rng.randf(), side, rng.randf_range(1.85, 2.9)), rng.randf_range(0.26, 0.42), 32, 90.0)
+			if rng.randf() < (0.12 if drift > -0.2 else 0.0) * p.detail:
+				_put(p, flower, _beside(here + rng.randf(), side, rng.randf_range(2.4, 3.3)), rng.randf_range(0.28, 0.42), 32, 100.0)
 			# Bushes heaped dark at the edge, in knots.
 			if sin(here * 0.047 + side * 1.3) + sin(here * 0.013) > 1.15 and rng.randf() < 0.3:
 				var at := _beside(here + rng.randf(), side, rng.randf_range(3.3, 4.6))
@@ -132,7 +171,39 @@ func verges(p: Planting, half: int) -> void:
 			if rng.randf() < 0.55 * p.detail:
 				var at := _beside(here + rng.randf(), side, 3.0 + pow(rng.randf(), 1.5) * 12.0)
 				if _clear(at, 2.9):
-					_put(p, "tuft_dark" if rng.randf() < 0.75 else "tuft", at, rng.randf_range(0.4, 0.9), 48, 90.0)
+					_put(p, "grass", at, rng.randf_range(0.4, 0.8), 48, 90.0)
+
+
+## The avenue opens over the last stretch, where the village lies below.
+func _before_village(s: float) -> bool:
+	return route.scenery(s + 420.0) == "village"
+
+
+## On the outside of the bends, groups of tall poplars and round dark bushes
+## close by the road: the poster's dark frame, with the fields bright between.
+func frames(p: Planting) -> void:
+	var rng := p.rng
+	var s := 0.0
+	var last := -200.0
+	while s < route.length:
+		var here := s
+		s += 12.0
+		var turn := route.forward(here - 30.0).signed_angle_to(route.forward(here + 30.0), Vector3.UP)
+		if absf(turn) < 0.16 or here - last < 150.0:
+			continue
+		if route.scenery(here) in ["avenue", "alley", "village"]:
+			continue
+		last = here
+		# A turn to the left (positive about up) has its outside on the right.
+		var side := 1.0 if turn > 0.0 else -1.0
+		for i in rng.randi_range(2, 4):
+			var at := _beside(here + i * rng.randf_range(4.0, 7.0), side, rng.randf_range(5.5, 9.0))
+			if _clear(at, 4.5):
+				_put(p, "poplar0", at, rng.randf_range(9.0, 14.0), 128, 2500.0)
+		for i in 7:
+			var at := _beside(here + rng.randf_range(-12.0, 30.0), side, rng.randf_range(3.6, 7.0))
+			if _clear(at, 3.2):
+				_shrub(p, at, rng.randf_range(1.0, 2.6))
 
 
 ## What lines the road, stretch by stretch: each with its own planting, so
@@ -152,7 +223,7 @@ func roadside(p: Planting) -> void:
 			match kind:
 				"avenue":
 					# Tall poplars at the bars' own spacing, bushes heaped between.
-					if step % 7 == 0:
+					if step % 7 == 0 and not _before_village(here):
 						_put(p, "poplar0", _beside(here, side, 6.0), rng.randf_range(11.0, 14.0), 128, 2500.0)
 					if rng.randf() < 0.06:
 						_shrub(p, _beside(here, side, rng.randf_range(4.2, 8.0)), rng.randf_range(1.2, 2.4))
@@ -178,6 +249,12 @@ func roadside(p: Planting) -> void:
 						var at := _beside(here + rng.randf() * 2.0, side, rng.randf_range(5.0, 24.0))
 						if _clear(at, 4.0):
 							_put(p, "corn", at, rng.randf_range(0.6, 0.85), 48, 110.0)
+					# And the gold of it from afar.
+					for i in 3:
+						var at := _beside(here + rng.randf() * 2.0, side, rng.randf_range(10.0, 75.0))
+						if _clear(at, 9.0):
+							p.put("wheat_far", p.xform(at, Vector3(7.0, 2.2, 7.0), rng.randf() * TAU), 96, 100.0, 650.0,
+								Color(rng.randf_range(0.4, 0.6), 0, 0, 0))
 					# A hedge running back over the field now and then.
 					if step % 55 == (0 if side < 0.0 else 27):
 						for k in 16:
@@ -207,6 +284,11 @@ func roadside(p: Planting) -> void:
 							var at := _beside(here + rng.randf() * 2.0, side, rng.randf_range(4.0, 24.0))
 							if _clear(at, 3.4):
 								_put(p, "sunflower", at, rng.randf_range(1.1, 1.45), 48, 160.0, 0.3)
+						for i in 3:
+							var at := _beside(here + rng.randf() * 2.0, side, rng.randf_range(10.0, 75.0))
+							if _clear(at, 9.0):
+								p.put("sun_far", p.xform(at, Vector3(7.0, 2.0, 7.0), rng.randf() * TAU), 96, 140.0, 650.0,
+									Color(rng.randf_range(0.4, 0.6), 0, 0, 0))
 					else:
 						for row in 7:
 							var at := _beside(here, side, 4.5 + row * 3.6)

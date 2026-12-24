@@ -534,7 +534,8 @@ func _place(delta: float, snap: bool) -> void:
 	rider.set_ride(slope if is_nan(_app_grade) else _app_grade, bend)
 	var basis := Basis.looking_at(tilt, Vector3.UP) * Basis(Vector3.BACK, rider.throw - rider.roll)
 	rider.global_transform = Transform3D(basis, at + Vector3(0, 0.03, 0))
-	rider.cast_shadow_from(basis.inverse() * _to_sun())
+	rider.cast_shadow(_to_sun(), Transform3D(Basis.looking_at(tilt, Vector3.UP), at + Vector3(0, 0.03, 0)),
+		world.shadow_amount(s))
 	world.update(s, land.canopy(s))
 	var vista := _vista(s)
 	_frame.place(route, s, world.camera_rig(), camera.fov, vista, land.open_side(s) if vista > 0.0 else 0.0,

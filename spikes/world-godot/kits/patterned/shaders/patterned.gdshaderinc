@@ -13,6 +13,8 @@ uniform float mist_top = 70.0;
 uniform float mist_amount = 0.35;
 // The hour's own colour over everything, where a world lets the light advance.
 uniform vec3 light_tint : source_color = vec3(1.0);
+// The air away from the sun, where a world gives it a hue of its own (alpha).
+uniform vec4 away_air : source_color = vec4(0.0);
 
 // Vertex colours arrive as written; uniforms marked source_color are linear.
 vec3 linear_of(vec3 srgb) {
@@ -39,5 +41,7 @@ vec3 haze(vec3 col, vec3 wp, vec3 eye) {
 	float low = (1.0 - smoothstep(0.0, mist_top, wp.y)) * smoothstep(120.0, 500.0, d) * mist_amount;
 	float toward = max(dot(normalize(to.xz), normalize(light_dir.xz)), 0.0);
 	vec3 air = mix(haze_colour, glow_colour, toward * toward * toward * 0.7);
+	float away = max(-dot(normalize(to.xz), normalize(light_dir.xz)), 0.0);
+	air = mix(air, away_air.rgb, away_air.a * smoothstep(0.0, 0.7, away));
 	return mix(col * light_tint, air, clamp(f + low, 0.0, 0.92));
 }

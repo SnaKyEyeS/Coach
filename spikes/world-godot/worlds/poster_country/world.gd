@@ -8,12 +8,13 @@ extends World
 ## the horizon.
 
 const Kit := preload("../../kits/poster/kit.gd")
+const Land = preload("land.gd")
 const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
 var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
-const SUN_AZIMUTH := 262.0  ## low in the west, ahead down the avenue
-const SUN_ELEVATION := 8.0
+const SUN_AZIMUTH := 283.0  ## low in the west, ahead of the long southern side
+const SUN_ELEVATION := 6.0
 ## The painted light on the near things: from the sun's side, higher.
 const LIGHT := Vector3(-0.78, 0.5, 0.38)
 
@@ -51,12 +52,13 @@ func land_rules() -> Dictionary:
 	var rules := super.land_rules()
 	rules.merge({"relief": 34.0, "rise": 46.0, "valley_slope": 0.0, "bank": 0.05, "far_wood": 0.34,
 		"canopy": {"avenue": 1.0, "alley": 1.0},
+		"falls": {"windmills": 26.0, "avenue": 8.0},
 		"ridges": [[3300.0, 46.0, 44.0], [4300.0, 105.0, 70.0], [5600.0, 190.0, 110.0]]}, true)
 	return rules
 
 
 func make_land(route: Route) -> Landscape:
-	_land = super.make_land(route)
+	_land = Land.new(route, land_rules())
 	return _land
 
 
@@ -80,7 +82,7 @@ func sky_material() -> Material:
 			[165.0, 9.0, 9.0, 0.7], [-10.0, 23.0, 8.0, 0.8], [-160.0, 14.0, 9.0, 0.8], [-88.0, 4.2, 6.0, 0.5]]:
 		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
 	for k: Array in [["top", Color("#31506a")], ["middle", Color("#b0687a")], ["horizon", Color("#f6b263")],
-			["below", Color("#8c6470")], ["sun", Color("#fff0c4")], ["cloud", Color("#d98582")], ["sun_size", 0.062],
+			["below", Color("#8c6470")], ["sun", Color("#fff0c4")], ["cloud", Color("#d98582")], ["sun_size", 0.098], ["third_ring", 0.09],
 			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["bars", bars], ["bar_count", bars.size()]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
@@ -88,8 +90,8 @@ func sky_material() -> Material:
 
 func ground_material(_l: Landscape) -> Material:
 	return _material("fields", {"field_a": Color("#e0ad4e"), "field_b": Color("#c99a45"), "field_c": Color("#d8864a"),
-		"field_d": Color("#a9823f"), "field_e": Color("#8a8a46"), "hedge": Color("#54603f"), "meadow": Color("#4f6148"),
-		"meadow_2": Color("#5b6c49"), "wood": Color("#2b4338")})
+		"field_d": Color("#a9823f"), "field_e": Color("#8a8a46"), "hedge": Color("#54603f"), "meadow": Color("#3c5141"),
+		"meadow_2": Color("#485d44"), "wood": Color("#2b4338")})
 
 
 func road_material(_surface: int) -> Material:
@@ -135,6 +137,11 @@ func mesh(kind: String, variant: int) -> Mesh:
 		"flower_coral": kit = Kit.flowers(Color("#e8604c"), BLADE, 7, variant)
 		"sunflower": kit = Scatter.sunflower(variant)
 		"corn": kit = Scatter.corn(variant)
+		"grass": kit = Scatter.grass(Color(0, 0, 0, 0), variant)
+		"grass_white": kit = Scatter.grass(Color("#fff0cf"), variant)
+		"grass_red": kit = Scatter.grass(Color("#e8604c"), variant)
+		"wheat_far": kit = Scatter.patch(Color("#e9bd5c"), Color("#f7d87e"), 0.7, variant)
+		"sun_far": kit = Scatter.patch(Color("#4d6436"), Color("#ffd22e"), 0.9, variant)
 		"bale": kit = Scatter.bale()
 		"stook": kit = Scatter.stook()
 		"stone": kit = Kit.stone(Color("#f1d9ae"))
@@ -158,7 +165,7 @@ func mesh(kind: String, variant: int) -> Mesh:
 func plant_jobs() -> Array[Callable]:
 	_scatter = Scatter.new(_land)
 	var s := _scatter
-	return [s.verges.bind(0), s.verges.bind(1), s.roadside, s.country.bind(0), s.country.bind(1), s.country.bind(2),
+	return [s.verges.bind(0), s.verges.bind(1), s.roadside, s.frames, s.country.bind(0), s.country.bind(1), s.country.bind(2),
 		s.country.bind(3)]
 
 

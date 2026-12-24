@@ -36,7 +36,7 @@ var _stand := 0.0
 var _tuck := 0.0
 var _hips: Node3D
 var _arms: Array = []  # per side: [upper arm, forearm]
-var _shade: Node3D  # the contact shadow, which does not lean
+var _shadow_mat: ShaderMaterial
 var _wheels: Array[Node3D] = []
 var _legs: Array = []  # per side: [thigh, shin, foot, crank, pedal]
 var _upper: Node3D  # everything above the pelvis, so it can sway
@@ -54,7 +54,8 @@ func _ready() -> void:
 	_bike()
 	_body()
 	_merge(self)
-	_shadow()
+	_shadow_mat = _world.rider_shadow() as ShaderMaterial
+	_silhouettes(self)
 	advance(0.0, 0.0)
 
 
@@ -64,38 +65,19 @@ func set_ride(grade: float, bend: float) -> void:
 	_bend = bend
 
 
-## A soft spot under each tyre and the body's shadow lying away from the sun.
-func _shadow() -> void:
-	_shade = Node3D.new()
-	add_child(_shade)
-	for wheel: Vector3 in [REAR, FRONT]:
-		_patch(Vector3(0, 0.03, wheel.z), Vector2(0.26, 0.55), 0.0)
-
-
-func _patch(at: Vector3, size: Vector2, yaw: float) -> MeshInstance3D:
-	var quad := QuadMesh.new()
-	quad.size = size
-	quad.orientation = PlaneMesh.FACE_Y
-	var mi := _mesh(quad, "shadow", _shade)
-	mi.position = at
-	mi.rotation.y = yaw
-	return mi
-
-
-## Lays the body's shadow for a sun in direction `sun`, given in the rider's
-## own frame.
-func cast_shadow_from(sun: Vector3) -> void:
-	var flat := Vector2(sun.x, sun.z)
-	if flat.length() < 0.01:
-		flat = Vector2(0, 1)
-	var long := clampf(flat.length() / maxf(sun.y, 0.05), 0.2, 1.8)
-	var away := -flat.normalized()
-	if _shade.get_child_count() < 3:
-		_patch(Vector3.ZERO, Vector2.ONE, 0.0)
-	var body: Node3D = _shade.get_child(2)
-	body.position = Vector3(away.x * long * 0.65, 0.032, away.y * long * 0.65 - 0.1)
-	body.rotation.y = atan2(away.x, away.y)
-	body.scale = Vector3(0.75, 1.0, 0.8 + long * 1.1)
+## Lays the shadow: `to_sun` in world space, on the road plane through
+## `ground.origin` with `ground.basis.y` up, `amount` 0 in the shade.
+func cast_shadow(to_sun: Vector3, ground: Transform3D, amount := 1.0) -> void:
+	if not _shadow_mat:
+		return
+	var flat := Vector2(to_sun.x, to_sun.z)
+	var away := flat.normalized() if flat.length() > 0.01 else Vector2(0, 1)
+	# Neither so long that it leaves the road nor hidden under the wheels.
+	var long := clampf(flat.length() / maxf(to_sun.y, 0.05), 0.35, 1.5)
+	_shadow_mat.set_shader_parameter("shadow_sun", Vector3(away.x * long, 1.0, away.y * long).normalized())
+	_shadow_mat.set_shader_parameter("shadow_origin", ground.origin)
+	_shadow_mat.set_shader_parameter("shadow_up", ground.basis.y.normalized())
+	_shadow_mat.set_shader_parameter("shadow_amount", amount)
 
 
 func advance(distance: float, delta: float) -> void:
@@ -122,7 +104,6 @@ func advance(distance: float, delta: float) -> void:
 	roll = lerpf(roll, clampf(lean, -0.3, 0.3), ease)
 	# Out of the saddle the bike is thrown from side to side under him.
 	throw = sin(_angle) * 0.085 * _stand
-	_shade.rotation.z = roll - throw  # flat on the road whatever the bike does
 	var rise := Vector3(-throw * 0.6, 0.14, -0.17) * _stand
 	_hips.position = rise
 	# The trunk turns about the hips: lower when freewheeling, up when standing.
@@ -478,3 +459,34 @@ func _merge(part: Node3D) -> void:
 		merged.set_meta("unit", true)
 	part.add_child(merged)
 	part.move_child(merged, 0)
+	var all := PackedVector3Array()
+	var index := PackedInt32Array()
+	for material: Material in groups:
+		var first := all.size()
+		all.append_array(groups[material][0])
+		for i: int in groups[material][2]:
+			index.append(first + i)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = all
+	arrays[Mesh.ARRAY_INDEX] = index
+	var flat := ArrayMesh.new()
+	flat.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	merged.set_meta("silhouette", flat)
+
+
+## A second instance of every part's mesh, drawn by the shadow's material.
+func _silhouettes(part: Node3D) -> void:
+	if not _shadow_mat:
+		return
+	for child in part.get_children():
+		if child.has_meta("silhouette"):
+			var shade := MeshInstance3D.new()
+			shade.mesh = child.get_meta("silhouette")
+			shade.material_override = _shadow_mat
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			shade.extra_cull_margin = 4.0  # it lies away from its mesh
+			# Beside the mesh, after it: _aim stretches a crank by its part.
+			part.add_child(shade)
+		elif child is Node3D and not child is MeshInstance3D:
+			_silhouettes(child)

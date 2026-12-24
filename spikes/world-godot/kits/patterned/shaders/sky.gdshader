@@ -9,6 +9,8 @@ uniform vec3 horizon : source_color;
 uniform vec3 below : source_color;
 uniform vec3 glow : source_color;
 uniform vec3 cloud : source_color;
+// The pink band that stands opposite a low sun (alpha = strength).
+uniform vec4 belt : source_color = vec4(0.0);
 uniform vec3 to_sun = vec3(0.2, 0.1, -0.97);
 uniform vec4 lines[10];  // azimuth, elevation, half length, wave phase (radians)
 
@@ -21,6 +23,9 @@ void sky() {
 	col = mix(col, below, smoothstep(0.0, -0.06, e));
 	float near = max(dot(d, normalize(to_sun)), 0.0);
 	col = mix(col, glow, clamp(pow(near, 14.0) * 0.85 + pow(near, 90.0) * 0.4, 0.0, 0.95));
+
+	float opposite = smoothstep(0.35, -0.55, dot(normalize(d.xz + vec2(1e-5)), normalize(to_sun.xz)));
+	col = mix(col, belt.rgb, belt.a * opposite * smoothstep(-0.02, 0.05, e) * (1.0 - smoothstep(0.08, 0.3, e)));
 
 	// Stars on a grid of their own, a few per cell, going out towards the glow.
 	vec2 g = vec2(az * 38.0, e * 38.0);
