@@ -27,8 +27,11 @@ func run() -> void:
 	await commands_are_answered()
 	await a_ride_is_seen_live()
 	await a_long_frame_loses_nothing()
+	await a_dropped_connection_to_a_living_host_is_lost()
+	await a_frozen_host_is_silent()
 	await it_finds_the_next_host_when_one_is_killed()
 	await it_finds_the_next_host_when_one_is_stopped()
+	await three_ends_in_a_minute_are_given_up()
 	await another_version_is_told_apart()
 	await a_host_that_cannot_be_started_is_told()
 	OS.execute("kill", [str(host_pid())])
@@ -38,6 +41,23 @@ func run() -> void:
 
 
 # Checks.
+
+
+func three_ends_in_a_minute_are_given_up() -> void:
+	print("a core that keeps ending")
+	client.try_again()
+	for nth in 3:
+		await until(func() -> bool: return client.status() == "ready", "ready before end %d" % (nth + 1))
+		var pid := host_pid()
+		OS.execute("kill", ["-9", str(pid)])
+		await until(func() -> bool: return client.status() in ["ended", "gave_up"], "end %d is seen" % (nth + 1))
+	check(client.status() == "gave_up", "given up after the third: " + client.status())
+	var end := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < end:
+		await process_frame
+	check(client.status() == "gave_up", "and none is started by itself")
+	client.try_again()
+	await until(func() -> bool: return client.status() == "ready", "until asked to")
 
 
 func check(is_good: bool, what: String) -> void:
@@ -168,6 +188,28 @@ func a_long_frame_loses_nothing() -> void:
 	check(stage().over.trainer is Dictionary, "the trainer is free: %s" % stage().over.trainer)
 
 
+func a_dropped_connection_to_a_living_host_is_lost() -> void:
+	print("the connection drops, the host lives")
+	statuses.clear()
+	var same := host_pid()
+	client._stream.disconnect_from_host()
+	await until(func() -> bool: return client.status() == "ready" and statuses.size() > 1, "back")
+	check(statuses == PackedStringArray(["lost", "ready"]), "told: %s" % statuses)
+	check(host_pid() == same, "the same process")
+
+
+func a_frozen_host_is_silent() -> void:
+	print("the host stands still")
+	statuses.clear()
+	var same := host_pid()
+	OS.execute("kill", ["-STOP", str(same)])
+	await until(func() -> bool: return client.status() == "silent", "it is silent")
+	OS.execute("kill", ["-CONT", str(same)])
+	await until(func() -> bool: return client.status() == "ready", "and back")
+	check(statuses == PackedStringArray(["silent", "ready"]), "told: %s" % statuses)
+	check(host_pid() == same, "the same process")
+
+
 func it_finds_the_next_host_when_one_is_killed() -> void:
 	print("the host is killed")
 	statuses.clear()
@@ -178,7 +220,9 @@ func it_finds_the_next_host_when_one_is_killed() -> void:
 	check(cut_off.get("ok") == false, "a command that was cut off: %s" % cut_off)
 	check(not client.state("calendar").is_empty(), "what was shown stays")
 	await until(func() -> bool: return client.status() == "ready", "there is another")
-	check(statuses == PackedStringArray(["lost", "ready"]), "told: %s" % statuses)
+	# A process that is still ending may be taken for living for a moment.
+	check(statuses in [PackedStringArray(["ended", "ready"]), PackedStringArray(["lost", "ended", "ready"])],
+		"told: %s" % statuses)
 	check(host_pid() != killed, "it is another process")
 	await ok({"show_this_week": null})
 
@@ -187,7 +231,7 @@ func it_finds_the_next_host_when_one_is_stopped() -> void:
 	print("the host is stopped")
 	statuses.clear()
 	OS.execute("kill", [str(host_pid())])
-	await until(func() -> bool: return "lost" in statuses, "it is lost")
+	await until(func() -> bool: return "ended" in statuses, "it has ended")
 	await until(func() -> bool: return client.status() == "ready", "there is another")
 	await ok({"show_this_week": null})
 

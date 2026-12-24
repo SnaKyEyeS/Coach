@@ -25,6 +25,8 @@ const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_rid
 var sent: Array[Dictionary] = []
 ## The next commands fail with this message.
 var fail_with := ""
+## What the next ride's end says went wrong.
+var problems: Array = []
 var status := "ready"
 
 var _content := {}
@@ -70,6 +72,9 @@ func load_scenario(scenario: String) -> void:
 		var golden := read("golden/states.json")
 		for area in AREAS:
 			var key := "%s, %s" % [area, phase]
+			# A phase with no example of an area takes the ride's eve.
+			if not golden.has(key):
+				key = "%s, before the ride" % area
 			if golden.has(key):
 				_content[area] = golden[key].state[area]
 	else:
@@ -159,6 +164,9 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 	else:
 		var name_of: String = command.keys()[0]
 		_apply(name_of, command[name_of] if command[name_of] != null else {})
+		# The answers that say something.
+		if name_of == "release_trainer":
+			result.answer = {"trainer_released": "The trainer is free."}
 	reply.done.emit(result)
 
 
@@ -225,6 +233,12 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			pass
 		"move_session", "skip_session", "restore_session":
 			pass
+		"show_month":
+			_show_month(str(arguments.of))
+		"release_trainer", "make_fit_file":
+			pass
+		"show_this_week":
+			_show_month(str(object_of("calendar").today))
 		"set_figure":
 			_set_figure(arguments)
 		"set_bike":
@@ -233,6 +247,11 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			start_ride(false)
 		"act":
 			_act(arguments.action)
+		"dismiss_notice":
+			var notices: Dictionary = _content.notices.duplicate(true)
+			notices.notices = notices.notices.filter(
+				func(n: Dictionary) -> bool: return int(n.id) != int(arguments.id))
+			set_area("notices", notices)
 		"leave_ride":
 			set_process(false)
 			set_area("ride", "idle")
@@ -244,6 +263,15 @@ func _just_saved(id: String) -> Dictionary:
 	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
 		"saved_text": "Saved on this computer · 18:41"}, true)
 	return ride
+
+
+func _show_month(of: String) -> void:
+	var calendar := object_of("calendar").duplicate(true)
+	var first := Dates.month_start(of)
+	calendar.month = Format.month(first)
+	calendar.month_before = Dates.month_start(first, -1)
+	calendar.month_after = Dates.month_start(first, 1)
+	set_area("calendar", calendar)
 
 
 func _set_field(area: String, field: String, value: Variant) -> void:
@@ -487,7 +515,7 @@ func _act(action: Variant) -> void:
 			set_area("ride", {"over": {"title": "Ride saved" if saved else "Ride discarded",
 				"nothing_kept": null, "trainer_warning": null,
 				"ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c" if saved else null,
-				"directory": "2026-12-23T16-00-00Z" if saved else null, "problems": [],
+				"directory": "2026-12-23T16-00-00Z" if saved else null, "problems": problems,
 				"trainer": {"released_by": "level-road"}}})
 			return
 	_say(live)
@@ -506,7 +534,7 @@ class FixtureChat extends Node:
 	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
 	const FAILURES := {
 		"not_installed": "Claude Code is not installed on this computer. Install it, sign in, and try again.",
-		"not_logged_in": "You are not signed in to Claude. In a terminal, run \"claude auth login\", then try again.",
+		"not_logged_in": "You are not signed in to Claude. Sign in to Claude with the button below.",
 		"usage_limit": "You have reached the limit of your Claude subscription.",
 		"no_model": "The chosen model cannot be used with your account.",
 		"no_plan": "Your Claude account's plan does not allow this.",
@@ -566,17 +594,19 @@ class FixtureChat extends Node:
 
 	func _preview(id: String) -> Dictionary:
 		var load_of := func(count: int, seconds: int, text: String, load_: int) -> Dictionary:
-			return {"sessions": count, "duration": {"s": seconds, "text": text}, "load": load_}
+			return {"sessions": count, "duration": {"s": seconds, "text": text}, "load": load_,
+				"text": "%d sessions · %s · load %d" % [count, text, load_]}
 		var session := func(day: String, title: String, text: String, load_: int, change: String, from: Variant) -> Dictionary:
 			return {"date": "2026-12-26", "day": day, "title": title, "duration": {"s": 3600, "text": text},
-				"load": load_, "change": change, "from_day": from}
+				"load": load_, "change": change, "change_text": "new" if change == "added" else change,
+				"from_day": from}
 		return {"proposal": id, "plan": null,
 			"summary": ["Sessions already done stay as they are."],
 			"weeks": [{"monday": "2026-12-21", "label": "Mon 21 Dec", "phase": "Base",
 				"before": load_of.call(4, 26100, "7 h 15", 340), "after": load_of.call(4, 25200, "7 h 00", 325)}],
 			"sessions": [session.call("Sat 26 Dec", "Sweet spot 3 × 12", "1 h 05", 72, "changed", "Fri 25 Dec"),
 				session.call("Sun 27 Dec", "Long endurance", "2 h 30", 130, "changed", null)],
-			"sessions_not_listed": 0}
+			"sessions_not_listed": 0, "not_listed_text": null}
 
 	func _say(event: Dictionary) -> void:
 		_core.event.emit("chat", event)
@@ -598,6 +628,10 @@ class FixtureChat extends Node:
 			var body := {"conversation": ID, "call": call, "tool": name_of, "label": label}
 			if done:
 				body.failed = false
+				if label == "Proposing a change (waiting for you)":
+					body.label = "Proposed a change"
+			else:
+				body.done_label = "Proposed a change" if name_of == "propose" else label
 			return {"tool_finished" if done else "tool_started": body}
 		if script_name in FAILURES:
 			events.append({"message": {"conversation": ID, "message": _message("app", FAILURES[script_name])}})

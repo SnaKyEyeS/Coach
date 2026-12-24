@@ -78,8 +78,11 @@ func refresh() -> void:
 		return
 	var focused := get_viewport().gui_get_focus_owner()
 	var focus_key := ""
+	var typed: Variant = null
 	if focused and is_ancestor_of(focused):
 		focus_key = str(focused.get_meta("focus_key", ""))
+		if focused.get_parent() is TextField:
+			typed = (focused.get_parent() as TextField).hold()
 	var scrolls := {}
 	for node in find_children("*", "ScrollContainer", true, false):
 		if node.has_meta("scroll_key"):
@@ -90,6 +93,8 @@ func refresh() -> void:
 		if not focus_key.is_empty() and node is Control and str(node.get_meta("focus_key", "")) == focus_key:
 			node.grab_focus(true)
 			focus_key = ""
+			if typed != null and node.get_parent() is TextField:
+				(node.get_parent() as TextField).resume(typed)
 		if node is ScrollContainer and scrolls.has(node.get_meta("scroll_key", "")):
 			_restore_scroll.call_deferred(node, scrolls[node.get_meta("scroll_key")])
 

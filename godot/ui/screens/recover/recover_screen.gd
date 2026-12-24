@@ -29,7 +29,7 @@ func compose() -> Control:
 		return Control.new()
 	var ride: Dictionary = unfinished[0]
 	var title := UI.paragraph("Your last ride did not finish", "H2", 1.2)
-	var why := UI.paragraph("The app stopped while you were riding, perhaps a crash or a power cut. What had been recorded up to then is safe.", "", 1.5)
+	var why := UI.paragraph("It was not brought to its end: the app or the computer stopped, or the ride could not be saved. What had been recorded up to then is safe.", "", 1.5)
 	why.add_theme_font_size_override("font_size", 16)
 	var name_label := UI.paragraph(str(ride.title), "Title", 1.3)
 	var box := UI.vbox(22, [UI.vbox(8, [title, why]),

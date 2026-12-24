@@ -117,7 +117,12 @@ func _control(item: Dictionary) -> Control:
 	var form: Variant = item.form
 	if form is String and form == "toggle":
 		return _segments(key, [["false", "Off"], ["true", "On"]], "true" if item.value else "false",
-			func(value: String) -> void: _give(key, value == "true"))
+			func(value: String) -> void:
+				var ask := Format.text(item, "confirm")
+				if value == "true" and ask and not item.value:
+					_ask(key, ask)
+				else:
+					_give(key, value == "true"))
 	if form is Dictionary and form.has("choice"):
 		var options: Array = []
 		var length := 0
@@ -197,11 +202,24 @@ func _number(key: String, value: Variant, form: Dictionary, whole: bool) -> Cont
 		if typed.is_valid_float():
 			put.call(typed.to_float())
 		else:
+			core.failed.emit("“%s” is not a number." % text)
 			queue_refresh())
 	var parts: Array = [less, field, more]
 	if str(form.unit):
 		parts.append(UI.label(str(form.unit), "Muted"))
 	return UI.hbox(6, parts)
+
+
+## Turns a setting on only after the core's question was answered.
+func _ask(key: String, question: String) -> void:
+	var yes := UI.button("Yes, send them", "Primary", func() -> void:
+		shell.close_popover()
+		_give(key, true))
+	var no := UI.button("Not now", "", func() -> void: shell.close_popover())
+	var layer := Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4), UI.flow(10, [yes, no])]), 460.0)
+	# Whatever was answered, the switch shows what holds.
+	layer.closed.connect(queue_refresh)
+	shell.open_popover(layer)
 
 
 func _give(key: String, value: Variant) -> void:
@@ -213,6 +231,16 @@ func _give(key: String, value: Variant) -> void:
 func _intervals(items: Array) -> Control:
 	var sync := core.object("sync")
 	var connected := str(sync.get("account", "not_connected")) != "not_connected"
+	var asked: Array = []
+	var question: Variant = sync.get("question")
+	if question is Dictionary:
+		var answer := func(yes: bool) -> void: _give("sync.calendar", yes)
+		var no := UI.button(question.no, "Primary", answer.bind(false))
+		no.set_meta("focus_key", "question no")
+		var yes := UI.button(question.yes, "", answer.bind(true))
+		yes.set_meta("focus_key", "question yes")
+		asked.append(UI.panel("Well", UI.vbox(10, [UI.paragraph(str(question.text), "Lead", 1.4),
+			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, [no, yes])])))
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if connected else "muted"), not connected)
 	var line := Format.text(sync, "account_text")
 	var status := Format.text(sync, "status")
@@ -247,12 +275,13 @@ func _intervals(items: Array) -> Control:
 		before.append_array([athlete, UI.vbox(6, [UI.label("API key (in intervals.icu under Settings, in Developer Settings)", "SmallMuted"),
 			UI.hbox(10, [UI.expand(_key), show])]), connect_button])
 	var after: Array = [UI.paragraph("The app works without it. It is where rides, plan and profile are mirrored.", "SmallMuted", 1.45)]
-	return _card(INTERVALS, items, before, after)
+	return _card(INTERVALS, items, asked + before, after)
 
 
 func _connect_account() -> void:
 	var athlete := _athlete.strip_edges()
 	if athlete.is_empty() or _key.text.strip_edges().is_empty():
+		core.failed.emit("Give both the athlete id and the API key.")
 		return
 	core.act("connect_intervals", {"athlete_id": athlete, "api_key": _key.text.strip_edges()})
 	_key.clear()
@@ -293,4 +322,9 @@ func _data() -> Control:
 	var open := UI.button("Open folder", "", func() -> void: OS.shell_open(folder))
 	open.disabled = folder.is_empty()
 	open.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	return UI.card("Where your data is", [path, UI.paragraph(about, "SmallMuted", 1.4), open], 10)
+	var parts: Array = [path, UI.paragraph(about, "SmallMuted", 1.4)]
+	var backup := Format.text(system, "backup_text")
+	if backup:
+		parts.append(UI.paragraph(backup, "SmallMuted", 1.4))
+	parts.append(open)
+	return UI.card("Where your data is", parts, 10)

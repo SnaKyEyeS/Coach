@@ -220,10 +220,10 @@ func _blocker(failure: Dictionary) -> Control:
 				UI.paragraph("Anthropic's guide to installing it uses a terminal.", "SmallMuted", 1.45), _check_again(),
 				UI.button("How to install it", "", func() -> void: OS.shell_open(HELP))]
 		"not_logged_in":
-			parts = [UI.paragraph("Claude Code is not signed in", "Subtitle", 1.3)]
+			# The core's words point to the button under them.
+			parts = [UI.paragraph("Claude Code is not signed in", "Subtitle", 1.3),
+				UI.paragraph(words, "Muted", 1.45)]
 			parts.append_array(_sign_in())
-			# The terminal stays the way that is known to work.
-			parts.append(UI.paragraph(words, "SmallMuted", 1.45))
 			parts.append(_check_again())
 		_:
 			parts = [UI.paragraph("The coach cannot be reached", "Subtitle", 1.3),
@@ -294,6 +294,10 @@ func _failure(turn: Dictionary, is_last: bool) -> Control:
 	var remedy: String = turn.get("remedy", "") if is_last else ""
 	if remedy == "restart":
 		box.add_child(_start_again())
+	elif remedy == "new_conversation":
+		var fresh := UI.button("Start a new conversation", "Pill", func() -> void: _chat.start_anew())
+		fresh.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(fresh)
 	elif BY_HAND.has(remedy):
 		box.add_child(UI.paragraph(BY_HAND[remedy], "SmallMuted", 1.45))
 	elif remedy == "choose_model" and not _model().is_empty():
@@ -348,12 +352,9 @@ func _tool(block: Dictionary) -> Control:
 	var failed: bool = block.get("failed", false)
 	var colour := Tokens.c("warning" if failed else "good" if done else "accent")
 	var dot := DeviceStatus.Dot.new(colour, not done, 7)
+	# The core words each state of it.
 	var words: String = block.label
-	if failed:
-		words += ": it did not work"
-	elif done:
-		words = words.replace(" (waiting for you)", "")
-	else:
+	if not done:
 		words += "…"
 	return UI.hbox(8, [dot, UI.label(words, "SmallMuted")])
 

@@ -7,13 +7,10 @@ signal close_wanted
 signal command_wanted(name: String, arguments: Dictionary)
 signal ride_wanted(session: String)
 
-## How many days ahead a session can be moved to here.
-const DAYS := 14
-
 var _id := ""
 
 
-func _init(card: Dictionary, date: String, today: String) -> void:
+func _init(card: Dictionary, date: String, calendar: Dictionary) -> void:
 	_id = str(card.session)
 	add_theme_constant_override("separation", 20)
 	var numbers: Dictionary = card.numbers
@@ -34,22 +31,28 @@ func _init(card: Dictionary, date: String, today: String) -> void:
 				break
 	if not card.get("blocks", []).is_empty():
 		add_child(ProfileView.new(card.blocks, 120, 3.0, 3.0, "Workout profile"))
-	add_child(_actions(card, date, today))
+	add_child(_actions(card, date, calendar.get("days_to_come", [])))
 
 
-func _actions(card: Dictionary, date: String, today: String) -> Control:
-	var skipped: bool = card.status == "skipped"
-	var ride := UI.button("Ride", "Primary", func() -> void: ride_wanted.emit(_id))
-	ride.custom_minimum_size.x = 140
+## The buttons the core says the card has.
+func _actions(card: Dictionary, date: String, to_come: Array) -> Control:
+	var actions: Array = card.get("actions", [])
+	var buttons: Array = []
 	var days := UI.flow(8)
-	var move := UI.button("Move", "", func() -> void: days.visible = not days.visible)
-	var skip := UI.button("Restore" if skipped else "Skip", "",
-		func() -> void: command_wanted.emit("restore_session" if skipped else "skip_session", {"id": _id}))
-	for i in DAYS:
-		var day := Dates.add_days(today, i)
-		if day != date:
-			days.add_child(UI.button(Format.weekday_date(day).get_slice(" 20", 0), "Pill",
-				func() -> void: command_wanted.emit("move_session", {"id": _id, "to": day})))
+	if "ride" in actions:
+		var ride := UI.button("Ride", "Primary", func() -> void: ride_wanted.emit(_id))
+		ride.custom_minimum_size.x = 140
+		buttons.append(ride)
+	if "move" in actions:
+		buttons.append(UI.button("Move", "", func() -> void: days.visible = not days.visible))
+		for day: Dictionary in to_come:
+			if str(day.date) != date:
+				days.add_child(UI.button(str(day.label), "Pill",
+					func() -> void: command_wanted.emit("move_session", {"id": _id, "to": str(day.date)})))
+	for one in [["skip", "Skip", "skip_session"], ["restore", "Restore", "restore_session"]]:
+		if one[0] in actions:
+			buttons.append(UI.button(one[1], "",
+				func() -> void: command_wanted.emit(one[2], {"id": _id})))
 	days.visible = false
 	days.name = "Days"
-	return UI.vbox(14, [UI.flow(10, [ride, move, skip]), days])
+	return UI.vbox(14, [UI.flow(10, buttons), days])

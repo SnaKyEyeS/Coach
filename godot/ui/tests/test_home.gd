@@ -80,7 +80,7 @@ func test_month_navigation_asks_the_core() -> void:
 		func(n: Node) -> bool: return n.tooltip_text == "Next month")[0]
 	next.pressed.emit()
 	await stage.frames()
-	equal(stage.fixture.sent[-1], {"show_weeks": {"from": "2026-12-28", "weeks": 6}}, "weeks of January")
+	equal(stage.fixture.sent[-1], {"show_month": {"of": "2027-01-01"}}, "the month the core names")
 	check(stage.texts().contains("January 2027"), "the title follows")
 
 
@@ -126,7 +126,8 @@ func test_the_coach_is_checked_when_the_panel_opens() -> void:
 		var coach := stage.fixture.chat()
 		check("check_status" in coach.commands, "check_status is told")
 		var texts := stage.texts()
-		check(texts.contains("Check again") and texts.contains("terminal"), "%s says what to do, honestly" % kind)
+		var told := "terminal" if kind == "not_installed" else "button below"
+		check(texts.contains("Check again") and texts.contains(told), "%s says what to do, honestly" % kind)
 		check(stage.find_text("→").disabled, "nothing can be sent")
 		coach.readiness = "ready"
 		stage.press("Check again")

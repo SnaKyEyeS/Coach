@@ -21,16 +21,23 @@ func _init(proposal: Dictionary, style := "coach", preview := {},
 	var status := str(proposal.get("status", "pending"))
 	var changes: Array = proposal.get("changes", [])
 	if in_coach:
-		box.add_child(UI.caps("Changed" if status == "accepted" else "Proposed changes"))
+		# One that no longer waits (declined, expired) does not read as waiting.
+		box.add_child(UI.caps("Changed" if status == "accepted" else "Proposed changes" if status == "pending" else "Proposal"))
 		box.add_child(_changes(proposal.get("lines", []), changes))
 	else:
-		box.add_child(UI.caps("Updated" if status == "accepted" else "Proposed update"))
+		box.add_child(UI.caps("Updated" if status == "accepted" else "Proposed update" if status == "pending" else "Proposal"))
 		for change in changes:
 			box.add_child(UI.paragraph(str(change), "Lead", 1.3))
 		var why := " ".join(PackedStringArray(proposal.get("evidence", [])))
 		if why.is_empty():
 			why = str(proposal.get("reason", ""))
 		box.add_child(UI.paragraph(why, "Muted", 1.5))
+		for line: Dictionary in proposal.get("lines", []):
+			_details(box, line)
+	for warning in proposal.get("warnings", []):
+		var said := UI.paragraph(str(warning), "", 1.4)
+		said.add_theme_color_override("font_color", Tokens.c("warning"))
+		box.add_child(said)
 	var id := str(proposal.get("id", ""))
 	if status != "pending":
 		_decided(box, proposal, id)
@@ -61,6 +68,31 @@ func _decided(box: Control, proposal: Dictionary, id: String) -> void:
 		undo.set_meta("focus_key", "undo " + id)
 		line.add_child(undo)
 	box.add_child(line)
+	var why_not := Format.text(proposal, "cannot_undo")
+	if why_not:
+		box.add_child(UI.paragraph(why_not, "SmallMuted", 1.4))
+
+
+## What a line changes, field by field, and the workout as it was and would be:
+## what is accepted is what is shown.
+func _details(into: Control, line: Dictionary) -> void:
+	for field: Dictionary in line.get("fields", []):
+		var before := Format.text(field, "before")
+		var after := Format.text(field, "after")
+		into.add_child(UI.paragraph("%s: %s → %s" % [field.name, before if before else "nothing",
+			after if after else "nothing"], "SmallMuted", 1.4))
+	var workout: Variant = line.get("workout")
+	if not workout is Dictionary:
+		return
+	for side in [["Now", workout.get("before")], ["New", workout.get("after")]]:
+		var one: Variant = side[1]
+		if one == null:
+			continue
+		var words := Format.text(one, "sentence")
+		if words:
+			into.add_child(UI.paragraph("%s: %s" % [side[0], words], "SmallMuted", 1.4))
+		if not one.get("blocks", []).is_empty():
+			into.add_child(ProfileView.new(one.blocks, 40, 2.0, 2.0, "%s workout profile" % side[0]))
 
 
 ## A change of the calendar has its day, which stands in a column of its own.
@@ -73,9 +105,11 @@ func _changes(lines: Array, changes: Array) -> Control:
 		var day_text := Format.text(line, "day")
 		if day_text.is_empty():
 			list.add_child(words)
+			_details(list, line)
 			continue
 		var day := UI.label(day_text, "Muted")
 		day.custom_minimum_size.x = 92
 		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		list.add_child(UI.hbox(12, [day, words]))
+		_details(list, line)
 	return list

@@ -64,6 +64,13 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 - Idle screens must not redraw: no `_process` or looping tween on them
   (`test_shell` checks).
 
+## Keys of the ride
+
+Space pause, up/right and down/left intensity, N next step, B back (begin the
+step again, or the one before if it has just begun), E one minute more, P the
+other power meter, Z zone bar. A held key is one press; none acts while a
+question is asked.
+
 ## Adding a screen
 
 1. `ui/screens/<name>/<name>_screen.gd` extending `Screen`.
@@ -129,6 +136,8 @@ RideCamera, WorldCache, MeshKit, Buildings` and the kits').
 ```sh
 godot/run-tests.sh            # headless scene tests; fails on any script error
 godot/run-tests.sh ride       # the test files whose name contains "ride"
+godot/real-tests.sh           # behaviour against coach-host, no window, simulated devices
+godot/core/tests/run.sh       # core_client.gd against coach-host
 godot/ui/tests/check.sh       # every script loads
 godot/capture.sh              # every screen and state -> .plans/ui-godot/
 godot/capture.sh --only=home,ride* --sizes=1440x900 --themes=dark --zooms=100

@@ -5,13 +5,16 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 godot="${GODOT:-}"
 if [ -z "$godot" ]; then
-	# Kept beside the project's cache, as a root against garbage collection: asking
-	# nix takes seconds, and may want the network.
+	# The engine of the flake's lock, whatever nixpkgs the user has. Kept beside the
+	# project's cache, as a root against garbage collection: asking nix takes seconds,
+	# and may want the network. Asked again when the lock has changed.
 	link="$here/.godot/engine"
-	if [ ! -x "$link/bin/godot" ]; then
+	lock="$here/../flake.lock"
+	if [ ! -x "$link/bin/godot" ] || ! cmp -s "$lock" "$link.lock"; then
 		echo "coach: getting the graphics engine (once; a download may take some minutes)..."
 		mkdir -p "$here/.godot"
-		nix build --out-link "$link" 'nixpkgs#godot_4^out' || exit 1
+		nix build --inputs-from "$here/.." --out-link "$link" 'nixpkgs#godot_4^out' || exit 1
+		cp "$lock" "$link.lock"
 	fi
 	godot="$link/bin/godot"
 fi

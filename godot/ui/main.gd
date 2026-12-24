@@ -11,6 +11,7 @@ func _ready() -> void:
 	var core: CoreProxy = get_node("/root/Core")
 	shell = Shell.new(core, CoachChat.new(core))
 	shell.zoom_wanted.connect(_zoom)
+	shell.close_wanted.connect(_close)
 	add_child(shell)
 	# Idle screens draw only on change; sleeping longer between looks at the
 	# input costs little delay and less power (changed by the ride screen).
@@ -40,8 +41,9 @@ func _check(core: CoreProxy) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_close()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _closing:
+		# Says yes by `close_wanted`, after asking where there is something to ask.
+		shell.request_close()
 
 
 ## The engine may wait, when it ends, for the step of a world's build under way

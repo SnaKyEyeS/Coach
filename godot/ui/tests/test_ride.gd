@@ -89,18 +89,6 @@ func test_needle_glides_between_snapshots_and_stops() -> void:
 	check(not bar.is_gliding() and is_equal_approx(bar.needle(), 0.8), "arrives and stops")
 
 
-func test_a_lost_core_is_said_and_the_ride_goes_on() -> void:
-	var stage := await _riding()
-	stage.fixture.set_status("lost")
-	await stage.frames(5)
-	check(stage.texts().contains("Your ride goes on"), "said in words")
-	check(_layout(stage).power.modulate.a < 1.0, "old numbers are faded")
-	stage.fixture.set_status("ready")
-	await stage.frames(5)
-	check(not stage.texts().contains("Your ride goes on"), "gone when back")
-	equal(_layout(stage).power.modulate.a, 1.0, "and fresh again")
-
-
 func test_pieces_stay_inside_the_window_at_every_size() -> void:
 	for world in [false, true]:
 		for window in [Vector2i(1280, 720), Vector2i(1440, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]:

@@ -11,6 +11,8 @@ const POWER_SOURCE := "ride.power_source"
 ## The reading of each shown device, by address.
 var _live := {}
 var _menus: Array[OptionButton] = []
+## What the core answered to releasing a trainer, by address.
+var _released := {}
 
 
 func watched() -> Array[String]:
@@ -111,15 +113,30 @@ func _remembered(devices: Dictionary) -> Control:
 
 func _device(device: Dictionary) -> Control:
 	var address := str(device.address)
-	var words := UI.vbox(2, [UI.label(str(device.name)),
-		UI.label(_about(device.kind, Format.text(device, "connection_text"), device), "SmallMuted")])
-	var dot := DeviceStatus.dot_of(device.connection, 10)
+	# Without the core nothing is known of how a device is.
+	var connection: Variant = device.connection if shell.is_ready_for_commands() else null
+	var words := UI.vbox(2, [UI.label(str(device.name)), UI.label(_about(device.kind,
+		Format.text(device, "connection_text") if connection != null else "", device), "SmallMuted")])
+	var dot := DeviceStatus.dot_of(connection, 10)
 	var name_cell := UI.hbox(12, [dot, UI.expand(words)])
 	var problem := Format.text(device, "problem")
 	if problem:
 		var why := UI.paragraph(problem, "SmallMuted", 1.4)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		words.add_child(why)
+
+	var release: Variant = device.get("release")
+	if release is Dictionary and shell.is_ready_for_commands():
+		var button := UI.button(str(release.label), "", func() -> void: _release(address))
+		button.set_meta("focus_key", "release " + address)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var about := UI.paragraph(str(release.text), "SmallMuted", 1.4)
+		if release.get("is_advised", false):
+			about.add_theme_color_override("font_color", Tokens.c("warning"))
+		words.add_child(about)
+		words.add_child(button)
+	if _released.has(address):
+		words.add_child(UI.paragraph(_released[address], "", 1.4))
 
 	var menu := OptionButton.new()
 	menu.custom_minimum_size.y = Tokens.TARGET
@@ -140,8 +157,8 @@ func _device(device: Dictionary) -> Control:
 	_menus.append(menu)
 
 	var now := UI.label("", "H2")
-	_live[address] = [now, device.connection]
-	var battery: Variant = device.get("battery_percent")
+	_live[address] = [now, connection]
+	var battery: Variant = device.get("battery_percent") if connection != null else null
 	var forget := UI.button("Forget", "", func() -> void: core.act("forget_device", {"address": address}))
 	forget.set_meta("focus_key", "forget " + address)
 	forget.disabled = device.get("is_in_use", false)
@@ -149,6 +166,15 @@ func _device(device: Dictionary) -> Control:
 		words.add_child(UI.label("In use by the ride", "SmallMuted"))
 	return _columns(name_cell, [menu, now,
 		UI.label(Format.whole(battery, "%") if battery != null else "–", "Muted"), forget])
+
+
+func _release(address: String) -> void:
+	_released.erase(address)
+	var result: Dictionary = await core.act("release_trainer", {"address": address})
+	var answer: Variant = result.get("answer")
+	if result.get("ok", false) and answer is Dictionary:
+		_released[address] = str(answer.get("trainer_released", ""))
+		queue_refresh()
 
 
 ## The line under a device's name. A made-up device is said to be one.
@@ -168,8 +194,11 @@ func _read() -> void:
 		said[str(reading.address)] = str(reading.text)
 	for address in _live:
 		var label: Label = _live[address][0]
-		var connected: bool = _live[address][1] == "connected"
-		label.text = said.get(address, "–" if connected else "No signal")
+		var connection: Variant = _live[address][1]
+		if connection == null:
+			label.text = "–"
+		else:
+			label.text = said.get(address, "–" if connection == "connected" else "No signal")
 
 
 func _nearby(devices: Dictionary) -> Control:

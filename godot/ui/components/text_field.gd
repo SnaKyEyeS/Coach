@@ -23,6 +23,23 @@ func _init(label: String, value: String, key: String) -> void:
 	add_child(edit)
 
 
+## What has been typed and not yet given, or null. Taken by a screen that is
+## about to be made anew, so that leaving the field then does not give it half
+## typed; `resume` puts it back.
+func hold() -> Variant:
+	if edit.text.strip_edges() == _was:
+		return null
+	_was = edit.text.strip_edges()
+	return edit.text
+
+
+func resume(typed: String) -> void:
+	edit.text = typed
+	edit.caret_column = typed.length()
+	# Whatever is in it now is still to be given.
+	_was = "\n"
+
+
 func _commit() -> void:
 	var now := edit.text.strip_edges()
 	if now != _was and edit.is_inside_tree():

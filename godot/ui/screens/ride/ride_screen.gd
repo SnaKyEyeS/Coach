@@ -7,7 +7,12 @@ const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
 const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
 const SavedView := preload("res://ui/screens/ride/saved_view.gd")
 
+## How much longer one press makes a step.
+const EXTENSION_S := 60
+
 var layout: RideLayout
+## The ride whose FIT file was made on the screen after it.
+var _fit_made := ""
 var _asked_for := ""
 var zone_bar: ZoneBar
 var overlay: Overlay
@@ -54,8 +59,10 @@ func compose() -> Control:
 	overlay = null
 	if stage is Dictionary and stage.has("over"):
 		shell.release_world()
-		var saved := SavedView.new(stage.over, last_setup, last_live, _saved_ride(stage.over))
+		var saved := SavedView.new(stage.over, last_setup, last_live, _saved_ride(stage.over),
+			_fit_made == str(stage.over.get("ride")))
 		saved.done.connect(_leave)
+		saved.fit_wanted.connect(_make_fit)
 		saved.upload_answered.connect(func(id: String, send: bool) -> void:
 			core.act("answer_upload", {"id": id, "send": send}))
 		return saved
@@ -72,10 +79,18 @@ func compose() -> Control:
 	zone_bar = layout.zone_bar
 	zone_bar.by_time = _by_time
 	overlay = Overlay.new()
+	overlay.has_steps = not (last_setup.get("steps", []) as Array).is_empty()
 	overlay.act.connect(act)
 	layout.add_child(overlay)
 	_apply.call_deferred()
 	return layout
+
+
+func _make_fit(id: String) -> void:
+	var result: Dictionary = await core.act("make_fit_file", {"id": id})
+	if result.get("ok", false):
+		_fit_made = id
+		queue_refresh()
 
 
 ## The ride just saved, asked for once; {} until it is there.
@@ -140,24 +155,36 @@ func escape() -> void:
 		act("pause")
 
 
-## Keys of the ride; true if this one was one of them.
+## Keys of the ride; true if this one was one of them. A held key is one press,
+## and none acts while a question is asked: the keyboard is the question's then.
 func handle_key(key: InputEventKey) -> bool:
-	if not overlay:
+	if not overlay or overlay.is_asking():
 		return false
+	var action: Variant = null
 	match key.keycode:
 		KEY_SPACE:
-			if not key.echo:
-				act("toggle_pause")
+			action = "toggle_pause"
 		KEY_UP, KEY_RIGHT:
-			act({"harder": 1})
+			action = {"harder": 1}
 		KEY_DOWN, KEY_LEFT:
-			act({"harder": -1})
+			action = {"harder": -1}
 		KEY_N:
-			if not key.echo:
-				act("skip_step")
+			action = "skip_step"
+		KEY_B:
+			action = "back"
+		KEY_E:
+			action = {"extend_step": EXTENSION_S}
+		KEY_P:
+			action = "switch_power_source"
 		KEY_Z:
-			zone_bar.toggle()
-			_by_time = zone_bar.by_time
+			pass
 		_:
 			return false
+	if key.echo:
+		return true
+	if action == null:
+		zone_bar.toggle()
+		_by_time = zone_bar.by_time
+	else:
+		act(action)
 	return true

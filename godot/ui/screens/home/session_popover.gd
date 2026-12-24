@@ -70,7 +70,6 @@ func _figures(figures: Dictionary) -> Control:
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 16)
-	var intensity: Variant = figures.get("intensity")
 	var cells := [
 		["Duration", Format.span(figures.get("duration")), ""],
 		["Distance", Format.one_decimal(_km(figures.get("distance_m"))), "km"],
@@ -80,9 +79,12 @@ func _figures(figures: Dictionary) -> Control:
 		["Average heart rate", Format.whole(figures.get("average_heart_rate")), "bpm"],
 		["Max heart rate", Format.whole(figures.get("max_heart_rate")), "bpm"],
 		["Cadence", Format.whole(figures.get("cadence_rpm")), "rpm"],
-		["Intensity", Format.whole(null if intensity == null else float(intensity) * 100.0), "% of FTP"],
 		["Work", Format.whole(figures.get("work_kj")), "kJ"],
 	]
+	# Only as the core words it.
+	var intensity := Format.text(figures, "intensity_text")
+	if intensity:
+		cells.insert(cells.size() - 1, ["Intensity", intensity, ""])
 	for cell in cells:
 		var figure := Figure.new(cell[1], cell[2])
 		var box := UI.vbox(2, [UI.paragraph(cell[0], "TinyMuted", 1.3), figure])
