@@ -14,7 +14,7 @@ const PAGES := [["home", "Calendar"], ["workouts", "Workouts"], ["rider", "Rider
 
 func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	theme_type_variation = "Bare"
-	var brand := Logo.new(30.0)
+	var brand := Logo.new(30)
 	var pages := UI.hbox(4)
 	for page in PAGES:
 		var id: String = page[0]
