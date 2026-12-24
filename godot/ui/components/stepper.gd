@@ -42,6 +42,7 @@ func _init(name_of: String, value: String, key: String, unit := "", editable := 
 func _middle(value: String, key: String, editable: bool) -> Control:
 	if not editable:
 		var shown := UI.label(value)
+		shown.name = "Value"
 		shown.custom_minimum_size = Vector2(FIELD, HEIGHT)
 		shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
