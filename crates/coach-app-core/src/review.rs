@@ -92,8 +92,9 @@ pub struct FigureLine {
     pub key: String,
     /// Its name: "Average power".
     pub name: String,
-    /// Its value, in the unit of its words; a time in seconds.
-    pub value: f64,
+    /// Its value, in the unit of its words; a time in seconds. None as long as it is not known:
+    /// the words say so.
+    pub value: Option<f64>,
     /// It in words: "171 W".
     pub text: String,
 }
@@ -282,7 +283,7 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
         value.map(|value| FigureLine {
             key: key.to_owned(),
             name: name.to_owned(),
-            value,
+            value: Some(value),
             text: text(value),
         })
     };

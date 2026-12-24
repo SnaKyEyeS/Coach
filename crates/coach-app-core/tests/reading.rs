@@ -116,6 +116,8 @@ const NAMES: &[(&str, u8)] = &[
     ("discard_question", 7),
     ("asks_to_upload", 7),
     // One word, one meaning.
+    ("least", 8),
+    ("most", 8),
     ("why", 8),
     ("problem", 8),
     ("failure", 8),
@@ -127,6 +129,55 @@ const NAMES: &[(&str, u8)] = &[
     ("directory", 8),
     ("data_directory", 8),
 ];
+
+/// The lines of the tables for facts of any kind, which have `value` and `text`.
+const TABLES: [&str; 2] = ["DeviceReading", "FigureLine"];
+
+/// Texts without a fact beside them: they only inform. One that somebody may want to decide
+/// by, such as how many there are of something, is not put here but gets its number.
+const ONLY_INFORM: &[&str] = &[
+    "about_text",
+    "applies_text",
+    "attribution_text",
+    "backup_text",
+    "battery_low_text",
+    "because_text",
+    "climbs_text",
+    "confirm_text",
+    "dates_text",
+    "end_text",
+    "facts_text",
+    "left_text",
+    "limit_text",
+    "limits_text",
+    "line_text",
+    "no_ftp_text",
+    "place_text",
+    "problem_text",
+    "readiness_text",
+    "refused_text",
+    "right_text",
+    "share_text",
+    "source_text",
+    "speed_number_text",
+    "start_text",
+    "state_text",
+    "target_text",
+    "week_text",
+    "written_text",
+];
+
+/// Whether a text says what no field beside it does.
+fn stands_alone(field: &str, siblings: &BTreeSet<&str>) -> bool {
+    let Some(fact) = field.strip_suffix("_text") else {
+        return false;
+    };
+    let is_of_it = |other: &&str| {
+        let rest = other.strip_prefix(fact);
+        **other != *field && rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+    };
+    !ONLY_INFORM.contains(&field) && !siblings.iter().any(is_of_it)
+}
 
 /// The rule a field breaks, if one that can be told from its name and its kind.
 fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
@@ -148,6 +199,12 @@ fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
         Kind::Float | Kind::Int if named.is_some_and(|(_, rule)| *rule == 4) => None,
         Kind::Day if !["date", "today"].contains(&field) && !field.ends_with("_date") => Some(4),
         Kind::Int if field.ends_with("_at_unix_ms") => Some(4),
+        // A fact with its text inside, which only a length of time has.
+        Kind::Text if field == "text" && siblings.contains("value") && !TABLES.contains(&owner) => {
+            Some(3)
+        }
+        Kind::Text if field == "text" && siblings.contains("s") && owner != "Span" => Some(3),
+        Kind::Text if stands_alone(field, siblings) => Some(2),
         // Two texts for one fact.
         Kind::Text if has_text => Some(1),
         _ if field.starts_with("can_") || field.starts_with("cannot_") => Some(7),
@@ -186,6 +243,22 @@ fn listed() -> BTreeMap<String, (u8, Option<String>)> {
     let all: BTreeMap<_, _> = entries.iter().cloned().collect();
     assert_eq!(all.len(), entries.len(), "one is listed twice");
     all
+}
+
+#[test]
+fn a_fact_with_its_text_inside_and_a_text_alone_are_noticed() {
+    let siblings = |names: &[&'static str]| -> BTreeSet<&str> { names.iter().copied().collect() };
+    let text = Shape {
+        kind: Kind::Text,
+        ..Shape::default()
+    };
+    let amount = siblings(&["value", "text", "min", "max"]);
+    assert_eq!(breach("Amount.text", &text, &amount), Some(3));
+    let line = siblings(&["key", "name", "value", "text"]);
+    assert_eq!(breach("FigureLine.text", &text, &line), None);
+    let race = siblings(&["attacks_text", "level_text", "level_min_percent"]);
+    assert_eq!(breach("RaceSetup.attacks_text", &text, &race), Some(2));
+    assert_eq!(breach("RaceSetup.level_text", &text, &race), None);
 }
 
 /// How many there were when the list was begun, and four of the virtual gears that were

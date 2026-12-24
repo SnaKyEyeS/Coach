@@ -11,7 +11,10 @@
 //! 2. A text does not stand alone if somebody may want to decide by it. Sentences that
 //!    only inform may.
 //! 3. A length of time is a [`Span`]: seconds, and the text to show. It is the only fact
-//!    with its text inside.
+//!    with its text inside. Two tables have lines for facts of any kind, each with its name,
+//!    `value` and `text`: figures ([`FigureLine`](crate::review::FigureLine)) and readings
+//!    ([`DeviceReading`](crate::devices::DeviceReading)). A number with limits has `value` and
+//!    `value_text`, `min` and `max`, and its `unit`, as the settings do.
 //! 4. A number says its unit: `_w`, `_m`, `_s`, `_mps`, `_rpm`, `_percent`. Heart rates
 //!    are in beats per minute, loads and shares (0 to 1) have none. An instant is
 //!    `<fact>_unix_ms`, in milliseconds since 1970-01-01T00:00:00Z; a day `<fact>_date`,

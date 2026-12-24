@@ -103,7 +103,7 @@ async fn timed(app: &App) -> RaceSetup {
     *state.race.clone().unwrap()
 }
 
-fn figure(race: &RaceSetup, key: &str) -> (f64, String) {
+fn figure(race: &RaceSetup, key: &str) -> (Option<f64>, String) {
     let figure = race.figures.iter().find(|figure| figure.key == key);
     let figure = figure.unwrap();
     (figure.value, figure.text.clone())
@@ -132,16 +132,17 @@ async fn a_race_is_shown_as_it_will_be_ridden() {
     let setup = seen(app);
     assert_eq!(
         setup["about_text"],
-        "Race against 11 riders at 90 to 105 % of your FTP, a few attacks"
+        "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks"
     );
     assert_eq!(
         setup["laps"],
-        json!({"value": 2, "least": 1, "most": 20, "text": "2 laps"})
+        json!({"value": 2, "value_text": "2 laps", "min": 1, "max": 20, "unit": ""})
     );
-    assert_eq!(setup["bot_count"]["text"], "11 riders");
+    assert_eq!(setup["bot_count"]["value_text"], "11 riders");
     assert_eq!(chosen(&setup["levels"]), ["Even"]);
     assert_eq!(chosen(&setup["tempers"]), ["Mixed"]);
-    assert_eq!(setup["attacks_text"], "2 planned");
+    assert_eq!(setup["attack_count"], 2);
+    assert_eq!(setup["attack_count_text"], "2 planned");
     assert_eq!(
         (&setup["is_loop"], &setup["is_customized"]),
         (&json!(true), &json!(false))
@@ -150,9 +151,9 @@ async fn a_race_is_shown_as_it_will_be_ridden() {
     let strongest = &setup["bots"][0];
     assert_eq!(strongest["name"], "Anna");
     // 105 % of 200 W for 60 kg.
-    assert_eq!(strongest["level"]["text"], "105 % · 3.5 W/kg");
+    assert_eq!(strongest["level"]["value_text"], "105 % · 3.5 W/kg");
     assert_eq!(strongest["ftp_w"], 210.0);
-    assert_eq!(strongest["mass"]["text"], "as you");
+    assert_eq!(strongest["mass"]["value_text"], "as you");
     assert_eq!(
         chosen(&strongest["styles"]),
         [strongest["style_text"].as_str().unwrap()]
@@ -163,17 +164,19 @@ async fn a_race_is_shown_as_it_will_be_ridden() {
     // The figures are those of both laps; the time comes later.
     let first = race(app);
     let (length, _) = figure(&first, "distance");
-    assert!((length - first.length_m).abs() < 1e-6 && (1870.0..1900.0).contains(&length));
-    assert_eq!(figure(&first, "climbs"), (2.0, "2".to_owned()));
+    let length = length.unwrap();
+    assert_eq!(first.length_m, Some(length));
+    assert!((1870.0..1900.0).contains(&length));
+    assert_eq!(figure(&first, "climbs"), (Some(2.0), "2".to_owned()));
     let timed = timed(app).await;
     let (seconds, text) = figure(&timed, "time");
     let duration = timed.duration.clone().unwrap();
     assert_eq!(
         (seconds, text),
-        (duration.s, format!("about {}", duration.text))
+        (Some(duration.s), format!("about {}", duration.text))
     );
     // Two kilometres on 200 W.
-    assert!((120.0..=420.0).contains(&seconds), "{seconds}");
+    assert!((120.0..=420.0).contains(&duration.s), "{}", duration.s);
 
     // Its marks: the second lap, and the two attacks, in the order of the road.
     let marks = &timed.marks;
@@ -243,8 +246,8 @@ async fn a_race_changed_by_hand_asks_before_it_is_made_anew() {
     let after = race(app);
     let ben = &after.bots[1];
     assert_eq!(ben.style_text, "Wheel sucker");
-    assert_eq!(ben.level.text, "80 % · 2.0 W/kg");
-    assert_eq!(ben.mass.text, "80 kg");
+    assert_eq!(ben.level.value_text, "80 % · 2.0 W/kg");
+    assert_eq!(ben.mass.value_text, "80 kg");
     assert_eq!(after.level_text, "80 to 115 % of your FTP");
     assert!(after.is_customized);
     let state = seen(app);
@@ -252,6 +255,16 @@ async fn a_race_changed_by_hand_asks_before_it_is_made_anew() {
         assert_eq!(chosen(&state[list]), [""; 0]);
         assert!(state[list][0]["confirm_text"].is_string());
     }
+    // Weight as the rider again: what is offered for it knows how.
+    let as_you = |app: &App| seen(app)["bots"][1]["mass_as_you"].clone();
+    assert_eq!(as_you(app)["is_chosen"], false);
+    press(app, &as_you(app)).await;
+    assert_eq!(race(app).bots[1].mass.value_text, "as you");
+    assert_eq!(
+        (&as_you(app)["is_chosen"], &as_you(app)["label"]),
+        (&json!(true), &json!("As you"))
+    );
+    send(app, edit(json!({"mass_kg": 80}))).await;
     // More riders and fewer leave what was changed.
     send(app, json!({"set_race_bots": {"count": 14}})).await;
     let more = race(app);
@@ -263,7 +276,7 @@ async fn a_race_changed_by_hand_asks_before_it_is_made_anew() {
     let bert = race(app).bots[1].clone();
     assert_eq!((&*bert.name, &bert.id), ("Bert", &id));
     send(app, edit(json!({"mass_kg": null}))).await;
-    assert_eq!(race(app).bots[1].mass.text, "as you");
+    assert_eq!(race(app).bots[1].mass.value_text, "as you");
 
     press(app, &offer(&seen(app)["levels"], "Easier")).await;
     let anew = race(app);
@@ -284,10 +297,10 @@ async fn an_attack_is_planned_moved_and_taken_out() {
     send(app, json!({"set_race_laps": {"laps": 12}})).await;
     send(app, json!({"choose_race_temper": {"temper": "calm"}})).await;
     let calm = race(app);
-    assert_eq!(calm.attacks_text, "None planned");
+    assert_eq!(calm.attack_count_text, "None planned");
     assert!(calm.about_text.ends_with(", no planned attacks"));
     assert_eq!(calm.marks.len(), 11);
-    let lap_m = calm.length_m / 12.0;
+    let lap_m = calm.length_m.unwrap() / 12.0;
 
     let place = async |command: Value| match send(app, command).await {
         Answer::PlacedAttack(mark) => mark,
@@ -313,7 +326,7 @@ async fn an_attack_is_planned_moved_and_taken_out() {
     assert_eq!(place(to(9900.0)).await.at_text, "1.4 km to go");
     // Neither in the rows of the start nor in the sprint.
     assert!(place(to(0.0)).await.at_m > 0.0);
-    assert!(place(to(1e9)).await.at_m < shown.length_m - 200.0);
+    assert!(place(to(1e9)).await.at_m < shown.length_m.unwrap() - 200.0);
 
     let attack = &race(app).bots[2].attacks[0];
     assert_eq!(attack.strength_text, "160 % of Carl's own FTP");
@@ -397,7 +410,7 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     // As it was made, it is made anew for every road.
     go_to(app, None::<&str>, "flat").await;
     let flat = race(app);
-    assert_eq!((flat.length_m, flat.is_loop), (35_000.0, true));
+    assert_eq!((flat.length_m, flat.is_loop), (Some(35_000.0), true));
     assert_eq!(flat.problem_text, None);
     let places: Vec<_> = flat.marks.iter().filter(|mark| mark.is_movable).collect();
     assert_eq!(places.len(), 2);
@@ -415,16 +428,23 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     // A road that is no loop is ridden once.
     go_to(app, "climb", "main").await;
     let once = race(app);
-    assert_eq!((laps(&once).value, laps(&once).most), (1, 1));
-    assert_eq!(laps(&once).text, "Start to finish");
+    assert_eq!((laps(&once).value, laps(&once).max), (1, 1));
+    assert_eq!(laps(&once).value_text, "Start to finish");
     assert_eq!(
         dora(&once).problem_text.as_deref(),
         Some("This race has only 1 climb: the attack is left out.")
     );
     assert_eq!(dora(&once).at_m, None);
     assert!(once.marks.iter().all(|mark| mark.label != "Dora"));
-    let told = once.problem_text.unwrap();
+    let told = once.problem_text.as_ref().unwrap();
     assert!(told.contains("left out"), "{told}");
+    // What is counted is what takes place.
+    let there = once.marks.iter().filter(|mark| mark.is_movable).count();
+    let planned: usize = once.bots.iter().map(|bot| bot.attacks.len()).sum();
+    assert!(there < planned);
+    assert_eq!(once.attack_count as usize, there);
+    assert_eq!(by_hand.attack_count, 3);
+    assert!(by_hand.about_text.ends_with(", a few planned attacks"));
     let no_loop = refused(app, json!({"set_race_laps": {"laps": 3}})).await;
     assert!(no_loop.starts_with("This road is no loop"), "{no_loop}");
     // It is timed without them, and changed as anywhere.
@@ -458,7 +478,10 @@ async fn an_imported_route_is_raced_from_its_start_to_its_finish() {
     go_to(app, None::<&str>, &id).await;
     let race = race(app);
     assert!(!race.is_loop);
-    assert_eq!((&*race.end_text, race.problem_text), ("3.0 km", None));
+    assert_eq!(
+        (race.end_text.as_deref(), race.problem_text.as_deref()),
+        (Some("3.0 km"), None)
+    );
     assert_eq!(race.marks.len(), 2);
     app.close().await;
 }
@@ -478,7 +501,7 @@ async fn a_road_that_cannot_be_raced_says_why() {
         "{told}"
     );
     assert_eq!(
-        (&*short.attacks_text, &*short.figures[2].text),
+        (&*short.attack_count_text, &*short.figures[2].text),
         ("None planned", "–")
     );
     assert!(app.preparation().latest().missing.contains(&told));
@@ -500,7 +523,7 @@ async fn a_road_that_cannot_be_raced_says_why() {
     assert!(told.starts_with("The course cannot be read"), "{told}");
     assert_eq!(
         (gone.figures.len(), gone.marks.len(), gone.length_m),
-        (0, 0, 0.0)
+        (0, 0, None)
     );
     assert_eq!((&gone.laps, gone.is_loop), (&None, false));
     assert!(
@@ -554,7 +577,7 @@ async fn figures_that_nobody_has_are_not_taken() {
     }
     let figures = json!({"ftp_w": 300, "weight_kg": 75.0});
     send(app, json!({"override_ride": {"overrides": figures}})).await;
-    assert_eq!(race(app).bots[0].level.text, "105 % · 4.2 W/kg");
+    assert_eq!(race(app).bots[0].level.value_text, "105 % · 4.2 W/kg");
     assert_eq!(race(app).problem_text, None);
     app.close().await;
 }
@@ -571,7 +594,7 @@ async fn the_time_belongs_to_the_race_it_was_worked_out_for() {
     send(app, json!({"set_race_laps": {"laps": 6}})).await;
     let changed = race(app);
     assert_eq!(changed.duration, None);
-    assert_eq!(figure(&changed, "time"), (0.0, "estimating…".to_owned()));
+    assert_eq!(figure(&changed, "time"), (None, "estimating…".to_owned()));
     let longer = timed(app).await;
     assert!(longer.duration.unwrap().s > first.duration.as_ref().unwrap().s);
     // The same race takes the same time.
@@ -617,7 +640,7 @@ async fn without_an_ftp_it_is_said_what_to_do() {
     let told = race.problem_text.unwrap();
     assert!(told.starts_with("Your FTP is not set."), "{told}");
     assert_eq!(race.bots[0].ftp_w, None);
-    assert_eq!(race.bots[0].level.text, "105 %");
+    assert_eq!(race.bots[0].level.value_text, "105 %");
     assert_eq!(race.figures[2].text, "–");
     let missing = app.preparation().latest().missing.clone();
     assert!(missing.contains(&told), "{missing:?}");
@@ -704,7 +727,7 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
     let alone = seen(app);
     assert_eq!(
         alone["about_text"],
-        "Race against one rider at 98 % of your FTP, one attack"
+        "Race against one rider at 98 % of your FTP, one planned attack"
     );
     let sentence = "Somebody has to be there to race against.";
     let remove = offer(&alone["bots"][0]["offers"], "Remove");

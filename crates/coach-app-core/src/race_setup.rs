@@ -48,37 +48,41 @@ pub struct RaceSetupState {
 /// A race before it is ridden, on the road that is chosen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RaceSetup {
-    /// It in a line: "Race against 11 riders at 90 to 105 % of your FTP, a few attacks".
+    /// It in a line: "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks".
     pub about_text: String,
     /// The laps. On a road that is no loop there is one, "Start to finish"; none if the road
     /// cannot be read.
     pub laps: Option<Amount>,
     /// Whether the end of the road is its start, so that the laps can be chosen.
     pub is_loop: bool,
-    /// From the start to the finish, over all laps; 0 if the road cannot be read.
-    pub length_m: f64,
+    /// From the start to the finish, over all laps; none if the road cannot be read.
+    pub length_m: Option<f64>,
     /// About how long it takes the rider; none as long as that is not known.
     pub duration: Option<Span>,
     /// The figures of the whole race, in the order they are shown: distance, climbing, time,
-    /// steepest 100 m, climbs. As long as the time is not known its words say so, and its
-    /// value is 0. There are none if the road cannot be read.
+    /// steepest 100 m, climbs. As long as the time is not known its words say so, and it
+    /// has no value. There are none if the road cannot be read.
     pub figures: Vec<FigureLine>,
-    /// What stands at the start of its profile: "0 km".
-    pub start_text: String,
+    /// What stands at the start of its profile: "0 km"; none if the road cannot be read.
+    pub start_text: Option<String>,
     /// What stands at its end: "28.8 km".
-    pub end_text: String,
+    pub end_text: Option<String>,
     /// How many riders there are besides the rider.
     pub bot_count: Amount,
     /// How strong they are, to choose from. None is chosen once they were changed by hand.
     pub levels: Vec<Offer>,
-    /// How strong they are: "90 to 105 % of your FTP".
+    /// How strong the weakest is, in percent of the rider's FTP.
+    pub level_min_percent: f64,
+    /// How strong the strongest is.
+    pub level_max_percent: f64,
+    /// Both in words: "90 to 105 % of your FTP".
     pub level_text: String,
     /// How lively the racing is, to choose from. None is chosen once it was changed by hand.
     pub tempers: Vec<Offer>,
-    /// How many attacks are planned, in words: "a few attacks".
-    pub temper_text: String,
-    /// The same as a number: "2 planned".
-    pub attacks_text: String,
+    /// How many attacks are planned that take place on this road.
+    pub attack_count: u32,
+    /// That in words: "2 planned".
+    pub attack_count_text: String,
     /// The riders.
     pub bots: Vec<RaceBot>,
     /// What stands along the profile, in the order of the road: where a lap begins, and where
@@ -95,14 +99,16 @@ pub struct RaceSetup {
 /// A whole number that is made smaller or larger step by step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Amount {
-    /// It, in the unit of its words.
+    /// It.
     pub value: u32,
-    /// The least it can be.
-    pub least: u32,
-    /// The most.
-    pub most: u32,
     /// It in words: "3 laps".
-    pub text: String,
+    pub value_text: String,
+    /// The lowest value.
+    pub min: u32,
+    /// The highest value.
+    pub max: u32,
+    /// Its unit; empty if it has none.
+    pub unit: String,
 }
 
 /// A simulated rider before the race.
@@ -125,6 +131,8 @@ pub struct RaceBot {
     pub ftp_w: Option<f64>,
     /// His body mass in kg: "55 kg", or "as you".
     pub mass: Amount,
+    /// Gives him the body mass of the rider; chosen as long as he has none of his own.
+    pub mass_as_you: Offer,
     /// The attacks planned for him; none is shown as long as the road cannot be read.
     pub attacks: Vec<RaceAttack>,
     /// What can be done with him: one more attack, another name, take him out.

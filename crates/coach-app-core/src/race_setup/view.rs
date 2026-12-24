@@ -32,18 +32,17 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
     let laps = setup.laps();
     let percents: Vec<f64> = last.bots.iter().map(|bot| bot.level_percent).collect();
     let bots: Vec<RaceBot> = last.bots.iter().map(|kept| bot(setup, kept)).collect();
-    let attacks = bots.iter().map(|bot| bot.attacks.len()).sum();
+    let attacks = bots.iter().flat_map(|bot| &bot.attacks);
+    let (left_out, planned): (Vec<_>, Vec<_>) =
+        attacks.partition(|attack| attack.problem_text.is_some());
+    let (left_out, attack_count) = (left_out.len(), planned.len() as u32);
     let count = bots.len() as u32;
-    let (level_text, temper_text) = (level_text(&percents), attacks_text(attacks));
+    let (level_min_percent, level_max_percent) = span_of(&percents);
+    let level_text = level_text(level_min_percent, level_max_percent);
     let duration = match time {
         Time::About(time) => Some(rounded(time)),
         Time::Unfinished | Time::Unknown => None,
     };
-    let left_out = bots
-        .iter()
-        .flat_map(|bot| &bot.attacks)
-        .filter(|attack| attack.problem_text.is_some())
-        .count();
     let left_out = match left_out {
         0 => None,
         1 => Some("One attack does not fit this road and is left out.".to_owned()),
@@ -62,27 +61,30 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
     let road = setup.road.as_ref().ok();
     RaceSetup {
         about_text: match laps {
-            Some(_) => format!("{about}, {temper_text}"),
+            Some(_) => format!("{about}, {}", attacks_text(attack_count)),
             None => about,
         },
         laps: road.map(laps_amount),
         is_loop: road.is_some_and(Road::is_loop),
-        length_m: laps.map_or(0.0, Laps::finish_m),
+        length_m: laps.map(Laps::finish_m),
         figures: road.map_or_else(Vec::new, |road| figures(road, time, duration.as_ref())),
         duration,
-        start_text: "0 km".to_owned(),
-        end_text: laps.map_or_else(String::new, |laps| road_length(laps.finish_m())),
+        start_text: laps.map(|_| "0 km".to_owned()),
+        end_text: laps.map(|laps| road_length(laps.finish_m())),
         bot_count: Amount {
             value: count,
-            least: 1,
-            most: MOST_BOTS,
-            text: riders_text(count),
+            min: 1,
+            max: MOST_BOTS,
+            unit: String::new(),
+            value_text: riders_text(count),
         },
         levels: levels(setup),
+        level_min_percent,
+        level_max_percent,
         level_text,
         tempers: tempers(setup),
-        temper_text,
-        attacks_text: match attacks {
+        attack_count,
+        attack_count_text: match attack_count {
             0 => "None planned".to_owned(),
             count => format!("{count} planned"),
         },
@@ -111,10 +113,15 @@ fn riders_text(count: u32) -> String {
     }
 }
 
+/// The lowest and the highest of some; nothing of none.
+fn span_of(values: &[f64]) -> (f64, f64) {
+    let values = || values.iter().copied();
+    let (least, most) = (values().reduce(f64::min), values().reduce(f64::max));
+    (least.unwrap_or_default(), most.unwrap_or_default())
+}
+
 /// "90 to 105 % of your FTP".
-fn level_text(percents: &[f64]) -> String {
-    let least = percents.iter().copied().fold(f64::INFINITY, f64::min);
-    let most = percents.iter().copied().fold(0.0, f64::max);
+fn level_text(least: f64, most: f64) -> String {
     if format!("{least:.0}") == format!("{most:.0}") {
         format!("{most:.0} % of your FTP")
     } else {
@@ -123,14 +130,13 @@ fn level_text(percents: &[f64]) -> String {
 }
 
 /// How many attacks are planned, in a few words.
-fn attacks_text(count: usize) -> String {
+fn attacks_text(count: u32) -> &'static str {
     match count {
         0 => "no planned attacks",
-        1 => "one attack",
-        2 | 3 => "a few attacks",
-        _ => "many attacks",
+        1 => "one planned attack",
+        2 | 3 => "a few planned attacks",
+        _ => "many planned attacks",
     }
-    .to_owned()
 }
 
 /// A time that is only estimated, no finer than it is known.
@@ -145,9 +151,10 @@ fn laps_amount(road: &Road) -> Amount {
     let is_loop = road.is_loop();
     Amount {
         value: road.laps.count(),
-        least: 1,
-        most: if is_loop { MOST_LAPS } else { 1 },
-        text: match road.laps.count() {
+        min: 1,
+        max: if is_loop { MOST_LAPS } else { 1 },
+        unit: String::new(),
+        value_text: match road.laps.count() {
             _ if !is_loop => "Start to finish".to_owned(),
             1 => "1 lap".to_owned(),
             count => format!("{count} laps"),
@@ -158,9 +165,9 @@ fn laps_amount(road: &Road) -> Amount {
 fn figures(road: &Road, time: Time, duration: Option<&Span>) -> Vec<FigureLine> {
     let Road { course, laps } = road;
     let (duration_s, time_text) = match (time, duration) {
-        (_, Some(duration)) => (duration.s, format!("about {}", duration.text)),
-        (Time::Unfinished, None) => (0.0, "estimating…".to_owned()),
-        (_, None) => (0.0, MISSING.to_owned()),
+        (_, Some(duration)) => (Some(duration.s), format!("about {}", duration.text)),
+        (Time::Unfinished, None) => (None, "estimating…".to_owned()),
+        (_, None) => (None, MISSING.to_owned()),
     };
     let ascent = course.ascent().0 * f64::from(laps.count());
     // Downhill all the way it is none, and no "-0 %".
@@ -170,21 +177,21 @@ fn figures(road: &Road, time: Time, duration: Option<&Span>) -> Vec<FigureLine> 
         (
             "distance",
             "distance",
-            laps.finish_m(),
+            Some(laps.finish_m()),
             road_length(laps.finish_m()),
         ),
-        ("climbing", "climbing", ascent, height(ascent)),
+        ("climbing", "climbing", Some(ascent), height(ascent)),
         ("time", "time", duration_s, time_text),
         (
             "steepest",
             "steepest 100 m",
-            steepest,
+            Some(steepest),
             format!("{steepest:.0} %"),
         ),
         (
             "climbs",
             if climbs == 1 { "climb" } else { "climbs" },
-            f64::from(climbs),
+            Some(f64::from(climbs)),
             climbs.to_string(),
         ),
     ]
@@ -213,7 +220,7 @@ fn levels(setup: &Setup) -> Vec<Offer> {
     let offer = |level: FieldLevel| {
         let command = Command::ChooseRaceLevel { level };
         let percent = level.percent();
-        let about = level_text(&[percent.from, percent.to]);
+        let about = level_text(percent.from, percent.to);
         Offer {
             is_chosen: !last.is_customized && last.preset.level == level,
             about_text: Some(about),
@@ -274,9 +281,10 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         styles: Style::ALL.map(style).into(),
         level: Amount {
             value: percent.round() as u32,
-            least: level_least,
-            most: level_most,
-            text: match ftp_w {
+            min: level_least,
+            max: level_most,
+            unit: "%".to_owned(),
+            value_text: match ftp_w {
                 Some(watts) => format!("{percent:.0} % · {:.1} W/kg", watts / mass),
                 None => format!("{percent:.0} %"),
             },
@@ -284,12 +292,17 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         ftp_w,
         mass: Amount {
             value: mass.round() as u32,
-            least: mass_least,
-            most: mass_most,
-            text: match plan.mass_kg {
+            min: mass_least,
+            max: mass_most,
+            unit: "kg".to_owned(),
+            value_text: match plan.mass_kg {
                 Some(mass) => format!("{mass:.0} kg"),
                 None => "as you".to_owned(),
             },
+        },
+        mass_as_you: Offer {
+            is_chosen: plan.mass_kg.is_none(),
+            ..Offer::new(Action::Choose, "As you", edit(BotChange::MassKg(None)))
         },
         attacks: setup.laps().map_or_else(Vec::new, |laps| {
             let kept = plan.attacks.iter();

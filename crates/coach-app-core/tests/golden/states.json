@@ -14431,13 +14431,15 @@
     "state": {
       "race_setup": {
         "race": {
-          "about_text": "Race against 11 riders at 90 to 105 % of your FTP, a few attacks",
-          "attacks_text": "3 planned",
+          "about_text": "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks",
+          "attack_count": 3,
+          "attack_count_text": "3 planned",
           "bot_count": {
-            "least": 1,
-            "most": 20,
-            "text": "11 riders",
-            "value": 11
+            "max": 20,
+            "min": 1,
+            "unit": "",
+            "value": 11,
+            "value_text": "11 riders"
           },
           "bots": [
             {
@@ -14581,16 +14583,35 @@
               "ftp_w": 220.5,
               "id": "r1-1",
               "level": {
-                "least": 30,
-                "most": 200,
-                "text": "105 % · 3.2 W/kg",
-                "value": 105
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 105,
+                "value_text": "105 % · 3.2 W/kg"
               },
               "mass": {
-                "least": 30,
-                "most": 200,
-                "text": "as you",
-                "value": 68
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-1",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
               },
               "name": "Anna",
               "offers": [
@@ -14831,16 +14852,35 @@
               "ftp_w": 218.4,
               "id": "r1-2",
               "level": {
-                "least": 30,
-                "most": 200,
-                "text": "104 % · 3.2 W/kg",
-                "value": 104
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 104,
+                "value_text": "104 % · 3.2 W/kg"
               },
               "mass": {
-                "least": 30,
-                "most": 200,
-                "text": "as you",
-                "value": 68
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-2",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
               },
               "name": "Ben",
               "offers": [
@@ -15081,16 +15121,35 @@
               "ftp_w": 214.2,
               "id": "r1-3",
               "level": {
-                "least": 30,
-                "most": 200,
-                "text": "102 % · 3.1 W/kg",
-                "value": 102
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 102,
+                "value_text": "102 % · 3.1 W/kg"
               },
               "mass": {
-                "least": 30,
-                "most": 200,
-                "text": "as you",
-                "value": 68
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-3",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
               },
               "name": "Carl",
               "offers": [
@@ -15219,12 +15278,15 @@
           "is_customized": true,
           "is_loop": true,
           "laps": {
-            "least": 1,
-            "most": 20,
-            "text": "2 laps",
-            "value": 2
+            "max": 20,
+            "min": 1,
+            "unit": "",
+            "value": 2,
+            "value_text": "2 laps"
           },
           "length_m": 1884.0,
+          "level_max_percent": 105.0,
+          "level_min_percent": 90.0,
           "level_text": "90 to 105 % of your FTP",
           "levels": [
             {
@@ -15324,7 +15386,6 @@
           ],
           "problem_text": null,
           "start_text": "0 km",
-          "temper_text": "a few attacks",
           "tempers": [
             {
               "about_text": null,
