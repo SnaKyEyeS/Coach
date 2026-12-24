@@ -502,8 +502,8 @@ fn everybody_takes_his_turn_in_the_wind() {
 #[test]
 fn a_climb_drops_the_weak_who_come_home_by_themselves() {
     let course = road(&[(800.0, 0.0), (1500.0, 7.0), (300.0, 0.0)]);
-    let mut bots: Vec<_> = (0..6).map(|n| bot(n, 4.0, Style::Climber)).collect();
-    bots[3] = bot(3, 2.8, Style::Climber);
+    let mut bots: Vec<_> = (0..9).map(|n| bot(n, 4.0, Style::Steady)).collect();
+    bots[3] = bot(3, 2.8, Style::Steady);
     let mut race = start(&plan(5, bots), &course);
     race.advance(Watts(280), 800 * SECOND);
     let weak = RiderId::Bot(3);
@@ -513,7 +513,7 @@ fn a_climb_drops_the_weak_who_come_home_by_themselves() {
     };
     assert!(race.events().contains(&dropped));
     assert!((800.0..2300.0).contains(&dropped.distance_m), "{dropped:?}");
-    let last = race.ranking()[6];
+    let last = race.ranking()[9];
     assert_eq!(last.rider, weak);
     assert!(last.time_s.is_some());
 }

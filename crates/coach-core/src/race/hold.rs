@@ -58,8 +58,8 @@ const TO_PASS: f64 = 1.2;
 const TO_LET_GO: f64 = 2.5;
 /// More power than the wheel takes means passing only this near behind it, in metres.
 const THERE_WITHIN: f64 = 1.6;
-/// ... unless it is this many times what it needs to pass.
-const SPRINTING: f64 = 2.6;
+/// ... unless it is this many times what the wheel's speed takes in the wind.
+const SPRINTING: f64 = 1.7;
 /// With more than so many times what it needs to pass, that time is the shorter, down to a
 /// quarter of it.
 const PLAINLY_MORE: f64 = 2.0;
@@ -274,8 +274,9 @@ impl Hold {
         let times = (self.power_w - self.need_w) / (enough - self.need_w).max(1.0);
         let faster = (times / PLAINLY_MORE).clamp(1.0, 4.0);
         // Further away he is only closing the gap, unless he sprints.
-        let is_there =
-            self.stance == Stance::Passing || wheel.gap_m < THERE_WITHIN || times > SPRINTING;
+        let is_there = self.stance == Stance::Passing
+            || wheel.gap_m < THERE_WITHIN
+            || self.power_w > SPRINTING * self.wind_w;
         let is_more = is_there && self.power_w > enough;
         self.more_s = count(self.more_s, is_more, step_s * faster);
         self.less_s = count(self.less_s, self.power_w < self.need_w - less, step_s);
