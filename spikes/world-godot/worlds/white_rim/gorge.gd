@@ -1,0 +1,313 @@
+extends RefCounted
+## The inner canyon: everything beyond the White Rim's foot, down to the river
+## and up the far side. Height is a function of the distance to the river's
+## middle (geo.json), so the terraces follow every bend as contour
+## lines do; the ground the gooseneck holds has steps of its own, and below the
+## road's side a ceiling keeps the fall under the White Rim.
+##
+## A higher quality level may refine it through CELLS_X, CELLS_Z (finer cells),
+## FAR and NECK (more steps) and river() (more bands); nothing else reads them.
+
+const HALF_WIDTH := 50.0  ## m of water each side of the river's middle
+const BED := -281.0
+const WATER := -277.0
+## [m out from the water, height]: pairs of close points are cliffs.
+const FAR := [[0.0, -278.0], [14.0, -276.0], [22.0, -256.0], [80.0, -246.0], [94.0, -205.0], [200.0, -192.0],
+	[206.0, -182.0], [290.0, -170.0], [306.0, -100.0], [380.0, -84.0], [392.0, -14.0], [408.0, -2.0], [450.0, -1.5]]
+## The long table the loop holds: two cliffs and a pale cap.
+const NECK := [[0.0, -278.0], [10.0, -272.0], [20.0, -234.0], [38.0, -226.0], [46.0, -182.0], [62.0, -172.0],
+	[70.0, -147.0], [400.0, -146.0]]
+## The road's side of the river: per rank one tall cliff and thin ledges.
+const NEAR := [[0.0, -278.0], [16.0, -276.0], [26.0, -250.0], [70.0, -246.0], [74.0, -236.0], [150.0, -228.0],
+	[162.0, -196.0], [300.0, -188.0], [306.0, -180.0], [420.0, -176.0], [434.0, -155.0], [640.0, -153.0]]
+## [m south of the White Rim's edge, the highest the ground may stand]: the
+## near wall falls in clear cliffs and benches.
+const CEILING := [[0.0, -68.0], [18.0, -70.0], [22.0, -108.0], [92.0, -114.0], [98.0, -150.0], [230.0, -160.0],
+	[238.0, -202.0], [700.0, -214.0], [1300.0, -208.0], [1800.0, 40.0]]
+## Columns of the mesh: [from x, to x, cell]; rows: [from z, to z, cell].
+const CELLS_X := [[-7000.0, -1800.0, 80.0], [-1800.0, 400.0, 36.0], [400.0, 700.0, 22.0], [700.0, 4400.0, 13.0],
+	[4400.0, 9000.0, 80.0]]
+const CELLS_Z := [[950.0, 1100.0, 20.0], [1100.0, 3400.0, 14.0], [3400.0, 4500.0, 24.0], [4500.0, 5500.0, 70.0]]
+const OVERLOOK := Vector2(1350, 1450)
+## The river road: its shelf is a mesh of its own (shelf.gd).
+const TRACK := 4.5  ## m each side that count as the road's floor
+const CLEAR := 17.0  ## m each side the grid is sunk out of the shelf's way
+const SUNK := 14.0
+const ROAD_BUCKET := 100.0
+const BUCKET := 300.0
+const REACH := 2  ## buckets searched each way: beyond that the profile is level
+
+var water := PackedVector2Array()
+var neck := PackedVector2Array()
+var edge: Callable  ## x -> the White Rim's edge, z
+var xs := PackedFloat32Array()
+var zs := PackedFloat32Array()
+var _buckets := {}  ## Vector2i -> PackedInt32Array of segments
+var _road := PackedVector3Array()  ## x, height, z
+var _road_buckets := {}  ## Vector2i -> PackedInt32Array of segments
+
+
+func _init(geo: Dictionary, p_edge: Callable) -> void:
+	edge = p_edge
+	for p: Array in geo.river:
+		water.append(Vector2(p[0], p[1]))
+	for p: Array in geo.neck:
+		neck.append(Vector2(p[0], p[1]))
+	for i in water.size() - 1:
+		var a := Vector2i((water[i] / BUCKET).floor())
+		var b := Vector2i((water[i + 1] / BUCKET).floor())
+		for key: Vector2i in ([a] if a == b else [a, b]):
+			if not _buckets.has(key):
+				_buckets[key] = PackedInt32Array()
+			_buckets[key].append(i)
+	for k in range(0, geo.river_road.size(), 2):
+		var p: Array = geo.river_road[k]
+		_road.append(Vector3(p[0], p[2], p[1]))
+	for i in _road.size() - 1:
+		var at := Vector2i((Vector2(_road[i].x, _road[i].z) / ROAD_BUCKET).floor())
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var key := at + Vector2i(dx, dz)
+				if not _road_buckets.has(key):
+					_road_buckets[key] = PackedInt32Array()
+				_road_buckets[key].append(i)
+	xs = _spread(CELLS_X)
+	zs = _spread(CELLS_Z)
+
+
+static func _spread(runs: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for run: Array in runs:
+		var n := ceili((run[1] - run[0]) / run[2])
+		for i in n:
+			out.append(lerpf(run[0], run[1], float(i) / n))
+	out.append(runs[-1][1])
+	return out
+
+
+## The nearest point of the river's middle; far away if none is within reach.
+func nearest(p: Vector2) -> Vector2:
+	var at := Vector2i((p / BUCKET).floor())
+	var best := Vector2(1e6, 1e6)
+	var best_d := 1e12
+	for dz in range(-REACH, REACH + 1):
+		for dx in range(-REACH, REACH + 1):
+			for i: int in _buckets.get(at + Vector2i(dx, dz), PackedInt32Array()):
+				var q := Geometry2D.get_closest_point_to_segment(p, water[i], water[i + 1])
+				var d := p.distance_squared_to(q)
+				if d < best_d:
+					best_d = d
+					best = q
+	return best
+
+
+static func _profile(table: Array, t: float) -> float:
+	if t <= table[0][0]:
+		return table[0][1]
+	for i in range(1, table.size()):
+		if t <= table[i][0]:
+			return lerpf(table[i - 1][1], table[i][1], (t - table[i - 1][0]) / (table[i][0] - table[i - 1][0]))
+	return table[-1][1]
+
+
+## [m to the river road's middle, its height there]: far if it is not near.
+func near_road(p: Vector2) -> Vector2:
+	var best := 1e12
+	var y := 0.0
+	for i: int in _road_buckets.get(Vector2i((p / ROAD_BUCKET).floor()), PackedInt32Array()):
+		var a := Vector2(_road[i].x, _road[i].z)
+		var b := Vector2(_road[i + 1].x, _road[i + 1].z)
+		var t := clampf((p - a).dot(b - a) / maxf(a.distance_squared_to(b), 0.01), 0.0, 1.0)
+		var d := p.distance_squared_to(a.lerp(b, t))
+		if d < best:
+			best = d
+			y = lerpf(_road[i].y, _road[i + 1].y, t)
+	return Vector2(sqrt(best), y)
+
+
+## What a thing stands on.
+func height(x: float, z: float) -> float:
+	var road := near_road(Vector2(x, z))
+	return road.y - 0.3 if road.x < TRACK else _natural(x, z)
+
+
+## What the grid draws: under the shelf it keeps out of the way.
+func ground(x: float, z: float) -> float:
+	var road := near_road(Vector2(x, z))
+	var natural := _natural(x, z)
+	# By the water the sunk strip would fill with it: just under the floor there.
+	var deep := 1.5 if road.y < -262.0 else SUNK
+	return minf(natural, road.y - deep) if road.x < CLEAR else natural
+
+
+func _natural(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var q := nearest(p)
+	var d := p.distance_to(q) - HALF_WIDTH
+	if d <= 0.0:
+		return BED
+	if Geometry2D.is_point_in_polygon(p, neck):
+		return _profile(NECK, _ragged(p, d))
+	var table: Array = NEAR if _ours(p, q) else FAR
+	var lip := float(edge.call(x))
+	var y := minf(_profile(table, _ragged(p, d)), _profile(CEILING, _ragged(p, z - lip)))
+	# The shore is uneven, so that the water finds its own line along it.
+	if d < 40.0 and y < -272.0:
+		y += (_noise(p / 13.0, 61) - 0.4) * 4.6 + (_noise(p / 37.0, 63) - 0.45) * 3.6
+	return y
+
+
+## Value noise over the map, 0 to 1.
+static func _noise(p: Vector2, seed_: int) -> float:
+	var c := Vector2i(p.floor())
+	var f := p - p.floor()
+	f = f * f * (Vector2(3, 3) - 2.0 * f)
+	var at := func(dx: int, dy: int) -> float:
+		return float(hash(Vector3i(c.x + dx, c.y + dy, seed_)) % 1000) / 1000.0
+	return lerpf(lerpf(at.call(0, 0), at.call(1, 0), f.x), lerpf(at.call(0, 1), at.call(1, 1), f.x), f.y)
+
+
+## `d`, the distance a profile is read at, made unequal: steps wander, and a
+## gully cuts back into them here and there. The first metres are left alone.
+func _ragged(p: Vector2, d: float) -> float:
+	var free := smoothstep(14.0, 60.0, d)
+	var out := d + (_noise(p / 210.0, 3) - 0.5) * 80.0 * free + (_noise(p / 60.0, 5) - 0.5) * 22.0 * free
+	return out - smoothstep(0.66, 0.86, _noise(p / 85.0, 9)) * 75.0 * free
+
+
+## Whether `p`, whose nearest point of the river is `q`, lies on the road's side
+## (the river runs west to east: its left).
+func _ours(p: Vector2, q: Vector2) -> bool:
+	if q.x > 1e5:
+		return p.y < 3200.0
+	var i := _segment(q)
+	var way := (water[mini(i + 1, water.size() - 1)] - water[maxi(i, 0)])
+	return way.cross(p - q) < 0.0
+
+
+func _segment(q: Vector2) -> int:
+	var at := Vector2i((q / BUCKET).floor())
+	var best := 0
+	var best_d := 1e12
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for i: int in _buckets.get(at + Vector2i(dx, dz), PackedInt32Array()):
+				var d := q.distance_squared_to(Geometry2D.get_closest_point_to_segment(q, water[i], water[i + 1]))
+				if d < best_d:
+					best_d = d
+					best = i
+	return best
+
+
+## A vertex of the mesh: moved onto the lip or the foot of a cliff if one
+## passes close by, so that edges are crisp and follow the river.
+func _vertex(x: float, z: float, cell: float) -> Vector3:
+	var p := Vector2(x, z)
+	var q := nearest(p)
+	var d := p.distance_to(q) - HALF_WIDTH
+	var table: Array = NECK if Geometry2D.is_point_in_polygon(p, neck) else (NEAR if _ours(p, q) else FAR)
+	if d > -cell and d < table[-1][0] + cell and near_road(p).x > CLEAR + cell:
+		var best := cell * 0.55
+		var knot := NAN
+		for e: Array in table:
+			if absf(d - e[0]) < best:
+				best = absf(d - e[0])
+				knot = e[0]
+		if not is_nan(knot):
+			p = q + (p - q).normalized() * (knot + HALF_WIDTH + (0.05 if knot > 0.0 else -0.05))
+	return Vector3(p.x, ground(p.x, p.y), p.y)
+
+
+## The columns `from` to `to` of the grid: terrain.gd's job.
+func piece(from: int, to: int) -> Array:
+	var v := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var col := PackedColorArray()
+	var idx := PackedInt32Array()
+	var rows := zs.size()
+	var hidden := PackedByteArray()
+	for i in range(from, to + 1):
+		var cell_x := xs[mini(i + 1, xs.size() - 1)] - xs[maxi(i - 1, 0)]
+		var lip := float(edge.call(xs[i]))
+		for j in rows:
+			var cell := minf(cell_x * 0.5, zs[mini(j + 1, rows - 1)] - zs[maxi(j - 1, 0)])
+			var under := zs[j] < lip - 30.0
+			var at := Vector3(xs[i], -90.0, zs[j]) if under else _vertex(xs[i], zs[j], cell)
+			hidden.append(1 if under else 0)
+			v.append(at)
+			nor.append(Vector3.UP)
+			# The caps are the White Rim's pale rock, the far plateau its dirt.
+			var kind := 0.0
+			if at.y > -15.0:
+				kind = 1.0 if at.y > -1.8 and at.y < -1.2 else 0.5
+			# COLOR.g here: in the shadow of the near wall.
+			var shade := 1.0 if at.y < -62.0 and at.z - lip < 62.0 + _noise(Vector2(at.x, 0) / 70.0, 7) * 60.0 else 0.0
+			col.append(Color(kind, shade, 0.0, 1.0))
+	for i in to - from:
+		for j in rows - 1:
+			var a := i * rows + j
+			var b := a + rows
+			if hidden[a] and hidden[b] and hidden[a + 1] and hidden[b + 1]:
+				continue
+			# Split along the more level diagonal: cliffs stay in one face.
+			if absf(v[a].y - v[b + 1].y) <= absf(v[b].y - v[a + 1].y):
+				idx.append_array([a, b, b + 1, a, b + 1, a + 1])
+			else:
+				idx.append_array([a, b, a + 1, b, b + 1, a + 1])
+	return [v, nor, col, idx, false]
+
+
+## The water: three flat tones, sand inside the bends and a thin broken green
+## along the banks.
+func river(kit: MeshKit) -> void:
+	var n := water.size()
+	var side := PackedVector2Array()  # to the left of the way down
+	var bend := PackedFloat32Array()  # radians over 150 m, to the left
+	for i in n:
+		var t := (water[mini(i + 1, n - 1)] - water[maxi(i - 1, 0)]).normalized()
+		side.append(Vector2(-t.y, t.x))
+		var before := (water[i] - water[maxi(i - 3, 0)]).normalized()
+		var after := (water[mini(i + 3, n - 1)] - water[i]).normalized()
+		bend.append(before.angle_to(after) if i > 2 and i < n - 3 else 0.0)
+	var noise := func(i: int, seed_: int) -> float:
+		var f := i / 6.0
+		var k := floori(f)
+		var a := float(hash(Vector2i(k, seed_)) % 1000) / 1000.0
+		var b := float(hash(Vector2i(k + 1, seed_)) % 1000) / 1000.0
+		return lerpf(a, b, f - k)
+	for i in n - 1:
+		if water[i].x < -7000.0 or water[i].x > 9000.0:
+			continue
+		var band := func(one: Array, two: Array, y: float, colour: Color) -> void:
+			var a: Vector2 = water[i] + side[i] * one[0]
+			var b: Vector2 = water[i + 1] + side[i + 1] * two[0]
+			var c: Vector2 = water[i + 1] + side[i + 1] * two[1]
+			var d: Vector2 = water[i] + side[i] * one[1]
+			kit.quad("r", Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y), Vector3(d.x, y, d.y), colour)
+		band.call([-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], [-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], WATER, Color("#6f8a7a"))
+		# Which side lies away from the overlook.
+		var away := signf(side[i].dot(water[i] - OVERLOOK))
+		if away == 0.0:
+			away = 1.0
+		var fine := func(k: int, seed_: int) -> float:
+			var a_ := float(hash(Vector2i(k >> 1, seed_)) % 1000) / 1000.0
+			var b_ := float(hash(Vector2i((k >> 1) + 1, seed_)) % 1000) / 1000.0
+			return lerpf(a_, b_, (k & 1) * 0.5)
+		# The deeper channel wanders from bank to bank.
+		var channel := func(k: int) -> Array:
+			var mid: float = (float(noise.call(k, 4)) - 0.5) * 60.0 + (float(fine.call(k, 14)) - 0.5) * 14.0
+			var half: float = 3.0 + float(noise.call(k, 8)) * 10.0
+			return [mid - half, mid + half]
+		band.call(channel.call(i), channel.call(i + 1), WATER + 0.1, Color("#566e66"))
+		# The sky lies on it in patches that thicken and die away.
+		for patch: int in 3:
+			var sheen := func(k: int) -> Array:
+				var thick := maxf(float(fine.call(k + patch * 7, 20 + patch)) - 0.5, 0.0) * 30.0
+				var mid: float = away * (-10.0 + patch * 18.0) + (float(noise.call(k, 30 + patch)) - 0.5) * 30.0
+				return [mid - thick * 0.5, mid + thick * 0.5]
+			var one_: Array = sheen.call(i)
+			var two_: Array = sheen.call(i + 1)
+			if one_[1] - one_[0] > 0.5 or two_[1] - two_[0] > 0.5:
+				band.call(one_, two_, WATER + 0.2 + patch * 0.02, Color("#9fb6ae") if patch != 1 else Color("#b9c9c4"))
+		# The banks are the ground's own: its uneven height draws the waterline
+		# (height), and the shader its sand (rock.gdshader).

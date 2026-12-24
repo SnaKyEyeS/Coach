@@ -521,6 +521,9 @@ func glide(s: float, delta: float) -> void:
 ## Puts the rider at `s` in the posture he would have there.
 func settle(s: float) -> void:
 	_s = s
+	# A still shows the hour set_clock named: nothing rides to move the light.
+	_clock_due = 0.0
+	_move_clock(0.0)
 	_fit()
 	_place(0.0, true)
 	for i in 25:

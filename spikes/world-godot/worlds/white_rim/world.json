@@ -1,0 +1,116 @@
+{
+	"id": "white_rim",
+	"name": "White Rim Road",
+	"description": "Down a red canyon wall, out along the white rim, and back up",
+	"route": "route.json",
+	"length_m": 28382,
+	"climb_m": 680,
+	"landmarks": [
+		{
+			"name": "The rim",
+			"at_m": 0
+		},
+		{
+			"name": "The domes",
+			"at_m": 320
+		},
+		{
+			"name": "Standing rocks",
+			"at_m": 700
+		},
+		{
+			"name": "The brink",
+			"at_m": 936
+		},
+		{
+			"name": "The drop",
+			"at_m": 1456
+		},
+		{
+			"name": "Toadstools",
+			"at_m": 5486
+		},
+		{
+			"name": "The dry wash",
+			"at_m": 5886
+		},
+		{
+			"name": "The cove",
+			"at_m": 6120
+		},
+		{
+			"name": "Spire bench",
+			"at_m": 6515
+		},
+		{
+			"name": "Gooseneck overlook",
+			"at_m": 7458
+		},
+		{
+			"name": "The wash",
+			"at_m": 8608
+		},
+		{
+			"name": "The river road",
+			"at_m": 13269
+		},
+		{
+			"name": "The climb",
+			"at_m": 17188
+		},
+		{
+			"name": "Black streaks",
+			"at_m": 20088
+		},
+		{
+			"name": "Lone butte",
+			"at_m": 21581
+		},
+		{
+			"name": "The spring",
+			"at_m": 21951
+		},
+		{
+			"name": "The white band",
+			"at_m": 22390
+		},
+		{
+			"name": "The fallen block",
+			"at_m": 22903
+		},
+		{
+			"name": "The alcove",
+			"at_m": 23417
+		},
+		{
+			"name": "The needles",
+			"at_m": 23878
+		},
+		{
+			"name": "Talus fan",
+			"at_m": 24391
+		},
+		{
+			"name": "The arch",
+			"at_m": 24853
+		},
+		{
+			"name": "Varnish wall",
+			"at_m": 25366
+		},
+		{
+			"name": "Second needles",
+			"at_m": 25828
+		},
+		{
+			"name": "Hanging garden",
+			"at_m": 26290
+		},
+		{
+			"name": "The gate",
+			"at_m": 26700
+		}
+	],
+	"picture": "picture.jpg",
+	"panel_colour": "#241018"
+}

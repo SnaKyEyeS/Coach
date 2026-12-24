@@ -18,6 +18,7 @@ const DESCRIPTIONS := {
 	"high_pasture": "Open alpine grass in flower, cold tarns and summits",
 	"holloway": "A sunken Flemish lane in deep summer",
 	"larch_climb": "A rough lane up through larch wood towards three snow peaks",
+	"white_rim": "Down a red canyon wall, out along the white rim, and back up",
 }
 
 
@@ -42,6 +43,11 @@ func _init() -> void:
 			"length_m": roundi(route.length),
 			"climb_m": roundi(_climb(route)),
 		}
+		if route.data.has("landmarks"):
+			card["landmarks"] = route.data.landmarks.map(func(e: Dictionary) -> Dictionary:
+				return {"name": e.name, "at_m": roundi(e.at_m)})
+		if FileAccess.file_exists(world.dir().path_join("picture.jpg")):
+			card["picture"] = "picture.jpg"
 		var panel: Variant = _constant(world.get_script(), "PANEL_COLOUR", old.get("panel_colour"))
 		if panel:
 			card["panel_colour"] = panel
