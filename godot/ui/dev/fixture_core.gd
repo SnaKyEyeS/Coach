@@ -562,6 +562,9 @@ func _act(action: Variant) -> void:
 	live = live.duplicate(true)
 	var name_of: String = action if action is String else action.keys()[0]
 	match name_of:
+		# The gears are the core's: nothing here shifts them.
+		"shift", "shift_front", "set_shifting":
+			return
 		"toggle_pause":
 			live.progress = "riding" if live.progress != "riding" else "paused"
 		"pause":

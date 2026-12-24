@@ -42,6 +42,18 @@ pub struct Gearing {
     pub sprockets: Vec<u8>,
 }
 
+impl Gearing {
+    /// A road bicycle with compact chainrings, 50/34, and an 11-speed 11-34 cassette:
+    /// the owner's (decision 301), and what is taken where nothing is said.
+    #[must_use]
+    pub fn compact_road() -> Self {
+        Self {
+            chainrings: vec![34, 50],
+            sprockets: vec![11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
+        }
+    }
+}
+
 impl Bike {
     /// A road bicycle with the figures the speed model assumes when it is told
     /// nothing.

@@ -106,6 +106,11 @@ impl Direct {
         }
     }
 
+    /// The gradient to be felt where the course has this one.
+    pub(super) fn gradient(&self, course: GradePercent) -> GradePercent {
+        GradePercent(self.target(course))
+    }
+
     fn target(&self, gradient: GradePercent) -> f32 {
         self.wish
             .unwrap_or_else(|| self.limited(gradient.0 * self.config.gradient_share))

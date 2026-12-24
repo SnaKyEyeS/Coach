@@ -474,6 +474,64 @@ pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
     "%",
 );
 
+/// Whether the app makes the gears (decision 53). The gears themselves are those of the
+/// bicycle: [`Bike::gearing`](super::Bike::gearing).
+pub static VIRTUAL_GEARS: Setting<bool> = Setting::toggle(
+    "ride.virtual_gears",
+    "Virtual gears",
+    "The trainer makes you feel the gears of your bicycle on a road: for a trainer with a \
+     single sprocket. Turn it off if you shift real gears on the trainer. Workouts keep their \
+     targets either way.",
+    true,
+);
+
+/// Who decides on the virtual gear when a ride begins (the owner, 2026-12-24).
+pub static SHIFTING_MODE: Setting<String> = Setting::choice(
+    "ride.shifting_mode",
+    "Shifting",
+    "How the virtual gears are shifted. It can be changed during the ride.",
+    "synchro",
+    &[
+        option(
+            "synchro",
+            "Synchro: you shift up or down, the chainring follows",
+        ),
+        option(
+            "automatic",
+            "Automatic: the app shifts to keep your cadence",
+        ),
+        option(
+            "manual",
+            "Manual: you shift chainrings and sprockets separately",
+        ),
+    ],
+);
+
+/// The cadence that automatic shifting keeps.
+pub static PREFERRED_CADENCE: Setting<i64> = Setting::integer(
+    "ride.preferred_cadence",
+    "Preferred cadence",
+    "Automatic shifting keeps your cadence near this. Every ride also sets off in the gear \
+     for it.",
+    85,
+    (60, 110),
+    "rpm",
+);
+
+/// How closely it is kept.
+pub static SHIFTING_EAGERNESS: Setting<String> = Setting::choice(
+    "ride.shifting_eagerness",
+    "How soon it shifts by itself",
+    "Automatic shifting only: sooner keeps your cadence closer, later leaves you in a gear \
+     for longer.",
+    "normal",
+    &[
+        option("calm", "Late: fewer shifts"),
+        option("normal", "Normal"),
+        option("eager", "Soon: more shifts"),
+    ],
+);
+
 /// Whether imported routes are shown over a map (the owner, 2026-12-24).
 pub static MAPS_SHOWN: Setting<bool> = Setting::toggle(
     "maps.shown",
@@ -613,6 +671,10 @@ pub static ALL: &[&SettingSpec] = &[
     &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,
     &GRADIENT_FELT.spec,
+    &VIRTUAL_GEARS.spec,
+    &SHIFTING_MODE.spec,
+    &PREFERRED_CADENCE.spec,
+    &SHIFTING_EAGERNESS.spec,
     &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,

@@ -530,12 +530,14 @@ fn writes_of(bench: &Bench, op_code: &str) -> Vec<String> {
 
 fn free_ride(bench: &Bench, args: &[&str]) -> String {
     let mut command = bench.coach(&["ride", "--ftp", "190", "--seconds", "120", "--speed", "60"]);
+    command.arg("--no-gears");
     let log = bench.log();
     stdout(&command.args(args).arg("--log").arg(log).output().unwrap())
 }
 
 #[test]
 fn free_slope_level_and_course_rides() {
+    // Without gears the road is told as it is.
     // Gradient in hundredths, little-endian, after the wind; rolling resistance
     // and wind resistance after it.
     for (args, op_code, held, expected) in [

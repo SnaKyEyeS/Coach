@@ -505,7 +505,7 @@ impl Peripheral {
     fn tick_trainer(&mut self, rider: &Rider) {
         let power = (rider.power.round() as i16).saturating_add(self.noise.jitter(3));
         // Speed, cadence and power.
-        let speed = (rider.power.max(0.0).cbrt() * 1.9 * 360.0).round() as u16;
+        let speed = (rider.wheel_speed() * 360.0).round() as u16;
         let cadence = (rider.cadence * 2.0).round() as u16;
         let mut data = 0x0044u16.to_le_bytes().to_vec();
         data.extend(speed.to_le_bytes());

@@ -237,6 +237,7 @@
       "overrides": {
         "auto_pause": null,
         "ftp_w": 190,
+        "gears": null,
         "matching": null,
         "power_reference": null,
         "weight_kg": null

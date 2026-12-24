@@ -10,6 +10,7 @@ pub mod course;
 pub mod engine;
 pub mod ftp_test;
 pub mod gatt;
+pub mod gears;
 pub mod metrics;
 pub mod model;
 pub mod physics;

@@ -7713,7 +7713,7 @@
     }
   },
   "live_ride, in a world": {
-    "revision": 6514,
+    "revision": 6509,
     "state": {
       "live_ride": {
         "ride": {
@@ -7723,65 +7723,79 @@
           "adherence_w": null,
           "ahead": [
             {
-              "gradient_percent": 1.9305011,
+              "gradient_percent": 2.8311193,
               "in_m": 0.0,
               "steepness": "easy"
             },
             {
-              "gradient_percent": -6.4325147,
+              "gradient_percent": -5.917528,
               "in_m": 200.0,
               "steepness": "downhill"
             },
             {
-              "gradient_percent": -4.9549613,
+              "gradient_percent": -5.6167965,
               "in_m": 400.0,
               "steepness": "downhill"
             }
           ],
           "alerts": [],
-          "altitude_m": 19.05635460747281,
+          "altitude_m": 17.763454953228553,
           "cadence_rpm": 84.979256,
-          "climbed_m": 18.854364961387923,
-          "course_position": 0.35163984,
-          "distance_m": 331.2447396429892,
-          "distance_text": "330 m",
+          "climbed_m": 17.56036342663758,
+          "course_position": 0.33095825,
+          "distance_m": 311.76266553478473,
+          "distance_text": "310 m",
           "elapsed": {
             "s": 70.0,
             "text": "1:10"
           },
-          "gradient_percent": 6.356039,
+          "gears": {
+            "can_shift_down": true,
+            "can_shift_front_down": false,
+            "can_shift_front_up": false,
+            "can_shift_up": true,
+            "count": 15,
+            "front": 50,
+            "index": 11,
+            "limit_text": null,
+            "mode": "synchro",
+            "mode_text": "Synchro",
+            "rear": 19,
+            "text": "50 × 19"
+          },
+          "gradient_percent": 6.9192524,
           "graph": {
             "from": 0.0,
             "high_m": 80.14776547171273,
             "is_whole": false,
-            "left_text": "270 m climbed",
+            "left_text": "250 m climbed",
             "low_m": 0.14776547171273022,
             "reason": "climb",
-            "right_text": "140 m · 5 m to the top",
+            "right_text": "160 m · 6 m to the top",
             "shows": "road",
             "to": 668.0
           },
           "heart_rate": 161,
           "heart_rate_zone": 4,
-          "held": 6.4,
+          "held": 6.9192524,
           "held_kind": "slope",
-          "held_text": "6.4 %",
+          "held_text": "6.9 %",
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 331.2447396429892,
+          "lap_distance_m": 311.76266553478473,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.7804233,
+          "needle": 0.7830688,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "The Round Hill · lap 1 · 330 m · 17.5 km/h · 19 m climbed",
-          "power_3s_w": 295,
+          "place_line": "The Round Hill · lap 1 · 310 m · 16.4 km/h · 18 m climbed",
+          "power_3s_w": 296,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
@@ -7791,62 +7805,62 @@
           "power_zone": 6,
           "progress": "riding",
           "remaining": null,
-          "resistance": "6.4 %",
+          "resistance": "6.9 %",
           "road": {
             "ahead": [
               {
-                "gradient_percent": 1.9305011,
+                "gradient_percent": 2.8311193,
                 "in_m": 0.0,
                 "steepness": "easy"
               },
               {
-                "gradient_percent": -6.4325147,
+                "gradient_percent": -5.917528,
                 "in_m": 200.0,
                 "steepness": "downhill"
               },
               {
-                "gradient_percent": -4.9549613,
+                "gradient_percent": -5.6167965,
                 "in_m": 400.0,
                 "steepness": "downhill"
               }
             ],
-            "altitude_m": 19.05635460747281,
+            "altitude_m": 17.763454953228553,
             "climb": {
-              "done_m": 273.2447396429892,
-              "facts_text": "140 m · 5 m to the top",
-              "height_left_m": 4.794960822075534,
+              "done_m": 253.76266553478473,
+              "facts_text": "160 m · 6 m to the top",
+              "height_left_m": 6.08786047631979,
               "index": 0,
               "stage": "climbing",
-              "text": "270 m climbed",
+              "text": "250 m climbed",
               "to_foot_m": 0.0,
-              "to_top_m": 136.7552603570108,
-              "to_top_text": "140 m to the top"
+              "to_top_m": 156.23733446521527,
+              "to_top_text": "160 m to the top"
             },
-            "climbed_m": 18.854364961387923,
-            "climbed_text": "19 m",
-            "gradient_percent": 6.356039,
-            "gradient_text": "6.4 %",
+            "climbed_m": 17.56036342663758,
+            "climbed_text": "18 m",
+            "gradient_percent": 6.9192524,
+            "gradient_text": "6.9 %",
             "lap": 0,
-            "lap_distance_m": 331.2447396429892,
-            "lap_distance_text": "330 m",
+            "lap_distance_m": 311.76266553478473,
+            "lap_distance_text": "310 m",
             "lap_text": "lap 1",
-            "line_text": "The Round Hill · lap 1 · 330 m · 17.5 km/h · 19 m climbed",
-            "position": 0.35163984,
+            "line_text": "The Round Hill · lap 1 · 310 m · 16.4 km/h · 18 m climbed",
+            "position": 0.33095825,
             "steepness": "hard",
-            "to_go_m": 610.7552603570108,
-            "to_go_text": "610 m"
+            "to_go_m": 630.2373344652153,
+            "to_go_text": "630 m"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 287,
-          "speed_kmh": 17.495918,
-          "speed_mps": 4.8599772,
-          "speed_number_text": "17.5",
-          "speed_text": "17.5 km/h",
+          "second_power_w": 288,
+          "speed_kmh": 16.419626,
+          "speed_mps": 4.5610075,
+          "speed_number_text": "16.4",
+          "speed_text": "16.4 km/h",
           "standstill": null,
           "step": null,
-          "step_average_w": 265,
+          "step_average_w": 243,
           "step_elapsed": null,
           "step_left": null,
           "step_length": null,
@@ -7858,7 +7872,7 @@
           "target_w": null,
           "target_zone": null,
           "temperature_c": 21.5,
-          "to_go_m": 610.7552603570108,
+          "to_go_m": 630.2373344652153,
           "zone_times": [
             {
               "share": 0.0,
@@ -7877,10 +7891,10 @@
               "zone": 2
             },
             {
-              "share": 0.1,
+              "share": 0.114285715,
               "time": {
-                "s": 7.0,
-                "text": "0:07"
+                "s": 8.0,
+                "text": "0:08"
               },
               "zone": 3
             }
@@ -7900,33 +7914,34 @@
           "adherence_w": null,
           "ahead": [
             {
-              "gradient_percent": 7.3423796,
+              "gradient_percent": 7.3445134,
               "in_m": 0.0,
               "steepness": "hard"
             },
             {
-              "gradient_percent": 9.09697,
+              "gradient_percent": 9.096696,
               "in_m": 200.0,
               "steepness": "steep"
             },
             {
-              "gradient_percent": 5.5331397,
+              "gradient_percent": 5.528984,
               "in_m": 400.0,
               "steepness": "moderate"
             }
           ],
           "alerts": [],
-          "altitude_m": 35.44617788242215,
+          "altitude_m": 35.45317320166637,
           "cadence_rpm": 88.02293,
-          "climbed_m": 10.409343662136202,
-          "course_position": 0.18010987,
-          "distance_m": 5259.766042719332,
+          "climbed_m": 10.416419285049438,
+          "course_position": 0.18011424,
+          "distance_m": 5259.893710229732,
           "distance_text": "5.3 km",
           "elapsed": {
             "s": 700.0,
             "text": "11:40"
           },
-          "gradient_percent": 5.5550284,
+          "gears": null,
+          "gradient_percent": 5.557345,
           "graph": {
             "from": 0.0,
             "high_m": null,
@@ -7946,7 +7961,7 @@
           "intensity_percent": 100,
           "is_paused": false,
           "lap": null,
-          "lap_distance_m": 5259.766042719332,
+          "lap_distance_m": 5259.893710229732,
           "lap_text": null,
           "matching": "matched to the power meter",
           "matching_state": "on",
@@ -7975,53 +7990,53 @@
           "road": {
             "ahead": [
               {
-                "gradient_percent": 7.3423796,
+                "gradient_percent": 7.3445134,
                 "in_m": 0.0,
                 "steepness": "hard"
               },
               {
-                "gradient_percent": 9.09697,
+                "gradient_percent": 9.096696,
                 "in_m": 200.0,
                 "steepness": "steep"
               },
               {
-                "gradient_percent": 5.5331397,
+                "gradient_percent": 5.528984,
                 "in_m": 400.0,
                 "steepness": "moderate"
               }
             ],
-            "altitude_m": 35.44617788242215,
+            "altitude_m": 35.45317320166637,
             "climb": {
-              "done_m": 139.7660427193323,
+              "done_m": 139.89371022973228,
               "facts_text": "640 m · 44 m to the top",
-              "height_left_m": 44.16663254036179,
+              "height_left_m": 44.15963722111757,
               "index": 0,
               "stage": "climbing",
               "text": "140 m climbed",
               "to_foot_m": 0.0,
-              "to_top_m": 640.2339572806677,
+              "to_top_m": 640.1062897702677,
               "to_top_text": "640 m to the top"
             },
-            "climbed_m": 10.409343662136202,
+            "climbed_m": 10.416419285049438,
             "climbed_text": "10 m",
-            "gradient_percent": 5.5550284,
+            "gradient_percent": 5.557345,
             "gradient_text": "5.6 %",
             "lap": null,
-            "lap_distance_m": 5259.766042719332,
+            "lap_distance_m": 5259.893710229732,
             "lap_distance_text": "5.3 km",
             "lap_text": null,
             "line_text": "Demo loop · 5.3 km · 11.7 km/h · 10 m climbed",
-            "position": 0.18010987,
+            "position": 0.18011424,
             "steepness": "moderate",
-            "to_go_m": 23943.331114609948,
+            "to_go_m": 23943.20344709955,
             "to_go_text": "24 km"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
           "second_power_w": 140,
-          "speed_kmh": 11.662828,
-          "speed_mps": 3.2396746,
+          "speed_kmh": 11.6570015,
+          "speed_mps": 3.2380562,
           "speed_number_text": "11.7",
           "speed_text": "11.7 km/h",
           "standstill": null,
@@ -8047,21 +8062,21 @@
           "target_w": 146,
           "target_zone": 2,
           "temperature_c": 21.53,
-          "to_go_m": 23943.331114609948,
+          "to_go_m": 23943.20344709955,
           "zone_times": [
             {
-              "share": 0.2857143,
+              "share": 0.28428572,
               "time": {
-                "s": 200.0,
-                "text": "3:20"
+                "s": 199.0,
+                "text": "3:19"
               },
               "zone": 1
             },
             {
-              "share": 0.71428573,
+              "share": 0.7157143,
               "time": {
-                "s": 500.0,
-                "text": "8:20"
+                "s": 501.0,
+                "text": "8:21"
               },
               "zone": 2
             },
@@ -8079,7 +8094,7 @@
     }
   },
   "live_ride, paused": {
-    "revision": 6159,
+    "revision": 6154,
     "state": {
       "live_ride": {
         "ride": {
@@ -8107,14 +8122,15 @@
           "alerts": [],
           "altitude_m": 25.00000000000001,
           "cadence_rpm": 0.0,
-          "climbed_m": 2.8138723256906116e-14,
-          "course_position": 0.13176644,
-          "distance_m": 3847.9881133431754,
+          "climbed_m": 2.7982445926111687e-14,
+          "course_position": 0.1315191,
+          "distance_m": 3840.7650004131615,
           "distance_text": "3.8 km",
           "elapsed": {
-            "s": 526.0,
-            "text": "8:46"
+            "s": 525.0,
+            "text": "8:45"
           },
+          "gears": null,
           "gradient_percent": 0.0,
           "graph": {
             "from": 1260.0,
@@ -8135,7 +8151,7 @@
           "intensity_percent": 100,
           "is_paused": true,
           "lap": null,
-          "lap_distance_m": 3847.9881133431754,
+          "lap_distance_m": 3840.7650004131615,
           "lap_text": null,
           "matching": "resistance free",
           "matching_state": "on",
@@ -8181,18 +8197,18 @@
             ],
             "altitude_m": 25.00000000000001,
             "climb": null,
-            "climbed_m": 2.8138723256906116e-14,
+            "climbed_m": 2.7982445926111687e-14,
             "climbed_text": "0 m",
             "gradient_percent": 0.0,
             "gradient_text": "0.0 %",
             "lap": null,
-            "lap_distance_m": 3847.9881133431754,
+            "lap_distance_m": 3840.7650004131615,
             "lap_distance_text": "3.8 km",
             "lap_text": null,
             "line_text": "Demo loop · 3.8 km · 0.0 km/h · 0 m climbed",
-            "position": 0.13176644,
+            "position": 0.1315191,
             "steepness": "easy",
-            "to_go_m": 25355.109043986107,
+            "to_go_m": 25362.33215691612,
             "to_go_text": "25 km"
           },
           "second_power_from": "trainer",
@@ -8229,10 +8245,10 @@
           "target_w": 105,
           "target_zone": 1,
           "temperature_c": 21.52,
-          "to_go_m": 25355.109043986107,
+          "to_go_m": 25362.33215691612,
           "zone_times": [
             {
-              "share": 0.6958175,
+              "share": 0.69714284,
               "time": {
                 "s": 366.0,
                 "text": "6:06"
@@ -8240,10 +8256,10 @@
               "zone": 1
             },
             {
-              "share": 0.3041825,
+              "share": 0.30285713,
               "time": {
-                "s": 160.0,
-                "text": "2:40"
+                "s": 159.0,
+                "text": "2:39"
               },
               "zone": 2
             },

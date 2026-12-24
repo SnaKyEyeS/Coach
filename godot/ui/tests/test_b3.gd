@@ -149,3 +149,11 @@ func test_a_route_without_a_world_has_its_road_too() -> void:
 	var road: RoadGraph = _piece(stage, &"road_graph")
 	check(road.visible and road.boxed, "on its own dark ground")
 	check(road.size.y > 80.0, "with room: %s" % road.size)
+
+
+func test_a_profile_that_stops_short_of_the_road_is_not_drawn_as_flat_ground() -> void:
+	var stage := await _replay("world")
+	var road: RoadGraph = _piece(stage, &"road_graph")
+	check(road.has_profile(), "the recorded road has its whole profile")
+	road.altitudes = road.altitudes.slice(0, 3)
+	check(not road.has_profile(), "three points are no profile of it")

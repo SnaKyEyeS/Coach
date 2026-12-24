@@ -817,6 +817,7 @@ def step6(data):
     for snapshot in data["replay"]:
         live_ = snapshot["live"]
         live_.update({
+            "gears": None,
             "adherence_state": "on_target", "adherence_w": None,
             "distance_text": distance_text(live_["distance_m"]), "held": 171.0, "held_kind": "power",
             "held_text": live_["resistance"], "matching_state": "on", "matching_text": live_["matching"],

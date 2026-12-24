@@ -8,10 +8,14 @@ mod routes;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::model::settings::{AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE};
+use coach_core::gears::{Eagerness, GearsConfig, ShiftMode};
+use coach_core::model::settings::{
+    AUTO_PAUSE, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, PREFERRED_CADENCE, SHIFTING_EAGERNESS,
+    SHIFTING_MODE, VIRTUAL_GEARS,
+};
 use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
 use coach_core::physics::RidingParameters;
-use coach_core::units::{GradePercent, Watts};
+use coach_core::units::{GradePercent, Rpm, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
 use coach_session::{RideConfig, RideMode, Roles};
@@ -129,6 +133,8 @@ pub struct RideOverrides {
     pub weight_kg: Option<f32>,
     /// Whether the trainer is matched to the power reference.
     pub matching: Option<bool>,
+    /// Whether there are virtual gears.
+    pub gears: Option<bool>,
     /// Whether the timer stops with the legs.
     pub auto_pause: Option<bool>,
     /// The address of the device whose power counts.
@@ -779,9 +785,24 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             reader.setting(&POWER_SOURCE)?,
             reader.setting(&GRADIENT_FELT)?,
         );
-        Ok((core.rider(reader), default_bike(reader), settings))
+        let gears = GearsConfig {
+            mode: match reader.setting(&SHIFTING_MODE)?.as_str() {
+                "automatic" => ShiftMode::Automatic,
+                "manual" => ShiftMode::Manual,
+                _ => ShiftMode::Synchro,
+            },
+            cadence: Rpm(reader.setting(&PREFERRED_CADENCE)? as f32),
+            eagerness: match reader.setting(&SHIFTING_EAGERNESS)?.as_str() {
+                "calm" => Eagerness::Calm,
+                "eager" => Eagerness::Eager,
+                _ => Eagerness::Normal,
+            },
+            ..GearsConfig::default()
+        };
+        let gears = (gears, reader.setting(&VIRTUAL_GEARS)?);
+        Ok((core.rider(reader), default_bike(reader), settings, gears))
     })?;
-    let (rider, bike, (matching, auto_pause, default_source, felt)) = on;
+    let (rider, bike, (matching, auto_pause, default_source, felt), (gears, has_gears)) = on;
     let rider = rider?;
     let today = rider.profile.on(rider.today);
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
@@ -792,6 +813,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         ftp.or_else(|| today.ftp_indoors())
             .or_else(|| protocol?.assumed_ftp())
     };
+    let has_gears = overrides.gears.unwrap_or(has_gears);
     let base = &core.options.ride;
     let mut config = RideConfig {
         matching: overrides.matching.unwrap_or(base.matching && matching),
@@ -800,6 +822,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             .or_else(|| today.weight_kg.map(|kg| kg as f32)),
         ftp,
         zones: today.power_zones,
+        gears: has_gears.then_some(gears),
         ..base.clone()
     };
     config.resistance.gradient_share *= felt as f32 / 100.0;
@@ -813,6 +836,12 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
     if let Some(bike) = bike? {
         config.riding = bike.data.riding_parameters(0.0);
         config.equipment_kg = bike.data.mass_kg;
+        if let Some(gears) = &mut config.gears {
+            gears.circumference = f64::from(bike.data.wheel_circumference_mm) / 1000.0;
+            if let Some(gearing) = &bike.data.gearing {
+                gears.gearing = gearing.clone();
+            }
+        }
         // Without the rider's mass there is still one to move.
         config.riding.mass += coach_core::physics::DEFAULT_RIDER_MASS;
     }

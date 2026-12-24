@@ -55,6 +55,12 @@ func x_of(place: float) -> float:
 	return area.position.x + area.size.x * (place - from) / maxf(to - from, 1e-6)
 
 
+## Whether the altitudes reach the end of the road. A shorter list would be
+## drawn as flat ground where the road is not.
+func has_profile() -> bool:
+	return altitudes.size() >= 2 and length > 0.0 and (altitudes.size() - 1) * spacing >= length - spacing
+
+
 ## The altitude at a place, in metres since the start of the ride.
 func altitude(place: float) -> float:
 	var count := altitudes.size()
@@ -140,7 +146,8 @@ func _top_of(a: float, b: float) -> PackedVector2Array:
 
 func paint() -> void:
 	_paint_shade()
-	if altitudes.size() < 2 or length <= 0.0:
+	if not has_profile():
+		_paint_ends()
 		return
 	var list := parts()
 	for part: Dictionary in list:

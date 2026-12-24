@@ -90,6 +90,14 @@ impl SimTransport {
         }
     }
 
+    /// On a road the trainer behaves like one with a single gear and a flywheel, and the
+    /// rider makes a constant power: the cadence tells the road and the virtual gear.
+    #[must_use]
+    pub fn with_one_gear(self) -> Self {
+        lock(&self.world).rider.has_one_gear = true;
+        self
+    }
+
     fn with(&self, name: &str, change: impl FnOnce(&mut Peripheral)) {
         if let Some(peripheral) = lock(&self.world).named(name) {
             change(peripheral);
@@ -220,10 +228,7 @@ impl SimTransport {
     pub fn set_cadence(&self, rpm: f64) {
         let mut world = lock(&self.world);
         world.rider.advance(tokio::time::Instant::now());
-        world.rider.cadence = rpm.max(0.0);
-        if rpm <= 0.0 {
-            world.rider.power = 0.0;
-        }
+        world.rider.set_cadence(rpm);
     }
 
     /// Test hook: connecting takes this long.

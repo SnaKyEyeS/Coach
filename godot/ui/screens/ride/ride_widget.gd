@@ -73,6 +73,17 @@ func advance(text: String, size_name: int, weight := "regular", spacing := 0) ->
 	return Draw.width(text, fs(size_name), weight, int(round(spacing * k)))
 
 
+## A thin line with a mark where `index` of `count` stands, the first at the
+## left: where the gear is among them all.
+func position_bar(rect: Rect2, index: int, count: int, ground: Color, mark: Color) -> void:
+	Draw.rounded(self, rect, ground, rect.size.y / 2.0)
+	if count < 1:
+		return
+	var wide := maxf(rect.size.x / count, rect.size.y * 2.0)
+	var x := rect.position.x + (rect.size.x - wide) * clampf(float(index - 1) / maxf(count - 1, 1), 0.0, 1.0)
+	Draw.rounded(self, Rect2(x, rect.position.y, wide, rect.size.y), mark, rect.size.y / 2.0)
+
+
 ## A zone tag: filled for what is, outlined for what is asked. Returns its width.
 func chip(where: Vector2, zone: Variant, filled: bool) -> float:
 	var text := "Z%d" % int(zone)

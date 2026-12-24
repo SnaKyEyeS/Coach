@@ -16,6 +16,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_core::gears::ShiftMode;
 use coach_core::model::{Id, Ride};
 use coach_core::units::Watts;
 use coach_devices::control::Load;
@@ -474,6 +475,8 @@ pub struct LiveRide {
     pub held: Option<f32>,
     /// That in words, as `resistance`.
     pub held_text: Option<String>,
+    /// The virtual gear; none where there are none: in a step with a power target, too.
+    pub gears: Option<LiveGears>,
     /// Whether the trainer is matched to the power meter; none where that means nothing.
     pub matching_state: Option<MatchingWord>,
     /// What it is doing, in words.
@@ -499,6 +502,49 @@ pub struct LiveRide {
     pub graph: Option<RideGraph>,
     /// What the rider has to know now, the most important first.
     pub alerts: Vec<AlertText>,
+}
+
+/// The virtual gear of the ride.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveGears {
+    /// It in words: "50 × 17".
+    pub text: String,
+    /// Teeth of the chainring.
+    pub front: u8,
+    /// Teeth of the sprocket.
+    pub rear: u8,
+    /// Its place in the sequence that is shifted through, 1 being the easiest. None for a
+    /// combination, chosen by hand, that is not part of it.
+    pub index: Option<usize>,
+    /// How many gears that sequence has. None where `index` is.
+    pub count: Option<usize>,
+    /// Who decides on the gear.
+    pub mode: ShiftingWord,
+    /// That in a word: "Synchro".
+    pub mode_text: String,
+    /// Whether there is a harder gear to shift to: of the sequence, or in manual mode the
+    /// next sprocket.
+    pub can_shift_up: bool,
+    /// Whether there is an easier one.
+    pub can_shift_down: bool,
+    /// Whether the rider can go to a larger chainring: in manual mode only.
+    pub can_shift_front_up: bool,
+    /// Whether he can go to a smaller one.
+    pub can_shift_front_down: bool,
+    /// That the trainer cannot make this gear as hard as it should be here, in a sentence.
+    pub limit_text: Option<String>,
+}
+
+/// Who decides on the virtual gear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShiftingWord {
+    /// The rider, chainrings and sprockets separately.
+    Manual,
+    /// The rider, up and down one sequence; the chainring follows.
+    Synchro,
+    /// The app, by cadence.
+    Automatic,
 }
 
 /// The last minutes of the ride, a value for each second ridden.
@@ -535,6 +581,22 @@ pub enum RideAction {
     /// Make the ride harder by so many steps, or easier: a step is 1 % of a workout
     /// or of the brake, or a tenth of a percent of slope.
     Harder(i16),
+    /// Shift the virtual gears: up if positive. Through the sequence, or in manual mode
+    /// through the sprockets.
+    Shift {
+        /// By so many gears.
+        by: i8,
+    },
+    /// Go to a larger chainring, or to a smaller one if negative. In manual mode only.
+    ShiftFront {
+        /// 1 or -1.
+        by: i8,
+    },
+    /// Choose who decides on the virtual gear.
+    SetShifting {
+        /// Who.
+        mode: ShiftingWord,
+    },
     /// Use the next power meter as the reference.
     SwitchPowerSource,
     /// Match the trainer to the power reference, or stop that.
@@ -679,6 +741,13 @@ impl App {
             RideAction::Back => RideCommand::Back,
             RideAction::ExtendStep(s) => RideCommand::ExtendStep(Duration::from_secs(s.into())),
             RideAction::Harder(steps) => self.harder(steps),
+            RideAction::Shift { by } => RideCommand::Shift(by),
+            RideAction::ShiftFront { by } => RideCommand::ShiftFront(by),
+            RideAction::SetShifting { mode } => RideCommand::SetShifting(match mode {
+                ShiftingWord::Manual => ShiftMode::Manual,
+                ShiftingWord::Synchro => ShiftMode::Synchro,
+                ShiftingWord::Automatic => ShiftMode::Automatic,
+            }),
             RideAction::SwitchPowerSource => RideCommand::SwitchReference,
             RideAction::ToggleMatching => RideCommand::ToggleMatching,
             RideAction::Mark(text) => RideCommand::Mark(text),

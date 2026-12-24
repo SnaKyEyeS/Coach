@@ -199,6 +199,10 @@ pub enum Body {
         /// Whether it is on from now on.
         on: bool,
     },
+    /// The virtual gear from this moment on.
+    Gear(GearRecord),
+    /// A comparison of the power meter with what the road of a virtual gear should take.
+    GearTrim(GearTrimRecord),
     /// A kind written by a newer version. Never written.
     #[serde(other)]
     Unknown,
@@ -239,10 +243,71 @@ impl Body {
                 p.lon,
                 p.speed_mps.map(f64::from),
             ]),
+            Self::GearTrim(t) => all(&[
+                Some(t.expected_w),
+                Some(t.measured_w),
+                Some(t.trim),
+                Some(t.applied),
+                Some(t.development_m),
+            ]),
             Self::Travel(t) => t.distance_m.is_finite() && t.speed_mps.is_finite(),
             _ => true,
         }
     }
+}
+
+/// A virtual gear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GearRecord {
+    /// Teeth of the chainring.
+    pub front: u8,
+    /// Teeth of the sprocket.
+    pub rear: u8,
+    /// Who decides on the gear.
+    pub mode: ShiftMode,
+    /// Why it is written now.
+    pub reason: GearReason,
+}
+
+/// Who decides on the gear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShiftMode {
+    /// The rider, chainring and sprocket apart.
+    Manual,
+    /// The rider, through one sequence.
+    Synchro,
+    /// The app.
+    Automatic,
+}
+
+/// Why a gear is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GearReason {
+    /// The bicycle set off in it.
+    Start,
+    /// The rider shifted.
+    Rider,
+    /// Automatic shifting did.
+    Automatic,
+    /// Another mode was chosen.
+    Mode,
+}
+
+/// How the trainer compares with the road of a virtual gear.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct GearTrimRecord {
+    /// Average power that the road told to the trainer should take, in watts.
+    pub expected_w: f64,
+    /// Average power measured, without what went into the flywheel.
+    pub measured_w: f64,
+    /// What the forces of the road are to be multiplied by for this trainer, as learned.
+    pub trim: f64,
+    /// What they are multiplied by now.
+    pub applied: f64,
+    /// Metres the trainer's wheel goes in a turn of the cranks, as measured.
+    pub development_m: f64,
 }
 
 /// Which leg a balance refers to.
@@ -329,10 +394,16 @@ pub enum TrainerCommand {
     },
     /// ERG off.
     ErgOff,
-    /// Simulated road gradient.
+    /// Simulated road. In a virtual gear it is that of the gear, not the one ridden on.
     Gradient {
-        /// Percent.
+        /// Gradient in percent.
         percent: f32,
+        /// Coefficient of rolling resistance.
+        #[serde(default)]
+        rolling: f32,
+        /// Wind resistance coefficient in kg/m.
+        #[serde(default)]
+        wind: f32,
     },
     /// The brake at a fixed level.
     Level {
@@ -345,7 +416,12 @@ impl TrainerCommand {
     fn is_finite(&self) -> bool {
         match self {
             Self::TargetPower { .. } | Self::ErgOff => true,
-            Self::Gradient { percent } | Self::Level { percent } => percent.is_finite(),
+            Self::Gradient {
+                percent,
+                rolling,
+                wind,
+            } => percent.is_finite() && rolling.is_finite() && wind.is_finite(),
+            Self::Level { percent } => percent.is_finite(),
         }
     }
 }

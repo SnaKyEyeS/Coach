@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use coach_core::control::PowerMatchConfig;
 use coach_core::engine::EngineConfig;
+use coach_core::gears::GearsConfig;
 use coach_core::metrics::PowerZones;
 use coach_core::physics::{EQUIPMENT_MASS, RidingParameters};
 use coach_core::units::{GradePercent, Watts};
@@ -66,6 +67,9 @@ pub struct RideConfig {
     pub history: Duration,
     /// Slopes, courses and levels of the brake.
     pub resistance: ResistanceConfig,
+    /// The virtual gears of a ride on a road, and of the free steps of a workout; none
+    /// for a trainer whose real gears are shifted. Default none.
+    pub gears: Option<GearsConfig>,
     /// Whether the ride ends where the course does, if the course does not repeat and
     /// there is no workout, which ends by itself. Default yes (decision 300). If not, it
     /// goes on along a flat road until the rider ends it.
@@ -97,6 +101,7 @@ impl Default for RideConfig {
             stale_after: Duration::from_secs(5),
             history: Duration::from_secs(600),
             resistance: ResistanceConfig::default(),
+            gears: None,
             finish_at_course_end: true,
             riding: RidingParameters::default(),
             weight_kg: None,

@@ -1,5 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
+mod gears;
+
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
@@ -65,6 +67,8 @@ struct Bench {
     now: u64,
     effects: Vec<(u64, Effect)>,
     trainer: Option<(i16, f32)>,
+    /// What the trainer says of the speed of its wheel.
+    wheel: f32,
     pedals: Option<(i16, f32)>,
     strap: Option<u16>,
     /// How the trainer answers. What it answers by itself is left out of the
@@ -108,6 +112,7 @@ impl Bench {
             now: 0,
             effects: Vec::new(),
             trainer: Some((97, 85.0)),
+            wheel: 9.0,
             pedals: Some((103, 85.0)),
             strap: Some(120),
             answers: Answers::AtOnce,
@@ -223,7 +228,7 @@ impl Bench {
                 if let Some((watts, rpm)) = self.trainer {
                     self.sample(TRAINER, Reading::Power(Watts(watts)));
                     self.sample(TRAINER, Reading::Cadence(Rpm(rpm)));
-                    self.sample(TRAINER, Reading::Speed(MetresPerSecond(9.0)));
+                    self.sample(TRAINER, Reading::Speed(MetresPerSecond(self.wheel)));
                 }
                 if let Some((watts, rpm)) = self.pedals {
                     self.sample(PEDALS, Reading::Power(Watts(watts)));

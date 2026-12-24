@@ -38,6 +38,8 @@ var _state := ""
 ## The core's words for why the ride stands still; {} while it does not.
 var _standstill := {}
 var _is_paused := false
+## How the gears are shifted, "" in a ride without them.
+var _shifting := ""
 
 
 func _init() -> void:
@@ -102,6 +104,12 @@ func show_state(live: Dictionary, connection: String) -> void:
 	var still: Variant = live.get("standstill")
 	_standstill = still if still is Dictionary else {}
 	_is_paused = bool(live.get("is_paused", false)) and connection == "ready"
+	var gears: Variant = live.get("gears")
+	var shifting := str(gears.mode) if gears is Dictionary else ""
+	if shifting != _shifting:
+		_shifting = shifting
+		if progress == _state:
+			_make()
 	if progress != _state:
 		_state = progress
 		_step = ""
@@ -158,7 +166,12 @@ func _keys() -> PackedStringArray:
 	for action: String in [Action.PAUSE, Action.GO_ON]:
 		if can.has(action):
 			keys.append("Space  " + str(can[action]).to_lower())
-	if can.has(Action.EASIER) or can.has(Action.HARDER):
+	if _shifting:
+		keys.append("↑ ↓  shift")
+		if _shifting == CoreTypes.ShiftingWord.MANUAL:
+			keys.append("← →  chainring")
+		keys.append("G  shifting mode")
+	elif can.has(Action.EASIER) or can.has(Action.HARDER):
 		keys.append("↑ ↓  intensity")
 	for key: Array in [[Action.SKIP, "N  next step"], [Action.BACK, "B  back"],
 			[Action.EXTEND, "E  one minute more"], [Action.SWITCH_POWER, "P  power meter"]]:

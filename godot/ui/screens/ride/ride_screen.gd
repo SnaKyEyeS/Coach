@@ -189,6 +189,38 @@ func _offers(action: String) -> bool:
 	return last_setup.get("offers", []).any(func(offer: Dictionary) -> bool: return offer.action == action)
 
 
+## Up and down shift, right and left change the chainring where the rider does
+## that himself, G goes round the ways of shifting. What cannot be done now
+## sends nothing.
+func _shift(code: Key, gears: Dictionary) -> void:
+	match code:
+		KEY_UP:
+			if gears.can_shift_up:
+				_tell("shift", {"by": 1})
+		KEY_DOWN:
+			if gears.can_shift_down:
+				_tell("shift", {"by": -1})
+		KEY_RIGHT:
+			if gears.mode == CoreTypes.ShiftingWord.MANUAL and gears.can_shift_front_up:
+				_tell("shift_front", {"by": 1})
+		KEY_LEFT:
+			if gears.mode == CoreTypes.ShiftingWord.MANUAL and gears.can_shift_front_down:
+				_tell("shift_front", {"by": -1})
+		KEY_G:
+			var modes := [CoreTypes.ShiftingWord.SYNCHRO, CoreTypes.ShiftingWord.AUTOMATIC,
+				CoreTypes.ShiftingWord.MANUAL]
+			_tell("set_shifting", {"mode": modes[(modes.find(str(gears.mode)) + 1) % modes.size()]})
+
+
+## Something done in the ride that no offer carries.
+func _tell(action: String, arguments: Dictionary) -> void:
+	var proxy := core
+	var result: Dictionary = await proxy.act("act", {"action": {action: arguments}})
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+
+
 func _pause_or_go_on() -> void:
 	carry_out(CoreTypes.Action.GO_ON if _offers(CoreTypes.Action.GO_ON) else CoreTypes.Action.PAUSE)
 
@@ -208,6 +240,12 @@ func escape() -> void:
 func handle_key(key: InputEventKey) -> bool:
 	if not overlay or overlay.is_asking():
 		return false
+	# In a ride with gears the arrows and G are the gears'.
+	var gears: Variant = last_live.get("gears")
+	if gears is Dictionary and key.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_G]:
+		if not key.echo:
+			_shift(key.keycode, gears)
+		return true
 	var action := ""
 	match key.keycode:
 		KEY_SPACE, KEY_Z:

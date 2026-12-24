@@ -433,7 +433,7 @@ impl App {
             Store::open_with_clock(options.data.clone(), Arc::new(move || clock().timestamp()))?;
         let transport: Arc<dyn Transport> = match &options.devices {
             DeviceSource::Bluetooth => Arc::new(Bluetooth::default()),
-            DeviceSource::Simulated { seed } => Arc::new(SimTransport::new(*seed)),
+            DeviceSource::Simulated { seed } => Arc::new(SimTransport::new(*seed).with_one_gear()),
             DeviceSource::Other(transport) => Arc::clone(transport),
         };
         let hub = DeviceHub::new(

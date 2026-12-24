@@ -20,8 +20,8 @@ use coach_core::sample::SourceId;
 use coach_core::units::{Bpm, Instant, Rpm, Watts};
 use coach_record::LONGEST_GAP;
 use coach_record::journal::{
-    self, Body, DeviceRecord, Entry, Header, LapEndCause, LinkStatus, PauseCause, ReferenceReason,
-    ResistanceKind, Role, WorkoutRecord,
+    self, Body, DeviceRecord, Entry, GearRecord, Header, LapEndCause, LinkStatus, PauseCause,
+    ReferenceReason, ResistanceKind, Role, WorkoutRecord,
 };
 
 use super::history::{History, Recent};
@@ -113,6 +113,7 @@ struct Past {
     /// The power reference and the matching, if the rider switched them.
     chosen: Option<u32>,
     matching: Option<bool>,
+    gear: Option<GearRecord>,
     devices: Vec<DeviceRecord>,
 }
 
@@ -138,6 +139,7 @@ impl Past {
             wish: journal::Setpoint::None,
             chosen: None,
             matching: None,
+            gear: None,
             devices: header.devices.clone(),
         }
     }
@@ -187,6 +189,7 @@ impl Past {
                 }
                 self.power.clear();
             }
+            Body::Gear(gear) => self.gear = Some(gear),
             Body::Matching { on } => self.matching = Some(on),
             Body::Link {
                 src,
@@ -401,6 +404,9 @@ impl RideMachine {
             road.restore(past.before, timer);
         }
         self.resistance.restore(past.wish);
+        if let Some(gear) = past.gear {
+            self.resistance.restore_gear(gear);
+        }
         self.matching = past.matching.unwrap_or(self.matching);
         let chosen = past.chosen.map(SourceId);
         if let Some(chosen) = chosen.filter(|&source| self.can_be_reference(source)) {

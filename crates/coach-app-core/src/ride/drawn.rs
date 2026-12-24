@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use coach_core::control::Matching;
+use coach_core::gears::{GearStatus, ShiftMode};
 use coach_core::model::RiderOn;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
@@ -12,8 +13,8 @@ use super::graph::Graph;
 use super::offers::offers;
 use super::workout::{strip, workout};
 use super::{
-    AdherenceWord, AlertText, HeldWord, LiveRide, MatchingWord, PauseWord, Progress, RideRoad,
-    RideSetup, road,
+    AdherenceWord, AlertText, HeldWord, LiveGears, LiveRide, MatchingWord, PauseWord, Progress,
+    RideRoad, RideSetup, ShiftingWord, road,
 };
 use crate::course::{Loaded, ahead};
 use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
@@ -143,7 +144,13 @@ impl Stage {
         let power_source = PowerSource::of_trainer(ride.power.is_trainer);
         let second = ride.second_power.as_ref();
         let second_from = second.map(|power| PowerSource::of_trainer(power.is_trainer));
-        let held = ride.resistance.and_then(|resistance| resistance.held);
+        // In a virtual gear the trainer holds the road of the gear; the rider is told of the
+        // one he rides on.
+        let held = ride.resistance.and_then(|resistance| {
+            let held = resistance.held?;
+            let is_geared = ride.gears.is_some() && matches!(held, Load::Road(_));
+            Some(resistance.aim.filter(|_| is_geared).unwrap_or(held))
+        });
         LiveRide {
             progress: progress(ride.state),
             is_paused: progress(ride.state).is_paused(),
@@ -244,6 +251,7 @@ impl Stage {
                 Load::Level(level) => level.as_percent(),
             }),
             held_text: held.map(load_text),
+            gears: ride.gears.map(gears),
             matching: ride.control.map(|control| control.describe().to_owned()),
             matching_state: ride.control.map(|control| match control.matching {
                 Matching::On => MatchingWord::On,
@@ -270,6 +278,30 @@ impl Stage {
                 })
                 .collect(),
         }
+    }
+}
+
+fn gears(status: GearStatus) -> LiveGears {
+    let (mode, mode_text) = match status.mode {
+        ShiftMode::Manual => (ShiftingWord::Manual, "Manual"),
+        ShiftMode::Synchro => (ShiftingWord::Synchro, "Synchro"),
+        ShiftMode::Automatic => (ShiftingWord::Automatic, "Automatic"),
+    };
+    LiveGears {
+        text: status.gear.to_string(),
+        front: status.gear.front,
+        rear: status.gear.rear,
+        index: status.place.map(|(index, _)| index),
+        count: status.place.map(|(_, count)| count),
+        mode,
+        mode_text: mode_text.to_owned(),
+        can_shift_up: status.can_shift_up,
+        can_shift_down: status.can_shift_down,
+        can_shift_front_up: status.can_shift_front_up,
+        can_shift_front_down: status.can_shift_front_down,
+        limit_text: status
+            .is_beyond_trainer
+            .then(|| "The trainer cannot make this gear any harder here.".to_owned()),
     }
 }
 

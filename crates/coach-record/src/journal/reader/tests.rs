@@ -68,7 +68,11 @@ fn every_body() -> Vec<Body> {
         Body::Command(TrainerCommand::Level { percent: 40.0 }),
         Body::Command(TrainerCommand::TargetPower { watts: 176 }),
         Body::Command(TrainerCommand::ErgOff),
-        Body::Command(TrainerCommand::Gradient { percent: 4.5 }),
+        Body::Command(TrainerCommand::Gradient {
+            percent: 4.5,
+            rolling: 0.004,
+            wind: 0.39,
+        }),
         Body::Answer(AnswerRecord {
             command: TrainerCommand::TargetPower { watts: 176 },
             result: AnswerResult::Failed,

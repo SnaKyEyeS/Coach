@@ -22,7 +22,7 @@ use coach_app_core::devices::DeviceUse;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use coach_app_core::review::Annotation;
-use coach_app_core::ride::{RideAction, RideStage};
+use coach_app_core::ride::{RideAction, RideStage, ShiftingWord};
 use coach_app_core::settings::Zoom;
 use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
@@ -360,6 +360,11 @@ fn every_command_and_choice_can_be_sent() {
         RideAction::SkipStep,
         RideAction::Back,
         RideAction::ExtendStep(60),
+        RideAction::Shift { by: 1 },
+        RideAction::ShiftFront { by: -1 },
+        RideAction::SetShifting {
+            mode: ShiftingWord::Automatic,
+        },
         RideAction::SwitchPowerSource,
         RideAction::ToggleMatching,
         RideAction::Mark("note".to_owned()),

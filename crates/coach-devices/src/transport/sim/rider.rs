@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
+use coach_core::units::Rpm;
 use tokio::time::Instant;
 
 use crate::control::Load;
@@ -25,6 +27,11 @@ pub(super) struct Rider {
     pub(super) load: Option<Load>,
     pub(super) power: f64,
     pub(super) cadence: f64,
+    /// On a road, a trainer with one real gear and a flywheel. Without it the rider keeps
+    /// the cadence and only the power tells the road.
+    pub(super) has_one_gear: bool,
+    /// That trainer, while it simulates a road.
+    plant: Option<RoadPlant>,
     /// Crank revolutions since the start, fractional.
     revolutions: f64,
     /// Whole revolutions and the time of the last one, in 1/1024 s.
@@ -39,6 +46,8 @@ impl Rider {
             load: None,
             power: FREE_RIDE_WATTS,
             cadence: CADENCE_RPM,
+            has_one_gear: false,
+            plant: None,
             revolutions: 0.0,
             last_event: (0, 0),
             elapsed: Duration::ZERO,
@@ -53,7 +62,10 @@ impl Rider {
         self.updated = now;
         self.elapsed += step;
         let seconds = step.as_secs_f64();
-        if self.cadence > 0.0 {
+        self.follow_the_road(seconds);
+        if self.plant.is_some() {
+            // It says the power and the cadence.
+        } else if self.cadence > 0.0 {
             let target = self.effort();
             self.power += (target - self.power) * (1.0 - (-seconds / LAG_SECONDS).exp());
         } else {
@@ -66,6 +78,44 @@ impl Rider {
             let since = (self.revolutions - whole) * 60.0 / self.cadence;
             let at = (self.elapsed.as_secs_f64() - since) * 1024.0;
             self.last_event = (whole as u64, at.round() as u64);
+        }
+    }
+
+    /// Rides on the trainer with one gear, if that is what there is.
+    fn follow_the_road(&mut self, seconds: f64) {
+        let road = match self.load {
+            Some(Load::Road(road)) if self.has_one_gear && self.cadence > 0.0 => road,
+            _ => {
+                if self.plant.take().is_some() && self.cadence > 0.0 {
+                    self.cadence = CADENCE_RPM;
+                }
+                return;
+            }
+        };
+        let cadence = Rpm(self.cadence as f32);
+        let plant = self
+            .plant
+            .get_or_insert_with(|| RoadPlant::new(RoadPlantConfig::default(), cadence));
+        plant.simulate(road);
+        plant.advance(seconds);
+        self.cadence = f64::from(plant.cadence().0);
+        self.power = plant.power().as_f64();
+    }
+
+    /// The rider turns the cranks like this from now on.
+    pub(super) fn set_cadence(&mut self, rpm: f64) {
+        self.cadence = rpm.max(0.0);
+        self.plant = None;
+        if rpm <= 0.0 {
+            self.power = 0.0;
+        }
+    }
+
+    /// Speed of the trainer's wheel, in m/s.
+    pub(super) fn wheel_speed(&self) -> f64 {
+        match &self.plant {
+            Some(plant) => f64::from(plant.speed().0),
+            None => self.power.max(0.0).cbrt() * 1.9,
         }
     }
 

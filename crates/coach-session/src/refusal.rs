@@ -24,6 +24,12 @@ pub enum Refusal {
     NoOtherMeter,
     /// Nothing is matched without a workout.
     NothingToMatch,
+    /// There are no virtual gears here.
+    NoGears,
+    /// There is no harder or easier gear, or no other chainring that way.
+    NoFurtherGear,
+    /// Chainrings are not shifted on their own in this mode.
+    FrontFollows,
 }
 
 impl Refusal {
@@ -45,6 +51,15 @@ impl Refusal {
             Self::NothingToMatch => {
                 "Only a workout matches the trainer to your power meter: there is nothing to \
                  switch."
+            }
+            Self::NoGears => {
+                "There are no gears here. They are for riding on a road, not for the power \
+                 targets of a workout."
+            }
+            Self::NoFurtherGear => "There is no further gear that way.",
+            Self::FrontFollows => {
+                "The chainring shifts together with the sprockets. Choose manual shifting to \
+                 shift it on its own."
             }
         }
     }

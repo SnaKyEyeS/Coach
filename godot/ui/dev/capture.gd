@@ -48,6 +48,14 @@ var _shots := {
 	"home-lost": ["mockup", "lost", _nothing],
 	"home-empty": ["golden:empty", "ready", _nothing],
 	"home-golden": ["golden:after the ride", "ready", _nothing],
+	"gears-free-world": ["mockup", "ready", _free.bind(true)],
+	"gears-free-plain": ["mockup", "ready", _free.bind(false)],
+	"gears-world": ["mockup", "ready", _gears.bind(true, "")],
+	"gears-world-controls": ["mockup", "ready", _gears.bind(true, "controls")],
+	"gears-world-limit": ["mockup", "ready", _gears.bind(true, "limit")],
+	"gears-plain": ["mockup", "ready", _gears.bind(false, "")],
+	"gears-plain-limit": ["mockup", "ready", _gears.bind(false, "limit")],
+	"gears-paused": ["mockup", "ready", _gears.bind(true, "paused")],
 	"start": ["mockup", "ready", _page.bind("start")],
 	"start-empty": ["golden:empty", "ready", _page.bind("start")],
 	"start-road-route": ["mockup", "ready", _road.bind("chosen-route")],
@@ -452,6 +460,41 @@ func _tiles(stage: Stage, world: String) -> void:
 		stage.get_texture().get_image().save_png("%s/tiles-%s-%s.png" % [_out, world, state])
 	stage.fixture.show_snapshot(40)
 	stage.fixture.set_status("lost")
+
+
+## A free ride with gears over one of our worlds or plain: what a real host said
+## after half a minute on the simulated trainer. The core's golden examples will
+## not do, their road has three points and draws flat.
+func _free(stage: Stage, world: bool) -> void:
+	await _ride(stage, world, "")
+	var told := Stage.Fixture.read("free_ride.json")
+	if not world:
+		told.ride_setup.ride.world = null
+	for area: String in ["ride_road", "ride_setup", "live_ride"]:
+		stage.fixture.set_area(area, told[area])
+	await stage.frames(10)
+
+
+## A ride with virtual gears, over a world or plain. `state`: "" riding,
+## "controls" with the mouse's buttons, "limit" in manual at what the trainer can
+## make, "paused" with the keys told.
+func _gears(stage: Stage, world: bool, state: String) -> void:
+	await _ride(stage, world, "")
+	var gears := {"text": "50 × 17", "front": 50, "rear": 17, "index": 10, "count": 15, "mode": "synchro",
+		"mode_text": "Synchro", "can_shift_up": true, "can_shift_down": true, "can_shift_front_up": false,
+		"can_shift_front_down": true, "limit_text": null}
+	if state == "limit":
+		gears.merge({"text": "50 × 11", "rear": 11, "index": null, "count": null, "mode": "manual",
+			"mode_text": "Manual", "can_shift_up": false,
+			"limit_text": "As hard as the trainer can make it here."}, true)
+	var more := {"gears": gears}
+	if state == "paused":
+		more.progress = "paused"
+	stage.fixture.show_snapshot(40 if world else 0, more)
+	await stage.frames(3)
+	if state == "controls":
+		((stage.shell.screen as RideScreen).layout.get(&"controls") as Control).call(&"wake")
+	await stage.frames(3)
 
 
 func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") -> void:

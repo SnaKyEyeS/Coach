@@ -731,6 +731,16 @@ class SearchState:
 	const FAILED := "failed"
 
 
+## Who decides on the virtual gear.
+class ShiftingWord:
+	## The rider, chainrings and sprockets separately.
+	const MANUAL := "manual"
+	## The rider, up and down one sequence; the chainring follows.
+	const SYNCHRO := "synchro"
+	## The app, by cadence.
+	const AUTOMATIC := "automatic"
+
+
 ## Who or what something came from.
 class Source:
 	## The rider, by hand.
@@ -2547,6 +2557,76 @@ class LiveClimb:
 			return raw["facts_text"]
 
 
+## The virtual gear of the ride.
+class LiveGears:
+	extends Read
+
+	## It in words: "50 × 17".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Teeth of the chainring.
+	var front: int:
+		get:
+			return int(raw["front"])
+
+	## Teeth of the sprocket.
+	var rear: int:
+		get:
+			return int(raw["rear"])
+
+	## Its place in the sequence that is shifted through, 1 being the easiest. None for a
+	## combination, chosen by hand, that is not part of it. An int, or null.
+	var index: Variant:
+		get:
+			var value: Variant = raw["index"]
+			return null if value == null else int(value)
+
+	## How many gears that sequence has. None where `index` is. An int, or null.
+	var count: Variant:
+		get:
+			var value: Variant = raw["count"]
+			return null if value == null else int(value)
+
+	## Who decides on the gear. A word of `ShiftingWord`.
+	var mode: String:
+		get:
+			return raw["mode"]
+
+	## That in a word: "Synchro".
+	var mode_text: String:
+		get:
+			return raw["mode_text"]
+
+	## Whether there is a harder gear to shift to: of the sequence, or in manual mode the next
+	## sprocket.
+	var can_shift_up: bool:
+		get:
+			return raw["can_shift_up"]
+
+	## Whether there is an easier one.
+	var can_shift_down: bool:
+		get:
+			return raw["can_shift_down"]
+
+	## Whether the rider can go to a larger chainring: in manual mode only.
+	var can_shift_front_up: bool:
+		get:
+			return raw["can_shift_front_up"]
+
+	## Whether he can go to a smaller one.
+	var can_shift_front_down: bool:
+		get:
+			return raw["can_shift_front_down"]
+
+	## That the trainer cannot make this gear as hard as it should be here, in a sentence. A text,
+	## or null.
+	var limit_text: Variant:
+		get:
+			return raw["limit_text"]
+
+
 ## The ride as it is now. What was not measured is not there.
 class LiveRide:
 	extends Read
@@ -2871,6 +2951,12 @@ class LiveRide:
 	var held_text: Variant:
 		get:
 			return raw["held_text"]
+
+	## The virtual gear; none where there are none: in a step with a power target, too. May be null.
+	var gears: LiveGears:
+		get:
+			var value: Variant = raw["gears"]
+			return LiveGears.new(value) if value is Dictionary else null
 
 	## Whether the trainer is matched to the power meter; none where that means nothing. A word of
 	## `MatchingWord`, or null.
