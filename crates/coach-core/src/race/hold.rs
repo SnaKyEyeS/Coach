@@ -240,7 +240,7 @@ impl Hold {
         let rolling = &at.rolling;
         let Some(wheel) = wheel else {
             let parameters = rolling.parameters;
-            let takes = parameters.power_at(rolling.speed, rolling.gradient, 1.0, 0.0);
+            let takes = parameters.power_at(rolling.speed, rolling.gradient, 0.0, 0.0);
             let less = (EASED * takes).max(AT_LEAST_W);
             self.more_s = count(self.more_s, self.power_w > takes, step_s);
             // Too little for this speed, and less than he has been giving: he eases off.
@@ -251,9 +251,9 @@ impl Hold {
         // With what it takes to speed up along with the wheel, as after the start; but one that
         // slows down for a moment is no reason to pass.
         let gaining = wheel.gaining.max(0.0);
-        let need = |share: f64| {
+        let need = |shelter: f64| {
             let parameters = rolling.parameters;
-            let power = parameters.power_at(wheel.speed, rolling.gradient, share, gaining);
+            let power = parameters.power_at(wheel.speed, rolling.gradient, shelter, gaining);
             power.max(0.0)
         };
         let smooth = if is_new {
@@ -261,8 +261,8 @@ impl Hold {
         } else {
             (step_s / NEED_SMOOTHED_OVER).min(1.0)
         };
-        self.need_w += (need(rolling.drag_share) - self.need_w) * smooth;
-        self.wind_w += (need(1.0) - self.wind_w) * smooth;
+        self.need_w += (need(rolling.shelter) - self.need_w) * smooth;
+        self.wind_w += (need(0.0) - self.wind_w) * smooth;
         let enough = if self.stance == Stance::Passing {
             (STILL_MORE * self.wind_w).max(self.need_w + AT_LEAST_W / 4.0)
         } else {
@@ -318,8 +318,8 @@ impl Hold {
         let speed = rolling.speed;
         let gain = wheel.follow(speed, GAP, 1.0);
         let parameters = rolling.parameters;
-        let (gradient, share) = (rolling.gradient, rolling.drag_share);
-        let missing = parameters.power_at(speed, gradient, share, gain) - power_w;
+        let (gradient, shelter) = (rolling.gradient, rolling.shelter);
+        let missing = parameters.power_at(speed, gradient, shelter, gain) - power_w;
         if missing > 0.0 {
             let push = missing.min(MOST_PUSH).min(self.kept_j / step_s);
             (push.floor(), 0.0)

@@ -50,8 +50,8 @@ const WORTH_WAITING: f64 = 20.0;
 const WAITING: f64 = 0.85;
 /// Those behind are run away from if they are nearer than this, in seconds.
 const PURSUED: f64 = 45.0;
-/// The share of the drag that somebody at the front is thought to feel.
-const AT_THE_FRONT: f64 = 0.95;
+/// The shelter that somebody at the front is thought to have.
+const AT_THE_FRONT: f64 = 0.05;
 /// Over how many seconds a bot comes to believe that it is stronger than those at the front,
 /// and that it is not; and down to which share of its own power that counts: one who hardly
 /// pedals tells nothing.
@@ -306,7 +306,7 @@ impl Bot {
         let rolling = &at.rolling;
         let own = rolling
             .parameters
-            .steady_speed(self.in_the_wind(at), rolling.gradient, 1.0);
+            .steady_speed(self.in_the_wind(at), rolling.gradient, 0.0);
         let is_slower = |share: f64| leader.speed < share * own && leader.gaining < 0.05;
         let is_long = at.now_s - self.leader_since_s > LONGEST_LEAD;
         let ahead = at.sight.ahead(leader);

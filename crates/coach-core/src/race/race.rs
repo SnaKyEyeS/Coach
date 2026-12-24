@@ -29,7 +29,7 @@ use super::moves;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
 use super::road::{FILE, Road, files};
-use super::shelter::{BICYCLE_LENGTH, Place, drag_share};
+use super::shelter::{BICYCLE_LENGTH, Place, shelter};
 use super::sight::{Seen, Sight};
 use crate::course::Course;
 use crate::physics::{RidingParameters, VirtualBike};
@@ -94,7 +94,7 @@ struct Rider {
     bike: VirtualBike,
     aside_m: f64,
     power_w: i16,
-    drag_share: f64,
+    shelter: f64,
     /// What he gained in the last step, in m/s every second.
     gaining: f64,
     finished_s: Option<f64>,
@@ -237,7 +237,7 @@ impl Race {
         let seen = state.seen();
         let order = front_to_back(&seen);
         let groups = Groups::new(&order, &seen);
-        state.shelter(&seen);
+        state.find_shelter(&seen);
         state.burst.ride(human.into(), STEP_S);
 
         let is_time_to_think = state.steps % STEPS_PER_THOUGHT == 0;
@@ -262,7 +262,7 @@ impl Race {
                     parameters: rider.bike.parameters(),
                     speed: sight.mine().speed,
                     gradient: road.gradient(sight.mine().place.along_m),
-                    drag_share: rider.drag_share,
+                    shelter: rider.shelter,
                 },
                 now_s,
             };
@@ -307,7 +307,7 @@ impl Rider {
             bike,
             aside_m,
             power_w: 0,
-            drag_share: 1.0,
+            shelter: 0.0,
             gaining: 0.0,
             finished_s: None,
         }
@@ -331,7 +331,7 @@ impl Rider {
     fn ride(&mut self, power: Watts, gradient: GradePercent, braking_n: f64, furthest_m: f64) {
         let before = self.bike.state();
         self.bike
-            .advance_sheltered(power, gradient, self.drag_share, braking_n, STEP);
+            .advance_sheltered(power, gradient, self.shelter, braking_n, STEP);
         let mut after = self.bike.state();
         if after.distance_m > furthest_m {
             let wanted = after.distance_m - before.distance_m;
@@ -373,8 +373,8 @@ impl RaceState {
             .collect()
     }
 
-    /// The share of the air that everybody feels now.
-    fn shelter(&mut self, seen: &[Seen]) {
+    /// The share of the air that the others save everybody now.
+    fn find_shelter(&mut self, seen: &[Seen]) {
         let mut near = Vec::with_capacity(seen.len());
         for (rider, mine) in self.riders.iter_mut().zip(seen) {
             near.clear();
@@ -383,7 +383,7 @@ impl RaceState {
                     && (mine.is_home || !other.is_home)
             });
             near.extend(around.map(|other| other.place));
-            rider.drag_share = drag_share(mine.place, &near);
+            rider.shelter = shelter(mine.place, &near);
         }
     }
 

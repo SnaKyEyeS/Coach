@@ -33,9 +33,16 @@ pub const DEFAULT_RIDER_MASS: f64 = 70.0;
 /// shoes, clothes and a bottle.
 pub const EQUIPMENT_MASS: f64 = 10.0;
 
-/// The most a share of the air drag may be. Beside another rider it is a little more
-/// than 1; beyond this it is a mistake.
-const MOST_DRAG_SHARE: f64 = 2.0;
+/// The least that a shelter may be: riding level with others costs drag.
+///
+/// Measured for one neighbour: N. Barry, J. Sheridan, D. Burton, N. A. T. Brown, "The effect
+/// of spatial position on the aerodynamic interactions between cyclists", Procedia Engineering
+/// 72 (2014) 774-779, doi 10.1016/j.proeng.2014.06.131, figure 4a: about 7 % more drag with
+/// 0.5 m between two riders side by side, read off the figure. This is for one on either side:
+/// twice that value. It is our own extrapolation and was not measured.
+pub const LEAST_SHELTER: f64 = -0.14;
+/// The most that a shelter may be: no air at all. Nobody comes near it.
+pub const MOST_SHELTER: f64 = 1.0;
 
 /// Rider, bicycle and air.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -84,38 +91,34 @@ impl RidingParameters {
         }
     }
 
-    /// The force of still air at this speed on a rider who is alone, as a share of the
-    /// weight: what the slope of a hill is to gravity. A speed out of range is put within
-    /// it.
-    #[must_use]
-    pub fn air_drag_per_weight(&self, speed: MetresPerSecond) -> f64 {
-        // In this order NaN becomes 0.
-        let speed = f64::from(speed.0.max(0.0).min(self.max_speed.0));
-        0.5 * self.air_density * self.drag_area * speed * speed / (self.mass * GRAVITY)
-    }
-
-    /// The power that a speed takes on this gradient, with this share of the air drag and
+    /// The power that a speed takes on this gradient, with this shelter and
     /// while gaining so many m/s every second, in watts. Below 0 it takes brakes: how hard,
     /// [`braking_at`](Self::braking_at) tells.
     #[must_use]
-    pub fn power_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
-        self.force_at(speed, gradient, share, gaining) * speed / self.efficiency
+    pub fn power_at(&self, speed: f64, gradient: GradePercent, shelter: f64, gaining: f64) -> f64 {
+        self.force_at(speed, gradient, shelter, gaining) * speed / self.efficiency
     }
 
     /// The force of the brakes, in newtons, that does the same without any power; 0 where
     /// it takes power.
     #[must_use]
-    pub fn braking_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
-        (-self.force_at(speed, gradient, share, gaining)).max(0.0)
+    pub fn braking_at(
+        &self,
+        speed: f64,
+        gradient: GradePercent,
+        shelter: f64,
+        gaining: f64,
+    ) -> f64 {
+        (-self.force_at(speed, gradient, shelter, gaining)).max(0.0)
     }
 
     /// The speed that a power comes to in the end, in m/s.
     #[must_use]
-    pub fn steady_speed(&self, power_w: f64, gradient: GradePercent, share: f64) -> f64 {
+    pub fn steady_speed(&self, power_w: f64, gradient: GradePercent, shelter: f64) -> f64 {
         let (mut low, mut high) = (0.0, f64::from(self.max_speed.0));
         for _ in 0..BISECTIONS {
             let middle = f64::midpoint(low, high);
-            if self.power_at(middle, gradient, share, 0.0) > power_w {
+            if self.power_at(middle, gradient, shelter, 0.0) > power_w {
                 high = middle;
             } else {
                 low = middle;
@@ -130,11 +133,20 @@ impl RidingParameters {
         self.mass * GRAVITY * metres / self.efficiency
     }
 
+    /// The force of the air for each (m/s)² of speed, in newtons. The one place where a
+    /// shelter, a share of the drag that is saved, becomes the share that is left. One out of
+    /// range is put within it, and what is not a number counts as 0.
+    fn air_resistance(&self, shelter: f64) -> f64 {
+        let shelter = if shelter.is_nan() { 0.0 } else { shelter };
+        let left = 1.0 - shelter.clamp(LEAST_SHELTER, MOST_SHELTER);
+        0.5 * self.air_density * self.drag_area * left
+    }
+
     /// What the wheel has to push with, in newtons.
-    fn force_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+    fn force_at(&self, speed: f64, gradient: GradePercent, shelter: f64, gaining: f64) -> f64 {
         let slope = (f64::from(gradient.0) / 100.0).atan();
         self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
-            + 0.5 * self.air_density * self.drag_area * share * speed * speed
+            + self.air_resistance(shelter) * speed * speed
             + (self.mass + self.wheel_mass) * gaining
     }
 }
@@ -246,35 +258,34 @@ impl VirtualBike {
     /// climb the bicycle stops; it never rolls backwards. A gradient that is not
     /// a number counts as flat.
     pub fn advance(&mut self, power: Watts, gradient: GradePercent, duration: Duration) {
-        self.ride(power, gradient, 1.0, 0.0, duration);
+        self.ride(power, gradient, 0.0, 0.0, duration);
     }
 
-    /// The same among other riders and with brakes: with this share of the air drag (1 is
-    /// alone) and the brakes held with a force of `braking_n` newtons (0 is not at all).
+    /// The same among other riders and with brakes.
     ///
-    /// The force of the brakes acts against the motion. It only ever takes speed off, down to
-    /// a standstill and never below, and there it holds the bicycle on a slope as far as it
-    /// is strong enough. One that is negative or not a finite number counts as 0. A share
-    /// that is not a number counts as 1, and one out of range is put within it.
+    /// `shelter` is the share of the air drag that the others save him: 0 alone, 0.35 close
+    /// behind a wheel. It may be a little below 0, for level with another rider one feels more
+    /// drag than alone; it goes from [`LEAST_SHELTER`] to [`MOST_SHELTER`]. One out of range
+    /// is put within it, and what is not a number counts as 0.
+    ///
+    /// `braking_n` is the force of the brakes in newtons. It acts against the motion. It only
+    /// ever takes speed off, down to a standstill and never below, and there it holds the
+    /// bicycle on a slope as far as it is strong enough. One that is negative or not a finite
+    /// number counts as 0.
     pub fn advance_sheltered(
         &mut self,
         power: Watts,
         gradient: GradePercent,
-        drag_share: f64,
+        shelter: f64,
         braking_n: f64,
         duration: Duration,
     ) {
-        let drag_share = if drag_share.is_finite() {
-            drag_share.clamp(0.0, MOST_DRAG_SHARE)
-        } else {
-            1.0
-        };
         let braking_n = if braking_n.is_finite() {
             braking_n.max(0.0)
         } else {
             0.0
         };
-        self.ride(power, gradient, drag_share, braking_n, duration);
+        self.ride(power, gradient, shelter, braking_n, duration);
     }
 
     /// Rides on, step by step.
@@ -282,7 +293,7 @@ impl VirtualBike {
         &mut self,
         power: Watts,
         gradient: GradePercent,
-        drag_share: f64,
+        shelter: f64,
         braking_n: f64,
         duration: Duration,
     ) {
@@ -299,7 +310,7 @@ impl VirtualBike {
         for _ in 0..steps as u64 {
             let before = self.speed;
             let power = power.as_f64().max(0.0);
-            self.speed = self.speed_after(power, slope, drag_share, braking_n, dt);
+            self.speed = self.speed_after(power, slope, shelter, braking_n, dt);
             let covered = f64::midpoint(before, self.speed) * dt;
             self.distance += covered;
             self.climbed += (covered * slope.sin()).max(0.0);
@@ -314,11 +325,11 @@ impl VirtualBike {
     /// there is one solution, bisection always finds it, and no step length or
     /// gradient makes it unstable. The brakes are a force of their own in it, of
     /// the same size at every speed.
-    fn speed_after(&self, power: f64, slope: f64, drag_share: f64, braking_n: f64, dt: f64) -> f64 {
+    fn speed_after(&self, power: f64, slope: f64, shelter: f64, braking_n: f64, dt: f64) -> f64 {
         let p = &self.parameters;
         let road = p.mass * GRAVITY * (slope.sin() + p.rolling_resistance * slope.cos());
         let constant = road + braking_n;
-        let drag = 0.5 * p.air_density * p.drag_area * drag_share;
+        let drag = p.air_resistance(shelter);
         let inertia = (p.mass + p.wheel_mass) / dt;
         let drive = p.efficiency * power;
         // Times the speed, to stay finite at zero.
@@ -557,12 +568,12 @@ mod tests {
     }
 
     #[test]
-    fn a_share_of_the_drag_against_a_hand_calculation() {
+    fn a_shelter_against_a_hand_calculation() {
         // At 10 m/s: rolling 3.138 N, air 0.7 · 19.6 = 13.72 N; 16.858 N · 10 m/s /
         // 0.976 = 172.73 W, where alone it takes 233 W.
         let mut bike = at_speed(0.0);
         let flat = GradePercent(0.0);
-        bike.advance_sheltered(Watts(173), flat, 0.7, 0.0, 10 * MINUTE);
+        bike.advance_sheltered(Watts(173), flat, 0.3, 0.0, 10 * MINUTE);
         // 0.27 W more is 0.27 · 0.976 / (3.138 + 3 · 13.72) = 0.006 m/s more.
         assert!((bike.speed - 10.006).abs() < 0.001, "{}", bike.speed);
         assert_eq!(bike.parameters, RidingParameters::default());
@@ -574,11 +585,11 @@ mod tests {
         // 2.019 s and v is 5.047 m/s after one.
         let second = Duration::from_secs(1);
         let mut bike = at_speed(10.0);
-        bike.advance_sheltered(Watts(0), GradePercent(0.0), 0.0, 400.0, second);
+        bike.advance_sheltered(Watts(0), GradePercent(0.0), 1.0, 400.0, second);
         assert!((bike.speed - 5.0474).abs() < 1e-3, "{}", bike.speed);
         // On a slope of 10 % the weight, 78.06 N, takes its part and no more.
         let mut bike = at_speed(10.0);
-        bike.advance_sheltered(Watts(0), GradePercent(-10.0), 0.0, 400.0, second);
+        bike.advance_sheltered(Watts(0), GradePercent(-10.0), 1.0, 400.0, second);
         // 10 - (400 + 3.122 - 78.064) / 81.4
         assert!((bike.speed - 6.0066).abs() < 1e-3, "{}", bike.speed);
     }
@@ -588,46 +599,35 @@ mod tests {
         for gradient in [-10.0, 0.0, 10.0] {
             let mut bike = at_speed(15.0);
             let gradient = GradePercent(gradient);
-            bike.advance_sheltered(Watts(0), gradient, 1.0, 300.0, MINUTE);
+            bike.advance_sheltered(Watts(0), gradient, 0.0, 300.0, MINUTE);
             assert_eq!(bike.speed, 0.0);
             let stopped_at = bike.distance;
             assert!(stopped_at > 0.0);
-            bike.advance_sheltered(Watts(0), gradient, 1.0, 300.0, MINUTE);
+            bike.advance_sheltered(Watts(0), gradient, 0.0, 300.0, MINUTE);
             assert_eq!((bike.speed, bike.distance), (0.0, stopped_at));
         }
     }
 
     #[test]
-    fn what_is_no_share_and_no_force_changes_nothing() {
-        let ride = |share, braking| {
+    fn what_is_no_shelter_and_no_force_changes_nothing() {
+        let ride = |shelter, braking| {
             let mut bike = at_speed(8.0);
-            bike.advance_sheltered(Watts(200), GradePercent(1.0), share, braking, MINUTE);
+            let gradient = GradePercent(1.0);
+            bike.advance_sheltered(Watts(200), gradient, shelter, braking, MINUTE);
             bits(&bike)
         };
-        let alone = ride(1.0, 0.0);
-        for share in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(ride(share, 0.0), alone);
-        }
+        let alone = ride(0.0, 0.0);
+        assert_eq!(ride(f64::NAN, 0.0), alone);
         for braking in [f64::NAN, f64::INFINITY, -100.0] {
-            assert_eq!(ride(1.0, braking), alone);
+            assert_eq!(ride(0.0, braking), alone);
         }
-        assert_eq!(ride(-3.0, 0.0), ride(0.0, 0.0));
-        assert_eq!(ride(9.0, 0.0), ride(MOST_DRAG_SHARE, 0.0));
-    }
-
-    #[test]
-    fn the_air_against_the_weight() {
-        let parameters = RidingParameters::default();
-        // 19.6 N at 10 m/s, of 784.532 N.
-        let share = parameters.air_drag_per_weight(MetresPerSecond(10.0));
-        assert!((share - 0.024_983).abs() < 1e-6);
-        for speed in [f32::NAN, -5.0] {
-            assert_eq!(parameters.air_drag_per_weight(MetresPerSecond(speed)), 0.0);
+        for much in [9.0, f64::INFINITY] {
+            assert_eq!(ride(much, 0.0), ride(MOST_SHELTER, 0.0));
+            assert_eq!(ride(-much, 0.0), ride(LEAST_SHELTER, 0.0));
         }
-        assert_eq!(
-            parameters.air_drag_per_weight(MetresPerSecond(f32::INFINITY)),
-            parameters.air_drag_per_weight(parameters.max_speed)
-        );
+        // Saving drag is faster than riding alone, and that is faster than level with others.
+        let speed = |shelter| f64::from_bits(ride(shelter, 0.0)[0]);
+        assert!(speed(0.35) > speed(0.0) && speed(0.0) > speed(LEAST_SHELTER));
     }
 
     proptest! {
@@ -643,7 +643,7 @@ mod tests {
                 let (power, gradient) = (Watts(watts), GradePercent(gradient));
                 let duration = Duration::from_millis(millis);
                 plain.advance(power, gradient, duration);
-                sheltered.advance_sheltered(power, gradient, 1.0, 0.0, duration);
+                sheltered.advance_sheltered(power, gradient, 0.0, 0.0, duration);
                 prop_assert_eq!(bits(&plain), bits(&sheltered));
                 prop_assert_eq!(sheltered.parameters, RidingParameters::default());
             }
@@ -657,11 +657,11 @@ mod tests {
         ) {
             let mut bike = at_speed(12.0);
             let mut distance = 0.0;
-            for (watts, gradient, share, braking, millis) in inputs {
+            for (watts, gradient, shelter, braking, millis) in inputs {
                 bike.advance_sheltered(
                     Watts(watts),
                     GradePercent(gradient),
-                    share,
+                    shelter,
                     braking,
                     Duration::from_millis(millis),
                 );
@@ -676,18 +676,18 @@ mod tests {
         fn less_drag_is_never_slower_and_more_brake_never_faster(
             watts in 0_i16..600,
             gradient in -10.0_f32..10.0,
-            share in 0.0_f64..1.0,
+            shelter in 0.0_f64..1.0,
             braking in 0.0_f64..500.0,
         ) {
-            let ride = |share, braking| {
+            let ride = |shelter, braking| {
                 let mut bike = at_speed(8.0);
                 let gradient = GradePercent(gradient);
-                bike.advance_sheltered(Watts(watts), gradient, share, braking, MINUTE);
+                bike.advance_sheltered(Watts(watts), gradient, shelter, braking, MINUTE);
                 bike.distance
             };
-            let alone = ride(1.0, 0.0);
-            prop_assert!(ride(share, 0.0) >= alone - 1e-6);
-            prop_assert!(ride(1.0, braking) <= alone + 1e-6);
+            let alone = ride(0.0, 0.0);
+            prop_assert!(ride(shelter, 0.0) >= alone - 1e-6);
+            prop_assert!(ride(0.0, braking) <= alone + 1e-6);
         }
     }
 
@@ -696,18 +696,18 @@ mod tests {
         let own = RidingParameters::default();
         let flat = GradePercent(0.0);
         // As above: 233 W at 10 m/s alone, 172.7 W with 0.7 of the air.
-        assert!((own.power_at(10.0, flat, 1.0, 0.0) - 232.97).abs() < 0.02);
-        assert!((own.power_at(10.0, flat, 0.7, 0.0) - 172.73).abs() < 0.02);
+        assert!((own.power_at(10.0, flat, 0.0, 0.0) - 232.97).abs() < 0.02);
+        assert!((own.power_at(10.0, flat, 0.3, 0.0) - 172.73).abs() < 0.02);
         // Gaining 0.1 m/s every second: 8.14 N more, which is 83.4 W.
-        assert!((own.power_at(10.0, flat, 1.0, 0.1) - 316.37).abs() < 0.02);
+        assert!((own.power_at(10.0, flat, 0.0, 0.1) - 316.37).abs() < 0.02);
         // Losing 1 m/s every second: 81.4 N less 22.738 N.
-        assert!((own.braking_at(10.0, flat, 1.0, -1.0) - 58.662).abs() < 0.01);
-        assert_eq!(own.braking_at(10.0, flat, 1.0, 0.0), 0.0);
-        assert!((own.steady_speed(233.0, flat, 1.0) - 10.0).abs() < 0.001);
+        assert!((own.braking_at(10.0, flat, 0.0, -1.0) - 58.662).abs() < 0.01);
+        assert_eq!(own.braking_at(10.0, flat, 0.0, 0.0), 0.0);
+        assert!((own.steady_speed(233.0, flat, 0.0) - 10.0).abs() < 0.001);
         // 784.532 N · 10 m / 0.976
         assert!((own.work_to_lift(10.0) - 8038.2).abs() < 0.1);
-        assert!(own.steady_speed(0.0, GradePercent(5.0), 1.0) < 1e-6);
-        assert!(own.steady_speed(300.0, GradePercent(-20.0), 1.0) > 21.999);
+        assert!(own.steady_speed(0.0, GradePercent(5.0), 0.0) < 1e-6);
+        assert!(own.steady_speed(300.0, GradePercent(-20.0), 0.0) > 21.999);
     }
 
     #[test]

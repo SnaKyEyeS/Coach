@@ -1,6 +1,6 @@
-//! Drafting: how much of the air drag a rider feels among others.
+//! Drafting: how much of the air drag the others save a rider.
 //!
-//! [`drag_share`] looks at where the others are and puts four things together:
+//! [`shelter`] looks at where they are and puts four things together:
 //!
 //! 1. **The wheels ahead.** Each rider ahead saves what [`BEHIND_ONE`] says for the gap,
 //!    times what [`KEPT_ASIDE`] says for riding beside the line. They do not add up in
@@ -35,22 +35,21 @@
 use serde::{Deserialize, Serialize};
 
 use super::curve::{Curve, value_at};
-use crate::physics::RidingParameters;
-use crate::units::{GradePercent, MetresPerSecond};
+use crate::physics::LEAST_SHELTER;
 
 /// Length of a bicycle in metres, from the front of one wheel to the back of the other. A
 /// round number for a road bicycle.
 pub const BICYCLE_LENGTH: f64 = 1.7;
 
-/// Share of the drag felt behind a single rider, by the gap between the wheels in metres.
+/// Share of the drag saved behind a single rider, by the gap between the wheels in metres.
 const BEHIND_ONE: Curve = &[
-    (0.5, 0.65),
-    (1.0, 0.70),
-    (2.0, 0.75),
-    (3.0, 0.80),
-    (5.0, 0.85),
-    (10.0, 0.93),
-    (20.0, 1.0),
+    (0.5, 0.35),
+    (1.0, 0.30),
+    (2.0, 0.25),
+    (3.0, 0.20),
+    (5.0, 0.15),
+    (10.0, 0.07),
+    (20.0, 0.0),
 ];
 /// Share of that saving which is kept, by the offset to the side in metres.
 const KEPT_ASIDE: Curve = &[
@@ -77,8 +76,6 @@ const BESIDE: Curve = &[
 ];
 /// How much of that is left, by how far he is ahead or behind in metres.
 const BESIDE_ALONG: Curve = &[(0.0, 1.0), (0.75, 0.0)];
-/// The most drag that is added: one rider on either side, 0.5 m away.
-const MOST_BESIDE: f64 = 0.14;
 
 /// What riders right behind save the one in front.
 const PUSH: f64 = 0.02;
@@ -93,21 +90,19 @@ const PUSH_ASIDE: Curve = &[(1.0, 1.0), (2.0, 0.0)];
 const BUNCH_BY_GAP: Curve = &[(5.0, 1.0), (10.0, 0.0)];
 /// The same by the offset to the side in metres: one in the same line does not. Fitted.
 const BUNCH_ASIDE: Curve = &[(0.2, 0.0), (0.4, 1.0), (2.0, 1.0), (3.0, 0.0)];
-/// What a whole bunch behind saves the one in front, besides [`PUSH`]. Fitted to 0.90 at
-/// the front of a bunch.
+/// What a whole bunch behind saves the one in front, besides [`PUSH`]. Fitted to 0.10 saved
+/// at the front of a bunch.
 const BUNCH_BEHIND: f64 = 0.12;
 /// So many riders behind are a whole bunch. Fitted.
 const BUNCH_BEHIND_OF: f64 = 8.0;
-/// What being shut in takes off the drag that is left, at most. Fitted to 0.35 inside a
-/// bunch; at the back of it that gives 0.35 too, where 0.30 was wanted.
+/// What being shut in takes off the drag that is left, at most. Fitted to 0.65 saved
+/// inside a bunch; at the back of it that gives 0.65 too, where 0.70 was wanted.
 const SHUT_IN: f64 = 0.50;
 /// So many riders ahead on either side shut one in fully. Fitted.
 const SHUT_IN_BY: f64 = 2.0;
 
-/// The least that [`drag_share`] can give.
-pub const LEAST_SHARE: f64 = (1.0 - MOST_AHEAD - PUSH - BUNCH_BEHIND) * (1.0 - SHUT_IN);
-/// The most that it can give: with a rider on either side.
-pub const MOST_SHARE: f64 = 1.0 + MOST_BESIDE;
+/// The most that [`shelter`] can give. The least is [`LEAST_SHELTER`].
+pub const MOST_FOUND: f64 = 1.0 - (1.0 - MOST_AHEAD - PUSH - BUNCH_BEHIND) * (1.0 - SHUT_IN);
 
 /// Where a rider is on the road: the foremost point of his bicycle.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -125,16 +120,16 @@ impl Place {
     }
 }
 
-/// Share of the air drag that the rider at `me` feels among `others`: 1 alone, and from
-/// [`LEAST_SHARE`] to [`MOST_SHARE`].
+/// Share of the air drag that `others` save the rider at `me`: 0 alone, 0.35 close behind a
+/// wheel, below 0 level with another, and from [`LEAST_SHELTER`] to [`MOST_FOUND`].
 ///
 /// The order of `others` does not matter, not even to the last bit. The rider himself
 /// may be among them: one at the very same place does nothing. Places that are not
 /// finite numbers are passed over.
 #[must_use]
-pub fn drag_share(me: Place, others: &[Place]) -> f64 {
+pub fn shelter(me: Place, others: &[Place]) -> f64 {
     if !me.is_finite() {
-        return 1.0;
+        return 0.0;
     }
     let mut others: Vec<Place> = others.iter().copied().filter(|p| p.is_finite()).collect();
     // Sums of floats depend on the order.
@@ -157,7 +152,7 @@ pub fn drag_share(me: Place, others: &[Place]) -> f64 {
 
         beside += value_at(BESIDE, aside) * value_at(BESIDE_ALONG, along);
         if ahead > 0.0 {
-            let saving = 1.0 - value_at(BEHIND_ONE, gap);
+            let saving = value_at(BEHIND_ONE, gap);
             savings.push(clear * saving * value_at(KEPT_ASIDE, aside));
             if to_the_right > 0.0 {
                 right += in_bunch;
@@ -175,32 +170,13 @@ pub fn drag_share(me: Place, others: &[Place]) -> f64 {
         .zip(savings)
         .map(|(rank, saving)| saving / f64::from(rank))
         .sum();
-    let felt = 1.0 + beside.min(MOST_BESIDE)
-        - ahead.min(MOST_AHEAD)
-        - PUSH * push.min(1.0)
-        - BUNCH_BEHIND * (behind / BUNCH_BEHIND_OF).min(1.0);
+    let saved = ahead.min(MOST_AHEAD)
+        + PUSH * push.min(1.0)
+        + BUNCH_BEHIND * (behind / BUNCH_BEHIND_OF).min(1.0)
+        - beside.min(-LEAST_SHELTER);
     let shut_in = (left.min(right) / SHUT_IN_BY).min(1.0);
-    felt * (1.0 - SHUT_IN * shut_in)
-}
-
-/// How much lower a gradient the shelter is worth: the force saved, over the weight.
-///
-/// A trainer that simulates a road knows nothing of the other riders. Told a gradient
-/// lower by this much, it brakes less by the force that the shelter saves. Below 0 where
-/// the others cost force; 0 for a share that is not a number.
-#[must_use]
-pub fn gradient_saved(
-    drag_share: f64,
-    speed: MetresPerSecond,
-    parameters: &RidingParameters,
-) -> GradePercent {
-    let saved = (1.0 - drag_share).clamp(-1.0, 1.0);
-    let percent = saved * parameters.air_drag_per_weight(speed) * 100.0;
-    GradePercent(if percent.is_finite() {
-        percent as f32
-    } else {
-        0.0
-    })
+    // Of what is left.
+    saved + (1.0 - saved) * SHUT_IN * shut_in
 }
 
 #[cfg(test)]

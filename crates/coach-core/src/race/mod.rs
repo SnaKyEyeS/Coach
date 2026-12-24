@@ -6,7 +6,7 @@
 //! - [`race`]: the race while it is ridden, and [`events`] and [`result`] of it.
 //!
 //! What it rests on:
-//! - [`shelter`]: how much of the air a rider feels among others.
+//! - [`shelter`]: how much of the air drag the others save a rider.
 //! - [`reserve`] and [`legs`]: how long a rider can go hard.
 //! - [`style`]: what makes a climber or a sprinter, as a table of numbers.
 //! - [`hold`]: how the person on the trainer is kept on a wheel.

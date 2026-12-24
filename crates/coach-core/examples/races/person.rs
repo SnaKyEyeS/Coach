@@ -141,7 +141,7 @@ impl Person {
             // As fast as it has gone so far, if that is not too hard.
             _ => {
                 let parameters = RidingParameters::default();
-                let keeps_up = parameters.power_at(self.pace, me.gradient, 1.0, 0.0);
+                let keeps_up = parameters.power_at(self.pace, me.gradient, 0.0, 0.0);
                 keeps_up.clamp(0.8 * ftp_w, 1.35 * ftp_w).min(most)
             }
         }
@@ -159,7 +159,7 @@ fn back_to_the_end(mine: &RiderView, riders: &[RiderView], gradient: GradePercen
     let slower = (0.25 * to_go.max(0.0)).sqrt().clamp(0.2, 1.3);
     let gain = 0.4 * (last.speed - slower - mine.speed);
     let parameters = RidingParameters::default();
-    let power = parameters.power_at(mine.speed, gradient, 1.0, gain);
+    let power = parameters.power_at(mine.speed, gradient, 0.0, gain);
     Some(power.max(0.0))
 }
 

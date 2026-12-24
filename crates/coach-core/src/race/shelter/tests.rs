@@ -11,14 +11,14 @@ const ORIGIN: Place = Place {
     aside_m: 0.0,
 };
 
-/// What a rider feels behind another, by wheel gap and offset.
+/// What a rider saves behind another, by wheel gap and offset.
 fn behind(gap: f64, aside: f64) -> f64 {
-    drag_share(ORIGIN, &[place(gap + BICYCLE_LENGTH, aside)])
+    shelter(ORIGIN, &[place(gap + BICYCLE_LENGTH, aside)])
 }
 
-/// What every one of these riders feels.
-fn shares(riders: &[Place]) -> Vec<f64> {
-    riders.iter().map(|&me| drag_share(me, riders)).collect()
+/// What every one of these riders saves.
+fn shelters(riders: &[Place]) -> Vec<f64> {
+    riders.iter().map(|&me| shelter(me, riders)).collect()
 }
 
 fn assert_near(found: f64, used: f64, tolerance: f64, what: &str) {
@@ -34,49 +34,49 @@ fn alone_is_exactly_alone() {
         place(1200.0, 0.3),
         place(1237.0, 4.0),
     ];
-    assert_eq!(drag_share(me, &[]), 1.0);
-    assert_eq!(drag_share(me, &[me]), 1.0);
-    assert_eq!(drag_share(me, &far), 1.0);
+    assert_eq!(shelter(me, &[]), 0.0);
+    assert_eq!(shelter(me, &[me]), 0.0);
+    assert_eq!(shelter(me, &far), 0.0);
 }
 
 #[test]
 fn a_pair_by_gap_is_as_in_the_table() {
     for (gap, used) in [
-        (0.0, 0.65),
-        (0.5, 0.65),
-        (1.0, 0.70),
-        (2.0, 0.75),
-        (3.0, 0.80),
-        (5.0, 0.85),
-        (10.0, 0.93),
-        (20.0, 1.0),
-        (50.0, 1.0),
+        (0.0, 0.35),
+        (0.5, 0.35),
+        (1.0, 0.30),
+        (2.0, 0.25),
+        (3.0, 0.20),
+        (5.0, 0.15),
+        (10.0, 0.07),
+        (20.0, 0.0),
+        (50.0, 0.0),
     ] {
         assert_near(behind(gap, 0.0), used, 1e-9, &format!("behind by {gap} m"));
     }
-    for (gap, used) in [(0.0, 0.98), (0.5, 0.98), (2.0, 1.0)] {
-        let share = drag_share(ORIGIN, &[place(-gap - BICYCLE_LENGTH, 0.0)]);
-        assert_near(share, used, 1e-9, &format!("in front by {gap} m"));
+    for (gap, used) in [(0.0, 0.02), (0.5, 0.02), (2.0, 0.0)] {
+        let saved = shelter(ORIGIN, &[place(-gap - BICYCLE_LENGTH, 0.0)]);
+        assert_near(saved, used, 1e-9, &format!("in front by {gap} m"));
     }
 }
 
 #[test]
 fn a_pair_by_offset_is_as_in_the_table() {
     for (offset, kept, level) in [
-        (0.0, 1.0, 1.0),
-        (0.1, 0.88, 1.014),
-        (0.2, 0.63, 1.028),
-        (0.3, 0.38, 1.042),
-        (0.5, 0.18, 1.07),
-        (0.75, 0.09, 1.04),
-        (1.0, 0.0, 1.01),
-        (1.5, 0.0, 1.0),
+        (0.0, 1.0, 0.0),
+        (0.1, 0.88, -0.014),
+        (0.2, 0.63, -0.028),
+        (0.3, 0.38, -0.042),
+        (0.5, 0.18, -0.07),
+        (0.75, 0.09, -0.04),
+        (1.0, 0.0, -0.01),
+        (1.5, 0.0, 0.0),
     ] {
         for aside in [offset, -offset] {
-            let share = (1.0 - behind(1.0, aside)) / 0.30;
+            let share = behind(1.0, aside) / 0.30;
             assert_near(share, kept, 1e-9, &format!("saving kept at {aside} m"));
-            let share = drag_share(ORIGIN, &[place(0.0, aside)]);
-            assert_near(share, level, 1e-9, &format!("level at {aside} m"));
+            let saved = shelter(ORIGIN, &[place(0.0, aside)]);
+            assert_near(saved, level, 1e-9, &format!("level at {aside} m"));
         }
     }
 }
@@ -86,8 +86,8 @@ fn a_line_is_as_in_the_table_within_two_hundredths() {
     let line: Vec<_> = (0..9)
         .map(|rank| place(f64::from(rank) * -(BICYCLE_LENGTH + 1.0), 0.0))
         .collect();
-    let used = [0.98, 0.68, 0.58, 0.54, 0.52, 0.52, 0.52, 0.52, 0.52];
-    for (rank, (found, used)) in shares(&line).into_iter().zip(used).enumerate() {
+    let used = [0.02, 0.32, 0.42, 0.46, 0.48, 0.48, 0.48, 0.48, 0.48];
+    for (rank, (found, used)) in shelters(&line).into_iter().zip(used).enumerate() {
         assert_near(found, used, 0.02, &format!("place {}", rank + 1));
     }
 }
@@ -114,64 +114,25 @@ fn a_bunch_is_roughly_as_in_the_table() {
             });
         }
     }
-    let shares = shares(&bunch);
+    let shelters = shelters(&bunch);
     for (part, used) in [
-        ("front", 0.90),
+        ("front", 0.10),
         // Not in the table: Blocken et al. 2018.
-        ("second row", 0.62),
-        ("edge", 0.70),
-        ("interior", 0.35),
-        ("rear interior", 0.30),
+        ("second row", 0.38),
+        ("edge", 0.30),
+        ("interior", 0.65),
+        ("rear interior", 0.70),
     ] {
-        let of_it: Vec<f64> = shares
+        let of_it: Vec<f64> = shelters
             .iter()
             .zip(&parts)
             .filter(|(_, of)| **of == part)
-            .map(|(share, _)| *share)
+            .map(|(saved, _)| *saved)
             .collect();
         println!("{part}: {of_it:.2?}");
         let mean = of_it.iter().sum::<f64>() / of_it.len() as f64;
         assert_near(mean, used, 0.06, part);
     }
-}
-
-#[test]
-fn a_lower_gradient_against_a_hand_calculation() {
-    // At 40 km/h: 0.196 · 11.111² = 24.198 N; 30 % of it is 7.259 N, of 784.532 N.
-    let parameters = RidingParameters::default();
-    let speed = MetresPerSecond(40.0 / 3.6);
-    let saved = |share| gradient_saved(share, speed, &parameters).0;
-    assert!((saved(0.7) - 0.9253).abs() < 1e-4, "{}", saved(0.7));
-    // Level with another: 7 % of it is 1.694 N.
-    assert!((saved(1.07) + 0.2159).abs() < 1e-4, "{}", saved(1.07));
-    assert_eq!(saved(1.0), 0.0);
-    assert_eq!(saved(f64::NAN), 0.0);
-    assert!(saved(f64::INFINITY).is_finite());
-    let nowhere = gradient_saved(0.7, MetresPerSecond(f32::NAN), &parameters);
-    assert_eq!(nowhere.0, 0.0);
-}
-
-/// On a road where the lower gradient stands in for the shelter, the speed is the same.
-#[test]
-fn the_lower_gradient_is_worth_the_shelter() {
-    use core::time::Duration;
-
-    use crate::physics::VirtualBike;
-    use crate::units::Watts;
-
-    let parameters = RidingParameters::default();
-    let ride = |gradient, share| {
-        let mut bike = VirtualBike::new(parameters);
-        let long = Duration::from_secs(1200);
-        bike.advance_sheltered(Watts(250), GradePercent(gradient), share, 0.0, long);
-        bike.speed()
-    };
-    let sheltered = ride(2.0, 0.6);
-    let told = ride(2.0 - gradient_saved(0.6, sheltered, &parameters).0, 1.0);
-    assert!(
-        (told.0 - sheltered.0).abs() < 0.01,
-        "{told:?} {sheltered:?}"
-    );
 }
 
 /// Riders at tenths of a metre: where the corners of the curves are, and level with one
@@ -191,9 +152,9 @@ fn riders() -> impl Strategy<Value = Vec<Place>> {
     prop_oneof![on_the_corners(), anywhere()]
 }
 
-fn is_share(share: f64) -> bool {
+fn is_shelter(saved: f64) -> bool {
     // Rounding.
-    (LEAST_SHARE - 1e-12..=MOST_SHARE + 1e-12).contains(&share)
+    (LEAST_SHELTER - 1e-12..=MOST_FOUND + 1e-12).contains(&saved)
 }
 
 proptest! {
@@ -202,21 +163,21 @@ proptest! {
         (riders, shuffled) in riders()
             .prop_flat_map(|riders| (Just(riders.clone()), Just(riders).prop_shuffle())),
     ) {
-        let share = drag_share(ORIGIN, &riders);
-        prop_assert!(is_share(share), "{}", share);
-        prop_assert_eq!(share.to_bits(), drag_share(ORIGIN, &shuffled).to_bits());
+        let saved = shelter(ORIGIN, &riders);
+        prop_assert!(is_shelter(saved), "{}", saved);
+        prop_assert_eq!(saved.to_bits(), shelter(ORIGIN, &shuffled).to_bits());
     }
 
     #[test]
-    fn whatever_the_places_it_is_a_share(
+    fn whatever_the_places_it_is_a_shelter(
         me in (any::<f64>(), any::<f64>()),
         riders in proptest::collection::vec(
             (proptest::num::f64::ANY, proptest::num::f64::ANY), 0..21
         ),
     ) {
         let riders: Vec<_> = riders.into_iter().map(|(a, b)| place(a, b)).collect();
-        let share = drag_share(place(me.0, me.1), &riders);
-        prop_assert!(is_share(share), "{}", share);
+        let saved = shelter(place(me.0, me.1), &riders);
+        prop_assert!(is_shelter(saved), "{}", saved);
     }
 
     /// Moving anybody by a thousandth of a millimetre never changes it visibly.
@@ -226,12 +187,12 @@ proptest! {
         moved in any::<proptest::sample::Index>(),
         (along, aside) in (-1e-6_f64..1e-6, -1e-6_f64..1e-6),
     ) {
-        let before = drag_share(ORIGIN, &riders);
-        prop_assert!((drag_share(place(along, aside), &riders) - before).abs() < 1e-4);
+        let before = shelter(ORIGIN, &riders);
+        prop_assert!((shelter(place(along, aside), &riders) - before).abs() < 1e-4);
         let mut after = riders;
         let index = moved.index(after.len());
         after[index].along_m += along;
         after[index].aside_m += aside;
-        prop_assert!((drag_share(ORIGIN, &after) - before).abs() < 1e-5);
+        prop_assert!((shelter(ORIGIN, &after) - before).abs() < 1e-5);
     }
 }

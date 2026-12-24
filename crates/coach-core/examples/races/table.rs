@@ -212,7 +212,7 @@ pub fn a_group(races: u32) -> Result<(), Failure> {
             for view in race.riders().iter().filter(|view| view.group == Some(0)) {
                 held += view.power.as_f64();
                 let level = coach_core::units::GradePercent(0.0);
-                alone += parameters.power_at(view.speed, level, 1.0, 0.0);
+                alone += parameters.power_at(view.speed, level, 0.0, 0.0);
                 speeds += view.speed;
                 count += 1.0;
             }

@@ -15,8 +15,8 @@ const WITH_THE_FIRST: f64 = 15.0;
 
 /// Who wins by more than this, in seconds, has won alone.
 const SOLO: f64 = 2.0;
-/// Who feels more of the drag than this rides in the wind.
-const IN_THE_WIND: f64 = 0.85;
+/// Who is saved less of the drag than this rides in the wind.
+const IN_THE_WIND: f64 = 0.15;
 
 /// One with the legs of the bots.
 pub fn sensible(races: u32) -> Result<(), Failure> {
@@ -68,7 +68,7 @@ fn among_equals(name: &str, manner: Manner, count: u32, races: u32) -> Result<()
                 .into_iter()
                 .filter(|v| v.ranked.time_s.is_none());
             for view in racing {
-                let is_in_the_wind = usize::from(view.drag_share > IN_THE_WIND);
+                let is_in_the_wind = usize::from(view.shelter < IN_THE_WIND);
                 match view.ranked.rider {
                     RiderId::Human => {
                         own_j += 0.1 * view.power.as_f64();

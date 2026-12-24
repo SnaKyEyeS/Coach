@@ -7,7 +7,7 @@
 //! row `company`.
 
 use coach_core::physics::RidingParameters;
-use coach_core::race::shelter::{BICYCLE_LENGTH, Place, drag_share};
+use coach_core::race::shelter::{BICYCLE_LENGTH, Place, shelter};
 use coach_core::units::GradePercent;
 
 use crate::Failure;
@@ -15,19 +15,19 @@ use crate::Failure;
 /// What everybody gives, in watts.
 const POWER: f64 = 260.0;
 
-/// The mean share of the drag in a line of so many riders who take turns.
-fn mean_share(riders: u32) -> f64 {
+/// The mean shelter in a line of so many riders who take turns.
+fn mean_shelter(riders: u32) -> f64 {
     let place = |rank: u32| Place {
         along_m: -f64::from(rank) * (BICYCLE_LENGTH + 0.5),
         aside_m: 0.0,
     };
     let line: Vec<Place> = (0..riders).map(place).collect();
-    line.iter().map(|me| drag_share(*me, &line)).sum::<f64>() / f64::from(riders)
+    line.iter().map(|me| shelter(*me, &line)).sum::<f64>() / f64::from(riders)
 }
 
 /// The speed of a line of so many, in m/s.
 fn speed(riders: u32, gradient: f32) -> f64 {
-    RidingParameters::default().steady_speed(POWER, GradePercent(gradient), mean_share(riders))
+    RidingParameters::default().steady_speed(POWER, GradePercent(gradient), mean_shelter(riders))
 }
 
 /// The lead with which so many just reach the line before the chase, in metres.
@@ -60,9 +60,9 @@ pub fn print() -> Result<(), Failure> {
     println!("\nFaster than one alone, in %, at the same power (Olds: 5 riders 13, 10 riders 15)");
     for riders in [2, 3, 5, 10, 20] {
         println!(
-            "{riders:3} riders: {:4.1}, with {:.2} of the drag on average",
+            "{riders:3} riders: {:4.1}, with {:.2} of the drag saved on average",
             100.0 * (speed(riders, 0.0) / speed(1, 0.0) - 1.0),
-            mean_share(riders)
+            mean_shelter(riders)
         );
     }
     Ok(())

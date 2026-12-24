@@ -147,8 +147,7 @@ fn one_who_is_alone_rides_as_without_a_race() {
         assert_eq!(race.state.riders[HUMAN].bike, plain);
         assert_eq!(race.state.riders[1].bike, bot.bike);
     }
-    assert_eq!(race.human().drag_share, 1.0);
-    assert_eq!(race.human().gradient_saved, GradePercent(0.0));
+    assert_eq!(race.human().shelter, 0.0);
 }
 
 proptest! {
@@ -190,7 +189,7 @@ proptest! {
         prop_assert!(serde_json::from_str::<RaceState>(&written(&whole)).is_ok());
         for view in whole.riders() {
             for value in [
-                view.place.along_m, view.place.aside_m, view.speed, view.drag_share,
+                view.place.along_m, view.place.aside_m, view.speed, view.shelter,
                 view.gap_m, view.gap_s, view.ranked.distance_m,
             ] {
                 prop_assert!(value.is_finite());
@@ -198,7 +197,7 @@ proptest! {
             prop_assert!((0.0..=22.0).contains(&view.speed));
         }
         let human = whole.human();
-        prop_assert!(human.gradient_saved.0.is_finite());
+        prop_assert!(human.gradient.0.is_finite() && human.shelter.is_finite());
         prop_assert!((0.0..=300.0).contains(&human.kept_j));
     }
 }
@@ -271,7 +270,7 @@ fn bots_by_themselves_keep_the_balance_of_energy() {
             least_air[index] += 0.5
                 * state.air_density_kg_m3
                 * state.drag_area_m2
-                * super::super::shelter::LEAST_SHARE
+                * (1.0 - super::super::shelter::MOST_FOUND)
                 * state.speed_mps.powi(3)
                 * STEP_S;
         }
@@ -586,7 +585,7 @@ fn a_race_that_makes_no_sense_does_no_harm() {
                 .iter()
                 .all(|view| view.place.along_m.is_finite())
         );
-        assert!(race.human().gradient_saved.0.is_finite());
+        assert!(race.human().shelter.is_finite());
     }
 }
 

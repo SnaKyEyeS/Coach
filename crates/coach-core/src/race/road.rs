@@ -132,7 +132,7 @@ pub(super) fn time_left(
     metres_left: f64,
     climbing_left: f64,
 ) -> f64 {
-    let speed = rider.steady_speed(ftp_w, GradePercent(0.0), 0.8).max(1.0);
+    let speed = rider.steady_speed(ftp_w, GradePercent(0.0), 0.2).max(1.0);
     // The power that lifts so many metres is missing on the way; some of it comes back
     // on the way down, and the slower speed has less air.
     metres_left / speed + 0.75 * rider.work_to_lift(climbing_left) / ftp_w.max(1.0)
@@ -199,7 +199,7 @@ mod tests {
         let flat = time_left(&rider, 250.0, 20_000.0, 0.0);
         assert!((1700.0..1950.0).contains(&flat), "{flat}");
         // 5 km at 8 % at 250 W: 3.57 m/s, 1400 s.
-        let climb = 5000.0 / rider.steady_speed(250.0, GradePercent(8.0), 1.0);
+        let climb = 5000.0 / rider.steady_speed(250.0, GradePercent(8.0), 0.0);
         let guess = time_left(&rider, 250.0, 5000.0, 398.7);
         assert!((guess / climb - 1.0).abs() < 0.15, "{guess} for {climb}");
     }

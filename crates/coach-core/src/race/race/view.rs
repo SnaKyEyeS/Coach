@@ -4,7 +4,7 @@ use super::{HUMAN, Race, front_to_back};
 use crate::race::groups::Groups;
 use crate::race::hold::Stance;
 use crate::race::result::{Ranked, RiderId, ranking};
-use crate::race::shelter::{BICYCLE_LENGTH, Place, gradient_saved};
+use crate::race::shelter::{BICYCLE_LENGTH, Place};
 use crate::units::{GradePercent, Watts};
 
 /// A rider as others see him, in numbers.
@@ -18,8 +18,8 @@ pub struct RiderView {
     pub speed: f64,
     /// His power.
     pub power: Watts,
-    /// The share of the air drag that he feels.
-    pub drag_share: f64,
+    /// The share of the air drag that the others save him; below 0 level with another.
+    pub shelter: f64,
     /// His group, counted from the front of the race; none once he has finished.
     pub group: Option<usize>,
     /// How far behind the first of the race he is: in metres, 0 once he has finished, ...
@@ -33,11 +33,8 @@ pub struct RiderView {
 pub struct HumanView {
     /// The gradient of the road where he is.
     pub gradient: GradePercent,
-    /// The share of the air drag that he feels.
-    pub drag_share: f64,
-    /// What his shelter is worth as a gradient: to be taken off the road's before the
-    /// trainer is told.
-    pub gradient_saved: GradePercent,
+    /// The share of the air drag that the others save him; below 0 level with another.
+    pub shelter: f64,
     /// Whether he is kept on a wheel, or goes past.
     pub stance: Stance,
     /// The wheel ahead of him that he holds, or is lined up behind.
@@ -95,7 +92,7 @@ impl Race {
                 place: rider.place(),
                 speed: rider.bike.state().speed_mps,
                 power: Watts(rider.power_w),
-                drag_share: rider.drag_share,
+                shelter: rider.shelter,
                 group: groups.of(index),
                 gap_m: gap_m.max(0.0),
                 gap_s: gap_s.max(0.0),
@@ -119,7 +116,7 @@ impl Race {
     pub fn human(&self) -> HumanView {
         let hold = &self.state.hold;
         let rider = &self.state.riders[HUMAN];
-        let (bike, along_m) = (&rider.bike, rider.bike.distance().0);
+        let along_m = rider.bike.distance().0;
         let ahead = hold.wheel().and_then(|index| {
             let wheel = self.state.riders.get(index)?;
             Some(WheelView {
@@ -130,8 +127,7 @@ impl Race {
         });
         HumanView {
             gradient: self.road.gradient(along_m),
-            gradient_saved: gradient_saved(rider.drag_share, bike.speed(), bike.parameters()),
-            drag_share: rider.drag_share,
+            shelter: rider.shelter,
             stance: hold.stance(),
             wheel: ahead,
             kept_j: hold.kept_j(),

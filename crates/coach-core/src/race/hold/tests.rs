@@ -11,14 +11,14 @@ use crate::physics::{RidingParameters, VirtualBike};
 use crate::race::drive::Rolling;
 use crate::race::groups::Groups;
 use crate::race::road::Road;
-use crate::race::shelter::{BICYCLE_LENGTH, Place, drag_share};
+use crate::race::shelter::{BICYCLE_LENGTH, Place, shelter};
 use crate::race::sight::{Seen, Sight};
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
 const STEP_S: f64 = 0.1;
 /// The wheel's speed.
 const SPEED: f64 = 10.0;
-/// What 10 m/s take alone, and at the gap that is held: 0.68 of the drag.
+/// What 10 m/s take alone, and at the gap that is held: 0.32 of the drag saved.
 const ALONE_W: f64 = 233.0;
 const BEHIND_W: f64 = 169.0;
 
@@ -75,7 +75,7 @@ impl Pair {
             [0, 1]
         };
         let groups = Groups::new(&order, &riders);
-        let share = drag_share(me.place, &[riders[1].place]);
+        let shelter = shelter(me.place, &[riders[1].place]);
         let parameters = *self.bike.parameters();
         let help = self.hold.decide(
             &Moment {
@@ -89,7 +89,7 @@ impl Pair {
                     parameters: &parameters,
                     speed: state.speed_mps,
                     gradient: GradePercent(0.0),
-                    drag_share: share,
+                    shelter,
                 },
                 now_s: self.seconds,
             },
@@ -100,7 +100,7 @@ impl Pair {
             let mut bike = bike.clone();
             let power = Watts((power + help.push_w) as i16);
             let step = Duration::from_millis(100);
-            bike.advance_sheltered(power, GradePercent(0.0), share, braking_n, step);
+            bike.advance_sheltered(power, GradePercent(0.0), shelter, braking_n, step);
             bike
         };
         let motion = |bike: &VirtualBike| 0.5 * 81.4 * bike.state().speed_mps.powi(2);

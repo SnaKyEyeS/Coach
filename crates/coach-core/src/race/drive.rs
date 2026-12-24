@@ -67,7 +67,7 @@ pub(super) struct Rolling<'a> {
     pub(super) parameters: &'a RidingParameters,
     pub(super) speed: f64,
     pub(super) gradient: GradePercent,
-    pub(super) drag_share: f64,
+    pub(super) shelter: f64,
 }
 
 /// What pedals and brakes do.
@@ -81,14 +81,16 @@ impl Rolling<'_> {
     /// What it takes to gain so much. Never both pedals and brakes.
     pub(super) fn gain(&self, gaining: f64) -> Drive {
         let gaining = gaining.max(-HARDEST_BRAKING);
-        let (road, share) = (self.gradient, self.drag_share);
-        let braking_n = self.parameters.braking_at(self.speed, road, share, gaining);
+        let (road, shelter) = (self.gradient, self.shelter);
+        let braking_n = self
+            .parameters
+            .braking_at(self.speed, road, shelter, gaining);
         let power_w = if braking_n > 0.0 {
             0.0
         } else {
             let speed = self.speed.max(SLOWEST);
             self.parameters
-                .power_at(speed, road, share, gaining)
+                .power_at(speed, road, shelter, gaining)
                 .max(0.0)
         };
         Drive { power_w, braking_n }
@@ -159,7 +161,7 @@ mod tests {
                     parameters: &parameters,
                     speed: state.speed_mps,
                     gradient: GradePercent(0.0),
-                    drag_share: 1.0,
+                    shelter: 0.0,
                 };
                 // As a bot does it.
                 let speed = state.speed_mps;
@@ -168,7 +170,7 @@ mod tests {
                 bike.advance_sheltered(
                     Watts(drive.power_w as i16),
                     GradePercent(0.0),
-                    1.0,
+                    0.0,
                     drive.braking_n,
                     Duration::from_millis(100),
                 );
@@ -186,7 +188,7 @@ mod tests {
             parameters: &parameters,
             speed: 0.0,
             gradient: GradePercent(0.0),
-            drag_share: 1.0,
+            shelter: 0.0,
         };
         let drive = rolling.gain(1.0);
         // (3.138 + 0.784 + 81.4) N · 2 m/s / 0.976
