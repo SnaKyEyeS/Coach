@@ -34,6 +34,11 @@ const LINK_POLL: Duration = Duration::from_secs(2);
 const LINK_DOWN: u32 = 2;
 
 const ADAPTER_OFF: &str = "it is switched off; switch it on in the settings of the computer";
+const NOT_ALLOWED: &str = if cfg!(target_os = "macos") {
+    "Coach may not use it yet: allow it in System Settings, Privacy & Security, Bluetooth"
+} else {
+    "the system does not allow Coach to use it"
+};
 const NO_ADAPTER: &str = "this computer has no Bluetooth adapter, or it is unplugged";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,9 +50,7 @@ fn translate(error: btleplug::Error) -> TransportError {
     let text = error.to_string();
     let lower = text.to_lowercase();
     match error {
-        E::PermissionDenied => {
-            TransportError::AdapterUnavailable("the system does not allow Coach to use it".into())
-        }
+        E::PermissionDenied => TransportError::AdapterUnavailable(NOT_ALLOWED.into()),
         E::NoAdapterAvailable => TransportError::AdapterUnavailable(NO_ADAPTER.into()),
         E::NotConnected => TransportError::NotConnected,
         E::NotSupported(what) => TransportError::NotSupported(what),
@@ -100,11 +103,12 @@ impl BleTransport {
     /// If the Bluetooth service cannot be reached, there is no adapter, or it
     /// is powered off.
     pub async fn new() -> Result<Self, TransportError> {
-        let unavailable = |e: btleplug::Error| {
-            TransportError::AdapterUnavailable(format!(
+        let unavailable = |e: btleplug::Error| match e {
+            btleplug::Error::PermissionDenied => translate(e),
+            e => TransportError::AdapterUnavailable(format!(
                 "the computer's Bluetooth service does not answer ({e}); if this \
                  lasts, restart the computer"
-            ))
+            )),
         };
         let manager = Manager::new().await.map_err(unavailable)?;
         let adapter = manager
@@ -125,6 +129,10 @@ impl BleTransport {
     async fn check_powered(&self) -> Result<(), TransportError> {
         match bounded("adapter state", self.adapter.adapter_state()).await? {
             CentralState::PoweredOff => Err(TransportError::AdapterUnavailable(ADAPTER_OFF.into())),
+            // What macOS says as long as the user has not agreed. Scans would find nothing.
+            CentralState::Unknown if cfg!(target_os = "macos") => {
+                Err(TransportError::AdapterUnavailable(NOT_ALLOWED.into()))
+            }
             _ => Ok(()),
         }
     }

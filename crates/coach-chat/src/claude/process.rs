@@ -101,14 +101,25 @@ fn write_secret(config: &ClaudeConfig) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Where programs are looked for. The apps of macOS are given a path without the places
+/// that programs are installed in.
+fn search_path() -> Vec<PathBuf> {
+    const OF_MACOS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
+    let others = OF_MACOS.iter().filter(|_| cfg!(target_os = "macos"));
+    std::env::split_paths(&path)
+        .chain(home)
+        .chain(others.map(PathBuf::from))
+        .collect()
+}
+
 fn program(config: &ClaudeConfig) -> Option<PathBuf> {
     if let Some(program) = &config.program {
         return program.is_file().then(|| program.clone());
     }
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
-    std::env::split_paths(&path)
-        .chain(home)
+    search_path()
+        .into_iter()
         .map(|directory| directory.join("claude"))
         .find(|candidate| candidate.is_file())
 }
@@ -142,6 +153,12 @@ pub(super) fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
         .kill_on_drop(true)
         // A Ctrl-C in a terminal is for the app, which ends the child itself.
         .process_group(0);
+    if cfg!(target_os = "macos")
+        && let Ok(path) = std::env::join_paths(search_path())
+    {
+        // It may be a script that needs another program from there.
+        command.env("PATH", path);
+    }
     Ok(command)
 }
 

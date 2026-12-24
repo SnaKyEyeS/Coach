@@ -23,6 +23,11 @@
       ];
     in
     {
+      # For a friend with a Mac, built here: `nix build .#macos` (packaging/macos/README.md).
+      packages.${system}.macos = pkgs.callPackage ./packaging/macos {
+        darwin = nixpkgs.legacyPackages.aarch64-darwin;
+      };
+
       devShells.${system}.default = pkgs.mkShell {
         nativeBuildInputs = with pkgs; [
           rust.cargo
