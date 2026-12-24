@@ -83,6 +83,9 @@ const USUAL_OVER: f64 = 40.0;
 /// [`SMOOTHED_OVER`] for what the wheel takes.
 const NEED_SMOOTHED_OVER: f64 = 1.5;
 
+/// The same for the part of the number he reads that is for gaining and losing speed.
+const TOLD_OVER: f64 = 5.0;
+
 /// What the rider on the trainer does about the wheel ahead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -112,6 +115,8 @@ pub(super) struct Hold {
     wind_w: f64,
     /// What it takes to do just as the wheel does, faster or slower.
     takes_w: f64,
+    /// The same as he is told it: at a steady speed, and besides for the changes of it.
+    told_w: Option<(f64, f64)>,
     /// For how long he has given clearly more, and clearly less, in seconds.
     more_s: f64,
     less_s: f64,
@@ -147,6 +152,7 @@ impl Hold {
             need_w: 0.0,
             wind_w: 0.0,
             takes_w: 0.0,
+            told_w: None,
             more_s: 0.0,
             less_s: 0.0,
             line_m,
@@ -167,6 +173,7 @@ impl Hold {
             self.need_w,
             self.wind_w,
             self.takes_w,
+            self.told_w(),
         ];
         self.wheel.is_none_or(|wheel| wheel < riders)
             && (0.0..=MOST_KEPT).contains(&self.kept_j)
@@ -187,9 +194,11 @@ impl Hold {
         self.wheel
     }
 
-    /// What it takes to stay on that wheel, in watts: with what it gains and loses in speed.
-    pub(super) fn takes_w(&self) -> f64 {
-        self.takes_w
+    /// What it takes to stay on that wheel, in watts, for him to read: with what it gains and
+    /// loses in speed, and smoother than what the holding goes by.
+    pub(super) fn told_w(&self) -> f64 {
+        let (steady_w, changing_w) = self.told_w.unwrap_or((0.0, 0.0));
+        (steady_w + changing_w).max(0.0)
     }
 
     /// What is in the account, in joules.
@@ -264,6 +273,7 @@ impl Hold {
         }
         let rolling = &at.rolling;
         let Some(wheel) = wheel else {
+            self.told_w = None;
             let parameters = rolling.parameters;
             let takes = parameters.power_at(rolling.speed, rolling.gradient, 0.0, 0.0);
             let less = (EASED * takes).max(AT_LEAST_W);
@@ -290,6 +300,17 @@ impl Hold {
         self.need_w += (need(rolling.shelter, gaining) - self.need_w) * smooth;
         self.wind_w += (need(0.0, gaining) - self.wind_w) * smooth;
         self.takes_w += (need(rolling.shelter, wheel.gaining) - self.takes_w) * smooth;
+        // What makes the number jump is mostly the wheel's own ups and downs in speed. So these
+        // are told slowly, and the rest at once: he is not to read of a gap too late.
+        let steady_w = need(rolling.shelter, 0.0);
+        let changing_w = need(rolling.shelter, wheel.gaining) - steady_w;
+        let (told_steady_w, told_changing_w) = self.told_w.unwrap_or((steady_w, changing_w));
+        let step =
+            |told: f64, now: f64, over_s: f64| told + (now - told) * (step_s / over_s).min(1.0);
+        self.told_w = Some((
+            step(told_steady_w, steady_w, SMOOTHED_OVER),
+            step(told_changing_w, changing_w, TOLD_OVER),
+        ));
         let enough = if self.stance == Stance::Passing {
             (STILL_MORE * self.wind_w).max(self.need_w + AT_LEAST_W / 4.0)
         } else {

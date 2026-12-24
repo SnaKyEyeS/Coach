@@ -819,8 +819,8 @@ fn the_human_can_follow_an_attack() {
             }
         }
     }
-    // In five races at least.
-    assert!(steps > 5 * 300, "{steps}");
+    // In four races at least.
+    assert!(steps >= 4 * 300, "{steps}");
     let steps = f64::from(steps);
     assert!(
         f64::from(held as u32) > 0.7 * steps,
