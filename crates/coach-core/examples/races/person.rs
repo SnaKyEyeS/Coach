@@ -132,9 +132,9 @@ impl Person {
             return wanted.min(most);
         }
         match me.wheel {
-            // A little too much is what the brakes are for; and he closes a gap.
+            // What it takes, and more to close a gap.
             Some(wheel) if me.stance != Stance::Passing => {
-                (wheel.power_w * 1.05 + 30.0 * (wheel.gap_m - 1.0).clamp(0.0, 8.0)).min(most)
+                (wheel.power_w * 1.01 + 30.0 * (wheel.gap_m - 1.0).clamp(0.0, 8.0)).min(most)
             }
             // At the front his turn, and then he eases off; alone he goes on.
             _ if self.leads_s > TURN_S && mine.gap_m < 1.0 => 0.5 * ftp_w,
