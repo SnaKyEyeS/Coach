@@ -67,6 +67,22 @@ struct Bench {
     trainer: Option<(i16, f32)>,
     pedals: Option<(i16, f32)>,
     strap: Option<u16>,
+    /// How the trainer answers. What it answers by itself is left out of the
+    /// effects.
+    answers: Answers,
+    /// The answer on its way, and when it arrives.
+    answer: Option<(u64, Answer)>,
+}
+
+/// How the trainer answers the orders it carries out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answers {
+    AtOnce,
+    /// After so many milliseconds. As in the ride, an answer that a newer order
+    /// overtakes is never heard.
+    Late(u64),
+    /// Never: the test does it.
+    ByHand,
 }
 
 impl Bench {
@@ -94,6 +110,8 @@ impl Bench {
             trainer: Some((97, 85.0)),
             pedals: Some((103, 85.0)),
             strap: Some(120),
+            answers: Answers::AtOnce,
+            answer: None,
         };
         for source in [TRAINER, PEDALS, STRAP] {
             bench.notice(source, Notice::Connected);
@@ -130,9 +148,31 @@ impl Bench {
     }
 
     fn input(&mut self, input: Input) {
-        let effects = self.machine.handle(input, Instant(self.now));
-        self.effects
-            .extend(effects.into_iter().map(|effect| (self.now, effect)));
+        for effect in self.machine.handle(input, Instant(self.now)) {
+            if let Effect::Trainer(order) = effect {
+                let is_away = self.trainer.is_none();
+                let reply = if is_away {
+                    Reply::Kept
+                } else {
+                    Reply::Done(None)
+                };
+                let after = match self.answers {
+                    Answers::AtOnce => Some(0),
+                    Answers::Late(after) => Some(after),
+                    Answers::ByHand => None,
+                };
+                self.answer = after.map(|after| (self.now + after, Answer { order, reply }));
+                self.hear_answer();
+            }
+            self.effects.push((self.now, effect));
+        }
+    }
+
+    fn hear_answer(&mut self) {
+        if let Some((_, answer)) = self.answer.take_if(|(at, _)| *at <= self.now) {
+            let input = Input::TrainerAnswer(answer);
+            self.machine.handle(input, Instant(self.now));
+        }
     }
 
     fn command(&mut self, command: RideCommand) {
@@ -178,6 +218,7 @@ impl Bench {
     fn run(&mut self, seconds: u64) {
         for _ in 0..seconds * 4 {
             self.now += 250;
+            self.hear_answer();
             if self.now % 1000 == 500 {
                 if let Some((watts, rpm)) = self.trainer {
                     self.sample(TRAINER, Reading::Power(Watts(watts)));
@@ -540,7 +581,8 @@ fn intensity_acts_at_once_and_stops_at_every_limit() -> TestResult {
 fn a_failed_command_is_given_again_and_told_to_the_rider() -> TestResult {
     let mut bench = Bench::riding(0)?;
     assert_eq!(bench.new_orders().len(), 1);
-    bench.input(failed(power(100), "busy"));
+    bench.answers = Answers::ByHand;
+    bench.input(failed(power(50), "busy"));
     assert_eq!(
         bench.alerts(),
         [Alert::TrainerNotObeying {
@@ -549,17 +591,247 @@ fn a_failed_command_is_given_again_and_told_to_the_rider() -> TestResult {
     );
     bench.run(1);
     assert_eq!(bench.orders(), []);
-    bench.run(6);
-    assert!(is_power(bench.new_orders().last(), 100));
+    bench.run(2);
+    assert!(!bench.new_orders().is_empty());
     // Every failure is recorded, and counted.
-    bench.input(failed(power(100), "busy"));
+    bench.input(failed(power(50), "busy"));
     assert!(matches!(
         &bench.records()[..],
         [Body::Answer(AnswerRecord { count: Some(2), error: Some(reason), .. })] if reason == "busy"
     ));
-    bench.run(3);
-    bench.input(done());
+    bench.answers = Answers::AtOnce;
+    bench.run(8);
+    assert!(is_power(bench.new_orders().last(), 100));
     assert_eq!(bench.alerts(), []);
+    Ok(())
+}
+
+/// The powers it was asked to hold since the last call.
+fn new_powers(bench: &mut Bench) -> Vec<i16> {
+    let powers = |order: Order| match order {
+        Order::Hold(Load::Power(watts)) => Some(watts.0),
+        _ => None,
+    };
+    bench.new_orders().into_iter().filter_map(powers).collect()
+}
+
+#[test]
+fn the_load_does_not_jump_after_a_write_that_failed_or_hung() -> TestResult {
+    let hard = Workout::new("hard").step(workout::Step::new(minutes(20), Target::watts(270.0)));
+    for hangs in [false, true] {
+        for lost in [1, 3, 8] {
+            let label = format!("{lost} s, hanging {hangs}");
+            let mut bench = Bench::with(&hard, devices(), Roles::default(), RideConfig::default())?;
+            bench.trainer = Some((270, 85.0));
+            bench.pedals = Some((270, 85.0));
+            bench.command(RideCommand::Start);
+            bench.run(40);
+            // The rider nearly stops and comes back to 52 rpm.
+            for rpm in [40.0, 25.0, 15.0, 52.0, 52.0] {
+                bench.pedals = Some((100, rpm));
+                bench.run(1);
+            }
+            let mut held = *new_powers(&mut bench).last().ok_or("no load")?;
+            assert!((30..100).contains(&held), "{held}");
+            bench.answers = Answers::ByHand;
+            for _ in 0..lost {
+                bench.run(1);
+                if let (Some(&watts), false) = (new_powers(&mut bench).last(), hangs) {
+                    bench.input(failed(power(watts), "busy"));
+                }
+            }
+            if hangs {
+                // At last it answers, to the last order.
+                let last = bench.machine.snapshot().control.and_then(|c| c.commanded);
+                let last = last.ok_or("nothing commanded")?;
+                assert!(last.0 - held <= 20, "{label}: {held} to {last:?}");
+                held = last.0;
+                bench.input(Input::TrainerAnswer(Answer {
+                    order: power(last.0),
+                    reply: Reply::Done(None),
+                }));
+            }
+            bench.answers = Answers::AtOnce;
+            bench.run(20);
+            for watts in new_powers(&mut bench) {
+                assert!(watts - held <= 20, "{label}: {held} to {watts} W");
+                held = watts;
+            }
+            assert!(held > 250, "{label}: only {held} W in the end");
+        }
+    }
+    Ok(())
+}
+
+/// Riding at 270 W for a while.
+fn riding_hard() -> Result<Bench, Box<dyn core::error::Error>> {
+    let hard = Workout::new("hard").step(workout::Step::new(minutes(60), Target::watts(270.0)));
+    let mut bench = Bench::with(&hard, devices(), Roles::default(), RideConfig::default())?;
+    bench.trainer = Some((270, 85.0));
+    bench.pedals = Some((270, 85.0));
+    bench.command(RideCommand::Start);
+    bench.run(40);
+    assert!(is_power(bench.new_orders().last(), 270));
+    Ok(bench)
+}
+
+#[test]
+fn the_load_does_not_jump_when_nothing_is_heard_of_the_relief() -> TestResult {
+    #[derive(Debug, Clone, Copy)]
+    enum Relief {
+        Answered,
+        /// Slower than the orders follow each other.
+        Late(u64),
+        /// Carried out, and never answered.
+        Unheard,
+        /// Carried out, and counted as failed.
+        Failed,
+    }
+    for relief in [
+        Relief::Answered,
+        Relief::Late(900),
+        Relief::Late(1500),
+        Relief::Late(4000),
+        Relief::Unheard,
+        Relief::Failed,
+    ] {
+        for back_at in [52.0, 60.0, 85.0] {
+            let mut bench = riding_hard()?;
+            bench.answers = match relief {
+                Relief::Answered => Answers::AtOnce,
+                Relief::Late(after) => Answers::Late(after),
+                Relief::Unheard | Relief::Failed => Answers::ByHand,
+            };
+            let mut held = 270;
+            let mut least = held;
+            for second in 0..40 {
+                let rpm = [40.0, 25.0, 15.0].get(second).copied().unwrap_or(back_at);
+                bench.pedals = Some((100, rpm));
+                bench.run(1);
+                // Every order arrives; only the answers may not.
+                for watts in new_powers(&mut bench) {
+                    assert!(
+                        watts - held <= 20,
+                        "{relief:?}: {held} to {watts} W at {rpm} rpm"
+                    );
+                    held = watts;
+                    least = least.min(held);
+                    if matches!(relief, Relief::Failed) && second < 6 {
+                        bench.input(failed(power(watts), "no answer in time"));
+                    }
+                }
+                // The link is well again after a while.
+                if second == 10 {
+                    bench.answers = Answers::AtOnce;
+                    bench.input(Input::TrainerAnswer(Answer {
+                        order: power(held),
+                        reply: Reply::Done(None),
+                    }));
+                }
+            }
+            assert!(least < 80, "{relief:?}: {least}");
+            assert!(held > 250, "{relief:?}: only {held} W in the end");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_trainer_that_comes_back_is_loaded_as_at_a_start() -> TestResult {
+    // It is told the last wish at once on its return. After 10 s the ride waits
+    // for it, unless the rider goes on without.
+    for (label, gone, goes_on, slows_down) in [
+        ("short", 2, false, false),
+        ("short, at a slow cadence", 9, false, true),
+        ("long, with a pause", 60, false, false),
+        ("without the trainer", 60, true, false),
+        ("without the trainer, for long", 1200, true, false),
+    ] {
+        let mut bench = riding_hard()?;
+        if slows_down {
+            for rpm in [40.0, 25.0, 15.0] {
+                bench.pedals = Some((60, rpm));
+                bench.run(1);
+            }
+        }
+        bench.new_orders();
+        bench.lose(TRAINER);
+        bench.pedals = Some((100, 85.0));
+        if goes_on {
+            bench.run(12);
+            assert_eq!(bench.state(), GONE, "{label}");
+            bench.command(RideCommand::Resume);
+        }
+        bench.run(gone);
+        let state = if gone > 10 && !goes_on {
+            GONE
+        } else {
+            RideState::Riding
+        };
+        assert_eq!(bench.state(), state, "{label}");
+        // What its control sends when it is back.
+        if let Some(Order::Hold(Load::Power(wish))) = bench.new_orders().last() {
+            assert!(wish.0 <= 50, "{label}: {wish:?} at once");
+        } else {
+            assert_eq!(state, GONE, "{label}");
+        }
+        bench.trainer = Some((50, 85.0));
+        bench.notice(TRAINER, Notice::Reconnected);
+        let mut held = 50;
+        for _ in 0..30 {
+            bench.run(1);
+            for watts in new_powers(&mut bench) {
+                // To 270 W in 5 s, as after any pause.
+                assert!(watts - held <= 60, "{label}: {held} to {watts} W");
+                held = watts;
+            }
+        }
+        assert!(held > 250, "{label}: only {held} W in the end");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_trainer_lost_right_after_the_order_is_told_a_light_load_in_time() -> TestResult {
+    // Back within the second: before the next decision was due.
+    let mut bench = riding_hard()?;
+    bench.lose(TRAINER);
+    let wish = new_powers(&mut bench);
+    assert!(wish.last().is_some_and(|&watts| watts <= 50), "{wish:?}");
+    Ok(())
+}
+
+#[test]
+fn a_slope_does_not_jump_after_writes_that_failed() -> TestResult {
+    for hangs in [false, true] {
+        let mut bench = on(slope(15.0), config())?;
+        bench.run(2);
+        let before = *grades(&mut bench).last().ok_or("no slope")?;
+        bench.answers = Answers::ByHand;
+        for _ in 0..8 {
+            bench.run(1);
+            if let (Some(&last), false) = (bench.new_orders().last(), hangs) {
+                bench.input(failed(last, "busy"));
+            }
+        }
+        if hangs {
+            let held = bench.machine.snapshot().resistance.and_then(|r| r.held);
+            let order = Order::Hold(held.ok_or("nothing held")?);
+            let reply = Reply::Done(None);
+            bench.input(Input::TrainerAnswer(Answer { order, reply }));
+        }
+        bench.answers = Answers::AtOnce;
+        bench.run(20);
+        let after = grades(&mut bench);
+        // It grows by 2 % a second; two steps if the last one arrived unseen.
+        let first = *after.first().ok_or("nothing asked for")?;
+        assert!(
+            first - before <= 4.1,
+            "{before} to {first}, hanging {hangs}"
+        );
+        assert!(after.windows(2).all(|pair| pair[1] - pair[0] <= 2.1));
+        assert_eq!(after.last(), Some(&15.0));
+    }
     Ok(())
 }
 
@@ -708,18 +980,16 @@ fn a_short_loss_of_the_trainer_does_not_stop_the_timer() -> TestResult {
     bench.run(8);
     assert_eq!(bench.state(), RideState::Riding);
     assert!(matches!(bench.alerts()[..], [Alert::TrainerLost { .. }]));
-    // Told all the same: its control keeps the last wish for its return.
+    // Told all the same: its control keeps the last wish for its return. So that
+    // is a light one, whatever the workout asks for meanwhile.
     bench.command(RideCommand::AdjustIntensity(20));
-    let orders = bench.new_orders();
-    assert!(is_power(orders.last(), 120), "{orders:?}");
-    bench.input(Input::TrainerAnswer(Answer {
-        order: orders[0],
-        reply: Reply::Kept,
-    }));
+    bench.run(2);
+    let wishes = new_powers(&mut bench);
+    assert!(wishes.iter().all(|&watts| watts <= 50), "{wishes:?}");
+    assert!(!wishes.is_empty());
     bench.pedal();
     bench.notice(TRAINER, Notice::Reconnected);
-    bench.run(2);
-    assert_eq!(bench.new_orders(), []);
+    bench.assert_load_grows_to(120);
     assert_eq!(bench.alerts(), []);
     Ok(())
 }
@@ -765,12 +1035,12 @@ fn a_trainer_that_returns_during_a_pause_is_released() -> TestResult {
 fn the_rider_may_ride_on_without_the_trainer() -> TestResult {
     let mut bench = in_state(GONE)?;
     bench.command(RideCommand::Resume);
-    bench.assert_load_grows_to(100);
     bench.run(60);
     assert_eq!(bench.state(), RideState::Riding);
     bench.pedal();
     bench.notice(TRAINER, Notice::Reconnected);
-    bench.run(1);
+    bench.effects.clear();
+    bench.assert_load_grows_to(100);
     assert_eq!(bench.state(), RideState::Riding);
     // The next loss is a new one.
     bench.lose(TRAINER);
@@ -1252,7 +1522,7 @@ fn a_trainer_at_its_limit_is_explained() -> TestResult {
     bench.run(20);
     assert_eq!(bench.alerts(), [Alert::TrainerNotFollowing]);
     let status = bench.machine.snapshot().control.ok_or("no control")?;
-    assert_eq!(status.describe(), "trainer at its limit");
+    assert_eq!(status.describe(), "power does not follow the trainer");
     assert_eq!(status.correction, 0.0);
     // The rider slows down, the flywheel with it.
     bench.pedals = Some((101, 70.0));

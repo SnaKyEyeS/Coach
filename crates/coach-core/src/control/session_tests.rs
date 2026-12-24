@@ -70,7 +70,10 @@ fn ride(
         // the ride: that is when the trainer is released.
         let command = controller.update(Demand::from_engine(&engine), now).command;
         match command {
-            Command::SetPower(watts) => plant.command(watts),
+            Command::SetPower(watts) => {
+                plant.command(watts);
+                controller.command_taken(watts);
+            }
             Command::Release => plant.release(),
             Command::Hold => {}
         }

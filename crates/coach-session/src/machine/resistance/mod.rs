@@ -90,7 +90,7 @@ impl Resistance {
         force: bool,
     ) -> Decision {
         match self {
-            Self::Erg(erg) => erg.decide(engine, situation.now, force),
+            Self::Erg(erg) => erg.decide(engine, situation, force),
             Self::Direct(direct) => direct.decide(engine, situation, force),
             Self::None => Decision::NotDue,
         }
@@ -111,6 +111,18 @@ impl Resistance {
             Self::Erg(erg) => erg.controller.forget_command(),
             Self::Direct(direct) => direct.forget_command(),
             Self::None => {}
+        }
+    }
+
+    /// The trainer holds what it was told, or will as soon as it is back. The load
+    /// grows from there.
+    pub(super) fn command_taken(&mut self, order: Order) {
+        match (self, order) {
+            (Self::Erg(erg), Order::Hold(Load::Power(watts))) => {
+                erg.controller.command_taken(watts);
+            }
+            (Self::Direct(direct), Order::Hold(_)) => direct.command_taken(),
+            _ => {}
         }
     }
 

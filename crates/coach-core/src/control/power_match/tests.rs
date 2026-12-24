@@ -6,6 +6,7 @@
 use proptest::prelude::*;
 
 use super::*;
+use crate::control::calibration::Reading;
 use crate::control::sim::{Plant, PlantConfig, Report, TrainerReading};
 
 type TestResult = Result<(), ConfigError>;
@@ -176,7 +177,7 @@ impl Ride {
                 reported = report.pedals.map(|(watts, _)| watts.as_f64());
                 feed(&mut self.controller, report);
             }
-            let decision = self.controller.update(self.demand, now);
+            let decision = obeyed(&mut self.controller, self.demand, now);
             match decision.command {
                 Command::SetPower(watts) => self.plant.command(watts),
                 Command::Release => self.plant.release(),
@@ -201,6 +202,15 @@ impl Ride {
     fn last(&self) -> &Second {
         &self.log[self.log.len() - 1]
     }
+}
+
+/// Updates the controller for a trainer that takes every command.
+fn obeyed(controller: &mut PowerMatch, demand: Option<Demand>, now: Instant) -> Decision {
+    let decision = controller.update(demand, now);
+    if let Command::SetPower(watts) = decision.command {
+        controller.command_taken(watts);
+    }
+    decision
 }
 
 fn feed(controller: &mut PowerMatch, report: Report) {
@@ -476,6 +486,78 @@ fn a_change_of_calibration_is_learned_anew() -> TestResult {
     Ok(())
 }
 
+/// An easy ride as a real one is recorded: pedals whose reading scatters by a
+/// tenth from one second to the next, and a cadence that wanders by some rpm,
+/// which moves power in and out of a heavy flywheel.
+fn restless(pedal_gain: f64, pedal_offset: f64) -> PlantConfig {
+    PlantConfig {
+        pedal_noise: 0.25,
+        flywheel_inertia: 30.0,
+        cadence: Rpm(84.0),
+        cadence_wander: 6.0,
+        ..plant(pedal_gain, pedal_offset)
+    }
+}
+
+/// Rides 95 and 76 W in turn, two minutes each, and returns by how much the
+/// pedals missed each step on average, without their noise and the flywheel.
+fn easy_steps(ride: &mut Ride, steps: usize) -> Vec<f64> {
+    let targets = [95, 76].into_iter().cycle().take(steps);
+    targets
+        .map(|target| {
+            let seconds = ride.step_to(target).ride(120);
+            mean(seconds[20..].iter().map(|s| s.pedals)) - f64::from(target)
+        })
+        .collect()
+}
+
+#[test]
+fn a_restless_rider_at_low_power_is_held_on_target() -> TestResult {
+    for seed in 1..=12 {
+        let mut ride = Ride::with_noise(restless(1.0, 0.0), Matching::On, seed)?;
+        // A start that teaches little: the legs speed the flywheel up, then the
+        // rider skips ahead.
+        ride.plant.set_cadence(Rpm(66.0));
+        ride.step_to(68).ride(16);
+        ride.plant.set_cadence(Rpm(84.0));
+        ride.ride(24);
+        ride.step_to(95).ride(3);
+        let missed = easy_steps(&mut ride, 6);
+        assert!(
+            missed.iter().all(|watts| watts.abs() < 4.0),
+            "noise {seed}: {missed:.1?}"
+        );
+        // What it takes for speeding up is the inertia it has learned.
+        let inertia = ride.controller.learner.steady(Reading {
+            command: 0.0,
+            reference: 0.0,
+            kinetic: -1.0,
+        });
+        assert!((inertia - 30.0).abs() < 4.0, "noise {seed}: {inertia}");
+    }
+    Ok(())
+}
+
+#[test]
+fn what_was_learned_wrong_is_corrected_from_scattered_readings() -> TestResult {
+    // Nothing tells the controller that what it learned first no longer holds,
+    // and single readings scatter by more than the change.
+    for (before, after) in [(8.0, 0.0), (0.0, 8.0)] {
+        for seed in 1..=12 {
+            let mut ride = Ride::with_noise(restless(1.0, before), Matching::On, seed)?;
+            easy_steps(&mut ride, 2);
+            ride.plant.set_pedal_offset(after);
+            ride.config.pedal_offset = after;
+            let missed = easy_steps(&mut ride, 4);
+            assert!(
+                missed[2..].iter().all(|watts| watts.abs() < 4.0),
+                "{before} to {after} W, noise {seed}: {missed:.1?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn the_correction_is_limited_in_watts_and_as_a_share() -> TestResult {
     // Pedals 30 % low, which this configuration would believe.
@@ -625,8 +707,9 @@ fn a_pedal_found_again_is_followed_again() -> TestResult {
     ride.ride(60);
     ride.plant.lose_one_pedal(false);
     let seconds = ride.ride(120);
+    // The comparison in which it came back, and four that agree.
     assert!(
-        seconds[..25]
+        seconds[..26]
             .iter()
             .any(|s| s.state() == MatchState::Tracking)
     );
@@ -654,6 +737,31 @@ fn a_passing_jump_of_the_reference_is_not_followed() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_moment_without_pedalling_teaches_nothing() -> TestResult {
+    // Pedals hold their last cadence for a while when the rider coasts.
+    let mut controller = PowerMatch::new(at_once(), Matching::On)?;
+    let (mut told, mut before) = (0, None);
+    for second in 0..300 {
+        let at = Instant(second * 1000);
+        let is_coasting = second > 60 && second % 23 < 3;
+        controller.reference_power(Watts(if is_coasting { 0 } else { told + 4 }), at);
+        controller.reference_cadence(Rpm(85.0), at);
+        let diagnostics = obeyed(&mut controller, Some(demand(100, 0)), at).diagnostics;
+        told = diagnostics.commanded.map_or(told, |watts| watts.0);
+        let reads = diagnostics.calibration.reference_for(100.0);
+        if second == 60 {
+            before = Some(reads);
+        }
+        if let Some(before) = before {
+            assert!(reads > before - 1.0, "{reads} after {second} s");
+            assert_ne!(diagnostics.state, MatchState::ReferenceImplausible);
+        }
+    }
+    assert!(before.is_some_and(|before| before > 102.0));
+    Ok(())
+}
+
 // A trainer that cannot or does not do what it is told
 
 /// Rides at `target` while the plant is limited, and returns how far the
@@ -669,7 +777,8 @@ fn moved_while(ride: &mut Ride, seconds: u64) -> f64 {
 #[test]
 fn a_ceiling_does_not_wind_the_correction_up() -> TestResult {
     for (gain, offset) in [(1.0, 0.0), (1.03, 4.0), (0.95, 0.0)] {
-        for (reading, config, noise) in variations(plant(gain, offset)) {
+        let noises = (9..=60).map(|seed| (format!("noise {seed}"), plant(gain, offset), seed));
+        for (reading, config, noise) in variations(plant(gain, offset)).chain(noises) {
             for short in [5, 10, 25, 50] {
                 let label = format!("{gain} {offset}, {reading}, {short} W short");
                 let mut ride = Ride::warmed_up_with_noise(config, noise)?;
@@ -779,9 +888,8 @@ fn a_trainer_that_ignores_commands_is_noticed() -> TestResult {
         controller.reference_cadence(Rpm(85.0), at);
         let step = second / 100;
         let target = [120, 150, 110, 140][step as usize];
-        let diagnostics = controller
-            .update(Some(demand(target, step as u32)), at)
-            .diagnostics;
+        let demand = Some(demand(target, step as u32));
+        let diagnostics = obeyed(&mut controller, demand, at).diagnostics;
         assert!(diagnostics.correction.abs() < 20.0, "{diagnostics:?}");
         if step > 0 && second % 100 > 20 {
             assert_eq!(
@@ -894,7 +1002,7 @@ fn torque_falls_with_cadence_while_easing() -> TestResult {
     {
         let at = Instant(second as u64 * 1000);
         controller.reference_cadence(Rpm(cadence), at);
-        let decision = controller.update(Some(demand(270, 0)), at);
+        let decision = obeyed(&mut controller, Some(demand(270, 0)), at);
         let watts = decision.diagnostics.commanded.map_or(0.0, Watts::as_f64);
         commanded.push((f64::from(cadence), watts));
     }
@@ -1032,7 +1140,7 @@ fn work_planned_at_low_cadence_is_given_in_full() -> TestResult {
         cadence: Some(CadenceTarget::exactly(100.0)),
         ..demand(200, 0)
     };
-    let decision = controller.update(Some(fast), Instant(0));
+    let decision = obeyed(&mut controller, Some(fast), Instant(0));
     assert_eq!(decision.diagnostics.easing, 1.0);
     Ok(())
 }
@@ -1047,7 +1155,7 @@ fn legs_at_rest_are_not_loaded_when_cadence_is_unknown() -> TestResult {
         if let Some(watts) = watts {
             controller.trainer_power(Watts(watts), at);
         }
-        let decision = controller.update(Some(demand(220, 0)), at);
+        let decision = obeyed(&mut controller, Some(demand(220, 0)), at);
         decision.diagnostics.commanded.map_or(0, |watts| watts.0)
     };
     // Nothing is heard at first, then the trainer says that nobody pedals.
@@ -1071,7 +1179,7 @@ fn the_load_grows_over_some_seconds_after_a_stop() -> TestResult {
         // 90 s without pedalling, then 60 rpm at once.
         let is_riding = !(10..100).contains(&second);
         controller.reference_cadence(Rpm(if is_riding { 60.0 } else { 0.0 }), at);
-        let decision = controller.update(is_riding.then(|| demand(214, 0)), at);
+        let decision = obeyed(&mut controller, is_riding.then(|| demand(214, 0)), at);
         commanded.push(decision.diagnostics.commanded.map_or(0, |watts| watts.0));
     }
     assert_eq!(commanded[99], 0);
@@ -1303,7 +1411,7 @@ proptest! {
                 Some((rpm, false)) => controller.trainer_cadence(Rpm(rpm), at),
                 None => {}
             }
-            let decision = controller.update(input.demand, at);
+            let decision = obeyed(&mut controller, input.demand, at);
             let diagnostics = decision.diagnostics;
             prop_assert!(diagnostics.correction.abs() <= config.max_correction);
             prop_assert!(diagnostics.uncertainty.is_finite());
@@ -1332,3 +1440,5 @@ proptest! {
         }
     }
 }
+
+mod hard_cases;
