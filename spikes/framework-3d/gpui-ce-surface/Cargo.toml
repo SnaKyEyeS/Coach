@@ -1,0 +1,14 @@
+[package]
+name = "spike-gpui-ce-surface"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+gpui = { git = "https://github.com/gpui-ce/gpui-ce", rev = "7b7813b15e17ecb1ab5a83ba68b87697f5f8d3db", package = "gpui-ce", features = ["custom-gpu"] }
+gpui_platform = { git = "https://github.com/gpui-ce/gpui-ce", rev = "7b7813b15e17ecb1ab5a83ba68b87697f5f8d3db", package = "gpui_ce_platform", features = ["wayland", "x11"] }
+gpui_ce_wgpu = { git = "https://github.com/gpui-ce/gpui-ce", rev = "7b7813b15e17ecb1ab5a83ba68b87697f5f8d3db", features = ["custom-gpu"] }
+wgpu = "29.0.3"
+glam = "0.30"

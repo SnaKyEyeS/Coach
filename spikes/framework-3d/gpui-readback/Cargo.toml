@@ -1,0 +1,16 @@
+[package]
+name = "spike-gpui-readback"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
+wgpu = "31.0.1"
+glam = "0.30"
+image = "0.25"
+smallvec = "1"
+pollster = "0.4"
