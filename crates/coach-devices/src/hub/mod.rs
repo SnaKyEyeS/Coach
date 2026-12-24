@@ -36,8 +36,9 @@ use tokio::sync::{mpsc, watch};
 use crate::clock::SessionClock;
 use crate::control::ControlSettings;
 use crate::event::{DeviceEvent, Events, Notice};
+use crate::shared::Shared;
 use crate::transport::{Discovery, Scan, Transport, TransportError};
-use crate::zwift;
+use crate::vendors;
 use board::{Board, Entry, Keeper};
 
 pub use coach_core::model::{Device as KnownDevice, DeviceRole};
@@ -51,8 +52,8 @@ pub use state::{DeviceState, LeaseState, Link, Readings, Timed};
 pub fn found(discovery: &Discovery) -> KnownDevice {
     KnownDevice {
         address: discovery.id.0.clone(),
-        name: zwift::model(discovery)
-            .map_or(discovery.label(), |model| model.name())
+        name: vendors::name(discovery)
+            .unwrap_or(discovery.label())
             .to_owned(),
         label: None,
         capabilities: Vec::new(),
@@ -102,6 +103,8 @@ struct Core {
     options: HubOptions,
     events: Events,
     board: Arc<Board>,
+    /// What the drivers of its devices have in common.
+    shared: Shared,
 }
 
 impl Drop for Core {
@@ -171,6 +174,7 @@ impl DeviceHub {
                 options,
                 events,
                 board,
+                shared: Shared::default(),
             }),
         }
     }

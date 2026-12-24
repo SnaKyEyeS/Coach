@@ -104,8 +104,14 @@ pub(super) struct Peripheral {
     pub(super) relayed: Option<u8>,
     connected_at: Option<Instant>,
     pub(super) connect_delay: Duration,
-    /// Buttons held on a shifter.
+    /// Buttons held on a shifter, for the left pod those of the right one as well.
     held: BTreeSet<Button>,
+    /// Zwift has unlocked the left pod.
+    pub(super) is_unlocked: bool,
+    /// The left pod is there, which keeps the right one awake.
+    pub(super) has_company: bool,
+    /// The right pod falls asleep even so.
+    pub(super) is_sleepy: bool,
     /// A shifter sends nothing before it is greeted.
     is_greeted: bool,
     /// When a shifter was last pressed or connected.
@@ -193,6 +199,9 @@ impl Peripheral {
             connected_at: None,
             connect_delay: Duration::ZERO,
             held: BTreeSet::new(),
+            is_unlocked: false,
+            has_company: false,
+            is_sleepy: false,
             is_greeted: false,
             awake_since: None,
             is_asleep: false,
@@ -328,6 +337,11 @@ impl Peripheral {
     pub(super) fn press(&mut self, button: Button, is_held: bool) {
         self.is_asleep = false;
         self.awake_since = Some(Instant::now());
+        self.hold(button, is_held);
+    }
+
+    /// A button is held or let go: its own, or one of the other pod that it passes on.
+    pub(super) fn hold(&mut self, button: Button, is_held: bool) {
         if is_held {
             self.held.insert(button);
         } else {
@@ -341,8 +355,8 @@ impl Peripheral {
             return;
         };
         let up_for = self.connected_at.map_or(Duration::ZERO, |at| at.elapsed());
-        let is_locked = model == Model::V2Left && up_for >= SHIFTER_LOCK;
-        if !self.is_greeted || is_locked {
+        let is_locked = model == Model::V2Left && !self.is_unlocked && up_for >= SHIFTER_LOCK;
+        if !self.is_greeted || self.muted || is_locked {
             return;
         }
         let state = match model {
@@ -389,7 +403,7 @@ impl Peripheral {
         let idle = self.awake_since.map_or(Duration::ZERO, |at| at.elapsed());
         match model {
             Model::Click if self.is_greeted => self.tell_shifter_event(vec![0x15]),
-            Model::V2Right if idle >= SHIFTER_SLEEP => {
+            Model::V2Right if idle >= SHIFTER_SLEEP && (self.is_sleepy || !self.has_company) => {
                 self.is_asleep = true;
                 self.close();
             }

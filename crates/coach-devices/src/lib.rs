@@ -10,6 +10,7 @@
 //! - [`control`]: commands a trainer.
 //! - [`device`]: one connected device: its events, its trainer control, and
 //!   the supervisor that reconnects it.
+//! - [`shared`]: what the drivers of devices that work together have in common.
 //! - [`zwift`]: a vendor's shifters, whose [`button`]s are those of any device.
 //! - [`hub`]: all the devices of the app, for as long as it runs: remembered,
 //!   kept connected, shown to anybody who listens; the trainer lent to one ride
@@ -29,6 +30,8 @@ pub mod hub;
 pub mod profile;
 pub mod record;
 pub mod select;
+pub mod shared;
 mod staleness;
 pub mod transport;
+mod vendors;
 pub mod zwift;

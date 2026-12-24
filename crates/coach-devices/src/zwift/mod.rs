@@ -7,10 +7,13 @@
 //! that has unlocked it in the last day or so, it falls silent a minute after it was
 //! connected. This is left as it is; `B` stands in for `−`.
 //!
-//! The right pod switches itself off a minute after its last press. It is restarted just
-//! before that, which takes some seconds in which a press is lost.
+//! With both pods there, the left one passes on what is pressed on the right one, which
+//! fills the gaps when that has no link (`pair`), and no pod is restarted. A right pod
+//! alone switches itself off a minute after its last press; it is restarted just before
+//! that, which takes some seconds in which a press is lost.
 
 pub(crate) mod message;
+mod pair;
 
 use std::collections::BTreeSet;
 use std::future::pending;
@@ -22,17 +25,19 @@ use coach_core::codec::CodecError;
 use coach_core::gatt::service as svc;
 use coach_core::sample::Capability;
 use coach_core::units::Instant;
-use tokio::sync::mpsc;
-use tokio::time::{Instant as Clock, sleep_until};
+use tokio::sync::{Notify, mpsc};
+use tokio::time::{Instant as Clock, MissedTickBehavior, sleep_until};
 use uuid::Uuid;
 
 use crate::button::{Button, ButtonChange};
 use crate::profile::{Heard, ProfileDriver};
+use crate::shared::Shared;
 use crate::transport::{
     Characteristic, CharacteristicId, Connection, Discovery, Notifications, Service,
     TransportError, WriteKind, uuid16,
 };
 use message::{ACKNOWLEDGE, HELLO, Message, RESTART};
+use pair::{Pair, Session};
 
 /// Zwift's number among the makers of Bluetooth devices.
 pub(crate) const COMPANY: u16 = 0x094A;
@@ -56,9 +61,11 @@ pub(crate) const ANSWERS: Uuid = vendor(4);
 const HELLO_PATIENCE: Duration = Duration::from_secs(5);
 /// How often it is said.
 const HELLOS: u32 = 3;
-/// How long after the last press the right pod is restarted. It switches itself off
+/// How long after the last press a right pod alone is restarted. It switches itself off
 /// after about 60 s.
 const RESTART_AFTER: Duration = Duration::from_secs(55);
+/// How often it is looked whether the right pod needs something.
+const LOOK: Duration = Duration::from_secs(1);
 /// How long a restarted pod may keep the link before it is dropped from here.
 const RESTART_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -147,7 +154,13 @@ struct Click {
     service: Uuid,
     kind: WriteKind,
     model: Option<Model>,
+    pair: Arc<Pair>,
+    /// Has it tried at once if it is not connected.
+    wake: Arc<Notify>,
+    /// What it says is held.
     held: BTreeSet<Button>,
+    /// Those of them that were reported.
+    reported: BTreeSet<Button>,
 }
 
 /// For a device with the service and nothing of a trainer: some trainers have it too,
@@ -180,7 +193,10 @@ pub(crate) fn click(services: &[Service]) -> Option<Box<dyn ProfileDriver>> {
                 service: service.uuid,
                 kind,
                 model: None,
+                pair: Arc::default(),
+                wake: Arc::default(),
                 held: BTreeSet::new(),
+                reported: BTreeSet::new(),
             }) as _)
         })
 }
@@ -190,6 +206,16 @@ impl Click {
         CharacteristicId {
             service: self.service,
             characteristic,
+        }
+    }
+
+    /// Whether a press is to be reported from here. Each pod tells of its own; the left
+    /// one tells of the right one's as well, which count only where they are missing.
+    fn counts(&self, button: Button) -> bool {
+        match self.model {
+            Some(Model::V2Left) if !Model::V2Left.has(button) => self.pair.passed_on(button),
+            Some(Model::V2Right) => self.pair.told(button),
+            Some(Model::V2Left | Model::Click) | None => true,
         }
     }
 }
@@ -210,6 +236,11 @@ impl ProfileDriver for Click {
 
     fn is_talkative(&self) -> bool {
         false
+    }
+
+    fn join(&mut self, shared: &Shared, wake: &Arc<Notify>) {
+        self.pair = shared.get();
+        self.wake = Arc::clone(wake);
     }
 
     async fn connect(
@@ -238,7 +269,15 @@ impl ProfileDriver for Click {
         }
         let (to, payloads) = mpsc::unbounded_channel();
         let falls_asleep = self.model == Some(Model::V2Right);
-        tokio::spawn(tend(commands, events, answers, to, falls_asleep));
+        if falls_asleep {
+            self.pair.wake_right_by(Arc::clone(&self.wake));
+        }
+        let pod = Pod {
+            session: self.pair.begin(self.model),
+            pair: Arc::clone(&self.pair),
+            falls_asleep,
+        };
+        tokio::spawn(tend(commands, events, answers, to, pod));
         Ok(payloads)
     }
 
@@ -252,32 +291,44 @@ impl ProfileDriver for Click {
             }
             Message::Battery(_) | Message::Other => return Ok(Vec::new()),
         };
-        let is_own = |button: &Button| self.model.is_none_or(|model| model.has(*button));
-        let held: BTreeSet<Button> = held.into_iter().filter(is_own).collect();
-        let change =
-            |is_pressed| move |&button: &Button| Heard::Button(ButtonChange { button, is_pressed });
-        let released = self.held.difference(&held).map(change(false));
-        let pressed = held.difference(&self.held).map(change(true));
-        let changes = released.chain(pressed).collect();
+        let pressed = held.difference(&self.held).copied();
+        let pressed: BTreeSet<Button> = pressed.filter(|&button| self.counts(button)).collect();
+        let released: BTreeSet<Button> = self.reported.difference(&held).copied().collect();
+        self.reported.retain(|button| held.contains(button));
+        self.reported.extend(&pressed);
         self.held = held;
-        Ok(changes)
+        let change = |is_pressed| move |button| Heard::Button(ButtonChange { button, is_pressed });
+        let released = released.into_iter().map(change(false));
+        let pressed = pressed.into_iter().map(change(true));
+        Ok(released.chain(pressed).collect())
     }
 }
 
+/// A Click in its session, for the task that tends the link.
+struct Pod {
+    session: Session,
+    pair: Arc<Pair>,
+    /// It is the right pod of a v2.
+    falls_asleep: bool,
+}
+
 /// Passes on what a Click sends until the link drops or nobody listens. Says hello again
-/// if nothing answers, and restarts one that would fall asleep.
+/// if nothing answers, restarts a right pod that is alone and would fall asleep, and has
+/// one that is deaf connected anew.
 async fn tend(
     commands: Commands,
     mut events: Notifications,
     mut answers: Option<Notifications>,
     to: mpsc::UnboundedSender<Vec<u8>>,
-    falls_asleep: bool,
+    pod: Pod,
 ) {
     let mut hellos = 1;
     let mut has_answered = false;
     let mut hello_at = Clock::now() + HELLO_PATIENCE;
     let mut restart_at = Clock::now() + RESTART_AFTER;
-    loop {
+    let mut look = tokio::time::interval(LOOK);
+    look.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let is_deaf = loop {
         let answer = async {
             match &mut answers {
                 Some(answers) => answers.recv().await,
@@ -307,12 +358,29 @@ async fn tend(
                 let _ = commands.write(HELLO).await;
                 continue;
             }
-            () = sleep_until(restart_at), if falls_asleep => break,
+            _ = look.tick(), if pod.falls_asleep => {
+                if pod.pair.is_right_deaf() {
+                    break true;
+                }
+                if pod.pair.has_left() {
+                    // That one keeps it awake, or tells what it misses.
+                    restart_at = Clock::now() + RESTART_AFTER;
+                } else if Clock::now() >= restart_at {
+                    break false;
+                }
+                continue;
+            }
         };
         has_answered = true;
         if to.send(payload).is_err() {
             return;
         }
+    };
+    // From here on the left pod stands in for it.
+    drop(pod.session);
+    if is_deaf {
+        let _ = commands.connection.disconnect().await;
+        return;
     }
     let _ = commands.write(RESTART).await;
     let mut link = commands.connection.link();
@@ -367,14 +435,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_pod_reports_its_own_buttons_once() {
+    #[tokio::test(start_paused = true)]
+    async fn a_pod_reports_its_own_buttons_once() {
         let mut driver = Click {
             service: SERVICE,
             kind: WriteKind::WithoutResponse,
             model: Some(Model::V2Left),
+            pair: Arc::default(),
+            wake: Arc::default(),
             held: BTreeSet::new(),
+            reported: BTreeSet::new(),
         };
+        let _right = driver.pair.begin(Some(Model::V2Right));
         let both = message::button_map(&BTreeSet::from([Button::Plus, Button::Minus]));
         let none = message::button_map(&BTreeSet::new());
         let minus = |is_pressed| {
