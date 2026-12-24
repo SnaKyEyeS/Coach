@@ -21,13 +21,14 @@ use coach_core::codec::heart_rate::HeartRateMeasurement;
 use coach_core::gatt::{characteristic as ch, service as svc};
 use coach_core::sample::{Capability, Reading};
 use coach_core::units::Instant;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 
 use crate::button::ButtonChange;
+use crate::shared::Shared;
 use crate::transport::{
     CharacteristicId, Connection, Discovery, Notifications, Service, TransportError, uuid16,
 };
-use crate::zwift;
+use crate::vendors;
 
 /// How often a characteristic that cannot notify is read.
 pub const POLL_PERIOD: Duration = Duration::from_secs(10);
@@ -73,6 +74,11 @@ pub trait ProfileDriver: Send + Sync {
         Duration::from_secs(1)
     }
 
+    /// Called before [`connect`](Self::connect), for a device that works together with
+    /// others: `shared` holds what their drivers have in common, `wake` has this device
+    /// tried at once when it has no link. By default, does nothing.
+    fn join(&mut self, _shared: &Shared, _wake: &Arc<Notify>) {}
+
     /// Sets the device up and returns the payloads to decode. By default,
     /// subscribes to the characteristic.
     ///
@@ -97,18 +103,13 @@ pub trait ProfileDriver: Send + Sync {
 /// Builds a driver if a peripheral's services call for it.
 pub type DriverFactory = fn(&[Service]) -> Option<Box<dyn ProfileDriver>>;
 
-/// The standard drivers, the preferred first: when two report the same
-/// quantity (a trainer usually offers both Fitness Machine and Cycling Power),
-/// the earlier one wins.
+/// The standard drivers and those of the vendors, the preferred first: when two
+/// report the same quantity (a trainer usually offers both Fitness Machine and
+/// Cycling Power), the earlier one wins.
 #[must_use]
 pub fn standard_drivers() -> Vec<DriverFactory> {
-    vec![
-        indoor_bike,
-        cycling_power,
-        heart_rate,
-        temperature,
-        zwift::click,
-    ]
+    let standard: [DriverFactory; 4] = [indoor_bike, cycling_power, heart_rate, temperature];
+    [&standard[..], &vendors::DRIVERS].concat()
 }
 
 /// Services that a device worth connecting to advertises: those the standard
@@ -123,7 +124,8 @@ const ADVERTISED: [u16; 4] = [
 /// Whether a peripheral advertises a service that Coach can use.
 #[must_use]
 pub fn is_usable(discovery: &Discovery) -> bool {
-    ADVERTISED.iter().any(|&short| discovery.advertises(short)) || zwift::model(discovery).is_some()
+    ADVERTISED.iter().any(|&short| discovery.advertises(short))
+        || vendors::name(discovery).is_some()
 }
 
 struct IndoorBike(CharacteristicId);

@@ -46,6 +46,7 @@ impl Keeper {
                 control: core.options.control.clone(),
                 is_trainer: state.can(Capability::TrainerControl),
                 wake: Arc::clone(&wake),
+                shared: core.shared.clone(),
                 ..DeviceOptions::new(state.source, core.clock.clone())
             },
             id: DeviceId(state.known.address.clone()),

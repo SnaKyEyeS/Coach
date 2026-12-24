@@ -122,8 +122,22 @@ impl SimTransport {
     }
 
     /// Test hook: the rider holds a button of a shifter, or lets it go.
+    /// The left pod of a v2 passes on what is pressed on the right one.
     pub fn press(&self, name: &str, button: Button, is_held: bool) {
         self.with(name, |p| p.press(button, is_held));
+        if name == CLICK_RIGHT {
+            self.with(CLICK_LEFT, |p| p.hold(button, is_held));
+        }
+    }
+
+    /// Test hook: Zwift has unlocked the left pod.
+    pub fn unlock(&self, name: &str) {
+        self.with(name, |p| p.is_unlocked = true);
+    }
+
+    /// Test hook: the right pod falls asleep although the left one is there.
+    pub fn make_sleepy(&self, name: &str) {
+        self.with(name, |p| p.is_sleepy = true);
     }
 
     fn with(&self, name: &str, change: impl FnOnce(&mut Peripheral)) {
@@ -321,8 +335,14 @@ impl Transport for SimTransport {
                 let mut guard = lock(&world);
                 let World { rider, peripherals } = &mut *guard;
                 rider.advance(tokio::time::Instant::now());
+                let has_left = peripherals
+                    .iter()
+                    .any(|p| p.name == CLICK_LEFT && p.is_connected());
                 match peripherals.iter_mut().find(|p| p.id == device) {
-                    Some(p) if p.generation == generation && p.is_connected() => p.tick(rider),
+                    Some(p) if p.generation == generation && p.is_connected() => {
+                        p.has_company = has_left;
+                        p.tick(rider);
+                    }
                     _ => break,
                 }
             }

@@ -169,3 +169,98 @@ async fn the_left_pod_falls_silent_when_it_is_locked() {
     let written = bench.sim.control_writes(CLICK_LEFT);
     assert_eq!(written, [b"RideOn".to_vec(), vec![0xFF, 0x04, 0x00]]);
 }
+
+/// Both pods of a v2 in one hub, the left one unlocked by Zwift or not.
+async fn pair(is_unlocked: bool) -> Bench {
+    let bench = bench(CLICK_RIGHT).await;
+    if is_unlocked {
+        bench.sim.unlock(CLICK_LEFT);
+    }
+    let left = discover(&bench.sim, CLICK_LEFT).await;
+    bench.hub.remember(found(&left));
+    wait(1).await;
+    bench
+}
+
+fn restarts(sim: &SimTransport) -> usize {
+    let written = sim.control_writes(CLICK_RIGHT);
+    written.iter().filter(|data| **data == [0x18]).count()
+}
+
+/// The owner's first try (2026-12-24): the right pod was restarted every minute, and
+/// what he pressed meanwhile was lost.
+#[tokio::test(start_paused = true)]
+async fn a_pair_is_never_restarted_and_counts_each_press_once() {
+    let mut bench = pair(true).await;
+    for _ in 0..10 {
+        wait(120).await;
+        bench.tap(CLICK_RIGHT, Button::Plus).await;
+        bench.tap(CLICK_LEFT, Button::Minus).await;
+        bench.tap(CLICK_RIGHT, Button::B).await;
+        assert_eq!(bench.shifts(), [Shift::Up, Shift::Down, Shift::Down]);
+    }
+    assert_eq!(restarts(&bench.sim), 0);
+    assert_eq!(bench.sim.connections(CLICK_RIGHT), 1);
+}
+
+/// Through the time it connects again: no press lost, none counted twice.
+#[tokio::test(start_paused = true)]
+async fn the_left_pod_stands_in_while_the_right_one_has_no_link() {
+    let mut bench = pair(true).await;
+    bench
+        .sim
+        .delay_connects(CLICK_RIGHT, Duration::from_secs(3));
+    bench.sim.drop_link(CLICK_RIGHT);
+    tokio::time::sleep(TAP).await;
+    for _ in 0..40 {
+        bench.tap(CLICK_RIGHT, Button::Plus).await;
+    }
+    wait(1).await;
+    assert_eq!(bench.shifts(), [Shift::Up; 40]);
+    assert_eq!(bench.sim.connections(CLICK_RIGHT), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_right_pod_that_sleeps_all_the_same_is_fetched_by_a_press() {
+    let mut bench = pair(true).await;
+    bench.sim.make_sleepy(CLICK_RIGHT);
+    wait(600).await;
+    assert!(!bench.sim.is_connected(CLICK_RIGHT));
+    bench.tap(CLICK_RIGHT, Button::Plus).await;
+    assert_eq!(bench.shifts(), [Shift::Up]);
+    wait(2).await;
+    assert!(bench.sim.is_connected(CLICK_RIGHT));
+    bench.tap(CLICK_RIGHT, Button::Plus).await;
+    assert_eq!(bench.shifts(), [Shift::Up]);
+}
+
+/// It keeps its link and says nothing: one press shows that, and is lost.
+#[tokio::test(start_paused = true)]
+async fn a_deaf_right_pod_is_connected_anew() {
+    let mut bench = pair(true).await;
+    bench.sim.mute(CLICK_RIGHT, true);
+    bench.tap(CLICK_RIGHT, Button::Plus).await;
+    wait(3).await;
+    assert_eq!(bench.shifts(), []);
+    bench.sim.mute(CLICK_RIGHT, false);
+    wait(3).await;
+    assert_eq!(bench.sim.connections(CLICK_RIGHT), 2);
+    assert_eq!(restarts(&bench.sim), 0);
+    bench.tap(CLICK_RIGHT, Button::Plus).await;
+    assert_eq!(bench.shifts(), [Shift::Up]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_locked_left_pod_does_not_hold_the_right_one_up() {
+    let mut bench = pair(false).await;
+    wait(300).await;
+    bench.tap(CLICK_RIGHT, Button::Plus).await;
+    bench.tap(CLICK_RIGHT, Button::B).await;
+    assert_eq!(bench.shifts(), [Shift::Up, Shift::Down]);
+    assert_eq!(restarts(&bench.sim), 0);
+    // Without the left pod it has to be kept awake again.
+    let left = bench.hub.states().borrow()[1].source;
+    bench.hub.forget(left).unwrap();
+    wait(300).await;
+    assert!(restarts(&bench.sim) >= 4);
+}
