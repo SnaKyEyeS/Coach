@@ -717,7 +717,7 @@ fn on_a_level_road_he_loses_the_bunch_and_not_the_race() {
 #[test]
 fn the_human_can_follow_an_attack() {
     let (mut held, mut saved, mut steps) = (0, 0.0, 0);
-    for seed in 0..6 {
+    for seed in 0..10 {
         let mut plan = plan(seed, (0..8).map(|n| bot(n, 3.5, Style::Steady)).collect());
         plan.bots[3].orders.push(Order::Attack(Attack {
             start: AttackStart::DistanceM(1500.0),
@@ -734,6 +734,10 @@ fn the_human_can_follow_an_attack() {
             }
             // Before, what his wheel takes; then what the wheel of the one who goes does.
             let gap = him.place.along_m - me.place.along_m - BICYCLE_LENGTH;
+            if begun == Some(now) && gap.abs() > 20.0 {
+                // They were not together when he went.
+                break;
+            }
             let watts = if begun.is_some() {
                 let wanted = him.speed + (0.35 * (gap - 0.8)).clamp(-1.0, 1.5);
                 let gain = 0.9 * (wanted - me.speed);
@@ -755,6 +759,8 @@ fn the_human_can_follow_an_attack() {
             }
         }
     }
+    // In five races at least.
+    assert!(steps > 5 * 300, "{steps}");
     let steps = f64::from(steps);
     assert!(
         f64::from(held as u32) > 0.7 * steps,
