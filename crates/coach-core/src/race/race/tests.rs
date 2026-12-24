@@ -492,7 +492,7 @@ fn a_bot_attacks_when_it_is_told_to() {
 fn everybody_takes_his_turn_in_the_wind() {
     let mut led = [0; 6];
     let (mut idle, mut together) = (0, 0);
-    for seed in 0..8 {
+    for seed in 0..24 {
         let mut race = equal(seed, 5, &road(&[(6000.0, 0.0)]));
         let mut here = [0; 6];
         for _ in 0..300 {
@@ -511,12 +511,9 @@ fn everybody_takes_his_turn_in_the_wind() {
             *all += here;
         }
     }
-    // 480 s for each on average.
-    assert!(led[1..].iter().all(|seconds| *seconds > 240), "{led:?}");
-    assert!(
-        together >= 30 && 4 * idle < together,
-        "{idle} of {together}"
-    );
+    // 1440 s for each on average.
+    assert!(led[1..].iter().all(|seconds| *seconds > 960), "{led:?}");
+    assert!(together > 90 && 7 * idle < together, "{idle} of {together}");
 }
 
 /// Nobody gets stuck behind another, or behind one who does not ride: on a level road all are
