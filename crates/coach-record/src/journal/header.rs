@@ -130,6 +130,8 @@ open_enum!(
         Temperature = "temperature",
         /// Accepts resistance commands.
         TrainerControl = "trainer_control",
+        /// Has buttons to press while riding.
+        Buttons = "buttons",
     }
 );
 
@@ -178,6 +180,7 @@ impl From<sample::Capability> for Capability {
             sample::Capability::Speed => Self::Speed,
             sample::Capability::Temperature => Self::Temperature,
             sample::Capability::TrainerControl => Self::TrainerControl,
+            sample::Capability::Buttons => Self::Buttons,
         }
     }
 }

@@ -46,6 +46,10 @@ impl Connection for Recorded {
         self.inner.services()
     }
 
+    fn maker_data(&self, company: u16) -> Option<Vec<u8>> {
+        self.inner.maker_data(company)
+    }
+
     async fn read(&self, id: CharacteristicId) -> Result<Vec<u8>, TransportError> {
         let data = self.inner.read(id).await?;
         self.reporter.raw(Direction::Read, id, &data);

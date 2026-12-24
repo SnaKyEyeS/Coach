@@ -204,6 +204,7 @@ impl Transport for ReplayTransport {
                 name: tape.name.clone(),
                 rssi: Some(-55),
                 services: tape.services().iter().map(|s| s.uuid).collect(),
+                maker_data: BTreeMap::new(),
             });
         }
         // A real scan lasts until the caller gives up.

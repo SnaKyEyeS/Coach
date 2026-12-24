@@ -10,6 +10,7 @@
 //! - [`control`]: commands a trainer.
 //! - [`device`]: one connected device: its events, its trainer control, and
 //!   the supervisor that reconnects it.
+//! - [`zwift`]: a vendor's shifters, whose [`button`]s are those of any device.
 //! - [`hub`]: all the devices of the app, for as long as it runs: remembered,
 //!   kept connected, shown to anybody who listens; the trainer lent to one ride
 //!   at a time.
@@ -18,6 +19,7 @@
 //! notifications for later replay.
 
 mod battery;
+pub mod button;
 pub mod capture;
 pub mod clock;
 pub mod control;
@@ -29,3 +31,4 @@ pub mod record;
 pub mod select;
 mod staleness;
 pub mod transport;
+pub mod zwift;

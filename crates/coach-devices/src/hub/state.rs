@@ -166,7 +166,7 @@ impl DeviceState {
     /// Takes note of an event. Returns whether anything shown has changed.
     pub(super) fn take(&mut self, event: &DeviceEvent) -> bool {
         match event {
-            DeviceEvent::Raw { .. } => return false,
+            DeviceEvent::Raw { .. } | DeviceEvent::Button { .. } => return false,
             DeviceEvent::Sample(sample) => {
                 self.is_alive();
                 self.readings.take(sample);

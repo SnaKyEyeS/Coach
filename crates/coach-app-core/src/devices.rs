@@ -13,6 +13,7 @@ use coach_devices::profile::is_usable;
 use coach_devices::select::{SelectError, find, one_of_each_kind, scan_for};
 use coach_devices::transport::Discovery;
 use coach_devices::transport::sim::is_simulated;
+use coach_devices::zwift;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
@@ -159,6 +160,7 @@ fn capability_label(capability: Capability) -> &'static str {
         Capability::Speed => "Speed",
         Capability::Temperature => "Temperature",
         Capability::TrainerControl => "Resistance",
+        Capability::Buttons => "Shifting",
     }
 }
 
@@ -481,12 +483,17 @@ fn kind(capabilities: &[Capability]) -> &'static str {
         "Cadence sensor"
     } else if can(Capability::Temperature) {
         "Temperature sensor"
+    } else if can(Capability::Buttons) {
+        "Shifter"
     } else {
         "Device"
     }
 }
 
 fn advertised_kind(discovery: &Discovery) -> &'static str {
+    if zwift::model(discovery).is_some() {
+        return "Shifter";
+    }
     [
         (svc::FITNESS_MACHINE, "Trainer"),
         (svc::CYCLING_POWER, "Power meter"),
@@ -551,7 +558,9 @@ fn offers(core: &Core, state: &DeviceState) -> Vec<Offer> {
 
 fn card(core: &Core, state: &DeviceState) -> DeviceCard {
     let known = &state.known;
-    let possible = |using: &DeviceUse| using.is_possible(&known.capabilities);
+    // Shifters have no use to choose: whichever is there shifts.
+    let is_shifter = state.can(Capability::Buttons);
+    let possible = |using: &DeviceUse| !is_shifter && using.is_possible(&known.capabilities);
     let used_as = DeviceUse::of(&known.roles);
     let capabilities: Vec<String> = known
         .capabilities
@@ -569,7 +578,11 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         problem_text: problem.clone(),
         problem,
         used_as,
-        used_as_text: used_as.label().to_owned(),
+        used_as_text: if is_shifter {
+            "Shifts gears".to_owned()
+        } else {
+            used_as.label().to_owned()
+        },
         use_offers: DeviceUse::ALL
             .into_iter()
             .filter(possible)

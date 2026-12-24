@@ -4,6 +4,7 @@ use coach_core::sample::{Capability, Sample, SourceId};
 use coach_core::units::Instant;
 use tokio::sync::mpsc;
 
+use crate::button::ButtonChange;
 use crate::clock::SessionClock;
 use crate::control::ReleaseStep;
 use crate::transport::{CharacteristicId, TransportError};
@@ -113,6 +114,15 @@ pub enum DeviceEvent {
         /// Percent.
         percent: u8,
     },
+    /// A button was pressed or let go.
+    Button {
+        /// Device.
+        source: SourceId,
+        /// When.
+        at: Instant,
+        /// Which, and which way.
+        change: ButtonChange,
+    },
 }
 
 impl DeviceEvent {
@@ -122,7 +132,8 @@ impl DeviceEvent {
         match self {
             Self::Raw { source, .. }
             | Self::Notice { source, .. }
-            | Self::Battery { source, .. } => *source,
+            | Self::Battery { source, .. }
+            | Self::Button { source, .. } => *source,
             Self::Sample(sample) => sample.source,
         }
     }
@@ -176,6 +187,15 @@ impl Reporter {
             source: self.source,
             at: self.now(),
             percent,
+        });
+    }
+
+    /// Reports a button that was pressed or let go at `at`.
+    pub fn button(&self, at: Instant, change: ButtonChange) {
+        self.send(DeviceEvent::Button {
+            source: self.source,
+            at,
+            change,
         });
     }
 

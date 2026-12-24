@@ -5,6 +5,7 @@ mod ble;
 pub mod replay;
 pub mod sim;
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use async_trait::async_trait;
@@ -52,6 +53,8 @@ pub struct Discovery {
     pub rssi: Option<i16>,
     /// Advertised service UUIDs.
     pub services: Vec<Uuid>,
+    /// What makers add of their own, by the number assigned to each.
+    pub maker_data: BTreeMap<u16, Vec<u8>>,
 }
 
 impl Discovery {
@@ -227,6 +230,11 @@ pub trait Transport: Send + Sync {
 pub trait Connection: Send + Sync {
     /// All services and characteristics.
     fn services(&self) -> Vec<Service>;
+
+    /// What this maker's own data in the advertisement was, if that is known.
+    fn maker_data(&self, _company: u16) -> Option<Vec<u8>> {
+        None
+    }
 
     /// Reads a characteristic.
     async fn read(&self, id: CharacteristicId) -> Result<Vec<u8>, TransportError>;
