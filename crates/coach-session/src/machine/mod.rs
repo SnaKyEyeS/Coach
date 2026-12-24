@@ -54,6 +54,7 @@ use coach_core::physics::RidingParameters;
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
+use coach_devices::button::Shift;
 use coach_devices::control::Load;
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
@@ -655,7 +656,6 @@ impl RideMachine {
                 self.record_target();
             }
             RideCommand::Shift(by) => {
-                // Also what a button on a device is to become: give this command.
                 let gears = self.resistance.gears(&self.engine);
                 gears.ok_or(Refusal::NoGears)?.shift(by, self.now)?;
                 self.record_gears();
@@ -824,8 +824,12 @@ impl RideMachine {
             return;
         }
         match event {
-            // A press that shifts (`change.shift()`) has no gears to shift yet.
-            DeviceEvent::Raw { .. } | DeviceEvent::Button { .. } => {}
+            DeviceEvent::Raw { .. } => {}
+            DeviceEvent::Button { change, .. } => match change.shift() {
+                Some(Shift::Up) => self.shift_pressed(1),
+                Some(Shift::Down) => self.shift_pressed(-1),
+                None => {}
+            },
             DeviceEvent::Sample(sample) => self.sample(sample),
             DeviceEvent::Notice { notice, .. } => self.notice(source, notice),
             DeviceEvent::Battery { percent, .. } => {
@@ -833,6 +837,15 @@ impl RideMachine {
                     device.battery = Some(*percent);
                 }
             }
+        }
+    }
+
+    /// The rider shifts with a button on a device: what [`RideCommand::Shift`] does.
+    /// Where there is nothing to shift the press is nothing at all, as there is nobody to
+    /// tell.
+    fn shift_pressed(&mut self, by: i8) {
+        if self.carry_out(RideCommand::Shift(by)).is_ok() {
+            self.control(true);
         }
     }
 

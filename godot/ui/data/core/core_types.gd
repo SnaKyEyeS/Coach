@@ -2546,7 +2546,7 @@ class LiveClimb:
 		get:
 			return raw["done_m"]
 
-	## Where the ride is with it: "Climb in 670 m", "1.5 km climbed", "At the top".
+	## Where the ride is with it: "Climb in 670 m", "1.5 km into the climb", "At the top".
 	var text: String:
 		get:
 			return raw["text"]
@@ -4565,7 +4565,7 @@ class RideGraph:
 		get:
 			return raw["is_whole"]
 
-	## What to say at its left edge: "Climb in 670 m", "1.5 km climbed". A text, or null.
+	## What to say at its left edge: "Climb in 670 m", "1.5 km into the climb". A text, or null.
 	var left_text: Variant:
 		get:
 			return raw["left_text"]

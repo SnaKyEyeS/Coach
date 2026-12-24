@@ -3,6 +3,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
 use coach_core::gears::{Gear, GearsConfig, ShiftMode};
+use coach_devices::button::{Button, ButtonChange};
 use coach_record::journal::{GearReason, GearRecord, TrainerCommand};
 
 use super::*;
@@ -217,7 +218,11 @@ fn a_trainer_that_is_gone_is_to_hold_little_when_it_is_back() -> TestResult {
     let cadence = ride.plant.cadence().0;
     let before = power_at(ride.held(), cadence);
     assert!(before > 120.0, "{before}");
+    // The last road failed just before: what is wanted now waits for nothing.
+    let order = Order::Hold(Load::Road(ride.held()));
+    ride.bench.input(failed(order, "no answer"));
     ride.bench.lose(TRAINER);
+    assert!(power_at(ride.held(), cadence) < 53.0, "{:?}", ride.held());
     for _ in 0..5 {
         ride.bench.run(1);
         assert!(power_at(ride.held(), cadence) < 53.0, "{:?}", ride.held());
@@ -303,6 +308,83 @@ fn a_workout_has_gears_only_where_it_is_free() -> TestResult {
     assert_eq!(bench.machine.snapshot().gears, None);
     let orders = bench.new_orders();
     assert!(is_power(orders.last(), 200), "{orders:?}");
+    Ok(())
+}
+
+const POD: SourceId = SourceId(3);
+
+/// The devices, and half a pair of shifters.
+fn with_pod() -> Vec<DeviceInfo> {
+    let pod = DeviceInfo::new(POD, "c", "Bench pod", &[Capability::Buttons]);
+    devices().into_iter().chain([pod]).collect()
+}
+
+impl Bench {
+    fn button(&mut self, button: Button, is_pressed: bool) {
+        self.input(Input::Device(DeviceEvent::Button {
+            source: POD,
+            at: Instant(self.now),
+            change: ButtonChange { button, is_pressed },
+        }));
+    }
+
+    fn index(&self) -> Option<usize> {
+        Some(self.machine.snapshot().gears?.place?.0)
+    }
+}
+
+#[test]
+fn a_press_on_a_shifter_is_a_shift() -> TestResult {
+    for mode in [ShiftMode::Synchro, ShiftMode::Automatic, ShiftMode::Manual] {
+        let ride = RideMode::slope(GradePercent(1.0));
+        let start = |devices| Bench::in_mode(ride.clone(), devices, Roles::default(), geared(mode));
+        let (mut pressed, mut asked) = (start(with_pod())?, start(devices())?);
+        pressed.run(30);
+        asked.run(30);
+        for (button, by) in [(Button::Plus, 1), (Button::B, -1), (Button::Minus, -1)] {
+            pressed.button(button, true);
+            asked.command(RideCommand::Shift(by));
+            assert_eq!(
+                pressed.machine.snapshot().gears,
+                asked.machine.snapshot().gears
+            );
+            // Held for long it is still one shift, and letting go is none.
+            pressed.run(3);
+            asked.run(3);
+            pressed.button(button, false);
+            assert_eq!(
+                pressed.machine.snapshot().gears,
+                asked.machine.snapshot().gears
+            );
+        }
+        pressed.button(Button::Y, true);
+        assert_eq!(pressed.orders(), asked.orders());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_press_in_a_step_with_a_target_is_nothing() -> TestResult {
+    let ride = |config: RideConfig| Bench::with(&workout(), with_pod(), Roles::default(), config);
+    let (mut pressed, mut left_alone) = (
+        ride(geared(ShiftMode::Synchro))?,
+        ride(geared(ShiftMode::Synchro))?,
+    );
+    for bench in [&mut pressed, &mut left_alone] {
+        bench.command(RideCommand::Start);
+    }
+    for _ in 0..30 {
+        pressed.button(Button::Plus, true);
+        pressed.button(Button::Plus, false);
+        pressed.run(2);
+        left_alone.run(2);
+    }
+    assert_eq!(pressed.effects, left_alone.effects);
+    // In the free step it shifts.
+    pressed.run(250);
+    let before = pressed.index().ok_or("no gear")?;
+    pressed.button(Button::Plus, true);
+    assert_eq!(pressed.index(), Some(before + 1));
     Ok(())
 }
 

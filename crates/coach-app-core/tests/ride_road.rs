@@ -146,7 +146,7 @@ async fn in_a_workout_the_climb_is_told_as_well_and_the_road_only_once() {
     on_it.await.unwrap();
     let now = live(&bench).climb.unwrap();
     assert_eq!((now.index, now.stage), (0, ClimbStage::Climbing));
-    assert!(now.text.ends_with(" climbed"), "{}", now.text);
+    assert!(now.text.ends_with(" into the climb"), "{}", now.text);
     assert!(
         now.facts_text.ends_with(" m to the top"),
         "{}",

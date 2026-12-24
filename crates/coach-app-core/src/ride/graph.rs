@@ -73,7 +73,7 @@ pub struct RideGraph {
     /// It is the whole workout, or the whole road or lap. If not, a line of the whole with
     /// this part marked helps.
     pub is_whole: bool,
-    /// What to say at its left edge: "Climb in 670 m", "1.5 km climbed".
+    /// What to say at its left edge: "Climb in 670 m", "1.5 km into the climb".
     pub left_text: Option<String>,
     /// What to say at its right edge: "2.7 km at 8 % · 213 m", "1.2 km · 104 m to the top".
     pub right_text: Option<String>,

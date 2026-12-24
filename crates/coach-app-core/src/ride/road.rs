@@ -161,7 +161,7 @@ pub struct LiveClimb {
     pub height_left_m: f64,
     /// Metres of it that were ridden.
     pub done_m: f64,
-    /// Where the ride is with it: "Climb in 670 m", "1.5 km climbed", "At the top".
+    /// Where the ride is with it: "Climb in 670 m", "1.5 km into the climb", "At the top".
     pub text: String,
     /// What it is, or what is left of it: "2.7 km at 8 % · 213 m", "1.2 km · 104 m to the
     /// top".
@@ -351,7 +351,7 @@ pub(super) fn live_climb(loaded: &Loaded, near: Near, here: f64) -> LiveClimb {
         done_m,
         text: match near.stage {
             ClimbStage::Announced => format!("Climb in {}", distance(to_foot_m)),
-            ClimbStage::Climbing => format!("{} climbed", distance(done_m)),
+            ClimbStage::Climbing => format!("{} into the climb", distance(done_m)),
             ClimbStage::Over => "At the top".to_owned(),
         },
         facts_text: match near.stage {
@@ -463,7 +463,7 @@ mod tests {
         );
         assert_eq!(
             told(3000.0),
-            tell("1.0 km climbed", "1.0 km · 60 m to the top")
+            tell("1.0 km into the climb", "1.0 km · 60 m to the top")
         );
         assert_eq!(told(4020.0), tell("At the top", "2.0 km at 6 % · 120 m"));
         Ok(())

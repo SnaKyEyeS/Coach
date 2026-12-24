@@ -8,16 +8,20 @@ use std::time::Duration;
 
 use coach_app_core::devices::Connection;
 use coach_app_core::prepare::RideChoice;
+use coach_app_core::ride::RideAction;
 use coach_core::sample::Capability;
+use coach_core::workout::{Step, Target, Workout};
 use coach_devices::button::{Button, Shift};
+use coach_devices::control::Load;
 use coach_devices::device::DeviceEvent;
 use coach_devices::transport::sim::{CLICK_RIGHT, SimTransport};
 use common::{Bench, TODAY, clock, open};
 
 const POD: &str = "Zwift Click, right (+)";
 
-#[tokio::test(start_paused = true)]
-async fn a_pod_is_found_remembered_and_heard_in_a_ride() {
+/// An app that has found and remembered the trainer, the pedals, the strap and the right
+/// pod.
+async fn with_pod() -> Bench {
     let root = tempfile::tempdir().unwrap();
     let sim = SimTransport::new(3).with_shifters();
     let app = open(&root, &sim, clock(TODAY));
@@ -48,7 +52,12 @@ async fn a_pod_is_found_remembered_and_heard_in_a_ride() {
     assert_eq!(card.kind_text, "Shifter");
     assert_eq!(card.used_as_text, "Shifts gears");
     assert!(card.use_offers.is_empty());
+    bench
+}
 
+#[tokio::test(start_paused = true)]
+async fn a_pod_is_found_remembered_and_heard_in_a_ride() {
+    let bench = with_pod().await;
     bench.app.choose(RideChoice::Free).await.unwrap();
     bench.app.start_ride().await.unwrap();
     // Long enough for the pod to be restarted meanwhile: no matter for the ride.
@@ -73,5 +82,57 @@ async fn a_pod_is_found_remembered_and_heard_in_a_ride() {
     let known = bench.app.hub().known();
     let pod = known.iter().find(|device| device.name == POD).unwrap();
     assert_eq!(pod.capabilities, [Capability::Buttons]);
+    bench.app.close().await;
+}
+
+impl Bench {
+    /// The rider holds a button of the pod for so long.
+    async fn press(&self, button: Button, held: Duration) {
+        self.sim.press(CLICK_RIGHT, button, true);
+        tokio::time::sleep(held).await;
+        self.sim.press(CLICK_RIGHT, button, false);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+
+    fn gear(&self) -> Option<usize> {
+        self.live().gears?.index
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_pod_shifts_the_gears_and_leaves_a_workout_alone() {
+    let bench = with_pod().await;
+    let tap = Duration::from_millis(100);
+    bench.app.choose(RideChoice::Free).await.unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(10)).await;
+    let first = bench.gear().unwrap();
+    bench.press(Button::Plus, tap).await;
+    assert_eq!(bench.gear(), Some(first + 1));
+    bench.press(Button::Plus, Duration::from_secs(4)).await;
+    assert_eq!(bench.gear(), Some(first + 2));
+    bench.press(Button::B, tap).await;
+    assert_eq!(bench.gear(), Some(first + 1));
+    bench.press(Button::Y, tap).await;
+    assert_eq!(bench.gear(), Some(first + 1));
+    bench.app.act(RideAction::Save);
+    bench.end().await;
+    bench.app.leave_ride();
+
+    let steady =
+        Workout::new("Steady").step(Step::new(Duration::from_secs(600), Target::percent(80.0)));
+    let ride = RideChoice::Given(Box::new(steady));
+    bench.app.choose(ride).await.unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(30)).await;
+    let held = bench.sim.load();
+    assert!(matches!(held, Some(Load::Power(_))), "{held:?}");
+    for _ in 0..5 {
+        bench.press(Button::Plus, tap).await;
+        let load = bench.sim.load();
+        assert!(matches!(load, Some(Load::Power(_))), "{load:?}");
+    }
+    let live = bench.live();
+    assert_eq!((live.gears, live.alerts.len()), (None, 0));
     bench.app.close().await;
 }
