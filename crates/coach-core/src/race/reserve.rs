@@ -2,16 +2,21 @@
 //!
 //! Up to his critical power a rider goes on for as long as a race lasts. Above it he
 //! spends a reserve of energy; below it the reserve fills again, fast when it is empty
-//! and slowly when it is nearly full. This is the differential model of W′ (after Skiba
-//! et al. 2015; equations 2.1 and 2.2 of <https://arxiv.org/pdf/2108.04510>):
+//! and slowly when it is nearly full. This is the differential model of W′ (Skiba et al.
+//! 2015, doi 10.1007/s00421-014-3050-3) with a slower refilling:
 //!
 //! ```text
 //! P ≥ CP:  dW/dt = -(P - CP)
-//! P < CP:  dW/dt = (W′ - W) / τ,  τ = W′ / (CP - P)
+//! P < CP:  dW/dt = (W′ - W) / τ,  τ = 288 s + 0.79 W′ / (CP - P)
 //! ```
 //!
-//! How fast it fills again is contested in the literature. At constant power both are
-//! solved exactly, so it does not matter how time is cut into steps.
+//! The model by itself has τ = W′ / (CP - P), and that refills much faster than riders on
+//! bicycles did in 2012: the same paper compares the two in its figure 1, and the line
+//! through it is the τ used here. How fast the reserve fills again is contested. The values
+//! of 2012 belong to another form of the model (the integral one), and elite riders are
+//! reported to recover faster; the slow side is taken so that a bot is never fresher than a
+//! person. At constant power both equations are solved exactly, so it does not matter how
+//! time is cut into steps.
 //!
 //! The reserve alone would let a fresh rider spend all of it in a second.
 //! [`BestPowers`] says what the legs give for so long an effort. The two are separate
@@ -20,6 +25,12 @@
 use core::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+/// The part of τ that does not depend on the power, in seconds. Skiba et al. 2015, figure
+/// 1: 288 s, with 235 to 350 as its confidence interval.
+const REFILL_BASE_S: f64 = 288.0;
+/// The share of W′ / (CP - P) in τ. The same figure: 0.79, with 0.59 to 1.26.
+const REFILL_SHARE: f64 = 0.79;
 
 /// A finite value of at least 0; 0 for anything else.
 fn sane(value: f64) -> f64 {
@@ -98,7 +109,8 @@ impl Reserve {
             self.left_j - above * seconds
         } else if self.full_j > 0.0 {
             let missing = self.full_j - self.left_j;
-            self.full_j - missing * (above * seconds / self.full_j).exp()
+            let tau = REFILL_BASE_S + REFILL_SHARE * self.full_j / -above;
+            self.full_j - missing * (-seconds / tau).exp()
         } else {
             0.0
         };
@@ -198,9 +210,10 @@ mod tests {
     fn it_fills_again_as_the_closed_form_says() {
         let mut reserve = after_spending(16_000.0);
         assert_eq!(reserve.left_j(), 0.0);
-        // 100 W below: τ = 160 s. After one τ 1 - 1/e of it is back, after two 1 - 1/e².
+        // 100 W below: τ = 288 s + 0.79 · 160 s = 414.4 s. After one τ 1 - 1/e of it is
+        // back, after two 1 - 1/e².
         for share in [0.632_120_558_8, 0.864_664_716_8] {
-            reserve.ride(150.0, seconds(160));
+            reserve.ride(150.0, Duration::from_millis(414_400));
             assert!((reserve.left_j() / 16_000.0 - share).abs() < 1e-9);
         }
     }
