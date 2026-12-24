@@ -18,6 +18,11 @@ ENGINE="--gpu-index 0 --disable-vsync" godot/run.sh    # engine options
 Arguments of `run.sh` go to the interface (after Godot's `--`); engine options go
 in `ENGINE`. Godot comes from nixpkgs (`GODOT` names another).
 
+The owner starts the app with `./coach` (or `./coach --demo`) at the repository
+root, which builds the host, points it at the worlds (`COACH_WORLDS_DIR`) and
+opens this interface through `run.sh`. `./coach --check` closes again as soon as
+the core has been heard from.
+
 ## Layout
 
 | Path | What | Who |
@@ -89,6 +94,11 @@ The coach's chat is the host's `chat` service: `Core.tell("chat", command)` and
 the events; the fixtures play the same ones (`FixtureCore.FixtureChat`, scripted
 by `script_name` and `readiness`).
 
+The Settings screen is made from the core's `settings` schema: a new setting
+needs no work here. A new group gets a card of its own name unless
+`settings_screen.gd` places it. Devices updates its readings in place and is not
+made anew while one of its lists is open.
+
 ## The world behind the ride
 
 `Shell` owns a `WorldSlot` (`screens/ride/world_slot.gd`) while a ride has a
@@ -97,8 +107,13 @@ world, so that the ride screen can be made anew over it. The slot instances
 distance, gives it the room the tiles leave, pauses it with the ride and releases
 it when the ride ends. Headless (the tests) it draws a plain backdrop. Project
 settings: `coach/world_quality` (`full`, `igpu`) and `coach/world_layout`
-(`approved`, the mock-up, or `compact`; also `-- --world-layout=compact`). A
-world's `world.json` may give `panel_colour` for the panels over it.
+(`approved`, the mock-up, or `compact`; also `-- --world-layout=compact`). The
+panels over a world take `panel_colour` of its `world.json`. They are drawn by
+`ride_layout.gd`, apart from the pieces on them, so that numbers that are faded
+keep their ground.
+
+The shell keeps one `WorldSlot`, and the slot one view, which never leaves the
+tree: freeing a `WorldView` while it builds can hang the app.
 
 The links keep one copy of the worlds. No script here may take a `class_name`
 of theirs (`WorldView, World, Route, Landscape, Terrain, Planting, Rider,
@@ -119,6 +134,11 @@ A GDScript error does not stop Godot: it can leave a process that never ends. Th
 tests log every script error as a failure and give each test 30 s; keep scripts
 run from a shell under `timeout`. Capture and `real-core.sh` open a small window
 for a while. A covered window can block on vsync (`--disable-vsync`).
+
+`ui/tests/test_input.gd` drives the screens by pointer, wheel and keys at 100 %
+and 150 %: every button must be what the pointer finds, large enough, reached by
+Tab. `./capture.sh '--only=tiles*' --sizes=1920x1080 --themes=dark --zooms=100`
+draws the tiles in their states over bright and dark worlds.
 
 `real-core.sh` answers the chat with `ui/dev/fake_claude`, put first on the
 `PATH` of the host it starts, with a home of its own: the real Claude Code is

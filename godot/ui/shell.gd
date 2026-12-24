@@ -13,8 +13,8 @@ const SCREENS := {
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/placeholder_screen.gd",
-	"devices": "res://ui/screens/placeholder_screen.gd",
-	"settings": "res://ui/screens/placeholder_screen.gd",
+	"devices": "res://ui/screens/devices/devices_screen.gd",
+	"settings": "res://ui/screens/settings/settings_screen.gd",
 }
 ## Screens without the top bar and the device bar.
 const FULL := ["ride"]
@@ -32,6 +32,8 @@ var forced_theme := ""
 
 ## The 3D world behind the ride screen, while there is one.
 var world: WorldSlot
+## The one slot, kept from the first world on (see `WorldSlot`).
+var _slot: WorldSlot
 var _args := {}
 var _back := ColorRect.new()
 var _top := VBoxContainer.new()
@@ -100,10 +102,12 @@ func go(to: String, args := {}) -> void:
 ## The world of the ride, behind everything but the plain background. It stays
 ## while the ride screen is made anew.
 func world_for(id: String, title: String) -> WorldSlot:
-	if not world:
-		world = WorldSlot.new()
-		add_child(world)
-		move_child(world, _back.get_index() + 1)
+	if not _slot:
+		_slot = WorldSlot.new()
+		add_child(_slot)
+		move_child(_slot, _back.get_index() + 1)
+	world = _slot
+	world.visible = true
 	world.show_world(id, title)
 	return world
 
@@ -111,8 +115,7 @@ func world_for(id: String, title: String) -> WorldSlot:
 func release_world() -> void:
 	if world:
 		world.release()
-		remove_child(world)
-		world.queue_free()
+		world.visible = false
 		world = null
 
 

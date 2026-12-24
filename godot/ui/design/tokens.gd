@@ -16,6 +16,7 @@ const DARK := {
 	"heart": "e0899a", "power": "ebcb8b", "scrim": "000000a6",
 	"surface_float": "212121f0", "done_swatch": "2c3038",
 	"world_top": "3d5560", "world_mid": "56705f", "world_low": "2b3529",
+	"on_zone": "1b1e24", "world_edge": "ffffff14",
 }
 
 const LIGHT := {
@@ -28,6 +29,7 @@ const LIGHT := {
 	"heart": "a5335e", "power": "7a5712", "scrim": "2e344073",
 	"surface_float": "eceff4f0", "done_swatch": "dfe4ec",
 	"world_top": "b7ccd6", "world_mid": "a9c0a4", "world_low": "8fa282",
+	"on_zone": "2e3440", "world_edge": "ccd3de",
 }
 
 ## Zone colours where they fill an area, zones 1 to 7.

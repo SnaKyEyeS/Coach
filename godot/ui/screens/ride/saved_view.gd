@@ -10,9 +10,15 @@ signal upload_answered(id: String, send: bool)
 func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}) -> void:
 	var saved: bool = end.get("ride") != null or end.get("directory") != null
 	var list := UI.vbox(14)
-	var title := UI.label("Ride saved" if saved else "Ride discarded", "H1")
+	# Why there is no ride, if the rider did not discard it: the core's sentence.
+	var nothing := Format.text(end, "nothing_kept")
+	var title := UI.label("Ride saved" if saved else "Ride not kept" if nothing else "Ride discarded", "H1")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	list.add_child(title)
+	if nothing:
+		var why := UI.paragraph(nothing, "Muted")
+		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(why)
 	if saved and not live.is_empty():
 		var facts := UI.label("%s · %s" % [Format.text(set_up, "title", "Ride"), Format.span(live.get("elapsed"))], "Muted")
 		facts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

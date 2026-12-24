@@ -8,21 +8,7 @@ var place := ""
 
 func key_of(d: Dictionary) -> String:
 	return str([d.get("step_name"), d.get("step_target"), d.get("next_name"), d.get("next_target"),
-		_where(d), d.get("intensity_percent")])
-
-
-## "Larch Climb · lap 2 · 0.5 km · 24.3 km/h · 130 m climbed"
-func _where(d: Dictionary) -> String:
-	var parts := PackedStringArray([place])
-	if d.get("lap") != null:
-		parts.append("lap %d" % (int(d.lap) + 1))
-	if d.get("distance_m") != null:
-		parts.append(Format.km(d.distance_m))
-	if d.get("speed_kmh") != null:
-		parts.append(Format.one_decimal(d.speed_kmh) + " km/h")
-	if d.get("climbed_m") != null:
-		parts.append(Format.whole(d.climbed_m, "m") + " climbed")
-	return " · ".join(parts)
+		place_words(place, d), d.get("intensity_percent")])
 
 
 func paint() -> void:
@@ -43,5 +29,5 @@ func paint() -> void:
 		var words := "next · %s · %s" % [next, Format.text(live, "next_target")]
 		write(Vector2(size.x - px(24), base), words.trim_suffix(" · "), 15, Tokens.c("muted"), "regular",
 			HORIZONTAL_ALIGNMENT_RIGHT)
-	write(Vector2(middle if step or next else px(24), base), _where(live), 14, Tokens.c("text_soft"), "regular",
+	write(Vector2(middle if step or next else px(24), base), place_words(place, live), 14, Tokens.c("text_soft"), "regular",
 		HORIZONTAL_ALIGNMENT_CENTER if step or next else HORIZONTAL_ALIGNMENT_LEFT)

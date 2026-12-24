@@ -197,7 +197,12 @@ func _actions(ride: Dictionary) -> Control:
 	_say_publication(publish, ride.get("publication"))
 	var coach := UI.button("Ask the coach about this ride", "",
 		func() -> void: coach_wanted.emit(str(ride.title)))
-	return UI.flow(10, [open, publish, coach])
+	var row := UI.flow(10, [open, publish, coach])
+	var publication: Variant = ride.get("publication")
+	if publication is Dictionary and publication.has("not_available"):
+		# Said where it is read: a tooltip is found by few.
+		return UI.vbox(8, [row, UI.paragraph(str(publication.not_available), "SmallMuted", 1.4)])
+	return row
 
 
 ## The core's word for how far a publication is: "open", "declined",
@@ -205,7 +210,6 @@ func _actions(ride: Dictionary) -> Control:
 func _say_publication(button: Button, publication: Variant) -> void:
 	if publication is Dictionary and publication.has("not_available"):
 		button.disabled = true
-		button.tooltip_text = str(publication.not_available)
 		return
 	if not publication is Dictionary or not publication.has("wanted"):
 		return

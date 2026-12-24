@@ -38,7 +38,10 @@ var world: WorldSlot
 var pieces: Array[RideWidget] = []
 var k := 1.0
 var _shell: Shell
-var _panels: Array[Panel] = []
+## The panels over a world: those of the pieces that have their own, and those
+## several pieces share (the foot; in the compact arrangement the right side).
+var _frames := {}
+var _shared: Array[Panel] = []
 ## A free ride has no workout to draw; its room goes to the numbers.
 var _has_profile := true
 var _rules: Array[ColorRect] = []
@@ -61,7 +64,7 @@ func _init(set_up: Dictionary, behind: WorldSlot, shell: Shell, in_compact := fa
 	clip_contents = true
 	_has_profile = not (set_up.get("strip", []) as Array).is_empty()
 	var colour := world.panel_colour() if has_world else Color.TRANSPARENT
-	var edge := Color(1, 1, 1, 0.08) if has_world and world.is_tinted() else Tokens.c("line")
+	var edge := Tokens.c("world_edge") if has_world and world.is_tinted() else Tokens.c("line")
 	if has_world:
 		header = WorldClock.new() if compact else StepHeader.new()
 		if compact:
@@ -70,14 +73,8 @@ func _init(set_up: Dictionary, behind: WorldSlot, shell: Shell, in_compact := fa
 			pieces.append(line)
 		else:
 			header.place = world.title
-		# The panels that are not a piece's own: the foot, and in the compact
-		# arrangement the one behind the two numbers of the right side.
 		for i in 2 if compact else 1:
-			var panel := Panel.new()
-			panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			panel.add_theme_stylebox_override("panel", ThemeBuilder.box(colour, edge, 12))
-			_panels.append(panel)
-			add_child(panel)
+			_shared.append(_panel(colour, edge))
 	else:
 		header = StepHeader.new()
 		summary = SummaryLine.new()
@@ -89,13 +86,12 @@ func _init(set_up: Dictionary, behind: WorldSlot, shell: Shell, in_compact := fa
 			add_child(rule)
 		strip.fades = true
 	pieces.append_array([header, power, heart, cadence, strip, zone_bar])
+	var framed: Array = [] if not has_world else [header, power] if compact else [header, power, heart, cadence]
+	for piece in framed:
+		_frames[piece] = _panel(colour, edge)
 	for piece in pieces:
-		piece.floating = has_world and piece != null and piece in [header, power, heart, cadence, line]
-		if has_world:
-			piece.tint = colour
-			piece.edge = edge
-			if compact:
-				piece.framed = piece in [header, power]
+		piece.floating = has_world and piece in [header, power, heart, cadence, line]
+		piece.small = compact and piece in [power, heart, cadence]
 		if not piece.get_parent():
 			add_child(piece)
 		piece.show_setup(set_up)
@@ -104,6 +100,14 @@ func _init(set_up: Dictionary, behind: WorldSlot, shell: Shell, in_compact := fa
 		zone_bar.label_gap = 8.0
 		zone_bar.label_size = 13
 	resized.connect(_arrange)
+
+
+func _panel(colour: Color, edge: Color) -> Panel:
+	var panel := Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", ThemeBuilder.box(colour, edge, 12))
+	add_child(panel)
+	return panel
 
 
 func _ready() -> void:
@@ -124,8 +128,10 @@ func set_stale(stale: bool) -> void:
 
 
 func _place(piece: Control, x: float, y: float, w: float, h: float) -> void:
-	piece.position = Vector2(round(x), round(y))
-	piece.size = Vector2(round(w), round(h))
+	for one: Control in [piece, _frames.get(piece)]:
+		if one:
+			one.position = Vector2(round(x), round(y))
+			one.size = Vector2(round(w), round(h))
 
 
 func _arrange() -> void:
@@ -152,17 +158,18 @@ func _arrange_world(w: float, h: float) -> void:
 		return
 	var m := EDGE * k
 	var head := minf(900.0 * k, w - 2 * m)
-	_place(header, (w - head) / 2.0, m, head, 102.0 * k)
+	var tall: float = header.design_height() * k
+	_place(header, (w - head) / 2.0, m, head, tall)
 	var bar := 117.0 * k
 	var bar_top := h - m - bar
-	_place(_panels[0], m, bar_top, w - 2 * m, bar)
+	_place(_shared[0], m, bar_top, w - 2 * m, bar)
 	_place(zone_bar, m, bar_top, w - 2 * m, (10.0 + zone_bar.design_height()) * k)
 	_place(strip, m + 24.0 * k, bar_top + bar - (10.0 + 28.0) * k, w - 2 * m - 48.0 * k, 28.0 * k)
 	var tile_top := h - 148.0 * k - 170.0 * k
 	_place(power, m, tile_top, 500.0 * k, 170.0 * k)
 	_place(cadence, w - m - 242.0 * k, tile_top, 242.0 * k, 170.0 * k)
 	_place(heart, w - 270.0 * k - 276.0 * k, tile_top, 276.0 * k, 170.0 * k)
-	var sky := m + 102.0 * k + m
+	var sky := m + tall + m
 	world.set_room(Rect2(0, sky, w, tile_top - sky),
 		Rect2(m + 500.0 * k, tile_top, w - m - 500.0 * k - 546.0 * k, 170.0 * k))
 
@@ -173,7 +180,7 @@ func _arrange_compact(w: float, h: float) -> void:
 	var bar := (10.0 + zone_bar.design_height()) * k
 	var foot := LINE * k + bar + (36.0 * k if _has_profile else 8.0 * k)
 	var foot_top := h - m - foot
-	_place(_panels[0], m, foot_top, w - 2 * m, foot)
+	_place(_shared[0], m, foot_top, w - 2 * m, foot)
 	_place(line, m, foot_top, w - 2 * m, LINE * k)
 	_place(zone_bar, m, foot_top + LINE * k - 8.0 * k, w - 2 * m, bar)
 	_place(strip, m + 24.0 * k, h - m - 36.0 * k, w - 2 * m - 48.0 * k, 28.0 * k)
@@ -182,7 +189,7 @@ func _arrange_compact(w: float, h: float) -> void:
 	var top := foot_top - 8.0 * k - side.y
 	_place(power, m, top, side.x, side.y)
 	var right := w - m - side.x
-	_place(_panels[1], right, top, side.x, side.y)
+	_place(_shared[1], right, top, side.x, side.y)
 	_place(heart, right, top, side.x * 0.54, side.y)
 	_place(cadence, right + side.x * 0.54, top, side.x * 0.46, side.y)
 	# What the tiles leave clear, and the hole between them for the wheels.

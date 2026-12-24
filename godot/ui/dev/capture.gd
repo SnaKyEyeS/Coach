@@ -32,6 +32,18 @@ var _shots := {
 	"home-coach-error": ["mockup", "ready", _coach.bind("usage_limit")],
 	"home-coach-model": ["mockup", "ready", _coach.bind("no_model")],
 	"home-coach-preview": ["mockup", "ready", _coach.bind("preview")],
+	"home-coach-gone": ["mockup", "ready", _coach.bind("gone")],
+	"home-coach-signing-in": ["mockup", "ready", _coach.bind("signing-in")],
+	"devices-none": ["mockup", "ready", _devices.bind("none")],
+	"devices-searching": ["mockup", "ready", _devices.bind("searching")],
+	"devices-off": ["mockup", "ready", _devices.bind("off")],
+	"devices-found": ["mockup", "ready", _devices.bind("found")],
+	"devices-connecting": ["mockup", "ready", _devices.bind("connecting")],
+	"devices-connected": ["mockup", "ready", _devices.bind("connected")],
+	"devices-lost": ["mockup", "ready", _devices.bind("lost")],
+	"devices-held": ["mockup", "ready", _devices.bind("held")],
+	"settings": ["mockup", "ready", _settings.bind("connected")],
+	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
 	"home-connecting": ["mockup", "connecting", _nothing],
 	"home-lost": ["mockup", "lost", _nothing],
 	"home-empty": ["golden:empty", "ready", _nothing],
@@ -54,6 +66,32 @@ var _shots := {
 	"ride-world-paused": ["mockup", "ready", _ride.bind(true, "paused")],
 }
 
+## The tiles in each of their states over a bright world and a dark one, to judge
+## their legibility. Taken only when asked for: `--only=tiles*`. One ride a world
+## gives all the states, since a world takes some seconds to build.
+const TILE_WORLDS := ["flemish_sky", "high_pasture", "hairpins", "old_forest"]
+const TILE_STATES := {
+	"on": {}, "under": {"adherence": {"under_w": 24.0}, "power_3s_w": 147.0},
+	"over": {"adherence": {"over_w": 31.0}, "power_3s_w": 202.0, "power_zone": 5},
+	"paused": {"progress": "paused"},
+}
+
+var _out := ""
+
+
+func _devices(stage: Stage, state: String) -> void:
+	stage.shell.go("devices")
+	await stage.frames(3)
+	stage.fixture.show_devices(state)
+
+
+func _settings(stage: Stage, account: String) -> void:
+	var sync := stage.fixture.object_of("sync").duplicate(true)
+	sync.account = account
+	sync.status = "in sync" if account == "connected" else "not connected"
+	stage.fixture.set_area("sync", sync)
+	stage.shell.go("settings")
+
 
 func _ready() -> void:
 	var options := {}
@@ -66,6 +104,11 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(out)
+	_out = out
+	if str(options.get("only", "")).begins_with("tiles"):
+		for world in TILE_WORLDS:
+			_shots["tiles-%s-lost" % world] = ["mockup", "ready", _tiles.bind(world)]
+			_shots["tiles-%s-compact" % world] = ["mockup", "ready", _ride.bind(true, "compact", world)]
 	if options.get("aa", "") == "lcd":
 		Fonts.reset(TextServer.FONT_ANTIALIASING_LCD)
 	var sizes := SIZES
@@ -162,16 +205,19 @@ func _rider_applied(stage: Stage) -> void:
 func _coach(stage: Stage, state: String) -> void:
 	var coach := stage.fixture.chat()
 	coach.delay = 0.0
-	if state in ["not_installed", "not_logged_in"]:
-		coach.readiness = state
+	if state in ["not_installed", "not_logged_in", "signing-in"]:
+		coach.readiness = "not_logged_in" if state == "signing-in" else state
 	elif state in ["connecting", "streaming", "stopped"]:
 		coach.script_name = "quiet"
-	elif state == "preview":
+	elif state in ["preview", "gone"]:
 		coach.script_name = "waiting"
 	elif state != "open":
 		coach.script_name = state
 	stage.press("How was last week?")
 	await stage.frames()
+	if state == "signing-in":
+		await stage.frames(4)
+		stage.press("Sign in")
 	if coach.readiness != "ready" or state == "open":
 		return
 	stage.shell.chat.ask("I can't ride on Friday. Can you rearrange the week?")
@@ -187,14 +233,29 @@ func _coach(stage: Stage, state: String) -> void:
 	if state == "stopped":
 		await stage.frames()
 		stage.press("Stop")
+	if state == "gone":
+		stage.fixture.coach_stops()
 	if state == "preview":
 		await stage.frames(3)
 		stage.press("See what it changes")
 
 
-func _ride(stage: Stage, world: bool, state: String) -> void:
+## Saves a picture of each state on the way; the last one, the core lost, is the
+## shot itself.
+func _tiles(stage: Stage, world: String) -> void:
+	await _ride(stage, true, "", world)
+	for state in TILE_STATES:
+		stage.fixture.show_snapshot(40, TILE_STATES[state])
+		await stage.frames(5)
+		RenderingServer.force_draw(false)
+		stage.get_texture().get_image().save_png("%s/tiles-%s-%s.png" % [_out, world, state])
+	stage.fixture.show_snapshot(40)
+	stage.fixture.set_status("lost")
+
+
+func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") -> void:
 	ProjectSettings.set_setting("coach/world_layout", "compact" if state == "compact" else "approved")
-	stage.fixture.start_ride(world)
+	stage.fixture.start_ride(world, world_id)
 	stage.fixture.hold()
 	await stage.frames(4)
 	# The world is built over some seconds; then it rides a little.

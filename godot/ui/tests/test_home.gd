@@ -155,6 +155,80 @@ func test_a_failure_offers_its_remedy() -> void:
 	check(stage.texts().contains("billing"), "words where the app can do nothing")
 
 
+func test_the_panel_shows_its_end() -> void:
+	var stage := await open()
+	stage.fixture.set_setting("interface.zoom", 150)
+	stage.fixture.chat().delay = 0.0
+	stage.press("How was last week?")
+	await stage.frames()
+	stage.fixture.chat().readiness = "not_logged_in"
+	stage.shell.chat.ask("I can't ride on Friday.")
+	await stage.frames()
+	stage.shell.chat.check()
+	await stage.frames(8)
+	var button := stage.find_text("Check again")
+	var parent := button.get_parent() if button else null
+	while parent and not parent is ScrollContainer:
+		parent = parent.get_parent()
+	var scroll := parent as ScrollContainer
+	check(scroll != null and scroll.get_global_rect().grow(1).encloses(button.get_global_rect()),
+		"what was said last is in view")
+
+
+func test_a_coach_that_stops_is_said_once() -> void:
+	var stage := await _asked("waiting")
+	stage.fixture.coach_stops()
+	await stage.frames(6)
+	equal(stage.texts().count("chat stopped unexpectedly"), 1, "once in the panel")
+	check(not stage.shell.chat.is_busy, "no answer is waited for")
+	check(stage.find_text("Send again") == null, "sending again would not help")
+	check(stage.find_text("→").disabled, "nothing can be sent")
+	stage.press("Start it again")
+	await stage.frames(5)
+	equal(stage.fixture.restarted, ["chat"] as Array[String], "the host is asked")
+	check(not stage.texts().contains("stopped unexpectedly"), "and it is over when the core says so")
+	stage.fixture.coach_stops()
+	await stage.frames(5)
+	stage.press("×")
+	await stage.frames()
+	check(stage.texts().contains("chat stopped unexpectedly"), "and on the home card, the panel closed")
+
+
+func _signed_out() -> Stage:
+	var stage := await _asked("answer", "not_logged_in")
+	await stage.frames(4)
+	return stage
+
+
+func test_signing_in_from_the_panel() -> void:
+	var stage := await _signed_out()
+	var system := stage.fixture.object_of("system").duplicate(true)
+	system.coach_text = "The core's words: run \"claude auth login\" in a terminal."
+	stage.fixture.set_area("system", system)
+	await stage.frames(4)
+	check(stage.texts().contains("The core's words"), "what the core says is shown")
+	check(stage.texts().contains("claude auth login"), "the terminal stays said")
+	stage.press("Sign in")
+	await stage.frames(5)
+	check(stage.texts().contains("https://claude.example/oauth?state=abc"), "the address can be read")
+	stage.press("Cancel")
+	await stage.frames(5)
+	check(stage.texts().contains("You cancelled the sign-in."), "cancelling is said")
+	stage.press("Sign in")
+	await stage.frames(5)
+	stage.shell.chat.code_draft = "wrong"
+	stage.press("Send code")
+	await stage.frames(8)
+	check(stage.texts().contains("still not signed in"), "a wrong code is said")
+	stage.press("Sign in")
+	await stage.frames(5)
+	stage.shell.chat.code_draft = "right-code"
+	stage.press("Send code")
+	await stage.frames(8)
+	check(stage.texts().contains("You are signed in."), "and so is success")
+	check(stage.find_text("Sign in") == null, "nothing keeps the coach away")
+
+
 func test_an_answer_can_be_stopped() -> void:
 	var stage := await _asked("quiet")
 	check(stage.texts().contains("Connecting to your coach…") or stage.texts().contains("Thinking…"), "it waits")

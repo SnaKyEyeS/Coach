@@ -75,6 +75,12 @@ func tell(service: String, message: Variant) -> void:
 		backend.tell(service, message)
 
 
+## Has a failed service started again; `system` says when it runs.
+func restart(service: String) -> void:
+	if backend.has_method("restart"):
+		backend.restart(service)
+
+
 ## The content of an area: `{}` or null while there is none. The wire writes a
 ## state as `{"<area>": content}`; a backend may give either form.
 func content(area: String) -> Variant:

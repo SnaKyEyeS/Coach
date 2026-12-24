@@ -31,6 +31,13 @@ var draft := ""
 var previews := {}
 ## The previews the rider has unfolded.
 var unfolded := {}
+## The sign-in under way, or {}: {"url": the page or "", "sent": whether a code
+## was handed in}.
+var signing_in := {}
+## How the last sign-in ended, in words, or "".
+var sign_in_said := ""
+## The code the rider has typed and not sent.
+var code_draft := ""
 
 var _core: CoreProxy
 ## The id of the conversation, or "" for one not begun.
@@ -38,15 +45,11 @@ var _conversation := ""
 var _listed := false
 ## Proposals that were there when the message under way was sent.
 var _before := {}
-## Proposals seen waiting: one that is accepted and was never here waited for
-## nobody, so the coach's freedom applied it.
-var _waited := {}
-## Changes the chat announced as made without asking.
-var _applied := {}
 var _preview_asked := {}
 ## Text of the answer under way may be missing.
 var _holed := false
 var _word := ""
+var _awaiting_status := false
 
 
 func _init(core: CoreProxy) -> void:
@@ -66,6 +69,40 @@ func is_available() -> bool:
 ## "ready", "unavailable" or "unknown".
 func readiness() -> String:
 	return "unknown" if status.is_empty() else str(status.keys()[0])
+
+
+## The core's sentence for a coach that has stopped working in this run of the
+## app, or "": what the rider can do about it is in it.
+func broken() -> String:
+	for failure in _core.object("system").get("unavailable", []):
+		if str(failure.service) == SERVICE:
+			return str(failure.text)
+	return ""
+
+
+func restart() -> void:
+	_core.restart(SERVICE)
+
+
+func sign_in() -> void:
+	signing_in = {"url": "", "sent": false}
+	sign_in_said = ""
+	code_draft = ""
+	changed.emit()
+	_tell("sign_in")
+
+
+func send_code() -> void:
+	var code := code_draft.strip_edges()
+	if code.is_empty() or signing_in.is_empty():
+		return
+	signing_in.sent = true
+	changed.emit()
+	_tell({"sign_in_code": {"code": code}})
+
+
+func cancel_sign_in() -> void:
+	_tell("cancel_sign_in")
 
 
 ## Why it cannot be talked to: {"kind", "message"}, or {}.
@@ -118,17 +155,6 @@ func proposals_under_way() -> Array:
 		return str(p.get("source", "")) == "coach" and not _before.has(str(p.id)))
 
 
-## Whether this accepted proposal was carried out without asking.
-func was_applied_freely(proposal: Dictionary) -> bool:
-	if str(proposal.get("status", "")) != "accepted":
-		return false
-	# The core's own word once its cards carry it; until then, what was seen here.
-	if proposal.has("applied_without_asking"):
-		return bool(proposal.applied_without_asking)
-	var id := str(proposal.id)
-	return _applied.has(id) or not _waited.has(id)
-
-
 ## Asks once what a waiting proposal would do to the calendar.
 func want_preview(id: String) -> void:
 	if previews.has(id) or _preview_asked.has(id) or not is_available():
@@ -160,11 +186,14 @@ func _proposals() -> Array:
 func _on_area(area: String) -> void:
 	# A service that failed and the choice of model are said in the panel.
 	if area == "system" or area == "settings":
+		# Nothing more comes of an answer that was under way.
+		if not broken().is_empty():
+			signing_in = {}
+			if is_busy:
+				_give_up()
 		changed.emit()
 	if area != "proposals":
 		return
-	for proposal in _core.object("proposals").get("pending", []):
-		_waited[str(proposal.id)] = true
 	changed.emit()
 
 
@@ -199,6 +228,15 @@ func _on_event(service: String, event: Variant) -> void:
 			is_checking = false
 			# A word for one without fields, an object for one with.
 			status = body if body is Dictionary else {str(body): {}}
+			_after_sign_in()
+		"sign_in_page":
+			if not signing_in.is_empty():
+				signing_in.url = str(body.url)
+		"sign_in_ended":
+			signing_in = {}
+			code_draft = ""
+			_awaiting_status = not body.cancelled
+			sign_in_said = "You cancelled the sign-in." if body.cancelled else ""
 		"conversations":
 			_conversations(body)
 		"opened":
@@ -235,6 +273,16 @@ func _on_event(service: String, event: Variant) -> void:
 		_:
 			return
 	changed.emit()
+
+
+func _after_sign_in() -> void:
+	if not _awaiting_status:
+		return
+	_awaiting_status = false
+	if readiness() == "ready":
+		turns.append({"who": "note", "text": "You are signed in."})
+	else:
+		sign_in_said = "The sign-in ended and you are still not signed in."
 
 
 func _is_ours(body: Dictionary) -> bool:
@@ -330,19 +378,22 @@ func _tool_finished(body: Dictionary) -> void:
 		"failed": bool(body.failed)})
 
 
-func _ended(outcome: String) -> void:
+func _give_up() -> void:
 	is_busy = false
 	retrying = ""
 	for turn in turns:
 		turn.erase("live")
 		turn.erase("pending")
+
+
+func _ended(outcome: String) -> void:
+	_give_up()
 	if outcome == "cancelled":
 		turns.append({"who": "note", "text": "You stopped the answer."})
 
 
 ## A change the coach made in the freedom the rider gave him.
 func _announced(id: String) -> void:
-	_applied[id] = true
 	if is_busy:
 		_live().blocks.append({"proposal": id})
 	else:
@@ -351,7 +402,14 @@ func _announced(id: String) -> void:
 
 func _failed(failure: Dictionary) -> void:
 	is_checking = false
+	# A coach that has stopped is said once, by the core's own sentence.
+	if not broken().is_empty():
+		_give_up()
+		return
 	var kind := str(failure.get("kind", "service"))
+	# A sign-in that could not even begin.
+	if not signing_in.is_empty() and str(signing_in.url).is_empty():
+		signing_in = {}
 	var message := str(failure.get("message", ""))
 	if kind == "not_installed" or kind == "not_logged_in":
 		status = {"unavailable": failure}

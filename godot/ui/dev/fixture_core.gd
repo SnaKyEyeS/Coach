@@ -16,7 +16,7 @@ signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
 const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
-	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync",
+	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "settings", "sync", "system",
 	"worlds"]
 
 ## Every command sent, for tests.
@@ -199,6 +199,27 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 				upload.open.asks_to_upload = false
 				upload.open.upload_text = "Waiting to be sent to intervals.icu" if arguments.send else null
 				set_area("review", upload)
+		"search_devices", "stop_search":
+			_set_field("devices", "search", "searching" if name_of == "search_devices" else "idle")
+		"use_device":
+			_change_devices(func(devices: Dictionary) -> void:
+				for device in devices.remembered:
+					if str(device.address) == str(arguments.address):
+						device.used_as = arguments.used_as)
+		"remember_device":
+			_change_devices(func(devices: Dictionary) -> void:
+				for found in devices.nearby.duplicate():
+					if str(found.address) == str(arguments.address):
+						devices.nearby.erase(found)
+						devices.remembered.append(device_card(found.address, found.name, found.kind, "searching", "nothing")))
+		"forget_device":
+			_change_devices(func(devices: Dictionary) -> void:
+				devices.remembered = devices.remembered.filter(
+					func(d: Dictionary) -> bool: return str(d.address) != str(arguments.address)))
+		"connect_intervals", "disconnect_intervals":
+			_set_field("sync", "account", "connected" if name_of == "connect_intervals" else "not_connected")
+		"measure_data", "sync_now":
+			pass
 		"move_session", "skip_session", "restore_session":
 			pass
 		"set_figure":
@@ -288,10 +309,90 @@ func _set_figure(arguments: Dictionary) -> void:
 
 
 ## Starts the recorded ride at its first snapshot.
-func start_ride(with_world: bool) -> void:
+func _change_devices(change: Callable) -> void:
+	var devices: Dictionary = _content.devices.duplicate(true)
+	change.call(devices)
+	set_area("devices", devices)
+
+
+## A remembered device as the core describes one.
+static func device_card(address: String, name_of: String, kind: String, connection: String,
+		used_as: String, possible: Array = [], battery: Variant = null, problem: Variant = null) -> Dictionary:
+	return {"address": address, "name": name_of, "kind": kind, "connection": connection,
+		"problem": problem, "used_as": used_as, "possible_uses": possible if possible else ["nothing"],
+		"battery_percent": battery, "is_in_use": false}
+
+
+## A devices page in one of the states worth showing.
+func show_devices(state: String) -> void:
+	var devices := {"remembered": [], "nearby": [], "search": "idle", "status": object_of("devices").get("status", [])}
+	var found := [{"address": "D1", "name": "KICKR CORE 2", "kind": "Trainer", "signal_dbm": -58},
+		{"address": "D4", "name": "TEMP 4F2A", "kind": "Temperature sensor", "signal_dbm": -71}]
+	var pedals := device_card("D2", "Assioma PRO RS", "Power meter", "connected", "power",
+		["power", "cadence", "nothing"], 34)
+	var strap := device_card("D3", "Polar H10", "Heart-rate strap", "connected", "heart_rate",
+		["heart_rate", "nothing"], 64)
+	var trainer := device_card("D1", "KICKR CORE 2", "Trainer", "connected", "trainer",
+		["power", "trainer", "nothing"])
+	match state:
+		"searching":
+			devices.search = "searching"
+		"off":
+			devices.search = {"failed": "Bluetooth is not available: no adapter found"}
+		"found":
+			devices.search = "searching"
+			devices.nearby = found
+		"connecting":
+			for card in [pedals, strap, trainer]:
+				card.connection = "searching"
+			devices.remembered = [pedals, trainer, strap]
+		"connected":
+			devices.remembered = [pedals, trainer, strap]
+			devices.nearby = [found[1]]
+		"lost":
+			pedals.connection = "lost"
+			strap.connection = "silent"
+			devices.remembered = [pedals, trainer, strap]
+		"held":
+			trainer.connection = "searching"
+			trainer.problem = "device busy: KICKR CORE 2 (close other apps using it: phone, head unit, Zwift, Wahoo app)"
+			devices.remembered = [pedals, trainer, strap]
+	set_area("devices", devices)
+	# Only what is connected says something.
+	var said := {"D2": [{"power_w": 172}, "172 W"], "D1": [{"power_w": 175}, "175 W"],
+		"D3": [{"heart_rate": 128}, "128 bpm"]}
+	var readings: Array = []
+	for card in devices.remembered:
+		if card.connection == "connected":
+			readings.append({"address": card.address, "value": said[card.address][0], "text": said[card.address][1]})
+	set_area("readings", {"devices": readings})
+
+
+## The services it was asked to start again.
+var restarted: Array[String] = []
+
+
+func restart(service: String) -> void:
+	restarted.append(service)
+	var system := object_of("system").duplicate(true)
+	system.unavailable = []
+	set_area("system", system)
+
+
+## The host says that the coach has stopped, as it does when its chat ends.
+func coach_stops() -> void:
+	var why := "The coach is unavailable: its chat stopped unexpectedly. Start it again, or close Coach and open it again."
+	var system := object_of("system").duplicate(true)
+	system.unavailable = [{"service": "chat", "called": "The coach",
+		"why": "its chat stopped unexpectedly. Start it again, or close Coach and open it again", "text": why}]
+	set_area("system", system)
+	event.emit("chat", {"failed": {"kind": "not_running", "message": why, "remedy": "restart"}})
+
+
+func start_ride(with_world: bool, world_id := "larch_climb") -> void:
 	var setup: Dictionary = _data.ride_setup.duplicate(true)
 	if with_world:
-		setup.world = "larch_climb"
+		setup.world = world_id
 	_content.ride_setup = {"ride": setup}
 	_content.live_ride = {"ride": null}
 	_revisions.ride_setup = revision("ride_setup") + 1
@@ -361,8 +462,8 @@ class FixtureChat extends Node:
 	const ANSWER := "Yes. Your last hard session was **Monday**, so the sweet-spot work can wait a day without loss.\n\nI'd do it like this:\n- the sweet spot on Saturday\n- the long ride on Sunday, a little shorter since it follows a hard day"
 	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
 	const FAILURES := {
-		"not_installed": "Claude Code is not installed on this computer. Install it and log in, then try again.",
-		"not_logged_in": "Claude Code is not logged in. Run \"claude\" once, log in, and try again.",
+		"not_installed": "Claude Code is not installed on this computer. Install it, sign in, and try again.",
+		"not_logged_in": "You are not signed in to Claude. In a terminal, run \"claude auth login\", then try again.",
 		"usage_limit": "You have reached the limit of your Claude subscription.",
 		"no_model": "The chosen model cannot be used with your account.",
 		"no_plan": "Your Claude account's plan does not allow this.",
@@ -392,6 +493,15 @@ class FixtureChat extends Node:
 		commands.append(command)
 		var name_of: String = command if command is String else command.keys()[0]
 		match name_of:
+			"sign_in":
+				_say.call_deferred({"sign_in_page": {"url": "https://claude.example/oauth?state=abc"}})
+			"sign_in_code":
+				if str(command.sign_in_code.code) == "right-code":
+					readiness = "ready"
+				_say.call_deferred({"sign_in_ended": {"cancelled": false}})
+				told.call_deferred("check_status")
+			"cancel_sign_in":
+				_say.call_deferred({"sign_in_ended": {"cancelled": true}})
 			"check_status":
 				var found: Variant = {"ready": {"version": "2.1.357 (Claude Code)"}} if readiness == "ready" \
 					else {"unavailable": _failure(readiness)}
@@ -479,7 +589,7 @@ class FixtureChat extends Node:
 		for proposal in proposals.pending:
 			if str(proposal.id) == PROPOSAL:
 				var done: Dictionary = proposal.duplicate(true)
-				done.merge({"id": FREE, "status": "accepted", "can_undo": true,
+				done.merge({"id": FREE, "status": "accepted", "can_undo": true, "applied_without_asking": true,
 					"changes": ["Fri 25 Dec: Sweet spot 3 × 10 moves to Saturday"],
 					"lines": [{"date": "2026-12-25", "day": "Fri 25 Dec", "text": "Sweet spot 3 × 10 moves to Saturday"}]}, true)
 				proposals.recent.push_front(done)

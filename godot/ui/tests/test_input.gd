@@ -20,10 +20,37 @@ func _open_at(zoom: int, screen := "home") -> Stage:
 	return stage
 
 
+## The sweep is only worth something if the engine finds what lies on top.
+func test_the_pointer_finds_what_covers_a_button() -> void:
+	var stage := await _open_at(100)
+	var button := stage.find_text("Ride") as Control
+	var middle := button.get_global_rect().get_center()
+	_hover(stage, middle)
+	equal(stage.gui_get_hovered_control(), button, "uncovered")
+	var cover := ColorRect.new()
+	cover.position = button.get_global_rect().position
+	cover.size = button.size
+	stage.shell.add_child(cover)
+	await stage.frames()
+	_hover(stage, middle + Vector2(1, 0))
+	equal(stage.gui_get_hovered_control(), cover, "covered")
+
+
 func test_home_buttons_are_where_they_are_drawn() -> void:
 	for zoom in ZOOMS:
 		var stage := await _open_at(zoom)
 		await _sweep(stage, stage.shell, "home")
+
+
+func test_devices_and_settings_buttons_are_where_they_are_drawn() -> void:
+	for zoom in ZOOMS:
+		var stage := await _open_at(zoom, "devices")
+		stage.fixture.show_devices("connected")
+		await stage.frames(5)
+		await _sweep(stage, stage.shell, "devices")
+		stage.shell.go("settings")
+		await stage.frames(5)
+		await _sweep(stage, stage.shell, "settings")
 
 
 func test_home_popovers_by_pointer_and_escape() -> void:

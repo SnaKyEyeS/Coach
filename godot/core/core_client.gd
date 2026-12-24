@@ -149,6 +149,14 @@ func tell(service: String, message: Variant) -> void:
 		_flush()
 
 
+## Asks the host to start a service that has failed. There is no answer: its entry
+## in the `system` area goes when it runs again.
+func restart(service: String) -> void:
+	if _is_ready:
+		_say({"restart": {"service": service}})
+		_flush()
+
+
 ## The status that was told last.
 func status() -> String:
 	return _status

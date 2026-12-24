@@ -4,7 +4,10 @@ extends Control
 ## of `res://world/` (links to the worlds' own project, see the README), gives it
 ## the core's readings and the room the tiles leave, and lets it go when the
 ## ride ends. Without a world to show it draws a plain backdrop that says why.
-## The shell owns it, so that the ride screen can be made anew over it.
+## The shell owns one for as long as it lives, so that the ride screen can be
+## made anew over it, and so that the view never leaves the tree: a `WorldView`
+## that is taken out while it builds waits for its thread on the main loop, which
+## can wait for ever.
 
 ## The world is there, or it will not come.
 signal settled
@@ -19,6 +22,7 @@ var _colour := Color.TRANSPARENT
 var _view: Control
 var _note := ""
 var _ready_to_ride := false
+var _building := false
 
 
 ## Headless, as in the tests, there is nothing to draw with.
@@ -46,20 +50,29 @@ func show_world(id: String, name_of: String) -> void:
 		_note = "%s is not drawn here" % title
 		return
 	_note = "Building %s…" % title
-	_view = (load(SCENE) as PackedScene).instantiate()
-	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_view.progress.connect(func(value: float) -> void:
+	_building = true
+	if not _view:
+		_view = _make_view()
+	_view.visible = true
+	_view.prepare(id, "", str(ProjectSettings.get_setting("coach/world_quality", "full")))
+
+
+func _make_view() -> Control:
+	var view: Control = (load(SCENE) as PackedScene).instantiate()
+	view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	view.progress.connect(func(value: float) -> void:
 		_note = "Building %s… %d %%" % [title, int(value * 100.0)]
 		queue_redraw())
-	_view.world_ready.connect(func(_info: Dictionary) -> void:
+	view.world_ready.connect(func(_info: Dictionary) -> void:
 		_ready_to_ride = true
+		_building = false
 		settled.emit())
-	_view.error.connect(func(_message: String) -> void:
+	view.error.connect(func(_message: String) -> void:
 		_note = "%s cannot be shown. The ride goes on." % title
 		_drop()
 		settled.emit())
-	add_child(_view)
-	_view.prepare(id, "", str(ProjectSettings.get_setting("coach/world_quality", "full")))
+	add_child(view)
+	return view
 
 
 ## Whether the world declares a colour of its own for the panels.
@@ -85,12 +98,12 @@ static func _declared_colour(id: String) -> Color:
 
 
 func is_settled() -> bool:
-	return _view == null or _ready_to_ride
+	return not _building
 
 
 ## For every snapshot of the ride: the core's figures, as they are.
 func apply(live: Dictionary) -> void:
-	if not _view:
+	if not _view or not _view.visible:
 		return
 	var progress := str(live.get("progress", ""))
 	# Standing still costs nothing: the last picture stays.
@@ -125,16 +138,11 @@ func release() -> void:
 
 func _drop() -> void:
 	_ready_to_ride = false
+	_building = false
 	if _view:
 		_view.release()
-		remove_child(_view)
-		_view.queue_free()
-		_view = null
+		_view.visible = false
 	queue_redraw()
-
-
-func _exit_tree() -> void:
-	release()
 
 
 func _draw() -> void:

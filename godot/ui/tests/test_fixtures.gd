@@ -63,3 +63,41 @@ func test_every_screen_draws_the_golden_states() -> void:
 			await stage.frames()
 			check(stage.shell.screen.get_child_count() > 0, "%s with %s" % [screen, phase])
 			check(not stage.texts().contains("<null>"), "%s with %s shows a null" % [screen, phase])
+			if phase == "after the ride":
+				_shows_what_is_there(stage, screen)
+
+
+## The screen shows the states it was given, not merely something.
+func _shows_what_is_there(stage: Stage, screen: String) -> void:
+	var texts := stage.texts()
+	match screen:
+		"home":
+			var wanted := PackedStringArray()
+			for week in stage.fixture.object_of("calendar").weeks:
+				for day in week.days:
+					for card in day.cards:
+						wanted.append(str(card.title))
+			var shown := PackedStringArray()
+			for card in stage.shell.find_children("*", "BaseButton", true, false):
+				if card is SessionCard:
+					shown.append(str(card.card.title))
+			wanted.sort()
+			shown.sort()
+			equal(shown, wanted, "home has a card for every session and ride of its weeks")
+		"rider":
+			for figure in _figures(stage.fixture.object_of("rider")):
+				check(texts.contains(Format.plain(figure)), "rider shows the figure %s" % figure)
+
+
+## Every figure of the profile that has a value.
+func _figures(value: Variant) -> Array:
+	var found: Array = []
+	if value is Dictionary:
+		if value.has("field") and value.get("value") != null:
+			found.append(value.value)
+		for key in value:
+			found.append_array(_figures(value[key]))
+	elif value is Array:
+		for item in value:
+			found.append_array(_figures(item))
+	return found

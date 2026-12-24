@@ -84,7 +84,16 @@ if "--version" in sys.argv:
     print("9.9.9 (fake)")
     sys.exit(0)
 if sys.argv[1:2] == ["auth"]:
-    signed_out = os.path.exists(os.path.join(os.environ.get("HOME", ""), "fake-logged-out"))
+    marker = os.path.join(os.environ.get("HOME", ""), "fake-logged-out")
+    if sys.argv[2:3] == ["login"]:
+        # "right-code" signs in.
+        print("If the browser didn't open, visit: https://claude.example/oauth?state=abc")
+        print("Paste code here if prompted > ", end="", flush=True)
+        if sys.stdin.readline().strip() != "right-code":
+            sys.exit(1)
+        os.remove(marker)
+        sys.exit(0)
+    signed_out = os.path.exists(marker)
     print(json.dumps({"loggedIn": not signed_out}))
     sys.exit(1 if signed_out else 0)
 

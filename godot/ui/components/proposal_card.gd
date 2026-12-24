@@ -11,9 +11,8 @@ signal preview_toggled(id: String)
 
 ## `style` "coach" is the well of the coach panel; "profile" the accented card of
 ## the rider screen.
-## `freely`: it was carried out without asking.
 ## `preview` is what a waiting proposal would do, shown when `unfolded`.
-func _init(proposal: Dictionary, style := "coach", freely := false, preview := {},
+func _init(proposal: Dictionary, style := "coach", preview := {},
 		unfolded := false) -> void:
 	var in_coach := style == "coach"
 	theme_type_variation = "Well" if in_coach else "CardAccent"
@@ -34,7 +33,7 @@ func _init(proposal: Dictionary, style := "coach", freely := false, preview := {
 		box.add_child(UI.paragraph(why, "Muted", 1.5))
 	var id := str(proposal.get("id", ""))
 	if status != "pending":
-		_decided(box, proposal, id, freely)
+		_decided(box, proposal, id)
 		return
 	if not preview.is_empty() and (preview.get("plan") != null
 			or not Array(preview.get("sessions", [])).is_empty()):
@@ -55,7 +54,8 @@ func _init(proposal: Dictionary, style := "coach", freely := false, preview := {
 		box.add_child(UI.paragraph("Nothing in the profile changes until you accept.", "SmallMuted"))
 
 
-func _decided(box: Control, proposal: Dictionary, id: String, freely: bool) -> void:
+func _decided(box: Control, proposal: Dictionary, id: String) -> void:
+	var freely := bool(proposal.get("applied_without_asking", false))
 	var status := str(proposal.get("status", ""))
 	var said: String = {"accepted": "Done by your coach." if freely else "Applied.",
 		"declined": "Declined. Nothing changed.",

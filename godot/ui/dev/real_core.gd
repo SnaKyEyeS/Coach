@@ -7,7 +7,6 @@ const Client := preload("res://core/core_client.gd")
 
 var _out := ""
 var _data := ""
-var _worlds := ""
 var _stage: Stage
 var _bad := 0
 
@@ -20,8 +19,6 @@ func _ready() -> void:
 			client.data_directory = _data
 		elif argument.begins_with("--runtime="):
 			client.runtime_directory = argument.trim_prefix("--runtime=")
-		elif argument.begins_with("--worlds="):
-			_worlds = argument.trim_prefix("--worlds=")
 		elif argument.begins_with("--out="):
 			_out = argument.trim_prefix("--out=")
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -88,7 +85,71 @@ func _run() -> void:
 	await _until("the calendar again", func() -> bool: return _stage.shell.screen_name == "home")
 	await _shot("home-after")
 	await _in_a_world()
+	await _devices_and_settings()
 	await _interrupted()
+
+
+## The simulated devices are forgotten, found again and taken into use on the
+## Devices screen; a setting is changed and holds over a restart of the host.
+func _devices_and_settings() -> void:
+	_stage.shell.go("devices")
+	if not await _until("the devices", func() -> bool: return _says("Remembered") and _says("W")):
+		return
+	await _shot("devices")
+	var core := _stage.core
+	var remembered := func() -> Array: return core.object("devices").get("remembered", [])
+	var addresses: Array = remembered.call().map(func(d: Dictionary) -> String: return str(d.address))
+	for address in addresses:
+		await _click_key("forget " + address)
+	await _until("all forgotten", func() -> bool: return remembered.call().is_empty())
+	# A search under way does not tell of them again: a new one does.
+	var searching := func() -> bool: return core.object("devices").get("search") == "searching"
+	if searching.call():
+		await _click_key("search")
+	await _until("the search stopped", func() -> bool: return not searching.call() and _says("Search again"))
+	await _click_key("search")
+	await _until("found again", func() -> bool:
+		return core.object("devices").get("nearby", []).size() >= addresses.size(), 30.0)
+	await _shot("devices-found")
+	for address in addresses:
+		await _click_key("use " + address)
+	await _until("connected again, each with its use", func() -> bool:
+		var uses: Array = remembered.call().map(func(d: Dictionary) -> String:
+			return "%s %s" % [d.used_as, d.connection])
+		uses.sort()
+		return uses == ["heart_rate connected", "power connected", "trainer connected"], 40.0)
+	await _shot("devices-again")
+
+	_stage.shell.go("settings")
+	await _until("the settings", func() -> bool: return _says("WHERE YOUR DATA IS") and (_says("MB") or _says("kB")), 20.0)
+	await _click_key("coach.freedom=sessions")
+	await _until("changed", func() -> bool: return _setting("coach.freedom") == "sessions")
+	await _shot("settings")
+	var lock: Variant = JSON.parse_string(FileAccess.get_file_as_string(_data.path_join("host.lock")))
+	OS.kill(int(lock.pid))
+	await _until("the host gone", func() -> bool: return core.status() != "ready", 20.0)
+	await _until("another host", func() -> bool: return core.status() == "ready", 40.0)
+	await _until("the setting held", func() -> bool:
+		return _setting("coach.freedom") == "sessions" and _says("Sessions of the calendar"))
+	await _click_key("coach.freedom=nothing")
+	await _until("put back", func() -> bool: return _setting("coach.freedom") == "nothing")
+
+
+## A click where the button with this focus key is drawn.
+func _click_key(focus_key: String) -> void:
+	for node in _stage.shell.find_children("*", "BaseButton", true, false):
+		if str(node.get_meta("focus_key", "")) == focus_key and node.is_visible_in_tree():
+			var holder: Node = node.get_parent()
+			while holder and not holder is ScrollContainer:
+				holder = holder.get_parent()
+			if holder:
+				(holder as ScrollContainer).ensure_control_visible(node)
+				await _stage.frames(3)
+			_stage.click(node.get_global_rect().get_center())
+			await _stage.frames(5)
+			return
+	_bad += 1
+	_log("no button %s. The screen says:\n%s" % [focus_key, _stage.texts()])
 
 
 ## Accept, undo and decline on the rider page, with what the demo data proposes.
@@ -130,7 +191,7 @@ func _popovers() -> void:
 		await _shot("popover")
 		var publish := _stage.find_text("Publish to Strava") as Button
 		if publish.disabled:
-			_log("publishing is not available: " + publish.tooltip_text)
+			_log("publishing is not available, and the popover says why: %s" % _says("strava.com"))
 		else:
 			_press("Publish to Strava")
 			await _until("publication asked", func() -> bool: return _says("published to Strava") or _says("Published"))
@@ -164,10 +225,6 @@ func _popovers() -> void:
 
 ## A free ride in a world, chosen on the screen before the ride.
 func _in_a_world() -> void:
-	if _worlds.is_empty():
-		return
-	await _stage.core.act("set_setting", {"key": "worlds.directory", "value": _worlds})
-	await _stage.core.act("reload_worlds")
 	await _stage.core.act("choose", {"ride": "free"})
 	_stage.shell.go("start")
 	if not await _until("the worlds to choose from", func() -> bool: return _stage.find_text("The Larch Climb") != null, 30.0):
@@ -219,24 +276,24 @@ func _interrupted() -> void:
 		_log("not isolated from the network: the upload question is not tried")
 
 	# Discarded: nothing is added to the calendar.
+	var before := await _ridden()
 	if not await _break_off():
 		return
-	var before := _ridden()
 	_press("Discard it")
 	await _stage.frames(5)
 	await _shot("recover-discard")
 	_press("Yes, discard")
 	await _until("discarded", func() -> bool: return _stage.shell.screen_name == "home" and not _says("did not finish"))
-	if _ridden() != before:
+	if await _ridden() != before:
 		_log("a discarded ride is in the calendar")
 		_bad += 1
 
 	# Saved as it is: it is in the calendar, and can be sent from there.
 	if not await _break_off():
 		return
-	before = _ridden()
 	_press("Save it as it is")
-	await _until("saved as it is", func() -> bool: return _stage.shell.screen_name == "home" and _ridden() == before + 1, 30.0)
+	await _until("saved as it is", func() -> bool:
+		return _stage.shell.screen_name == "home" and _cards(true).size() == before + 1, 30.0)
 	await _shot("recover-saved")
 	if account:
 		await _upload_from_popover()
@@ -292,6 +349,8 @@ func _break_off() -> bool:
 
 ## How many rides the calendar shows.
 func _ridden() -> int:
+	_stage.shell.go("home")
+	await _stage.frames(5)
 	return _cards(true).size()
 
 
@@ -375,10 +434,35 @@ func _coach() -> void:
 	_press("How was last week?")
 	await _until("signed out is said", func() -> bool: return _says("not signed in"))
 	await _shot("coach-signed-out")
+	# The stand-in's sign-in: given up once, then finished with its code.
+	_press("Sign in")
+	await _until("the sign-in page", func() -> bool: return _says("claude.example/oauth"))
+	await _shot("coach-signing-in")
+	_press("Cancel")
+	await _until("cancelled", func() -> bool: return _says("You cancelled"))
+	_press("Sign in")
+	await _until("the page again", func() -> bool: return _says("claude.example/oauth"))
+	chat.code_draft = "right-code"
+	chat.send_code()
+	await _until("signed in", func() -> bool: return chat.readiness() == "ready" and _says("You are signed in"), 30.0)
+	await _shot("coach-signed-in")
+	# The restart the panel would send reaches the host, which has nothing to do.
+	_stage.core.restart("chat")
+	await _wait(1.0)
+	if _stage.core.status() != "ready" or FileAccess.get_file_as_string(_data.path_join("host.log")).contains("refused"):
+		_log("the host did not take the restart")
+		_bad += 1
+	FileAccess.open(marker, FileAccess.WRITE).close()
+	_press("×")
+	await _stage.frames(5)
+	_press("How was last week?")
+	await _until("signed out again", func() -> bool: return _says("not signed in"))
 	DirAccess.remove_absolute(marker)
 	# The panel has looked by itself when it opened; wait for the button to be back.
-	await _until("Check again can be pressed", func() -> bool: return _stage.find_text("Check again") != null)
-	_press("Check again")
+	await _until("Check again, or signed in already", func() -> bool:
+		return chat.readiness() == "ready" or _stage.find_text("Check again") != null)
+	if chat.readiness() != "ready":
+		_press("Check again")
 	await _until("signed in again", func() -> bool: return chat.readiness() == "ready")
 	await _failures()
 	_press("×")
@@ -395,11 +479,12 @@ func _failures() -> void:
 		["fake:no-model", "no_model", "Haiku"]]
 	for case in cases:
 		await _asked("Try this. " + case[0], case[0])
-		if not await _until("%s is said" % case[1], func() -> bool:
-				return not chat.is_busy and not chat.turns.is_empty()
-					and chat.turns[-1].get("kind", "") == case[1] and _says(case[2])):
+		var said := func() -> bool:
+			return (not chat.is_busy and not chat.turns.is_empty()
+				and chat.turns[-1].get("kind", "") == case[1] and _says(case[2]))
+		if not await _until("%s is said" % case[1], said):
 			continue
-		await _shot("coach-" + str(case[1]))
+		await _shot("coach-failed-" + str(case[1]))
 		if _count("Send again") > 1:
 			_log("an old failure still offers to send again")
 			_bad += 1

@@ -62,6 +62,14 @@ func _next(calendar: Dictionary) -> Control:
 
 func _coach(core: CoreProxy, chat: CoachChat, line: Variant) -> Control:
 	var parts: Array = []
+	if chat and chat.broken():
+		var gone := UI.paragraph(chat.broken(), "", 1.45)
+		gone.add_theme_color_override("font_color", Tokens.c("warning"))
+		parts.append(gone)
+		var again := UI.button("Start it again", "Pill", func() -> void: chat.restart())
+		again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		again.set_meta("focus_key", "start the coach again")
+		parts.append(again)
 	# The core's line of the coach; before there is one, the last thing said here.
 	var word := str(line.text) if line else (chat.last_word() if chat else "")
 	if word:

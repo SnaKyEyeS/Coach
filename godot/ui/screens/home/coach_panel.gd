@@ -25,6 +25,8 @@ var _stop: Button
 var _new: Button
 var _shape := ""
 var _streaming: RichTextLabel
+## Whether the end of the conversation is shown, and is to stay shown.
+var _at_end := true
 
 
 func _init(core: CoreProxy, chat: CoachChat) -> void:
@@ -44,6 +46,11 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	var inner := UI.margin(_messages, 18, 18)
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(inner)
+	var bar := _scroll.get_v_scroll_bar()
+	bar.changed.connect(func() -> void:
+		if _at_end:
+			bar.value = bar.max_value)
+	bar.value_changed.connect(func(value: float) -> void: _at_end = value >= bar.max_value - bar.page - 8.0)
 
 	_input.theme_type_variation = "Message"
 	_input.placeholder_text = "Ask your coach…"
@@ -88,7 +95,8 @@ func _submit() -> void:
 func _update() -> void:
 	_send.visible = not _chat.is_busy
 	_stop.visible = _chat.is_busy
-	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable"
+	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable" \
+		or not _chat.broken().is_empty()
 	_new.visible = not _chat.turns.is_empty() and not _chat.is_busy
 	var shape := _shape_now()
 	var last := _live_text()
@@ -97,6 +105,7 @@ func _update() -> void:
 	elif shape != _shape:
 		_shape = shape
 		_rebuild()
+	_at_end = true
 	_follow.call_deferred()
 
 
@@ -115,15 +124,13 @@ func _shape_now() -> String:
 		turns[-1].blocks[-1].text = ""
 	return str([turns, _chat.is_busy, _chat.status, _chat.is_checking, _chat.retrying,
 		_chat.is_available(), _chat.previews, _chat.unfolded, _core.object("proposals"),
-		_broken(), _model()])
+		_chat.broken(), _chat.signing_in.get("url"), _chat.signing_in.get("sent"), _chat.sign_in_said,
+		_coach_text(), _model()])
 
 
-## What the core says does not work of the coach's part of the app.
-func _broken() -> String:
-	for failure in _core.object("system").get("unavailable", []):
-		if str(failure.service) == "chat":
-			return str(failure.text)
-	return ""
+## What the core says keeps the coach away, or "".
+func _coach_text() -> String:
+	return Format.text(_core.object("system"), "coach_text")
 
 
 ## The setting that chooses the coach's model, or {}.
@@ -137,9 +144,8 @@ func _model() -> Dictionary:
 func _rebuild() -> void:
 	UI.clear(_messages)
 	_streaming = null
-	if _broken():
-		_messages.add_child(UI.paragraph(_broken(), "Muted", 1.45))
-	if not _chat.is_available():
+	var broken := _chat.broken()
+	if not _chat.is_available() and broken.is_empty():
 		var why := "Connecting to Coach…" if _core.status() != "ready" else \
 			"The coach is not part of this installation."
 		_messages.add_child(UI.paragraph(why, "Muted"))
@@ -161,7 +167,9 @@ func _rebuild() -> void:
 				_messages.add_child(UI.paragraph(turn.text, "SmallMuted"))
 			"app":
 				# What keeps the coach away is said below, in the rider's words.
-				if not (blocked and turn.get("kind", "") in ["not_installed", "not_logged_in"]):
+				var said_below: bool = (blocked and turn.get("kind", "") in ["not_installed", "not_logged_in"]) \
+					or (broken and turn.get("kind", "") == "not_running")
+				if not said_below:
 					_messages.add_child(_failure(turn, is_last))
 			"coach":
 				for block in turn.blocks:
@@ -181,7 +189,11 @@ func _rebuild() -> void:
 		if str(proposal.get("source", "")) == "coach":
 			cards += _add_proposal(str(proposal.id), shown)
 	_waiting_line()
-	if blocked:
+	# Said at the end, where the conversation stands.
+	if broken:
+		_messages.add_child(UI.panel("Well",
+			UI.vbox(10, [UI.paragraph(broken, "", 1.45), _start_again()])))
+	elif blocked:
 		_messages.add_child(_blocker(_chat.blocker()))
 
 
@@ -198,28 +210,79 @@ func _waiting_line() -> void:
 
 func _blocker(failure: Dictionary) -> Control:
 	var kind := str(failure.get("kind", ""))
-	var heading := "The coach cannot be reached"
-	var words := str(failure.get("message", ""))
-	var help := ""
-	if kind == "not_installed":
-		heading = "Claude Code is not installed"
-		words = "Your coach is Claude, reached through the Claude Code program with your Claude subscription. The app cannot install it for you yet: follow Anthropic's guide, which uses a terminal, then check again."
-		help = "How to install it"
-	elif kind == "not_logged_in":
-		heading = "Claude Code is not signed in"
-		words = "The app cannot sign you in yet. Open a terminal, run \"claude auth login\", finish in the browser it opens, then check again."
-		help = "How to sign in"
-	var buttons := UI.hbox(10)
-	var again := UI.button("Checking…" if _chat.is_checking else "Check again", "Primary",
+	# The core words what keeps the coach away; before it has, the chat's sentence.
+	var words := _coach_text() if _coach_text() else str(failure.get("message", ""))
+	var parts: Array = []
+	match kind:
+		"not_installed":
+			parts = [UI.paragraph("Claude Code is not installed", "Subtitle", 1.3),
+				UI.paragraph(words, "Muted", 1.45),
+				UI.paragraph("Anthropic's guide to installing it uses a terminal.", "SmallMuted", 1.45), _check_again(),
+				UI.button("How to install it", "", func() -> void: OS.shell_open(HELP))]
+		"not_logged_in":
+			parts = [UI.paragraph("Claude Code is not signed in", "Subtitle", 1.3)]
+			parts.append_array(_sign_in())
+			# The terminal stays the way that is known to work.
+			parts.append(UI.paragraph(words, "SmallMuted", 1.45))
+			parts.append(_check_again())
+		_:
+			parts = [UI.paragraph("The coach cannot be reached", "Subtitle", 1.3),
+				UI.paragraph(words, "Muted", 1.45), _check_again()]
+	return UI.panel("Well", UI.vbox(10, parts))
+
+
+func _check_again() -> Button:
+	var again := UI.button("Checking…" if _chat.is_checking else "Check again", "",
 		func() -> void: _chat.check())
 	again.disabled = _chat.is_checking
 	again.set_meta("focus_key", "check again")
-	buttons.add_child(UI.expand(again))
-	if help:
-		buttons.add_child(UI.expand(UI.button(help, "", func() -> void: OS.shell_open(HELP))))
-	var box := UI.vbox(10, [UI.paragraph(heading, "Subtitle", 1.3),
-		UI.paragraph(words, "Muted", 1.45), buttons])
-	return UI.panel("Well", box)
+	return again
+
+
+## Signing in from here: the button, then the page and the code it shows.
+func _sign_in() -> Array:
+	var parts: Array = []
+	if _chat.signing_in.is_empty():
+		if _chat.sign_in_said:
+			parts.append(UI.paragraph(_chat.sign_in_said, "", 1.45))
+		var start := UI.button("Sign in", "Primary", func() -> void: _chat.sign_in())
+		start.set_meta("focus_key", "sign in")
+		parts.append(start)
+		return parts
+	var url := str(_chat.signing_in.url)
+	if url.is_empty():
+		parts.append(UI.paragraph("Asking for the sign-in page…", "Muted"))
+	else:
+		parts.append(UI.paragraph("Sign in on this page, then put the code it shows here.", "Muted", 1.45))
+		# Only a web address is handed to the desktop.
+		if url.begins_with("https://"):
+			var open := LinkButton.new()
+			open.text = "Open the sign-in page"
+			open.pressed.connect(func() -> void: OS.shell_open(url))
+			parts.append(open)
+		var address := LineEdit.new()
+		address.text = url
+		address.editable = false
+		address.set_meta("focus_key", "sign-in address")
+		parts.append(address)
+		var code := LineEdit.new()
+		code.placeholder_text = "Code"
+		code.text = _chat.code_draft
+		code.set_meta("focus_key", "sign-in code")
+		code.text_changed.connect(func(text: String) -> void: _chat.code_draft = text)
+		code.text_submitted.connect(func(_text: String) -> void: _chat.send_code())
+		var send := UI.button("Checking the code…" if _chat.signing_in.sent else "Send code", "Primary",
+			func() -> void: _chat.send_code())
+		send.disabled = _chat.signing_in.sent
+		parts.append_array([code, send])
+	parts.append(UI.button("Cancel", "", func() -> void: _chat.cancel_sign_in()))
+	return parts
+
+
+func _start_again() -> Button:
+	var button := UI.button("Start it again", "Primary", func() -> void: _chat.restart())
+	button.set_meta("focus_key", "start the coach again")
+	return button
 
 
 ## What went wrong, and what can be done about it: an action where the app has
@@ -229,7 +292,9 @@ func _failure(turn: Dictionary, is_last: bool) -> Control:
 	words.add_theme_color_override("font_color", Tokens.c("warning"))
 	var box := UI.vbox(8, [words])
 	var remedy: String = turn.get("remedy", "") if is_last else ""
-	if BY_HAND.has(remedy):
+	if remedy == "restart":
+		box.add_child(_start_again())
+	elif BY_HAND.has(remedy):
 		box.add_child(UI.paragraph(BY_HAND[remedy], "SmallMuted", 1.45))
 	elif remedy == "choose_model" and not _model().is_empty():
 		box.add_child(_models(_model()))
@@ -304,8 +369,7 @@ func _add_proposal(id: String, shown: Dictionary) -> int:
 				shown[id] = true
 				if str(proposal.status) == "pending":
 					_chat.want_preview(id)
-				var card := ProposalCard.new(proposal, "coach", _chat.was_applied_freely(proposal),
-					_chat.previews.get(id, {}), _chat.unfolded.has(id))
+				var card := ProposalCard.new(proposal, "coach", _chat.previews.get(id, {}), _chat.unfolded.has(id))
 				card.preview_toggled.connect(_chat.unfold)
 				card.answered.connect(func(which: String, accept: bool) -> void:
 					_core.act("accept" if accept else "decline",

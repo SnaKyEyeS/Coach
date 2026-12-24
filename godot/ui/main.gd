@@ -16,8 +16,6 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--measure="):
 			add_child(load("res://ui/dev/measure.gd").new(shell, argument.trim_prefix("--measure=")))
-		elif argument.begins_with("--worlds="):
-			add_child(WorldsFolder.new(core, argument.trim_prefix("--worlds=")))
 		elif argument == "--check":
 			_check(core)
 

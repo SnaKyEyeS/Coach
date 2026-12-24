@@ -238,11 +238,29 @@ def plan_state():
 
 
 def settings():
-    items = [("interface.theme", "interface", "Theme", "system",
-              {"choice": [{"value": v, "label": v} for v in ("system", "dark", "light")]}),
-             ("interface.zoom", "interface", "Zoom", 100, {"integer": {"min": 50, "max": 300, "unit": "%"}})]
-    return {"items": [{"key": k, "group": g, "label": l, "help": "", "form": f, "default": v, "value": v,
-                       "is_set": False} for k, g, l, v, f in items]}
+    def options(*pairs):
+        return {"choice": [{"value": v, "label": label} for v, label in pairs]}
+
+    number = lambda low, high, unit: {"integer": {"min": low, "max": high, "unit": unit}}
+    items = [
+        ("coach.freedom", "What the coach may change without asking",
+         "Whatever is not covered here comes as a proposal that you accept or decline.", "nothing",
+         options(("nothing", "Nothing: always ask"), ("sessions", "Sessions of the calendar"),
+                 ("plan", "Sessions, workouts and plans"))),
+        ("coach.sees_live_ride", "Let the coach follow the ride",
+         "The coach can read power, heart rate and the step of the workout while you ride.", False, "toggle"),
+        ("ride.power_source", "Power measured by", "Whose power is shown, recorded and held to the target.",
+         "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
+        ("route.smoothing", "Smoothing of routes", "Over how many metres the altitudes are evened out.", 75,
+         number(0, 300, "m")),
+        ("sync.rides", "Send rides to intervals.icu", "What happens when a ride has been saved.", "ask",
+         options(("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never"))),
+        ("interface.theme", "Theme", "The colours of the app.", "system",
+         options(("system", "As the desktop"), ("dark", "Dark"), ("light", "Light"))),
+        ("interface.zoom", "Zoom", "The size of everything on the screen.", 100, number(50, 300, "%")),
+    ]
+    return {"items": [{"key": k, "group": k.split(".")[0], "label": l, "help": h, "form": f, "default": v,
+                       "value": v, "is_set": False} for k, l, h, v, f in items]}
 
 
 def ride_setup(world):
@@ -316,6 +334,9 @@ def core_words(data):
             one["planned"].update({"verdict": "as_planned", "verdict_text": "done as planned"})
     states["sync"].update({"compare_problem": None, "compared_unix_ms": None, "differences": []})
     states["rider"]["tests"] = []
+    states["system"] = {"coach": {"ready": {"subscription": "Team"}},
+                        "data_directory": "/home/rider/.local/share/coach", "data_size": "48 MB",
+                        "data_size_bytes": 48000000, "theme": "system", "unavailable": [], "zoom_percent": 100}
     states["worlds"] = worlds()
     states["settings"]["items"].append({
         "key": "coach.model", "group": "coach", "label": "The coach's model", "help": "", "default": "sonnet",
@@ -329,6 +350,7 @@ def core_words(data):
             lines.append({"date": None, "day": day if is_day else None, "text": text if is_day else change})
         one["lines"] = lines
         one["closed_because"] = None
+        one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
 

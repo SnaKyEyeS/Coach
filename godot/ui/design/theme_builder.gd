@@ -152,6 +152,11 @@ static func _inputs(theme: Theme) -> void:
 	for state in ["normal", "read_only"]:
 		theme.set_stylebox(state, "LineEdit", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 12, 8))
 	theme.set_stylebox("focus", "LineEdit", focus_ring(8))
+	theme.set_stylebox("panel", "PopupMenu", pad(box(Tokens.c("surface_float"), Tokens.c("line_strong")), 4, 4))
+	theme.set_stylebox("hover", "PopupMenu", box(Color(Tokens.c("text"), 0.1), Color.TRANSPARENT, 6))
+	for item in ["font_color", "font_hover_color"]:
+		theme.set_color(item, "PopupMenu", Tokens.c("text"))
+	theme.set_constant("v_separation", "PopupMenu", 12)
 	theme.set_type_variation("Message", "LineEdit")
 	theme.set_stylebox("normal", "Message", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 14, 8))
 	theme.set_color("font_color", "LineEdit", Tokens.c("text"))

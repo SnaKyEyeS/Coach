@@ -1,6 +1,9 @@
 extends RideWidget
 ## The step being ridden, the time left in it and what comes next.
 
+const HEIGHT := 102.0
+const PLACE_LINE := 26.0
+
 ## Over a world, what that is called; with the lap it stands above the clock.
 var place := ""
 
@@ -10,29 +13,20 @@ func key_of(d: Dictionary) -> String:
 		Format.span(d.get("step_left")), d.get("next_name"), d.get("next_target")])
 
 
-## "The Larch Climb · lap 2 · 0.5 km · 24.3 km/h · 130 m climbed"
+## Its height in design units: over a world the place has a line of its own.
+func design_height() -> float:
+	return HEIGHT + (PLACE_LINE if floating and place else 0.0)
+
+
 func _where(d: Dictionary) -> String:
-	if place.is_empty():
-		return ""
-	var parts := PackedStringArray([place])
-	if d.get("lap") != null:
-		parts.append("lap %d" % (int(d.lap) + 1))
-		if d.get("lap_distance_m") != null:
-			parts.append(Format.km(d.lap_distance_m))
-	elif d.get("distance_m") != null:
-		parts.append(Format.km(d.distance_m))
-	if d.get("speed_kmh") != null:
-		parts.append(Format.one_decimal(d.speed_kmh) + " km/h")
-	if d.get("climbed_m") != null:
-		parts.append(Format.whole(d.climbed_m, "m") + " climbed")
-	return " · ".join(parts)
+	return "" if place.is_empty() else place_words(place, d)
 
 
 func paint() -> void:
 	if live.is_empty():
 		return
 	if floating and place:
-		write(Vector2(size.x / 2.0, px(17)), _where(live), 12, Tokens.c("muted"), "regular",
+		write(Vector2(size.x / 2.0, px(27)), _where(live), 13, Tokens.c("muted"), "regular",
 			HORIZONTAL_ALIGNMENT_CENTER)
 	var left := px(29 if floating else 30)
 	var right := size.x - left
@@ -52,7 +46,7 @@ func paint() -> void:
 	if parts.size() == 2:
 		next_line = "%s · %s" % [next_name, parts[0]]
 		next_below = parts[1]
-	var top := 0.0 if floating else px(20)
+	var top := px(design_height() - HEIGHT) if floating else px(20)
 	if not floating:
 		var steps: Array = setup.get("steps", [])
 		if live.get("step") != null and not steps.is_empty():

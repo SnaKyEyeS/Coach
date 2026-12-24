@@ -8,28 +8,26 @@ func key_of(d: Dictionary) -> String:
 		d.get("power_source")])
 
 
-## Over a world the compact arrangement has a lower tile.
 func paint() -> void:
 	if not floating:
 		draw_set_transform(Vector2(0, rise(215)))
-	var small := floating and size.y < px(160)
-	var pad := px((22 if small else 25) if floating else 30)
+	var pad := px(pick(30, 25, 22))
 	var source := "trainer" if str(live.get("power_source", "")).to_lower().contains("trainer") else "pedals"
-	write(Vector2(pad, px((28 if small else 30) if floating else 35)), "POWER 3 S · " + source.to_upper(), 13,
+	write(Vector2(pad, px(pick(35, 30, 28))), "POWER 3 S · " + source.to_upper(), 13,
 		Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
-	var hero := (92 if small else 104) if floating else 150
-	var base := px(116 if small else 141) if floating else px(178)
+	var base := px(pick(178, 141, 116))
 	var power := Format.whole(live.get("power_3s_w"))
-	var w := write(Vector2(pad, base), power, hero, Tokens.c("text"), "medium",
-		HORIZONTAL_ALIGNMENT_LEFT, -2 if floating else -3)
-	var unit_at := pad + w + px((8 if small else 10) if floating else 14)
-	var unit_width := write(Vector2(unit_at, base), "W", (16 if small else 20) if floating else 24, Tokens.c("muted"))
+	var w := write(Vector2(pad, base), power, int(pick(150, 104, 92)), Tokens.c("text"), "medium",
+		HORIZONTAL_ALIGNMENT_LEFT, int(pick(-3, -2, -2)))
+	var unit_at := pad + w + px(pick(14, 10, 8))
+	var unit_width := write(Vector2(unit_at, base), "W", int(pick(24, 20, 16)), Tokens.c("muted"))
 	if live.get("target_w") == null:
 		return
 	var zone: Variant = live.get("target_zone")
 	var word := _adherence(live.get("adherence"))
 	if floating:
 		# Right aligned in the panel: the chip, the target and how it goes.
+		# The baselines of this column: chip, "TARGET", the watts, the word, its dot.
 		var rows := [15, 28, 82, 116, 110] if small else [61, 75, 119, 146, 140]
 		var right := size.x - pad
 		var chip_width := advance("Z%d" % int(zone if zone else 1), 12, "semibold") + px(16)
@@ -37,12 +35,12 @@ func paint() -> void:
 			chip(Vector2(right - chip_width, px(rows[0])), zone, false)
 		write(Vector2(right - chip_width - px(8), px(rows[1])), "TARGET", 13, Tokens.c("muted"),
 			"regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
-		var uw := write(Vector2(right, px(rows[2])), "W", 16 if small else 18, Tokens.c("muted"), "regular",
+		var uw := write(Vector2(right, px(rows[2])), "W", int(pick(18, 18, 16)), Tokens.c("muted"), "regular",
 			HORIZONTAL_ALIGNMENT_RIGHT)
 		write(Vector2(right - uw - px(8), px(rows[2])), Format.whole(live.target_w), 40,
 			Tokens.c("text_soft"), "medium", HORIZONTAL_ALIGNMENT_RIGHT)
 		if word:
-			var tw := write(Vector2(right, px(rows[3])), word[0], 17 if small else 18, word[1], "regular",
+			var tw := write(Vector2(right, px(rows[3])), word[0], int(pick(18, 18, 17)), word[1], "regular",
 				HORIZONTAL_ALIGNMENT_RIGHT)
 			Draw.dot(self, Vector2(right - tw - px(14), px(rows[4])), px(6), word[1])
 		return

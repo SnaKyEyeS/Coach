@@ -146,6 +146,17 @@ func test_the_world_is_behind_the_screen_and_let_go_with_the_ride() -> void:
 	ProjectSettings.set_setting("coach/world_layout", "approved")
 
 
+func test_over_a_world_faded_numbers_keep_their_panels() -> void:
+	var stage := await _riding(Vector2i(1440, 810), true)
+	stage.fixture.set_status("lost")
+	await stage.frames(5)
+	var layout := _layout(stage)
+	var panels := layout.find_children("*", "Panel", false, false)
+	check(panels.size() >= 5, "a panel for the header, the tiles and the foot")
+	check(layout.power.modulate.a < 1.0, "the number fades")
+	check(panels.all(func(p: Control) -> bool: return p.modulate.a == 1.0), "its panel does not")
+
+
 func test_the_panels_over_a_world_without_a_colour_are_neutral() -> void:
 	var slot := WorldSlot.new()
 	slot.show_world("no_such_world", "Nowhere")

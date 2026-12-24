@@ -22,14 +22,13 @@ func key_of(d: Dictionary) -> String:
 func paint() -> void:
 	if not floating:
 		draw_set_transform(Vector2(0, rise(215)))
-	var small := floating and not framed
-	var pad := px((22 if small else 25) if floating else 30)
-	var caption_base := px((28 if small else 30) if floating else 35)
+	var pad := px(pick(30, 25, 22))
+	var caption_base := px(pick(35, 30, 28))
 	var w := write(Vector2(pad, caption_base), caption, 13, Tokens.c("muted"), "regular",
 		HORIZONTAL_ALIGNMENT_LEFT, 1)
 	if zone_field and live.get(zone_field) != null:
 		chip(Vector2(pad + w + px(10), caption_base - px(13.5)), live[zone_field], true)
-	var base := px(116 if small else 141) if floating else px(178)
-	var value := write(Vector2(pad, base), Format.whole(live.get(field)), (80 if small else 104) if floating else 132,
-		Tokens.c("text"), "medium", HORIZONTAL_ALIGNMENT_LEFT, -2 if floating else -3)
-	write(Vector2(pad + value + px(8 if small else 14), base), unit, (16 if small else 20) if floating else 24, Tokens.c("muted"))
+	var base := px(pick(178, 141, 116))
+	var value := write(Vector2(pad, base), Format.whole(live.get(field)), int(pick(132, 104, 80)),
+		Tokens.c("text"), "medium", HORIZONTAL_ALIGNMENT_LEFT, int(pick(-3, -2, -2)))
+	write(Vector2(pad + value + px(pick(14, 14, 8)), base), unit, int(pick(24, 20, 16)), Tokens.c("muted"))

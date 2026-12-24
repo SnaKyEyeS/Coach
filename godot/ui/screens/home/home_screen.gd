@@ -18,7 +18,7 @@ var _popover: Popover
 
 
 func watched() -> Array[String]:
-	return ["calendar", "plan", "review", "proposals"]
+	return ["calendar", "plan", "review", "proposals", "system"]
 
 
 func layout_key() -> String:
