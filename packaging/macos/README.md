@@ -4,7 +4,7 @@
 nix build .#macos --cores 2        # result/Coach-macos-arm64.zip: Coach.app and README.txt
 ```
 
-Built on Linux, no Mac needed; about ten minutes the first time. Send the zip as it is.
+Built on Linux, no Mac needed; about a quarter of an hour the first time. Send the zip as it is.
 Neither `./coach` nor the development shell builds or fetches any of this.
 
 - **For:** Macs with Apple Silicon, macOS 14 or later. nixpkgs has nothing for Intel any
