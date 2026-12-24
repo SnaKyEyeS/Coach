@@ -1,0 +1,367 @@
+//! A bot: from what it sees to the power and the line that it wants.
+//!
+//! It does so at two rates. About once a second it makes up its mind what it is up to
+//! ([`mind`]): that is its [`Intent`]. At every step it does what that takes, in watts,
+//! brakes and a line across the road; this is what is here.
+//!
+//! What it knows is what a rider knows: where the others are and how fast, the road, and
+//! its own legs. It does not know which of the others is a person, and nothing in here asks
+//! for the style: the [`Traits`] are numbers.
+
+mod mind;
+
+use core::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use super::chance::Chance;
+use super::drive::{Drive, Rolling, reach};
+use super::legs::Legs;
+use super::plan::Style;
+use super::resolve::{ResolvedAttack, ResolvedBot};
+use super::road::{Road, by_gradient};
+use super::shelter::BICYCLE_LENGTH;
+use super::sight::{Seen, Sight};
+use super::style::Traits;
+
+/// How far from the middle one rides who falls back beside a bunch, in metres.
+const BESIDE_THE_BUNCH: f64 = 1.6;
+/// How much slower than the bunch he is, in m/s.
+const FALLING_BACK: f64 = 1.2;
+/// How much faster than the bunch one is who comes to its front, in m/s.
+const COMING_THROUGH: f64 = 1.0;
+/// The most he gives for it, as a multiple of his FTP.
+const NO_HURRY: f64 = 1.35;
+/// For so long after he has come to the front, in seconds, one takes care that the others
+/// can follow. For every metre that the next one is further behind than this, he is so many
+/// m/s slower than him.
+const TAKING_OVER: f64 = 20.0;
+const EASY_GAP: f64 = 1.2;
+const WAITING: f64 = 0.2;
+/// How far behind the foremost one rides who works beside him, in metres.
+const HALF_A_WHEEL: f64 = 0.3;
+/// How easily a bot rides once it is home, as a multiple of its FTP.
+const ROLLING_OUT: f64 = 0.5;
+
+/// The most that a bot gives to get to the wheel of one who attacks, as a multiple of its
+/// FTP.
+const ANSWERING: f64 = 2.2;
+/// This long before the line a bot stops sparing itself.
+const FINALE: Duration = Duration::from_secs(40);
+/// With less of the reserve than this, from 0 to 1, a bot no longer rides in the wind above
+/// its critical power, and is careful on a wheel.
+const TIRED: f64 = 0.35;
+/// With less than this it lets a wheel go rather than ride above critical power: the rest is
+/// for the finish.
+const EMPTY: f64 = 0.15;
+
+/// What everything a bot decides on is taken from: the state at the start of a step.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Moment<'a> {
+    pub(super) sight: Sight<'a>,
+    pub(super) road: &'a Road,
+    pub(super) rolling: Rolling<'a>,
+    /// Since the start of the race.
+    pub(super) now_s: f64,
+}
+
+/// What a rider wants to do in a step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Wish {
+    pub(super) drive: Drive,
+    pub(super) line_m: f64,
+}
+
+/// What a bot is up to.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Intent {
+    /// To ride with the others: on a wheel if it has one, else at the front or alone.
+    Ride,
+    /// To take its turn in the wind, past the others.
+    ComeThrough { until_s: f64, file_m: f64 },
+    /// To get back into the shelter after a turn in the wind.
+    FallBack,
+    /// To get away.
+    Attack {
+        power_w: f64,
+        until_s: f64,
+        is_ordered: bool,
+    },
+    /// To stay away, alone.
+    Away,
+    /// To get to the wheel of one who attacks.
+    Answer { rider: usize, until_s: f64 },
+    /// To give all that is left up to the line.
+    Sprint,
+    /// Nothing more: it has finished.
+    Home,
+}
+
+/// One bot, as it is now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Bot {
+    style: Style,
+    ftp_w: f64,
+    legs: Legs,
+    chance: Chance,
+    /// Its orders to attack that are still to come, the next one last.
+    orders: Vec<ResolvedAttack>,
+    /// How long before the line it will sprint, in seconds.
+    sprint_s: f64,
+    /// The gap that it keeps behind a wheel, in metres.
+    gap_m: f64,
+    intent: Intent,
+    /// The wheel it sits on, or is on its way to.
+    wheel: Option<usize>,
+    /// The line it is on its way to.
+    line_m: f64,
+    /// The one of the two lines of a bunch that it takes at the front.
+    file_m: f64,
+    /// Who leads its group, and since when.
+    leader: Option<usize>,
+    leader_since_s: f64,
+    /// The power it sets when it is in the wind, on the level, in watts.
+    tempo_w: f64,
+    /// Since when it has its turn in the wind, and until when that lasts.
+    turn_since_s: Option<f64>,
+    turn_until_s: Option<f64>,
+    /// Attacks that it has let go: whose, and until when that holds.
+    let_go: Vec<(usize, f64)>,
+}
+
+impl Bot {
+    pub(super) fn new(bot: &ResolvedBot, mut chance: Chance, line_m: f64) -> Self {
+        let traits = bot.style.traits();
+        let mut orders = bot.attacks.clone();
+        orders.reverse();
+        Self {
+            style: bot.style,
+            ftp_w: bot.ftp_w,
+            legs: traits.legs(bot.ftp_w),
+            orders,
+            sprint_s: chance.between(traits.sprint_s.0, traits.sprint_s.1),
+            gap_m: chance.between(0.5, 0.9),
+            chance,
+            intent: Intent::Ride,
+            wheel: None,
+            line_m,
+            file_m: line_m,
+            leader: None,
+            leader_since_s: 0.0,
+            tempo_w: bot.ftp_w,
+            turn_since_s: None,
+            turn_until_s: None,
+            let_go: Vec::new(),
+        }
+    }
+
+    fn traits(&self) -> &'static Traits {
+        self.style.traits()
+    }
+
+    #[cfg(test)]
+    pub(super) fn legs(&self) -> &Legs {
+        &self.legs
+    }
+
+    pub(super) fn legs_mut(&mut self) -> &mut Legs {
+        &mut self.legs
+    }
+
+    /// Whether the others see it go back through the bunch.
+    pub(super) fn falls_back(&self) -> bool {
+        self.intent == Intent::FallBack
+    }
+
+    /// Whether the others see it go past them to the front.
+    pub(super) fn comes_through(&self) -> bool {
+        matches!(self.intent, Intent::ComeThrough { .. })
+    }
+
+    /// Whether the others see it attack.
+    pub(super) fn attacks(&self) -> bool {
+        matches!(self.intent, Intent::Attack { .. })
+    }
+
+    /// What it wants to do in this step.
+    pub(super) fn act(&mut self, at: &Moment<'_>) -> Wish {
+        let sight = &at.sight;
+        let speed = at.rolling.speed;
+        let wanted = match self.intent {
+            Intent::Ride => match self.seen(at, self.wheel) {
+                Some(wheel) => self.sit_on(at, wheel, 2.0, self.willing(at)),
+                None => self.lead(at),
+            },
+            Intent::FallBack => match self.seen(at, self.wheel) {
+                Some(wheel) => self.sit_on(at, wheel, 1.0, self.willing(at)),
+                None => self.fall_back(at),
+            },
+            Intent::Answer { rider, .. } => match self.seen(at, Some(rider)) {
+                Some(other) => {
+                    let most = self.legs.most(Duration::from_secs(20));
+                    self.sit_on(at, other, 3.5, most.min(ANSWERING * self.ftp_w))
+                }
+                None => self.lead(at),
+            },
+            Intent::ComeThrough { .. } => {
+                let bunch = sight.leader().map_or(speed, |(_, leader)| leader.speed);
+                let gain = reach(speed, bunch + COMING_THROUGH);
+                let most = self.legs.most(Duration::from_secs(120));
+                Wish {
+                    drive: at
+                        .rolling
+                        .gain(gain)
+                        .at_most(most.min(NO_HURRY * self.ftp_w)),
+                    line_m: sight.open_line(speed + COMING_THROUGH, self.line_m),
+                }
+            }
+            Intent::Attack { power_w, .. } => Wish {
+                drive: Drive::power(power_w),
+                line_m: sight.open_line(speed + 1.0, self.line_m),
+            },
+            Intent::Away => Wish {
+                drive: Drive::power(self.in_the_wind(at)),
+                line_m: self.file_m,
+            },
+            Intent::Sprint => Wish {
+                drive: Drive::power(self.legs.most(self.up_to_the_line(at))),
+                line_m: sight.open_line(speed + 1.0, self.line_m),
+            },
+            Intent::Home => Wish {
+                drive: Drive::power(ROLLING_OUT * self.ftp_w),
+                line_m: sight.mine().place.aside_m,
+            },
+        };
+        self.line_m = wanted.line_m;
+        let drive = match sight.in_the_way(sight.mine().place.aside_m) {
+            Some((_, other)) => {
+                let slower = at.rolling.gain(sight.wheel(other).keep_off(speed));
+                wanted.drive.or_slower(slower)
+            }
+            None => wanted.drive,
+        };
+        Wish { drive, ..wanted }
+    }
+
+    fn seen<'a>(&self, at: &Moment<'a>, rider: Option<usize>) -> Option<&'a Seen> {
+        at.sight.riders.get(rider?)
+    }
+
+    /// How long it still takes to the line at this speed.
+    fn up_to_the_line(&self, at: &Moment<'_>) -> Duration {
+        let left = at.road.finish_m() - at.sight.mine().place.along_m;
+        Duration::from_secs_f64((left / at.rolling.speed.max(3.0)).clamp(0.5, 600.0))
+    }
+
+    /// To a wheel, and on it.
+    fn sit_on(&self, at: &Moment<'_>, wheel: &Seen, closing: f64, most_w: f64) -> Wish {
+        let sight = &at.sight;
+        let speed = at.rolling.speed;
+        let gain = sight.wheel(wheel).follow(speed, self.gap_m, closing);
+        let is_between = |line: f64| {
+            let nearest = sight.in_the_way(line);
+            nearest.is_some_and(|(_, other)| sight.ahead(other) < sight.ahead(wheel) - 0.1)
+        };
+        let line_m = if is_between(wheel.place.aside_m) || is_between(sight.mine().place.aside_m) {
+            sight.open_line(speed + 0.5, self.line_m)
+        } else {
+            wheel.place.aside_m
+        };
+        Wish {
+            drive: at.rolling.gain(gain).at_most(most_w),
+            line_m,
+        }
+    }
+
+    /// In the wind: alone, at the front, or beside the one who is.
+    fn lead(&self, at: &Moment<'_>) -> Wish {
+        match at.sight.leader() {
+            Some((_, leader)) => {
+                let level = HALF_A_WHEEL - BICYCLE_LENGTH;
+                let gain = at.sight.wheel(leader).follow(at.rolling.speed, level, 2.0);
+                Wish {
+                    drive: at.rolling.gain(gain).at_most(self.willing(at)),
+                    line_m: at.sight.file(Some(leader)),
+                }
+            }
+            None => {
+                let drive = Drive::power(self.in_the_wind(at));
+                let drive = match self.brought_along(at) {
+                    Some((behind, gap)) => {
+                        let wanted = behind.speed + WAITING * (EASY_GAP - gap);
+                        let gain = reach(at.rolling.speed, wanted);
+                        drive.or_slower(at.rolling.gain(gain).without_brakes())
+                    }
+                    None => drive,
+                };
+                Wish {
+                    drive,
+                    line_m: self.file_m,
+                }
+            }
+        }
+    }
+
+    /// The next one behind and his gap, if he may lose the wheel of this bot, which has just
+    /// come to the front: whoever takes over does not ride away from those he works for.
+    fn brought_along<'a>(&self, at: &Moment<'a>) -> Option<(&'a Seen, f64)> {
+        let is_new = self
+            .turn_since_s
+            .is_some_and(|since_s| at.now_s < since_s + TAKING_OVER);
+        let next = at.sight.next_behind().filter(|_| is_new)?;
+        let gap = -at.sight.ahead(next) - BICYCLE_LENGTH;
+        (EASY_GAP..8.0).contains(&gap).then_some((next, gap))
+    }
+
+    /// Aside, and then slower than the bunch until it has passed.
+    fn fall_back(&self, at: &Moment<'_>) -> Wish {
+        let sight = &at.sight;
+        let aside = sight.mine().place.aside_m;
+        let bunch = sight
+            .group()
+            .filter(|(_, other)| !other.falls_back)
+            .map(|(_, other)| other.speed)
+            .fold(f64::MAX, f64::min);
+        let most = self.in_the_wind(at);
+        let is_out_of_the_way = aside.abs() > BESIDE_THE_BUNCH - 0.5;
+        Wish {
+            drive: if is_out_of_the_way && bunch < f64::MAX {
+                let gain = reach(at.rolling.speed, (bunch - FALLING_BACK).max(1.0));
+                at.rolling.gain(gain).at_most(most)
+            } else {
+                Drive::power(most)
+            },
+            line_m: BESIDE_THE_BUNCH.copysign(aside),
+        }
+    }
+
+    /// The power in the wind on this gradient.
+    fn in_the_wind(&self, at: &Moment<'_>) -> f64 {
+        let wanted = self.tempo_w * by_gradient(at.rolling.gradient);
+        // The last part of the reserve is not for this.
+        if self.legs.freshness() < TIRED {
+            wanted.min(0.97 * self.legs.critical_power_w())
+        } else {
+            wanted.min(self.legs.most(Duration::from_secs(120)))
+        }
+    }
+
+    /// The most that it is willing to give to stay on a wheel.
+    fn willing(&self, at: &Moment<'_>) -> f64 {
+        let freshness = self.legs.freshness();
+        let left = self.up_to_the_line(at);
+        if left < FINALE {
+            // There is nothing to keep it for.
+            self.legs.most(left)
+        } else if freshness > TIRED {
+            let most = self.legs.most(Duration::from_secs(45));
+            most.min(self.traits().stays.at(at.rolling.gradient) * self.ftp_w)
+        } else if freshness > EMPTY {
+            self.legs.most(Duration::from_secs(240))
+        } else {
+            self.legs.critical_power_w()
+        }
+    }
+}

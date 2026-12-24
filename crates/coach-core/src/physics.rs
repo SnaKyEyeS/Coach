@@ -438,6 +438,12 @@ impl RidingParameters {
         low
     }
 
+    /// The work of the legs that takes rider and bicycle so many metres higher, in joules.
+    #[must_use]
+    pub fn work_to_lift(&self, metres: f64) -> f64 {
+        self.mass * GRAVITY * metres / self.efficiency
+    }
+
     /// What the wheel has to push with, in newtons.
     fn force_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
         let slope = (f64::from(gradient.0) / 100.0).atan();
@@ -703,6 +709,8 @@ mod sheltered_tests {
         assert!((own.braking_at(10.0, flat, 1.0, -1.0) - 58.662).abs() < 0.01);
         assert_eq!(own.braking_at(10.0, flat, 1.0, 0.0), 0.0);
         assert!((own.steady_speed(233.0, flat, 1.0) - 10.0).abs() < 0.001);
+        // 784.532 N · 10 m / 0.976
+        assert!((own.work_to_lift(10.0) - 8038.2).abs() < 0.1);
         assert!(own.steady_speed(0.0, GradePercent(5.0), 1.0) < 1e-6);
         assert!(own.steady_speed(300.0, GradePercent(-20.0), 1.0) > 21.999);
     }

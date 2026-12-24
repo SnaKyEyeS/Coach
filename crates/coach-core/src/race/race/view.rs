@@ -1,0 +1,140 @@
+//! What there is to see of a race: numbers for screens and for the ride, nothing kept.
+
+use super::{HUMAN, Race, front_to_back};
+use crate::race::groups::Groups;
+use crate::race::hold::Stance;
+use crate::race::result::{Ranked, RiderId, ranking};
+use crate::race::shelter::{BICYCLE_LENGTH, Place, gradient_saved};
+use crate::units::{GradePercent, Watts};
+
+/// A rider as others see him, in numbers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RiderView {
+    /// His place in the race, his distance, and his time once he has finished.
+    pub ranked: Ranked,
+    /// Where he is on the road.
+    pub place: Place,
+    /// His speed in m/s.
+    pub speed: f64,
+    /// His power.
+    pub power: Watts,
+    /// The share of the air drag that he feels.
+    pub drag_share: f64,
+    /// His group, counted from the front of the race; none once he has finished.
+    pub group: Option<usize>,
+    /// How far behind the first of the race he is: in metres, 0 once he has finished, ...
+    pub gap_m: f64,
+    /// ... and in seconds.
+    pub gap_s: f64,
+}
+
+/// What the ride needs to know about the human.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HumanView {
+    /// The gradient of the road where he is.
+    pub gradient: GradePercent,
+    /// The share of the air drag that he feels.
+    pub drag_share: f64,
+    /// What his shelter is worth as a gradient: to be taken off the road's before the
+    /// trainer is told.
+    pub gradient_saved: GradePercent,
+    /// Whether he is kept on a wheel, or goes past.
+    pub stance: Stance,
+    /// The wheel ahead of him that he holds, or is lined up behind.
+    pub wheel: Option<WheelView>,
+    /// What the account of holding a wheel has in it, in joules.
+    pub kept_j: f64,
+}
+
+/// The wheel that the human rides behind.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WheelView {
+    /// Whose it is.
+    pub rider: RiderId,
+    /// How far ahead it is, in metres.
+    pub gap_m: f64,
+    /// What it takes to stay there at its present speed, in watts.
+    pub power_w: f64,
+}
+
+impl Race {
+    /// The order of the race as it is now, the first one first; once it is over, the result.
+    #[must_use]
+    pub fn ranking(&self) -> Vec<Ranked> {
+        let riders = self.state.riders.iter().enumerate();
+        ranking(riders.map(|(index, rider)| {
+            let distance_m = rider.bike.distance().0;
+            (RiderId::at(index), rider.finished_s, distance_m)
+        }))
+    }
+
+    /// Every rider, in the order of [`ranking`](Self::ranking).
+    #[must_use]
+    pub fn riders(&self) -> Vec<RiderView> {
+        let state = &self.state;
+        let seen = state.seen();
+        let groups = Groups::new(&front_to_back(&seen), &seen);
+        let ranking = self.ranking();
+        let first = ranking.first().copied();
+        let now_s = state.now_s();
+        let view = |ranked: Ranked| {
+            let index = ranked.rider.index();
+            let rider = state.riders.get(index)?;
+            let first_time_s = first.and_then(|first| first.time_s);
+            let first_m = first.map_or(0.0, |first| first.distance_m);
+            let (gap_m, gap_s) = match (rider.finished_s, first_time_s) {
+                (Some(time_s), Some(first_s)) => (0.0, time_s - first_s),
+                _ => {
+                    let front_m = first_time_s.map_or(first_m, |_| state.finish_m);
+                    let since = now_s - state.first_by.at(ranked.distance_m);
+                    (front_m - ranked.distance_m, since)
+                }
+            };
+            Some(RiderView {
+                ranked,
+                place: rider.place(),
+                speed: rider.bike.state().speed_mps,
+                power: Watts(rider.power_w),
+                drag_share: rider.drag_share,
+                group: groups.of(index),
+                gap_m: gap_m.max(0.0),
+                gap_s: gap_s.max(0.0),
+            })
+        };
+        ranking.into_iter().filter_map(view).collect()
+    }
+
+    /// The groups on the road, the foremost first, and the foremost rider of each first.
+    /// Who has finished is in none.
+    #[must_use]
+    pub fn groups(&self) -> Vec<Vec<RiderId>> {
+        let seen = self.state.seen();
+        let groups = Groups::new(&front_to_back(&seen), &seen);
+        let riders = |group: &Vec<usize>| group.iter().map(|index| RiderId::at(*index)).collect();
+        groups.all().iter().map(riders).collect()
+    }
+
+    /// The human, for the ride and its trainer.
+    #[must_use]
+    pub fn human(&self) -> HumanView {
+        let hold = &self.state.hold;
+        let rider = &self.state.riders[HUMAN];
+        let (bike, along_m) = (&rider.bike, rider.bike.distance().0);
+        let ahead = hold.wheel().and_then(|index| {
+            let wheel = self.state.riders.get(index)?;
+            Some(WheelView {
+                rider: RiderId::at(index),
+                gap_m: wheel.bike.distance().0 - along_m - BICYCLE_LENGTH,
+                power_w: hold.need_w(),
+            })
+        });
+        HumanView {
+            gradient: self.road.gradient(along_m),
+            gradient_saved: gradient_saved(rider.drag_share, bike.speed(), bike.parameters()),
+            drag_share: rider.drag_share,
+            stance: hold.stance(),
+            wheel: ahead,
+            kept_j: hold.kept_j(),
+        }
+    }
+}

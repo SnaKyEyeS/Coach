@@ -1,0 +1,560 @@
+//! The rules of a race, one by one. Those of the design are: alone is alone (1), the same
+//! race is the same (2), no free energy for a bot (3) nor for the human who holds a wheel (4,
+//! more of it in `hold`), two bots are never in the same place (5), everything is a number
+//! (6), and a saved race goes on as it was (7).
+#![allow(clippy::unwrap_used)]
+
+use proptest::prelude::*;
+
+use super::*;
+use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
+use crate::units::Metres;
+
+const SECOND: Duration = Duration::from_secs(1);
+
+const STYLES: [Style; 5] = [
+    Style::Steady,
+    Style::Climber,
+    Style::Sprinter,
+    Style::Attacker,
+    Style::WheelSucker,
+];
+
+fn human() -> RidingParameters {
+    RidingParameters::default().with_rider(70.0)
+}
+
+fn road(stretches: &[(f64, f32)]) -> Course {
+    let stretches: Vec<_> = stretches
+        .iter()
+        .map(|(metres, percent)| (Metres(*metres), GradePercent(*percent)))
+        .collect();
+    Course::from_gradients(&stretches).unwrap()
+}
+
+/// 600 m level, 500 m up, 400 m down and 500 m level.
+fn hill() -> Course {
+    road(&[(600.0, 0.0), (500.0, 6.0), (400.0, -7.0), (500.0, 0.0)])
+}
+
+fn bot(number: usize, watts_per_kg: f64, style: Style) -> BotPlan {
+    BotPlan {
+        name: format!("Bot {number}"),
+        level: Level::WattsPerKg(watts_per_kg),
+        mass_kg: None,
+        style,
+        orders: Vec::new(),
+    }
+}
+
+fn plan(seed: u32, bots: Vec<BotPlan>) -> RacePlan {
+    RacePlan {
+        name: "Test".to_owned(),
+        seed,
+        laps: 1,
+        bots,
+        groups: Vec::new(),
+    }
+}
+
+fn start(plan: &RacePlan, course: &Course) -> Race {
+    let resolved = plan.resolve(Watts(250), 70.0, course).unwrap();
+    Race::new(&resolved, course.clone(), human())
+}
+
+/// So many equal bots on this course.
+fn equal(seed: u32, count: usize, course: &Course) -> Race {
+    let bots = (0..count).map(|n| bot(n, 3.5, Style::Steady)).collect();
+    start(&plan(seed, bots), course)
+}
+
+/// The race to the last bit. What is written holds every number exactly.
+fn written(race: &Race) -> String {
+    serde_json::to_string(race.state()).unwrap()
+}
+
+/// Whether two bots are in the same place.
+fn collision(race: &Race) -> Option<(usize, usize)> {
+    let bots = &race.state.riders[1..];
+    (0..bots.len())
+        .flat_map(|one| (0..one).map(move |other| (one, other)))
+        .find(|(one, other)| {
+            let (one, other) = (bots[*one].place(), bots[*other].place());
+            (one.along_m - other.along_m).abs() < BICYCLE_LENGTH - 1e-6
+                && (one.aside_m - other.aside_m).abs() < super::super::sight::APART - 1e-9
+        })
+}
+
+/// Any plan that is allowed, on the hill.
+fn any_plan() -> impl Strategy<Value = RacePlan> {
+    let order = (0.0..1999.0, 100.0..600.0, 5_u32..120).prop_map(|(start, strength, seconds)| {
+        Order::Attack(Attack {
+            start: AttackStart::DistanceM(start),
+            strength_percent_own_ftp: strength,
+            duration_s: seconds,
+        })
+    });
+    let bot = (
+        1.0..8.0,
+        prop::option::of(30.0..200.0),
+        prop::sample::select(&STYLES),
+        prop::collection::vec(order, 0..3),
+    );
+    let bots = prop::collection::vec(bot, 1..=20);
+    (any::<u32>(), bots).prop_map(|(seed, bots)| {
+        let bots = bots.into_iter().enumerate();
+        let bots = bots.map(|(number, (level, mass_kg, style, orders))| BotPlan {
+            mass_kg,
+            orders,
+            ..self::bot(number, level, style)
+        });
+        plan(seed, bots.collect())
+    })
+}
+
+/// Any power, and for how many milliseconds: also none, spikes, and nonsense.
+fn any_riding() -> impl Strategy<Value = Vec<(i16, u64)>> {
+    let power = prop_oneof![
+        4 => 100_i16..400,
+        1 => Just(0_i16),
+        1 => 800_i16..2000,
+        1 => any::<i16>(),
+    ];
+    prop::collection::vec((power, 0_u64..9000), 5..40)
+}
+
+/// Rule 1. Once the others are far, only the road is left.
+#[test]
+fn one_who_is_alone_rides_as_without_a_race() {
+    let course = road(&[(1500.0, 1.0), (500.0, -2.0), (3000.0, 2.0)]);
+    let mut race = start(&plan(1, vec![bot(0, 7.0, Style::Steady)]), &course);
+    // A strong bot is soon away.
+    race.advance(Watts(120), 60 * SECOND);
+    let gap = race.riders()[1].gap_m;
+    assert!(gap > 50.0, "{gap}");
+    let mut plain = race.state.riders[HUMAN].bike.clone();
+    let mut bot = race.state.riders[1].clone();
+    for second in 0..240 {
+        let power = Watts(100 + second % 7 * 30);
+        for _ in 0..10 {
+            let gradient = race.road.gradient(plain.distance().0);
+            plain.advance(power, gradient, STEP);
+            let gradient = race.road.gradient(bot.bike.distance().0);
+            race.advance(power, STEP);
+            bot.bike
+                .advance(Watts(race.state.riders[1].power_w), gradient, STEP);
+        }
+        assert_eq!(race.state.riders[HUMAN].bike, plain);
+        assert_eq!(race.state.riders[1].bike, bot.bike);
+    }
+    assert_eq!(race.human().drag_share, 1.0);
+    assert_eq!(race.human().gradient_saved, GradePercent(0.0));
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(12))]
+
+    /// Rules 2, 5, 6 and 7 at once, on any race and any riding: they need the same rides.
+    #[test]
+    fn whatever_happens_the_rules_hold(
+        plan in any_plan(),
+        riding in any_riding(),
+        cuts in prop::collection::vec(1_u64..700, 1..8),
+        saved_at in any::<prop::sample::Index>(),
+    ) {
+        let course = hill();
+        let mut whole = start(&plan, &course);
+        let mut cut = start(&plan, &course);
+        let saved_at = saved_at.index(riding.len());
+        let mut lengths = cuts.iter().cycle();
+        for (index, (power, millis)) in riding.into_iter().enumerate() {
+            let power = Watts(power);
+            // In one go, and in pieces of any length.
+            whole.advance(power, Duration::from_millis(millis));
+            let mut left = millis;
+            while left > 0 {
+                let part = lengths.next().map_or(left, |length| left.min(*length));
+                cut.advance(power, Duration::from_millis(part));
+                prop_assert_eq!(collision(&cut), None);
+                left -= part;
+            }
+            // One of the two goes on from what was saved.
+            if index == saved_at {
+                let read: RaceState = serde_json::from_str(&written(&cut)).unwrap();
+                prop_assert_eq!(&read, cut.state());
+                cut = Race::resume(read, course.clone()).unwrap();
+            }
+        }
+        prop_assert_eq!(whole.state(), cut.state());
+        // Not a number is written as null, and that is not read back.
+        prop_assert!(serde_json::from_str::<RaceState>(&written(&whole)).is_ok());
+        for view in whole.riders() {
+            for value in [
+                view.place.along_m, view.place.aside_m, view.speed, view.drag_share,
+                view.gap_m, view.gap_s, view.ranked.distance_m,
+            ] {
+                prop_assert!(value.is_finite());
+            }
+            prop_assert!((0.0..=22.0).contains(&view.speed));
+        }
+        let human = whole.human();
+        prop_assert!(human.gradient_saved.0.is_finite());
+        prop_assert!((0.0..=300.0).contains(&human.kept_j));
+    }
+}
+
+/// Rule 3. What the bots ride is what fresh legs of their kind give, step by step, and what
+/// they do not get from anywhere else.
+#[test]
+fn a_bot_gives_no_more_than_its_legs_do() {
+    let bots: Vec<_> = (0..10)
+        .map(|n| BotPlan {
+            orders: vec![Order::Attack(Attack {
+                start: AttackStart::DistanceM(300.0),
+                strength_percent_own_ftp: 600.0,
+                duration_s: 60,
+            })],
+            ..bot(n, 3.0 + 0.1 * n as f64, STYLES[n % 5])
+        })
+        .collect();
+    let course = hill();
+    let race_plan = plan(3, bots);
+    let resolved = race_plan.resolve(Watts(250), 70.0, &course).unwrap();
+    let mut race = start(&race_plan, &course);
+    let mut legs: Vec<_> = resolved
+        .bots
+        .iter()
+        .map(|bot| bot.style.traits().legs(bot.ftp_w))
+        .collect();
+    let mut hardest: f64 = 0.0;
+    while !race.is_over() && race.elapsed() < 400 * SECOND {
+        race.advance(Watts(250), STEP);
+        for (rider, legs) in race.state.riders[1..].iter().zip(&mut legs) {
+            let power = Watts(rider.power_w);
+            assert!(power.as_f64() <= legs.most(STEP));
+            assert_eq!(legs.ride(power.as_f64(), STEP), power);
+            assert!(legs.freshness() >= 0.0);
+            hardest = hardest.max(power.as_f64());
+        }
+    }
+    // They were at their limits.
+    assert!(hardest > 700.0, "{hardest}");
+}
+
+/// Rule 3, the other half: what bots gain in speed and height comes from their power. In a
+/// bunch the air takes less, but never nothing, and never gives.
+#[test]
+fn bots_by_themselves_keep_the_balance_of_energy() {
+    let course = hill();
+    let mut race = equal(5, 12, &course);
+    race.advance(Watts(0), 20 * SECOND);
+    let energy = |rider: &Rider| {
+        let state = rider.bike.state();
+        let height = course.altitude_at(Metres(state.distance_m)).0;
+        0.5 * (state.mass_kg + state.wheel_mass_kg) * state.speed_mps.powi(2)
+            + state.mass_kg * 9.806_65 * height
+    };
+    let before: Vec<_> = race.state.riders.iter().map(energy).collect();
+    let from: Vec<_> = race
+        .state
+        .riders
+        .iter()
+        .map(|r| r.place().along_m)
+        .collect();
+    let mut work = vec![0.0; before.len()];
+    let mut least_air = vec![0.0; before.len()];
+    for _ in 0..1600 {
+        race.advance(Watts(0), STEP);
+        for (index, rider) in race.state.riders.iter().enumerate() {
+            let state = rider.bike.state();
+            work[index] += f64::from(rider.power_w) * STEP_S * state.efficiency;
+            least_air[index] += 0.5
+                * state.air_density_kg_m3
+                * state.drag_area_m2
+                * super::super::shelter::LEAST_SHARE
+                * state.speed_mps.powi(3)
+                * STEP_S;
+        }
+    }
+    for index in 1..before.len() {
+        let rider = &race.state.riders[index];
+        let rolled = (rider.place().along_m - from[index]) * 0.004 * 80.0 * 9.806_65;
+        let gained = energy(rider) - before[index];
+        let lost = rolled * 0.99 + least_air[index];
+        assert!(gained + lost <= work[index] + 20.0, "bot {index}");
+    }
+}
+
+/// A bot is as strong wherever the human is: it does not know him from the others.
+#[test]
+fn legs_do_not_depend_on_the_human() {
+    let course = hill();
+    for power in [0, 150, 400] {
+        let mut race = equal(9, 6, &course);
+        race.advance(Watts(power), 60 * SECOND);
+        for bot in &race.state.bots {
+            assert_eq!(bot.legs().critical_power_w(), 3.5 * 70.0 * 1.04);
+        }
+    }
+}
+
+/// Rule 4. Whoever gives too little loses the wheel, and his account ends where it began.
+#[test]
+fn too_little_power_loses_the_wheel() {
+    let mut race = equal(2, 8, &road(&[(8000.0, 0.0)]));
+    race.advance(Watts(220), 60 * SECOND);
+    race.advance(Watts(60), 60 * SECOND);
+    let behind = race
+        .riders()
+        .iter()
+        .position(|view| view.ranked.rider == RiderId::Human);
+    assert_eq!(behind, Some(8));
+    let me = race.riders()[8];
+    assert!(me.gap_m > 60.0, "{}", me.gap_m);
+    assert!(race.human().kept_j < 1.0);
+}
+
+/// Rule 5, for the human: he is never held up by anybody, not even at a standstill, and
+/// everybody gets past one who stands in the way.
+#[test]
+fn who_stands_still_keeps_nobody_from_the_finish() {
+    for (seed, count) in [(0, 1), (1, 2), (2, 5), (3, 12), (4, 20)] {
+        let mut race = equal(seed, count, &road(&[(1200.0, 0.0)]));
+        race.advance(Watts(0), 260 * SECOND);
+        let home = race.ranking().iter().filter(|r| r.time_s.is_some()).count();
+        assert_eq!(home, count, "seed {seed}");
+        assert!(!race.is_over());
+    }
+}
+
+#[test]
+fn a_strong_rider_goes_through_all_of_them() {
+    let course = road(&[(3000.0, 0.0)]);
+    let mut race = equal(1, 20, &course);
+    race.advance(Watts(150), 40 * SECOND);
+    race.advance(Watts(900), 30 * SECOND);
+    let first = race.riders()[0];
+    assert_eq!(first.ranked.rider, RiderId::Human);
+    assert!(race.riders()[1].gap_m > 50.0);
+    assert!(
+        race.events()
+            .iter()
+            .any(|e| e.rider == RiderId::Human && e.kind == EventKind::Attack)
+    );
+}
+
+#[test]
+fn it_goes_on_after_the_first_until_all_are_home() {
+    let course = road(&[(1000.0, 0.0)]);
+    let mut race = equal(4, 6, &course);
+    let mut firsts = Vec::new();
+    while !race.is_over() && race.elapsed() < 600 * SECOND {
+        race.advance(Watts(120), SECOND);
+        firsts.extend(race.ranking()[0].time_s);
+    }
+    assert!(race.is_over());
+    let result = race.ranking();
+    // The first stays the first, with the same time.
+    assert!(firsts.len() > 10 && firsts.iter().all(|time| Some(*time) == result[0].time_s));
+    assert!(result.iter().map(|r| r.rank).eq(1..=7));
+    assert!(
+        result
+            .windows(2)
+            .all(|pair| pair[0].time_s <= pair[1].time_s)
+    );
+    assert_eq!(result[6].rider, RiderId::Human);
+    // As the events tell it.
+    let told: Vec<_> = race
+        .events()
+        .iter()
+        .filter_map(|event| match event.kind {
+            EventKind::Finished(rank) => Some((rank, event.rider, Some(event.time_s))),
+            _ => None,
+        })
+        .collect();
+    let ranked: Vec<_> = result.iter().map(|r| (r.rank, r.rider, r.time_s)).collect();
+    assert_eq!(told, ranked);
+    // What comes after changes nothing.
+    race.advance(Watts(700), 120 * SECOND);
+    let later: Vec<_> = race
+        .ranking()
+        .iter()
+        .map(|r| (r.rank, r.rider, r.time_s))
+        .collect();
+    assert_eq!(later, ranked);
+    assert_eq!(collision(&race), None);
+}
+
+#[test]
+fn the_time_is_that_at_the_line_and_not_of_the_step() {
+    // Alone behind a bot that is far ahead, at a steady speed.
+    let course = road(&[(2000.0, 0.0)]);
+    let mut race = start(&plan(1, vec![bot(0, 8.0, Style::Steady)]), &course);
+    let mut before = (0.0, 0.0);
+    while race.state.riders[HUMAN].finished_s.is_none() && race.elapsed() < 900 * SECOND {
+        let rider = &race.state.riders[HUMAN];
+        before = (rider.place().along_m, race.state.now_s());
+        race.advance(Watts(200), STEP);
+    }
+    let rider = &race.state.riders[HUMAN];
+    let speed = rider.bike.state().speed_mps;
+    let expected = before.1 + (2000.0 - before.0) / speed;
+    let time = rider.finished_s.unwrap();
+    assert!((time - expected).abs() < 1e-3, "{time}, not {expected}");
+}
+
+#[test]
+fn one_can_end_it() {
+    let mut race = equal(4, 6, &hill());
+    race.advance(Watts(200), 30 * SECOND);
+    race.end();
+    let as_it_was = race.clone();
+    race.advance(Watts(200), 30 * SECOND);
+    assert_eq!(race, as_it_was);
+    assert!(race.is_over());
+    assert!(race.ranking().iter().all(|ranked| ranked.time_s.is_none()));
+}
+
+#[test]
+fn a_call_of_any_length_comes_back() {
+    let mut race = equal(4, 1, &road(&[(100.0, 0.0)]));
+    race.advance(Watts(i16::MIN), Duration::from_nanos(1));
+    race.end();
+    race.advance(Watts(i16::MAX), Duration::MAX);
+    assert_eq!(race.elapsed(), Duration::from_nanos(1));
+}
+
+#[test]
+fn a_race_goes_on_only_where_it_was() {
+    let mut race = equal(4, 3, &hill());
+    race.advance(Watts(200), 5 * SECOND);
+    let state = race.state().clone();
+    let other = Race::resume(state.clone(), road(&[(500.0, 0.0)]));
+    assert_eq!(other, Err(ResumeError::OtherCourse));
+    let mut broken = state;
+    broken.bots.pop();
+    assert_eq!(Race::resume(broken, hill()), Err(ResumeError::Broken));
+}
+
+/// The gaps on a race that is spread out: by the clock at the same place.
+#[test]
+fn gaps_are_told_in_metres_and_in_seconds() {
+    let course = road(&[(3000.0, 0.0)]);
+    let mut race = start(&plan(1, vec![bot(0, 6.0, Style::Steady)]), &course);
+    let mut passed = None;
+    race.advance(Watts(100), 60 * SECOND);
+    let mark = race.riders()[0].place.along_m;
+    let first_at = race.elapsed().as_secs_f64();
+    while passed.is_none() {
+        race.advance(Watts(100), STEP);
+        let me = race.riders()[1];
+        if me.place.along_m >= mark {
+            passed = Some((race.elapsed().as_secs_f64() - first_at, me));
+        }
+    }
+    let (seconds, me) = passed.unwrap();
+    assert!((me.gap_s - seconds).abs() < 0.3, "{} {seconds}", me.gap_s);
+    let first = race.riders()[0];
+    assert_eq!(first.gap_s, 0.0);
+    assert!((me.gap_m - (first.place.along_m - me.place.along_m)).abs() < 1e-9);
+    assert_eq!(race.groups(), [[RiderId::Bot(0)], [RiderId::Human]]);
+}
+
+/// An order is obeyed, where and when it was given.
+#[test]
+fn a_bot_attacks_when_it_is_told_to() {
+    let mut plan = plan(6, (0..8).map(|n| bot(n, 3.5, Style::Steady)).collect());
+    plan.bots[2].orders.push(Order::Attack(Attack {
+        start: AttackStart::DistanceM(700.0),
+        strength_percent_own_ftp: 180.0,
+        duration_s: 30,
+    }));
+    let mut race = start(&plan, &road(&[(3000.0, 0.0)]));
+    race.advance(Watts(150), 150 * SECOND);
+    let attack = race
+        .events()
+        .iter()
+        .find(|e| e.kind == EventKind::Attack)
+        .unwrap();
+    assert_eq!(attack.rider, RiderId::Bot(2));
+    assert!(
+        (700.0..730.0).contains(&attack.distance_m),
+        "{}",
+        attack.distance_m
+    );
+    // Wherever it was among them, it got out.
+    assert!(race.elapsed().as_secs_f64() > attack.time_s + 30.0);
+    assert_eq!(race.ranking()[0].rider, RiderId::Bot(2));
+}
+
+#[test]
+fn everybody_takes_his_turn_in_the_wind() {
+    let mut race = equal(8, 5, &road(&[(9000.0, 0.0)]));
+    let mut led = [0; 6];
+    for _ in 0..500 {
+        race.advance(Watts(0), SECOND);
+        led[race.ranking()[0].rider.index()] += 1;
+    }
+    assert!(led[1..].iter().all(|seconds| *seconds > 20), "{led:?}");
+    // And they are still together.
+    assert_eq!(race.groups()[0].len(), 5);
+}
+
+#[test]
+fn a_climb_drops_the_weak_who_come_home_by_themselves() {
+    let course = road(&[(800.0, 0.0), (1500.0, 7.0), (300.0, 0.0)]);
+    let mut bots: Vec<_> = (0..6).map(|n| bot(n, 4.0, Style::Climber)).collect();
+    bots[3] = bot(3, 2.8, Style::Climber);
+    let mut race = start(&plan(5, bots), &course);
+    race.advance(Watts(280), 800 * SECOND);
+    let weak = RiderId::Bot(3);
+    let dropped = Event {
+        kind: EventKind::Dropped,
+        ..*race.events().iter().find(|e| e.rider == weak).unwrap()
+    };
+    assert!(race.events().contains(&dropped));
+    assert!((800.0..2300.0).contains(&dropped.distance_m), "{dropped:?}");
+    let last = race.ranking()[6];
+    assert_eq!(last.rider, weak);
+    assert!(last.time_s.is_some());
+}
+
+/// A small sample of what `examples/races` looks at in the large.
+#[test]
+fn the_stronger_wins_more_and_the_kind_of_finish_decides() {
+    let wins = |course: &Course, bots: &dyn Fn() -> Vec<BotPlan>, first: usize| {
+        let races = (0..12).filter(|seed| {
+            let mut race = start(&plan(*seed, bots()), course);
+            while race.ranking()[0].time_s.is_none() && race.elapsed() < 900 * SECOND {
+                race.advance(Watts(0), 5 * SECOND);
+            }
+            matches!(race.ranking()[0].rider, RiderId::Bot(bot) if bot < first)
+        });
+        races.count()
+    };
+    let level = road(&[(1500.0, 0.0)]);
+    let uphill = road(&[(500.0, 0.0), (2500.0, 7.0)]);
+    // One of six is 15 % stronger: by chance he would win 2 of 12.
+    let strong = || {
+        let mut bots: Vec<_> = (0..6).map(|n| bot(n, 3.4, Style::Steady)).collect();
+        bots[0] = bot(0, 3.9, Style::Steady);
+        bots
+    };
+    let found = wins(&uphill, &strong, 1);
+    assert!(found >= 6, "{found}");
+    // Three sprinters against three climbers.
+    let mixed = || {
+        let style = |n: usize| {
+            if n < 3 {
+                Style::Sprinter
+            } else {
+                Style::Climber
+            }
+        };
+        (0..6).map(|n| bot(n, 3.5, style(n))).collect()
+    };
+    let found = wins(&level, &mixed, 3);
+    assert!(found >= 8, "{found}");
+    let found = wins(&uphill, &mixed, 3);
+    assert!(found <= 4, "{found}");
+}

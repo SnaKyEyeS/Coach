@@ -1,0 +1,490 @@
+//! A race while it is ridden: the rider on the trainer among his bots.
+//!
+//! [`Race::advance`] takes his power and the time that has passed. Inside, time goes in
+//! steps of [`STEP`], and what is left over waits for the next call: how the time is cut
+//! into calls changes nothing, not even the last bit. In every step everybody decides on
+//! the road as it was at its start, so nobody is ahead of the others by his place in a list.
+//!
+//! The rider is never in anybody's way and nobody is in his: he cannot steer, so where
+//! there is no way round he goes through. Two bots are never in the same place.
+//!
+//! Whoever has crossed the line rides on easily. He gives no shelter to those who still
+//! race and is not in their way.
+
+mod view;
+
+use core::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use super::bot::{Bot, Moment, Wish};
+use super::burst::Burst;
+use super::chance::Chance;
+use super::drive::{Drive, Rolling};
+use super::events::{Event, EventKind, Watch};
+use super::gaps::FirstBy;
+use super::groups::Groups;
+use super::hold::Hold;
+use super::moves;
+use super::resolve::ResolvedRace;
+use super::result::RiderId;
+use super::road::{FILE, Road};
+use super::shelter::{BICYCLE_LENGTH, Place, drag_share};
+use super::sight::{Seen, Sight};
+use crate::course::Course;
+use crate::physics::{RidingParameters, VirtualBike};
+use crate::units::{GradePercent, Watts};
+
+pub use view::{HumanView, RiderView, WheelView};
+
+/// The step in which a race goes on.
+pub const STEP: Duration = Duration::from_millis(100);
+/// The same in seconds.
+const STEP_S: f64 = 0.1;
+/// Bots make up their minds, and the race is watched, every so many steps: once a second.
+const STEPS_PER_THOUGHT: u64 = 10;
+/// The longest time that one call of [`Race::advance`] rides on.
+pub const LONGEST_CALL: Duration = Duration::from_secs(3600);
+/// Nobody further away than this, in metres, gives any shelter.
+const SHELTER_WITHIN: f64 = 25.0;
+/// Between two rows at the start, from front wheel to front wheel, in metres.
+const ROWS: f64 = BICYCLE_LENGTH + 0.7;
+/// The row that the human starts in, from 0, if there are enough bots to fill those ahead
+/// of him: he finds a wheel from the first metre on.
+const HUMAN_ROW: usize = 2;
+/// The human's place in the lists of riders.
+const HUMAN: usize = 0;
+
+/// A race that goes on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Race {
+    road: Road,
+    state: RaceState,
+}
+
+/// All that a race is besides its course, to be saved; [`Race::resume`] goes on from it to
+/// the last bit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RaceState {
+    /// The length of a lap, to know the course by.
+    lap_m: f64,
+    finish_m: f64,
+    steps: u64,
+    is_ended: bool,
+    /// Time that has passed since the last step ...
+    waiting: Duration,
+    /// ... and what the human has given in it, in watts times nanoseconds. Whole numbers:
+    /// the sum does not depend on how it is cut.
+    waiting_work: i64,
+    /// The human first, then the bots.
+    riders: Vec<Rider>,
+    bots: Vec<Bot>,
+    hold: Hold,
+    burst: Burst,
+    watch: Watch,
+    first_by: FirstBy,
+    events: Vec<Event>,
+}
+
+/// A rider on his bicycle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rider {
+    bike: VirtualBike,
+    aside_m: f64,
+    power_w: i16,
+    drag_share: f64,
+    /// What he gained in the last step, in m/s every second.
+    gaining: f64,
+    finished_s: Option<f64>,
+}
+
+/// Why a saved race cannot go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ResumeError {
+    /// It was ridden on another course.
+    #[error("this race was ridden on another course")]
+    OtherCourse,
+    /// What was saved does not fit together.
+    #[error("this is not a whole race")]
+    Broken,
+}
+
+impl Race {
+    /// A race at its start, as [`RacePlan::resolve`](super::plan::RacePlan::resolve) made
+    /// it for this course. The human stands among the first rows, and the bots around him
+    /// as the seed has it.
+    #[must_use]
+    pub fn new(race: &ResolvedRace, course: Course, human: RidingParameters) -> Self {
+        // Two abreast, and the human on the right: distances count from his front wheel.
+        let row = HUMAN_ROW.min(race.bots.len() / 2);
+        let human_slot = 2 * row + 1;
+        let slots = 0..race.bots.len() + 2;
+        let mut grid: Vec<usize> = slots.filter(|slot| *slot != human_slot).collect();
+        grid.truncate(race.bots.len());
+        Chance::new(race.seed, 0).shuffle(&mut grid);
+        let mut riders = vec![Rider::at(VirtualBike::new(human), FILE)];
+        let mut bots = Vec::new();
+        for ((bot, slot), stream) in race.bots.iter().zip(grid).zip(1..) {
+            let aside_m = if slot % 2 == 0 { -FILE } else { FILE };
+            let mut state = VirtualBike::new(human.with_rider(bot.mass_kg)).state();
+            state.distance_m = ROWS * (row as f64 - (slot / 2) as f64);
+            riders.push(Rider::at(VirtualBike::from_state(state), aside_m));
+            bots.push(Bot::new(bot, Chance::new(race.seed, stream), aside_m));
+        }
+        let state = RaceState {
+            lap_m: course.length().0,
+            finish_m: race.finish_m,
+            steps: 0,
+            is_ended: false,
+            waiting: Duration::ZERO,
+            waiting_work: 0,
+            hold: Hold::new(FILE),
+            burst: Burst::default(),
+            watch: Watch::new(riders.len()),
+            first_by: FirstBy::new(),
+            events: Vec::new(),
+            riders,
+            bots,
+        };
+        Self {
+            road: Road::new(course, race.finish_m),
+            state,
+        }
+    }
+
+    /// Goes on with a race that was saved.
+    ///
+    /// # Errors
+    /// [`ResumeError`] if it was on another course, or does not fit together.
+    pub fn resume(state: RaceState, course: Course) -> Result<Self, ResumeError> {
+        if state.lap_m.to_bits() != course.length().0.to_bits() {
+            return Err(ResumeError::OtherCourse);
+        }
+        let count = state.riders.len();
+        if count != state.bots.len() + 1 || count != state.watch.len() || state.waiting >= STEP {
+            return Err(ResumeError::Broken);
+        }
+        Ok(Self {
+            road: Road::new(course, state.finish_m),
+            state,
+        })
+    }
+
+    /// The race as it is to be saved.
+    #[must_use]
+    pub fn state(&self) -> &RaceState {
+        &self.state
+    }
+
+    /// Rides on for `duration`, the human at this power. Longer than [`LONGEST_CALL`] is
+    /// that long. Once the race was ended nothing happens any more.
+    pub fn advance(&mut self, human: Watts, duration: Duration) {
+        let mut left = duration.min(LONGEST_CALL);
+        let watts = i64::from(human.0.max(0));
+        while !self.state.is_ended && !left.is_zero() {
+            let part = left.min(STEP - self.state.waiting);
+            left -= part;
+            self.state.waiting += part;
+            // At most an i16 times 10⁸.
+            self.state.waiting_work += watts * i64::from(part.subsec_nanos());
+            if self.state.waiting == STEP {
+                let mean = self.state.waiting_work / i64::from(STEP.subsec_nanos());
+                self.state.waiting = Duration::ZERO;
+                self.state.waiting_work = 0;
+                self.step(i16::try_from(mean).unwrap_or(i16::MAX));
+            }
+        }
+    }
+
+    /// Ends the race as it is: who has not finished keeps his place without a time.
+    pub fn end(&mut self) {
+        self.state.is_ended = true;
+    }
+
+    /// Whether everybody is home, or the race was ended.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.state.is_ended || self.state.riders.iter().all(|r| r.finished_s.is_some())
+    }
+
+    /// Time since the start.
+    #[must_use]
+    pub fn elapsed(&self) -> Duration {
+        Duration::from_millis(self.state.steps.saturating_mul(100)) + self.state.waiting
+    }
+
+    /// The length of the race, in metres.
+    #[must_use]
+    pub fn finish_m(&self) -> f64 {
+        self.state.finish_m
+    }
+
+    /// What has happened so far, in the order of time.
+    #[must_use]
+    pub fn events(&self) -> &[Event] {
+        &self.state.events
+    }
+
+    /// One step, the human at this power.
+    fn step(&mut self, human: i16) {
+        let Self { road, state } = self;
+        let now_s = state.now_s();
+        let seen = state.seen();
+        let order = front_to_back(&seen);
+        let groups = Groups::new(&order, &seen);
+        state.shelter(&seen);
+        state.burst.ride(human.into(), STEP_S);
+
+        let is_time_to_think = state.steps % STEPS_PER_THOUGHT == 0;
+        if is_time_to_think {
+            let news = state.watch.look(now_s, &seen, &groups);
+            state.events.extend(news);
+        }
+        let RaceState {
+            riders, bots, hold, ..
+        } = state;
+        let mut wishes = Vec::with_capacity(riders.len());
+        for (me, rider) in riders.iter().enumerate() {
+            let sight = Sight {
+                me,
+                riders: &seen,
+                groups: &groups,
+            };
+            let at = Moment {
+                sight,
+                road,
+                rolling: Rolling {
+                    parameters: rider.bike.parameters(),
+                    speed: sight.mine().speed,
+                    gradient: road.gradient(sight.mine().place.along_m),
+                    drag_share: rider.drag_share,
+                },
+                now_s,
+            };
+            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
+            wishes.push(match bot {
+                Some(bot) => {
+                    if is_time_to_think {
+                        bot.think(&at);
+                    }
+                    bot.act(&at)
+                }
+                None => {
+                    let help = hold.decide(&at, human.into(), STEP_S);
+                    Wish {
+                        drive: Drive {
+                            power_w: help.push_w,
+                            braking_n: help.braking_n,
+                        },
+                        line_m: help.line_m,
+                    }
+                }
+            });
+        }
+        state.go_aside(&order, &wishes);
+        state.go_along(road, &order, &seen, &wishes, human);
+        state.steps += 1;
+        state.arrive(&seen);
+    }
+}
+
+/// All riders from the front to the back.
+fn front_to_back(riders: &[Seen]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..riders.len()).collect();
+    let along = |index: usize| riders[index].place.along_m;
+    order.sort_by(|a, b| along(*b).total_cmp(&along(*a)));
+    order
+}
+
+impl Rider {
+    fn at(bike: VirtualBike, aside_m: f64) -> Self {
+        Self {
+            bike,
+            aside_m,
+            power_w: 0,
+            drag_share: 1.0,
+            gaining: 0.0,
+            finished_s: None,
+        }
+    }
+
+    fn place(&self) -> Place {
+        Place {
+            along_m: self.bike.distance().0,
+            aside_m: self.aside_m,
+        }
+    }
+
+    /// The energy of the motion, in joules, as the simulated bicycle counts it.
+    fn motion_j(&self, speed: f64) -> f64 {
+        let own = self.bike.parameters();
+        0.5 * (own.mass + own.wheel_mass) * speed * speed
+    }
+
+    /// Rides one step and goes no further than this. Whoever would is held up: he loses his
+    /// speed, as with brakes.
+    fn ride(&mut self, power: Watts, gradient: GradePercent, braking_n: f64, furthest_m: f64) {
+        let before = self.bike.state();
+        self.bike
+            .advance_sheltered(power, gradient, self.drag_share, braking_n, STEP);
+        let mut after = self.bike.state();
+        if after.distance_m > furthest_m {
+            let wanted = after.distance_m - before.distance_m;
+            after.distance_m = furthest_m.max(before.distance_m);
+            let share = (after.distance_m - before.distance_m) / wanted;
+            after.speed_mps = after.speed_mps.min(wanted * share / STEP_S);
+            after.climbed_m = before.climbed_m + (after.climbed_m - before.climbed_m) * share;
+            self.bike = VirtualBike::from_state(after);
+        }
+        self.gaining = (after.speed_mps - before.speed_mps) / STEP_S;
+    }
+}
+
+impl RaceState {
+    fn now_s(&self) -> f64 {
+        self.steps as f64 * STEP_S
+    }
+
+    /// The road as everybody sees it.
+    fn seen(&self) -> Vec<Seen> {
+        let riders = self.riders.iter().enumerate();
+        riders
+            .map(|(index, rider)| {
+                let bot = index.checked_sub(1).and_then(|index| self.bots.get(index));
+                let is_home = rider.finished_s.is_some();
+                Seen {
+                    place: rider.place(),
+                    speed: rider.bike.state().speed_mps,
+                    gaining: rider.gaining,
+                    falls_back: bot.is_some_and(Bot::falls_back),
+                    comes_through: bot.is_some_and(Bot::comes_through),
+                    attacks: !is_home && bot.map_or(self.burst.is_on(), Bot::attacks),
+                    is_home,
+                }
+            })
+            .collect()
+    }
+
+    /// The share of the air that everybody feels now.
+    fn shelter(&mut self, seen: &[Seen]) {
+        let mut near = Vec::with_capacity(seen.len());
+        for (rider, mine) in self.riders.iter_mut().zip(seen) {
+            near.clear();
+            let around = seen.iter().filter(|other| {
+                (other.place.along_m - mine.place.along_m).abs() < SHELTER_WITHIN
+                    && (mine.is_home || !other.is_home)
+            });
+            near.extend(around.map(|other| other.place));
+            rider.drag_share = drag_share(mine.place, &near);
+        }
+    }
+
+    /// The first half of a step: everybody towards the line he wants.
+    fn go_aside(&mut self, order: &[usize], wishes: &[Wish]) {
+        for &index in order {
+            let rider = &self.riders[index];
+            let from = rider.place();
+            let speed = rider.bike.state().speed_mps;
+            let line_m = moves::aside(from.aside_m, wishes[index].line_m, speed, STEP_S);
+            let bots = self.riders.iter().enumerate().skip(HUMAN + 1);
+            let others = bots.filter(|(other, _)| *other != index);
+            if index == HUMAN || moves::is_free(from, line_m, others.map(|(_, r)| r.place())) {
+                self.riders[index].aside_m = line_m;
+            }
+        }
+    }
+
+    /// The second half: everybody along the road, the foremost first.
+    fn go_along(
+        &mut self,
+        road: &Road,
+        order: &[usize],
+        seen: &[Seen],
+        wishes: &[Wish],
+        human: i16,
+    ) {
+        for (rank, &index) in order.iter().enumerate() {
+            let gradient = road.gradient(seen[index].place.along_m);
+            let Drive { power_w, braking_n } = wishes[index].drive;
+            if index == HUMAN {
+                self.ride_human(human, power_w, braking_n, gradient);
+                continue;
+            }
+            let place = |other: usize| Place {
+                along_m: seen[other].place.along_m,
+                aside_m: self.riders[other].aside_m,
+            };
+            let ahead = order[..rank].iter().filter(|other| **other != HUMAN);
+            let furthest_m = moves::furthest(
+                place(index),
+                ahead.map(|other| (place(*other), self.riders[*other].bike.distance().0)),
+            );
+            let Some(bot) = self.bots.get_mut(index - 1) else {
+                continue;
+            };
+            let power = bot.legs_mut().ride(power_w, STEP);
+            let rider = &mut self.riders[index];
+            rider.power_w = power.0;
+            rider.ride(power, gradient, braking_n, furthest_m);
+        }
+    }
+
+    /// The human goes wherever his power takes him, with what holding a wheel adds and
+    /// takes off, and that is put to account.
+    fn ride_human(&mut self, human: i16, push_w: f64, braking_n: f64, gradient: GradePercent) {
+        let rider = &mut self.riders[HUMAN];
+        rider.power_w = human;
+        let mut free = rider.clone();
+        let power = Watts(human.saturating_add(push_w as i16));
+        rider.ride(power, gradient, braking_n, f64::INFINITY);
+        let taken_j = if braking_n > 0.0 {
+            free.ride(power, gradient, 0.0, f64::INFINITY);
+            free.motion_j(free.bike.state().speed_mps)
+                - rider.motion_j(rider.bike.state().speed_mps)
+        } else {
+            0.0
+        };
+        self.hold.book(push_w * STEP_S, taken_j);
+    }
+
+    /// Who has crossed the line in the step that is just over, and how far the first is.
+    fn arrive(&mut self, before: &[Seen]) {
+        let now_s = self.now_s();
+        let finish_m = self.finish_m;
+        let mut arrivals = Vec::new();
+        for (index, (rider, before)) in self.riders.iter_mut().zip(before).enumerate() {
+            let (from, to) = (before.place.along_m, rider.bike.distance().0);
+            if rider.finished_s.is_none() && to >= finish_m {
+                let share = ((finish_m - from) / (to - from)).clamp(0.0, 1.0);
+                let time_s = now_s - STEP_S + STEP_S * share;
+                rider.finished_s = Some(time_s);
+                arrivals.push((time_s, index));
+            }
+        }
+        arrivals.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+        for (time_s, index) in arrivals {
+            let earlier = |rider: &&Rider| rider.finished_s.is_some_and(|time| time < time_s);
+            let rank = self.riders.iter().filter(earlier).count() + 1;
+            self.first_by.reach(finish_m, time_s);
+            self.events.push(Event {
+                time_s,
+                distance_m: finish_m,
+                rider: RiderId::at(index),
+                kind: EventKind::Finished(rank),
+            });
+        }
+        let racing = self
+            .riders
+            .iter()
+            .filter(|rider| rider.finished_s.is_none());
+        let front = racing
+            .map(|rider| rider.bike.distance().0)
+            .fold(0.0, f64::max);
+        self.first_by.reach(front.min(finish_m), now_s);
+    }
+}
+
+#[cfg(test)]
+mod tests;

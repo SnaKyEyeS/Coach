@@ -1,12 +1,35 @@
 //! Races against simulated riders, "bots", with drafting.
 //!
+//! What a race is made of:
 //! - [`plan`]: a race as it is written down.
 //! - [`resolve`]: the same in plain numbers, for one rider on one course.
-//! - [`reserve`]: how long a rider can go above what he can hold for long.
+//! - [`race`]: the race while it is ridden, and [`events`] and [`result`] of it.
+//!
+//! What it rests on:
 //! - [`shelter`]: how much of the air a rider feels among others.
+//! - [`reserve`] and [`legs`]: how long a rider can go hard.
+//! - [`style`]: what makes a climber or a sprinter, as a table of numbers.
+//! - [`hold`]: how the person on the trainer is kept on a wheel.
 
+mod bot;
+mod burst;
+mod chance;
 mod curve;
+mod drive;
+pub mod events;
+mod gaps;
+mod groups;
+pub mod hold;
+pub mod legs;
+mod moves;
 pub mod plan;
+// A module and its main type have the same name here as everywhere.
+#[allow(clippy::module_inception)]
+pub mod race;
 pub mod reserve;
 pub mod resolve;
+pub mod result;
+mod road;
 pub mod shelter;
+mod sight;
+pub mod style;
