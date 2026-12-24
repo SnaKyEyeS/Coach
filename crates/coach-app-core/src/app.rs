@@ -45,7 +45,7 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
-    prepare, proposals, review, ride, rider, settings, strava_post, sync, worlds,
+    prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -156,6 +156,7 @@ pub(crate) struct Core {
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) found: Mutex<found::Found>,
+    pub(crate) race_times: Mutex<race_setup::Times>,
     pub(crate) tests: Mutex<ftp_test::KnownTests>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
@@ -263,8 +264,8 @@ impl Core {
     /// Makes the states again that depend on what was touched.
     fn refresh(self: &Arc<Self>) {
         use Area::{
-            Bikes, Calendar, CoachingLog, Courses, Library, Profile, Proposals, Rides, Settings,
-            Sync,
+            Bikes, Calendar, CoachingLog, Courses, Library, Profile, Proposals, Races, Rides,
+            Settings, Sync,
         };
         let touched = std::mem::take(&mut *lock(&self.touched));
         if touched.is_empty() {
@@ -312,7 +313,7 @@ impl Core {
             review::refresh(self);
             strava_post::refresh(self);
         }
-        if is_any(&[Calendar, Courses, Library, Profile, Bikes, Settings]) {
+        if is_any(&[Calendar, Courses, Library, Profile, Bikes, Settings, Races]) {
             prepare::refresh(self);
         }
     }
@@ -466,6 +467,7 @@ impl App {
             worlds: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),
+            race_times: Mutex::default(),
             tests: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
@@ -575,6 +577,7 @@ impl App {
         self.stop_search();
         self.core.sync.stop();
         maps::close(&self.core);
+        race_setup::close(&self.core);
         self.end_ride_and_wait().await;
         self.core.hub.close().await;
         // Behind everything that was queued.

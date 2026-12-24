@@ -1,6 +1,7 @@
 //! Before the ride: what is chosen, whether everything is there for it, and what
 //! the ride is started with.
 
+mod race;
 mod reach;
 mod readiness;
 mod routes;
@@ -35,8 +36,9 @@ use crate::reply::{Reply, Watch};
 use crate::rider::default_bike;
 use crate::settings::{ChoiceItem, SettingForm};
 use crate::view::format::day;
-use crate::{maps, worlds};
+use crate::{maps, race_setup, worlds};
 
+pub(crate) use race::{Ground, ground};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
@@ -70,6 +72,9 @@ pub enum RideChoice {
     Level(f32),
     /// A course, whose gradient is felt.
     Course(CourseChoice),
+    /// A race against simulated riders, along the place that is chosen: the last one, as
+    /// [`race_setup`] shows it.
+    Race,
 }
 
 /// Where a ride goes, which is a choice of its own: along a course a workout keeps
@@ -213,7 +218,7 @@ impl RideKind {
 }
 
 /// Which page a ride has before it, in the words of `choose`. There are few of them, and what
-/// makes the ride hard is not among them: that is [`KindWord`]. A race will be the third.
+/// makes the ride hard is not among them: that is [`KindWord`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RidePage {
@@ -221,10 +226,12 @@ pub enum RidePage {
     Workout,
     /// A ride without targets, along whatever road.
     Free,
+    /// A race against simulated riders.
+    Race,
 }
 
 impl RideKind {
-    /// The page it has.
+    /// The page it has if it is no race, of which the resistance does not tell.
     fn page(self) -> RidePage {
         match self {
             Self::Workout | Self::FtpTest(_) => RidePage::Workout,
@@ -263,7 +270,7 @@ pub struct ChosenRide {
     pub kind: RideKind,
     /// That in words: "ERG: the trainer holds the target".
     pub kind_text: String,
-    /// Which page it has before it: that of a workout, or that of a free ride.
+    /// Which page it has before it: that of a workout, of a free ride, or of a race.
     pub page: RidePage,
     /// What kind it is, in a word.
     pub ride_kind: KindWord,
@@ -482,6 +489,8 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         RideChoice::Free => plain(free, "Free ride"),
         RideChoice::Slope(slope) => plain(Resistance::Slope(*slope), "Free ride"),
         RideChoice::Level(level) => plain(Resistance::Level(*level), "Free ride"),
+        // The road is felt, also where it is flat.
+        RideChoice::Race => plain(Resistance::Course, "Race"),
         RideChoice::Course(course) => {
             let title = course::name_of(core, course)?;
             plain(Resistance::Course, title.as_deref().unwrap_or("Course"))
@@ -505,11 +514,11 @@ impl RideContext {
     }
 }
 
-const NO_FTP: &str =
+pub(crate) const NO_FTP: &str =
     "Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it.";
 
 /// Looks at the choices again after a change of them or of the data.
-pub(crate) fn refresh(core: &Core) {
+pub(crate) fn refresh(core: &Arc<Core>) {
     let place = lock(&core.prepared).place.clone();
     // What cannot be read now is told where the road is read.
     if routes::is_gone(core, &place).unwrap_or(false) {
@@ -530,6 +539,7 @@ pub(crate) fn refresh(core: &Core) {
         Ok(chosen) => made.chosen_place = chosen,
         Err(error) => made.problems.push(error.to_string()),
     }
+    made.problems.extend(race_setup::refresh(core));
     made.ride_offers = ride_offers(core);
     if lock(&core.prepared).was_removed {
         made.remarks.push(
@@ -565,8 +575,10 @@ fn ride_offers(core: &Core) -> Vec<Offer> {
     });
     let ride = RideChoice::Free;
     let free = Offer::new(Action::Ride, "Free ride", Command::Choose { ride });
+    let ride = RideChoice::Race;
+    let race = Offer::new(Action::Ride, "Race", Command::Choose { ride }).unless(race::NOT_YET);
     let workout = Offer::to_ask(Action::Ride, "Choose a workout");
-    next.into_iter().chain([free, workout]).collect()
+    next.into_iter().chain([free, race, workout]).collect()
 }
 
 fn make(core: &Core) -> Result<Made> {
@@ -594,6 +606,9 @@ fn make(core: &Core) -> Result<Made> {
     let Some(meaning) = meaning(core, &choice, &place)? else {
         return Ok(made);
     };
+    if choice.is_race() {
+        made.problems.extend(race::NOT_YET.map(str::to_owned));
+    }
     let context = &meaning.context;
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
     let known = ftp.or(on.judge().ftp);
@@ -613,6 +628,8 @@ fn make(core: &Core) -> Result<Made> {
         // Only a workout has targets that need one.
         match workout {
             Some(_) => made.problems.push(NO_FTP.to_owned()),
+            // A race says itself what it needs one for.
+            None if choice.is_race() => {}
             None => made.remarks.push(RIDDEN_WITHOUT_FTP.to_owned()),
         }
     }
@@ -661,7 +678,11 @@ fn make(core: &Core) -> Result<Made> {
     made.ride = Some(Arc::new(ChosenRide {
         kind: context.kind(),
         kind_text: context.kind().label().to_owned(),
-        page: context.kind().page(),
+        page: if choice.is_race() {
+            RidePage::Race
+        } else {
+            context.kind().page()
+        },
         ride_kind: context.kind().word(),
         protocol: context.kind().protocol(),
         slope_percent: match context.kind() {
@@ -751,7 +772,13 @@ pub(crate) fn show(core: &Core) {
         ride_offers: made.ride_offers.clone(),
         start_offer: made.ride.is_some().then(|| {
             let why = (!missing.is_empty()).then(|| missing.join(" "));
-            let start = Offer::new(Action::Start, "Start the ride", Command::StartRide);
+            let is_race = prepared.choice.as_ref().is_some_and(RideChoice::is_race);
+            let label = if is_race {
+                "Start the race"
+            } else {
+                "Start the ride"
+            };
+            let start = Offer::new(Action::Start, label, Command::StartRide);
             start.unless(why)
         }),
         failure_text: prepared.failure.clone(),

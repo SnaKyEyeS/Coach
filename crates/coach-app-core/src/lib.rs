@@ -92,6 +92,7 @@
 //! | [`proposals`] | [`App::proposals`] | What the coach and the app suggest |
 //! | [`fitness`] | [`App::fitness`] | Load, fitness, fatigue, power curve |
 //! | [`prepare`] | [`App::preparation`] | Before the ride |
+//! | [`race_setup`] | [`App::race_setup`] | Before a race: its laps, riders and attacks |
 //! | [`ride`] | [`App::ride`], [`App::ride_setup`], [`App::ride_road`], [`App::ride_curve`], [`App::live_ride`] | The ride: its stage, what stands still, what moves |
 //! | [`settings`] | [`App::settings`] | Settings |
 //! | [`coach`] | none; queries and commands | Conversations, the record of the coach's calls |
@@ -134,6 +135,7 @@ pub mod plan;
 pub mod prepare;
 pub mod preview;
 pub mod proposals;
+pub mod race_setup;
 mod reply;
 pub mod review;
 pub mod ride;

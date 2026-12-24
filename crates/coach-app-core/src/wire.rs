@@ -55,8 +55,8 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, gearing, launch, library, maps, notices, plan,
-    prepare, proposals, review, ride, rider, route_preview, settings, strava_post, sync, system,
-    worlds,
+    prepare, proposals, race_setup, review, ride, rider, route_preview, settings, strava_post,
+    sync, system, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -231,6 +231,8 @@ areas! {
     Plan(plan::PlanState) = plan,
     /// Before the ride ([`prepare`]).
     Preparation(prepare::PreparationState) = preparation,
+    /// The race that is prepared ([`race_setup`]).
+    RaceSetup(race_setup::RaceSetupState) = race_setup,
     /// Proposals ([`proposals`]).
     Proposals(proposals::ProposalsState) = proposals,
     /// The ride that is looked at ([`review`]).

@@ -319,7 +319,12 @@ fn no_class_of_the_layer_has_the_name_of_one_of_the_interface() {
 /// The layer the interface reads the states through is that of the types of now.
 #[test]
 fn the_reading_layer_is_up_to_date() {
-    let sources = ["src", "../coach-core/src/model", "../coach-session/src"];
+    let sources = [
+        "src",
+        "../coach-core/src/model",
+        "../coach-session/src",
+        "../coach-core/src/race",
+    ];
     let sources = sources.map(|path| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path));
     let docs = gdscript::Docs::of(&sources.each_ref().map(PathBuf::as_path));
     let old = listed()

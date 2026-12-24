@@ -498,6 +498,26 @@ async fn record() -> Vec<Scene> {
         .await;
     host.send(Command::LeaveRide).await;
 
+    // A race there before it is ridden, until it is known how long it takes; then an attack is
+    // put elsewhere.
+    host.begin();
+    let ride = RideChoice::Race;
+    host.send(Command::Choose { ride }).await;
+    let is_timed = |setup: &Value| setup["race"]["duration"].is_object();
+    host.state("race_setup", is_timed).await;
+    host.send(Command::AddRaceAttack {
+        bot_id: "Anna".to_owned(),
+        at_m: Some(8200.0),
+    })
+    .await;
+    host.state("race_setup", is_timed).await;
+    host.end(
+        "race",
+        Some("saved"),
+        "A race of two laps in the Holloway before it is ridden, and one more attack.",
+        &mut scenes,
+    );
+
     // Short intervals, from before the first set into it.
     let step = |seconds, percent, cue: &str| {
         Step::new(Duration::from_secs(seconds), Target::percent(percent)).with_cue(cue)
@@ -609,6 +629,6 @@ async fn the_recordings_are_what_the_host_says() {
             assert!(names.contains(after), "{after} is missing");
         }
     }
-    assert_eq!(names.len(), 10, "{names:?}");
-    assert_eq!(areas.len(), 30, "{areas:?}");
+    assert_eq!(names.len(), 11, "{names:?}");
+    assert_eq!(areas.len(), 31, "{areas:?}");
 }
