@@ -36,7 +36,7 @@ use super::road::{EDGE, FILE, Road, digest, files};
 use super::shelter::{BICYCLE_LENGTH, Place, shelter};
 use super::sight::{Seen, Sight};
 use crate::course::{AfterTheEnd, Course};
-use crate::physics::{LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
+use crate::physics::{EQUIPMENT_MASS, LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
 pub use view::{HumanView, RiderView, WheelView};
@@ -157,7 +157,7 @@ impl Race {
         let mut riders = vec![human_rider];
         let mut bots = Vec::new();
         for (bot, stream) in race.bots.iter().zip(1..) {
-            let rider = line_up(human.with_rider(bot.mass_kg));
+            let rider = line_up(with_mass(human, bot.mass_kg));
             let chance = Chance::new(race.seed, stream);
             bots.push(Bot::new(bot, chance, rider.aside_m));
             riders.push(rider);
@@ -315,6 +315,30 @@ impl Race {
         state.go_along(road, &order, &seen, &wishes, human);
         state.steps += 1;
         state.arrive(&seen);
+    }
+}
+
+/// The drag area grows with this power of the body mass.
+///
+/// From D. P. Heil, "Body mass scaling of projected frontal area in competitive cyclists", Eur
+/// J Appl Physiol 85 (2001) 358-366, doi 10.1007/s004210100424: the frontal area goes with the
+/// mass to the power of 0.762, and with an exponent of about -0.45 for the drag coefficient
+/// 0.312 is left. Read in an abstract and a summary, not in the paper itself.
+const DRAG_BY_MASS: f64 = 0.312;
+
+/// The bicycle and the air of the human for a rider of another body mass, in kg. With the same
+/// mass it is the same to the last bit.
+fn with_mass(human: RidingParameters, mass_kg: f64) -> RidingParameters {
+    let times = (mass_kg / (human.mass - EQUIPMENT_MASS)).powf(DRAG_BY_MASS);
+    let own = human.with_rider(mass_kg);
+    RidingParameters {
+        // Not a number only for a human who weighs nothing.
+        drag_area: if times.is_finite() {
+            own.drag_area * times
+        } else {
+            own.drag_area
+        },
+        ..own
     }
 }
 

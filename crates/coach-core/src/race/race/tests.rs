@@ -923,3 +923,19 @@ fn a_damaged_race_is_refused_or_does_no_harm() {
     let share = f64::from(refused) / (paths.len() * nonsense.len()) as f64;
     assert!(share > 0.7, "{share}");
 }
+
+#[test]
+fn a_light_bot_has_less_drag_and_an_equal_one_the_same() {
+    assert_eq!(with_mass(human(), 70.0), human());
+    // 0.32 m² · (50 / 70)^0.312 and · (95 / 70)^0.312.
+    for (mass_kg, area) in [(50.0, 0.288_11), (95.0, 0.351_99)] {
+        let own = with_mass(human(), mass_kg);
+        assert_eq!(own.mass, mass_kg + EQUIPMENT_MASS);
+        assert!((own.drag_area - area).abs() < 1e-5, "{}", own.drag_area);
+    }
+    // With the same watts per kg the heavier one is still the faster on the level.
+    let speed = |mass_kg: f64| {
+        with_mass(human(), mass_kg).steady_speed(4.0 * mass_kg, GradePercent(0.0), 0.0)
+    };
+    assert!(speed(95.0) > speed(70.0) && speed(70.0) > speed(50.0));
+}
