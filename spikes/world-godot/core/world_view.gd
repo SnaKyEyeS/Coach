@@ -111,17 +111,17 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	if quality == "igpu":
 		opts.merge(IGPU)
 	var build := WorldBuild.new(world_id, route_file, quality, opts, cache_only)
-	# Loaded beforehand, by the engine's loader while frames go on: see
-	# WorldBuild on what a task may not do. One at a time, or the loader's
-	# threads wait on each other's scripts.
+	# Loaded beforehand, a few ms of each frame: see WorldBuild on what a task
+	# may not do. Not with load_threaded_request: that left a dozen objects
+	# alive at exit for each world (tools/check_leaks.sh).
+	var slice := Time.get_ticks_usec()
 	for path in WorldBuild.sources(world_id):
-		if ResourceLoader.load_threaded_request(path) != OK:
-			continue
-		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		build.held.append(load(path))
+		if Time.get_ticks_usec() - slice > HANG_MS * 1000:
 			await get_tree().process_frame
 			if job != _job:
 				return
-		build.held.append(ResourceLoader.load_threaded_get(path))
+			slice = Time.get_ticks_usec()
 	if job != _job:
 		return
 	_build = build
