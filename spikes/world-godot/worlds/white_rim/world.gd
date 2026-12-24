@@ -7,6 +7,7 @@ extends World
 ## the domes the lights, the basin's violet the far dark.
 
 const Shelf := preload("shelf.gd")
+const Climb := preload("climb.gd")
 const Kit := preload("../../kits/poster/kit.gd")
 const Land := preload("land.gd")
 const Ground := preload("terrain.gd")
@@ -139,7 +140,7 @@ func rider_material(part: String) -> Material:
 
 ## For tools/check_ground.gd: what is solid beside the terrain.
 func solids(land: Landscape) -> Array:
-	return Shelf.pieces(land)
+	return Shelf.pieces(land) + Climb.pieces(land, true)
 
 
 ## The plants' material: kits/poster's, in this world's light and air.

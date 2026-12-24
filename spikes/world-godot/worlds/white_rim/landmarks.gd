@@ -4,6 +4,7 @@ extends RefCounted
 
 const Land := preload("land.gd")
 const Shelf := preload("shelf.gd")
+const Climb := preload("climb.gd")
 
 
 ## A solid of revolution with a ragged outline: rings of [y, radius].
@@ -170,6 +171,7 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material) -> vo
 	_ways(root, land)
 	_berm(root, land, rock)
 	Shelf.build(root, land, rock)
+	Climb.build(root, land, rock)
 	_cottonwoods(root, land, rock)
 	_rim_blocks(root, land, rock)
 

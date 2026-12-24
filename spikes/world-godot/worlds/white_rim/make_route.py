@@ -507,6 +507,10 @@ def main():
                ("r3-down", (river_from + reach[0]) / 2 + 300), ("r4-arrive", reach[0] - 350),
                ("r5-water", reach[0] + 250), ("r6-neck", (reach[0] + reach[1]) / 2),
                ("r7-east", reach[1] - 200), ("r8-up", reach[1] + 900), ("r9-wall", river_to - 700)]
+    # The second half of the climb: over the bench and up the wall.
+    capture += [("k%d" % (i + 1), river_to + (climb_top - river_to) * (i + 0.5) / 8) for i in range(8)]
+    capture += [("b1", climb_foot - 620), ("b2", climb_foot - 160)]
+    capture += [("c%d" % i, climb_foot + (climb_top - climb_foot) * f - 45.0) for i, f in enumerate((0.17, 0.36, 0.55, 0.74, 0.91))]
     print("river road", round(river_from), "reach", [round(r) for r in reach], "to", round(river_to))
     print("overlook", round(hog_up), round(hog_top), round(hog_down), "stack foot", round(stack_foot))
     data = {
@@ -519,9 +523,13 @@ def main():
         "geo": geo,
         # The named places of the lap, in the order they are ridden.
         "landmarks": [{"name": n, "at_m": round(a)} for n, a in sorted([
-            ("the rim", 0), ("the brink", brink), ("the drop", brink + 520), ("the cove", s_of(-100, edge_road_z(-100), foot)),
-            ("spire bench", s_of(bench_x, edge_road_z(bench_x), foot)), ("the overlook", hog_top),
-            ("the wash", river_from), ("the river road", reach[0]), ("the climb", reach[1])], key=lambda e: e[1])],
+            ("The rim", 0), ("The brink", brink), ("The drop", brink + 520), ("The cove", s_of(-100, edge_road_z(-100), foot)),
+            ("Spire bench", s_of(bench_x, edge_road_z(bench_x), foot)), ("Gooseneck overlook", hog_top),
+            ("The wash", river_from), ("The river road", reach[0]), ("The climb", reach[1])]
+            + [(n, climb_foot + (climb_top - climb_foot) * f) for n, f in
+               [("The fallen block", 0.17), ("The needles", 0.36), ("The arch", 0.55), ("Second needles", 0.74),
+                ("The gate", 0.91)]]
+            + [("Lone butte", climb_foot - 450), ("The spring", climb_foot - 80)], key=lambda e: e[1])],
         "capture": [{"name": n, "at": round(a)} for n, a in capture],
     }
     Path(__file__).with_name("route.json").write_text(json.dumps(data) + "\n")

@@ -7,41 +7,70 @@
 	"climb_m": 680,
 	"landmarks": [
 		{
-			"name": "the rim",
+			"name": "The rim",
 			"at_m": 0
 		},
 		{
-			"name": "the brink",
+			"name": "The brink",
 			"at_m": 936
 		},
 		{
-			"name": "the drop",
+			"name": "The drop",
 			"at_m": 1456
 		},
 		{
-			"name": "the cove",
+			"name": "The cove",
 			"at_m": 6120
 		},
 		{
-			"name": "spire bench",
+			"name": "Spire bench",
 			"at_m": 6515
 		},
 		{
-			"name": "the overlook",
+			"name": "Gooseneck overlook",
 			"at_m": 7458
 		},
 		{
-			"name": "the wash",
+			"name": "The wash",
 			"at_m": 8608
 		},
 		{
-			"name": "the river road",
+			"name": "The river road",
 			"at_m": 13269
 		},
 		{
-			"name": "the climb",
+			"name": "The climb",
 			"at_m": 17188
+		},
+		{
+			"name": "Lone butte",
+			"at_m": 21581
+		},
+		{
+			"name": "The spring",
+			"at_m": 21951
+		},
+		{
+			"name": "The fallen block",
+			"at_m": 22903
+		},
+		{
+			"name": "The needles",
+			"at_m": 23878
+		},
+		{
+			"name": "The arch",
+			"at_m": 24853
+		},
+		{
+			"name": "Second needles",
+			"at_m": 25828
+		},
+		{
+			"name": "The gate",
+			"at_m": 26700
 		}
 	],
+	"picture": "picture.jpg",
 	"panel_colour": "#241018"
 }
