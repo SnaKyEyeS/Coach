@@ -407,6 +407,131 @@ impl RidingParameters {
         let speed = f64::from(speed.0.max(0.0).min(self.max_speed.0));
         0.5 * self.air_density * self.drag_area * speed * speed / (self.mass * GRAVITY)
     }
+
+    /// The power that a speed takes on this gradient, with this share of the air drag and
+    /// while gaining so many m/s every second, in watts. Below 0 it takes brakes: how hard,
+    /// [`braking_at`](Self::braking_at) tells.
+    #[must_use]
+    pub fn power_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+        self.force_at(speed, gradient, share, gaining) * speed / self.efficiency
+    }
+
+    /// The force of the brakes, in newtons, that does the same without any power; 0 where
+    /// it takes power.
+    #[must_use]
+    pub fn braking_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+        (-self.force_at(speed, gradient, share, gaining)).max(0.0)
+    }
+
+    /// The speed that a power comes to in the end, in m/s.
+    #[must_use]
+    pub fn steady_speed(&self, power_w: f64, gradient: GradePercent, share: f64) -> f64 {
+        let (mut low, mut high) = (0.0, f64::from(self.max_speed.0));
+        for _ in 0..BISECTIONS {
+            let middle = f64::midpoint(low, high);
+            if self.power_at(middle, gradient, share, 0.0) > power_w {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        low
+    }
+
+    /// What the wheel has to push with, in newtons.
+    fn force_at(&self, speed: f64, gradient: GradePercent, share: f64, gaining: f64) -> f64 {
+        let slope = (f64::from(gradient.0) / 100.0).atan();
+        self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
+            + 0.5 * self.air_density * self.drag_area * share * speed * speed
+            + (self.mass + self.wheel_mass) * gaining
+    }
+}
+
+/// A [`VirtualBike`] to the last bit, to be saved: read back it goes on as if nothing had
+/// been. [`VirtualBike::moving`] knows the speed with the precision of an f32 only.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BikeState {
+    /// [`RidingParameters::mass`].
+    pub mass_kg: f64,
+    /// [`RidingParameters::rolling_resistance`].
+    pub rolling_resistance: f64,
+    /// [`RidingParameters::drag_area`].
+    pub drag_area_m2: f64,
+    /// [`RidingParameters::air_density`].
+    pub air_density_kg_m3: f64,
+    /// [`RidingParameters::efficiency`].
+    pub efficiency: f64,
+    /// [`RidingParameters::wheel_mass`].
+    pub wheel_mass_kg: f64,
+    /// [`RidingParameters::max_speed`].
+    pub max_speed_mps: f32,
+    /// Present speed.
+    pub speed_mps: f64,
+    /// Distance covered since the start.
+    pub distance_m: f64,
+    /// Metres climbed since the start.
+    pub climbed_m: f64,
+}
+
+impl VirtualBike {
+    /// All there is to know of it.
+    #[must_use]
+    pub fn state(&self) -> BikeState {
+        let p = &self.parameters;
+        BikeState {
+            mass_kg: p.mass,
+            rolling_resistance: p.rolling_resistance,
+            drag_area_m2: p.drag_area,
+            air_density_kg_m3: p.air_density,
+            efficiency: p.efficiency,
+            wheel_mass_kg: p.wheel_mass,
+            max_speed_mps: p.max_speed.0,
+            speed_mps: self.speed,
+            distance_m: self.distance,
+            climbed_m: self.climbed,
+        }
+    }
+
+    /// The bicycle that [`state`](Self::state) told of. A speed out of range is put within
+    /// it.
+    #[must_use]
+    pub fn from_state(state: BikeState) -> Self {
+        let most = f64::from(state.max_speed_mps.max(0.0));
+        Self {
+            parameters: RidingParameters {
+                mass: state.mass_kg,
+                rolling_resistance: state.rolling_resistance,
+                drag_area: state.drag_area_m2,
+                air_density: state.air_density_kg_m3,
+                efficiency: state.efficiency,
+                wheel_mass: state.wheel_mass_kg,
+                max_speed: MetresPerSecond(state.max_speed_mps),
+            },
+            // In this order NaN becomes 0.
+            speed: state.speed_mps.max(0.0).min(most),
+            distance: state.distance_m,
+            climbed: state.climbed_m,
+        }
+    }
+
+    /// Rider, bicycle and air.
+    #[must_use]
+    pub fn parameters(&self) -> &RidingParameters {
+        &self.parameters
+    }
+}
+
+impl serde::Serialize for VirtualBike {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.state().serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for VirtualBike {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        BikeState::deserialize(deserializer).map(Self::from_state)
+    }
 }
 
 #[cfg(test)]
@@ -562,6 +687,59 @@ mod sheltered_tests {
             let alone = ride(1.0, 0.0);
             prop_assert!(ride(share, 0.0) >= alone - 1e-6);
             prop_assert!(ride(1.0, braking) <= alone + 1e-6);
+        }
+    }
+
+    #[test]
+    fn what_a_speed_takes_against_a_hand_calculation() {
+        let own = RidingParameters::default();
+        let flat = GradePercent(0.0);
+        // As above: 233 W at 10 m/s alone, 172.7 W with 0.7 of the air.
+        assert!((own.power_at(10.0, flat, 1.0, 0.0) - 232.97).abs() < 0.02);
+        assert!((own.power_at(10.0, flat, 0.7, 0.0) - 172.73).abs() < 0.02);
+        // Gaining 0.1 m/s every second: 8.14 N more, which is 83.4 W.
+        assert!((own.power_at(10.0, flat, 1.0, 0.1) - 316.37).abs() < 0.02);
+        // Losing 1 m/s every second: 81.4 N less 22.738 N.
+        assert!((own.braking_at(10.0, flat, 1.0, -1.0) - 58.662).abs() < 0.01);
+        assert_eq!(own.braking_at(10.0, flat, 1.0, 0.0), 0.0);
+        assert!((own.steady_speed(233.0, flat, 1.0) - 10.0).abs() < 0.001);
+        assert!(own.steady_speed(0.0, GradePercent(5.0), 1.0) < 1e-6);
+        assert!(own.steady_speed(300.0, GradePercent(-20.0), 1.0) > 21.999);
+    }
+
+    #[test]
+    fn a_state_that_makes_no_sense_stands_still() {
+        for (speed_mps, found) in [(f64::NAN, 0.0), (-3.0, 0.0), (90.0, 22.0)] {
+            let state = BikeState {
+                speed_mps,
+                ..at_speed(0.0).state()
+            };
+            assert_eq!(VirtualBike::from_state(state).speed, found);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn read_back_it_goes_on_to_the_last_bit(
+            before in proptest::collection::vec((0_i16..900, -9.0_f32..9.0, 1_u64..3000), 1..20),
+            after in proptest::collection::vec((0_i16..900, -9.0_f32..9.0, 1_u64..3000), 1..20),
+        ) {
+            let ride = |bike: &mut VirtualBike, inputs: &[(i16, f32, u64)]| {
+                for &(watts, gradient, millis) in inputs {
+                    let duration = Duration::from_millis(millis);
+                    bike.advance(Watts(watts), GradePercent(gradient), duration);
+                }
+            };
+            let mut bike = at_speed(7.0);
+            ride(&mut bike, &before);
+            let json = serde_json::to_string(&bike).unwrap_or_default();
+            let read = serde_json::from_str::<VirtualBike>(&json);
+            prop_assert_eq!(read.as_ref().ok(), Some(&bike));
+            if let Ok(mut read) = read {
+                ride(&mut bike, &after);
+                ride(&mut read, &after);
+                prop_assert_eq!(bits(&bike), bits(&read));
+            }
         }
     }
 }
