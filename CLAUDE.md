@@ -45,6 +45,7 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 - ERG mode first; free rides and simulated climbs later.
 - Power reference switchable between pedals and trainer, pedals by default, one able to drive the other's target.
 - The app works on its own, with its data on this computer. intervals.icu is the synchronisation point, not the source of truth (the user, 2026-12-23): rides go up and the calendar can be mirrored there, and nothing there is replaced or deleted without the rider settling it. Strava is for publishing only, when the user wants to publish a ride.
+- Beta (the user, 2026-12-24): "no need to ensure backward compatibility or data storage for now: this app is in its beta version." So no effort goes into upgrade paths, old formats kept for older clients, or preserving stored data across versions, until he says otherwise. His recorded rides remain his: nothing deletes them on purpose.
 - Training programmed in the app, with Claude as the coach; goal event is RVV (We Ride Flanders 160 km, 2027-04-03). The training plan is a Claude doc, linked from `.plans/decisions.md`.
 
 ## Design direction
