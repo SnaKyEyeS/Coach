@@ -15,6 +15,7 @@ const DESCRIPTIONS := {
 	"high_pasture": "Open alpine grass in flower, cold tarns and summits",
 	"holloway": "A sunken Flemish lane in deep summer",
 	"larch_climb": "A rough lane up through larch wood towards three snow peaks",
+	"white_rim": "Down a red canyon wall, out along the white rim, and back up",
 }
 
 

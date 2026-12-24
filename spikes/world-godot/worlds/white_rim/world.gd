@@ -1,0 +1,159 @@
+extends World
+## White Rim Road: a canyon lap after the Canyonlands road of that name. Off
+## the mesa's brink, down the red wall on a cut shelf, out along the white
+## bench over the basin, and back up the same layers.
+##
+## Value plan: a deep blue sky, red rock in the middle values, the White Rim and
+## the domes the lights, the basin's violet the far dark.
+
+const Kit := preload("../../kits/poster/kit.gd")
+const Land := preload("land.gd")
+const Ground := preload("terrain.gd")
+const Landmarks := preload("landmarks.gd")
+const Props := preload("props.gd")
+const Scatter := preload("scatter.gd")
+var SHADERS := World.root().path_join("worlds/white_rim/shaders") + "/"
+
+const PANEL_COLOUR := "#241018"  ## the app's panels over this world (world.json)
+const SUN_AZIMUTH := 232.0
+const SUN_ELEVATION := 36.0
+
+var _land: Land
+var _painted: Array[ShaderMaterial] = []  ## what the hour repaints
+var _sky: ShaderMaterial
+var _solid: ShaderMaterial
+var _rock: ShaderMaterial
+
+
+static func _to_sun(azimuth: float, elevation: float) -> Vector3:
+	var az := deg_to_rad(azimuth)
+	var el := deg_to_rad(elevation)
+	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+
+
+func _material(shader: String, params := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(SHADERS + shader + ".gdshader")
+	m.set_shader_parameter("light_dir", _to_sun(SUN_AZIMUTH, SUN_ELEVATION))
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	_painted.append(m)
+	return m
+
+
+func land_rules() -> Dictionary:
+	var rules := super.land_rules()
+	rules.merge({"own_relief": true, "ridges": []}, true)
+	return rules
+
+
+func make_land(route: Route) -> Landscape:
+	_land = Land.new(route, land_rules())
+	return _land
+
+
+func make_terrain(land: Landscape) -> Terrain:
+	return Ground.new(land, self)
+
+
+func settings(_time: String) -> Dictionary:
+	return {
+		"sun": {"azimuth": SUN_AZIMUTH, "elevation": SUN_ELEVATION, "colour": Color("#fff0d8")},
+		"fog": {"colour": Color.WHITE, "begin": 1000.0, "end": 9000.0, "curve": 1.0, "max": 0.0, "scatter": 0.0},
+		"fov": 62.0,
+		"vista": {"brink": 0.7, "drop": 0.55, "foot": 0.4, "rim": 0.3, "hogback": 0.9, "climb": 0.4},
+	}
+
+
+## A little higher than elsewhere, to see over the rim into the basin.
+func camera_rig() -> Dictionary:
+	return {"height": 3.4, "distance": 5.6, "turn": 0.3}
+
+
+func sky_material() -> Material:
+	var m := ShaderMaterial.new()
+	_sky = m
+	m.shader = load(World.root().path_join("kits/poster/shaders/sky.gdshader"))
+	var bars: Array[Vector4] = []
+	for c: Array in [[-42.0, 11.0, 5.0, 0.32], [-39.0, 11.9, 2.6, 0.3], [58.0, 9.0, 7.0, 0.35], [63.0, 9.9, 3.0, 0.3],
+			[104.0, 13.0, 4.0, 0.3], [101.0, 13.8, 2.0, 0.26], [-120.0, 8.0, 7.0, 0.35], [-113.0, 8.9, 3.0, 0.3],
+			[170.0, 10.0, 5.0, 0.3], [22.0, 15.0, 3.5, 0.3], [25.0, 15.8, 1.8, 0.26], [-78.0, 14.0, 4.0, 0.3]]:
+		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
+	for k: Array in [["top", Color("#2b5c96")], ["middle", Color("#6ea3c8")], ["horizon", Color("#e8dcc4")],
+			["below", Color("#a98f98")], ["sun", Color("#fff3d0")], ["cloud", Color("#e6e3d8")],
+			["to_sun", _to_sun(SUN_AZIMUTH, SUN_ELEVATION)], ["bars", bars], ["bar_count", bars.size()]]:
+		m.set_shader_parameter(k[0], k[1])
+	return m
+
+
+func ground_material(_l: Landscape) -> Material:
+	return _material("rock")
+
+
+func road_material(_surface: int) -> Material:
+	return _material("road")
+
+
+func water_material() -> Material:
+	return null
+
+
+func ridge_material(_layer: int) -> Material:
+	return null
+
+
+func rider_material(part: String) -> Material:
+	if part == "shadow":
+		var s := ShaderMaterial.new()
+		s.shader = load(World.root().path_join("kits/poster/shaders/shadow.gdshader"))
+		s.set_shader_parameter("colour", Color("#3a1620"))
+		s.set_shader_parameter("strength", 0.5)
+		return s
+	# Teal: a red jersey is lost on red dirt.
+	var colours := {"frame": "#f0e4c8", "black": "#161014", "shorts": "#1d1c28", "jersey": "#1f8f90",
+		"stripe": "#f0e4c8", "skin": "#d9a283", "helmet": "#f4ead2", "shoe": "#ece6d8", "rim": "#6b5a60"}
+	return _material("flat", {"albedo": Color(colours[part]), "air": 0.0})
+
+
+## The plants' material: kits/poster's, in this world's light and air.
+func _plants() -> Material:
+	if not _solid:
+		_solid = ShaderMaterial.new()
+		_solid.shader = load(World.root().path_join("kits/poster/shaders/solid.gdshader"))
+		for k: Array in [["light_dir", _to_sun(SUN_AZIMUTH, SUN_ELEVATION)], ["haze_colour", Color("#ada8bd")],
+				["haze_far", 6000.0], ["mist_amount", 0.0], ["shade_tint", Color(0.82, 0.72, 0.76)]]:
+			_solid.set_shader_parameter(k[0], k[1])
+	return _solid
+
+
+func mesh(kind: String, variant: int) -> Mesh:
+	var kit: MeshKit
+	var mat := _plants()
+	match kind:
+		"blackbrush": kit = Props.bush(Color("#5f5a3a"), Color("#a69a66"), 130, variant)
+		"silver": kit = Props.bush(Color("#8c9077"), Color("#c4c6a6"), 150, variant)
+		"brush_far": kit = Props.bush(Color("#55492f"), Color("#857a55"), 9, variant)
+		"grass": kit = Kit.tuft(Color("#d0a152"), Color("#f2d488"), 17, variant)
+		"yucca": kit = Props.yucca(variant)
+		"juniper": kit = Props.juniper(variant)
+		"block", "block_far", "pale", "pebble":
+			if not _rock:
+				_rock = _material("rock")
+			mat = _rock
+			if kind == "pale":
+				kit = Props.plate(Props.PALE, variant)
+			else:
+				kit = Props.block(Props.ROCK, 0.55 if kind == "pebble" else 0.72, variant + (2 if kind == "block_far" else 0))
+		_:
+			push_error("unknown kind " + kind)
+			return null
+	return kit.build(func(_n: String) -> Material: return mat)
+
+
+func extras(root: Node3D, _p: Planting) -> void:
+	Landmarks.build(root, _land, _material("rock"), _material("flat", {"air": 0.35, "haze_far": 30000.0,
+		"light_dir": Vector3(-0.4, 0.8, 0.0)}))
+
+
+func plant(p: Planting) -> void:
+	Scatter.new(_land).plant(p)

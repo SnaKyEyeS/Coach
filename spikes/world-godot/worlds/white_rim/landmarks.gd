@@ -1,0 +1,240 @@
+extends RefCounted
+## What stands apart from the loft of the land: buttes and needles of the same
+## layers, and the snow mountains on the horizon.
+
+const Land := preload("land.gd")
+
+
+## A solid of revolution with a ragged outline: rings of [y, radius].
+static func tower(centre: Vector2, rings: Array, sides: int, seed_: int, ragged: float) -> Array:
+	var v := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var wide := PackedFloat32Array()
+	for i in sides:
+		wide.append(1.0 + (Land.hash2(i, seed_) - 0.5) * 2.0 * ragged)
+	for j in rings.size():
+		var y: float = rings[j][0]
+		var r: float = rings[j][1]
+		for i in sides + 1:
+			var a := TAU * i / sides
+			var k := wide[i % sides] * (1.0 + (Land.hash2(i % sides, seed_ + 1 + floori(y / 90.0)) - 0.5) * ragged)
+			v.append(Vector3(centre.x + cos(a) * r * k, y, centre.y + sin(a) * r * k))
+	for j in rings.size() - 1:
+		for i in sides:
+			var a := j * (sides + 1) + i
+			var b := a + sides + 1
+			idx.append_array([a, b, b + 1, a, b + 1, a + 1])
+	# The top.
+	var top: float = rings[0][0]
+	var c := v.size()
+	v.append(Vector3(centre.x, top + 1.0, centre.y))
+	for i in sides:
+		idx.append_array([c, i, i + 1])
+	return [v, idx]
+
+
+static func mesh_of(parts: Array, colour := Color(0.5, 0.0, 0.0)) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for p: Array in parts:
+		var first := v.size()
+		v.append_array(p[0])
+		for i: int in p[1]:
+			idx.append(first + i)
+	var nor := PackedVector3Array()
+	nor.resize(v.size())
+	nor.fill(Vector3.UP)
+	var col := PackedColorArray()
+	col.resize(v.size())
+	col.fill(colour)
+	return Terrain._mesh(v, nor, col, PackedVector2Array(), idx)
+
+
+## A butte with the canyon's layers, `top` its summit, `r` the radius of its
+## crown, standing on a floor at `floor_y`.
+static func butte(at: Vector2, top: float, r: float, floor_y: float, seed_: int) -> Array:
+	var rings: Array = [[top, r * 0.82]]
+	for e: Array in [[316.0, 0.9], [312.0, 1.0], [292.0, 1.02], [290.0, 1.1], [188.0, 1.18], [182.0, 1.3]]:
+		if e[0] < top - 1.0:
+			rings.append([e[0], r * e[1]])
+	for e: Array in [[160.0, 45.0], [112.0, 110.0], [108.0, 130.0], [70.0, 190.0], [66.0, 198.0], [30.0, 232.0],
+			[28.0, 243.0], [12.0, 262.0], [0.0, 300.0], [-12.0, 304.0], [-60.0, 330.0], [-150.0, 470.0]]:
+		if e[0] > floor_y - 1.0 and e[0] < top - 1.0:
+			rings.append([e[0], r * 1.3 + e[1] * 0.85])
+	return tower(at, rings, 40, seed_, 0.2)
+
+
+## A needle of the red columns with its pale hat.
+static func needle(at: Vector2, top: float, r: float, floor_y: float, seed_: int) -> Array:
+	var rings: Array = [[top, r * 1.1], [top - 1.0, r * 1.5], [top - 6.0, r * 1.45], [top - 7.0, r * 0.75],
+		[top - 14.0, r * 0.9]]
+	var y := top - 30.0
+	var k := 1.0
+	while y > floor_y + 26.0:
+		var wide := r * (k + Land.hash2(floori(y), seed_) * 0.7 - 0.15)
+		rings.append([y, wide])
+		# A ledge, then straight down.
+		rings.append([y - 9.0, wide * 1.04])
+		y -= 11.0 + Land.hash2(floori(y), seed_ + 3) * 9.0
+		k += 0.11
+	rings.append([floor_y + 22.0, r * (k + 0.5)])
+	rings.append([floor_y - 4.0, r * (k + 3.5)])
+	return tower(at, rings, 8, seed_, 0.3)
+
+
+## A dome of the pale rock standing on the mesa: beds that step back to a
+## rounded head.
+static func dome(at: Vector2, high: float, r: float, seed_: int) -> Array:
+	var rings: Array = [[Land.TOP + high, r * 0.18]]
+	var tiers := 5
+	for k in range(tiers, 0, -1):
+		var t := float(k) / tiers
+		var y := Land.TOP + high * (t - 0.5 / tiers)
+		var w := r * sqrt(maxf(1.0 - t * t * 0.86, 0.0))
+		rings.append([y, w * 0.9])
+		rings.append([y - high / tiers * 0.45, w * 1.08])
+	rings.append([Land.TOP - 2.0, r * 1.15])
+	return tower(at, rings, 18, seed_, 0.24)
+
+
+static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("kind", name)
+	root.add_child(mi)
+
+
+static func build(root: Node3D, land: Land, rock: Material, far: Material) -> void:
+	# [x, z, summit, crown radius]: the island in the sky's outliers, out in
+	# the basin and beyond the river.
+	var seed_ := 3
+	for e: Array in [[-2600.0, 2900.0, 312.0, 150.0], [-900.0, 3300.0, 296.0, 90.0], [700.0, 2850.0, 250.0, 60.0],
+			[1900.0, 3400.0, 330.0, 210.0], [3300.0, 2500.0, 300.0, 120.0], [4400.0, 1700.0, 318.0, 260.0],
+			[-4200.0, 2100.0, 322.0, 240.0], [200.0, 4200.0, 312.0, 130.0], [2900.0, 4700.0, 320.0, 170.0],
+			[-2000.0, 4600.0, 300.0, 110.0], [5600.0, 3300.0, 320.0, 300.0]]:
+		seed_ += 1
+		_instance(root, mesh_of([butte(Vector2(e[0], e[1]), e[2], e[3], -150.0, seed_)]), rock, "butte")
+	# Domes along the mesa, behind the road and beyond the brink: [x, m north of
+	# the rim, height, radius, how many].
+	var domes: Array = []
+	var near := RandomNumberGenerator.new()
+	near.seed = 23
+	for e: Array in [[560.0, 320.0, 30.0, 60.0, 4], [80.0, 300.0, 24.0, 45.0, 3], [-420.0, 130.0, 34.0, 55.0, 4],
+			[-900.0, 90.0, 26.0, 48.0, 3], [-1600.0, 120.0, 38.0, 70.0, 4], [-2500.0, 160.0, 30.0, 80.0, 4],
+			[1300.0, 110.0, 28.0, 55.0, 3], [2300.0, 200.0, 36.0, 75.0, 4], [3500.0, 150.0, 34.0, 90.0, 3]]:
+		for i in int(e[4]):
+			var x: float = e[0] + near.randf_range(-130.0, 130.0)
+			var z: float = land.rim_z(x) - e[1] - near.randf_range(-20.0, 90.0)
+			seed_ += 1
+			domes.append(dome(Vector2(x, z), e[2] * near.randf_range(0.55, 1.2), e[3] * near.randf_range(0.6, 1.2), seed_))
+	_instance(root, mesh_of(domes), rock, "domes")
+	# Needles: in the coves below the rim, and in groups out on the floor.
+	var groups := {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	for spot: Array in [[-610.0, 70.0, 3], [-300.0, 150.0, 5], [-10.0, 120.0, 4], [280.0, 230.0, 6], [560.0, 100.0, 3],
+			[1050.0, 260.0, 7], [1350.0, 90.0, 3], [1650.0, 190.0, 4], [1950.0, 100.0, 3], [700.0, 620.0, 5],
+			[-900.0, 500.0, 6], [2250.0, 420.0, 5]]:
+		var parts: Array = []
+		for i in int(spot[2]):
+			var x: float = spot[0] + rng.randf_range(-55.0, 55.0)
+			var z: float = land.edge_z(x) + spot[1] + rng.randf_range(-30.0, 40.0)
+			var top := rng.randf_range(-22.0, -1.0) if i % 3 != 2 else rng.randf_range(-70.0, -35.0)
+			parts.append(needle(Vector2(x, z), top, rng.randf_range(2.6, 6.0), -136.0, seed_))
+			seed_ += 1
+		_instance(root, mesh_of(parts), rock, "needles")
+	_river(root, land, far)
+	_mountains(root, far)
+	_ways(root, land)
+
+
+## The Green River: a broad grey-green water between two bands of green.
+static func _river(root: Node3D, land: Land, mat: Material) -> void:
+	var kit := MeshKit.new()
+	var strips := [[-92.0, -48.0, -176.5, Color("#6f8350")], [-48.0, 46.0, -179.0, Color("#7f9a92")],
+		[46.0, 86.0, -175.5, Color("#5f7546")]]
+	var x := -5000.0
+	while x < 6000.0:
+		var z0 := land.river_at(x)
+		var z1 := land.river_at(x + 50.0)
+		for e: Array in strips:
+			var y: float = e[2]
+			kit.quad("r", Vector3(x, y, z0 + e[0]), Vector3(x + 50.0, y, z1 + e[0]), Vector3(x + 50.0, y, z1 + e[1]),
+				Vector3(x, y, z0 + e[1]), e[3])
+		x += 50.0
+	_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "river")
+
+
+## The shelves of the climb and the drop as a pale band on the fill under
+## them, which grows with distance: from below, the way up is a zigzag line.
+static func _ways(root: Node3D, land: Land) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = load(World.root().path_join("worlds/white_rim/shaders/way.gdshader"))
+	var route := land.route
+	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
+		var s: float = span[0]
+		while s < span[1]:
+			var kit := MeshKit.new()
+			var end := minf(s + 240.0, span[1])
+			while s < end:
+				var a := route.point(s)
+				var b := route.point(s + 6.0)
+				# The fill is on the south, the side away from the wall.
+				var out := Vector3(0, 0, 4.0)
+				for e: Array in [[a, b]]:
+					var p: Vector3 = e[0] + out
+					var q: Vector3 = e[1] + out
+					var i := kit.vertex("w", p, Vector3.UP, Color.WHITE, Vector2(0, 0))
+					kit.vertex("w", q, Vector3.UP, Color.WHITE, Vector2(0, 0))
+					kit.vertex("w", q, Vector3.UP, Color.WHITE, Vector2(0, 1))
+					kit.vertex("w", p, Vector3.UP, Color.WHITE, Vector2(0, 1))
+					kit.index("w", i, i + 1, i + 2)
+					kit.index("w", i, i + 2, i + 3)
+				s += 6.0
+			_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "ways")
+
+
+## The La Sal mountains, a long way east: one broad blue mass with a few
+## summits, snow lying on them and running down the gullies.
+static func _mountains(root: Node3D, mat: Material) -> void:
+	var kit := MeshKit.new()
+	var rock := Color("#8190b3")
+	var shade := Color("#7282a8")
+	var snow := Color("#eef1f2")
+	var snow_shade := Color("#cfd6e4")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var east := 11500.0
+	# The skyline, south to north: [along it, height].
+	var line := [[-4200.0, 200.0], [-3300.0, 560.0], [-2700.0, 450.0], [-1900.0, 930.0], [-1450.0, 700.0], [-850.0, 1380.0],
+		[-450.0, 940.0], [-100.0, 1100.0], [350.0, 720.0], [1000.0, 1500.0], [1400.0, 1050.0], [1750.0, 1180.0],
+		[2400.0, 640.0], [2900.0, 850.0], [3600.0, 440.0], [4500.0, 200.0]]
+	for i in line.size() - 1:
+		var a := Vector3(east, line[i][1], line[i][0] * 1.35)
+		var b := Vector3(east, line[i + 1][1], line[i + 1][0] * 1.35)
+		# The feet are shared with the neighbours, or sky shows between them.
+		var fa := Vector3(east, -200.0, a.z + (Land.hash2(i, 5) - 0.5) * 400.0)
+		var fb := Vector3(east, -200.0, b.z + (Land.hash2(i + 1, 5) - 0.5) * 400.0)
+		var tone := rock if b.y > a.y else shade
+		kit.tri("m", fa, a, b, tone)
+		kit.tri("m", fa, b, fb, tone)
+		# Snow: a band under the crest wherever it is high, with fingers.
+		var steps := 4
+		for k in steps:
+			var t0 := float(k) / steps
+			var t1 := float(k + 1) / steps
+			var p := a.lerp(b, t0) - Vector3(30, 0, 0)
+			var q := a.lerp(b, t1) - Vector3(30, 0, 0)
+			var deep_p := maxf(p.y - 880.0, 0.0) * 0.5
+			var deep_q := maxf(q.y - 880.0, 0.0) * 0.5
+			if minf(deep_p, deep_q) <= 12.0:
+				continue
+			var mid := p.lerp(q, rng.randf_range(0.3, 0.7))
+			mid.y -= (deep_p + deep_q) * 0.5 + rng.randf_range(20.0, 90.0)
+			var colour := snow if b.y > a.y else snow_shade
+			kit.tri("m", p, q, q - Vector3(0, deep_q, 0), colour)
+			kit.tri("m", p, q - Vector3(0, deep_q, 0), p - Vector3(0, deep_p, 0), colour)
+			kit.tri("m", p - Vector3(0, deep_p, 0), q - Vector3(0, deep_q, 0), mid, colour)
+	_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "mountains")

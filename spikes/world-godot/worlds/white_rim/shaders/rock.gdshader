@@ -1,0 +1,68 @@
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled;
+// The land. COLOR.r: 1 ground that carries dirt and slickrock where it is flat,
+// 0.5 the White Rim's own rock. COLOR.g: beside the road.
+#include "canyon.gdshaderinc"
+
+varying vec3 wp;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 to_eye = CAMERA_POSITION_WORLD - wp;
+	vec3 n = normalize(cross(dFdx(wp), dFdy(wp)));
+	if (dot(n, to_eye) < 0.0) {
+		n = -n;
+	}
+	float dist = length(to_eye);
+	float near = 1.0 - smoothstep(35.0, 90.0, dist);
+	float flat_ = smoothstep(0.72, 0.86, n.y);
+	// Where dirt meets bare rock the edge is ragged.
+	float kind = COLOR.r;
+	if (flat_ > 0.5 && kind > 0.3 && wp.y < 60.0) {
+		kind += (facet(wp.xz / 1.9) - 0.5) * 0.55;
+	}
+	// Only at the White Rim's own height: elsewhere it is a blend of the two.
+	bool rim = kind > 0.25 && kind <= 0.75 && wp.y < 9.0 && wp.y > -14.0;
+	vec3 col = strata(wp, 1.0 - flat_, near, rim);
+	if (kind > 0.75 && flat_ > 0.5) {
+		// Red dirt, broad patches of darker crust, and pale slickrock showing
+		// through in slabs.
+		vec2 p = wp.xz;
+		float broad = facet(p / 38.0) * 0.7 + facet(p / 11.0) * 0.3;
+		col = broad > 0.55 ? vec3(0.75, 0.37, 0.22) : vec3(0.78, 0.40, 0.24);
+		// Dark knobbly crust in small patches.
+		float crust = step(0.66, facet(p / 4.5 + 31.0)) * step(0.45, facet(p / 0.9));
+		col = mix(col, vec3(0.65, 0.31, 0.21), crust * (1.0 - smoothstep(60.0, 200.0, dist)));
+		float slab = facet(p / 15.0 + 3.0) * 0.75 + facet(p / 3.5) * 0.25;
+		// More bare rock near the road.
+		if (slab > 0.66 - 0.08 * COLOR.g && wp.y < 60.0) {
+			float tone;
+			float crack = plates(p, 2.6, tone);
+			vec3 bare = slab > 0.69 - 0.08 * COLOR.g ? vec3(0.86, 0.66, 0.48) + tone * 0.09 : vec3(0.76, 0.50, 0.35);
+			bare *= 1.0 - 0.28 * crack * near;
+			col = mix(col, bare, 1.0 - 0.6 * smoothstep(120.0, 600.0, dist));
+		}
+		// Grit near the eye.
+		col *= 1.0 - 0.22 * near * step(0.78, vnoise(p / 0.45)) * step(0.5, vnoise(p / 3.0));
+		col = mix(col, vec3(0.80, 0.43, 0.26), COLOR.g * 0.6);
+		if (wp.y > 12.0 && wp.y < 334.0) {
+			col = mix(col, vec3(0.90, 0.64, 0.45), smoothstep(150.0, 500.0, dist));
+		}
+	} else if (rim && flat_ > 0.5) {
+		// The lip: bare rock in plates, with grit lying in places.
+		float tone;
+		float crack = plates(wp.xz, 3.4, tone);
+		col = vec3(0.90, 0.75, 0.57) + tone * 0.13;
+		col = mix(col, vec3(0.83, 0.62, 0.45), step(0.62, facet(wp.xz / 5.0 + 2.0)));
+		col *= 1.0 - 0.25 * crack;
+		col *= 1.0 - 0.2 * near * step(0.8, facet(wp.xz / 0.4)) * step(0.5, facet(wp.xz / 2.0));
+	} else if (flat_ > 0.0) {
+		// Dust on the tops of ledges.
+		col = mix(col, col * 1.13 + vec3(0.03), flat_);
+	}
+	col = canyon_light(lin(col), n, wp);
+	ALBEDO = canyon_air(col, wp, CAMERA_POSITION_WORLD);
+}
