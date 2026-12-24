@@ -8,6 +8,8 @@ extends Control
 
 ## Room left around the line.
 const PADDING := 18.0
+## Whether it is marked as a race's: where it starts and where it finishes.
+enum Ends {UNMARKED, LOOP, ONE_WAY}
 ## A loop for where there is no road to show: the card of "No world".
 const SHAPE := [[0.06, 0.22], [0.18, 0.12], [0.34, 0.16], [0.5, 0.07], [0.62, 0.2], [0.8, 0.22], [0.96, 0.34],
 	[0.86, 0.46], [0.72, 0.52], [0.66, 0.68], [0.5, 0.64], [0.4, 0.72], [0.22, 0.66], [0.1, 0.74], [0.04, 0.56],
@@ -25,6 +27,7 @@ var line := 2.5
 var landmarks: Array[CoreTypes.Landmark] = []
 ## The world's map under the road, or null.
 var backdrop: CoreTypes.MapBackdrop
+var ends := Ends.UNMARKED
 
 ## See `name_first`.
 var _first := PackedStringArray()
@@ -162,8 +165,39 @@ func _draw() -> void:
 	draw_circle(road[0], line + 2.5, ground(), true, -1.0, true)
 	draw_circle(road[0], line + 2.5, Tokens.c("text"), false, 2.0, true)
 	_draw_landmarks()
+	if ends == Ends.ONE_WAY:
+		var box := Rect2(road[road.size() - 1], Vector2.ZERO).grow(line + 2.0)
+		draw_rect(box.grow(2.0), ground())
+		draw_rect(box, Tokens.c("text"))
+	for mark in _end_words(road):
+		draw_string_outline(Fonts.face("semibold"), mark.foot, mark.words, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			Tokens.size("tiny"), 4, ground())
+		draw_string(Fonts.face("semibold"), mark.foot, mark.words, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			Tokens.size("tiny"), Tokens.c("text"))
 	if metres_per_unit > 0.0:
 		_draw_scale(road)
+
+
+## The words at the start and the finish of a race: {words, foot, box}, under
+## the point, or above it where there is no room.
+func _end_words(road: PackedVector2Array) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	match ends:
+		Ends.LOOP:
+			list.append(_end_word("Start and finish", road[0]))
+		Ends.ONE_WAY:
+			list.append(_end_word("Start", road[0]))
+			list.append(_end_word("Finish", road[road.size() - 1]))
+	return list
+
+
+func _end_word(words: String, at: Vector2) -> Dictionary:
+	var font_size := Tokens.size("tiny")
+	var wide := Fonts.face("semibold").get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var foot := Vector2(clampf(at.x - wide / 2.0, 4.0, maxf(size.x - wide - 4.0, 4.0)), at.y + line + 17.0)
+	if foot.y > size.y - 4.0:
+		foot.y = at.y - line - 9.0
+	return {"words": words, "foot": foot, "box": Rect2(foot - Vector2(0, font_size), Vector2(wide, font_size + 4.0))}
 
 
 ## A dot for each place and its name beside it, towards the inside; a place
@@ -176,6 +210,8 @@ func _draw_landmarks() -> void:
 	var font_size := Tokens.size("tiny")
 	var start := to_screen * Vector2(points[0][0], -points[0][1])
 	var taken: Array[Rect2] = [Rect2(start, Vector2.ZERO).grow(line + 3.0)]
+	for mark in _end_words(placed()):
+		taken.append(mark.box)
 	# In the order along the road, those of `name_first` before the others.
 	var ordered := landmarks.filter(func(one: CoreTypes.Landmark) -> bool: return _first.has(one.name))
 	ordered.append_array(landmarks.filter(
