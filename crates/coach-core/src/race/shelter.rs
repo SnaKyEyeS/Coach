@@ -6,7 +6,8 @@
 //!    times what [`KEPT_ASIDE`] says for riding beside the line. They do not add up in
 //!    full: the one that shelters most counts whole, the second a half, the third a
 //!    third, and so on. That alone gives the known values along a line of riders.
-//! 2. **The riders level with him**, who cost a little ([`BESIDE`]).
+//! 2. **The riders level with him**, who cost a little ([`BESIDE`]): as much as the one of
+//!    them who costs most. What several cost together was not measured by anybody.
 //! 3. **The riders behind**: one right behind helps the one in front a little
 //!    ([`PUSH`]), a bunch behind helps more ([`BUNCH_BEHIND`]).
 //! 4. **The bunch around him.** With riders ahead on both sides one is shut in, and the
@@ -69,7 +70,7 @@ const MOST_AHEAD: f64 = 0.50;
 /// no wall.
 const BESIDE: Curve = &[
     (0.0, 0.0),
-    (0.5, 0.07),
+    (0.5, -LEAST_SHELTER),
     (0.75, 0.04),
     (1.0, 0.01),
     (1.5, 0.0),
@@ -150,7 +151,8 @@ pub fn shelter(me: Place, others: &[Place]) -> f64 {
         let clear = (along / BICYCLE_LENGTH).min(1.0);
         let in_bunch = clear * value_at(BUNCH_BY_GAP, gap) * value_at(BUNCH_ASIDE, aside);
 
-        beside += value_at(BESIDE, aside) * value_at(BESIDE_ALONG, along);
+        let costs = value_at(BESIDE, aside) * value_at(BESIDE_ALONG, along);
+        beside = costs.max(beside);
         if ahead > 0.0 {
             let saving = value_at(BEHIND_ONE, gap);
             savings.push(clear * saving * value_at(KEPT_ASIDE, aside));
@@ -173,7 +175,7 @@ pub fn shelter(me: Place, others: &[Place]) -> f64 {
     let saved = ahead.min(MOST_AHEAD)
         + PUSH * push.min(1.0)
         + BUNCH_BEHIND * (behind / BUNCH_BEHIND_OF).min(1.0)
-        - beside.min(-LEAST_SHELTER);
+        - beside;
     let shut_in = (left.min(right) / SHUT_IN_BY).min(1.0);
     // Of what is left.
     saved + (1.0 - saved) * SHUT_IN * shut_in

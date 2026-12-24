@@ -81,6 +81,14 @@ fn a_pair_by_offset_is_as_in_the_table() {
     }
 }
 
+/// With several beside him the one who costs most counts, and no sum of them.
+#[test]
+fn level_with_two_it_costs_what_the_nearer_one_does() {
+    let (near, far) = (place(0.0, 0.5), place(0.0, -0.75));
+    assert_near(shelter(ORIGIN, &[near, far]), -0.07, 1e-9, "level with two");
+    assert_eq!(shelter(ORIGIN, &[near, far]), shelter(ORIGIN, &[near]));
+}
+
 #[test]
 fn a_line_is_as_in_the_table_within_two_hundredths() {
     let line: Vec<_> = (0..9)

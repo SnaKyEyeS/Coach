@@ -38,9 +38,9 @@ pub const EQUIPMENT_MASS: f64 = 10.0;
 /// Measured for one neighbour: N. Barry, J. Sheridan, D. Burton, N. A. T. Brown, "The effect
 /// of spatial position on the aerodynamic interactions between cyclists", Procedia Engineering
 /// 72 (2014) 774-779, doi 10.1016/j.proeng.2014.06.131, figure 4a: about 7 % more drag with
-/// 0.5 m between two riders side by side, read off the figure. This is for one on either side:
-/// twice that value. It is our own extrapolation and was not measured.
-pub const LEAST_SHELTER: f64 = -0.14;
+/// 0.5 m between two riders side by side, read off the figure. With a rider on both sides the
+/// true cost is not known; it may be more than this.
+pub const LEAST_SHELTER: f64 = -0.07;
 /// The most that a shelter may be: no air at all. Nobody comes near it.
 pub const MOST_SHELTER: f64 = 1.0;
 
