@@ -558,12 +558,22 @@ impl PowerMatch {
                 self.give_up();
             }
         }
-        // While the legs or the trainer are catching up, the reference says
-        // nothing about the calibration. The same goes for a trainer that has to
-        // be told again: nobody knows what it held meanwhile.
-        let is_told = matches!(self.told, Told::Power(..));
-        let is_loaded = is_told && !self.is_trainer_lost;
-        if is_step || !is_loaded || self.easing < 1.0 || start < 1.0 {
+        // While the legs or the trainer are catching up, the reference says nothing about
+        // the calibration. And what was read before says nothing about the trainer
+        // afterwards: it may have been switched off and on, or the pedals zeroed, for
+        // which the legs must rest. Only what was learned is kept, and corrected if it
+        // no longer holds.
+        let is_interrupted = !self.is_loaded() || self.easing < 1.0 || start < 1.0;
+        if is_interrupted || self.is_reference_lost(now) {
+            // Verdicts on one reading before and one after. A step of the workout is no
+            // interruption: there they show whether the trainer has taken it. When the
+            // reference is silent for a while the odds are kept. They rest on many
+            // readings, and a radio link that fails now and then would otherwise hide a
+            // trainer at its limit for good.
+            self.usable = None;
+            self.beyond = [None; 2];
+        }
+        if is_step || is_interrupted {
             self.discard_window();
             self.campaign.clear();
             // It counts the comparisons that were just dropped.
@@ -722,16 +732,25 @@ impl PowerMatch {
         is_first && is_new && !agrees
     }
 
+    /// Whether the trainer is there and holds a load that it was told. It does not after
+    /// a pause, when it was released, and nobody knows what one held that has to be told
+    /// again.
+    fn is_loaded(&self) -> bool {
+        matches!(self.told, Told::Power(..)) && !self.is_trainer_lost
+    }
+
+    fn is_reference_lost(&self, now: Instant) -> bool {
+        self.reference_power
+            .is_none_or(|(_, at)| elapsed(at, now) > self.config.sample_timeout)
+    }
+
     /// Compares the reference with the command when that can be done, and says
     /// what the matching is doing.
     fn compare(&mut self, target: Watts, now: Instant) -> MatchState {
         if self.matching != Matching::On {
             return MatchState::PassThrough;
         }
-        let is_lost = self
-            .reference_power
-            .is_none_or(|(_, at)| elapsed(at, now) > self.config.sample_timeout);
-        if is_lost {
+        if self.is_reference_lost(now) {
             self.discard_window();
             return MatchState::ReferenceLost;
         }
