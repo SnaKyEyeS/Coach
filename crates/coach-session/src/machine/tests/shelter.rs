@@ -10,20 +10,36 @@ use super::*;
 type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
 
 /// The machine, the trainer and the rider in steps of a tenth of a second. The trainer answers
-/// after a moment, and only then has the road.
+/// after a moment, and only then has the road. As in `FtmsControl` it is told one thing at a
+/// time, and of what waits only the newest; as in the rig an answer to an order that is no
+/// longer the newest is not heard.
 struct Bunch {
     bench: Bench,
     plant: RoadPlant,
-    /// The road on its way to the trainer, and when it is there.
-    on_its_way: Option<(u64, SimulationParameters)>,
-    given: u64,
+    /// The road under way, with its number, and when it is answered.
+    under_way: Option<(u64, u64, SimulationParameters)>,
+    waiting: Option<(u64, SimulationParameters)>,
+    /// The last order looked at, among the effects.
+    seen: usize,
     delay: u64,
+    /// The cranks stand still, the wheel turns on.
+    is_coasting: bool,
+    /// Nothing tells the cadence.
+    has_no_cadence: bool,
+    /// Each road that was given: when, how much more power than the one before it takes at the
+    /// speed of the wheel then, and that power.
+    given: Vec<(u64, f64, f64)>,
+    last: Option<SimulationParameters>,
+    /// The road the trainer has.
+    has: Option<SimulationParameters>,
 }
 
 fn in_a_bunch(shelter: PlayedShelter, with_gears: bool) -> RideConfig {
     RideConfig {
         gears: with_gears.then(GearsConfig::default),
         shelter,
+        // As in a race: who does not pedal rolls on.
+        auto_pause: None,
         ..config()
     }
 }
@@ -48,43 +64,120 @@ impl Bunch {
         Ok(Self {
             bench,
             plant: RoadPlant::new(plant, Rpm(85.0)),
-            on_its_way: None,
-            given: 0,
+            under_way: None,
+            waiting: None,
+            seen: 0,
             delay: 200,
+            is_coasting: false,
+            has_no_cadence: false,
+            given: Vec::new(),
+            last: None,
+            has: None,
         })
     }
 
     fn tenth(&mut self) {
-        let bench = &mut self.bench;
-        bench.answers = Answers::Late(self.delay);
+        self.bench.answers = Answers::ByHand;
+        let power = self.plant.config.power;
+        if self.is_coasting {
+            self.plant.config.power = 0.0;
+        }
         self.plant.advance(0.1);
-        bench.now += 100;
-        bench.hear_answer();
-        if let Some((_, road)) = self.on_its_way.take_if(|(at, _)| *at <= bench.now) {
+        self.plant.config.power = power;
+        self.bench.now += 100;
+        let now = self.bench.now;
+        if let Some((_, number, road)) = self.under_way.take_if(|(at, ..)| *at <= now) {
             self.plant.simulate(road);
-        }
-        if bench.now % 1000 == 500 {
-            // No meter reads the same twice.
-            let swing = 1.0 + 0.05 * (bench.now as f64 * 0.0023).sin();
-            let power = Watts::rounded(self.plant.power().as_f64() * swing);
-            for source in [TRAINER, PEDALS] {
-                bench.sample(source, Reading::Power(power));
-                bench.sample(source, Reading::Cadence(self.plant.cadence()));
+            self.has = Some(road);
+            if number == self.bench.given {
+                let order = Order::Hold(Load::Road(road));
+                self.bench.answers_with(order, Reply::Done(None));
             }
-            bench.sample(TRAINER, Reading::Speed(self.plant.speed()));
         }
-        if bench.now.is_multiple_of(200) {
-            bench.input(Input::Tick);
+        if now % 1000 == 500 {
+            self.report();
         }
-        if bench.given > self.given {
-            self.given = bench.given;
-            let last = bench
-                .effects
-                .iter()
-                .rev()
-                .find_map(|(_, effect)| road(effect));
-            self.on_its_way = last.map(|road| (bench.now + self.delay, road));
+        if now.is_multiple_of(200) {
+            self.bench.input(Input::Tick);
         }
+        self.take_orders();
+        if self.under_way.is_none()
+            && let Some((number, road)) = self.waiting.take()
+        {
+            self.under_way = Some((now + self.delay, number, road));
+        }
+    }
+
+    fn report(&mut self) {
+        // No meter reads the same twice.
+        let swing = 1.0 + 0.05 * (self.bench.now as f64 * 0.0023).sin();
+        let power = Watts::rounded(self.plant.power().as_f64() * swing);
+        for source in [TRAINER, PEDALS] {
+            self.bench.sample(source, Reading::Power(power));
+            if !self.has_no_cadence {
+                let turning = if self.is_coasting {
+                    Rpm(0.0)
+                } else {
+                    self.plant.cadence()
+                };
+                self.bench.sample(source, Reading::Cadence(turning));
+            }
+        }
+        let speed = Reading::Speed(self.plant.speed());
+        self.bench.sample(TRAINER, speed);
+    }
+
+    fn take_orders(&mut self) {
+        let speed = self.speed();
+        for (at, effect) in &self.bench.effects[self.seen..] {
+            let Effect::Trainer { number, .. } = effect else {
+                continue;
+            };
+            let Some(road) = road(effect) else {
+                // Let go: nothing is held.
+                self.last = None;
+                self.waiting = None;
+                self.under_way = None;
+                self.plant.simulate(SimulationParameters::default());
+                continue;
+            };
+            let power = power_at(road, speed);
+            let before = self.last.map_or(0.0, |before| power_at(before, speed));
+            self.given.push((*at, power - before, power));
+            self.last = Some(road);
+            self.waiting = Some((*number, road));
+        }
+        self.seen = self.bench.effects.len();
+    }
+
+    /// The most by which one order raised the load since then, and the most within a second.
+    fn rises_since(&self, seconds: f64) -> (f64, f64) {
+        let from = (seconds * 1000.0) as u64;
+        let given: Vec<_> = self.given.iter().filter(|(at, ..)| *at >= from).collect();
+        let (mut one, mut within) = (0.0_f64, 0.0_f64);
+        for (index, (at, rise, _)) in given.iter().enumerate() {
+            one = one.max(*rise);
+            // Up to here from each beginning in the second before.
+            let mut sum = 0.0;
+            for (before, rise, _) in given[..=index].iter().rev() {
+                if before + 1000 <= *at {
+                    break;
+                }
+                sum += rise;
+                within = within.max(sum);
+            }
+        }
+        (one, within)
+    }
+
+    /// What the road takes that the trainer has.
+    fn held(&self) -> f64 {
+        self.has.map_or(0.0, |road| power_at(road, self.speed()))
+    }
+
+    /// What the last road takes at the present speed.
+    fn told(&self) -> f64 {
+        self.last.map_or(0.0, |road| power_at(road, self.speed()))
     }
 
     fn until(&mut self, seconds: f64) {
@@ -173,31 +266,12 @@ fn an_hour_in_the_bunch() -> TestResult {
     for (with_gears, lag) in [(true, 0.7), (true, 1.5), (false, 0.7)] {
         let plant = RoadPlantConfig { lag, ..rider() };
         let mut bunch = Bunch::new(shelter_in_a_bunch(3600, 7), plant, with_gears)?;
-        let mut before = None;
-        let mut rises: Vec<(u64, f64)> = Vec::new();
-        let mut given = 0;
-        while bunch.bench.now < 3_600_000 {
-            bunch.tenth();
-            if bunch.given == given {
-                continue;
-            }
-            given = bunch.given;
-            let (now, speed) = (bunch.bench.now, bunch.speed());
-            let told = bunch.on_its_way.ok_or("no road")?.1;
-            if let Some(before) = before.replace(told) {
-                rises.retain(|(at, _)| at + 1000 > now);
-                rises.push((
-                    now,
-                    (power_at(told, speed) - power_at(before, speed)).max(0.0),
-                ));
-                let in_a_second: f64 = rises.iter().map(|(_, rise)| rise).sum();
-                // 60 W at once, and what is earned at 60 W a second meanwhile. With real gears
-                // it is 2 % of slope a second, at this speed more than a wheel is worth.
-                assert!(in_a_second < 122.0, "{in_a_second} W in a second at {now}");
-                let most = if with_gears { 63.0 } else { 110.0 };
-                assert!(rises[rises.len() - 1].1 < most, "{rises:?} at {now}");
-            }
-        }
+        bunch.until(3600.0);
+        let (one, within) = bunch.rises_since(30.0);
+        // 60 W at once, and what is earned at 60 W a second meanwhile.
+        assert!(one < 63.0, "{one} W in one order");
+        assert!(within < 122.0, "{within} W within a second");
+        let given = bunch.given.len();
         assert!(given < 2700, "{given} orders");
         let trims: Vec<f64> = bunch
             .bench
@@ -266,39 +340,495 @@ fn a_target_knows_no_shelter() -> TestResult {
     Ok(())
 }
 
-/// Down a hill the wind of a lost wheel is worth more than the load may rise: with real gears
-/// it comes in steps no larger than those of a slope.
+/// What happens at a minute, to a rider in a deep shelter.
+#[derive(Debug, Clone, Copy)]
+struct Loss {
+    with_gears: bool,
+    /// Of the bicycle, in km/h, and the power that holds it there.
+    speed: f64,
+    power: f64,
+    slope: f32,
+    /// From 0.65 to 0 in so many seconds.
+    over: f64,
+    delay: u64,
+}
+
+const LOSS: Loss = Loss {
+    with_gears: true,
+    speed: 40.0,
+    power: 132.0,
+    slope: 0.0,
+    over: 1.0,
+    delay: 200,
+};
+
+impl Loss {
+    /// A ride that loses its wheel then, as far as this many seconds.
+    fn ride(self, lost_at: f64, until: f64) -> Outcome<Bunch> {
+        let shelter = PlayedShelter::new([(lost_at, 0.65), (lost_at + self.over, 0.0)]);
+        let config = in_a_bunch(shelter, self.with_gears);
+        let mode = RideMode::slope(GradePercent(self.slope));
+        let mut bunch = Bunch::new(PlayedShelter::default(), rider(), self.with_gears)?;
+        bunch.bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        bunch.bench.command(RideCommand::Start);
+        for _ in 0..if self.speed > 45.0 { 4 } else { 1 } {
+            bunch.bench.command(RideCommand::Shift(1));
+        }
+        bunch.plant.config.power = self.power;
+        bunch.delay = self.delay;
+        bunch.until(until);
+        Ok(bunch)
+    }
+
+    /// With both kinds of gears, whenever in a second it happens.
+    fn each(self, mut check: impl FnMut(Self, &mut Bunch, f64) -> TestResult) -> TestResult {
+        for with_gears in [true, false] {
+            for tenths in 0..10 {
+                let lost_at = 60.05 + f64::from(tenths) / 10.0;
+                let loss = Self { with_gears, ..self };
+                check(loss, &mut loss.ride(lost_at, lost_at)?, lost_at)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 60 W at once, and 60 W more that are earned within a second; with what a road is rounded by,
+/// and at a speed of the wheel that is known once a second.
+const ONE_ORDER: f64 = 66.0;
+const A_SECOND: f64 = 124.0;
+
+fn assert_bounded(bunch: &Bunch, since: f64, of: &str) {
+    let (one, within) = bunch.rises_since(since);
+    assert!(one < ONE_ORDER, "{one} W in one order, {of}");
+    assert!(within < A_SECOND, "{within} W within a second, {of}");
+}
+
+/// From the deepest shelter: 180 W more at 40 km/h, 350 at 50. All of it comes, and none of it
+/// faster than any load.
 #[test]
-fn with_real_gears_a_great_wind_comes_in_steps() -> TestResult {
-    let shelter = PlayedShelter::new([(20.0, 0.35), (20.1, 0.0)]);
-    let mode = RideMode::slope(GradePercent(-3.0));
-    let mut bench = Bench::in_mode(
-        mode,
-        devices(),
-        Roles::default(),
-        in_a_bunch(shelter, false),
-    )?;
+fn a_deep_shelter_is_lost_under_the_same_bound() -> TestResult {
+    let deep = [
+        LOSS,
+        Loss { over: 0.2, ..LOSS },
+        Loss {
+            speed: 50.0,
+            power: 233.0,
+            ..LOSS
+        },
+        Loss {
+            speed: 54.0,
+            power: 108.0,
+            slope: -3.0,
+            ..LOSS
+        },
+        Loss {
+            delay: 1200,
+            ..LOSS
+        },
+        Loss {
+            delay: 1700,
+            ..LOSS
+        },
+    ];
+    for loss in deep {
+        loss.each(|loss, bunch, lost_at| {
+            let before = bunch.last.ok_or("no road")?;
+            bunch.until(lost_at + 25.0);
+            assert_bounded(bunch, lost_at, &format!("{loss:?}"));
+            let whole = f64::from(bunch.last.ok_or("no road")?.wind_resistance);
+            let share = f64::from(before.wind_resistance) / whole;
+            assert!((share - 0.35).abs() < 0.03, "{share} {loss:?}");
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+/// With two gears more at the same moment, and with a slope that gets steeper. With real gears
+/// a slope has a pace of its own, 2 % a second; the wind then waits for it.
+#[test]
+fn a_shift_or_a_slope_does_not_add_to_a_lost_wheel() -> TestResult {
+    LOSS.each(|loss, bunch, lost_at| {
+        bunch.bench.command(RideCommand::Shift(2));
+        bunch.until(lost_at + 10.0);
+        assert_bounded(bunch, lost_at, &format!("{loss:?} with a shift"));
+        Ok(())
+    })?;
+    LOSS.each(|loss, bunch, lost_at| {
+        bunch.bench.command(RideCommand::AdjustSlope(3.0));
+        // What 2 % are worth; a decision may come a tenth late.
+        let a_slope = 80.0 * 9.806_65 * 0.02 * bunch.speed() * 1.1;
+        bunch.until(lost_at + 10.0);
+        if loss.with_gears {
+            assert_bounded(bunch, lost_at, &format!("{loss:?} with a slope"));
+        } else {
+            let (one, within) = bunch.rises_since(lost_at);
+            assert!(one < a_slope + 5.0, "{one} W, a slope is {a_slope}");
+            // A second of the slope, and what the wind earns in the same second.
+            assert!(within < a_slope + 62.0, "{within} W, a slope is {a_slope}");
+        }
+        Ok(())
+    })
+}
+
+/// The legs rest and the wheel runs on, as often in a bunch. What came up meanwhile, a lost
+/// wheel or harder gears, is not there in one blow when they turn again; what did not change
+/// is not held back.
+#[test]
+fn what_comes_up_while_the_legs_rest_waits_for_them() -> TestResult {
+    let rests = [
+        (-1.5, 0.7),
+        (-1.5, 2.5),
+        (-1.5, 8.5),
+        (0.4, 2.6),
+        (0.9, 3.9),
+    ];
+    for (from, to) in rests {
+        for gears_more in [0, 3] {
+            for with_gears in [true, false] {
+                for tenths in 0..10 {
+                    let lost_at = 60.05 + f64::from(tenths) / 10.0;
+                    let loss = Loss { with_gears, ..LOSS };
+                    let of = format!("{loss:?} {from} to {to}, {gears_more} gears, {tenths}");
+                    let mut bunch = loss.ride(lost_at, lost_at + from)?;
+                    bunch.is_coasting = true;
+                    bunch.until(lost_at.max(lost_at + from));
+                    bunch.bench.command(RideCommand::Shift(gears_more));
+                    let before = bunch.told();
+                    bunch.until(lost_at + to);
+                    // Legs at rest are given no more; the first may be on its way.
+                    if from < 0.0 {
+                        assert!(
+                            bunch.told() < before + 10.0,
+                            "{} {before} {of}",
+                            bunch.told()
+                        );
+                    }
+                    bunch.is_coasting = false;
+                    bunch.until(lost_at + to + 12.0);
+                    assert_bounded(&bunch, lost_at + from, &of);
+                    let alone = f64::from(bunch.last.ok_or("no road")?.wind_resistance);
+                    let again = Loss { over: 0.1, ..loss }.ride(5.0, 40.0)?;
+                    let whole = f64::from(again.last.ok_or("no road")?.wind_resistance);
+                    if gears_more == 0 {
+                        assert!((alone / whole - 1.0).abs() < 0.05, "{alone} {whole} {of}");
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A power meter without a cadence: the speed of the wheel is all there is to go by.
+#[test]
+fn without_a_cadence_the_wind_keeps_to_the_bound() -> TestResult {
+    for with_gears in [true, false] {
+        for tenths in 0..10 {
+            let lost_at = 60.05 + f64::from(tenths) / 10.0;
+            let loss = Loss { with_gears, ..LOSS };
+            let mut bunch = loss.ride(lost_at, 45.0)?;
+            bunch.has_no_cadence = true;
+            bunch.until(lost_at);
+            let before = f64::from(bunch.last.ok_or("no road")?.wind_resistance);
+            bunch.until(lost_at + 8.0);
+            assert_bounded(&bunch, lost_at, &format!("{loss:?}"));
+            let after = f64::from(bunch.last.ok_or("no road")?.wind_resistance);
+            assert!((before / after - 0.35).abs() < 0.03, "{before} {after}");
+        }
+    }
+    Ok(())
+}
+
+/// In a pause nothing is held, and the ride goes on as lightly as it began.
+#[test]
+fn a_wheel_lost_in_a_pause_is_no_blow_either() -> TestResult {
+    LOSS.each(|loss, bunch, lost_at| {
+        bunch.bench.command(RideCommand::Pause);
+        bunch.until(lost_at + 6.0);
+        bunch.bench.command(RideCommand::Resume);
+        bunch.until(lost_at + 6.3);
+        if loss.with_gears {
+            // The wheel ran free meanwhile: 50 W at the cadence are a little more at its speed.
+            assert!(bunch.told() < 80.0, "{}", bunch.told());
+        } else {
+            // There the wind of before is back at once, as it always was; more has to grow.
+            let riding = config().riding;
+            let whole = riding.drag_area * riding.air_density;
+            let told = f64::from(bunch.last.ok_or("no road")?.wind_resistance) / whole;
+            assert!(told < 0.35 + one_step(), "{told}");
+        }
+        bunch.until(lost_at + 20.0);
+        assert_bounded(bunch, lost_at + 6.35, &format!("{loss:?}"));
+        Ok(())
+    })
+}
+
+/// An hour in the bunch with a trainer that takes its time: the load falls behind, but never
+/// for long, and the bound holds.
+#[test]
+fn a_slow_trainer_does_not_fall_behind_for_good() -> TestResult {
+    for seed in [3, 7] {
+        for (delay, most_light, longest_light) in
+            [(200, 0.02, 2.0), (1200, 0.1, 10.0), (1700, 0.13, 14.0)]
+        {
+            let played = shelter_in_a_bunch(3600, seed);
+            let mut bunch = Bunch::new(played.clone(), rider(), true)?;
+            bunch.delay = delay;
+            let riding = config().riding;
+            let (mut light, mut run, mut longest) = (0, 0, 0);
+            while bunch.bench.now < 3_600_000 {
+                bunch.tenth();
+                if bunch.bench.now < 60_000 {
+                    continue;
+                }
+                let gear = bunch.bench.machine.snapshot().gears.ok_or("no gears")?.gear;
+                let scale = gear.ratio() * 2.136 / 7.5;
+                let speed = bunch.speed() * scale;
+                let left = 1.0 - played.at(bunch.bench.now as f64 / 1000.0);
+                let wind = 0.5 * riding.air_density * riding.drag_area * left * speed * speed;
+                let rolling = riding.mass * 9.806_65 * riding.rolling_resistance;
+                let wanted = (rolling + wind) * speed / riding.efficiency;
+                if bunch.held() < wanted - 30.0 {
+                    light += 1;
+                    run += 1;
+                    longest = longest.max(run);
+                } else {
+                    run = 0;
+                }
+            }
+            let share = f64::from(light) / 35_400.0;
+            let longest = f64::from(longest) / 10.0;
+            assert!(share < most_light, "{delay} ms: {share}");
+            assert!(longest < longest_light, "{delay} ms: {longest} s");
+            assert_bounded(&bunch, 30.0, &format!("{delay} ms"));
+        }
+    }
+    Ok(())
+}
+
+/// Every seed another bunch: no order and no second above the bound.
+#[test]
+fn many_bunches_keep_to_the_bound() -> TestResult {
+    for seed in 10..22 {
+        for with_gears in [true, false] {
+            let shelter = shelter_in_a_bunch(600, seed);
+            let mut bunch = Bunch::new(shelter, rider(), with_gears)?;
+            let mut rest = seed * 7919 % 40;
+            while bunch.bench.now < 600_000 {
+                bunch.tenth();
+                // He stops pedalling now and then, for one to five seconds.
+                let second = bunch.bench.now / 1000;
+                if second > 30 + rest {
+                    bunch.is_coasting = !bunch.is_coasting;
+                    let more = if bunch.is_coasting {
+                        1 + second % 5
+                    } else {
+                        5 + second % 37
+                    };
+                    rest = second - 30 + more;
+                }
+            }
+            assert_bounded(&bunch, 30.0, &format!("seed {seed}, gears {with_gears}"));
+        }
+    }
+    Ok(())
+}
+
+// ---- Real gears, order by order ------------------------------------------------------------
+
+/// Real gears on a flat road at 40 km/h, the trainer's answers up to the test: behind a wheel
+/// until second 20, then in the wind.
+fn real_gears(shelter: f64) -> Outcome<Bench> {
+    real_gears_in(PlayedShelter::new([(20.0, shelter), (20.1, 0.0)]))
+}
+
+fn real_gears_in(shelter: PlayedShelter) -> Outcome<Bench> {
+    let config = in_a_bunch(shelter, false);
+    let mode = RideMode::slope(GradePercent(0.0));
+    let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+    bench.wheel = REAL_SPEED as f32;
     bench.command(RideCommand::Start);
-    let speed = 16.0;
-    bench.wheel = 16.0;
-    bench.run(30);
-    let roads: Vec<_> = bench.effects.iter().filter_map(|(_, e)| road(e)).collect();
-    let force = |road: &SimulationParameters| 0.5 * f64::from(road.wind_resistance) * speed * speed;
-    let rises: Vec<f64> = roads
-        .windows(2)
-        .map(|pair| force(&pair[1]) - force(&pair[0]))
-        .filter(|rise| *rise > 0.1)
-        .collect();
-    let a_second = config().riding.mass * 9.806_65 * 0.02;
-    assert!(rises.len() >= 2, "{rises:?}");
+    bench.run(19);
+    Ok(bench)
+}
+
+const REAL_SPEED: f64 = 11.1;
+
+/// The share of the whole wind in the last road.
+fn wind_told(bench: &Bench) -> Outcome<f64> {
+    let last = bench.effects.iter().rev().find_map(|(_, e)| road(e));
+    let riding = config().riding;
+    let whole = riding.drag_area * riding.air_density;
+    Ok(f64::from(last.ok_or("no road")?.wind_resistance) / whole)
+}
+
+/// So much of the wind is worth 60 W.
+fn one_step() -> f64 {
+    let riding = config().riding;
+    60.0 / (0.5 * riding.drag_area * riding.air_density * REAL_SPEED.powi(3))
+}
+
+#[test]
+fn wind_that_the_trainer_did_not_take_is_not_built_upon() -> TestResult {
+    let mut bench = real_gears(0.65)?;
+    bench.answers = Answers::ByHand;
+    let (mut most, mut failed) = (0.0_f64, 0);
+    for _ in 0..30 {
+        bench.run(1);
+        if bench.given > failed {
+            failed = bench.given;
+            most = most.max(wind_told(&bench)?);
+            let last = *bench.orders().last().ok_or("no order")?;
+            bench.answers_with(last, Reply::Failed("busy".to_owned()));
+        }
+    }
+    assert!(most > 0.36 && most < 0.35 + one_step() * 1.05, "{most}");
+    Ok(())
+}
+
+#[test]
+fn wind_does_not_rise_while_an_answer_is_awaited() -> TestResult {
+    // At first only a little, which leaves most of the 60 W unspent.
+    let points = [(20.0, 0.65), (20.1, 0.58), (22.0, 0.58), (22.1, 0.0)];
+    let mut bench = real_gears_in(PlayedShelter::new(points))?;
+    bench.answers = Answers::ByHand;
+    bench.run(3);
+    let first = wind_told(&bench)?;
+    assert!((first - 0.42).abs() < 0.01, "{first}");
+    bench.run(8);
+    assert_eq!(wind_told(&bench)?.to_bits(), first.to_bits());
+    let last = *bench.orders().last().ok_or("no order")?;
+    bench.answers_with(last, Reply::Done(None));
+    bench.run(2);
+    assert!(wind_told(&bench)? > first + 0.1);
+    Ok(())
+}
+
+#[test]
+fn with_real_gears_legs_that_rest_or_slow_down_get_no_more_wind() -> TestResult {
+    let mut bench = real_gears(0.65)?;
+    bench.stop_pedalling();
+    bench.run(5);
     assert!(
-        rises.iter().all(|rise| *rise <= a_second * 1.001),
-        "{rises:?}"
+        (wind_told(&bench)? - 0.35).abs() < 1e-6,
+        "{}",
+        wind_told(&bench)?
     );
-    let whole: f64 = rises.iter().sum();
+    bench.pedal();
+    bench.run(1);
+    assert!(wind_told(&bench)? < 0.35 + one_step() * 1.05);
+    bench.run(8);
+    assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
+
+    // Lost at second 24, when they have been slowing down for a while.
+    let mut bench = real_gears_in(PlayedShelter::new([(24.0, 0.65), (24.1, 0.0)]))?;
+    let mut rpm = 90.0;
+    for _ in 0..10 {
+        rpm -= 2.0;
+        bench.trainer = Some((130, rpm));
+        bench.pedals = Some((130, rpm));
+        bench.run(1);
+        assert!((wind_told(&bench)? - 0.35).abs() < 1e-6, "{rpm} rpm");
+    }
+    bench.run(8);
+    assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
+    Ok(())
+}
+
+/// What a slope takes of the bound the wind waits for.
+#[test]
+fn wind_waits_for_a_slope_that_rises() -> TestResult {
+    let mut bench = real_gears(0.65)?;
+    // 2 % a second are 170 W a second: all that the wind could have.
+    bench.command(RideCommand::AdjustSlope(9.0));
+    bench.run(1);
+    for _ in 0..3 {
+        bench.run(1);
+        let told = wind_told(&bench)?;
+        assert!(told < 0.35 + one_step() * 0.5, "{told}");
+    }
+    // The wind is decided on in between, the slope goes on once a second.
+    let mut steps = Vec::new();
+    let mut before = 0.0;
+    for (at, effect) in &bench.effects {
+        if let Some(road) = road(effect).filter(|road| road.grade.0 > before) {
+            before = road.grade.0;
+            steps.push(*at);
+        }
+    }
+    assert!(steps.len() >= 4, "{steps:?}");
     assert!(
-        (whole - 0.35 * force(&roads[0]) / 0.65).abs() < 0.5,
-        "{rises:?}"
+        steps.windows(2).all(|pair| pair[1] - pair[0] >= 1000),
+        "{steps:?}"
     );
+    bench.run(12);
+    assert!((wind_told(&bench)? - 1.0).abs() < 1e-6);
+    Ok(())
+}
+
+// ---- The rest of the ride --------------------------------------------------------------------
+
+#[test]
+fn the_road_that_is_aimed_at_has_the_wind_that_is_left() -> TestResult {
+    let bench = real_gears(0.4)?;
+    let aim = bench.machine.snapshot().resistance.and_then(|r| r.aim);
+    let Some(Load::Road(road)) = aim else {
+        return Err(format!("{aim:?}").into());
+    };
+    let riding = config().riding;
+    let left = f64::from(road.wind_resistance) / (riding.drag_area * riding.air_density);
+    assert!((left - 0.6).abs() < 1e-6, "{left}");
+    Ok(())
+}
+
+/// Behind a wheel the same power is faster: a ride sets off in a harder gear.
+#[test]
+fn the_gear_to_start_in_knows_the_shelter() -> TestResult {
+    let gear = |shelter: f64| -> Outcome<f64> {
+        let config = in_a_bunch(PlayedShelter::new([(0.0, shelter)]), true);
+        let mode = RideMode::slope(GradePercent(0.0));
+        let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        bench.command(RideCommand::Start);
+        bench.run(2);
+        let gears = bench.machine.snapshot().gears.ok_or("no gears")?;
+        Ok(gears.gear.ratio())
+    };
+    assert!(gear(0.65)? > gear(0.0)? * 1.2);
+    Ok(())
+}
+
+/// In a free step of a workout the wind is back as soon as on a free ride.
+#[test]
+fn a_free_step_does_not_wait_for_the_wind_either() -> TestResult {
+    use coach_core::workout::{Step, Target};
+
+    let free = Workout::new("Free").step(Step::new(Duration::from_secs(600), Target::FreeRide));
+    let modes = [
+        RideMode::workout(free.resolve(Watts(200), &Limits::default())?),
+        RideMode::slope(GradePercent(0.0)),
+    ];
+    for tenths in 0..5 {
+        let lost_at = 30.0 + 0.2 * f64::from(tenths);
+        let firsts: Vec<u64> = modes
+            .iter()
+            .map(|mode| {
+                let shelter = PlayedShelter::new([(lost_at, 0.65), (lost_at + 0.1, 0.0)]);
+                let config = in_a_bunch(shelter, true);
+                let mut bench = Bench::in_mode(mode.clone(), devices(), Roles::default(), config)?;
+                bench.command(RideCommand::Start);
+                bench.run(40);
+                let lost = (lost_at * 1000.0) as u64;
+                let after = |at: u64| at > lost && at < lost + 5000;
+                let first = bench
+                    .effects
+                    .iter()
+                    .find(|(at, e)| after(*at) && road(e).is_some());
+                Ok(first.ok_or("no road")?.0 - lost)
+            })
+            .collect::<Outcome<_>>()?;
+        assert!(firsts.iter().all(|after| *after <= 600), "{firsts:?}");
+    }
     Ok(())
 }

@@ -1260,8 +1260,8 @@ impl RideMachine {
 
     fn trainer_answer(&mut self, answer: Answer) {
         // It was under way when a newer order was given: what the trainer makes of that one
-        // is still to be heard.
-        let is_overtaken = answer.number < self.orders_given;
+        // is still to be heard. An answer to an order never given says nothing either.
+        let is_overtaken = answer.number != self.orders_given;
         let (result, how, error) = match answer.reply {
             Reply::Done(how) if is_overtaken => (AnswerResult::Done, how, None),
             Reply::Kept if is_overtaken => (AnswerResult::Kept, None, None),

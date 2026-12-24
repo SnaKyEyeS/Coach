@@ -1686,6 +1686,50 @@ fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
     Ok(())
 }
 
+/// What became of an order that a newer one has overtaken goes to the journal and nowhere else;
+/// and so does an answer to one that was never given.
+#[test]
+fn an_answer_to_another_order_than_the_last_changes_nothing() -> TestResult {
+    let failed = || Reply::Failed("busy".to_owned());
+    for (ahead, reply) in [
+        (-1, failed()),
+        (-1, Reply::Kept),
+        (-1, Reply::Done(None)),
+        (1, failed()),
+        (1, Reply::Done(None)),
+    ] {
+        let mut bench = in_state(RideState::Riding)?;
+        bench.run(5);
+        bench.answers = Answers::ByHand;
+        let given = bench.given;
+        bench.command(RideCommand::AdjustIntensity(-20));
+        bench.run(3);
+        assert!(bench.given > given, "a newer one is under way");
+        let mut untouched = bench.machine.clone();
+        let (number, last) = (bench.given, *bench.orders().last().ok_or("no order")?);
+        bench.answer_to(number.saturating_add_signed(ahead), last, reply.clone());
+        let Some(Body::Answer(record)) = bench.records().pop() else {
+            return Err("not in the journal".into());
+        };
+        assert_eq!(record.count, None);
+        // From here on it is as if nothing had been heard.
+        for quarter in 1..40 {
+            let at = Instant(bench.now + quarter * 250);
+            let with = bench.machine.handle(Input::Tick, at);
+            assert_eq!(with, untouched.handle(Input::Tick, at), "{ahead} {reply:?}");
+        }
+        assert_eq!(bench.machine.snapshot().alerts, untouched.snapshot().alerts);
+    }
+    // Not even that the trainer is back.
+    let mut bench = in_state(RideState::Riding)?;
+    bench.run(5);
+    let last = *bench.orders().last().ok_or("no order")?;
+    bench.notice(TRAINER, Notice::ControlLost);
+    bench.answer_to(bench.given + 5, last, Reply::Done(None));
+    assert_eq!(bench.alerts(), [Alert::TrainerTaken]);
+    Ok(())
+}
+
 #[test]
 fn every_alert_has_words() {
     let name: Arc<str> = "X".into();

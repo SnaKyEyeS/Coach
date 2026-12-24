@@ -78,8 +78,8 @@ async fn carry_out_orders(
 ) {
     let newest = AtomicU64::new(0);
     let mut is_engaged = false;
-    // Several may be under way: the control queues them in the order they are
-    // first polled, and gives up an earlier one when it sees a later one.
+    // Several may be under way: the control sends one at a time. A release overtakes
+    // what is under way, and of the settings that wait only the newest is sent.
     let mut running = FuturesUnordered::new();
     loop {
         tokio::select! {
@@ -139,4 +139,56 @@ async fn carry_out(
         order,
         reply,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use coach_core::sample::SourceId;
+    use coach_core::units::Watts;
+    use coach_devices::clock::SessionClock;
+    use coach_devices::control::Load;
+    use coach_devices::device::{Device, DeviceOptions};
+    use coach_devices::select::find;
+    use coach_devices::transport::Transport;
+    use coach_devices::transport::sim::{SimTransport, TRAINER};
+
+    use super::*;
+
+    /// The trainer answers to what it was told; whoever has given something newer meanwhile
+    /// hears only of that.
+    #[tokio::test(start_paused = true)]
+    async fn only_the_newest_order_is_answered() -> Result<(), Box<dyn std::error::Error>> {
+        let sim = SimTransport::new(1);
+        let transport: Arc<dyn Transport> = Arc::new(sim.clone());
+        let scan = transport.scan().await?;
+        let found = find(scan, &[TRAINER.to_owned()], Duration::from_secs(5)).await?;
+        let (events, _heard) = mpsc::unbounded_channel();
+        let options = DeviceOptions::new(SourceId(1), SessionClock::start());
+        let device = Device::open(transport, found[0].id.clone(), options, events).await?;
+        let trainer = device.trainer().ok_or("no trainer")?;
+        sim.delay_responses(TRAINER, Duration::from_millis(1700));
+
+        let (give, orders) = mpsc::unbounded_channel();
+        let (answers, mut answered) = mpsc::unbounded_channel();
+        let give_orders = async {
+            // The third comes while the second is under way.
+            for (number, watts, then_wait_ms) in [(1, 100, 8000), (2, 110, 300), (3, 120, 8000)] {
+                give.send((number, Order::Hold(Load::Power(Watts(watts)))))?;
+                tokio::time::sleep(Duration::from_millis(then_wait_ms)).await;
+            }
+            drop(give);
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        let (given, ()) = tokio::join!(give_orders, carry_out_orders(&*trainer, orders, answers));
+        given?;
+        let numbers: Vec<u64> = std::iter::from_fn(|| answered.try_recv().ok())
+            .map(|answer| answer.number)
+            .collect();
+        assert_eq!(numbers, [1, 3]);
+        assert_eq!(sim.load(), Some(Load::Power(Watts(120))));
+        Ok(())
+    }
 }

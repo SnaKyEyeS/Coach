@@ -68,6 +68,8 @@ struct State {
     applied: u64,
     /// The last release failed: the trainer may still hold what it was told.
     release_owed: bool,
+    /// The caller was told that the trainer took control away, and not yet that it is back.
+    is_lost: bool,
     /// Counts connections, to end the tasks of earlier ones.
     connection: u64,
     restored_at: Option<Instant>,
@@ -214,7 +216,9 @@ impl FtmsControl {
     }
 
     /// Sends a command, again if it fails or goes unanswered. Given up when a
-    /// release is asked for that `releases` does not know of.
+    /// release is asked for that `releases` does not know of, and not begun when a
+    /// newer setting has come while it waited: of those that wait only the newest
+    /// is sent.
     async fn execute(
         &self,
         link: &mut Link,
@@ -223,7 +227,7 @@ impl FtmsControl {
     ) -> Result<(), ControlError> {
         let mut attempt = 1;
         loop {
-            if *self.releases.borrow() != releases {
+            if self.superseded(command, releases) {
                 return Err(ControlError::Overtaken);
             }
             let result = tokio::select! {
@@ -386,10 +390,18 @@ impl FtmsControl {
         match &result {
             Ok(()) => {
                 let mut state = self.state();
-                state.applied = state.applied.max(required);
+                // Control that was taken away is put back, and told to be, by the
+                // restoring task: whoever gave this order may not know of the loss yet.
+                if !state.is_lost {
+                    state.applied = state.applied.max(required);
+                }
             }
             Err(ControlError::InvalidParameter | ControlError::NotSupported) => {
-                self.state().intent.setpoint = previous;
+                let mut state = self.state();
+                // A newer one stands.
+                if state.intent.setpoint == Some(command) {
+                    state.intent.setpoint = previous;
+                }
             }
             // Restored on reconnection anyway, or no longer wanted.
             Err(ControlError::NotConnected | ControlError::Overtaken) => {}
@@ -455,6 +467,8 @@ impl FtmsControl {
         };
         let mut state = self.state();
         state.applied = state.applied.max(required);
+        // It may have been taken again meanwhile.
+        state.is_lost &= state.required != required;
         Ok(Some(notice))
     }
 
@@ -519,7 +533,11 @@ impl FtmsControl {
             match FitnessMachineStatus::parse(&payload) {
                 Ok(FitnessMachineStatus::ControlPermissionLost) => {
                     reporter.notice(Notice::ControlLost);
-                    self.state().granted = false;
+                    {
+                        let mut state = self.state();
+                        state.granted = false;
+                        state.is_lost = true;
+                    }
                     self.require_restore();
                 }
                 Ok(_) => {}
@@ -575,6 +593,7 @@ impl GattControl for FtmsControl {
             let mut state = self.state();
             state.connection += 1;
             state.granted = false;
+            state.is_lost = false;
             state.restored_at = None;
             if state.intent.control || state.release_owed {
                 state.required += 1;
@@ -687,6 +706,7 @@ impl TrainerControl for FtmsControl {
         let is_held = {
             let mut state = self.state();
             state.applied = state.required;
+            state.is_lost = false;
             state.intent.started = false;
             state.intent.paused = false;
             state.intent.setpoint = None;

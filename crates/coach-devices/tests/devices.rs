@@ -578,17 +578,55 @@ async fn an_unanswered_command_times_out() {
     trainer.set_target_power(Watts(100)).await.unwrap();
 }
 
+/// A trainer that takes its time is told one thing after the other, and never what is out of
+/// date by the time it is asked again.
 #[tokio::test(start_paused = true)]
-async fn commands_are_queued_one_at_a_time() {
+async fn of_the_settings_that_wait_only_the_newest_is_sent() {
     let b = bench(TRAINER).await;
     let trainer = b.device.trainer().unwrap();
-    let (a, c) = tokio::join!(
-        trainer.set_target_power(Watts(100)),
-        trainer.set_target_power(Watts(110))
+    trainer.set_target_power(Watts(90)).await.unwrap();
+    b.sim.delay_responses(TRAINER, Duration::from_millis(1700));
+    let set = |watts| trainer.set_target_power(Watts(watts));
+    let (first, second, third, last) = tokio::join!(set(100), set(110), set(120), set(130));
+    assert_eq!((first, last), (Ok(()), Ok(())));
+    let overtaken = Err(ControlError::Overtaken);
+    assert_eq!((second, third), (overtaken.clone(), overtaken));
+    let writes = b.sim.control_writes(TRAINER);
+    assert_eq!(
+        &writes[1..],
+        [vec![0x05, 90, 0], vec![0x05, 100, 0], vec![0x05, 130, 0]]
     );
-    a.unwrap();
-    c.unwrap();
-    assert_eq!(b.sim.control_writes(TRAINER).len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_setting_that_is_refused_does_not_take_a_newer_one_with_it() {
+    let b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(90)).await.unwrap();
+    b.sim.answer_next(TRAINER, ResultCode::InvalidParameter);
+    let set = |watts| trainer.set_target_power(Watts(watts));
+    let (refused, newer) = tokio::join!(set(2000), set(130));
+    assert_eq!(refused, Err(ControlError::InvalidParameter));
+    assert_eq!(newer, Ok(()));
+    assert_eq!(b.sim.load(), Some(Load::Power(Watts(130))));
+}
+
+/// Control was taken, and a setting that was given before anybody knew brought it back. That
+/// it is back is told all the same.
+#[tokio::test(start_paused = true)]
+async fn control_that_a_setting_brings_back_is_told_too() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(180)).await.unwrap();
+    // The second time within seconds it is not taken back at once.
+    for _ in 0..2 {
+        b.sim.revoke_control(TRAINER);
+        run(&mut b.events, 1).await;
+    }
+    trainer.set_target_power(Watts(190)).await.unwrap();
+    let seen = notices(&run(&mut b.events, 6).await);
+    assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
+    assert_eq!(b.sim.load(), Some(Load::Power(Watts(190))));
 }
 
 #[tokio::test(start_paused = true)]
