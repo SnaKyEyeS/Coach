@@ -37,7 +37,7 @@ static func _searching(devices: Dictionary) -> void:
 	devices.search_state = "searching"
 	devices.search = "searching"
 	devices.search_text = "Searching…"
-	devices.offers = [_offer("stop_search", "Stop searching", "stop_search")]
+	devices.offers = [_offer("stop_search", "Stop searching", {"stop_search": null})]
 
 
 static func _set_connection(device: Dictionary, connection: String, words: String) -> void:

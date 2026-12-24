@@ -293,7 +293,7 @@ func _recover(stage: Stage, sure: bool) -> void:
 	stage.fixture.interrupt()
 	await stage.frames()
 	if sure:
-		stage.press("Discard it")
+		stage.press("Discard ride")
 
 
 func _rider_applied(stage: Stage) -> void:

@@ -282,10 +282,10 @@ func _interrupted() -> void:
 	var before := await _ridden()
 	if not await _break_off():
 		return
-	_press("Discard it")
+	_press("Discard ride")
 	await _stage.frames(5)
 	await _shot("recover-discard")
-	_press("Yes, discard")
+	_press("Discard ride")
 	await _until("discarded", func() -> bool: return _stage.shell.screen_name == "home" and not _says("did not finish"))
 	if await _ridden() != before:
 		_log("a discarded ride is in the calendar")
@@ -294,7 +294,7 @@ func _interrupted() -> void:
 	# Saved as it is: it is in the calendar, and can be sent from there.
 	if not await _break_off():
 		return
-	_press("Save it as it is")
+	_press("Save ride")
 	await _until("saved as it is", func() -> bool:
 		return _stage.shell.screen_name == "home" and _cards(true).size() == before + 1, 30.0)
 	await _shot("recover-saved")
@@ -303,7 +303,7 @@ func _interrupted() -> void:
 
 	if not await _break_off():
 		return
-	_press("Carry on")
+	_press("Carry on where it stopped")
 	if await _until("riding again", func() -> bool: return _stage.shell.screen_name == "ride", 30.0):
 		await _wait(5.0)
 		await _shot("carried-on")

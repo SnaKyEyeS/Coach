@@ -156,3 +156,22 @@ func test_nothing_is_claimed_without_the_core() -> void:
 		var full := stage.shell.find_children("*", "Control", true, false).filter(
 			func(c: Node) -> bool: return c is DeviceStatus.Dot and not (c as DeviceStatus.Dot).hollow and (c as CanvasItem).is_visible_in_tree())
 		equal(full.size(), 0, status + ": no full dot")
+
+
+## A device that connects and sends nothing: the core's sentence on its card, and
+## its alert over the ride, word for word.
+func test_a_silent_device_is_said_in_the_core_s_words() -> void:
+	var sentence := "It connects, but no heart rate arrives. Wear the strap with its electrodes wet; your system may also be asking you to accept a pairing request."
+	var stage := await _on("empty")
+	var devices := DeviceStates.of("lost")
+	devices.remembered[2].problem_text = sentence
+	_replay(stage).set_area("devices", devices)
+	await stage.frames(5)
+	check(stage.texts().contains(sentence), "on the card")
+	close()
+	var riding := await open()
+	riding.fixture.start_ride(false)
+	riding.fixture.hold()
+	riding.fixture.show_snapshot(0, {"alerts": [{"title": "No heart rate", "explanation": sentence}]})
+	await riding.frames(6)
+	check(riding.texts().contains("No heart rate. " + sentence), "over the ride")

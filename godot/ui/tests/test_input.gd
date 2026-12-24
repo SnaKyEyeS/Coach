@@ -130,8 +130,8 @@ func test_recover_screen() -> void:
 		stage.fixture.interrupt()
 		await stage.frames(4)
 		await _sweep(stage, stage.shell, "recover")
-		await _click_on(stage, stage.find_text("Discard it"))
-		check(stage.find_text("Keep it") != null, "discarding is confirmed first")
+		await _click_on(stage, stage.find_text("Discard ride"))
+		check(stage.find_text("Cancel") != null, "discarding is confirmed first")
 		await _sweep(stage, stage.shell.screen, "recover, sure")
 
 

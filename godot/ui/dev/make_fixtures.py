@@ -54,7 +54,7 @@ def ident():
 def numbers(minutes, distance=None, hr=None, np=None, load=None):
     return {"duration": span(minutes * 60, length(minutes)),
             "distance_m": None if distance is None else distance * 1000.0,
-            "average_heart_rate": hr, "normalized_power_w": np, "load": load}
+            "average_heart_rate": hr, "normalized_power_w": np, "load": load, "no_ftp_text": None}
 
 
 def card(status, title, profile, nums, ride=None):
@@ -337,7 +337,7 @@ def worlds():
         one = json.loads(path.read_text())
         found.append({"id": one["id"], "name": one["name"], "description": one["description"],
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
-                      "route": "route.json"})
+                      "route": "route.json", "picture": None})
     return {"directory": None, "directory_from": "launch", "directory_text": "Given when the app was started.",
             "quality": "full", "problems": [], "worlds": found}
 
@@ -411,12 +411,14 @@ def core_words(data):
         entry["connection_text"] = entry["connection"]
     devices_state.update({"search_text": "Searching…", "search_state": "searching",
                           "bar": [dict(entry) for entry in devices_state["status"]],
-                          "offers": [{"action": "stop_search", "label": "Stop searching", "command": "stop_search",
+                          "offers": [{"action": "stop_search", "label": "Stop searching", "command": {"stop_search": None},
                                       "refused_text": None, "confirm_text": None, "about_text": None,
                                       "is_advised": False, "is_chosen": False}]})
     states["system"].update({"backed_up_at_unix_ms": None, "coach_text": None})
 
     preparation_state = states["preparation"]
+    preparation_state["chosen_place"] = {"world_id": None, "world_name": "No world",
+                                         "route_id": None, "route_name": "Flat road"}
     preparation_state["ride"]["kind_text"] = "ERG: the trainer holds the target"
     preparation_state["power_sources"] = [{"value": "power_meter", "label": "Pedals"},
                                           {"value": "trainer", "label": "Trainer"}]
@@ -454,7 +456,7 @@ def core_words(data):
     active["week_text"] = f"Week {active['current_week'] + 1} of {len(active['weeks'])}"
 
     for snapshot in data["replay"]:
-        snapshot["live"]["place_line"] = None
+        snapshot["live"].update({"place_line": None, "road": None, "graph": None})
     for device in states["devices"].get("remembered", []):
         device["release"] = None
     states["sync"]["question"] = None
@@ -531,6 +533,19 @@ def main():
                   block(58, 70, 0.5, 1)],
     }
     core_words(data)
+    unfinished = data["unfinished"]
+    on = unfinished["carrying_on"]
+    directory = unfinished["directory"]
+    unfinished["offers"] = [
+        offer("go_on", label, {"carry_on": {"directory": directory, "from": place["from"]}},
+              about_text=place["text"], is_advised=place["from"] == "same_second")
+        for place, label in zip(on["places"], ["Carry on where it stopped",
+                                               "Carry on from the beginning of the step"])
+    ] + [
+        offer("save", "Save ride", {"save_unfinished": {"directory": directory}}),
+        offer("discard", "Discard ride", {"discard_unfinished": {"directory": directory}},
+              confirm_text=unfinished["discard_question"]),
+    ]
     out = HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")

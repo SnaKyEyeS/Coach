@@ -21,6 +21,8 @@ var _answered: Callable
 var _tall := 0.0
 ## The action that stands out when the core advises none.
 var _lead := ""
+## The sentences already under a button: one reason for two is said once.
+var _said := {}
 
 
 ## `about` tells apart the buttons of one bar from those of another: an address.
@@ -51,16 +53,23 @@ func stacked(height: float, lead := "") -> OfferBar:
 
 
 ## The name the keyboard and the tests know a button by.
-static func key_of(offer: CoreTypes.Offer, about: String) -> String:
+static func key_of(offer: CoreTypes.Offer, about: String, with_label := false) -> String:
 	var parts := PackedStringArray([offer.action])
-	if offer.action == CoreTypes.Action.USE_AS:
+	# Where one action is offered in two ways, the words tell them apart.
+	if offer.action == CoreTypes.Action.USE_AS or with_label:
 		parts.append(offer.label)
 	if about:
 		parts.append(about)
 	return " ".join(parts)
 
 
+func _key(offer: CoreTypes.Offer) -> String:
+	var twins := _offers.filter(func(one: CoreTypes.Offer) -> bool: return one.action == offer.action)
+	return key_of(offer, _about, twins.size() > 1)
+
+
 func _compose() -> void:
+	_said.clear()
 	if _tall > 0.0:
 		_compose_stacked()
 		return
@@ -70,14 +79,14 @@ func _compose() -> void:
 		buttons.add_child(_button(offer))
 	for offer in _offers:
 		_tell(offer)
-		if _asking.get(key_of(offer, _about), false):
+		if _asking.get(_key(offer), false):
 			add_child(_question(offer))
 
 
 ## Each with its own sentences under it; its question takes its place.
 func _compose_stacked() -> void:
 	for offer in _offers:
-		if _asking.get(key_of(offer, _about), false):
+		if _asking.get(_key(offer), false):
 			add_child(_question(offer))
 		else:
 			add_child(_button(offer))
@@ -90,7 +99,7 @@ func _button(offer: CoreTypes.Offer) -> Button:
 	var variation := "Primary" if is_first else "NavCurrent" if offer.is_chosen else ""
 	var button := UI.button(offer.label, variation, _press.bind(offer),
 		_tall if _tall > 0.0 else Tokens.TARGET)
-	button.set_meta("focus_key", key_of(offer, _about))
+	button.set_meta("focus_key", _key(offer))
 	button.disabled = not _enabled or offer.refused_text != null
 	# The one that already holds has nothing to send.
 	if offer.is_chosen:
@@ -100,16 +109,19 @@ func _button(offer: CoreTypes.Offer) -> Button:
 
 func _tell(offer: CoreTypes.Offer, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	for sentence: Variant in [offer.about_text, offer.refused_text]:
-		if sentence != null:
+		if sentence != null and not _said.has(sentence):
+			_said[sentence] = true
 			var line := UI.paragraph(str(sentence), "SmallMuted", 1.4)
 			line.horizontal_alignment = align
-			if offer.is_advised:
+			# What is refused, and in a row also what goes with the advised one,
+			# is to be noticed; a dialog's advised one stands out already.
+			if sentence == offer.refused_text or offer.is_advised and _tall <= 0.0:
 				line.add_theme_color_override("font_color", Tokens.c("warning"))
 			add_child(line)
 
 
 func _question(offer: CoreTypes.Offer) -> Control:
-	var key := key_of(offer, _about)
+	var key := _key(offer)
 	var yes := UI.button(offer.label, "Primary", func() -> void:
 		_asking.erase(key)
 		_remake()
@@ -131,7 +143,7 @@ func _press(offer: CoreTypes.Offer) -> void:
 	if offer.is_chosen:
 		return
 	if offer.confirm_text != null:
-		_asking[key_of(offer, _about)] = true
+		_asking[_key(offer)] = true
 		_remake()
 	elif offer.command == null:
 		wanted.emit(offer.action)

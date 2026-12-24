@@ -91,7 +91,7 @@ func test_a_ride_that_could_not_be_saved_is_offered_at_once() -> void:
 	stage.press("Back to the calendar")
 	await stage.frames(10)
 	equal(stage.shell.screen_name, "recover", "offered without a restart")
-	check(stage.find_text("Carry on") != null, "Carry on")
+	check(stage.find_text("Carry on where it stopped") != null, "Carry on")
 
 
 func test_the_pause_offers_what_the_core_offers() -> void:

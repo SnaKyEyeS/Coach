@@ -37,6 +37,9 @@ func _init(data: Dictionary) -> void:
 		if n.get("load") != null:
 			_metrics.append(["Est. load " + Format.whole(n.load), Tokens.c("text_soft")])
 	tooltip_text = "%s, %s" % [data.title, Format.span(n.get("duration"))]
+	var no_ftp := Format.text(n, "no_ftp_text")
+	if no_ftp:
+		tooltip_text += "\n" + no_ftp
 	resized.connect(func() -> void:
 		if size.x != _width:
 			update_minimum_size()
