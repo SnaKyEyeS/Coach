@@ -6,7 +6,7 @@ A personal project, private use only: a native indoor-cycling trainer app to rep
 
 ## Status
 
-Core, host, coach and the Godot interface are built; the owner did a first short ride on his own devices on 2026-12-24 (trainer, pedals, heart-rate strap over Bluetooth), and nothing has been written to intervals.icu by the app yet. Work in progress on side branches: the wire format's consolidation, the pickers and the road profile, power matching after that first ride, the White Rim Road world, a higher graphics level. **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
+Core, host, coach and the Godot interface are built. On 2026-12-24 the owner rode on his own devices (trainer, pedals, heart-rate strap, both Zwift Click pods over Bluetooth): a workout with power matching from the pedals, and free rides with virtual gears. Nothing has been written to intervals.icu by the app itself yet (three rides were uploaded by hand on his request). Work in progress on side branches: power matching's improvements after that ride, the interface's remaining screens, the White Rim Road world's weak points, a higher graphics level. **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
 
 ## The `.plans/` folder
 
