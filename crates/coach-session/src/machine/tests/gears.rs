@@ -150,10 +150,10 @@ fn a_shift_changes_the_road_that_is_asked_for() -> TestResult {
     );
     ride.run(10);
     let ratio = f64::from(ride.held().grade.0 / before.grade.0);
-    assert!(
-        (ratio - harder.ratio() / gear.ratio()).abs() < 0.05,
-        "{ratio}"
-    );
+    // As near as the steps go in which a slope is told: 0.05 %.
+    let coarse = 0.05 / f64::from(before.grade.0);
+    let off = (ratio - harder.ratio() / gear.ratio()).abs();
+    assert!(off < 0.03 + coarse, "{ratio}");
     // The road the rider is on has not changed, nor how fast he goes on it.
     let shown = ride
         .bench
@@ -187,8 +187,10 @@ fn the_load_never_jumps_at_a_start_a_pause_or_a_loss() -> TestResult {
             150 => ride.bench.command(RideCommand::Shift(9)),
             _ => {}
         }
-        let cadence = ride.plant.cadence().0.max(48.0);
+        let cadence = ride.plant.cadence().0;
         ride.second();
+        // Of an order given before the second or after it.
+        let cadence = cadence.min(ride.plant.cadence().0).max(48.0);
         for order in ride.bench.orders() {
             let road = match order {
                 Order::Hold(Load::Road(road)) => road,

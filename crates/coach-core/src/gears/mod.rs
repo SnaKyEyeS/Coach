@@ -26,9 +26,9 @@
 //!
 //! What counts is the force at the present speed. It falls at once, and rises only by
 //! a limited power at once and per second, whatever the reason: a shift, a climb, the
-//! trim. It does not rise while the rider slows down, gives way below a low cadence as a
-//! workout does, and is light for legs at rest, at the start, and while the trainer is
-//! gone.
+//! trim. A shift down never adds to it. It does not rise while the rider slows down,
+//! gives way below a low cadence as a workout does, and is light for legs at rest, at the
+//! start, and while the trainer is gone.
 
 mod automatic;
 mod cassette;
@@ -85,6 +85,11 @@ pub struct GearsConfig {
     /// Mass the trainer assumes, in kg; FTMS neither says nor sets it. Default 80, an
     /// assumption that the trim corrects.
     pub trainer_mass: f64,
+    /// Mass of its flywheel as felt at the speed of its wheel, in kg, while it simulates a
+    /// road. Speeding up the legs takes power for it, which the trim must not take for a
+    /// load. Of one trainer: fitted to the first two rides with gears on a KICKR CORE 2 with
+    /// a Zwift Cog (2026-12-24; 56 to 69 kg), where ERG mode had shown 24 to 27. Default 62.
+    pub flywheel: f64,
     /// Steepest slope a trainer is asked for. Default 16 %, what a KICKR CORE is sold
     /// for.
     pub max_grade: GradePercent,
@@ -112,6 +117,7 @@ impl Default for GearsConfig {
             eagerness: Eagerness::default(),
             development: 7.5,
             trainer_mass: 80.0,
+            flywheel: 62.0,
             max_grade: GradePercent(16.0),
             min_grade: GradePercent(-20.0),
             rise_at_once: 60.0,
@@ -207,6 +213,9 @@ pub struct VirtualGears {
     taken: SimulationParameters,
     /// Watts by which the load may rise now.
     allowance: f64,
+    /// Share of the load that shifts to easier gears since the last road leave; 1 without
+    /// one.
+    eased_to: f64,
     at: Instant,
     is_beyond_trainer: bool,
     /// Gear changes nobody has asked about yet.
@@ -224,12 +233,13 @@ impl VirtualGears {
             automatic: Automatic::new(config.cadence, config.eagerness),
             is_chosen: false,
             development: Development::new(config.development),
-            trim: Trim::default(),
+            trim: Trim::new(config.flywheel),
             cadence: Vec::new(),
             power: None,
             asked: SimulationParameters::default(),
             taken: SimulationParameters::default(),
             allowance: 0.0,
+            eased_to: 1.0,
             at: now,
             is_beyond_trainer: false,
             shifts: Vec::new(),
@@ -332,6 +342,7 @@ impl VirtualGears {
         }
         let ratio = self.gear.ratio() / gear.ratio();
         self.gear = gear;
+        self.eased_to *= (1.0 / ratio).min(1.0);
         // At a start nothing turns yet that would slow down.
         if reason != ShiftReason::Start {
             self.automatic
@@ -374,10 +385,16 @@ impl VirtualGears {
         // A power, as a force: at low speed not more than at a moderate one.
         let as_force = |watts: f64| watts / speed.max(SLOW);
         let wanted = self.force_at(&full, speed);
-        let felt = self.force_at(&self.asked, speed);
+        // A shift down is felt as one even while the load still grows towards that of the
+        // gears before: it takes its share off now, and the growth begins again from there.
+        let eased_to = core::mem::replace(&mut self.eased_to, 1.0);
+        let felt = self.force_at(&self.asked, speed) * eased_to;
         if !riding.is_pending {
             let earned = self.config.rise * passed as f64 / 1000.0;
             self.allowance = (self.allowance + earned).min(self.config.rise_at_once);
+        }
+        if eased_to < 1.0 {
+            self.allowance = 0.0;
         }
         let force = if riding.is_light {
             self.allowance = 0.0;
@@ -389,11 +406,12 @@ impl VirtualGears {
                 as_force(self.allowance)
             };
             let force = (wanted * self.easing(cadence)).min(felt + rise);
-            self.allowance -= (force - felt).max(0.0) * speed.max(SLOW);
             self.trim.is_frozen |= force < wanted * 0.98;
             force
         };
         self.asked = told(&full, speed, force, self.config.trainer_mass);
+        let risen = self.force_at(&self.asked, speed) - felt;
+        self.allowance = (self.allowance - risen.max(0.0) * speed.max(SLOW)).max(0.0);
         self.asked
     }
 

@@ -37,7 +37,8 @@ pub struct RoadPlantConfig {
     pub steepest: f64,
     /// Time constant with which it follows, in seconds. Default 0.7.
     pub lag: f64,
-    /// Mass of the flywheel as felt at the speed of the wheel, in kg. Default 25.
+    /// Mass of the flywheel as felt at the speed of the wheel, in kg. Default 62, as
+    /// fitted to the first rides on a KICKR CORE 2 in simulation mode.
     pub flywheel: f64,
     /// Power of the rider, in watts. Default 180.
     pub power: f64,
@@ -56,7 +57,7 @@ impl Default for RoadPlantConfig {
             friction: 6.0,
             steepest: 16.0,
             lag: 0.7,
-            flywheel: 25.0,
+            flywheel: 62.0,
             power: 180.0,
             strength: 60.0,
             fastest: 125.0,

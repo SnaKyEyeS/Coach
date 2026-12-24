@@ -72,9 +72,6 @@ const STEADY_LOAD: f64 = 1.15;
 /// Less than this is not compared, in watts: a KICKR CORE 2 told to simulate a level
 /// road without any resistance still took 90 to 110 W at 90 rpm.
 const LEAST_POWER: f64 = 110.0;
-/// Mass of the flywheel as felt at the wheel's speed, in kg: 24 to 27 on the first ride
-/// on a KICKR CORE 2.
-const FLYWHEEL: f64 = 25.0;
 /// Weight of a comparison once there have been some.
 const LEAST_WEIGHT: f64 = 0.1;
 /// What a healthy trainer and power meter can differ by.
@@ -103,6 +100,8 @@ struct Taken {
 /// What the forces of the road are multiplied by so that the pedals feel them.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Trim {
+    /// Mass of the trainer's flywheel, in kg.
+    flywheel: f64,
     /// Logarithms of what is learned and what is applied.
     learned: f64,
     applied: f64,
@@ -114,6 +113,13 @@ pub(super) struct Trim {
 }
 
 impl Trim {
+    pub(super) fn new(flywheel: f64) -> Self {
+        Self {
+            flywheel,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn factor(&self) -> f64 {
         self.applied.exp()
     }
@@ -160,8 +166,9 @@ impl Trim {
         let average = |of: fn(&Taken) -> f64| {
             self.window.iter().map(of).sum::<f64>() / self.window.len() as f64
         };
-        let speeding_up =
-            FLYWHEEL * (last.speed.powi(2) - first.speed.powi(2)) / 2.0 / (millis as f64 / 1000.0);
+        let speeding_up = self.flywheel * (last.speed.powi(2) - first.speed.powi(2))
+            / 2.0
+            / (millis as f64 / 1000.0);
         let measured = average(|taken| taken.watts) - speeding_up;
         let expected = average(|taken| taken.expected);
         self.window.clear();

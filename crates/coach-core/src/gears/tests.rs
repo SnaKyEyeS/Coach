@@ -450,6 +450,53 @@ fn a_road_that_was_not_taken_does_not_count() {
     }
 }
 
+/// As on the first ride: up through all gears on a climb, and down again while the load
+/// was still growing. It grew on, three shifts down long.
+#[test]
+fn a_shift_down_never_adds_load() {
+    let mut bench = Bench::synchro(RoadPlantConfig::default(), 6.0);
+    bench.put_in(34, 25);
+    bench.run(60);
+    let cadence = bench.cadence();
+    while bench.gears.shift(1, Instant(bench.now)) {
+        bench.decide();
+    }
+    for _ in 0..4 {
+        bench.now += 1000;
+        bench.gears.cadence(Rpm(cadence), Instant(bench.now));
+        bench.decide();
+    }
+    let mut before = power_at(&bench.asked, cadence);
+    for _ in 0..6 {
+        bench.now += 300;
+        let ratio = bench.gear().ratio();
+        assert!(bench.gears.shift(-1, Instant(bench.now)));
+        bench.decide();
+        let after = power_at(&bench.asked, cadence);
+        let most = before * bench.gear().ratio() / ratio;
+        assert!(after <= most + 1.0, "{}: {before} {after}", bench.gear());
+        before = after;
+    }
+}
+
+/// Legs that get slower and slower are helped by the flywheel. The trainer is not lighter
+/// for that.
+#[test]
+fn slowing_legs_do_not_teach_the_trim() {
+    let mut bench = Bench::synchro(RoadPlantConfig::default(), 4.0);
+    bench.put_in(34, 27);
+    bench.run(120);
+    bench.gears.shift(2, Instant(bench.now));
+    for _ in 0..60 {
+        bench.second();
+        assert!(
+            (bench.gears.trim() - 1.0).abs() < 0.05,
+            "{}",
+            bench.gears.trim()
+        );
+    }
+}
+
 #[test]
 fn nothing_is_added_before_the_trainer_has_answered() {
     let mut bench = Bench::synchro(RoadPlantConfig::default(), 5.0);
