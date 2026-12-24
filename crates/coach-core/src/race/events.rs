@@ -178,6 +178,7 @@ mod tests {
                 falls_back: false,
                 comes_through: false,
                 attacks: false,
+                stands: false,
                 is_home: false,
             })
             .collect();

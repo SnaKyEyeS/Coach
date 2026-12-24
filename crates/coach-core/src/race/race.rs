@@ -52,9 +52,10 @@ pub const LONGEST_CALL: Duration = Duration::from_secs(3600);
 const SHELTER_WITHIN: f64 = 25.0;
 /// Between two rows at the start, from front wheel to front wheel, in metres.
 const ROWS: f64 = BICYCLE_LENGTH + 0.7;
-/// The row that the human starts in, from 0, if there are enough bots to fill those ahead
-/// of him: he finds a wheel from the first metre on.
-const HUMAN_ROW: usize = 2;
+/// Who is slower than this, in m/s, stands; at the start everybody does, and it counts only
+/// after so many steps.
+const STANDING: f64 = 0.5;
+const STARTED: u64 = 10;
 /// The human's place in the lists of riders.
 const HUMAN: usize = 0;
 
@@ -116,28 +117,45 @@ pub enum ResumeError {
 
 impl Race {
     /// A race at its start, as [`RacePlan::resolve`](super::plan::RacePlan::resolve) made
-    /// it for this course. The human stands among the first rows, and the bots around him
-    /// as the seed has it.
+    /// it for this course.
+    ///
+    /// The rows are drawn by lot from the seed, for the human as for the bots. The first
+    /// stands on the starting line and the others behind it, so a rider's distance may begin a
+    /// few metres below 0: the race is as long for everybody as from the line to the finish.
     #[must_use]
     pub fn new(race: &ResolvedRace, course: Course, human: RidingParameters) -> Self {
-        // In as many lines as they will ride in, and the human on the right: distances count
-        // from his front wheel.
-        let abreast = files(race.bots.len() + 1);
-        let row = HUMAN_ROW.min(race.bots.len() / abreast);
-        let human_slot = abreast * (row + 1) - 1;
-        let slots = 0..race.bots.len() + abreast;
-        let mut grid: Vec<usize> = slots.filter(|slot| *slot != human_slot).collect();
-        grid.truncate(race.bots.len());
+        // In as many lines as they will ride in, the first row on the line, and who stands
+        // where is drawn by lot: also for the human.
+        let count = race.bots.len() + 1;
+        let abreast = files(count);
+        let mut grid: Vec<usize> = (0..count).collect();
         Chance::new(race.seed, 0).shuffle(&mut grid);
-        let mut riders = vec![Rider::at(VirtualBike::new(human), FILE)];
+        let mut places = grid.into_iter().map(|slot| Place {
+            along_m: -ROWS * (slot / abreast) as f64,
+            aside_m: if slot % abreast == abreast - 1 {
+                FILE
+            } else {
+                -FILE
+            },
+        });
+        let mut line_up = |parameters| {
+            let place = places.next().unwrap_or(Place {
+                along_m: 0.0,
+                aside_m: FILE,
+            });
+            let mut state = VirtualBike::new(parameters).state();
+            state.distance_m = place.along_m;
+            Rider::at(VirtualBike::from_state(state), place.aside_m)
+        };
+        let human_rider = line_up(human);
+        let hold = Hold::new(human_rider.aside_m);
+        let mut riders = vec![human_rider];
         let mut bots = Vec::new();
-        for ((bot, slot), stream) in race.bots.iter().zip(grid).zip(1..) {
-            let is_on_the_right = slot % abreast == abreast - 1;
-            let aside_m = if is_on_the_right { FILE } else { -FILE };
-            let mut state = VirtualBike::new(human.with_rider(bot.mass_kg)).state();
-            state.distance_m = ROWS * (row as f64 - (slot / abreast) as f64);
-            riders.push(Rider::at(VirtualBike::from_state(state), aside_m));
-            bots.push(Bot::new(bot, Chance::new(race.seed, stream), aside_m));
+        for (bot, stream) in race.bots.iter().zip(1..) {
+            let rider = line_up(human.with_rider(bot.mass_kg));
+            let chance = Chance::new(race.seed, stream);
+            bots.push(Bot::new(bot, chance, rider.aside_m));
+            riders.push(rider);
         }
         let state = RaceState {
             lap_m: course.length().0,
@@ -146,7 +164,7 @@ impl Race {
             is_ended: false,
             waiting: Duration::ZERO,
             waiting_work: 0,
-            hold: Hold::new(FILE),
+            hold,
             burst: Burst::default(),
             watch: Watch::new(riders.len()),
             first_by: FirstBy::new(),
@@ -371,6 +389,7 @@ impl RaceState {
                     comes_through: bot.is_some_and(Bot::comes_through),
                     attacks: !is_home && bot.map_or(human_attacks, Bot::attacks),
                     is_home,
+                    stands: self.steps > STARTED && rider.bike.state().speed_mps < STANDING,
                 }
             })
             .collect()

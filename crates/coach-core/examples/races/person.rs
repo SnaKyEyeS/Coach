@@ -21,9 +21,6 @@ pub enum Manner {
     /// Stands at the start.
     Absent,
     Constant(i16),
-    /// Rides sensibly for a minute and a half, and then not at all: he is in nobody's way at
-    /// the start, and not there afterwards.
-    Leaves,
     /// 10 % up and down every half second, and nothing at all for a second in every forty.
     Noisy(i16),
     /// Steady, but for a minute at twice the power from this second on.
@@ -65,7 +62,7 @@ impl Person {
     }
 
     pub fn is_absent(&self) -> bool {
-        matches!(self.manner, Manner::Absent | Manner::Leaves)
+        self.manner == Manner::Absent
     }
 
     /// His power in this tenth of a second.
@@ -74,8 +71,6 @@ impl Person {
         Watts(match self.manner {
             Manner::Absent => 0,
             Manner::Constant(watts) => watts,
-            Manner::Leaves if second < 90 => return self.sensible(tenths, race),
-            Manner::Leaves => 0,
             Manner::Noisy(_) if second % 40 == 39 => 0,
             Manner::Noisy(watts) => (f64::from(watts) * uneven(tenths, 0.10)) as i16,
             Manner::Attacks(watts, at) if (at..at + 60).contains(&second) => 2 * watts,

@@ -64,6 +64,8 @@ const LONGEST_LEAD: f64 = 60.0;
 /// How long a turn in the wind is, in seconds: for one who does no work, and for one who
 /// does all of it.
 const TURN_S: (f64, f64) = (6.0, 45.0);
+/// Between which multiples of that a turn may be. No two are alike.
+const TURNS_VARY: (f64, f64) = (0.3, 1.7);
 
 impl Bot {
     /// Makes up its mind. To be called once a second.
@@ -300,9 +302,8 @@ impl Bot {
     /// been there for long.
     fn come_through(&mut self, at: &Moment<'_>) -> Option<Intent> {
         let (_, leader) = at.sight.leader()?;
-        // At the start everybody is slow; but one who does not even start is ridden around.
-        let is_too_early = at.now_s < START_S / 2.0 && (leader.speed > 1.0 || at.now_s < 5.0);
-        if is_too_early || self.legs.freshness() < TIRED {
+        // At the start everybody is slow.
+        if at.now_s < START_S / 2.0 || self.legs.freshness() < TIRED {
             return None;
         }
         let rolling = &at.rolling;
@@ -343,7 +344,7 @@ impl Bot {
         let until_s = *self.turn_until_s.get_or_insert_with(|| {
             let (none, all) = TURN_S;
             let length = none + (all - none) * self.style.traits().work;
-            at.now_s + length * self.chance.between(0.7, 1.3)
+            at.now_s + length * self.chance.between(TURNS_VARY.0, TURNS_VARY.1)
         });
         behind > ahead
             && (at.now_s > until_s || self.legs.freshness() < f64::midpoint(SPARED.0, SPARED.1))

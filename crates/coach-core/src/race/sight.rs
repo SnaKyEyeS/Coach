@@ -41,6 +41,8 @@ pub(super) struct Seen {
     pub(super) comes_through: bool,
     /// Out of the saddle, trying to get away: whoever follows has to decide to.
     pub(super) attacks: bool,
+    /// He does not ride. He is in the way, and nobody to ride with.
+    pub(super) stands: bool,
     /// Past the finish. For those who still race he is not there.
     pub(super) is_home: bool,
 }
@@ -78,12 +80,13 @@ impl<'a> Sight<'a> {
         riders.filter(move |(index, seen)| *index != me && (sees_all || !seen.is_home))
     }
 
-    /// Those of them in his group.
+    /// Those of them in his group who ride.
     pub(super) fn group(&self) -> impl Iterator<Item = (usize, &'a Seen)> + use<'a> {
         let mine = self.groups.of(self.me);
         let groups = self.groups;
-        self.others()
-            .filter(move |(index, _)| mine.is_some() && groups.of(*index) == mine)
+        self.others().filter(move |(index, seen)| {
+            mine.is_some() && groups.of(*index) == mine && !seen.stands
+        })
     }
 
     /// How far ahead another is, in metres.
@@ -116,6 +119,7 @@ impl<'a> Sight<'a> {
         !self.riders.iter().enumerate().any(|(other, seen)| {
             let ahead = seen.place.along_m - rider.place.along_m;
             other != index
+                && !seen.stands
                 && !seen.falls_back
                 && seen.is_home == rider.is_home
                 && ahead > 0.0
@@ -186,7 +190,8 @@ impl<'a> Sight<'a> {
         };
         self.others()
             .filter(|(index, other)| {
-                !other.falls_back
+                !other.stands
+                    && !other.falls_back
                     && !other.comes_through
                     && (whose == Wheels::All || !other.attacks)
                     && self.ahead(other) > 0.5
@@ -305,6 +310,7 @@ mod tests {
             falls_back: false,
             comes_through: false,
             attacks: false,
+            stands: false,
             is_home: false,
         }
     }

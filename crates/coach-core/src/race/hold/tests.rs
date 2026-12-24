@@ -70,6 +70,7 @@ impl Pair {
             falls_back: false,
             comes_through: false,
             attacks: false,
+            stands: false,
             is_home: false,
         };
         let me = seen(state.distance_m, self.aside_m, state.speed_mps);

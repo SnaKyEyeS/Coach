@@ -17,7 +17,7 @@ pub fn row(what: &str, found: &str, wanted: &str) {
     println!("{what:58} {found:34} {wanted}");
 }
 
-/// The results of many races without the person: the bots by rank.
+/// The results of many races: the bots by rank, without the person.
 fn results(
     races: u32,
     course: &Course,
@@ -26,7 +26,7 @@ fn results(
     (0..races)
         .map(|seed| {
             let mut race = race(field(seed), course, seed)?;
-            ride(&mut race, &mut absent(), |_| {});
+            ride(&mut race, &mut one_more(seed), |_| {});
             Ok(bots_by_rank(&race))
         })
         .collect()
@@ -36,9 +36,10 @@ pub fn percent(count: usize, of: u32) -> f64 {
     100.0 * count as f64 / f64::from(of.max(1))
 }
 
-/// Nobody on the trainer.
-fn absent() -> Person {
-    Person::new(Manner::Absent, 0)
+/// Whoever is on the trainer where only the bots are looked at: one more like them. One who
+/// did not ride would be in the way of those behind him.
+fn one_more(seed: u32) -> Person {
+    Person::new(Manner::Sensible, seed)
 }
 
 fn wins(results: &[Vec<usize>], bot: usize) -> usize {
@@ -54,14 +55,9 @@ pub fn equal_bots(races: u32) -> Result<(), Failure> {
         bots(COUNT, 100.0, Style::Steady)
     })?;
     let wins: Vec<usize> = (0..COUNT).map(|bot| wins(&results, bot)).collect();
-    let expected = f64::from(races) / COUNT as f64;
-    let chi_squared: f64 = wins
-        .iter()
-        .map(|wins| (*wins as f64 - expected).powi(2) / expected)
-        .sum();
     row(
         "12 equal steady bots, 10 km flat: chi² of the wins",
-        &format!("{chi_squared:.1} {wins:?}"),
+        &format!("{:.1} {wins:?}", chi_squared(&wins)),
         "below 19.7 (5 % at 11 degrees)",
     );
     Ok(())
@@ -122,7 +118,7 @@ fn a_lone_attack(count: usize, races: u32) -> Result<(), Failure> {
         let mut field = bots(count, 100.0, Style::Steady);
         field[4].orders.push(attack_at(metres / 2.0, 170.0, 50));
         let mut race = race(field, &flat(metres)?, seed)?;
-        ride(&mut race, &mut absent(), |_| {});
+        ride(&mut race, &mut one_more(seed), |_| {});
         let ranking = race.ranking();
         let me = RiderId::Bot(4);
         let mut events = race.events().iter().filter(|event| event.rider == me);
@@ -204,7 +200,7 @@ pub fn a_group(races: u32) -> Result<(), Failure> {
     let parameters = coach_core::physics::RidingParameters::default();
     for seed in 0..races {
         let mut race = race(bots(10, 112.0, Style::Steady), &flat(8000.0)?, seed)?;
-        ride(&mut race, &mut absent(), |race| {
+        ride(&mut race, &mut one_more(seed), |race| {
             let seconds = race.elapsed().as_secs();
             if !(180..480).contains(&seconds) || race.groups().first().map(Vec::len) < Some(8) {
                 return;
@@ -230,32 +226,65 @@ pub fn a_group(races: u32) -> Result<(), Failure> {
     Ok(())
 }
 
-/// How fast steady bots are by themselves, by how many they are: over the last 15 of 20 km,
-/// of those races in which they are together by then: the one on the trainer leaves them after
-/// a while, and whoever was behind him may not get to the others again.
+/// Five equal riders, one of them on the trainer: whether the row in which one starts decides
+/// who wins, at distances that end at different moments of their turns.
+pub fn starting_rows(races: u32) -> Result<(), Failure> {
+    for metres in [10_000.0, 10_500.0, 20_000.0] {
+        let (mut by_row, mut own) = ([0; 5], 0);
+        for seed in 0..races {
+            let mut race = race(bots(4, 100.0, Style::Steady), &flat(metres)?, seed)?;
+            // The foremost comes first in it.
+            let line_up: Vec<RiderId> = race.ranking().iter().map(|r| r.rider).collect();
+            ride(&mut race, &mut one_more(seed), |_| {});
+            let first = race.ranking().first().map(|first| first.rider);
+            own += usize::from(first == Some(RiderId::Human));
+            if let Some(row) = line_up.iter().position(|rider| Some(*rider) == first) {
+                by_row[row] += 1;
+            }
+        }
+        row(
+            &format!(
+                "5 equal riders, {} km: wins by row, from the front",
+                metres / 1000.0
+            ),
+            &format!(
+                "chi² {:.1} {by_row:?}, the person {:.0} %",
+                chi_squared(&by_row),
+                percent(own, races)
+            ),
+            "below 9.5 (5 % at 4 degrees); 20 %",
+        );
+    }
+    Ok(())
+}
+
+/// How uneven these counts are.
+fn chi_squared(counts: &[usize]) -> f64 {
+    let expected = counts.iter().sum::<usize>() as f64 / counts.len() as f64;
+    let off = |count: &usize| (*count as f64 - expected).powi(2) / expected;
+    counts.iter().map(off).sum()
+}
+
+/// How fast equal riders are over 20 km by themselves, by how many they are. One of them is on
+/// the trainer; the one who is alone is a bot, and there the person does not ride.
 pub fn company(races: u32) -> Result<(), Failure> {
     let races = races.min(40);
     let mut speeds = Vec::new();
     for count in [1, 2, 3, 5, 10] {
-        let (mut seconds, mut together) = (0.0, 0.0);
+        let mut seconds = 0.0;
         for seed in 0..races {
-            let mut race = race(bots(count, 100.0, Style::Steady), &flat(20_000.0)?, seed)?;
-            let mut from = None;
-            ride(&mut race, &mut Person::new(Manner::Leaves, seed), |race| {
-                let first = race.ranking().first().map_or(0.0, |first| first.distance_m);
-                if first >= 5000.0 && from.is_none() {
-                    let size = race.groups().first().map_or(0, Vec::len);
-                    from = Some((race.elapsed().as_secs_f64(), size));
-                }
-            });
+            let field = bots(count.max(2) - 1, 100.0, Style::Steady);
+            let mut race = race(field, &flat(20_000.0)?, seed)?;
+            let manner = if count == 1 {
+                Manner::Absent
+            } else {
+                Manner::Sensible
+            };
+            ride(&mut race, &mut Person::new(manner, seed), |_| {});
             let first = race.ranking().first().and_then(|first| first.time_s);
-            let ((from_s, size), to_s) = from.zip(first).ok_or("nobody came home")?;
-            if size == count {
-                seconds += to_s - from_s;
-                together += 1.0;
-            }
+            seconds += first.ok_or("nobody came home")?;
         }
-        speeds.push((count, 54_000.0 * together / seconds));
+        speeds.push((count, 72_000.0 * f64::from(races) / seconds));
     }
     let alone = speeds[0].1;
     let told: Vec<String> = speeds
@@ -263,7 +292,7 @@ pub fn company(races: u32) -> Result<(), Failure> {
         .map(|(count, kmh)| format!("{count}: {kmh:.1} ({:+.0} %)", 100.0 * (kmh / alone - 1.0)))
         .collect();
     row(
-        "Steady bots by themselves, 15 km flat, km/h",
+        "Equal riders by themselves, 20 km flat, km/h",
         &told.join(", "),
         "3: +5 % or more, 5: +10 % or more",
     );
@@ -292,7 +321,7 @@ pub fn a_long_race(races: u32) -> Result<(), Failure> {
     let (mut with, mut work_j, mut seconds) = (0, 0.0, 0.0);
     for seed in 0..races {
         let mut race = race(field(), &course, seed)?;
-        ride(&mut race, &mut absent(), |race| {
+        ride(&mut race, &mut one_more(seed), |race| {
             let racing = race
                 .riders()
                 .into_iter()

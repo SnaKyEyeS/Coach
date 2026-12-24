@@ -250,8 +250,14 @@ impl Bot {
                 line_m: sight.mine().place.aside_m,
             },
         };
-        self.line_m = wanted.line_m;
-        let drive = match sight.in_the_way(sight.mine().place.aside_m) {
+        let in_the_way = sight.in_the_way(sight.mine().place.aside_m);
+        // Round one who stands, whatever else it is up to.
+        let line_m = match in_the_way {
+            Some((_, other)) if other.stands => sight.open_line(speed + 1.0, self.line_m),
+            _ => wanted.line_m,
+        };
+        self.line_m = line_m;
+        let drive = match in_the_way {
             Some((_, other)) => {
                 let slower = at.rolling.gain(sight.wheel(other).keep_off(speed));
                 wanted.drive.or_slower(slower)
@@ -261,7 +267,7 @@ impl Bot {
         // Nobody gives all he has from one moment to the next.
         let drive = drive.at_most(self.given_w + RISING * self.ftp_w * STEP_S);
         self.given_w = drive.power_w;
-        Wish { drive, ..wanted }
+        Wish { drive, line_m }
     }
 
     fn seen<'a>(&self, at: &Moment<'a>, rider: Option<usize>) -> Option<&'a Seen> {
