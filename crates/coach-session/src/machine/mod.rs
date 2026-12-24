@@ -231,6 +231,9 @@ pub enum SetupError {
 /// Another program has taken the trainer.
 #[derive(Debug, Clone, Copy)]
 struct Taken {
+    /// Whether the trainer has been told something since. Its answer to what it was told
+    /// before says nothing about whose it is now.
+    is_told: bool,
     /// Since when it is ours again.
     back_since: Option<Instant>,
 }
@@ -983,7 +986,10 @@ impl RideMachine {
                 // Without a load there is nothing to take from it: the rider notices
                 // nothing, and it is asked for again before the next one.
                 Notice::ControlLost if self.held.is_some() => {
-                    self.taken = Some(Taken { back_since: None });
+                    self.taken = Some(Taken {
+                        is_told: false,
+                        back_since: None,
+                    });
                 }
                 Notice::ControlRestored => {
                     self.refusal = None;
@@ -1219,6 +1225,9 @@ impl RideMachine {
                 Order::Hold(load) => Some(load),
                 Order::Release => None,
             };
+            if let Some(taken) = &mut self.taken {
+                taken.is_told = true;
+            }
             self.record(Body::Command(order.into()));
             self.effects.push(Effect::Trainer(order));
         } else if order.is_some() {
@@ -1243,7 +1252,10 @@ impl RideMachine {
                 self.refusal = None;
                 self.resistance.command_taken(answer.order);
                 match answer.order {
-                    Order::Hold(_) => self.has_trainer_back(),
+                    Order::Hold(_) if self.taken.is_some_and(|taken| taken.is_told) => {
+                        self.has_trainer_back();
+                    }
+                    Order::Hold(_) => {}
                     Order::Release => self.taken = None,
                 }
                 (AnswerResult::Done, how, None)

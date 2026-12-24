@@ -1628,6 +1628,27 @@ fn a_journal_that_cannot_be_written_is_shown_until_it_can() -> TestResult {
     Ok(())
 }
 
+/// An order was on its way when another app took the trainer: that it was still carried out
+/// does not mean that the trainer is back.
+#[test]
+fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.run(5);
+    let before = bench.orders().last().copied().ok_or("no order")?;
+    bench.notice(TRAINER, Notice::ControlLost);
+    bench.input(Input::TrainerAnswer(Answer {
+        order: before,
+        reply: Reply::Done(None),
+    }));
+    assert_eq!(bench.alerts(), [Alert::TrainerTaken]);
+    // Told again, it obeys.
+    let refused = Notice::ControlNotRestored("refused".to_owned());
+    bench.notice(TRAINER, refused);
+    bench.run(5);
+    assert_eq!(bench.alerts(), [Alert::TrainerTakenBack]);
+    Ok(())
+}
+
 #[test]
 fn every_alert_has_words() {
     let name: Arc<str> = "X".into();
