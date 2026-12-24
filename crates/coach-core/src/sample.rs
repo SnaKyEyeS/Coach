@@ -25,6 +25,8 @@ pub enum Capability {
     Temperature,
     /// Accepts resistance commands (target power, simulated gradient).
     TrainerControl,
+    /// Has buttons to press while riding, to change gear for one.
+    Buttons,
 }
 
 /// Identifies one connected device for the length of a session.

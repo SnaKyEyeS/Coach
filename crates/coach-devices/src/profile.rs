@@ -23,12 +23,29 @@ use coach_core::sample::{Capability, Reading};
 use coach_core::units::Instant;
 use tokio::sync::mpsc;
 
+use crate::button::ButtonChange;
 use crate::transport::{
     CharacteristicId, Connection, Discovery, Notifications, Service, TransportError, uuid16,
 };
+use crate::zwift;
 
 /// How often a characteristic that cannot notify is read.
 pub const POLL_PERIOD: Duration = Duration::from_secs(10);
+
+/// What a payload tells.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    /// A measured value.
+    Reading(Reading),
+    /// A button was pressed or let go.
+    Button(ButtonChange),
+    /// The charge of the battery in percent, where it comes with the rest.
+    Battery(u8),
+}
+
+fn measured(readings: Vec<Reading>) -> Vec<Heard> {
+    readings.into_iter().map(Heard::Reading).collect()
+}
 
 /// Turns what one characteristic says into readings.
 #[async_trait]
@@ -44,6 +61,11 @@ pub trait ProfileDriver: Send + Sync {
     /// they have reported.
     fn expected(&self) -> &'static [Capability] {
         self.capabilities()
+    }
+
+    /// Whether it says something all the time, so that silence means trouble.
+    fn is_talkative(&self) -> bool {
+        true
     }
 
     /// How often payloads are expected.
@@ -69,7 +91,7 @@ pub trait ProfileDriver: Send + Sync {
     /// # Errors
     ///
     /// If the payload is malformed.
-    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Reading>, CodecError>;
+    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Heard>, CodecError>;
 }
 
 /// Builds a driver if a peripheral's services call for it.
@@ -80,7 +102,13 @@ pub type DriverFactory = fn(&[Service]) -> Option<Box<dyn ProfileDriver>>;
 /// the earlier one wins.
 #[must_use]
 pub fn standard_drivers() -> Vec<DriverFactory> {
-    vec![indoor_bike, cycling_power, heart_rate, temperature]
+    vec![
+        indoor_bike,
+        cycling_power,
+        heart_rate,
+        temperature,
+        zwift::click,
+    ]
 }
 
 /// Services that a device worth connecting to advertises: those the standard
@@ -95,7 +123,7 @@ const ADVERTISED: [u16; 4] = [
 /// Whether a peripheral advertises a service that Coach can use.
 #[must_use]
 pub fn is_usable(discovery: &Discovery) -> bool {
-    ADVERTISED.iter().any(|&short| discovery.advertises(short))
+    ADVERTISED.iter().any(|&short| discovery.advertises(short)) || zwift::model(discovery).is_some()
 }
 
 struct IndoorBike(CharacteristicId);
@@ -125,8 +153,8 @@ impl ProfileDriver for IndoorBike {
         &[Capability::Power]
     }
 
-    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Reading>, CodecError> {
-        Ok(IndoorBikeData::parse(payload)?.readings())
+    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Heard>, CodecError> {
+        Ok(measured(IndoorBikeData::parse(payload)?.readings()))
     }
 }
 
@@ -159,13 +187,13 @@ impl ProfileDriver for CyclingPower {
         &[Capability::Power]
     }
 
-    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Reading>, CodecError> {
+    fn decode(&mut self, payload: &[u8], at: Instant) -> Result<Vec<Heard>, CodecError> {
         let measurement = CyclingPowerMeasurement::parse(payload)?;
         let mut readings = measurement.readings();
         if let Some(crank) = measurement.crank {
             readings.extend(self.cadence.update(crank, at).map(Reading::Cadence));
         }
-        Ok(readings)
+        Ok(measured(readings))
     }
 }
 
@@ -186,8 +214,8 @@ impl ProfileDriver for HeartRate {
         &[Capability::HeartRate]
     }
 
-    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Reading>, CodecError> {
-        Ok(HeartRateMeasurement::parse(payload)?.readings())
+    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Heard>, CodecError> {
+        Ok(measured(HeartRateMeasurement::parse(payload)?.readings()))
     }
 }
 
@@ -282,8 +310,8 @@ impl ProfileDriver for Thermometer {
         }
     }
 
-    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Reading>, CodecError> {
-        Ok(Temperature::parse(payload)?.readings())
+    fn decode(&mut self, payload: &[u8], _at: Instant) -> Result<Vec<Heard>, CodecError> {
+        Ok(measured(Temperature::parse(payload)?.readings()))
     }
 }
 

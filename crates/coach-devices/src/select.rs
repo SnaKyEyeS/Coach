@@ -195,6 +195,7 @@ mod tests {
             name: Some(name.to_owned()),
             rssi: heard.then_some(-60),
             services: services.iter().map(|&s| uuid16(s)).collect(),
+            maker_data: BTreeMap::new(),
         }
     }
 

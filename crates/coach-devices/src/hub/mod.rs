@@ -37,6 +37,7 @@ use crate::clock::SessionClock;
 use crate::control::ControlSettings;
 use crate::event::{DeviceEvent, Events, Notice};
 use crate::transport::{Discovery, Scan, Transport, TransportError};
+use crate::zwift;
 use board::{Board, Entry, Keeper};
 
 pub use coach_core::model::{Device as KnownDevice, DeviceRole};
@@ -50,7 +51,9 @@ pub use state::{DeviceState, LeaseState, Link, Readings, Timed};
 pub fn found(discovery: &Discovery) -> KnownDevice {
     KnownDevice {
         address: discovery.id.0.clone(),
-        name: discovery.label().to_owned(),
+        name: zwift::model(discovery)
+            .map_or(discovery.label(), |model| model.name())
+            .to_owned(),
         label: None,
         capabilities: Vec::new(),
         roles: Vec::new(),

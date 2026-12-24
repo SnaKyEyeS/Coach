@@ -1,6 +1,6 @@
 //! One scripted GATT server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
 use coach_core::codec::ftms::{
@@ -13,17 +13,23 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::rider::{Noise, Rider};
+use crate::button::Button;
 use crate::control::{Load, ResistanceLevel};
 use crate::transport::{
     Characteristic, CharacteristicId, DeviceId, Discovery, Notifications, Properties, Service,
     TransportError, uuid16,
 };
+use crate::zwift::{self, Model, message};
 
 /// The pedals read higher than the trainer, after drivetrain losses.
 const PEDAL_GAIN: f64 = 1.03;
 const MAX_TARGET: i16 = 1800;
 /// Resistance levels 0 to 20 in steps of 0.1.
 const LEVELS: &[u8] = &[0, 0, 200, 0, 1, 0];
+/// How long after its last press the right pod of a Click v2 switches itself off.
+const SHIFTER_SLEEP: Duration = Duration::from_secs(60);
+/// How long the left one, unless Zwift has unlocked it, sends its buttons.
+const SHIFTER_LOCK: Duration = Duration::from_secs(50);
 /// Usual delay between a control point write and its indication.
 const RESPONSE_DELAY: Duration = Duration::from_millis(20);
 
@@ -54,6 +60,7 @@ enum Kind {
     Trainer,
     PowerMeter,
     HeartRate,
+    Shifter(Model),
 }
 
 pub(super) struct Indication {
@@ -97,6 +104,14 @@ pub(super) struct Peripheral {
     pub(super) relayed: Option<u8>,
     connected_at: Option<Instant>,
     pub(super) connect_delay: Duration,
+    /// Buttons held on a shifter.
+    held: BTreeSet<Button>,
+    /// A shifter sends nothing before it is greeted.
+    is_greeted: bool,
+    /// When a shifter was last pressed or connected.
+    awake_since: Option<Instant>,
+    /// It has switched itself off, until a press.
+    is_asleep: bool,
 }
 
 fn service(uuid: u16, characteristics: &[(u16, Properties)]) -> Service {
@@ -177,6 +192,10 @@ impl Peripheral {
             relayed: None,
             connected_at: None,
             connect_delay: Duration::ZERO,
+            held: BTreeSet::new(),
+            is_greeted: false,
+            awake_since: None,
+            is_asleep: false,
         }
     }
 
@@ -264,6 +283,120 @@ impl Peripheral {
         )
     }
 
+    /// A Zwift Click, or one pod of a v2.
+    pub(super) fn shifter(id: &str, name: &'static str, seed: u64, model: Model) -> Self {
+        let uuid = match model {
+            Model::Click => zwift::SERVICE,
+            Model::V2Right | Model::V2Left => uuid16(zwift::NEW_SERVICE),
+        };
+        let offers = |uuid, properties| Characteristic { uuid, properties };
+        let service = Service {
+            uuid,
+            characteristics: vec![
+                offers(zwift::EVENTS, NOTIFY),
+                offers(
+                    zwift::COMMANDS,
+                    Properties {
+                        write_without_response: true,
+                        ..Properties::default()
+                    },
+                ),
+                offers(
+                    zwift::ANSWERS,
+                    Properties {
+                        read: true,
+                        indicate: true,
+                        ..Properties::default()
+                    },
+                ),
+            ],
+        };
+        let mut shifter = Self::new(
+            id,
+            name,
+            Kind::Shifter(model),
+            seed,
+            &[],
+            vec![device_information(), battery(), service],
+            &[],
+        );
+        shifter.advertised = vec![uuid];
+        shifter
+    }
+
+    /// The rider holds a button of a shifter, or lets it go. That wakes it.
+    pub(super) fn press(&mut self, button: Button, is_held: bool) {
+        self.is_asleep = false;
+        self.awake_since = Some(Instant::now());
+        if is_held {
+            self.held.insert(button);
+        } else {
+            self.held.remove(&button);
+        }
+        self.tell_buttons();
+    }
+
+    fn tell_buttons(&self) {
+        let Kind::Shifter(model) = self.kind else {
+            return;
+        };
+        let up_for = self.connected_at.map_or(Duration::ZERO, |at| at.elapsed());
+        let is_locked = model == Model::V2Left && up_for >= SHIFTER_LOCK;
+        if !self.is_greeted || is_locked {
+            return;
+        }
+        let state = match model {
+            Model::Click => message::two_buttons(&self.held),
+            Model::V2Right | Model::V2Left => message::button_map(&self.held),
+        };
+        self.tell_shifter_event(state);
+    }
+
+    fn tell_shifter_event(&self, payload: Vec<u8>) {
+        if let Some(id) = self.vendor_id(zwift::EVENTS) {
+            self.notify(id, payload);
+        }
+    }
+
+    fn vendor_id(&self, characteristic: Uuid) -> Option<CharacteristicId> {
+        let service = *self.advertised.first()?;
+        Some(CharacteristicId {
+            service,
+            characteristic,
+        })
+    }
+
+    fn command_shifter(&mut self, model: Model, data: &[u8]) -> Option<Indication> {
+        match data {
+            message::RESTART => {
+                self.close();
+                None
+            }
+            message::HELLO => {
+                self.is_greeted = true;
+                let version = if model == Model::Click { 1 } else { 2 };
+                Some(Indication {
+                    generation: self.generation,
+                    id: self.vendor_id(zwift::ANSWERS)?,
+                    payload: [message::HELLO, &[version, 3]].concat(),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    fn tick_shifter(&mut self, model: Model) {
+        let idle = self.awake_since.map_or(Duration::ZERO, |at| at.elapsed());
+        match model {
+            Model::Click if self.is_greeted => self.tell_shifter_event(vec![0x15]),
+            Model::V2Right if idle >= SHIFTER_SLEEP => {
+                self.is_asleep = true;
+                self.close();
+            }
+            Model::Click | Model::V2Right | Model::V2Left => {}
+        }
+    }
+
     pub(super) fn make_temperature_read_only(&mut self) {
         let uuid = uuid16(ch::TEMPERATURE);
         for characteristic in self
@@ -284,6 +417,15 @@ impl Peripheral {
             name: Some(self.name.to_owned()),
             rssi: Some(-55),
             services: self.advertised.clone(),
+            maker_data: self.maker_data(),
+        }
+    }
+
+    /// What it adds to its advertisement as its maker's own.
+    pub(super) fn maker_data(&self) -> BTreeMap<u16, Vec<u8>> {
+        match self.kind {
+            Kind::Shifter(model) => BTreeMap::from([(zwift::COMPANY, vec![model.code(), 0, 1])]),
+            Kind::Trainer | Kind::PowerMeter | Kind::HeartRate => BTreeMap::new(),
         }
     }
 
@@ -299,7 +441,11 @@ impl Peripheral {
         if self.is_connected() {
             return Err(TransportError::Busy("already connected".into()));
         }
+        if self.is_asleep {
+            return Err(TransportError::ConnectionFailed("it is asleep".into()));
+        }
         let (sender, receiver) = watch::channel(true);
+        self.awake_since = Some(Instant::now());
         self.generation += 1;
         self.link = Some(sender);
         self.connected_at = Some(Instant::now());
@@ -308,6 +454,7 @@ impl Peripheral {
 
     pub(super) fn close(&mut self) {
         self.subscribers.clear();
+        self.is_greeted = false;
         self.has_control = false;
         if let Some(link) = self.link.take() {
             link.send_replace(false);
@@ -443,6 +590,11 @@ impl Peripheral {
         data: &[u8],
         rider: &mut Rider,
     ) -> Result<Option<Indication>, TransportError> {
+        if let Kind::Shifter(model) = self.kind {
+            self.characteristic(id)?;
+            self.control_writes.push(data.to_vec());
+            return Ok(self.command_shifter(model, data));
+        }
         if id != base_id(svc::FITNESS_MACHINE, ch::FITNESS_MACHINE_CONTROL_POINT)
             || self.characteristic(id).is_err()
         {
@@ -499,6 +651,7 @@ impl Peripheral {
             Kind::Trainer => self.tick_trainer(rider),
             Kind::PowerMeter => self.tick_power_meter(rider),
             Kind::HeartRate => self.tick_heart_rate(rider),
+            Kind::Shifter(model) => self.tick_shifter(model),
         }
     }
 

@@ -824,7 +824,8 @@ impl RideMachine {
             return;
         }
         match event {
-            DeviceEvent::Raw { .. } => {}
+            // A press that shifts (`change.shift()`) has no gears to shift yet.
+            DeviceEvent::Raw { .. } | DeviceEvent::Button { .. } => {}
             DeviceEvent::Sample(sample) => self.sample(sample),
             DeviceEvent::Notice { notice, .. } => self.notice(source, notice),
             DeviceEvent::Battery { percent, .. } => {

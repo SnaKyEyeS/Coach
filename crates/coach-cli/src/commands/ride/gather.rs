@@ -62,6 +62,7 @@ fn abilities(capabilities: &[Capability]) -> String {
             Capability::Speed => "speed",
             Capability::Temperature => "temperature",
             Capability::TrainerControl => "resistance control",
+            Capability::Buttons => "shifting",
         })
         .collect();
     if names.is_empty() {
