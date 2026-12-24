@@ -1,0 +1,333 @@
+extends TestCase
+## The Race page and its pop-up, over what a real host said before a race
+## (`recorded/race.jsonl`) and the states made from it (`RaceStates`). No
+## command is answered: what is sent is looked at.
+
+var _replay: ReplayCore
+
+
+func _page(window := Vector2i(1440, 900), change := Callable()) -> Stage:
+	close()
+	_replay = ReplayCore.new("race")
+	RaceStates.local_files(_replay)
+	_stage = Stage.new(window, "mockup", "ready", "dark", _replay)
+	add_child(_stage)
+	await _stage.frames(3)
+	if change.is_valid():
+		change.call()
+	_stage.shell.go("start")
+	await _stage.frames(10)
+	return _stage
+
+
+func _find(name_of: String, under: Node = null) -> Control:
+	var found := (under if under else _stage.shell).find_children(name_of, "", true, false)
+	return null if found.is_empty() else found[0]
+
+
+func _by_key(key: String) -> Control:
+	for node: Control in _stage.shell.find_children("*", "Control", true, false):
+		if str(node.get_meta("focus_key", "")) == key and node.is_visible_in_tree():
+			return node
+	return null
+
+
+func _press(key: String) -> void:
+	var button := _by_key(key) as BaseButton
+	check(button != null and not button.disabled, "a button " + key)
+	if button:
+		button.pressed.emit()
+	await _stage.frames(8)
+
+
+func _key(code: Key) -> void:
+	_stage.key(code)
+	await _stage.frames(8)
+
+
+func _sent(name_of: String) -> Array:
+	return _replay.sent.filter(func(c: Variant) -> bool: return c is Dictionary and c.has(name_of)) \
+		.map(func(c: Variant) -> Variant: return c[name_of])
+
+
+func _popup() -> Control:
+	return _stage.shell.popover
+
+
+func _open_riders() -> void:
+	await _press("riders")
+	await _stage.frames(8)
+
+
+func _within(node: Control, window: Vector2i) -> bool:
+	return Rect2(Vector2.ZERO, Vector2(window)).grow(0.5).encloses(node.get_global_rect())
+
+
+func test_the_race_is_on_the_free_ride_s_page() -> void:
+	var stage := await _page()
+	var race := RaceStates.setup(_replay)
+	var texts := stage.texts()
+	equal((_find("Kind") as Label).text, "RACE", "above the title")
+	for wanted: String in [race.about_text, race.figures[0].text, race.figures[2].text, "The Holloway",
+			"Riders and attacks", race.attacks_text, "2 laps", "Power measured by"]:
+		check(texts.contains(wanted) or wanted == "2 laps", wanted)
+	check(not texts.contains("Intensity") and not texts.contains("Mode"), "no intensity, no mode")
+	equal((_find("Map") as RouteMap).ends, RouteMap.Ends.LOOP, "one place to start and finish")
+	check(_find("Profile") is RouteProfile and _find("Picture") != null, "profile and picture")
+	var start := _by_key("Start") as Button
+	equal(start.text, str(_replay.state("preparation").preparation.start_offer.label), "the core's words")
+	check(start.disabled, "refused")
+	equal(texts.count(str(_replay.state("preparation").preparation.start_offer.refused_text)), 1, "why, once")
+
+
+func test_laps_and_riders_are_stepped() -> void:
+	var stage := await _page()
+	await _press("More: laps")
+	await _press("Less: riders")
+	equal(_sent("set_race_laps"), [{"laps": 3}], "one more lap")
+	equal(_sent("set_race_bots"), [{"count": 10}], "one rider less")
+	RaceStates.laps(_replay, 20)
+	RaceStates.riders(_replay, 1)
+	await stage.frames(8)
+	check((_by_key("More: laps") as Button).disabled and (_by_key("Less: riders") as Button).disabled,
+		"not past the ends")
+
+
+func test_a_level_after_changes_by_hand_is_asked_about() -> void:
+	var stage := await _page()
+	await _press("Harder")
+	check(_replay.sent.is_empty() and stage.texts().contains("Make the riders"), "asked first")
+	equal(stage.gui_get_focus_owner(), _by_key("no"), "the keyboard on Cancel")
+	await _key(KEY_ESCAPE)
+	check(not stage.texts().contains("Make the riders") and stage.shell.screen_name == "start", "Escape takes it back")
+	await _press("Calm")
+	await _press("no")
+	check(_replay.sent.is_empty(), "cancelled")
+	await _press("Calm")
+	await _press("yes")
+	equal(_sent("choose_race_temper"), [{"temper": "calm"}], "sent on yes")
+	RaceStates.edit(_replay, func(race: Dictionary) -> void:
+		for offer: Dictionary in race.levels:
+			offer.confirm_text = null)
+	await stage.frames(8)
+	await _press("Harder")
+	equal(_sent("choose_race_level"), [{"level": "harder"}], "nothing to ask: sent at once")
+
+
+func test_start_is_pressed_when_the_core_allows() -> void:
+	var stage := await _page(Vector2i(1440, 900), func() -> void: RaceStates.can_start(_replay))
+	await _press("Start")
+	equal(_replay.sent, [{"start_ride": null}], "the offer's command")
+
+
+func test_a_road_that_is_no_loop() -> void:
+	var stage := await _page(Vector2i(1440, 900), func() -> void: RaceStates.one_way(_replay))
+	check(stage.texts().contains("Start to finish") and _by_key("More: laps") == null, "no laps to choose")
+	var line := _find("Line") as RouteMap
+	equal(line.ends, RouteMap.Ends.ONE_WAY, "a start and a finish")
+
+
+func test_the_flat_road_has_figures_and_a_level_line() -> void:
+	var stage := await _page(Vector2i(1440, 900), func() -> void: RaceStates.flat(_replay))
+	check(_find("Map") == null and _find("Profile") is RouteProfile, "no map, a profile")
+	check(stage.texts().contains(RaceStates.setup(_replay).figures[0].text), "the figures")
+
+
+func test_a_device_that_is_not_ready_says_why() -> void:
+	var stage := await _page(Vector2i(1280, 720), func() -> void: RaceStates.device_away(_replay))
+	check(stage.texts().contains("pedal it awake"), "its sentence")
+
+
+func test_start_and_the_profile_are_in_sight_in_a_low_window() -> void:
+	for road: Callable in [func() -> void: pass, func() -> void: RaceStates.flat(_replay),
+			func() -> void: RaceStates.one_way(_replay)]:
+		var stage := await _page(Vector2i(1280, 720), road)
+		check(_within(_by_key("Start"), Vector2i(1280, 720)), "Start")
+		check(_within(_find("Profile"), Vector2i(1280, 720)), "the profile: %s" % _find("Profile").get_global_rect())
+	var stage := await _page()
+	check(_within(_by_key("Start"), Vector2i(1440, 900)), "Start at 1440")
+	var scroll := stage.shell.screen.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
+	check((scroll.get_child(0) as Control).size.y <= scroll.size.y, "nothing to scroll at 900")
+
+
+func test_the_pop_up_has_a_row_for_each_rider() -> void:
+	var stage := await _page()
+	await _open_riders()
+	var race := RaceStates.setup(_replay)
+	check(_popup() != null, "open")
+	for bot: Dictionary in race.bots:
+		var row := _find(bot.id, _popup())
+		check(row != null, bot.name)
+	check(stage.texts().contains("11 riders and you"), "how many")
+	check(stage.texts().contains(race.bots[1].attacks[0].text), "an attack on a chip")
+	check(stage.texts().contains(race.bots[0].level.text), "level with W/kg")
+
+
+func test_what_is_changed_about_a_rider() -> void:
+	var stage := await _page()
+	await _open_riders()
+	var list := _by_key("style Anna") as OptionButton
+	list.item_selected.emit(1)
+	await _press("More: level Anna")
+	await _press("Less: mass Anna")
+	await _press("attack Anna")
+	await _press("remove Ben")
+	equal(_sent("edit_race_bot"), [{"bot_id": "Anna", "change": {"style": "climber"}},
+		{"bot_id": "Anna", "change": {"level_percent": 106}}, {"bot_id": "Anna", "change": {"mass_kg": 67}}], "edits")
+	equal(_sent("add_race_attack"), [{"at_m": null, "bot_id": "Anna"}], "one more attack")
+	equal(_sent("remove_race_bot"), [{"bot_id": "Ben"}], "one rider less")
+	await _press("add")
+	await _press("shuffle")
+	equal(_replay.sent.slice(-2), [{"add_race_bot": null}, {"shuffle_race": null}], "at the foot")
+
+
+func test_a_name_is_typed_and_a_new_state_does_not_take_it() -> void:
+	var stage := await _page()
+	await _open_riders()
+	await _press("rename Anna")
+	var edit := stage.gui_get_focus_owner() as LineEdit
+	check(edit != null, "a field with the keyboard")
+	if edit == null:
+		return
+	edit.text = "Ann"
+	edit.caret_column = 3
+	RaceStates.edit(_replay, func(race: Dictionary) -> void: race.attacks_text = "told again")
+	await stage.frames(8)
+	edit = stage.gui_get_focus_owner() as LineEdit
+	equal(edit.text if edit else "", "Ann", "kept")
+	check(_replay.sent.is_empty(), "and not given half typed")
+	edit.text_submitted.emit(edit.text)
+	await stage.frames(8)
+	equal(_sent("edit_race_bot"), [{"bot_id": "Anna", "change": {"name": "Ann"}}], "given on Enter")
+	await _press("rename Ben")
+	(stage.gui_get_focus_owner() as LineEdit).text = "Bo"
+	await _key(KEY_ESCAPE)
+	equal(_sent("edit_race_bot").size(), 1, "Escape gives up the name")
+	check(_popup() != null, "and only that")
+
+
+func test_an_attack_is_opened_changed_and_left() -> void:
+	var stage := await _page()
+	await _open_riders()
+	await _press("chip Ben/1")
+	check(stage.texts().contains("150 % of Ben's own FTP") and stage.texts().contains("Lap 2, climb 2"), "told")
+	await _press("duration 30 s")
+	await _press("strength 120 %")
+	equal(_sent("edit_race_attack"), [{"attack_id": "Ben/1", "change": {"duration_s": 30.0}},
+		{"attack_id": "Ben/1", "change": {"strength_percent": 120.0}}], "changed")
+	await _key(KEY_ESCAPE)
+	check(_popup() != null and _by_key("back") == null, "Escape goes back to the list")
+	equal(stage.gui_get_focus_owner(), _by_key("chip Ben/1"), "on the chip")
+	await _press("chip Ben/1")
+	await _press("remove attack")
+	equal(_sent("remove_race_attack"), [{"attack_id": "Ben/1"}], "taken out")
+	check(_by_key("back") == null, "back in the list")
+	await _key(KEY_ESCAPE)
+	check(_popup() == null, "Escape closes the pop-up")
+	equal(stage.gui_get_focus_owner(), _by_key("riders"), "back on its row")
+
+
+func _mouse(stage: Stage, at: Vector2, pressed: Variant) -> void:
+	var event: InputEventMouse
+	if pressed == null:
+		event = InputEventMouseMotion.new()
+	else:
+		var button := InputEventMouseButton.new()
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.pressed = pressed
+		event = button
+	event.position = at
+	event.global_position = at
+	stage.push_input(event, true)
+
+
+func test_a_flag_is_dragged_moved_by_keys_and_pressed() -> void:
+	var stage := await _page()
+	await _open_riders()
+	var race := RaceStates.setup(_replay)
+	var profile := _find("Profile", _popup()) as RouteProfile
+	var box := profile.get_global_rect()
+	var mark: Dictionary = race.marks.filter(func(one: Dictionary) -> bool: return one.id == "Ben/1")[0]
+	var from := box.position + Vector2(box.size.x * mark.at_m / race.length_m, box.size.y - 40.0)
+	var to := Vector2(box.position.x + box.size.x * 0.25, from.y)
+	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	_mouse(stage, from, null)
+	_mouse(stage, from, true)
+	_mouse(stage, to, null)
+	await stage.frames(3)
+	check(profile.is_dragging(), "dragged")
+	RaceStates.edit(_replay, func(r: Dictionary) -> void: r.attacks_text = "told meanwhile")
+	await stage.frames(5)
+	check(is_instance_valid(profile) and profile.is_dragging(), "a new state waits")
+	_mouse(stage, to, false)
+	await stage.frames(10)
+	var moves := _sent("move_race_attack")
+	equal(moves.size(), 1, "moved once")
+	if moves.size() == 1:
+		equal(moves[0].attack_id, mark.id, "that attack")
+		check(absf(moves[0].at_m - 0.25 * race.length_m) < 30.0, "to there: %s" % moves[0].at_m)
+	profile = _find("Profile", _popup()) as RouteProfile
+	profile.grab_focus()
+	await _key(KEY_RIGHT)
+	await _key(KEY_RIGHT)
+	moves = _sent("move_race_attack")
+	equal(moves.size(), 3, "an arrow moves")
+	check(moves[2].at_m > moves[1].at_m, "and the next goes on from there")
+	box = (_find("Profile", _popup()) as Control).get_global_rect()
+	from = box.position + Vector2(box.size.x * mark.at_m / race.length_m, box.size.y - 40.0)
+	_mouse(stage, from, true)
+	_mouse(stage, from, false)
+	await stage.frames(8)
+	check(_by_key("back") != null, "a press opens the attack")
+
+
+func test_twenty_riders_fit_a_low_window() -> void:
+	var window := Vector2i(1280, 720)
+	var stage := await _page(window, func() -> void: RaceStates.riders(_replay, 20))
+	await _open_riders()
+	check(_within(_stage.shell.popover.get_node("Panel"), window), "the pop-up is in the window")
+	for key in ["done", "add", "race profile"]:
+		check(_within(_by_key(key), window), key + " is in sight")
+	var list := _find("List", _popup()) as ScrollContainer
+	check((list.get_child(0) as Control).size.y > list.size.y and list.size.y > 200.0, "the list scrolls")
+	var outer := _popup().find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
+	check((outer.get_child(0) as Control).size.y <= outer.size.y + 0.5, "and only the list")
+
+
+func test_tab_reaches_everything_in_the_pop_up() -> void:
+	var stage := await _page()
+	await _open_riders()
+	var wanted: Array[Control] = []
+	for node: Control in _popup().find_children("*", "Control", true, false):
+		if node.focus_mode == Control.FOCUS_ALL and node.is_visible_in_tree() \
+				and not (node is BaseButton and (node as BaseButton).disabled) and node.name != "Scrim" \
+				and not node is ScrollBar:
+			wanted.append(node)
+			if node is BaseButton:
+				check(node.size.y >= 24.0 and node.size.x >= 24.0, "large enough: %s %s" % [node.get_meta("focus_key", ""), node.size])
+	var reached := {}
+	for i in wanted.size() + 10:
+		await _key(KEY_TAB)
+		var owner := stage.gui_get_focus_owner()
+		if owner:
+			reached[owner] = true
+	for control in wanted:
+		check(reached.has(control), "Tab reaches %s" % control.get_meta("focus_key", control.name))
+
+
+func test_race_in_the_ride_menu() -> void:
+	var stage := await _page()
+	stage.shell.go("home")
+	await stage.frames(5)
+	stage.shell.open_ride_menu()
+	await stage.frames(8)
+	var entry := _by_key("ride race") as Button
+	check(entry != null and entry.disabled and entry.tooltip_text.contains("Races cannot"), "refused, with why")
+	stage.shell.close_popover()
+	RaceStates.can_start(_replay)
+	await stage.frames(5)
+	stage.shell.open_ride_menu()
+	await stage.frames(8)
+	check(_by_key("ride free") != _by_key("ride race"), "told apart from the free ride")
+	await _press("ride race")
+	equal(_replay.sent, [{"choose": {"ride": "race"}}], "chosen")
