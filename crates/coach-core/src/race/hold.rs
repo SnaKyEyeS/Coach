@@ -86,9 +86,9 @@ const NEED_SMOOTHED_OVER: f64 = 1.5;
 /// The part of the number he reads that is for gaining and losing speed rises over so many
 /// seconds, and falls over so many. Slowly, as it is what makes the number jump; but sooner up
 /// than down: who is told too late that his wheel speeds up loses it, and a few watts too many
-/// cost him little. Of 300 people who rode 4 km by the number alone, among 8 bots, 279 were
-/// with the first at the end; 249 with a number that is hardly smoothed, and 155 with 5 s both
-/// ways.
+/// cost him little. Of 300 simulated riders who rode 4 km by the number alone, among 8 bots,
+/// 279 were with the first at the end; 249 with a number that is hardly smoothed, and 155 with
+/// 5 s both ways.
 const TOLD_UP_OVER: f64 = 3.0;
 const TOLD_DOWN_OVER: f64 = 10.0;
 
