@@ -44,7 +44,7 @@ func test_in_a_ride_it_asks() -> void:
 		var at := await _at(progress)
 		var stage: Stage = at[0]
 		equal(at[1][0], 0, progress + ": not yet")
-		for words in ["Keep riding in the background", "End and save", "Cancel"]:
+		for words in ["Keep riding in the background", "Save ride", "Cancel"]:
 			check(stage.find_text(words) != null, "%s: %s" % [progress, words])
 
 
@@ -53,12 +53,12 @@ func test_cancel_and_escape_keep_the_window() -> void:
 	var stage: Stage = at[0]
 	stage.press("Cancel")
 	await stage.frames(3)
-	check(stage.find_text("End and save") == null, "the question is gone")
+	check(stage.find_text("Keep riding in the background") == null, "the question is gone")
 	stage.shell.request_close()
 	await stage.frames(3)
 	stage.key(KEY_ESCAPE)
 	await stage.frames(3)
-	check(stage.find_text("End and save") == null, "Escape too")
+	check(stage.find_text("Keep riding in the background") == null, "Escape too")
 	equal(at[1][0], 0, "still open")
 	equal(_sent_acts(stage), [], "nothing done to the ride")
 
@@ -81,10 +81,10 @@ func test_keeping_it_in_the_background_closes_and_leaves_the_ride() -> void:
 	equal(_sent_acts(stage), [], "nothing done to the ride")
 
 
-func test_end_and_save_closes_once_it_is_saved() -> void:
+func test_saving_closes_once_it_is_saved() -> void:
 	var at := await _at("riding")
 	var stage: Stage = at[0]
-	stage.press("End and save")
+	stage.press("Save ride")
 	await stage.frames(8)
 	equal(_sent_acts(stage), ["save"], "saved")
 	equal(at[1][0], 1, "then closed")
@@ -94,7 +94,7 @@ func test_a_refused_save_keeps_the_window() -> void:
 	var at := await _at("riding")
 	var stage: Stage = at[0]
 	stage.fixture.fail_with = "The disk is full."
-	stage.press("End and save")
+	stage.press("Save ride")
 	await stage.frames(8)
 	equal(at[1][0], 0, "still open")
 	check(stage.texts().contains("The disk is full."), "and why is said")
@@ -104,7 +104,7 @@ func test_a_save_with_problems_keeps_the_window() -> void:
 	var at := await _at("riding")
 	var stage: Stage = at[0]
 	stage.fixture.problems = ["The FIT file could not be written."]
-	stage.press("End and save")
+	stage.press("Save ride")
 	await stage.frames(8)
 	equal(at[1][0], 0, "the rider reads it first")
 	check(stage.texts().contains("The FIT file could not be written."), "what it is")
@@ -113,9 +113,9 @@ func test_a_save_with_problems_keeps_the_window() -> void:
 func test_a_finished_ride_is_saved_or_discarded() -> void:
 	var at := await _at("finished")
 	var stage: Stage = at[0]
-	for words in ["Save and close", "Discard", "Cancel"]:
+	for words in ["Save ride", "Discard ride", "Cancel"]:
 		check(stage.shell.closing_box != null and stage.find_text(words, stage.shell.closing_box) != null, words)
-	stage.press("Save and close")
+	(stage.find_text("Save ride", stage.shell.closing_box) as BaseButton).pressed.emit()
 	await stage.frames(8)
 	equal(_sent_acts(stage), ["save"], "saved")
 	equal(at[1][0], 1, "then closed")
@@ -124,10 +124,25 @@ func test_a_finished_ride_is_saved_or_discarded() -> void:
 func test_discarding_a_finished_ride_is_asked_twice() -> void:
 	var at := await _at("finished")
 	var stage: Stage = at[0]
-	(stage.find_text("Discard", stage.shell.closing_box) as BaseButton).pressed.emit()
+	(stage.find_text("Discard ride", stage.shell.closing_box) as BaseButton).pressed.emit()
 	await stage.frames(3)
 	equal(_sent_acts(stage), [], "not yet")
-	stage.press("Discard for good")
+	await stage.frames(3)
+	check(stage.texts().contains("this cannot be undone"), "the core's question")
+	(stage.find_text("Discard ride", stage.shell.closing_box) as BaseButton).pressed.emit()
 	await stage.frames(8)
 	equal(_sent_acts(stage), ["discard"], "discarded")
+	equal(at[1][0], 1, "then closed")
+
+
+## Before the first stroke there is nothing to save: it can still be left, or
+## discarded.
+func test_a_ride_not_begun_cannot_be_saved() -> void:
+	var at := await _at("ready")
+	var stage: Stage = at[0]
+	check((stage.find_text("Save ride", stage.shell.closing_box) as BaseButton).disabled, "refused")
+	check(stage.texts().contains("The ride has not started yet"), "and why")
+	stage.press("Discard ride")
+	await stage.frames(8)
+	equal(_sent_acts(stage), ["discard"], "nothing to ask about")
 	equal(at[1][0], 1, "then closed")

@@ -1,11 +1,15 @@
 extends Control
 ## What lies over the ride: the start prompt, the pause with its way out, the
-## workout's end, alerts and the word that the core is away.
+## workout's end, alerts and the word that the core is away. What can be done to
+## the ride is drawn from the core's offers, in its words; "End ride" and "Keep
+## riding" only move about here.
 
-signal act(action: Variant)
+const Action := CoreTypes.Action
+## The offers that have a button here.
+const BUTTONS: Array[String] = [Action.START, Action.GO_ON, Action.SAVE, Action.DISCARD]
 
-## The ride follows a workout: it has steps to skip, repeat and lengthen.
-var has_steps := false
+## Carries out what is pressed.
+var core: CoreProxy
 
 ## What is said over the ride for each way the core can be away. Only where its
 ## process lives is the ride said to go on.
@@ -23,9 +27,13 @@ var _centre := CenterContainer.new()
 var _banner := MarginContainer.new()
 var _shown := "-"
 var _banner_text := "-"
-## "" for the pause itself, "end" while asking how to end, "discard" while
-## asking once more.
+## "" for the pause itself, "end" while asking how to end.
 var _step := ""
+## Which offers are being asked about once more (see `OfferBar`).
+var _asking := {}
+var _offers: Array[CoreTypes.Offer] = []
+## What of the offers is drawn, to make anew only when that changes.
+var _offered := ""
 var _state := ""
 ## The core's words for why the ride stands still; {} while it does not.
 var _standstill := {}
@@ -50,18 +58,41 @@ func _init() -> void:
 	add_child(_banner)
 
 
-## Whether the rider is being asked whether to end the ride.
+## Asks how the ride is to end.
+func ask_to_end() -> void:
+	_ask("end")
+
+
+## Whether the rider is being asked whether to end the ride, or to discard it.
 func is_asking() -> bool:
-	return not _step.is_empty()
+	return not _step.is_empty() or not _asking.is_empty()
 
 
 ## Goes back one question; false if none is open.
 func back() -> bool:
-	if _step.is_empty():
+	if not is_asking():
 		return false
-	_step = "" if _step == "end" else "end"
+	if _asking.is_empty():
+		_step = ""
+	_asking.clear()
 	_make()
 	return true
+
+
+## What the core offers in the ride as it is now.
+func show_offers(offers: Array[CoreTypes.Offer]) -> void:
+	_offers = offers
+	var seen := []
+	for offer in offers:
+		seen.append([offer.action, offer.refused_text == null])
+		if offer.action in BUTTONS:
+			seen.append([offer.label, offer.refused_text, offer.confirm_text, offer.about_text,
+				offer.is_advised])
+	var drawn := str(seen)
+	if drawn != _offered:
+		_offered = drawn
+		if _state:
+			_make()
 
 
 func show_state(live: Dictionary, connection: String) -> void:
@@ -74,6 +105,7 @@ func show_state(live: Dictionary, connection: String) -> void:
 	if progress != _state:
 		_state = progress
 		_step = ""
+		_asking.clear()
 		_make()
 	var text := ""
 	if connection != "ready":
@@ -97,58 +129,74 @@ func show_state(live: Dictionary, connection: String) -> void:
 func _make() -> void:
 	UI.clear(_centre)
 	_dim.visible = _is_paused or _state == "finished"
-	if _state == "ready":
-		_still([["Start now", "Primary", func() -> void: act.emit("start")], ["End ride", "", _ask.bind("end")]])
-	elif _step == "end":
+	var end_ride := ["End ride", "", _ask.bind("end")]
+	if _step == "end":
 		_centre.add_child(_box("End the ride?", "Saving keeps what you have ridden.",
-			[["Save ride", "Primary", func() -> void: act.emit("save")],
-			["Discard", "", _ask.bind("discard")], ["Keep riding", "Quiet", _ask.bind("")]]))
-	elif _step == "discard":
-		_centre.add_child(_box("Discard this ride?", "It is deleted and cannot be brought back.",
-			[["Discard for good", "", func() -> void: act.emit("discard")], ["Back", "Primary", _ask.bind("end")]]))
+			[Action.SAVE, Action.DISCARD], Action.SAVE, [["Keep riding", "Quiet", _ask.bind("")]]))
+	elif _state == "ready":
+		_still([Action.START], Action.START, [end_ride])
 	elif _is_paused:
-		# Only a pause he asked for waits for a press: the others end with his
-		# pedalling, as the core's words say.
-		var buttons: Array = [["End ride", "", _ask.bind("end")]]
-		if _state == "paused":
-			buttons.push_front(["Resume", "Primary", func() -> void: act.emit("resume")])
-		_still(buttons)
+		_still([Action.GO_ON], "", [end_ride])
 	elif _state == "finished":
-		_still([["Save ride", "Primary", func() -> void: act.emit("save")], ["Discard", "", _ask.bind("discard")]])
+		_still([Action.SAVE, Action.DISCARD], Action.SAVE, [])
 
 
 ## A question under the core's title and explanation of the standstill.
-func _still(buttons: Array) -> void:
+func _still(actions: Array[String], lead: String, buttons: Array) -> void:
 	_centre.add_child(_box(Format.text(_standstill, "title"), Format.text(_standstill, "explanation"),
-		buttons, _keys()))
+		actions, lead, buttons, _keys()))
 
 
-## The ride's keys, told where it stands still and there is time to read.
-func _keys() -> String:
-	var keys := PackedStringArray(["Space  pause", "↑ ↓  intensity"])
-	if has_steps:
-		keys.append_array(["N  next step", "B  back", "E  one minute more"])
-	keys.append_array(["P  power meter", "Z  zones"])
-	return "     ".join(keys)
+## The keys of what can be done now, told where the ride stands still and there
+## is time to read.
+func _keys() -> PackedStringArray:
+	var can := {}
+	for offer in _offers:
+		if offer.refused_text == null:
+			can[offer.action] = offer.label
+	var keys := PackedStringArray()
+	for action: String in [Action.PAUSE, Action.GO_ON]:
+		if can.has(action):
+			keys.append("Space  " + str(can[action]).to_lower())
+	if can.has(Action.EASIER) or can.has(Action.HARDER):
+		keys.append("↑ ↓  intensity")
+	for key: Array in [[Action.SKIP, "N  next step"], [Action.BACK, "B  back"],
+			[Action.EXTEND, "E  one minute more"], [Action.SWITCH_POWER, "P  power meter"]]:
+		if can.has(key[0]):
+			keys.append(key[1])
+	# The interface's own.
+	keys.append("Z  zones")
+	return keys
 
 
 func _ask(step: String) -> void:
 	_step = step
+	_asking.clear()
 	_make()
 
 
-func _box(title: String, words: String, buttons: Array, keys := "") -> Control:
+## A dialog: the offers of `actions` that the core makes, then `buttons`.
+func _box(title: String, words: String, actions: Array[String], lead: String, buttons: Array,
+		keys := PackedStringArray()) -> Control:
 	var heading := UI.label(title, "H1")
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var text := UI.paragraph(words, "Muted")
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var list := UI.vbox(12, [heading, text])
+	var offered: Array[CoreTypes.Offer] = []
+	for offer in _offers:
+		if offer.action in actions:
+			offered.append(offer)
+	var list := UI.vbox(12, [heading, text,
+		OfferBar.new(offered, core, "", _asking).stacked(46, lead)])
 	for entry in buttons:
-		var button := UI.button(entry[0], entry[1], entry[2], 46)
-		list.add_child(button)
-	if keys:
-		var told := UI.paragraph(keys, "SmallMuted", 1.6)
-		told.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(UI.button(entry[0], entry[1], entry[2], 46))
+	if not keys.is_empty():
+		# A label each, so that a line never breaks between a key and its word.
+		var told := UI.flow(16)
+		told.alignment = FlowContainer.ALIGNMENT_CENTER
+		told.add_theme_constant_override("v_separation", 4)
+		for key in keys:
+			told.add_child(UI.label(key, "SmallMuted"))
 		list.add_child(told)
 	list.custom_minimum_size.x = 340
 	return UI.panel("Modal", list)

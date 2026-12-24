@@ -1,6 +1,7 @@
 extends TestCase
 ## What is said when the core is not there, and that nothing old passes for live.
 
+const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const GOES_ON := "Your ride goes on and is recorded."
 const STOPPED := "Recording has stopped and the trainer may hold its last load: ease off."
 
@@ -14,7 +15,8 @@ func _riding() -> Stage:
 
 
 func _faded(stage: Stage) -> bool:
-	return stage.shell.screen.layout.power.modulate.a < 1.0
+	var layout: Control = (stage.shell.screen as RideScreen).layout
+	return (layout.get(&"power") as Control).modulate.a < 1.0
 
 
 func test_a_lost_socket_says_the_ride_goes_on() -> void:
@@ -68,19 +70,3 @@ func test_after_the_core_died_the_interrupted_ride_is_offered_and_the_danger_sta
 	equal(stage.shell.screen_name, "recover", "straight to carrying on")
 	check(stage.texts().contains("The core stopped during your ride"), "still said")
 	check(stage.texts().contains("trainer may have held"), "with the trainer")
-
-
-func test_devices_show_nothing_live_without_the_core() -> void:
-	var stage := await open()
-	stage.shell.go("devices")
-	stage.fixture.show_devices("connected")
-	await stage.frames(5)
-	check(stage.texts().contains("172 W"), "a reading while connected")
-	for status in ["lost", "ended", "silent"]:
-		stage.fixture.set_status(status)
-		await stage.frames(8)
-		check(not stage.texts().contains("172 W"), status + ": no reading")
-		check(not stage.texts().contains("· connected"), status + ": no connection claimed")
-		var dots := stage.shell.find_children("*", "Control", true, false).filter(
-			func(c: Node) -> bool: return c is DeviceStatus.Dot and not c.hollow and c.is_visible_in_tree())
-		equal(dots.size(), 0, status + ": no full dot")

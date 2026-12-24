@@ -34,6 +34,14 @@ printf '%s\n' "$@" >args.txt
 env >env.txt
 echo started >>starts.txt
 
+case " $* " in
+*" --effort fake:unknown "*)
+    # A version from before the option, as its command-line library words it.
+    echo "error: unknown option '--effort'" >&2
+    exit 1
+    ;;
+esac
+
 resumed=""
 allowed=""
 previous=""

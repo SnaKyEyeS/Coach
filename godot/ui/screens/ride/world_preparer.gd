@@ -75,17 +75,17 @@ func _start(world: Dictionary, waiting: int) -> void:
 	shell.say_preparing(_title + "…")
 	if not _view:
 		_view = (load(WorldSlot.SCENE) as PackedScene).instantiate()
-		_view.cache_only = true
+		_view.set("cache_only", true)
 		_view.visible = false
-		_view.progress.connect(func(value: float) -> void:
+		_view.connect("progress", func(value: float) -> void:
 			if _working:
 				shell.say_preparing("%s… %d %%" % [_title, int(value * 100.0)]))
-		_view.world_ready.connect(func(_info: Dictionary) -> void:
+		_view.connect("world_ready", func(_info: Dictionary) -> void:
 			# Written or not, it is not tried twice.
 			_failed[_working] = true
 			_done += 1
 			_end())
-		_view.error.connect(func(_message: String) -> void:
+		_view.connect("error", func(_message: String) -> void:
 			_failed[_working] = true
 			_end())
 		add_child(_view)

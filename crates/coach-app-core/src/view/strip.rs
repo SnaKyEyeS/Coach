@@ -44,6 +44,20 @@ pub struct Block {
     pub zone: Option<ZoneNumber>,
 }
 
+/// The power, as a share of FTP, that reaches the top of the strip: that of the tallest
+/// stretch, and at least FTP.
+#[must_use]
+pub fn top(stretches: &[Stretch], ftp: Watts) -> f64 {
+    let ends = stretches.iter().flat_map(|stretch| ends(stretch, ftp));
+    ends.fold(1.0, f64::max)
+}
+
+fn ends(stretch: &Stretch, ftp: Watts) -> [f64; 2] {
+    stretch.watts.map_or([UNKNOWN; 2], |(from, to)| {
+        [from, to].map(|watts| watts / ftp.as_f64())
+    })
+}
+
 /// Lays the stretches side by side, width by duration and height by intensity.
 /// The tallest (at least FTP) reaches the top.
 #[must_use]
@@ -52,18 +66,13 @@ pub fn blocks(stretches: &[Stretch], ftp: Watts, zones: &PowerZones) -> Vec<Bloc
     if total.is_zero() || ftp.0 <= 0 {
         return Vec::new();
     }
-    let ends = |stretch: &Stretch| {
-        stretch.watts.map_or([UNKNOWN; 2], |(from, to)| {
-            [from, to].map(|watts| watts / ftp.as_f64())
-        })
-    };
-    let top = stretches.iter().flat_map(ends).fold(1.0, f64::max);
+    let top = top(stretches, ftp);
     let mut start = Duration::ZERO;
     stretches
         .iter()
         .map(|stretch| {
             let left = start.div_duration_f32(total);
-            let [from, to] = ends(stretch);
+            let [from, to] = ends(stretch, ftp);
             start += stretch.duration;
             let mean = stretch.watts.map(|(from, to)| f64::midpoint(from, to));
             Block {

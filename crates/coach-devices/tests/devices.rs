@@ -497,9 +497,14 @@ async fn silence_is_reported_and_then_reconnected() {
 
     b.sim.mute(PEDALS, true);
     let seen = notices(&run(&mut b.events, 40).await);
-    for notice in [Notice::Silent, Notice::Lost, Notice::Reconnected] {
+    for notice in [Notice::Silent, Notice::Lost] {
         assert!(seen.contains(&notice), "{notice:?}: {seen:?}");
     }
+    // The new link is no news before it brings something.
+    assert!(!seen.contains(&Notice::Reconnected), "{seen:?}");
+    b.sim.mute(PEDALS, false);
+    let seen = notices(&run(&mut b.events, 3).await);
+    assert_eq!(seen, [Notice::Reconnected]);
 }
 
 #[tokio::test(start_paused = true)]

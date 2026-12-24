@@ -3,6 +3,7 @@ extends RideWidget
 ## The zone bar (form 6D). On the fixed power scale the zone ridden in is raised
 ## with its name and a needle shows the power; a click switches to the time spent
 ## in each zone so far, and back. No button.
+## A rider without an FTP has no zones: the core's sentence stands in the bar's place.
 
 const GAP := 3.0
 const GLIDE := 0.3
@@ -31,7 +32,31 @@ func design_height() -> float:
 	return bar_height + label_gap + 17.0
 
 
+func show_setup(ride_setup: Dictionary) -> void:
+	super(ride_setup)
+	var none := not missing().is_empty()
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if none else Control.CURSOR_POINTING_HAND
+	tooltip_text = "" if none else "Switch between the power scale and time in zone"
+
+
+## Why there is no bar, in the core's sentence; "" if there is one.
+func missing() -> String:
+	return Format.text(setup, "no_ftp_text")
+
+
+## The height the sentence takes at this width.
+func missing_height() -> float:
+	return Fonts.face().get_multiline_string_size(missing(), HORIZONTAL_ALIGNMENT_CENTER,
+		_sentence_width(), fs(label_size)).y
+
+
+func _sentence_width() -> float:
+	return size.x - 2.0 * px(30.0)
+
+
 func toggle() -> void:
+	if not missing().is_empty():
+		return
 	by_time = not by_time
 	queue_redraw()
 
@@ -88,7 +113,7 @@ func _process(delta: float) -> void:
 
 ## The segments drawn now: {zone, x, w, start, end, label, current}.
 func segments() -> Array:
-	var pad := px(float(_side()))
+	var pad := px(30.0)
 	var width := size.x - 2.0 * pad
 	var current := int(live.get("power_zone")) if live.get("power_zone") != null else 0
 	var list := []
@@ -126,11 +151,12 @@ func segments() -> Array:
 	return list
 
 
-func _side() -> int:
-	return 24 if floating else 30
-
-
 func paint() -> void:
+	if not missing().is_empty():
+		var top_of := (size.y - missing_height()) / 2.0
+		draw_multiline_string(Fonts.face(), Vector2(px(30.0), top_of + Fonts.face().get_ascent(fs(label_size))),
+			missing(), HORIZONTAL_ALIGNMENT_CENTER, _sentence_width(), fs(label_size), -1, Tokens.c("muted"))
+		return
 	var list := segments()
 	if list.is_empty():
 		return

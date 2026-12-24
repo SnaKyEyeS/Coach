@@ -75,7 +75,9 @@ func _scripts(under: String) -> PackedStringArray:
 		if file.ends_with(".gd"):
 			out.append(under.path_join(file))
 	for directory in DirAccess.get_directories_at(under):
-		if not directory in ["tests", "dev", "design"]:
+		# `data/core` is the reading layer, generated from the core's own types: a
+		# field there is one by construction, whether an example has it or not.
+		if not directory in ["tests", "dev", "design"] and under.path_join(directory) != "res://ui/data/core":
 			out.append_array(_scripts(under.path_join(directory)))
 	return out
 

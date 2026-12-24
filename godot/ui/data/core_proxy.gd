@@ -27,13 +27,13 @@ var _status := "connecting"
 ## `given` replaces the chosen backend: tests bring their own.
 func _init(given: Node = null) -> void:
 	backend = given if given else _chosen()
-	backend.changed.connect(func(area: String) -> void: changed.emit(area))
-	backend.connection_changed.connect(_on_connection)
+	backend.connect("changed", func(area: String) -> void: changed.emit(area))
+	backend.connect("connection_changed", _on_connection)
 	if backend.has_signal("event"):
-		backend.event.connect(func(service: String, told: Variant) -> void: event.emit(service, told))
-		backend.events_missed.connect(func() -> void: events_missed.emit())
+		backend.connect("event", func(service: String, told: Variant) -> void: event.emit(service, told))
+		backend.connect("events_missed", func() -> void: events_missed.emit())
 	if backend.has_signal("trouble_changed"):
-		backend.trouble_changed.connect(func() -> void: trouble_changed.emit())
+		backend.connect("trouble_changed", func() -> void: trouble_changed.emit())
 	add_child(backend)
 
 
@@ -69,7 +69,9 @@ func areas() -> PackedStringArray:
 	return backend.areas()
 
 
-func send(command: Dictionary) -> Signal:
+## `command` is `{name: arguments}`, or the name alone, as an offer of the core
+## may give it.
+func send(command: Variant) -> Signal:
 	return backend.send(command)
 
 

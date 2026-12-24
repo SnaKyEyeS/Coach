@@ -17,6 +17,7 @@ use crate::coach::{self, CoachLine};
 use crate::error::{AppError, Result};
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
+use crate::review::JUDGED_WITHOUT_FTP;
 use crate::view::format::day;
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -252,6 +253,8 @@ pub struct CardNumbers {
     pub normalized_power_w: Option<f64>,
     /// Load; of a planned session an estimate.
     pub load: Option<f64>,
+    /// Why there is no load, if that is for want of an FTP.
+    pub no_ftp_text: Option<String>,
 }
 
 /// The session to ride next.
@@ -294,16 +297,26 @@ pub(crate) fn ride_numbers(facts: &RideFacts) -> CardNumbers {
         average_heart_rate: facts.average_heart_rate,
         normalized_power_w: facts.normalized_power_w,
         load: facts.load,
+        no_ftp_text: (facts.ftp_w <= 0).then(|| JUDGED_WITHOUT_FTP.to_owned()),
     }
 }
 
 /// What a session was planned to be, judged with the figures of its day.
 pub(crate) fn session_numbers(core: &Core, session: &PlannedSession, rider: &Rider) -> CardNumbers {
     let judge = rider.judge_on(session.date.min(rider.today));
-    let workout = session.workout.as_ref();
-    let preview = workout.map(|planned| core.preview(&planned.workout, &judge));
+    let workout = core.workout_of(session, rider);
+    let preview = workout
+        .as_ref()
+        .map(|workout| core.preview(workout, &judge));
+    let planned = || session.duration_s.map(seconds);
     CardNumbers {
-        duration: session.planned_duration().map(Span::length),
+        duration: workout
+            .as_ref()
+            .map(|workout| workout.duration())
+            .or_else(planned)
+            .map(Span::length),
+        no_ftp_text: (workout.is_some() && judge.ftp.is_none())
+            .then(|| "Your FTP is not set: the load of this session is not known.".to_owned()),
         load: preview.and_then(|preview| preview.load),
         ..CardNumbers::default()
     }
@@ -338,8 +351,8 @@ fn session_card(
         SessionStatus::Planned => CardStatus::Planned,
     };
     let judge = rider.judge_on(session.date.min(rider.today));
-    let workout = session.workout.as_ref();
-    let preview = workout.map(|planned| core.preview(&planned.workout, &judge));
+    let workout = core.workout_of(session, rider);
+    let preview = workout.map(|workout| core.preview(&workout, &judge));
     let blocks = match (ride, &preview) {
         (Some(ride), _) => ride_blocks(&ride.data.facts, rider),
         (None, Some(preview)) => Arc::clone(&preview.blocks),
@@ -488,13 +501,14 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
         .into_iter()
         .find(|session| session.data.status == SessionStatus::Planned)
         .map(|record| {
-            let workout = record.data.workout.as_ref();
-            let workout = workout.map(|planned| core.preview(&planned.workout, &rider.judge()));
+            let workout = core.workout_of(&record.data, &rider);
+            let workout = workout.map(|workout| core.preview(&workout, &rider.judge()));
+            let duration = record.data.planned_duration(rider.protocol);
             NextSession {
                 id: record.id,
                 date: record.data.date,
                 day: day(record.data.date),
-                duration: record.data.planned_duration().map(Span::length),
+                duration: duration.map(Span::length),
                 description: describe(&record.data.notes, workout.as_deref()),
                 workout,
                 title: record.data.title,

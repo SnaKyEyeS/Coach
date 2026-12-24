@@ -50,6 +50,8 @@ pub struct ClaudeConfig {
     pub program: Option<PathBuf>,
     /// The model, as `--model` takes it, unless the rider has chosen one.
     pub model: String,
+    /// The effort, as `--effort` takes it, unless the rider has chosen one.
+    pub effort: String,
     /// A directory of the app's own, outside any repository: the child runs in an
     /// empty one inside it. Claude Code files its sessions under that path, so
     /// keep it the same from run to run.
@@ -79,6 +81,7 @@ impl ClaudeConfig {
         Self {
             program: None,
             model: "sonnet".to_owned(),
+            effort: "medium".to_owned(),
             directory: directory.into(),
             secret_directory: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
             server,

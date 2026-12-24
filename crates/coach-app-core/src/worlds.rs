@@ -36,7 +36,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use coach_core::course::{AfterTheEnd, Course, CourseError, CoursePoint};
 use coach_core::model::settings::{WORLDS_DIRECTORY, WORLDS_QUALITY};
@@ -146,6 +145,8 @@ pub struct WorldCard {
     pub is_loop: bool,
     /// The path of its route file.
     pub route: String,
+    /// The path of a still picture of it; none if it has none.
+    pub picture: Option<String>,
 }
 
 /// The worlds with their roads.
@@ -164,6 +165,8 @@ struct Descriptor {
     route: String,
     length_m: Option<f64>,
     climb_m: Option<f64>,
+    /// The name of a file beside it.
+    picture: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -317,9 +320,22 @@ fn world(
     if is_blank(&descriptor.id) || is_blank(&descriptor.name) {
         return Err(format!("{DESCRIPTOR}: the id or the name is empty"));
     }
-    let file = Path::new(&descriptor.route);
     // A plain name: a world does not read what is not its own.
-    if file.components().count() != 1 || file.file_name().is_none() {
+    let is_own = |file: &str| {
+        let file = Path::new(file);
+        file.components().count() == 1 && file.file_name().is_some()
+    };
+    let picture = descriptor.picture.and_then(|file| {
+        let path = directory.join(&file);
+        let is_there = is_own(&file) && path.is_file();
+        if !is_there {
+            let name = &descriptor.name;
+            problems.push(format!("{name} has no picture \"{file}\" of its own."));
+        }
+        is_there.then(|| path.display().to_string())
+    });
+    let file = Path::new(&descriptor.route);
+    if !is_own(&descriptor.route) {
         return Err(format!("{DESCRIPTOR}: the route is not the name of a file"));
     }
     let path = directory.join(file);
@@ -348,12 +364,9 @@ fn world(
         climb_m,
         is_loop: course.after_the_end() == AfterTheEnd::Loop,
         route: path.display().to_string(),
+        picture,
     };
-    let loaded = Loaded {
-        course: Arc::new(course),
-        view: Arc::new(view),
-    };
-    Ok((card, loaded))
+    Ok((card, Loaded::new(course, view)))
 }
 
 fn look_in(directory: PathBuf) -> Catalogue {
@@ -402,6 +415,17 @@ impl Catalogue {
         };
         is_it(|card| &card.id).or_else(|| is_it(|card| &card.name))
     }
+}
+
+/// The worlds with their roads, by name.
+pub(crate) fn all(core: &Core) -> Vec<(WorldCard, Loaded)> {
+    lock(&core.worlds).worlds.clone()
+}
+
+/// A world, by its identifier or its name; `None` if it is not in the catalogue.
+pub(crate) fn card_of(core: &Core, world: &str) -> Option<WorldCard> {
+    let catalogue = lock(&core.worlds);
+    catalogue.find(world).map(|(card, _)| card.clone())
 }
 
 /// The road of a world; `None` if it is not in the catalogue.

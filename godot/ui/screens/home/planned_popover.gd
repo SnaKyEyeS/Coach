@@ -24,6 +24,10 @@ func _init(card: Dictionary, date: String, calendar: Dictionary) -> void:
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	add_child(UI.hbox(16, [UI.expand(title), close]))
+	# Why there is no load to show, in the core's words.
+	var no_ftp := Format.text(numbers, "no_ftp_text")
+	if no_ftp:
+		add_child(UI.paragraph(no_ftp, "SmallMuted", 1.4))
 	for words in [Format.text(card, "description"), Format.text(card, "notes")]:
 		if words and words != Format.text(card, "title"):
 			add_child(UI.paragraph(words, "", 1.45))

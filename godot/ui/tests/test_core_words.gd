@@ -10,7 +10,7 @@ func test_the_coach_s_tool_line_is_the_label_as_it_comes() -> void:
 	var line: Control = made._tool({"tool": "propose", "label": "A label (waiting for you)", "done": true})
 	var words := ""
 	for node in line.find_children("*", "Label", true, false):
-		words += node.text
+		words += str(node.get("text"))
 	equal(words, "A label (waiting for you)", "not edited")
 	line.free()
 	made.free()
@@ -34,13 +34,8 @@ func test_the_intensity_of_a_ride_is_the_core_s_text() -> void:
 	await stage.frames(3)
 	check(stage.texts().contains("Intensity"), "shown once the core says it")
 	var figure := shown.find_children("*", "Control", true, false).filter(
-		func(n: Node) -> bool: return "value" in n and str(n.value) == "76 % of FTP")
+		func(n: Node) -> bool: return "value" in n and str(n.get("value")) == "76 % of FTP")
 	equal(figure.size(), 1, "the core's words")
-
-
-func test_the_place_in_a_world_is_the_core_s_line() -> void:
-	equal(RideWidget.place_words("The Larch Climb", {"place_line": "The Larch Climb · lap 1 · 510 m", "distance_m": 9000.0}),
-		"The Larch Climb · lap 1 · 510 m", "as it comes")
 
 
 func test_the_month_shown_survives_leaving_the_calendar() -> void:
@@ -80,7 +75,7 @@ func test_a_conversation_that_is_too_long_offers_a_new_one() -> void:
 
 func test_an_expired_proposal_does_not_read_as_waiting() -> void:
 	var stage := await open()
-	var card := ProposalCard.new({"id": "p", "status": "expired", "status_text": "Expired. Nothing changed.",
+	var card := ProposalPanel.new({"id": "p", "status": "expired", "status_text": "Expired. Nothing changed.",
 		"lines": [{"text": "Easy spin"}], "changes": []}, "coach")
 	stage.shell.add_child(card)
 	await stage.frames(2)
@@ -118,7 +113,7 @@ func test_mirroring_the_calendar_is_asked_first() -> void:
 
 func test_a_card_shows_what_would_be_accepted() -> void:
 	var stage := await open()
-	var card := ProposalCard.new({"id": "p", "status": "pending", "warnings": ["That day has passed."],
+	var card := ProposalPanel.new({"id": "p", "status": "pending", "warnings": ["That day has passed."],
 		"changes": [], "lines": [{"text": "Sweet spot changes: its notes", "workout": null,
 			"fields": [{"name": "Notes", "before": "easy", "after": null}]}]}, "coach")
 	stage.shell.add_child(card)

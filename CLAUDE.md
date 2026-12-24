@@ -6,7 +6,7 @@ A personal project, private use only: a native indoor-cycling trainer app to rep
 
 ## Status
 
-Core, host, coach and a first Godot interface built and tested on simulated devices (2026-12-24); nothing has run on Bluetooth or written to intervals.icu yet. An independent review (`.plans/review-2026-12-24-morning.md`) set the order of work: fixes, then the owner's first real ride, then a consolidation of the wire format, before anything new. **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
+Core, host, coach and the Godot interface are built; the owner did a first short ride on his own devices on 2026-12-24 (trainer, pedals, heart-rate strap over Bluetooth), and nothing has been written to intervals.icu by the app yet. Work in progress on side branches: the wire format's consolidation, the pickers and the road profile, power matching after that first ride, the White Rim Road world, a higher graphics level. **Read `.plans/decisions.md` before doing anything**: it holds the current status, every decision with its date and author, the facts that were checked and the open points.
 
 ## The `.plans/` folder
 
@@ -45,6 +45,7 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 - ERG mode first; free rides and simulated climbs later.
 - Power reference switchable between pedals and trainer, pedals by default, one able to drive the other's target.
 - The app works on its own, with its data on this computer. intervals.icu is the synchronisation point, not the source of truth (the user, 2026-12-23): rides go up and the calendar can be mirrored there, and nothing there is replaced or deleted without the rider settling it. Strava is for publishing only, when the user wants to publish a ride.
+- Beta (the user, 2026-12-24): "no need to ensure backward compatibility or data storage for now: this app is in its beta version." So no effort goes into upgrade paths, old formats kept for older clients, or preserving stored data across versions, until he says otherwise. His recorded rides remain his: nothing deletes them on purpose.
 - Training programmed in the app, with Claude as the coach; goal event is RVV (We Ride Flanders 160 km, 2027-04-03). The training plan is a Claude doc, linked from `.plans/decisions.md`.
 
 ## Design direction
@@ -61,4 +62,6 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 - NixOS: dependencies come from a flake dev shell.
 - Heavy parallel builds have crashed this laptop before; cap build parallelism (cargo `-j`), do not use all cores.
 - The user tests on the bike; an agent has no Bluetooth hardware in the loop, so device code needs a simulated-device layer and recorded-session replay.
-- Commits: allowed freely since 2026-12-24 (the user: "Don't hesitate to commit as much as you need"). Work on a branch, small commits at verified checkpoints. Never push, publish or open a pull request without asking.
+- The main checkout (branch `develop`) is the copy the owner runs with `./coach`, on his real data. Agents never edit, build or run there. Whoever merges into it checks at that very moment that no `coach-host` or interface from it is running (`pgrep -af Documents/Coach/target`), and waits if one is (on 2026-12-24 a merge landed two seconds after he had started the app and left him with a mixed interface). The owner, the same day: "You have priority for development purposes. I'll let you know explicitely when I open it next time!"
+- Commits: allowed freely since 2026-12-24 (the user: "Don't hesitate to commit as much as you need"). Work on a branch, small commits at verified checkpoints.
+- GitHub: `origin` is `git@github.com:SnaKyEyeS/Coach.git`, private, created by the user on 2026-12-24 for this project: "push/pull to/from is as you want: it's yours to play around with, you can use it as you see fit (including force-pushing, other than on the main "protected" branch that we'll call develop". So: `develop` is the main branch (verified, merged work only; never force-pushed, never rewritten); any other branch may be pushed, force-pushed or deleted. Nothing that is ignored by git goes there (`.plans/`, `.env`, the owner's ride files). Pull requests and anything outside this repository still need asking.

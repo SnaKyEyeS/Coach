@@ -35,6 +35,11 @@ pub use crate::event::{DeviceEvent, Direction, Events, Notice, Reporter};
 pub(crate) const FIRST_RETRY: Duration = Duration::from_secs(1);
 /// Longest such delay.
 pub(crate) const LAST_RETRY: Duration = Duration::from_secs(30);
+/// Delay before a device that connects but says nothing is tried again; doubled each
+/// time. Connecting is not free: the system may ask the rider something each time.
+const FIRST_MUTE_RETRY: Duration = Duration::from_secs(15);
+/// Longest such delay.
+const LAST_MUTE_RETRY: Duration = Duration::from_secs(120);
 /// Time left to the stack to withdraw a connection attempt given up.
 const WITHDRAWAL_GRACE: Duration = Duration::from_millis(500);
 
@@ -114,6 +119,52 @@ enum Wanted {
         capabilities: Vec<Capability>,
         control: Option<Arc<dyn GattControl>>,
     },
+}
+
+/// How a connection ended.
+enum Ended {
+    /// On request.
+    Stopped,
+    /// It dropped, or was given up.
+    Lost {
+        /// Given up, because the device spoke and then stopped.
+        fell_silent: bool,
+    },
+    /// The same, without having given one reading.
+    Unheard {
+        /// There was time enough for one.
+        is_overdue: bool,
+    },
+}
+
+/// What has been heard over one connection.
+struct Hearing {
+    arbiter: Arbiter,
+    staleness: Staleness,
+    /// It has given a reading.
+    has_read: bool,
+    /// The device was mute or silent before: that it is connected is told with its
+    /// first reading.
+    is_on_trial: bool,
+}
+
+/// Whether a device only passes this on from another sensor. A trainer may offer the
+/// heart rate of a strap paired with it, and has the service without one as well: it
+/// is a source once it has sent something, and its silence is no fault.
+fn is_relayed(capability: Capability, is_trainer: bool) -> bool {
+    is_trainer && capability == Capability::HeartRate
+}
+
+/// How long to leave a device alone after so many connections without a reading. One
+/// that worked before is wanted back soon.
+fn mute_retry(unheard: u32, has_worked: bool) -> Duration {
+    let longest = if has_worked {
+        LAST_RETRY
+    } else {
+        LAST_MUTE_RETRY
+    };
+    let doublings = unheard.saturating_sub(1).min(8);
+    (FIRST_MUTE_RETRY * 2u32.pow(doublings)).min(longest)
 }
 
 /// Returns once a shutdown is asked for, or nobody can ask any more.
@@ -228,6 +279,7 @@ impl Supervisor {
                 TransportError::NotSupported("the device no longer offers the same".into())
             }));
         }
+        capabilities.retain(|&capability| !is_relayed(capability, control.is_some()));
         Ok(Session {
             link: connection.link(),
             connection: Arc::clone(connection),
@@ -293,17 +345,34 @@ impl Supervisor {
         }
     }
 
-    /// Serves one connection until it drops or falls silent (`false`), or
-    /// until shutdown (`true`).
-    async fn serve(&self, mut session: Session, shutdown: &mut watch::Receiver<bool>) -> bool {
-        let mut arbiter = Arbiter::default();
-        let mut staleness = Staleness::default();
+    /// Serves one connection until it drops, falls silent, or is to be closed.
+    async fn serve(
+        &self,
+        mut session: Session,
+        is_on_trial: bool,
+        shutdown: &mut watch::Receiver<bool>,
+    ) -> Ended {
+        let mut hearing = Hearing {
+            arbiter: Arbiter::default(),
+            staleness: Staleness::default(),
+            has_read: false,
+            is_on_trial,
+        };
+        let is_trainer = session.control.is_some();
         let start = self.reporter.now();
+        // Until when the first reading may take.
+        let mut patience = self.options.stale_after;
         for driver in &session.drivers {
             let limit = self.options.stale_after.max(driver.interval() * 3);
+            patience = patience.max(limit);
             for &capability in driver.capabilities() {
+                if is_relayed(capability, is_trainer) {
+                    continue;
+                }
                 let expected = driver.expected().contains(&capability);
-                staleness.declare(capability, limit, expected, start);
+                hearing
+                    .staleness
+                    .declare(capability, limit, expected, start);
             }
         }
         tokio::spawn(battery::report(
@@ -313,6 +382,7 @@ impl Supervisor {
         let mut heard = start;
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut fell_silent = false;
         let stopping = loop {
             tokio::select! {
                 // What has arrived is handled before the loss of the link.
@@ -321,25 +391,43 @@ impl Supervisor {
                 Some((rank, payload)) = session.incoming.recv() => {
                     heard = self.reporter.now();
                     if let Some(driver) = session.drivers.get_mut(rank) {
-                        self.decode(rank, driver, &payload, &mut arbiter, &mut staleness);
+                        self.decode(rank, driver, &payload, &mut hearing);
                     }
                 }
                 _ = session.link.wait_for(|&up| !up) => break false,
                 _ = tick.tick() => {
                     let now = self.reporter.now();
-                    for capability in staleness.expire(now) {
-                        self.reporter.notice(Notice::Stale(capability));
+                    // On trial, it has been told already.
+                    if hearing.has_read || !is_on_trial {
+                        for capability in hearing.staleness.expire(now) {
+                            self.reporter.notice(Notice::Stale(capability));
+                        }
                     }
                     let silence = Duration::from_millis(now.millis_since(heard));
                     if !session.drivers.is_empty() && silence > self.options.silent_after {
-                        self.reporter.notice(Notice::Silent);
+                        if hearing.has_read || !is_on_trial {
+                            self.reporter.notice(Notice::Silent);
+                        }
+                        fell_silent = true;
                         break false;
                     }
                 }
             }
         };
+        let up_for = Duration::from_millis(self.reporter.now().millis_since(start));
         Self::close_connection(&session.connection, session.control.as_ref()).await;
-        stopping
+        if stopping {
+            Ended::Stopped
+        } else if hearing.has_read || is_trainer {
+            // Of a trainer every loss and return counts: its load hangs on them.
+            Ended::Lost {
+                fell_silent: fell_silent && !is_trainer,
+            }
+        } else {
+            Ended::Unheard {
+                is_overdue: up_for > patience,
+            }
+        }
     }
 
     fn decode(
@@ -347,18 +435,21 @@ impl Supervisor {
         rank: usize,
         driver: &mut Box<dyn ProfileDriver>,
         payload: &[u8],
-        arbiter: &mut Arbiter,
-        staleness: &mut Staleness,
+        hearing: &mut Hearing,
     ) {
         let at = self.reporter.now();
         match driver.decode(payload, at) {
             Ok(readings) => {
                 for reading in readings {
-                    if !arbiter.admit(rank, &reading, at) {
+                    if !hearing.arbiter.admit(rank, &reading, at) {
                         continue;
                     }
+                    let is_first = !std::mem::replace(&mut hearing.has_read, true);
+                    if is_first && hearing.is_on_trial {
+                        self.reporter.notice(Notice::Reconnected);
+                    }
                     let capability = capability_of(&reading);
-                    if staleness.seen(capability, at) {
+                    if hearing.staleness.seen(capability, at) {
                         self.reporter.notice(Notice::Resumed(capability));
                     }
                     self.reporter.sample(at, reading);
@@ -371,13 +462,14 @@ impl Supervisor {
         }
     }
 
-    /// Retries until connected, or `None` on shutdown.
+    /// Retries until connected, the first time after `delay`, or `None` on shutdown.
+    /// Also says whether an attempt failed before.
     async fn reconnect(
         &self,
         wanted: &Wanted,
+        mut delay: Duration,
         shutdown: &mut watch::Receiver<bool>,
-    ) -> Option<Session> {
-        let mut delay = FIRST_RETRY;
+    ) -> Option<(Session, bool)> {
         let mut attempt = 0;
         loop {
             tokio::select! {
@@ -386,7 +478,7 @@ impl Supervisor {
                 () = tokio::time::sleep(delay) => {}
             }
             match self.establish(wanted, shutdown).await {
-                Ok(session) => return session,
+                Ok(session) => return session.map(|session| (session, attempt > 0)),
                 Err(error) => {
                     attempt += 1;
                     self.reporter
@@ -400,16 +492,52 @@ impl Supervisor {
     async fn run(self, first: Session, wanted: Wanted, mut shutdown: watch::Receiver<bool>) {
         let mut session = first;
         self.reporter.notice(Notice::Connected);
+        // Connections in a row that gave no reading.
+        let mut unheard = 0;
+        // It was silent: a connection is no news until it says something.
+        let mut is_on_trial = false;
+        // That it is mute has been told.
+        let mut is_mute = false;
+        // It has given readings since it was opened.
+        let mut has_worked = false;
         loop {
-            if self.serve(session, &mut shutdown).await {
-                return;
-            }
-            self.reporter.notice(Notice::Lost);
-            let Some(next) = self.reconnect(&wanted, &mut shutdown).await else {
+            let delay = match self.serve(session, is_on_trial, &mut shutdown).await {
+                Ended::Stopped => return,
+                Ended::Lost { fell_silent } => {
+                    unheard = 0;
+                    has_worked = true;
+                    is_mute = false;
+                    is_on_trial = fell_silent;
+                    self.reporter.notice(Notice::Lost);
+                    FIRST_RETRY
+                }
+                Ended::Unheard { is_overdue } => {
+                    unheard += 1;
+                    // One link that drops at once is bad luck.
+                    is_on_trial |= is_overdue || unheard > 1;
+                    if is_on_trial {
+                        if !is_mute {
+                            self.reporter.notice(Notice::Mute);
+                            is_mute = true;
+                        }
+                        mute_retry(unheard, has_worked)
+                    } else {
+                        self.reporter.notice(Notice::Lost);
+                        FIRST_RETRY
+                    }
+                }
+            };
+            let next = self.reconnect(&wanted, delay, &mut shutdown).await;
+            let Some((next, has_failed)) = next else {
                 return;
             };
             session = next;
-            self.reporter.notice(Notice::Reconnected);
+            if !is_on_trial {
+                self.reporter.notice(Notice::Reconnected);
+            } else if is_mute && has_failed {
+                // It was out of reach meanwhile, and is not any more.
+                self.reporter.notice(Notice::Mute);
+            }
         }
     }
 }

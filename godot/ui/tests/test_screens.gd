@@ -50,8 +50,9 @@ func test_rider_field_is_sent_when_changed() -> void:
 	stage.shell.go("rider")
 	await stage.frames()
 	var fields := stage.shell.find_children("*", "LineEdit", true, false)
-	fields[0].text = "61,5"
-	fields[0].text_submitted.emit("61,5")
+	var field := fields[0] as LineEdit
+	field.text = "61,5"
+	field.text_submitted.emit("61,5")
 	await stage.frames()
 	equal(stage.fixture.sent[-1], {"set_figure": {"from": "2026-12-23", "value": {"weight_kg": 61.5}}}, "weight")
 
@@ -65,14 +66,36 @@ func test_an_interrupted_ride_takes_the_calendars_place() -> void:
 	stage.shell.go("rider")
 	stage.shell.go("home")
 	equal(stage.shell.screen_name, "recover", "there is no calendar before it is decided")
-	check(stage.press("Discard it"), "Discard it")
+	check(stage.press("Discard ride"), "Discard ride")
 	await stage.frames()
 	check(stage.texts().contains("cannot be undone"), "it asks first")
 	equal(stage.fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("discard_unfinished")), [], "nothing yet")
-	check(stage.press("Keep it") and stage.press("Carry on"), "Carry on")
+	check(stage.press("Cancel") and stage.press("Carry on where it stopped"), "Carry on")
 	await stage.frames()
 	equal(stage.fixture.sent[-1].carry_on.from, "same_second", "from where it stopped")
 	equal(stage.shell.screen_name, "home", "decided: the calendar")
+
+
+## Both ways of carrying on, and a reason that holds for both said once.
+func test_the_interrupted_ride_draws_the_core_s_offers() -> void:
+	var stage := await open()
+	stage.fixture.interrupt()
+	await stage.frames(5)
+	var launch: Dictionary = stage.core.object("launch").duplicate(true)
+	var why := "The trainer is not connected yet."
+	for offer: Dictionary in launch.unfinished[0].offers:
+		if offer.action == "go_on":
+			offer.refused_text = why
+	stage.fixture.set_area("launch", launch)
+	await stage.frames(5)
+	for words in ["Carry on where it stopped", "Carry on from the beginning of the step"]:
+		var button := stage.find_text(words) as BaseButton
+		check(button != null and button.disabled, words + ": refused")
+	equal(stage.texts().count(why), 1, "said once")
+	check(stage.press("Carry on from the beginning of the step") == false, "not pressable")
+	check(stage.press("Save ride"), "it can be saved")
+	await stage.frames(3)
+	equal(stage.fixture.sent[-1].keys()[0], "save_unfinished", "sent as it is")
 
 
 func test_the_question_after_a_ride_is_answered() -> void:

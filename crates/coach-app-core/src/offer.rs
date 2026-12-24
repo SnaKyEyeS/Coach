@@ -1,0 +1,146 @@
+//! What the rider can do about something, ready for a button: its words, the command it
+//! sends, and why it cannot be done now, if so.
+//!
+//! The core decides what makes sense, words it, and says why not. An interface draws the
+//! offers it is given and sends their commands as they are; it never works out from a
+//! status or a text whether something can be done. What makes no sense at all is not
+//! offered.
+//!
+//! An offer is as old as the state it is in. The command is checked when it is carried
+//! out, like any other.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::command::Command;
+
+/// One thing that can be done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    /// What it is: for a picture on the button, a key, or the place it is drawn in.
+    pub action: Action,
+    /// It on a button: "Forget".
+    pub label: String,
+    /// The command to send, as it is. None if the rider has to give something first, such
+    /// as a name or a day: `action` says what.
+    pub command: Option<Map<String, Value>>,
+    /// Why it cannot be done now, in a sentence; none if it can. The button is there, and
+    /// cannot be pressed.
+    pub refused_text: Option<String>,
+    /// What to ask before it is sent; none if it needs no asking.
+    pub confirm_text: Option<String>,
+    /// What it does, or when to do it, in a sentence beside the button; none if the label
+    /// says enough.
+    pub about_text: Option<String>,
+    /// It is what is best done now.
+    pub is_advised: bool,
+    /// Of several of which one always holds, this one does.
+    pub is_chosen: bool,
+}
+
+/// What an [`Offer`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    /// Take this one of several.
+    Choose,
+    /// Take it out of the app's data.
+    Remove,
+    /// Look for devices.
+    Search,
+    /// Stop that.
+    StopSearch,
+    /// Keep a device that was found.
+    Remember,
+    /// Use a device for this.
+    UseAs,
+    /// Give it another name. The name is to be asked for: `name_device`.
+    Rename,
+    /// Take the load off a trainer.
+    Release,
+    /// Do not know a device any more.
+    Forget,
+    /// Begin the ride without waiting for the pedals.
+    Start,
+    /// Stop its clock.
+    Pause,
+    /// Carry on after a pause, or with a ride that was interrupted.
+    GoOn,
+    /// Go to the next step of the workout.
+    Skip,
+    /// Go back to the beginning of the step, or to the one before.
+    Back,
+    /// Make the step longer.
+    Extend,
+    /// Make the ride easier by one step.
+    Easier,
+    /// Make it harder by one step.
+    Harder,
+    /// Have the other power meter count.
+    SwitchPower,
+    /// Match the trainer to the power meter, or stop that.
+    Match,
+    /// End the ride and keep it.
+    Save,
+    /// End the ride and delete it.
+    Discard,
+}
+
+/// A command as it is sent, always an object: `{"stop_search": null}` where there is nothing
+/// to say with it, and not the bare word, which is read as well.
+fn ready(command: &Command) -> Option<Map<String, Value>> {
+    // A command is plain data: there is nothing to fail.
+    match serde_json::to_value(command).ok()? {
+        Value::Object(command) => Some(command),
+        Value::String(word) => Some(Map::from_iter([(word, Value::Null)])),
+        _ => None,
+    }
+}
+
+impl Offer {
+    /// Something that can be done now, with the command that does it.
+    pub(crate) fn new(action: Action, label: impl Into<String>, command: Command) -> Self {
+        Self {
+            command: ready(&command),
+            ..Self::to_ask(action, label)
+        }
+    }
+
+    /// Something for which the rider has to give something first.
+    pub(crate) fn to_ask(action: Action, label: impl Into<String>) -> Self {
+        Self {
+            action,
+            label: label.into(),
+            command: None,
+            refused_text: None,
+            confirm_text: None,
+            about_text: None,
+            is_advised: false,
+            is_chosen: false,
+        }
+    }
+
+    /// The same, which cannot be done as long as there is a reason.
+    pub(crate) fn unless(self, reason: Option<impl Into<String>>) -> Self {
+        Self {
+            refused_text: reason.map(Into::into),
+            ..self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ready_command_is_an_object_that_is_read_back() -> Result<(), serde_json::Error> {
+        let address = "00:11:22:33:44:55".to_owned();
+        for command in [Command::StopSearch, Command::ForgetDevice { address }] {
+            let offer = Offer::new(Action::Forget, "Do it", command.clone());
+            let sent = Value::from(offer.command.unwrap_or_default()).to_string();
+            assert_eq!(serde_json::from_str::<Command>(&sent)?, command, "{sent}");
+        }
+        Ok(())
+    }
+}

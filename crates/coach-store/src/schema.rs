@@ -45,10 +45,16 @@ pub(crate) struct Migration {
 }
 
 /// Every migration. The version of a database is how many it has had.
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
-    name: "initial",
-    sql: include_str!("schema/0001_initial.sql"),
-}];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        name: "initial",
+        sql: include_str!("schema/0001_initial.sql"),
+    },
+    Migration {
+        name: "test sessions",
+        sql: include_str!("schema/0002_test_sessions.sql"),
+    },
+];
 
 /// How many migrations the database has had.
 pub(crate) fn version(connection: &Connection) -> Result<u32, Error> {

@@ -1,4 +1,4 @@
-class_name ProposalCard
+class_name ProposalPanel
 extends PanelContainer
 ## A change that waits for the rider: what would change, why, and the answer.
 

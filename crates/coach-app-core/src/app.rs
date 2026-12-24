@@ -11,6 +11,7 @@
 //!   command is answered: who has the answer sees the effect.
 //! - **Devices and the ride** have tasks of their own that publish what they see.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Deref;
@@ -18,8 +19,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+use coach_core::ftp_test::FtpProtocol;
 use coach_core::metrics::PowerZones;
-use coach_core::model::Profile;
+use coach_core::model::settings::FTP_TEST;
+use coach_core::model::{PlannedSession, Profile};
+use coach_core::workout::Workout;
 use coach_devices::control::ControlSettings;
 use coach_devices::hub::{Debts, DeviceHub, HubOptions};
 use coach_devices::transport::Transport;
@@ -124,6 +128,8 @@ pub(crate) struct Looks {
     pub(crate) calendar: Option<calendar::Range>,
     pub(crate) fitness: fitness::Period,
     pub(crate) review: Option<review::Open>,
+    /// Whether the worlds and routes are being chosen from.
+    pub(crate) routes: bool,
 }
 
 type Done = Box<dyn FnOnce() + Send>;
@@ -160,6 +166,8 @@ pub(crate) fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct Rider {
     pub(crate) profile: Profile,
     pub(crate) today: Date,
+    /// How he rides an FTP test that a session asks for.
+    pub(crate) protocol: FtpProtocol,
 }
 
 impl Rider {
@@ -202,7 +210,22 @@ impl Core {
         Ok(Rider {
             profile: reader.profile()?,
             today: self.today(),
+            protocol: FtpProtocol::from_setting(&reader.setting(&FTP_TEST)?),
         })
+    }
+
+    /// The workout of a session, if it has one. For one that asks for a test it is that of
+    /// the protocol ridden, or before that of the one the rider has chosen.
+    pub(crate) fn workout_of<'a>(
+        &self,
+        session: &'a PlannedSession,
+        rider: &Rider,
+    ) -> Option<Cow<'a, Workout>> {
+        let ridden = session.ride.and_then(|ride| {
+            let test = lock(&self.tests).get(&ride).cloned().flatten();
+            test.map(|(protocol, _)| protocol)
+        });
+        session.workout_by(ridden.unwrap_or(rider.protocol))
     }
 
     /// The runtime of the app's tasks.

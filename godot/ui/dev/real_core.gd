@@ -56,8 +56,11 @@ func _run() -> void:
 	await _popovers()
 	_stage.shell.go("home")
 	await _stage.frames(5)
-	if not _press("Ride"):
+	var ride := _stage.find_text("Ride", _stage.shell.screen) as BaseButton
+	if not ride:
+		_press("Ride")
 		return
+	ride.pressed.emit()
 	await _until("the start screen", func() -> bool: return _stage.shell.screen_name == "start")
 	if not await _until("Start can be pressed", func() -> bool:
 			var button := _stage.find_text("Start") as BaseButton
@@ -185,7 +188,7 @@ func _appearance() -> void:
 func _popovers() -> void:
 	var cards := func(ridden: bool) -> Array:
 		return _stage.shell.find_children("*", "BaseButton", true, false).filter(
-			func(n: Node) -> bool: return n is SessionCard and (n.card.get("ride") != null) == ridden)
+			func(n: Node) -> bool: return n is SessionCard and ((n as SessionCard).card.get("ride") != null) == ridden)
 	cards.call(true)[-1].pressed.emit()
 	if await _until("the ride in the popover", func() -> bool: return _stage.find_text("Publish to Strava") != null):
 		await _shot("popover")
@@ -245,7 +248,7 @@ func _in_a_world() -> void:
 	var view: Node = _stage.shell.world.get_child(0) if _stage.shell.world.get_child_count() else null
 	var live: Dictionary = _stage.core.object("live_ride").get("ride", {})
 	_log("the core says %s m at %s m/s; the world is at %s m" % [live.get("distance_m"),
-		live.get("speed_mps"), view.ride_position if view else "no view"])
+		live.get("speed_mps"), view.get("ride_position") if view else "no view"])
 	await _shot("world-ride")
 	_stage.key(KEY_SPACE)
 	await _wait(1.5)
@@ -279,10 +282,10 @@ func _interrupted() -> void:
 	var before := await _ridden()
 	if not await _break_off():
 		return
-	_press("Discard it")
+	_press("Discard ride")
 	await _stage.frames(5)
 	await _shot("recover-discard")
-	_press("Yes, discard")
+	_press("Discard ride")
 	await _until("discarded", func() -> bool: return _stage.shell.screen_name == "home" and not _says("did not finish"))
 	if await _ridden() != before:
 		_log("a discarded ride is in the calendar")
@@ -291,7 +294,7 @@ func _interrupted() -> void:
 	# Saved as it is: it is in the calendar, and can be sent from there.
 	if not await _break_off():
 		return
-	_press("Save it as it is")
+	_press("Save ride")
 	await _until("saved as it is", func() -> bool:
 		return _stage.shell.screen_name == "home" and _cards(true).size() == before + 1, 30.0)
 	await _shot("recover-saved")
@@ -300,7 +303,7 @@ func _interrupted() -> void:
 
 	if not await _break_off():
 		return
-	_press("Carry on")
+	_press("Carry on where it stopped")
 	if await _until("riding again", func() -> bool: return _stage.shell.screen_name == "ride", 30.0):
 		await _wait(5.0)
 		await _shot("carried-on")
@@ -356,7 +359,7 @@ func _ridden() -> int:
 
 func _cards(ridden: bool) -> Array:
 	return _stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard and (n.card.get("ride") != null) == ridden)
+		func(n: Node) -> bool: return n is SessionCard and ((n as SessionCard).card.get("ride") != null) == ridden)
 
 
 ## The ride saved last is sent from its popover; without a network it waits.

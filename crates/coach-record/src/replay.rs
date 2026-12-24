@@ -221,13 +221,13 @@ impl Ride {
         Duration::from_millis(self.ended_at.millis_since(self.started_at))
     }
 
-    /// The FTP the ride is judged by: the workout's if there is one.
+    /// The FTP the ride is judged by: the workout's if there is one. `None` if it was
+    /// not known when the ride was ridden; one that is set later does not count.
     #[must_use]
-    pub fn ftp(&self) -> i16 {
-        self.header
-            .workout
-            .as_ref()
-            .map_or(self.header.athlete.ftp_w, |workout| workout.ftp_w)
+    pub fn ftp(&self) -> Option<i16> {
+        let workout = self.header.workout.as_ref();
+        let ftp = workout.map_or(self.header.athlete.ftp_w, |workout| workout.ftp_w);
+        (ftp > 0).then_some(ftp)
     }
 
     /// Replays a whole journal.

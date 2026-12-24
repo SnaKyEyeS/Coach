@@ -104,7 +104,7 @@ func _setting(item: Dictionary) -> Control:
 		words.add_child(UI.paragraph("In use: " + in_use, "SmallMuted", 1.4))
 	var control := _control(item)
 	if unavailable:
-		for button in control.find_children("*", "BaseButton", true, false):
+		for button: BaseButton in control.find_children("*", "BaseButton", true, false):
 			button.disabled = true
 	words.custom_minimum_size.x = 220
 	var row := UI.flow(10, [UI.expand(words), control])
@@ -139,7 +139,7 @@ func _control(item: Dictionary) -> Control:
 		return _number(key, item.value, form.number, false)
 	if form is String and form == "text":
 		var field := TextField.new("", str(item.value), key)
-		field.get_child(0).visible = false
+		(field.get_child(0) as CanvasItem).visible = false
 		field.edit.custom_minimum_size.x = 260
 		field.committed.connect(func(text: String) -> void: _give(key, text))
 		return field
@@ -194,7 +194,7 @@ func _number(key: String, value: Variant, form: Dictionary, whole: bool) -> Cont
 	less.disabled = float(value) <= form.min
 	more.disabled = float(value) >= form.max
 	var field := TextField.new("", Format.plain(value), key)
-	field.get_child(0).visible = false
+	(field.get_child(0) as CanvasItem).visible = false
 	field.edit.custom_minimum_size.x = 70
 	field.edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	field.committed.connect(func(text: String) -> void:

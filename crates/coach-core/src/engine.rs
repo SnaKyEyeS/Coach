@@ -246,6 +246,8 @@ pub struct Engine {
     step: usize,
     time_in_step: Duration,
     extension: Duration,
+    /// What was added to each step the last time it was ridden.
+    added: Vec<Duration>,
     segment: u32,
     lap: LapStart,
     laps: usize,
@@ -278,6 +280,7 @@ impl Engine {
             step: 0,
             time_in_step: Duration::ZERO,
             extension: Duration::ZERO,
+            added: Vec::new(),
             segment: 0,
             lap: LapStart {
                 at: Duration::ZERO,
@@ -297,7 +300,7 @@ impl Engine {
         }
     }
 
-    /// The rider's FTP.
+    /// The rider's FTP. Zero in a ride without a workout if it is not known.
     #[must_use]
     pub fn ftp(&self) -> Watts {
         match &self.program {
@@ -363,6 +366,12 @@ impl Engine {
     /// None without a workout.
     fn steps(&self) -> &[Step<ResolvedTarget>] {
         self.workout().map_or(&[], ResolvedWorkout::steps)
+    }
+
+    /// By how much a step was made longer the last time it was ridden, or is now.
+    #[must_use]
+    pub fn added(&self, step: usize) -> Duration {
+        self.added.get(step).copied().unwrap_or_default()
     }
 
     /// `None` without a workout: there is no end to it.
@@ -455,6 +464,7 @@ impl Engine {
                     .min(self.config.max_extension.max(self.extension));
                 let added = extension - self.extension;
                 self.extension = extension;
+                self.note_extension();
                 if !added.is_zero() {
                     self.emit(EventKind::StepExtended(added), events);
                 }
@@ -499,6 +509,13 @@ impl Engine {
         self.emit(EventKind::LapCompleted(lap), events);
     }
 
+    fn note_extension(&mut self) {
+        self.added.resize(self.steps().len(), Duration::ZERO);
+        if let Some(added) = self.added.get_mut(self.step) {
+            *added = self.extension;
+        }
+    }
+
     fn enter_step(&mut self, step: usize, events: &mut Vec<Event>) {
         if self
             .workout()
@@ -510,6 +527,7 @@ impl Engine {
         self.step = step;
         self.time_in_step = Duration::ZERO;
         self.extension = Duration::ZERO;
+        self.note_extension();
         self.segment += 1;
         self.lap = LapStart {
             at: self.now,
@@ -830,6 +848,7 @@ mod tests {
         assert_eq!(snapshot.step, Some(0));
         assert_eq!(snapshot.setpoint, Some(Setpoint::Power(Watts(200))));
         assert_eq!(snapshot.time_left_in_step, s(10));
+        assert_eq!(engine.added(0), s(20));
         // The extension belongs to that step only.
         assert_eq!(
             engine

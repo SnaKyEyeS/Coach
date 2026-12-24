@@ -1,11 +1,13 @@
 //! Plans, the library of workouts and the sessions in the calendar.
 
 use core::time::Duration;
+use std::borrow::Cow;
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::{Id, LINE, NOTE, Record, Ride};
+use crate::ftp_test::FtpProtocol;
 use crate::problem::{Report, Validate};
 use crate::workout::Workout;
 
@@ -187,6 +189,26 @@ impl From<&Record<LibraryWorkout>> for PlannedWorkout {
     }
 }
 
+/// A test that a session asks for. How it is ridden is the rider's choice, and may still
+/// change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlannedTest {
+    /// Of the FTP, by the protocol of the setting
+    /// [`FTP_TEST`](super::settings::FTP_TEST).
+    Ftp,
+}
+
+impl PlannedTest {
+    /// Its name, for a session that has none of its own.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ftp => "FTP test",
+        }
+    }
+}
+
 /// A session in the calendar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -202,7 +224,10 @@ pub struct PlannedSession {
     /// a long ride outdoors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workout: Option<PlannedWorkout>,
-    /// How long it is meant to take, in seconds, if no workout says so.
+    /// A test, in place of a workout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<PlannedTest>,
+    /// How long it is meant to take, in seconds, if neither a workout nor a test says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_s: Option<u32>,
     /// Whatever there is to say about it.
@@ -228,6 +253,7 @@ impl PlannedSession {
             title: title.into(),
             plan: None,
             workout: None,
+            test: None,
             duration_s: None,
             notes: String::new(),
             status: SessionStatus::Planned,
@@ -246,13 +272,35 @@ impl PlannedSession {
         }
     }
 
+    /// The workout to ride, if there is one: its own, or that of the test it asks for,
+    /// by the protocol the rider has chosen.
+    #[must_use]
+    pub fn workout_by(&self, protocol: FtpProtocol) -> Option<Cow<'_, Workout>> {
+        match (&self.workout, self.test) {
+            (Some(planned), _) => Some(Cow::Borrowed(&planned.workout)),
+            (None, Some(PlannedTest::Ftp)) => Some(Cow::Owned(protocol.workout())),
+            (None, None) => None,
+        }
+    }
+
     /// How long it is meant to take, if that is known.
     #[must_use]
-    pub fn planned_duration(&self) -> Option<Duration> {
-        self.workout
-            .as_ref()
-            .map(|planned| planned.workout.duration())
+    pub fn planned_duration(&self, protocol: FtpProtocol) -> Option<Duration> {
+        self.workout_by(protocol)
+            .map(|workout| workout.duration())
             .or_else(|| Some(Duration::from_secs(self.duration_s?.into())))
+    }
+
+    /// The same with the workout of the test in the place of the test, for whoever knows
+    /// only workouts: another platform.
+    #[must_use]
+    pub fn with_test_as_workout(mut self, protocol: FtpProtocol) -> Self {
+        if self.test.is_some() {
+            let workout = self.workout_by(protocol).map(Cow::into_owned);
+            self.workout = workout.map(PlannedWorkout::from);
+            self.test = None;
+        }
+        self
     }
 
     /// Puts it on another day and remembers the first one.
@@ -263,6 +311,30 @@ impl PlannedSession {
     }
 }
 
+/// A session has a workout, a test or a length, or none of them.
+pub(super) fn check_length(
+    report: &mut Report,
+    has_workout: bool,
+    test: Option<PlannedTest>,
+    has_length: bool,
+) {
+    report.ensure(
+        !(has_workout && test.is_some()),
+        "test",
+        "must be left out: there is a workout",
+    );
+    report.ensure(
+        !(has_workout && has_length),
+        "duration_s",
+        "must be left out: the workout says how long it takes",
+    );
+    report.ensure(
+        !(test.is_some() && has_length),
+        "duration_s",
+        "must be left out: the test says how long it takes",
+    );
+}
+
 impl Validate for PlannedSession {
     fn check(&self, report: &mut Report) {
         report.title("title", &self.title, LINE);
@@ -271,12 +343,13 @@ impl Validate for PlannedSession {
             report.field("workout", |report| {
                 report.field("workout", |report| planned.workout.check(report));
             });
-            report.ensure(
-                self.duration_s.is_none(),
-                "duration_s",
-                "must be left out: the workout says how long it takes",
-            );
         }
+        check_length(
+            report,
+            self.workout.is_some(),
+            self.test,
+            self.duration_s.is_some(),
+        );
         if let Some(seconds) = self.duration_s {
             report.within("duration_s", seconds.into(), 60.0, LONGEST_SESSION_S);
         }

@@ -21,6 +21,8 @@ pub struct Start {
     pub digest: String,
     /// The model the rider has chosen, by its short name.
     pub model: String,
+    /// How much it is to think, in Claude Code's words.
+    pub effort: String,
 }
 
 /// What a turn yields. The last event of every turn is [`Ended`](Self::Ended),
@@ -111,7 +113,8 @@ pub enum Remedy {
     TryAgain,
     /// Come back later.
     Wait,
-    /// Install Claude Code, then look again. Today that needs a terminal.
+    /// Install Claude Code, or its latest version, then look again. Today that needs a
+    /// terminal.
     Install,
     /// Sign in to Claude Code, with the chat's `sign_in`.
     SignIn,
@@ -133,6 +136,8 @@ pub enum Remedy {
 pub enum FailureKind {
     /// Claude Code is not on this computer.
     NotInstalled,
+    /// Claude Code is too old for what the app asks of it.
+    Outdated,
     /// Claude Code is not logged in, or its login is no good any more.
     NotLoggedIn,
     /// The account's plan or billing does not allow it.
@@ -166,7 +171,7 @@ impl FailureKind {
         match self {
             Self::NotRunning => Remedy::Restart,
             Self::TooMuch => Remedy::TryAgain,
-            Self::NotInstalled => Remedy::Install,
+            Self::NotInstalled | Self::Outdated => Remedy::Install,
             Self::NotLoggedIn => Remedy::SignIn,
             Self::NoPlan => Remedy::CheckAccount,
             Self::NoModel => Remedy::ChooseModel,

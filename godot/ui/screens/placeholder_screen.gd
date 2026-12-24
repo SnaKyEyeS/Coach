@@ -1,7 +1,7 @@
 extends Screen
 ## A page whose mock-up is not approved yet. It says so and nothing more.
 
-const NAMES := {"workouts": "Workouts", "devices": "Devices", "settings": "Settings"}
+const NAMES := {"devices": "Devices", "settings": "Settings"}
 
 
 func compose() -> Control:

@@ -156,11 +156,11 @@ fn a_whole_session_is_ridden_listed_and_exported_again() {
     let bench = Bench::new();
     let text = stdout(&bench.ride(example!("ss1"), "2000").output().unwrap());
     for expected in [
-        "Sweet spot 3 × 10, 60 min at an FTP of 190 W",
+        "Sweet spot 3 × 10, 65 min at an FTP of 190 W",
         "SIM Trainer: power",
         "RIDING",
         "matched to the power meter",
-        "1:00:00 ridden in 1:00:00",
+        "1:05:00 ridden in 1:05:00",
         "lap  8",
         "ride saved in",
         "trainer released",
@@ -168,7 +168,7 @@ fn a_whole_session_is_ridden_listed_and_exported_again() {
         assert!(text.contains(expected), "{expected}: {text}");
     }
     let ride = bench.only_ride();
-    assert_eq!(fit_records(&ride), 3600);
+    assert_eq!(fit_records(&ride), 3900);
     bench.assert_released();
 
     let listed = bench.text(&["rides"]);
@@ -598,7 +598,7 @@ fn what_to_ride_has_to_be_clear() {
     let bench = Bench::new();
     for (args, expected) in [
         (&["ride", "--ftp", "190"][..], "say what to ride"),
-        (&["ride", "--free"], "--ftp"),
+        (&["ride", SS1], "--ftp"),
         (&["ride", SS1, "--free"], "cannot be used with"),
         (
             &["ride", "--slope", "2", "--level", "3"],

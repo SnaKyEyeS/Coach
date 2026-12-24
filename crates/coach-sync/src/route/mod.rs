@@ -57,6 +57,9 @@ struct Point {
     altitude: Option<f64>,
 }
 
+/// So many wrong points are told; what comes after them is not looked at.
+const MOST_WRONG: usize = 100;
+
 /// Reads a GPX file.
 ///
 /// # Errors
@@ -107,10 +110,19 @@ pub fn read_gpx(text: &str, smoothing: Smoothing) -> Result<Route, Problems> {
 
     let mut report = Report::default();
     let mut points = Vec::with_capacity(nodes.len());
+    let mut wrong = 0;
     for node in nodes {
-        report.field(&place(node), |report| {
-            points.extend(read_point(node, report))
-        });
+        let mut own = Report::default();
+        points.extend(read_point(node, &mut own));
+        if !own.is_clean() {
+            // Finding the line takes a walk from the start of the file: only for a point
+            // that needs it, and not for a file full of them.
+            report.field(&place(node), |report| read_point(node, report));
+            wrong += 1;
+            if wrong == MOST_WRONG {
+                break;
+            }
+        }
     }
     report.finish()?;
     let has_altitude = points.iter().any(|point| point.altitude.is_some());

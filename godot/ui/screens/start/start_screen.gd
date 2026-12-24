@@ -2,8 +2,12 @@ extends Screen
 ## Before the ride: what is about to be ridden, the devices, the few options and
 ## Start. Reads the `preparation` area.
 
+## The road of a ride in no world and on no route of the library.
+const FLAT := "flat"
+
+
 func watched() -> Array[String]:
-	return ["preparation", "worlds"]
+	return ["preparation", "worlds", "library"]
 
 
 func layout_key() -> String:
@@ -62,7 +66,8 @@ func _ride(preparation: Dictionary) -> Control:
 		var profile := ProfileView.new(workout.blocks, 180, 3.0, 3.0, "Workout profile")
 		var frame := PanelContainer.new()
 		frame.add_theme_stylebox_override("panel", ThemeBuilder.pad(
-			ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("line"), 10), 17, 17))
+			ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("line"), 10), Tokens.PADDING.inset + 1,
+			Tokens.PADDING.inset + 1))
 		frame.add_child(profile)
 		box.add_child(frame)
 		var rows := UI.vbox(12)
@@ -106,30 +111,38 @@ func _devices(preparation: Dictionary) -> Control:
 	return UI.panel("CardRoomy", rows)
 
 
-## Where to ride: nowhere in particular, or a world. The picker with pictures
-## waits for the owner's review of its mock-up.
-func _places(place: Variant) -> Control:
-	var worlds: Array = core.object("worlds").get("worlds", [])
-	if worlds.is_empty():
-		return null
-	var chosen := ""
+## Where to ride. The next two functions turn what the core says today into what
+## the picker takes; they go when `preparation` gives worlds with their routes.
+func _road(preparation: Dictionary) -> Control:
+	var place: Variant = preparation.get("place")
+	var course: Variant = preparation.get("course")
+	var world_id := ""
+	var route_id := FLAT
 	if place is Dictionary and place.has("world"):
-		chosen = str(place.world)
-	var row := UI.flow(8)
-	var choices: Array = [["", "No place"]]
-	for world in worlds:
-		choices.append([str(world.id), str(world.name)])
-	if place is Dictionary and place.has("course"):
-		chosen = "course"
-		choices.append(["course", "The course"])
-	for choice in choices:
-		var id: String = choice[0]
-		var button := UI.button(choice[1], "Primary" if id == chosen else "Pill", func() -> void:
-			if id != "course":
-				core.act("choose_place", {"place": {"world": id} if id else "numbers"}))
-		button.set_meta("focus_key", "place " + id)
-		row.add_child(button)
-	return UI.vbox(8, [UI.label("Where", "Muted"), row])
+		world_id = str(place.world)
+		route_id = ""
+	elif place is Dictionary and place.has("course"):
+		route_id = str(place.course.get("library", ""))
+	var roads: Array = [{"id": FLAT, "name": "Flat road", "length_m": null, "climb_m": null}]
+	for entry in core.object("library").get("courses", []):
+		roads.append({"id": str(entry.id), "name": entry.data.name, "length_m": entry.data.length_m,
+			"climb_m": entry.data.ascent_m})
+	var worlds: Array = [{"id": "", "name": "No world", "routes": roads}]
+	for world in core.object("worlds").get("worlds", []):
+		# The route's own name is only told of the chosen one.
+		var named: Variant = course.name if course and str(world.id) == world_id else world.name
+		worlds.append({"id": str(world.id), "name": str(world.name), "routes": [
+			{"id": "", "name": named, "length_m": world.length_m, "climb_m": world.climb_m}]})
+	var picker := RoadPicker.new(worlds, world_id, route_id)
+	picker.chosen.connect(_choose_road)
+	return picker
+
+
+func _choose_road(world_id: String, route_id: String) -> void:
+	var place: Variant = {"world": world_id}
+	if world_id.is_empty():
+		place = "numbers" if route_id == FLAT else {"course": {"library": route_id}}
+	core.act("choose_place", {"place": place})
 
 
 func _options(preparation: Dictionary) -> Control:
@@ -159,9 +172,7 @@ func _options(preparation: Dictionary) -> Control:
 		_option("Power measured by", power),
 		_option("Intensity", UI.hbox(6, [less, value, more])),
 	]
-	var places := _places(preparation.get("place"))
-	if places:
-		rows.append(places)
+	rows.append(_road(preparation))
 	return UI.card("Options", rows, 14, "CardRoomy")
 
 

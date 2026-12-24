@@ -187,6 +187,29 @@ impl SimTransport {
         self.with(name, |p| p.muted = muted);
     }
 
+    /// Test hook: until it is [paired](Self::pair), the device takes connections and
+    /// subscriptions, sends nothing, and drops the link after this long.
+    pub fn require_pairing(&self, name: &str, patience: Duration) {
+        self.with(name, |p| p.unpaired = Some(patience));
+    }
+
+    /// Test hook: the rider accepts the pairing.
+    pub fn pair(&self, name: &str) {
+        self.with(name, |p| p.unpaired = None);
+    }
+
+    /// Test hook: the trainer passes on the heart rate of a strap paired with it, or
+    /// no longer.
+    pub fn relay_heart_rate(&self, name: &str, bpm: Option<u8>) {
+        self.with(name, |p| p.relayed = bpm);
+    }
+
+    /// Test hook: how often a central has connected so far.
+    #[must_use]
+    pub fn connections(&self, name: &str) -> u64 {
+        lock(&self.world).named(name).map_or(0, |p| p.generation)
+    }
+
     /// Test hook: the temperature can be read but not subscribed to.
     pub fn make_temperature_read_only(&self, name: &str) {
         self.with(name, Peripheral::make_temperature_read_only);

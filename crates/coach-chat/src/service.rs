@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use coach_app_core::App;
 use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview, free_change_notice};
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
-use coach_core::model::settings::COACH_MODEL;
+use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use coach_core::model::{Conversation, Id, Message, Proposal, ProposalStatus, Source, Speaker};
 use coach_mcp::{Standing, ToolState, tool_label};
 use serde::{Deserialize, Serialize};
@@ -297,8 +297,8 @@ struct Service {
     events: mpsc::UnboundedSender<ChatEvent>,
     /// The conversation the next message goes to; none begins one.
     current: Option<Id<Conversation>>,
-    /// The conversation the backend was last started for, and the model.
-    started: Option<(Id<Conversation>, String)>,
+    /// The conversation the backend was last started for, the model and the effort.
+    started: Option<(Id<Conversation>, String, String)>,
     turn: Option<Running>,
     sign_in: Option<SignIn>,
     /// The tool calls of each conversation.
@@ -498,7 +498,7 @@ impl Service {
         if self
             .started
             .as_ref()
-            .is_some_and(|(id, _)| *id == conversation)
+            .is_some_and(|(id, ..)| *id == conversation)
         {
             self.started = None;
         }
@@ -538,13 +538,11 @@ impl Service {
 
     /// Tells the backend which conversation follows.
     async fn take_up(&mut self, conversation: Id<Conversation>) -> coach_app_core::Result<()> {
-        let chosen = self.app.settings().latest().get(&COACH_MODEL);
-        let model = chosen.unwrap_or_default();
-        if self
-            .started
-            .as_ref()
-            .is_some_and(|(id, with)| *id == conversation && *with == model)
-        {
+        let settings = self.app.settings().latest();
+        let model = settings.get(&COACH_MODEL).unwrap_or_default();
+        let effort = settings.get(&COACH_EFFORT).unwrap_or_default();
+        let started = (conversation, model.clone(), effort.clone());
+        if self.started.as_ref() == Some(&started) {
             return Ok(());
         }
         let conversations = self.app.conversations().await?;
@@ -556,9 +554,10 @@ impl Service {
         self.backend.start(Start {
             session,
             digest,
-            model: model.clone(),
+            model,
+            effort,
         });
-        self.started = Some((conversation, model));
+        self.started = Some(started);
         Ok(())
     }
 

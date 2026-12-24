@@ -83,7 +83,14 @@
       "source": "power_meter"
     }
   },
+  "choose_route": {
+    "choose_route": {
+      "route_id": "main",
+      "world_id": "round_hill"
+    }
+  },
   "close_ride": "close_ride",
+  "close_routes": "close_routes",
   "coach_calls": {
     "coach_calls": {
       "limit": 20
@@ -216,6 +223,7 @@
       "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
+  "open_routes": "open_routes",
   "override_ride": {
     "override_ride": {
       "overrides": {

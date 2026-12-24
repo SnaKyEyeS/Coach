@@ -69,7 +69,7 @@ pub(super) struct Asked {
     pub(super) place: Place,
     /// Whether it takes a trainer that can be controlled.
     pub(super) needs_trainer: bool,
-    pub(super) ftp: Watts,
+    pub(super) ftp: Option<Watts>,
     /// It in a few words.
     pub(super) description: String,
 }
@@ -104,10 +104,10 @@ impl ModeArgs {
         } else {
             return Err("say what to ride: a workout, --free, --slope, --level or --course".into());
         };
-        let ftp = ridden_at.ok_or("a ride without a workout needs your FTP: give it with --ftp")?;
-        let with_ftp = match &ride {
-            RideChoice::Given(_) => String::new(),
-            _ => format!(", FTP {} W", ftp.0),
+        let with_ftp = match (&ride, ridden_at) {
+            (RideChoice::Given(_), _) => String::new(),
+            (_, Some(ftp)) => format!(", FTP {} W", ftp.0),
+            (_, None) => ", no FTP: no zones and no load (--ftp gives one)".to_owned(),
         };
         let along = self.course.as_ref().map_or_else(String::new, |made_up| {
             format!(
@@ -123,7 +123,7 @@ impl ModeArgs {
                 .as_ref()
                 .map_or(Place::Numbers, |course| Place::Course(course.choice())),
             needs_trainer,
-            ftp,
+            ftp: ridden_at,
             description: format!("{what}{with_ftp}{along}"),
         })
     }

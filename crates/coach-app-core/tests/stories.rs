@@ -19,7 +19,6 @@ use coach_app_core::{App, CourseChoice};
 use coach_core::model::{ProfileField, ProfileValue, ProposalStatus};
 use coach_core::units::Watts;
 use coach_devices::transport::sim::{HEART_RATE, SimTransport, TRAINER};
-use coach_session::Resumption;
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
 
 fn minutes(minutes: u64) -> Duration {
@@ -81,7 +80,8 @@ async fn from_the_first_launch_to_a_session_done() {
 
     // The ride.
     app.start_ride().await.unwrap();
-    bench.ride_for(minutes(15)).await;
+    // In the middle of the first effort, after 12 min of warm-up.
+    bench.ride_for(minutes(17)).await;
     let (live, setup) = (bench.live(), app.ride_setup().latest());
     let setup = setup.ride.as_ref().unwrap();
     assert_eq!(setup.title, "Sweet spot 3 × 10");
@@ -89,12 +89,13 @@ async fn from_the_first_launch_to_a_session_done() {
     assert_eq!(setup.steps[1], "Sweet spot 1 of 3");
     assert_eq!(live.target_w, Some(170));
     assert_eq!(live.step_target.as_deref(), Some("170 W · 89 % FTP"));
-    assert_eq!(live.next_target.as_deref(), Some("5 min · 95 W"));
+    assert_eq!(live.next_target.as_deref(), Some("5 min · 105 W"));
     assert_eq!(live.step_left.as_ref().unwrap().text, "5:00");
     assert_eq!((live.target_zone, live.power_zone), (Some(3), Some(3)));
-    assert!((live.strip_position - 0.25).abs() < 0.01);
+    assert!((live.strip_position - 17.0 / 65.0).abs() < 0.01);
     let shares: f32 = live.zone_times.iter().map(|zone| zone.share).sum();
-    assert!((shares - 1.0).abs() < 1e-3 && live.zone_times[2].share > 0.2);
+    assert!((shares - 1.0).abs() < 1e-3, "{shares}");
+    assert!(live.zone_times[2].share > 0.15, "{:?}", live.zone_times);
     let trace = app.ride_trace().await.unwrap();
     assert!((600..=601).contains(&trace.power_w.len()));
     assert_eq!(trace.power_w.len(), trace.heart_rate.len());
@@ -114,8 +115,8 @@ async fn from_the_first_launch_to_a_session_done() {
     let against = review.planned.clone().unwrap();
     assert_eq!(against.verdict_text, "done as planned");
     assert_eq!(against.session, next.id);
-    assert_eq!(against.planned.duration.unwrap().text, "1 h 00");
-    assert_eq!(review.figures.duration.text, "1:00:00");
+    assert_eq!(against.planned.duration.unwrap().text, "1 h 05");
+    assert_eq!(review.figures.duration.text, "1:05:00");
     let (done, planned) = (review.figures.load.unwrap(), against.planned.load.unwrap());
     assert!((done - planned).abs() < 3.0, "{done} {planned}");
     let efforts: Vec<_> = review
@@ -133,7 +134,11 @@ async fn from_the_first_launch_to_a_session_done() {
     );
     assert_eq!(review.efforts[0].target_w, Some((165.0, 175.0)));
     assert!(review.figures.on_target.unwrap() > 0.9);
-    assert_eq!(review.series.power_w.len(), 600);
+    // 3900 s, a value for every 7.
+    assert_eq!(
+        (review.series.step_s, review.series.power_w.len()),
+        (7, 558)
+    );
     assert_eq!(review.series.target_w[150], Some(170.0));
 
     // What it says about the rider waits for him.
@@ -162,7 +167,7 @@ async fn from_the_first_launch_to_a_session_done() {
     let card = &calendar.day(TODAY).unwrap().cards[0];
     assert_eq!((card.status, card.ride), (CardStatus::Done, end.ride));
     assert_eq!(card.blocks.len(), 8);
-    assert_eq!(card.numbers.duration.as_ref().unwrap().s, 3600.0);
+    assert_eq!(card.numbers.duration.as_ref().unwrap().s, 3900.0);
     assert!(calendar.is_today_done);
     assert_ne!(calendar.next.as_ref().map(|next| next.id), Some(next.id));
     let fitness = app.fitness().latest();
@@ -200,7 +205,7 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
         .await
         .unwrap();
     bench.app.start_ride().await.unwrap();
-    bench.ride_for(minutes(26)).await;
+    bench.ride_for(minutes(28)).await;
 
     // The app dies: the journal is copied as it is on the disk, and the trainer
     // keeps what it was told.
@@ -238,11 +243,11 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     let ride = &unfinished[0];
     assert_eq!(ride.title, "Sweet spot 3 × 10");
     assert_eq!(ride.cannot_carry_on, None);
-    assert_eq!(ride.ridden.time().as_secs() / 60, 26);
-    assert_eq!(ride.planned.as_ref().unwrap().text, "1 h 00");
+    assert_eq!(ride.ridden.time().as_secs() / 60, 28);
+    assert_eq!(ride.planned.as_ref().unwrap().text, "1 h 05");
     assert_eq!((ride.efforts_done, ride.efforts_planned), (1, 3));
     assert!(
-        (ride.reached - 26.0 / 60.0).abs() < 0.01,
+        (ride.reached - 28.0 / 65.0).abs() < 0.01,
         "{}",
         ride.reached
     );
@@ -254,12 +259,12 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     );
     assert_eq!(
         ride.discard_question,
-        "Discard 26 minutes of riding? This cannot be undone."
+        "Discard 28 minutes of riding? This cannot be undone."
     );
     let on = ride.carrying_on.as_ref().unwrap();
     let from: Vec<CarryOnFrom> = on.places.iter().map(|place| place.from).collect();
     assert_eq!(from, [CarryOnFrom::SameSecond, CarryOnFrom::StepStart]);
-    assert!(on.places[0].label.starts_with("At 26:"), "{on:?}");
+    assert!(on.places[0].label.starts_with("At 28:"), "{on:?}");
     assert!(
         on.places[1]
             .text
@@ -286,21 +291,25 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     bench.assert_trainer_is_free();
     assert_eq!(app.notices().latest().notices.len(), 0);
 
-    app.carry_on(&ride.directory, Resumption::default())
-        .await
-        .unwrap();
+    // As an interface does it: with what the first offer has ready.
+    let offers = app.launched().latest().unfinished[0].offers.clone();
+    assert!(offers.iter().all(|offer| offer.refused_text.is_none()));
+    assert_eq!(offers.len(), 4);
+    let command = offers[0].command.clone().unwrap();
+    let command = serde_json::from_value(command.into()).unwrap();
+    app.dispatch(command).await.unwrap();
     assert!(app.launched().latest().unfinished.is_empty());
     tokio::time::sleep(Duration::from_secs(5)).await;
     // Pedalling is enough.
     assert_eq!(bench.live().progress, Progress::Riding);
-    bench.ride_for(minutes(27)).await;
+    bench.ride_for(minutes(30)).await;
     let end = bench.end().await;
     assert_eq!(end.problems, [""; 0]);
 
     let review = app.review().latest().ride().cloned().unwrap();
-    assert_eq!(review.figures.duration.text, "1:00:00");
+    assert_eq!(review.figures.duration.text, "1:05:00");
     let elapsed = &review.figures.elapsed;
-    assert!(elapsed.time() > minutes(65), "{elapsed:?}");
+    assert!(elapsed.time() > minutes(70), "{elapsed:?}");
     assert_eq!(review.efforts.iter().filter(|e| e.is_completed).count(), 3);
     let calendar = app.calendar().latest();
     let cards = &calendar.day(TODAY).unwrap().cards;
@@ -327,6 +336,18 @@ async fn an_interrupted_ride_is_saved_or_discarded() {
     assert_eq!(ride.efforts_text, None);
     // There is no step to begin again.
     assert_eq!(ride.carrying_on.as_ref().unwrap().places.len(), 1);
+    // The same as offers, ready to be sent: without devices it cannot go on yet.
+    let told: Vec<_> = ride.offers.iter().map(|offer| &*offer.label).collect();
+    assert_eq!(
+        told,
+        ["Carry on where it stopped", "Save ride", "Discard ride"]
+    );
+    let carry_on = &ride.offers[0];
+    let missing = ride.carrying_on.as_ref().unwrap().missing.join(" ");
+    assert_eq!(carry_on.refused_text.as_ref(), Some(&missing));
+    assert!(carry_on.is_advised && !missing.is_empty());
+    let question = ride.offers[2].confirm_text.as_ref();
+    assert_eq!(question, Some(&ride.discard_question));
     let id = app.save_unfinished(&ride.directory).await.unwrap();
     assert!(app.launched().latest().unfinished.is_empty());
     let calendar = app.calendar().latest();
@@ -489,8 +510,10 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     let why = live.standstill.clone().unwrap();
     assert_eq!(
         (live.is_paused, &*why.title, &*why.explanation),
-        (true, "Paused", "You stopped pedalling. Pedal to go on.")
+        (true, "Paused", "You stopped pedalling. Pedal to carry on.")
     );
+    // Who stands still is not told that he is under his target.
+    assert!(live.target_w.is_some() && live.adherence_text.is_none());
     assert_eq!(live.power_source_text, "Pedals");
     bench.sim.set_cadence(85.0);
     let end = bench.end().await;
@@ -557,5 +580,77 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     assert_eq!(found.unwrap().unwrap().past_tests, both);
     app.delete_ride(short).await.unwrap();
     assert_eq!(app.rider().latest().past_tests, known);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
+    use coach_app_core::ftp_test::FtpProtocol;
+    use coach_app_core::review::PlanVerdict;
+    use coach_core::model::settings::{FTP_TEST, SettingValue};
+    use coach_core::model::{Change, Draft, PlannedSession, PlannedTest};
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    let session = PlannedSession {
+        test: Some(PlannedTest::Ftp),
+        ..PlannedSession::new(TODAY, "FTP test")
+    };
+    let draft = Draft {
+        changes: vec![Change::CreateSession(session)],
+        reason: "Four weeks have gone by.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap().id;
+    app.accept(made).await.unwrap();
+    let card = || {
+        let calendar = app.calendar().latest();
+        let cards = &calendar.day(TODAY).unwrap().cards;
+        let card = cards.iter().find(|card| card.title == "FTP test");
+        card.unwrap().clone()
+    };
+    let length = || card().numbers.duration.unwrap().time().as_secs() / 60;
+    let choose = |protocol: &str| {
+        let value = SettingValue::Text(protocol.to_owned());
+        app.set_setting(FTP_TEST.spec.key, value)
+    };
+    let id = card().session.unwrap();
+    assert_eq!(app.rider().latest().next_test.as_ref().unwrap().session, id);
+
+    // The ramp unless he says otherwise. The other one is 71 min long, and cannot be
+    // ridden yet.
+    assert_eq!(length(), 35);
+    choose("twenty_minutes").await.unwrap();
+    assert_eq!(length(), 71);
+    app.choose(RideChoice::Session(id)).await.unwrap();
+    let preparation = app.preparation().latest();
+    let ride = preparation.ride.as_ref().unwrap();
+    assert_eq!(ride.kind, RideKind::FtpTest(FtpProtocol::TwentyMinutes));
+    assert!(preparation.missing[0].contains("Ride the ramp test"));
+    choose("ramp").await.unwrap();
+    let preparation = app.preparation().latest();
+    assert!(preparation.can_start, "{:?}", preparation.missing);
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(20)).await;
+    bench.sim.set_cadence(0.0);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    bench.sim.set_cadence(85.0);
+    let ride = bench.end().await.ride.unwrap();
+
+    // It fulfils the session, though it ended long before all its steps were ridden.
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert!(review.test.is_some());
+    let planned = review.planned.as_ref().unwrap();
+    assert_eq!(
+        (planned.session, planned.verdict),
+        (id, PlanVerdict::AsPlanned)
+    );
+    // What was ridden stays what it was, whatever he chooses for the next one.
+    choose("twenty_minutes").await.unwrap();
+    let card = card();
+    assert_eq!(card.ride, Some(ride));
+    let was = card.planned.unwrap().duration.unwrap();
+    assert_eq!(was.time().as_secs() / 60, 35);
     app.close().await;
 }

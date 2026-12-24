@@ -43,9 +43,16 @@ func test_the_place_in_a_world_is_the_core_s_line() -> void:
 	await stage.core.act("set_figure", {"from": "2026-01-01", "value": {"ftp_w": 220}})
 	await stage.core.act("choose", {"ride": "free"})
 	stage.shell.go("start")
-	if not await until(func() -> bool: return stage.find_text("The Larch Climb") != null, "the worlds", 30.0):
+	if not await until(func() -> bool:
+			var list := button_of("world") as OptionButton
+			return list != null and list.item_count > 1, "the worlds", 30.0):
 		return
-	stage.press("The Larch Climb")
+	var worlds := button_of("world") as OptionButton
+	for i in worlds.item_count:
+		if worlds.get_item_text(i) == "The Larch Climb":
+			worlds.select(i)
+			worlds.item_selected.emit(i)
+	await until(func() -> bool: return says("of climbing"), "its route in a line", 20.0)
 	await stage.frames(10)
 	await until(func() -> bool:
 		var button := stage.find_text("Start") as BaseButton
@@ -58,5 +65,6 @@ func test_the_place_in_a_world_is_the_core_s_line() -> void:
 	var line := str(live().get("place_line"))
 	print("place: " + line)
 	check(line.contains("Larch"), "the core's line names the world")
-	# The piece over the world draws it, so no label holds it: what it writes.
-	equal(RideWidget.place_words("x", live()), str(live().get("place_line")), "written as it comes")
+	# The card over the world draws it, so no label holds it: what it was given.
+	equal(str(((stage.shell.screen.get(&"layout") as Control).get(&"vitals") as Control).get(&"place")),
+		str(live().get("place_line")), "written as it comes")

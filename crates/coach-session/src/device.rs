@@ -123,6 +123,9 @@ pub(crate) struct Device {
     pub(crate) name: Arc<str>,
     pub(crate) label: Arc<str>,
     link: Link,
+    /// It connects but says nothing: for the ride as good as lost, but not to be shown
+    /// so.
+    is_mute: bool,
     /// Quantities that have stopped arriving although the link is up.
     stale: Vec<Capability>,
     pub(crate) battery: Option<u8>,
@@ -149,6 +152,7 @@ impl Device {
             label: label.into(),
             info,
             link: Link::Connecting,
+            is_mute: false,
             stale: Vec::new(),
             battery: None,
             power: Latest::default(),
@@ -162,6 +166,7 @@ impl Device {
 
     pub(crate) fn take(&mut self, sample: &Sample) {
         self.link = Link::Up;
+        self.is_mute = false;
         let at = sample.at;
         match sample.reading {
             Reading::Power(watts) => {
@@ -172,7 +177,13 @@ impl Device {
                 self.counts_cadence |= rpm.0 > 0.0;
                 self.cadence.set(rpm, at);
             }
-            Reading::HeartRate(bpm) => self.heart_rate.set(bpm, at),
+            Reading::HeartRate(bpm) => {
+                // A trainer that relays a strap is known by its first value.
+                if !self.info.can(Capability::HeartRate) {
+                    self.info.capabilities.push(Capability::HeartRate);
+                }
+                self.heart_rate.set(bpm, at);
+            }
             Reading::Temperature(celsius) => self.temperature.set(celsius, at),
             // A trainer's speed is that of its flywheel: only the journal has it.
             Reading::Speed(_) | Reading::Balance(_) | Reading::RrIntervals(_) => {}
@@ -181,6 +192,7 @@ impl Device {
 
     pub(crate) fn connected(&mut self) {
         self.link = Link::Up;
+        self.is_mute = false;
         self.stale.clear();
     }
 
@@ -189,11 +201,23 @@ impl Device {
         if !self.is_lost() {
             self.link = Link::Lost(at);
         }
+        self.is_mute = false;
         self.stale.clear();
         self.power = Latest::default();
         self.cadence = Latest::default();
         self.heart_rate = Latest::default();
         self.temperature = Latest::default();
+    }
+
+    /// It connects, but gives no reading.
+    pub(crate) fn mute(&mut self, at: Instant) {
+        self.lost(at);
+        self.is_mute = true;
+    }
+
+    /// It cannot even be connected.
+    pub(crate) fn unreachable(&mut self) {
+        self.is_mute = false;
     }
 
     pub(crate) fn stale(&mut self, capability: Capability) {
@@ -243,6 +267,7 @@ impl Device {
             .any(|&stale| stale != Capability::Temperature);
         match self.link {
             Link::Connecting => LinkState::Connecting,
+            Link::Lost(_) if self.is_mute => LinkState::Silent,
             Link::Lost(_) => LinkState::Lost,
             Link::Up if is_silent => LinkState::Silent,
             Link::Up => LinkState::Connected,

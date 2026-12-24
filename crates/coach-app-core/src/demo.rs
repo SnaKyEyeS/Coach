@@ -5,9 +5,11 @@
 //! The rides are made by the real ride machine from invented readings, so they have
 //! everything that a real one has, journal and FIT file included.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::{
     Bike, Device, DeviceRole, EntityLink, Id, LogEntry, Plan, PlanFile, PlannedSession,
     ProfileEntry, ProfileValue, Record, Ride, SessionStatus, Source,
@@ -263,18 +265,15 @@ fn ride(
     has_sprint: bool,
 ) -> Result<Id<Ride>> {
     let fail = |error: &dyn std::fmt::Display| AppError::Ride(error.to_string());
-    let workout: Option<Workout> = session
-        .data
-        .workout
-        .as_ref()
-        .map(|planned| planned.workout.clone());
+    let protocol = FtpProtocol::default();
+    let workout: Option<Workout> = session.data.workout_by(protocol).map(Cow::into_owned);
     let mode = match &workout {
         Some(workout) => RideMode::workout(resolve(workout, FTP).map_err(|e| fail(&e))?),
         None => RideMode::free(),
     };
     let length = session
         .data
-        .planned_duration()
+        .planned_duration(protocol)
         .unwrap_or_default()
         .as_secs();
     let config = RideConfig {

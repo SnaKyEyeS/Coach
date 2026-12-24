@@ -85,12 +85,16 @@ func _figures(figures: Dictionary) -> Control:
 	var intensity := Format.text(figures, "intensity_text")
 	if intensity:
 		cells.insert(cells.size() - 1, ["Intensity", intensity, ""])
+	# A ride without an FTP has no load: the core says why, in place of a dash.
+	var no_ftp := Format.text(figures, "no_ftp_text")
+	if no_ftp:
+		cells = cells.filter(func(cell: Array) -> bool: return cell[0] != "Load")
 	for cell in cells:
 		var figure := Figure.new(cell[1], cell[2])
 		var box := UI.vbox(2, [UI.paragraph(cell[0], "TinyMuted", 1.3), figure])
 		UI.expand(box)
 		grid.add_child(box)
-	return grid
+	return UI.vbox(12, [grid, UI.paragraph(no_ftp, "SmallMuted", 1.4)]) if no_ftp else grid
 
 
 ## A unit of length, not a derived figure.

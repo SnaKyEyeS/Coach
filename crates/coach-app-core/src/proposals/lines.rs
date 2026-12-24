@@ -187,7 +187,13 @@ impl Fields {
         let mut add = |name, (before, after)| fields.add(name, before, after);
         add("Name", both(&|s| Some(s.title.clone())));
         add("Day", both(&|s| Some(day(s.date))));
-        add("Length", both(&|s| Some(length(s.planned_duration()?))));
+        let protocol = things.rider.protocol;
+        let test = |s: &PlannedSession| Some(format!("{}: {}", s.test?.name(), protocol.name()));
+        add("Test", both(&test));
+        add(
+            "Length",
+            both(&|s| Some(length(s.planned_duration(protocol)?))),
+        );
         add("Notes", both(&|s| Some(s.notes.clone())));
         add("Plan", both(&|s| things.plan_name(s.plan)));
         if before.is_some() && after.is_some() {

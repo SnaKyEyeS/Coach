@@ -27,7 +27,7 @@ func test_the_question_after_connecting_cannot_be_missed() -> void:
 	await stage.frames(5)
 	check(stage.shell.popover != null, "asked over the screen")
 	var focused := stage.shell.get_viewport().gui_get_focus_owner()
-	equal(focused.text if focused is Button else "", question.no, "no is chosen already")
+	equal((focused as Button).text if focused is Button else "", question.no, "no is chosen already")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(3)
 	check(stage.shell.popover == null, "closed")
@@ -91,22 +91,26 @@ func test_a_ride_that_could_not_be_saved_is_offered_at_once() -> void:
 	stage.press("Back to the calendar")
 	await stage.frames(10)
 	equal(stage.shell.screen_name, "recover", "offered without a restart")
-	check(stage.find_text("Carry on") != null, "Carry on")
+	check(stage.find_text("Carry on where it stopped") != null, "Carry on")
 
 
-func test_only_a_pause_he_asked_for_waits_for_a_press() -> void:
+func test_the_pause_offers_what_the_core_offers() -> void:
 	var stage := await open(Vector2i(1440, 900), "mockup", "ready")
 	stage.fixture.start_ride(false)
 	await stage.frames(10)
-	for one in [["paused", true], ["paused_not_pedalling", false], ["paused_trainer_lost", false]]:
-		var live := _golden("live_ride", "paused")
-		live.ride.progress = one[0]
-		live.ride.standstill = {"title": "Paused", "explanation": "Pedal to go on."}
-		stage.fixture.set_process(false)
-		stage.fixture.set_area("live_ride", live)
+	stage.fixture.hold()
+	for progress: String in ["paused", "paused_not_pedalling", "paused_trainer_lost"]:
+		stage.fixture.show_snapshot(0, {"progress": progress})
 		await stage.frames(5)
-		equal(stage.find_text("Resume") != null, one[1], str(one[0]))
-		check(stage.find_text("End ride") != null, "End ride")
+		check(stage.find_text("Carry on") != null, progress + ": go on")
+		check(stage.find_text("End ride") != null, progress + ": End ride")
+	# No offer, no button and no key.
+	var setup: Dictionary = stage.core.object("ride_setup").ride.duplicate(true)
+	setup.offers = setup.offers.filter(func(offer: Dictionary) -> bool: return offer.action != "go_on")
+	stage.fixture.set_area("ride_setup", {"ride": setup})
+	await stage.frames(8)
+	check(stage.find_text("Carry on") == null, "nothing to go on with")
+	check(not stage.texts().contains("Space"), "and no key for it")
 
 
 func test_the_tool_line_is_worded_by_the_core() -> void:
@@ -133,7 +137,7 @@ func test_a_card_shows_all_the_core_says_of_each_line() -> void:
 			continue
 		for list in ["pending", "recent"]:
 			for proposal: Dictionary in states[key].state.proposals.get(list, []):
-				var card := ProposalCard.new(proposal, "coach")
+				var card := ProposalPanel.new(proposal, "coach")
 				stage.shell.add_child(card)
 				await stage.frames(1)
 				var texts := "\n".join(card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))

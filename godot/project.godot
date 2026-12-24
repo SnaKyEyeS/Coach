@@ -19,9 +19,6 @@ Core="*res://ui/data/core_proxy.gd"
 ; Where the interface reads from: "auto" (core/core_client.gd if it exists, else
 ; fixtures), "client" or "fixture". `-- --core=fixture` on the command line wins.
 core="auto"
-; The ride screen over a world: "approved" (the mock-up) or "compact" (the art
-; review's proposal). `-- --world-layout=compact` wins.
-world_layout="approved"
 
 [display]
 
@@ -46,3 +43,13 @@ limits/global_shader_variables/buffer_size=1048576
 textures/default_filters/anisotropic_filtering_level=2
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+
+[debug]
+
+; A field a typed object does not have is an error when the script is parsed.
+gdscript/warnings/unsafe_property_access=2
+gdscript/warnings/directory_rules={
+"res://addons": 0,
+; The worlds are built elsewhere (`spikes/world-godot`, linked in here).
+"res://world": 0
+}

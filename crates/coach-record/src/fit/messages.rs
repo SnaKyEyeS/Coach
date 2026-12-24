@@ -288,7 +288,9 @@ impl Builder<'_> {
         session.total_timer_time = duration(summary.timer);
         session.first_lap_index = 0;
         session.num_laps = u16_of(summary.laps.len() as f64);
-        session.threshold_power = u16_of(f64::from(self.ride.ftp()));
+        if let Some(ftp) = self.ride.ftp() {
+            session.threshold_power = u16_of(f64::from(ftp));
+        }
         if let Some(distance) = summary.distance_m {
             session.total_distance = u32_of(distance * 100.0);
             let seconds = summary.timer.as_secs_f64();

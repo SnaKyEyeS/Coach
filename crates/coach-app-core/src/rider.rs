@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use coach_core::metrics::PowerZones;
 use coach_core::model::{
-    Bike, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, Record, RiderOn,
-    SessionStatus, Sex, Source, ZoneBasis,
+    Bike, Id, PlannedSession, PlannedTest, ProfileEntry, ProfileField, ProfileValue, Record,
+    RiderOn, SessionStatus, Sex, Source, ZoneBasis,
 };
 use coach_core::units::{Bpm, Watts};
 use coach_store::Reader;
@@ -338,12 +338,11 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
     })
 }
 
-/// Whether a session is an FTP test: by its workout, or by its name if it has
-/// none, as in a plan that leaves the protocol to the rider.
+/// Whether a session is an FTP test: it says so, or its workout is one.
 fn is_test(session: &PlannedSession) -> bool {
     match &session.workout {
         Some(planned) => FtpProtocol::of(&planned.workout).is_some(),
-        None => session.title.to_lowercase().contains("ftp test"),
+        None => session.test == Some(PlannedTest::Ftp),
     }
 }
 

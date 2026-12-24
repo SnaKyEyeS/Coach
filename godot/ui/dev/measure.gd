@@ -4,7 +4,7 @@ extends Node
 ##   ./run.sh --core=fixture --measure=ride         a replayed ride, drawn at 1920 by 1080
 ##   ./run.sh --core=fixture --measure=ride-world   the same over a world, also paused;
 ##                                                 frames are then not held back
-## `--world-layout=compact` and `--quality=igpu` choose what is measured.
+## `--quality=igpu` chooses what is measured.
 ## Added by `main.gd`. Under a tiling compositor the window has whatever size it
 ## is given, so the ride is drawn in a viewport of its own.
 ## Add `ENGINE="--gpu-index 0 --disable-vsync"`: a covered window can block on vsync.
@@ -48,7 +48,7 @@ func _ready() -> void:
 		if not world.is_settled():
 			await world.settled
 		var view: Node = world.get_child(0)
-		_world_rid = view.scene.get_viewport_rid()
+		_world_rid = (view.get("scene") as Viewport).get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(_world_rid, true)
 		# What a frame costs, not how often one is asked for.
 		OS.low_processor_usage_mode = false

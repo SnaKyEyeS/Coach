@@ -14,7 +14,8 @@ pub const DEFAULT_HOLD_SECONDS: u32 = 3;
 /// What the metrics depend on besides the samples.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MetricsConfig {
-    /// The rider's FTP. For a workout, the one it was resolved with.
+    /// The rider's FTP. For a workout, the one it was resolved with. Zero if it is
+    /// not known: then there is no time in zones, no intensity and no load.
     pub ftp: Watts,
     /// Zone boundaries.
     pub zones: PowerZones,
@@ -136,7 +137,9 @@ impl Totals {
             self.power.push(watts);
             self.power_range.push(watts);
             self.normalized.push(watts);
-            self.zone_seconds[config.zones.index_of(watts, config.ftp)] += 1;
+            if config.ftp.0 > 0 {
+                self.zone_seconds[config.zones.index_of(watts, config.ftp)] += 1;
+            }
         }
         if let Some(rpm) = second.cadence {
             self.cadence.push(rpm);
@@ -414,6 +417,16 @@ mod tests {
 
     fn close(value: Option<f64>, expected: f64) -> bool {
         value.is_some_and(|value| (value - expected).abs() < 1e-6)
+    }
+
+    #[test]
+    fn without_an_ftp_there_are_no_zones_no_intensity_and_no_load() {
+        let powers = [Some(0.0), Some(150.0), Some(300.0)].repeat(100);
+        let summary = power_summary(powers, Watts(0), PowerZones::default());
+        assert_eq!(summary.average_power, Some(150.0));
+        assert!(summary.normalized_power.is_some());
+        assert_eq!((summary.intensity_factor, summary.load), (None, None));
+        assert_eq!(summary.time_in_zones, [Duration::ZERO; ZONE_COUNT]);
     }
 
     #[test]

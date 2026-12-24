@@ -70,8 +70,8 @@ func _next(calendar: Dictionary) -> Control:
 	if next:
 		buttons.add_child(UI.button("Ride", "Primary",
 			func() -> void: ride_wanted.emit({"session": next.id}), 46))
-	var other := UI.button("Another workout", "", func() -> void: workouts_wanted.emit(), 46)
 	var free := UI.button("Free ride", "", func() -> void: ride_wanted.emit("free"), 46)
+	var other := UI.button("Another workout", "", func() -> void: workouts_wanted.emit(), 46)
 	buttons.add_child(UI.flow(10, [UI.expand(other), UI.expand(free)]))
 	parts.append(buttons)
 	return UI.card(heading, parts)

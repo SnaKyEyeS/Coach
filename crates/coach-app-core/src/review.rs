@@ -23,7 +23,7 @@ use crate::calendar::{CardNumbers, ride_numbers, session_numbers};
 use crate::context::RideContext;
 use crate::efforts::{Effort, StepSecond, UnplannedEffort, of_ride, on_target, unplanned};
 use crate::error::{AppError, Result};
-use crate::ftp_test::{FtpProtocol, FtpResult};
+use crate::ftp_test::{self, FtpProtocol, FtpResult};
 use crate::preview::{ZoneTime, zone_times};
 use crate::reply::{Reply, Watch};
 use crate::rider::zone_reference;
@@ -185,6 +185,10 @@ pub enum PlanVerdict {
 }
 
 impl PlanVerdict {
+    fn met() -> (Self, String) {
+        (Self::AsPlanned, "done as planned".to_owned())
+    }
+
     /// Judges a ride. The limits are ours.
     fn of(planned: &CardNumbers, ridden: &RideFigures, efforts: &[Effort]) -> (Self, String) {
         let done = efforts.iter().filter(|effort| effort.is_completed).count();
@@ -211,7 +215,7 @@ impl PlanVerdict {
         } else if load > 4.0 / 3.0 {
             (Self::Harder, "done, harder than planned")
         } else {
-            (Self::AsPlanned, "done as planned")
+            return Self::met();
         };
         (verdict, text.to_owned())
     }
@@ -256,8 +260,10 @@ pub struct RideFigures {
     pub max_heart_rate: Option<f64>,
     /// Average temperature in °C.
     pub temperature_c: Option<f64>,
-    /// The FTP it is judged by, in watts.
-    pub ftp_w: i16,
+    /// The FTP it is judged by, in watts; none if there was none when it was ridden.
+    pub ftp_w: Option<i16>,
+    /// What it lacks for that, in a sentence; none if there was one.
+    pub no_ftp_text: Option<String>,
     /// Share of the efforts' time that was on target, 0 to 1.
     pub on_target: Option<f64>,
 }
@@ -446,10 +452,18 @@ fn heart_rate_zones(ride: &Replayed, rider: &RiderOn) -> Vec<ZoneTime> {
     zone_times(&times)
 }
 
-/// The zones of the day, with the FTP the ride was ridden at.
+/// Said of a ride that began without an FTP. Its numbers are made from its own
+/// recording, so what the rider sets later never comes into them.
+pub(crate) const JUDGED_WITHOUT_FTP: &str = "Your FTP was not set when you rode this: it has no zones, no intensity and no load. Setting \
+     it now does not change that.";
+
+/// The zones of the day, with the FTP the ride was ridden at. None without one.
 fn power_zones(ride: &Replayed, zones: &PowerZones) -> Vec<ZoneTime> {
+    let Some(ftp) = ride.ftp() else {
+        return Vec::new();
+    };
     let powers = ride.seconds().map(|second| second.power);
-    zone_times(&power_summary(powers, Watts(ride.ftp()), *zones).time_in_zones)
+    zone_times(&power_summary(powers, Watts(ftp), *zones).time_in_zones)
 }
 
 fn figures(record: &Ride, ride: &Replayed, efforts: &[Effort]) -> RideFigures {
@@ -488,6 +502,7 @@ fn figures(record: &Ride, ride: &Replayed, efforts: &[Effort]) -> RideFigures {
         max_heart_rate: facts.max_heart_rate,
         temperature_c: mean(&temperatures),
         ftp_w: ride.ftp(),
+        no_ftp_text: ride.ftp().is_none().then(|| JUDGED_WITHOUT_FTP.to_owned()),
         on_target: on_target(efforts),
     }
 }
@@ -496,7 +511,7 @@ fn figures(record: &Ride, ride: &Replayed, efforts: &[Effort]) -> RideFigures {
 pub(crate) fn test_result(core: &Core, record: &Ride, ride: &Replayed) -> Option<FtpResult> {
     let context = RideContext::of(&core.store.ride_dir(record))?;
     let protocol = FtpProtocol::of(context.workout.as_ref()?)?;
-    protocol.evaluate(&by_step(ride))
+    ftp_test::evaluate(protocol, &by_step(ride))
 }
 
 impl Publication {
@@ -598,9 +613,16 @@ pub(crate) fn review(
         Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
         _ => data.title().to_owned(),
     };
+    let test = test_result(core, data, ride);
     let planned = session.map(|session| {
         let planned = session_numbers(core, &session.data, &rider);
-        let (verdict, verdict_text) = PlanVerdict::of(&planned, &figures, &efforts);
+        // A test that says something was ridden as it is meant to be: a ramp ends when the
+        // legs do, long before its workout does.
+        let (verdict, verdict_text) = if test.is_some() {
+            PlanVerdict::met()
+        } else {
+            PlanVerdict::of(&planned, &figures, &efforts)
+        };
         AgainstPlan {
             session: session.id,
             title: session.data.title,
@@ -630,7 +652,7 @@ pub(crate) fn review(
         power_zones: power_zones(ride, &on_the_day.power_zones),
         heart_rate_zones: heart_rate_zones(ride, &on_the_day),
         annotations: data.annotations.clone(),
-        test: test_result(core, data, ride),
+        test,
         proposals: about
             .into_iter()
             .filter(|proposal| proposal.data.draft.about == Some(link))

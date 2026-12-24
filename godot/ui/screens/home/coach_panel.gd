@@ -370,7 +370,7 @@ func _add_proposal(id: String, shown: Dictionary) -> int:
 				shown[id] = true
 				if str(proposal.status) == "pending":
 					_chat.want_preview(id)
-				var card := ProposalCard.new(proposal, "coach", _chat.previews.get(id, {}), _chat.unfolded.has(id))
+				var card := ProposalPanel.new(proposal, "coach", _chat.previews.get(id, {}), _chat.unfolded.has(id))
 				card.preview_toggled.connect(_chat.unfold)
 				card.answered.connect(func(which: String, accept: bool) -> void:
 					_core.act("accept" if accept else "decline",

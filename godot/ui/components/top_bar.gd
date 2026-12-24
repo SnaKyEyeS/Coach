@@ -1,15 +1,18 @@
 class_name TopBar
 extends PanelContainer
-## The name, the pages and whatever the page puts at the right end. It wraps onto
-## a second line when the window is too narrow.
+## The name, the pages, whatever the page puts at the right end, and the way into
+## a ride. It wraps onto a second line when the window is too narrow.
 
 signal chosen(screen: String)
+signal ride_wanted
+
+var ride_button: Button
 
 const PAGES := [["home", "Calendar"], ["workouts", "Workouts"], ["rider", "Rider"],
 	["devices", "Devices"], ["settings", "Settings"]]
 
 
-func _init(current: String, extra: Control = null) -> void:
+func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	theme_type_variation = "Bare"
 	var brand := UI.label("Coach", "Brand")
 	brand.add_theme_font_override("font", Fonts.tracked("semibold", 0))
@@ -18,16 +21,22 @@ func _init(current: String, extra: Control = null) -> void:
 		var id: String = page[0]
 		var here := id == current or (id == "home" and current in ["start", "recover"])
 		var button := UI.button(page[1], "NavCurrent" if here else "Nav",
-			func() -> void: chosen.emit(id), 40)
+			func() -> void: chosen.emit(id), Tokens.BAR_BUTTON)
 		button.set_meta("page", id)
 		pages.add_child(button)
 	var row := UI.flow(28, [brand, pages])
 	for child in row.get_children():
-		child.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		(child as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UI.expand(pages)
 	if extra:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(extra)
+	ride_button = UI.button("Ride", "Primary", func() -> void: ride_wanted.emit(), Tokens.BAR_BUTTON)
+	ride_button.set_meta("focus_key", "ride menu")
+	ride_button.tooltip_text = "Start a ride (R)"
+	ride_button.disabled = not can_ride
+	ride_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ride_button)
 	var margin := UI.margin(row, 24, 6)
 	margin.custom_minimum_size.y = Tokens.TOP_BAR - 1
 	add_child(UI.vbox(0, [margin, UI.rule()]))

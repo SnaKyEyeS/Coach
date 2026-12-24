@@ -25,10 +25,25 @@ func test_the_side_column() -> void:
 		check(texts.contains(wanted), wanted)
 
 
+func test_the_popover_is_in_the_middle_of_the_window() -> void:
+	for window in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1280, 1400)]:
+		var stage := await open(window)
+		var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
+			func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
+		card.pressed.emit()
+		await stage.frames(8)
+		var rect := stage.shell.popover.panel_rect()
+		var room := stage.shell.popover.size
+		check(absf(rect.get_center().y - room.y / 2.0) <= 1.0, "%s: down the middle %s in %s" % [window, rect, room])
+		check(absf(rect.get_center().x - room.x / 2.0) <= 1.0, "%s: across" % window)
+		check(rect.position.y >= 12.0 and rect.end.y <= room.y - 12.0, "%s: inside the window %s" % [window, rect])
+		close()
+
+
 func test_popover_opens_and_closes_by_escape_and_outside_click() -> void:
 	var stage := await open()
 	var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard and n.card.get("ride") != null)[0]
+		func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
 	card.pressed.emit()
 	await stage.frames()
 	check(stage.shell.popover != null, "it opens")
@@ -48,7 +63,7 @@ func test_a_planned_card_opens_its_session() -> void:
 	var stage := await open()
 	var planned := func() -> SessionCard:
 		return stage.shell.find_children("*", "BaseButton", true, false).filter(
-			func(n: Node) -> bool: return n is SessionCard and n.card.get("ride") == null)[-1]
+			func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") == null)[-1]
 	planned.call().pressed.emit()
 	await stage.frames()
 	check(stage.shell.popover != null and stage.find_text("Ride", stage.shell.popover) != null, "its popover")
@@ -68,7 +83,7 @@ func test_a_planned_card_opens_its_session() -> void:
 
 func test_ride_leads_to_before_the_ride() -> void:
 	var stage := await open()
-	check(stage.press("Ride"), "the Ride button")
+	(stage.find_text("Ride", stage.shell.screen) as BaseButton).pressed.emit()
 	await stage.frames()
 	equal(stage.shell.screen_name, "start", "the screen")
 	equal(stage.fixture.sent[0].keys()[0], "choose", "the session is chosen first")
@@ -77,7 +92,7 @@ func test_ride_leads_to_before_the_ride() -> void:
 func test_month_navigation_asks_the_core() -> void:
 	var stage := await open()
 	var next: Button = stage.shell.find_children("*", "Button", true, false).filter(
-		func(n: Node) -> bool: return n.tooltip_text == "Next month")[0]
+		func(n: Node) -> bool: return (n as Control).tooltip_text == "Next month")[0]
 	next.pressed.emit()
 	await stage.frames()
 	equal(stage.fixture.sent[-1], {"show_month": {"of": "2027-01-01"}}, "the month the core names")
@@ -128,11 +143,11 @@ func test_the_coach_is_checked_when_the_panel_opens() -> void:
 		var texts := stage.texts()
 		var told := "terminal" if kind == "not_installed" else "button below"
 		check(texts.contains("Check again") and texts.contains(told), "%s says what to do, honestly" % kind)
-		check(stage.find_text("→").disabled, "nothing can be sent")
+		check((stage.find_text("→") as BaseButton).disabled, "nothing can be sent")
 		coach.readiness = "ready"
 		stage.press("Check again")
 		await stage.frames(4)
-		check(not stage.texts().contains("Check again") and not stage.find_text("→").disabled, "and then it can")
+		check(not stage.texts().contains("Check again") and not (stage.find_text("→") as BaseButton).disabled, "and then it can")
 
 
 func test_what_a_waiting_proposal_would_do_unfolds() -> void:
@@ -183,7 +198,7 @@ func test_a_coach_that_stops_is_said_once() -> void:
 	equal(stage.texts().count("chat stopped unexpectedly"), 1, "once in the panel")
 	check(not stage.shell.chat.is_busy, "no answer is waited for")
 	check(stage.find_text("Send again") == null, "sending again would not help")
-	check(stage.find_text("→").disabled, "nothing can be sent")
+	check((stage.find_text("→") as BaseButton).disabled, "nothing can be sent")
 	stage.press("Start it again")
 	await stage.frames(5)
 	equal(stage.fixture.restarted, ["chat"] as Array[String], "the host is asked")

@@ -482,3 +482,147 @@ async fn a_short_loop_is_told_in_metres() {
     assert_eq!(bench.live().place_line, None);
     app.close().await;
 }
+
+// ---- Without an FTP ----------------------------------------------------------------
+
+/// A state or a part of it as the interface gets it.
+fn wire(value: impl serde::Serialize) -> serde_json::Value {
+    serde_json::to_value(value).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        common::make_worlds(&worlds);
+        options.worlds = Some(worlds);
+    });
+    bench.connect().await;
+    let app = &bench.app;
+    let hill = coach_app_core::CourseChoice::MadeUp(vec![(500.0, 0.0), (800.0, 6.0)]);
+    let world = Place::World("round_hill".to_owned());
+    for (ride, place) in [
+        (RideChoice::Free, Place::Numbers),
+        (RideChoice::Slope(3.0), Place::Numbers),
+        (RideChoice::Level(20.0), Place::Numbers),
+        (RideChoice::Course(hill), Place::Numbers),
+        (RideChoice::Free, world),
+    ] {
+        app.choose(ride.clone()).await.unwrap();
+        app.choose_place(place.clone()).await.unwrap();
+        let preparation = app.preparation().latest();
+        assert!(preparation.can_start, "{ride:?}: {:?}", preparation.missing);
+        let mut remarks = preparation.remarks.iter();
+        assert!(
+            remarks.any(|text| text.contains("no power zones and no load")),
+            "{:?}",
+            preparation.remarks
+        );
+        app.start_ride().await.unwrap();
+        bench.ride_for(Duration::from_secs(60)).await;
+
+        // Nothing of an FTP is there, and it is said why.
+        let setup = wire(app.ride_setup().latest());
+        assert!(setup["ride"]["ftp_w"].is_null(), "{setup}");
+        assert_eq!(setup["ride"]["zone_bar"], serde_json::json!([]));
+        let why = setup["ride"]["no_ftp_text"].as_str().unwrap().to_owned();
+        assert!(why.contains("Your FTP is not set"), "{why}");
+        let live = wire(bench.live());
+        assert!(live["power_3s_w"].as_i64().unwrap() > 50);
+        for field in ["power_zone", "target_zone", "needle", "target_mark"] {
+            assert!(live[field].is_null(), "{field}: {live}");
+        }
+        assert_eq!(live["zone_times"], serde_json::json!([]));
+
+        app.act(RideAction::Save);
+        assert_eq!(bench.end().await.title, "Ride saved");
+        let review = wire(app.review().latest().ride().unwrap());
+        assert_eq!(review["power_zones"], serde_json::json!([]));
+        let figures = &review["figures"];
+        assert!(figures["average_power_w"].as_f64().unwrap() > 50.0);
+        for field in ["ftp_w", "load", "intensity", "intensity_text"] {
+            assert!(figures[field].is_null(), "{field}: {figures}");
+        }
+        let why = figures["no_ftp_text"].as_str().unwrap();
+        assert!(why.contains("no zones, no intensity and no load"), "{why}");
+        app.leave_ride();
+    }
+    let calendar = app.calendar().latest();
+    let cards = &calendar.day(TODAY).unwrap().cards;
+    assert_eq!(cards.len(), 5);
+    assert!(cards.iter().all(|card| card.numbers.load.is_none()));
+    let why = |card: &coach_app_core::calendar::CalendarCard| card.numbers.no_ftp_text.clone();
+    assert!(
+        cards
+            .iter()
+            .all(|card| why(card).unwrap().contains("no load"))
+    );
+    assert_eq!(app.fitness().latest().rides_without_load, 5);
+
+    // Set later, it changes no ride that is over, even if they are all read again.
+    bench.set_rider(190).await;
+    app.reindex_rides().await.unwrap();
+    assert_eq!(app.fitness().latest().rides_without_load, 5);
+    let review = wire(app.review().latest().ride().unwrap());
+    assert!(review["figures"]["load"].is_null() && review["figures"]["ftp_w"].is_null());
+    // The next one has everything.
+    bench.free_ride_in(Place::Numbers).await;
+    let setup = wire(app.ride_setup().latest());
+    assert_eq!(setup["ride"]["ftp_w"], 190);
+    assert!(setup["ride"]["no_ftp_text"].is_null());
+    assert!(wire(bench.live())["power_zone"].is_number());
+    app.close().await;
+}
+
+/// Two rides on simulated devices are never quite the same: how many seconds pass between a
+/// command and the ride hangs on the threads of the store. What is worked out from one
+/// recording is the same every time, to the last digit.
+#[tokio::test(start_paused = true)]
+async fn the_same_recording_gives_the_same_numbers_every_time() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    bench.free_ride(300).await;
+    app.act(RideAction::Save);
+    bench.end().await;
+    let numbers = || {
+        app.calendar().latest().day(TODAY).unwrap().cards[0]
+            .numbers
+            .clone()
+    };
+    let before = numbers();
+    assert!(before.load.unwrap() > 1.0 && before.no_ftp_text.is_none());
+    for _ in 0..5 {
+        app.reindex_rides().await.unwrap();
+        assert_eq!(numbers(), before);
+    }
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_without_an_ftp_is_carried_on_without_one() {
+    let bench = Bench::new();
+    bench.connect().await;
+    bench.free_ride(60).await;
+    let root = bench.crashed();
+    bench.app.close().await;
+    let app = open(&root, &SimTransport::new(3), clock(TODAY));
+    let bench = Bench { app, ..bench };
+    let app = &bench.app;
+    // He has set one meanwhile: this ride began without.
+    bench.set_rider(190).await;
+    let mut launched = app.launched();
+    let ready = launched.until(|state| {
+        let on = state.unfinished[0].carrying_on.as_ref();
+        on.is_some_and(|on| on.missing.is_empty())
+    });
+    let directory = ready.await.unwrap().unfinished[0].directory.clone();
+    app.carry_on(&directory, Resumption::default())
+        .await
+        .unwrap();
+    bench.ride_for(Duration::from_secs(90)).await;
+    let setup = wire(app.ride_setup().latest());
+    assert!(setup["ride"]["ftp_w"].is_null(), "{setup}");
+    app.act(RideAction::Save);
+    assert_eq!(bench.end().await.title, "Ride saved");
+    app.close().await;
+}

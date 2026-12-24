@@ -22,7 +22,7 @@ pub struct SystemState {
     /// That as text: "48 MB".
     pub data_size: Option<String>,
     /// When the latest copy of the database was made; none if there is none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub backed_up_at_unix_ms: Option<i64>,
     /// How it stands with the copies, in a sentence.
     #[serde(default)]
@@ -31,7 +31,7 @@ pub struct SystemState {
     pub coach: CoachConnection,
     /// What is wrong with that, in the sentence the rider reads; none if nothing is,
     /// or nobody has looked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub coach_text: Option<String>,
     /// How the coach stands, in a sentence, whether anything is wrong or not.
     pub coach_status: String,
