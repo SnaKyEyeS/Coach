@@ -111,6 +111,18 @@
 			"at_m": 26700
 		}
 	],
+	"panel_colour": "#241018",
 	"picture": "picture.webp",
-	"panel_colour": "#241018"
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -3641.9,
+		"east": 6283.0,
+		"south": -5185.5,
+		"north": 2030.4,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
+	}
 }

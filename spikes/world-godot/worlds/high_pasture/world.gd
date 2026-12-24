@@ -64,6 +64,28 @@ var _clouds: Array = []  # [node, home]
 var _props: Batch
 
 
+## The tarns are flat squares that their shader cuts to the shore.
+func map_ponds(land: Landscape) -> Array[PackedVector2Array]:
+	var ponds: Array[PackedVector2Array] = []
+	for lake: Array in land.lakes:
+		var centre := Vector2(lake[0], lake[1])
+		var outline := PackedVector2Array()
+		for k in 96:
+			var ray := Vector2.from_angle(TAU * k / 96.0)
+			var far := 2.0 * maxf(lake[2], lake[3])
+			var near := 0.0
+			for i in 12:
+				var mid := (near + far) * 0.5
+				var at := centre + ray * mid
+				if land.shore(at.x, at.y, lake) < 1.0:
+					near = mid
+				else:
+					far = mid
+			outline.append(centre + ray * near)
+		ponds.append(outline)
+	return ponds
+
+
 func make_land(route: Route) -> Landscape:
 	_land = Land.new(route)
 	return _land

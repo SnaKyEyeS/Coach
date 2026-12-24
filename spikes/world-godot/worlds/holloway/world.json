@@ -34,5 +34,17 @@
 		"lat": 50.766,
 		"lon": 3.644,
 		"north_deg": 0
+	},
+	"map": {
+		"dark": "map-dark.webp",
+		"light": "map-light.webp",
+		"west": -3580.4,
+		"east": 1291.9,
+		"south": -1293.0,
+		"north": 1842.6,
+		"paper": {
+			"dark": "#23272b",
+			"light": "#f1efe9"
+		}
 	}
 }

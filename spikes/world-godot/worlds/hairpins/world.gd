@@ -69,6 +69,12 @@ func land_rules() -> Dictionary:
 	return rules
 
 
+## North of the col the ground is a straight trench, cut so that the peaks
+## stand in a notch (land.gd): scenery for the eye, not a place to draw.
+func map_bounds(road: Rect2) -> Rect2:
+	return road.grow_individual(850.0, 250.0, 850.0, 850.0)
+
+
 func make_land(route: Route) -> Landscape:
 	_land = Land.new(route, land_rules())
 	return _land
