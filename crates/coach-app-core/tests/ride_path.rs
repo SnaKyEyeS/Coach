@@ -402,12 +402,14 @@ async fn another_app_on_the_trainer_is_told_on_the_live_ride() {
     bench.app.choose(RideChoice::Slope(3.0)).await.unwrap();
     bench.app.start_ride().await.unwrap();
     bench.ride_for(Duration::from_secs(30)).await;
-    bench.sim.refuse_control(TRAINER, 1);
+    // The other app keeps it until it lets go.
+    bench.sim.refuse_control(TRAINER, u32::MAX);
     bench.sim.revoke_control(TRAINER);
     seconds(1).await;
     let alerts = bench.live().alerts;
     assert_eq!(alerts[0].title, "Another app has taken the trainer");
     assert!(alerts[0].explanation.contains("on your phone"));
+    bench.sim.refuse_control(TRAINER, 0);
     seconds(8).await;
     assert_eq!(bench.live().alerts[0].title, "Coach has the trainer again");
     bench.app.close().await;

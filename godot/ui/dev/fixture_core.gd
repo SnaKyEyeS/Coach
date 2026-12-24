@@ -15,9 +15,9 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "devices", "fitness", "launch", "library", "live_ride", "notices", "plan",
+const AREAS := ["calendar", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan",
 	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_picker", "settings",
-	"sync", "system", "worlds"]
+	"strava_post", "sync", "system", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
 const NOT_STARTED := "The ride has not started yet: it begins when you pedal."
@@ -81,6 +81,11 @@ func load_scenario(scenario: String) -> void:
 				_content[area] = golden[key].state[area]
 	else:
 		_content = _data.states.duplicate(true)
+	if not _content.has("gearing"):
+		# The presets whole, as a real core said them; the golden examples cut lists.
+		var recorded := ReplayCore.new("empty")
+		_content.gearing = recorded.state("gearing").gearing
+		recorded.free()
 	for area in AREAS:
 		_revisions[area] = 1 if _content.has(area) else 0
 
@@ -185,11 +190,12 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("review", {"open": ride})
 		"close_ride":
 			set_area("review", {"open": null})
-		"answer_publication":
-			var review: Dictionary = _content.review.duplicate(true)
-			if review.get("open"):
-				review.open.publication = {"wanted": {"waiting": {"since_unix_ms": 1797957000000, "next_attempt_unix_ms": null, "problem": null}}}
-				set_area("review", review)
+		"prepare_strava_post":
+			set_area("strava_post", {"post": _strava_post(str(arguments.ride_id))})
+		"close_strava_post":
+			set_area("strava_post", {"post": null})
+		"note_publication":
+			_note_publication(str(arguments.ride_id), arguments.is_published)
 		"choose":
 			_choose(arguments.ride)
 		"choose_place":
@@ -245,6 +251,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			pass
 		"show_this_week":
 			_show_month(str(object_of("calendar").today))
+		"set_chainrings":
+			_set_teeth("chainrings", arguments.teeth)
+		"set_cassette":
+			_set_teeth("cassette", arguments.teeth)
 		"set_figure":
 			_set_figure(arguments)
 		"set_bike":
@@ -263,11 +273,59 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("ride", "idle")
 
 
+## The sample post, for this ride: its road is that of a world, its heights are
+## made of that road's shape.
+func _strava_post(id: String) -> Dictionary:
+	var post: Dictionary = _data.strava_post.duplicate(true)
+	post.ride_id = id
+	for world: Dictionary in _data.route_worlds:
+		if world.id == "hairpins":
+			var preview: Dictionary = world.routes[0].preview
+			post.map = preview.map.duplicate(true)
+			post.altitudes_m = preview.slices.map(func(slice: Dictionary) -> float:
+				return lerpf(preview.lowest_m, preview.highest_m, slice.from))
+	post.offers = _publication_answers(id, false)
+	return post
+
+
+func _publication_answers(id: String, is_published: bool) -> Array:
+	var answer := func(action: String, label: String, published: bool) -> Dictionary:
+		var made := _plain_offer(action, label,
+			{"note_publication": {"ride_id": id, "is_published": published}})
+		made.is_chosen = published == is_published
+		return made
+	return [answer.call("yes", "It is on Strava", true), answer.call("keep_here", "Not published", false)]
+
+
+## As the core: the ride keeps what he says, the question ends, and a post that
+## is up shows it.
+func _note_publication(id: String, is_published: bool) -> void:
+	var post: Variant = object_of("strava_post").get("post")
+	if post is Dictionary and str(post.ride_id) == id:
+		var noted: Dictionary = post.duplicate(true)
+		noted.offers = _publication_answers(id, is_published)
+		set_area("strava_post", {"post": noted})
+	var review: Dictionary = _content.get("review", {}).duplicate(true)
+	if review.get("open") and str(review.open.id) == id:
+		review.open.publication_question = null
+		review.open.publication_state = "published" if is_published else "declined"
+		review.open.publication_text = "Published to Strava" if is_published else "Not published to Strava"
+		set_area("review", review)
+
+
 ## The ride the recording ends with: the core would ask whether to send it.
 func _just_saved(id: String) -> Dictionary:
 	var ride: Dictionary = _data.reviews.values()[0].duplicate(true)
 	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
 		"saved_text": "Saved on this computer · 18:41"}, true)
+	# Its offers are for itself, and what a ride just saved is asked.
+	var prepare: Dictionary = ride.offers.filter(
+		func(offer: Dictionary) -> bool: return offer.action == "publish")[0]
+	prepare.command = {"prepare_strava_post": {"ride_id": id}}
+	var no := _plain_offer("keep_here", "Do not publish",
+		{"note_publication": {"ride_id": id, "is_published": false}})
+	no.is_chosen = true
+	ride.publication_question = {"text": "Publish to Strava?", "offers": [no, prepare.duplicate(true)]}
 	ride.offers.append(_plain_offer("upload", "Send to intervals.icu", {"answer_upload": {"id": id, "send": true}}))
 	ride.offers.append(_plain_offer("keep_here", "Keep it here", {"answer_upload": {"id": id, "send": false}}))
 	return ride
@@ -290,6 +348,43 @@ func _set_field(area: String, field: String, value: Variant) -> void:
 	var content: Dictionary = _content.get(area, {}).duplicate(true)
 	content[field] = value
 	set_area(area, content)
+
+
+## The teeth and which offer they are. The gears that come of them are the
+## core's to work out, and stay.
+func _set_teeth(part: String, teeth: Array) -> void:
+	var gearing: Dictionary = _content.gearing.duplicate(true)
+	var sorted := teeth.map(func(t: Variant) -> float: return float(t))
+	sorted.sort()
+	gearing[part].teeth = sorted
+	var found := false
+	for group: Dictionary in gearing[part].presets:
+		for offer: Dictionary in group.offers:
+			var command: Dictionary = offer.command.values()[0]
+			offer.is_chosen = command.teeth.map(func(t: Variant) -> float: return float(t)) == sorted
+			found = found or offer.is_chosen
+	gearing[part].own.is_chosen = not found
+	set_area("gearing", gearing)
+
+
+## The offers beside a virtual gear, as the core makes them: `refused` names the
+## actions it refuses now, and with one chainring there are the two shifts only.
+static func gear_offers(mode := "synchro", refused: Array = [], chainrings := 2) -> Array:
+	var made := []
+	var offer := func(action: String, label: String, does: Dictionary, chosen := false) -> void:
+		made.append({"action": action, "label": label, "command": {"act": {"action": does}},
+			"refused_text": "Not beyond this one." if action in refused else null, "confirm_text": null,
+			"about_text": null, "is_advised": false, "is_chosen": chosen})
+	offer.call("shift_up", "Harder gear", {"shift": {"by": 1}})
+	offer.call("shift_down", "Easier gear", {"shift": {"by": -1}})
+	if chainrings < 2:
+		return made
+	if mode == "manual":
+		offer.call("larger_chainring", "Larger chainring", {"shift_front": {"by": 1}})
+		offer.call("smaller_chainring", "Smaller chainring", {"shift_front": {"by": -1}})
+	offer.call("choose_shifting", "Synchro", {"set_shifting": {"mode": "synchro"}}, mode == "synchro")
+	offer.call("choose_shifting", "Manual", {"set_shifting": {"mode": "manual"}}, mode == "manual")
+	return made
 
 
 func _zoom(step: String) -> void:

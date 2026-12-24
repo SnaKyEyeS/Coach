@@ -17,6 +17,7 @@ var _shots := {
 	"home-planned": ["mockup", "ready", _planned.bind(false)],
 	"home-planned-move": ["mockup", "ready", _planned.bind(true)],
 	"home-popover-upload": ["mockup", "ready", _popover_upload],
+	"home-strava-post": ["mockup", "ready", _strava_post],
 	"recover": ["mockup", "ready", _recover.bind(false)],
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
@@ -379,6 +380,13 @@ func _popover_upload(stage: Stage) -> void:
 	stage.fixture.set_area("review", review)
 
 
+## The past ride made ready for Strava.
+func _strava_post(stage: Stage) -> void:
+	await _popover(stage)
+	await stage.frames()
+	stage.press("Prepare for Strava")
+
+
 func _recover(stage: Stage, sure: bool) -> void:
 	stage.fixture.interrupt()
 	await stage.frames()
@@ -481,11 +489,10 @@ func _free(stage: Stage, world: bool) -> void:
 func _gears(stage: Stage, world: bool, state: String) -> void:
 	await _ride(stage, world, "")
 	var gears := {"text": "50 × 17", "front": 50, "rear": 17, "index": 10, "count": 15, "mode": "synchro",
-		"mode_text": "Synchro", "can_shift_up": true, "can_shift_down": true, "can_shift_front_up": false,
-		"can_shift_front_down": true, "limit_text": null}
+		"mode_text": "Synchro", "offers": Stage.Fixture.gear_offers(), "limit_text": null}
 	if state == "limit":
 		gears.merge({"text": "50 × 11", "rear": 11, "index": null, "count": null, "mode": "manual",
-			"mode_text": "Manual", "can_shift_up": false,
+			"mode_text": "Manual", "offers": Stage.Fixture.gear_offers("manual", ["shift_up", "larger_chainring"]),
 			"limit_text": "As hard as the trainer can make it here."}, true)
 	var more := {"gears": gears}
 	if state == "paused":

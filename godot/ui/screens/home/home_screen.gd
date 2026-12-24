@@ -148,8 +148,7 @@ func _connect_popover() -> void:
 	if not body:
 		return
 	body.close_wanted.connect(shell.close_popover)
-	body.publish_wanted.connect(func(id: String) -> void:
-		core.act("answer_publication", {"id": id, "publish": true}))
+	body.command_wanted.connect(shell.carry_out)
 	body.upload_answered.connect(func(id: String, send: bool) -> void:
 		core.act("answer_upload", {"id": id, "send": send}))
 	body.coach_wanted.connect(func(title: String) -> void:

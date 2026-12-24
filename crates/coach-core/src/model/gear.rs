@@ -1,5 +1,7 @@
 //! Bikes and devices.
 
+use core::ops::RangeInclusive;
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -43,13 +45,22 @@ pub struct Gearing {
 }
 
 impl Gearing {
-    /// A road bicycle with compact chainrings, 50/34, and an 11-speed 11-34 cassette:
-    /// the owner's (decision 301), and what is taken where nothing is said.
+    /// Most chainrings.
+    pub const MOST_CHAINRINGS: usize = 3;
+    /// Most sprockets.
+    pub const MOST_SPROCKETS: usize = 13;
+    /// Teeth a chainring can have.
+    pub const CHAINRING_TEETH: RangeInclusive<u8> = 20..=70;
+    /// Teeth a sprocket can have.
+    pub const SPROCKET_TEETH: RangeInclusive<u8> = 9..=60;
+
+    /// A road bicycle with compact chainrings, 50/34, and Shimano's 12-speed 11-34 cassette:
+    /// the owner's, as he put it right on 2026-12-24, and what is taken where nothing is said.
     #[must_use]
     pub fn compact_road() -> Self {
         Self {
             chainrings: vec![34, 50],
-            sprockets: vec![11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
+            sprockets: vec![11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34],
         }
     }
 }
@@ -102,16 +113,29 @@ impl Validate for Bike {
         report.within("wheel_circumference_mm", circumference, 1000.0, 3000.0);
         if let Some(gearing) = &self.gearing {
             report.field("gearing", |report| {
-                for (name, teeth) in [
-                    ("chainrings", &gearing.chainrings),
-                    ("sprockets", &gearing.sprockets),
+                for (name, teeth, most, real) in [
+                    (
+                        "chainrings",
+                        &gearing.chainrings,
+                        Gearing::MOST_CHAINRINGS,
+                        Gearing::CHAINRING_TEETH,
+                    ),
+                    (
+                        "sprockets",
+                        &gearing.sprockets,
+                        Gearing::MOST_SPROCKETS,
+                        Gearing::SPROCKET_TEETH,
+                    ),
                 ] {
                     let ascend = teeth.windows(2).all(|pair| pair[0] < pair[1]);
-                    let real = teeth.iter().all(|teeth| (8..=80).contains(teeth));
+                    let is_right = (1..=most).contains(&teeth.len())
+                        && ascend
+                        && teeth.iter().all(|teeth| real.contains(teeth));
+                    let (low, high) = real.into_inner();
                     report.ensure(
-                        !teeth.is_empty() && ascend && real,
+                        is_right,
                         name,
-                        "must be one or more numbers from 8 to 80, smallest first",
+                        format!("must be 1 to {most} numbers from {low} to {high}, smallest first"),
                     );
                 }
             });
@@ -245,7 +269,7 @@ mod tests {
             .validate()
         };
         assert!(with(&[34, 50]).is_ok());
-        for wrong in [&[][..], &[50, 34], &[34, 34], &[2]] {
+        for wrong in [&[][..], &[50, 34], &[34, 34], &[2], &[28, 38, 48, 58]] {
             assert!(with(wrong).is_err(), "{wrong:?}");
         }
     }

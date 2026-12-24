@@ -142,6 +142,19 @@ pub enum Action {
     Easier,
     /// Make it harder by one step.
     Harder,
+    /// Shift to the next harder gear.
+    ShiftUp,
+    /// Shift to the next easier gear.
+    ShiftDown,
+    /// Go to the next larger chainring.
+    LargerChainring,
+    /// Go to the next smaller chainring.
+    SmallerChainring,
+    /// Shift in this way: one of several.
+    ChooseShifting,
+    /// Give the bicycle other chainrings, or another cassette. The teeth are to be asked for:
+    /// `set_chainrings`, `set_cassette`.
+    SetTeeth,
     /// Have the other power meter count.
     SwitchPower,
     /// Match the trainer to the power meter, or stop that.

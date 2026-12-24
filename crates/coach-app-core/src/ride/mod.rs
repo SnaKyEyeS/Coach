@@ -531,6 +531,9 @@ pub struct LiveGears {
     pub can_shift_front_up: bool,
     /// Whether he can go to a smaller one.
     pub can_shift_front_down: bool,
+    /// What can be done: a harder gear, an easier one, and on a bicycle with several
+    /// chainrings the way of shifting and, in manual mode, the chainring.
+    pub offers: Vec<Offer>,
     /// That the trainer cannot make this gear as hard as it should be here, in a sentence.
     pub limit_text: Option<String>,
 }

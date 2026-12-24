@@ -207,6 +207,14 @@ pub enum Command {
     SetBike {
         bike: Bike,
     },
+    /// The teeth of the chainrings, in any order.
+    SetChainrings {
+        teeth: Vec<u16>,
+    },
+    /// Those of the sprockets.
+    SetCassette {
+        teeth: Vec<u16>,
+    },
     // Proposals and the coach.
     Accept {
         id: Id<Proposal>,
@@ -558,6 +566,8 @@ impl App {
             C::SetFigure { value, from } => self.answer(self.set_figure(value, from), done),
             C::RemoveFigure { id } => self.answer(self.remove_figure(id), done),
             C::SetBike { bike } => self.answer(self.set_bike(bike), done),
+            C::SetChainrings { teeth } => self.answer(self.set_chainrings(teeth), done),
+            C::SetCassette { teeth } => self.answer(self.set_cassette(teeth), done),
             C::Accept { id } => self.answer(self.accept(id), done),
             C::Decline { id, note } => self.answer(self.decline(id, note), done),
             C::ProposeAsCoach { draft } => {

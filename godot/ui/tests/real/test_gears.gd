@@ -29,7 +29,9 @@ func test_the_keys_shift_in_a_free_ride() -> void:
 	stage.key(KEY_G)
 	await until(func() -> bool: return _gears().mode == CoreTypes.ShiftingWord.MANUAL, "G: manual", 5.0)
 	var front := int(_gears().front)
-	stage.key(KEY_LEFT if _gears().can_shift_front_down else KEY_RIGHT)
+	var smaller: bool = _gears().offers.any(func(one: Dictionary) -> bool:
+		return one.action == CoreTypes.Action.SMALLER_CHAINRING and one.get("refused_text") == null)
+	stage.key(KEY_LEFT if smaller else KEY_RIGHT)
 	await until(func() -> bool: return int(_gears().front) != front, "the other chainring", 5.0)
 	equal(said, [], "nothing refused")
 

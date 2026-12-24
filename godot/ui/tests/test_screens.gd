@@ -8,15 +8,17 @@ func test_start_shows_the_choice_and_sends_the_options() -> void:
 	await stage.frames()
 	var texts := stage.texts()
 	for wanted in ["Sweet spot 3 × 12 min", "1 h 10 · estimated load 72 · planned for Fri 25 Dec",
-			"167–175 W", "Searching…", "ERG: the trainer holds the target", "100 %"]:
+			"167–175 W", "Searching…", "ERG: the trainer holds the target", "100"]:
 		check(texts.contains(wanted), wanted)
 	stage.press("Trainer")
 	await stage.frames()
 	equal(stage.fixture.sent[-1], {"choose_power_source": {"source": "trainer"}}, "power source")
-	stage.press("+")
+	var intensity: Stepper = stage.shell.find_children("*", "", true, false).filter(
+		func(n: Node) -> bool: return n is Stepper and n.is_visible_in_tree())[0]
+	intensity.more.pressed.emit()
 	await stage.frames()
 	equal(stage.fixture.sent[-1], {"choose_intensity": {"percent": 101}}, "intensity")
-	check(stage.texts().contains("101 %"), "and shows it")
+	check(stage.texts().contains("101"), "and shows it")
 	check(stage.press("Start"), "Start")
 	await stage.frames(5)
 	equal(stage.shell.screen_name, "ride", "the ride screen")

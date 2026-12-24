@@ -32,6 +32,10 @@ DeviceReading.value                      5  -> DeviceReading.kind, DeviceReading
 DevicesState.search                      5  -> DevicesState.search_state
 DevicesState.status                      8  -> DevicesState.bar
 DifferenceChoice.label                   7  -> SyncDifference.offers
+LiveGears.can_shift_down                 7  -> LiveGears.offers
+LiveGears.can_shift_front_down           7  -> LiveGears.offers
+LiveGears.can_shift_front_up             7  -> LiveGears.offers
+LiveGears.can_shift_up                   7  -> LiveGears.offers
 LiveRide.adherence                       5  -> LiveRide.adherence_state, LiveRide.adherence_w
 LiveRide.is_paused                       1  -> LiveRide.pause
 LiveRide.matching                        2  -> LiveRide.matching_state, LiveRide.matching_text

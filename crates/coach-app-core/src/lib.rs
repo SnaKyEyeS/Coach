@@ -88,6 +88,7 @@
 //! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
 //! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
 //! | [`rider`] | [`App::rider`] | The rider's figures, zones and bicycle |
+//! | [`gearing`] | [`App::gearing`] | The chainrings and the cassette, and the gears they make |
 //! | [`proposals`] | [`App::proposals`] | What the coach and the app suggest |
 //! | [`fitness`] | [`App::fitness`] | Load, fitness, fatigue, power curve |
 //! | [`prepare`] | [`App::preparation`] | Before the ride |
@@ -122,6 +123,7 @@ mod error;
 pub mod fitness;
 pub mod found;
 pub mod ftp_test;
+pub mod gearing;
 pub mod launch;
 pub mod library;
 pub mod maps;

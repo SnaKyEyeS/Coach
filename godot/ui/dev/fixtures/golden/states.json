@@ -6665,6 +6665,1518 @@
       }
     }
   },
+  "gearing, after the ride": {
+    "revision": 2,
+    "state": {
+      "gearing": {
+        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "cassette": {
+          "count_max": 13,
+          "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+          "own": {
+            "about_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "11-speed",
+              "offers": [
+                {
+                  "about_text": "11-12-13-14-15-16-17-19-21-23-25",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-25",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-23-25-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-24-27-30",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-30",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "12-speed",
+              "offers": [
+                {
+                  "about_text": "10-11-12-13-14-15-16-17-19-21-24-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-14-15-17-19-21-24-28-33",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-33",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-36",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-36",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "13-speed",
+              "offers": [
+                {
+                  "about_text": "9-10-11-12-13-14-16-18-21-25-30-36-42",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        9,
+                        10,
+                        11
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "9-42",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-38-46",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-46",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            11,
+            12,
+            13
+          ],
+          "teeth_max": 60,
+          "teeth_min": 9,
+          "text": "11-34, 12-speed"
+        },
+        "chainrings": {
+          "count_max": 3,
+          "limits_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+          "own": {
+            "about_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "1×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        38
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "38",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        40
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "40",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        42
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "42",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "2×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        46
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "46/30",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        31,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/31",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Wide-range road",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        35,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/35",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "3×",
+              "offers": [
+                {
+                  "about_text": "Road triple",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        39,
+                        50
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "50/39/30",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            34,
+            50
+          ],
+          "teeth_max": 70,
+          "teeth_min": 20,
+          "text": "50/34"
+        },
+        "gears": [
+          {
+            "development_m": 2.136,
+            "development_text": "2.1 m",
+            "front": 34,
+            "ratio": 1.0,
+            "ratio_text": "1.00",
+            "rear": 34,
+            "text": "34 × 34"
+          },
+          {
+            "development_m": 2.4208000000000003,
+            "development_text": "2.4 m",
+            "front": 34,
+            "ratio": 1.1333333333333333,
+            "ratio_text": "1.13",
+            "rear": 30,
+            "text": "34 × 30"
+          },
+          {
+            "development_m": 2.689777777777778,
+            "development_text": "2.7 m",
+            "front": 34,
+            "ratio": 1.2592592592592593,
+            "ratio_text": "1.26",
+            "rear": 27,
+            "text": "34 × 27"
+          }
+        ],
+        "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
+        "is_assumed": true,
+        "text": "50/34 with 11-34, 12-speed"
+      }
+    }
+  },
+  "gearing, before the ride": {
+    "revision": 2,
+    "state": {
+      "gearing": {
+        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "cassette": {
+          "count_max": 13,
+          "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+          "own": {
+            "about_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "11-speed",
+              "offers": [
+                {
+                  "about_text": "11-12-13-14-15-16-17-19-21-23-25",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-25",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-23-25-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-24-27-30",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-30",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "12-speed",
+              "offers": [
+                {
+                  "about_text": "10-11-12-13-14-15-16-17-19-21-24-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-14-15-17-19-21-24-28-33",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-33",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-36",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-36",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "13-speed",
+              "offers": [
+                {
+                  "about_text": "9-10-11-12-13-14-16-18-21-25-30-36-42",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        9,
+                        10,
+                        11
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "9-42",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-38-46",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-46",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            11,
+            12,
+            13
+          ],
+          "teeth_max": 60,
+          "teeth_min": 9,
+          "text": "11-34, 12-speed"
+        },
+        "chainrings": {
+          "count_max": 3,
+          "limits_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+          "own": {
+            "about_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "1×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        38
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "38",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        40
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "40",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        42
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "42",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "2×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        46
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "46/30",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        31,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/31",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Wide-range road",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        35,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/35",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "3×",
+              "offers": [
+                {
+                  "about_text": "Road triple",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        39,
+                        50
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "50/39/30",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            34,
+            50
+          ],
+          "teeth_max": 70,
+          "teeth_min": 20,
+          "text": "50/34"
+        },
+        "gears": [
+          {
+            "development_m": 2.136,
+            "development_text": "2.1 m",
+            "front": 34,
+            "ratio": 1.0,
+            "ratio_text": "1.00",
+            "rear": 34,
+            "text": "34 × 34"
+          },
+          {
+            "development_m": 2.4208000000000003,
+            "development_text": "2.4 m",
+            "front": 34,
+            "ratio": 1.1333333333333333,
+            "ratio_text": "1.13",
+            "rear": 30,
+            "text": "34 × 30"
+          },
+          {
+            "development_m": 2.689777777777778,
+            "development_text": "2.7 m",
+            "front": 34,
+            "ratio": 1.2592592592592593,
+            "ratio_text": "1.26",
+            "rear": 27,
+            "text": "34 × 27"
+          }
+        ],
+        "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
+        "is_assumed": true,
+        "text": "50/34 with 11-34, 12-speed"
+      }
+    }
+  },
+  "gearing, empty": {
+    "revision": 2,
+    "state": {
+      "gearing": {
+        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "cassette": {
+          "count_max": 13,
+          "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+          "own": {
+            "about_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "11-speed",
+              "offers": [
+                {
+                  "about_text": "11-12-13-14-15-16-17-19-21-23-25",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-25",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-23-25-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-24-27-30",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-30",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "12-speed",
+              "offers": [
+                {
+                  "about_text": "10-11-12-13-14-15-16-17-19-21-24-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-14-15-17-19-21-24-28-33",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-33",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-36",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-36",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "13-speed",
+              "offers": [
+                {
+                  "about_text": "9-10-11-12-13-14-16-18-21-25-30-36-42",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        9,
+                        10,
+                        11
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "9-42",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-38-46",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-46",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            11,
+            12,
+            13
+          ],
+          "teeth_max": 60,
+          "teeth_min": 9,
+          "text": "11-34, 12-speed"
+        },
+        "chainrings": {
+          "count_max": 3,
+          "limits_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+          "own": {
+            "about_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "1×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        38
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "38",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        40
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "40",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        42
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "42",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "2×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        46
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "46/30",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        31,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/31",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Wide-range road",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        35,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/35",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "3×",
+              "offers": [
+                {
+                  "about_text": "Road triple",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        39,
+                        50
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "50/39/30",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            34,
+            50
+          ],
+          "teeth_max": 70,
+          "teeth_min": 20,
+          "text": "50/34"
+        },
+        "gears": [
+          {
+            "development_m": 2.136,
+            "development_text": "2.1 m",
+            "front": 34,
+            "ratio": 1.0,
+            "ratio_text": "1.00",
+            "rear": 34,
+            "text": "34 × 34"
+          },
+          {
+            "development_m": 2.4208000000000003,
+            "development_text": "2.4 m",
+            "front": 34,
+            "ratio": 1.1333333333333333,
+            "ratio_text": "1.13",
+            "rear": 30,
+            "text": "34 × 30"
+          },
+          {
+            "development_m": 2.689777777777778,
+            "development_text": "2.7 m",
+            "front": 34,
+            "ratio": 1.2592592592592593,
+            "ratio_text": "1.26",
+            "rear": 27,
+            "text": "34 × 27"
+          }
+        ],
+        "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
+        "is_assumed": true,
+        "text": "50/34 with 11-34, 12-speed"
+      }
+    }
+  },
+  "gearing, in the ride": {
+    "revision": 2,
+    "state": {
+      "gearing": {
+        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "cassette": {
+          "count_max": 13,
+          "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+          "own": {
+            "about_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "11-speed",
+              "offers": [
+                {
+                  "about_text": "11-12-13-14-15-16-17-19-21-23-25",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-25",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-23-25-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "11-12-13-14-15-17-19-21-24-27-30",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        11,
+                        12,
+                        13
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "11-30",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "12-speed",
+              "offers": [
+                {
+                  "about_text": "10-11-12-13-14-15-16-17-19-21-24-28",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-28",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-14-15-17-19-21-24-28-33",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-33",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-36",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-36",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "13-speed",
+              "offers": [
+                {
+                  "about_text": "9-10-11-12-13-14-16-18-21-25-30-36-42",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        9,
+                        10,
+                        11
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "9-42",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "10-11-12-13-15-17-19-21-24-28-32-38-46",
+                  "action": "choose",
+                  "command": {
+                    "set_cassette": {
+                      "teeth": [
+                        10,
+                        11,
+                        12
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "10-46",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            11,
+            12,
+            13
+          ],
+          "teeth_max": 60,
+          "teeth_min": 9,
+          "text": "11-34, 12-speed"
+        },
+        "chainrings": {
+          "count_max": 3,
+          "limits_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+          "own": {
+            "about_text": "1 to 3 chainrings, each with 20 to 70 teeth.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "presets": [
+            {
+              "name": "1×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        38
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "38",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        40
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "40",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        42
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "42",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "2×",
+              "offers": [
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        46
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "46/30",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Gravel",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        31,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/31",
+                  "refused_text": null
+                },
+                {
+                  "about_text": "Wide-range road",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        35,
+                        48
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "48/35",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "name": "3×",
+              "offers": [
+                {
+                  "about_text": "Road triple",
+                  "action": "choose",
+                  "command": {
+                    "set_chainrings": {
+                      "teeth": [
+                        30,
+                        39,
+                        50
+                      ]
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "50/39/30",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "teeth": [
+            34,
+            50
+          ],
+          "teeth_max": 70,
+          "teeth_min": 20,
+          "text": "50/34"
+        },
+        "gears": [
+          {
+            "development_m": 2.136,
+            "development_text": "2.1 m",
+            "front": 34,
+            "ratio": 1.0,
+            "ratio_text": "1.00",
+            "rear": 34,
+            "text": "34 × 34"
+          },
+          {
+            "development_m": 2.4208000000000003,
+            "development_text": "2.4 m",
+            "front": 34,
+            "ratio": 1.1333333333333333,
+            "ratio_text": "1.13",
+            "rear": 30,
+            "text": "34 × 30"
+          },
+          {
+            "development_m": 2.689777777777778,
+            "development_text": "2.7 m",
+            "front": 34,
+            "ratio": 1.2592592592592593,
+            "ratio_text": "1.26",
+            "rear": 27,
+            "text": "34 × 27"
+          }
+        ],
+        "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
+        "is_assumed": true,
+        "text": "50/34 with 11-34, 12-speed"
+      }
+    }
+  },
   "launch, after a crash": {
     "revision": 2,
     "state": {
@@ -8721,7 +10233,7 @@
     }
   },
   "live_ride, in a world": {
-    "revision": 6514,
+    "revision": 6509,
     "state": {
       "live_ride": {
         "ride": {
@@ -8731,27 +10243,27 @@
           "adherence_w": null,
           "ahead": [
             {
-              "gradient_percent": 2.878442,
+              "gradient_percent": 2.8962564,
               "in_m": 0.0,
               "steepness": "easy"
             },
             {
-              "gradient_percent": -5.886779,
+              "gradient_percent": -5.875204,
               "in_m": 200.0,
               "steepness": "downhill"
             },
             {
-              "gradient_percent": -5.649832,
+              "gradient_percent": -5.662268,
               "in_m": 400.0,
               "steepness": "downhill"
             }
           ],
           "alerts": [],
-          "altitude_m": 17.690701972179387,
-          "cadence_rpm": 85.096954,
-          "climbed_m": 17.487857626094193,
-          "course_position": 0.32984385,
-          "distance_m": 310.7129031462303,
+          "altitude_m": 17.66331519913654,
+          "cadence_rpm": 84.979256,
+          "climbed_m": 17.460142149014885,
+          "course_position": 0.32942435,
+          "distance_m": 310.31773577480914,
           "distance_text": "310 m",
           "elapsed": {
             "s": 70.0,
@@ -8762,16 +10274,72 @@
             "can_shift_front_down": false,
             "can_shift_front_up": false,
             "can_shift_up": true,
-            "count": 15,
+            "count": 16,
             "front": 50,
-            "index": 11,
+            "index": 10,
             "limit_text": null,
             "mode": "synchro",
             "mode_text": "Synchro",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "shift_up",
+                "command": {
+                  "act": {
+                    "action": {
+                      "shift": {
+                        "by": 1
+                      }
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Harder gear",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "shift_down",
+                "command": {
+                  "act": {
+                    "action": {
+                      "shift": {
+                        "by": -1
+                      }
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Easier gear",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "choose_shifting",
+                "command": {
+                  "act": {
+                    "action": {
+                      "set_shifting": {
+                        "mode": "synchro"
+                      }
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "Synchro",
+                "refused_text": null
+              }
+            ],
             "rear": 19,
             "text": "50 × 19"
           },
-          "gradient_percent": 6.9461226,
+          "gradient_percent": 6.9562383,
           "graph": {
             "from": 0.0,
             "high_m": 80.14776547171273,
@@ -8783,92 +10351,92 @@
             "shows": "road",
             "to": 668.0
           },
-          "heart_rate": 161,
+          "heart_rate": 162,
           "heart_rate_zone": 4,
-          "held": 6.9461226,
+          "held": 6.9562383,
           "held_kind": "slope",
-          "held_text": "6.9 %",
+          "held_text": "7.0 %",
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 310.7129031462303,
+          "lap_distance_m": 310.31773577480914,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.7830688,
+          "needle": 0.7804233,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "The Round Hill · lap 1 · 310 m · 16.4 km/h · 17 m climbed",
-          "power_3s_w": 296,
+          "place_line": "The Round Hill · lap 1 · 310 m · 16.3 km/h · 17 m climbed",
+          "power_3s_w": 295,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 295,
+          "power_w": 292,
           "power_zone": 6,
           "progress": "riding",
           "remaining": null,
-          "resistance": "6.9 %",
+          "resistance": "7.0 %",
           "road": {
             "ahead": [
               {
-                "gradient_percent": 2.878442,
+                "gradient_percent": 2.8962564,
                 "in_m": 0.0,
                 "steepness": "easy"
               },
               {
-                "gradient_percent": -5.886779,
+                "gradient_percent": -5.875204,
                 "in_m": 200.0,
                 "steepness": "downhill"
               },
               {
-                "gradient_percent": -5.649832,
+                "gradient_percent": -5.662268,
                 "in_m": 400.0,
                 "steepness": "downhill"
               }
             ],
-            "altitude_m": 17.690701972179387,
+            "altitude_m": 17.66331519913654,
             "climb": {
-              "done_m": 252.7129031462303,
+              "done_m": 252.31773577480914,
               "facts_text": "160 m · 6 m to the top",
-              "height_left_m": 6.160613457368957,
+              "height_left_m": 6.188000230411802,
               "index": 0,
               "stage": "climbing",
               "text": "250 m into the climb",
               "to_foot_m": 0.0,
-              "to_top_m": 157.2870968537697,
+              "to_top_m": 157.68226422519086,
               "to_top_text": "160 m to the top"
             },
-            "climbed_m": 17.487857626094193,
+            "climbed_m": 17.460142149014885,
             "climbed_text": "17 m",
-            "gradient_percent": 6.9461226,
-            "gradient_text": "6.9 %",
+            "gradient_percent": 6.9562383,
+            "gradient_text": "7.0 %",
             "lap": 0,
-            "lap_distance_m": 310.7129031462303,
+            "lap_distance_m": 310.31773577480914,
             "lap_distance_text": "310 m",
             "lap_text": "lap 1",
-            "line_text": "The Round Hill · lap 1 · 310 m · 16.4 km/h · 17 m climbed",
-            "position": 0.32984385,
+            "line_text": "The Round Hill · lap 1 · 310 m · 16.3 km/h · 17 m climbed",
+            "position": 0.32942435,
             "steepness": "hard",
-            "to_go_m": 631.2870968537698,
+            "to_go_m": 631.6822642251909,
             "to_go_text": "630 m"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 283,
-          "speed_kmh": 16.379633,
-          "speed_mps": 4.549898,
-          "speed_number_text": "16.4",
-          "speed_text": "16.4 km/h",
+          "second_power_w": 282,
+          "speed_kmh": 16.345402,
+          "speed_mps": 4.5403895,
+          "speed_number_text": "16.3",
+          "speed_text": "16.3 km/h",
           "standstill": null,
           "step": null,
-          "step_average_w": 243,
+          "step_average_w": 242,
           "step_elapsed": null,
           "step_left": null,
           "step_length": null,
@@ -8879,8 +10447,8 @@
           "target_mark": null,
           "target_w": null,
           "target_zone": null,
-          "temperature_c": 21.55,
-          "to_go_m": 631.2870968537698,
+          "temperature_c": 21.49,
+          "to_go_m": 631.6822642251909,
           "zone_times": [
             {
               "share": 0.0,
@@ -8891,18 +10459,18 @@
               "zone": 1
             },
             {
-              "share": 0.08571429,
+              "share": 0.071428575,
               "time": {
-                "s": 6.0,
-                "text": "0:06"
+                "s": 5.0,
+                "text": "0:05"
               },
               "zone": 2
             },
             {
-              "share": 0.114285715,
+              "share": 0.12857144,
               "time": {
-                "s": 8.0,
-                "text": "0:08"
+                "s": 9.0,
+                "text": "0:09"
               },
               "zone": 3
             }

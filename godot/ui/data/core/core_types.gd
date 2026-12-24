@@ -205,6 +205,13 @@ static func rider(core: Node) -> RiderState:
 	return null if from.is_empty() else RiderState.new(from)
 
 
+## The gears of the bicycle.
+## Null before the core has said it.
+static func gearing(core: Node) -> GearingState:
+	var from: Dictionary = core.object("gearing")
+	return null if from.is_empty() else GearingState.new(from)
+
+
 ## Every setting with its value.
 ## Null before the core has said it.
 static func settings(core: Node) -> SettingsState:
@@ -366,6 +373,19 @@ class Action:
 	const EASIER := "easier"
 	## Make it harder by one step.
 	const HARDER := "harder"
+	## Shift to the next harder gear.
+	const SHIFT_UP := "shift_up"
+	## Shift to the next easier gear.
+	const SHIFT_DOWN := "shift_down"
+	## Go to the next larger chainring.
+	const LARGER_CHAINRING := "larger_chainring"
+	## Go to the next smaller chainring.
+	const SMALLER_CHAINRING := "smaller_chainring"
+	## Shift in this way: one of several.
+	const CHOOSE_SHIFTING := "choose_shifting"
+	## Give the bicycle other chainrings, or another cassette. The teeth are to be asked for:
+	## `set_chainrings`, `set_cassette`.
+	const SET_TEETH := "set_teeth"
 	## Have the other power meter count.
 	const SWITCH_POWER := "switch_power"
 	## Match the trainer to the power meter, or stop that.
@@ -2460,6 +2480,46 @@ class FtpResult:
 			return raw["reasoning"]
 
 
+## One gear of the sequence.
+class GearLine:
+	extends Read
+
+	## Teeth of the chainring.
+	var front: int:
+		get:
+			return int(raw["front"])
+
+	## Teeth of the sprocket.
+	var rear: int:
+		get:
+			return int(raw["rear"])
+
+	## Both: "50 × 17".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Turns of the wheel for one of the cranks.
+	var ratio: float:
+		get:
+			return raw["ratio"]
+
+	## That: "2.94".
+	var ratio_text: String:
+		get:
+			return raw["ratio_text"]
+
+	## How far a turn of the cranks takes the bicycle, in metres.
+	var development_m: float:
+		get:
+			return raw["development_m"]
+
+	## That: "6.3 m".
+	var development_text: String:
+		get:
+			return raw["development_text"]
+
+
 ## The gears of a bicycle.
 class Gearing:
 	extends Read
@@ -2473,6 +2533,117 @@ class Gearing:
 	var sprockets: Array:
 		get:
 			return raw["sprockets"]
+
+
+## The chainrings, or the cassette.
+class GearingPart:
+	extends Read
+
+	## The teeth of each, the smallest first.
+	var teeth: Array:
+		get:
+			return raw["teeth"]
+
+	## It in words: "50/34", "11-34, 12-speed".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Common ones, in groups. The one the bicycle has is chosen.
+	var presets: Array[GearingPresets]:
+		get:
+			var all: Array[GearingPresets] = []
+			for one: Dictionary in raw["presets"]:
+				all.append(GearingPresets.new(one))
+			return all
+
+	## To have any others. The teeth are to be asked for. It is chosen if the bicycle has none of
+	## the presets. May be null.
+	var own: Offer:
+		get:
+			var value: Variant = raw["own"]
+			return Offer.new(value) if value is Dictionary else null
+
+	## Fewest teeth one can have.
+	var teeth_min: int:
+		get:
+			return int(raw["teeth_min"])
+
+	## Most teeth.
+	var teeth_max: int:
+		get:
+			return int(raw["teeth_max"])
+
+	## How many there can be; one at least.
+	var count_max: int:
+		get:
+			return int(raw["count_max"])
+
+	## These limits in a sentence.
+	var limits_text: String:
+		get:
+			return raw["limits_text"]
+
+
+## Common chainrings or cassettes of one kind.
+class GearingPresets:
+	extends Read
+
+	## The kind: "2×", "11-speed".
+	var name: String:
+		get:
+			return raw["name"]
+
+	## The presets, ready to be taken: "50/34", and beside it "Compact", or the teeth of a cassette.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
+## The gears of the bicycle.
+class GearingState:
+	extends Read
+
+	## All of it in words: "50/34 with 11-34, 12-speed".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Whether it is only assumed: the rider has not said what he has.
+	var is_assumed: bool:
+		get:
+			return raw["is_assumed"]
+
+	## The chainrings.
+	var chainrings: GearingPart:
+		get:
+			return GearingPart.new(raw["chainrings"])
+
+	## The cassette.
+	var cassette: GearingPart:
+		get:
+			return GearingPart.new(raw["cassette"])
+
+	## The gears that are shifted through in synchro, the easiest first.
+	var gears: Array[GearLine]:
+		get:
+			var all: Array[GearLine] = []
+			for one: Dictionary in raw["gears"]:
+				all.append(GearLine.new(one))
+			return all
+
+	## Those in a sentence or two: how many, from which to which, and where the chainring changes.
+	var gears_text: String:
+		get:
+			return raw["gears_text"]
+
+	## When a change counts, in a sentence.
+	var applies_text: String:
+		get:
+			return raw["applies_text"]
 
 
 ## What a plan works towards.
@@ -2734,25 +2905,35 @@ class LiveGears:
 			return raw["mode_text"]
 
 	## Whether there is a harder gear to shift to: of the sequence, or in manual mode the next
-	## sprocket.
+	## sprocket. Old: read `LiveGears.offers`.
 	var can_shift_up: bool:
 		get:
 			return raw["can_shift_up"]
 
-	## Whether there is an easier one.
+	## Whether there is an easier one. Old: read `LiveGears.offers`.
 	var can_shift_down: bool:
 		get:
 			return raw["can_shift_down"]
 
-	## Whether the rider can go to a larger chainring: in manual mode only.
+	## Whether the rider can go to a larger chainring: in manual mode only. Old: read
+	## `LiveGears.offers`.
 	var can_shift_front_up: bool:
 		get:
 			return raw["can_shift_front_up"]
 
-	## Whether he can go to a smaller one.
+	## Whether he can go to a smaller one. Old: read `LiveGears.offers`.
 	var can_shift_front_down: bool:
 		get:
 			return raw["can_shift_front_down"]
+
+	## What can be done: a harder gear, an easier one, and on a bicycle with several chainrings the
+	## way of shifting and, in manual mode, the chainring.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
 
 	## That the trainer cannot make this gear as hard as it should be here, in a sentence. A text,
 	## or null.

@@ -4,10 +4,11 @@
 //! set-up of the ride, which follows it, and not of its live state.
 
 use coach_core::control::Matching;
+use coach_core::gears::{GearStatus, ShiftMode};
 use coach_session::{Refusal, RideSnapshot, RideState};
 
-use super::RideAction;
 use super::workout::target_text;
+use super::{RideAction, ShiftingWord};
 use crate::command::Command;
 use crate::offer::{Action, Offer};
 use crate::prepare::{PowerSource, RideKind};
@@ -105,4 +106,71 @@ fn of_sources(ride: &RideSnapshot) -> Vec<Offer> {
     });
     let matching = matching.map(|label| offer(Action::Match, label, RideAction::ToggleMatching));
     other.into_iter().chain(matching).collect()
+}
+
+/// Shifting. These change with the gear, and stand beside it in the live ride.
+pub(super) fn of_gears(status: &GearStatus) -> Vec<Offer> {
+    let is_manual = status.mode == ShiftMode::Manual;
+    let shift = |action, label, by, is_possible: bool, refusal: &'static str| {
+        offer(action, label, RideAction::Shift { by }).unless((!is_possible).then_some(refusal))
+    };
+    let (hardest, easiest) = if is_manual {
+        (
+            "This is the smallest sprocket.",
+            "This is the largest sprocket.",
+        )
+    } else {
+        ("This is the hardest gear.", "This is the easiest gear.")
+    };
+    let mut offers = vec![
+        shift(
+            Action::ShiftUp,
+            "Harder gear",
+            1,
+            status.can_shift_up,
+            hardest,
+        ),
+        shift(
+            Action::ShiftDown,
+            "Easier gear",
+            -1,
+            status.can_shift_down,
+            easiest,
+        ),
+    ];
+    // With one chainring there is none to change, and both ways of shifting are the same.
+    if status.chainrings < 2 {
+        return offers;
+    }
+    if is_manual {
+        let larger = offer(
+            Action::LargerChainring,
+            "Larger chainring",
+            RideAction::ShiftFront { by: 1 },
+        );
+        let smaller = offer(
+            Action::SmallerChainring,
+            "Smaller chainring",
+            RideAction::ShiftFront { by: -1 },
+        );
+        let (is_largest, is_smallest) = (!status.can_shift_front_up, !status.can_shift_front_down);
+        offers.extend([
+            larger.unless(is_largest.then_some("This is the largest chainring.")),
+            smaller.unless(is_smallest.then_some("This is the smallest chainring.")),
+        ]);
+    }
+    for (label, mode, is_chosen) in [
+        ("Synchro", ShiftingWord::Synchro, !is_manual),
+        ("Manual", ShiftingWord::Manual, is_manual),
+    ] {
+        offers.push(Offer {
+            is_chosen,
+            ..offer(
+                Action::ChooseShifting,
+                label,
+                RideAction::SetShifting { mode },
+            )
+        });
+    }
+    offers
 }

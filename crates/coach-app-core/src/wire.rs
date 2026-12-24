@@ -54,8 +54,9 @@ use tokio::sync::watch;
 use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
-    calendar, coach, devices, fitness, found, launch, library, maps, notices, plan, prepare,
-    proposals, review, ride, rider, route_preview, settings, strava_post, sync, system, worlds,
+    calendar, coach, devices, fitness, found, gearing, launch, library, maps, notices, plan,
+    prepare, proposals, review, ride, rider, route_preview, settings, strava_post, sync, system,
+    worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -262,6 +263,8 @@ areas! {
     StravaPost(strava_post::StravaPostState) = strava_post,
     /// The rider ([`rider`]).
     Rider(rider::RiderState) = rider,
+    /// The gears of the bicycle ([`gearing`]).
+    Gearing(gearing::GearingState) = gearing,
     /// The settings ([`settings`]).
     Settings(settings::SettingsState) = settings,
     /// The connection to intervals.icu ([`sync`]).

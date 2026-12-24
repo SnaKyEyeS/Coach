@@ -43,6 +43,7 @@ func test_mockup_states_have_the_golden_shapes() -> void:
 	states.ride_setup = {"ride": mockup.ride_setup}
 	states.live_ride = {"ride": mockup.replay[0].live}
 	states.review = {"open": mockup.reviews.values()[0]}
+	states.strava_post = {"post": mockup.strava_post}
 	for area in states:
 		var examples := []
 		for key in golden:

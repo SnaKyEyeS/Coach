@@ -93,8 +93,8 @@ fn the_owners_gears_in_one_sequence() {
     let gears = Gears::new(&Gearing::compact_road());
     assert_eq!(
         names(&gears).join(", "),
-        "34 × 34, 34 × 30, 34 × 27, 34 × 25, 34 × 23, 34 × 21, 34 × 19, 34 × 17, \
-         50 × 23, 50 × 21, 50 × 19, 50 × 17, 50 × 15, 50 × 13, 50 × 11"
+        "34 × 34, 34 × 30, 34 × 27, 34 × 24, 34 × 21, 34 × 19, 34 × 17, 34 × 15, 34 × 14, \
+         50 × 19, 50 × 17, 50 × 15, 50 × 14, 50 × 13, 50 × 12, 50 × 11"
     );
 }
 
@@ -113,6 +113,97 @@ fn one_chainring_and_odd_gearings() {
     assert_eq!(gears(&[50], &[14]), ["50 × 14"]);
     assert_eq!(gears(&[34, 50], &[14]), ["34 × 14", "50 × 14"]);
     assert_eq!(gears(&[], &[]).len(), 1);
+}
+
+/// Real bicycles. The chainring changes once for each larger one, with a step like the
+/// others, and never where the chain would run crossed.
+#[test]
+fn the_sequence_of_real_bicycles() {
+    for (gearing, expected) in [
+        (
+            gravel(),
+            "40 × 44, 40 × 38, 40 × 32, 40 × 28, 40 × 24, 40 × 21, 40 × 19, 40 × 17, 40 × 15, \
+             40 × 13, 40 × 11, 40 × 10",
+        ),
+        (
+            wide_steps(),
+            "34 × 34, 34 × 30, 34 × 27, 34 × 25, 34 × 23, 34 × 21, 34 × 19, 34 × 17, \
+             50 × 23, 50 × 21, 50 × 19, 50 × 17, 50 × 15, 50 × 13, 50 × 11",
+        ),
+        (
+            semi_compact(),
+            "36 × 30, 36 × 27, 36 × 24, 36 × 21, 36 × 19, 36 × 17, 36 × 15, 36 × 14, 36 × 13, \
+             52 × 17, 52 × 15, 52 × 14, 52 × 13, 52 × 12, 52 × 11",
+        ),
+        (
+            standard(),
+            "39 × 28, 39 × 25, 39 × 23, 39 × 21, 39 × 19, 39 × 17, \
+             53 × 21, 53 × 19, 53 × 17, 53 × 15, 53 × 14, 53 × 13, 53 × 12, 53 × 11",
+        ),
+        (
+            triple(),
+            "30 × 28, 30 × 25, 30 × 23, 30 × 21, 30 × 19, \
+             39 × 23, 39 × 21, 39 × 19, 39 × 17, 39 × 15, 39 × 14, 39 × 13, \
+             50 × 15, 50 × 14, 50 × 13, 50 × 12, 50 × 11",
+        ),
+    ] {
+        let gears = Gears::new(&gearing);
+        assert_eq!(names(&gears).join(", "), expected);
+        let steps = gears.all().windows(2).map(|pair| {
+            let step = pair[1].ratio() / pair[0].ratio();
+            (step, pair[0].front != pair[1].front)
+        });
+        for (step, changes_ring) in steps.filter(|(_, changes_ring)| *changes_ring) {
+            assert!((1.05..1.15).contains(&step), "{step} {changes_ring}");
+        }
+    }
+}
+
+fn gravel() -> Gearing {
+    Gearing {
+        chainrings: vec![40],
+        sprockets: vec![10, 11, 13, 15, 17, 19, 21, 24, 28, 32, 38, 44],
+    }
+}
+
+/// The 11-speed cassette of the same range as the default one.
+fn wide_steps() -> Gearing {
+    Gearing {
+        sprockets: vec![11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
+        ..Gearing::compact_road()
+    }
+}
+
+fn semi_compact() -> Gearing {
+    Gearing {
+        chainrings: vec![36, 52],
+        sprockets: vec![11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30],
+    }
+}
+
+fn standard() -> Gearing {
+    Gearing {
+        chainrings: vec![39, 53],
+        sprockets: vec![11, 12, 13, 14, 15, 17, 19, 21, 23, 25, 28],
+    }
+}
+
+fn triple() -> Gearing {
+    Gearing {
+        chainrings: vec![30, 39, 50],
+        ..standard()
+    }
+}
+
+fn bicycles() -> [Gearing; 6] {
+    [
+        Gearing::compact_road(),
+        wide_steps(),
+        gravel(),
+        semi_compact(),
+        standard(),
+        triple(),
+    ]
 }
 
 proptest! {
@@ -143,7 +234,7 @@ fn by_hand_front_and_rear_are_shifted_apart() {
     gears.restore(
         Gear {
             front: 34,
-            rear: 15,
+            rear: 13,
         },
         ShiftMode::Manual,
     );
@@ -195,8 +286,48 @@ fn by_hand_front_and_rear_are_shifted_apart() {
             rear: 19
         }
     );
-    assert_eq!(gears.status().place, Some((11, 15)));
+    assert_eq!(gears.status().place, Some((10, 16)));
     assert!(!gears.status().can_shift_front_down);
+}
+
+#[test]
+fn by_hand_there_is_a_chainring_to_change_only_if_there_are_several() {
+    for gearing in bicycles() {
+        let count = gearing.chainrings.len();
+        let config = GearsConfig {
+            mode: ShiftMode::Manual,
+            gearing,
+            ..GearsConfig::default()
+        };
+        let mut gears = VirtualGears::new(config, riding(), Instant(0));
+        while gears.shift_front(-1) {}
+        let mut larger = 0;
+        while gears.shift_front(1) {
+            larger += 1;
+        }
+        assert_eq!(larger + 1, count);
+        let status = gears.status();
+        assert_eq!(status.chainrings, count);
+        assert_eq!(status.can_shift_front_down, count > 1);
+        assert!(!status.can_shift_front_up);
+    }
+}
+
+/// A ride that was interrupted goes on with the gears of now.
+#[test]
+fn a_gear_that_is_gone_is_replaced_by_the_one_most_like_it() {
+    let config = GearsConfig {
+        gearing: gravel(),
+        ..GearsConfig::default()
+    };
+    let mut gears = VirtualGears::new(config, riding(), Instant(0));
+    let before = Gear {
+        front: 50,
+        rear: 17,
+    };
+    gears.restore(before, ShiftMode::Synchro);
+    let gear = gears.status().gear;
+    assert_eq!((gear.front, gear.rear), (40, 13));
 }
 
 // ---- The scaled road ---------------------------------------------------------------
@@ -343,6 +474,38 @@ fn the_real_gear_is_measured() {
     }
 }
 
+/// Whatever the bicycle, a ride sets off at a usual cadence, on the flat and on a hill that its
+/// gears are made for, and the cadence settles where it would on the road.
+#[test]
+fn every_bicycle_sets_off_in_a_gear_that_can_be_pedalled() {
+    for gearing in bicycles() {
+        for grade in [0.0, 5.0] {
+            let config = GearsConfig {
+                gearing: gearing.clone(),
+                ..GearsConfig::default()
+            };
+            let mut bench = Bench::new(config, RoadPlantConfig::default(), grade);
+            let gear = bench.gear();
+            let usual = on_the_road(1.8 * riding().mass, grade, gear);
+            // Slower only where there is no easier gear.
+            let is_easiest = bench
+                .gears
+                .status()
+                .place
+                .is_some_and(|(place, _)| place == 1);
+            let is_usual = (75.0..=96.0).contains(&usual) || (is_easiest && usual < 75.0);
+            assert!(is_usual, "{gear} {grade} {usual}");
+            bench.run(180);
+            let expected = on_the_road(180.0, grade, gear);
+            let found = f64::from(bench.cadence());
+            assert!(
+                (found / expected - 1.0).abs() < 0.04,
+                "{gear} at {grade} %: {found} {expected}"
+            );
+        }
+    }
+}
+
 /// The gear is up to him: neither a climb nor a stop changes it.
 #[test]
 fn only_the_rider_shifts() {
@@ -451,7 +614,7 @@ fn a_road_that_was_not_taken_does_not_count() {
 #[test]
 fn a_shift_down_never_adds_load() {
     let mut bench = Bench::synchro(RoadPlantConfig::default(), 6.0);
-    bench.put_in(34, 25);
+    bench.put_in(34, 24);
     bench.run(60);
     let cadence = bench.cadence();
     while bench.gears.shift(1) {
@@ -523,12 +686,13 @@ proptest! {
     #[test]
     fn the_load_never_jumps(
         mode in prop_oneof![Just(ShiftMode::Manual), Just(ShiftMode::Synchro)],
+        gearing in proptest::sample::select(bicycles().to_vec()),
         steps in proptest::collection::vec(
             (0.0_f32..130.0, -15.0_f32..20.0, -3_i8..=3, any::<bool>(), 0_i16..600, 3.0_f32..14.0),
             1..80,
         ),
     ) {
-        let config = GearsConfig { mode, ..GearsConfig::default() };
+        let config = GearsConfig { mode, gearing, ..GearsConfig::default() };
         let mut gears = VirtualGears::new(config, riding(), Instant(0));
         gears.begin(GradePercent(0.0), MetresPerSecond(0.0), Instant(0));
         let mut last = SimulationParameters::default();

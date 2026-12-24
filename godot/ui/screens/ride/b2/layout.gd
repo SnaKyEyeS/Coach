@@ -17,6 +17,7 @@ const Graph := preload("res://ui/screens/ride/b2/graph.gd")
 const RoadGraph := preload("res://ui/screens/ride/b2/road_graph.gd")
 const RoadFeed := preload("res://ui/screens/ride/road_feed.gd")
 const Controls := preload("res://ui/screens/ride/b2/controls.gd")
+const RideOverlay := preload("res://ui/screens/ride/ride_overlay.gd")
 
 ## In the last seconds of a step the next one opens.
 const CLOSING_S := 10.0
@@ -416,7 +417,7 @@ func _draw_controls() -> void:
 		pause = _offer(CoreTypes.Action.PAUSE)
 	var caption := "Intensity %d %%" % _live.intensity_percent
 	var gears: Variant = _live.raw.get("gears")
-	var shifting := str(gears.mode) if gears is Dictionary else ""
+	var shifting := " · ".join(RideOverlay.gear_keys(gears, " ", "ring", "mode"))
 	var key := [caption, _set_up.raw.get("offers"), shifting]
 	if not _is_new("controls", key):
 		return

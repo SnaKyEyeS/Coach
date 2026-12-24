@@ -72,6 +72,7 @@ func compose() -> Control:
 		saved.fit_wanted.connect(_make_fit)
 		saved.upload_answered.connect(func(id: String, send: bool) -> void:
 			core.act("answer_upload", {"id": id, "send": send}))
+		saved.command_wanted.connect(shell.carry_out)
 		return saved
 	if last_setup.is_empty():
 		var text := "Starting the ride…" if core.status() == "ready" else "Connecting to the core…"
@@ -190,34 +191,22 @@ func _offers(action: String) -> bool:
 
 
 ## Up and down shift, right and left change the chainring where the rider does
-## that himself, G changes between the two ways of shifting. What cannot be done now
-## sends nothing.
-func _shift(code: Key, gears: Dictionary) -> void:
-	match code:
-		KEY_UP:
-			if gears.can_shift_up:
-				_tell("shift", {"by": 1})
-		KEY_DOWN:
-			if gears.can_shift_down:
-				_tell("shift", {"by": -1})
-		KEY_RIGHT:
-			if gears.mode == CoreTypes.ShiftingWord.MANUAL and gears.can_shift_front_up:
-				_tell("shift_front", {"by": 1})
-		KEY_LEFT:
-			if gears.mode == CoreTypes.ShiftingWord.MANUAL and gears.can_shift_front_down:
-				_tell("shift_front", {"by": -1})
-		KEY_G:
-			var is_manual: bool = gears.mode == CoreTypes.ShiftingWord.MANUAL
-			_tell("set_shifting", {"mode": CoreTypes.ShiftingWord.SYNCHRO if is_manual else CoreTypes.ShiftingWord.MANUAL})
-
-
-## Something done in the ride that no offer carries.
-func _tell(action: String, arguments: Dictionary) -> void:
-	var proxy := core
-	var result: Dictionary = await proxy.act("act", {"action": {action: arguments}})
-	if not result.get("ok", false):
-		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+## that himself, G changes between the two ways of shifting. What the core does not
+## offer now, or refuses, sends nothing.
+func _shift(code: Key, gears: CoreTypes.LiveGears) -> void:
+	var wanted: String = {KEY_UP: CoreTypes.Action.SHIFT_UP, KEY_DOWN: CoreTypes.Action.SHIFT_DOWN,
+		KEY_RIGHT: CoreTypes.Action.LARGER_CHAINRING, KEY_LEFT: CoreTypes.Action.SMALLER_CHAINRING,
+		KEY_G: CoreTypes.Action.CHOOSE_SHIFTING}.get(code, "")
+	for offer in gears.offers:
+		# Of the two ways of shifting, G takes the one that is not chosen.
+		if offer.action == wanted and offer.refused_text == null and offer.command != null \
+				and not (code == KEY_G and offer.is_chosen):
+			var proxy := core
+			var result: Dictionary = await proxy.send(offer.command)
+			if not result.get("ok", false):
+				var failure: Dictionary = result.get("failure", {})
+				proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+			return
 
 
 func _pause_or_go_on() -> void:
@@ -243,7 +232,7 @@ func handle_key(key: InputEventKey) -> bool:
 	var gears: Variant = last_live.get("gears")
 	if gears is Dictionary and key.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_G]:
 		if not key.echo:
-			_shift(key.keycode, gears)
+			_shift(key.keycode, CoreTypes.LiveGears.new(gears))
 		return true
 	var action := ""
 	match key.keycode:

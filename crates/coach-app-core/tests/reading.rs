@@ -128,14 +128,6 @@ const NAMES: &[(&str, u8)] = &[
     ("data_directory", 8),
 ];
 
-/// What breaks rule 7 for now.
-const GEAR_CHOICES: [&str; 4] = [
-    "LiveGears.can_shift_up",
-    "LiveGears.can_shift_down",
-    "LiveGears.can_shift_front_up",
-    "LiveGears.can_shift_front_down",
-];
-
 /// The rule a field breaks, if one that can be told from its name and its kind.
 fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
     let (owner, field) = name.split_once('.').unwrap_or(("", name));
@@ -158,9 +150,6 @@ fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
         Kind::Int if field.ends_with("_at_unix_ms") => Some(4),
         // Two texts for one fact.
         Kind::Text if has_text => Some(1),
-        // The gear's tile shows them beside the gear. They become offers after the first ride
-        // with virtual gears.
-        _ if GEAR_CHOICES.contains(&name) => None,
         _ if field.starts_with("can_") || field.starts_with("cannot_") => Some(7),
         _ => named.map(|(_, rule)| *rule),
     }
@@ -199,9 +188,10 @@ fn listed() -> BTreeMap<String, (u8, Option<String>)> {
     all
 }
 
-/// How many there were when the list was begun: it only gets shorter. By now each has
+/// How many there were when the list was begun, and four of the virtual gears that were
+/// allowed to break rule 7 until their first ride: it only gets shorter. By now each has
 /// something in its place, and stays only until the next version of the protocol.
-const LISTED: usize = 106;
+const LISTED: usize = 110;
 
 #[test]
 fn no_new_field_breaks_a_rule() {

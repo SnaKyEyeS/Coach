@@ -190,14 +190,15 @@ func _popovers() -> void:
 		return _stage.shell.find_children("*", "BaseButton", true, false).filter(
 			func(n: Node) -> bool: return n is SessionCard and ((n as SessionCard).card.get("ride") != null) == ridden)
 	cards.call(true)[-1].pressed.emit()
-	if await _until("the ride in the popover", func() -> bool: return _stage.find_text("Publish to Strava") != null):
+	if await _until("the ride in the popover", func() -> bool: return _stage.find_text("Ask the coach about this ride") != null):
 		await _shot("popover")
-		var publish := _stage.find_text("Publish to Strava") as Button
-		if publish.disabled:
-			_log("publishing is not available, and the popover says why: %s" % _says("strava.com"))
+		var prepare := _stage.find_text("Prepare for Strava") as Button
+		if not prepare or prepare.disabled:
+			_log("publishing is not available, and the popover says why: %s" % _says("Strava"))
 		else:
-			_press("Publish to Strava")
-			await _until("publication asked", func() -> bool: return _says("published to Strava") or _says("Published"))
+			_press("Prepare for Strava")
+			await _until("the post", func() -> bool: return _says("Ready for Strava"))
+			await _shot("strava-post")
 	_stage.key(KEY_ESCAPE)
 	await _stage.frames(5)
 	if cards.call(false).is_empty():

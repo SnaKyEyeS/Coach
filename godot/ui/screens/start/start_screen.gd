@@ -161,25 +161,13 @@ func _options(preparation: Dictionary) -> Control:
 	var power := Segmented.new(sources, chosen)
 	power.chosen.connect(func(value: String) -> void: core.act("choose_power_source", {"source": value}))
 	var percent := int(preparation.intensity_percent)
-	var less := UI.button("−", "", func() -> void: core.act("choose_intensity", {"percent": percent - 1}))
-	var more := UI.button("+", "", func() -> void: core.act("choose_intensity", {"percent": percent + 1}))
-	for pair in [[less, "Lower the intensity"], [more, "Raise the intensity"]]:
-		pair[0].custom_minimum_size.x = Tokens.TARGET
-		pair[0].tooltip_text = pair[1]
-		pair[0].set_meta("focus_key", pair[1])
-		pair[0].add_theme_font_size_override("font_size", 18)
-		for state in ["normal", "hover", "pressed"]:
-			var style := ThemeBuilder.box(Color(Tokens.c("text"), 0.0 if state == "normal" else 0.08),
-				Tokens.c("line_strong"), 8)
-			pair[0].add_theme_stylebox_override(state, style)
-	var value := UI.label("%d %%" % percent, "Subtitle")
-	value.add_theme_font_override("font", Fonts.face("regular"))
-	value.custom_minimum_size.x = 64
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var intensity := Stepper.new("intensity", str(percent), "intensity", "%", false)
+	intensity.stepped.connect(func(direction: int) -> void:
+		core.act("choose_intensity", {"percent": percent + direction}))
 	var rows: Array = [
 		_option("Mode", UI.label(_mode(preparation.get("ride")), "Muted")),
 		_option("Power measured by", power),
-		_option("Intensity", UI.hbox(6, [less, value, more])),
+		_option("Intensity", intensity),
 	]
 	rows.append(_road(preparation))
 	return UI.card("Options", rows, 14, "CardRoomy")
