@@ -36,6 +36,43 @@ pub fn when(from: DateTime, to: DateTime) -> String {
     )
 }
 
+/// A distance ridden, short and never coarser than it need be: "940 m", "9.4 km",
+/// "31 km".
+#[must_use]
+pub fn distance(metres: f64) -> String {
+    let km = metres / 1000.0;
+    if metres < 995.0 {
+        format!("{:.0} m", (metres / 10.0).round() * 10.0)
+    } else if km < 9.95 {
+        format!("{km:.1} km")
+    } else {
+        format!("{km:.0} km")
+    }
+}
+
+/// Where in a world the ride is, in one line: "The Round Hill · lap 2 · 940 m · 28.3 km/h
+/// · 40 m climbed". What is not known is left out.
+#[must_use]
+pub fn place_line(
+    world: &str,
+    lap: Option<&str>,
+    metres: Option<f64>,
+    speed_kmh: Option<f32>,
+    climbed_m: Option<f64>,
+) -> String {
+    [
+        Some(world.to_owned()),
+        lap.map(str::to_owned),
+        metres.map(distance),
+        speed_kmh.map(|speed| format!("{speed:.1} km/h")),
+        climbed_m.map(|metres| format!("{metres:.0} m climbed")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
 /// Shown where a value is missing.
 pub const MISSING: &str = "–";
 
@@ -81,6 +118,31 @@ mod tests {
         for text in ["", "a", "1:60", "1:2:3:4", "-1", "1:"] {
             assert_eq!(parse_clock(text), None, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_place_is_told_as_finely_as_it_is_short() {
+        let told: Vec<_> = [4.0, 942.0, 995.0, 1450.0, 9940.0, 9960.0, 31_200.0]
+            .map(distance)
+            .into();
+        assert_eq!(
+            told,
+            [
+                "0 m", "940 m", "1.0 km", "1.4 km", "9.9 km", "10 km", "31 km"
+            ]
+        );
+        let line = place_line(
+            "The Round Hill",
+            Some("lap 2"),
+            Some(470.0),
+            Some(28.34),
+            Some(39.6),
+        );
+        assert_eq!(
+            line,
+            "The Round Hill · lap 2 · 470 m · 28.3 km/h · 40 m climbed"
+        );
+        assert_eq!(place_line("The Climb", None, None, None, None), "The Climb");
     }
 
     #[test]

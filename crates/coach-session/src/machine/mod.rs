@@ -12,7 +12,12 @@
 //!   pedalling, and when the trainer has been gone for a while. The last two end
 //!   by themselves; the first only when the rider asks. A rider who resumes
 //!   while the trainer is gone rides on without it. The timer never goes on by
-//!   itself without a sign that the cranks turn.
+//!   itself without a sign that the cranks turn. On a route without a workout it runs
+//!   on with the legs at rest for as long as the bicycle rolls; the trainer then
+//!   holds no more than a level road.
+//! - **Cadence** is that of the power reference. When that reads zero while another
+//!   device shows that the cranks turn, the other's counts: legs that turn do not
+//!   pause a ride.
 //! - **Resistance.** What the trainer is asked to do comes from the source chosen
 //!   for the ride (see `resistance`): a workout's targets, a slope, the course, a
 //!   level, or nothing. Whatever it is, the trainer is free unless the timer runs,
@@ -44,7 +49,7 @@ use coach_core::engine::{self, Engine, EventKind, PauseReason, Phase};
 use coach_core::metrics::{MetricsConfig, RideMetrics};
 use coach_core::physics::RidingParameters;
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
-use coach_core::units::{Bpm, GradePercent, Instant, Rpm, Watts};
+use coach_core::units::{Bpm, GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
 use coach_devices::control::Load;
 use coach_devices::device::{DeviceEvent, Notice};
@@ -53,9 +58,11 @@ use coach_record::journal::{
     ModeRecord, ReferenceReason, Role, TrainerCommand,
 };
 
+use crate::alert::Alert;
 use crate::config::RideConfig;
 use crate::device::{Device, DeviceInfo, elapsed};
 use crate::mode::{PositionSource, ResistanceSource, RideMode};
+use crate::refusal::Refusal;
 use crate::roles::{RoleError, Roles};
 use crate::snapshot::{Step, StepPosition};
 use history::{History, Recent};
@@ -73,6 +80,11 @@ const PEDALLING_GRACE_MS: u64 = 10_000;
 /// before: the key was on its way when the step ended by itself, or was pressed
 /// twice.
 const SKIP_GUARD_MS: u64 = 1000;
+/// A bicycle slower than this, about walking pace, has come to a stop.
+const ROLLING: MetresPerSecond = MetresPerSecond(1.0);
+/// For how long the rider is told that the trainer was taken by another program and
+/// is back: long enough to be read on the bike.
+const TAKEN_BACK_SHOWN: Duration = Duration::from_secs(20);
 
 /// What the rider can ask for.
 #[derive(Debug, Clone, PartialEq)]
@@ -181,6 +193,8 @@ pub enum Effect {
     Record(Entry),
     /// Tell the trainer.
     Trainer(Order),
+    /// Tell whoever gave the command that it did nothing, and why.
+    Refuse(Refusal),
     /// The ride is over: free the trainer and close everything. Always the last
     /// effect; the machine ignores every later input.
     End(End),
@@ -204,6 +218,13 @@ pub enum SetupError {
     /// The FTP makes no sense.
     #[error(transparent)]
     Ftp(#[from] WorkoutError),
+}
+
+/// Another program has taken the trainer.
+#[derive(Debug, Clone, Copy)]
+struct Taken {
+    /// Since when it is ours again.
+    back_since: Option<Instant>,
 }
 
 /// A ride in progress.
@@ -239,6 +260,8 @@ pub struct RideMachine {
     commands_held_until: Instant,
     /// Why the trainer did not do what it was told.
     refusal: Option<Arc<str>>,
+    /// The last time another program took it, while that is worth telling.
+    taken: Option<Taken>,
     /// Commands failed in a row.
     failures: u32,
     step_began: Instant,
@@ -335,6 +358,7 @@ impl RideMachine {
             held: None,
             commands_held_until: now,
             refusal: None,
+            taken: None,
             failures: 0,
             step_began: now,
             still_since: None,
@@ -455,8 +479,8 @@ impl RideMachine {
         self.progress();
     }
 
-    /// Feeds the engine and records what it says.
-    fn drive(&mut self, input: engine::Input) {
+    /// Feeds the engine and records what it says. Returns whether that was anything.
+    fn drive(&mut self, input: engine::Input) -> bool {
         let update = self.engine.handle(input, self.now);
         let mut is_over = false;
         for event in &update.events {
@@ -473,6 +497,7 @@ impl RideMachine {
             self.control(true);
             self.finish(End::Finished);
         }
+        !update.events.is_empty()
     }
 
     fn record_target(&mut self) {
@@ -502,7 +527,8 @@ impl RideMachine {
         let Some(road) = &self.road else { return };
         let is_over = road.is_over();
         self.record(road.record());
-        if is_over && self.config.finish_at_course_end {
+        // A workout has an end of its own.
+        if is_over && self.workout_name.is_none() && self.config.finish_at_course_end {
             self.drive(engine::Input::Stop);
         }
     }
@@ -521,14 +547,39 @@ impl RideMachine {
     // ---- The rider's commands -----------------------------------------------
 
     fn command(&mut self, command: RideCommand) {
+        if let Err(refusal) = self.carry_out(command) {
+            self.effects.push(Effect::Refuse(refusal));
+        }
+        if self.end.is_none() {
+            // The rider expects to feel it at once.
+            self.control(true);
+        }
+    }
+
+    fn carry_out(&mut self, command: RideCommand) -> Result<(), Refusal> {
         let phase = self.engine.snapshot().phase;
+        let did = |has_acted: bool, or: Refusal| if has_acted { Ok(()) } else { Err(or) };
         match command {
+            RideCommand::Pause
+            | RideCommand::Resume
+            | RideCommand::SkipStep
+            | RideCommand::SkipTo(_)
+            | RideCommand::Back
+            | RideCommand::ExtendStep(_)
+                if phase == Phase::Ready =>
+            {
+                return Err(Refusal::NotStarted);
+            }
             RideCommand::Start => self.start(),
-            RideCommand::Pause => self.drive(engine::Input::Pause),
+            RideCommand::Pause => {
+                self.drive(engine::Input::Pause);
+            }
             RideCommand::Resume => self.resume(),
             RideCommand::TogglePause => match phase {
                 Phase::Ready => self.start(),
-                Phase::Running => self.drive(engine::Input::Pause),
+                Phase::Running => {
+                    self.drive(engine::Input::Pause);
+                }
                 Phase::Paused(_) => self.resume(),
                 Phase::Finished(_) => {}
             },
@@ -536,52 +587,66 @@ impl RideMachine {
             | RideCommand::SkipTo(_)
             | RideCommand::Back
             | RideCommand::ExtendStep(_)
-            | RideCommand::AdjustIntensity(_)
-                if !self.has_workout() => {}
-            RideCommand::SkipStep => {
-                if self.now.millis_since(self.step_began) >= SKIP_GUARD_MS {
-                    self.drive(engine::Input::Skip);
-                }
+                if !self.has_workout() =>
+            {
+                return Err(Refusal::NoSteps);
             }
-            RideCommand::SkipTo(step) => self.drive(engine::Input::SkipTo(step)),
-            RideCommand::Back => self.drive(engine::Input::Back),
-            RideCommand::ExtendStep(by) => self.drive(engine::Input::Extend(by)),
+            RideCommand::AdjustIntensity(_) if !self.has_workout() => {
+                return Err(Refusal::NotUpToTheRider);
+            }
+            RideCommand::SkipStep => {
+                if self.now.millis_since(self.step_began) < SKIP_GUARD_MS {
+                    return Err(Refusal::StepJustBegun);
+                }
+                self.drive(engine::Input::Skip);
+            }
+            RideCommand::SkipTo(step) => {
+                return did(self.drive(engine::Input::SkipTo(step)), Refusal::StepIsPast);
+            }
+            RideCommand::Back => {
+                self.drive(engine::Input::Back);
+            }
+            RideCommand::ExtendStep(by) => {
+                return did(
+                    self.drive(engine::Input::Extend(by)),
+                    Refusal::StepIsLongest,
+                );
+            }
             RideCommand::AdjustIntensity(delta) => {
                 let intensity = self
                     .engine
                     .snapshot()
                     .intensity
                     .saturating_add_signed(delta);
-                self.drive(engine::Input::SetIntensity(intensity));
+                let is_changed = self.drive(engine::Input::SetIntensity(intensity));
+                return did(is_changed, Refusal::AtTheLimit);
             }
             RideCommand::AdjustSlope(by) => {
-                self.resistance.adjust_slope(by);
+                self.resistance.adjust_slope(by)?;
                 self.record_target();
             }
             RideCommand::AdjustLevel(by) => {
-                self.resistance.adjust_level(by);
+                self.resistance.adjust_level(by)?;
                 self.record_target();
             }
-            RideCommand::SetReference(source) => self.set_reference(source),
-            RideCommand::SwitchReference => self.switch_reference(),
-            RideCommand::ToggleMatching if !self.resistance.follows_workout() => {}
+            RideCommand::SetReference(source) => return self.set_reference(source),
+            RideCommand::SwitchReference => return self.switch_reference(),
+            RideCommand::ToggleMatching if !self.resistance.follows_workout() => {
+                return Err(Refusal::NothingToMatch);
+            }
             RideCommand::ToggleMatching => {
                 self.matching = !self.matching;
                 self.resistance.set_matching(self.matching_mode());
-                let state = if self.matching { "on" } else { "off" };
-                self.record(Body::Diagnostic {
-                    message: format!("power matching turned {state}"),
-                });
+                self.record(Body::Matching { on: self.matching });
             }
             RideCommand::Mark(text) => self.record(Body::Marker { text }),
             RideCommand::Finish if phase == Phase::Ready => self.finish(End::NothingRidden),
-            RideCommand::Finish => self.drive(engine::Input::Stop),
+            RideCommand::Finish => {
+                self.drive(engine::Input::Stop);
+            }
             RideCommand::Discard => self.finish(End::Discarded),
         }
-        if self.end.is_none() {
-            // The rider expects to feel it at once.
-            self.control(true);
-        }
+        Ok(())
     }
 
     fn start(&mut self) {
@@ -628,7 +693,8 @@ impl RideMachine {
                 }
             }
             Phase::Running => {
-                if self.is_trainer_missed() || self.has_stopped_pedalling() {
+                let has_stopped = self.has_stopped_pedalling() && !self.is_rolling();
+                if self.is_trainer_missed() || has_stopped {
                     self.drive(engine::Input::RiderStopped);
                 }
             }
@@ -666,6 +732,17 @@ impl RideMachine {
                 .auto_pause
                 .zip(self.still_since)
                 .is_some_and(|(delay, since)| elapsed(since, self.now) >= delay)
+    }
+
+    /// Whether the simulated bicycle still moves on a route: legs may rest there
+    /// without stopping the ride. A workout's clock stands still with them.
+    fn is_rolling(&self) -> bool {
+        let is_route = !self.has_workout() && self.road.as_ref().is_some_and(Road::is_course);
+        is_route
+            && self
+                .road
+                .as_ref()
+                .is_some_and(|road| road.speed() >= ROLLING)
     }
 
     fn is_trainer_lost(&self) -> bool {
@@ -749,7 +826,7 @@ impl RideMachine {
                 }
             }
             Reading::Cadence(rpm) => {
-                if let Some(meter) = meter {
+                if let Some(meter) = meter.filter(|_| !self.is_overruled(source)) {
                     self.resistance.cadence(meter, rpm, at);
                 }
                 let is_used = self
@@ -802,6 +879,7 @@ impl RideMachine {
                 device.lost(now);
                 if is_trainer {
                     self.refusal = None;
+                    self.taken = None;
                 }
                 link(LinkStatus::Lost, None)
             }
@@ -820,6 +898,7 @@ impl RideMachine {
             Notice::Silent
             | Notice::ReconnectFailed { .. }
             | Notice::Unavailable { .. }
+            | Notice::ControlUnavailable(_)
             | Notice::Malformed { .. } => Body::Diagnostic {
                 message: format!("{}: {notice:?}", device.name),
             },
@@ -827,7 +906,19 @@ impl RideMachine {
         self.record(body);
         if is_trainer {
             match notice {
-                Notice::ControlRestored | Notice::Released(_) => self.refusal = None,
+                // Without a load there is nothing to take from it: the rider notices
+                // nothing, and it is asked for again before the next one.
+                Notice::ControlLost if self.held.is_some() => {
+                    self.taken = Some(Taken { back_since: None });
+                }
+                Notice::ControlRestored => {
+                    self.refusal = None;
+                    self.has_trainer_back();
+                }
+                Notice::Released(_) => {
+                    self.refusal = None;
+                    self.taken = None;
+                }
                 Notice::ControlNotRestored(reason) => {
                     // Tried again by its control, and commanded again as well.
                     self.resistance.forget_command();
@@ -837,6 +928,22 @@ impl RideMachine {
             }
         }
         self.update_reference();
+    }
+
+    /// It carries out what it is told again.
+    fn has_trainer_back(&mut self) {
+        if let Some(taken) = &mut self.taken {
+            taken.back_since.get_or_insert(self.now);
+        }
+    }
+
+    fn taken_alert(&self) -> Option<Alert> {
+        match self.taken?.back_since {
+            None => Some(Alert::TrainerTaken),
+            Some(since) => {
+                (elapsed(since, self.now) < TAKEN_BACK_SHOWN).then_some(Alert::TrainerTakenBack)
+            }
+        }
     }
 
     /// Its control tells it what is wanted now.
@@ -903,31 +1010,70 @@ impl RideMachine {
         });
     }
 
-    fn set_reference(&mut self, source: SourceId) {
-        let can = self
-            .device(source)
-            .is_some_and(|device| device.info.can(Capability::Power));
-        if can && source != self.chosen {
+    fn can_be_reference(&self, source: SourceId) -> bool {
+        self.device(source)
+            .is_some_and(|device| device.info.can(Capability::Power))
+    }
+
+    fn set_reference(&mut self, source: SourceId) -> Result<(), Refusal> {
+        if !self.can_be_reference(source) {
+            return Err(Refusal::NoOtherMeter);
+        }
+        if source != self.chosen {
             self.chosen = source;
             self.resistance.set_matching(self.matching_mode());
             self.use_reference(source, ReferenceReason::User);
             self.update_reference();
         }
+        Ok(())
     }
 
-    fn switch_reference(&mut self) {
+    fn switch_reference(&mut self) -> Result<(), Refusal> {
         let meters: Vec<SourceId> = self.power_meters().collect();
         let next = meters
             .iter()
             .position(|&source| source == self.chosen)
             .and_then(|index| meters.get((index + 1) % meters.len()));
-        if let Some(&next) = next {
-            self.set_reference(next);
+        match next {
+            Some(&next) if next != self.chosen => self.set_reference(next),
+            _ => Err(Refusal::NoOtherMeter),
         }
     }
 
-    /// The device whose cadence counts now.
+    /// The device whose cadence counts now: the preferred one that reads any, unless
+    /// it reads zero and another one [shows](Self::shows_pedalling) that the cranks
+    /// turn. Pedals may stay connected and count nothing.
     fn cadence_source(&self) -> Option<&Device> {
+        let preferred = self.preferred_cadence_source()?;
+        if self.is_overruled(preferred.info.source) {
+            return self.devices.iter().find(|d| self.shows_pedalling(d));
+        }
+        Some(preferred)
+    }
+
+    /// Whether a device reads no cadence although the cranks turn.
+    fn is_overruled(&self, source: SourceId) -> bool {
+        let cadence = self.device(source).and_then(|d| d.cadence.at(self.now));
+        cadence.is_some_and(|rpm| rpm.0 <= 0.0)
+            && self.devices.iter().any(|d| self.shows_pedalling(d))
+    }
+
+    /// Whether a device by itself shows that the cranks turn: it reads a cadence, and
+    /// power with it if it measures any. A KICKR CORE 2 repeats its last cadence for
+    /// two or three seconds after the legs have stopped, but reads 0 W in the next
+    /// one (`data/erg-release-2.jsonl`): legs at rest are noticed as fast as before.
+    fn shows_pedalling(&self, device: &Device) -> bool {
+        let turns = device.cadence.at(self.now).is_some_and(|rpm| rpm.0 > 0.0);
+        let least = self.config.power_match.pedalling_power;
+        let is_confirmed = !device.info.can(Capability::Power)
+            || device
+                .power
+                .at(self.now)
+                .is_some_and(|watts| watts >= least);
+        turns && is_confirmed
+    }
+
+    fn preferred_cadence_source(&self) -> Option<&Device> {
         let has_cadence = |device: &&Device| device.cadence.at(self.now).is_some();
         if let Some(pinned) = self.roles.cadence {
             return self.device(pinned).filter(has_cadence);
@@ -1010,6 +1156,10 @@ impl RideMachine {
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
+                match answer.order {
+                    Order::Hold(_) => self.has_trainer_back(),
+                    Order::Release => self.taken = None,
+                }
                 (AnswerResult::Done, how, None)
             }
             Reply::Kept => (AnswerResult::Kept, None, None),

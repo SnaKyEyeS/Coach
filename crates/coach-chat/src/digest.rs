@@ -6,6 +6,8 @@ use std::fmt::Write as _;
 use coach_app_core::{App, Result};
 use jiff::ToSpan as _;
 
+use crate::context::quoted;
+
 /// Rides told of, the latest.
 const RIDES: usize = 5;
 /// Days of rides and of the log looked back on.
@@ -14,6 +16,8 @@ const LOG_DAYS: i64 = 60;
 const LOG_ENTRIES: usize = 6;
 /// Longest note of the log, in characters.
 const LOG_LINE: usize = 300;
+/// Longest name of a plan, goal, session or ride.
+const NAME: usize = 100;
 
 /// A short account of the rider, the plan, the last rides and the coaching log.
 ///
@@ -39,9 +43,9 @@ pub async fn digest(app: &App) -> Result<String> {
 
     let plan = app.plan().latest();
     if let Some(plan) = &plan.active {
-        let _ = write!(text, "\nPlan followed: {}", plan.name);
+        let _ = write!(text, "\nPlan followed: {}", quoted(&plan.name, NAME));
         if let Some(goal) = &plan.goal {
-            let _ = write!(text, ", for {} on {}", goal.name, goal.date);
+            let _ = write!(text, ", for {} on {}", quoted(&goal.name, NAME), goal.date);
         }
         if let Some(week) = plan.current_week {
             let _ = write!(text, "; week {} of {}", week + 1, plan.weeks.len());
@@ -49,7 +53,8 @@ pub async fn digest(app: &App) -> Result<String> {
         text += ".\n";
     }
     if let Some(next) = &calendar.next {
-        let _ = writeln!(text, "Next session: {} {}.", next.date, next.title);
+        let title = quoted(&next.title, NAME);
+        let _ = writeln!(text, "Next session: {} {title}.", next.date);
     }
 
     let from = today.saturating_sub(RIDES_DAYS.days());
@@ -58,7 +63,7 @@ pub async fn digest(app: &App) -> Result<String> {
         let _ = writeln!(text, "\nLast rides ({} in {RIDES_DAYS} days):", rides.len());
         for ride in rides.iter().rev().take(RIDES) {
             let numbers = &ride.numbers;
-            let _ = write!(text, "- {} {}", ride.date, ride.title);
+            let _ = write!(text, "- {} {}", ride.date, quoted(&ride.title, NAME));
             if let Some(time) = &numbers.duration {
                 let _ = write!(text, ", {}", time.text);
             }
@@ -75,7 +80,7 @@ pub async fn digest(app: &App) -> Result<String> {
     if !entries.is_empty() {
         text += "\nYour coaching log, latest first:\n";
         for entry in entries.iter().rev().take(LOG_ENTRIES) {
-            let note: String = entry.data.text.chars().take(LOG_LINE).collect();
+            let note = quoted(&entry.data.text, LOG_LINE);
             let _ = writeln!(text, "- {}: {note}", entry.data.date);
         }
     }

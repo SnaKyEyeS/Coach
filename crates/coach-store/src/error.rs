@@ -66,7 +66,8 @@ pub enum Error {
     },
     /// The database was made by a newer version of the app.
     #[error(
-        "the database is of version {found} and this app knows version {known}: it needs a newer app"
+        "The data was last used by a newer Coach (version {found} of the data, this one knows \
+         {known}). Nothing was changed: start the newer one."
     )]
     NewerDatabase {
         /// The version found.
@@ -98,6 +99,9 @@ pub enum Error {
         /// Why.
         source: io::Error,
     },
+    /// The database, or a copy of it, is damaged.
+    #[error("the database is damaged: {0}")]
+    Damaged(String),
     /// The database failed.
     #[error("the database failed: {0}")]
     Database(#[from] rusqlite::Error),

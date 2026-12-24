@@ -7,7 +7,8 @@ use coach_core::units::Instant;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 
-use super::state::DeviceState;
+use super::debts::Debts;
+use super::state::{DeviceState, LeaseState, Link};
 use crate::control::TrainerControl;
 use crate::event::{DeviceEvent, Events};
 use crate::transport::Discovery;
@@ -130,6 +131,16 @@ impl Board {
         }
     }
 
+    /// A release that could not be told in time has been made up for. While somebody
+    /// has the control, his own release counts.
+    pub(super) fn released_late(&self, source: SourceId, debts: &Arc<Debts>) {
+        self.update(source, |entry| {
+            if entry.state.lease == LeaseState::Free {
+                debts.settle(&entry.state.known.address);
+            }
+        });
+    }
+
     /// A scan has heard a device: no use in waiting any longer to connect it.
     pub(super) fn heard(&self, discovery: &Discovery) {
         self.change(|inner| {
@@ -138,7 +149,10 @@ impl Board {
                 return;
             };
             entry.state.is_alive();
-            if let Some(keeper) = &entry.keeper {
+            // A connected one would only remember it until the link is next lost.
+            if let Some(keeper) = &entry.keeper
+                && entry.state.link != Link::Connected
+            {
                 keeper.wake.notify_one();
             }
         });

@@ -5,13 +5,16 @@
 //!   out whenever something was added, when a time to try again has come, and while
 //!   there is no connection every few minutes. Network calls never keep a command
 //!   waiting.
-//! - Rides go there when the rider says so, or always, as the setting has it. Planned
-//!   sessions are mirrored whenever the calendar changes, once he has turned that on;
-//!   what was noted before he turned it off again is not sent any more.
+//! - Whoever connects an account is asked whether his planned sessions go there
+//!   ([`SyncOverview::question`]). Before he has answered, nothing is sent by itself.
+//! - Then rides go there always, or when he says so, as the setting has it. Planned
+//!   sessions are mirrored whenever the calendar changes, if he wanted that; what was noted
+//!   before he turned it off again is not sent any more. Both hold for the account he said
+//!   it of (`account`), and are looked up again when something is sent.
 //! - What is different there is looked at before anything of the calendar is sent, and
-//!   every hour. That only reads, and nothing here changes by it. A session that is
-//!   different, or was deleted on one side, is not sent and not deleted before the rider
-//!   has said so.
+//!   every hour. That only reads, and nothing here changes by it. A session that was
+//!   changed or deleted there is not sent and not deleted before the rider has said so;
+//!   one that is there as it was, and was deleted here, is deleted there.
 //! - Whatever waits and whatever is known of an account is kept under it ([`SyncQueue::key`])
 //!   and never reaches another.
 //! - The key is in a file of its own beside the database, which only this user can
@@ -24,12 +27,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use coach_core::model::settings::{MIRROR_CALENDAR, UPLOAD_RIDES};
 use coach_core::model::{EntityLink, Id, Ride, SyncState};
 use coach_store::{Area, Reader};
 use coach_sync::intervals_icu::{IntervalsIcu, NAME, activity_page};
 use coach_sync::platform::PlatformError;
 use coach_sync::queue::{Halt, RunReport, SyncQueue, SyncStatus};
+use jiff::civil::Date;
 use jiff::{ToSpan as _, Zoned};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
@@ -41,11 +44,12 @@ use crate::error::{AppError, Result};
 use crate::reply::{Reply, Watch};
 
 pub use account::Secret;
-pub(crate) use account::open;
-use differences::Seen;
+use account::Wishes;
+pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
 pub use differences::{
     DifferenceAction, DifferenceChoice, DifferenceKind, Settled, SyncDifference,
 };
+use differences::{NotCompared, Seen};
 
 /// Changes that come one after the other are sent together.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -74,6 +78,12 @@ pub struct SyncOverview {
     pub refused: u32,
     /// Why what waits has not been sent; none if it was not tried, or nothing waits.
     pub problem: Option<String>,
+    /// How many planned sessions would be sent at once if the calendar were mirrored now;
+    /// none if it is, or without an account.
+    pub would_mirror: Option<u32>,
+    /// To be asked as soon as an account is connected, and until it is answered: whether
+    /// the calendar goes there. The answer is the setting `sync.calendar`.
+    pub question: Option<MirrorQuestion>,
     /// When something was sent last.
     pub last_sync_unix_ms: Option<i64>,
     /// That in words: "today 18:42".
@@ -87,6 +97,19 @@ pub struct SyncOverview {
     pub compared_unix_ms: Option<i64>,
     /// Why it could not be looked at; none if it could, or was not tried.
     pub compare_problem: Option<String>,
+}
+
+/// Whether planned sessions go to an account that was just connected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorQuestion {
+    /// The question, with what a yes does at once.
+    pub text: String,
+    /// The answer that turns it on, for a button.
+    pub yes: String,
+    /// The answer that leaves it off; the one to preselect.
+    pub no: String,
+    /// What becomes of rides, whatever he answers.
+    pub rides: String,
 }
 
 /// The account at intervals.icu.
@@ -127,8 +150,8 @@ pub(crate) struct Sync {
     seen: Mutex<Seen>,
     /// The calendar has changed since it was compared with what was sent.
     calendar_changed: AtomicBool,
-    /// Whether the calendar is mirrored, as the setting was last seen.
-    is_mirrored: AtomicBool,
+    /// What the rider wants sent to the account.
+    wishes: Mutex<Wishes>,
     wake: Arc<Notify>,
 }
 
@@ -140,7 +163,7 @@ impl Default for Sync {
             progress: Mutex::default(),
             seen: Mutex::default(),
             calendar_changed: AtomicBool::new(true),
-            is_mirrored: AtomicBool::new(false),
+            wishes: Mutex::default(),
             wake: Arc::default(),
         }
     }
@@ -159,10 +182,16 @@ impl Sync {
         self.wake.notify_one();
     }
 
-    /// Takes note of the setting: turned on, the calendar goes there now and not with
-    /// its next change.
-    fn mirrors(&self, is_mirrored: bool) {
-        if self.is_mirrored.swap(is_mirrored, Ordering::Relaxed) != is_mirrored {
+    /// What the rider wants sent to the account.
+    fn wishes(&self) -> Wishes {
+        lock(&self.wishes).clone()
+    }
+
+    /// Goes by other wishes. Turned on, the calendar goes there now and not with its next
+    /// change.
+    fn use_wishes(&self, wishes: Wishes) {
+        let before = std::mem::replace(&mut *lock(&self.wishes), wishes);
+        if before.mirrors() != lock(&self.wishes).mirrors() {
             lock(&self.seen).forget_sessions();
             self.calendar_has_changed();
         }
@@ -175,7 +204,8 @@ impl Sync {
     }
 
     /// Goes on with another account, or none.
-    fn use_client(&self, client: Option<Client>) {
+    fn use_client(&self, client: Option<Client>, wishes: Wishes) {
+        *lock(&self.wishes) = wishes;
         let epoch = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
         *lock(&self.client) = client.map(|client| Client { epoch, ..client });
         *lock(&self.progress) = Progress::default();
@@ -293,9 +323,8 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
 
 /// Everything that talks to the platform by itself, on a thread that may wait.
 fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
-    let mirrors = core.store.read(|reader| reader.setting(&MIRROR_CALENDAR))?;
-    let today = core.today();
-    let (first, last) = (today, today.saturating_add(MIRRORED_DAYS.days()));
+    let mirrors = core.sync.wishes().mirrors();
+    let (first, last) = mirrored_days(core);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
     let mut problem = is_due
         .then(|| differences::look(core, client))
@@ -310,14 +339,21 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
             }
             Err(error) => {
                 core.sync.calendar_changed.store(true, Ordering::Relaxed);
-                problem = Some(error);
+                if let NotCompared::Platform(error) = error {
+                    problem = Some(error);
+                }
             }
         }
     }
+    // Asked again before each item: he may have changed his mind, or the account.
     let is_wanted = |entity| {
-        let is_session = matches!(entity, EntityLink::Session(_));
-        let is_mirrored = is_compared && core.sync.is_mirrored.load(Ordering::Relaxed);
-        core.sync.is_current(client) && (!is_session || is_mirrored)
+        let wishes = core.sync.wishes();
+        let is_wished = match entity {
+            EntityLink::Session(_) => is_compared && wishes.mirrors(),
+            EntityLink::Ride(id) => wishes.sends_rides() || !wishes.by_rule.contains(&id),
+            _ => true,
+        };
+        core.sync.is_current(client) && is_wished
     };
     let mut report = client.queue.run_only(is_wanted)?;
     if report.held > 0 {
@@ -408,8 +444,8 @@ pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
-    let mirrors = reader.setting(&MIRROR_CALENDAR)?;
-    core.sync.mirrors(mirrors);
+    let wishes = core.sync.wishes();
+    let mirrors = wishes.mirrors();
     let progress = lock(&core.sync.progress).clone();
     let seen = lock(&core.sync.seen).clone();
     let account = match (core.sync.is_connected(), &progress.halt) {
@@ -467,6 +503,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         is_busy: progress.is_busy,
         waiting: count,
         refused,
+        would_mirror: would_mirror(core, reader)?.map(|(sent, _)| sent),
+        question: question(core, reader)?,
         problem: waiting.iter().find_map(|state| state.last_error.clone()),
         last_sync_unix_ms: last.map(|at| at.as_millisecond()),
         last_sync: last.map(|at| {
@@ -481,16 +519,82 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     })
 }
 
+/// How many planned sessions would be sent at once if the calendar were mirrored now, and
+/// how many that were deleted here since may be deleted there.
+fn would_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<(u32, u32)>> {
+    let is_off = !core.sync.wishes().mirrors();
+    let Some(client) = core.sync.client().filter(|_| is_off) else {
+        return Ok(None);
+    };
+    let (first, last) = mirrored_days(core);
+    let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
+    let sent = client.queue.count_calendar(reader, first, last)?;
+    let deleted = client.queue.count_deleted(reader)?;
+    Ok(Some((count(sent), count(deleted))))
+}
+
+/// What to ask before the calendar is mirrored: what that does now, and from now on. None
+/// if it is mirrored, or without an account.
+pub(crate) fn confirm_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<String>> {
+    Ok(would_mirror(core, reader)?.map(|(sent, deleted)| {
+        let now = match sent {
+            0 => format!("Send your planned sessions to the calendar of {NAME}? None is new now"),
+            1 => format!("Send 1 planned session to your {NAME} calendar now"),
+            sent => format!("Send {sent} planned sessions to your {NAME} calendar now"),
+        };
+        let after = "every change from now on";
+        let mut text = if sent == 0 {
+            format!("{now}; {after} is sent.")
+        } else {
+            format!("{now}, and {after}?")
+        };
+        text.push_str(" What you delete here is deleted there, too, unless it was changed there");
+        text.push_str(&match deleted {
+            0 => ".".to_owned(),
+            1 => ": also the one that you have deleted already.".to_owned(),
+            deleted => format!(": also the {deleted} that you have deleted already."),
+        });
+        text
+    }))
+}
+
+/// What the rider is still to be asked about the account.
+fn question(core: &Core, reader: &Reader<'_>) -> Result<Option<MirrorQuestion>> {
+    let wishes = core.sync.wishes();
+    let text = confirm_mirror(core, reader)?.filter(|_| wishes.is_mirror_open());
+    let rides = if !wishes.asks_about_rides() {
+        "Your rides stay here, as the settings say."
+    } else if wishes.has_rule_for_rides() && !wishes.sends_rides() {
+        "You are asked about each ride, as the settings say."
+    } else {
+        "Your rides are sent there by themselves once you have answered. The settings can \
+         change that."
+    };
+    Ok(text.map(|text| MirrorQuestion {
+        text,
+        yes: "Send them".to_owned(),
+        no: "Not the sessions".to_owned(),
+        rides: rides.to_owned(),
+    }))
+}
+
+/// The days whose sessions are mirrored.
+fn mirrored_days(core: &Core) -> (Date, Date) {
+    let today = core.today();
+    (today, today.saturating_add(MIRRORED_DAYS.days()))
+}
+
 // ---- Rides ------------------------------------------------------------------------
 
-/// Whether the rider is to be asked about a ride: an account is connected, he wants
-/// to be asked, and has not answered.
+/// Whether the rider is to be asked about a ride: an account is connected, he has not
+/// answered, and the ride did not go by itself. It did not if it is from before the
+/// account.
 pub(crate) fn asks(core: &Core, reader: &Reader<'_>, ride: Id<Ride>) -> Result<bool> {
     let Some(key) = core.sync.key() else {
         return Ok(false);
     };
     let is_open = reader.sync_state(&key, EntityLink::Ride(ride))?.is_none();
-    Ok(is_open && reader.setting(&UPLOAD_RIDES)? == "ask")
+    Ok(is_open && core.sync.wishes().asks_about_rides())
 }
 
 /// Queues a ride that was just saved, if the rider wants that of every ride.
@@ -498,8 +602,17 @@ pub(crate) fn ride_saved(core: &Core, ride: Id<Ride>) -> Result<()> {
     let Some(client) = core.sync.client() else {
         return Ok(());
     };
-    if core.store.read(|reader| reader.setting(&UPLOAD_RIDES))? == "always" {
+    let mut wishes = core.sync.wishes();
+    if wishes.sends_rides() {
         client.queue.send_ride(ride)?;
+        // Those that are there are not to be thought better of any more.
+        let is_waiting = |ride: &Id<Ride>| {
+            let status = client.queue.status(EntityLink::Ride(*ride));
+            matches!(status, Ok(SyncStatus::Waiting { .. }))
+        };
+        wishes.by_rule.insert(ride);
+        wishes.by_rule.retain(is_waiting);
+        account::keep_wishes(core, wishes)?;
         core.sync.wake.notify_one();
     }
     Ok(())
@@ -531,6 +644,10 @@ impl App {
             let client = core.sync.client().ok_or(NO_ACCOUNT)?;
             if send {
                 client.queue.send_ride(id)?;
+                let mut wishes = core.sync.wishes();
+                if wishes.by_rule.remove(&id) {
+                    account::keep_wishes(core, wishes)?;
+                }
                 core.sync.wake.notify_one();
                 return Ok(());
             }

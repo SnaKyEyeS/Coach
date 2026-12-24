@@ -20,7 +20,7 @@ pub(super) async fn search(app: &App, wanted: &Wanted) -> Result<Vec<Discovery>>
         })
         .await;
     said?;
-    Ok(found?)
+    Ok(found.map_err(|error| format!("{error}. `coach scan` lists what is around"))?)
 }
 
 /// Connects the devices and says what they can do.

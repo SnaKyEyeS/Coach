@@ -1,18 +1,22 @@
 //! A ride that is over: into the index and the calendar, and what it says about the
 //! rider.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use coach_core::model::{Id, Ride, SessionStatus, Source};
+use coach_core::model::{Id, Ride, RideOrigin, SessionStatus, Source};
 use coach_devices::control::Released;
+use coach_record::recover::{Closed, FinaliseError, close, export};
 use coach_record::store::RideDir;
-use coach_session::Outcome;
+use coach_session::{Outcome, SessionError};
 
 use super::{RideEnd, TrainerEnd};
-use crate::app::Core;
+use crate::app::{App, Core};
 use crate::calendar::fulfil;
 use crate::context::{CourseChoice, RideContext};
-use crate::error::Result;
+use crate::error::{AppError, Result};
+use crate::reply::Reply;
+use crate::view::format::day;
 use crate::{ftp_test, measure, proposals, review};
 
 /// Said of a ride that is shorter than [`coach_record::SHORTEST_RIDE`].
@@ -37,7 +41,7 @@ pub(super) fn bring_home(
         trainer: TrainerEnd::NotReleased,
         problems: Vec::new(),
         nothing_kept: None,
-        title: "Ride saved".to_owned(),
+        title: String::new(),
         trainer_warning: None,
     };
     match outcome.trainer {
@@ -52,15 +56,34 @@ pub(super) fn bring_home(
             ));
         }
     }
-    match outcome.ride {
-        Ok(Some(_)) => {
+    let title = match outcome.ride {
+        Ok(Some(saved)) => {
             end.directory = Some(dir.path().display().to_string());
             match take_in(core, dir, Some(context)) {
                 Ok(ride) => {
                     end.ride = Some(ride);
                     core.looks().review = Some(review::Open { id: ride });
+                    match saved.fit {
+                        Ok(()) => {
+                            has_file(core, ride);
+                            "Ride saved"
+                        }
+                        Err(why) => {
+                            end.problems.push(format!(
+                                "Ride saved; its FIT file could not be made: {why}. That is \
+                                 tried again when the app starts."
+                            ));
+                            "Ride saved, without its FIT file"
+                        }
+                    }
                 }
-                Err(error) => end.problems.push(error.to_string()),
+                Err(error) => {
+                    end.problems.push(format!(
+                        "The ride is recorded, but it could not be put into the calendar: \
+                         {error}. That is tried again when the app starts."
+                    ));
+                    "Ride recorded, not in the calendar yet"
+                }
             }
         }
         Ok(None) => {
@@ -69,19 +92,53 @@ pub(super) fn bring_home(
             }
             // He knows what he has discarded.
             if was_discarded {
-                end.title = "Ride discarded".to_owned();
+                "Ride discarded"
             } else {
-                end.title = "Ride not kept".to_owned();
                 end.nothing_kept = Some(NOTHING_KEPT.to_owned());
                 core.notice(NOTHING_KEPT);
+                "Ride not kept"
             }
         }
-        Err(error) => end.problems.push(error.to_string()),
-    }
+        Err(SessionError::Delete(error)) => {
+            end.problems.push(format!(
+                "The files of the ride could not be deleted: {error}. It is offered again when \
+                 the app starts."
+            ));
+            "Ride not deleted"
+        }
+        Err(error) => {
+            // As after a crash: the rider decides, and need not start the app again
+            // for it.
+            crate::launch::offer(core, dir);
+            end.problems.push(format!(
+                "The ride could not be saved: {error}. Its recording is safe, and it is offered \
+                 as an interrupted ride."
+            ));
+            "Ride not saved yet"
+        }
+    };
+    title.clone_into(&mut end.title);
     for problem in &end.problems {
         core.urgent(problem.clone());
     }
     end
+}
+
+/// Keeps a ride that the app has not brought to its end: closes it, takes it in and
+/// makes its FIT file. The first two decide; what becomes of the file is said in a
+/// notice.
+pub(crate) fn keep(core: &Arc<Core>, dir: &RideDir) -> Result<Id<Ride>> {
+    match close(dir) {
+        Ok(Closed::Ride(_)) => {}
+        Ok(Closed::Nothing) => return Err(AppError::NotNow(NOTHING_KEPT)),
+        Err(FinaliseError::StillRecording) => {
+            return Err(AppError::NotNow("The ride is being recorded."));
+        }
+        Err(error) => return Err(AppError::Ride(error.to_string())),
+    }
+    let id = take_in(core, dir, RideContext::of(dir).as_ref())?;
+    make_file(core, id, dir);
+    Ok(id)
 }
 
 /// Takes a finished ride into the index and draws the conclusions from it.
@@ -90,30 +147,9 @@ pub(crate) fn take_in(
     dir: &RideDir,
     context: Option<&RideContext>,
 ) -> Result<Id<Ride>> {
-    let record = core.store.index_ride(dir)?;
-    let id = record.id;
+    let id = core.store.index_ride(dir)?.id;
     if let Some(context) = context {
-        core.store.write(|writer| {
-            let mut annotations = writer.get(id)?.data.annotations;
-            annotations.world.clone_from(&context.world);
-            // A course may have been deleted meanwhile.
-            annotations.course = match &context.course {
-                Some(CourseChoice::Library(course)) => writer.find(*course)?.map(|c| c.id),
-                _ => None,
-            };
-            writer.annotate_ride(id, annotations)?;
-            // So may the session, or it was done by another ride.
-            if let Some(session) = context.session
-                && let Some(session) = writer.find(session)?
-                && session.data.status != SessionStatus::Done
-            {
-                fulfil(writer, session.id, id)?;
-            }
-            Ok(())
-        })?;
-    }
-    if let Err(error) = crate::sync::ride_saved(core, id) {
-        core.notice(error.to_string());
+        note_context(core, id, context)?;
     }
     // The ride is saved: what cannot be concluded from it is no failure of that.
     if let Err(error) = propose(core, id) {
@@ -123,6 +159,95 @@ pub(crate) fn take_in(
         core.notice(error.to_string());
     }
     Ok(id)
+}
+
+/// Notes with a ride where it went, and that the session it was for is done.
+fn note_context(core: &Core, id: Id<Ride>, context: &RideContext) -> Result<()> {
+    core.store.write(|writer| {
+        let mut annotations = writer.get(id)?.data.annotations;
+        annotations.world.clone_from(&context.world);
+        // A course may have been deleted meanwhile.
+        annotations.course = match &context.course {
+            Some(CourseChoice::Library(course)) => writer.find(*course)?.map(|c| c.id),
+            _ => None,
+        };
+        writer.annotate_ride(id, annotations)?;
+        // So may the session, or it was done by another ride.
+        if let Some(session) = context.session
+            && let Some(session) = writer.find(session)?
+            && session.data.status != SessionStatus::Done
+        {
+            fulfil(writer, session.id, id)?;
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
+/// The FIT file of a ride is there: what waits for it can begin.
+fn has_file(core: &Core, id: Id<Ride>) {
+    if let Err(error) = crate::sync::ride_saved(core, id) {
+        core.notice(error.to_string());
+    }
+}
+
+/// Makes the FIT file of a ride of the index, or says why it cannot be made.
+fn make_file(core: &Core, id: Id<Ride>, dir: &RideDir) {
+    match export(dir) {
+        Ok(()) => has_file(core, id),
+        Err(error) => {
+            let date = core.store.read(|reader| reader.get(id));
+            let date = date.map_or_else(|_| String::new(), |ride| day(ride.data.facts.date));
+            core.notice(format!(
+                "The FIT file of the ride of {date} could not be made: {error}. The ride itself \
+                 is saved; the file is tried again when the app starts."
+            ));
+        }
+    }
+}
+
+/// Does what an earlier run of the app has left undone: rides that are over and not
+/// in the calendar, `added` by the index just now, are given their session, and FIT
+/// files that are missing are made.
+pub(crate) fn finish_what_was_left(core: &Core, added: &[Id<Ride>]) -> Result<()> {
+    let rides = core.store.read(|reader| reader.all::<Ride>())?;
+    // An imported ride has the file it came in.
+    for ride in rides.iter().filter(|r| r.data.origin == RideOrigin::App) {
+        let dir = core.store.ride_dir(&ride.data);
+        if added.contains(&ride.id)
+            && let Some(context) = RideContext::of(&dir)
+        {
+            note_context(core, ride.id, &context)?;
+        }
+        let state = dir.state();
+        if state.finished && !state.exported {
+            make_file(core, ride.id, &dir);
+        }
+    }
+    Ok(())
+}
+
+impl App {
+    /// The FIT file of a ride, made from its recording if it is not there.
+    pub fn make_fit_file(&self, id: Id<Ride>) -> Reply<PathBuf> {
+        let there = self.fit_file(id);
+        let app = self.clone();
+        self.spawn(async move {
+            if let Ok(path) = there.await {
+                return Ok(path);
+            }
+            let made = app.submit(move |core| {
+                let ride = core.store.read(|reader| reader.get(id))?;
+                let dir = core.store.ride_dir(&ride.data);
+                export(&dir).map_err(|error| {
+                    AppError::Ride(format!("the FIT file could not be made: {error}"))
+                })?;
+                has_file(core, id);
+                Ok(dir.fit_path())
+            });
+            made.await
+        })
+    }
 }
 
 /// Proposes what the ride has measured about the rider.

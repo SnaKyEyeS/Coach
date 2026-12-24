@@ -16,6 +16,7 @@ use std::time::Duration;
 use clap::{Args, Parser, Subcommand};
 use coach_app_core::worlds::WorldsFrom;
 use coach_app_core::{DataDir, DeviceSource, Options};
+use coach_host::BUILD;
 use coach_host::coach;
 use coach_host::host::{GRACE, Host, HostError, HostOptions};
 use coach_host::place::{HostAddress, RuntimeDir, plain, worlds_directory};
@@ -31,6 +32,8 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 const SIMULATED: &str = "COACH_SIMULATED";
 const DATA_DIR: &str = "COACH_DATA_DIR";
 const WORLDS_DIR: &str = "COACH_WORLDS_DIR";
+/// Tells the interface which build of the host it was started with.
+const BUILD_VARIABLE: &str = "COACH_BUILD";
 
 #[derive(Parser)]
 #[command(name = "coach-host", version, about = "Coach's background program")]
@@ -132,8 +135,8 @@ fn settle(whose: Whose) -> Result<Settled, Error> {
 }
 
 /// What runs beside the app: a new service gets its line here.
-fn services(data: &DataDir) -> Vec<StartService> {
-    vec![coach::claude_code(data.root())]
+fn services(data: &DataDir, runtime: &RuntimeDir) -> Vec<StartService> {
+    vec![coach::claude_code(data.root(), runtime)]
 }
 
 async fn run(settled: Settled) -> Result<Farewell, Error> {
@@ -162,7 +165,7 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
     }
     let host = Host::start(HostOptions {
         grace: Duration::from_secs(settled.grace),
-        services: services(&settled.data),
+        services: services(&settled.data, &settled.runtime),
         ..HostOptions::new(app, settled.runtime)
     });
     Ok(host.await?.run(stop).await)
@@ -181,7 +184,16 @@ async fn start(settled: &Settled) -> Result<HostAddress, Error> {
         program: std::env::current_exe()?,
         arguments,
     };
-    Ok(ensure(&settled.runtime, settled.data.root(), &starter).await?)
+    let address = ensure(&settled.runtime, settled.data.root(), &starter).await?;
+    if address.build != BUILD {
+        let _ = writeln!(
+            std::io::stderr(),
+            "coach: an older core is still running your ride (process {}). It is replaced when \
+             Coach is opened after the ride.",
+            address.pid
+        );
+    }
+    Ok(address)
 }
 
 /// Hands the terminal, the surroundings and the process to the interface, which starts
@@ -194,7 +206,8 @@ fn become_interface(settled: &Settled, interface: &[OsString]) -> Result<(), Err
     command
         .args(arguments)
         .env(DATA_DIR, settled.data.root())
-        .env("COACH_HOST", std::env::current_exe()?);
+        .env("COACH_HOST", std::env::current_exe()?)
+        .env(BUILD_VARIABLE, BUILD);
     if let Some(worlds) = settled.given_worlds() {
         command.env(WORLDS_DIR, worlds);
     }

@@ -33,8 +33,8 @@ use tokio::sync::watch;
 use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
-    calendar, devices, fitness, launch, library, notices, plan, prepare, proposals, review, ride,
-    rider, settings, sync, system, worlds,
+    calendar, coach, devices, fitness, launch, library, notices, plan, prepare, proposals, review,
+    ride, rider, settings, sync, system, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -191,6 +191,8 @@ macro_rules! areas {
 areas! {
     /// The calendar ([`calendar`]).
     Calendar(calendar::CalendarState) = calendar,
+    /// The coaching log ([`coach`]).
+    CoachNotes(coach::CoachNotes) = coach_notes,
     /// The devices and how they are connected ([`devices`]).
     Devices(devices::DevicesState) = devices,
     /// What the devices measure, once a second ([`devices`]).

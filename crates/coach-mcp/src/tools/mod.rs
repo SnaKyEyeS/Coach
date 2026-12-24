@@ -118,6 +118,8 @@ pub(crate) struct Tool {
     pub(crate) description: &'static str,
     /// Whether it can change anything.
     pub(crate) writes: bool,
+    /// What the rider reads once it has worked.
+    pub(crate) done: &'static str,
     /// The JSON schema of its arguments.
     pub(crate) schema: fn() -> Value,
     pub(crate) run: fn(Call) -> Running,
@@ -130,6 +132,8 @@ pub struct ToolInfo {
     pub name: &'static str,
     /// What the rider reads while it runs.
     pub label: &'static str,
+    /// What he reads once it has worked.
+    pub done: &'static str,
     /// Whether it can change anything.
     pub writes: bool,
 }
@@ -142,15 +146,37 @@ pub fn tools() -> Vec<ToolInfo> {
         .map(|tool| ToolInfo {
             name: tool.name,
             label: tool.label,
+            done: tool.done,
             writes: tool.writes,
         })
         .collect()
 }
 
-/// What the rider reads while the tool of this name runs.
+/// Where a call stands, for the words the rider reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolState {
+    /// Under way. A proposal's call lasts until the rider has answered, so
+    /// this is also where it says that it waits for him.
+    Running,
+    /// It has worked.
+    Done,
+    /// It could not do it.
+    Failed,
+}
+
+/// What the rider reads of a call of the tool of this name.
 #[must_use]
-pub fn tool_label(name: &str) -> &'static str {
-    find(name).map_or("Working", |tool| tool.label)
+pub fn tool_label(name: &str, state: ToolState) -> String {
+    let (running, done) = find(name).map_or(("Working", "Done"), |tool| (tool.label, tool.done));
+    match state {
+        ToolState::Running => running.to_owned(),
+        ToolState::Done => done.to_owned(),
+        // Without "(waiting for you)": nothing is waited for any more.
+        ToolState::Failed => {
+            let what = running.split_once(" (").map_or(running, |(what, _)| what);
+            format!("{what}: it did not work")
+        }
+    }
 }
 
 pub(crate) fn find(name: &str) -> Option<&'static Tool> {
@@ -254,6 +280,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_rider",
             label: "Looking at your figures",
+            done: "Looked at your figures",
             description: "The rider's profile on a date (default today): weight, FTP, heart-rate \
                           figures with the day each was set, power and heart-rate zones, the bike, \
                           the next FTP test.",
@@ -264,6 +291,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_calendar",
             label: "Reading your calendar",
+            done: "Read your calendar",
             description: "Planned sessions (status, id, revision, workout steps) and rides done, \
                           day by day with weekly totals. Default: last week and the three from \
                           this one on. At most 92 days.",
@@ -274,6 +302,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "list_rides",
             label: "Looking through your rides",
+            done: "Looked through your rides",
             description: "Ride summaries of a period (default the last 90 days), the latest first, \
                           paged.",
             writes: false,
@@ -283,6 +312,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_ride",
             label: "Studying a ride",
+            done: "Studied a ride",
             description: "One ride in detail: figures, the efforts against the plan, time in \
                           zones, the rider's effort (1-10), feel (1-5) and note. With \
                           series_points, power, heart rate, cadence and target over time, \
@@ -303,6 +333,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_fitness",
             label: "Looking at your fitness",
+            done: "Looked at your fitness",
             description: "Daily load, fitness (42 days), fatigue (7 days) and form over a period \
                           (default the last 42 days), from the rides in this app.",
             writes: false,
@@ -312,6 +343,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_power_curve",
             label: "Looking at your best powers",
+            done: "Looked at your best powers",
             description: "Best average power by duration over a period (default the last 90 days), \
                           from the rides in this app.",
             writes: false,
@@ -321,6 +353,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "list_plans",
             label: "Looking at your plans",
+            done: "Looked at your plans",
             description: "The training plans with their goal events.",
             writes: false,
             schema: nothing,
@@ -329,6 +362,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_plan",
             label: "Reading a plan",
+            done: "Read a plan",
             description: "A plan: goal, days to it, notes, phases, weeks with planned and done \
                           load, and the codes of its workouts.",
             writes: false,
@@ -338,6 +372,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "list_workouts",
             label: "Looking through the workouts",
+            done: "Looked through the workouts",
             description: "The workout library, paged; filter by text (name, code or tag) or tag.",
             writes: false,
             schema: || {
@@ -356,6 +391,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_workout",
             label: "Reading a workout",
+            done: "Read a workout",
             description: "A library workout as its JSON tree, by id or by code.",
             writes: false,
             schema: || {
@@ -369,6 +405,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_format",
             label: "Reading a file format",
+            done: "Read a file format",
             description: "How a workout or a plan is written, with an example. Read it before \
                           writing one.",
             writes: false,
@@ -383,6 +420,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "check_workout",
             label: "Checking a workout",
+            done: "Checked a workout",
             description: "Dry run of a workout: every mistake with its place, or its duration, \
                           load and time in zones for this rider. Changes nothing.",
             writes: false,
@@ -392,6 +430,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "list_proposals",
             label: "Looking at the proposals",
+            done: "Looked at the proposals",
             description: "Proposals that wait for the rider, and recent ones with their outcome \
                           and his comment.",
             writes: false,
@@ -401,6 +440,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_coach_log",
             label: "Reading the coaching log",
+            done: "Read the coaching log",
             description: "The coaching log of a period (default the last 60 days), the latest \
                           first.",
             writes: false,
@@ -410,6 +450,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "get_live_ride",
             label: "Following your ride",
+            done: "Followed your ride",
             description: "The ride in progress: step, power, heart rate, time in zones. Refused \
                           unless the rider has turned live following on.",
             writes: false,
@@ -419,6 +460,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "propose",
             label: "Proposing a change (waiting for you)",
+            done: "Proposed a change",
             description: "Put one proposal to the rider: a reason in a sentence or two and a list \
                           of changes, all applied or none. The call returns when he has answered: \
                           accepted, declined (with his comment if any), applied (he lets you make \
@@ -444,6 +486,7 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "propose_plan",
             label: "Proposing a plan (waiting for you)",
+            done: "Proposed a plan",
             description: "Propose a whole new plan (goal, phases, workouts, dated sessions) in \
                           the plan format of get_format. Same answers as propose.",
             writes: true,
@@ -453,8 +496,9 @@ pub(crate) fn all() -> &'static [Tool] {
         Tool {
             name: "add_log_entry",
             label: "Writing in the coaching log",
+            done: "Wrote in the coaching log",
             description: "A dated note in your own coaching log: what was decided and why. No \
-                          approval needed. The first paragraph of your latest note is what the \
+                          approval needed. At most 2000 characters, not about a future day. The first paragraph of your latest note is what the \
                           rider reads on the home screen for two weeks: make it one or two plain \
                           sentences to him (what went well, or what changes next), without \
                           headings or lists. After an empty line, write what you want to \

@@ -527,3 +527,131 @@ async fn several_changes_are_previewed_and_what_was_done_stays() {
     let calls = bench.app.coach_calls(5).await.unwrap();
     assert!(calls.iter().all(|call| !call.arguments.contains('@')));
 }
+
+async fn stored(bench: &Bench, session: &Value) -> coach_core::model::PlannedSession {
+    let id = session.as_str().unwrap().parse().unwrap();
+    bench.app.planned_session(id).await.unwrap().data
+}
+
+async fn accepted(bench: &Bench, changes: Value) -> Value {
+    let arguments = json!({"reason": "r", "changes": changes});
+    let told = answered(bench, "propose", arguments, async |card| {
+        bench.app.accept(card.id).await.unwrap();
+    });
+    told.await.json()
+}
+
+#[tokio::test]
+async fn several_changes_to_one_thing_build_on_each_other() {
+    let bench = Bench::new().await;
+    let (session, _, _) = next_session(&bench).await;
+    let title = stored(&bench, &session).await.title;
+
+    let told = accepted(
+        &bench,
+        json!([
+            {"move_session": {"id": session, "to": "2027-02-06"}},
+            {"change_session": {"id": session, "notes": "Easy."}},
+        ]),
+    )
+    .await;
+    assert_eq!(told["outcome"], "accepted", "{told}");
+    let after = stored(&bench, &session).await;
+    assert_eq!(after.date.to_string(), "2027-02-06", "the move is kept");
+    assert_eq!((after.notes.as_str(), &after.title), ("Easy.", &title));
+
+    accepted(
+        &bench,
+        json!([
+            {"change_session": {"id": session, "title": "Spin"}},
+            {"change_session": {"id": session, "notes": "Very easy."}},
+        ]),
+    )
+    .await;
+    let after = stored(&bench, &session).await;
+    assert_eq!(
+        (after.title.as_str(), after.notes.as_str()),
+        ("Spin", "Very easy.")
+    );
+
+    let plan = bench.app.plan().latest().active.clone().unwrap();
+    accepted(
+        &bench,
+        json!([
+            {"change_plan": {"id": plan.id, "name": "Renamed"}},
+            {"change_plan": {"id": plan.id, "notes": "Why."}},
+        ]),
+    )
+    .await;
+    let overview = bench.app.plan_overview(plan.id).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            bench
+                .app
+                .plan()
+                .latest()
+                .active
+                .clone()
+                .unwrap()
+                .name
+                .as_str(),
+            overview.notes.as_str()
+        ),
+        ("Renamed", "Why.")
+    );
+}
+
+#[tokio::test]
+async fn a_change_to_what_the_same_proposal_removes_is_refused() {
+    let bench = Bench::new().await;
+    let (session, _, _) = next_session(&bench).await;
+    let plan = stored(&bench, &session).await.plan.unwrap();
+    let waiting = bench.app.proposals().latest().pending.len();
+    for changes in [
+        json!([{"remove_session": {"id": session}}, {"change_session": {"id": session, "notes": "x"}}]),
+        json!([{"remove_session": {"id": session}}, {"move_session": {"id": session, "to": "2027-02-06"}}]),
+        json!([{"remove_plan": {"id": plan}}, {"change_session": {"id": session, "notes": "x"}}]),
+        json!([{"remove_plan": {"id": plan}}, {"change_plan": {"id": plan, "name": "x"}}]),
+        json!([{"remove_plan": {"id": plan}}, {"create_session": {"date": "2027-02-06", "title": "x", "plan_id": plan}}]),
+    ] {
+        let told = bench
+            .call("propose", json!({"reason": "r", "changes": changes}))
+            .await;
+        let error = told.error();
+        assert!(
+            error.contains("changes[1]") && error.contains("removes"),
+            "{error}"
+        );
+    }
+    assert_eq!(bench.app.proposals().latest().pending.len(), waiting);
+}
+
+#[tokio::test]
+async fn an_old_proposal_runs_out_and_the_same_creation_is_not_asked_twice() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    let create = |date: &str| json!({"reason": "r", "changes": [{"create_session": {"date": date, "title": "Extra"}}]});
+    let card = |told: &Value| {
+        let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+        bench.app.proposals().latest().find(id).unwrap().clone()
+    };
+    let waiting = bench.app.proposals().latest().pending.len();
+    let told = bench.get("propose", create("2026-12-24")).await;
+    assert_eq!(told["outcome"], "pending");
+    let first = card(&told);
+    let expires = first.expires_at_unix_ms.expect("it runs out");
+    // With the day it is about.
+    assert!(
+        expires - first.made_at_unix_ms < 4 * 86_400_000,
+        "{first:?}"
+    );
+
+    let again = bench.call("propose", create("2026-12-24")).await;
+    assert!(again.error().contains("already waits"), "{}", again.error());
+    assert_eq!(bench.app.proposals().latest().pending.len(), waiting + 1);
+
+    let later = bench.get("propose", create("2027-03-01")).await;
+    assert_eq!(later["outcome"], "pending");
+    let second = card(&later);
+    let days = (second.expires_at_unix_ms.unwrap() - second.made_at_unix_ms) / 86_400_000;
+    assert!((13..=15).contains(&days), "{days}");
+}

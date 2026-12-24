@@ -61,7 +61,7 @@ impl Http {
     /// `https` is refused, except on this very machine (for tests).
     pub(crate) fn new(base: &str, authorization: String) -> Self {
         let is_local = base.starts_with("http://127.0.0.1:");
-        let mut config = Agent::config_builder()
+        let config = Agent::config_builder()
             .https_only(!is_local)
             .timeout_connect(Some(CONNECT))
             .timeout_global(Some(REQUEST))
@@ -70,10 +70,9 @@ impl Http {
             // something this app does not know.
             .max_redirects(0)
             .max_redirects_will_error(false)
-            .user_agent(USER_AGENT);
-        if is_local {
-            config = config.proxy(None);
-        }
+            .user_agent(USER_AGENT)
+            // Never one that the environment names: the key goes to its server only.
+            .proxy(None);
         Self {
             agent: config.build().into(),
             base: base.trim_end_matches('/').to_owned(),
@@ -275,4 +274,31 @@ impl Answer {
 /// Makes a JSON value of something that always can be one.
 pub(crate) fn to_json(value: &impl Serialize) -> serde_json::Value {
     serde_json::to_value(value).unwrap_or_default()
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "a test")]
+mod tests {
+    use super::*;
+
+    /// Set for the second run of the test below.
+    const AGAIN: &str = "COACH_TEST_WITH_PROXY";
+
+    #[test]
+    fn a_proxy_of_the_environment_is_not_used() {
+        if std::env::var_os(AGAIN).is_some() {
+            let http = Http::new("https://example.org/api", String::new());
+            assert!(http.agent.config().proxy().is_none());
+            return;
+        }
+        // The environment of a running program is not to be changed: in one of its own.
+        let test = "http::tests::a_proxy_of_the_environment_is_not_used";
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([test, "--exact"])
+            .env(AGAIN, "1")
+            .env("HTTPS_PROXY", "http://127.0.0.1:9")
+            .env("ALL_PROXY", "http://127.0.0.1:9")
+            .status();
+        assert!(status.unwrap().success());
+    }
 }

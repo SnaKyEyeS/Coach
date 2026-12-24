@@ -1,24 +1,27 @@
-//! Proposals that wait for the rider: what each would change, in words, and the
-//! answers.
+//! Proposals that wait for the rider, and the answers. What each says is in `lines`.
+
+mod lines;
 
 use std::sync::Arc;
 
-use coach_core::model::settings::{COACH_FREEDOM, find};
+use coach_core::model::settings::COACH_FREEDOM;
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlannedSession, Profile,
-    ProfileField, ProfileValue, Proposal, ProposalStatus, Record, Reversal, Source,
+    ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus, Record, Reversal, Source,
 };
 use coach_core::units::Watts;
 use coach_store::{Entity, Reader, Writer};
 use jiff::civil::Date;
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::app::{App, Core};
-use crate::error::Result;
+use crate::app::{App, Core, Rider};
+use crate::error::{AppError, Result};
 use crate::reply::{Reply, Watch};
-use crate::rider::{field_name, value_text};
+use crate::sync;
 use crate::view::format::day;
+
+use lines::{Before, before, describe};
+pub use lines::{ChangeLine, FieldChange, WorkoutChange};
 
 /// How many proposals that were decided on are shown.
 const RECENT: usize = 20;
@@ -97,9 +100,14 @@ pub struct ProposalCard {
     /// The coach had the freedom for it, so it was carried out without asking: "the coach
     /// moved", and not "you accepted".
     pub applied_without_asking: bool,
-    /// Whether it may be taken back: it was carried out and nobody has taken it back.
-    /// What it changed may have changed since, which only trying tells.
+    /// Whether it can be taken back: it was carried out, nobody has taken it back, and what
+    /// it changed is as it left it.
     pub can_undo: bool,
+    /// Why it cannot be, though it was carried out: what of it has changed since.
+    pub cannot_undo: Option<String>,
+    /// What to know before accepting it: that it would add something in the past, or that
+    /// an earlier proposal gave way to it, with everything else that one said.
+    pub warnings: Vec<String>,
     /// When it was taken back. It still counts as accepted.
     pub undone_at_unix_ms: Option<i64>,
 }
@@ -139,36 +147,6 @@ impl ProposalTopic {
     }
 }
 
-/// A change in words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChangeLine {
-    /// The day of the calendar it is about, as it was before the change, also when the
-    /// change has been made; none if it is about something else.
-    pub date: Option<Date>,
-    /// That in words: "Fri 25 Dec".
-    pub day: Option<String>,
-    /// What changes: "Sweet spot 3 × 12 moves to Sat 26 Dec".
-    pub text: String,
-}
-
-impl ChangeLine {
-    fn new(date: Option<Date>, text: String) -> Self {
-        Self {
-            date,
-            day: date.map(day),
-            text,
-        }
-    }
-
-    /// Both in one line.
-    fn whole(&self) -> String {
-        match &self.day {
-            Some(day) => format!("{day}: {}", self.text),
-            None => self.text.clone(),
-        }
-    }
-}
-
 /// A target now and after a change of the FTP.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TargetExample {
@@ -180,31 +158,45 @@ pub struct TargetExample {
     pub then_w: i16,
 }
 
-pub(crate) fn load(reader: &Reader<'_>) -> Result<ProposalsState> {
-    let profile = reader.profile()?;
-    let card = |record: &Record<Proposal>| card(record, &profile, reader);
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<ProposalsState> {
+    let rider = core.rider(reader)?;
     let all = reader.all::<Proposal>()?;
+    let card = |record: &Record<Proposal>| {
+        let mut card = card(core, record, &rider, reader);
+        if record.data.status == ProposalStatus::Pending {
+            card.warnings
+                .extend(replaced_by(record, &all).filter_map(|earlier| {
+                    let said = self::card(core, earlier, &rider, reader).changes;
+                    lost_with(earlier, &said, record)
+                }));
+        }
+        card
+    };
     let (pending, mut decided): (Vec<_>, Vec<_>) = all
-        .into_iter()
+        .iter()
         .partition(|proposal| proposal.data.status == ProposalStatus::Pending);
     decided.sort_by_key(|proposal| proposal.data.decision.as_ref().map(|decision| decision.at));
     Ok(ProposalsState {
-        pending: pending.iter().map(card).collect(),
-        recent: decided.iter().rev().take(RECENT).map(card).collect(),
+        pending: pending.into_iter().map(card).collect(),
+        recent: decided.into_iter().rev().take(RECENT).map(card).collect(),
     })
 }
 
 pub(crate) fn card(
+    core: &Core,
     record: &Record<Proposal>,
-    profile: &Profile,
+    rider: &Rider,
     reader: &Reader<'_>,
 ) -> ProposalCard {
+    let profile = &rider.profile;
     let Proposal {
         draft,
         status,
         decision,
     } = &record.data;
     let before = Before {
+        core,
+        rider,
         reversal: decision.as_ref().map_or(&[], |decision| &decision.reversal),
         reader,
     };
@@ -213,6 +205,11 @@ pub(crate) fn card(
         .iter()
         .map(|change| describe(change, profile, &before))
         .collect();
+    // None if there is nothing to take back, or it was.
+    let obstacle = decision
+        .as_ref()
+        .filter(|d| !d.reversal.is_empty() && d.undone_at.is_none())
+        .map(|d| obstacle(&d.reversal, &draft.changes, reader));
     let mut topics: Vec<ProposalTopic> = Vec::new();
     for topic in draft.changes.iter().map(ProposalTopic::of) {
         if !topics.contains(&topic) {
@@ -249,9 +246,13 @@ pub(crate) fn card(
         applied_without_asking: decision
             .as_ref()
             .is_some_and(|decision| decision.without_asking),
-        can_undo: decision
-            .as_ref()
-            .is_some_and(|d| !d.reversal.is_empty() && d.undone_at.is_none()),
+        can_undo: obstacle == Some(None),
+        cannot_undo: obstacle.flatten(),
+        warnings: if *status == ProposalStatus::Pending {
+            warnings(&draft.changes, rider.today)
+        } else {
+            Vec::new()
+        },
         undone_at_unix_ms: decision
             .as_ref()
             .and_then(|d| Some(d.undone_at?.as_millisecond())),
@@ -272,18 +273,6 @@ fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
         ProposalStatus::Expired if because.is_empty() => "Expired. Nothing changed.".to_owned(),
         ProposalStatus::Expired => format!("Closed: {because}. Nothing changed."),
     }
-}
-
-/// The value the figure had when the proposal was made for it.
-fn before(profile: &Profile, entry: &coach_core::model::ProfileEntry) -> Option<ProfileValue> {
-    let field = entry.value.field();
-    let earlier = profile
-        .series(field)
-        .take_while(|known| known.from <= entry.from)
-        // Once accepted, its own value is the last.
-        .filter(|known| *known != entry)
-        .last();
-    earlier.map(|known| known.value.clone())
 }
 
 fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
@@ -308,109 +297,189 @@ fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
         .collect()
 }
 
-/// What a proposal acts on, as it was before it was carried out.
-struct Before<'a> {
-    /// What it has changed, with what was there; nothing if it was not carried out.
-    reversal: &'a [Reversal],
-    reader: &'a Reader<'a>,
-}
-
-impl Before<'_> {
-    /// `None` if it is gone and nobody has kept it.
-    fn find<T: Entity + DeserializeOwned>(&self, id: Id<T>) -> Option<T> {
-        let key = id.to_string();
-        let former = self.reversal.iter().find_map(|step| match step {
-            // The first: a proposal may change the same thing twice.
-            Reversal::Thing { id, before, .. } if *id == key => before.as_ref(),
-            _ => None,
-        });
-        match former {
-            Some(former) => serde_json::from_value(former.data.clone()).ok(),
-            None => self.reader.find(id).ok().flatten().map(|found| found.data),
-        }
+/// What keeps a proposal that was carried out from being taken back, as the store would
+/// say it when it is tried ([`Writer::undo`]); none if nothing does.
+fn obstacle(reversal: &[Reversal], changes: &[Change], reader: &Reader<'_>) -> Option<String> {
+    fn revision<T: Entity>(reader: &Reader<'_>, id: &str) -> Option<u32> {
+        let found = reader.find::<T>(id.parse().ok()?).ok()??;
+        Some(found.revision)
     }
-}
-
-/// A change in words. What it acts on may be gone by now.
-fn describe(change: &Change, profile: &Profile, things: &Before<'_>) -> ChangeLine {
-    // What happens to a session, on the line of its day.
-    let session = |id: Id<PlannedSession>, what: &str| {
-        let session = things.find(id);
-        let title = session
-            .as_ref()
-            .map_or("A session", |session| &session.title);
-        ChangeLine::new(session.as_ref().map(|s| s.date), format!("{title} {what}"))
-    };
-    let text = match change {
-        Change::SetProfile(entry) => {
-            let field = entry.value.field();
-            let old = before(profile, entry).map(|value| value_text(&value));
-            let old = old
-                .map(|(number, _)| format!("{number} → "))
-                .unwrap_or_default();
-            let (new, unit) = value_text(&entry.value);
-            let mut text = format!("{} {old}{new}", field_name(field));
-            if !unit.is_empty() {
-                text += &format!(" {unit}");
+    // Of what was changed several times, how it was left counts.
+    let mut seen: Vec<&str> = Vec::new();
+    for step in reversal.iter().rev() {
+        let (key, is_as_left) = match step {
+            Reversal::Thing {
+                kind, id, after, ..
+            } => {
+                let now = match &**kind {
+                    ProfileEntry::TABLE => revision::<ProfileEntry>(reader, id),
+                    PlannedSession::TABLE => revision::<PlannedSession>(reader, id),
+                    LibraryWorkout::TABLE => revision::<LibraryWorkout>(reader, id),
+                    Plan::TABLE => revision::<Plan>(reader, id),
+                    _ => return Some(SINCE.to_owned()),
+                };
+                (id, now == *after)
             }
-            text
+            Reversal::Setting { key, after, .. } => {
+                let settings = reader.settings().unwrap_or_default();
+                let now = settings.into_iter().find(|state| state.spec.key == *key);
+                (key, now.is_some_and(|now| now.value == *after))
+            }
+        };
+        if seen.contains(&&**key) {
+            continue;
         }
-        Change::SetSetting(setting) => {
-            let label = find(&setting.key).map_or(&*setting.key, |spec| spec.label);
-            format!("Setting \"{label}\" becomes {}", setting.value)
+        seen.push(key);
+        if !is_as_left {
+            return Some(SINCE.to_owned());
         }
-        Change::CreateSession(session) => {
-            let text = format!("{} is added", session.title);
-            return ChangeLine::new(Some(session.date), text);
-        }
-        Change::ReplaceSession {
-            id, session: new, ..
-        } => return session(*id, &format!("becomes {}, {}", new.title, day(new.date))),
-        Change::MoveSession { id, to, .. } => {
-            return session(*id, &format!("moves to {}", day(*to)));
-        }
-        Change::RemoveSession { id, .. } => return session(*id, "is removed"),
-        Change::CreateWorkout(workout) => format!("New workout: {}", workout.workout.name),
-        Change::ReplaceWorkout { workout, .. } => {
-            format!("The workout {} is changed", workout.workout.name)
-        }
-        Change::RemoveWorkout { id, .. } => {
-            let name = things.find(*id).map(|found| found.workout.name);
-            let name = name.unwrap_or_else(|| "a workout".to_owned());
-            format!("{name} is taken out of the library")
-        }
-        Change::CreatePlan(plan) => format!(
-            "New plan: {}, {} sessions and {} workouts",
-            plan.name,
-            plan.sessions.len(),
-            plan.workouts.len()
-        ),
-        Change::ReplacePlan { plan, .. } => format!("The plan {} is changed", plan.name),
-        Change::RemovePlan { id, .. } => {
-            let name = things.find(*id).map(|plan| plan.name);
-            let name = name.unwrap_or_else(|| "a plan".to_owned());
-            format!("The plan {name} is removed")
-        }
-    };
-    ChangeLine::new(None, text)
+    }
+    let is_new_plan = changes
+        .iter()
+        .any(|change| matches!(change, Change::CreatePlan(_)));
+    if is_new_plan && has_grown(reversal, reader) {
+        return Some("Sessions or workouts have been added to its plan since.".to_owned());
+    }
+    None
 }
 
-/// How much a change needs of the coach's freedom.
-fn is_free(change: &Change, freedom: &str) -> bool {
-    match change {
-        // Always asked: see the setting's own words.
-        Change::SetProfile(_) | Change::SetSetting(_) => false,
-        Change::CreateSession(_)
-        | Change::ReplaceSession { .. }
-        | Change::MoveSession { .. }
-        | Change::RemoveSession { .. } => matches!(freedom, "sessions" | "plan"),
-        Change::CreateWorkout(_)
-        | Change::ReplaceWorkout { .. }
-        | Change::RemoveWorkout { .. }
-        | Change::CreatePlan(_)
-        | Change::ReplacePlan { .. }
-        | Change::RemovePlan { .. } => freedom == "plan",
+const SINCE: &str = "What it changed has been changed again since.";
+
+/// Whether a plan that a proposal made has sessions or workouts by now that it did not
+/// make.
+fn has_grown(reversal: &[Reversal], reader: &Reader<'_>) -> bool {
+    let made = |id: &str| {
+        reversal
+            .iter()
+            .any(|step| matches!(step, Reversal::Thing { id: made, .. } if made == id))
+    };
+    let plans = reversal.iter().filter_map(|step| match step {
+        Reversal::Thing { kind, id, .. } if kind == Plan::TABLE => id.parse::<Id<Plan>>().ok(),
+        _ => None,
+    });
+    plans.into_iter().any(|plan| {
+        let sessions = reader.sessions_of(plan).unwrap_or_default();
+        let workouts = reader.workouts_of(plan).unwrap_or_default();
+        sessions
+            .iter()
+            .any(|session| !made(&session.id.to_string()))
+            || workouts
+                .iter()
+                .any(|workout| !made(&workout.id.to_string()))
+    })
+}
+
+/// What to know before accepting: sessions that would be put on a day that is over, as
+/// with a proposal that has waited for long.
+fn warnings(changes: &[Change], today: Date) -> Vec<String> {
+    let past = |title: &str, date: Date| {
+        (date < today).then(|| format!("{title} would be put on {}, which is past.", day(date)))
+    };
+    changes
+        .iter()
+        .filter_map(|change| match change {
+            Change::CreateSession(session) | Change::ReplaceSession { session, .. } => {
+                past(&session.title, session.date)
+            }
+            Change::MoveSession { to, .. } => past("A session", *to),
+            Change::CreatePlan(plan) => {
+                let sessions = plan.sessions.iter();
+                match sessions.filter(|session| session.date < today).count() {
+                    0 => None,
+                    1 => Some("1 session of the plan is on a day that is past.".to_owned()),
+                    count => Some(format!(
+                        "{count} sessions of the plan are on days that are past."
+                    )),
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Says what a draft would make a second time: an accepted proposal may have waited beside
+/// another with the same in it, or be an old one.
+fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
+    let goes = |id: Id<Plan>| {
+        let is_it =
+            |change: &Change| matches!(change, Change::RemovePlan { id: gone, .. } if *gone == id);
+        draft.changes.iter().any(is_it)
+    };
+    for change in &draft.changes {
+        match change {
+            Change::CreateSession(new) => {
+                let is_twin = |known: &PlannedSession| {
+                    let steps = |session: &PlannedSession| {
+                        let planned = session.workout.as_ref();
+                        planned.map(|planned| planned.workout.clone())
+                    };
+                    known.title == new.title && steps(known) == steps(new)
+                };
+                let there = reader.sessions_between(new.date, new.date)?;
+                if there.iter().any(|known| is_twin(&known.data)) {
+                    let when = day(new.date);
+                    return Ok(Some(format!(
+                        "{} is in the calendar on {when} already.",
+                        new.title
+                    )));
+                }
+            }
+            Change::CreateWorkout(new) => {
+                let there = reader.all::<LibraryWorkout>()?;
+                let is_twin =
+                    |known: &LibraryWorkout| known.workout == new.workout && known.plan == new.plan;
+                if there.iter().any(|known| is_twin(&known.data)) {
+                    let name = &new.workout.name;
+                    return Ok(Some(format!(
+                        "The workout {name} is in the library already."
+                    )));
+                }
+            }
+            Change::CreatePlan(new) => {
+                let there = reader.all::<Plan>()?;
+                let is_twin = |known: &Record<Plan>| {
+                    let data = &known.data;
+                    (&data.name, &data.goal) == (&new.name, &new.goal)
+                        && !data.is_archived
+                        && !goes(known.id)
+                };
+                if there.iter().any(is_twin) {
+                    return Ok(Some(format!("The plan {} is there already.", new.name)));
+                }
+            }
+            _ => {}
+        }
     }
+    Ok(None)
+}
+
+/// Whether the coach may make a change without asking, with this much freedom. Figures and
+/// settings are always asked about, and so is whatever deletes something.
+fn is_free(
+    reader: &Reader<'_>,
+    change: &Change,
+    freedom: &str,
+) -> std::result::Result<bool, coach_store::Error> {
+    Ok(match change {
+        Change::SetProfile(_)
+        | Change::SetSetting(_)
+        | Change::RemoveSession { .. }
+        | Change::RemoveWorkout { .. }
+        | Change::RemovePlan { .. } => false,
+        Change::CreateSession(_) | Change::ReplaceSession { .. } | Change::MoveSession { .. } => {
+            matches!(freedom, "sessions" | "plan")
+        }
+        Change::CreateWorkout(_) | Change::ReplaceWorkout { .. } | Change::CreatePlan(_) => {
+            freedom == "plan"
+        }
+        Change::ReplacePlan { id, plan, .. } => {
+            let takes_goal = plan.goal.is_none()
+                && reader
+                    .find(*id)?
+                    .is_some_and(|known| known.data.goal.is_some());
+            freedom == "plan" && !takes_goal
+        }
+    })
 }
 
 /// What a change decides on. Two changes of the same cannot both hold.
@@ -421,44 +490,98 @@ enum Subject<'a> {
     Session(Id<PlannedSession>),
     Workout(Id<LibraryWorkout>),
     Plan(Id<Plan>),
+    /// The same thing made twice.
+    NewSession(Date, &'a str),
+    NewWorkout(&'a str),
+    NewPlan(&'a str),
 }
 
-/// `None` for what adds something: it leaves room for everything else.
-fn subject(change: &Change) -> Option<Subject<'_>> {
+/// What a change leaves no room for beside it.
+fn subject(change: &Change) -> Subject<'_> {
     match change {
-        Change::SetProfile(entry) => Some(Subject::Figure(entry.value.field())),
-        Change::SetSetting(setting) => Some(Subject::Setting(&setting.key)),
+        Change::SetProfile(entry) => Subject::Figure(entry.value.field()),
+        Change::SetSetting(setting) => Subject::Setting(&setting.key),
         Change::ReplaceSession { id, .. }
         | Change::MoveSession { id, .. }
-        | Change::RemoveSession { id, .. } => Some(Subject::Session(*id)),
+        | Change::RemoveSession { id, .. } => Subject::Session(*id),
         Change::ReplaceWorkout { id, .. } | Change::RemoveWorkout { id, .. } => {
-            Some(Subject::Workout(*id))
+            Subject::Workout(*id)
         }
-        Change::ReplacePlan { id, .. } | Change::RemovePlan { id, .. } => Some(Subject::Plan(*id)),
-        Change::CreateSession(_) | Change::CreateWorkout(_) | Change::CreatePlan(_) => None,
+        Change::ReplacePlan { id, .. } | Change::RemovePlan { id, .. } => Subject::Plan(*id),
+        Change::CreateSession(session) => Subject::NewSession(session.date, &session.title),
+        Change::CreateWorkout(workout) => Subject::NewWorkout(&workout.workout.name),
+        Change::CreatePlan(plan) => Subject::NewPlan(&plan.name),
     }
+}
+
+/// Whether two proposals cannot both hold.
+fn is_at_odds(one: &Draft, other: &Draft) -> bool {
+    let subjects: Vec<_> = one.changes.iter().map(subject).collect();
+    let mut others = other.changes.iter().map(subject);
+    others.any(|other| subjects.contains(&other))
+}
+
+/// The proposals that gave way to this one: a closed one gave way to the first after it
+/// that it could not hold beside. `all` in the order they were made.
+fn replaced_by<'a>(
+    record: &'a Record<Proposal>,
+    all: &'a [Record<Proposal>],
+) -> impl Iterator<Item = &'a Record<Proposal>> {
+    all.iter().enumerate().filter_map(move |(at, earlier)| {
+        let decision = earlier.data.decision.as_ref()?;
+        let replaced = decision.closed_because == REPLACED;
+        let mut later = all[at + 1..].iter();
+        let by = later.find(|later| is_at_odds(&later.data.draft, &earlier.data.draft))?;
+        (replaced && by.id == record.id).then_some(earlier)
+    })
+}
+
+/// What an earlier proposal said besides what this one is about, and is gone with it;
+/// none if it said nothing else.
+fn lost_with(
+    earlier: &Record<Proposal>,
+    said: &[String],
+    record: &Record<Proposal>,
+) -> Option<String> {
+    let subjects: Vec<_> = record.data.draft.changes.iter().map(subject).collect();
+    let changes = earlier.data.draft.changes.iter();
+    let lost: Vec<&str> = changes
+        .zip(said)
+        .filter(|(change, _)| !subjects.contains(&subject(change)))
+        .map(|(_, text)| &**text)
+        .collect();
+    (!lost.is_empty()).then(|| {
+        format!(
+            "It takes the place of an earlier proposal, which also said: {}.",
+            lost.join("; ")
+        )
+    })
 }
 
 /// Why a proposal gave way to another.
 const REPLACED: &str = "replaced by a newer proposal";
 
 /// Makes a proposal, whoever it is from. Earlier ones that wait and cannot hold beside it
-/// are closed: those about the same session, figure, setting, workout or plan. The others
-/// stay open.
+/// are closed: those about the same session, figure, setting, workout or plan, and those
+/// that would make the same. The others stay open. One is closed as a whole: it was put
+/// to the rider as a whole. What else it said is told on the newer one.
 pub(crate) fn put(
     writer: &mut Writer<'_>,
     source: Source,
     draft: Draft,
 ) -> std::result::Result<Record<Proposal>, coach_store::Error> {
     let made = writer.propose(source, draft)?;
-    let subjects: Vec<_> = made.data.draft.changes.iter().filter_map(subject).collect();
     for earlier in writer.proposals(ProposalStatus::Pending)? {
-        let mut theirs = earlier.data.draft.changes.iter().filter_map(subject);
-        if earlier.id != made.id && theirs.any(|theirs| subjects.contains(&theirs)) {
+        if earlier.id != made.id && is_at_odds(&made.data.draft, &earlier.data.draft) {
             writer.close_proposal(earlier.id, REPLACED)?;
         }
     }
     Ok(made)
+}
+
+/// Whether nobody may even suggest it: what leaves the computer.
+fn is_for_the_rider_alone(change: &Change) -> bool {
+    matches!(change, Change::SetSetting(setting) if sync::is_of_account(&setting.key))
 }
 
 impl App {
@@ -471,8 +594,15 @@ impl App {
     /// The rider says yes: the proposal is carried out, all of it or nothing.
     pub fn accept(&self, id: Id<Proposal>) -> Reply<()> {
         self.submit(move |core| {
-            core.store.write(|writer| writer.accept(id, ""))?;
-            Ok(())
+            core.store.write(|writer| {
+                let draft = writer.get(id)?.data.draft;
+                let twin = made_before(writer, &draft);
+                Ok(match twin {
+                    Ok(None) => writer.accept(id, "").map(|_| Ok(()))?,
+                    Ok(Some(twin)) => Err(AppError::Conflict(twin)),
+                    Err(error) => Err(error),
+                })
+            })?
         })
     }
 
@@ -500,14 +630,37 @@ impl App {
     /// earlier one that cannot hold beside it is closed.
     pub fn propose_as_coach(&self, draft: Draft) -> Reply<Proposed> {
         self.submit(move |core: &Arc<Core>| {
+            if draft.changes.iter().any(is_for_the_rider_alone) {
+                return Err(AppError::Conflict(
+                    "What is sent to intervals.icu is a setting that only the rider changes."
+                        .to_owned(),
+                ));
+            }
+            if let Some(about) = &draft.about
+                && !core.store.read(|reader| reader.exists(about))?
+            {
+                return Err(AppError::Invalid(
+                    "What the proposal is about is not there: name a ride or session that is."
+                        .to_owned(),
+                ));
+            }
+            let twin = core
+                .store
+                .read(|reader| Ok(made_before(reader, &draft)))??;
+            if let Some(twin) = twin {
+                return Err(AppError::Conflict(twin));
+            }
             let proposal = core.store.write(|writer| {
                 let freedom = writer.setting(&COACH_FREEDOM)?;
-                let is_free = draft.changes.iter().all(|change| is_free(change, &freedom));
+                let mut asks = false;
+                for change in &draft.changes {
+                    asks |= !is_free(writer, change, &freedom)?;
+                }
                 let proposal = put(writer, Source::Coach, draft)?;
-                if is_free {
-                    writer.accept_without_asking(proposal.id)
-                } else {
+                if asks {
                     Ok(proposal)
+                } else {
+                    writer.accept_without_asking(proposal.id)
                 }
             })?;
             Ok(Proposed {

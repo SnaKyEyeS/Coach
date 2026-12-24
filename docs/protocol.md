@@ -22,10 +22,13 @@ The virtual worlds are looked for in the directory of `--worlds DIR`, else of `$
   "socket": "/run/user/1000/coach/cdd9ec0848c4be00.sock",
   "secret": "9f…64 hexadecimal digits…",
   "pid": 4711,
+  "build": "5f1d0c9a7b3e",
   "run": "1c0a55f2b7e39d04",
   "data_directory": "/home/rider/.local/share/coach"
 }
 ```
+
+`build` names the sources the host was built from (the same sources, the same name); a host from before 2026-12-24, noon, has none.
 
 The file and the socket can only be used by the user (mode 0600, directory 0700). The secret is another one in each run.
 
@@ -36,6 +39,8 @@ coach-host start [--data-dir DIR] [--worlds DIR] [--sim]
 ```
 
 which returns when a host listens (exit code 0), or fails with a sentence on standard error. It is safe to call at any time and by several at once: there is never more than one host. Then read the file again.
+
+`start` and `launch` replace a host of another build by one of their own, unless a ride is on: then it stays until the next `start` after the ride, and `launch` says so. `launch` hands the interface the name of its build in `COACH_BUILD`. An interface whose `COACH_BUILD` is not `welcome.build` talks to an older core: some of what it shows may be missing. It should say so, and run `coach-host start` when no ride is on (`ride` is `idle` or `over`); if the builds still differ then, the interface itself is the old one, and has to be closed and opened.
 
 ## Transport
 
@@ -75,7 +80,7 @@ client                                  host
 
 | Kind | Example | Meaning |
 |---|---|---|
-| `welcome` | `{"welcome":{"protocol":1,"run":"1c0a…","host_version":"0.1.0","data_directory":"/home/…","is_simulated":false,"areas":["calendar",…],"services":["chat"]}}` | The client is let in. `run` is another one after a restart |
+| `welcome` | `{"welcome":{"protocol":1,"run":"1c0a…","host_version":"0.1.0","build":"5f1d…","data_directory":"/home/…","is_simulated":false,"areas":["calendar",…],"services":["chat"]}}` | The client is let in. `run` is another one after a restart |
 | `refused` | `{"refused":{"reason":"version","message":"This program speaks version 2 …","protocol":1}}` | It is not; the connection ends. `reason`: `version`, `secret`, `no_hello`. `message` is for the rider |
 | `states` | `{"states":[{"revision":42,"state":{"live_ride":{"ride":{…}}}}]}` | Areas as they are now |
 | `answer` | `{"answer":{"id":7,"answer":"done"}}` | The command was carried out |
@@ -108,6 +113,7 @@ An example of every state, command, answer and failure is in `crates/coach-app-c
 - Commands of one client are begun in the order they are sent. Answers come as they are ready, perhaps in another order: match them by `id`.
 - Each command has exactly one `answer` or `failure`, unless the connection ends first; then it is not known whether it was carried out. A command goes on when its client is gone.
 - **Whoever has the answer has seen the effect:** changed states that the client asked for are sent before the answer.
+- **`done` means that something was done, or that it was so already.** An action in the ride (`act`) that changes nothing fails with the kind `not_now` and a sentence for the rider: a step skipped in its first second, no other power meter, no ride.
 - A command that cannot be read fails with the kind `invalid`, and nothing else is harmed.
 - 64 commands of a client may be without an answer; the host does not read the next line before one of them is answered and taken.
 - While the host ends, commands fail with the kind `closed`.
@@ -153,9 +159,11 @@ Each side sends something at least every 3 s, `"alive"` if there is nothing else
 
 ## When a host ends
 
-- Thirty seconds after the last client has gone, if no ride is on and no service is busy.
+- Thirty seconds after the last client has gone, if no ride is on and no service is busy. A service at work, such as the coach in the middle of an answer, keeps it for ten minutes at most.
 - On SIGTERM, SIGINT or SIGHUP, or after a defect. A ride is then ended, saved, and the trainer released. The clients see that in the area `ride`, then hear `bye`.
-- Never because of a client, and never during a ride for want of one.
+- Never because of a client, and never while somebody pedals.
+
+A ride that is left standing (paused, finished and not saved, or never begun) for three hours is ended and saved and the trainer released, with a client or without; the time the computer sleeps counts. A sentence about it is among the `notices`, also of the hosts after this one, until it is dismissed.
 
 ## Versions
 
@@ -165,6 +173,10 @@ One number, `protocol`, for messages and payloads together.
 - It goes up when something is renamed, removed or means something else.
 - Host and client have to have the same one. A client with another is refused in words and does not count as a client, so an old host goes half a minute after the old interface was closed, and the next interface starts a new one. During a ride it stays until the ride is over.
 - In every version to come these stay as they are, so that the refusal is always understood: lines of JSON; `hello.protocol`; `refused.message`; `protocol`, `socket` and `secret` in the address file.
+
+## When a host has died
+
+A client that was cut off without `bye` and finds the process gone (`pid` in the address file) knows that nothing is recorded any more and that the trainer may hold its last load. It should run `coach-host start` at once, and again after a pause if the next one dies too: after 5 s as a rule, and not again by itself after three within a minute, but on a press of a button. The next host frees the trainer as soon as it is connected and offers the ride in `launch.unfinished`; whether it goes on is the rider's to say (`carry_on`).
 
 ## By hand
 

@@ -86,7 +86,8 @@ impl ClaudeConfig {
             tool_limit: Duration::from_secs(3600),
             // The host gives a service five seconds to stop.
             interrupt_limit: Duration::from_secs(2),
-            turn_limit: Duration::from_secs(2 * 3600),
+            // A proposal may wait up to 55 minutes for the rider, if he set it so.
+            turn_limit: Duration::from_secs(3600),
             sign_in_limit: Duration::from_secs(600),
         }
     }

@@ -23,6 +23,10 @@ use crate::wire::{Span, Stored};
 
 /// Weeks shown until the rider asks for others: the last one and what comes.
 const WEEKS: u8 = 5;
+/// Weeks shown of a month: from the one of its first day on.
+const MONTH_WEEKS: u8 = 6;
+/// Days a session can be put on, from today on, as offered.
+const MOVE_DAYS: i64 = 14;
 /// Most weeks shown at once.
 const MOST_WEEKS: u8 = 60;
 /// How far ahead the next session is looked for.
@@ -33,6 +37,8 @@ const AHEAD_DAYS: i64 = 60;
 pub(crate) struct Range {
     monday: Date,
     weeks: u8,
+    /// The month that was asked for, by its first day.
+    month: Option<Date>,
 }
 
 impl Range {
@@ -40,6 +46,16 @@ impl Range {
         Self {
             monday: monday(date),
             weeks: weeks.clamp(1, MOST_WEEKS),
+            month: None,
+        }
+    }
+
+    /// The weeks a month has days in, and as many as any month needs.
+    fn month(date: Date) -> Self {
+        let first = date.first_of_month();
+        Self {
+            month: Some(first),
+            ..Self::around(first, MONTH_WEEKS)
         }
     }
 
@@ -57,6 +73,15 @@ pub(crate) fn monday(date: Date) -> Date {
 pub struct CalendarState {
     /// The day it is.
     pub today: Date,
+    /// The month they are of, in words: "December 2026". That of today, for the usual
+    /// weeks.
+    pub month: String,
+    /// A day of the month before that one, for [`App::show_month`].
+    pub month_before: Date,
+    /// A day of the month after it.
+    pub month_after: Date,
+    /// The days a session can be moved to, from today on.
+    pub days_to_come: Vec<DayItem>,
     /// The weeks shown, oldest first.
     pub weeks: Arc<[Week]>,
     /// The next session to ride.
@@ -65,6 +90,15 @@ pub struct CalendarState {
     pub is_today_done: bool,
     /// What the coach says; none if he has written nothing lately.
     pub coach_line: Option<CoachLine>,
+}
+
+/// A day to choose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayItem {
+    /// Which.
+    pub date: Date,
+    /// It in words: "Fri 25 Dec".
+    pub label: String,
 }
 
 impl CalendarState {
@@ -132,7 +166,35 @@ pub enum CardStatus {
     Unplanned,
 }
 
+/// Something to do with a card of the calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardAction {
+    /// Look at its ride: [`App::open_ride`].
+    OpenRide,
+    /// Ride it: [`App::choose`].
+    Ride,
+    /// Put it on another day: [`App::move_session`].
+    Move,
+    /// Leave it out: [`App::skip_session`].
+    Skip,
+    /// Take it up again: [`App::restore_session`].
+    Restore,
+    /// Delete it: [`App::delete_session`].
+    Delete,
+}
+
 impl CardStatus {
+    fn actions(self, has_ride: bool) -> Vec<CardAction> {
+        use CardAction::{Delete, Move, OpenRide, Restore, Ride, Skip};
+        match self {
+            Self::Planned | Self::Missed => vec![Ride, Move, Skip, Delete],
+            Self::Skipped => vec![Ride, Restore, Delete],
+            Self::Done | Self::Unplanned if has_ride => vec![OpenRide],
+            Self::Done | Self::Unplanned => Vec::new(),
+        }
+    }
+
     /// It in words.
     #[must_use]
     pub fn label(self) -> &'static str {
@@ -157,6 +219,8 @@ pub struct CalendarCard {
     pub status: CardStatus,
     /// That in words: "Missed".
     pub status_text: String,
+    /// What can be done with it.
+    pub actions: Vec<CardAction>,
     /// Its name.
     pub title: String,
     /// The numbers: of the ride if there is one, else of the plan.
@@ -286,6 +350,7 @@ fn session_card(
         ride: ride.map(|ride| ride.id),
         status,
         status_text: status.label().to_owned(),
+        actions: status.actions(ride.is_some()),
         title: ride
             .and_then(|ride| ride.data.annotations.title.clone())
             .unwrap_or_else(|| session.title.clone()),
@@ -306,6 +371,7 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         ride: Some(record.id),
         status: CardStatus::Unplanned,
         status_text: CardStatus::Unplanned.label().to_owned(),
+        actions: CardStatus::Unplanned.actions(true),
         title: ride.title().to_owned(),
         numbers: ride_numbers(&ride.facts),
         planned: None,
@@ -435,8 +501,19 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
                 notes: record.data.notes,
             }
         });
+    let month = range.month.unwrap_or(today).first_of_month();
     Ok(CalendarState {
         today,
+        month: month.strftime("%B %Y").to_string(),
+        month_before: month.saturating_sub(1.month()),
+        month_after: month.saturating_add(1.month()),
+        days_to_come: (0..MOVE_DAYS)
+            .map(|days| today.saturating_add(days.days()))
+            .map(|date| DayItem {
+                date,
+                label: day(date),
+            })
+            .collect(),
         weeks: weeks(core, reader, range.monday, range.weeks)?.into(),
         next,
         is_today_done,
@@ -469,6 +546,11 @@ impl App {
     /// Shows so many weeks from the one of this day on.
     pub fn show_weeks(&self, from: Date, weeks: u8) -> Reply<()> {
         self.look(Some(Range::around(from, weeks)))
+    }
+
+    /// Shows the weeks of the month that this day is in.
+    pub fn show_month(&self, of: Date) -> Reply<()> {
+        self.look(Some(Range::month(of)))
     }
 
     /// Shows the usual weeks again: the last one, this one and the next ones.

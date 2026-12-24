@@ -39,6 +39,10 @@ pub(super) fn qualified(tool: &str) -> String {
 pub(super) struct Reading {
     /// Whether the child has begun the turn.
     pub(super) is_begun: bool,
+    /// Whether the child has shown, in a start message, that it can use the app's
+    /// tools and nothing else. It stays so for as long as the child lives, and each
+    /// further start message is checked again.
+    pub(super) is_checked: bool,
     /// The tools that have not returned, by call.
     pub(super) calls: BTreeMap<String, String>,
     /// The kind of the last API error.
@@ -61,17 +65,16 @@ fn check_start(line: &Value) -> Result<(), Failure> {
         .iter()
         .map(|tool| qualified(tool.name))
         .collect();
-    let foreign_tool = list(&line["tools"]).any(|tool| !ours.iter().any(|one| one == text(tool)));
+    let tools: Vec<_> = list(&line["tools"]).collect();
+    let foreign_tool = tools
+        .iter()
+        .any(|tool| !ours.iter().any(|one| one == text(tool)));
     let servers: Vec<_> = list(&line["mcp_servers"]).collect();
     let foreign_server = servers
         .iter()
         .any(|server| text(&server["name"]) != coach_mcp::SERVER_NAME);
     if foreign_tool || foreign_server {
-        return Err(Failure::new(
-            FailureKind::NotIsolated,
-            "Claude Code started with more than the app's tools, so the app stopped it. This may \
-             follow from an update of Claude Code or from rules of the account's organisation.",
-        ));
+        return Err(not_isolated());
     }
     if servers.is_empty()
         || servers
@@ -83,7 +86,31 @@ fn check_start(line: &Value) -> Result<(), Failure> {
             "Claude Code cannot reach the app's tools.",
         ));
     }
+    // A list that is missing or empty proves nothing: it may have another name now.
+    if tools.is_empty() {
+        return Err(not_isolated());
+    }
     Ok(())
+}
+
+fn not_isolated() -> Failure {
+    Failure::new(
+        FailureKind::NotIsolated,
+        "Claude Code did not show that it can use the app's tools and nothing else, so the app \
+         stopped it. This may follow from an update of Claude Code or from rules of the \
+         account's organisation.",
+    )
+}
+
+/// Whether a line is something the child did: said, called or finished.
+fn is_deed(line: &Value) -> bool {
+    match text(&line["type"]) {
+        "stream_event" => line["event"]["delta"]["type"] == "text_delta",
+        "assistant" => list(&line["message"]["content"]).next().is_some(),
+        "user" => true,
+        "result" => !line["is_error"].as_bool().unwrap_or(false),
+        _ => false,
+    }
 }
 
 /// A failed turn in words for the rider. What the child says itself names things
@@ -166,12 +193,17 @@ impl Reading {
     /// [is last](TurnEvent::is_last).
     pub(super) fn read(&mut self, line: &Value) -> Vec<TurnEvent> {
         let mut events = Vec::new();
+        if !self.is_checked && is_deed(line) && line["error"].is_null() {
+            return vec![TurnEvent::Failed(not_isolated())];
+        }
         match (text(&line["type"]), text(&line["subtype"])) {
             ("system", "init") => {
                 self.is_begun = true;
                 if let Err(failure) = check_start(line) {
+                    self.is_checked = false;
                     return vec![TurnEvent::Failed(failure)];
                 }
+                self.is_checked = true;
                 if let Some(session) = line["session_id"].as_str() {
                     events.push(TurnEvent::Session(session.to_owned()));
                 }
@@ -214,6 +246,13 @@ impl Reading {
                         let call = text(&block["id"]).to_owned();
                         let name = text(&block["name"]);
                         let tool = name.rsplit("__").next().unwrap_or(name).to_owned();
+                        if !coach_mcp::tools()
+                            .iter()
+                            .any(|one| qualified(one.name) == name)
+                        {
+                            events.push(TurnEvent::Failed(not_isolated()));
+                            return events;
+                        }
                         self.calls.insert(call.clone(), tool.clone());
                         events.push(TurnEvent::ToolStarted { call, tool });
                     }
@@ -280,7 +319,7 @@ mod tests {
             init(json!([qualified("get_rider"), "Bash"]), ours.clone()),
             init(json!([qualified("run_shell")]), ours.clone()),
             init(
-                json!([]),
+                json!([qualified("get_rider")]),
                 json!([{"name": "coach", "status": "connected"}, {"name": "mail"}]),
             ),
         ] {
@@ -292,6 +331,39 @@ mod tests {
             kind(&init(json!([]), json!([]))),
             Some(FailureKind::NoTools)
         );
+    }
+
+    #[test]
+    fn a_start_that_does_not_name_its_tools_is_refused() {
+        let ours = json!([{"name": "coach", "status": "connected"}]);
+        let renamed = json!({"type": "system", "subtype": "init", "session_id": "s",
+            "available_tools": ["Bash"], "mcp_servers": ours});
+        for line in [renamed, init(json!([]), ours)] {
+            assert_eq!(kind(&line), Some(FailureKind::NotIsolated), "{line}");
+        }
+    }
+
+    #[test]
+    fn nothing_is_taken_from_a_child_before_it_has_said_what_it_can_do() {
+        let ours = qualified("get_rider");
+        for line in [
+            json!({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Hi"}}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": ours}]}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Hi"}]}}),
+            json!({"type": "result", "is_error": false}),
+        ] {
+            assert_eq!(kind(&line), Some(FailureKind::NotIsolated), "{line}");
+        }
+        // A tool that is not the app's, whatever the start said.
+        let mut reading = Reading::default();
+        let servers = json!([{"name": "coach", "status": "connected"}]);
+        reading.read(&init(json!([ours]), servers));
+        let call = json!({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "t", "name": "Bash"}]}});
+        assert!(matches!(
+            reading.read(&call).pop(),
+            Some(TurnEvent::Failed(failure)) if failure.kind == FailureKind::NotIsolated
+        ));
     }
 
     #[test]
@@ -332,7 +404,10 @@ mod tests {
 
     #[test]
     fn usage_and_quota_are_passed_on() {
-        let mut reading = Reading::default();
+        let mut reading = Reading {
+            is_checked: true,
+            ..Reading::default()
+        };
         let quota = json!({"type": "rate_limit_event", "rate_limit_info": {
             "rateLimitType": "five_hour", "resetsAt": 1_800_000_000,
             "unifiedWindows": {"five_hour": {"utilization": 0.25}}}});

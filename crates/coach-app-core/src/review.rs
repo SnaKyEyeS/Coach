@@ -242,6 +242,8 @@ pub struct RideFigures {
     pub best_20_minutes_w: Option<f64>,
     /// Normalized power over FTP: 0.8 is 80 %.
     pub intensity: Option<f64>,
+    /// That in words: "80 % of FTP".
+    pub intensity_text: Option<String>,
     /// Load.
     pub load: Option<f64>,
     /// Work in kJ.
@@ -476,6 +478,9 @@ fn figures(record: &Ride, ride: &Replayed, efforts: &[Effort]) -> RideFigures {
         best_minute_w: best(0),
         best_20_minutes_w: best(1),
         intensity: facts.intensity,
+        intensity_text: facts
+            .intensity
+            .map(|share| format!("{:.0} % of FTP", share * 100.0)),
         load: facts.load,
         work_kj: facts.work_kj,
         cadence_rpm: facts.average_cadence,

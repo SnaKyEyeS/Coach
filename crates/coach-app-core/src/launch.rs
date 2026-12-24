@@ -2,26 +2,25 @@
 //! not know yet, finds a ride that was interrupted, and frees a trainer that a
 //! crash has left loaded.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::metrics::mean;
 use coach_core::model::{DeviceRole, Id, Ride};
-use coach_core::sample::Capability;
 use coach_core::units::Watts;
-use coach_devices::hub::{DeviceState, Link};
 use coach_record::journal::{Role, StepRecord, TargetRecord};
-use coach_record::recover::{FinaliseError, finalise};
+use coach_record::recover::{Content, examine};
 use coach_record::store::RideDir;
-use coach_record::{LONGEST_GAP, ReplayError, Ride as Replayed};
-use coach_store::{Area, IndexReport, Reindex};
+use coach_record::{LONGEST_GAP, Ride as Replayed};
+use coach_store::{Area, Reindex};
 use jiff::civil::DateTime;
 use jiff::tz::Offset;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
-use crate::app::{App, Core, lock};
+use crate::app::{App, Core};
 use crate::command::CarryOnFrom;
 use crate::context::RideContext;
 use crate::efforts::{self, Effort};
@@ -31,7 +30,7 @@ use crate::prepare::{DeviceReadiness, readiness, usual_source};
 use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
 use crate::review::by_step;
-use crate::ride::take_in;
+use crate::ride::{finish_what_was_left, free_as_soon_as_it_is_there, keep};
 use crate::view::format::{clock, length as in_words, when};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::Span;
@@ -117,19 +116,9 @@ pub(crate) fn start(app: &App) {
     tokio::spawn(async move {
         let Some(this) = core.upgrade() else { return };
         // Beside the queue of commands: with many new rides it takes a while.
-        let which = this.options.index_rides.then_some(Reindex::Changed);
         let indexed = spawn_blocking(move || {
-            let report = which.map_or_else(
-                || Ok(IndexReport::default()),
-                |which| this.store.index_rides(which),
-            );
-            match report {
-                Ok(report) => {
-                    for (ride, reason) in report.unreadable {
-                        this.notice(format!("The ride {ride} cannot be read: {reason}"));
-                    }
-                }
-                Err(error) => this.notice(format!("The rides cannot be looked at: {error}")),
+            if this.options.index_rides {
+                index(&this);
             }
             this.measure_data();
             if let Err(error) = ftp_test::find_past(&this) {
@@ -150,6 +139,23 @@ pub(crate) fn start(app: &App) {
     });
 }
 
+/// Brings the index in line with the rides on disk, and what hangs on it.
+fn index(core: &Core) {
+    let report = match core.store.index_rides(Reindex::Changed) {
+        Ok(report) => report,
+        Err(error) => {
+            core.notice(format!("The rides cannot be looked at: {error}"));
+            return;
+        }
+    };
+    for (ride, reason) in report.unreadable {
+        core.notice(format!("The ride {ride} cannot be read: {reason}"));
+    }
+    if let Err(error) = finish_what_was_left(core, &report.added) {
+        core.notice(error.to_string());
+    }
+}
+
 /// Looks for interrupted rides now: before anything else can start one.
 fn find_unfinished(app: &App) {
     let core = app.core();
@@ -161,12 +167,22 @@ fn find_unfinished(app: &App) {
         }
     };
     let mut unfinished = Vec::new();
-    let mut trainer = None;
+    // Those that are known to be owed a release. The journal of the last ride names
+    // one as well, should the file with them be lost.
+    let debts = core.hub.debts().all();
+    let mut trainers: BTreeSet<String> = debts.into_iter().map(|debt| debt.address).collect();
+    let mut is_latest = true;
     for dir in dirs.into_iter().rev() {
         match look_at(core, &dir) {
-            Ok(Some((ride, commanded))) => {
-                unfinished.push(ride);
-                trainer = trainer.or(commanded);
+            Ok(Some(found)) => {
+                if std::mem::take(&mut is_latest) {
+                    trainers.extend(found.trainer);
+                }
+                if found.is_over {
+                    save_what_is_over(app, dir);
+                } else {
+                    unfinished.push(found.ride);
+                }
             }
             // Not a second was ridden: as a ride that ends so, it leaves nothing.
             Ok(None) => match delete(&dir) {
@@ -187,8 +203,41 @@ fn find_unfinished(app: &App) {
     core.states
         .launch
         .change(|state| state.unfinished = unfinished.into());
-    if let Some(address) = trainer {
-        tokio::spawn(free_trainer(Arc::downgrade(core), address));
+    for address in trainers {
+        tokio::spawn(free_as_soon_as_it_is_there(Arc::downgrade(core), address));
+    }
+}
+
+/// A ride that had come to its end when the app stopped: there is nothing to decide.
+fn save_what_is_over(app: &App, dir: RideDir) {
+    let saved = app.submit(move |core| {
+        if let Err(error) = keep(core, &dir) {
+            core.notice(format!(
+                "The ride {} is over and could not be saved: {error}",
+                name_of(&dir)
+            ));
+            offer(core, &dir);
+        }
+        Ok(())
+    });
+    saved.forget();
+}
+
+/// Has the rider decide on a ride that could not be brought to its end, as on one
+/// that was interrupted.
+pub(crate) fn offer(core: &Core, dir: &RideDir) {
+    match look_at(core, dir) {
+        Ok(Some(found)) => core.states.launch.change(|state| {
+            let others = state.unfinished.iter();
+            let others = others.filter(|ride| ride.directory != found.ride.directory);
+            state.unfinished = std::iter::once(&found.ride)
+                .chain(others)
+                .cloned()
+                .collect();
+        }),
+        // Its files stay where they are, and are looked at again at the next start.
+        Ok(None) => {}
+        Err(error) => core.notice(format!("The ride {} cannot be read: {error}", name_of(dir))),
     }
 }
 
@@ -203,16 +252,22 @@ fn delete(dir: &RideDir) -> Result<()> {
     RideContext::delete(dir).map_err(fail)
 }
 
-/// The ride in a directory with the address of the trainer it commanded; `None`
-/// if nothing was ridden.
-fn look_at(core: &Core, dir: &RideDir) -> Result<Option<(UnfinishedRide, Option<String>)>> {
-    let fail = |error: &dyn std::fmt::Display| AppError::Ride(error.to_string());
-    let mut journal = dir.read_journal().map_err(|error| fail(&error))?;
-    let ride = match Replayed::read(&mut journal) {
-        Ok(ride) => ride,
-        Err(ReplayError::NothingRecorded) => return Ok(None),
-        Err(error) => return Err(fail(&error)),
+/// A ride that was not brought to its end.
+struct Found {
+    ride: UnfinishedRide,
+    /// The address of the trainer it commanded.
+    trainer: Option<String>,
+    /// Nothing more is to come: only what the app does afterwards is missing.
+    is_over: bool,
+}
+
+/// The ride in a directory; `None` if nothing was ridden.
+fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
+    let ride = match examine(dir).map_err(|error| AppError::Ride(error.to_string()))? {
+        Content::Ride(ride) => ride,
+        Content::Nothing => return Ok(None),
     };
+    let is_over = ride.finished.is_some();
     let header = &ride.header;
     let trainer = header
         .devices
@@ -231,7 +286,11 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<(UnfinishedRide, Option<
     let since = core.now().timestamp().duration_since(interrupted_at);
     let longest = SignedDuration::try_from(LONGEST_GAP).unwrap_or(SignedDuration::MAX);
     let context = RideContext::of(dir);
-    let cannot_carry_on = if context.is_none() {
+    let cannot_carry_on = if is_over {
+        Some("It had come to its end.".to_owned())
+    } else if ride.is_start_missing {
+        Some("The beginning of its recording is missing.".to_owned())
+    } else if context.is_none() {
         Some("It is not known what was ridden.".to_owned())
     } else if since > longest {
         Some("It was interrupted more than a day ago.".to_owned())
@@ -255,8 +314,8 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<(UnfinishedRide, Option<
     let powers: Vec<_> = ride.seconds().map(|second| second.power).collect();
     let strip: Vec<Stretch> = steps.iter().map(stretch).collect();
     let started_at = offset.to_datetime(at(ride.started_at));
-    Ok(Some((
-        UnfinishedRide {
+    Ok(Some(Found {
+        ride: UnfinishedRide {
             directory: name_of(dir),
             title: workout.map_or_else(|| "Free ride".to_owned(), |w| w.name.clone()),
             when: when(started_at, offset.to_datetime(interrupted_at)),
@@ -282,7 +341,8 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<(UnfinishedRide, Option<
             ),
         },
         trainer,
-    )))
+        is_over,
+    }))
 }
 
 fn needs_trainer(context: Option<&RideContext>, ftp: i16) -> bool {
@@ -334,8 +394,8 @@ fn places(ride: &Replayed, steps: &[StepRecord]) -> Vec<CarryOnPlace> {
         from: CarryOnFrom::SameSecond,
         label: format!("At {at}, where it stopped"),
         text: format!(
-            "The ride goes on where the recording stops, {at} in, once you say so, and the power \
-             comes back gently. The time in between is kept as a pause in the same ride."
+            "The ride goes on where the recording stops, {at} in, as soon as you pedal, and the \
+             power comes back gently. The time in between is kept as a pause in the same ride."
         ),
     }];
     let last = ride.laps().last();
@@ -423,47 +483,6 @@ fn reached(ride: &Replayed, steps: &[StepRecord], planned: Duration) -> f32 {
     (before + within).div_duration_f32(planned)
 }
 
-/// Frees the trainer of an interrupted ride as soon as it is connected: it still
-/// holds what it was told, and the new process does not know (decision 162).
-async fn free_trainer(core: std::sync::Weak<Core>, address: String) {
-    let is_it = |state: &DeviceState| {
-        state.known.address == address
-            && state.link == Link::Connected
-            && state.can(Capability::TrainerControl)
-    };
-    let source = {
-        let Some(mut states) = core.upgrade().map(|core| core.hub.states()) else {
-            return;
-        };
-        let Ok(states) = states.wait_for(|states| states.iter().any(is_it)).await else {
-            return;
-        };
-        let state = states.iter().find(|state| is_it(state));
-        let Some(source) = state.map(|state| state.source) else {
-            return;
-        };
-        source
-    };
-    let Some(core) = core.upgrade() else { return };
-    let _held = core.trainer.lock().await;
-    if lock(&core.ride).is_some() {
-        // A ride has the trainer, or will in a moment: it frees it itself.
-        return;
-    }
-    let Ok(lease) = core.hub.lease(source).await else {
-        return;
-    };
-    // Without the control a release would be taken for needless.
-    let asked = lease.control().request_control().await;
-    let released = lease.release().await;
-    if let Err(error) = asked.and(released.map(|_| ())) {
-        core.urgent(format!(
-            "The trainer may still hold the power of the interrupted ride, it could not be \
-             released: {error}. Unplug it for a moment."
-        ));
-    }
-}
-
 impl App {
     /// What was found when the app started.
     #[must_use]
@@ -475,14 +494,7 @@ impl App {
     pub fn save_unfinished(&self, directory: &str) -> Reply<Id<Ride>> {
         let dir = self.ride_directory(directory);
         self.submit(move |core| {
-            match finalise(&dir) {
-                Ok(_) => {}
-                Err(FinaliseError::StillRecording) => {
-                    return Err(AppError::NotNow("The ride is being recorded."));
-                }
-                Err(error) => return Err(AppError::Ride(error.to_string())),
-            }
-            let id = take_in(core, &dir, RideContext::of(&dir).as_ref())?;
+            let id = keep(core, &dir)?;
             decided(core, &dir);
             Ok(id)
         })

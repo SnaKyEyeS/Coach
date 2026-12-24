@@ -113,7 +113,7 @@ pub enum Remedy {
     Wait,
     /// Install Claude Code, then look again. Today that needs a terminal.
     Install,
-    /// Sign in to Claude Code: in a terminal, or with the chat's `sign_in`.
+    /// Sign in to Claude Code, with the chat's `sign_in`.
     SignIn,
     /// See the Claude account's plan and billing.
     CheckAccount,
@@ -121,6 +121,8 @@ pub enum Remedy {
     ChooseModel,
     /// Have the chat started again (the host's `restart`).
     Restart,
+    /// Begin a new conversation.
+    NewConversation,
     /// Nothing but telling whoever looks after the app.
     Report,
 }
@@ -153,6 +155,8 @@ pub enum FailureKind {
     NoTools,
     /// A turn is running already.
     Busy,
+    /// The coach has used its tools more often than is allowed.
+    TooMuch,
     /// The app could not keep or read the conversation.
     Storage,
 }
@@ -161,6 +165,7 @@ impl FailureKind {
     fn remedy(self) -> Remedy {
         match self {
             Self::NotRunning => Remedy::Restart,
+            Self::TooMuch => Remedy::TryAgain,
             Self::NotInstalled => Remedy::Install,
             Self::NotLoggedIn => Remedy::SignIn,
             Self::NoPlan => Remedy::CheckAccount,

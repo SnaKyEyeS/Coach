@@ -85,7 +85,10 @@ pub(super) struct Peripheral {
     /// are accepted without any effect.
     pub(super) fixed_answers: HashMap<u8, ResultCode>,
     pub(super) response_delay: Duration,
-    pub(super) failing_subscriptions: Vec<u16>,
+    /// How many more subscriptions to each characteristic fail.
+    pub(super) failing_subscriptions: HashMap<Uuid, u32>,
+    /// What the crank counter reads for good.
+    pub(super) stuck_crank: Option<(u16, u16)>,
     pub(super) muted: bool,
     pub(super) connect_delay: Duration,
 }
@@ -161,7 +164,8 @@ impl Peripheral {
             failing_writes: 0,
             fixed_answers: HashMap::new(),
             response_delay: RESPONSE_DELAY,
-            failing_subscriptions: Vec::new(),
+            failing_subscriptions: HashMap::new(),
+            stuck_crank: None,
             muted: false,
             connect_delay: Duration::ZERO,
         }
@@ -325,11 +329,11 @@ impl Peripheral {
         &mut self,
         id: CharacteristicId,
     ) -> Result<Notifications, TransportError> {
-        if self
-            .failing_subscriptions
-            .iter()
-            .any(|&c| uuid16(c) == id.characteristic)
+        if let Some(left) = self.failing_subscriptions.get_mut(&id.characteristic)
+            && *left > 0
         {
+            // "Always" does not run out in the life of a test.
+            *left -= 1;
             return Err(TransportError::Backend(
                 "insufficient authentication".into(),
             ));
@@ -502,7 +506,7 @@ impl Peripheral {
         let power =
             ((rider.power * PEDAL_GAIN).round() as i16).saturating_add(self.noise.jitter(4));
         let balance = (99 + self.noise.jitter(2)) as u8;
-        let (revolutions, time) = rider.crank();
+        let (revolutions, time) = self.stuck_crank.unwrap_or_else(|| rider.crank());
         // Balance with left reference, crank data.
         let mut data = 0x0023u16.to_le_bytes().to_vec();
         data.extend(power.to_le_bytes());

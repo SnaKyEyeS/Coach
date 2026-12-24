@@ -21,9 +21,7 @@
 //! # Never twice
 //!
 //! The attempt is noted before anything is sent. If then the answer is lost, or the
-//! app with it, the next attempt knows that the thing may be there and has the
-//! platform look for it by the app's identifier
-//! ([`SessionUpload::may_exist`]). A ride's file is known again by the platform itself,
+//! app with it, the next attempt looks for the thing by the app's identifier. A ride's file is known again by the platform itself,
 //! and one that was sent is not sent again.
 //!
 //! # Both sides
@@ -45,7 +43,7 @@ use coach_record::store::{RideDir, Upload};
 use coach_store::imports::ORIGINAL_FILE;
 use coach_store::{Reader, Store, Writer};
 use jiff::Timestamp;
-use jiff::civil::Date;
+use jiff::civil::{Date, date};
 
 use crate::platform::{
     PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionUpload, SyncTarget,
@@ -62,6 +60,8 @@ const FIRST_WAIT: Duration = Duration::from_secs(60);
 const LONGEST_WAIT: Duration = Duration::from_secs(6 * 3600);
 /// After too many requests, if the server does not say.
 const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
+/// Days between which every entry of a calendar lies.
+const ALWAYS: (Date, Date) = (date(2000, 1, 1), date(2100, 1, 1));
 
 /// Where a thing stands on a platform, for the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,7 +181,6 @@ enum Task {
     },
     Session {
         session: PlannedSession,
-        may_exist: bool,
     },
     Delete,
     /// There is nothing to be sent.
@@ -192,8 +191,8 @@ enum Sent {
     Ride(SentRide),
     Session(Box<Agreed>, RemoteSession),
     Deleted,
-    /// It is different there, and nothing was done.
-    Held,
+    /// It is different there, and nothing was done. What it is called there.
+    Held(Option<String>),
 }
 
 impl SyncQueue {
@@ -291,8 +290,6 @@ impl SyncQueue {
 
     /// Notes that something is not to be there. A session is deleted there, a ride is
     /// only not sent any more: what the rider has published he takes back himself.
-    /// For a session that was deleted here, only when the rider wants that: see
-    /// [`Difference::DeletedHere`].
     ///
     /// # Errors
     /// [`coach_store::Error`].
@@ -318,9 +315,9 @@ impl SyncQueue {
     }
 
     /// Notes everything that has to be sent for the calendar there to be as it is here,
-    /// from one day to another: sessions that are new or have changed. Sessions done or
-    /// skipped stay there as they are, and so do those that were deleted here. Returns
-    /// how many were noted.
+    /// from one day to another: sessions that are new or have changed, and those that were
+    /// deleted here, on whatever day. Sessions done or skipped stay there as they are.
+    /// Returns how many were noted.
     ///
     /// # Errors
     /// [`coach_store::Error`].
@@ -355,18 +352,57 @@ impl SyncQueue {
                     }
                     continue;
                 }
-                // What was refused is not tried again until it changes: its hash is
-                // kept for that.
-                let known = state
-                    .content_hash
-                    .as_deref()
-                    .and_then(|hash| hash.split('.').next());
-                if state.pending.is_none() && known != Some(&hash_of(&session.data)) {
+                if state.pending.is_none() && !is_as_sent(&state, &session.data) {
                     enqueue(writer, state, SyncOperation::Push)?;
                     count += 1;
                 }
             }
-            Ok(count)
+            Ok(count + self.delete_there(writer, is_held)?)
+        })
+    }
+
+    /// How many sessions [`send_calendar`](Self::send_calendar) would send, were it asked;
+    /// for those it would delete see [`count_deleted`](Self::count_deleted).
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn count_calendar(
+        &self,
+        reader: &Reader<'_>,
+        first: Date,
+        last: Date,
+    ) -> Result<usize, coach_store::Error> {
+        let mut count = 0;
+        for session in reader.sessions_between(first, last)? {
+            let state = self.state(reader, EntityLink::Session(session.id))?;
+            if session.data.status == SessionStatus::Planned
+                && (state.pending.is_some() || !is_as_sent(&state, &session.data))
+            {
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    /// Takes back whatever waits: nothing of it goes there any more unless it is asked for
+    /// again. For an account that is left. What is there already stays known, so that
+    /// nothing is sent a second time should the rider come back to it.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn take_back_all(&self) -> Result<(), coach_store::Error> {
+        self.store.write(|writer| {
+            for record in writer.sync_waiting(self.key())? {
+                let mut state = record.data;
+                if state.remote_id.is_none() && state.last_sync.is_none() {
+                    writer.delete(record.id)?;
+                    continue;
+                }
+                state.pending = None;
+                state.last_error = None;
+                writer.set_sync_state(state)?;
+            }
+            Ok(())
         })
     }
 
@@ -429,14 +465,24 @@ impl SyncQueue {
             waiting.retain(|state| is_wanted(state.data.entity));
             Ok(waiting)
         };
+        // What of ours is there, read once if it is asked.
+        let mut entries: Option<Vec<RemoteSession>> = None;
         for waiting in waiting()? {
             if !is_wanted(waiting.data.entity) {
                 continue;
             }
-            let Some(job) = self.begin(&waiting)? else {
-                continue;
+            let job = match self.begin(&waiting) {
+                Ok(Some(job)) => job,
+                Ok(None) => continue,
+                // One thing that cannot be read holds up nothing but itself.
+                Err(coach_store::Error::Unreadable { what, .. }) => {
+                    self.hold_unreadable(&waiting, what)?;
+                    report.failed += 1;
+                    continue;
+                }
+                Err(error) => return Err(error),
             };
-            let result = self.carry_out(&job);
+            let result = self.carry_out(&job, &mut entries);
             let halt = match &result {
                 Ok(_) => {
                     failures = 0;
@@ -473,6 +519,30 @@ impl SyncQueue {
         Ok(report)
     }
 
+    /// Leaves something waiting that cannot be read here, and says so. It is tried again
+    /// now and then: another build of the app may read it.
+    fn hold_unreadable(
+        &self,
+        waiting: &Record<SyncState>,
+        what: &str,
+    ) -> Result<(), coach_store::Error> {
+        self.store.write(|writer| {
+            let Some(record) = writer.find(waiting.id)? else {
+                return Ok(());
+            };
+            let mut state = record.data;
+            let later = writer.now().checked_add(LONGEST_WAIT).ok();
+            if let Some(pending) = &mut state.pending {
+                pending.not_before = later;
+            }
+            state.last_error = Some(format!(
+                "this {what} cannot be read on this computer, so it is held back"
+            ));
+            writer.set_sync_state(state)?;
+            Ok(())
+        })
+    }
+
     /// Notes the attempt and gathers what is to be sent; `None` if it is not due, or
     /// not wanted any more.
     fn begin(&self, waiting: &Record<SyncState>) -> Result<Option<Job>, coach_store::Error> {
@@ -488,8 +558,8 @@ impl SyncQueue {
             if pending.not_before.is_some_and(|time| time > now) {
                 return Ok(None);
             }
-            // A session deleted here since: whether it is to go there, too, is the
-            // rider's to say.
+            // A session deleted here since: whether it can go there, too, is seen when
+            // both sides are compared.
             if pending.operation == SyncOperation::Push
                 && matches!(state.entity, EntityLink::Session(_))
                 && !writer.exists(&state.entity)?
@@ -502,11 +572,19 @@ impl SyncQueue {
                 }
                 return Ok(None);
             }
-            let may_exist = pending.attempts > 0;
+            let is_first = pending.attempts == 0;
             let operation = pending.operation;
             pending.attempts += 1;
             pending.not_before = None;
-            let task = self.task(writer, &state, operation, may_exist)?;
+            let task = self.task(writer, &state, operation)?;
+            if let Task::Session { session } = &task
+                && is_first
+                && state.remote_id.is_none()
+                && let Ok(text) = self.target.text_of(session)
+            {
+                // If the answer is lost, this tells what is there from what was made of it.
+                state.content_hash = Some(Agreed::to_be_sent(session, &text).to_string());
+            }
             let state = writer.set_sync_state(state)?.data;
             Ok(Some(Job { state, task }))
         })
@@ -517,14 +595,12 @@ impl SyncQueue {
         reader: &Reader<'_>,
         state: &SyncState,
         operation: SyncOperation,
-        may_exist: bool,
     ) -> Result<Task, coach_store::Error> {
         Ok(match (state.entity, operation) {
             (EntityLink::Session(_), SyncOperation::Remove) => Task::Delete,
             (EntityLink::Session(id), SyncOperation::Push) => match reader.find(id)? {
                 Some(record) => Task::Session {
                     session: record.data,
-                    may_exist,
                 },
                 None => Task::Nothing,
             },
@@ -551,9 +627,34 @@ impl SyncQueue {
         })
     }
 
-    fn carry_out(&self, job: &Job) -> Result<Sent, PlatformError> {
+    /// What is there of a session, whether it is known by what it is called there or only
+    /// by our own name for it.
+    fn entry(
+        &self,
+        job: &Job,
+        external_id: &str,
+        entries: &mut Option<Vec<RemoteSession>>,
+    ) -> Result<Option<RemoteSession>, PlatformError> {
+        let Some(source) = self.target.session_source() else {
+            return Ok(None);
+        };
+        if let Some(id) = &job.state.remote_id {
+            return source.session(id);
+        }
+        let entries = match entries {
+            Some(entries) => entries,
+            None => entries.insert(source.sessions(ALWAYS.0, ALWAYS.1)?),
+        };
+        let is_it = |entry: &&RemoteSession| entry.external_id.as_deref() == Some(external_id);
+        Ok(entries.iter().find(is_it).cloned())
+    }
+
+    fn carry_out(
+        &self,
+        job: &Job,
+        entries: &mut Option<Vec<RemoteSession>>,
+    ) -> Result<Sent, PlatformError> {
         let external_id = external_id(job.state.entity);
-        let id = job.state.remote_id.as_deref();
         match &job.task {
             Task::Ride {
                 name,
@@ -572,14 +673,23 @@ impl SyncQueue {
                 };
                 self.target.push_ride(&ride).map(Sent::Ride)
             }
-            Task::Session { session, may_exist } => {
-                if self.is_different_there(&job.state, Some(session))? {
-                    return Ok(Sent::Held);
+            Task::Session { session } => {
+                let entry = self.entry(job, &external_id, entries)?;
+                let id = entry.as_ref().map(|entry| entry.id.clone());
+                if self.is_different_there(&job.state, Some(session), entry.clone()) {
+                    return Ok(Sent::Held(id));
+                }
+                let agreed = job.state.content_hash.as_deref().and_then(Agreed::parse);
+                if job.state.remote_id.is_none()
+                    && let (Some(entry), Some(agreed)) = (&entry, agreed)
+                    && agreed.ours == hash_of(session)
+                {
+                    // It has arrived, and only the answer was lost.
+                    return Ok(Sent::Session(Box::new(agreed), entry.clone()));
                 }
                 let remote = self.target.upsert_session(&SessionUpload {
                     external_id: &external_id,
-                    id,
-                    may_exist: *may_exist,
+                    id: id.as_deref().or(job.state.remote_id.as_deref()),
                     session,
                 })?;
                 Ok(Sent::Session(
@@ -588,12 +698,17 @@ impl SyncQueue {
                 ))
             }
             Task::Delete => {
-                if self.is_different_there(&job.state, None)? {
-                    return Ok(Sent::Held);
+                let entry = self.entry(job, &external_id, entries)?;
+                let id = entry.as_ref().map(|entry| entry.id.clone());
+                if self.is_different_there(&job.state, None, entry) {
+                    return Ok(Sent::Held(id));
+                }
+                if id.is_none() && self.target.session_source().is_some() {
+                    return Ok(Sent::Deleted);
                 }
                 let session = SessionRef {
                     external_id: &external_id,
-                    id,
+                    id: id.as_deref().or(job.state.remote_id.as_deref()),
                 };
                 self.target.delete_session(&session).map(|()| Sent::Deleted)
             }
@@ -625,7 +740,8 @@ impl SyncQueue {
             let sent_operation = job.state.pending.as_ref().map(|pending| pending.operation);
             let is_changed_mind = state.pending.as_ref().map(|p| p.operation) != sent_operation;
             let outcome = match result {
-                Ok(Sent::Held) => {
+                Ok(Sent::Held(id)) => {
+                    state.remote_id = id.or(state.remote_id);
                     if !is_changed_mind {
                         state.pending = None;
                     }
@@ -693,6 +809,14 @@ enum Outcome {
     Held,
     Refused,
     Failed,
+}
+
+/// Whether a session is as it was sent last. One that was refused counts as sent: it is
+/// not tried again until it changes, and its hash is kept for that.
+fn is_as_sent(state: &SyncState, session: &PlannedSession) -> bool {
+    let hash = state.content_hash.as_deref();
+    let ours = hash.and_then(|hash| hash.split('.').next());
+    ours == Some(&*hash_of(session))
 }
 
 /// Whether trying again later makes sense.

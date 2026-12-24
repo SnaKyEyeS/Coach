@@ -2,12 +2,17 @@
 
 use std::time::Duration;
 
+use coach_app_core::App;
+use coach_app_core::AppError;
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_ANSWER_WAIT;
 use coach_core::model::{
     Change, Draft, EntityLink, Id, Plan, PlanFile, Proposal, ProposalStatus, Ride,
 };
 use coach_core::problem::Validate as _;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -245,8 +250,66 @@ async fn decided(call: &Call, id: Id<Proposal>) -> Option<ProposalCard> {
     }
 }
 
+/// Days after which a proposal of the coach is no longer worth deciding on.
+const WORTH_DAYS: i64 = 14;
+
+/// When a proposal runs out: after [`WORTH_DAYS`], and for one that puts a session
+/// on a day, at the end of that day, so that accepting it late cannot put it into
+/// the past.
+fn expiry(today: Date, changes: &[Change]) -> Result<Timestamp, ToolError> {
+    let days = changes.iter().filter_map(|change| match change {
+        Change::CreateSession(session) | Change::ReplaceSession { session, .. } => {
+            Some(session.date)
+        }
+        Change::MoveSession { to, .. } => Some(*to),
+        _ => None,
+    });
+    let last = today.saturating_add(WORTH_DAYS.days());
+    let day = days
+        .filter(|day| *day >= today)
+        .min()
+        .map_or(last, |day| day.min(last));
+    let end = day
+        .tomorrow()
+        .and_then(|day| day.to_zoned(TimeZone::system()));
+    end.map(|end| end.timestamp())
+        .map_err(|error| ToolError::new(format!("the day is out of range: {error}")))
+}
+
+/// Whether the change adds something that was not there: carried out twice, it is
+/// there twice.
+fn is_creation(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::CreateSession(_) | Change::CreateWorkout(_) | Change::CreatePlan(_)
+    )
+}
+
+/// Refuses a draft whose every creation already waits for the rider.
+fn check_not_waiting(app: &App, draft: &Draft) -> Result<(), ToolError> {
+    if !draft.changes.iter().all(is_creation) {
+        return Ok(());
+    }
+    let waiting = app
+        .store()
+        .read(|reader| reader.all::<Proposal>())
+        .map_err(AppError::from)?;
+    let same = waiting.iter().find(|one| {
+        one.data.status == ProposalStatus::Pending && one.data.draft.changes == draft.changes
+    });
+    match same {
+        Some(one) => Err(ToolError::new(format!(
+            "the same proposal already waits for the rider ({}): do not make it again",
+            one.id
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// Puts a draft to the rider and says what became of it.
-async fn put(call: Call, draft: Draft) -> Result<Done, ToolError> {
+async fn put(call: Call, mut draft: Draft) -> Result<Done, ToolError> {
+    draft.expires_at = Some(expiry(call.today(), &draft.changes)?);
+    check_not_waiting(&call.app, &draft)?;
     let proposed = call.app.propose_as_coach(draft).await?;
     let id = proposed.id;
     let waited = if proposed.status == ProposalStatus::Pending {

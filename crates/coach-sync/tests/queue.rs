@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coach_core::model::{
-    EntityLink, Id, PlannedSession, Record, Ride, SessionStatus, Source, SyncOperation, SyncState,
+    Change, Draft, EntityLink, Id, PlannedSession, Proposal, Record, Ride, SessionStatus, Source,
+    SyncOperation, SyncState,
 };
 use coach_core::units::Instant;
 use coach_core::workout::{Step, Target, Workout};
@@ -107,6 +108,10 @@ impl SyncTarget for Fake {
         Some(self)
     }
 
+    fn text_of(&self, session: &PlannedSession) -> Result<String, PlatformError> {
+        Ok(format!("<p>{}</p>", session.notes))
+    }
+
     fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
         self.serve(format!("ride {}", ride.name), || {
             let mut rides = self.rides.lock().unwrap();
@@ -132,18 +137,10 @@ impl SyncTarget for Fake {
                 return Err(PlatformError::Refused("bad title".to_owned()));
             }
             let mut sessions = self.sessions.lock().unwrap();
-            let twin = sessions
-                .values()
-                .find(|s| s.external_id.as_deref() == Some(upload.external_id));
             let found = upload
                 .id
                 .map(str::to_owned)
                 .filter(|id| sessions.contains_key(id));
-            // Only one that is told to looks for a twin.
-            let found = found.or_else(|| {
-                twin.filter(|_| upload.may_exist)
-                    .map(|twin| twin.id.clone())
-            });
             let id = found.unwrap_or_else(|| format!("e{}", sessions.len() + 1));
             let session = RemoteSession {
                 id: id.clone(),
@@ -262,6 +259,22 @@ impl Bench {
         assert_eq!(self.run().done, 1);
         self.fake.log();
         id
+    }
+
+    /// Deletes a session in a way that can be undone.
+    fn propose_away(&self, id: Id<PlannedSession>) -> Id<Proposal> {
+        let draft = Draft {
+            changes: vec![Change::RemoveSession { id, revision: None }],
+            reason: "Rest.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        let made = self.store.write(|w| {
+            let made = w.propose(Source::Coach, draft)?;
+            w.accept(made.id, "")
+        });
+        made.unwrap().id
     }
 
     fn ride(&self) -> Record<Ride> {
@@ -517,15 +530,95 @@ fn the_calendar_follows_what_is_planned_here() {
     // What the platform is not told of makes no difference.
     bench.edit(kept, |s| s.status = SessionStatus::Skipped);
     assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
-    // Deleted here, it stays there until the rider says otherwise.
+    // Deleted here, it is deleted there; the one that was skipped stays.
     bench.store.write(|w| w.delete(gone)).unwrap();
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.only().title, "Kept");
     assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
-    assert_eq!(bench.run(), RunReport::default());
-    assert_eq!(bench.fake.sessions.lock().unwrap().len(), 2);
 }
 
 #[test]
-fn what_was_deleted_here_waits_for_the_rider() {
+fn what_was_deleted_here_is_deleted_there_if_it_is_as_it_was() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let gone = |bench: &Bench| {
+        bench
+            .store
+            .read(|reader| bench.queue.count_deleted(reader))
+            .unwrap()
+    };
+    assert_eq!(gone(&bench), 0);
+    bench.store.write(|w| w.delete(id)).unwrap();
+    assert_eq!(gone(&bench), 1);
+    // Comparing alone does nothing.
+    assert_eq!(
+        bench
+            .queue
+            .compare(bench.fake.as_ref(), FIRST, LAST)
+            .unwrap(),
+        []
+    );
+    assert_eq!(bench.run(), RunReport::default());
+    // It is looked at once more right before.
+    assert_eq!(bench.differences(), []);
+    bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    assert_eq!(bench.run().held, 1);
+    assert_eq!(bench.fake.only().title, "Theirs");
+    let differences = bench.differences();
+    assert!(matches!(
+        differences[..],
+        [Difference::DeletedHere {
+            is_changed_there: true,
+            ..
+        }]
+    ));
+    bench.fake.edit(|s| s.title = "Long ride".to_owned());
+    assert_eq!(bench.differences(), []);
+
+    // One that the platform does not let go is told, and not tried for ever.
+    let refused = PlatformError::Refused("it is locked".to_owned());
+    bench.fake.log();
+    bench.fake.fail(&[Fault::Before(refused)]);
+    assert_eq!(bench.run().refused, 1);
+    for _ in 0..2 {
+        let differences = bench.differences();
+        assert!(matches!(
+            differences[..],
+            [Difference::DeletedHere {
+                is_changed_there: false,
+                ..
+            }]
+        ));
+        assert_eq!(bench.run(), RunReport::default());
+    }
+    assert_eq!(bench.fake.log(), ["delete"]);
+    // As he says.
+    bench.queue.keep_ours(&bench.differences()[0]).unwrap();
+    assert_eq!(bench.run().done, 1);
+    assert!(bench.fake.sessions.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_text_left_to_the_rider_is_not_deleted_unasked() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench
+        .fake
+        .edit(|s| s.description = "his own steps".to_owned());
+    bench.queue.take_theirs(&bench.differences()[0]).unwrap();
+    assert_eq!(bench.differences(), []);
+    bench.store.write(|w| w.delete(id)).unwrap();
+    assert!(matches!(
+        bench.differences()[..],
+        [Difference::DeletedHere { .. }]
+    ));
+    assert_eq!(bench.run(), RunReport::default());
+    assert_eq!(bench.fake.only().description, "his own steps");
+}
+
+#[test]
+fn what_was_deleted_here_and_changed_there_waits_for_the_rider() {
     for (take_theirs, left) in [(true, 1), (false, 0)] {
         let bench = Bench::new();
         let id = bench.synced();
@@ -533,10 +626,11 @@ fn what_was_deleted_here_waits_for_the_rider() {
         bench.edit(id, |s| s.title = "Longer ride".to_owned());
         bench.queue.send_session(id).unwrap();
         bench.store.write(|w| w.delete(id)).unwrap();
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
         assert_eq!(bench.run(), RunReport::default());
         let differences = bench.differences();
         assert!(
-            matches!(&differences[..], [Difference::DeletedHere { session, theirs }] if *session == id && theirs.title == "Long ride")
+            matches!(&differences[..], [Difference::DeletedHere { session, theirs, is_changed_there: true }] if *session == id && theirs.title == "Theirs")
         );
         assert_eq!(bench.differences(), differences);
         bench.run();
@@ -773,25 +867,115 @@ fn a_change_there_waits_for_the_rider() {
 }
 
 #[test]
-fn steps_changed_there_are_not_taken_over() {
+fn steps_rewritten_there_are_only_replaced_if_the_rider_says_so() {
+    // Moved and rewritten there; moved to the same day here, by hand or by taking it over.
+    for by_hand in [true, false] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        let day = date(2026, 12, 28);
+        let steps = "- 10m 50%";
+        bench
+            .fake
+            .edit(|s| (s.date, s.description) = (day, steps.to_owned()));
+        if by_hand {
+            bench.edit(id, |s| s.move_to(day));
+        } else {
+            let differences = bench.differences();
+            assert!(matches!(
+                differences[0],
+                Difference::ChangedThere {
+                    is_text_changed: true,
+                    ..
+                }
+            ));
+            bench.queue.take_theirs(&differences[0]).unwrap();
+            assert_eq!(bench.session(id).date, day);
+        }
+        for _ in 0..3 {
+            let differences = bench.differences();
+            assert!(
+                matches!(
+                    differences[..],
+                    [Difference::ChangedThere {
+                        is_text_changed: true,
+                        ..
+                    } | Difference::ChangedBoth {
+                        is_text_changed: true,
+                        ..
+                    }]
+                ),
+                "{differences:?}"
+            );
+            bench.run();
+            assert_eq!(bench.fake.only().description, steps);
+        }
+        // Also if it is asked to be sent without having been compared.
+        bench.queue.send_session(id).unwrap();
+        assert_eq!(bench.run().held, 1);
+        assert_eq!(bench.fake.only().description, steps);
+
+        bench.queue.keep_ours(&bench.differences()[0]).unwrap();
+        bench.run();
+        assert_eq!(bench.fake.only().description, "<p></p>");
+        assert_eq!(bench.differences(), []);
+    }
+}
+
+#[test]
+fn after_a_lost_answer_nothing_is_replaced_blind() {
+    // What is there is what was sent: nothing is sent again.
+    let bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    bench.fake.fail(&[Fault::After(no_answer())]);
+    bench.run();
+    bench.fake.log();
+    bench.wait(60);
+    assert_eq!(bench.run().done, 1);
+    assert!(bench.fake.log().is_empty());
+    assert_eq!(bench.differences(), []);
+
+    // It was changed there in between: the rider says what becomes of it.
+    let bench = Bench::new();
+    let id = bench.plan("Long ride", DAY);
+    bench.queue.send_session(id).unwrap();
+    bench.fake.fail(&[Fault::After(no_answer())]);
+    bench.run();
+    bench.fake.edit(|s| s.description = "- 10m 50%".to_owned());
+    bench.edit(id, |s| s.title = "Longer ride".to_owned());
+    bench.wait(60);
+    assert_eq!(bench.run().held, 1);
+    assert_eq!(bench.fake.only().description, "- 10m 50%");
+    let differences = bench.differences();
+    assert!(
+        matches!(&differences[..], [Difference::ChangedBoth { session, is_text_changed: true, .. }] if *session == id),
+        "{differences:?}"
+    );
+    bench.run();
+    assert_eq!(bench.fake.only().title, "Long ride");
+    bench.queue.keep_ours(&differences[0]).unwrap();
+    bench.run();
+    assert_eq!(bench.fake.only().title, "Longer ride");
+    assert_eq!(bench.fake.sessions.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn an_entry_of_ours_that_nobody_remembers_is_not_replaced_blind() {
+    // Left there by the rider, changed there, and wanted here again.
     let bench = Bench::new();
     let id = bench.synced();
-    bench
-        .fake
-        .edit(|s| (s.date, s.description) = (date(2026, 12, 28), "- 10m 50%".to_owned()));
-    let differences = bench.differences();
-    assert!(matches!(
-        differences[0],
-        Difference::ChangedThere {
-            is_text_changed: true,
-            ..
-        }
-    ));
-    bench.queue.take_theirs(&differences[0]).unwrap();
-    bench.run();
-    assert_eq!(bench.session(id).date, date(2026, 12, 28));
-    assert_eq!(bench.fake.only().description, "<p></p>");
+    let removal = bench.propose_away(id);
+    bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    bench.queue.take_theirs(&bench.differences()[0]).unwrap();
+    bench.store.write(|w| w.undo(removal)).unwrap();
     assert_eq!(bench.differences(), []);
+    assert_eq!(bench.run().held, 1);
+    assert_eq!(bench.fake.only().title, "Theirs");
+    // Ours is what it always was, so it was changed there.
+    assert!(matches!(
+        bench.differences()[..],
+        [Difference::ChangedThere { .. }]
+    ));
 }
 
 #[test]
@@ -932,7 +1116,7 @@ fn what_changes_there_after_the_comparison_is_not_overwritten() {
 
     // The same before it is deleted.
     bench.store.write(|w| w.delete(id)).unwrap();
-    bench.queue.keep_ours(&bench.differences()[0]).unwrap();
+    assert_eq!(bench.differences(), []);
     bench.fake.edit(|s| s.title = "Theirs again".to_owned());
     assert_eq!(bench.run(), held);
     let differences = bench.differences();

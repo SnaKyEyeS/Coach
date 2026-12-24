@@ -40,7 +40,7 @@ impl<'a> Deref for Writer<'a> {
 impl<'a> Writer<'a> {
     pub(crate) fn new(connection: &'a Connection, now: Timestamp) -> Self {
         Self {
-            reader: Reader::new(connection),
+            reader: Reader::for_writing(connection),
             now,
             touched: BTreeSet::new(),
             reversal: None,

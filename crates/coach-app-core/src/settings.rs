@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue, WORLDS_DIRECTORY, ZOOM,
+    MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue,
+    WORLDS_DIRECTORY, ZOOM,
 };
 use coach_store::Reader;
 use coach_sync::strava;
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core};
 use crate::error::Result;
 use crate::reply::{Reply, Watch};
-use crate::worlds;
+use crate::{sync, worlds};
 
 /// How much one press of Ctrl + changes the zoom, in percent points.
 const ZOOM_STEP: i64 = 10;
@@ -48,6 +49,8 @@ pub struct SettingItem {
     pub is_set: bool,
     /// Why it has no effect yet, in words; none if it has.
     pub unavailable: Option<String>,
+    /// What to ask before it is turned on: how many sessions go to intervals.icu at once.
+    pub confirm: Option<String>,
     /// What holds while it is empty, in words: the folder of the worlds that is used.
     pub in_use: Option<String>,
 }
@@ -130,30 +133,38 @@ impl SettingsState {
 }
 
 /// Why a setting has no effect yet.
-fn unavailable(key: &str) -> Option<String> {
-    let why = strava::unavailable().filter(|_| key == STRAVA_PUBLISH.spec.key);
+fn unavailable(core: &Core, key: &str) -> Option<String> {
+    let why = if key == STRAVA_PUBLISH.spec.key {
+        strava::unavailable()
+    } else {
+        sync::wish_unavailable(core, key)
+    };
     why.map(str::to_owned)
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
     let in_use = worlds::in_use(core, reader)?;
+    let confirm = sync::confirm_mirror(core, reader)?;
     let items = reader
         .settings()?
         .into_iter()
-        .map(|state| SettingItem {
-            key: state.spec.key.to_owned(),
-            group: state.spec.group().to_owned(),
-            section: state.spec.section().to_owned(),
-            label: state.spec.label.to_owned(),
-            help: state.spec.help.to_owned(),
-            form: state.spec.kind.into(),
-            default: state.spec.default_value(),
-            value: state.value,
-            is_set: state.is_set,
-            unavailable: unavailable(state.spec.key),
-            in_use: (state.spec.key == WORLDS_DIRECTORY.spec.key)
-                .then(|| in_use.clone())
-                .flatten(),
+        .map(|state| {
+            let key = state.spec.key;
+            let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));
+            SettingItem {
+                key: key.to_owned(),
+                group: state.spec.group().to_owned(),
+                section: state.spec.section().to_owned(),
+                label: state.spec.label.to_owned(),
+                help: state.spec.help.to_owned(),
+                form: state.spec.kind.into(),
+                default: state.spec.default_value(),
+                value,
+                is_set,
+                unavailable: unavailable(core, key),
+                confirm: confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key),
+                in_use: in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key),
+            }
         })
         .collect();
     Ok(SettingsState { items })
@@ -182,6 +193,9 @@ impl App {
     pub fn set_setting(&self, key: impl Into<String>, value: SettingValue) -> Reply<()> {
         let key = key.into();
         self.submit(move |core| {
+            if sync::is_of_account(&key) {
+                return sync::set_wish(core, &key, Some(value));
+            }
             Ok(core
                 .store
                 .write(|writer| writer.set_setting(Source::User, &key, &value))?)
@@ -191,7 +205,12 @@ impl App {
     /// Gives a setting its default value again.
     pub fn reset_setting(&self, key: impl Into<String>) -> Reply<()> {
         let key = key.into();
-        self.submit(move |core| Ok(core.store.write(|writer| writer.reset_setting(&key))?))
+        self.submit(move |core| {
+            if sync::is_of_account(&key) {
+                return sync::set_wish(core, &key, None);
+            }
+            Ok(core.store.write(|writer| writer.reset_setting(&key))?)
+        })
     }
 
     /// Makes the interface larger or smaller, within its limits.

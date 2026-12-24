@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 
 use super::{
     CharacteristicId, Connection, DeviceId, Discovery, LinkState, Notifications, Scan, Service,
-    Transport, TransportError, WriteKind,
+    Transport, TransportError, WriteKind, uuid16,
 };
 use crate::control::Load;
 use peripheral::Peripheral;
@@ -159,9 +159,27 @@ impl SimTransport {
         self.with(name, |p| p.response_delay = delay);
     }
 
-    /// Test hook: subscribing to this characteristic fails.
+    /// Test hook: subscribing to this characteristic fails, always.
     pub fn fail_subscription(&self, name: &str, characteristic: u16) {
-        self.with(name, |p| p.failing_subscriptions.push(characteristic));
+        self.fail_subscriptions(name, characteristic, u32::MAX);
+    }
+
+    /// Test hook: the next `count` subscriptions to this characteristic fail.
+    pub fn fail_subscriptions(&self, name: &str, characteristic: u16, count: u32) {
+        self.with(name, |p| {
+            p.failing_subscriptions
+                .insert(uuid16(characteristic), count);
+        });
+    }
+
+    /// Test hook: the device no longer counts the turns of the cranks: it reads no
+    /// cadence, whatever the legs do, and its power goes on.
+    pub fn stop_counting(&self, name: &str) {
+        let mut world = lock(&self.world);
+        let crank = world.rider.crank();
+        if let Some(peripheral) = world.named(name) {
+            peripheral.stuck_crank = Some(crank);
+        }
     }
 
     /// Test hook: sensors stop (or resume) notifying, the link staying up.

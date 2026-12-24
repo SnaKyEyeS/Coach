@@ -145,6 +145,11 @@ pub struct Welcome {
     pub run: String,
     /// The version of the program.
     pub host_version: String,
+    /// Which build of it, see [`BUILD`](crate::BUILD). `coach-host launch` gives the
+    /// interface the name of its own in `COACH_BUILD`: if this is another, the host was
+    /// there before, and stays for the ride that is on.
+    #[serde(default)]
+    pub build: String,
     /// Where the data is kept.
     pub data_directory: PathBuf,
     /// Whether the devices are simulated.

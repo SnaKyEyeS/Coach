@@ -346,18 +346,24 @@ const fn option(value: &'static str, label: &'static str) -> ChoiceOption {
 
 /// How much the coach may change without asking.
 ///
-/// To confirm with the owner: he asked for a setting (decision 81), not for
-/// these steps.
+/// Three steps, none of which includes deleting (decisions 81 and 299).
 pub static COACH_FREEDOM: Setting<String> = Setting::choice(
     "coach.freedom",
     "What the coach may change without asking",
-    "Whatever is not covered here comes as a proposal that you accept or decline. The rider \
-     profile and the settings always do.",
+    "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider \
+     profile and the settings. Whatever is not covered here comes as a proposal that you \
+     accept or decline.",
     "nothing",
     &[
         option("nothing", "Nothing: always ask"),
-        option("sessions", "Sessions of the calendar"),
-        option("plan", "Sessions, workouts and plans"),
+        option(
+            "sessions",
+            "Sessions still to do, in the whole calendar: add, change and move them",
+        ),
+        option(
+            "plan",
+            "Also workouts, plans and the goal: add and change them",
+        ),
     ],
 );
 
@@ -475,12 +481,14 @@ pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
 
 /// Whether finished rides go to intervals.icu.
 ///
-/// To confirm with the owner: whether by themselves or only when he says so.
+/// By themselves (decision 297), once he has said of an account whether his calendar goes
+/// there, too: until then he is asked about each.
 pub static UPLOAD_RIDES: Setting<String> = Setting::choice(
     "sync.rides",
     "Send rides to intervals.icu",
-    "What happens when a ride has been saved and an account is connected.",
-    "ask",
+    "What happens when a ride has been saved. It counts for the account that is connected, \
+     and a ride that waits is only sent if it still holds then.",
+    "always",
     &[
         option("ask", "Ask after each ride"),
         option("always", "Always"),
@@ -490,12 +498,15 @@ pub static UPLOAD_RIDES: Setting<String> = Setting::choice(
 
 /// Whether the calendar is mirrored at intervals.icu.
 ///
-/// Off until the rider turns it on: connecting an account must not by itself write
-/// dozens of sessions into it. To confirm with the owner.
+/// The rider is asked when he connects an account (decision 297): connecting must not by
+/// itself write dozens of sessions into it.
 pub static MIRROR_CALENDAR: Setting<bool> = Setting::toggle(
     "sync.calendar",
     "Mirror the calendar at intervals.icu",
-    "Planned sessions are sent there when they change, once an account is connected.",
+    "Turned on, every planned session from today on is sent to the calendar there at once, \
+     and again whenever it changes. One that you delete here is deleted there, too, unless \
+     it was changed there. Turned off, nothing more is sent and what is there stays. You \
+     are asked about it for every account you connect.",
     false,
 );
 

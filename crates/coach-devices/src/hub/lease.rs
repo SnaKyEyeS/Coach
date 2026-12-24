@@ -8,6 +8,7 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep, timeout_at};
 
 use super::board::Board;
+use super::debts::Debts;
 use super::state::LeaseState;
 use crate::control::{ControlError, Released, TrainerControl};
 
@@ -31,12 +32,28 @@ pub struct ControlLease {
 }
 
 /// Marks the trainer free, also if releasing it fails or panics.
-struct Free {
-    board: Arc<Board>,
+pub(super) struct Free {
     source: SourceId,
+    address: String,
+    board: Arc<Board>,
+    debts: Arc<Debts>,
 }
 
 impl Free {
+    pub(super) fn new(
+        source: SourceId,
+        address: String,
+        board: Arc<Board>,
+        debts: Arc<Debts>,
+    ) -> Self {
+        Self {
+            source,
+            address,
+            board,
+            debts,
+        }
+    }
+
     fn set(&self, lease: LeaseState) {
         self.board
             .update(self.source, |entry| entry.state.lease = lease);
@@ -51,20 +68,19 @@ impl Drop for Free {
 
 impl ControlLease {
     /// The caller has marked the trainer as held.
-    pub(super) fn new(
-        source: SourceId,
-        control: Arc<dyn TrainerControl>,
-        board: Arc<Board>,
-    ) -> Self {
+    pub(super) fn new(control: Arc<dyn TrainerControl>, free: Free) -> Self {
+        let source = free.source;
         let (let_go, holder) = oneshot::channel::<()>();
         let (done, released) = oneshot::channel();
         let theirs = Arc::clone(&control);
         tokio::spawn(async move {
-            let free = Free { board, source };
             // Never sent: it ends when the holder is gone.
             let _ = holder.await;
             free.set(LeaseState::Releasing);
             let result = release(&*theirs).await;
+            if result.is_ok() {
+                free.debts.settle(&free.address);
+            }
             // Before the holder learns of it, who may want it again at once.
             drop(free);
             let _ = done.send(result);

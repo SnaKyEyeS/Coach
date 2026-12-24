@@ -125,8 +125,13 @@ impl ControlError {
 /// a reconnection or a loss of control.
 #[async_trait]
 pub trait TrainerControl: Send + Sync {
-    /// Asks the trainer for control.
+    /// Asks the trainer for control. Whatever it answers, it counts as held from
+    /// then on: a refusal or a lost answer does not make the next release needless.
     async fn request_control(&self) -> Result<(), ControlError>;
+
+    /// Something before this may have left it loaded, such as another run of the
+    /// app: the next release is told, not thought needless.
+    fn assume_held(&self);
 
     /// Holds a power (ERG mode). While paused, the value is only remembered,
     /// and applied on [`start`](Self::start).

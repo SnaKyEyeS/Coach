@@ -13,7 +13,7 @@ use crate::prepare::{Launch, PowerSource};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
 use crate::view::adherence::{Adherence, adherence};
-use crate::view::format::length;
+use crate::view::format::{length, place_line};
 use crate::view::strip::{Stretch, ZoneNumber, blocks, power_zone};
 use crate::view::zone_bar::{position, segments};
 use crate::wire::Span;
@@ -76,6 +76,18 @@ impl Stage {
             let course = self.course.as_ref();
             course.is_some_and(|course| course.view.is_repeating)
         });
+        let lap_text = laps.map(|course| format!("lap {}", course.lap + 1));
+        let speed_kmh = ride.speed.map(|speed| speed.0 * 3.6);
+        let place_line = self.course.as_ref().map(|course| {
+            let in_lap = laps.map(|course| course.distance_in_lap.0);
+            place_line(
+                &course.view.name,
+                lap_text.as_deref(),
+                in_lap.or(ride.distance.map(|metres| metres.0)),
+                speed_kmh,
+                ride.course.map(|course| course.climbed.0),
+            )
+        });
         let (step, next) = (ride.current_step(), ride.next_step());
         let next_length = next.map(|step| length(step.duration));
         let next_aim = next.map(|step| target_text(ride, step.target, false));
@@ -127,11 +139,12 @@ impl Stage {
             heart_rate: ride.heart_rate.map(|bpm| bpm.0),
             heart_rate_zone,
             cadence_rpm: ride.cadence.map(|rpm| rpm.0),
-            speed_kmh: ride.speed.map(|speed| speed.0 * 3.6),
+            speed_kmh,
             speed_mps: ride.speed.map(|speed| speed.0),
             distance_m: ride.distance.map(|metres| metres.0),
             lap: laps.map(|course| course.lap),
-            lap_text: laps.map(|course| format!("lap {}", course.lap + 1)),
+            lap_text,
+            place_line,
             lap_distance_m: ride.course.map(|course| course.distance_in_lap.0),
             temperature_c: ride.temperature.map(|celsius| celsius.0),
             intensity_percent: ride.intensity_percent,

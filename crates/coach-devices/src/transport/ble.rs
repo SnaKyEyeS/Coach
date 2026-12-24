@@ -25,8 +25,16 @@ const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long to scan for a peripheral the stack no longer remembers.
 const REDISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
 const SCAN_POLL: Duration = Duration::from_millis(500);
+/// After so many polls in a row that fail there is nothing to scan with any more.
+const SCAN_FAILURES: u32 = 10;
 /// Backup for a missed disconnection event.
 const LINK_POLL: Duration = Duration::from_secs(2);
+/// How often in a row the link must be found down. A query that fails or takes long
+/// says little: the bus may be busy, and the device keeps talking.
+const LINK_DOWN: u32 = 2;
+
+const ADAPTER_OFF: &str = "it is switched off; switch it on in the settings of the computer";
+const NO_ADAPTER: &str = "this computer has no Bluetooth adapter, or it is unplugged";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -38,9 +46,9 @@ fn translate(error: btleplug::Error) -> TransportError {
     let lower = text.to_lowercase();
     match error {
         E::PermissionDenied => {
-            TransportError::AdapterUnavailable("permission denied by the system".into())
+            TransportError::AdapterUnavailable("the system does not allow Coach to use it".into())
         }
-        E::NoAdapterAvailable => TransportError::AdapterUnavailable("no adapter".into()),
+        E::NoAdapterAvailable => TransportError::AdapterUnavailable(NO_ADAPTER.into()),
         E::NotConnected => TransportError::NotConnected,
         E::NotSupported(what) => TransportError::NotSupported(what),
         E::TimedOut(_) => TransportError::Timeout("Bluetooth operation"),
@@ -51,9 +59,7 @@ fn translate(error: btleplug::Error) -> TransportError {
             TransportError::Busy(text)
         }
         _ if lower.contains("notready") || lower.contains("resource not ready") => {
-            TransportError::AdapterUnavailable(
-                "the adapter is not ready (try `bluetoothctl power on`)".into(),
-            )
+            TransportError::AdapterUnavailable(ADAPTER_OFF.into())
         }
         _ => TransportError::Backend(text),
     }
@@ -96,7 +102,8 @@ impl BleTransport {
     pub async fn new() -> Result<Self, TransportError> {
         let unavailable = |e: btleplug::Error| {
             TransportError::AdapterUnavailable(format!(
-                "cannot reach the system's Bluetooth service ({e}); is bluetoothd running?"
+                "the computer's Bluetooth service does not answer ({e}); if this \
+                 lasts, restart the computer"
             ))
         };
         let manager = Manager::new().await.map_err(unavailable)?;
@@ -106,7 +113,7 @@ impl BleTransport {
             .map_err(unavailable)?
             .into_iter()
             .next()
-            .ok_or_else(|| TransportError::AdapterUnavailable("no adapter found".into()))?;
+            .ok_or_else(|| TransportError::AdapterUnavailable(NO_ADAPTER.into()))?;
         let transport = Self {
             adapter,
             scans: Arc::default(),
@@ -117,9 +124,7 @@ impl BleTransport {
 
     async fn check_powered(&self) -> Result<(), TransportError> {
         match bounded("adapter state", self.adapter.adapter_state()).await? {
-            CentralState::PoweredOff => Err(TransportError::AdapterUnavailable(
-                "the adapter is off (try `bluetoothctl power on`)".into(),
-            )),
+            CentralState::PoweredOff => Err(TransportError::AdapterUnavailable(ADAPTER_OFF.into())),
             _ => Ok(()),
         }
     }
@@ -177,14 +182,17 @@ impl Transport for BleTransport {
         tokio::spawn(async move {
             let mut reported: HashMap<DeviceId, Discovery> = HashMap::new();
             let mut poll = tokio::time::interval(SCAN_POLL);
-            loop {
+            let mut failures = 0;
+            while failures < SCAN_FAILURES {
                 tokio::select! {
                     () = sender.closed() => break,
                     _ = poll.tick() => {}
                 }
-                let Ok(peripherals) = adapter.peripherals().await else {
+                let Ok(peripherals) = bounded("list devices", adapter.peripherals()).await else {
+                    failures += 1;
                     continue;
                 };
+                failures = 0;
                 for peripheral in peripherals {
                     let Some(discovery) = describe(&peripheral).await else {
                         continue;
@@ -319,6 +327,17 @@ impl BleConnection {
     }
 }
 
+/// Returns once the link was found down several times in a row.
+async fn found_down<F: Future<Output = bool>>(mut is_up: impl FnMut() -> F) {
+    let mut poll = tokio::time::interval(LINK_POLL);
+    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut down = 0;
+    while down < LINK_DOWN {
+        poll.tick().await;
+        down = if is_up().await { 0 } else { down + 1 };
+    }
+}
+
 /// Routes notifications until the link is lost.
 async fn dispatch(
     peripheral: Peripheral,
@@ -328,7 +347,14 @@ async fn dispatch(
     link: Arc<watch::Sender<bool>>,
 ) {
     let id = peripheral.id();
-    let mut poll = tokio::time::interval(LINK_POLL);
+    // Beside the notifications: a slow answer must not hold them up.
+    let mut found_down = std::pin::pin!(found_down(|| {
+        let peripheral = peripheral.clone();
+        async move {
+            let is_connected = bounded("link state", peripheral.is_connected()).await;
+            matches!(is_connected, Ok(true))
+        }
+    }));
     loop {
         tokio::select! {
             // Deliver what has arrived before acting on a disconnection.
@@ -349,12 +375,7 @@ async fn dispatch(
                 Some(_) => {}
                 None => break,
             },
-            _ = poll.tick() => {
-                let connected = bounded("link state", peripheral.is_connected()).await;
-                if !matches!(connected, Ok(true)) {
-                    break;
-                }
-            }
+            () = &mut found_down => break,
         }
     }
     *lock(&routes) = None;
@@ -435,5 +456,43 @@ impl Connection for BleConnection {
 impl Drop for BleConnection {
     fn drop(&mut self) {
         self.dispatcher.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// When a link that answers like this is given up; the last answer goes on.
+    async fn given_up_after(answers: &[(bool, u64)]) -> Option<Duration> {
+        let started = tokio::time::Instant::now();
+        let mut asked = 0;
+        let found_down = found_down(|| {
+            let (is_up, takes_s) = answers[asked.min(answers.len() - 1)];
+            asked += 1;
+            async move {
+                tokio::time::sleep(Duration::from_secs(takes_s)).await;
+                is_up
+            }
+        });
+        let limit = Duration::from_secs(600);
+        let ended = tokio::time::timeout(limit, found_down).await;
+        ended.ok().map(|()| started.elapsed())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_answer_does_not_make_a_lost_link() {
+        let (up, down, slow) = ((true, 0), (false, 0), (false, 10));
+        assert_eq!(given_up_after(&[up]).await, None);
+        assert_eq!(given_up_after(&[up, down, up, slow, up]).await, None);
+        let lost = given_up_after(&[up, down]).await;
+        assert_eq!(lost, Some(Duration::from_secs(4)));
+    }
+
+    #[test]
+    fn what_is_wrong_is_said_without_commands() {
+        for error in [ADAPTER_OFF, NO_ADAPTER] {
+            assert!(!error.contains('`') && !error.contains("ctl"), "{error}");
+        }
     }
 }

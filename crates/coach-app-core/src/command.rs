@@ -86,10 +86,16 @@ pub enum Command {
     ForgetDevice {
         address: String,
     },
+    ReleaseTrainer {
+        address: String,
+    },
     // Calendar.
     ShowWeeks {
         from: Date,
         weeks: u8,
+    },
+    ShowMonth {
+        of: Date,
     },
     ShowThisWeek,
     WeeksBetween {
@@ -138,6 +144,9 @@ pub enum Command {
         publish: bool,
     },
     FitFile {
+        id: Id<Ride>,
+    },
+    MakeFitFile {
         id: Id<Ride>,
     },
     DeleteRide {
@@ -202,6 +211,13 @@ pub enum Command {
     CoachLog {
         first: Date,
         last: Date,
+    },
+    EditLogEntry {
+        id: Id<LogEntry>,
+        text: String,
+    },
+    DeleteLogEntry {
+        id: Id<LogEntry>,
     },
     AddLogEntry {
         source: Source,
@@ -291,6 +307,8 @@ pub enum Answer {
     MadeSession(Id<PlannedSession>),
     /// The note that was made.
     MadeLogEntry(Id<LogEntry>),
+    /// The trainer was released: that in a sentence for the rider.
+    TrainerReleased(String),
     /// The ride that was saved.
     SavedRide(Id<Ride>),
     /// What a file held.
@@ -375,8 +393,13 @@ impl From<&AppError> for Failure {
         let kind = match error {
             AppError::Closed => FailureKind::Closed,
             AppError::NotNow(_) => FailureKind::NotNow,
+            AppError::Conflict(_) => FailureKind::Conflict,
+            AppError::Invalid(_) => FailureKind::Invalid,
             AppError::NotReady(_) => FailureKind::NotReady,
-            AppError::Start(_) | AppError::Device(_) | AppError::Search(_) => FailureKind::Device,
+            AppError::Start(_)
+            | AppError::Device(_)
+            | AppError::Search(_)
+            | AppError::NotReleased(_) => FailureKind::Device,
             AppError::UnknownDevice => FailureKind::NotFound,
             AppError::File { .. } | AppError::Course(_) | AppError::Import(_) => {
                 FailureKind::BadFile
@@ -442,7 +465,11 @@ impl App {
             }
             C::NameDevice { address, name } => self.answer(self.name_device(address, name), done),
             C::ForgetDevice { address } => self.answer(self.forget_device(address), done),
+            C::ReleaseTrainer { address } => {
+                self.answer(self.release_trainer(address), Answer::TrainerReleased)
+            }
             C::ShowWeeks { from, weeks } => self.answer(self.show_weeks(from, weeks), done),
+            C::ShowMonth { of } => self.answer(self.show_month(of), done),
             C::ShowThisWeek => self.answer(self.show_this_week(), done),
             C::WeeksBetween { first, last } => {
                 self.answer(self.weeks_between(first, last), Answer::Weeks)
@@ -471,6 +498,9 @@ impl App {
                 self.answer(self.answer_publication(id, publish), done)
             }
             C::FitFile { id } => self.answer(self.fit_file(id), |path| {
+                Answer::Path(path.display().to_string())
+            }),
+            C::MakeFitFile { id } => self.answer(self.make_fit_file(id), |path| {
                 Answer::Path(path.display().to_string())
             }),
             C::DeleteRide { id } => self.answer(self.delete_ride(id), done),
@@ -504,6 +534,8 @@ impl App {
                 self.answer(self.propose_as_coach(draft), Answer::Proposed)
             }
             C::CoachLog { first, last } => self.answer(self.coach_log(first, last), Answer::Log),
+            C::EditLogEntry { id, text } => self.answer(self.edit_log_entry(id, text), done),
+            C::DeleteLogEntry { id } => self.answer(self.delete_log_entry(id), done),
             C::AddLogEntry { source, entry } => {
                 self.answer(self.add_log_entry(source, entry), Answer::MadeLogEntry)
             }
@@ -535,7 +567,7 @@ impl App {
             C::ChooseIntensity { percent } => self.answer(self.choose_intensity(percent), done),
             C::OverrideRide { overrides } => self.answer(self.override_ride(overrides), done),
             C::StartRide => self.answer(self.start_ride(), done),
-            C::Act { action } => self.at_once(|| self.act(action)),
+            C::Act { action } => self.answer(self.ask(action), done),
             C::RideTrace => self.answer(self.ride_trace(), Answer::Trace),
             C::LeaveRide => self.at_once(|| self.leave_ride()),
             C::ShowFitness { days } => self.answer(self.show_fitness(days), done),

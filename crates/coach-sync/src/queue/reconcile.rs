@@ -1,9 +1,8 @@
 //! What to do when a planned session is not the same on both sides.
 //!
 //! The app is the truth (decision 82) and the platform its mirror. But the rider can
-//! also change a session on the platform's own page, and he may not want everything
-//! that he does here to happen there. So whatever would undo something of his, on
-//! either side, is a [`Difference`] that he settles; nothing of it happens by itself:
+//! also change a session on the platform's own page. So whatever would undo something of
+//! his there is a [`Difference`] that he settles; nothing of it happens by itself:
 //!
 //! | Here | There | What happens |
 //! |---|---|---|
@@ -12,14 +11,17 @@
 //! | as before | changed | [`Difference::ChangedThere`] |
 //! | changed | changed | [`Difference::ChangedBoth`] |
 //! | as before or changed | deleted | [`Difference::DeletedThere`] |
-//! | deleted | there | [`Difference::DeletedHere`] |
+//! | deleted | as before | it is deleted (decision 297) |
+//! | deleted | changed | [`Difference::DeletedHere`] |
 //! | deleted | deleted | it is forgotten |
 //!
 //! He settles it with [`SyncQueue::take_theirs`] or [`SyncQueue::keep_ours`].
 //!
-//! Taken over are the day and the name, or the deletion. The steps are not: they come
-//! back in the platform's own way of writing and would lose what it cannot hold. If they
-//! were changed there, ours are sent again, and the difference says so beforehand.
+//! Taken over are the day and the name, or the deletion. The text, in which the steps
+//! are, never is: it comes back in the platform's own way of writing and would lose what
+//! it cannot hold. A text that was changed there is therefore a difference for as long as
+//! the rider has not said whether ours replaces it or it stays, whatever became of the day
+//! and the name. If it stays, the next change here asks again.
 //!
 //! Entries of the calendar there that the app did not make are left alone.
 
@@ -50,12 +52,15 @@ pub enum Difference {
         /// Which.
         session: Id<PlannedSession>,
     },
-    /// It was deleted here and is still there.
+    /// It was deleted here, and cannot simply be deleted there.
     DeletedHere {
         /// Which it was.
         session: Id<PlannedSession>,
         /// As it is there.
         theirs: RemoteSession,
+        /// It was changed there, or has steps there that the rider wanted left alone. If
+        /// not, the platform refused to delete it.
+        is_changed_there: bool,
     },
     /// It was changed on both sides.
     ChangedBoth {
@@ -164,10 +169,16 @@ impl SyncQueue {
                 (None, None) => None,
             };
             match remote.filter(|remote| remote.date >= first) {
-                Some(theirs) => differences.push(Difference::DeletedHere {
-                    session: id,
-                    theirs,
-                }),
+                Some(theirs) => {
+                    let is_changed_there = is_changed_there(&state.data, &theirs);
+                    if is_changed_there || is_refused(&state.data) {
+                        differences.push(Difference::DeletedHere {
+                            session: id,
+                            theirs,
+                            is_changed_there,
+                        });
+                    }
+                }
                 None => self
                     .store
                     .write(|writer| writer.delete::<SyncState>(state.id))?,
@@ -203,6 +214,34 @@ impl SyncQueue {
         Ok(known)
     }
 
+    /// Notes that the sessions which were deleted here are to be deleted there, too, but
+    /// for those the rider has to say something about. Returns how many were noted.
+    pub(super) fn delete_there(
+        &self,
+        writer: &mut Writer<'_>,
+        is_held: impl Fn(Id<PlannedSession>) -> bool,
+    ) -> Result<usize, coach_store::Error> {
+        let mut count = 0;
+        for Orphan { id, state } in self.orphans(writer)? {
+            if !is_held(id) && !is_refused(&state.data) {
+                enqueue(writer, state.data, SyncOperation::Remove)?;
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    /// How many sessions were deleted here and are not known to be deleted there. Some of
+    /// them may be over by now, or gone.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn count_deleted(&self, reader: &Reader<'_>) -> Result<usize, coach_store::Error> {
+        let orphans = self.orphans(reader)?;
+        let is_there = |orphan: &&Orphan| orphan.state.data.remote_id.is_some();
+        Ok(orphans.iter().filter(is_there).count())
+    }
+
     fn orphans(&self, reader: &Reader<'_>) -> Result<Vec<Orphan>, coach_store::Error> {
         let mut orphans = Vec::new();
         for state in reader.all::<SyncState>()? {
@@ -225,7 +264,8 @@ impl SyncQueue {
     }
 
     /// Takes over what is there: the day and the name, or that it was deleted. One that
-    /// was deleted here stays there, and is forgotten here.
+    /// was deleted here stays there, and is forgotten here. A text that was changed there
+    /// stays a difference; if it is the only one, it is left there as it is.
     ///
     /// # Errors
     /// [`coach_store::Error`].
@@ -237,14 +277,11 @@ impl SyncQueue {
             }
             Difference::DeletedHere { session, .. } => self.forget(writer, *session),
             Difference::ChangedThere {
-                session,
-                theirs,
-                is_text_changed,
-            } => self.adopt(writer, *session, theirs, *is_text_changed),
-            // Our text has to be sent, whatever theirs is.
-            Difference::ChangedBoth {
                 session, theirs, ..
-            } => self.adopt(writer, *session, theirs, true),
+            }
+            | Difference::ChangedBoth {
+                session, theirs, ..
+            } => self.adopt(writer, *session, theirs),
         })
     }
 
@@ -284,31 +321,30 @@ impl SyncQueue {
         &self,
         state: &SyncState,
         ours: Option<&PlannedSession>,
-    ) -> Result<bool, PlatformError> {
+        remote: Option<RemoteSession>,
+    ) -> bool {
         let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
-        let (Some(source), Some(remote_id), Some(agreed)) =
-            (self.target.session_source(), &state.remote_id, agreed)
-        else {
-            return Ok(false);
-        };
-        let remote = source.session(remote_id)?;
         let EntityLink::Session(id) = state.entity else {
-            return Ok(false);
+            return false;
         };
-        Ok(match (ours, remote) {
-            (Some(ours), remote) => {
+        match (ours, remote, agreed) {
+            // Never there, as far as is known: there is nothing to be different from.
+            (_, None, _) if state.remote_id.is_none() => false,
+            (Some(ours), remote, Some(agreed)) => {
                 let known = Known {
                     id,
-                    remote_id: remote_id.clone(),
+                    remote_id: String::new(),
                     agreed,
                     ours: ours.clone(),
                 };
                 difference(&known, remote).is_some()
             }
-            (None, Some(theirs)) => agreed.is_changed_there(&Agreed::of_theirs(&theirs)),
+            (None, Some(theirs), Some(_)) => is_changed_there(state, &theirs),
+            // Nobody knows what it was: whatever is there is not ours to replace.
+            (_, Some(_), None) => true,
             // It is gone already.
-            (None, None) => false,
-        })
+            (_, None, _) => false,
+        }
     }
 
     fn forget(
@@ -327,8 +363,23 @@ impl SyncQueue {
         writer: &mut Writer<'_>,
         session: Id<PlannedSession>,
         theirs: &RemoteSession,
-        must_send: bool,
     ) -> Result<(), coach_store::Error> {
+        let mut state = self.state(writer, EntityLink::Session(session))?;
+        let now = Agreed::of_theirs(theirs);
+        let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
+        let agreed = agreed.unwrap_or_else(|| now.clone());
+        let ours = writer.get(session)?.data;
+        let is_changed_here = hash_of(&ours) != agreed.ours;
+        state.pending = None;
+        state.last_error = None;
+        state.last_sync = Some(writer.now());
+        if theirs.is_named_as(&ours) {
+            // Nothing but the text: it stays there, and ours stays here.
+            let agreed = now.with_ours(hash_of(&ours)).with_text_theirs();
+            state.content_hash = Some(agreed.to_string());
+            writer.set_sync_state(state)?;
+            return Ok(());
+        }
         let title = theirs.title.trim();
         let ours = writer.edit(session, |session| {
             session.move_to(theirs.date);
@@ -337,17 +388,32 @@ impl SyncQueue {
                 session.title = title.chars().take(200).collect();
             }
         })?;
-        let mut state = self.state(writer, EntityLink::Session(session))?;
-        state.content_hash = Some(Agreed::new(&ours.data, theirs).to_string());
-        if must_send || state.pending.is_some() {
-            enqueue(writer, state, SyncOperation::Push)
-        } else {
-            state.last_sync = Some(writer.now());
-            state.last_error = None;
-            writer.set_sync_state(state)?;
-            Ok(())
+        let mut agreed = agreed.with_head_of(theirs);
+        if !is_changed_here {
+            agreed = agreed.with_ours(hash_of(&ours.data));
         }
+        state.content_hash = Some(agreed.to_string());
+        // What else was changed here is still to be sent, unless the text is in question.
+        if is_changed_here && !agreed.is_text_changed(&now) {
+            return enqueue(writer, state, SyncOperation::Push);
+        }
+        writer.set_sync_state(state)?;
+        Ok(())
     }
+}
+
+/// Whether what is there of a session is not what it was when both sides last agreed, or
+/// is not known to be, or was left to the rider.
+fn is_changed_there(state: &SyncState, theirs: &RemoteSession) -> bool {
+    let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
+    agreed.is_none_or(|agreed| {
+        agreed.is_text_theirs() || agreed.is_changed_there(&Agreed::of_theirs(theirs))
+    })
+}
+
+/// Whether the platform did not do the last thing it was asked.
+fn is_refused(state: &SyncState) -> bool {
+    state.pending.is_none() && state.last_error.is_some()
 }
 
 /// What the rider should settle about a session that is here.
@@ -356,24 +422,28 @@ fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference
     let Some(theirs) = remote else {
         return Some(Difference::DeletedThere { session });
     };
-    let now = Agreed::new(&known.ours, &theirs);
-    if !known.agreed.is_changed_there(&now) {
+    let (agreed, now) = (&known.agreed, Agreed::of_theirs(&theirs));
+    let is_changed_here = hash_of(&known.ours) != agreed.ours;
+    // A text that was left to him is in question again when ours is to be sent.
+    let is_text_changed =
+        agreed.is_text_changed(&now) || (is_changed_here && agreed.is_text_theirs());
+    // Day and name that ours was given meanwhile are no difference any more. The text is,
+    // whatever became of those.
+    let is_head_changed = agreed.is_head_changed(&now) && !theirs.is_named_as(&known.ours);
+    if !is_head_changed && !is_text_changed {
         return None;
     }
-    let is_text_changed = known.agreed.is_text_changed(&now);
-    if hash_of(&known.ours) == known.agreed.ours {
-        return Some(Difference::ChangedThere {
+    Some(if is_changed_here {
+        Difference::ChangedBoth {
             session,
             theirs,
             is_text_changed,
-        });
-    }
-    // Not if ours was given the day and the name that theirs has: then theirs was taken
-    // over.
-    let is_taken_over = known.agreed.is_taken_over(&now, &known.ours, &theirs);
-    (!is_taken_over).then_some(Difference::ChangedBoth {
-        session,
-        theirs,
-        is_text_changed,
+        }
+    } else {
+        Difference::ChangedThere {
+            session,
+            theirs,
+            is_text_changed,
+        }
     })
 }

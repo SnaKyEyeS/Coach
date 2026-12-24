@@ -83,6 +83,11 @@ impl Road {
             .is_some_and(|course| course.is_over_at(self.distance()))
     }
 
+    /// Whether it goes along a course, and not just on.
+    pub(super) fn is_course(&self) -> bool {
+        self.course.is_some()
+    }
+
     pub(super) fn speed(&self) -> MetresPerSecond {
         self.bike.speed()
     }

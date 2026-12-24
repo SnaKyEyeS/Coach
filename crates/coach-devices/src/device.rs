@@ -15,7 +15,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::sample::{Capability, SourceId};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
@@ -55,6 +55,10 @@ pub struct DeviceOptions {
     pub stale_after: Duration,
     /// A device silent altogether for this long is reconnected.
     pub silent_after: Duration,
+    /// It is known to be a trainer: a connection without its control is no good.
+    pub is_trainer: bool,
+    /// Has it tried at once instead of later, for whoever learns that it is around.
+    pub wake: Arc<Notify>,
 }
 
 impl DeviceOptions {
@@ -69,6 +73,8 @@ impl DeviceOptions {
             control: ControlSettings::default(),
             stale_after: Duration::from_secs(5),
             silent_after: Duration::from_secs(30),
+            is_trainer: false,
+            wake: Arc::default(),
         }
     }
 }
@@ -140,8 +146,10 @@ fn forward(rank: usize, mut from: Notifications, to: mpsc::UnboundedSender<(usiz
 }
 
 impl Supervisor {
-    /// Sets up drivers and control. What fails is left out, unless nothing is
-    /// left, or something the device had before is missing.
+    /// Sets up drivers and control. A sensor that fails is left out, unless nothing
+    /// is left, or something the device had before is missing. A control that fails
+    /// is never left out: a trainer taken for a power meter would be ridden without
+    /// resistance, and nobody could free it.
     async fn prepare(
         &self,
         connection: &Arc<dyn Connection>,
@@ -152,6 +160,7 @@ impl Supervisor {
         let mut drivers = Vec::new();
         let mut capabilities = Vec::new();
         let mut failure = None;
+        let mut is_power_missing = false;
         for factory in &self.options.drivers {
             let Some(mut driver) = factory(&services) else {
                 continue;
@@ -172,10 +181,12 @@ impl Supervisor {
                         characteristic: driver.characteristic(),
                         error: error.clone(),
                     });
+                    is_power_missing |= driver.capabilities().contains(&Capability::Power);
                     failure = Some(error);
                 }
             }
         }
+        is_power_missing &= !capabilities.contains(&Capability::Power);
 
         let candidate = match wanted {
             Wanted::Anything => self
@@ -196,12 +207,17 @@ impl Supervisor {
                     control = Some(candidate);
                 }
                 Err(TransportError::NotConnected) => return Err(TransportError::NotConnected),
-                Err(error) => failure = Some(error),
+                Err(error) => return Err(self.without_control(error)),
             }
+        } else if self.options.is_trainer {
+            let error = "its services do not offer it".to_owned();
+            return Err(self.without_control(TransportError::NotSupported(error)));
         }
 
         let missing = match wanted {
-            Wanted::Anything => capabilities.is_empty() && failure.is_some(),
+            // What is left out now stays out for as long as the device is in use. The
+            // rest of a power meter is not worth that.
+            Wanted::Anything => is_power_missing || (capabilities.is_empty() && failure.is_some()),
             Wanted::Again {
                 capabilities: before,
                 ..
@@ -220,6 +236,12 @@ impl Supervisor {
             control,
             capabilities,
         })
+    }
+
+    fn without_control(&self, error: TransportError) -> TransportError {
+        self.reporter
+            .notice(Notice::ControlUnavailable(error.clone()));
+        TransportError::ControlUnavailable(Box::new(error))
     }
 
     async fn close_connection(
@@ -360,6 +382,7 @@ impl Supervisor {
         loop {
             tokio::select! {
                 () = stopped(shutdown) => return None,
+                () = self.options.wake.notified() => delay = FIRST_RETRY,
                 () = tokio::time::sleep(delay) => {}
             }
             match self.establish(wanted, shutdown).await {

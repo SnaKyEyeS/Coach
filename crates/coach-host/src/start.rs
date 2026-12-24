@@ -7,9 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use coach_app_core::DataDir;
+use coach_record::store::RideStore;
+use rustix::process::{Pid, Signal, kill_process};
 use tokio::net::UnixStream;
-use tokio::time::{Instant, sleep};
+use tokio::time::{Instant, sleep, timeout};
 
+use crate::BUILD;
 use crate::place::{HostAddress, RuntimeDir, plain};
 
 /// The exit code of a host that finds another one on its data directory.
@@ -83,7 +87,29 @@ pub async fn find(runtime: &RuntimeDir, data: &Path) -> Option<HostAddress> {
     Some(address)
 }
 
+/// Whether a ride is being recorded in a data directory. Asked of the recording and not
+/// of the host, which may be of any build.
+fn has_ride(data: &Path) -> bool {
+    let rides = RideStore::new(DataDir::at(data).rides()).rides();
+    rides
+        .unwrap_or_default()
+        .iter()
+        .any(|ride| !ride.state().finished && ride.is_being_recorded().unwrap_or(false))
+}
+
+/// Asks a host to end. It lets go of everything itself.
+async fn stop(address: &HostAddress) -> io::Result<()> {
+    // The process at the other end, whatever the file says.
+    let stream = UnixStream::connect(&address.socket).await?;
+    let process = stream.peer_cred()?.pid().and_then(Pid::from_raw);
+    let process = process.ok_or(io::ErrorKind::NotFound)?;
+    Ok(kill_process(process, Signal::TERM)?)
+}
+
 /// Finds the host of a data directory, or starts one and waits until it listens.
+///
+/// A host of another [build](BUILD) is ended and one of this build started, unless it has
+/// a ride: then it stays, and its address says which build it is.
 ///
 /// # Errors
 /// [`StartHostError`].
@@ -96,9 +122,20 @@ pub async fn ensure(
     let log = data.join("host.log");
     let end = Instant::now() + PATIENCE;
     let mut child: Option<Child> = None;
+    // Once: a program that was named may be of another build for good.
+    let mut may_replace = true;
     while Instant::now() < end {
         if let Some(address) = find(runtime, data).await {
-            return Ok(address);
+            let is_ours = address.build == BUILD || child.is_some();
+            if is_ours || !may_replace || has_ride(data) {
+                return Ok(address);
+            }
+            may_replace = false;
+            // One that cannot be ended is better than none.
+            if stop(&address).await.is_err() {
+                return Ok(address);
+            }
+            wait_until_gone(&address).await;
         }
         let exited = match &mut child {
             None => {
@@ -123,6 +160,17 @@ pub async fn ensure(
         }
     }
     Err(StartHostError::TimeOut(log))
+}
+
+/// Waits until a host that was asked to end takes no more clients. It may be busy with
+/// the trainer after that, and has the lock until it is done.
+async fn wait_until_gone(address: &HostAddress) {
+    let gone = async {
+        while UnixStream::connect(&address.socket).await.is_ok() {
+            sleep(LOOK).await;
+        }
+    };
+    let _ = timeout(PATIENCE, gone).await;
 }
 
 fn spawn(

@@ -194,6 +194,11 @@ pub enum Body {
         /// Its text.
         text: String,
     },
+    /// The rider turned the matching of trainer and power reference on or off.
+    Matching {
+        /// Whether it is on from now on.
+        on: bool,
+    },
     /// A kind written by a newer version. Never written.
     #[serde(other)]
     Unknown,

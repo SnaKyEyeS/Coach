@@ -170,6 +170,7 @@ impl DeviceState {
                 Notice::Resumed(capability) => self.stale.retain(|stale| stale != capability),
                 Notice::Silent
                 | Notice::Unavailable { .. }
+                | Notice::ControlUnavailable(_)
                 | Notice::ControlLost
                 | Notice::ControlRestored
                 | Notice::Released(_)

@@ -610,12 +610,16 @@ impl GattControl for FtmsControl {
 #[async_trait]
 impl TrainerControl for FtmsControl {
     async fn request_control(&self) -> Result<(), ControlError> {
+        let releases = *self.releases.borrow();
+        // First: the trainer may give it, and the answer be lost.
+        self.assume_held();
         let mut link = self.link.lock().await;
         let link = link.as_mut().ok_or(ControlError::NotConnected)?;
-        let releases = *self.releases.borrow();
-        self.acquire(link, releases).await?;
+        self.acquire(link, releases).await
+    }
+
+    fn assume_held(&self) {
         self.state().intent.control = true;
-        Ok(())
     }
 
     async fn set_target_power(&self, power: Watts) -> Result<(), ControlError> {

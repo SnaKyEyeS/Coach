@@ -10,8 +10,11 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::Path;
+use std::sync::Arc;
 
-use coach_core::model::{Conversation, Id, LogEntry, Message, Proposal, Source, Speaker};
+use coach_core::model::{
+    Conversation, EntityLink, Id, LogEntry, Message, Proposal, Source, Speaker,
+};
 use coach_store::Reader;
 use jiff::civil::Date;
 use jiff::{Timestamp, ToSpan as _};
@@ -20,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core};
 use crate::error::{AppError, Result};
 use crate::proposals::{self, ProposalCard};
-use crate::reply::Reply;
+use crate::reply::{Reply, Watch};
 use crate::rider::{self, RiderState};
 use crate::view::format::day;
 use crate::wire::Stored;
@@ -81,8 +84,8 @@ const CAN_UNDO: &str = "You can undo it.";
 pub const NOT_INSTALLED: &str =
     "Claude Code is not installed on this computer. Install it, sign in, and try again.";
 /// Claude Code is there, and nobody is signed in.
-pub const NOT_SIGNED_IN: &str = "You are not signed in to Claude. In a terminal, run \"claude \
-                                 auth login\", then try again.";
+pub const NOT_SIGNED_IN: &str =
+    "You are not signed in to Claude. Sign in to Claude with the button below.";
 
 /// What is said where the change itself is shown beside it.
 #[must_use]
@@ -105,7 +108,7 @@ const LONGEST_LINE: usize = 240;
 fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
     let now = core.now();
     let since = now.date().saturating_sub(CHANGE_DAYS.days());
-    let proposals = proposals::load(reader)?;
+    let proposals = proposals::load(core, reader)?;
     let latest = proposals
         .recent
         .iter()
@@ -174,6 +177,68 @@ fn shortened(text: &str, most: usize) -> String {
         (None, Some(at)) => format!("{} …", start[..at].trim_end()),
         (None, None) => format!("{start}…"),
     }
+}
+
+/// The coaching log, for the rider to read and to put right: what is in it, the coach
+/// reads again in every conversation.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CoachNotes {
+    /// The notes, the latest first.
+    pub notes: Arc<[CoachNote]>,
+    /// How many older ones there are.
+    pub older: u32,
+}
+
+/// A note of the coaching log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoachNote {
+    /// Which.
+    pub id: Id<LogEntry>,
+    /// The day it is about.
+    pub date: Date,
+    /// That in words: "Tue 22 Dec 2026".
+    pub day: String,
+    /// Who wrote it.
+    pub source: Source,
+    /// That in words: "Your coach".
+    pub source_text: String,
+    /// When.
+    pub at_unix_ms: i64,
+    /// What it says.
+    pub text: String,
+    /// What it is about besides.
+    pub links: Vec<EntityLink>,
+}
+
+/// How many notes are shown.
+const NOTES: usize = 100;
+
+pub(crate) fn notes(reader: &Reader<'_>) -> Result<CoachNotes> {
+    let mut all = reader.all::<LogEntry>()?;
+    all.sort_by_key(|note| std::cmp::Reverse((note.data.date, note.created_at)));
+    let older = all.len().saturating_sub(NOTES);
+    Ok(CoachNotes {
+        notes: all
+            .into_iter()
+            .take(NOTES)
+            .map(|note| CoachNote {
+                id: note.id,
+                date: note.data.date,
+                day: note.data.date.strftime("%a %-d %b %Y").to_string(),
+                source: note.source,
+                source_text: match note.source {
+                    Source::Coach => "Your coach",
+                    Source::User => "You",
+                    Source::App | Source::Import | Source::Sync => "The app",
+                }
+                .to_owned(),
+                at_unix_ms: note.created_at.as_millisecond(),
+                text: note.data.text,
+                links: note.data.links,
+            })
+            .collect(),
+        older: u32::try_from(older).unwrap_or(u32::MAX),
+    })
 }
 
 /// A conversation in a list.
@@ -293,9 +358,36 @@ impl App {
         })
     }
 
-    /// Adds a note to the coaching log.
+    /// The coaching log.
+    #[must_use]
+    pub fn coach_notes(&self) -> Watch<CoachNotes> {
+        self.core().states.coach_notes.watch()
+    }
+
+    /// Gives a note of the coaching log another text. Whoever wrote it stays its author.
+    pub fn edit_log_entry(&self, id: Id<LogEntry>, text: impl Into<String>) -> Reply<()> {
+        let text = text.into();
+        self.submit(move |core| {
+            core.store
+                .write(|writer| writer.edit(id, |note| note.text = text))?;
+            Ok(())
+        })
+    }
+
+    /// Deletes a note of the coaching log.
+    pub fn delete_log_entry(&self, id: Id<LogEntry>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+
+    /// Adds a note to the coaching log. Not about a day to come: it is a record.
     pub fn add_log_entry(&self, source: Source, entry: LogEntry) -> Reply<Id<LogEntry>> {
         self.submit(move |core| {
+            if entry.date > core.today() {
+                return Err(AppError::Invalid(format!(
+                    "{} is still to come: a note is about a day that has been.",
+                    day(entry.date)
+                )));
+            }
             let record = core.store.write(|writer| writer.insert(source, entry))?;
             Ok(record.id)
         })

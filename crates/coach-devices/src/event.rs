@@ -37,6 +37,9 @@ pub enum Notice {
         /// Why.
         error: TransportError,
     },
+    /// The control of a trainer could not be set up. The connection is given up and
+    /// made again: a trainer is not used as if it were only a power meter.
+    ControlUnavailable(TransportError),
     /// The trainer took control away.
     ControlLost,
     /// Control and settings were put back.

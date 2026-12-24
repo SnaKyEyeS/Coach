@@ -67,6 +67,11 @@ impl App {
         self.core().states.notices.watch()
     }
 
+    /// Tells the rider something that whoever runs the app did or found.
+    pub fn tell_rider(&self, text: impl Into<String>) {
+        self.core().notice(text);
+    }
+
     /// Puts a notice away.
     pub fn dismiss_notice(&self, id: u64) {
         self.core().states.notices.change(|state| {

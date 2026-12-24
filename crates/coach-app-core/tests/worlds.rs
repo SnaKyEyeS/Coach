@@ -176,8 +176,7 @@ async fn a_ride_in_a_world_is_carried_on_where_it_was() {
     bench.ride_for(Duration::from_secs(400)).await;
     let before = bench.live();
     assert!(before.lap.unwrap() >= 1);
-    let after = tempfile::tempdir().unwrap();
-    common::copy(bench.root.path(), after.path());
+    let after = bench.crashed();
     bench.app.close().await;
 
     let mut options = options(&after, &bench.sim, clock(TODAY));
@@ -189,7 +188,9 @@ async fn a_ride_in_a_world_is_carried_on_where_it_was() {
         root: after,
     };
     let app = &bench.app;
-    let directory = app.launched().latest().unfinished[0].directory.clone();
+    // What was recorded counts, which may be some seconds less than what was shown.
+    let recorded = app.launched().latest().unfinished[0].clone();
+    assert!(recorded.ridden.s > 380.0, "{recorded:?}");
     let mut devices = app.devices();
     let is_there = |state: &coach_app_core::devices::DevicesState| {
         let connected = coach_app_core::devices::Connection::Connected;
@@ -199,14 +200,20 @@ async fn a_ride_in_a_world_is_carried_on_where_it_was() {
             .all(|card| card.connection == connected)
     };
     devices.until(is_there).await.unwrap();
-    app.carry_on(&directory, Resumption::default())
+    app.carry_on(&recorded.directory, Resumption::default())
         .await
         .unwrap();
-    bench.ride_for(Duration::from_secs(398)).await;
+    bench
+        .ride_for(recorded.ridden.time() - Duration::from_secs(2))
+        .await;
     let on = bench.live();
-    assert_eq!(on.lap, before.lap);
-    let moved = on.distance_m.unwrap() - before.distance_m.unwrap();
-    assert!(moved.abs() < 30.0, "{moved}");
+    let moved = on.distance_m.unwrap() - recorded.distance_m.unwrap();
+    assert!(moved.abs() < 20.0, "{moved}");
+    let length = app.worlds().latest().worlds[1].length_m;
+    assert_eq!(
+        f64::from(on.lap.unwrap()),
+        (on.distance_m.unwrap() / length).floor()
+    );
     app.close().await;
 }
 

@@ -1000,6 +1000,101 @@ fn matching_can_be_turned_off_and_on() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_zero_of_the_pedals_is_not_believed_beside_a_trainer_that_shows_pedalling() -> TestResult {
+    for cadence in [None, Some(PEDALS)] {
+        let roles = Roles {
+            cadence,
+            ..Roles::default()
+        };
+        let mut bench = Bench::with(&workout(), devices(), roles, RideConfig::default())?;
+        bench.run(60);
+        assert_eq!(bench.state(), RideState::Riding);
+        bench.pedals = Some((103, 0.0));
+        bench.run(60);
+        assert_eq!(bench.pauses(), []);
+        assert_eq!(bench.machine.snapshot().cadence, Some(Rpm(85.0)));
+        bench.effects.clear();
+
+        // The legs stop. The trainer repeats its cadence for three seconds but reads
+        // no power, as a KICKR CORE 2 does (`data/erg-release-2.jsonl`).
+        bench.pedals = Some((0, 0.0));
+        bench.trainer = Some((0, 85.0));
+        bench.run(3);
+        assert_eq!(bench.state(), STILL);
+        assert_eq!(bench.orders().last(), Some(&RELEASED));
+        bench.stop_pedalling();
+        bench.run(10);
+        // They turn again, and the pedals still count nothing.
+        bench.trainer = Some((97, 85.0));
+        bench.pedals = Some((103, 0.0));
+        bench.run(3);
+        assert_eq!(bench.state(), RideState::Riding);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_command_that_does_nothing_says_why() -> TestResult {
+    use RideCommand as C;
+    let refused = |bench: &mut Bench, command: RideCommand| {
+        bench.effects.clear();
+        bench.command(command);
+        bench.effects.iter().find_map(|(_, effect)| match effect {
+            Effect::Refuse(refusal) => Some(*refusal),
+            _ => None,
+        })
+    };
+    let mut bench = Bench::ready()?;
+    for command in [C::SkipStep, C::Back, C::ExtendStep(minutes(1)), C::Pause] {
+        assert_eq!(refused(&mut bench, command), Some(Refusal::NotStarted));
+    }
+    assert_eq!(refused(&mut bench, C::AdjustIntensity(5)), None);
+    bench.pedal();
+    bench.run(1);
+    assert_eq!(bench.state(), RideState::Riding);
+    // The clock has only just started.
+    assert_eq!(
+        refused(&mut bench, C::SkipStep),
+        Some(Refusal::StepJustBegun)
+    );
+    assert_eq!(refused(&mut bench, C::Back), None);
+    assert_eq!(refused(&mut bench, C::ExtendStep(minutes(1))), None);
+    assert_eq!(refused(&mut bench, C::SwitchReference), None);
+    bench.run(2);
+    assert_eq!(refused(&mut bench, C::SkipStep), None);
+    assert_eq!(refused(&mut bench, C::SkipTo(0)), Some(Refusal::StepIsPast));
+    assert_eq!(refused(&mut bench, C::ExtendStep(minutes(600))), None);
+    let longer = refused(&mut bench, C::ExtendStep(minutes(1)));
+    assert_eq!(longer, Some(Refusal::StepIsLongest));
+    assert_eq!(refused(&mut bench, C::AdjustIntensity(500)), None);
+    let harder = refused(&mut bench, C::AdjustIntensity(1));
+    assert_eq!(harder, Some(Refusal::AtTheLimit));
+    // Already so is no refusal.
+    assert_eq!(refused(&mut bench, C::Pause), None);
+    assert_eq!(refused(&mut bench, C::Pause), None);
+
+    // Without a workout, and with the trainer alone.
+    let alone = devices()[..1].to_vec();
+    let mut bench = Bench::in_mode(slope(3.0), alone, Roles::default(), config())?;
+    bench.command(C::Start);
+    bench.run(5);
+    for (command, refusal) in [
+        (C::SkipStep, Some(Refusal::NoSteps)),
+        (C::Back, Some(Refusal::NoSteps)),
+        (C::ExtendStep(minutes(1)), Some(Refusal::NoSteps)),
+        (C::AdjustIntensity(1), Some(Refusal::NotUpToTheRider)),
+        (C::AdjustLevel(1.0), Some(Refusal::NotUpToTheRider)),
+        (C::AdjustSlope(100.0), None),
+        (C::AdjustSlope(1.0), Some(Refusal::AtTheLimit)),
+        (C::SwitchReference, Some(Refusal::NoOtherMeter)),
+        (C::ToggleMatching, Some(Refusal::NothingToMatch)),
+    ] {
+        assert_eq!(refused(&mut bench, command.clone()), refusal, "{command:?}");
+    }
+    Ok(())
+}
+
 // ---- Other devices -------------------------------------------------------------
 
 #[test]
@@ -1178,6 +1273,8 @@ fn every_alert_has_words() {
         Alert::TrainerNotObeying {
             reason: name.clone(),
         },
+        Alert::TrainerTaken,
+        Alert::TrainerTakenBack,
         Alert::ReferenceFallback {
             lost: name.clone(),
             using: name.clone(),
@@ -1700,10 +1797,53 @@ fn climb() -> Result<Arc<Course>, Box<dyn core::error::Error>> {
 }
 
 #[test]
+fn a_route_rolls_on_with_legs_at_rest_while_the_bicycle_moves() -> TestResult {
+    let hill = [(300.0, 0.0), (2000.0, -5.0), (5000.0, 0.0)];
+    let hill = hill.map(|(length, grade)| (Metres(length), GradePercent(grade)));
+    let hill = Arc::new(Course::from_gradients(&hill)?);
+    let mut bench = on(RideMode::route(Arc::clone(&hill)), config())?;
+    bench.run(60);
+    bench.stop_pedalling();
+    bench.run(60);
+    let rolling = bench.machine.snapshot();
+    assert_eq!(rolling.state, RideState::Riding);
+    assert_eq!(rolling.elapsed.as_secs(), 120);
+    assert!(
+        rolling.speed > Some(MetresPerSecond(8.0)),
+        "{:?}",
+        rolling.speed
+    );
+    // The trainer brakes no legs at rest.
+    assert!(matches!(
+        bench.orders().last(),
+        Some(Order::Hold(Load::Road(road))) if road.grade.0 <= 0.0
+    ));
+    // On the level it comes to a stop, and so does the clock.
+    bench.run(600);
+    let standing = bench.machine.snapshot();
+    assert_eq!(standing.state, STILL);
+    assert!(standing.distance > Some(Metres(2300.0)));
+    assert_eq!(bench.orders().last(), Some(&RELEASED));
+    bench.pedal();
+    bench.run(3);
+    assert_eq!(bench.state(), RideState::Riding);
+
+    // A workout waits for the legs, wherever it is ridden.
+    let workout = workout().resolve(Watts(200), &Limits::default())?;
+    let mut bench = on(RideMode::workout(workout).along(hill), config())?;
+    bench.run(60);
+    bench.stop_pedalling();
+    bench.run(5);
+    assert_eq!(bench.state(), STILL);
+    Ok(())
+}
+
+#[test]
 fn a_course_is_felt_as_configured() -> TestResult {
     for (share, uphill) in [(1.0, 10.0), (0.5, 5.0)] {
         let mut config = config();
         config.resistance.gradient_share = share;
+        config.finish_at_course_end = false;
         let mut bench = on(RideMode::route(climb()?), config)?;
         (bench.trainer, bench.pedals) = (Some((200, 85.0)), Some((200, 85.0)));
         bench.run(400);
@@ -1772,7 +1912,12 @@ fn commands_about_a_workout_mean_nothing_without_one() -> TestResult {
         RideCommand::AdjustLevel(10.0),
     ] {
         bench.command(command.clone());
-        assert!(bench.effects.is_empty(), "{command:?}: {:?}", bench.effects);
+        assert!(
+            matches!(bench.effects[..], [(_, Effect::Refuse(_))]),
+            "{command:?}: {:?}",
+            bench.effects
+        );
+        bench.effects.clear();
     }
     let snapshot = bench.machine.snapshot();
     assert_eq!(snapshot.state, RideState::Riding);
@@ -1852,7 +1997,10 @@ fn carried_on(
         config.clone(),
         (header, entries),
         Instant(now),
-        Resumption::default(),
+        Resumption {
+            pedalling_resumes: false,
+            ..Resumption::default()
+        },
     )
 }
 
@@ -1865,6 +2013,7 @@ fn essence(machine: &RideMachine) -> impl PartialEq + core::fmt::Debug + use<> {
         (snapshot.step_average, snapshot.time_in_zones),
         snapshot.distance,
         snapshot.resistance.map(|r| r.aim),
+        (machine.chosen, machine.matching),
         snapshot.history,
     )
 }
@@ -1895,7 +2044,7 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
         RideCommand::AdjustLevel(5.0),
         RideCommand::ExtendStep(Duration::from_secs(30)),
         RideCommand::SwitchReference,
-        RideCommand::Back,
+        RideCommand::ToggleMatching,
         RideCommand::Back,
         RideCommand::SkipTo(2),
         RideCommand::Back,

@@ -79,7 +79,7 @@ fn list(store: &RideStore) -> Result<()> {
         } else if !state.finished {
             "unfinished"
         } else if !state.exported {
-            "empty"
+            "no FIT file"
         } else if state.uploads.is_empty() {
             "saved"
         } else {

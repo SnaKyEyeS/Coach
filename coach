@@ -2,8 +2,9 @@
 # Opens the app.
 #   ./coach          your own data (~/.local/share/coach/) and Bluetooth devices
 #   ./coach --demo   example data and simulated devices, thrown away on exit
-# It builds what is missing or out of date first. GODOT names another Godot and
-# COACH_JOBS how many cargo jobs a build may use (3).
+# It builds what is missing or out of date first, and then replaces a background program
+# of an older build, unless that has a ride. GODOT names another Godot and COACH_JOBS how
+# many cargo jobs a build may use (3).
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 
@@ -14,7 +15,7 @@ for argument in "$@"; do
 	--demo) demo=1 ;;
 	--check) interface+=(--check) ;; # opens, waits for the first state, closes
 	--sim) echo "coach: simulated devices come only with --demo" >&2 && exit 2 ;;
-	-h | --help) sed -n '2,6s/^# \{0,1\}//p' "$0" && exit 0 ;;
+	-h | --help) sed -n '2,7s/^# \{0,1\}//p' "$0" && exit 0 ;;
 	*) echo "coach: unknown argument $argument (see --help)" >&2 && exit 2 ;;
 	esac
 done

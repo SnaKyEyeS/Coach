@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! coach.db     everything but the rides themselves, in SQLite
+//! backups/     copies of coach.db
 //! rides/       the rides, as coach-record writes them; the database has an index
 //! ```
 //!
@@ -36,6 +37,9 @@
 //! - The types are those of [`coach_core::model`]. The database holds each as
 //!   JSON beside its identity and history; what queries need is derived from
 //!   that by the database itself.
+//! - A row that cannot be read does not keep the others from being read; it is told by
+//!   [`Store::on_set_aside`].
+//! - What may change in the stored types, and how, is told in `schema.rs`.
 //! - [`change`] says how others learn what was written, also by another process.
 //! - [`rides`] says how rides get into the index.
 //!
@@ -43,6 +47,7 @@
 //! table, and an [`Entity`] implementation. Reading, writing, checks, history and
 //! notification then work.
 
+mod backup;
 mod calendar;
 pub mod change;
 mod data_dir;
@@ -55,6 +60,7 @@ mod reader;
 pub mod rides;
 mod schema;
 mod store;
+mod stored;
 mod writer;
 
 pub use calendar::ImportedPlan;
@@ -65,4 +71,5 @@ pub use error::Error;
 pub use reader::{Reader, SettingState};
 pub use rides::{IndexReport, Reindex};
 pub use store::{Clock, Store};
+pub use stored::SetAside;
 pub use writer::Writer;

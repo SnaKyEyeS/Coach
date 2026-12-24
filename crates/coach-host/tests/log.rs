@@ -59,8 +59,9 @@ async fn be_the_host() {
     let data = DataDir::at(root.path().join("data"));
     let mut app = Options::new(data, DeviceSource::Simulated { seed: 1 });
     app.intervals_server = Some(intervals());
-    let mut options = HostOptions::new(app, RuntimeDir::at(root.path().join("run")));
-    options.services = vec![coach::claude_code(&root.path().join("data"))];
+    let runtime = RuntimeDir::at(root.path().join("run"));
+    let mut options = HostOptions::new(app, runtime.clone());
+    options.services = vec![coach::claude_code(&root.path().join("data"), &runtime)];
     let host = Host::start(options).await.unwrap();
     let address = host.address().clone();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();

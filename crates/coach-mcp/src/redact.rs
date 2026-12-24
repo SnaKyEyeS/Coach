@@ -10,7 +10,7 @@ pub(crate) fn addresses(value: &mut Value) {
     match value {
         Value::String(text) => {
             if text.contains('@') {
-                *text = without(text);
+                *text = without_addresses(text);
             }
         }
         Value::Array(items) => items.iter_mut().for_each(addresses),
@@ -27,7 +27,8 @@ fn is_domain(c: char) -> bool {
     c.is_alphanumeric() || ".-".contains(c)
 }
 
-fn without(text: &str) -> String {
+/// `text` with every e-mail address replaced.
+pub fn without_addresses(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(at) = rest.find('@') {
@@ -64,7 +65,7 @@ mod tests {
             json!({"text": "Ask [address].", "steps": ["3 @ 90 %", "[address]", 1]})
         );
         for plain in ["@", "a@b", "90@.", "threshold @250 W", "x@@y.z"] {
-            assert_eq!(without(plain), plain);
+            assert_eq!(without_addresses(plain), plain);
         }
     }
 }

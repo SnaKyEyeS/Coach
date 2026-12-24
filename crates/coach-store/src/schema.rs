@@ -1,12 +1,36 @@
 //! The database's schema and how an older one is brought up to date.
 //!
 //! Migrations only go forward. Each is applied once, in order, and noted in the
-//! table `migration`; one that has been released is never edited again. A
-//! database made by a newer app is refused rather than guessed at.
+//! table `migration`. The database is copied before (see `backup.rs`). A database
+//! made by a newer app is refused rather than guessed at, and left as it is.
 //!
-//! The content of an entity is JSON read by the types of `coach_core::model`, so
-//! a new *optional* field there needs no migration. A field that is renamed,
-//! removed or made mandatory does: rewrite `data` in SQL.
+//! # Released
+//!
+//! A migration that has been released is never edited again. Released is every commit
+//! on `main`, and whatever the owner has run on his own data: since 2026-12-24, version
+//! 1 as of commit `4816aee`. Until then a migration on a branch may still change, with
+//! its fixture.
+//!
+//! # Changing what is stored
+//!
+//! The content of an entity is JSON, written by the types of `coach_core::model` and
+//! read as `stored.rs` says. The version of the database is the version of every row in
+//! it. So **every change of what a stored type writes is a migration**, also a new
+//! optional field: an app that does not know the field would lose it in the next row it
+//! writes, and only the version keeps it away. A test compares what is written now with
+//! `fixtures/v<N>.db`, a database as version N writes it, and fails if they differ.
+//!
+//! 1. Change the type, and give the field a value in `stored/samples.rs`.
+//! 2. Add a migration. For a new optional field, or one that is gone, it is empty: a
+//!    comment that says what is new. For a field that is renamed or mandatory it rewrites
+//!    `data`, also where proposals keep other entities: `$.draft.changes` and
+//!    `$.decision.reversal[*].thing.before.data`.
+//! 3. `COACH_WRITE_FIXTURE=1 cargo test -p coach-store --lib stored` writes the fixture
+//!    of the new version. Those of the versions before stay for ever: a test opens each
+//!    and reads all of it.
+//!
+//! A new setting needs none of this. One that is renamed or takes other values does:
+//! rewrite the table `setting`.
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension as _, TransactionBehavior};
@@ -16,8 +40,8 @@ use crate::Error;
 /// One step from a version of the schema to the next.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Migration {
-    name: &'static str,
-    sql: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) sql: &'static str,
 }
 
 /// Every migration. The version of a database is how many it has had.

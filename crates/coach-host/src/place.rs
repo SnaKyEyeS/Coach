@@ -19,6 +19,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use coach_app_core::worlds::WorldsFrom;
+use rustix::process::{Pid, test_kill_process};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::UnixListener;
@@ -38,6 +39,10 @@ pub struct HostAddress {
     pub secret: String,
     /// The process.
     pub pid: u32,
+    /// Which build of the host it is, see [`BUILD`](crate::BUILD). Empty in the file of
+    /// one that did not say so yet.
+    #[serde(default)]
+    pub build: String,
     /// Names this run.
     pub run: String,
     /// Whose host it is.
@@ -97,6 +102,34 @@ impl RuntimeDir {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// Deletes the files with the secret of the coach's tools that a host left behind
+    /// which was killed: `coach-mcp-<process>.json`, as `coach-chat` names them, here and
+    /// a level higher, where they were before.
+    pub(crate) fn sweep(&self) -> io::Result<()> {
+        for directory in [Some(&*self.path), self.path.parent()]
+            .into_iter()
+            .flatten()
+        {
+            let entries = match fs::read_dir(directory) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                entries => entries?,
+            };
+            for entry in entries {
+                let entry = entry?;
+                let name = entry.file_name();
+                let process = name
+                    .to_str()
+                    .and_then(|name| name.strip_prefix("coach-mcp-")?.strip_suffix(".json"))
+                    .and_then(|process| process.parse().ok())
+                    .and_then(Pid::from_raw);
+                if process.is_some_and(|process| test_kill_process(process).is_err()) {
+                    fs::remove_file(entry.path())?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn create(&self) -> io::Result<()> {
@@ -256,6 +289,7 @@ impl Endpoint {
             socket: Self::socket(runtime, data),
             secret: random(32)?,
             pid: std::process::id(),
+            build: crate::BUILD.to_owned(),
             run: random(8)?,
             data_directory: data.to_owned(),
         };
@@ -385,6 +419,30 @@ mod tests {
         drop(endpoint);
         assert_eq!(runtime.address(&data).unwrap(), None);
         assert_eq!(fs::read_dir(runtime.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_secret_that_a_killed_host_left_is_deleted() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = RuntimeDir::at(root.path().join("coach"));
+        // Nothing is there yet.
+        runtime.sweep().unwrap();
+        runtime.create().unwrap();
+        // More than there can be. (Not one that has ended: starting a process here would
+        // hold the locks of the tests beside this one for a moment.)
+        let (gone, ours) = (i32::MAX.unsigned_abs(), std::process::id());
+        let file = |directory: &Path, process: u32| {
+            let path = directory.join(format!("coach-mcp-{process}.json"));
+            fs::write(&path, "secret").unwrap();
+            path
+        };
+        let stale = [file(root.path(), gone), file(runtime.path(), gone)];
+        let live = [file(root.path(), ours), file(runtime.path(), ours)];
+        let other = root.path().join("coach-mcp-notes.json");
+        fs::write(&other, "").unwrap();
+        runtime.sweep().unwrap();
+        assert!(stale.iter().all(|path| !path.exists()));
+        assert!(live.iter().chain([&other]).all(|path| path.exists()));
     }
 
     #[test]

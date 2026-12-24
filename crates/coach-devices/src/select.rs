@@ -26,7 +26,7 @@ const SETTLE_UNUSABLE: Duration = Duration::from_secs(6);
 pub enum SelectError {
     /// Nothing matches.
     #[error(
-        "no device matches \"{0}\" (run `coach scan`; is it awake and not connected elsewhere?)"
+        "no device matches \"{0}\" (is it awake, and not connected to a phone or another app?)"
     )]
     NotFound(String),
     /// Several peripherals match.
