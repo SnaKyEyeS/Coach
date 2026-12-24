@@ -31,6 +31,12 @@ pub struct RiderView {
 /// What the ride needs to know about the human.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HumanView {
+    /// Where he is on the course, in metres from its beginning, every lap counted: what the
+    /// gradient, the ranking and the finish go by.
+    pub along_m: f64,
+    /// How far he has ridden, in metres: from his own place at the start, which may be some
+    /// metres along the course.
+    pub ridden_m: f64,
     /// The gradient of the road where he is.
     pub gradient: GradePercent,
     /// The share of the air drag that the others save him; below 0 level with another.
@@ -126,6 +132,8 @@ impl Race {
             })
         });
         HumanView {
+            along_m,
+            ridden_m: along_m - self.state.human_start_m,
             gradient: self.road.gradient(along_m),
             shelter: rider.shelter,
             stance: hold.stance(),

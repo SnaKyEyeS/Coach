@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
+use crate::race::shelter::BICYCLE_LENGTH;
 use crate::units::Metres;
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -865,8 +866,8 @@ fn shelter_does_not_end_at_the_line() {
     assert!(largest < 0.2, "{largest}");
 }
 
-/// Who stands where at the start is drawn by lot, for the person too, and nobody starts ahead
-/// of the line.
+/// Who stands where at the start is drawn by lot, for the person too, and all stand on
+/// the course, the last row at its beginning.
 #[test]
 fn the_rows_are_drawn_by_lot() {
     let course = road(&[(500.0, 0.0)]);
@@ -874,15 +875,93 @@ fn the_rows_are_drawn_by_lot() {
     for seed in 0..240 {
         let race = equal(seed, 11, &course);
         let along = |view: &RiderView| view.place.along_m;
-        assert!(race.riders().iter().all(|view| along(view) <= 0.0));
-        assert_eq!(race.riders()[0].place.along_m, 0.0);
-        rows[(-along(&me(&race)) / ROWS).round() as usize] += 1;
+        let views = race.riders();
+        assert!((along(&views[0]) - 5.0 * ROWS).abs() < 1e-9);
+        assert_eq!(along(&views[11]), 0.0);
+        assert_eq!(race.human().ridden_m, 0.0);
+        rows[(along(&me(&race)) / ROWS).round() as usize] += 1;
     }
     // 40 on average.
     assert!(
         rows.iter().all(|count| (20..=62).contains(count)),
         "{rows:?}"
     );
+}
+
+/// The course begins where the last row stands. What was ordered for a place that somebody
+/// has already passed there is due as soon as the race starts.
+#[test]
+fn an_attack_among_the_rows_is_due_at_once() {
+    for start_m in [0.0, 1.0] {
+        let bots = (0..11).map(|n| BotPlan {
+            orders: vec![Order::Attack(Attack {
+                start: AttackStart::DistanceM(start_m),
+                strength_percent_own_ftp: 150.0,
+                duration_s: 30,
+            })],
+            ..bot(n, 3.5, Style::Steady)
+        });
+        let mut race = start(&plan(3, bots.collect()), &road(&[(3000.0, 0.0)]));
+        race.advance(Watts(200), 5 * SECOND);
+        let attacks = race.events().iter();
+        let attacks = attacks.filter(|event| event.kind == EventKind::Attack);
+        assert_eq!(attacks.count(), 11, "{start_m}");
+    }
+}
+
+/// The distance that he has ridden counts from where he stood; the rest goes by the course.
+#[test]
+fn the_human_has_ridden_from_his_own_start() {
+    let course = road(&[(2000.0, 0.0)]);
+    for seed in 0..12 {
+        let mut race = equal(seed, 11, &course);
+        let from_m = race.human().along_m;
+        race.advance(Watts(250), 60 * SECOND);
+        let read = serde_json::from_str(&written(&race)).unwrap();
+        let human = Race::resume(read, course.clone()).unwrap().human();
+        assert_eq!(human.along_m, me(&race).place.along_m);
+        assert_eq!(human.ridden_m, human.along_m - from_m);
+        assert!(human.ridden_m > 300.0);
+    }
+}
+
+/// Laps of 40 m, with rows that take up more than half of one; and a race made by hand that
+/// ends among its rows.
+#[test]
+fn a_course_hardly_longer_than_the_rows() {
+    let course = road(&[(40.0, 0.0)]).repeating();
+    let bots = (0..20).map(|n| bot(n, 3.5, Style::Steady)).collect();
+    let laps = RacePlan {
+        laps: 25,
+        ..plan(4, bots)
+    };
+    let mut resolved = laps.resolve(Watts(250), 70.0, &course).unwrap();
+    for finish_m in [1000.0, 10.0] {
+        resolved.finish_m = finish_m;
+        let mut race = Race::new(&resolved, course.clone(), human());
+        race.advance(Watts(250), 300 * SECOND);
+        assert!(race.is_over(), "{finish_m}");
+        let times = race
+            .ranking()
+            .into_iter()
+            .map(|ranked| ranked.time_s.unwrap());
+        assert!(times.is_sorted(), "{finish_m}");
+    }
+}
+
+/// No place is below 0, so a race that has one was not saved by this.
+#[test]
+fn a_place_before_the_course_is_refused() {
+    let course = road(&[(2000.0, 0.0)]);
+    let race = equal(1, 4, &course);
+    let good: Value = serde_json::from_str(&written(&race)).unwrap();
+    for path in ["/riders/2/bike/distance_m", "/human_start_m"] {
+        let mut damaged = good.clone();
+        *damaged.pointer_mut(path).unwrap() = json!(-1.0);
+        let state = serde_json::from_value(damaged).unwrap();
+        let resumed = Race::resume(state, course.clone());
+        assert_eq!(resumed.err(), Some(ResumeError::Broken), "{path}");
+    }
 }
 
 /// Whoever is behind one who does not start goes round him at once.

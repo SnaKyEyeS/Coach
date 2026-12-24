@@ -182,7 +182,8 @@ pub struct Attack {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttackStart {
-    /// So many metres after the start of the race, every lap counted.
+    /// So many metres from the beginning of the course, every lap counted. Whoever starts
+    /// further along attacks at once.
     DistanceM(f64),
     /// So many metres before the finish.
     BeforeFinishM(f64),

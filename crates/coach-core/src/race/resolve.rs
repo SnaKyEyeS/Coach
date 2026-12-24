@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::plan::{Attack, AttackStart, BotPlan, GroupPlan, Level, Order, RacePlan, Spread, Style};
+use super::road::line_up_m;
 use crate::course::{AfterTheEnd, Course};
 use crate::problem::{Problems, Report, Validate};
 use crate::units::Watts;
@@ -39,7 +40,7 @@ pub struct ResolvedBot {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedAttack {
-    /// Where it starts, in metres from the start of the race; always before the finish.
+    /// Where it starts, in metres from the beginning of the course; always before the finish.
     pub start_m: f64,
     /// Its power in watts.
     pub power_w: f64,
@@ -53,7 +54,8 @@ impl RacePlan {
     /// # Errors
     /// Everything that is wrong with it, by itself ([`Validate`]), with the rider's
     /// figures, or on this course: laps of a course that does not repeat, a climb it does
-    /// not have, an attack that does not start before the finish.
+    /// not have, an attack that does not start before the finish, a race no longer than the
+    /// rows at its start.
     pub fn resolve(
         &self,
         rider_ftp: Watts,
@@ -77,6 +79,21 @@ impl RacePlan {
             ),
         );
         let road = Road::new(course, self.laps);
+        let bots_in_all = self
+            .groups
+            .iter()
+            .map(|group| group.count as usize)
+            .sum::<usize>()
+            + self.bots.len();
+        let rows_m = line_up_m(bots_in_all + 1);
+        report.ensure(
+            road.finish_m > rows_m,
+            "laps",
+            format!(
+                "make a race of {:.0} m, and its riders line up over the first {rows_m:.0} m",
+                road.finish_m
+            ),
+        );
         let mut bots = Vec::new();
         report.field("bots", |report| {
             for (index, bot) in self.bots.iter().enumerate() {
@@ -397,6 +414,25 @@ mod tests {
                  groups[0].orders[0].attack.start: is climb 1, and the race has none"
                 .to_owned())
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_race_is_longer_than_its_rows() -> TestResult {
+        let short = Course::from_gradients(&[(Metres(20.0), GradePercent(0.0))])?.repeating();
+        let told = |laps, count| {
+            let group = GroupPlan {
+                orders: vec![],
+                ..bunch(count)
+            };
+            race(laps, vec![], vec![group])
+                .resolve(FTP, 60.0, &short)
+                .map(|resolved| resolved.finish_m)
+                .map_err(|problems| problems.to_string())
+        };
+        let refused = "laps: make a race of 20 m, and its riders line up over the first 24 m";
+        assert_eq!(told(1, 20), Err(refused.to_owned()));
+        assert_eq!((told(2, 20), told(1, 5)), (Ok(40.0), Ok(20.0)));
         Ok(())
     }
 

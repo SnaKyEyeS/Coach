@@ -32,8 +32,8 @@ use super::moves;
 use super::plan::MOST_BOTS;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
-use super::road::{EDGE, FILE, Road, digest, files};
-use super::shelter::{BICYCLE_LENGTH, Place, shelter};
+use super::road::{EDGE, FILE, ROWS, Road, digest, files, line_up_m, longest_line_up};
+use super::shelter::{Place, shelter};
 use super::sight::{Seen, Sight};
 use crate::course::{AfterTheEnd, Course};
 use crate::physics::{EQUIPMENT_MASS, LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
@@ -51,12 +51,8 @@ const STEPS_PER_THOUGHT: u64 = 10;
 pub const LONGEST_CALL: Duration = Duration::from_secs(3600);
 /// Nobody further away than this, in metres, gives any shelter.
 const SHELTER_WITHIN: f64 = 25.0;
-/// Nobody starts further behind the line than this, in metres.
-pub(super) const LINE_UP: f64 = 30.0;
 /// No race goes on for longer: twenty days.
 const MOST_STEPS: u64 = 20 * 24 * 3600 * 10;
-/// Between two rows at the start, from front wheel to front wheel, in metres.
-const ROWS: f64 = BICYCLE_LENGTH + 0.7;
 /// Who is slower than this, in m/s, stands; at the start everybody does, and it counts only
 /// after so many steps.
 const STANDING: f64 = 0.5;
@@ -93,6 +89,8 @@ pub struct RaceState {
     burst: Burst,
     watch: Watch,
     first_by: FirstBy,
+    /// Where the human started, in metres from the beginning of the course.
+    human_start_m: f64,
     events: Vec<Event>,
 }
 
@@ -124,19 +122,21 @@ impl Race {
     /// A race at its start, as [`RacePlan::resolve`](super::plan::RacePlan::resolve) made
     /// it for this course.
     ///
-    /// The rows are drawn by lot from the seed, for the human as for the bots. The first
-    /// stands on the starting line and the others behind it, so a rider's distance may begin a
-    /// few metres below 0: the race is as long for everybody as from the line to the finish.
+    /// The rows are drawn by lot from the seed, for the human as for the bots. They stand on the
+    /// course: the last one at its beginning, and the others up to 24 m further along. The
+    /// finish is where the last lap ends, for everybody. `resolve` refuses a race that is no
+    /// longer than its rows; in one made by hand, whoever stands past the finish is home in the
+    /// first step.
     #[must_use]
     pub fn new(race: &ResolvedRace, course: Course, human: RidingParameters) -> Self {
-        // In as many lines as they will ride in, the first row on the line, and who stands
-        // where is drawn by lot: also for the human.
+        // In as many lines as they will ride in, the last row where the course begins, and who
+        // stands where is drawn by lot: also for the human.
         let count = race.bots.len() + 1;
         let abreast = files(count);
         let mut grid: Vec<usize> = (0..count).collect();
         Chance::new(race.seed, 0).shuffle(&mut grid);
         let mut places = grid.into_iter().map(|slot| Place {
-            along_m: -ROWS * (slot / abreast) as f64,
+            along_m: line_up_m(count) - ROWS * (slot / abreast) as f64,
             aside_m: if slot % abreast == abreast - 1 {
                 FILE
             } else {
@@ -154,6 +154,7 @@ impl Race {
         };
         let human_rider = line_up(human);
         let hold = Hold::new(human_rider.aside_m);
+        let human_start_m = human_rider.place().along_m;
         let mut riders = vec![human_rider];
         let mut bots = Vec::new();
         for (bot, stream) in race.bots.iter().zip(1..) {
@@ -172,7 +173,8 @@ impl Race {
             hold,
             burst: Burst::default(),
             watch: Watch::new(riders.len()),
-            first_by: FirstBy::new(),
+            human_start_m,
+            first_by: FirstBy::new(line_up_m(count)),
             events: Vec::new(),
             riders,
             bots,
@@ -366,10 +368,10 @@ impl Rider {
     /// is one was seen when it was read.
     fn is_sound(&self, finish_m: f64, now_s: f64) -> bool {
         let state = self.bike.state();
-        let most_m = f64::from(state.max_speed_mps) * now_s;
+        let most_m = longest_line_up() + f64::from(state.max_speed_mps) * now_s;
         // Gravity and the brakes together change a speed by less than this in a step.
         const MOST_GAINED: f64 = 1000.0;
-        (-LINE_UP..=most_m).contains(&state.distance_m)
+        (0.0..=most_m).contains(&state.distance_m)
             && state.climbed_m <= most_m
             && (-EDGE..=EDGE).contains(&self.aside_m)
             && self.power_w >= 0
@@ -439,7 +441,10 @@ impl RaceState {
             && self.watch.is_sound(count)
             && self.burst.is_sound(now_s)
             && self.hold.is_sound(count)
-            && self.first_by.is_sound(finish_m, now_s)
+            && self.first_by.is_sound(line_up_m(count), finish_m, now_s)
+            && (0.0..=line_up_m(count)).contains(&self.human_start_m)
+            && (self.riders.first())
+                .is_some_and(|human| human.place().along_m >= self.human_start_m)
             && self
                 .riders
                 .iter()

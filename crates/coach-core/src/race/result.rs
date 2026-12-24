@@ -37,7 +37,7 @@ pub struct Ranked {
     pub rider: RiderId,
     /// His time in seconds, if he has finished.
     pub time_s: Option<f64>,
-    /// How far he has come, in metres since the start.
+    /// Where he is, in metres from the beginning of the course.
     pub distance_m: f64,
 }
 

@@ -3,7 +3,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::groups::Groups;
-use super::race::LINE_UP;
 use super::result::RiderId;
 use super::sight::Seen;
 
@@ -20,7 +19,7 @@ const SMALLEST_BUNCH: usize = 3;
 pub struct Event {
     /// When, in seconds since the start.
     pub time_s: f64,
-    /// Where the rider was, in metres since the start.
+    /// Where the rider was, in metres from the beginning of the course.
     pub distance_m: f64,
     /// Who.
     pub rider: RiderId,
@@ -39,7 +38,7 @@ impl Event {
         is_rank
             && self.rider.index() < riders
             && (0.0..=now_s).contains(&self.time_s)
-            && (-LINE_UP..=finish_m).contains(&self.distance_m)
+            && (0.0..=finish_m).contains(&self.distance_m)
     }
 }
 

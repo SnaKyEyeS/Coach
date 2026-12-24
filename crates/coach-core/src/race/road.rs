@@ -1,6 +1,8 @@
 //! The road of a race: the laps of a course up to the finish, and how it lies across.
 
 use super::curve::{Curve, value_at};
+use super::plan::MOST_BOTS;
+use super::shelter::BICYCLE_LENGTH;
 use crate::course::{AfterTheEnd, Course};
 use crate::physics::RidingParameters;
 use crate::units::{GradePercent, Metres};
@@ -44,6 +46,20 @@ const FADING: f64 = 0.10;
 /// In how many lines a group of so many rides.
 pub(super) fn files(riders: usize) -> usize {
     if riders > LED_BY_ONE { 2 } else { 1 }
+}
+
+/// Between two rows at the start, from front wheel to front wheel, in metres.
+pub(super) const ROWS: f64 = BICYCLE_LENGTH + 0.7;
+
+/// How far so many riders are lined up at the start, from the last row to the first, in metres.
+pub(super) fn line_up_m(riders: usize) -> f64 {
+    let rows = riders.max(1).div_ceil(files(riders));
+    ROWS * (rows - 1) as f64
+}
+
+/// The same for the largest field.
+pub(super) fn longest_line_up() -> f64 {
+    line_up_m(MOST_BOTS as usize + 1)
 }
 
 /// The road of a race.
