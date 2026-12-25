@@ -315,7 +315,11 @@ fn bot(setup: &Setup, plan: &KeptBot) -> RaceBot {
         },
         attacks: setup.laps().map_or_else(Vec::new, |laps| {
             let kept = plan.attacks.iter();
-            kept.map(|kept| attack(laps, plan, kept, ftp_w)).collect()
+            let mut attacks: Vec<_> = kept.map(|kept| attack(laps, plan, kept, ftp_w)).collect();
+            // Those without a place last.
+            let at = |attack: &RaceAttack| attack.at_m.unwrap_or(f64::INFINITY);
+            attacks.sort_by(|a, b| at(a).total_cmp(&at(b)));
+            attacks
         }),
         offers: vec![
             Offer::new(Action::Add, "Add an attack", add).unless(no_attack),

@@ -135,7 +135,8 @@ pub struct RaceBot {
     pub mass: Amount,
     /// Gives him the body mass of the rider; chosen as long as he has none of his own.
     pub mass_as_you: Offer,
-    /// The attacks planned for him; none is shown as long as the road cannot be read.
+    /// The attacks planned for him, in the order of the road, and those that have no place on it
+    /// last; none is shown as long as the road cannot be read.
     pub attacks: Vec<RaceAttack>,
     /// What can be done with him: one more attack, another name, take him out.
     pub offers: Vec<Offer>,
