@@ -5,6 +5,7 @@ extends "res://ui/screens/ride/b2/graph.gd"
 ## the ride; on a road that repeats, the place in the lap is what is left after
 ## whole laps. Which part is shown, and the scale of heights, are the core's.
 
+const Jersey := preload("res://ui/components/jersey.gd")
 ## Outside the climbs the road has one tone.
 const PLAIN := "a3acba"
 ## In a window the foot of the plot is the gradients' band: the profile and the
@@ -35,11 +36,15 @@ class Group extends RefCounted:
 	var place := 0.0
 	var colour := Color.TRANSPARENT
 	var radius := 0.0
+	## The second colour of a lone rider's jersey; else `colour` again.
+	var accent := Color.TRANSPARENT
 
-	func _init(at_place := 0.0, shade := Color.TRANSPARENT, size_of := 0.0) -> void:
+	func _init(at_place := 0.0, shade := Color.TRANSPARENT, size_of := 0.0,
+			second := Color.TRANSPARENT) -> void:
 		place = at_place
 		colour = shade
 		radius = size_of
+		accent = second if second.a > 0.0 else shade
 
 
 ## The groups of a race, and the colour of the rider's own dot, which then
@@ -276,7 +281,8 @@ func group_dots() -> Array:
 		while taken.any(func(one: Vector2) -> bool: return absf(one.x - centre.x) < 13.0 and absf(one.y - lift) < 13.0):
 			lift += 15.0
 		taken.append(Vector2(centre.x, lift))
-		list.append({"centre": centre, "lift": lift, "radius": group.radius, "colour": group.colour})
+		list.append({"centre": centre, "lift": lift, "radius": group.radius, "colour": group.colour,
+			"accent": group.accent})
 	return list
 
 
@@ -287,8 +293,7 @@ func _paint_race() -> void:
 		if one.lift > 0.0:
 			draw_line(one.centre * k, centre * k, ink("ink"), px(1.5))
 		draw_circle(centre * k, px(one.radius + 2.0), Tokens.ride("shade"), true, -1.0, true)
-		draw_circle(centre * k, px(one.radius + 0.5), ink("ink"), true, -1.0, true)
-		draw_circle(centre * k, px(one.radius - 0.5), one.colour, true, -1.0, true)
+		Jersey.new(one.colour, one.accent).dot(self, centre * k, px(one.radius - 0.5), ink("ink"), px(1.0))
 	var own := dot()
 	if own.x < 0.0:
 		return

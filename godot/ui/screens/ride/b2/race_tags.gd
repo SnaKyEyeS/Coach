@@ -3,6 +3,8 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## wheel, and one who attacks. Where a head is, the world says, frame by frame;
 ## a name whose head is not to be seen is left out.
 
+const Jersey := preload("res://ui/components/jersey.gd")
+
 const HEIGHT := 26.0
 ## From a head to the foot of its name.
 const STEM := 18.0
@@ -13,7 +15,7 @@ class Tag extends RefCounted:
 	var name := ""
 	## Said after the name: the gap, "0.8 m"; "" for none.
 	var detail := ""
-	var jersey := Color.TRANSPARENT
+	var jersey: Jersey
 	var is_attacking := false
 
 
@@ -85,8 +87,7 @@ func paint() -> void:
 			ink("ink") if tag.is_attacking else Tokens.ride("edge"),
 			maxi(1, int(px(2 if tag.is_attacking else 1))))
 		var dot := rect.position + Vector2(px(15), rect.size.y / 2.0)
-		Draw.dot(self, dot, px(6), Color(Tokens.ride("ink"), 0.7))
-		Draw.dot(self, dot, px(5), tag.jersey)
+		tag.jersey.dot(self, dot, px(5), Color(Tokens.ride("ink"), 0.7), px(1))
 		var baseline := rect.position + Vector2(px(25), px(18.5))
 		var wide := write(baseline, tag.name, 16, ink("ink"), "semibold")
 		if tag.detail:

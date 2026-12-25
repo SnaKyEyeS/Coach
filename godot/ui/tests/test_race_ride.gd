@@ -127,12 +127,12 @@ func test_a_dot_for_each_other_group_and_none_on_another() -> void:
 	equal(road.groups.size(), groups.size(), "the others")
 	equal(road.group_dots().size(), groups.size(), "all on the lap")
 	await _edit(func(live: Dictionary) -> void:
-		var mine: Dictionary = live.race.groups[1]
-		var ahead: Dictionary = live.race.groups[0]
-		ahead.at_m = mine.at_m + 1.0
+		var mine: Dictionary = live.race.groups.filter(func(g: Dictionary) -> bool: return g.has_me)[0]
+		var ahead: Dictionary = mine.duplicate()
+		ahead.merge({"has_me": false, "name": "3 riders", "size": 3, "at_m": mine.at_m + 1.0}, true)
 		var third := ahead.duplicate()
 		third.at_m = mine.at_m + 2.0
-		live.race.groups.insert(0, third))
+		live.race.groups = [third, ahead, mine])
 	var lifts := road.group_dots().map(func(d: Dictionary) -> float: return d.lift)
 	equal(lifts, [15.0, 30.0], "stacked on their stems over the rider's")
 
@@ -170,8 +170,24 @@ func test_a_change_of_place_and_news_are_shown_a_while() -> void:
 	equal(box.size.y, box.design_height(), "laid out anew")
 
 
+## Gus is followed and attacked a few seconds ago; Jill's attack is old. The
+## recording ends with no wheel beside him, so the state is made.
+func _gus_followed_and_attacking() -> void:
+	var told: Dictionary = _replay.state("ride_race").ride_race
+	var now: float = _live().elapsed.s
+	var attack := func(number: int, rider: String, name_of: String, at: float) -> Dictionary:
+		return {"number": number, "rider_id": rider, "kind": "attack", "text": name_of + " attacks",
+			"at": {"s": at, "text": ""}}
+	told.race.events = [attack.call(0, "b10", "Jill", now - 100.0), attack.call(1, "b7", "Gus", now - 3.0)]
+	_replay.set_area("ride_race", told)
+	await _edit(func(live: Dictionary) -> void:
+		live.race.wheel = {"rider_id": "b7", "name": "Gus", "gap_m": 0.8, "gap_text": "0.8 m",
+			"hold_power_w": 160, "hold_power_text": "160 W to hold this wheel"})
+
+
 func test_names_only_over_the_followed_wheel_and_an_attacker() -> void:
 	await _race("race_ride")
+	await _gus_followed_and_attacking()
 	var tags := _layout().race_tags
 	var live := _live()
 	var wheel: Dictionary = live.race.wheel
@@ -201,6 +217,7 @@ func test_the_world_is_told_the_riders_and_asked_for_their_heads() -> void:
 	slot.add_child(view)
 	slot._view = view
 	slot._ready_to_ride = true
+	await _gus_followed_and_attacking()
 	view.heads = {"b7": Vector2(1000, 600)}
 	layout.show_field(_stage.core.object("race_field"))
 	slot.apply(_live())

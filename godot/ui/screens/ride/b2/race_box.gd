@@ -4,6 +4,8 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## what has just happened. Once the rider is home, his result and those who are.
 ## It takes words and colours and knows nothing of the core.
 
+const Jersey := preload("res://ui/components/jersey.gd")
+
 const WIDTH := 324.0
 const ROW := 40.0
 const RESULT_ROW := 38.0
@@ -19,7 +21,7 @@ class Row extends RefCounted:
 	var is_me := false
 	## More than one rider: three dots in place of a jersey.
 	var is_several := false
-	var jersey := Color.TRANSPARENT
+	var jersey: Jersey
 	## The place, in a result; "" on the road.
 	var rank := ""
 
@@ -37,7 +39,7 @@ var left_unit := ""
 var rows: Array[Row] = []
 ## What just happened; "" for nothing. An attack is boxed.
 var news_text := ""
-var news_jersey := Color.TRANSPARENT
+var news_jersey: Jersey
 var news_is_attack := false
 ## After the finish: the rider's time (or what stands in its place), how far
 ## behind the winner, what to say to him and how many are still out.
@@ -129,6 +131,5 @@ func _mark(row: Row, x: float, y: float) -> void:
 
 
 ## A jersey: a light edge, so that a dark one shows on the panel.
-func _dot(x: float, y: float, colour: Color) -> void:
-	Draw.dot(self, at(x, y), px(7.5), Color(Tokens.ride("ink"), 0.7))
-	Draw.dot(self, at(x, y), px(6), colour)
+func _dot(x: float, y: float, jersey: Jersey) -> void:
+	jersey.dot(self, at(x, y), px(6), Color(Tokens.ride("ink"), 0.7), px(1.5))

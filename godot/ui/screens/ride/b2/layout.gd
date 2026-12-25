@@ -45,6 +45,8 @@ var race_box: RaceBox
 var race_tags: RaceTags
 var _race: CoreTypes.RideRace
 var _field := {}
+## Whether the place behind has been told where the riders are.
+var _field_told := false
 var pieces: Array[Control] = []
 var _shell: Shell
 var _set_up: CoreTypes.RideSetup
@@ -59,6 +61,9 @@ func _init(behind: WorldSlot, shell: Shell) -> void:
 	world = behind
 	_shell = shell
 	clip_contents = true
+	# A world stands behind the screen already; a road from above is this one's own.
+	if behind.get_parent() == null:
+		add_child(behind)
 	road_graph.visible = false
 	pieces = [graph, road_graph, rail, power, vitals, controls]
 	for piece in pieces:
@@ -93,7 +98,10 @@ func show_live(live: Dictionary) -> void:
 	_live = CoreTypes.LiveRide.new(live)
 	_draw_all()
 	world.apply(live)
-	_tell_field()
+	# Once, when the ride first says it is a race: the field itself is told when
+	# it changes, and an old one told again would hold the riders back.
+	if not _field_told:
+		_tell_field()
 
 
 func show_road(road: Dictionary) -> void:
@@ -108,6 +116,8 @@ func show_race(race: Dictionary) -> void:
 	_race = null if race.is_empty() else CoreTypes.RideRace.new(race)
 	_drawn.clear()
 	_draw_all()
+	# The jerseys come with the race.
+	_tell_field()
 
 
 func show_field(field: Dictionary) -> void:
@@ -117,7 +127,9 @@ func show_field(field: Dictionary) -> void:
 
 func _tell_field() -> void:
 	if _live != null and _live.race != null:
-		world.set_riders(RaceFeed.field(_field, _race))
+		var list := RaceFeed.field(_field, _race)
+		_field_told = not list.is_empty()
+		world.set_riders(list)
 
 
 func show_curve(curve: Dictionary) -> void:
@@ -255,11 +267,13 @@ func _draw_race() -> void:
 	if race_box == null:
 		_make_race()
 	var race: Dictionary = _live.raw.race
-	if not _is_new("race", [race, _race == null, int(_live.elapsed.s)]):
+	# Lined up: the ride waits for the first pedal stroke.
+	var lined_up := str(_live.raw.get("progress", "")) == CoreTypes.Progress.READY
+	if not _is_new("race", [race, _race == null, int(_live.elapsed.s), lined_up]):
 		return
 	var was := race_box.design_height()
-	RaceFeed.set_box(race_box, _live.race, _race)
-	race_tags.wanted = RaceFeed.tags(_live.race, _race, _live.elapsed.s)
+	RaceFeed.set_box(race_box, _live.race, _race, lined_up)
+	race_tags.wanted = RaceFeed.tags(_live.race, _race, _live.elapsed.s, lined_up)
 	race_tags.changed()
 	if race_box.design_height() != was:
 		_arrange()
@@ -389,6 +403,9 @@ func _draw_power(anyway := false) -> void:
 	var times := _live.zone_times
 	var race := _live.race
 	var wheel: CoreTypes.LiveWheel = null if race == null or race.result != null else race.wheel
+	# The core may tell no power to hold while he does not hold the wheel.
+	if wheel != null and wheel.raw.get("hold_power_w") == null:
+		wheel = null
 	var key := [_live.power_3s_w, _live.target_w, _live.adherence_text, _live.power_zone, _live.needle,
 		null if wheel == null else [wheel.hold_power_w, race.shelter_text],
 		_live.target_mark, _live.power_source_text, by_time, _live.raw.get("zone_times") if by_time else null]

@@ -7,6 +7,7 @@ extends RefCounted
 const RaceBox := preload("res://ui/screens/ride/b2/race_box.gd")
 const RaceTags := preload("res://ui/screens/ride/b2/race_tags.gd")
 const RoadGraph := preload("res://ui/screens/ride/b2/road_graph.gd")
+const Jersey := preload("res://ui/components/jersey.gd")
 
 ## How many groups, and how many lines of the result, are listed.
 const LISTED := 5
@@ -25,24 +26,28 @@ static func jerseys(race: CoreTypes.RideRace) -> Dictionary:
 	var by_id := {}
 	if race != null:
 		for rider in race.riders:
-			by_id[rider.id] = Tokens.jersey(rider.colour)
+			by_id[rider.id] = Jersey.of(rider.colour)
 	return by_id
 
 
-static func _jersey(by_id: Dictionary, id: Variant) -> Color:
-	return by_id.get(str(id), Tokens.ride("muted"))
+static func _jersey(by_id: Dictionary, id: Variant) -> Jersey:
+	var found: Variant = by_id.get(str(id))
+	return Jersey.new(Tokens.ride("muted")) if found == null else found
 
 
-static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.RideRace) -> void:
+## Before the start (`lined_up`) nobody has a place: the field is counted in its
+## stead, and nothing has happened yet.
+static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.RideRace,
+		lined_up := false) -> void:
 	var by_id := jerseys(race)
-	piece.rank_text = live.rank_text
-	piece.count_text = live.rider_count_text
+	piece.rank_text = str(live.rider_count) if lined_up else live.rank_text
+	piece.count_text = "riders" if lined_up else live.rider_count_text
 	piece.lap_text = live.lap_text
 	var space := live.left_text.find(" ")
 	piece.left_value = live.left_text.left(space)
 	piece.left_unit = live.left_text.substr(space + 1)
 	var change := live.change
-	var shown := change != null and change.age_s < CHANGE_S
+	var shown := not lined_up and change != null and change.age_s < CHANGE_S
 	piece.change_text = "%s %d" % ["▲" if change.is_gain else "▼", absi(change.from_rank - live.rank)] if shown else ""
 	piece.change_is_gain = shown and change.is_gain
 	var result := live.result
@@ -59,7 +64,7 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 			var row := RaceBox.Row.new()
 			row.name = line.name
 			row.is_me = line.is_me
-			row.jersey = Tokens.jersey(line.colour)
+			row.jersey = Jersey.of(line.colour)
 			row.rank = str(line.rank)
 			if line.time == null:
 				row.value = str(line.unfinished_text)
@@ -73,10 +78,10 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 			row.is_me = group.has_me
 			row.value = "" if group.gap_number_text == null else str(group.gap_number_text)
 			row.is_several = group.size > 1 and not group.has_me
-			row.jersey = Tokens.jersey(0) if group.has_me else _jersey(by_id, group.rider_id)
+			row.jersey = Jersey.of(0) if group.has_me else _jersey(by_id, group.rider_id)
 			rows.append(row)
 		var news := live.news
-		if news != null and news.age_s < NEWS_S:
+		if not lined_up and news != null and news.age_s < NEWS_S:
 			piece.news_text = news.text
 			piece.news_jersey = _jersey(by_id, news.rider_id)
 			piece.news_is_attack = news.kind == CoreTypes.RaceNewsKind.ATTACK
@@ -110,7 +115,8 @@ static func _listed_result(race: CoreTypes.RideRace, own: CoreTypes.RaceResultLi
 
 ## Who is named in the world: the rider whose wheel is followed, with the gap,
 ## and whoever attacked a short while ago.
-static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, elapsed_s: float) -> Array[RaceTags.Tag]:
+static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, elapsed_s: float,
+		lined_up := false) -> Array[RaceTags.Tag]:
 	var list: Array[RaceTags.Tag] = []
 	if live.result != null:
 		return list
@@ -123,7 +129,7 @@ static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, elapsed_s: 
 		tag.detail = wheel.gap_text
 		tag.jersey = _jersey(by_id, wheel.rider_id)
 		list.append(tag)
-	if race == null:
+	if race == null or lined_up:
 		return list
 	var names := {}
 	for rider in race.riders:
@@ -159,9 +165,9 @@ static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes
 			if group.has_me:
 				continue
 			var lone := group.size == 1
-			groups.append(RoadGraph.Group.new(group.at_m,
-				_jersey(by_id, group.rider_id) if lone else Tokens.ride("soft"),
-				LONE_RADIUS if lone else minf(5.0 + group.size * 0.6, MOST_RADIUS)))
+			var worn := _jersey(by_id, group.rider_id) if lone else Jersey.new(Tokens.ride("soft"))
+			groups.append(RoadGraph.Group.new(group.at_m, worn.main,
+				LONE_RADIUS if lone else minf(5.0 + group.size * 0.6, MOST_RADIUS), worn.accent))
 	piece.groups = groups
 	piece.own_colour = Tokens.jersey(0)
 

@@ -199,3 +199,110 @@ static func edit_live(replay: ReplayCore, change: Callable) -> void:
 	change.call(state.ride)
 	replay.set_area("live_ride", state)
 
+
+
+## Names for riders that the recording of a ride does not have.
+const MORE_NAMES := ["Lena", "Milo", "Nora", "Otto", "Pia", "Quin", "Rosa", "Sam", "Tess", "Ugo"]
+
+
+## The recorded ride of a race with `bots` riders beside him: each further one is
+## put behind the last, in a pair, under a made-up name.
+static func ride_riders(replay: ReplayCore, bots: int) -> void:
+	var told := _of(replay, "ride_race")
+	var field := _of(replay, "race_field")
+	var riders: Array = told.race.riders
+	var first := riders.size()
+	var back := INF
+	for rider: Dictionary in field.riders:
+		back = minf(back, rider.along_m)
+	for i in range(first, bots + 1):
+		var id := "b%d" % i
+		riders.append({"id": id, "name": MORE_NAMES[(i - first) % MORE_NAMES.size()], "is_me": false,
+			"style": "sprinter", "style_text": "Sprinter", "colour": i})
+		field.riders.append({"id": id, "along_m": back - 2.2 * ((i - first) / 2 + 1),
+			"aside_m": -0.7 if i % 2 == 0 else 0.8, "speed_mps": field.riders[0].speed_mps, "power_w": 150,
+			"rank": i + 1})
+	replay.set_area("ride_race", told)
+	replay.set_area("race_field", field)
+	edit_live(replay, func(live: Dictionary) -> void:
+		live.race.rider_count = bots + 1
+		live.race.rider_count_text = "of %d" % (bots + 1)
+		for group: Dictionary in live.race.groups:
+			if group.has_me:
+				group.size = bots + 1
+				group.name = "You and %d" % bots)
+
+
+## The recorded ride of a race before its start: on the grid, two abreast, with
+## nothing having happened.
+static func lined_up(replay: ReplayCore) -> void:
+	var field := _of(replay, "race_field")
+	for i in field.riders.size():
+		var rider: Dictionary = field.riders[i]
+		rider.merge({"along_m": 24.0 - int(i / 2.0) * 3.0, "aside_m": -0.6 if i % 2 == 0 else 0.7,
+			"speed_mps": 0.0, "power_w": 0}, true)
+	replay.set_area("race_field", field)
+	var setup := _of(replay, "ride_setup")
+	setup.ride.offers = [{"action": "start", "label": "Start now", "command": {"act": {"action": "start"}},
+		"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false,
+		"is_chosen": false}] + setup.ride.offers.filter(func(o: Dictionary) -> bool: return o.action == "discard")
+	replay.set_area("ride_setup", setup)
+	edit_live(replay, func(live: Dictionary) -> void:
+		live.merge({"progress": "ready", "power_3s_w": 0, "power_zone": null, "needle": null,
+			"cadence_rpm": 0, "speed_number_text": "0.0", "speed_mps": 0.0,
+			"elapsed": {"s": 0.0, "text": "0:00"}, "standstill": {"title": "Start pedalling",
+				"explanation": "The race starts with your first strokes.",
+				"text": "Start pedalling. The race starts with your first strokes."}}, true)
+		live.road.merge({"lap_distance_m": 9.0}, true)
+		var mine: Array = live.race.groups.filter(func(g: Dictionary) -> bool: return g.has_me)
+		live.race.merge({"wheel": null, "left_text": "5.0 km to go", "place_m": 9.0, "groups": mine}, true))
+
+
+## The saved race with `bots` riders beside him: further ones stand before the
+## last line, a second apart.
+static func saved_riders(replay: ReplayCore, bots: int) -> void:
+	_review(replay, func(ride: Dictionary) -> void:
+		var result: Array = ride.race.race.result
+		var first := result.size()
+		var last: Dictionary = result.pop_back()
+		for i in range(first, bots + 1):
+			var line: Dictionary = result.back().duplicate(true)
+			var gap: int = 3 + i - first
+			line.merge({"rider_id": "b%d" % i, "name": MORE_NAMES[(i - first) % MORE_NAMES.size()],
+				"is_me": false, "colour": i, "gap_s": float(gap), "gap_text": "+%d s" % gap}, true)
+			result.append(line)
+		result.append(last)
+		for i in result.size():
+			result[i].rank = i + 1
+		ride.race.rank = result.size()
+		ride.race.about_text = "Race, %d%s of %d" % [result.size(), "st" if result.size() % 10 == 1 \
+			and result.size() != 11 else "th", result.size()]
+		ride.race.setup_text = "%d riders at 90 to 105 %% of your FTP · 5.0 km" % bots)
+
+
+## The saved race ended early, when the first `home` had finished and the rider
+## had not.
+static func ended_early(replay: ReplayCore, home: int) -> void:
+	_review(replay, func(ride: Dictionary) -> void:
+		var result: Array = ride.race.race.result
+		var mine := 0
+		for i in result.size():
+			if result[i].is_me:
+				mine = i
+		var me: Dictionary = result.pop_at(mine)
+		result.insert(maxi(home, 6), me)
+		for i in result.size():
+			result[i].rank = i + 1
+			if i >= home:
+				result[i].merge({"time": null, "gap_s": null, "gap_text": null,
+					"unfinished_text": "Not finished"}, true)
+		ride.race.merge({"about_text": "Race, not finished", "is_finished": false, "rank": me.rank}, true))
+
+
+## Changes the saved ride in both areas that tell it.
+static func _review(replay: ReplayCore, change: Callable) -> void:
+	for pair: Array in [["ride_review", "ride"], ["review", "open"]]:
+		var state := _of(replay, pair[0])
+		if state.get(pair[1]) != null:
+			change.call(state[pair[1]])
+			replay.set_area(pair[0], state)

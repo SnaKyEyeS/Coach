@@ -9,6 +9,7 @@ const RideView := preload("res://ui/screens/ride/ride_view.gd")
 const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
 const SavedView := preload("res://ui/screens/ride/saved_view.gd")
 const SummaryPage := preload("res://ui/screens/ride/summary_page.gd")
+const RaceAbove := preload("res://ui/screens/ride/race_above.gd")
 const FtpResult := preload("res://ui/screens/ftp/ftp_result.gd")
 
 var layout: RideView
@@ -42,7 +43,11 @@ func _exit_tree() -> void:
 
 
 func _on_changed(area: String) -> void:
-	if area == "live_ride":
+	if area in ["live_ride", "ride_race"] and layout and not _has_world() \
+			and _is_race() != (layout.world is RaceAbove):
+		# Only now is it said to be a race, which is seen from above.
+		queue_refresh()
+	elif area == "live_ride":
 		_apply()
 	elif area == "ride_curve":
 		_apply_curve()
@@ -106,11 +111,10 @@ func compose() -> Control:
 	_apply_offers()
 	if _has_world():
 		var id := Format.text(last_setup, "world")
-		var over := WorldLayout.new(shell.world_for(id, _world_name(id), Format.text(core.object("worlds"), "quality")),
-			shell)
-		over.offer_wanted.connect(carry_out)
-		over.end_wanted.connect(overlay.ask_to_end)
-		layout = over
+		layout = _over(shell.world_for(id, _world_name(id), Format.text(core.object("worlds"), "quality")))
+	elif _is_race():
+		# A race without a world has the same screen, seen from above.
+		layout = _over(RaceAbove.new())
 	else:
 		layout = RideLayout.new(shell)
 	layout.by_time = _by_time
@@ -122,6 +126,14 @@ func compose() -> Control:
 	_apply_field.call_deferred()
 	_apply.call_deferred()
 	return layout
+
+
+## The arrangement over a place: a world, or the road of a race from above.
+func _over(behind: WorldSlot) -> WorldLayout:
+	var over := WorldLayout.new(behind, shell)
+	over.offer_wanted.connect(carry_out)
+	over.end_wanted.connect(overlay.ask_to_end)
+	return over
 
 
 func _summary(end: Dictionary, ride: Dictionary) -> Control:
@@ -227,6 +239,10 @@ func _has_world() -> bool:
 	if last_setup.get("world"):
 		return true
 	return false
+
+
+func _is_race() -> bool:
+	return last_live.get("race") is Dictionary or core.object("ride_race").get("race") is Dictionary
 
 
 func _apply_offers() -> void:
