@@ -33,7 +33,7 @@ def blocks(steps):
     for duration, height, zone in steps:
         out.append({"left": at / total, "right": (at + duration) / total,
                     "left_height": height / 100, "right_height": height / 100, "zone": zone + 1,
-                    "is_free": False})
+                    "is_free": False, "has_height": True})
         at += duration
     return out
 
@@ -138,7 +138,8 @@ def series():
         heart.append(round(hr + 1.5 * math.sin(i * 0.9), 1))
     return {"step_s": total * 60 / (n + 1), "power_w": power, "heart_rate": heart, "cadence_rpm": [87.0] * 3,
             "altitude_m": [25.0] * 3, "target_w": [171.0] * 3, "power_scale_w": 200.0,
-            "heart_rate_scale": [80.0, 180.0]}
+            "heart_rate_scale": [80.0, 180.0], "power_legend_text": "Power, 0–200 W",
+            "heart_rate_legend_text": "Heart rate, 80–180 bpm"}
 
 
 def review(ride_card, title, when):
@@ -146,7 +147,9 @@ def review(ride_card, title, when):
         return {"name": f"Effort {n}", "planned": span(600, "10:00"), "ridden": span(seconds, clock(seconds)),
                 "start_s": float(start), "target_w": [171.0, 171.0], "average_power_w": float(power),
                 "average_heart_rate": float(hr), "average_cadence": 87.0, "max_heart_rate": float(hr + 6),
-                "on_target": 0.95, "is_completed": True}
+                "on_target": 0.95, "is_completed": True,
+                "head_text": f"Effort {n} · {clock(seconds)}", "average_power_text": f"{power} W",
+                "target_text": "target 171 W", "average_heart_rate_text": f"{hr} bpm average"}
 
     figures = {"duration": span(3921, "1:05:21"), "elapsed": span(3921, "1:05:21"), "distance_m": 33200.0,
                "average_power_w": 137.0, "normalized_power_w": 148.0, "load": 66.0,
@@ -281,6 +284,7 @@ def ridden_workout(names):
                       "zone": zone + 1, "target_text": f"{watts} W", "share_text": f"{percent} % FTP",
                       "left": block_of["left"], "right": block_of["right"],
                       "left_height": block_of["left_height"], "right_height": block_of["right_height"],
+                      "is_free": False, "has_height": True,
                       "set": 0 if within else None, "round": (i + 1) // 2 if within else None, "is_done": i < 1})
         at += minutes * 60
     return {"length": span(total, clock(total)), "planned_length": span(total, clock(total)), "steps": steps,
@@ -453,12 +457,15 @@ def core_words(data):
 
     for one in states["proposals"]["pending"]:
         one["status_text"] = "Waits for your answer."
+        one["power_zones_after"] = []
         one["topics"] = ["rider"] if one["source"] == "app" else ["calendar"]
         one["is_about_plan"] = one["source"] != "app"
 
     active = states["plan"]["active"]
     active["goal_text"] = "Sat 3 Apr 2027 · in 101 days"
     active["week_text"] = f"Week {active['current_week'] + 1} of {len(active['weeks'])}"
+    active["facts_text"] = f"{active['goal_text']} · {active['week_text']}"
+    active["notes_start_text"] = active["notes"].split("\n")[0]
 
     for snapshot in data["replay"]:
         snapshot["live"].update({"place_line": None, "road": None, "graph": None})
@@ -479,6 +486,7 @@ def core_words(data):
 
     unfinished = data["unfinished"]
     unfinished["efforts_text"] = "2 of 3"
+    unfinished.update({"planned_text": "of 1 h 10", "distance_text": "20.9 km", "average_power_text": "143 W"})
     unfinished["discard_question"] = "Discard 41 minutes of riding? This cannot be undone."
     unfinished["carrying_on"] = {
         "devices": preparation_state["devices"], "missing": [],
@@ -557,9 +565,10 @@ def preview(points, loop, track=None, landmarks=(), world_map=None):
                                   "text": f"{g:.1f} %", "steepness": percent_class(g)})
             average = gain / (end - start_m) * 100
             steepest = max(one["gradient_percent"] for one in stretches)
-            climbs.append({"start_m": start_m, "end_m": end, "gain_m": gain, "average_percent": average,
+            said = f"{distance_text(end - start_m)} at {average:.1f} %, {gain:.0f} m up"
+            climbs.append({"facts_text": f"{said} · {steepest:.1f} %", "start_m": start_m, "end_m": end, "gain_m": gain, "average_percent": average,
                            "steepest_percent": steepest, "steepest_text": f"{steepest:.1f} %",
-                           "text": f"{distance_text(end - start_m)} at {average:.1f} %, {gain:.0f} m up",
+                           "text": said,
                            "stretches": stretches})
     ascent = ascent_of(points)
     steepest = max((height((i + 1) * step) - height(i * step)) / step * 100 for i in range(max(count, 1)))
@@ -592,6 +601,7 @@ def preview(points, loop, track=None, landmarks=(), world_map=None):
                     "dark_paper": world_map["paper"]["dark"], "light_paper": world_map["paper"]["light"],
                     **{side: world_map[side] for side in ("west", "east", "south", "north")}}
     return {"length_m": along, "length_text": distance_text(along), "ascent_m": ascent,
+            "facts_text": f"{distance_text(along)} · {ascent:.0f} m ↑",
             "ascent_text": f"{ascent:.0f} m", "highest_m": highest, "highest_text": f"{highest:.0f} m",
             "lowest_m": lowest, "lowest_text": f"{lowest:.0f} m", "steepest_percent": steepest,
             "steepest_text": f"{steepest:.1f} %", "climb_count": n,
@@ -690,6 +700,32 @@ def say_totals(totals):
                    "planned_load_text": amount(totals["planned_load"])})
 
 
+def week_lines(totals, is_now):
+    """What stands beside a week, as `Sums::done` of the core words it."""
+    planned = totals["planned_time"]["text"] if totals["planned_time"]["s"] else None
+    if not totals["done_time"]["s"]:
+        return planned, ["planned"] if planned else []
+    below = [f"of {planned} planned"] if is_now and planned else \
+        [f"{totals['done_distance_m'] / 1000:.0f} km"] if totals["done_distance_m"] else []
+    return totals["done_time"]["text"], ["Load " + amount(totals["done_load"])] + below
+
+
+def card_lines(one, date):
+    """The load with its name, and the line about a card."""
+    nums, is_ridden = one["numbers"], one["status"] in ("done", "unplanned")
+    load = amount(nums["load"])
+    facts = [f"{date:%a} {date.day} {date:%b %Y}", nums["duration"]["text"],
+             load and ("load " if is_ridden else "estimated load ") + load,
+             None if one["status"] == "planned" else one["status_text"]]
+    one["load_label"] = load and ("Load " if is_ridden else "Est. load ") + load
+    one["facts_text"] = " · ".join(filter(None, facts))
+
+
+def preview_line(workout_):
+    load = amount(workout_["load"])
+    workout_["facts_text"] = " · ".join(filter(None, [workout_["duration"]["text"], load and "estimated load " + load]))
+
+
 def step6(data):
     """The fields of the second wire consolidation, beside the ones they succeed."""
     states = data["states"]
@@ -706,12 +742,16 @@ def step6(data):
     for week in calendar_state["weeks"]:
         week["monday_date"] = week["monday"]
         say_totals(week["totals"])
+        is_now = any(day["date"] == calendar_state["today"] for day in week["days"])
+        head, below = week_lines(week["totals"], is_now)
+        week["totals"].update({"headline_text": head, "detail_texts": below})
         for day in week["days"]:
             date = dt.date.fromisoformat(day["date"])
-            day.update({"date_text": day["label"], "is_in_month": date.month == today.month,
+            day.update({"empty_text": None if day["cards"] else "Rest", "date_text": day["label"], "is_in_month": date.month == today.month,
                         "is_past": date < today, "is_today": date == today})
             for one in day["cards"]:
                 say_numbers(one["numbers"])
+                card_lines(one, date)
                 sid = {"id": one["session"]}
                 made = {"open_ride": offer("open", "Open", {"open_ride": {"id": one["ride"]}}),
                         "ride": offer("ride", "Ride it", {"choose": {"ride": {"session": one["session"]}}}),
@@ -726,8 +766,13 @@ def step6(data):
         week.update({"monday_date": week["monday"], "monday_text": week["label"],
                      "open": offer("open", "Open", {"open_plan_week": {"date": week["monday"]}})})
         say_totals(week["totals"])
+        head, below = week_lines(week["totals"], False)
+        week["totals"].update({"headline_text": head, "detail_texts": below})
+        done = f" · {week['totals']['done_load_text']} done" if week["totals"]["done_time"]["s"] else ""
+        week["facts_text"] = f"{week['label']} · load {week['totals']['planned_load_text']} planned{done}"
     for one in plan_["plans"]:
         one["goal_text"] = plan_["active"]["goal_text"]
+        one["file_name"] = one["name"] + ".json"
         one["offers"] = [offer("export", "Export", {"export_plan": {"id": one["id"]}}),
                          offer("put_aside", "Put aside", {"archive_plan": {"id": one["id"], "is_archived": True}}),
                          offer("delete", "Delete", {"delete_plan": {"id": one["id"]}},
@@ -737,14 +782,17 @@ def step6(data):
     ride_next = calendar_state["next"]
     heading = "Today's session" if ride_next["date"] == calendar_state["today"] \
         else "Next session · " + ride_next["day"]
-    preparation_state["test_offers"] = []
+    ride_next["heading_text"] = heading
+    ride_next["facts_text"] = " · ".join([ride_next["duration"]["text"], ride_next["notes"], "estimated load 72"])
+    for workout_ in (ride_next["workout"], preparation_state["ride"]["workout"]):
+        preview_line(workout_)
+    preparation_state["test_page"] = None
     preparation_state["ride_offers"] = [
         offer("ride", f"{ride_next['title']} · {ride_next['duration']['text']}",
-              {"choose": {"ride": {"session": ride_next["id"]}}}, about_text=heading,
-              is_advised=ride_next["date"] == calendar_state["today"]),
-        offer("ride", "Free ride", {"choose": {"ride": "free"}}),
-        offer("ride", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}}),
-        offer("ride", "Choose a workout", None)]
+              {"choose": {"ride": {"session": ride_next["id"]}}}, about_text=heading, is_advised=True),
+        offer("ride_free", "Free ride", {"choose": {"ride": "free"}}),
+        offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}}),
+        offer("choose_workout", "Choose a workout", None)]
     preparation_state.update({
         "start_offer": offer("start", "Start the ride", {"start_ride": None}), "failure_text": None,
         "power_from": "power_meter", "power_from_text": "Pedals",
@@ -777,18 +825,39 @@ def step6(data):
                          "line": {"date": "2026-12-24", "date_text": "Thu 24 Dec", "day": "Thu 24 Dec",
                                   "text": "Endurance moves to Tue 29 Dec", "fields": [], "workout": None}}]
 
+    strips = {one["ride"]: one["blocks"] for week in calendar_state["weeks"] for day in week["days"]
+              for one in day["cards"] if one["ride"]}
     for one in data["reviews"].values():
         figures = one["figures"]
         rows = [("duration", "Duration", figures["duration"]["s"], figures["duration"]["text"]),
                 ("distance", "Distance", figures["distance_m"], distance_text(figures["distance_m"])),
                 ("average_power", "Average power", figures["average_power_w"], f"{figures['average_power_w']:.0f} W"),
-                ("load", "Load", figures["load"], amount(figures["load"]))]
+                ("normalized_power", "Normalized power", figures["normalized_power_w"],
+                 f"{figures['normalized_power_w']:.0f} W"),
+                ("load", "Load", figures["load"], amount(figures["load"])),
+                ("work", "Work", figures["work_kj"], f"{figures['work_kj']:.0f} kJ"),
+                ("cadence", "Cadence", figures["cadence_rpm"], f"{figures['cadence_rpm']:.0f} rpm"),
+                ("average_heart_rate", "Average heart rate", figures["average_heart_rate"],
+                 f"{figures['average_heart_rate']:.0f} bpm"),
+                ("max_heart_rate", "Highest heart rate", figures["max_heart_rate"],
+                 f"{figures['max_heart_rate']:.0f} bpm")]
         one.update({"figure_list": [{"key": k, "name": n, "value": v, "text": t} for k, n, v, t in rows],
                     "fit_file": "made", "upload_state": one["upload"], "upload_page_url": None,
                     "publication_state": "open", "saved_unix_ms": one["saved_at_unix_ms"],
                     "when_text": one["when"], "offers": review_offers(one)})
         if one["planned"]:
             say_numbers(one["planned"]["planned"])
+        rate = lambda action, label, said: offer(action, label, {"annotate_ride": {"id": one["id"], "annotation": said}})
+        one.update({
+            "feel_text": None, "effort_text": None, "note_text": "", "test_text": None, "test_stretch": None,
+            "page": "workout",
+            "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
+            "feel_offers": [rate("rate_feel", word, {"feel": i + 1})
+                            for i, word in enumerate(("Strong", "Good", "Normal", "Poor", "Weak"))],
+            "effort_offers": [rate("rate_effort", str(n), {"effort": n}) for n in range(1, 11)],
+            "note_offer": offer("write_note", "Note for yourself and the coach", None),
+            "blocks": strips[one["id"]]})
+        one["series"]["time_legend_text"] = "0:00 – " + figures["elapsed"]["text"]
 
     rider_ = states["rider"]
     for figure in rider_["figures"]:
@@ -807,6 +876,11 @@ def step6(data):
     for one in rider_["past_tests"]:
         one.update({"date_text": one["day"],
                     "offers": [offer("open", "Open", {"open_ride": {"id": one["ride"]}})]})
+    for one in rider_["past_tests"]:
+        one["text"] = f"{one['name']} · {one['proposed']} · {one['outcome']}"
+        one["ftp_text"] = f"{one['result']['ftp_w']} W"
+    rider_["test_offer"] = offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}})
+    rider_["ftp_text"] = f"Set on Mon 7 Dec 2026. Next test planned {rider_['next_test']['day']}."
     rider_["watts_per_kg_text"] = f"{rider_['watts_per_kg']:.1f} W/kg"
 
     items = states["settings"]["items"]
@@ -853,7 +927,9 @@ def step6(data):
     for snapshot in data["replay"]:
         live_ = snapshot["live"]
         live_.update({
-            "gears": None,
+            "gears": None, "step_text": f"Step {live_['step'] + 1} of {len(data['ride_setup']['steps'])}",
+            "distance_number_text": f"{live_['distance_m'] / 1000:.1f}",
+            "step_done_text": f"{live_['step_elapsed']['text']} of {live_['step_length']['text']}",
             "adherence_state": "on_target", "adherence_w": None,
             "distance_text": distance_text(live_["distance_m"]), "held": 171.0, "held_kind": "power",
             "held_text": live_["resistance"], "matching_state": "on", "matching_text": live_["matching"],
@@ -959,7 +1035,7 @@ def main():
     # The interrupted ride of the mock-up `Recover.dc.html`.
     block = lambda left, right, high, zone: {"left": left / 70.0, "right": right / 70.0,
                                              "left_height": high, "right_height": high, "zone": zone,
-                                             "is_free": False}
+                                             "is_free": False, "has_height": True}
     data["unfinished"] = {
         "directory": "2026-12-25T16-31-00Z", "title": "Sweet spot 3 × 12 min",
         "started_at": "2026-12-25T17:31:00", "interrupted_at": "2026-12-25T18:12:00",

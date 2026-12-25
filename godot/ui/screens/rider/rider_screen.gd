@@ -149,18 +149,11 @@ func _body(rider: Dictionary) -> Control:
 
 func _power(rider: Dictionary) -> Control:
 	var ftp: Variant = _figure(rider, "ftp_w")
-	var lines := PackedStringArray()
-	if ftp:
-		var line := "Set on %s." % Format.date(ftp.from)
-		if rider.get("next_test"):
-			line += " Next test planned %s." % rider.next_test.day
-		lines.append(line)
-	if rider.get("watts_per_kg") != null:
-		lines.append("%s W/kg" % Format.one_decimal(rider.watts_per_kg))
 	var words := UI.vbox(6)
 	words.alignment = BoxContainer.ALIGNMENT_END
-	for line in lines:
-		words.add_child(UI.paragraph(line, "Muted", 1.45))
+	for line in ["ftp_text", "watts_per_kg_text"]:
+		if rider.get(line) != null:
+			words.add_child(UI.paragraph(str(rider[line]), "Muted", 1.45))
 	var field := _field(rider, "FTP · W", "ftp_w")
 	field.size_flags_stretch_ratio = 1.0
 	UI.expand(words, 3.0)
@@ -207,17 +200,10 @@ func _heart(rider: Dictionary) -> Control:
 func _tests(tests: Array) -> Control:
 	var list := UI.vbox(10)
 	for test in tests:
-		var found := Format.text(test, "proposed")
-		if found.is_empty() and test.get("result"):
-			found = "FTP " + Format.whole(test.result.ftp_w, "W")
-		var words := PackedStringArray()
-		for piece in [str(test.name), found, Format.text(test, "outcome")]:
-			if piece:
-				words.append(piece)
 		var day := UI.label(str(test.day), "Muted")
 		day.custom_minimum_size.x = 140
 		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		list.add_child(UI.hbox(12, [day, UI.expand(UI.paragraph(" · ".join(words), "", 1.4))]))
+		list.add_child(UI.hbox(12, [day, UI.expand(UI.paragraph(str(test.text), "", 1.4))]))
 	return UI.card("Past tests", [list], 14, "CardRoomy")
 
 
@@ -227,7 +213,7 @@ func _history(rider: Dictionary) -> Control:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	for item in rider.get("history", []):
-		var day := UI.label(Format.date(item.entry.from), "Muted")
+		var day := UI.label(str(item.from_text), "Muted")
 		day.custom_minimum_size.x = 96
 		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		grid.add_child(day)

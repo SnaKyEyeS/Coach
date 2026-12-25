@@ -334,7 +334,8 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 		graph.merge({"from": climb.start_m - 1000.0, "to": climb.end_m + 200.0, "is_whole": false, "reason": "climb",
 			"left_text": live.ride.road.climb.text, "right_text": climb.text}, true)
 	elif state == "stretch":
-		live.ride.road.merge({"lap": null, "lap_text": null}, true)
+		live.ride.road.merge({"lap": null, "lap_text": null, "lap_distance_word_text": "ridden",
+			"to_go_word_text": "to go"}, true)
 		live.ride.road.merge({"lap_distance_m": here, "lap_distance_text": "74 km", "to_go_text": "86 km"}, true)
 		graph.merge({"from": here - 1000.0, "to": here + 4000.0, "is_whole": false, "reason": "stretch"}, true)
 	replay.set_area("live_ride", live)

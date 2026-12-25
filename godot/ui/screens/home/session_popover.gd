@@ -31,7 +31,7 @@ static func content(review: Dictionary, id: String) -> Control:
 func _init(ride: Dictionary) -> void:
 	add_theme_constant_override("separation", 20)
 	add_child(_head(ride))
-	add_child(_figures(ride.figures))
+	add_child(_figures(ride))
 	var chart := _chart(ride)
 	if chart:
 		add_child(chart)
@@ -66,22 +66,17 @@ func _head(ride: Dictionary) -> Control:
 	return UI.hbox(16, [left, right])
 
 
-func _figures(figures: Dictionary) -> Control:
+func _figures(ride: Dictionary) -> Control:
+	var figures: Dictionary = ride.figures
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 16)
-	var cells := [
-		["Duration", Format.span(figures.get("duration")), ""],
-		["Distance", Format.one_decimal(_km(figures.get("distance_m"))), "km"],
-		["Average power", Format.whole(figures.get("average_power_w")), "W"],
-		["Normalised power", Format.whole(figures.get("normalized_power_w")), "W"],
-		["Load", Format.whole(figures.get("load")), ""],
-		["Average heart rate", Format.whole(figures.get("average_heart_rate")), "bpm"],
-		["Max heart rate", Format.whole(figures.get("max_heart_rate")), "bpm"],
-		["Cadence", Format.whole(figures.get("cadence_rpm")), "rpm"],
-		["Work", Format.whole(figures.get("work_kj")), "kJ"],
-	]
+	var cells := []
+	for one in [["Duration", "duration"], ["Distance", "distance"], ["Average power", "average_power"],
+			["Normalised power", "normalized_power"], ["Load", "load"], ["Average heart rate", "average_heart_rate"],
+			["Max heart rate", "max_heart_rate"], ["Cadence", "cadence"], ["Work", "work"]]:
+		cells.append([one[0]] + _said(ride, one[1]))
 	# Only as the core words it.
 	var intensity := Format.text(figures, "intensity_text")
 	if intensity:
@@ -98,9 +93,14 @@ func _figures(figures: Dictionary) -> Control:
 	return UI.vbox(12, [grid, UI.paragraph(no_ftp, "SmallMuted", 1.4)]) if no_ftp else grid
 
 
-## A unit of length, not a derived figure.
-func _km(metres: Variant) -> Variant:
-	return null if metres == null else float(metres) / 1000.0
+## A figure of the core's list with its unit apart, a dash if it was not measured.
+func _said(ride: Dictionary, key: String) -> Array:
+	for line: Dictionary in ride.get("figure_list", []):
+		if line.key == key:
+			var parts := str(line.text).rsplit(" ", true, 1)
+			var has_unit := key != "duration" and parts.size() == 2
+			return [parts[0], parts[1]] if has_unit else [str(line.text), ""]
+	return [Format.DASH, ""]
 
 
 func _chart(ride: Dictionary) -> Control:
@@ -119,8 +119,8 @@ func _chart(ride: Dictionary) -> Control:
 		{"values": series.heart_rate, "low": hr[0], "high": hr[1], "colour": Tokens.c("heart")},
 	]
 	var legend := UI.flow(18, [
-		_key(Tokens.c("power"), "Power, 0–%s W" % Format.whole(series.power_scale_w)),
-		_key(Tokens.c("heart"), "Heart rate, %s–%s bpm" % [Format.whole(hr[0]), Format.whole(hr[1])]),
+		_key(Tokens.c("power"), str(series.power_legend_text)),
+		_key(Tokens.c("heart"), str(series.heart_rate_legend_text)),
 	])
 	UI.expand(legend)
 	var span := UI.label("0:00 – " + Format.span(ride.figures.get("elapsed")), "TinyMuted")
@@ -144,21 +144,14 @@ func _efforts(efforts: Array) -> Control:
 	grid.add_theme_constant_override("v_separation", 12)
 	for i in efforts.size():
 		var effort: Dictionary = efforts[i]
-		var ridden: bool = effort.get("average_power_w") != null
-		var head := UI.label("%s · %s" % [effort.name,
-			effort.ridden.text if ridden else "not ridden"], "TinyMuted")
-		var values := UI.hbox(6, [UI.label(Format.whole(effort.get("average_power_w"), "W"), "Subtitle")])
+		var head := UI.label(str(effort.head_text), "TinyMuted")
+		var values := UI.hbox(6, [UI.label(Format.text(effort, "average_power_text", Format.DASH), "Subtitle")])
 		values.get_child(0).add_theme_font_override("font", Fonts.face("regular"))
-		var target: Variant = effort.get("target_w")
-		if target:
-			var range_text := Format.whole(target[0])
-			if Format.whole(target[1]) != range_text:
-				range_text += "–" + Format.whole(target[1])
-			var aim := UI.label("target %s W" % range_text, "SmallMuted")
+		if effort.get("target_text") != null:
+			var aim := UI.label(str(effort.target_text), "SmallMuted")
 			aim.size_flags_vertical = Control.SIZE_SHRINK_END
 			values.add_child(aim)
-		var rest := UI.label(Format.whole(effort.get("average_heart_rate"), "bpm") + " average"
-			if effort.get("average_heart_rate") != null else " ", "SmallMuted")
+		var rest := UI.label(Format.text(effort, "average_heart_rate_text", " "), "SmallMuted")
 		var tile := UI.panel("Effort", UI.vbox(4, [head, values, rest]))
 		UI.expand(tile)
 		grid.add_child(tile)
@@ -172,16 +165,13 @@ func _unplanned(efforts: Array) -> Control:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	for effort in efforts:
-		var head := UI.label("%s · %s" % [effort.name, Format.span(effort.ridden)], "TinyMuted")
-		var values := UI.hbox(6, [UI.label(Format.whole(effort.average_power_w, "W"), "Subtitle")])
+		var head := UI.label(str(effort.head_text), "TinyMuted")
+		var values := UI.hbox(6, [UI.label(str(effort.average_power_text), "Subtitle")])
 		values.get_child(0).add_theme_font_override("font", Fonts.face("regular"))
-		var peak := UI.label("max %s W" % Format.whole(effort.max_power_w), "SmallMuted")
+		var peak := UI.label(str(effort.max_power_text), "SmallMuted")
 		peak.size_flags_vertical = Control.SIZE_SHRINK_END
 		values.add_child(peak)
-		var rest := "asked: %s W" % Format.whole(effort.target_w)
-		if effort.get("max_heart_rate") != null:
-			rest += " · %s bpm" % Format.whole(effort.max_heart_rate)
-		var tile := UI.panel("Effort", UI.vbox(4, [head, values, UI.label(rest, "SmallMuted")]))
+		var tile := UI.panel("Effort", UI.vbox(4, [head, values, UI.label(str(effort.facts_text), "SmallMuted")]))
 		UI.expand(tile)
 		grid.add_child(tile)
 	return UI.vbox(10, [UI.caps("Besides the plan"), grid])

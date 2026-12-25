@@ -48,7 +48,7 @@ func compose() -> Control:
 	var workouts: Array[CoreTypes.WorkoutCard] = []
 	if library:
 		workouts = library.workouts
-	var report := _report(shell.imports, workouts)
+	var report := _report(shell.imports)
 	if report:
 		column.add_child(report)
 	if not library:
@@ -95,14 +95,14 @@ func import_files(paths: PackedStringArray) -> void:
 ## What is under the heading of an import, or null: how far it is, then what it
 ## brought. One file is said in its own words; several are counted, and what
 ## was refused is listed with the core's reasons.
-func _report(run: ImportRun, workouts: Array[CoreTypes.WorkoutCard]) -> Control:
+func _report(run: ImportRun) -> Control:
 	if run.total == 0:
 		return null
 	if run.is_running():
 		return UI.paragraph("Importing file %d of %d…" % [run.done + 1, run.total], "SmallMuted")
 	if run.total == 1:
 		# A file that was refused alone is in the notices.
-		return null if run.came.is_empty() else UI.paragraph(said(run.came[0].imported, workouts), "SmallMuted")
+		return null if run.came.is_empty() else UI.paragraph(str(run.came[0].imported.values()[0].text), "SmallMuted")
 	var lines := UI.vbox(4)
 	lines.name = "Report"
 	for line in said_all(run):
@@ -146,35 +146,6 @@ static func said_all(run: ImportRun) -> PackedStringArray:
 	return lines
 
 
-## What an import brought, in a line. A file may turn out to hold something else
-## than a workout.
-static func said(imported: Dictionary, workouts: Array[CoreTypes.WorkoutCard]) -> String:
-	var kind: String = imported.keys()[0]
-	var what: Dictionary = imported[kind]
-	var line := ""
-	var left_out: Array = []
-	match kind:
-		"workout":
-			left_out = what.left_out
-			line = "Imported a workout."
-			for workout in workouts:
-				if workout.id == str(what.workout):
-					line = "Imported “%s”." % workout.name
-		"plan":
-			line = "Imported a plan: %s, %s." % [_count(int(what.workouts), "workout"),
-				_count(int(what.sessions), "session")]
-		"course":
-			left_out = what.left_out
-			line = "Imported a route, not a workout."
-			if not what.has_altitude:
-				line += " The file has no altitude, so it is flat."
-		"ride":
-			line = "That file is a ride you have already." if what.is_known else "Imported a ride, not a workout."
-	if not left_out.is_empty():
-		line += " Left out: %s." % "; ".join(PackedStringArray(left_out))
-	return line
-
-
 static func _count(number: int, thing: String) -> String:
 	return "%d %s%s" % [number, thing, "" if number == 1 else "s"]
 
@@ -189,10 +160,7 @@ func _row(workout: CoreTypes.WorkoutCard) -> Control:
 	var preview := workout.preview
 	var name_label := UI.label(workout.name, "Subtitle")
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var facts := PackedStringArray([preview.duration.text])
-	if preview.load != null:
-		facts.append("estimated load " + Format.whole(preview.load))
-	var words := UI.vbox(2, [name_label, UI.label(" · ".join(facts), "SmallMuted")])
+	var words := UI.vbox(2, [name_label, UI.label(preview.facts_text, "SmallMuted")])
 	if preview.problem_text != null:
 		var why := UI.paragraph(str(preview.problem_text), "SmallMuted", 1.35)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))

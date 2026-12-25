@@ -86,7 +86,7 @@ func _row(one: CoreTypes.RouteChoice) -> Button:
 	var title := UI.label(one.name, "Lead")
 	title.clip_text = true
 	title.add_theme_font_size_override("font_size", Tokens.size("body"))
-	var facts := "" if one.preview == null else "%s · %s ↑" % [one.preview.length_text, one.preview.ascent_text]
+	var facts := "" if one.preview == null else one.preview.facts_text
 	var from := UI.label(one.source_text, "TinyMuted")
 	var column := UI.vbox(1, [title, UI.hbox(8, [UI.label(facts, "SmallMuted"), UI.spacer(), from])])
 	var inside := UI.margin(column, 12, 6)

@@ -19,6 +19,8 @@ var _enabled := true
 var _answered: Callable
 ## Above 0, the buttons stand one under another, this high: a dialog's.
 var _tall := 0.0
+## Slim links, for what is rarely done.
+var _quiet := false
 ## The action that stands out when the core advises none.
 var _lead := ""
 ## A question takes the place of the whole row, on one line.
@@ -62,6 +64,14 @@ func in_a_line() -> OfferBar:
 	return self
 
 
+## For what is rarely done: slim links in a row, and a question takes their place.
+func quiet() -> OfferBar:
+	_quiet = true
+	add_theme_constant_override("separation", 2)
+	_remake()
+	return self
+
+
 ## The name the keyboard and the tests know a button by.
 static func key_of(offer: CoreTypes.Offer, about: String, with_label := false) -> String:
 	var parts := PackedStringArray([offer.action])
@@ -83,12 +93,12 @@ func _compose() -> void:
 	if _tall > 0.0:
 		_compose_stacked()
 		return
-	if _lined:
+	if _lined or _quiet:
 		for offer in _offers:
 			if _asking.get(_key(offer), false):
 				add_child(_question(offer))
 				return
-	var buttons := UI.flow(8)
+	var buttons := UI.flow(20 if _quiet else 8)
 	add_child(buttons)
 	for offer in _offers:
 		buttons.add_child(_button(offer))
@@ -112,8 +122,11 @@ func _button(offer: CoreTypes.Offer) -> Button:
 	var advised := _offers.any(func(one: CoreTypes.Offer) -> bool: return one.is_advised)
 	var is_first := offer.is_advised or not advised and offer.action == _lead
 	var variation := "Primary" if is_first else "NavCurrent" if offer.is_chosen else ""
-	var button := UI.button(offer.label, variation, _press.bind(offer),
-		_tall if _tall > 0.0 else Tokens.TARGET)
+	var height: float = _tall if _tall > 0.0 else Tokens.TARGET
+	if _quiet:
+		variation = "Link"
+		height = 24.0
+	var button := UI.button(offer.label, variation, _press.bind(offer), height)
 	button.set_meta("focus_key", _key(offer))
 	button.disabled = not _enabled or offer.refused_text != null
 	# The one that already holds has nothing to send.
@@ -140,11 +153,11 @@ func _question(offer: CoreTypes.Offer) -> Control:
 	var yes := UI.button(offer.label, "Primary", func() -> void:
 		_asking.erase(key)
 		_remake()
-		_send(offer))
+		_send(offer), 32.0 if _quiet else Tokens.TARGET)
 	yes.set_meta("focus_key", "yes " + key)
 	var no := UI.button("Cancel", "", func() -> void:
 		_asking.erase(key)
-		_remake())
+		_remake(), 32.0 if _quiet else Tokens.TARGET)
 	no.set_meta("focus_key", "no " + key)
 	var words := UI.paragraph(str(offer.confirm_text), "", 1.4)
 	if _lined:

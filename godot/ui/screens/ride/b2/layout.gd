@@ -223,8 +223,8 @@ func _draw_rail(anyway := false) -> void:
 		current.detail = str(_live.step_target) if _live.step_target != null else step.target_text
 		current.countdown = _live.step_left.text if _live.step_left != null else ""
 		current.progress = float(_live.step_progress) if _live.step_progress != null else 0.0
-		if _live.step_elapsed != null and _live.step_length != null:
-			current.done_text = "%s of %s" % [_live.step_elapsed.text, _live.step_length.text]
+		if _live.step_done_text != null:
+			current.done_text = str(_live.step_done_text)
 		current.zone = _zone(step.zone)
 		rail.current = current
 		rail.rows = _rows(workout, at)
@@ -337,10 +337,10 @@ func _draw_vitals() -> void:
 	var road := _free_road()
 	var climb := _climb() if _set_up.workout != null else null
 	var said_below := road != null and (road.lap == null or int(road.lap) == 0)
-	if _live.speed_kmh != null:
-		stats.append([Format.one_decimal(_live.speed_kmh), "km/h"])
-	if _live.distance_m != null and climb == null and not said_below:
-		stats.append([Format.one_decimal(float(_live.distance_m) / 1000.0), "km"])
+	if _live.speed_number_text != null:
+		stats.append([str(_live.speed_number_text), "km/h"])
+	if _live.distance_number_text != null and climb == null and not said_below:
+		stats.append([str(_live.distance_number_text), "km"])
 	if _live.climbed_m != null and climb == null:
 		stats.append([Format.whole(_live.climbed_m), "m ↑"])
 	if _live.gradient_percent != null and road == null:

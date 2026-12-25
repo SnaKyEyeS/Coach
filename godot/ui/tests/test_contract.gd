@@ -28,7 +28,8 @@ const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation
 	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
 	"retry_text"]
 ## Asked of the core and not there yet; read with the present behaviour behind it.
-const ASKED := []
+const ASKED := ["feel_offers", "effort_offers", "effort_scale_text", "note_offer", "note_text",
+	"notes_start_text", "empty_text", "test_text", "time_legend_text"]
 
 
 static func _crates() -> String:

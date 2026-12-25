@@ -59,7 +59,7 @@ func test_end_of_ride_is_confirmed_and_leads_home() -> void:
 	stage.press("Save ride")
 	await stage.frames(5)
 	check(stage.texts().contains("Ride saved"), "saved")
-	stage.press("Back to the calendar")
+	stage.press("Done")
 	await stage.frames(5)
 	equal(stage.shell.screen_name, "home", "home")
 	equal(stage.fixture.sent[-1].keys()[0], "leave_ride", "left")

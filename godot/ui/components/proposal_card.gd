@@ -99,10 +99,7 @@ func _decided(box: Control, proposal: Dictionary, id: String) -> void:
 ## what is accepted is what is shown.
 func _details(into: Control, line: Dictionary) -> void:
 	for field: Dictionary in line.get("fields", []):
-		var before := Format.text(field, "before")
-		var after := Format.text(field, "after")
-		into.add_child(UI.paragraph("%s: %s → %s" % [field.name, before if before else "nothing",
-			after if after else "nothing"], "SmallMuted", 1.4))
+		into.add_child(UI.paragraph(str(field.text), "SmallMuted", 1.4))
 	var workout: Variant = line.get("workout")
 	if not workout is Dictionary:
 		return

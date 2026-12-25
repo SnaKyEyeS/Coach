@@ -8,8 +8,13 @@ const WorldLayout := preload("res://ui/screens/ride/b2/layout.gd")
 const RideView := preload("res://ui/screens/ride/ride_view.gd")
 const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
 const SavedView := preload("res://ui/screens/ride/saved_view.gd")
+const SummaryPage := preload("res://ui/screens/ride/summary_page.gd")
 
 var layout: RideView
+## The page after a saved ride, while it is up. Unlike the ride it is a page like
+## the others, with the bars around it.
+var summary: SummaryPage
+var shows_chrome := false
 ## The ride whose FIT file was made on the screen after it.
 var _fit_made := ""
 var _asked_for := ""
@@ -22,7 +27,7 @@ var last_setup := {}
 
 
 func watched() -> Array[String]:
-	return ["ride", "ride_setup", "ride_road", "live_ride", "ride_curve", "review"]
+	return ["ride", "ride_setup", "ride_road", "live_ride", "ride_curve", "review", "ride_review", "proposals"]
 
 
 func _ready() -> void:
@@ -46,8 +51,8 @@ func _on_changed(area: String) -> void:
 		last_setup = core.object("ride_setup").ride
 		layout.show_setup(last_setup)
 		_apply_offers()
-	elif area == "review":
-		# Only the screen after the ride shows it.
+	elif area in ["review", "ride_review", "proposals"]:
+		# Only the screen after the ride shows them.
 		if core.content("ride") is Dictionary:
 			queue_refresh()
 	elif area in watched():
@@ -64,8 +69,18 @@ func compose() -> Control:
 		last_live = live
 	layout = null
 	overlay = null
+	summary = null
+	var over_and_saved := false
 	if stage is Dictionary and stage.has("over"):
 		shell.release_world()
+		var ride := _saved_ride(stage.over)
+		over_and_saved = not ride.is_empty()
+	if over_and_saved != shows_chrome:
+		shows_chrome = over_and_saved
+		shell.refresh_chrome.call_deferred()
+	if over_and_saved:
+		return _summary(stage.over, _saved_ride(stage.over))
+	if stage is Dictionary and stage.has("over"):
 		var saved := SavedView.new(stage.over, last_setup, last_live, _saved_ride(stage.over),
 			_fit_made == str(stage.over.get("ride")))
 		saved.done.connect(_leave)
@@ -100,6 +115,37 @@ func compose() -> Control:
 	return layout
 
 
+func _summary(end: Dictionary, ride: Dictionary) -> Control:
+	var proposals: Array = core.object("proposals").get("pending", []).filter(
+		func(one: Dictionary) -> bool: return one.id in ride.get("proposals", []))
+	summary = SummaryPage.new(end, ride, proposals, _fit_made == str(end.get("ride")),
+		size.x < Tokens.NARROW, size.y < SummaryPage.LOW)
+	summary.done.connect(_leave)
+	summary.fit_wanted.connect(_make_fit)
+	summary.upload_answered.connect(func(id: String, send: bool) -> void:
+		core.act("answer_upload", {"id": id, "send": send}))
+	summary.command_wanted.connect(shell.carry_out)
+	summary.proposal_answered.connect(func(id: String, accept: bool) -> void:
+		core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
+	summary.coach_wanted.connect(func(title: String) -> void:
+		shell.chat.draft = "About my ride “%s”: " % title
+		shell.go("home", {"coach": true}))
+	return summary
+
+
+func layout_key() -> String:
+	if not shows_chrome:
+		return ""
+	return ("narrow" if size.x < Tokens.NARROW else "wide") + (" low" if size.y < SummaryPage.LOW else "")
+
+
+## Another page is asked for from the summary: the ride is let go first.
+func leaving() -> void:
+	var stage: Variant = core.content("ride")
+	if stage is Dictionary and stage.has("over"):
+		_leave()
+
+
 func _make_fit(id: String) -> void:
 	var result: Dictionary = await core.act("make_fit_file", {"id": id})
 	if result.get("ok", false):
@@ -112,8 +158,11 @@ func _saved_ride(end: Dictionary) -> Dictionary:
 	var id: Variant = end.get("ride")
 	if id == null:
 		return {}
-	var open: Variant = core.object("review").get("open")
-	if open and str(open.id) == str(id):
+	var open: Variant = core.object("ride_review").get("ride")
+	if not open is Dictionary or str(open.get("id")) != str(id):
+		# A core that has only the older area.
+		open = core.object("review").get("open")
+	if open is Dictionary and str(open.get("id")) == str(id):
 		return open
 	if _asked_for != str(id):
 		_asked_for = str(id)
@@ -122,6 +171,8 @@ func _saved_ride(end: Dictionary) -> Dictionary:
 
 
 func _leave() -> void:
+	if summary:
+		summary.give()
 	if not _asked_for.is_empty():
 		core.act("close_ride")
 	core.act("leave_ride")

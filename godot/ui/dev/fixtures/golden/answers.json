@@ -4,6 +4,7 @@
       "preview": {
         "blocks": [
           {
+            "has_height": true,
             "is_free": false,
             "left": 0.0,
             "left_height": 0.23543689,
@@ -12,6 +13,7 @@
             "zone": 1
           },
           {
+            "has_height": true,
             "is_free": false,
             "left": 0.14285713,
             "left_height": 0.2645631,
@@ -20,6 +22,7 @@
             "zone": 1
           },
           {
+            "has_height": true,
             "is_free": false,
             "left": 0.17142856,
             "left_height": 0.2961165,
@@ -32,6 +35,7 @@
           "s": 2100.0,
           "text": "35 min"
         },
+        "facts_text": "35 min · estimated load 101",
         "lines": [
           {
             "cadence": null,
@@ -232,6 +236,7 @@
       "plan": {
         "plan": "01a2a3bc-f740-72d9-8a90-fbf1b04f6607",
         "sessions": 81,
+        "text": "Imported a plan: 13 workouts, 81 sessions.",
         "workouts": 13
       }
     }
@@ -268,6 +273,7 @@
       "current_week": 2,
       "current_week_text": "Week 3 of 17",
       "days_to_goal": 102,
+      "facts_text": "Sat 3 Apr 2027 · in 102 days · Week 3 of 17",
       "goal": {
         "date": "2027-04-03",
         "name": "We Ride Flanders 160 km",
@@ -278,6 +284,7 @@
       "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
       "name": "Ronde van Vlaanderen 160 km",
       "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
+      "notes_start_text": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.",
       "phases": [
         {
           "dates_text": "7 Dec to 3 Jan",
@@ -328,6 +335,7 @@
       "week_text": "Week 3 of 17",
       "weeks": [
         {
+          "facts_text": "7 Dec · load 182 planned · 182 done",
           "label": "7 Dec",
           "monday": "2026-12-07",
           "monday_date": "2026-12-07",
@@ -347,6 +355,10 @@
             "refused_text": null
           },
           "totals": {
+            "detail_texts": [
+              "Load 182",
+              "120 km"
+            ],
             "done_distance_m": 120056.03491431038,
             "done_distance_text": "120 km",
             "done_load": 182.08799483705525,
@@ -355,6 +367,7 @@
               "s": 14700.0,
               "text": "4 h 05"
             },
+            "headline_text": "4 h 05",
             "planned_load": 181.52735254458094,
             "planned_load_text": "182",
             "planned_time": {
@@ -364,6 +377,7 @@
           }
         },
         {
+          "facts_text": "14 Dec · load 324 planned · 290 done",
           "label": "14 Dec",
           "monday": "2026-12-14",
           "monday_date": "2026-12-14",
@@ -383,6 +397,10 @@
             "refused_text": null
           },
           "totals": {
+            "detail_texts": [
+              "Load 290",
+              "173 km"
+            ],
             "done_distance_m": 172926.9949901792,
             "done_distance_text": "173 km",
             "done_load": 290.16131202273283,
@@ -391,6 +409,7 @@
               "s": 21000.0,
               "text": "5 h 50"
             },
+            "headline_text": "5 h 50",
             "planned_load": 323.8832455107287,
             "planned_load_text": "324",
             "planned_time": {
@@ -400,6 +419,7 @@
           }
         },
         {
+          "facts_text": "21 Dec · load 335 planned",
           "label": "21 Dec",
           "monday": "2026-12-21",
           "monday_date": "2026-12-21",
@@ -419,6 +439,9 @@
             "refused_text": null
           },
           "totals": {
+            "detail_texts": [
+              "planned"
+            ],
             "done_distance_m": 0.0,
             "done_distance_text": "0 m",
             "done_load": 0.0,
@@ -427,6 +450,7 @@
               "s": 0.0,
               "text": "0 s"
             },
+            "headline_text": "7 h 20",
             "planned_load": 334.5300834887048,
             "planned_load_text": "335",
             "planned_time": {
@@ -454,12 +478,99 @@
     "review": {
       "annotations": {},
       "asks_to_upload": false,
+      "blocks": [
+        {
+          "has_height": true,
+          "is_free": false,
+          "left": 0.0,
+          "left_height": 0.5971429,
+          "right": 0.24,
+          "right_height": 0.5971429,
+          "zone": 2
+        },
+        {
+          "has_height": true,
+          "is_free": false,
+          "left": 0.24,
+          "left_height": 0.8952381,
+          "right": 0.44,
+          "right_height": 0.8952381,
+          "zone": 3
+        },
+        {
+          "has_height": true,
+          "is_free": false,
+          "left": 0.44,
+          "left_height": 0.5542857,
+          "right": 0.53999996,
+          "right_height": 0.5542857,
+          "zone": 1
+        }
+      ],
       "can_publish": false,
+      "effort_offers": [
+        {
+          "about_text": null,
+          "action": "rate_effort",
+          "command": {
+            "annotate_ride": {
+              "annotation": {
+                "effort": 1
+              },
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "1",
+          "refused_text": null
+        },
+        {
+          "about_text": null,
+          "action": "rate_effort",
+          "command": {
+            "annotate_ride": {
+              "annotation": {
+                "effort": 2
+              },
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "2",
+          "refused_text": null
+        },
+        {
+          "about_text": null,
+          "action": "rate_effort",
+          "command": {
+            "annotate_ride": {
+              "annotation": {
+                "effort": 3
+              },
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "3",
+          "refused_text": null
+        }
+      ],
+      "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
+      "effort_text": null,
       "efforts": [
         {
           "average_cadence": 88.07993001302083,
           "average_heart_rate": 157.74666666666667,
+          "average_heart_rate_text": "158 bpm average",
+          "average_power_text": "188 W",
           "average_power_w": 187.97833333333332,
+          "head_text": "Sweet spot 1 · 10:00",
           "is_completed": true,
           "max_heart_rate": 160.0,
           "name": "Sweet spot 1",
@@ -473,6 +584,7 @@
             "text": "10:00"
           },
           "start_s": 720.0,
+          "target_text": "target 183–193 W",
           "target_w": [
             183.0,
             193.0
@@ -481,7 +593,10 @@
         {
           "average_cadence": 88.0144468307495,
           "average_heart_rate": 157.73666666666668,
+          "average_heart_rate_text": "158 bpm average",
+          "average_power_text": "188 W",
           "average_power_w": 187.75166666666667,
+          "head_text": "Sweet spot 2 · 10:00",
           "is_completed": true,
           "max_heart_rate": 161.0,
           "name": "Sweet spot 2",
@@ -495,6 +610,7 @@
             "text": "10:00"
           },
           "start_s": 1620.0,
+          "target_text": "target 183–193 W",
           "target_w": [
             183.0,
             193.0
@@ -503,6 +619,60 @@
       ],
       "ended_at": "2026-12-08T18:20:00",
       "facts_text": "Tue 8 Dec 2026, 17:30 to 18:20 · indoor · done as planned",
+      "feel_offers": [
+        {
+          "about_text": null,
+          "action": "rate_feel",
+          "command": {
+            "annotate_ride": {
+              "annotation": {
+                "feel": 1
+              },
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Strong",
+          "refused_text": null
+        },
+        {
+          "about_text": null,
+          "action": "rate_feel",
+          "command": {
+            "annotate_ride": {
+              "annotation": {
+                "feel": 2
+              },
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Good",
+          "refused_text": null
+        },
+        {
+          "about_text": null,
+          "action": "rate_feel",
+          "command": {
+            "annotate_ride": {
+              "annotation": {
+                "feel": 3
+              },
+              "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+            }
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Normal",
+          "refused_text": null
+        }
+      ],
+      "feel_text": null,
       "figure_list": [
         {
           "key": "duration",
@@ -513,7 +683,7 @@
         {
           "key": "distance",
           "name": "Distance",
-          "text": "25 km",
+          "text": "25.0 km",
           "value": 24973.964454273584
         },
         {
@@ -581,6 +751,17 @@
       ],
       "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
       "is_imported": false,
+      "note_offer": {
+        "about_text": null,
+        "action": "write_note",
+        "command": null,
+        "confirm_text": null,
+        "is_advised": false,
+        "is_chosen": false,
+        "label": "Note for yourself and the coach",
+        "refused_text": null
+      },
+      "note_text": "",
       "offers": [
         {
           "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
@@ -621,6 +802,7 @@
           "refused_text": null
         }
       ],
+      "page": "workout",
       "planned": {
         "planned": {
           "average_heart_rate": null,
@@ -697,10 +879,12 @@
           99.0,
           103.3
         ],
+        "heart_rate_legend_text": "Heart rate, 90–170 bpm",
         "heart_rate_scale": [
           90.0,
           170.0
         ],
+        "power_legend_text": "Power, 0–200 W",
         "power_scale_w": 200.0,
         "power_w": [
           85.666664,
@@ -712,10 +896,13 @@
           105.1,
           106.0,
           106.4
-        ]
+        ],
+        "time_legend_text": "0:00 – 50:00"
       },
       "started_at": "2026-12-08T17:30:00",
       "test": null,
+      "test_stretch": null,
+      "test_text": null,
       "title": "Sweet spot 2 × 10",
       "unplanned_efforts": [],
       "upload": "not_sent",
@@ -910,6 +1097,7 @@
             "cards": [],
             "date": "2026-11-30",
             "date_text": "30",
+            "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -919,6 +1107,7 @@
             "cards": [],
             "date": "2026-12-01",
             "date_text": "1 Dec",
+            "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -928,6 +1117,7 @@
             "cards": [],
             "date": "2026-12-02",
             "date_text": "2",
+            "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -937,6 +1127,7 @@
         "monday": "2026-11-30",
         "monday_date": "2026-11-30",
         "totals": {
+          "detail_texts": [],
           "done_distance_m": 0.0,
           "done_distance_text": "0 m",
           "done_load": 0.0,
@@ -945,6 +1136,7 @@
             "s": 0.0,
             "text": "0 s"
           },
+          "headline_text": null,
           "planned_load": 0.0,
           "planned_load_text": "0",
           "planned_time": {
@@ -959,6 +1151,7 @@
             "cards": [],
             "date": "2026-12-07",
             "date_text": "7",
+            "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -972,6 +1165,7 @@
                 ],
                 "blocks": [
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5971429,
@@ -980,6 +1174,7 @@
                     "zone": 2
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.24,
                     "left_height": 0.8952381,
@@ -988,6 +1183,7 @@
                     "zone": 3
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.44,
                     "left_height": 0.5542857,
@@ -997,7 +1193,9 @@
                   }
                 ],
                 "description": "2 × 10 min at 183–193 W with 5 min easy between",
+                "facts_text": "Tue 8 Dec 2026 · 50 min · load 47 · Done",
                 "is_imported": false,
+                "load_label": "Load 47",
                 "moved_from": null,
                 "moved_from_date": null,
                 "moved_from_text": null,
@@ -1057,6 +1255,7 @@
             ],
             "date": "2026-12-08",
             "date_text": "8",
+            "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -1070,6 +1269,7 @@
                 ],
                 "blocks": [
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5971429,
@@ -1078,6 +1278,7 @@
                     "zone": 2
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.13333333,
                     "left_height": 0.6628571,
@@ -1086,6 +1287,7 @@
                     "zone": 2
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.93333334,
                     "left_height": 0.52666664,
@@ -1095,7 +1297,9 @@
                   }
                 ],
                 "description": "1 h 00 at 128–149 W",
+                "facts_text": "Wed 9 Dec 2026 · 1 h 15 · load 53 · Done",
                 "is_imported": false,
+                "load_label": "Load 53",
                 "moved_from": null,
                 "moved_from_date": null,
                 "moved_from_text": null,
@@ -1155,6 +1359,7 @@
             ],
             "date": "2026-12-09",
             "date_text": "9",
+            "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -1164,6 +1369,10 @@
         "monday": "2026-12-07",
         "monday_date": "2026-12-07",
         "totals": {
+          "detail_texts": [
+            "Load 182",
+            "120 km"
+          ],
           "done_distance_m": 120056.03491431038,
           "done_distance_text": "120 km",
           "done_load": 182.08799483705525,
@@ -1172,6 +1381,7 @@
             "s": 14700.0,
             "text": "4 h 05"
           },
+          "headline_text": "4 h 05",
           "planned_load": 181.52735254458094,
           "planned_load_text": "182",
           "planned_time": {
@@ -1186,6 +1396,7 @@
             "cards": [],
             "date": "2026-12-14",
             "date_text": "14",
+            "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -1199,6 +1410,7 @@
                 ],
                 "blocks": [
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5971429,
@@ -1207,6 +1419,7 @@
                     "zone": 2
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.18461539,
                     "left_height": 0.8952381,
@@ -1215,6 +1428,7 @@
                     "zone": 3
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.33846155,
                     "left_height": 0.5547619,
@@ -1224,7 +1438,9 @@
                   }
                 ],
                 "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                 "is_imported": false,
+                "load_label": "Load 64",
                 "moved_from": null,
                 "moved_from_date": null,
                 "moved_from_text": null,
@@ -1284,6 +1500,7 @@
             ],
             "date": "2026-12-15",
             "date_text": "15",
+            "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -1299,6 +1516,7 @@
                 ],
                 "blocks": [
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5,
@@ -1307,6 +1525,7 @@
                     "zone": 2
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.13333333,
                     "left_height": 0.6595238,
@@ -1315,6 +1534,7 @@
                     "zone": 2
                   },
                   {
+                    "has_height": true,
                     "is_free": false,
                     "left": 0.93333334,
                     "left_height": 0.6,
@@ -1324,7 +1544,9 @@
                   }
                 ],
                 "description": "1 h 00 at 128–149 W",
+                "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                 "is_imported": false,
+                "load_label": "Est. load 52",
                 "moved_from": null,
                 "moved_from_date": null,
                 "moved_from_text": null,
@@ -1396,6 +1618,7 @@
             ],
             "date": "2026-12-16",
             "date_text": "16",
+            "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
@@ -1405,6 +1628,10 @@
         "monday": "2026-12-14",
         "monday_date": "2026-12-14",
         "totals": {
+          "detail_texts": [
+            "Load 290",
+            "173 km"
+          ],
           "done_distance_m": 172926.9949901792,
           "done_distance_text": "173 km",
           "done_load": 290.16131202273283,
@@ -1413,6 +1640,7 @@
             "s": 21000.0,
             "text": "5 h 50"
           },
+          "headline_text": "5 h 50",
           "planned_load": 323.8832455107287,
           "planned_load_text": "324",
           "planned_time": {

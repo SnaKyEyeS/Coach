@@ -198,6 +198,8 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			if ride == null:
 				ride = _just_saved(str(arguments.id))
 			set_area("review", {"open": ride})
+		"annotate_ride":
+			_annotate(str(arguments.id), arguments.annotation)
 		"close_ride":
 			set_area("review", {"open": null})
 		"prepare_strava_post":
@@ -288,6 +290,24 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("ride", "idle")
 
 
+## What he says of the open ride, as the core keeps it and words it.
+func _annotate(id: String, annotation: Dictionary) -> void:
+	var review: Dictionary = _content.review.duplicate(true)
+	if not review.get("open") or str(review.open.id) != id:
+		return
+	var said: String = annotation.keys()[0]
+	var value: Variant = annotation[said]
+	if said == "note":
+		review.open.note_text = str(value)
+	elif said in ["feel", "effort"]:
+		review.open[said + "_text"] = null
+		for offer: Dictionary in review.open[said + "_offers"]:
+			offer.is_chosen = value != null and offer.command.annotate_ride.annotation[said] == value
+			if offer.is_chosen:
+				review.open[said + "_text"] = offer.label if said == "feel" else "%s of 10" % offer.label
+	set_area("review", review)
+
+
 ## The sample post, for this ride.
 func _strava_post(id: String) -> Dictionary:
 	var post: Dictionary = _data.strava_post.duplicate(true)
@@ -324,6 +344,9 @@ func _note_publication(id: String, is_published: bool) -> void:
 ## The ride the recording ends with: the core would ask whether to send it.
 func _just_saved(id: String) -> Dictionary:
 	var ride: Dictionary = _data.reviews.values()[0].duplicate(true)
+	# What he can say of it is for itself too.
+	for offer: Dictionary in ride.feel_offers + ride.effort_offers:
+		offer.command.annotate_ride.id = id
 	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
 		"saved_text": "Saved on this computer · 18:41"}, true)
 	# Its offers are for itself, and what a ride just saved is asked.
@@ -576,7 +599,8 @@ func _import_workout(path: String) -> Dictionary:
 	workout.plan = null
 	library.workouts.push_front(workout)
 	set_area("library", library)
-	return {"workout": {"workout": workout.id, "left_out": []}}
+	return {"workout": {"workout": workout.id, "left_out": [],
+		"text": "Imported the workout “%s”." % workout.name}}
 
 
 func _answer_proposal(id: String, how: String) -> void:
@@ -643,7 +667,7 @@ static func _say(live: Dictionary) -> void:
 		"paused_not_pedalling": ["Paused", "You stopped pedalling. Pedal to go on."],
 		"paused_trainer_lost": ["Paused", "The trainer is lost. The clock waits for it."],
 		"finished": ["Workout finished", "Save the ride, or discard it."]}.get(progress)
-	live.standstill = {"title": still[0], "explanation": still[1]} if still else null
+	live.standstill = {"title": still[0], "explanation": still[1], "text": "%s. %s" % still} if still else null
 	live.is_paused = progress.begins_with("paused")
 	var adherence: Variant = live.get("adherence")
 	live.adherence_text = null
@@ -855,12 +879,15 @@ class FixtureChat extends Node:
 			return {"sessions": count, "duration": {"s": seconds, "text": text}, "load": load_,
 				"text": "%d sessions · %s · load %d" % [count, text, load_]}
 		var session := func(day: String, title: String, text: String, load_: int, change: String, from: Variant) -> Dictionary:
-			return {"date": "2026-12-26", "day": day, "title": title, "duration": {"s": 3600, "text": text},
+			var facts := [day, change] + ([] if from == null else ["was %s" % from]) + [text, "load %d" % load_]
+			return {"facts_text": " · ".join(PackedStringArray(facts)), "date": "2026-12-26", "day": day, "title": title, "duration": {"s": 3600, "text": text},
 				"load": load_, "change": change, "change_text": "new" if change == "added" else change,
 				"from_day": from}
 		return {"proposal": id, "plan": null,
 			"summary": ["Sessions already done stay as they are."],
 			"weeks": [{"monday": "2026-12-21", "label": "Mon 21 Dec", "phase": "Base",
+				"head_text": "Week of Mon 21 Dec · Base",
+				"change_text": "4 sessions · 7 h 00 · load 325, was 4 sessions · 7 h 15 · load 340",
 				"before": load_of.call(4, 26100, "7 h 15", 340), "after": load_of.call(4, 25200, "7 h 00", 325)}],
 			"sessions": [session.call("Sat 26 Dec", "Sweet spot 3 × 12", "1 h 05", 72, "changed", "Fri 25 Dec"),
 				session.call("Sun 27 Dec", "Long endurance", "2 h 30", 130, "changed", null)],

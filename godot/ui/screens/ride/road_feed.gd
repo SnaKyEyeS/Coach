@@ -44,13 +44,13 @@ static func set_live(piece: RoadGraph, road: CoreTypes.RideRoad, live: CoreTypes
 	piece.window(graph.from, graph.to)
 	if graph.left_text == null:
 		piece.left_figure = here.lap_distance_text
-		piece.left_word = "ridden" if here.lap_text == null else "of " + str(here.lap_text)
+		piece.left_word = here.lap_distance_word_text
 	else:
 		piece.left_figure = str(graph.left_text)
 		piece.left_word = ""
 	if graph.right_text == null:
 		piece.right_figure = here.to_go_text
-		piece.right_word = "to go" if here.lap == null else "to the lap's end"
+		piece.right_word = here.to_go_word_text
 	else:
 		piece.right_figure = str(graph.right_text)
 		piece.right_word = ""
@@ -60,5 +60,5 @@ static func set_live(piece: RoadGraph, road: CoreTypes.RideRoad, live: CoreTypes
 		var climb := road.climbs[near.index]
 		# Before its foot the right end says what the climb is already.
 		piece.middle = climb.steepest_text if near.stage == CoreTypes.ClimbStage.ANNOUNCED \
-			else "%s · %s" % [climb.text, climb.steepest_text]
+			else climb.facts_text
 	piece.queue_redraw()

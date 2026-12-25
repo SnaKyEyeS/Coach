@@ -5,7 +5,7 @@ extends Screen
 const CalendarView := preload("res://ui/screens/home/calendar_view.gd")
 const SideColumn := preload("res://ui/screens/home/side_column.gd")
 const CoachPanel := preload("res://ui/screens/home/coach_panel.gd")
-const PlannedPopover := preload("res://ui/screens/home/planned_popover.gd")
+const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
 
 const SIDE_WIDTH := 360
@@ -158,16 +158,7 @@ func _connect_popover() -> void:
 
 
 func open_planned(card: Dictionary, date: String) -> void:
-	var body := PlannedPopover.new(card, date, core.object("calendar"))
-	var layer := Popover.new(body, 640.0)
-	body.close_wanted.connect(shell.close_popover)
-	body.ride_wanted.connect(func(session: String) -> void:
-		shell.close_popover()
-		shell.prepare_ride({"session": session}))
-	body.command_wanted.connect(func(name_: String, arguments: Dictionary) -> void:
-		shell.close_popover()
-		core.act(name_, arguments))
-	shell.open_popover(layer)
+	PlannedPopup.open(shell, core, card, date)
 
 
 func top_bar_extra() -> Control:

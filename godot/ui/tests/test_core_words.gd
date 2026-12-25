@@ -135,7 +135,7 @@ func test_a_card_shows_what_would_be_accepted() -> void:
 	var stage := await open()
 	var card := ProposalPanel.new({"id": "p", "status": "pending", "warnings": ["That day has passed."],
 		"changes": [], "lines": [{"text": "Sweet spot changes: its notes", "workout": null,
-			"fields": [{"name": "Notes", "before": "easy", "after": null}]}]}, "coach")
+			"fields": [{"name": "Notes", "before": "easy", "after": null, "text": "Notes: easy → nothing"}]}]}, "coach")
 	stage.shell.add_child(card)
 	await stage.frames(2)
 	var texts := card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)

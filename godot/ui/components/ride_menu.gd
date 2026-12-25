@@ -23,17 +23,13 @@ func _init(offers: Array, take_focus := false) -> void:
 		_entry(CoreTypes.Offer.new(one))
 
 
-## An offer without a command is the choice of a workout.
+## The one that leads is the main button. An offer without a command is the choice of a
+## workout: which one is asked in the library.
 func _entry(offer: CoreTypes.Offer) -> void:
 	if offer.about_text != null:
 		add_child(UI.label(str(offer.about_text), "SmallMuted"))
 	var ride: Variant = null if offer.command == null else offer.command.choose.ride
-	var key := "workouts"
-	if ride is Dictionary:
-		key = "next" if ride.has("session") else "test" if ride.has("ftp_test") else "other"
-	elif ride != null:
-		key = str(ride)
-	var button := UI.button(offer.label + ("…" if ride == null else ""), "Primary" if key == "next" else "Quiet",
+	var button := UI.button(offer.label + ("…" if ride == null else ""), "Primary" if offer.is_advised else "Quiet",
 		func() -> void:
 			if ride == null:
 				workouts_wanted.emit()
@@ -43,7 +39,7 @@ func _entry(offer: CoreTypes.Offer) -> void:
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	button.disabled = offer.refused_text != null
 	button.tooltip_text = "" if offer.refused_text == null else str(offer.refused_text)
-	button.set_meta("focus_key", "ride " + key)
+	button.set_meta("focus_key", "ride " + offer.action)
 	add_child(button)
 	if _take_focus:
 		_take_focus = false
