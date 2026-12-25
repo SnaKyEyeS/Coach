@@ -18,19 +18,27 @@ func _init(label: String, key := "", kind := "plain") -> void:
 	clip_text = true
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	set_meta("focus_key", label)
+	_styles = dress(self, kind)
+
+
+## Gives a button the look it has over the world, the same in both themes; returns
+## its boxes.
+static func dress(button: Button, kind := "plain") -> Array[StyleBoxFlat]:
 	var main := kind == "main"
 	var ink := Tokens.ride("on_main" if main else "end" if kind == "end" else "ink")
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 			"font_hover_pressed_color"]:
-		add_theme_color_override(state, ink)
+		button.add_theme_color_override(state, ink)
 	var fill := Tokens.ride("main" if main else "button")
 	var lit := Tokens.ride("main_hover" if main else "button_hover")
 	var edge := Tokens.ride("main" if main else "button_edge")
+	var boxes: Array[StyleBoxFlat] = []
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var style := ThemeBuilder.box(fill if state == "normal" else lit, edge, 8)
-		_styles.append(style)
-		add_theme_stylebox_override(state, style)
-	add_theme_font_override("font", Fonts.face("medium"))
+		boxes.append(style)
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_font_override("font", Fonts.face("medium"))
+	return boxes
 
 
 func set_scale_factor(k: float) -> void:

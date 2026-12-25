@@ -129,6 +129,9 @@ func _tell_field() -> void:
 	if _live != null and _live.race != null:
 		var list := RaceFeed.field(_field, _race)
 		_field_told = not list.is_empty()
+		var width: Variant = _field.get("road_width_m")
+		if width != null:
+			world.set_road_width(float(width))
 		world.set_riders(list)
 
 
@@ -204,6 +207,7 @@ func _arrange() -> void:
 	if overlay:
 		overlay.position = Vector2.ZERO
 		overlay.size = size
+		overlay.set_foot((Graph.HEIGHT - Graph.HAIR_TOP + 6.0) * k)
 	var foot := 248.0 * k
 	var lift := RACE_LIFT * k if race_box != null else 0.0
 	world.set_room(Rect2(0, 0, size.x, size.y - foot),

@@ -246,7 +246,8 @@ func _is_race() -> bool:
 
 
 func _apply_offers() -> void:
-	overlay.show_offers(CoreTypes.RideSetup.new(last_setup).offers)
+	var setup := CoreTypes.RideSetup.new(last_setup)
+	overlay.show_offers(setup.offers, setup.end_question)
 
 
 func _apply() -> void:

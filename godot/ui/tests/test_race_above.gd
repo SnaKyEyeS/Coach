@@ -184,3 +184,68 @@ func test_twenty_riders_are_all_drawn_and_no_two_dots_alike() -> void:
 		var key := "%s %s" % [jersey.main.to_html(), jersey.accent.to_html()]
 		check(not seen.has(key), "rider %d is dotted like rider %s" % [index, seen.get(key)])
 		seen[key] = index
+
+
+func test_the_road_is_drawn_as_wide_as_the_race_is_ridden_on() -> void:
+	await _race()
+	var road := _road()
+	equal(road.half_road(), 3.0 * RaceAbove.ACROSS, "the recorded race is on 6 m")
+	var field: Dictionary = _stage.core.object("race_field").duplicate(true)
+	field.road_width_m = 4.0
+	_replay.set_area("race_field", field)
+	await _stage.frames(5)
+	equal(road.half_road(), 2.0 * RaceAbove.ACROSS, "what the core says")
+	_field([["b1", 3.0, 9.0]])
+	check(is_equal_approx(road.nose("b1").x, 960.0 + (2.0 - RaceAbove.EDGE_M) * RaceAbove.ACROSS),
+		"nobody off the road: %s" % road.nose("b1"))
+
+
+func test_those_behind_the_picture_are_told_of_at_its_foot() -> void:
+	await _race()
+	_field([["b1", -20.0, 0.0, "18 m"], ["b2", -9.0, 0.0, "7.3 m"], ["b3", -4.0, 0.0, "2.3 m"],
+		["b4", 60.0, 0.0, "58 m"]])
+	var road := _road()
+	equal(road.behind_picture(), ["b2", "b1"] as Array[String], "the nearest first")
+	equal(road.gap_text(road.behind_picture()[0]), "7.3 m", "and how far, in the core's words")
+	check(road.is_seen("b3") and not road.is_seen("b2"), "one is on the picture or told of, never both")
+
+
+func test_every_rider_told_by_the_core_has_his_gap() -> void:
+	await _race()
+	var road := _road()
+	for rider: Dictionary in _stage.core.object("race_field").riders:
+		equal(road.gap_text(rider.id), "" if rider.gap_text == null else str(rider.gap_text), rider.id)
+
+
+## Before the start the riders stand ahead of him: the words are a line at the
+## foot, clear of the graph and the panels, and no box.
+func test_a_race_is_started_from_a_line_at_the_foot() -> void:
+	for window: Vector2i in [Vector2i(1920, 1080), Vector2i(1440, 900)]:
+		close()
+		_replay = ReplayCore.new("race_ride", 0)
+		RaceStates.lined_up(_replay)
+		_stage = Stage.new(window, "mockup", "ready", "dark", _replay)
+		add_child(_stage)
+		await _stage.frames(8)
+		var lines := _stage.shell.find_children("StartLine", "PanelContainer", true, false)
+		equal(lines.size(), 1, "the line")
+		equal(_stage.shell.find_children("*", "PanelContainer", true, false).filter(
+			func(panel: Node) -> bool: return (panel as PanelContainer).theme_type_variation == "Modal").size(), 0,
+			"no box")
+		for said: String in ["Start pedalling", "The race starts with your first strokes.", "Start now", "End ride"]:
+			check(_stage.texts().contains(said), said)
+		if lines.is_empty():
+			continue
+		for button: Button in lines[0].find_children("*", "Button", true, false):
+			equal(button.get_theme_color("font_color"), Tokens.ride("ink"), "light on the dark line: " + button.text)
+		var line := (lines[0] as Control).get_global_rect()
+		var layout := _layout()
+		var k := layout.size.x / 1920.0
+		check(line.size.y <= 56.0, "slim: %s" % line)
+		check(line.position.y > window.y * 0.7 and line.end.y <= layout.road_graph.get_global_rect().position.y
+			+ Layout.Graph.HAIR_TOP * k, "at the foot, above the graph: %s" % line)
+		for piece: Control in [layout.power, layout.vitals, layout.race_box]:
+			check(not line.intersects(piece.get_global_rect()), "clear of %s: %s" % [piece.name, line])
+	_stage.press("End ride")
+	await _stage.frames(3)
+	check(_stage.texts().contains("End the ride?"), "the way out asks as ever: " + _stage.texts())

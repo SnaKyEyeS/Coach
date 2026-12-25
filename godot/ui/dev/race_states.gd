@@ -246,6 +246,8 @@ static func lined_up(replay: ReplayCore) -> void:
 	setup.ride.offers = [{"action": "start", "label": "Start now", "command": {"act": {"action": "start"}},
 		"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false,
 		"is_chosen": false}] + setup.ride.offers.filter(func(o: Dictionary) -> bool: return o.action == "discard")
+	# Nothing to give up yet: the core asks what it asks in any ride.
+	setup.ride.end_question = {"title": "End the ride?", "explanation": "Saving keeps what you have ridden."}
 	replay.set_area("ride_setup", setup)
 	edit_live(replay, func(live: Dictionary) -> void:
 		live.merge({"progress": "ready", "power_3s_w": 0, "power_zone": null, "needle": null,

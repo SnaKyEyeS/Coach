@@ -101,7 +101,7 @@ func test_the_power_that_holds_the_wheel_is_the_target_and_the_card_keeps_its_si
 	equal([card.target_word, card.target], ["TO HOLD", str(int(race.wheel.hold_power_w))], "to hold")
 	equal([card.adherence, card.adherence_colour], [race.shelter_text, "good"], "the shelter")
 	equal(card.size, PowerCard.SIZE, "its size")
-	equal(card.mark, -1.0, "no mark on the zone bar: the core does not place it")
+	equal(card.mark, float(_live().target_mark), "its mark on the zone bar, where the core places it")
 	await _edit(func(live: Dictionary) -> void:
 		live.race.wheel = null)
 	equal([card.target, card.adherence], ["", ""], "nothing by himself")

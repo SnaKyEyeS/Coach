@@ -100,14 +100,15 @@ func _show_when_drawn(view: Control) -> void:
 
 ## Whether the world declares a colour of its own for the panels.
 func is_tinted() -> bool:
-	return Tokens.dark and _colour.a > 0.0
+	return _colour.a > 0.0
 
 
-## The panels over this world: its own darkest colour, 0.90 opaque and flat, as
-## the art review asks; without one, or in the light theme (which the review did
-## not try), the neutral panel.
+## The panels over this world, dark glass in both themes: a world is a picture and
+## not a page, and what is written on the panels is light (`Tokens.ride`). Its own
+## darkest colour, 0.90 opaque and flat, as the art review asks; without one, the
+## neutral dark panel.
 func panel_colour() -> Color:
-	return Color(_colour, 0.9) if is_tinted() else Tokens.c("surface_float")
+	return Color(_colour, 0.9) if is_tinted() else Color(Tokens.DARK.surface_float)
 
 
 static func _declared_colour(id: String) -> Color:
@@ -159,6 +160,11 @@ func set_riders(list: Array) -> void:
 		_view.set(&"race_camera", RACE_CAMERA)
 		_view.call(&"expect_riders")
 	_view.call(&"set_riders", list)
+
+
+## How wide the road of the race is, in metres. A world draws its own road.
+func set_road_width(_metres: float) -> void:
+	pass
 
 
 ## Where a rider's head is, in this control's coordinates, for a name over him;

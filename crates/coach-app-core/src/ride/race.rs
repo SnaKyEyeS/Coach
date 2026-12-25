@@ -17,6 +17,8 @@ use coach_core::race::hold::Stance;
 use coach_core::race::plan::Style;
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::race::result::Ranked;
+use coach_core::race::shelter::BICYCLE_LENGTH;
+use coach_core::units::Watts;
 use coach_record::PERSON;
 use coach_record::journal::{RaceEventKind, RaceEventRecord, RaceRankRecord, rider_number};
 use coach_session::{RaceGroup, RaceStage, RaceStatus, RideSnapshot, RideState};
@@ -159,6 +161,8 @@ pub struct RaceResultLine {
 pub struct RaceFieldState {
     /// They, the first of the race first.
     pub riders: Vec<FieldRider>,
+    /// How wide the road is that the race is ridden on, in metres; none without a race.
+    pub road_width_m: Option<f64>,
 }
 
 /// Where a rider is, to be drawn there. Between two states he glides on with his speed.
@@ -177,6 +181,11 @@ pub struct FieldRider {
     pub power_w: i16,
     /// His place in the race.
     pub rank: u32,
+    /// How far the road is clear between his bicycle and the rider's, ahead or behind, in
+    /// metres. None of the rider, and of who is alongside him.
+    pub gap_m: Option<f64>,
+    /// That in words: "46 m".
+    pub gap_text: Option<String>,
 }
 
 /// The rider's own race, now.
@@ -263,10 +272,11 @@ pub struct LiveWheel {
     pub gap_m: f64,
     /// That in words: "0.8 m".
     pub gap_text: String,
-    /// What the rider has to give to stay there.
-    pub hold_power_w: u32,
+    /// What the rider has to give to stay there; none unless he is held on it and moving, and
+    /// none once he is home.
+    pub hold_power_w: Option<u32>,
     /// That in words: "168 W to hold this wheel".
-    pub hold_power_text: String,
+    pub hold_power_text: Option<String>,
 }
 
 /// Riders who ride together.
@@ -397,6 +407,27 @@ impl Racers {
     }
 }
 
+/// A gap on the road: "0.8 m", "46 m", "1.2 km".
+fn gap_metres(metres: f64) -> String {
+    if metres < 9.95 {
+        format!("{metres:.1} m")
+    } else if metres < 995.0 {
+        format!("{metres:.0} m")
+    } else {
+        road_length(metres)
+    }
+}
+
+/// What it takes to stay on the wheel he holds: only while the race keeps him on it, under way
+/// and not yet home. The card's number and the mark on the zone bar are this one.
+pub(super) fn hold_power(ride: &RideSnapshot, race: &RaceStatus) -> Option<Watts> {
+    let is_moving =
+        ride.state == RideState::Riding && ride.speed.is_some_and(|speed| speed.0 > 0.0);
+    let is_held = is_moving && race.stance == Stance::Holding && race.stage == RaceStage::Racing;
+    let wheel = race.wheel.filter(|wheel| is_held && wheel.gap_m > 0.0)?;
+    Some(Watts(wheel.power_w.max(0.0).round() as i16))
+}
+
 /// A time of the race, which is one of riding.
 fn ridden(seconds: f64) -> Span {
     Span::ridden(Duration::try_from_secs_f64(seconds).unwrap_or_default())
@@ -462,6 +493,7 @@ pub(crate) fn as_ridden(
 /// Tells a race from one moment to the next.
 pub(super) struct Teller {
     racers: Racers,
+    road_width_m: f64,
     /// The last place that he has held, the one before it and when it changed.
     rank: Option<usize>,
     change: Option<(usize, Duration)>,
@@ -475,6 +507,7 @@ impl Teller {
     pub(super) fn new(race: &ResolvedRace) -> Self {
         Self {
             racers: Racers::of(race),
+            road_width_m: race.road_width_m,
             rank: None,
             change: None,
             new_rank: None,
@@ -589,14 +622,14 @@ impl Teller {
             wheel: wheel.and_then(|wheel| {
                 let racer = stands(rider_number(wheel.rider))?;
                 let gap_m = wheel.gap_m;
-                let watts = wheel.power_w.max(0.0).round();
+                let watts = hold_power(ride, race).map(|watts| watts.0);
                 Some(LiveWheel {
                     rider_id: racer.id.clone(),
                     name: racer.name.clone(),
                     gap_m,
-                    gap_text: format!("{gap_m:.1} m"),
-                    hold_power_w: watts as u32,
-                    hold_power_text: format!("{watts:.0} W to hold this wheel"),
+                    gap_text: gap_metres(gap_m),
+                    hold_power_w: watts.map(|watts| u32::from(watts.unsigned_abs())),
+                    hold_power_text: watts.map(|watts| format!("{watts} W to hold this wheel")),
                 })
             }),
             groups: race
@@ -653,6 +686,45 @@ impl Teller {
             at_m: group.place.0,
         }
     }
+
+    /// Where everybody is. Nobody moves while the timer stands.
+    pub(super) fn field(&self, ride: &RideSnapshot, race: &RaceStatus) -> RaceFieldState {
+        let is_riding = ride.state == RideState::Riding;
+        let id = |ranked: &Ranked| match rider_number(ranked.rider) {
+            PERSON => "me".to_owned(),
+            number => format!("b{number}"),
+        };
+        // A centimetre is enough to draw by, and half as long to write.
+        let rounded = |value: f64| (value * 100.0).round() / 100.0;
+        let me = race.riders.iter().find(|rider| is_me(&rider.ranked));
+        let clear_m = |along_m: f64| {
+            let gap = (along_m - me?.place.along_m).abs() - BICYCLE_LENGTH;
+            (gap > 0.0).then_some(gap)
+        };
+        let riders = race.riders.iter().map(|rider| {
+            let gap_m = (!is_me(&rider.ranked))
+                .then(|| clear_m(rider.place.along_m))
+                .flatten();
+            FieldRider {
+                id: id(&rider.ranked),
+                along_m: rounded(rider.place.along_m),
+                aside_m: rounded(rider.place.aside_m),
+                speed_mps: if is_riding { rounded(rider.speed) } else { 0.0 },
+                power_w: if is_riding { rider.power.0 } else { 0 },
+                rank: rider.ranked.rank as u32,
+                gap_m: gap_m.map(rounded),
+                gap_text: gap_m.map(gap_metres),
+            }
+        });
+        RaceFieldState {
+            riders: riders.collect(),
+            road_width_m: Some(self.road_width_m),
+        }
+    }
+}
+
+fn is_me(ranked: &Ranked) -> bool {
+    rider_number(ranked.rider) == PERSON
 }
 
 fn stage_word(stage: RaceStage) -> RaceStageWord {
@@ -663,28 +735,6 @@ fn stage_word(stage: RaceStage) -> RaceStageWord {
     }
 }
 
-/// Where everybody is. Nobody moves while the timer stands.
-pub(super) fn field(ride: &RideSnapshot, race: &RaceStatus) -> RaceFieldState {
-    let is_riding = ride.state == RideState::Riding;
-    let id = |ranked: &Ranked| match rider_number(ranked.rider) {
-        PERSON => "me".to_owned(),
-        number => format!("b{number}"),
-    };
-    // A centimetre is enough to draw by, and half as long to write.
-    let rounded = |value: f64| (value * 100.0).round() / 100.0;
-    let riders = race.riders.iter().map(|rider| FieldRider {
-        id: id(&rider.ranked),
-        along_m: rounded(rider.place.along_m),
-        aside_m: rounded(rider.place.aside_m),
-        speed_mps: if is_riding { rounded(rider.speed) } else { 0.0 },
-        power_w: if is_riding { rider.power.0 } else { 0 },
-        rank: rider.ranked.rank as u32,
-    });
-    RaceFieldState {
-        riders: riders.collect(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use coach_core::race::events::EventKind;
@@ -692,7 +742,7 @@ mod tests {
     use coach_core::race::resolve::ResolvedBot;
     use coach_core::race::result::RiderId;
     use coach_core::race::shelter::Place;
-    use coach_core::units::{Metres, Watts};
+    use coach_core::units::{Metres, MetresPerSecond, Watts};
 
     use super::*;
 
@@ -750,6 +800,7 @@ mod tests {
         machine.handle(Input::Command(RideCommand::Start), start);
         RideSnapshot {
             elapsed: Duration::from_secs(seconds),
+            speed: Some(MetresPerSecond(9.0)),
             ..machine.snapshot()
         }
     }
@@ -783,9 +834,10 @@ mod tests {
         let live = teller.live(&at(10), &race);
         let held = live.wheel.unwrap_or_else(|| unreachable!("he holds one"));
         assert_eq!((&*held.rider_id, &*held.name), ("b1", "Anna"));
+        assert_eq!((&*held.gap_text, held.hold_power_w), ("0.8 m", Some(168)));
         assert_eq!(
-            (&*held.gap_text, &*held.hold_power_text),
-            ("0.8 m", "168 W to hold this wheel")
+            held.hold_power_text.as_deref(),
+            Some("168 W to hold this wheel")
         );
         assert_eq!((&*live.lap_text, &*live.rank_text), ("Lap 2 of 3", "3rd"));
         // On his way past, or beside him, there is no wheel to hold.
@@ -802,6 +854,85 @@ mod tests {
         for stance in [Stance::Free, Stance::Holding, Stance::FallingBack] {
             assert_eq!(told(stance, -1.2), None);
             assert!(told(stance, 0.84).is_some());
+        }
+    }
+
+    /// The wheel and its gap are told whenever there is one; what holds it only while he is
+    /// on it.
+    #[test]
+    fn a_power_to_hold_is_told_only_while_he_holds_the_wheel() {
+        let held = RaceStatus {
+            stance: Stance::Holding,
+            wheel: Some(WheelView {
+                rider: RiderId::Bot(0),
+                gap_m: 0.8,
+                power_w: 167.6,
+            }),
+            ..status()
+        };
+        let told = |ride: &RideSnapshot, race: &RaceStatus| {
+            let live = Teller::new(&self::race()).live(ride, race);
+            let wheel = live.wheel.map(|wheel| {
+                assert_eq!(
+                    wheel.hold_power_w.is_some(),
+                    wheel.hold_power_text.is_some()
+                );
+                (wheel.gap_text, wheel.hold_power_w)
+            });
+            assert_eq!(
+                hold_power(ride, race).map(|watts| watts.0),
+                wheel
+                    .as_ref()
+                    .and_then(|(_, watts)| *watts)
+                    .map(|w| w as i16)
+            );
+            wheel
+        };
+        let riding = at(10);
+        let with = |gap: &str, watts| Some((gap.to_owned(), watts));
+        assert_eq!(told(&riding, &held), with("0.8 m", Some(168)));
+        // Lined up behind a wheel that he does not hold, as on the grid or with a gap.
+        let lined_up = RaceStatus {
+            stance: Stance::Free,
+            wheel: held.wheel.map(|wheel| WheelView {
+                gap_m: 7.8,
+                ..wheel
+            }),
+            ..held.clone()
+        };
+        assert_eq!(told(&riding, &lined_up), with("7.8 m", None));
+        let still = RideSnapshot {
+            speed: Some(MetresPerSecond(0.0)),
+            ..riding.clone()
+        };
+        assert_eq!(told(&still, &held), with("0.8 m", None));
+        let paused = RideSnapshot {
+            state: RideState::Paused(coach_session::PauseCause::Rider),
+            ..riding.clone()
+        };
+        assert_eq!(told(&paused, &held), with("0.8 m", None));
+        let waiting = RideSnapshot {
+            state: RideState::Ready,
+            ..riding.clone()
+        };
+        assert_eq!(told(&waiting, &held), with("0.8 m", None));
+        let home = RaceStatus {
+            stage: RaceStage::Finished,
+            ..held.clone()
+        };
+        assert_eq!(told(&riding, &home), with("0.8 m", None));
+    }
+
+    #[test]
+    fn a_gap_on_the_road_in_words() {
+        for (metres, words) in [
+            (0.84, "0.8 m"),
+            (9.9, "9.9 m"),
+            (9.96, "10 m"),
+            (46.4, "46 m"),
+            (1234.0, "1.2 km"),
+        ] {
+            assert_eq!(gap_metres(metres), words);
         }
     }
 

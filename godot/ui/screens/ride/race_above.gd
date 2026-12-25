@@ -13,20 +13,25 @@ const Field := preload("res://world/core/rider_field.gd")
 const Jersey := preload("res://ui/components/jersey.gd")
 
 ## Of a 1920 by 1080 screen: pixels for a metre along the road and across it,
-## half the band's width, and the height of the rider's front wheel.
+## and the height of the rider's front wheel.
 const ALONG := 30.0
 const ACROSS := 48.0
-const HALF_ROAD := 144.0
 const MINE_Y := 740.0
-## A bicycle, in metres, and how far from the middle a mark may stand.
+## A bicycle, in metres, and how near to the edge of the road a mark may stand.
 const BIKE_M := 1.75
-const ASIDE_MOST := 2.8
+const EDGE_M := 0.2
 ## The road's own marks, so that it is seen to move.
 const MARK_EVERY_M := 10.0
 ## Above this a rider is off the picture; he is told of at the head of the road.
 const TOP := 40.0
-## How many of those are listed one under another, if the core says how far.
+## How many of those are listed one under another, if the core says how far; the
+## rest are dots side by side. Those behind are told of this far above the foot,
+## clear of the road's graph.
 const MOST_LINES := 5
+const FOOT := 96.0
+## Below this far above the foot a rider is off the picture: the foot is the
+## graph's and that telling's.
+const BOTTOM := 136.0
 
 const GROUND := Color("232b27")
 const ROAD := Color("3c4046")
@@ -39,6 +44,8 @@ var _field := Field.new()
 ## What the core says of how far a rider off the picture is, by his id.
 var _gap_texts := {}
 var _told := []
+## The road's width in metres, as the core says it; 6 until it has.
+var _width_m := 6.0
 
 
 func _init() -> void:
@@ -47,17 +54,23 @@ func _init() -> void:
 	clip_contents = true
 
 
-## The panels are the dark ones in both themes: the ground under them is.
-func panel_colour() -> Color:
-	return Color(Tokens.DARK.surface_float)
-
-
 func apply(_live: Dictionary) -> void:
 	pass
 
 
 func set_room(_free: Rect2, _gap: Rect2) -> void:
 	pass
+
+
+func set_road_width(metres: float) -> void:
+	if not is_equal_approx(metres, _width_m):
+		_width_m = metres
+		queue_redraw()
+
+
+## Half the band's width, of a 1920 by 1080 screen.
+func half_road() -> float:
+	return _width_m / 2.0 * ACROSS
 
 
 func set_riders(list: Array) -> void:
@@ -99,14 +112,15 @@ func nose(id: String) -> Variant:
 	if ride == null or me == null:
 		return null
 	var k := _scale()
-	return Vector2(size.x / 2.0 + clampf(ride.aside, -ASIDE_MOST, ASIDE_MOST) * ACROSS * k,
+	var most := _width_m / 2.0 - EDGE_M
+	return Vector2(size.x / 2.0 + clampf(ride.aside, -most, most) * ACROSS * k,
 		size.y * MINE_Y / 1080.0 - (ride.along - me.along) * ALONG * k)
 
 
 ## Whether a rider's mark is on the picture.
 func is_seen(id: String) -> bool:
 	var at: Variant = nose(id)
-	return at != null and at.y >= TOP * _scale() and at.y <= size.y - 20.0 * _scale()
+	return at != null and at.y >= TOP * _scale() and at.y <= size.y - BOTTOM * _scale()
 
 
 ## Where a name points to: the rider's head.
@@ -127,10 +141,26 @@ func ahead_of_picture() -> Array[String]:
 	return list
 
 
+## Who is behind the picture, the nearest first.
+func behind_picture() -> Array[String]:
+	var list: Array[String] = []
+	for id: String in _field.riders:
+		var at: Variant = nose(id)
+		if at != null and at.y > size.y - BOTTOM * _scale():
+			list.append(id)
+	list.sort_custom(func(a: String, b: String) -> bool: return _field.riders[a].along > _field.riders[b].along)
+	return list
+
+
+## How far the core says this rider is; "" if it does not.
+func gap_text(id: String) -> String:
+	return _gap_texts.get(id, "")
+
+
 func _draw() -> void:
 	var k := _scale()
 	var middle := size.x / 2.0
-	var half := HALF_ROAD * k
+	var half := half_road() * k
 	draw_rect(Rect2(Vector2.ZERO, size), GROUND)
 	draw_rect(Rect2(middle - half, 0, half * 2.0, size.y), ROAD)
 	for side: float in [-1.0, 1.0]:
@@ -150,9 +180,12 @@ func _draw() -> void:
 	order.append(me)
 	for ride: Field.Ride in order:
 		var at: Vector2 = nose(ride.id)
-		if at.y >= TOP * k and at.y <= size.y + BIKE_M * ALONG * k:
+		if at.y >= TOP * k and at.y <= size.y - BOTTOM * k:
 			_paint_rider(ride, at, k)
 	_paint_ahead(k)
+	var behind := behind_picture()
+	if not behind.is_empty():
+		_paint_dots("▼", behind, size.y - FOOT * k, gap_text(behind[0]), k)
 
 
 func _paint_rider(ride: Field.Ride, at: Vector2, k: float) -> void:
@@ -168,12 +201,10 @@ func _paint_rider(ride: Field.Ride, at: Vector2, k: float) -> void:
 	draw_circle(at + Vector2(0, long * 0.26), 7.0 * k, HEAD, true, -1.0, true)
 
 
-## Those ahead of the picture, at the head of the road: with how far where the
-## core says it, else their jerseys side by side.
+## Those ahead of the picture, at the head of the road: the nearest one under
+## another with how far, where the core says it, and whoever is left side by side.
 func _paint_ahead(k: float) -> void:
 	var ahead := ahead_of_picture()
-	if ahead.is_empty():
-		return
 	var ink := Tokens.ride("ink")
 	var middle := size.x / 2.0
 	var told := ahead.filter(func(id: String) -> bool: return _gap_texts.has(id)).slice(0, MOST_LINES)
@@ -182,12 +213,23 @@ func _paint_ahead(k: float) -> void:
 		Jersey.of(_field.riders[id].colour).dot(self, Vector2(middle - 44.0 * k, y - 6.0 * k), 7.0 * k, Color(ink, 0.7), k)
 		Draw.text(self, Vector2(middle - 28.0 * k, y), "▲ " + _gap_texts[id], int(20 * k), ink, "medium")
 		y += 30.0 * k
-	if not told.is_empty():
-		return
-	var apart := minf(20.0 * k, (HALF_ROAD * 2.0 - 60.0) * k / ahead.size())
-	var x := middle - (ahead.size() * apart + 24.0 * k) / 2.0
-	Draw.text(self, Vector2(x, y), "▲", int(20 * k), ink, "medium")
+	var rest := ahead.filter(func(id: String) -> bool: return not id in told)
+	if not rest.is_empty():
+		_paint_dots("▲", rest, y, "", k)
+
+
+## A row of jerseys after an arrow, then how far the first of them is, if given.
+func _paint_dots(arrow: String, ids: Array, y: float, said: String, k: float) -> void:
+	var ink := Tokens.ride("ink")
+	var apart := minf(20.0, 228.0 / ids.size()) * k
+	var wide := ids.size() * apart + 24.0 * k
+	if not said.is_empty():
+		wide += Fonts.face("medium").get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * k)).x + 8.0 * k
+	var x := size.x / 2.0 - wide / 2.0
+	Draw.text(self, Vector2(x, y), arrow, int(20 * k), ink, "medium")
 	x += 30.0 * k
-	for id: String in ahead:
+	for id: String in ids:
 		Jersey.of(_field.riders[id].colour).dot(self, Vector2(x, y - 7.0 * k), 7.0 * k, Color(ink, 0.7), k)
 		x += apart
+	if not said.is_empty():
+		Draw.text(self, Vector2(x + 2.0 * k, y), said, int(20 * k), ink, "medium")

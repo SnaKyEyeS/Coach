@@ -2387,6 +2387,21 @@ class Effort:
 			return raw["average_heart_rate_text"]
 
 
+## The question before a ride is ended.
+class EndQuestion:
+	extends Read
+
+	## The question itself: "End the ride?".
+	var title: String:
+		get:
+			return raw["title"]
+
+	## What saving it now means.
+	var explanation: String:
+		get:
+			return raw["explanation"]
+
+
 ## A change that has fallen out of a proposal.
 class FallenLine:
 	extends Read
@@ -2467,6 +2482,17 @@ class FieldRider:
 	var rank: int:
 		get:
 			return int(raw["rank"])
+
+	## How far the road is clear between his bicycle and the rider's, ahead or behind, in metres.
+	## None of the rider, and of who is alongside him. A float, or null.
+	var gap_m: Variant:
+		get:
+			return raw["gap_m"]
+
+	## That in words: "46 m". A text, or null.
+	var gap_text: Variant:
+		get:
+			return raw["gap_text"]
 
 
 ## One figure of the profile.
@@ -3634,7 +3660,8 @@ class LiveRide:
 		get:
 			return raw["needle"]
 
-	## Where the target is on it. A float, or null.
+	## Where the target is on it. In a race, the power that holds the wheel while he holds one. A
+	## float, or null.
 	var target_mark: Variant:
 		get:
 			return raw["target_mark"]
@@ -3972,13 +3999,15 @@ class LiveWheel:
 		get:
 			return raw["gap_text"]
 
-	## What the rider has to give to stay there.
-	var hold_power_w: int:
+	## What the rider has to give to stay there; none unless he is held on it and moving, and none
+	## once he is home. An int, or null.
+	var hold_power_w: Variant:
 		get:
-			return int(raw["hold_power_w"])
+			var value: Variant = raw["hold_power_w"]
+			return null if value == null else int(value)
 
-	## That in words: "168 W to hold this wheel".
-	var hold_power_text: String:
+	## That in words: "168 W to hold this wheel". A text, or null.
+	var hold_power_text: Variant:
 		get:
 			return raw["hold_power_text"]
 
@@ -5487,6 +5516,12 @@ class RaceFieldState:
 				all.append(FieldRider.new(one))
 			return all
 
+	## How wide the road is that the race is ridden on, in metres; none without a race. A float, or
+	## null.
+	var road_width_m: Variant:
+		get:
+			return raw["road_width_m"]
+
 
 ## Something along the profile of a race.
 class RaceMark:
@@ -6839,6 +6874,11 @@ class RideSetup:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+	## What to ask him once before the ride is ended now, above the offers `save` and `discard`.
+	var end_question: EndQuestion:
+		get:
+			return EndQuestion.new(raw["end_question"])
 
 	## As `workout.length`. May be null. Old: read `RideWorkout.length`.
 	var planned: Span:
