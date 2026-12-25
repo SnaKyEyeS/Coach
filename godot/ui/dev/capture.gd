@@ -89,6 +89,9 @@ var _shots := {
 	"race-flat-paused": ["replay:race_ride@19750", "ready", _nothing],
 	"race-flat-finish": ["replay:race_finish", "ready", _nothing],
 	"race-saved": ["replay:race_saved", "ready", _nothing],
+	"race-world-holding": ["replay:race_ride@3500", "ready", _race_world.bind("holloway")],
+	"race-world-attack": ["replay:race_ride@33500", "ready", _race_world.bind("hairpins")],
+	"race-world-finish": ["replay:race_finish", "ready", _race_world.bind("flemish_sky")],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -474,6 +477,22 @@ func _race(stage: Stage, road: String, open: String) -> void:
 				button.pressed.emit()
 		replay.answer(false, "That rider is not in the race any more.")
 	await stage.frames(10)
+
+
+## The recorded race as if ridden in a world, which riders are drawn in where the
+## world can.
+func _race_world(stage: Stage, world: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	RaceStates.in_world(replay, world)
+	await stage.frames(4)
+	if stage.shell.world and not stage.shell.world.is_settled():
+		await stage.shell.world.settled
+	# Told again, to a world that is there now, and ridden a moment.
+	RaceStates.edit_live(replay, func(_live: Dictionary) -> void: pass)
+	replay.set_area("race_field", replay.state("race_field").race_field)
+	for i in 40:
+		await stage.frames(1)
+		RenderingServer.force_draw(false)
 
 
 func _page(stage: Stage, page: String) -> void:

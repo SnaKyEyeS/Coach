@@ -55,6 +55,13 @@ const ZONE_FILL_LIGHT := ["8b94a7", "6a8cb8", "82a366", "d0a03e", "c87052", "bf6
 const ZONE_INK_DARK := ["9aa1ad", "81a1c1", "a3be8c", "ebcb8b", "d08770", "d9848d", "b48ead"]
 const ZONE_INK_LIGHT := ["4c566a", "41607f", "4d6638", "7a5712", "96442b", "9f3b45", "7c4f70"]
 
+## The jerseys of a race, by the core's index; 0 is the rider's own. The others
+## are the main colours the worlds dress their riders in, so that a dot here is
+## the rider seen there; past the last it begins again at the first of them.
+const JERSEYS := ["d9553a", "f0c63a", "2f5fc4", "f3f0e6", "7d52a8", "3f9a4e", "e884b6", "7fc8ea", "2b2e36",
+	"b2d63e", "b5338a", "aab0ba", "b89a2c", "2a4480", "92d8b8", "25644b", "b9a7e6", "6b7426", "f3f0e6",
+	"2f5fc4", "63305c"]
+
 ## How bright the tiles of the streets, which are light in both themes, are
 ## shown in the dark one.
 const STREETS_IN_DARK := 0.65
@@ -98,6 +105,10 @@ static func c(name: String) -> Color:
 static func ride(name: String) -> Color:
 	assert(RIDE.has(name), "no ride colour " + name)
 	return Color(RIDE[name])
+
+
+static func jersey(index: int) -> Color:
+	return Color(JERSEYS[0 if index <= 0 else 1 + (index - 1) % (JERSEYS.size() - 1)])
 
 
 static func ramp(steepness: String) -> Color:

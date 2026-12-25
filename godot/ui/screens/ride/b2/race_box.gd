@@ -1,0 +1,134 @@
+extends "res://ui/screens/ride/b2/piece.gd"
+## The race at the top left, where the rail stands in a workout: the place, the
+## lap and the distance to go, the groups on the road from front to back and
+## what has just happened. Once the rider is home, his result and those who are.
+## It takes words and colours and knows nothing of the core.
+
+const WIDTH := 324.0
+const ROW := 40.0
+const RESULT_ROW := 38.0
+const GROUPS_TOP := 178.0
+const RESULTS_TOP := 212.0
+
+
+## A group on the road, or a line of the result.
+class Row extends RefCounted:
+	var name := ""
+	## The gap, or the time.
+	var value := ""
+	var is_me := false
+	## More than one rider: three dots in place of a jersey.
+	var is_several := false
+	var jersey := Color.TRANSPARENT
+	## The place, in a result; "" on the road.
+	var rank := ""
+
+
+## The place and the field: "7th", "of 12".
+var rank_text := ""
+var count_text := ""
+## A change of place that is still news: "▲ 1"; "" for none.
+var change_text := ""
+var change_is_gain := false
+var lap_text := ""
+## The distance to go and the words after it: "17.4", "km to go".
+var left_value := ""
+var left_unit := ""
+var rows: Array[Row] = []
+## What just happened; "" for nothing. An attack is boxed.
+var news_text := ""
+var news_jersey := Color.TRANSPARENT
+var news_is_attack := false
+## After the finish: the rider's time (or what stands in its place), how far
+## behind the winner, what to say to him and how many are still out.
+var is_home := false
+var time_text := ""
+var gap_text := ""
+var finish_text := ""
+var riding_text := ""
+
+
+func design_height() -> float:
+	if is_home:
+		return RESULTS_TOP + rows.size() * RESULT_ROW + (40.0 if riding_text else 8.0)
+	return GROUPS_TOP + rows.size() * ROW + (58.0 if news_text else 10.0)
+
+
+func paint() -> void:
+	panel(box(0, 0, WIDTH, design_height()))
+	var wide := words(16, 80, rank_text, 88, "ink", "semibold")
+	write(Vector2(px(26) + wide, px(80)), count_text, 26, ink("soft"))
+	if is_home:
+		_paint_home()
+		return
+	if change_text:
+		words(WIDTH - 16, 74, change_text, 26, "good" if change_is_gain else "warning", "semibold",
+			HORIZONTAL_ALIGNMENT_RIGHT)
+	words(16, 116, lap_text, 18, "soft")
+	figure(16, 154, left_value, left_unit, 30)
+	_rule(170)
+	var y := GROUPS_TOP
+	for row in rows:
+		if row.is_me:
+			_own(y, ROW)
+		_mark(row, 30, y + ROW / 2.0)
+		var end := px(WIDTH - 16)
+		if row.value:
+			end -= words(WIDTH - 16, y + 26, row.value, 18, "ink", "medium", HORIZONTAL_ALIGNMENT_RIGHT) + px(10)
+		words(50, y + 26, fit(row.name, 18, end - px(50)), 18, "ink", "semibold" if row.is_me else "regular")
+		y += ROW
+	if not news_text:
+		return
+	y += 10.0
+	if news_is_attack:
+		Draw.rounded(self, box(8, y - 2, WIDTH - 16, 42), Tokens.ride("raised"), px(8), ink("ink"),
+			maxi(1, int(px(2))))
+	else:
+		_rule(y - 2)
+	_dot(30, y + ROW / 2.0, news_jersey)
+	var size_of := 20 if news_is_attack else 18
+	words(50, y + 26, fit(news_text, size_of, px(WIDTH - 62), "semibold" if news_is_attack else "regular"),
+		size_of, "ink" if news_is_attack else "soft", "semibold" if news_is_attack else "regular")
+
+
+func _paint_home() -> void:
+	words(16, 152, time_text, 54, "ink", "medium")
+	words(WIDTH - 16, 148, gap_text, 26, "soft", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
+	words(16, 188, fit(finish_text, 16, px(WIDTH - 32)), 16, "soft")
+	_rule(202)
+	var y := RESULTS_TOP
+	for row in rows:
+		if row.is_me:
+			_own(y, RESULT_ROW)
+		words(40, y + 25, row.rank, 18, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
+		_mark(row, 56, y + RESULT_ROW / 2.0)
+		var end := px(WIDTH - 16)
+		end -= words(WIDTH - 16, y + 25, row.value, 18, "ink", "medium", HORIZONTAL_ALIGNMENT_RIGHT) + px(10)
+		words(72, y + 25, fit(row.name, 18, end - px(72)), 18, "ink", "semibold" if row.is_me else "regular")
+		y += RESULT_ROW
+	if riding_text:
+		words(16, y + 24, riding_text, 14, "muted")
+
+
+func _rule(y: float) -> void:
+	draw_rect(Rect2(at(16, y), Vector2(px(WIDTH - 32), maxf(px(1), 1.0))), Tokens.ride("edge"))
+
+
+## The rider's own line, lit, with his colour at its left.
+func _own(y: float, height: float) -> void:
+	Draw.rounded(self, box(8, y, WIDTH - 16, height), Tokens.ride("raised"), px(6))
+	Draw.corners(self, box(8, y, 6, height), Tokens.jersey(0), [int(px(6)), 0, 0, int(px(6))])
+
+
+func _mark(row: Row, x: float, y: float) -> void:
+	if not row.is_several:
+		_dot(x, y, row.jersey)
+		return
+	for i in 3:
+		Draw.dot(self, at(x - 6 + i * 6, y), px(4), ink("soft"))
+
+
+## A jersey: a light edge, so that a dark one shows on the panel.
+func _dot(x: float, y: float, colour: Color) -> void:
+	Draw.dot(self, at(x, y), px(7.5), Color(Tokens.ride("ink"), 0.7))
+	Draw.dot(self, at(x, y), px(6), colour)
