@@ -14,8 +14,8 @@ use super::road::Road;
 use crate::alert::Alert;
 use crate::device::Device;
 use crate::snapshot::{
-    ControlStatus, DeviceStatus, HistorySample, PauseCause, PowerReading, ResistanceStatus,
-    RideSnapshot, RideState,
+    ControlStatus, DeviceStatus, HistorySample, Missing, PauseCause, PowerReading,
+    ResistanceStatus, RideSnapshot, RideState,
 };
 
 impl RideMachine {
@@ -95,12 +95,16 @@ impl RideMachine {
             Phase::Running => RideState::Riding,
             Phase::Paused(PauseReason::User) => RideState::Paused(PauseCause::Rider),
             Phase::Paused(PauseReason::Auto) => {
-                RideState::Paused(match () {
+                let missing = Missing {
+                    trainer: self.is_trainer_lost(),
+                    power: self.lacks_race_power(),
+                };
+                RideState::Paused(match missing {
                     // It is what has stopped the ride, whatever is lost with it.
-                    () if self.has_slept => PauseCause::Slept,
-                    () if self.is_trainer_lost() => PauseCause::TrainerLost,
-                    () if self.lacks_race_power() => PauseCause::PowerLost,
-                    () => PauseCause::NotPedalling,
+                    _ if self.has_slept => PauseCause::Slept(missing),
+                    Missing { trainer: true, .. } => PauseCause::TrainerLost,
+                    Missing { power: true, .. } => PauseCause::PowerLost,
+                    _ => PauseCause::NotPedalling,
                 })
             }
             Phase::Finished(_) => RideState::Finished,

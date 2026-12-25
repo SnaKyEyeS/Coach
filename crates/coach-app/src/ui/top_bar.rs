@@ -44,7 +44,13 @@ impl RenderOnce for TopBar {
                     PauseCause::NotPedalling => "PAUSED · pedal to resume",
                     PauseCause::TrainerLost => "PAUSED · waiting for the trainer",
                     PauseCause::PowerLost => "PAUSED · waiting for a power meter",
-                    PauseCause::Slept => "PAUSED · the computer slept, pedal to resume",
+                    PauseCause::Slept(missing) if missing.trainer => {
+                        "PAUSED · the computer slept, waiting for the trainer"
+                    }
+                    PauseCause::Slept(missing) if missing.power => {
+                        "PAUSED · the computer slept, waiting for a power meter"
+                    }
+                    PauseCause::Slept(_) => "PAUSED · the computer slept, pedal to resume",
                 };
                 Some((content, theme.accent))
             }

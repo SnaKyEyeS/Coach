@@ -7,7 +7,7 @@ use coach_core::gears::{GearStatus, ShiftMode};
 use coach_core::model::RiderOn;
 use coach_core::units::{Metres, Watts};
 use coach_devices::control::Load;
-use coach_session::{PauseCause, RaceStage, RideSnapshot, RideState, Step, StepTarget};
+use coach_session::{Missing, PauseCause, RaceStage, RideSnapshot, RideState, Step, StepTarget};
 
 use super::graph::Graph;
 use super::offers::{of_gears, offers};
@@ -164,7 +164,7 @@ impl Stage {
                 RideState::Paused(PauseCause::NotPedalling) => Some(PauseWord::NotPedalling),
                 RideState::Paused(PauseCause::TrainerLost) => Some(PauseWord::TrainerLost),
                 RideState::Paused(PauseCause::PowerLost) => Some(PauseWord::PowerLost),
-                RideState::Paused(PauseCause::Slept) => Some(PauseWord::Slept),
+                RideState::Paused(PauseCause::Slept(_)) => Some(PauseWord::Slept),
                 RideState::Ready | RideState::Riding | RideState::Finished => None,
             },
             elapsed: Span::ridden(ride.elapsed),
@@ -324,11 +324,15 @@ fn gears(status: GearStatus) -> LiveGears {
 /// like any other, until he ends it.
 fn standstill(state: RideState, race: Option<RaceStage>) -> Option<AlertText> {
     let progress = progress(state);
+    let missing = match state {
+        RideState::Paused(PauseCause::Slept(missing)) => missing,
+        _ => Missing::default(),
+    };
     match race {
         Some(stage) if stage != RaceStage::Over || !progress.is_paused() => {
-            progress.standstill_of_race()
+            progress.standstill_of_race(missing)
         }
-        _ => progress.standstill(),
+        _ => progress.standstill(missing),
     }
 }
 
@@ -340,7 +344,7 @@ fn progress(state: RideState) -> Progress {
         RideState::Paused(PauseCause::NotPedalling) => Progress::PausedNotPedalling,
         RideState::Paused(PauseCause::TrainerLost) => Progress::PausedTrainerLost,
         RideState::Paused(PauseCause::PowerLost) => Progress::PausedPowerLost,
-        RideState::Paused(PauseCause::Slept) => Progress::PausedSlept,
+        RideState::Paused(PauseCause::Slept(_)) => Progress::PausedSlept,
         RideState::Finished => Progress::Finished,
     }
 }
@@ -385,7 +389,10 @@ mod tests {
             (PauseCause::NotPedalling, "Pedal to carry on"),
             (PauseCause::TrainerLost, "The trainer is lost"),
             (PauseCause::PowerLost, "Nothing tells your power"),
-            (PauseCause::Slept, "The computer slept"),
+            (
+                PauseCause::Slept(Missing::default()),
+                "The computer slept. ",
+            ),
         ];
         for (cause, reason) in causes {
             let state = RideState::Paused(cause);
@@ -400,6 +407,21 @@ mod tests {
                 assert!(raced.starts_with("Race paused"), "{raced}");
                 assert!(raced.contains(reason), "{raced}");
             }
+        }
+        // Pedalling is asked for where it is enough, and else what is waited for is named.
+        for (trainer, power) in [(false, false), (true, false), (false, true), (true, true)] {
+            let state = RideState::Paused(PauseCause::Slept(Missing { trainer, power }));
+            let told = |stage| standstill(state, stage).map(|said| said.text);
+            let raced = told(Some(RaceStage::Racing)).unwrap_or_default();
+            assert_eq!(raced.contains("Pedal to carry on"), !trainer && !power);
+            assert_eq!(raced.contains("the trainer is not back"), trainer && !power);
+            assert_eq!(raced.contains("when both are back"), trainer && power);
+            assert_eq!(raced.contains("wake the power meter"), power);
+            // Nobody else waits for his power.
+            let alone = told(None).unwrap_or_default();
+            assert_eq!(alone.contains("Pedal to carry on"), !trainer);
+            assert_eq!(alone.contains("the trainer is not back"), trainer);
+            assert_eq!(told(Some(RaceStage::Over)).as_deref(), Some(&*alone));
         }
         // The rider has ended it.
         let ended = standstill(RideState::Finished, Some(RaceStage::Over));

@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use coach_app_core::App;
 use coach_app_core::command::{Answer, Command, Failure};
-use coach_app_core::ride::{LiveRace, LiveRide, RaceStageWord, RideAction, RideRace};
+use coach_app_core::prepare::RideChoice;
+use coach_app_core::ride::{LiveRace, LiveRide, RaceStageWord, RideAction, RideRace, StanceWord};
+use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{PEDALS, SimTransport, TRAINER};
 use coach_session::SleepMeter;
 use common::{Bench, clock, make_worlds, options};
@@ -371,26 +373,53 @@ async fn a_sleep_is_told_until_he_rides_again() {
     let told = || standstill(app);
     let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
 
-    // While it sleeps the meters fall silent, and the trainer is gone when it wakes up.
+    // It wakes up, and nothing else does.
+    let asleep = |text: &str| {
+        (
+            json!("slept"),
+            format!("Race paused. The computer slept{text}"),
+        )
+    };
     bench.sim.set_cadence(0.0);
     for name in [TRAINER, PEDALS] {
         bench.sim.mute(name, true);
     }
     sleep.0.fetch_add(600, Ordering::Relaxed);
-    let words = "Race paused. The computer slept. Everybody waits where they are. Pedal to \
-                 carry on.";
-    for _ in 0..5 {
-        wait(3).await;
-        assert_eq!(told(), (json!("slept"), words.to_owned()));
+    let no_power = ", and nothing tells your power yet. Everybody waits where they are. Turn the \
+                    cranks to wake the power meter: the race goes on when it is back and you \
+                    pedal.";
+    for _ in 0..4 {
+        wait(4).await;
+        assert_eq!(told(), asleep(no_power));
     }
+    bench.sim.fail_connects(TRAINER, 1000);
     bench.sim.drop_link(TRAINER);
     wait(1).await;
-    assert_eq!(told(), (json!("slept"), words.to_owned()));
-    for name in [TRAINER, PEDALS] {
-        bench.sim.mute(name, false);
-    }
+    let neither = ". The trainer is not back yet, and nothing tells your power. Everybody waits \
+                   where they are. Turn the cranks to wake the power meter: the race goes on when \
+                   both are back and you pedal.";
+    assert_eq!(told(), asleep(neither));
+    // He pedals, and the pedals wake up. The trainer takes its time.
+    bench.sim.mute(PEDALS, false);
     bench.sim.set_cadence(88.0);
-    wait(60).await;
+    let no_trainer = ", and the trainer is not back yet. Everybody waits where they are until it \
+                      is back and you pedal.";
+    for _ in 0..4 {
+        wait(5).await;
+        assert_eq!(told(), asleep(no_trainer));
+    }
+    // It comes while his legs rest: now they are all that is missing.
+    bench.sim.set_cadence(0.0);
+    wait(5).await;
+    bench.sim.mute(TRAINER, false);
+    bench.sim.fail_connects(TRAINER, 0);
+    wait(120).await;
+    assert_eq!(
+        told(),
+        asleep(". Everybody waits where they are. Pedal to carry on.")
+    );
+    bench.sim.set_cadence(88.0);
+    wait(5).await;
     assert_eq!(told(), (Value::Null, String::new()));
 
     // Asked for, it stays so, whatever the computer does.
@@ -402,6 +431,92 @@ async fn a_sleep_is_told_until_he_rides_again() {
     app.act(RideAction::Discard);
     bench.end().await;
     app.close().await;
+}
+
+/// The same by himself, where only the trainer is waited for.
+#[tokio::test(start_paused = true)]
+async fn a_sleep_without_the_trainer_says_so_in_every_ride() {
+    let workout = {
+        let mut workout = Workout::new("Steady");
+        let step = Step::new(Duration::from_secs(1200), Target::percent(70.0));
+        workout.steps.push(step.into());
+        RideChoice::Given(Box::new(workout))
+    };
+    for choice in [RideChoice::Slope(0.0), workout] {
+        let sleep = Arc::new(Sleep::default());
+        let meter = Arc::clone(&sleep);
+        let bench = Bench::with(|_, options| options.sleep = meter);
+        bench.set_rider(190).await;
+        bench.connect().await;
+        let app = &bench.app;
+        app.choose(choice).await.unwrap();
+        send(app, json!("start_ride")).await;
+        bench.ride_for(Duration::from_secs(30)).await;
+        let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+        bench.sim.fail_connects(TRAINER, 1000);
+        bench.sim.drop_link(TRAINER);
+        sleep.0.fetch_add(600, Ordering::Relaxed);
+        // He pedals all the while.
+        let words = "Paused. The computer slept, and the trainer is not back yet. The clock waits \
+                     for it.";
+        for _ in 0..5 {
+            wait(5).await;
+            assert_eq!(standstill(app), (json!("slept"), words.to_owned()));
+        }
+        bench.sim.set_cadence(0.0);
+        wait(5).await;
+        bench.sim.fail_connects(TRAINER, 0);
+        wait(120).await;
+        let words = "Paused. The computer slept. Pedal to carry on.";
+        assert_eq!(standstill(app), (json!("slept"), words.to_owned()));
+        bench.sim.set_cadence(88.0);
+        wait(8).await;
+        assert_eq!(standstill(app), (Value::Null, String::new()));
+        app.act(RideAction::Discard);
+        bench.end().await;
+        app.close().await;
+    }
+}
+
+/// A wheel is told while there is one to hold: in front of him, and not beside him or on the
+/// way past. In whole races, as weak and as strong as the others.
+#[tokio::test(start_paused = true)]
+async fn a_wheel_is_told_while_it_can_be_held() {
+    let (mut held, mut passed) = (0, 0);
+    for ftp in [140, 200] {
+        let bench = Bench::new();
+        bench.set_rider(ftp).await;
+        bench.connect().await;
+        let app = &bench.app;
+        prepare(app, 20).await;
+        send(app, json!("start_ride")).await;
+        let mut states = app.live_ride();
+        loop {
+            states.changed().await.unwrap();
+            let race = my_race(app);
+            if race.stage != RaceStageWord::Racing {
+                break;
+            }
+            let Some(wheel) = race.wheel else {
+                passed += u32::from(race.stance == StanceWord::Passing);
+                continue;
+            };
+            assert_ne!(race.stance, StanceWord::Passing, "{wheel:?}");
+            held += u32::from(race.stance == StanceWord::Holding);
+            let field = app.race_field().latest();
+            let at = |id: &str| field.riders.iter().find(|r| r.id == id).unwrap().along_m;
+            // Farther ahead than a bicycle is long, by the gap that is told.
+            let ahead = at(&wheel.rider_id) - at("me") - wheel.gap_m;
+            assert!(
+                wheel.gap_m > 0.0 && (1.5..2.0).contains(&ahead),
+                "{wheel:?}, {ahead}"
+            );
+        }
+        app.act(RideAction::Discard);
+        bench.end().await;
+        app.close().await;
+    }
+    assert!(held > 100 && passed > 10, "{held} {passed}");
 }
 
 /// He wins and gets off his bicycle: the others come in all the same, and nobody speaks of

@@ -16,7 +16,15 @@ fn state(snapshot: &RideSnapshot) -> &'static str {
         RideState::Paused(PauseCause::NotPedalling) => "PAUSED: pedal to go on",
         RideState::Paused(PauseCause::TrainerLost) => "PAUSED: waiting for the trainer",
         RideState::Paused(PauseCause::PowerLost) => "PAUSED: waiting for a power meter",
-        RideState::Paused(PauseCause::Slept) => "PAUSED: the computer slept, pedal to go on",
+        RideState::Paused(PauseCause::Slept(missing)) => {
+            if missing.trainer {
+                "PAUSED: the computer slept, waiting for the trainer"
+            } else if missing.power {
+                "PAUSED: the computer slept, waiting for a power meter"
+            } else {
+                "PAUSED: the computer slept, pedal to go on"
+            }
+        }
         RideState::Finished => "FINISHED",
     }
 }
