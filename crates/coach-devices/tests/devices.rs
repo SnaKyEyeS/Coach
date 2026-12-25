@@ -846,6 +846,78 @@ async fn a_setting_waits_while_the_trainer_is_taken() {
     assert_eq!(b.sim.load(), Some(Load::Power(Watts(50))));
 }
 
+/// Another app takes the trainer while nothing is wanted of it, so nobody asks for it back. What is
+/// wanted after that is kept, and asked for.
+#[tokio::test(start_paused = true)]
+async fn what_is_wanted_after_the_trainer_was_taken_is_put_back() {
+    for what in ["a setting", "a start", "a setting after a release"] {
+        let mut b = bench(TRAINER).await;
+        let trainer = b.device.trainer().unwrap();
+        let is_released = what == "a setting after a release";
+        if is_released {
+            trainer.set_target_power(Watts(180)).await.unwrap();
+        }
+        b.sim.refuse_control(TRAINER, u32::MAX);
+        b.sim.revoke_control(TRAINER);
+        run(&mut b.events, 1).await;
+        if is_released {
+            let refused = trainer.release().await;
+            assert_eq!(refused, Err(ControlError::ControlNotPermitted));
+        }
+        let (kept, wanted) = if what == "a start" {
+            (trainer.start().await, vec![0x07])
+        } else {
+            let kept = trainer.set_target_power(Watts(100)).await;
+            (kept, vec![0x05, 100, 0])
+        };
+        assert_eq!(kept, Err(ControlError::Taken), "{what}");
+        b.sim.refuse_control(TRAINER, 0);
+        let seen = notices(&run(&mut b.events, 40).await);
+        assert!(seen.contains(&Notice::ControlRestored), "{what}: {seen:?}");
+        let last = b.sim.control_writes(TRAINER).pop();
+        assert_eq!(last, Some(wanted), "{what}");
+    }
+}
+
+/// The link was lost after another app had taken the trainer. On the new one nobody has it, as far
+/// as is known: what is wanted then is sent, and not kept.
+#[tokio::test(start_paused = true)]
+async fn a_new_connection_is_not_taken() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    b.sim.revoke_control(TRAINER);
+    run(&mut b.events, 1).await;
+    b.sim.drop_link(TRAINER);
+    let seen = notices(&run(&mut b.events, 10).await);
+    assert!(seen.contains(&Notice::Reconnected), "{seen:?}");
+    assert_eq!(trainer.set_target_power(Watts(100)).await, Ok(()));
+}
+
+/// A setting is under way when another app takes the trainer, which refuses it. It is not forced
+/// on it: it is kept, and what is put back is the newest.
+#[tokio::test(start_paused = true)]
+async fn a_setting_that_a_take_over_refuses_is_kept() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.set_target_power(Watts(180)).await.unwrap();
+    let before = b.sim.control_writes(TRAINER).len();
+    b.sim.delay_responses(TRAINER, Duration::from_millis(500));
+    b.sim.take_control_silently(TRAINER);
+    let told = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        b.sim.revoke_control(TRAINER);
+        trainer.set_target_power(Watts(50)).await
+    };
+    let (under_way, light) = tokio::join!(trainer.set_target_power(Watts(190)), told);
+    assert_eq!(under_way, Err(ControlError::Taken));
+    assert!(matches!(light, Ok(()) | Err(ControlError::Taken)));
+    run(&mut b.events, 10).await;
+    let writes = b.sim.control_writes(TRAINER).split_off(before);
+    let is_190 = |write: &&Vec<u8>| **write == [0x05, 190, 0];
+    assert_eq!(writes.iter().filter(is_190).count(), 1, "{writes:?}");
+    assert_eq!(b.sim.load(), Some(Load::Power(Watts(50))));
+}
+
 /// An app that takes the trainer without the trainer saying so: a setting that is refused asks for
 /// control once, and not again with every setting that follows.
 #[tokio::test(start_paused = true)]

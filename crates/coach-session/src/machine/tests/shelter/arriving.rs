@@ -591,6 +591,141 @@ fn while_two_apps_want_the_trainer_the_rider_is_told() -> TestResult {
     Ok(())
 }
 
+/// Another app takes the trainer while nothing is held, and the trainer is slow to say anything to
+/// what Coach wants of it after that. That it was taken is enough to know why no load comes; he is
+/// told as soon as he misses it, and not if it is there within a moment.
+#[test]
+fn a_loss_while_nothing_is_held_is_known_when_a_load_is_wanted() -> TestResult {
+    type Case = (
+        &'static str,
+        fn() -> Result<Bench, Box<dyn core::error::Error>>,
+    );
+    let cases: [Case; 2] = [
+        ("in a pause", || {
+            let step = workout::Step::new(minutes(5), Target::percent(150.0));
+            let workout = Workout::new("one").step(step);
+            let mut bench = Bench::with(&workout, devices(), Roles::default(), config())?;
+            bench.command(RideCommand::Start);
+            bench.run(40);
+            bench.command(RideCommand::Pause);
+            bench.run(2);
+            bench.notice(TRAINER, Notice::ControlLost);
+            bench.run(2);
+            bench.answers = Answers::ByHand;
+            bench.command(RideCommand::Resume);
+            Ok(bench)
+        }),
+        // Such a step lets the trainer go, whoever has it: that does not make it ours.
+        ("before a free step", || {
+            let free = workout::Step::new(minutes(1), Target::FreeRide);
+            let step = workout::Step::new(minutes(5), Target::percent(150.0));
+            let workout = Workout::new("two").step(free).step(step);
+            let mut bench = Bench::with(&workout, devices(), Roles::default(), config())?;
+            bench.notice(TRAINER, Notice::ControlLost);
+            bench.command(RideCommand::Start);
+            bench.run(30);
+            assert_eq!(bench.orders(), [Order::Release]);
+            bench.answers = Answers::ByHand;
+            bench.command(RideCommand::SkipStep);
+            Ok(bench)
+        }),
+    ];
+    let light = Order::Hold(Load::Power(Watts(50)));
+    for (when, taken) in cases {
+        for is_back_soon in [true, false] {
+            let of = format!("{when}, back soon {is_back_soon}");
+            let mut bench = taken()?;
+            assert_eq!(bench.orders().last(), Some(&light), "{of}");
+            assert_eq!(bench.alerts(), [], "{of}");
+            bench.run(1);
+            assert_eq!(bench.alerts(), [], "{of}");
+            if !is_back_soon {
+                bench.run(3);
+                assert_eq!(bench.alerts(), [Alert::TrainerTaken], "{of}");
+            }
+            bench.notice(TRAINER, Notice::ControlRestored);
+            let told: &[Alert] = if is_back_soon {
+                &[]
+            } else {
+                &[Alert::TrainerTakenBack]
+            };
+            assert_eq!(bench.alerts(), told, "{of}");
+            assert_eq!(bench.orders().last(), Some(&light), "{of}");
+        }
+    }
+    Ok(())
+}
+
+/// Another app has had the trainer since before the ride began. Nobody says so but its control,
+/// which keeps what it is told; and it may have been given back before that was heard, so it is
+/// told once more.
+#[test]
+fn an_order_that_is_kept_tells_that_another_app_has_the_trainer() -> TestResult {
+    let step = workout::Step::new(minutes(5), Target::percent(150.0));
+    let workout = Workout::new("one").step(step);
+    let workout = RideMode::workout(workout.resolve(Watts(200), &Limits::default())?);
+    let climb = RideMode::slope(GradePercent(5.0));
+    for (mode, with_gears) in [(workout, false), (climb.clone(), false), (climb, true)] {
+        let of = format!("{mode:?}, gears {with_gears}");
+        for is_back in [false, true] {
+            let config = in_a_bunch(PlayedShelter::default(), with_gears);
+            let mut bench = Bench::in_mode(mode.clone(), devices(), Roles::default(), config)?;
+            bench.answers = Answers::ByHand;
+            bench.command(RideCommand::Start);
+            let orders = bench.new_orders();
+            let &[light @ Order::Hold(_)] = &orders[..] else {
+                return Err(format!("{orders:?}, {of}").into());
+            };
+            bench.answers_with(light, Reply::Kept);
+            assert_eq!(bench.alerts(), [], "nothing was taken from him, {of}");
+            if is_back {
+                // That it takes the order is the only sign.
+                bench.answers = Answers::AtOnce;
+                bench.run(15);
+                let orders = bench.new_orders();
+                assert!(orders.len() > 3, "the load grows: {orders:?}, {of}");
+                assert_eq!(bench.alerts(), [], "{of}");
+            } else {
+                bench.run(1);
+                let orders = bench.new_orders();
+                let &[again @ Order::Hold(_)] = &orders[..] else {
+                    return Err(format!("not told once more: {orders:?}, {of}").into());
+                };
+                bench.answers_with(again, Reply::Kept);
+                bench.run(10);
+                // Once more if the gears hear of the cadence meanwhile.
+                let orders = bench.new_orders();
+                assert!(orders.len() <= 1, "again and again: {orders:?}, {of}");
+                assert_eq!(bench.alerts(), [Alert::TrainerTaken], "{of}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// He pauses while another app has the trainer. Once it is let go by a step that it accepts it is
+/// ours, and there is nothing to tell any more; that nothing was held does not say so.
+#[test]
+fn a_release_that_the_trainer_accepts_ends_a_take_over() -> TestResult {
+    for how in [Some("reset"), None] {
+        let mut bench = in_state(RideState::Riding)?;
+        bench.run(5);
+        bench.answers = Answers::ByHand;
+        bench.notice(TRAINER, Notice::ControlLost);
+        bench.command(RideCommand::Pause);
+        assert_eq!(bench.orders().last(), Some(&Order::Release));
+        assert_eq!(bench.alerts(), [Alert::TrainerTaken]);
+        bench.answers_with(Order::Release, Reply::Done(how));
+        let told: &[Alert] = if how.is_some() {
+            &[]
+        } else {
+            &[Alert::TrainerTaken]
+        };
+        assert_eq!(bench.alerts(), told, "{how:?}");
+    }
+    Ok(())
+}
+
 /// A pause in a workout, a minute and a half long, in which he turns on lightly: what power matching
 /// has learned stays as it was, and the target is asked for as before.
 #[test]

@@ -468,3 +468,28 @@ fn a_few_rpm_do_not_drive_a_wheel_that_nobody_tells() {
         }
     }
 }
+
+/// A meter that says 0 W tells nothing of how fast the wheel is, and here nobody else tells
+/// anything. A climb begins as lightly there as at a usual cadence, and grows no faster.
+#[test]
+fn a_climb_is_bounded_on_a_wheel_of_which_nothing_is_known() {
+    let mut gears = in_a_hard_gear();
+    gears.begin(alone(5.0), MetresPerSecond(8.0), Instant(0));
+    let mut before = 0.0;
+    for second in 0..6 {
+        let at = Instant(second * 1000);
+        gears.effort(Watts(0), at);
+        let on = Riding {
+            load: alone(5.0),
+            is_light: second == 0,
+            is_pending: false,
+        };
+        let road = gears.road(on, at);
+        gears.road_taken();
+        let watts = power_at(&road, 85.0);
+        let most = if second == 0 { 55.0 } else { before + 65.0 };
+        assert!(watts < most, "{watts} W after {before}, second {second}");
+        before = watts;
+    }
+    assert!(before > 90.0, "{before} W in the end");
+}

@@ -445,11 +445,8 @@ impl VirtualGears {
         } else {
             // Whether they rest, turn more slowly than the wheel, or nobody tells: the freewheel
             // has let the legs go. At their next push they meet the road at the wheel's speed and
-            // not at their own, so the bound has to hold there as well. If it is not known at all
-            // it is taken to run as at a usual cadence, unless nobody rides.
-            let untold = if riding.is_light { 0.0 } else { START_CADENCE };
-            let untold = self.wheel_speed(Rpm(untold as f32));
-            let wheel = self.wheel.speed(now).unwrap_or(untold).max(speed);
+            // not at their own, so the bound has to hold there as well.
+            let wheel = self.wheel_that_runs(now).max(speed);
             let felt = self.force_at(&had, wheel) * eased_to + wind.more * wheel * wheel;
             let most = if riding.is_light {
                 let light = as_force(self.config.start_power, wheel);
@@ -513,9 +510,7 @@ impl VirtualGears {
         } else if rests || !may_rise {
             before
         } else {
-            // Where nothing tells, it is taken to run as at a usual cadence.
-            let usual = self.wheel_speed(Rpm(START_CADENCE as f32));
-            let speed = self.wheel.speed(now).unwrap_or(usual);
+            let speed = self.wheel_that_runs(now);
             let force = whole * wanted * speed * speed;
             self.air.grow(wanted, force, speed, &mut self.rise)
         };
@@ -603,6 +598,13 @@ impl VirtualGears {
 
     fn wheel_speed(&self, cadence: Rpm) -> f64 {
         f64::from(cadence.0) / 60.0 * self.development.metres()
+    }
+
+    /// How fast the wheel is while the legs do not drive it. Where nothing tells, it is taken to
+    /// run as at a usual cadence.
+    fn wheel_that_runs(&self, now: Instant) -> f64 {
+        let usual = || self.wheel_speed(Rpm(START_CADENCE as f32));
+        self.wheel.speed(now).unwrap_or_else(usual)
     }
 
     /// The share of the load that is asked for at this cadence. Without a known one

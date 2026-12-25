@@ -1117,7 +1117,7 @@ impl RideMachine {
                 // Whatever is wanted when it comes back, it is told at once then.
                 Notice::Lost => self.control(true),
                 Notice::ControlLost => {
-                    self.trainer_was_taken();
+                    self.trainer_was_taken(self.held.is_some());
                     // Its control asks for it again at once, and puts back what is wanted by
                     // then: that is to be light.
                     self.control(true);
@@ -1143,12 +1143,11 @@ impl RideMachine {
 
     /// It is not ours any more. That does not depend on what it held: whoever has nothing on his
     /// legs now has nothing on them when it is back.
-    fn trainer_was_taken(&mut self) {
+    fn trainer_was_taken(&mut self, had_load: bool) {
         let was_back = self.taken.and_then(|taken| taken.back_since);
         let is_again = |since| elapsed(since, self.now) < TAKEN_BACK_SHOWN;
-        let had_load = self.held.is_some();
         self.taken = Some(Taken {
-            missed_since: had_load.then_some(self.now),
+            missed_since: self.held.map(|_| self.now),
             had_load,
             after_order: self.orders_given,
             back_since: None,
@@ -1467,7 +1466,7 @@ impl RideMachine {
                 } else {
                     // Another app has had it since before the ride began, and nobody said so. It is
                     // told once more: by now it may be back, and that not be said either.
-                    self.trainer_was_taken();
+                    self.trainer_was_taken(false);
                     self.resistance.forget_command();
                 }
                 (AnswerResult::Kept, None, None)

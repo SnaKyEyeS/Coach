@@ -395,7 +395,12 @@ impl FtmsControl {
         let releases = *self.releases.borrow();
         let mut link = self.link.lock().await;
         let link = link.as_mut().ok_or(ControlError::NotConnected)?;
-        self.controlled(link, task, releases).await
+        let result = self.controlled(link, task, releases).await;
+        if result == Err(ControlError::Taken) {
+            // It is kept until control is back, and nobody may have wanted that before now.
+            self.require_restore();
+        }
+        result
     }
 
     /// What this step of a release tells the trainer.
@@ -522,14 +527,8 @@ impl FtmsControl {
             Err(ControlError::InvalidParameter | ControlError::NotSupported) => {
                 self.refused(setting);
             }
-            // Restored on reconnection anyway, or no longer wanted.
-            Err(ControlError::NotConnected | ControlError::Overtaken) => {}
-            // It is kept until control is back, and nobody may have wanted that before now.
-            Err(ControlError::Taken) => {
-                if !self.needs_restore() {
-                    self.require_restore();
-                }
-            }
+            // Restored anyway, on reconnection or when control is back, or no longer wanted.
+            Err(ControlError::NotConnected | ControlError::Taken | ControlError::Overtaken) => {}
             Err(_) => self.require_restore(),
         }
         result
@@ -829,7 +828,15 @@ impl TrainerControl for FtmsControl {
                     result => result,
                 }
             }
-            (Ok(()) | Err(ControlError::OperationFailed | ControlError::NotConnected), _) => result,
+            (
+                Ok(())
+                | Err(
+                    ControlError::OperationFailed
+                    | ControlError::NotConnected
+                    | ControlError::Taken,
+                ),
+                _,
+            ) => result,
             (Err(_), _) => {
                 self.require_restore();
                 result

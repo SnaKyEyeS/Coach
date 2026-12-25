@@ -2102,9 +2102,9 @@ async fn coach_does_not_fight_for_the_trainer() {
     }
 }
 
-/// Another app takes the trainer while Coach holds nothing: in a pause, or before the ride begins.
-/// It keeps it for a while after he has ridden on, and then lets go. Nobody has had a load since,
-/// so it comes back bit by bit, however long that took.
+/// Another app takes the trainer while Coach holds nothing, or he pauses while it has it. It keeps
+/// it for a while after he has ridden on, and then lets go. Nobody has had a load since, so it
+/// comes back bit by bit, however long that took.
 #[tokio::test(start_paused = true)]
 async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2113,10 +2113,24 @@ async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
         RealGears,
         VirtualGears,
     }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Taken {
+        /// The ride never hears of it: only that what it asks for is kept.
+        BeforeTheSession,
+        BeforeTheRide,
+        InThePause,
+        BeforeThePause,
+    }
+    let moments = [
+        Taken::BeforeTheSession,
+        Taken::BeforeTheRide,
+        Taken::InThePause,
+        Taken::BeforeThePause,
+    ];
     for ride in [Ride::Workout, Ride::RealGears, Ride::VirtualGears] {
-        for before_the_ride in [false, true] {
+        for taken in moments {
             for keeps in [1, 12, 60] {
-                let of = format!("{ride:?}, before the ride {before_the_ride}, {keeps} s");
+                let of = format!("{ride:?}, taken {taken:?}, {keeps} s");
                 let mut bench = Bench::new();
                 bench.sim = SimTransport::new(3).with_one_gear();
                 bench.hub = hub(&bench.sim);
@@ -2132,36 +2146,46 @@ async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
                     setup.config.gears = Some(GearsConfig::default());
                 }
                 bench.sim.set_effort(220.0);
-                if before_the_ride {
+                let is_ready = matches!(taken, Taken::BeforeTheSession | Taken::BeforeTheRide);
+                if is_ready {
                     bench.sim.set_cadence(0.0);
                 }
+                let take = async |at| {
+                    if at == taken {
+                        bench.sim.revoke_control(TRAINER);
+                        bench.sim.refuse_control(TRAINER, u32::MAX);
+                        seconds(2).await;
+                    }
+                };
+                take(Taken::BeforeTheSession).await;
                 let session = Session::start(&bench.hub, setup).await.unwrap();
-                if before_the_ride {
+                if is_ready {
                     seconds(3).await;
                     assert_eq!(session.snapshot().state, RideState::Ready, "{of}");
+                    take(Taken::BeforeTheRide).await;
                 } else {
                     until(&session, |s| s.state == RideState::Riding).await;
                     seconds(30).await;
+                    take(Taken::BeforeThePause).await;
                     session.send(RideCommand::Pause);
                     seconds(2).await;
-                    assert_eq!(bench.sim.load(), None, "{of}");
+                    take(Taken::InThePause).await;
                 }
-                bench.sim.revoke_control(TRAINER);
-                bench.sim.refuse_control(TRAINER, u32::MAX);
-                seconds(2).await;
-                assert_eq!(
-                    session.snapshot().alerts[..],
-                    [],
-                    "nothing is missed yet, {of}"
-                );
+                // What Coach has told the trainer since it was taken: the other app's load stays on it.
+                let before = bench.commands().len();
+                let told = || first_setting(&bench.commands()[before..]);
+                if taken != Taken::BeforeThePause {
+                    let alerts = session.snapshot().alerts.to_vec();
+                    assert_eq!(alerts, [], "nothing is missed yet, {of}");
+                }
                 bench.sim.set_cadence(85.0);
-                session.send(if before_the_ride {
+                session.send(if is_ready {
                     RideCommand::Start
                 } else {
                     RideCommand::Resume
                 });
                 seconds(keeps).await;
-                assert_eq!(bench.sim.load(), None, "{of}");
+                assert_eq!(told(), None, "{of}");
                 if keeps > 5 {
                     let alerts = session.snapshot().alerts.to_vec();
                     assert_eq!(alerts, [Alert::TrainerTaken], "{of}");
@@ -2169,7 +2193,7 @@ async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
                 bench.sim.refuse_control(TRAINER, 0);
                 // The control waits for up to half a minute between two attempts.
                 let mut waited = 0;
-                while bench.sim.load().is_none() {
+                while told().is_none() {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     waited += 1;
                     assert!(waited < 40 * 20, "it never comes back, {of}");
