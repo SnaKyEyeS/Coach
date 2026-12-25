@@ -138,8 +138,7 @@ func open_ride(id: String) -> void:
 func _sync_popover() -> void:
 	if not _popover:
 		return
-	var id: String = _popover.get_meta("ride")
-	_popover.set_content(SessionPopover.content(core.object("review"), id))
+	SessionPopover.renew(_popover, core.object("review"))
 	_connect_popover()
 
 

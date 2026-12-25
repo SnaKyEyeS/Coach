@@ -11,7 +11,7 @@ const DONE := [182.0, 289.0]
 static func set_up(stage: Stage, monday := "") -> void:
 	var plan := plan_state()
 	stage.fixture.set_area("plan", plan)
-	stage.fixture.set_area("plan_week", week_state(stage, plan, monday))
+	stage.fixture.set_area("plan_week", week_state(stage.fixture.object_of("calendar"), plan, monday))
 
 
 static func plan_state() -> Dictionary:
@@ -34,7 +34,7 @@ static func plan_state() -> Dictionary:
 	return plan
 
 
-static func week_state(stage: Stage, plan: Dictionary, monday := "") -> Dictionary:
+static func week_state(calendar: Dictionary, plan: Dictionary, monday := "") -> Dictionary:
 	var active: Dictionary = plan.active
 	var index := int(active.current_week)
 	for i in active.weeks.size():
@@ -45,7 +45,7 @@ static func week_state(stage: Stage, plan: Dictionary, monday := "") -> Dictiona
 	for one: Dictionary in active.phases:
 		if index >= one.first_week and index <= one.last_week:
 			phase = one
-	var weeks: Array = stage.fixture.object_of("calendar").get("weeks", [])
+	var weeks: Array = calendar.get("weeks", [])
 	var days: Array = []
 	for one: Dictionary in weeks:
 		if str(one.monday) == str(week.monday_date):
@@ -65,7 +65,7 @@ static func week_state(stage: Stage, plan: Dictionary, monday := "") -> Dictiona
 	var title := "This week" if index == int(active.current_week) else "%s · Week %d of %d" % [week.monday_text,
 		index + 1, active.weeks.size()]
 	return {"week": {"monday_date": week.monday_date,
-		"head_text": "%s · %s: %s" % [title, phase.get("name"), phase.get("notes")],
+		"head_text": title if phase.is_empty() else "%s · %s: %s" % [title, phase.name, phase.notes],
 		"title_text": "This week" if index == int(active.current_week) else str(week.monday_text),
 		"place_text": "Week %d of %d" % [index + 1, active.weeks.size()],
 		"phase_name": phase.get("name"), "phase_notes": phase.get("notes"), "days": days,

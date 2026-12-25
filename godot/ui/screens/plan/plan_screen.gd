@@ -5,7 +5,7 @@ extends Screen
 
 const SeasonBars := preload("res://ui/screens/plan/season_bars.gd")
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const RidePopup := preload("res://ui/components/ride_popup.gd")
 
 const SIDE_WIDTH := 340
 ## Under this height (design pixels) the bars are lower.
@@ -13,13 +13,12 @@ const LOW := 660.0
 
 ## The questions that are open before an offer is sent.
 var _asking := {}
-var _popover: Popover
 var _save: FileDialog
 var _export := ""
 
 
 func watched() -> Array[String]:
-	return ["plan", "plan_week", "proposals", "review"]
+	return ["plan", "plan_week", "proposals"]
 
 
 func layout_key() -> String:
@@ -33,13 +32,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	core.act("close_plan_week")
-
-
-func _on_changed(area: String) -> void:
-	if area == "review":
-		_sync_popover()
-	else:
-		super(area)
 
 
 func compose() -> Control:
@@ -106,7 +98,7 @@ func _week(week: Dictionary) -> Control:
 func _card(card: Dictionary, date: String) -> SessionCard:
 	var made := SessionCard.new(card)
 	if card.get("ride") != null:
-		made.pressed.connect(_open_ride.bind(str(card.ride)))
+		made.pressed.connect(func() -> void: RidePopup.open(shell, core, str(card.ride)))
 	else:
 		made.pressed.connect(func() -> void: PlannedPopup.open(shell, core, card, date))
 	return made
@@ -182,32 +174,3 @@ func write_export(path: String) -> void:
 		core.failed.emit("The file could not be written: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.store_string(_export)
-
-
-func _open_ride(id: String) -> void:
-	core.act("open_ride", {"id": id})
-	_popover = SessionPopover.popover(core.object("review"), id)
-	_popover.closed.connect(func() -> void:
-		_popover = null
-		core.act("close_ride"))
-	shell.open_popover(_popover)
-	_connect_popover()
-
-
-func _sync_popover() -> void:
-	if _popover:
-		_popover.set_content(SessionPopover.content(core.object("review"), _popover.get_meta("ride")))
-		_connect_popover()
-
-
-func _connect_popover() -> void:
-	var body := _popover.find_child("Session", true, false) as SessionPopover
-	if not body:
-		return
-	body.close_wanted.connect(shell.close_popover)
-	body.command_wanted.connect(shell.carry_out)
-	body.upload_answered.connect(func(id: String, send: bool) -> void:
-		core.act("answer_upload", {"id": id, "send": send}))
-	body.coach_wanted.connect(func(title: String) -> void:
-		shell.chat.draft = "About my ride “%s”: " % title
-		shell.go("home", {"coach": true}))

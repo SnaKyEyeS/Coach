@@ -27,9 +27,6 @@ const DECLARED := {
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
 	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
 	"retry_text"]
-## Asked of the core and not there yet; read with the present behaviour behind it.
-const ASKED := ["feel_offers", "effort_offers", "effort_scale_text", "note_offer", "note_text",
-	"notes_start_text", "empty_text", "test_text", "time_legend_text"]
 
 
 static func _crates() -> String:
@@ -55,7 +52,7 @@ func test_every_key_read_in_silence_exists() -> void:
 	for path in _scripts("res://ui"):
 		for found in reads.search_all(FileAccess.get_file_as_string(path)):
 			var key := found.get_string(1) + found.get_string(2) + found.get_string(3)
-			if not (known.has(key) or DECLARED.has(key) or key in NOT_STATES or key in ASKED):
+			if not (known.has(key) or DECLARED.has(key) or key in NOT_STATES):
 				unknown.append("%s in %s" % [key, path])
 	equal(unknown, PackedStringArray(), "keys no golden example has")
 

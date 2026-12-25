@@ -21,8 +21,6 @@ func compose() -> Control:
 	var narrow := layout_key() == "narrow"
 	var title := UI.label("Rider", "H2")
 	var left := UI.vbox(20, [title, _body(rider), _power(rider), _heart(rider)])
-	if not rider.get("past_tests", []).is_empty():
-		left.add_child(_tests(rider.past_tests))
 	var right := UI.vbox(16)
 	for proposal in core.object("proposals").get("pending", []):
 		if _about_profile(proposal):
@@ -158,12 +156,19 @@ func _power(rider: Dictionary) -> Control:
 	field.size_flags_stretch_ratio = 1.0
 	UI.expand(words, 3.0)
 	var row := UI.hbox(16, [field, words])
+	var test: Variant = rider.get("test_offer")
+	if ftp and test is Dictionary:
+		var way := UI.button(str(test.label), "", _take_test.bind(test.command), 32)
+		way.disabled = test.refused_text != null
+		way.tooltip_text = Format.text(test, "refused_text")
+		way.size_flags_vertical = Control.SIZE_SHRINK_END
+		row.add_child(way)
 	var parts: Array = [row]
 	if not ftp:
-		for test: Dictionary in rider.get("tests", []):
-			if test.protocol == "ramp" and test.get("unavailable") == null:
+		for one: Dictionary in rider.get("tests", []):
+			if one.protocol == "ramp" and one.get("unavailable") == null:
 				var ride := UI.button("Ride the ramp test", "", _ride_test.bind("ramp"))
-				parts.append(UI.vbox(8, [UI.paragraph("Not known? The ramp test measures it (%s)." % Format.span(test.get("duration")), "Muted"),
+				parts.append(UI.vbox(8, [UI.paragraph("Not known? The ramp test measures it (%s)." % Format.span(one.get("duration")), "Muted"),
 					UI.hbox(0, [ride])]))
 	var zones: Array = rider.get("power_zones", [])
 	if not zones.is_empty():
@@ -183,7 +188,12 @@ func _power(rider: Dictionary) -> Control:
 
 
 func _ride_test(protocol: String) -> void:
-	var result: Dictionary = await core.act("choose", {"ride": {"ftp_test": protocol}})
+	await _take_test({"choose": {"ride": {"ftp_test": protocol}}})
+
+
+## To the page of the tests, which is the page before riding one.
+func _take_test(command: Variant) -> void:
+	var result: Dictionary = await core.send(command)
 	if result.get("ok", false):
 		shell.go("start")
 
@@ -194,17 +204,6 @@ func _heart(rider: Dictionary) -> Control:
 		_field(rider, "Threshold · bpm", "threshold_heart_rate"),
 		_field(rider, "Resting · bpm", "resting_heart_rate"),
 	])], 14, "CardRoomy")
-
-
-## The tests ridden, the latest first, as the core words them.
-func _tests(tests: Array) -> Control:
-	var list := UI.vbox(10)
-	for test in tests:
-		var day := UI.label(str(test.day), "Muted")
-		day.custom_minimum_size.x = 140
-		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		list.add_child(UI.hbox(12, [day, UI.expand(UI.paragraph(str(test.text), "", 1.4))]))
-	return UI.card("Past tests", [list], 14, "CardRoomy")
 
 
 func _history(rider: Dictionary) -> Control:

@@ -91,3 +91,54 @@ func test_without_an_update_or_a_stretch_neither_is_shown() -> void:
 	check(stage.texts().contains(ride.test_text), "what the core says")
 	check(page.find_child("Stretch", true, false) == null, "nothing marked")
 	check(page.find_child("ZonesAfter", true, false) == null, "no zones")
+
+
+func test_the_rider_page_leads_to_the_tests_and_back() -> void:
+	var stage := await open()
+	stage.shell.go("rider")
+	await stage.frames(6)
+	check(not stage.texts().contains("PAST TESTS"), "the past ones live with the tests")
+	check(stage.texts().contains(str(stage.fixture.object_of("rider").ftp_text)), "the FTP with its date")
+	check(stage.press("FTP test"), "the way there")
+	await stage.frames(8)
+	equal(stage.shell.screen_name, "start", "before the ride")
+	check(stage.shell.screen.find_child("FtpChoice", true, false) != null, "the tests")
+	check(stage.texts().contains("PAST TESTS"), "with the past ones")
+	_take(stage.shell.screen, "twenty_minutes").pressed.emit()
+	await stage.frames(4)
+	equal(stage.fixture.sent.back(), {"choose": {"ride": {"ftp_test": "twenty_minutes"}}}, "the other test")
+	check(stage.press("Open"), "a past test")
+	await stage.frames(6)
+	check(stage.shell.popover != null and stage.shell.popover.find_child("Session", true, false) != null, "its ride")
+	stage.shell.close_popover()
+	await stage.frames(3)
+	equal(stage.fixture.sent.back().keys(), ["close_ride"], "let go")
+	check(stage.press("‹ Calendar"), "back")
+	await stage.frames(6)
+	equal(stage.shell.screen_name, "home", "the calendar")
+
+
+func test_a_saved_test_has_its_own_result() -> void:
+	var stage := await open()
+	var said := Example.result(Summary.rated_ride(), stage.fixture.object_of("proposals").pending[0])
+	stage.fixture.set_area("ride_review", {"stage": "open", "ride": said[0], "problem_text": null})
+	stage.fixture.set_area("ride", {"over": {"title": "Test saved", "ride": said[0].id, "problems": [], "offers": []}})
+	await stage.frames(10)
+	check(stage.shell.find_child("Stretch", true, false) != null, "the result page")
+
+
+func test_a_past_ride_is_rated_in_its_pop_up() -> void:
+	var stage := await open()
+	stage.shell.screen.call("open_ride", Summary.RIDE)
+	await stage.frames(8)
+	check(stage.press("Normal"), "how it felt")
+	await stage.frames(4)
+	equal(stage.fixture.sent.back(), {"annotate_ride": {"id": Summary.RIDE, "annotation": {"feel": 3.0}}}, "sent")
+	var note := stage.shell.popover.find_child("Note", true, false) as TextField
+	note.edit.grab_focus()
+	note.edit.text = "Half typed"
+	stage.shell.close_popover()
+	await stage.frames(4)
+	var last := stage.fixture.sent.slice(-2)
+	equal(last, [{"annotate_ride": {"id": Summary.RIDE, "annotation": {"note": "Half typed"}}}, {"close_ride": null}],
+		"the note, then the ride is let go")

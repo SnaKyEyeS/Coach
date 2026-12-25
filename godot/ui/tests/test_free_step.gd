@@ -39,3 +39,17 @@ func test_without_a_height_it_is_a_band_that_reads_as_no_target() -> void:
 	graph.blocks = blocks
 	equal(graph.parts().map(func(part: Dictionary) -> bool: return part.has_height), [false], "the graph knows")
 	graph.free()
+
+
+func test_the_ride_view_takes_it_from_the_step() -> void:
+	var stage := await open()
+	stage.fixture.start_ride(true)
+	stage.fixture.hold()
+	await stage.frames(5)
+	var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	setup.ride.workout.steps[0].merge({"is_free": true, "has_height": false}, true)
+	stage.fixture.set_area("ride_setup", setup)
+	await stage.frames(6)
+	var graph: Graph = stage.shell.screen.get("layout").graph
+	check(graph.blocks[0].free and not graph.blocks[0].has_height, "as the step says")
+	check(not graph.blocks[1].free and graph.blocks[1].has_height, "and only that one")

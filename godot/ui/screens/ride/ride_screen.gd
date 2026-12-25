@@ -9,6 +9,7 @@ const RideView := preload("res://ui/screens/ride/ride_view.gd")
 const Overlay := preload("res://ui/screens/ride/ride_overlay.gd")
 const SavedView := preload("res://ui/screens/ride/saved_view.gd")
 const SummaryPage := preload("res://ui/screens/ride/summary_page.gd")
+const FtpResult := preload("res://ui/screens/ftp/ftp_result.gd")
 
 var layout: RideView
 ## The page after a saved ride, while it is up. Unlike the ride it is a page like
@@ -118,7 +119,8 @@ func compose() -> Control:
 func _summary(end: Dictionary, ride: Dictionary) -> Control:
 	var proposals: Array = core.object("proposals").get("pending", []).filter(
 		func(one: Dictionary) -> bool: return one.id in ride.get("proposals", []))
-	summary = SummaryPage.new(end, ride, proposals, _fit_made == str(end.get("ride")),
+	var page: GDScript = FtpResult if Format.text(ride, "page") == "ftp_test" else SummaryPage
+	summary = page.new(end, ride, proposals, _fit_made == str(end.get("ride")),
 		size.x < Tokens.NARROW, size.y < SummaryPage.LOW)
 	summary.done.connect(_leave)
 	summary.fit_wanted.connect(_make_fit)

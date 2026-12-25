@@ -10,11 +10,32 @@ signal upload_answered(id: String, send: bool)
 
 const Self := preload("res://ui/screens/home/session_popover.gd")
 
+## What the rider says of the ride; none if the core offers nothing.
+var _rating: RideRating
+
 
 static func popover(review: Dictionary, id: String) -> Popover:
 	var layer := Popover.new(content(review, id))
 	layer.set_meta("ride", id)
+	# A note that is typed and not yet given goes before the ride is let go.
+	layer.closed.connect(func() -> void:
+		var body := layer.find_child("Session", true, false) as Self
+		if body and body._rating:
+			body._rating.give())
 	return layer
+
+
+## Fills the pop-up anew from the area, keeping what is being typed.
+static func renew(layer: Popover, review: Dictionary) -> void:
+	var before := layer.find_child("Note", true, false) as TextField
+	var typed: Variant = before.hold() if before else null
+	var had_focus := before != null and before.edit.has_focus()
+	layer.set_content(content(review, layer.get_meta("ride")))
+	var after := layer.find_child("Note", true, false) as TextField
+	if after and typed != null:
+		after.resume(typed)
+	if after and had_focus:
+		after.edit.grab_focus.call_deferred()
 
 
 static func content(review: Dictionary, id: String) -> Control:
@@ -40,6 +61,13 @@ func _init(ride: Dictionary) -> void:
 		add_child(efforts)
 	if not ride.get("unplanned_efforts", []).is_empty():
 		add_child(_unplanned(ride.unplanned_efforts))
+	var rating := RideRating.new(ride)
+	if rating.is_empty():
+		rating.free()
+	else:
+		_rating = rating
+		rating.command_wanted.connect(func(command: Variant) -> void: command_wanted.emit(command))
+		add_child(rating)
 	if UploadLine.says_something(ride):
 		var upload := UploadLine.new(ride)
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))

@@ -15,8 +15,9 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan",
-	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_map", "route_picker", "settings",
+const FtpExample := preload("res://ui/dev/ftp_example.gd")
+const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan", "plan_week",
+	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
@@ -197,11 +198,15 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			var ride: Variant = _data.reviews.get(str(arguments.id))
 			if ride == null:
 				ride = _just_saved(str(arguments.id))
-			set_area("review", {"open": ride})
+			_set_review({"open": ride})
+		"open_plan_week":
+			_open_plan_week(Format.text(arguments, "date"))
+		"close_plan_week":
+			set_area("plan_week", {"week": null})
 		"annotate_ride":
 			_annotate(str(arguments.id), arguments.annotation)
 		"close_ride":
-			set_area("review", {"open": null})
+			_set_review({"open": null})
 		"prepare_strava_post":
 			set_area("strava_post", {"post": _strava_post(str(arguments.ride_id))})
 		"close_strava_post":
@@ -250,7 +255,7 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 				upload.open.offers = upload.open.offers.filter(
 					func(o: Dictionary) -> bool: return str(o.action) not in ["upload", "keep_here"])
 				upload.open.upload_text = "Waiting to be sent to intervals.icu" if arguments.send else null
-				set_area("review", upload)
+				_set_review(upload)
 		"connect_intervals", "disconnect_intervals":
 			_set_field("sync", "account", "connected" if name_of == "connect_intervals" else "not_connected")
 		"set_setting":
@@ -290,6 +295,20 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("ride", "idle")
 
 
+## The open ride, as both areas that show it have it.
+func _set_review(review: Dictionary) -> void:
+	set_area("review", review)
+	var ride: Variant = review.get("open")
+	set_area("ride_review", {"stage": "open" if ride else "closed", "ride": ride, "problem_text": null})
+
+
+## The week of the followed plan, from whatever plan the area holds.
+func _open_plan_week(date: String) -> void:
+	var plan := object_of("plan")
+	if plan.get("active") is Dictionary:
+		set_area("plan_week", Season.week_state(object_of("calendar"), plan, date))
+
+
 ## What he says of the open ride, as the core keeps it and words it.
 func _annotate(id: String, annotation: Dictionary) -> void:
 	var review: Dictionary = _content.review.duplicate(true)
@@ -305,7 +324,7 @@ func _annotate(id: String, annotation: Dictionary) -> void:
 			offer.is_chosen = value != null and offer.command.annotate_ride.annotation[said] == value
 			if offer.is_chosen:
 				review.open[said + "_text"] = offer.label if said == "feel" else "%s of 10" % offer.label
-	set_area("review", review)
+	_set_review(review)
 
 
 ## The sample post, for this ride.
@@ -338,7 +357,7 @@ func _note_publication(id: String, is_published: bool) -> void:
 		review.open.publication_question = null
 		review.open.publication_state = "published" if is_published else "declined"
 		review.open.publication_text = "Published to Strava" if is_published else "Not published to Strava"
-		set_area("review", review)
+		_set_review(review)
 
 
 ## The ride the recording ends with: the core would ask whether to send it.
@@ -450,6 +469,11 @@ func _choose(ride: Variant) -> void:
 			"protocol": null, "slope_percent": null, "level_percent": null, "workout": null}
 	else:
 		preparation.ride = _data.states.preparation.ride.duplicate(true)
+	# A test has a page of its own; the fixtures have none, so it is the example's.
+	var test: bool = ride is Dictionary and ride.has("ftp_test")
+	if test:
+		preparation.ride.merge({"page": "ftp_test", "protocol": ride.ftp_test, "session": null}, true)
+	preparation.test_page = FtpExample.test_page() if test else null
 	for one: Dictionary in preparation.get("ride_offers", []):
 		if one.command != null:
 			one.is_chosen = var_to_str(one.command.choose.ride) == var_to_str(ride)

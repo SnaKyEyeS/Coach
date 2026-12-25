@@ -5,6 +5,7 @@ extends Node
 ##   --only=A,B       only the shots whose name contains one of these
 ##   --sizes=1440x900,1920x1080  --themes=dark,light  --zooms=100,150
 
+const FtpExample := preload("res://ui/dev/ftp_example.gd")
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
@@ -22,6 +23,13 @@ var _shots := {
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
 	"rider-applied": ["mockup", "ready", _rider_applied],
+	"plan": ["mockup", "ready", _plan.bind("", "")],
+	"plan-later": ["mockup", "ready", _plan.bind("2027-02-01", "")],
+	"plan-card": ["mockup", "ready", _plan.bind("2027-02-01", "card")],
+	"plan-delete": ["mockup", "ready", _plan.bind("", "delete")],
+	"ride-summary": ["mockup", "ready", _saved.bind(false)],
+	"ride-summary-test": ["mockup", "ready", _saved.bind(true)],
+	"start-ftp-test": ["mockup", "ready", _ftp_tests],
 	"home-coach": ["mockup", "ready", _coach.bind("answer")],
 	"home-coach-open": ["mockup", "ready", _coach.bind("open")],
 	"home-coach-ride-menu": ["mockup", "ready", _ride_menu],
@@ -339,6 +347,48 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 		live.ride.road.merge({"lap_distance_m": here, "lap_distance_text": "74 km", "to_go_text": "86 km"}, true)
 		graph.merge({"from": here - 1000.0, "to": here + 4000.0, "is_whole": false, "reason": "stretch"}, true)
 	replay.set_area("live_ride", live)
+
+
+## The plan page with the example season, the week of `monday` open.
+func _plan(stage: Stage, monday: String, then: String) -> void:
+	Season.set_up(stage)
+	stage.shell.go("plan")
+	await stage.frames(8)
+	if monday:
+		Season.set_up(stage, monday)
+		await stage.frames(6)
+	if then == "card":
+		for card: Node in stage.shell.screen.find_children("*", "BaseButton", true, false):
+			if card is SessionCard and (card as SessionCard).card.get("ride") == null:
+				(card as SessionCard).pressed.emit()
+				break
+	elif then == "delete":
+		stage.press("Delete")
+		await stage.frames(4)
+		for page: ScrollContainer in stage.shell.screen.find_children("*", "ScrollContainer", true, false):
+			page.scroll_vertical = 4000
+
+
+## The page after a saved ride with a proposal come of it; `test` for an FTP test.
+func _saved(stage: Stage, test: bool) -> void:
+	var said: Dictionary = Stage.Fixture.read("mockup.json").reviews.values()[0]
+	var ride: Dictionary = (said.get("open", said) as Dictionary).duplicate(true)
+	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	if test:
+		var made := FtpExample.result(ride, proposals.pending[0])
+		ride = made[0]
+		proposals.pending[0] = made[1]
+	ride.proposals = [proposals.pending[0].id]
+	stage.fixture.set_area("proposals", proposals)
+	stage.fixture.set_area("ride_review", {"stage": "open", "ride": ride, "problem_text": null})
+	stage.fixture.set_area("ride", {"over": {"title": "Test saved" if test else "Ride saved", "ride": ride.id,
+		"problems": [], "offers": []}})
+	await stage.frames(10)
+
+
+func _ftp_tests(stage: Stage) -> void:
+	await stage.fixture.send({"choose": {"ride": {"ftp_test": "ramp"}}})
+	stage.shell.go("start")
 
 
 func _nothing(_stage: Stage) -> void:

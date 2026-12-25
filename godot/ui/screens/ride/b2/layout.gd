@@ -396,6 +396,8 @@ func _draw_graph() -> void:
 		var steps := workout.steps
 		for step in steps:
 			var block := Graph.Block.new(step.left, step.right, step.left_height, step.right_height, _zone(step.zone))
+			block.free = step.is_free
+			block.has_height = step.has_height
 			if step.length.s <= SHORT_S:
 				block.label = step.target_text.get_slice(" · ", 0)
 			blocks.append(block)

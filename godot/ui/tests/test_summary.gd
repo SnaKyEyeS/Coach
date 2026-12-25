@@ -10,22 +10,12 @@ static func offer(action: String, label: String, command: Variant, chosen := fal
 		"refused_text": null, "is_advised": false, "is_chosen": chosen}
 
 
-## The fixtures' ride of 15 December with what the core says for rating it.
+## The fixtures' ride of 15 December, rated, with a question about Strava.
 static func rated_ride() -> Dictionary:
 	var said: Dictionary = Stage.Fixture.read("mockup.json").reviews[RIDE]
 	var ride: Dictionary = (said.get("open", said) as Dictionary).duplicate(true)
-	var annotate := func(annotation: Dictionary) -> Dictionary:
-		return {"annotate_ride": {"id": RIDE, "annotation": annotation}}
-	var feels: Array = []
-	var words := ["Strong", "Good", "Normal", "Poor", "Weak"]
-	for i in words.size():
-		feels.append(offer("rate_feel", words[i], annotate.call({"feel": i + 1}), i == 1))
-	var efforts: Array = []
-	for n in range(1, 11):
-		efforts.append(offer("rate_effort", str(n), annotate.call({"effort": n}), n == 6))
-	ride.merge({"feel_offers": feels, "effort_offers": efforts, "note_text": "",
-		"effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
-		"note_offer": offer("write_note", "Note for yourself and the coach", null)}, true)
+	ride.feel_offers[1].is_chosen = true
+	ride.effort_offers[5].is_chosen = true
 	ride.publication_question = {"text": "Publish to Strava?", "offers": [
 		offer("keep_here", "Do not publish", {"note_publication": {"ride_id": RIDE, "is_published": false}}, true),
 		offer("publish", "Prepare for Strava", {"prepare_strava_post": {"ride_id": RIDE}})]}
@@ -72,8 +62,8 @@ func test_what_he_says_is_sent_as_the_core_offers_it() -> void:
 	note.text = "Legs fine"
 	note.text_submitted.emit(note.text)
 	await stage.frames(3)
-	equal(_sent(stage, "annotate_ride"), [{"id": RIDE, "annotation": {"feel": 3}},
-		{"id": RIDE, "annotation": {"effort": 7}}, {"id": RIDE, "annotation": {"note": "Legs fine"}}], "sent")
+	equal(_sent(stage, "annotate_ride"), [{"id": RIDE, "annotation": {"feel": 3.0}},
+		{"id": RIDE, "annotation": {"effort": 7.0}}, {"id": RIDE, "annotation": {"note": "Legs fine"}}], "sent")
 	equal(_sent(stage, "leave_ride"), [], "and the page stays")
 
 

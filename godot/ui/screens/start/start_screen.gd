@@ -76,6 +76,17 @@ func _back() -> Control:
 
 
 func _ride(preparation: Dictionary) -> Control:
+	# The tests of FTP have their own page, which brings its way back.
+	var test_page: Variant = preparation.get("test_page")
+	if test_page is Dictionary:
+		const FtpChoice := preload("res://ui/screens/ftp/ftp_choice.gd")
+		var popup := preload("res://ui/components/ride_popup.gd")
+		var tests := FtpChoice.new(test_page, core.object("rider").get("past_tests", []),
+			size.x < Tokens.NARROW, size.y < 660.0)
+		tests.back_wanted.connect(func() -> void: shell.go("home"))
+		tests.command_wanted.connect(shell.carry_out)
+		tests.ride_wanted.connect(func(id: String) -> void: popup.open(shell, core, id))
+		return tests
 	var back := _back()
 	var ride: Variant = preparation.get("ride")
 	if not ride:
@@ -84,9 +95,7 @@ func _ride(preparation: Dictionary) -> Control:
 	var workout: Variant = ride.get("workout")
 	var facts := PackedStringArray()
 	if workout:
-		facts.append(Format.span(workout.duration))
-		if workout.get("load") != null:
-			facts.append("estimated load " + Format.whole(workout.load))
+		facts.append(str(workout.facts_text))
 	if ride.get("planned_date_text"):
 		facts.append("planned for " + ride.planned_date_text)
 	var head := UI.vbox(8, [back, UI.paragraph(ride.title, "H1", 1.2), UI.paragraph(" · ".join(facts), "Muted")])
