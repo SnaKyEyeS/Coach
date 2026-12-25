@@ -66,6 +66,7 @@ impl RideMachine {
             }),
             distance: self.road.as_ref().map(Road::distance),
             course: self.road.as_ref().and_then(Road::progress),
+            race: self.road.as_ref().and_then(Road::race_status),
             temperature: self
                 .devices
                 .iter()

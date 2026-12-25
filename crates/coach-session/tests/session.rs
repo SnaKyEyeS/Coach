@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use coach_core::codec::ftms::{ControlPointCommand, ResultCode};
 use coach_core::course::Course;
+use coach_core::race::laps::Laps;
+use coach_core::race::presets::{FieldLevel, Preset, Temper};
 use coach_core::units::{GradePercent, Metres, Watts};
 use coach_core::workout::{Limits, Step, Target, Workout};
 use coach_devices::control::{
@@ -27,7 +29,7 @@ use coach_record::journal::{
 use coach_record::store::{ReopenError, RideDir, RideStore};
 use coach_record::{RideSummary, summarise};
 use coach_session::{
-    Alert, Beginning, LinkState, Outcome, PauseCause, PositionSource, ResistanceSource,
+    Alert, Beginning, LinkState, Outcome, PauseCause, PositionSource, RaceStage, ResistanceSource,
     ResumeError, ResumeFrom, Resumption, RideCommand, RideConfig, RideMode, RideSnapshot,
     RideState, Roles, Session, SessionError, Setup, SleepMeter, StartError, WallClock,
     recover_unfinished,
@@ -1304,6 +1306,82 @@ fn hill() -> Arc<Course> {
     Arc::new(Course::from_gradients(&stretches).unwrap())
 }
 
+/// So many laps of a road of 1200 m, up and down again, against so many weaker riders.
+fn race(laps: u32, riders: u32) -> RideMode {
+    let stretches = [(400.0, 0.0), (400.0, 3.0), (400.0, -3.0)];
+    let stretches = stretches.map(|(length, grade)| (Metres(length), GradePercent(grade)));
+    let course = Course::from_gradients(&stretches).unwrap().repeating();
+    let preset = Preset {
+        level: FieldLevel::Easier,
+        temper: Temper::Mixed,
+    };
+    let plan = preset.plan(riders, &Laps::new(&course, laps), 3);
+    let race = plan.resolve(FTP, 60.0, &course).unwrap();
+    RideMode::race(race, Arc::new(course))
+}
+
+/// From the first pedal stroke to some time after the line, with a pause, a trainer that goes
+/// and comes back, and legs that rest.
+#[tokio::test(start_paused = true)]
+async fn a_race_is_ridden_paused_and_finished() {
+    let bench = Bench::new();
+    let session = bench.ride_mode(race(2, 6)).await;
+    seconds(40).await;
+    let racing = session.snapshot();
+    assert_eq!(racing.state, RideState::Riding);
+    assert!(bench.sim.load().is_some());
+
+    session.ask(RideCommand::Pause).await.unwrap();
+    seconds(1).await;
+    let standing = session.snapshot().race.clone().unwrap();
+    seconds(60).await;
+    // The very same one: nothing has moved.
+    assert_eq!(session.snapshot().race.as_ref(), Some(&standing));
+    assert_eq!(bench.sim.load(), None);
+    session.ask(RideCommand::Resume).await.unwrap();
+
+    seconds(5).await;
+    bench.sim.set_cadence(0.0);
+    seconds(20).await;
+    assert_eq!(session.snapshot().state, RideState::Riding);
+    bench.sim.set_cadence(88.0);
+    bench.sim.fail_connects(TRAINER, 8);
+    bench.sim.drop_link(TRAINER);
+    until(&session, |s| {
+        s.state == RideState::Paused(PauseCause::TrainerLost)
+    })
+    .await;
+    until(&session, |s| s.state == RideState::Riding).await;
+
+    let stage = |session: &Session| session.snapshot().race.as_ref().unwrap().stage;
+    until(&session, |s| {
+        s.race.as_ref().unwrap().stage == RaceStage::Finished
+            || s.race.as_ref().unwrap().stage == RaceStage::Over
+    })
+    .await;
+    seconds(200).await;
+    assert_eq!(session.snapshot().state, RideState::Riding);
+    assert_eq!(stage(&session), RaceStage::Over);
+    let shown = session.snapshot();
+    session.send(RideCommand::Finish);
+    let ride = session.outcome().await.ride.unwrap().unwrap();
+    bench.assert_free("race");
+
+    let summary = &ride.finalised.summary;
+    assert_consistent(&ride.dir, summary);
+    let distance = shown.distance.unwrap().0;
+    assert!(distance > 2700.0, "{distance}");
+    assert!((summary.distance_m.unwrap() - distance).abs() < 12.0);
+    let entries = journal(&ride.dir);
+    let result = entries.iter().find_map(|entry| match &entry.body {
+        Body::RaceResult { riders } => Some(riders),
+        _ => None,
+    });
+    let me = result.unwrap().iter().find(|rider| rider.rider == 0);
+    assert_eq!(me.unwrap().rank, shown.race.as_ref().unwrap().rank);
+    assert!(result.unwrap().iter().all(|rider| rider.time_s.is_some()));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_route_is_felt_and_can_end_the_ride() {
     let bench = Bench::new();
@@ -1410,6 +1488,7 @@ async fn every_kind_of_ride_releases_the_trainer_however_it_ends() {
         RideMode::level(ResistanceLevel::percent(40.0)),
         RideMode::route(hill()),
         erg(&short()).along(hill()),
+        race(1, 20),
     ];
     for mode in modes {
         for ending in ["finished", "discarded", "dropped", "aborted"] {
@@ -1674,6 +1753,45 @@ fn a_route_is_carried_on_at_the_same_place_and_twice() {
         let session = Session::start(&bench.hub, setup).await.unwrap();
         let distance = session.snapshot().distance.unwrap();
         assert!((distance.0 - reached.0).abs() < 12.0);
+        session.send(RideCommand::Finish);
+        let ride = session.outcome().await.ride.unwrap().unwrap();
+        assert_consistent(&ride.dir, &ride.finalised.summary);
+    });
+}
+
+/// The rider and everybody else are where they were, and the race is ridden to its end.
+#[test]
+fn a_race_is_carried_on_with_everybody_in_his_place() {
+    let mode = race(3, 8);
+    let (bench, before) = crash(&mode, &[], 120);
+    let before_it = before.race.clone().unwrap();
+    let again = mode.clone();
+    carry_on(bench, async |bench| {
+        let setup = setup_to_carry_on(bench, mode, WHEN_ASKED);
+        let session = Session::start(&bench.hub, setup).await.unwrap();
+        let after = session.snapshot().race.clone().unwrap();
+        assert_eq!(after.riders.len(), 9);
+        // What was not written before the crash is less than a second.
+        for rider in &after.riders {
+            let same = |other: &&coach_core::race::race::RiderView| {
+                other.ranked.rider == rider.ranked.rider
+            };
+            let known = before_it.riders.iter().find(same).unwrap();
+            let moved = known.place.along_m - rider.place.along_m;
+            assert!(moved.abs() < 15.0, "{moved}");
+        }
+        session.send(RideCommand::Resume);
+        seconds(30).await;
+        session.abort();
+        let _ = session.outcome().await;
+        let mut setup = setup_to_carry_on(bench, again, WHEN_ASKED);
+        setup.wall_clock.now = "2026-12-26T17:20:00Z".parse().unwrap();
+        let session = Session::start(&bench.hub, setup).await.unwrap();
+        session.send(RideCommand::Resume);
+        until(&session, |s| {
+            s.race.as_ref().unwrap().stage == RaceStage::Over
+        })
+        .await;
         session.send(RideCommand::Finish);
         let ride = session.outcome().await.ride.unwrap().unwrap();
         assert_consistent(&ride.dir, &ride.finalised.summary);

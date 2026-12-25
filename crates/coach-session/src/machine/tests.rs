@@ -1,6 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 mod gears;
+mod race;
 mod shelter;
 
 use coach_core::codec::ftms::SupportedPowerRange;
@@ -2624,6 +2625,7 @@ fn head(machine: &RideMachine) -> Result<journal::Header, Box<dyn core::error::E
     Ok(journal::Header {
         workout: machine.workout().map(Into::into),
         mode: Some(machine.mode()),
+        race: machine.race(),
         devices: machine.device_records(),
         ..journal::Header::new("test", "2026-12-26T17:00:00Z".parse()?, athlete)
     })

@@ -29,6 +29,12 @@
 //!   the free steps of a workout. The gear shows in the load only, never in the speed.
 //! - **Speed and place** come from the power and the gradient of the road, also in
 //!   a workout: a climb slows the rider down, whatever the trainer holds.
+//! - **A race.** The others ride for as long as the timer runs, and stand still when it does.
+//!   Legs at rest never stop it: he rolls on, or out, as on the road, and pauses by hand. What
+//!   is no doing of his does: the trainer gone for a while, no meter left that tells his
+//!   power, the computer's sleep. The others wait then, and it goes on from the very same
+//!   state when he pedals again and what was gone is back. It ends when he ends the ride,
+//!   before the finish or long after it.
 //! - **A ride carried on** after a crash is rebuilt from its journal and waits in
 //!   a pause (see `restore`).
 //! - **Sleep of the computer.** It stops the timer, like legs that stop.
@@ -60,7 +66,7 @@ use coach_devices::control::{Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WIT
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
     self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, LinkStatus,
-    ModeRecord, ReferenceReason, Role, TrainerCommand,
+    ModeRecord, RaceRecord, ReferenceReason, Role, TrainerCommand,
 };
 
 use crate::alert::Alert;
@@ -236,6 +242,12 @@ pub enum SetupError {
     /// The FTP makes no sense.
     #[error(transparent)]
     Ftp(#[from] WorkoutError),
+    /// A race in which something else than its road sets the resistance.
+    #[error("a race is ridden on the resistance of its road")]
+    RaceWithoutItsRoad,
+    /// A race that was made for another course, or by hand.
+    #[error("the race does not fit the course")]
+    Race,
 }
 
 /// Another program has taken the trainer.
@@ -315,12 +327,36 @@ impl RideMachine {
         config: RideConfig,
         now: Instant,
     ) -> Result<Self, SetupError> {
+        let riding = match config.weight_kg {
+            Some(weight) => RidingParameters {
+                mass: f64::from(weight) + config.equipment_kg,
+                ..config.riding
+            },
+            None => config.riding,
+        };
+        Self::with_bicycle(mode, devices, roles, config, riding, now)
+    }
+
+    /// The same with this rider on his bicycle.
+    fn with_bicycle(
+        mode: RideMode,
+        devices: Vec<DeviceInfo>,
+        roles: Roles,
+        config: RideConfig,
+        riding: RidingParameters,
+        now: Instant,
+    ) -> Result<Self, SetupError> {
         let assigned = roles.assign(&devices)?;
         let trainer = assigned
             .trainer
             .filter(|_| mode.resistance != ResistanceSource::None);
         if mode.resistance == ResistanceSource::Course && mode.course().is_none() {
             return Err(SetupError::NoCourse);
+        }
+        if matches!(mode.position, PositionSource::Race(_))
+            && mode.resistance != ResistanceSource::Course
+        {
+            return Err(SetupError::RaceWithoutItsRoad);
         }
         let range = devices
             .iter()
@@ -332,13 +368,6 @@ impl RideMachine {
             power_match.min_command = power_match.min_command.max(range.minimum);
             power_match.max_command = power_match.max_command.min(range.maximum);
         }
-        let riding = match config.weight_kg {
-            Some(weight) => RidingParameters {
-                mass: f64::from(weight) + config.equipment_kg,
-                ..config.riding
-            },
-            None => config.riding,
-        };
         let matching = config.matching;
         let resistance = Resistance::new(
             &mode.resistance,
@@ -350,8 +379,7 @@ impl RideMachine {
             now,
         )?;
         let record = mode.record();
-        let road = (mode.position != PositionSource::None)
-            .then(|| Road::new(mode.course().cloned(), riding, config.shelter.clone()));
+        let road = Road::new(&mode.position, riding, config.shelter.clone())?;
         let (engine, steps, workout_name) = match mode.resistance {
             ResistanceSource::Workout(workout) => {
                 let steps = workout.steps().iter().map(Step::from).collect();
@@ -461,6 +489,16 @@ impl RideMachine {
         self.mode
     }
 
+    /// The race, for the head of the journal; none if it is no race.
+    #[must_use]
+    pub fn race(&self) -> Option<RaceRecord> {
+        self.road.as_ref().and_then(Road::race_record)
+    }
+
+    fn is_race(&self) -> bool {
+        self.road.as_ref().is_some_and(Road::is_race)
+    }
+
     fn has_workout(&self) -> bool {
         !self.steps.is_empty()
     }
@@ -565,17 +603,29 @@ impl RideMachine {
         if let Some(road) = &mut self.road {
             road.advance(power, self.resistance.slope(), timer);
         }
+        self.record_race();
         if !self.history.is_due(timer) {
             return;
         }
         let sample = self.history_sample(timer);
         self.history.push(sample, self.step_position());
         let Some(road) = &self.road else { return };
-        let is_over = road.is_over();
-        self.record(road.record());
-        // A workout has an end of its own.
+        // A workout has an end of its own, and a race goes on until the rider ends it.
+        let is_over = road.is_over() && !road.is_race();
+        let (place, record) = (road.race_place(), road.record());
+        if let Some(place) = place {
+            self.record(place);
+        }
+        self.record(record);
         if is_over && self.workout_name.is_none() && self.config.finish_at_course_end {
             self.drive(engine::Input::Stop);
+        }
+    }
+
+    fn record_race(&mut self) {
+        let records = self.road.as_mut().map(Road::take_race_records);
+        for body in records.unwrap_or_default() {
+            self.record(body);
         }
     }
 
@@ -701,6 +751,10 @@ impl RideMachine {
             RideCommand::Mark(text) => self.record(Body::Marker { text }),
             RideCommand::Finish if phase == Phase::Ready => self.finish(End::NothingRidden),
             RideCommand::Finish => {
+                if let Some(road) = &mut self.road {
+                    road.end_race();
+                }
+                self.record_race();
                 self.drive(engine::Input::Stop);
             }
             RideCommand::Discard => self.finish(End::Discarded),
@@ -753,14 +807,20 @@ impl RideMachine {
             }
             Phase::Running => {
                 let has_stopped = self.has_stopped_pedalling() && !self.is_rolling();
-                if self.is_trainer_missed() || has_stopped {
+                let is_power_missed = self.is_power_missed();
+                if self.is_trainer_missed() || has_stopped || is_power_missed {
                     self.drive(engine::Input::RiderStopped);
+                }
+                if is_power_missed {
+                    // What was last heard is no sign that he pedals now.
+                    self.recent_power.clear();
                 }
             }
             Phase::Paused(PauseReason::Auto) if !trainer_lost => {
                 // Only on a sign that the cranks turn: a trainer that is back is
                 // none, and its load would meet legs at rest.
-                if pedalling == Some(true) {
+                let has_power = !self.is_race() || self.has_power(self.reference);
+                if pedalling == Some(true) && has_power {
                     self.drive(engine::Input::RiderResumed);
                 }
             }
@@ -785,7 +845,8 @@ impl RideMachine {
     }
 
     fn has_stopped_pedalling(&self) -> bool {
-        self.now >= self.pedalling_due
+        !self.is_race()
+            && self.now >= self.pedalling_due
             && self
                 .config
                 .auto_pause
@@ -815,6 +876,12 @@ impl RideMachine {
                 .trainer_device()
                 .and_then(|trainer| trainer.lost_for(self.now))
                 .is_some_and(|gone| gone >= self.config.trainer_grace)
+    }
+
+    /// Nobody can tell his power in a race: the others would ride away from him through no
+    /// fault of his. By himself he only loses some metres, and the ride goes on.
+    fn is_power_missed(&self) -> bool {
+        self.is_race() && self.now >= self.pedalling_due && !self.has_power(self.reference)
     }
 
     // ---- Devices ------------------------------------------------------------
