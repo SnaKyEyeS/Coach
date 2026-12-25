@@ -707,6 +707,7 @@ mod tests {
         ResolvedRace {
             seed: 1,
             finish_m: 6000.0,
+            road_width_m: 6.0,
             bots: vec![bot("Anna"), bot("Ben"), bot("Carl")],
         }
     }

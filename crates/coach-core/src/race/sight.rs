@@ -5,8 +5,8 @@
 
 use super::drive::Wheel;
 use super::groups::Groups;
+use super::lane::{FILE, Lane};
 use super::moves::speed_aside;
-use super::road::{EDGE, FILE};
 use super::shelter::{BICYCLE_LENGTH, Place};
 
 /// Two riders who are level are at least so far apart, in metres: the width of a handlebar
@@ -25,8 +25,8 @@ const IN_LINE: f64 = 5.0;
 const LOOKING_AHEAD: f64 = 30.0;
 /// How far ahead a free line is looked for, in seconds.
 const FORESIGHT: f64 = 6.0;
-/// Between two lines, in metres, where a free one is looked for.
-const LINES: f64 = 0.5;
+/// Two lines that are nearer than this are the same, in metres.
+const SAME: f64 = 0.25;
 
 /// What everybody sees of a rider.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,6 +65,7 @@ pub(super) struct Sight<'a> {
     pub(super) me: usize,
     pub(super) riders: &'a [Seen],
     pub(super) groups: &'a Groups,
+    pub(super) lane: Lane,
     /// Whoever is slower than this, in m/s, and does not get faster holds him up.
     pub(super) slowest_mps: f64,
 }
@@ -286,7 +287,6 @@ impl<'a> Sight<'a> {
     /// way, and not far from here. `present` is the one he is on his way to.
     pub(super) fn open_line(&self, speed: f64, present: f64) -> f64 {
         let here = self.mine().place.aside_m;
-        let count = (2.0 * EDGE / LINES) as i32;
         let score = |line: f64| {
             let room = self.in_the_way(line).map_or(FORESIGHT, |(_, other)| {
                 let closing = speed - other.speed;
@@ -303,7 +303,7 @@ impl<'a> Sight<'a> {
                 self.ahead(other).abs() < BICYCLE_LENGTH + 0.1
                     && (low..high).contains(&other.place.aside_m)
             });
-            let stay = if (line - present).abs() < LINES / 2.0 {
+            let stay = if (line - present).abs() < SAME {
                 0.5
             } else {
                 0.0
@@ -315,8 +315,8 @@ impl<'a> Sight<'a> {
             };
             room + stay - 0.8 * (line - here).abs() - if beside { 2.5 } else { 0.0 } - across
         };
-        (0..=count)
-            .map(|index| f64::from(index) * LINES - EDGE)
+        self.lane
+            .lines()
             .map(|line| (line, score(line)))
             .max_by(|(_, a), (_, b)| a.total_cmp(b))
             .map_or(here, |(line, _)| line)
@@ -369,6 +369,7 @@ mod tests {
             me: 0,
             riders,
             groups: &groups,
+            lane: Lane::of(6.0),
             slowest_mps: 0.0,
         })
     }
@@ -484,9 +485,9 @@ mod tests {
     fn the_open_line_is_where_nobody_is_in_the_way() {
         // Slower ones ahead on all lines but the one on the far right.
         let mut riders = vec![at(100.0, 0.0, 14.0)];
-        riders.extend((-5..=3).map(|line| at(110.0, f64::from(line) * LINES, 10.0)));
+        riders.extend((-5..=3).map(|line| at(110.0, f64::from(line) * 0.5, 10.0)));
         let line = look(&riders, |sight| sight.open_line(14.0, 0.0));
-        assert!((2.0..=EDGE).contains(&line), "{line}");
+        assert!((2.0..=2.5).contains(&line), "{line}");
         // With a free road he stays where he is.
         assert_eq!(look(&riders[..1], |sight| sight.open_line(14.0, 0.0)), 0.0);
         // Who is home is not there.

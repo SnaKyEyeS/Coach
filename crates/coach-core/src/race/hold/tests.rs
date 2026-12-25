@@ -9,6 +9,7 @@ use crate::course::Course;
 use crate::physics::{RidingParameters, VirtualBike};
 use crate::race::drive::Rolling;
 use crate::race::groups::Groups;
+use crate::race::lane::Lane;
 use crate::race::road::Road;
 use crate::race::shelter::{BICYCLE_LENGTH, Place, shelter};
 use crate::race::sight::{Seen, Sight};
@@ -85,6 +86,7 @@ impl Pair {
                     me: 0,
                     riders: &riders,
                     groups: &groups,
+                    lane: Lane::of(6.0),
                     slowest_mps: 0.0,
                 },
                 road: &self.road,

@@ -21,9 +21,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::bot::{BESIDE_THE_BUNCH, Moment};
+use super::bot::Moment;
 use super::drive::Wheel;
-use super::road::EDGE;
+use super::lane::Lane;
 use super::sight::Wheels;
 
 /// The most that the account holds, in joules: a second and a half of riding.
@@ -175,7 +175,7 @@ impl Hold {
     }
 
     /// Whether this may be the state of it among so many riders: as it is read from a file.
-    pub(super) fn is_sound(&self, riders: usize) -> bool {
+    pub(super) fn is_sound(&self, riders: usize, lane: Lane) -> bool {
         // More than any power: also what it would take to follow somebody who takes off.
         const MOST: f64 = 1e6;
         // And more work than any race has.
@@ -197,7 +197,7 @@ impl Hold {
             && [self.more_s, self.less_s]
                 .iter()
                 .all(|seconds| (0.0..=10.0).contains(seconds))
-            && (-EDGE..=EDGE).contains(&self.line_m)
+            && lane.has(self.line_m)
     }
 
     /// Whether he rides without a wheel, or goes past one.
@@ -259,7 +259,7 @@ impl Hold {
             {
                 line_m
             }
-            (Stance::FallingBack, _) => BESIDE_THE_BUNCH.copysign(sight.mine().place.aside_m),
+            (Stance::FallingBack, _) => sight.lane.beside_the_bunch(sight.mine().place.aside_m),
             // Nobody to ride behind: where the first of a bunch rides, if that is free.
             (Stance::Free, None) if sight.in_the_way(sight.file(None)).is_none() => {
                 sight.file(None)

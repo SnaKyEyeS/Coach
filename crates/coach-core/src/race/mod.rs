@@ -25,6 +25,7 @@ pub mod events;
 mod gaps;
 mod groups;
 pub mod hold;
+pub mod lane;
 pub mod laps;
 pub mod legs;
 mod moves;

@@ -8,7 +8,8 @@ use super::judgement::{
 };
 use super::{Bot, Intent, Moment};
 use crate::race::curve::value_at;
-use crate::race::road::{CLIMB, FILE, by_gradient, files, held_for, time_left};
+use crate::race::lane::FILE;
+use crate::race::road::{CLIMB, by_gradient, files, held_for, time_left};
 use crate::race::shelter::BICYCLE_LENGTH;
 use crate::race::sight::Wheels;
 
