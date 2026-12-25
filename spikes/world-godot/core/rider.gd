@@ -69,14 +69,19 @@ func set_ride(grade: float, bend: float) -> void:
 func cast_shadow(to_sun: Vector3, ground: Transform3D, amount := 1.0) -> void:
 	if not _shadow_mat:
 		return
-	var flat := Vector2(to_sun.x, to_sun.z)
-	var away := flat.normalized() if flat.length() > 0.01 else Vector2(0, 1)
-	# Neither so long that it leaves the road nor hidden under the wheels.
-	var long := clampf(flat.length() / maxf(to_sun.y, 0.05), 0.35, 1.5)
-	_shadow_mat.set_shader_parameter("shadow_sun", Vector3(away.x * long, 1.0, away.y * long).normalized())
+	_shadow_mat.set_shader_parameter("shadow_sun", shadow_sun(to_sun))
 	_shadow_mat.set_shader_parameter("shadow_origin", ground.origin)
 	_shadow_mat.set_shader_parameter("shadow_up", ground.basis.y.normalized())
 	_shadow_mat.set_shader_parameter("shadow_amount", amount)
+
+
+## Where shadows are cast from, for a sun at `to_sun`: neither so low that they
+## leave the road nor so high that they hide under the wheels.
+static func shadow_sun(to_sun: Vector3) -> Vector3:
+	var flat := Vector2(to_sun.x, to_sun.z)
+	var away := flat.normalized() if flat.length() > 0.01 else Vector2(0, 1)
+	var long := clampf(flat.length() / maxf(to_sun.y, 0.05), 0.35, 1.5)
+	return Vector3(away.x * long, 1.0, away.y * long).normalized()
 
 
 func advance(distance: float, delta: float) -> void:

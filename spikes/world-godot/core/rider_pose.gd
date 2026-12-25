@@ -81,7 +81,7 @@ func parts() -> Array[Transform3D]:
 	out[Part.CHAINRING] = Transform3D(Basis(Vector3.RIGHT, -angle), CHAINRING_AT)
 	# The hips rock and the shoulders answer them.
 	var rock := sin(angle) * _effort
-	var rise := Vector3(-throw * 0.6, 0.14, -0.17) * _stand + Vector3(0, -0.025, -0.03) * _sprint
+	var rise := Vector3(-throw * 0.6, 0.14, -0.17) * _stand + Vector3(0, 0.0, -0.04) * _sprint
 	out[Part.HIPS] = Transform3D(Basis(), rise)
 	# The trunk turns about the hips: lower when freewheeling, up when standing,
 	# down over the bars in a sprint.

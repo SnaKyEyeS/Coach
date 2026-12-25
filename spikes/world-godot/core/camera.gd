@@ -21,6 +21,11 @@ const LATERAL := 0.45
 var size := SIZE  ## the picture: 1080 high, as wide as the view's shape
 var free := FREE
 var gap := GAP
+## Metres right of the middle of the road that the rider rides.
+var lateral := LATERAL
+## Metres the eye is moved to the right and up of where the rig puts it; a race
+## camera still to be chosen (tools/rider_shots.gd).
+var shift := Vector2.ZERO
 var eye := Vector3.ZERO
 var target := Vector3.FORWARD
 
@@ -68,16 +73,18 @@ func place(route: Route, s: float, rig: Dictionary, fov: float, vista: float, si
 	pitch = atan((size.y * 0.5 - horizon) / f)
 	distance = height / tan(pitch + drop)
 
-	var contact := route.point(s - CONTACT) + route.right(s) * LATERAL
+	var contact := route.point(s - CONTACT) + route.right(s) * lateral
 	var from := s - CONTACT - distance
 	var back := route.point(from)
 	if not route.loop and from < 0.0:
 		back = route.point(0.0) + route.forward(0.0) * from
-	var pos := back + route.right(from) * LATERAL * 0.3
+	var pos := back + route.right(from) * lateral * 0.3
 	pos.y = contact.y + height
+	if shift != Vector2.ZERO:
+		pos += route.right(s) * shift.x + Vector3.UP * shift.y
 
 	# Head: along the road ahead, turned to a view.
-	var ahead := route.point(s + 14.0) + route.right(s + 14.0) * LATERAL * 0.5 - pos
+	var ahead := route.point(s + 14.0) + route.right(s + 14.0) * lateral * 0.5 - pos
 	var yaw := atan2(ahead.x, -ahead.z)
 	yaw += _damp("turn", side * vista * float(rig.get("turn", 0.22)), 1.2, delta, snap)
 	var p := pitch - atan(grade) * FOLLOW
