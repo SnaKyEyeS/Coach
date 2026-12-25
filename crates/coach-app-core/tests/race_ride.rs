@@ -778,3 +778,61 @@ async fn an_interrupted_race_is_carried_on() {
     assert_eq!(raced["is_finished"], true);
     other.close().await;
 }
+
+/// How far from the middle of the road the bots of a race on the oval come in its first two
+/// minutes, if its `world.json` has this width; and what is reported about the worlds.
+async fn farthest_aside(road_width_m: Value) -> (f64, Vec<String>) {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_oval(&worlds, 0.0);
+        let file = worlds.join("oval/world.json");
+        let mut descriptor: Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        if !road_width_m.is_null() {
+            descriptor["road_width_m"] = road_width_m;
+        }
+        std::fs::write(file, descriptor.to_string()).unwrap();
+        options.worlds = Some(worlds);
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let app = &bench.app;
+    prepare(app, 11).await;
+    let oval = json!({"choose_route": {"world_id": "oval", "route_id": "main"}});
+    send(app, oval).await;
+    send(app, json!("start_ride")).await;
+    let mut farthest = 0.0_f64;
+    for seconds in 1..=120 {
+        bench.ride_for(Duration::from_secs(seconds)).await;
+        let riders = app.race_field().latest().riders.clone();
+        let aside = riders.iter().map(|rider| rider.aside_m.abs());
+        farthest = aside.fold(farthest, f64::max);
+    }
+    let problems = app.worlds().latest().problems.clone();
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+    (farthest, problems)
+}
+
+/// A race is ridden on the road as the world draws it, from its file to the places on the wire.
+#[tokio::test(start_paused = true)]
+async fn a_race_is_ridden_on_the_width_of_its_road() {
+    // A lane of 3 m: a quarter of a metre is left at its edge.
+    let (lane, problems) = farthest_aside(json!(3.0)).await;
+    assert!((1.0..=1.25).contains(&lane), "{lane}");
+    assert_eq!(problems, [""; 0]);
+    // Without a width it is an ordinary road.
+    let (road, problems) = farthest_aside(Value::Null).await;
+    assert!((1.3..=2.5).contains(&road), "{road}");
+    assert_eq!(problems, [""; 0]);
+    // So it is if the width is none.
+    for (said, words) in [(json!(0), "0 m wide"), (json!(3000.0), "3000 m wide")] {
+        let (same, problems) = farthest_aside(said).await;
+        assert_eq!(same, road);
+        assert!(
+            problems.len() == 1 && problems[0].contains(words),
+            "{problems:?}"
+        );
+    }
+}
