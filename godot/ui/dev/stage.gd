@@ -48,12 +48,13 @@ func set_window(window: Vector2i) -> void:
 	set_zoom(zoom)
 
 
-func key(code: Key, ctrl := false, echo := false) -> void:
+## `command` is the key of the system's shortcuts: Ctrl, and Cmd on a Mac.
+func key(code: Key, command := false, echo := false) -> void:
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = code
 		event.physical_keycode = code
-		event.ctrl_pressed = ctrl
+		event.command_or_control_autoremap = command
 		event.pressed = pressed
 		event.echo = echo and pressed
 		push_input(event, true)
