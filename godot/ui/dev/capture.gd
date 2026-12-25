@@ -84,6 +84,11 @@ var _shots := {
 	"race-laps-20": ["replay:race", "ready", _race.bind("most", "")],
 	"race-riders-row": ["replay:race", "ready", _race.bind("loop", "row")],
 	"race-riders-refusal": ["replay:race", "ready", _race.bind("loop", "refusal")],
+	"race-flat-holding": ["replay:race_ride@3396", "ready", _nothing],
+	"race-flat-attack": ["replay:race_ride@18000", "ready", _nothing],
+	"race-flat-paused": ["replay:race_ride@19750", "ready", _nothing],
+	"race-flat-finish": ["replay:race_finish", "ready", _nothing],
+	"race-saved": ["replay:race_saved", "ready", _nothing],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -192,7 +197,11 @@ func _ready() -> void:
 func _shoot(out: String, name_of: String, window: Vector2i, theme: String, zoom: int) -> void:
 	var shot: Array = _shots[name_of]
 	var scene := str(shot[0])
-	var replay: ReplayCore = ReplayCore.new(scene.trim_prefix("replay:")) if scene.begins_with("replay:") else null
+	# "replay:NAME@MS" stops the recording there.
+	var replay: ReplayCore = null
+	if scene.begins_with("replay:"):
+		var said := scene.trim_prefix("replay:")
+		replay = ReplayCore.new(said.get_slice("@", 0), int(said.get_slice("@", 1)) if "@" in said else -1)
 	var stage := Stage.new(window, "mockup" if replay else scene, shot[1], theme, replay)
 	add_child(stage)
 	await stage.frames(3)
