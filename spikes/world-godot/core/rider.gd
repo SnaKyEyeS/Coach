@@ -1,39 +1,38 @@
 class_name Rider
 extends Node3D
 ## A road rider and bike, lofted from cross-sections. Local -z is forward, y up,
-## the tyres touch y = 0. `advance` turns the wheels and pedals the legs.
+## the tyres touch y = 0. `advance` turns the wheels and pedals the legs; how he
+## sits is RiderPose.
 ##
-## Postures: on the hoods; out of the saddle when it is steep and the cadence
-## low; freewheeling, pedals level and back low, on descents or at cadence 0.
 ## Surfaces are named frame, black, shorts, jersey, stripe, skin, helmet, shoe,
 ## rim and shadow (a flat quad under the bike); the world supplies a material
 ## for each.
 
-const WHEEL := 0.34
-const CRANK := 0.17
-const THIGH := 0.45
-const SHIN := 0.45
-const UPPER_ARM := 0.256
-const FOREARM := 0.261
-const BB := Vector3(0, 0.27, 0.0)
-const REAR := Vector3(0, WHEEL, 0.42)
-const FRONT := Vector3(0, WHEEL, -0.60)
-const PELVIS := Vector3(0, 1.0, 0.19)
+const WHEEL := RiderPose.WHEEL
+const BB := RiderPose.BB
+const REAR := RiderPose.REAR
+const FRONT := RiderPose.FRONT
+const PELVIS := RiderPose.PELVIS
+const UPPER_ARM := RiderPose.UPPER_ARM
+const FOREARM := RiderPose.FOREARM
 
-## Pedalling rate in rev/min, if the caller knows it; below 0 it is guessed from
-## the speed.
-var cadence := -1.0
-## Lean into the bend, radians about the direction of travel, for whoever
-## places the rider.
-var roll := 0.0
-## How far the bike is thrown to the side under him when he stands, radians,
-## likewise for whoever places him.
-var throw := 0.0
+## Share of the sides of every tube and ring: below 1 for a rider seen small.
+var detail := 1.0
 
-var _grade := 0.0
-var _bend := 0.0  # curvature of the road, 1/m, positive to the right
-var _stand := 0.0
-var _tuck := 0.0
+var pose := RiderPose.new()
+## See RiderPose.
+var cadence: float:
+	get:
+		return pose.cadence
+	set(value):
+		pose.cadence = value
+var roll: float:
+	get:
+		return pose.roll
+var throw: float:
+	get:
+		return pose.throw
+
 var _hips: Node3D
 var _arms: Array = []  # per side: [upper arm, forearm]
 var _shadow_mat: ShaderMaterial
@@ -41,7 +40,7 @@ var _wheels: Array[Node3D] = []
 var _legs: Array = []  # per side: [thigh, shin, foot, crank, pedal]
 var _upper: Node3D  # everything above the pelvis, so it can sway
 var _chainring: Node3D
-var _angle := 0.9
+var _cassette: Node3D
 var _mats := {}
 var _world: World
 
@@ -61,8 +60,8 @@ func _ready() -> void:
 
 ## The road under him: its gradient and its curvature (1/m, right positive).
 func set_ride(grade: float, bend: float) -> void:
-	_grade = grade
-	_bend = bend
+	pose.grade = grade
+	pose.bend = bend
 
 
 ## Lays the shadow: `to_sun` in world space, on the road plane through
@@ -83,52 +82,42 @@ func cast_shadow(to_sun: Vector3, ground: Transform3D, amount := 1.0) -> void:
 func advance(distance: float, delta: float) -> void:
 	for w in _wheels:
 		w.rotation.x -= distance / WHEEL
-	var speed := distance / delta if delta > 0.0 else 0.0
-	var rpm := cadence
-	if rpm < 0.0:
-		rpm = 0.0 if speed < 0.3 or _grade < -0.04 else clampf(52.0 + speed * 4.2, 55.0, 96.0)
-	var coasting := speed > 2.0 and rpm < 1.0
-	var standing := speed > 0.3 and _grade > 0.08 and rpm > 1.0 and rpm < 75.0
-	var ease := 1.0 - exp(-delta * 3.0)
-	_stand = lerpf(_stand, 1.0 if standing else 0.0, ease)
-	_tuck = lerpf(_tuck, 1.0 if coasting else 0.0, ease)
-	_angle = fmod(_angle + delta * TAU * rpm / 60.0, TAU)
-	if coasting:
-		# The cranks come to rest level.
-		_angle = lerp_angle(_angle, 0.0 if cos(_angle) > 0.0 else PI, ease)
-	_chainring.rotation.x = -_angle
-	var effort := clampf(rpm / 90.0, 0.0, 1.0)
-	# The hips rock and the shoulders answer them.
-	var rock := sin(_angle) * effort
-	var lean := atan(speed * speed * _bend / 9.81)
-	roll = lerpf(roll, clampf(lean, -0.3, 0.3), ease)
-	# Out of the saddle the bike is thrown from side to side under him.
-	throw = sin(_angle) * 0.085 * _stand
-	var rise := Vector3(-throw * 0.6, 0.14, -0.17) * _stand
-	_hips.position = rise
-	# The trunk turns about the hips: lower when freewheeling, up when standing.
-	var turn := Basis.from_euler(Vector3(-0.13 * _tuck + 0.06 * _stand, rock * 0.02, -rock * 0.028 - throw * 0.5))
-	var sway := Vector3(rock * 0.008, absf(cos(_angle)) * 0.006 * effort, 0)
-	_upper.transform = Transform3D(turn, PELVIS + rise + sway - turn * PELVIS)
+	pose.advance(distance, delta)
+	_chainring.rotation.x = -pose.angle
+	var at := pose.parts()
+	_hips.position = at[RiderPose.Part.HIPS].origin
+	_upper.transform = at[RiderPose.Part.UPPER]
 	for i in 2:
-		var x := -1.0 if i == 0 else 1.0
-		var shoulder := _upper.transform * Vector3(0.162 * x, 1.325, -0.245)
-		var hand := Vector3(0.198 * x, 0.945, -0.55)
-		_reach(_arms[i][0], _arms[i][1], shoulder, hand, UPPER_ARM, FOREARM, Vector3(x, -0.45, 0.25))
-	for i in 2:
-		var x := -1.0 if i == 0 else 1.0
-		var a := _angle + PI * i
-		# As the angle grows the pedal goes over the top forwards, towards -z.
-		var pedal := BB + Vector3(0.135 * x, sin(a) * CRANK, cos(a) * CRANK)
-		var hip := PELVIS + rise + Vector3(0.092 * x + rock * 0.008, -0.02 - x * rock * 0.012, -0.02)
-		# The foot tips toe-down at the bottom and behind.
-		var tip := 0.28 + 0.22 * cos(a + 0.6)
-		var sole := Basis(Vector3.RIGHT, -tip)
-		var ankle := pedal + sole * Vector3(0, 0.1, 0.09)
-		_reach(_legs[i][0], _legs[i][1], hip, ankle, THIGH, SHIN, Vector3(x * 0.12, 0, -1))
-		_legs[i][2].transform = Transform3D(sole, pedal)
-		_aim(_legs[i][3], BB + Vector3(0.085 * x, 0, 0), pedal - Vector3(0.04 * x, 0, 0))
-		_legs[i][4].position = pedal
+		for k in 2:
+			(_arms[i][k] as Node3D).transform = at[RiderPose.Part.ARMS + 2 * i + k]
+		for k in 4:
+			(_legs[i][k] as Node3D).transform = at[RiderPose.Part.LEGS + 5 * i + k]
+		(_legs[i][4] as Node3D).position = at[RiderPose.Part.LEGS + 5 * i + 4].origin
+
+
+## The geometry alone, unmerged and in no tree, for riders drawn as a field:
+## the node of each part in the order of RiderPose.Part, its meshes its
+## children, their materials named by surface. The caller frees this rider.
+func shape() -> Array[Node3D]:
+	_bike()
+	_body()
+	var body := Node3D.new()
+	for child in get_children():
+		if child is MeshInstance3D:
+			remove_child(child)
+			body.add_child(child)
+	# The cassette is a part of its own only for the sake of its place.
+	for child: MeshInstance3D in _cassette.get_children():
+		_cassette.remove_child(child)
+		child.position += _cassette.position
+		body.add_child(child)
+	add_child(body)
+	var parts: Array[Node3D] = [body, _wheels[0], _wheels[1], _chainring, _hips, _upper]
+	for arm: Array in _arms:
+		parts.append_array(arm)
+	for leg: Array in _legs:
+		parts.append_array(leg)
+	return parts
 
 
 # --- the bike ---------------------------------------------------------------
@@ -163,16 +152,16 @@ func _bike() -> void:
 	# Bottle, chainring, cassette, chain, rear mech.
 	_rod(BB.lerp(head_low, 0.3) + Vector3(0, 0.075, 0.01), BB.lerp(head_low, 0.68) + Vector3(0, 0.075, 0.01), 0.038, 0.034, "stripe")
 	_chainring = Node3D.new()
-	_chainring.position = BB + Vector3(0.055, 0, 0)
+	_chainring.position = RiderPose.CHAINRING_AT
 	add_child(_chainring)
 	_disc(_chainring, 0.078, 0.1, "black")
 	for k in 4:
 		var a := PI * 0.5 * k
 		_rod(Vector3.ZERO, Vector3(0, cos(a), sin(a)) * 0.085, 0.009, 0.008, "black", _chainring)
-	var cassette := Node3D.new()
-	cassette.position = REAR + Vector3(0.05, 0, 0)
-	add_child(cassette)
-	_disc(cassette, 0.02, 0.055, "rim")
+	_cassette = Node3D.new()
+	_cassette.position = REAR + Vector3(0.05, 0, 0)
+	add_child(_cassette)
+	_disc(_cassette, 0.02, 0.055, "rim")
 	for y in [1.0, -1.0]:
 		_rod(BB + Vector3(0.055, 0.098 * y, 0), REAR + Vector3(0.05, 0.05 * y - (0.05 if y < 0 else 0.0), 0), 0.005, 0.005, "black")
 	_rod(REAR + Vector3(0.05, -0.02, 0.0), REAR + Vector3(0.055, -0.14, 0.01), 0.014, 0.012, "black")
@@ -274,30 +263,6 @@ func _at(y: float, rx: float, rz: float, back := 0.0) -> Array:
 	return [Vector3(0, y, back), rx, rz]
 
 
-## Two bones from `root` to `end`, the joint between them bent towards `pole`.
-func _reach(first: Node3D, second: Node3D, root: Vector3, end: Vector3, a: float, b: float, pole: Vector3) -> void:
-	var to := end - root
-	var reach := minf(to.length(), a + b - 0.004)
-	var dir := to.normalized()
-	var along := (a * a - b * b + reach * reach) / (2.0 * reach)
-	var out := sqrt(maxf(a * a - along * along, 0.0))
-	var bend := (pole - dir * dir.dot(pole)).normalized()
-	var joint := root + dir * along + bend * out
-	_aim(first, root, joint)
-	_aim(second, joint, root + dir * reach)
-
-
-## Turns a limb's local +y from `a` towards `b`, its x staying sideways.
-func _aim(node: Node3D, a: Vector3, b: Vector3) -> void:
-	var y := (b - a).normalized()
-	var x := (Vector3.RIGHT - y * y.x).normalized()
-	var basis := Basis(x, y, x.cross(y))
-	# Cranks are unit rods stretched to length; limbs keep their own.
-	if node.get_child(0).has_meta("unit"):
-		basis.y *= a.distance_to(b)
-	node.transform = Transform3D(basis, a)
-
-
 # --- meshes -------------------------------------------------------------------
 
 func _mat(name: String) -> Material:
@@ -314,9 +279,14 @@ func _mesh(mesh: Mesh, mat: String, parent: Node3D) -> MeshInstance3D:
 	return mi
 
 
+func _sides(full: int) -> int:
+	return full if detail >= 1.0 else maxi(roundi(full * detail), 3)
+
+
 ## A skin over elliptical rings [centre, half width, half depth], each square to
 ## the path through the centres, closed at both ends.
 func _loft(parent: Node3D, mat: String, rings: Array, sides: int) -> MeshInstance3D:
+	sides = _sides(sides)
 	var v := PackedVector3Array()
 	var nor := PackedVector3Array()
 	var idx := PackedInt32Array()
@@ -358,11 +328,9 @@ func _loft(parent: Node3D, mat: String, rings: Array, sides: int) -> MeshInstanc
 	return _mesh(mesh, mat, parent)
 
 
-## A straight tube; a rod from the origin to (0, 1, 0) may be stretched by _aim.
+## A straight tube.
 func _rod(a: Vector3, b: Vector3, ra: float, rb: float, mat: String, parent: Node3D = self, sides := 10) -> void:
-	var mi := _loft(parent, mat, [[a, ra, ra], [b, rb, rb]], sides)
-	if a == Vector3.ZERO and b == Vector3(0, 1, 0):
-		mi.set_meta("unit", true)
+	_loft(parent, mat, [[a, ra, ra], [b, rb, rb]], sides)
 
 
 func _path(points: Array, radius: float, mat: String, parent: Node3D = self) -> void:
@@ -376,8 +344,8 @@ func _ball(parent: Node3D, at: Vector3, radius: Vector3, mat: String) -> void:
 	var m := SphereMesh.new()
 	m.radius = 1.0
 	m.height = 2.0
-	m.radial_segments = 16
-	m.rings = 10
+	m.radial_segments = _sides(16)
+	m.rings = _sides(10)
 	var mi := _mesh(m, mat, parent)
 	mi.position = at
 	mi.scale = radius
@@ -394,7 +362,7 @@ func _ring(parent: Node3D, inner: float, outer: float, half: float, mat: String)
 	var idx := PackedInt32Array()
 	var mid := (inner + outer) * 0.5
 	var profile := [Vector2(outer, 0), Vector2(mid, half), Vector2(inner, 0), Vector2(mid, -half)]
-	var seg := 48
+	var seg := _sides(48)
 	for i in seg:
 		var a := TAU * i / seg
 		var d := Vector3(0, cos(a), sin(a))
@@ -422,7 +390,6 @@ func _ring(parent: Node3D, inner: float, outer: float, half: float, mat: String)
 ## one for every rod and ball: a third of the draw calls.
 func _merge(part: Node3D) -> void:
 	var groups := {}  # material -> [vertices, normals, indices]
-	var unit := false
 	for child in part.get_children():
 		if not child is MeshInstance3D:
 			_merge(child)
@@ -440,7 +407,6 @@ func _merge(part: Node3D) -> void:
 			g[1].append((turn * n).normalized())
 		for i: int in source[Mesh.ARRAY_INDEX]:
 			g[2].append(first + i)
-		unit = unit or mi.has_meta("unit")
 		part.remove_child(mi)
 		mi.free()
 	if groups.is_empty():
@@ -456,8 +422,6 @@ func _merge(part: Node3D) -> void:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 	var merged := MeshInstance3D.new()
 	merged.mesh = mesh
-	if unit:
-		merged.set_meta("unit", true)
 	part.add_child(merged)
 	part.move_child(merged, 0)
 	var all := PackedVector3Array()
@@ -487,7 +451,7 @@ func _silhouettes(part: Node3D) -> void:
 			shade.material_override = _shadow_mat
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			shade.extra_cull_margin = 4.0  # it lies away from its mesh
-			# Beside the mesh, after it: _aim stretches a crank by its part.
+			# Beside the mesh, after it, and moving with its part.
 			part.add_child(shade)
 		elif child is Node3D and not child is MeshInstance3D:
 			_silhouettes(child)
