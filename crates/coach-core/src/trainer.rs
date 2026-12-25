@@ -6,7 +6,10 @@
 /// KICKR CORE 2 with a Zwift Cog. How much hangs on each is said beside it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrainerFigures {
-    /// The mass it moves up a slope, in kg. Default 80, an assumption. In virtual gears the
+    /// The mass it moves up a slope, in kg: rider and bicycle as the trainer imagines them,
+    /// whoever sits on it. FTMS can neither ask for it nor set it. Default 80, an assumption
+    /// which the power of a KICKR CORE 2 fitted within some percent on the first rides. Some
+    /// trainers may keep a weight that another app has set (unverified). In virtual gears the
     /// trim corrects it, in either direction, by the power meter.
     pub mass: f64,
     /// Mass of its flywheel as felt at the speed of its wheel, in kg. Speeding up the legs
@@ -15,11 +18,10 @@ pub struct TrainerFigures {
     /// which gave 56 to 69, where ERG mode had shown 24 to 27.
     ///
     /// For the bound on a rising load it matters only where the trainer's speed is missing or
-    /// cannot be true. There a trainer with a lighter flywheel is the dangerous side: the wind
-    /// of a lost wheel, bounded to some 110 W within a second at 62 kg, came to 118 W on one
-    /// with 40 kg, 145 with 20, 198 with 10 and 253 with 5 (simulated, a rider who surges by
-    /// 320 W; another simulation gave 157 with 10 and 207 with 5). A heavier one is safe, the wind only comes a little later. So for a trainer of
-    /// which nothing is known, less would be the safer figure for that case, and the wrong one
+    /// cannot be true. There a trainer with a lighter flywheel than this is the dangerous side:
+    /// its wheel gains speed faster than is reckoned, and a lost wheel's wind comes faster than
+    /// the bound allows. With a heavier one it only comes a little later. So for a trainer of
+    /// which nothing is known less would be the safer figure for that case, and the wrong one
     /// for the trim of the only trainer that was measured.
     pub flywheel: f64,
     /// The least force of its brake, in newtons, whatever road it has. Default 8: told a road

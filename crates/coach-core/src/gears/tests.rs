@@ -30,7 +30,17 @@ fn riding() -> RidingParameters {
 
 impl Bench {
     fn new(config: GearsConfig, plant: RoadPlantConfig, grade: f32) -> Self {
-        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
+        Self::on(trainer(), config, plant, grade)
+    }
+
+    /// With what is known of the trainer.
+    fn on(
+        trainer: TrainerFigures,
+        config: GearsConfig,
+        plant: RoadPlantConfig,
+        grade: f32,
+    ) -> Self {
+        let mut gears = VirtualGears::new(config, trainer, riding(), Instant(0));
         gears.begin(alone(grade), MetresPerSecond(0.0), Instant(0));
         gears.take_shifts();
         Self {
@@ -478,6 +488,47 @@ fn the_trim_is_bounded_and_slow() {
     assert!(before < 0.61, "{before}");
 }
 
+/// The mass that a trainer assumes is made up for if it is known: the pedals feel the same, also
+/// while a load grows, and its wheel is reckoned to be as fast.
+#[test]
+fn the_pedals_do_not_feel_the_mass_that_a_trainer_assumes() {
+    let on = |mass: f64| {
+        let figures = TrainerFigures { mass, ..trainer() };
+        let plant = RoadPlantConfig {
+            mass,
+            ..RoadPlantConfig::default()
+        };
+        let mut bench = Bench::on(figures, GearsConfig::default(), plant, 4.0);
+        bench.put_in(34, 27);
+        let mut felt = Vec::new();
+        for second in 0..80 {
+            if second == 60 {
+                bench.gears.shift(4);
+            }
+            bench.gears.effort(bench.plant.power(), Instant(bench.now));
+            bench.second();
+            let speed = f64::from(bench.plant.speed().0);
+            let wheel = bench
+                .gears
+                .wheel
+                .reckoned()
+                .map_or(0.0, |wheel| wheel.least);
+            felt.push((force(&bench.asked, speed, mass), wheel));
+        }
+        felt
+    };
+    let usual = on(80.0);
+    assert!(usual.last().is_some_and(|(_, wheel)| *wheel > 3.0));
+    for mass in [70.0, 95.0] {
+        for (second, (one, other)) in on(mass).iter().zip(&usual).enumerate() {
+            let of = format!("{mass} kg, second {second}: {one:?} {other:?}");
+            // A slope is told in steps of 0.1 %.
+            assert!((one.0 - other.0).abs() < 0.9, "force, {of}");
+            assert!((one.1 - other.1).abs() < 0.15, "wheel, {of}");
+        }
+    }
+}
+
 #[test]
 fn the_real_gear_is_measured() {
     for development in [5.2, 7.5, 9.0] {
@@ -660,17 +711,32 @@ fn a_shift_down_never_adds_load() {
 /// for that.
 #[test]
 fn slowing_legs_do_not_teach_the_trim() {
-    let mut bench = Bench::synchro(RoadPlantConfig::default(), 4.0);
-    bench.put_in(34, 27);
-    bench.run(120);
-    bench.gears.shift(2);
-    for _ in 0..60 {
-        bench.second();
-        assert!(
-            (bench.gears.trim() - 1.0).abs() < 0.05,
-            "{}",
-            bench.gears.trim()
-        );
+    // On the usual trainer, and on one with a heavier flywheel that is known.
+    for flywheel in [62.0, 120.0] {
+        let figures = TrainerFigures {
+            flywheel,
+            ..trainer()
+        };
+        let plant = RoadPlantConfig {
+            flywheel,
+            ..RoadPlantConfig::default()
+        };
+        let mut bench = Bench::on(figures, GearsConfig::default(), plant, 4.0);
+        bench.put_in(34, 27);
+        bench.run(120);
+        bench.gears.shift(2);
+        let mut readings = 0;
+        for _ in 0..60 {
+            bench.second();
+            let trim = bench.gears.trim();
+            assert!((trim - 1.0).abs() < 0.05, "{trim}, {flywheel} kg");
+            if let Some(reading) = bench.gears.take_trim_reading() {
+                let off = reading.measured / reading.expected;
+                assert!((off - 1.0).abs() < 0.06, "{off}, {flywheel} kg");
+                readings += 1;
+            }
+        }
+        assert!(readings > 3, "{readings}");
     }
 }
 

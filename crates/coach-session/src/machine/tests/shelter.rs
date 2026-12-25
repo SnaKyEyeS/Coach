@@ -1233,3 +1233,44 @@ fn a_light_flywheel_is_reckoned_with_if_it_is_known() -> TestResult {
     }
     Ok(())
 }
+
+/// With real gears the trainer makes the slope for the mass that it assumes, whoever rides. A
+/// rider of another weight gets the same roads at the same moments, also from a trainer whose
+/// speed cannot be believed, when a wheel is lost where the road goes up.
+#[test]
+fn with_real_gears_the_riders_weight_does_not_change_the_road() -> TestResult {
+    let roads = |mass: f64, meter: Speedometer, after: f64, more: f32| -> Outcome<_> {
+        let lost_at = 60.05;
+        let played = PlayedShelter::new([(lost_at, 0.65), (lost_at + 0.7, 0.0)]);
+        let mut config = in_a_bunch(played, false);
+        config.riding.mass = mass;
+        // So fast that all of the wind is far more than may come at once.
+        let plant = RoadPlantConfig {
+            power: 500.0,
+            ..rider()
+        };
+        let mut bunch = Bunch::new(PlayedShelter::default(), plant, false)?;
+        let mode = RideMode::slope(GradePercent(2.0));
+        bunch.bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        bunch.bench.command(RideCommand::Start);
+        bunch.speedometer = meter;
+        bunch.until(lost_at + after);
+        bunch.bench.command(RideCommand::AdjustSlope(more));
+        bunch.until(lost_at + 15.0);
+        Ok(bunch.roads())
+    };
+    for meter in [Speedometer::Right, Speedometer::Stuck(0.0)] {
+        for after in [0.0, 0.5, 1.0, 1.5] {
+            // A gentle rise leaves some of the bound to the wind, a steep one nothing.
+            for more in [0.1, 0.2, 1.0, 5.0] {
+                let usual = roads(80.0, meter, after, more)?;
+                assert!(usual.len() > 5);
+                for mass in [60.0, 105.0] {
+                    let of = format!("{mass} kg, {meter:?}, {more} % after {after} s");
+                    assert_eq!(roads(mass, meter, after, more)?, usual, "{of}");
+                }
+            }
+        }
+    }
+    Ok(())
+}

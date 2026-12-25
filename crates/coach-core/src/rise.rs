@@ -194,9 +194,15 @@ const STEP: f64 = 0.1;
 /// 1.17: what is left there, 1.6 in speed being 4 in power, is for a power meter that reads too
 /// much, for a while or for a moment, which the reckoned wheel cannot tell from a rider.
 ///
-/// The price: a trainer that brakes for its true speed and tells down to 0.63 of it is believed,
-/// and the wind of a lost wheel can be there four times as fast as it should. No trainer that
-/// does so is known; what is known to happen is a speed that stands still, is 0, or is not told.
+/// The price: a trainer that brakes for its true speed and tells down to 0.63 of it is believed.
+/// The wind of a lost wheel then raises the load by up to 210 W within a second at 40 km/h and
+/// 380 at 50, where the bound means some 110. One that also brakes by the speed it tells, as with
+/// a wrong wheel size, makes little of that. No trainer that does the former is known; what is
+/// known to happen is a speed that stands still, is 0, or is not told.
+///
+/// Tried and left out: a floor under a speed that is believed, a wheel reckoned against this
+/// many times the force. It halves the 380 W, but after a power meter has read far too much it
+/// lifts a true speed, and the wind comes 0.5 to 3 s later.
 pub const MOST_OFF: f64 = 1.6;
 
 /// Between which speeds a wheel is that is reckoned on from its energy, in m/s. What it had
