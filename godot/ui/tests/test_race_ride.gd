@@ -52,10 +52,12 @@ class View extends Control:
 		paused = false
 
 
-func _race(scene := "race_ride", at_ms := -1) -> Stage:
+func _race(scene := "race_ride", at_ms := -1, change := Callable()) -> Stage:
 	close()
 	_replay = ReplayCore.new(scene, at_ms)
 	RaceStates.in_world(_replay)
+	if change.is_valid():
+		change.call(_replay)
 	_stage = Stage.new(Vector2i(1920, 1080), "mockup", "ready", "dark", _replay)
 	add_child(_stage)
 	await _stage.frames(8)
@@ -95,7 +97,7 @@ func test_the_race_stands_where_the_rail_did_in_the_core_s_words() -> void:
 
 
 func test_the_power_that_holds_the_wheel_is_the_target_and_the_card_keeps_its_size() -> void:
-	await _race("race_ride", 3500)
+	await _race("race_ride", 3500, RaceStates.holding)
 	var card := _layout().power
 	var race: Dictionary = _live().race
 	equal([card.target_word, card.target], ["TO HOLD", str(int(race.wheel.hold_power_w))], "to hold")

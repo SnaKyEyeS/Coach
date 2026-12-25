@@ -193,6 +193,17 @@ static func in_world(replay: ReplayCore, world := "holloway") -> void:
 	replay.set_area("ride_setup", setup)
 
 
+## Plays the recorded ride on to the first moment at which he holds a wheel: only then
+## does the core tell a power to hold.
+static func holding(replay: ReplayCore) -> void:
+	var is_held := replay.play_until(func(core: ReplayCore) -> bool:
+		var ride: Variant = core.state("live_ride").get("live_ride", {}).get("ride")
+		if ride == null or ride.get("race") == null or ride.race.wheel == null:
+			return false
+		return ride.race.wheel.hold_power_w != null)
+	assert(is_held, "the recorded race has no moment at which he holds a wheel")
+
+
 ## Changes `live_ride.ride` in place with `change` and tells it.
 static func edit_live(replay: ReplayCore, change: Callable) -> void:
 	var state := _of(replay, "live_ride")

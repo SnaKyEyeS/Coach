@@ -168,7 +168,8 @@ func test_before_the_start_the_field_is_counted_and_nothing_has_happened() -> vo
 
 
 func test_no_power_to_hold_while_the_core_tells_none() -> void:
-	await _race()
+	await _race(3500, RaceStates.holding)
+	check(not _layout().power.target.is_empty(), "a power to hold while the core tells one")
 	RaceStates.edit_live(_replay, func(live: Dictionary) -> void:
 		live.race.wheel.hold_power_w = null)
 	await _stage.frames(5)

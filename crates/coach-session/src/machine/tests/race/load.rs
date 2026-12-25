@@ -167,6 +167,15 @@ impl Raced {
         Ok(false)
     }
 
+    /// For a script that cannot go on without a wheel, in a race known to give one.
+    fn on_a_wheel(&mut self, seconds: usize, at_most: u32) -> TestResult {
+        if self.finds_a_wheel(seconds, at_most)? {
+            Ok(())
+        } else {
+            Err(format!("no wheel after {at_most} s").into())
+        }
+    }
+
     fn rests_at(&self, at: u64) -> bool {
         let second = (at.max(1) - 1) / 1000;
         self.gave.get(second as usize) == Some(&None)
@@ -731,7 +740,7 @@ fn after_his_own_finish_nothing_wrong_is_learned() -> TestResult {
 #[ignore = "prints tables, checks nothing"]
 fn show_the_first_trial() -> TestResult {
     for with_gears in [true, false] {
-        let (mut raced, [on_purpose, coasting, pedalling]) = a_trial_with_wheels(4, with_gears)?;
+        let (raced, [on_purpose, coasting, pedalling]) = a_trial_with_wheels(4, with_gears)?;
         println!("\nWith virtual gears: {with_gears}. Let go on purpose at {on_purpose} s:");
         println!("{}", raced.table(on_purpose - 3, on_purpose + 30));
         println!("Legs at rest from {coasting} to {pedalling} s:");
