@@ -281,10 +281,13 @@ impl Race {
             .collect();
         let mut wishes = Vec::with_capacity(riders.len());
         for (me, rider) in riders.iter().enumerate() {
+            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             let sight = Sight {
                 me,
                 riders: &seen,
                 groups: &groups,
+                // The person chooses for himself whom he rides behind.
+                slowest_mps: bot.as_ref().map_or(0.0, |bot| bot.slowest_mps(now_s)),
             };
             let at = Moment {
                 sight,
@@ -297,7 +300,6 @@ impl Race {
                 },
                 now_s,
             };
-            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             wishes.push(match bot {
                 Some(bot) => {
                     if is_time_to_think {
