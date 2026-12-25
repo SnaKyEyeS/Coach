@@ -5,6 +5,7 @@
 	"route": "route.json",
 	"length_m": 28382,
 	"climb_m": 680,
+	"road_width_m": 3.0,
 	"landmarks": [
 		{
 			"name": "The rim",
