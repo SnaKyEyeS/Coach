@@ -41,6 +41,8 @@ const REACH := 2  ## buckets searched each way: beyond that the profile is level
 ## Where the grid is sunk far out, on one side of the road: [the road's point,
 ## the way out, how far].
 var opened: Array = []
+## Road points about which the grid is left as it first was (wall.gd KEPT).
+var kept := PackedVector2Array()
 var water := PackedVector2Array()
 var neck := PackedVector2Array()
 var edge: Callable  ## x -> the White Rim's edge, z
@@ -133,6 +135,13 @@ func _road_height(p: Vector2) -> float:
 	return near_road(p).y
 
 
+func _is_kept(p: Vector2) -> bool:
+	for q: Vector2 in kept:
+		if p.distance_squared_to(q) < 3600.0:
+			return true
+	return false
+
+
 ## What a thing stands on.
 func height(x: float, z: float) -> float:
 	var road := near_road(Vector2(x, z))
@@ -158,7 +167,7 @@ func ground(x: float, z: float) -> float:
 	# By the water the sunk strip would fill with it: just under the floor there.
 	var deep := 1.5 if road.y < -262.0 else SUNK
 	# And where it stands high, out to where the cliff over the shelf hides it.
-	if road.x < CLEAR or (road.x < HIDDEN and natural > road.y + 3.0):
+	if road.x < CLEAR or (road.x < HIDDEN and natural > road.y + 3.0 and not _is_kept(Vector2(x, z))):
 		return minf(natural, road.y - deep)
 	for o: Array in opened:
 		var to: Vector2 = Vector2(x, z) - o[0]
@@ -253,7 +262,7 @@ func _vertex(x: float, z: float, cell: float) -> Vector3:
 	# and out and up and down, or they are ruled.
 	var road := near_road(p).x
 	# Cliffs only: on the flats what stands on the ground would be buried.
-	if road > CLEAR + cell and road < 140.0 and d > 12.0 and y > -258.0:
+	if road > CLEAR + cell and road < 140.0 and d > 12.0 and y > -258.0 and not _is_kept(p):
 		var jag := Vector2(_noise(p / 11.0, 71), _noise(p / 11.0, 73)) - Vector2(0.5, 0.5)
 		p += jag * cell * 0.45
 		y = ground(p.x, p.y) + (_noise(p / 9.0, 75) - 0.5) * 5.0

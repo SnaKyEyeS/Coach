@@ -24,29 +24,31 @@ const BEDS := 0.2
 const TOP := 0.05  ## the ground behind the wall
 const TALUS := 0.12
 
-## What a stretch is like: columns `width` m wide, `cleft` how often two are
-## parted, `depth` m, `uneven` how much their tops differ, `talus` how much has
-## fallen, `beds` the share of the height in soft banded rock, `bowl` m the
-## middle of the stretch stands back.
+## Every stretch is the same rock, cut into the same columns (_columns); what
+## differs is how deep its clefts are (`depth`), how far its columns stand in
+## and out (`relief`), how much their tops differ (`uneven`), how much has
+## fallen (`talus`) and how far its middle stands back (`bowl`, m).
 const KINDS := {
-	"broken": {"width": [2.4, 12.4], "cleft": 0.5, "depth": [1.4, 4.0], "uneven": 1.0, "talus": 1.0, "beds": 0.0, "bowl": 0.0},
-	"tall": {"width": [9.0, 22.0], "cleft": 0.25, "depth": [1.0, 2.5], "uneven": 0.35, "talus": 0.9, "beds": 0.0, "bowl": 0.0},
-	"towers": {"width": [2.5, 7.0], "cleft": 0.85, "depth": [3.0, 8.0], "uneven": 2.2, "talus": 1.5, "beds": 0.0, "bowl": 0.0},
-	"beds": {"width": [7.0, 16.0], "cleft": 0.3, "depth": [1.0, 2.0], "uneven": 0.5, "talus": 0.8, "beds": 0.3, "bowl": 0.0},
-	"bowl": {"width": [5.0, 13.0], "cleft": 0.45, "depth": [1.2, 3.0], "uneven": 0.6, "talus": 1.8, "beds": 0.0, "bowl": 15.0},
+	"broken": {"depth": 1.0, "relief": 1.0, "uneven": 1.0, "talus": 1.0, "bowl": 0.0},
+	"tall": {"depth": 0.9, "relief": 0.8, "uneven": 0.5, "talus": 0.8, "bowl": 0.0},
+	"towers": {"depth": 1.5, "relief": 1.25, "uneven": 1.8, "talus": 1.4, "bowl": 0.0},
+	"bowl": {"depth": 1.0, "relief": 1.0, "uneven": 0.8, "talus": 1.6, "bowl": 13.0},
 }
 ## [from m of the lap, the left side's kind, the right side's]: by the river
 ## from the wash to the climb's black streaks, then up the climb's named places.
 const STRETCHES := [
 	[0.0, "broken", "broken"], [2100.0, "tall", "tall"], [2900.0, "broken", "broken"], [3900.0, "towers", "towers"],
-	[4600.0, "tall", "tall"], [8600.0, "beds", "broken"], [9500.0, "tall", "tall"], [10500.0, "broken", "broken"],
-	[11450.0, "towers", "tall"], [12350.0, "bowl", "tall"], [12900.0, "tall", "beds"], [13600.0, "towers", "broken"],
-	[14350.0, "bowl", "tall"], [15150.0, "beds", "towers"], [15900.0, "tall", "bowl"], [16800.0, "towers", "beds"],
-	[17500.0, "tall", "towers"], [18150.0, "beds", "broken"], [18800.0, "broken", "bowl"], [19500.0, "tall", "tall"],
-	[21000.0, "broken", "broken"], [22700.0, "towers", "towers"], [23150.0, "beds", "beds"], [23700.0, "towers", "towers"],
-	[24200.0, "bowl", "bowl"], [24650.0, "broken", "broken"], [25200.0, "tall", "tall"], [25700.0, "towers", "towers"],
+	[4600.0, "tall", "tall"], [8600.0, "broken", "broken"], [9500.0, "tall", "tall"], [10500.0, "broken", "broken"],
+	[11450.0, "towers", "tall"], [12350.0, "bowl", "tall"], [12900.0, "broken", "broken"], [13600.0, "towers", "broken"],
+	[14350.0, "bowl", "tall"], [15150.0, "broken", "towers"], [15900.0, "tall", "bowl"], [16800.0, "towers", "broken"],
+	[17500.0, "tall", "towers"], [18150.0, "broken", "broken"], [19500.0, "tall", "tall"],
+	[21000.0, "broken", "broken"], [22700.0, "towers", "towers"], [23150.0, "broken", "broken"], [23700.0, "towers", "towers"],
+	[24200.0, "broken", "broken"], [25200.0, "tall", "tall"], [25700.0, "towers", "towers"],
 	[26100.0, "broken", "broken"],
 ]
+## Here the wall is as first built, its low soft beds at the foot and nothing
+## fallen: the blocks close beside the climb about 19.2 km.
+const KEPT := [18750.0, 19650.0]
 ## Side canyons: [from m, to m, side]; each opens `MOUTH` m back into the rock.
 const MOUTHS := [[12060.0, 12100.0, -1.0], [13950.0, 13984.0, -1.0], [16420.0, 16470.0, 1.0],
 	[17330.0, 17356.0, 1.0]]
@@ -73,14 +75,6 @@ static func set_back(s: float, side: float) -> float:
 		if m[2] == side:
 			back += MOUTH * smoothstep(float(m[0]) - FLANK, float(m[0]) + 3.0, s) * (1.0 - smoothstep(float(m[1]) - 3.0, float(m[1]) + FLANK, s))
 	return back
-
-
-## The share of soft beds at `s`, easing over thirty metres at a stretch's ends.
-static func _beds(s: float, side: float) -> float:
-	var out := 0.0
-	for o: float in [-24.0, -8.0, 8.0, 24.0]:
-		out += float(stretch(s + o, side)[0].beds) * 0.25
-	return out
 
 
 ## The runs of one side: each an Array of [s, height] at every GRID where the
@@ -128,41 +122,61 @@ static func _columns(from: float, to: float, side: float, rng: RandomNumberGener
 	var s := from
 	var before := 0.0
 	while s < to:
-		var kind: Dictionary = stretch(s, side)[0]
-		var w := lerpf(kind.width[0], kind.width[1], pow(rng.randf(), 1.6))
+		var w := 2.4 + pow(rng.randf(), 2.0) * 10.0
 		var end := minf(s + w, to)
 		var back := rng.randf_range(-1.8, 1.8)
-		var top := 0.5 + (rng.randf() - 0.5) * float(kind.uneven)
+		var top := rng.randf()
 		var tone := rng.randf()
-		if not out.is_empty() and rng.randf() < float(kind.cleft):
+		# The kind scales what was drawn and draws nothing of its own, so one
+		# stretch's character leaves the next one's columns where they were.
+		var kind: Dictionary = stretch(s, side)[0]
+		back *= float(kind.relief)
+		top = 0.5 + (top - 0.5) * float(kind.uneven)
+		if not out.is_empty() and rng.randf() < 0.5:
 			# A cleft between two columns, narrow and deep.
-			var depth := rng.randf_range(kind.depth[0], kind.depth[1])
+			var depth := rng.randf_range(1.4, 4.0) * float(kind.depth)
 			out.append([s, maxf(back, before) + depth, top * 0.5, tone * 0.3])
 			clefts.append([s, depth])
 		out.append([s + 0.25, back, top, tone])
-		# Sections close enough together for the talus to take its shape.
-		var cuts := floori((end - s) / 4.5)
-		for c in cuts:
-			var at := s + (end - s) * (c + rng.randf_range(0.6, 1.4)) / (cuts + 1)
-			out.append([at, back + rng.randf_range(-0.6, 0.4), top + rng.randf_range(-0.1, 0.1), tone])
+		if end - s > 5.0:
+			var at := s + (end - s) * rng.randf_range(0.3, 0.7)
+			out.append([at, back + rng.randf_range(-0.7, 0.5), top + rng.randf_range(-0.1, 0.1), tone])
 		out.append([maxf(end - 0.25, s + 0.3), back + rng.randf_range(-0.3, 0.3), top, tone])
 		before = back
 		s = end
-	# A side canyon's corners want sections of their own.
+	# A side canyon's flanks are cut into ribs like any wall.
 	for m: Array in MOUTHS:
 		if m[2] != side:
 			continue
-		# The flanks are cut into ribs like any wall.
+		var own := RandomNumberGenerator.new()
+		own.seed = int(m[0])
 		var at := float(m[0]) - FLANK
 		while at < float(m[1]) + FLANK:
 			if at > from and at < to and (at < float(m[0]) + 3.0 or at > float(m[1]) - 3.0):
-				var deep := rng.randf_range(-2.2, 2.2)
-				out.append([at, deep, rng.randf(), rng.randf()])
+				var deep := own.randf_range(-2.2, 2.2)
+				out.append([at, deep, own.randf(), own.randf()])
 				if deep > 0.8:
 					clefts.append([at, deep])
-			at += rng.randf_range(1.2, 2.6)
+			at += own.randf_range(1.2, 2.6)
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	return out
+	# Sections close enough together for the talus to take its shape: on the
+	# line between their neighbours, so the face is the same.
+	var close: Array = []
+	for i in out.size():
+		if i > 0:
+			var a: Array = out[i - 1]
+			var b: Array = out[i]
+			var cuts := floori((float(b[0]) - float(a[0])) / 4.0)
+			for c in cuts:
+				var t := (c + 1.0) / (cuts + 1.0)
+				if not _kept(lerpf(a[0], b[0], t)):
+					close.append([lerpf(a[0], b[0], t), lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), a[3]])
+		close.append(out[i])
+	return close
+
+
+static func _kept(s: float) -> bool:
+	return s > float(KEPT[0]) and s < float(KEPT[1])
 
 
 ## [vertices, normals, colours, indices, uvs] per piece; `side` is -1 or 1,
@@ -196,17 +210,21 @@ static func pieces(run: Array, side: float, frame: Callable, natural: Callable, 
 		# wall next to nothing under its sound faces.
 		var fallen := 0.15
 		for cleft: Array in clefts:
-			var off := (s - float(cleft[0])) / (2.0 + float(cleft[1]))
+			var off := (s - float(cleft[0])) / (3.5 + float(cleft[1]))
 			if absf(off) < 2.0:
 				fallen = maxf(fallen, float(cleft[1]) * 1.5 * exp(-off * off))
 		fallen *= smoothstep(0.34, 0.66, Land.noise1(s / 23.0, seed_ + 3)) * 1.5
 		fallen = clampf(fallen * float(kind.talus) + back * 0.12, 0.05, minf(h * 0.3, 8.0))
+		# Against the road's cut faces there is little room: a low spread only.
+		if squeeze < 1.0:
+			fallen = minf(fallen, 1.4)
+		var kept := _kept(s)
+		if kept:
+			fallen = 0.05
 		# It needs ground to lie on.
 		face = maxf(face, foot + fallen * 0.85)
 		var height := h * (0.84 + 0.34 * Land.noise1(s / 27.0, seed_ + 13) + 0.12 * (float(c[2]) - 0.5))
-		# Soft rock under the massive, where the stretch has it.
-		var soft := maxf(fallen, height * _beds(s, side) * (0.75 + 0.5 * Land.noise1(s / 31.0, seed_ + 29)))
-		var beds := clampf(soft, fallen, height - 1.0)
+		var beds := clampf(minf(h * 0.12, 3.0) * (0.55 + 0.9 * float(c[2])) if kept else fallen, 0.0, height - 1.0)
 		var top := clampf(beds + (height - beds) * (0.55 + 0.4 * float(c[2])), beds + 0.5, maxf(height, beds + 0.6))
 		# An alcove: the foot of the massive bed fallen out under an arch.
 		var hollow := maxf(Land.noise1(s / 34.0, seed_ + 17) - 0.64, 0.0) * 16.0 if h > 16.0 else 0.0
@@ -221,12 +239,13 @@ static func pieces(run: Array, side: float, frame: Callable, natural: Callable, 
 		# Rubble lies uneven.
 		var rough := func(k: int) -> float:
 			return Land.hash2(roundi(s * 4.0), k + seed_) - 0.5
-		var from_o := foot + 0.05
+		# The slope's toe runs out unevenly where much has fallen.
+		var from_o := foot + 0.05 - clampf(fallen - 0.3, 0.0, 1.5) * Land.noise1(s / 2.7, seed_ + 37)
 		var up := face - 0.15
 		var deep := beds - fallen
 		var ledge_o := minf(2.0, deep * 0.4) * (0.4 + 1.2 * Land.noise1(s / 14.0, seed_ + 31))
 		var profile := [
-			[foot - 0.05, -0.6], [from_o, 0.0],
+			[minf(foot, from_o) - 0.1, -0.6], [from_o, 0.03],
 			[lerpf(from_o, up, 0.28) + rough.call(1) * 0.5, fallen * 0.16 + rough.call(2) * minf(fallen, 1.0) * 0.5],
 			[lerpf(from_o, up, 0.55) + rough.call(3) * 0.7, fallen * 0.48 + rough.call(4) * minf(fallen, 1.4) * 0.6],
 			[lerpf(from_o, up, 0.8) + rough.call(5) * 0.6, fallen * 0.78 + rough.call(6) * minf(fallen, 1.2) * 0.5],
@@ -239,6 +258,17 @@ static func pieces(run: Array, side: float, frame: Callable, natural: Callable, 
 			[face + lean * 0.3, shelf_y], [face + lean * 0.3 + step, shelf_y + 0.1], [face + lean + step, top],
 			[face + lean + step + set1, top + 0.25], [face + lean + step + set1 + 0.3, upper],
 			[face + lean + step + set1 + 0.3 + set2, upper + 0.2], [face + lean + step + set1 + 0.7 + set2, maxf(height, upper + 0.3)]]
+		if kept:
+			# The same rock over a low ledge of soft beds, as many points.
+			var ledge := Land.noise1(s / 6.0, seed_ + 3) * 1.1
+			var toe := foot + float(c[1]) * 0.25
+			var lip := [toe + 1.3 + ledge * 0.7, beds]
+			var first := [[foot - 0.05, -0.6], [foot + 0.1, 0.0],
+				[toe + 0.55 + ledge * 0.3, minf(h * 0.05, 0.9) * (0.5 + ledge)],
+				[toe + 0.7 + ledge * 0.3, beds * 0.55], [toe + 1.2 + ledge * 0.7, beds * 0.55 + 0.12],
+				lip, lip, lip, lip, lip]
+			first.append_array(profile.slice(10))
+			profile = first
 		var points := PackedVector3Array()
 		var uvs := PackedVector2Array()
 		var last := 0.0
@@ -253,7 +283,7 @@ static func pieces(run: Array, side: float, frame: Callable, natural: Callable, 
 			var y := floor_y + float(profile[k][1])
 			points.append(Vector3(p.x + out.x * o, y, p.z + out.z * o))
 			uvs.append(Vector2(s, y - floor_y))
-		if s > last_s:
+		if s > last_s and not kept:
 			_strew(spots, strewn, p, out, minf(s - last_s, 8.0), floor_y, points, h)
 			last_s = s
 		var far: float = natural.call(p, out, reach)
@@ -267,7 +297,7 @@ static func pieces(run: Array, side: float, frame: Callable, natural: Callable, 
 			end = Vector3(p.x + out.x * (reach + 1.6), floor_y + height, p.z + out.z * (reach + 1.6))
 		points.append(end)
 		uvs.append(Vector2(s, end.y - floor_y))
-		rows.append([points, uvs, 0.6 + 0.4 * float(c[3]), Vector3(p.x + out.x * reach, floor_y - 1.0, p.z + out.z * reach) if far >= floor_y - 5.0 and squeeze == 1.0 else end, deep])
+		rows.append([points, uvs, 0.6 + 0.4 * float(c[3]), Vector3(p.x + out.x * reach, floor_y - 1.0, p.z + out.z * reach) if far >= floor_y - 5.0 and squeeze == 1.0 else end, deep, kept])
 
 	var made: Array = []
 	for first in range(0, rows.size() - 1, PIECE):
@@ -279,7 +309,7 @@ static func pieces(run: Array, side: float, frame: Callable, natural: Callable, 
 			var a: Array = rows[i]
 			var b: Array = rows[i + 1]
 			for k in (a[0] as PackedVector3Array).size() - 1:
-				var rock := TALUS if k < 5 else (BEDS if k < 10 and a[4] > 0.6 else (BEDS if k >= 16 and k < 20 else (TOP if k >= 20 else MASSIVE)))
+				var rock := (BEDS if a[5] else TALUS) if k < 5 else (BEDS if k < 10 and (a[5] or a[4] > 0.6) else (BEDS if k >= 16 and k < 20 else (TOP if k >= 20 else MASSIVE)))
 				var colour := Color(rock, 0.3, 0.0, a[2])
 				var n := v.size()
 				v.append_array([a[0][k], b[0][k], b[0][k + 1], a[0][k + 1]])
@@ -321,15 +351,17 @@ static func _strew(spots: Array, rng: RandomNumberGenerator, p: Vector3, out: Ve
 	var fallen: float = points[5].y - floor_y
 	var flat := Vector2(points[1].x - p.x, points[1].z - p.z).length()
 	var along := out.cross(Vector3.UP)
-	var n := ds * (0.35 + minf(fallen, 6.0) * 0.4)
+	var n := ds * (0.6 + minf(fallen, 6.0) * 1.7)
 	for i in int(n) + int(rng.randf() < fposmod(n, 1.0)):
 		# Up the slope: many small near the road, the great blocks higher or
 		# run out to the foot.
 		var t := pow(rng.randf(), 0.8) * 5.0
 		var k := clampi(int(t), 0, 4) + 1
 		var at := points[k].lerp(points[mini(k + 1, 5)], t - int(t))
-		var great := rng.randf() < 0.06 + 0.02 * fallen
-		var size := rng.randf_range(1.1, 1.2 + fallen * 0.4) if great else 0.16 + pow(rng.randf(), 2.5) * 0.9
+		# Three sizes: a few great blocks, stones, and much small stuff.
+		var roll := rng.randf()
+		var size := rng.randf_range(1.2, 1.4 + fallen * 0.25) if roll < 0.06 + 0.012 * fallen \
+				else (rng.randf_range(0.6, 1.0) if roll < 0.4 else rng.randf_range(0.25, 0.55))
 		if t < 1.0:
 			size *= 0.55
 		at += along * rng.randf_range(-0.5, 0.5) * ds
@@ -338,8 +370,23 @@ static func _strew(spots: Array, rng: RandomNumberGenerator, p: Vector3, out: Ve
 		var least := 2.4 + size * 0.7
 		if off < least:
 			at += out * (least - off)
-		at.y += size * 0.1
+		at.y -= size * 0.04
 		spots.append([at, size])
+	# Some have run on over the verge, each as far as it would: no ruled edge.
+	if fallen > 0.4:
+		for i in int(ds * minf(fallen, 3.0) * 0.45 + rng.randf()):
+			var off := flat - pow(rng.randf(), 1.7) * 2.0
+			var size := rng.randf_range(0.15, 0.4) * (2.0 if rng.randf() < 0.1 else 1.0)
+			spots.append([Vector3(p.x, floor_y + size * 0.1, p.z) + out * maxf(off, 2.4 + size * 0.7)
+					+ along * rng.randf_range(-0.5, 0.5) * ds, size])
+	# And small stones all over the ground the slope covers, however low.
+	var wide := Vector2(points[5].x - points[1].x, points[5].z - points[1].z).length()
+	for i in int(ds * minf(wide, 8.0) * 0.55 + rng.randf()):
+		var t := rng.randf() * 4.0
+		var at := points[int(t) + 1].lerp(points[int(t) + 2], t - int(t)) + along * rng.randf_range(-0.5, 0.5) * ds
+		var size := rng.randf_range(0.18, 0.45)
+		if Vector2(at.x - p.x, at.z - p.z).length() > 2.4 + size * 0.7:
+			spots.append([at, size])
 	# Small stuff run out on the floor, and sand's bushes in the corners.
 	for i in int(ds * (0.3 + maxf(flat - 3.0, 0.0) * 0.45) + rng.randf()):
 		var off := rng.randf_range(2.6, maxf(flat, 3.0))

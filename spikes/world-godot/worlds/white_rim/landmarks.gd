@@ -107,13 +107,18 @@ static func dome(at: Vector2, high: float, r: float, seed_: int) -> Array:
 	return tower(at, rings, 18, seed_, 0.24)
 
 
-static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> void:
+const GROVE := 700.0  ## m: a piece of ground whose trees are one mesh
+const GROVE_SEEN := 1600.0  ## m from a piece's middle
+
+
+static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("kind", name)
 	root.add_child(mi)
+	return mi
 
 
 static func build(root: Node3D, land: Land, rock: Material, far: Material, water: Material) -> void:
@@ -334,13 +339,24 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 			scrub[k].append(tower(q, [[y + r * 1.1, r * 0.35], [y + r * 0.6, r], [y - 0.2, r * 0.6]], 7,
 				3000 + scrub[0].size() + scrub[1].size(), 0.6, r * 0.2))
 	for k in 2:
-		if scrub[k]:
-			_instance(root, mesh_of(scrub[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "scrub%d" % k)
-	for k in 2:
-		if crowns[k]:
-			_instance(root, mesh_of(crowns[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "cottonwoods%d" % k)
-	if trunks:
-		_instance(root, mesh_of(trunks, Color(0.0, 0.0, 0.0)), mat, "trunks")
+		_by_ground(root, scrub[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1), mat, "scrub%d" % k)
+		_by_ground(root, crowns[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1), mat, "cottonwoods%d" % k)
+	_by_ground(root, trunks, Color(0.0, 0.0, 0.0), mat, "trunks")
+
+
+## Twelve kilometres of river in pieces of ground, so that only the trees near
+## enough to be seen are drawn.
+static func _by_ground(root: Node3D, parts: Array, colour: Color, mat: Material, name: String) -> void:
+	var cells := {}
+	for part: Array in parts:
+		var q: Vector3 = part[0][0]
+		var key := Vector2i(floori(q.x / GROVE), floori(q.z / GROVE))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(part)
+	for key: Vector2i in cells:
+		var mi := _instance(root, mesh_of(cells[key], colour), mat, name)
+		mi.visibility_range_end = GROVE_SEEN
 
 
 ## A rounded crown of leaves, its top at `top`.

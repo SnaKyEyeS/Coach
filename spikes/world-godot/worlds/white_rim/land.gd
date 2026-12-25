@@ -30,6 +30,10 @@ var levels := PackedFloat32Array()  ## heights the wall is cut at, top down
 var legs: Array = []  ## [slot][n] -> {"x0", "x1", "bins": {int: [z0, z1, y]}}
 var bench := {}  ## int bin of x -> [y, z] of the White Rim road
 var gorge: Gorge
+## The cliffs and what lies at their feet, [pieces, spots], made once for both
+## the mesh and the planting (shelf.gd `cliffs`), which run on other threads.
+var cliffs_made: Array = []
+var cliffs_lock := Mutex.new()
 var _cove: Array  ## [x0, x1, foot height, run, bay]
 var _lines := {}
 
@@ -66,6 +70,11 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 				var way := r.right(s) * side
 				gorge.opened.append([Vector2(p.x, p.z), Vector2(way.x, way.z).normalized(), 36.0 + back])
 		s += 8.0
+	var k := float(Wall.KEPT[0])
+	while k <= float(Wall.KEPT[1]):
+		var p := r.point(k)
+		gorge.kept.append(Vector2(p.x, p.z))
+		k += 20.0
 	_read_legs(geo.drop_s, false)
 	_read_legs(geo.climb_s, true)
 	_read_bench(geo.drop_s[1] - 80.0, geo.climb_s[0] + 72.0)

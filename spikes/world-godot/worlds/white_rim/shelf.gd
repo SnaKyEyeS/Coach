@@ -99,6 +99,16 @@ static func pieces(land: Land, spots: Array = []) -> Array:
 ## Every cliff beside the road; what has fallen at their feet is added to
 ## `spots` (wall.gd `_strew`), for scatter.gd to plant.
 static func cliffs(land: Land, spots: Array) -> Array:
+	land.cliffs_lock.lock()
+	if land.cliffs_made.is_empty():
+		var lying: Array = []
+		land.cliffs_made = [_cliffs(land, lying), lying]
+	land.cliffs_lock.unlock()
+	spots.append_array(land.cliffs_made[1])
+	return land.cliffs_made[0]
+
+
+static func _cliffs(land: Land, spots: Array) -> Array:
 	var out := _walls(land, float(land.geo.river_s[0]) + 40.0, float(land.geo.river_s[1]) - 40.0, spots)
 	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
 		out.append_array(_facings(land, float(span[0]), float(span[1]), spots))

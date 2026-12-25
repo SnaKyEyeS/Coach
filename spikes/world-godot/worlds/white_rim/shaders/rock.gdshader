@@ -88,18 +88,10 @@ vec3 wall_rock(vec2 at, float rock, float tone, float dist) {
 	float v = at.y;
 	float fine = 1.0 - smoothstep(70.0, 220.0, dist);
 	if (rock < 0.135) {
-		// The talus: broken stone of many sizes under red dust, finer and paler
-		// towards its foot, where sand has blown against it.
-		float lump = facet(vec2(u / 1.3, v / 0.8) + 3.0);
-		float small = facet(vec2(u / 0.42, v / 0.3));
-		vec3 col = vec3(0.68, 0.37, 0.25);
-		col = mix(col, vec3(0.58, 0.29, 0.22), step(0.6, lump));
-		col = mix(col, vec3(0.76, 0.46, 0.31), step(lump, 0.36));
-		col *= 1.0 - 0.14 * step(0.68, small) * step(0.5, v) * fine;
-		// Grit on the level, where it has run out.
-		col = mix(col, vec3(0.62, 0.31, 0.22), step(0.73, facet(vec2(u / 0.55, v / 0.4) + 17.0)) * fine);
-		return mix(mix(vec3(0.80, 0.45, 0.28), vec3(0.74, 0.40, 0.25), step(0.55, facet(vec2(u / 1.1, 3.0)))),
-				col, smoothstep(0.05, 0.45, v + (facet(vec2(u / 2.0, 7.0)) - 0.5) * 0.9));
+		// The ground the fallen stones lie on: plain scree, its stones are
+		// planted on it (scatter.gd). Sand towards its foot.
+		vec3 col = mix(vec3(0.66, 0.35, 0.24), vec3(0.70, 0.38, 0.26), smoothstep(0.3, 0.7, vnoise(vec2(u / 6.0, v / 2.0))));
+		return mix(vec3(0.78, 0.44, 0.28), col, smoothstep(0.0, 0.7, v));
 	}
 	if (rock > 0.175) {
 		// Soft beds: thin, level, each its own colour, the hard ones standing
@@ -110,11 +102,11 @@ vec3 wall_rock(vec2 at, float rock, float tone, float dist) {
 		vec3 col = pick < 0.34 ? vec3(0.60, 0.31, 0.27) : pick < 0.62 ? vec3(0.70, 0.38, 0.27)
 				: pick < 0.82 ? vec3(0.54, 0.29, 0.29) : vec3(0.76, 0.54, 0.40);
 		col *= 1.0 - 0.28 * step(fract(y / 0.9), 0.16) * fine;
-		// Joints break every bed into blocks of its own length.
-		float run = (u + hash21(vec2(bed, 5.0)) * 9.0 + vnoise(vec2(u / 1.7, y * 1.3)) * 2.5) / (4.0 + 8.0 * hash21(vec2(bed, 3.0)));
-		col *= 0.91 + 0.18 * hash21(vec2(floor(run), bed));
-		col *= 1.0 - 0.3 * step(fract(run), 0.03) * step(0.5, hash21(vec2(floor(run), bed + 7.0))) * fine;
 		col *= 0.9 + 0.2 * step(0.5, facet(vec2(u / 2.1, y / 0.9)));
+		if (v < 2.2) {
+			vec3 rubble = mix(vec3(0.66, 0.36, 0.26), vec3(0.72, 0.42, 0.30), step(0.6, facet(vec2(u / 0.5, v / 0.35))));
+			col = mix(rubble, col, step(0.6 + 0.9 * facet(vec2(u / 3.0, 2.0)), v));
+		}
 		return col;
 	}
 	// The massive bed: one rock from foot to brow, in broad soft patches.
@@ -341,15 +333,8 @@ void fragment() {
 	if (cliff) {
 		col = wall_rock(UV, COLOR.r, COLOR.a, dist);
 		// Dust lies on its ledges and on the fallen slabs.
-		// On the talus and the floor beside it, dirt lies in patches with stones
-		// showing, not in one sheet.
-		float lies = COLOR.r < 0.135 ? step(0.45, facet(wp.xz / 1.7)) * 0.7 + 0.3 * step(0.6, facet(wp.xz / 0.45)) : 1.0;
-		col = mix(col, vec3(0.80, 0.48, 0.32), 0.55 * smoothstep(0.55, 0.85, n.y) * lies);
-		if (COLOR.r < 0.135 && n.y > 0.7) {
-			// The floor under the cliff: darker drifts, and stones too small to
-			// stand up.
-			col *= 1.0 - 0.16 * step(0.6, facet(wp.xz / 2.3 + 5.0));
-			col *= 1.0 - 0.3 * step(0.74, facet(wp.xz / 0.45 + 11.0)) * step(0.45, facet(wp.xz / 1.9)) * (1.0 - smoothstep(35.0, 110.0, dist));
+		if (COLOR.r >= 0.135) {
+			col = mix(col, vec3(0.80, 0.50, 0.35), 0.55 * smoothstep(0.55, 0.85, n.y));
 		}
 	}
 	// Fresh cuts down in the gorge catch what light there is.
@@ -402,10 +387,17 @@ void fragment() {
 	if (wp.y < -62.0 && COLOR.g > 0.5 && COLOR.r < 0.9 && !(wp.y < -262.0 && flat_ > 0.5)) {
 		col *= vec3(0.62, 0.56, 0.68);
 	}
+	// A loose stone is one plain rock, whatever the wall's paint would make of
+	// its small faces.
+	if (cliff && COLOR.b > 0.03 && COLOR.b < 0.1) {
+		float tone = facet(wp.xz / 1.3 + 7.0);
+		col = tone > 0.62 ? vec3(0.76, 0.45, 0.30) : tone > 0.4 ? vec3(0.66, 0.34, 0.24) : vec3(0.55, 0.27, 0.23);
+		col = painted(mix(col, vec3(0.78, 0.46, 0.31), smoothstep(0.6, 0.9, n.y)));
+	}
 	col = canyon_light(lin(col), turned, wp);
 	// A loose stone has the whole bright floor about it: no face of it goes dark.
 	if (COLOR.b > 0.03 && COLOR.b < 0.1 && cliff) {
-		col *= mix(1.6, 1.08, smoothstep(-0.2, 0.6, dot(n, normalize(light_dir))));
+		col *= mix(1.15, 1.08, smoothstep(-0.2, 0.6, dot(n, normalize(light_dir))));
 	}
 	if (cliff || gorge_face) {
 		// A warm sun on red rock at hand would burn: the walls across the river
