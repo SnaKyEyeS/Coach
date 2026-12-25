@@ -30,6 +30,7 @@ impl Scale {
         riding: &RidingParameters,
         grade: GradePercent,
         config: &GearsConfig,
+        trainer_mass: f64,
     ) -> (SimulationParameters, bool) {
         let grade = if grade.0.is_finite() {
             f64::from(grade.0)
@@ -38,7 +39,7 @@ impl Scale {
         };
         // What the drivetrain takes is felt at the pedals, too.
         let trim = self.trim / riding.efficiency.clamp(0.5, 1.0);
-        let weight = trim * self.speed * riding.mass / config.trainer_mass;
+        let weight = trim * self.speed * riding.mass / trainer_mass;
         let wind = trim * self.speed.powi(3) * riding.drag_area * riding.air_density;
         let rolling = weight * riding.rolling_resistance;
         let told_rolling = rolling.min(MAX_ROLLING);

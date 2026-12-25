@@ -15,6 +15,10 @@ struct Bench {
     asked: SimulationParameters,
 }
 
+fn trainer() -> TrainerFigures {
+    TrainerFigures::default()
+}
+
 fn alone(grade: f32) -> RoadLoad {
     RoadLoad::alone(GradePercent(grade))
 }
@@ -26,7 +30,7 @@ fn riding() -> RidingParameters {
 
 impl Bench {
     fn new(config: GearsConfig, plant: RoadPlantConfig, grade: f32) -> Self {
-        let mut gears = VirtualGears::new(config, riding(), Instant(0));
+        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
         gears.begin(alone(grade), MetresPerSecond(0.0), Instant(0));
         gears.take_shifts();
         Self {
@@ -236,7 +240,7 @@ fn by_hand_front_and_rear_are_shifted_apart() {
         mode: ShiftMode::Manual,
         ..GearsConfig::default()
     };
-    let mut gears = VirtualGears::new(config, riding(), Instant(0));
+    let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
     gears.restore(
         Gear {
             front: 34,
@@ -305,7 +309,7 @@ fn by_hand_there_is_a_chainring_to_change_only_if_there_are_several() {
             gearing,
             ..GearsConfig::default()
         };
-        let mut gears = VirtualGears::new(config, riding(), Instant(0));
+        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
         while gears.shift_front(-1) {}
         let mut larger = 0;
         while gears.shift_front(1) {
@@ -326,7 +330,7 @@ fn a_gear_that_is_gone_is_replaced_by_the_one_most_like_it() {
         gearing: gravel(),
         ..GearsConfig::default()
     };
-    let mut gears = VirtualGears::new(config, riding(), Instant(0));
+    let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
     let before = Gear {
         front: 50,
         rear: 17,
@@ -365,9 +369,9 @@ fn the_pedals_feel_the_road_through_the_gear() {
                     trim: 1.0,
                 };
                 let load = RoadLoad::new(GradePercent(grade), shelter);
-                let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config);
+                let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config, 80.0);
                 let wheel = turns * config.development;
-                let trainer = force(&told, wheel, config.trainer_mass) * wheel;
+                let trainer = force(&told, wheel, 80.0) * wheel;
                 assert!(
                     (trainer / bicycle - 1.0).abs() < 1e-4,
                     "{gear} {grade} {shelter} {rpm}"
@@ -384,11 +388,11 @@ fn what_a_trainer_cannot_do_is_cut_and_said() {
         speed: 1.3,
         trim: 1.0,
     };
-    let (road, is_beyond) = scale.road(&riding(), GradePercent(18.0), &config);
+    let (road, is_beyond) = scale.road(&riding(), GradePercent(18.0), &config, 80.0);
     assert_eq!((road.grade, is_beyond), (GradePercent(16.0), true));
-    let (road, is_beyond) = scale.road(&riding(), GradePercent(-40.0), &config);
+    let (road, is_beyond) = scale.road(&riding(), GradePercent(-40.0), &config, 80.0);
     assert_eq!((road.grade, is_beyond), (GradePercent(-20.0), false));
-    let (road, _) = scale.road(&riding(), GradePercent(f32::NAN), &config);
+    let (road, _) = scale.road(&riding(), GradePercent(f32::NAN), &config, 80.0);
     assert_eq!(road.grade, GradePercent(0.0));
 }
 
@@ -574,7 +578,7 @@ fn a_shift_down_is_felt_at_once() {
 
 #[test]
 fn a_slow_rider_is_relieved_and_not_loaded_while_he_slows() {
-    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
     let mut at = 0;
     let mut tell = |rpm: f32, grade: f32| {
         at += 1000;
@@ -707,7 +711,7 @@ proptest! {
         ),
     ) {
         let config = GearsConfig { mode, gearing, ..GearsConfig::default() };
-        let mut gears = VirtualGears::new(config, riding(), Instant(0));
+        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
         gears.begin(alone(0.0), MetresPerSecond(0.0), Instant(0));
         let mut last = SimulationParameters::default();
         for (second, (rpm, (grade, shelter), by, is_light, watts, speed)) in steps.into_iter().enumerate() {

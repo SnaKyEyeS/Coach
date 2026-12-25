@@ -29,7 +29,7 @@ fn the_bunch_loses_wheels_as_often_as_in_a_race() {
 /// there, and legs that turn very slowly are relieved as ever.
 #[test]
 fn the_wind_of_a_lost_wheel_waits_for_legs_that_slow_down() {
-    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
     let mut at = 0;
     let mut tell = |rpm: f32, shelter: f64| {
         at += 1000;
@@ -64,7 +64,7 @@ fn the_wind_of_a_lost_wheel_waits_for_legs_that_slow_down() {
 
 /// One in which the wind is worth 200 W at the speed of these tests.
 fn in_a_hard_gear() -> VirtualGears {
-    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
     gears.restore(
         Gear {
             front: 50,
@@ -205,7 +205,7 @@ fn a_ride_that_goes_on_has_earned_nothing_yet() {
 #[test]
 fn the_gear_to_start_in_is_harder_behind_a_wheel() {
     let start = |shelter: f64| {
-        let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+        let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
         let load = RoadLoad::new(GradePercent(0.0), shelter);
         gears.begin(load, MetresPerSecond(0.0), Instant(0));
         gears.status().gear.ratio()
@@ -287,7 +287,7 @@ fn what_slow_legs_are_spared_is_not_owed() {
 /// contradiction: the real gear is learned from the first seconds on.
 #[test]
 fn the_real_gear_is_learned_while_the_wheel_gains_speed() {
-    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
     let development = 5.2_f32;
     for second in 1..8_u64 {
         let rpm = 55.0 + second as f32;
@@ -299,4 +299,48 @@ fn the_real_gear_is_learned_while_the_wheel_gains_speed() {
     }
     let learned = gears.development();
     assert!((learned - f64::from(development)).abs() < 0.05, "{learned}");
+}
+
+/// A trainer with 25 N of friction that tells its speed only after a minute of descent: by then
+/// its wheel is slower than one with the usual least force could be, and is not believed. If its
+/// own least force is known it is, and the real gear is learned.
+#[test]
+fn a_trainer_with_much_friction_is_believed_if_that_is_known() {
+    let learned = |least_force: f64| {
+        let figures = TrainerFigures {
+            least_force,
+            ..trainer()
+        };
+        let mut gears = VirtualGears::new(GearsConfig::default(), figures, riding(), Instant(0));
+        let plant = RoadPlantConfig {
+            friction: 25.0,
+            development: 5.2,
+            ..RoadPlantConfig::default()
+        };
+        let mut plant = RoadPlant::new(plant, Rpm(60.0));
+        for second in 1..240 {
+            let at = Instant(second * 1000);
+            plant.advance(1.0);
+            gears.effort(plant.power(), at);
+            gears.power(plant.power(), at);
+            gears.cadence(plant.cadence(), at);
+            if second >= 60 {
+                gears.trainer_speed(plant.speed(), at);
+            }
+            let on = Riding {
+                load: alone(-5.0),
+                is_light: false,
+                is_pending: false,
+            };
+            plant.simulate(gears.road(on, at));
+            gears.road_taken();
+            if (gears.development() / 5.2 - 1.0).abs() < 0.02 {
+                return Some(second);
+            }
+        }
+        None
+    };
+    let (usual, known) = (learned(8.0), learned(25.0));
+    assert_eq!(usual, None);
+    assert!(known.is_some_and(|second| second < 70), "{known:?}");
 }
