@@ -218,6 +218,11 @@ func _in_a_world() -> void:
 	_check(not view.riders.members.b3.hidden, "one beside him is not")
 	_check(not view.riders.members.b1.hidden, "nor one ahead")
 
+	view.set_riders(list.call(5.0) + [{"id": "b4", "along_m": from + SPEED * 5.0 - 2.6, "aside_m": -0.4,
+		"speed_mps": SPEED}])
+	view.ride(DT)
+	_check(view.riders.members.b4.hidden, "nor one behind and a little to the side")
+
 	var ahead := view.head_point("b1")
 	_check(ahead.visible and Rect2(Vector2.ZERO, view.size).has_point(ahead.point), "a name has its place")
 	var head: Vector3 = view.riders.members.b1.head

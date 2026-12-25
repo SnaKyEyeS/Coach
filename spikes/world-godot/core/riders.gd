@@ -20,6 +20,9 @@ const SLACK := 1.5
 const NEARER := 0.8
 const AT_THE_EYE := 4.2
 const BESIDE_HIM := 50.0  ## px of the picture kept clear either side of him
+## m over the ground, either side of the line from the eye to him, likewise:
+## seen from above, the road up to him does not run straight down the picture.
+const SIGHT := 1.2
 const FADE_TIME := 0.3
 const HEAD := Vector3(0, 1.66, -0.41)  ## over the helmet, in the upper body's space
 
@@ -211,7 +214,7 @@ func draw(camera: Camera3D, s: float, own: Vector3, drawn: Callable, to_sun: Vec
 		var parts := member.pose.parts()
 		member.head = frame * (parts[RiderPose.Part.UPPER] * HEAD)
 
-		member.hidden = _in_the_way(camera, member.hidden, at, zone, own_depth)
+		member.hidden = _in_the_way(camera, member.hidden, at, own, zone, own_depth)
 		var goal := 0.0 if member.hidden else 1.0
 		member.shows = goal if delta <= 0.0 or member.fresh else move_toward(member.shows, goal, delta / FADE_TIME)
 		member.fresh = false
@@ -279,10 +282,10 @@ static func _box(camera: Camera3D, at: Vector3, forward: Vector3) -> Rect2:
 
 
 ## Whether one at `at` stands between the eye and the rider: nearer than he by
-## enough to be behind him on the road, and either in his `zone` of the picture
-## or so close to the eye that he would fill it. Who was hidden needs more room to
+## enough to be behind him on the road, and either near the line of sight to him,
+## in his `zone` of the picture, or so close to the eye that he would fill it. Who was hidden needs more room to
 ## come back, so that nobody flickers at the edge.
-func _in_the_way(camera: Camera3D, was: bool, at: Vector3, zone: Rect2, own_depth: float) -> bool:
+func _in_the_way(camera: Camera3D, was: bool, at: Vector3, own: Vector3, zone: Rect2, own_depth: float) -> bool:
 	var ahead := -camera.global_basis.z
 	var depth := (at + Vector3.UP - camera.global_position).dot(ahead)
 	if depth < (AT_THE_EYE - 1.2 if not was else AT_THE_EYE - 0.9):
@@ -290,6 +293,12 @@ func _in_the_way(camera: Camera3D, was: bool, at: Vector3, zone: Rect2, own_dept
 	if own_depth - depth < (NEARER if not was else NEARER * 0.6):
 		return false
 	if depth < (AT_THE_EYE if not was else AT_THE_EYE + 0.3):
+		return true
+	var eye := camera.global_position
+	var line := Vector2(own.x - eye.x, own.z - eye.z)
+	var to := Vector2(at.x - eye.x, at.z - eye.z)
+	var nearest := to - line * clampf(to.dot(line) / line.length_squared(), 0.0, 1.0)
+	if nearest.length() < (SIGHT if not was else SIGHT + 0.3):
 		return true
 	return _box(camera, at, ahead).intersects(zone.grow(0.0 if not was else 30.0))
 
