@@ -1168,7 +1168,7 @@ impl RideMachine {
         let taken = self.taken?;
         let missed = taken.back_since.unwrap_or(self.now);
         let missed = elapsed(taken.missed_since?, missed);
-        if false && !taken.had_load && missed < MISSED_AFTER {
+        if !taken.had_load && missed < MISSED_AFTER {
             return None;
         }
         match taken.back_since.map(|since| elapsed(since, self.now)) {
