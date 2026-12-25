@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
+use coach_core::codec::ftms::SimulationParameters;
 use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
-use coach_core::units::Rpm;
+use coach_core::units::{GradePercent, MetresPerSecond, Rpm};
 use tokio::time::Instant;
 
 use crate::control::Load;
@@ -30,7 +31,10 @@ pub(super) struct Rider {
     /// On a road, a trainer with one real gear and a flywheel. Without it the rider keeps
     /// the cadence and only the power tells the road.
     pub(super) has_one_gear: bool,
-    /// That trainer, while it simulates a road.
+    /// What he gives on that trainer, in watts.
+    effort: f64,
+    /// That trainer while it simulates a road; and any trainer while its wheel runs on without
+    /// the legs, or faster than they turn.
     plant: Option<RoadPlant>,
     /// Crank revolutions since the start, fractional.
     revolutions: f64,
@@ -47,6 +51,7 @@ impl Rider {
             power: FREE_RIDE_WATTS,
             cadence: CADENCE_RPM,
             has_one_gear: false,
+            effort: RoadPlantConfig::default().power,
             plant: None,
             revolutions: 0.0,
             last_event: (0, 0),
@@ -62,9 +67,9 @@ impl Rider {
         self.updated = now;
         self.elapsed += step;
         let seconds = step.as_secs_f64();
-        self.follow_the_road(seconds);
-        if self.plant.is_some() {
-            // It says the power and the cadence.
+        self.turn_the_wheel(seconds);
+        if self.is_on_one_gear() {
+            // The plant says the power and the cadence.
         } else if self.cadence > 0.0 {
             let target = self.effort();
             self.power += (target - self.power) * (1.0 - (-seconds / LAG_SECONDS).exp());
@@ -81,42 +86,77 @@ impl Rider {
         }
     }
 
-    /// Rides on the trainer with one gear, if that is what there is.
-    fn follow_the_road(&mut self, seconds: f64) {
-        let road = match self.load {
-            Some(Load::Road(road)) if self.has_one_gear && self.cadence > 0.0 => road,
-            _ => {
-                if self.plant.take().is_some() && self.cadence > 0.0 {
+    /// Whether the legs drive a trainer with one gear on a road.
+    fn is_on_one_gear(&self) -> bool {
+        self.has_one_gear && self.cadence > 0.0 && matches!(self.load, Some(Load::Road(_)))
+    }
+
+    /// The wheel by itself: with one gear on a road, and whenever the legs do not drive it.
+    fn turn_the_wheel(&mut self, seconds: f64) {
+        let is_driven = self.is_on_one_gear();
+        if !is_driven && self.cadence > 0.0 {
+            // It runs on until the legs have come up to it.
+            let is_ahead = |plant: &RoadPlant| f64::from(plant.speed().0) > self.driven_speed();
+            if !self.plant.as_ref().is_some_and(is_ahead) {
+                if self.plant.take().is_some() && self.has_one_gear {
                     self.cadence = CADENCE_RPM;
                 }
                 return;
             }
-        };
-        let cadence = Rpm(self.cadence as f32);
-        let plant = self
-            .plant
-            .get_or_insert_with(|| RoadPlant::new(RoadPlantConfig::default(), cadence));
-        plant.simulate(road);
+        }
+        let speed = MetresPerSecond(self.wheel_speed() as f32);
+        let rpm = Rpm(self.cadence as f32);
+        let plant = self.plant.get_or_insert_with(|| {
+            let config = RoadPlantConfig::default();
+            // On one gear the legs that he says he turns are what drives it.
+            if is_driven {
+                RoadPlant::new(config, rpm)
+            } else {
+                RoadPlant::rolling(config, speed)
+            }
+        });
+        plant.config.power = if is_driven { self.effort } else { 0.0 };
+        plant.simulate(match self.load {
+            Some(Load::Road(road)) => road,
+            Some(Load::Power(watts)) => braking(watts.as_f64() / f64::from(speed.0).max(1.0)),
+            Some(Load::Level(_)) | None => SimulationParameters::default(),
+        });
         plant.advance(seconds);
-        self.cadence = f64::from(plant.cadence().0);
-        self.power = plant.power().as_f64();
+        if is_driven {
+            self.cadence = f64::from(plant.cadence().0);
+            self.power = plant.power().as_f64();
+        }
     }
 
     /// The rider turns the cranks like this from now on.
     pub(super) fn set_cadence(&mut self, rpm: f64) {
+        let was_resting = self.cadence <= 0.0;
+        let speed = MetresPerSecond(self.wheel_speed() as f32);
         self.cadence = rpm.max(0.0);
-        self.plant = None;
         if rpm <= 0.0 {
             self.power = 0.0;
+            self.plant = Some(RoadPlant::rolling(RoadPlantConfig::default(), speed));
+        } else if !was_resting {
+            self.plant = None;
         }
+    }
+
+    /// What he gives on a trainer with one gear.
+    pub(super) fn set_effort(&mut self, watts: f64) {
+        self.effort = watts;
     }
 
     /// Speed of the trainer's wheel, in m/s.
     pub(super) fn wheel_speed(&self) -> f64 {
         match &self.plant {
             Some(plant) => f64::from(plant.speed().0),
-            None => self.power.max(0.0).cbrt() * 1.9,
+            None => self.driven_speed(),
         }
+    }
+
+    /// The same where only the power tells it.
+    fn driven_speed(&self) -> f64 {
+        self.power.max(0.0).cbrt() * 1.9
     }
 
     /// The power this rider settles at.
@@ -133,6 +173,15 @@ impl Rider {
     /// The crank counters as a sensor reports them, wrapping.
     pub(super) fn crank(&self) -> (u16, u16) {
         (self.last_event.0 as u16, self.last_event.1 as u16)
+    }
+}
+
+/// A road that brakes with so many newtons at any speed, for the mass that the trainer assumes.
+fn braking(newtons: f64) -> SimulationParameters {
+    let percent = newtons / (RoadPlantConfig::default().mass * 9.806_65) * 100.0;
+    SimulationParameters {
+        grade: GradePercent(percent as f32),
+        ..SimulationParameters::default()
     }
 }
 

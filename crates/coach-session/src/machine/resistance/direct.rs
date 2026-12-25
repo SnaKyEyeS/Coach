@@ -31,7 +31,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::{RidingParameters, air_left};
-use coach_core::rise::{Air, Legs, Rise, Wheel};
+use coach_core::rise::{Air, Legs, Rise, USUAL_SPEED, Wheel};
 use coach_core::road_load::RoadLoad;
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
@@ -54,8 +54,6 @@ pub(super) enum Scale {
 }
 
 const GRAVITY: f64 = 9.806_65;
-/// Of the wheel of somebody who rides on the flat, in m/s: 36 km/h.
-const USUAL_SPEED: f64 = 10.0;
 
 /// Longest time that one decision may account for: after a stall the load goes
 /// on from where it was.
@@ -95,8 +93,6 @@ pub(in crate::machine) struct Direct {
     /// The trainer has not answered to the last load yet: until it does, no more
     /// is asked for.
     is_pending: bool,
-    /// The trainer holds nothing since the last decision, whoever let it go.
-    is_load_lost: bool,
     told: Told,
     is_running: bool,
     decided_at: Instant,
@@ -130,7 +126,6 @@ impl Direct {
             earned_at: now,
             wind_risen: 0.0,
             is_pending: false,
-            is_load_lost: false,
             told: Told::Unknown,
             is_running: false,
             decided_at: now,
@@ -170,7 +165,11 @@ impl Direct {
     }
 
     pub(super) fn effort(&mut self, watts: Watts, at: Instant) {
-        self.legs.push(watts, at);
+        let (slope, wind) = self.road_told(self.air.given());
+        let least = self.config.trainer.least_force;
+        let takes = |speed: f64| (slope + wind * speed * speed).max(least) * speed;
+        let road = self.wheel.speed(at).map_or(0.0, takes);
+        self.legs.push_against(watts, road, at);
     }
 
     pub(super) fn cadence(&mut self, rpm: Rpm, at: Instant) {
@@ -207,14 +206,20 @@ impl Direct {
     /// anew is taken to have had all of the wind that there is, for what it is told then is
     /// light, and says nothing about the time before.
     fn roll_the_wheel(&mut self, wanted: f64, now: Instant) {
-        let slope = f64::from(self.value) / 100.0 + self.riding.rolling_resistance;
-        let slope = self.config.trainer.mass * GRAVITY * slope;
         let goes_on = self.wheel.goes_on(now);
         let air = if goes_on { self.air.given() } else { wanted };
-        let wind = 0.5 * self.wind_resistance(air);
+        let (slope, wind) = self.road_told(air);
         let power = self.legs.power(now);
         self.wheel
             .roll(power, |speed| slope + wind * speed * speed, now);
+    }
+
+    /// The road that is told, with this share of the wind: its force in newtons, and what comes to
+    /// that with the square of the speed.
+    fn road_told(&self, air: f64) -> (f64, f64) {
+        let slope = f64::from(self.value) / 100.0 + self.riding.rolling_resistance;
+        let slope = self.config.trainer.mass * GRAVITY * slope;
+        (slope, 0.5 * self.wind_resistance(air))
     }
 
     /// The speed of the trainer's wheel. If nothing is known of it, it is taken for a usual one,
@@ -269,20 +274,16 @@ impl Direct {
 
     /// The trainer holds nothing any more. What comes next is no more than a level road, and
     /// its wind only as far as the wheel stands.
-    fn begin_anew(&mut self, target: f32, wanted: f64, bicycle: MetresPerSecond, now: Instant) {
+    fn begin_anew(&mut self, target: f32, wanted: f64, now: Instant) {
         self.value = target.min(0.0);
         self.taken = self.value;
         self.owe(target);
         self.air.let_go();
         self.rise.forfeit();
         self.wind_risen = 0.0;
-        match self.scale {
-            Scale::Slope => {
-                let speed = self.wheel_speed(bicycle, now);
-                self.grow_the_wind(wanted, speed);
-            }
-            // It knows no wind.
-            Scale::Level => _ = self.air.give(wanted),
+        // A level of the brake knows no wind, and nor does a wheel that stands.
+        if self.scale == Scale::Level || self.wheel.stands(now) {
+            self.air.give(wanted);
         }
     }
 
@@ -330,12 +331,6 @@ impl Direct {
         }
     }
 
-    /// The trainer does not hold its load any more, without having been let go.
-    pub(super) fn lose_the_load(&mut self) {
-        self.is_load_lost = true;
-        self.told = Told::Unknown;
-    }
-
     /// The trainer did not take the last load: it grows on from the one before.
     pub(super) fn forget_command(&mut self) {
         self.told = Told::Unknown;
@@ -378,6 +373,11 @@ impl Direct {
         if !is_running {
             self.held_back_since = None;
             self.is_pending = false;
+            // The wheel runs on, against nothing but its brake's least force: how fast it is when
+            // he goes on has to be known.
+            self.air.let_go();
+            self.value = self.value.min(0.0);
+            self.roll_the_wheel(0.0, now);
             if self.told == Told::Released {
                 return Decision::Unchanged;
             }
@@ -389,12 +389,11 @@ impl Direct {
         let wanted = air_left(road.shelter());
         self.roll_the_wheel(wanted, now);
         let is_light = situation.is_pedalling != Some(true);
-        let is_load_lost = core::mem::take(&mut self.is_load_lost);
         if situation.is_pedalling.is_none() || self.legs.have_rested(decided_before, now) {
             self.owe(target);
         }
-        if has_begun || situation.is_trainer_lost || is_load_lost {
-            self.begin_anew(target, wanted, situation.speed, now);
+        if has_begun || situation.is_trainer_away {
+            self.begin_anew(target, wanted, now);
         } else if is_light || self.legs.are_resting(now) {
             // Nothing rises while they rest, and a climb is not held against them.
             let most = if is_light { target.min(0.0) } else { target };

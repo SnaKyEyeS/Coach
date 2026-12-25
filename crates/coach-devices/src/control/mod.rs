@@ -29,6 +29,9 @@ pub enum ControlError {
     /// The trainer is not connected.
     #[error("the trainer is not connected")]
     NotConnected,
+    /// Another app has taken the trainer. A setting is kept, and told when it is back.
+    #[error("another app has the trainer")]
+    Taken,
     /// The trainer does not implement the command.
     #[error("the trainer does not support this command")]
     NotSupported,

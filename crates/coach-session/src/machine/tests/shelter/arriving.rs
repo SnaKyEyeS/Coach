@@ -416,3 +416,259 @@ fn a_power_target_begins_lightly_again() -> TestResult {
     }
     Ok(())
 }
+
+/// How somebody lets the wheel run ahead of his legs, and what is known of it.
+#[derive(Debug, Clone, Copy)]
+enum Loose {
+    /// His legs turn at so many rpm, and the meters say so many watts.
+    Soft(f32, i16),
+    /// He rests, and nothing tells a cadence, then or later.
+    Untold,
+    /// He rests, and the sensor says it late.
+    Late,
+}
+
+const LOOSE: [Loose; 7] = [
+    Loose::Soft(40.0, 0),
+    Loose::Soft(40.0, 4),
+    Loose::Soft(40.0, 20),
+    Loose::Soft(60.0, 4),
+    Loose::Soft(60.0, 15),
+    Loose::Untold,
+    Loose::Late,
+];
+
+/// He pedals softly down a descent, or rests in ways that are not told well, and the road
+/// changes. Legs that do not drive the wheel have let go, whatever their cadence: what came
+/// meanwhile arrives under the bound when they push.
+#[test]
+fn legs_that_do_not_drive_the_wheel_have_let_go() -> TestResult {
+    for with_gears in [true, false] {
+        for (from, to) in [(-6.0, 0.0), (-6.0, 5.0), (0.0, 6.0)] {
+            for loose in LOOSE {
+                for tenth in 0..10 {
+                    let at = 60.0 + f64::from(tenth) / 10.0;
+                    let of = format!("gears {with_gears}, {from} to {to} %, {loose:?}, {at}");
+                    let mut bunch = riding(with_gears, from, 200.0, false, at)?;
+                    match loose {
+                        Loose::Soft(rpm, watts) => bunch.soft = Some((rpm, watts)),
+                        Loose::Untold => {
+                            (bunch.is_coasting, bunch.has_no_cadence) = (true, true);
+                        }
+                        Loose::Late => {
+                            (bunch.is_coasting, bunch.keeps_cadence_ms) = (true, 2500);
+                        }
+                    }
+                    bunch.until(at + 4.0);
+                    bunch.bench.command(RideCommand::AdjustSlope(to - from));
+                    bunch.until(at + 6.0);
+                    (bunch.soft, bunch.is_coasting) = (None, false);
+                    bunch.until(at + 30.0);
+                    assert_arrives_bounded(&bunch, at + 4.0, &of);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// He pauses by hand, the trainer is gone meanwhile or never tells its speed, and he goes on
+/// before anybody can say how fast its wheel is. It turns, and nobody takes it to stand.
+#[test]
+fn a_wheel_of_which_nothing_is_known_is_not_taken_to_stand() -> TestResult {
+    for (goes, tells, waits) in [
+        (true, true, 0.0),
+        (true, true, 0.3),
+        (true, true, 0.8),
+        (true, true, 1.2),
+        (false, false, 0.0),
+        (true, false, 0.3),
+    ] {
+        for pause in [4.0, 10.0] {
+            each(|mut bunch, at, of| {
+                bunch.speedometer = if tells {
+                    Speedometer::Right
+                } else {
+                    Speedometer::Silent
+                };
+                bunch.has_no_cadence = !tells;
+                bunch.bench.command(RideCommand::Pause);
+                bunch.is_coasting = true;
+                bunch.until(at + 1.0);
+                if goes {
+                    bunch.lose_the_trainer();
+                }
+                bunch.until(at + pause);
+                if goes {
+                    bunch.has_the_trainer_back();
+                }
+                bunch.until(at + pause + waits);
+                bunch.bench.command(RideCommand::Resume);
+                bunch.is_coasting = false;
+                bunch.until(at + pause + 40.0);
+                let (one, within) = bunch.rises_since(at + 1.0);
+                let of = format!("{of}, goes {goes}, tells {tells}, {waits} s after {pause} s");
+                // It is reckoned on through the pause, so even a trainer that never tells its speed
+                // brings no more than a tenth over the bound, also without a cadence.
+                if !goes {
+                    assert!(one < 75.0, "{one} W, {of}");
+                }
+                // Gone and back, it is taken for a usual one, and he may be faster.
+                assert!(one < 110.0 && within < 160.0, "{one} and {within} W, {of}");
+                Ok(())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// The trainer refuses an order, as one does that another app is taking, and then it is taken.
+/// After a failure orders wait for a while; the light load does not.
+#[test]
+fn a_refusal_does_not_hold_the_light_load_back() -> TestResult {
+    for with_gears in [true, false] {
+        for sprints in [true, false] {
+            for before in [0.3, 1.0, 1.8] {
+                let mut bunch = riding(with_gears, 0.0, 200.0, sprints, 60.0)?;
+                let last = bunch.last.ok_or("no road")?;
+                let order = Order::Hold(Load::Road(last));
+                let refused = Reply::Failed("not permitted".to_owned());
+                bunch.bench.answers_with(order, refused);
+                bunch.until(60.0 + before);
+                bunch.bench.notice(TRAINER, Notice::ControlLost);
+                let told = bunch.bench.orders().last().copied();
+                let Some(Order::Hold(Load::Road(road))) = told else {
+                    return Err("nothing told".into());
+                };
+                let watts = power_at(road, bunch.speed());
+                let of = format!("gears {with_gears}, sprint {sprints}, {before} s after");
+                assert!(watts < 61.0, "{watts} W are put back, {of}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Another app takes the trainer again and again. As long as it does the ride stays light and says
+/// so, without a word in between that the trainer is back.
+#[test]
+fn while_two_apps_want_the_trainer_the_rider_is_told() -> TestResult {
+    let step = workout::Step::new(minutes(5), Target::percent(150.0));
+    let workout = Workout::new("one").step(step);
+    let mut bench = Bench::with(&workout, devices(), Roles::default(), config())?;
+    bench.command(RideCommand::Start);
+    bench.run(40);
+    for round in 0..6 {
+        // Its control keeps what it is told, and does not tell it.
+        bench.answers = Answers::ByHand;
+        bench.notice(TRAINER, Notice::ControlLost);
+        let light = *bench.orders().last().ok_or("no order")?;
+        bench.answers_with(light, Reply::Kept);
+        bench.run(5);
+        bench.answers = Answers::AtOnce;
+        assert_eq!(
+            bench.orders().last(),
+            Some(&Order::Hold(Load::Power(Watts(50))))
+        );
+        bench.notice(TRAINER, Notice::ControlRestored);
+        let expected = if round == 0 {
+            Alert::TrainerTakenBack
+        } else {
+            Alert::TrainerTaken
+        };
+        assert_eq!(bench.alerts(), [expected], "round {round}");
+    }
+    // It gives up.
+    bench.run(10);
+    assert_eq!(bench.alerts(), [Alert::TrainerTakenBack]);
+    assert_eq!(
+        bench.orders().last(),
+        Some(&Order::Hold(Load::Power(Watts(300))))
+    );
+    bench.run(20);
+    let is_said = |alert: &Alert| matches!(alert, Alert::TrainerTaken | Alert::TrainerTakenBack);
+    assert!(!bench.alerts().iter().any(is_said));
+    Ok(())
+}
+
+/// A pause in a workout, a minute and a half long, in which he turns on lightly: what power matching
+/// has learned stays as it was, and the target is asked for as before.
+#[test]
+fn power_matching_learns_nothing_in_a_pause() -> TestResult {
+    let step = workout::Step::new(minutes(20), Target::percent(100.0));
+    let workout = Workout::new("one").step(step);
+    let mut bench = Bench::with(&workout, devices(), Roles::default(), config())?;
+    bench.command(RideCommand::Start);
+    let ride = |bench: &mut Bench, seconds: u64| {
+        for _ in 0..seconds {
+            // The pedals read a tenth less than the trainer.
+            let asked = match bench.orders().last() {
+                Some(Order::Hold(Load::Power(watts))) => watts.0,
+                _ => 150,
+            };
+            bench.trainer = Some((asked, 88.0));
+            bench.pedals = Some((asked - asked / 10, 88.0));
+            bench.run(1);
+        }
+    };
+    ride(&mut bench, 400);
+    let before = *bench.orders().last().ok_or("no order")?;
+    assert!(
+        matches!(before, Order::Hold(Load::Power(watts)) if watts.0 > 212),
+        "{before:?}"
+    );
+    bench.command(RideCommand::Pause);
+    bench.trainer = Some((40, 60.0));
+    bench.pedals = Some((60, 60.0));
+    bench.run(90);
+    bench.command(RideCommand::Resume);
+    ride(&mut bench, 12);
+    let after = *bench.orders().last().ok_or("no order")?;
+    let watts = |order| match order {
+        Order::Hold(Load::Power(watts)) => watts.0,
+        _ => 0,
+    };
+    assert!(
+        (watts(after) - watts(before)).abs() <= 3,
+        "{before:?} {after:?}"
+    );
+    Ok(())
+}
+
+/// He turns on lightly for a minute and a half in which the gears are not ridden, in a pause or in
+/// an easy step of a workout. The same gear on the same road is as hard after it as before.
+#[test]
+fn the_gears_are_as_hard_after_a_pause_and_an_easy_step() -> TestResult {
+    let free = |seconds| workout::Step::new(Duration::from_secs(seconds), Target::FreeRide);
+    let easy = workout::Step::new(Duration::from_secs(90), Target::percent(50.0));
+    let workout = Workout::new("two free ones");
+    let workout = workout.step(free(120)).step(easy).step(free(600));
+    for pauses in [true, false] {
+        let mut bunch = riding(true, 0.0, 200.0, false, 1.0)?;
+        if !pauses {
+            let config = in_a_bunch(PlayedShelter::default(), true);
+            bunch.bench = Bench::with(&workout, devices(), Roles::default(), config)?;
+            (bunch.seen, bunch.last) = (0, None);
+            bunch.bench.command(RideCommand::Start);
+        }
+        bunch.until(119.0);
+        bunch.whole = bunch.last;
+        if pauses {
+            bunch.bench.command(RideCommand::Pause);
+            bunch.soft = Some((60.0, 40));
+        } else {
+            bunch.plant.config.power = 100.0;
+        }
+        bunch.until(210.0);
+        if pauses {
+            bunch.bench.command(RideCommand::Resume);
+        }
+        bunch.soft = None;
+        bunch.plant.config.power = 200.0;
+        for seconds in [20.0, 40.0, 90.0] {
+            bunch.until(210.0 + seconds);
+            assert_all_is_there(&bunch, &format!("{seconds} s after, a pause {pauses}"));
+        }
+    }
+    Ok(())
+}

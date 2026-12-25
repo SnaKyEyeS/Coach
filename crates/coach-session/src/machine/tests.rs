@@ -1129,6 +1129,7 @@ fn the_rider_may_ride_on_without_the_trainer() -> TestResult {
     assert_eq!(bench.state(), RideState::Riding);
     bench.pedal();
     bench.notice(TRAINER, Notice::Reconnected);
+    bench.notice(TRAINER, Notice::ControlRestored);
     bench.effects.clear();
     bench.assert_load_grows_to(100);
     assert_eq!(bench.state(), RideState::Riding);
@@ -2381,6 +2382,7 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     assert_eq!(grades(&mut bench), [0.0]);
     bench.trainer = Some((97, 85.0));
     bench.notice(TRAINER, Notice::Reconnected);
+    bench.notice(TRAINER, Notice::ControlRestored);
     arrives(&mut bench);
     Ok(())
 }

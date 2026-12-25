@@ -816,16 +816,17 @@ async fn control_lost_twice_is_told_to_be_back_after_the_second() {
     tokio::time::sleep(Duration::from_millis(700)).await;
     b.sim.revoke_control(TRAINER);
     run(&mut b.events, 1).await;
-    trainer.set_target_power(Watts(190)).await.unwrap();
+    let kept = trainer.set_target_power(Watts(190)).await;
+    assert_eq!(kept, Err(ControlError::Taken));
     let seen = notices(&run(&mut b.events, 10).await);
     assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
     assert_eq!(b.sim.load(), Some(Load::Power(Watts(190))));
 }
 
-/// Control was taken, and a setting that was given before anybody knew brought it back. That
-/// it is back is told all the same.
+/// While another app has the trainer a setting is kept and not sent: when control is asked for
+/// again is up to the control alone, and what it puts back then is the newest.
 #[tokio::test(start_paused = true)]
-async fn control_that_a_setting_brings_back_is_told_too() {
+async fn a_setting_waits_while_the_trainer_is_taken() {
     let mut b = bench(TRAINER).await;
     let trainer = b.device.trainer().unwrap();
     trainer.set_target_power(Watts(180)).await.unwrap();
@@ -834,10 +835,43 @@ async fn control_that_a_setting_brings_back_is_told_too() {
         b.sim.revoke_control(TRAINER);
         run(&mut b.events, 1).await;
     }
-    trainer.set_target_power(Watts(190)).await.unwrap();
+    let writes = b.sim.control_writes(TRAINER).len();
+    for watts in [100, 50] {
+        let kept = trainer.set_target_power(Watts(watts)).await;
+        assert_eq!(kept, Err(ControlError::Taken));
+    }
+    assert_eq!(b.sim.control_writes(TRAINER).len(), writes);
     let seen = notices(&run(&mut b.events, 6).await);
     assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
-    assert_eq!(b.sim.load(), Some(Load::Power(Watts(190))));
+    assert_eq!(b.sim.load(), Some(Load::Power(Watts(50))));
+}
+
+/// An app that takes the trainer without the trainer saying so: a setting that is refused asks for
+/// control once, and not again with every setting that follows.
+#[tokio::test(start_paused = true)]
+async fn two_apps_do_not_fight_faster_than_the_control_asks() {
+    for says_so in [true, false] {
+        let mut b = bench(TRAINER).await;
+        let trainer = b.device.trainer().unwrap();
+        trainer.set_target_power(Watts(180)).await.unwrap();
+        let before = b.sim.control_writes(TRAINER).len();
+        for second in 0..40 {
+            if says_so {
+                b.sim.revoke_control(TRAINER);
+            } else {
+                b.sim.take_control_silently(TRAINER);
+            }
+            let _ = trainer.set_target_power(Watts(180 + second)).await;
+            run(&mut b.events, 1).await;
+        }
+        let writes = b.sim.control_writes(TRAINER);
+        let asked = writes[before..].iter().filter(|write| write[..] == [0x00]);
+        let asked = asked.count();
+        assert!(
+            (5..=11).contains(&asked),
+            "{asked} times in 40 s, says so {says_so}"
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]

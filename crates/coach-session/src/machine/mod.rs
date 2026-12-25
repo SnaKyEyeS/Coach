@@ -90,6 +90,12 @@ const ROLLING: MetresPerSecond = MetresPerSecond(1.0);
 /// For how long the rider is told that the trainer was taken by another program and
 /// is back: long enough to be read on the bike.
 const TAKEN_BACK_SHOWN: Duration = Duration::from_secs(20);
+/// An app that takes the trainer back does so sooner than this. The control asks for it again every
+/// five seconds at most.
+const TAKEN_AGAIN_WITHIN: Duration = Duration::from_secs(8);
+/// How long the control is waited for once the link to the trainer is back. If it says nothing for
+/// longer the load goes on, as far as it is taken.
+const CONTROL_IS_BACK_WITHIN: Duration = Duration::from_secs(5);
 
 /// What the rider can ask for.
 #[derive(Debug, Clone, PartialEq)]
@@ -246,6 +252,8 @@ struct Taken {
     after_order: u64,
     /// Since when it is ours again.
     back_since: Option<Instant>,
+    /// It had been ours again for a moment only: the other app does not give up.
+    is_again: bool,
 }
 
 /// A ride in progress.
@@ -287,6 +295,8 @@ pub struct RideMachine {
     refusal: Option<Arc<str>>,
     /// The last time another program took it, while that is worth telling.
     taken: Option<Taken>,
+    /// Since when its link is back while its control has not told it yet what is wanted.
+    link_back_since: Option<Instant>,
     /// Commands failed in a row.
     failures: u32,
     step_began: Instant,
@@ -385,6 +395,7 @@ impl RideMachine {
             commands_held_until: now,
             refusal: None,
             taken: None,
+            link_back_since: None,
             orders_given: 0,
             waiting_since: None,
             failures: 0,
@@ -808,6 +819,16 @@ impl RideMachine {
         self.trainer_device().is_some_and(Device::is_lost)
     }
 
+    /// Whether it holds nothing of ours: it is gone, or back so lately that its control has not
+    /// told it anything yet, or another app has it. What it is told
+    /// meanwhile its control keeps, and tells it when it has it again.
+    fn is_trainer_away(&self) -> bool {
+        let is_taken = self.taken.is_some_and(|taken| taken.back_since.is_none());
+        let since = self.link_back_since;
+        let waits = since.is_some_and(|since| elapsed(since, self.now) < CONTROL_IS_BACK_WITHIN);
+        is_taken || waits || self.is_trainer_lost()
+    }
+
     /// The trainer has been gone for too long to go on without it.
     fn is_trainer_missed(&self) -> bool {
         !self.rides_without_trainer
@@ -926,7 +947,8 @@ impl RideMachine {
             }
             Reading::Speed(speed) => {
                 if Some(source) == self.trainer {
-                    self.resistance.trainer_speed(speed, at);
+                    let is_ridden = self.engine.snapshot().phase == Phase::Running;
+                    self.resistance.trainer_speed(speed, at, is_ridden);
                 }
             }
             Reading::Balance(_) | Reading::RrIntervals(_) | Reading::Temperature(_) => {}
@@ -1004,13 +1026,15 @@ impl RideMachine {
                 // Without a load there is nothing to take from it: the rider notices
                 // nothing, and it is asked for again before the next one.
                 Notice::ControlLost if self.held.is_some() => {
+                    let was_back = self.taken.and_then(|taken| taken.back_since);
+                    let is_again = |since| elapsed(since, self.now) < TAKEN_BACK_SHOWN;
                     self.taken = Some(Taken {
                         after_order: self.orders_given,
                         back_since: None,
+                        is_again: was_back.is_some_and(is_again),
                     });
                     // Its control asks for it again at once, and puts back what is wanted by
                     // then: that is to be light.
-                    self.resistance.lose_the_load();
                     self.control(true);
                 }
                 Notice::ControlRestored => {
@@ -1034,22 +1058,25 @@ impl RideMachine {
 
     /// It carries out what it is told again.
     fn has_trainer_back(&mut self) {
+        self.link_back_since = None;
         if let Some(taken) = &mut self.taken {
             taken.back_since.get_or_insert(self.now);
         }
     }
 
     fn taken_alert(&self) -> Option<Alert> {
-        match self.taken?.back_since {
+        let taken = self.taken?;
+        match taken.back_since.map(|since| elapsed(since, self.now)) {
             None => Some(Alert::TrainerTaken),
-            Some(since) => {
-                (elapsed(since, self.now) < TAKEN_BACK_SHOWN).then_some(Alert::TrainerTakenBack)
-            }
+            // Not said before it has lasted, if it did not the last time.
+            Some(ours) if taken.is_again && ours < TAKEN_AGAIN_WITHIN => Some(Alert::TrainerTaken),
+            Some(ours) => (ours < TAKEN_BACK_SHOWN).then_some(Alert::TrainerTakenBack),
         }
     }
 
     /// Its control tells it what is wanted now.
     fn trainer_is_back(&mut self) {
+        self.link_back_since = self.held.map(|_| self.now);
         self.commands_held_until = self.now;
         self.refusal = None;
         self.rides_without_trainer = false;
@@ -1224,7 +1251,7 @@ impl RideMachine {
         }
         let situation = Situation {
             is_pedalling: self.is_pedalling(),
-            is_trainer_lost: self.is_trainer_lost(),
+            is_trainer_away: self.is_trainer_away(),
             road: self.road_load(),
             speed: self.road.as_ref().map_or(MetresPerSecond(0.0), Road::speed),
             now: self.now,
@@ -1239,7 +1266,7 @@ impl RideMachine {
             // Taking the load off never waits. Nor does what a lost trainer is to
             // hold on its return: that goes no further than its control.
             order == Order::Release
-                || self.is_trainer_lost()
+                || self.is_trainer_away()
                 || self.now >= self.commands_held_until
         });
         if let Some(order) = sent {
@@ -1310,6 +1337,7 @@ impl RideMachine {
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
+                self.link_back_since = None;
                 self.resistance.command_taken(answer.order);
                 match answer.order {
                     Order::Hold(_) => {

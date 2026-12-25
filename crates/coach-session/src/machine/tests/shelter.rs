@@ -41,6 +41,9 @@ struct Bunch {
     delay: u64,
     /// The cranks stand still, the wheel turns on.
     is_coasting: bool,
+    /// They turn at this cadence, more slowly than the wheel: the freewheel runs, and the
+    /// meters say these few watts.
+    soft: Option<(f32, i16)>,
     /// Nothing tells the cadence.
     has_no_cadence: bool,
     /// Nothing tells anything.
@@ -102,6 +105,7 @@ impl Bunch {
             seen: 0,
             delay: 200,
             is_coasting: false,
+            soft: None,
             has_no_cadence: false,
             is_silent: false,
             keeps_cadence_ms: 0,
@@ -120,7 +124,7 @@ impl Bunch {
     fn tenth(&mut self) {
         self.bench.answers = Answers::ByHand;
         let power = self.plant.config.power;
-        if self.is_coasting {
+        if self.is_coasting || self.soft.is_some() {
             self.plant.config.power = 0.0;
         }
         self.plant.advance(0.1);
@@ -195,8 +199,11 @@ impl Bunch {
         // No meter reads the same twice.
         let swing = 1.0 + 0.05 * (self.bench.now as f64 * 0.0023).sin();
         let power = Watts::rounded(self.plant.power().as_f64() * swing);
-        let power = self.meters.unwrap_or(power);
-        let turning = self.cadence();
+        let mut power = self.meters.unwrap_or(power);
+        let mut turning = self.cadence();
+        if let Some((rpm, watts)) = self.soft {
+            (power, turning) = (Watts(watts), Rpm(rpm));
+        }
         for source in [TRAINER, PEDALS] {
             if (source == PEDALS && self.bench.pedals.is_none()) || (source == TRAINER && is_away) {
                 continue;

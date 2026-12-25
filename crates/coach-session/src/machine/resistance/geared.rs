@@ -37,8 +37,6 @@ pub(in crate::machine) struct Geared {
     told: Told,
     /// The trainer has not answered to the last road yet.
     is_pending: bool,
-    /// The trainer holds nothing since the last decision, whoever let it go.
-    is_load_lost: bool,
     is_running: bool,
     decided_at: Instant,
     /// The shelter of that decision.
@@ -63,7 +61,6 @@ impl Geared {
             gears: VirtualGears::new(config, trainer, *riding, now),
             told: Told::Unknown,
             is_pending: false,
-            is_load_lost: false,
             is_running: false,
             decided_at: now,
             decided_for: 0.0,
@@ -91,7 +88,9 @@ impl Geared {
         self.decided_at = now;
         self.decided_for = situation.road.shelter();
         if !is_running {
-            return if self.let_go() {
+            let is_told = self.let_go();
+            self.gears.roll_on(now);
+            return if is_told {
                 Decision::Tell(Order::Release)
             } else {
                 Decision::Unchanged
@@ -99,7 +98,7 @@ impl Geared {
         }
 
         let load = self.road.felt(situation.road);
-        if situation.is_trainer_lost || core::mem::take(&mut self.is_load_lost) {
+        if situation.is_trainer_away {
             self.gears.let_go();
         }
         if has_begun {
@@ -110,7 +109,7 @@ impl Geared {
         let riding = Riding {
             load,
             is_light: has_begun
-                || situation.is_trainer_lost
+                || situation.is_trainer_away
                 || situation.is_pedalling != Some(true),
             is_pending: self.is_pending,
         };
@@ -129,18 +128,14 @@ impl Geared {
         is_sudden(situation.road, self.decided_for, self.is_pending)
     }
 
-    /// Nothing is held from now on. Returns whether the trainer has to be told.
+    /// Nothing is held from now on, and nothing that the meters say is about this road. Returns
+    /// whether the trainer has to be told.
     pub(super) fn let_go(&mut self) -> bool {
+        self.gears.let_go();
         self.is_running = false;
         self.held_back_since = None;
         self.is_pending = false;
         core::mem::replace(&mut self.told, Told::Released) != Told::Released
-    }
-
-    /// The trainer does not hold its load any more, without having been let go.
-    pub(super) fn lose_the_load(&mut self) {
-        self.is_load_lost = true;
-        self.told = Told::Unknown;
     }
 
     /// Whether the trainer may hold a road of it.

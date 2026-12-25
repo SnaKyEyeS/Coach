@@ -9,6 +9,8 @@
 //!   between the rider and the brake.
 //! - The rider makes a constant power as long as the torque is within his strength and
 //!   the legs do not spin faster than they can.
+//! - There is a freewheel: legs that give nothing stand still, and the wheel runs on until the
+//!   brake has stopped it. When they push again they are at its speed at once.
 //!
 //! Not modelled: how a real trainer regulates its brake, what it does with rolling
 //! resistance and wind (some may ignore them), an inertia that it simulates, the noise
@@ -93,6 +95,15 @@ impl RoadPlant {
         }
     }
 
+    /// A wheel that turns at this speed already, on a level road.
+    #[must_use]
+    pub fn rolling(config: RoadPlantConfig, speed: MetresPerSecond) -> Self {
+        Self {
+            speed: speed.0.into(),
+            ..Self::new(config, Rpm(0.0))
+        }
+    }
+
     /// Gives the trainer a road.
     pub fn simulate(&mut self, road: SimulationParameters) {
         self.road = road;
@@ -122,14 +133,19 @@ impl RoadPlant {
         }
     }
 
+    /// Of cranks that drive the wheel.
     fn cadence_rpm(&self) -> f64 {
         self.speed / self.config.development * 60.0
     }
 
-    /// The cadence.
+    /// The cadence; none of legs that rest.
     #[must_use]
     pub fn cadence(&self) -> Rpm {
-        Rpm(self.cadence_rpm() as f32)
+        if self.config.power > 0.0 {
+            Rpm(self.cadence_rpm() as f32)
+        } else {
+            Rpm(0.0)
+        }
     }
 
     /// The power at the pedals.
@@ -231,5 +247,32 @@ mod tests {
                 before = plant.speed().0;
             }
         }
+    }
+
+    /// Legs that rest stand still while the wheel runs on, and slows down by its road.
+    #[test]
+    fn the_wheel_runs_on_without_the_legs() {
+        let mut plant = RoadPlant::new(RoadPlantConfig::default(), Rpm(88.0));
+        plant.advance(5.0);
+        let before = plant.speed().0;
+        plant.config.power = 0.0;
+        plant.advance(5.0);
+        assert_eq!(plant.cadence(), Rpm(0.0));
+        assert!(
+            (0.8..1.0).contains(&(plant.speed().0 / before)),
+            "{:?}",
+            plant.speed()
+        );
+        plant.simulate(SimulationParameters {
+            grade: GradePercent(8.0),
+            ..SimulationParameters::default()
+        });
+        plant.advance(15.0);
+        assert_eq!(plant.speed(), MetresPerSecond(0.0));
+
+        let mut plant = RoadPlant::rolling(RoadPlantConfig::default(), MetresPerSecond(9.0));
+        assert_eq!(plant.speed(), MetresPerSecond(9.0));
+        plant.advance(0.1);
+        assert!((plant.cadence().0 - 72.0).abs() < 1.0);
     }
 }

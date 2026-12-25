@@ -127,11 +127,27 @@ struct State {
     /// Counts connections, to end the tasks of earlier ones.
     connection: u64,
     restored_at: Option<Instant>,
+    /// When control was granted again after a setting had been refused for want of it.
+    regained_at: Option<Instant>,
     power_range: Option<SupportedPowerRange>,
     resistance_range: Option<SupportedResistanceRange>,
 }
 
 impl State {
+    /// Another app has taken control away, and it is not back yet. When it is asked for again is up
+    /// to the restoring task alone: whatever else wants something of the trainer meanwhile would
+    /// only make two apps fight over it faster.
+    fn is_taken(&self) -> bool {
+        self.lost > self.applied
+    }
+
+    /// When control may be asked for again after it was gone, whoever wants it. A trainer need not
+    /// say that another app has it: it granted control a moment ago, and refuses what it is told.
+    fn may_ask_again_at(&self) -> Option<Instant> {
+        let asked = self.regained_at.max(self.restored_at);
+        asked.map(|at| at + RESTORE_INTERVAL)
+    }
+
     /// The trainer has taken this setting.
     fn took(&mut self, setting: Setting) {
         if setting.number > self.over {
@@ -332,14 +348,38 @@ impl FtmsControl {
         task: Task,
         releases: u64,
     ) -> Result<(), ControlError> {
-        let granted = self.state().granted;
+        let (granted, is_too_soon) = {
+            let state = self.state();
+            if state.is_taken() {
+                return Err(ControlError::Taken);
+            }
+            let is_too_soon = |at| at > Instant::now();
+            (
+                state.granted,
+                state.may_ask_again_at().is_some_and(is_too_soon),
+            )
+        };
         if !granted {
+            if is_too_soon {
+                return Err(ControlError::ControlNotPermitted);
+            }
             self.acquire(link, releases).await?;
         }
         match self.execute(link, task, releases).await {
             Err(ControlError::ControlNotPermitted) => {
-                self.state().granted = false;
+                let is_taken = {
+                    let mut state = self.state();
+                    state.granted = false;
+                    state.is_taken()
+                };
+                if is_taken {
+                    return Err(ControlError::Taken);
+                }
+                if is_too_soon {
+                    return Err(ControlError::ControlNotPermitted);
+                }
                 self.acquire(link, releases).await?;
+                self.state().regained_at = Some(Instant::now());
                 self.execute(link, task, releases).await
             }
             result => result,
@@ -480,7 +520,7 @@ impl FtmsControl {
                 self.refused(setting);
             }
             // Restored on reconnection anyway, or no longer wanted.
-            Err(ControlError::NotConnected | ControlError::Overtaken) => {}
+            Err(ControlError::NotConnected | ControlError::Taken | ControlError::Overtaken) => {}
             Err(_) => self.require_restore(),
         }
         result
@@ -590,7 +630,7 @@ impl FtmsControl {
                 }
                 continue;
             }
-            let earliest = self.state().restored_at.map(|at| at + RESTORE_INTERVAL);
+            let earliest = self.state().may_ask_again_at();
             if let Some(earliest) = earliest {
                 tokio::time::sleep_until(earliest).await;
             }
@@ -693,6 +733,7 @@ impl GattControl for FtmsControl {
         let mut link = self.link.lock().await;
         let number = {
             let mut state = self.state();
+            state.regained_at = None;
             state.connection += 1;
             state.granted = false;
             state.restored_at = None;
@@ -818,6 +859,8 @@ impl TrainerControl for FtmsControl {
             state.intent.started = false;
             state.intent.paused = false;
             state.forget_settings();
+            state.regained_at = None;
+            state.restored_at = None;
             let is_held = state.intent.control || state.granted || state.release_owed;
             // Until it has succeeded; also if the caller gives up waiting.
             state.release_owed = is_held;
