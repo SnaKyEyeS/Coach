@@ -108,3 +108,38 @@ func test_rows_the_state_does_not_have_are_left_out() -> void:
 	await stage.frames(10)
 	check(stage.shell.find_child("Summary", true, false) != null, "the page")
 	check(not stage.texts().contains("HOW WAS IT?"), "no card of nothing")
+
+
+## The end of a saved ride as a core said it: `after_ride` or `after_test`.
+func _ended(said: String) -> Stage:
+	var stage := await open(Vector2i(1280, 720))
+	var saved: Dictionary = Stage.Fixture.read("mockup.json")[said]
+	var ride: Dictionary = saved.ride_review.ride
+	if saved.has("proposals"):
+		stage.fixture.set_area("proposals", saved.proposals)
+	stage.fixture.set_area("ride_review", saved.ride_review)
+	stage.fixture.set_area("ride", {"over": {"title": "Ride saved", "ride": ride.id, "problems": [], "offers": []}})
+	await stage.frames(12)
+	return stage
+
+
+func _chart_height(page: ScrollContainer) -> float:
+	var plot := page.find_children("*", "Control", true, false).filter(
+		func(node: Node) -> bool: return node is LineChart)
+	return (plot[0] as LineChart).size.y
+
+
+func test_a_saved_ride_fits_a_low_window() -> void:
+	var stage := await _ended("after_ride")
+	var page := stage.shell.find_child("Summary", true, false) as ScrollContainer
+	check(stage.texts().contains("Publish to Strava?"), "with its question")
+	check(not page.get_v_scroll_bar().visible, "no scrolling: %s of %s" % [
+		(page.get_child(0) as Control).size.y, page.size.y])
+	check(_chart_height(page) >= 70.0, "the chart keeps its least: %s" % _chart_height(page))
+
+
+func test_where_the_page_scrolls_anyway_the_chart_is_higher() -> void:
+	var stage := await _ended("after_test")
+	var page := stage.shell.find_child("Summary", true, false) as ScrollContainer
+	check(page.get_v_scroll_bar().visible, "the zones do not fit")
+	equal(_chart_height(page), 110.0, "a chart to be read")

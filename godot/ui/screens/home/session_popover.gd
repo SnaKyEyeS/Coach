@@ -10,8 +10,16 @@ signal upload_answered(id: String, send: bool)
 
 const Self := preload("res://ui/screens/home/session_popover.gd")
 
+## The chart's height follows the window's, between these: what is left over
+## OTHERS is the chart's, so that the rating is reached in a low window.
+const CHART_LOWEST := 90.0
+const CHART_HIGHEST := 200.0
+const OTHERS := 630.0
+
 ## What the rider says of the ride; none if the core offers nothing.
 var _rating: RideRating
+## The chart's plot; none for a ride without power.
+var _plot: Control
 
 
 static func popover(review: Dictionary, id: String) -> Popover:
@@ -55,6 +63,7 @@ func _init(ride: Dictionary) -> void:
 	add_child(_figures(ride))
 	var chart := _chart(ride)
 	if chart:
+		_plot = chart.get_child(0)
 		add_child(chart)
 	var efforts := _efforts(ride.get("efforts", []))
 	if efforts:
@@ -73,6 +82,16 @@ func _init(ride: Dictionary) -> void:
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
 		add_child(upload)
 	add_child(_actions(ride))
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit)
+	_fit()
+
+
+func _fit() -> void:
+	if _plot:
+		_plot.custom_minimum_size.y = clampf(get_viewport_rect().size.y - OTHERS, CHART_LOWEST, CHART_HIGHEST)
 
 
 func _head(ride: Dictionary) -> Control:

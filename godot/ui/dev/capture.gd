@@ -5,7 +5,6 @@ extends Node
 ##   --only=A,B       only the shots whose name contains one of these
 ##   --sizes=1440x900,1920x1080  --themes=dark,light  --zooms=100,150
 
-const FtpExample := preload("res://ui/dev/ftp_example.gd")
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
@@ -349,13 +348,12 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 	replay.set_area("live_ride", live)
 
 
-## The plan page with the example season, the week of `monday` open.
+## The plan page, the week of `monday` open.
 func _plan(stage: Stage, monday: String, then: String) -> void:
-	Season.set_up(stage)
 	stage.shell.go("plan")
 	await stage.frames(8)
 	if monday:
-		Season.set_up(stage, monday)
+		await stage.fixture.send({"open_plan_week": {"date": monday}})
 		await stage.frames(6)
 	if then == "card":
 		for card: Node in stage.shell.screen.find_children("*", "BaseButton", true, false):
@@ -369,19 +367,16 @@ func _plan(stage: Stage, monday: String, then: String) -> void:
 			page.scroll_vertical = 4000
 
 
-## The page after a saved ride with a proposal come of it; `test` for an FTP test.
+## The page after a saved ride, as a core said it: a sweet-spot ride, or with
+## `test` a 20-minute test and the update it led to.
 func _saved(stage: Stage, test: bool) -> void:
-	var said: Dictionary = Stage.Fixture.read("mockup.json").reviews.values()[0]
-	var ride: Dictionary = (said.get("open", said) as Dictionary).duplicate(true)
-	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	var fixtures := Stage.Fixture.read("mockup.json")
+	var said: Dictionary = fixtures.after_test if test else fixtures.after_ride
+	var ride: Dictionary = said.ride_review.ride
 	if test:
-		var made := FtpExample.result(ride, proposals.pending[0])
-		ride = made[0]
-		proposals.pending[0] = made[1]
-	ride.proposals = [proposals.pending[0].id]
-	stage.fixture.set_area("proposals", proposals)
-	stage.fixture.set_area("ride_review", {"stage": "open", "ride": ride, "problem_text": null})
-	stage.fixture.set_area("ride", {"over": {"title": "Test saved" if test else "Ride saved", "ride": ride.id,
+		stage.fixture.set_area("proposals", said.proposals)
+	stage.fixture.set_area("ride_review", said.ride_review)
+	stage.fixture.set_area("ride", said.ride if test else {"over": {"title": "Ride saved", "ride": ride.id,
 		"problems": [], "offers": []}})
 	await stage.frames(10)
 

@@ -2,9 +2,23 @@ extends TestCase
 ## The FTP test: its tests side by side with the past ones, and the page after it.
 
 const Summary := preload("res://ui/tests/test_summary.gd")
-const Example := preload("res://ui/dev/ftp_example.gd")
 const FtpChoice := preload("res://ui/screens/ftp/ftp_choice.gd")
 const FtpResult := preload("res://ui/screens/ftp/ftp_result.gd")
+
+
+## What a core said of the page of the tests.
+static func _page() -> Dictionary:
+	return Stage.Fixture.read("mockup.json").test_page.duplicate(true)
+
+
+## The ride and the proposals a core said of the day after a 20-minute test:
+## [the ride, the proposal of the new FTP].
+static func _after_test() -> Array:
+	var after: Dictionary = Stage.Fixture.read("mockup.json").after_test.duplicate(true)
+	var ride: Dictionary = after.ride_review.ride
+	var asked: Array = after.proposals.pending.filter(
+		func(one: Dictionary) -> bool: return one.id in ride.proposals)
+	return [ride, asked[0]]
 
 
 ## The component in the screen's place, as the page that will host it has it.
@@ -16,7 +30,7 @@ func _place(stage: Stage, node: Control) -> void:
 
 
 func _choice(stage: Stage, page: Dictionary, heard: Array) -> Control:
-	var choice := FtpChoice.new(page, stage.fixture.object_of("rider").past_tests, false, false)
+	var choice := FtpChoice.new(page, false, false)
 	choice.command_wanted.connect(func(command: Variant) -> void: heard.append(command))
 	choice.ride_wanted.connect(func(id: String) -> void: heard.append(id))
 	await _place(stage, choice)
@@ -29,9 +43,9 @@ func _take(choice: Control, protocol: String) -> Button:
 
 func test_both_tests_are_shown_with_the_past_ones() -> void:
 	var stage := await open()
-	var page := Example.test_page()
+	var page := _page()
 	await _choice(stage, page, [])
-	var past: Dictionary = stage.fixture.object_of("rider").past_tests[0]
+	var past: Dictionary = page.past_tests[0]
 	for words: String in [page.head_text, "Ramp test", "20-minute test", page.tests[1].offer.about_text,
 			past.date_text, past.ftp_text]:
 		check(stage.texts().contains(words), "it shows %s" % words)
@@ -39,7 +53,7 @@ func test_both_tests_are_shown_with_the_past_ones() -> void:
 
 func test_a_card_sends_its_offer_and_the_chosen_one_does_not() -> void:
 	var stage := await open()
-	var page := Example.test_page()
+	var page := _page()
 	var heard: Array = []
 	var choice := await _choice(stage, page, heard)
 	_take(choice, "ramp").pressed.emit()
@@ -47,12 +61,12 @@ func test_a_card_sends_its_offer_and_the_chosen_one_does_not() -> void:
 	_take(choice, "twenty_minutes").pressed.emit()
 	equal(heard, [page.tests[1].offer.command], "the other one")
 	check(stage.press("Open"), "a past test opens")
-	equal(heard.back(), stage.fixture.object_of("rider").past_tests[0].ride, "its ride")
+	equal(heard.back(), page.past_tests[0].ride, "its ride")
 
 
 func test_a_test_that_cannot_be_ridden_says_why() -> void:
 	var stage := await open()
-	var page := Example.test_page()
+	var page := _page()
 	page.tests[1].offer.refused_text = "Not on this trainer."
 	var choice := await _choice(stage, page, [])
 	check(stage.texts().contains("Not on this trainer."), "the core's sentence")
@@ -68,12 +82,13 @@ func _result(stage: Stage, ride: Dictionary, proposals: Array) -> FtpResult:
 
 func test_after_a_test_the_ride_the_stretch_and_the_update_are_shown() -> void:
 	var stage := await open()
-	var said := Example.result(Summary.rated_ride(), stage.fixture.object_of("proposals").pending[0])
+	var said := _after_test()
 	var proposal: Dictionary = said[1]
 	var page := await _result(stage, said[0], [proposal])
 	var answers: Array = []
 	page.proposal_answered.connect(func(id: String, accept: bool) -> void: answers.append([id, accept]))
-	for words: String in [said[0].test_text, "Zones if you accept".to_upper(), "177–206 W", "How was it?".to_upper()]:
+	for words: String in [said[0].test_text, str(proposal.power_zones_after_text).to_upper(),
+			str(proposal.power_zones_after[3].text), "How was it?".to_upper()]:
 		check(stage.texts().contains(words), "it shows %s" % words)
 	var mark := page.find_child("Stretch", true, false)
 	check(mark != null and mark.get_parent() is LineChart, "marked on the ride's chart")
@@ -84,7 +99,7 @@ func test_after_a_test_the_ride_the_stretch_and_the_update_are_shown() -> void:
 
 func test_without_an_update_or_a_stretch_neither_is_shown() -> void:
 	var stage := await open()
-	var ride: Dictionary = Example.result(Summary.rated_ride(), stage.fixture.object_of("proposals").pending[0])[0]
+	var ride: Dictionary = _after_test()[0]
 	ride.test_stretch = null
 	ride.test_text = "Not ridden far enough to say anything."
 	var page := await _result(stage, ride, [])
@@ -120,7 +135,7 @@ func test_the_rider_page_leads_to_the_tests_and_back() -> void:
 
 func test_a_saved_test_has_its_own_result() -> void:
 	var stage := await open()
-	var said := Example.result(Summary.rated_ride(), stage.fixture.object_of("proposals").pending[0])
+	var said := _after_test()
 	stage.fixture.set_area("ride_review", {"stage": "open", "ride": said[0], "problem_text": null})
 	stage.fixture.set_area("ride", {"over": {"title": "Test saved", "ride": said[0].id, "problems": [], "offers": []}})
 	await stage.frames(10)
@@ -142,3 +157,16 @@ func test_a_past_ride_is_rated_in_its_pop_up() -> void:
 	var last := stage.fixture.sent.slice(-2)
 	equal(last, [{"annotate_ride": {"id": Summary.RIDE, "annotation": {"note": "Half typed"}}}, {"close_ride": null}],
 		"the note, then the ride is let go")
+
+
+func test_in_a_low_window_the_rating_is_reached_without_scrolling() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1440, 900)]:
+		var stage := await open(window)
+		stage.shell.screen.call("open_ride", Summary.RIDE)
+		await stage.frames(10)
+		var note := stage.shell.popover.find_child("Note", true, false) as TextField
+		var panel := stage.shell.popover.panel_rect()
+		check(note.edit.get_global_rect().end.y <= panel.end.y - 8.0, "the note is inside at %s" % window)
+		var plot := stage.shell.popover.find_children("*", "Control", true, false).filter(
+			func(node: Node) -> bool: return node is LineChart)
+		equal((plot[0] as LineChart).custom_minimum_size.y, 90.0 if window.y == 720 else 200.0, "the chart's height")
