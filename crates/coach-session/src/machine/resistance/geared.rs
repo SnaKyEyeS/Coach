@@ -9,6 +9,7 @@ use coach_core::gears::{
 };
 use coach_core::physics::RidingParameters;
 use coach_core::road_load::RoadLoad;
+use coach_core::trainer::TrainerFigures;
 use coach_core::units::Instant;
 use coach_devices::control::Load;
 use coach_record::journal::{self, Body, GearReason, GearRecord, GearTrimRecord};
@@ -51,12 +52,13 @@ impl Geared {
     pub(super) fn new(
         road: Direct,
         config: GearsConfig,
+        trainer: TrainerFigures,
         riding: &RidingParameters,
         now: Instant,
     ) -> Self {
         Self {
             road,
-            gears: VirtualGears::new(config, *riding, now),
+            gears: VirtualGears::new(config, trainer, *riding, now),
             told: Told::Unknown,
             is_pending: false,
             is_running: false,

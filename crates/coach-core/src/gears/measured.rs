@@ -1,5 +1,6 @@
 //! What is not known about a trainer beforehand, measured while it is ridden.
 
+use crate::rise::MOST_OFF;
 use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
 
 /// Developments a bicycle on a trainer can have, in metres.
@@ -58,9 +59,6 @@ impl Development {
 
 /// How far the trim may go either way.
 const RANGE: (f64, f64) = (0.6, MOST_OFF);
-/// So many times the force it should make a trainer may make and still be one that is only out
-/// of tune. By no more can its wheel be slower than the rider's power and its road make it.
-pub(super) const MOST_OFF: f64 = 1.6;
 /// How fast it goes there, per second.
 const PACE: f64 = 0.01;
 /// Length of a comparison.

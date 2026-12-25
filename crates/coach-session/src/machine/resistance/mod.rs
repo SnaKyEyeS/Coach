@@ -90,7 +90,7 @@ impl Resistance {
         now: Instant,
     ) -> Result<Self, ConfigError> {
         let direct = |scale, wish| Direct::new(scale, wish, *config, riding, now);
-        let geared = |road, gears| Geared::new(road, gears, riding, now);
+        let geared = |road, gears| Geared::new(road, gears, config.trainer, riding, now);
         let road = |wish| match gears.clone() {
             Some(gears) => Self::Geared(Box::new(geared(direct(Scale::Slope, wish), gears))),
             None => Self::Direct(Box::new(direct(Scale::Slope, wish))),

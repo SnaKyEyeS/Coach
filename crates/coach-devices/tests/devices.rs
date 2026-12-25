@@ -10,7 +10,10 @@ use coach_core::gatt::characteristic as ch;
 use coach_core::sample::{Capability, Reading, SourceId};
 use coach_core::units::{GradePercent, Watts};
 use coach_devices::clock::SessionClock;
-use coach_devices::control::{ControlError, Load, ReleaseStep, Released, ResistanceLevel};
+use coach_devices::control::{
+    ControlError, Load, RELEASE_ANSWERED_WITHIN, ReleaseStep, Released, ResistanceLevel,
+    SETTING_ANSWERED_WITHIN,
+};
 use coach_devices::device::{Device, DeviceEvent, DeviceOptions, Direction, Notice};
 use coach_devices::select::find;
 use coach_devices::transport::sim::{
@@ -660,6 +663,18 @@ async fn after_a_refusal_the_last_setting_that_was_taken_counts() {
     let is_told = |notice: &Notice| matches!(notice, Notice::ControlNotRestored(_));
     assert!(seen.iter().any(is_told), "{seen:?}");
     assert_eq!(last(), Some(vec![0x05, 100, 0]));
+}
+
+/// How long a silent trainer is waited for follows from what the control tries: a setting four
+/// times, a release after half a second of grace with three requests for control and the four
+/// steps of the ladder.
+#[test]
+fn the_time_to_wait_is_that_of_what_is_tried() {
+    let attempt = Duration::from_millis(5500);
+    assert_eq!(SETTING_ANSWERED_WITHIN, attempt * 4);
+    let ladder = Duration::from_secs(5) * 4;
+    let grace = Duration::from_millis(500);
+    assert_eq!(RELEASE_ANSWERED_WITHIN, grace + attempt * 3 + ladder);
 }
 
 /// What is put back on a new connection counts as taken, too; and a setting that was taken once
