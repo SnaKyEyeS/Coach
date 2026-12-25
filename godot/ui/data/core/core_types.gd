@@ -3331,7 +3331,8 @@ class LiveRace:
 		get:
 			return raw["rider_count_text"]
 
-	## His last change of place; none before the first. May be null.
+	## How he came to the place he has: none before the first change, and while he has not held it
+	## for two seconds. May be null.
 	var change: RankChange:
 		get:
 			var value: Variant = raw["change"]
