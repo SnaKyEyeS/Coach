@@ -2,12 +2,13 @@
 //! crash, and to know afterwards which session it was for.
 //!
 //! The journal has the workout in watts, laid out; this has it as it was planned,
-//! and what the journal does not know of: the session, the course, the world.
+//! and what the journal does not know of: the session, the course, the world. A race is in the
+//! journal whole.
 
 use std::fs;
 use std::io;
 
-use coach_core::model::{CourseInfo, Id, LastRace, PlannedSession};
+use coach_core::model::{CourseInfo, Id, PlannedSession};
 use coach_core::workout::Workout;
 use coach_record::store::RideDir;
 use serde::{Deserialize, Serialize};
@@ -51,9 +52,6 @@ pub(crate) struct RideContext {
     pub(crate) course: Option<CourseChoice>,
     #[serde(default)]
     pub(crate) world: Option<String>,
-    /// The race as it was prepared, if it is one. As it was ridden it is in the journal.
-    #[serde(default)]
-    pub(crate) race: Option<LastRace>,
 }
 
 impl RideContext {

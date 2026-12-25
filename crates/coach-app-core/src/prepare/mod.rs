@@ -489,7 +489,6 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         workout,
         course,
         world,
-        race: None,
     };
     let plain = |resistance, title: &str| Meaning {
         context: context.clone()(resistance, None),
@@ -909,11 +908,9 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             let nothing = AppError::NotNow("Nothing is chosen yet.");
             let choice = choice.ok_or(nothing)?;
             let gone = AppError::NotNow("What was chosen is not there any more.");
-            let mut meaning = meaning(core, &choice, &place)?.ok_or(gone)?;
+            let meaning = meaning(core, &choice, &place)?.ok_or(gone)?;
             if choice.is_race() {
-                let ready = race_setup::ready(core)?;
-                meaning.context.race = Some(ready.last);
-                race = Some((ready.race, ready.road));
+                race = Some(race_setup::ready(core)?);
             }
             (meaning.context, meaning.title, overrides.ftp_w.map(Watts))
         }

@@ -332,18 +332,9 @@ pub(crate) fn refresh(core: &Arc<Core>) -> Vec<String> {
     problems
 }
 
-/// Everything a race is started with.
-pub(crate) struct Ready {
-    /// The race, for this rider on this road.
-    pub(crate) race: ResolvedRace,
-    /// The road.
-    pub(crate) road: Loaded,
-    /// It as it was prepared.
-    pub(crate) last: LastRace,
-}
-
-/// The race that is prepared, to be started now. It is the one that is there the next time.
-pub(crate) fn ready(core: &Core) -> Result<Ready> {
+/// The race that is prepared, for this rider on this road, to be started now. It is the one that
+/// is there the next time.
+pub(crate) fn ready(core: &Core) -> Result<(ResolvedRace, Loaded)> {
     let setup = Setup::now(core)?.ok_or(AppError::NotNow("No race is chosen."))?;
     let race = setup.resolved().map_err(AppError::NotReady)?;
     if let Some(why) = setup.refused_road() {
@@ -351,9 +342,8 @@ pub(crate) fn ready(core: &Core) -> Result<Ready> {
     }
     let Setup { last, ground, .. } = setup;
     let road = ground.road.map_err(AppError::Conflict)?;
-    core.store
-        .write(|writer| writer.set_last_race(last.clone()))?;
-    Ok(Ready { race, road, last })
+    core.store.write(|writer| writer.set_last_race(last))?;
+    Ok((race, road))
 }
 
 impl App {
