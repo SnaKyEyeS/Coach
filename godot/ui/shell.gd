@@ -33,6 +33,8 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## What had the keyboard when the pop-up opened.
+var _opener: KeptFocus.Held
 ## The files being imported, or the last that were.
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
@@ -285,6 +287,8 @@ func open_popover(layer: Popover) -> void:
 	if popover:
 		_layers.remove_child(popover)
 		popover.queue_free()
+	else:
+		_opener = KeptFocus.mark(self)
 	popover = layer
 	layer.close_requested.connect(close_popover)
 	_layers.add_child(layer)
@@ -294,9 +298,14 @@ func close_popover() -> void:
 	if popover:
 		var was := popover
 		popover = null
+		var focus := get_viewport().gui_get_focus_owner()
+		var had_keyboard := focus == null or was.is_ancestor_of(focus)
 		was.closed.emit()
 		_layers.remove_child(was)
 		was.queue_free()
+		# Back to what opened it, unless the keyboard has gone elsewhere since.
+		if had_keyboard:
+			KeptFocus.give_back(self, _opener)
 
 
 ## Sends a command the core offered, as it is; a refusal is said in the notices.
@@ -322,14 +331,7 @@ func _follow_post() -> void:
 		when = Format.text(ride, "when_text")
 	if is_up:
 		# The same words and drawings, and what he has just said of it.
-		var focus := get_viewport().gui_get_focus_owner()
-		var key: Variant = focus.get_meta("focus_key") if focus and focus.has_meta("focus_key") else null
-		var content := _post_content(post, _post.get_meta("when") if when.is_empty() else when)
-		_post.set_content(content)
-		if key != null:
-			for node: Control in content.find_children("*", "Button", true, false):
-				if node.get_meta("focus_key", "") == key:
-					node.grab_focus.call_deferred()
+		_post.set_content(_post_content(post, _post.get_meta("when") if when.is_empty() else when))
 		return
 	# What gives way to it is closed as if by the rider: its ride is let go.
 	close_popover()
@@ -616,7 +618,10 @@ func _input(event: InputEvent) -> void:
 			return
 		_drop_close_question()
 	elif key.keycode == KEY_ESCAPE and not key.echo:
-		if popover:
+		var line := get_viewport().gui_get_focus_owner() as LineEdit
+		if line and line.is_editing() and not line.has_meta("escape_passes"):
+			KeptFocus.leave_field(line)
+		elif popover:
 			close_popover()
 		elif screen:
 			screen.escape()

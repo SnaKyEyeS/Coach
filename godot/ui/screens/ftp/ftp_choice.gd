@@ -15,6 +15,7 @@ func _init(page: Dictionary, narrow: bool, low: bool) -> void:
 	name = "FtpChoice"
 	add_theme_constant_override("separation", 10 if low else 12)
 	var back := UI.button("‹ Calendar", "Back", func() -> void: back_wanted.emit())
+	back.set_meta("focus_key", "back")
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_child(back)
 	add_child(UI.vbox(2, [UI.paragraph("FTP test", "H1", 1.2),

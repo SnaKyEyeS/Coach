@@ -57,10 +57,17 @@ func drop_from(corner: Vector2) -> void:
 		_scrim.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 
+## Puts `content` in the place of what was there; the keyboard stays where it
+## was, and so does what is scrolled.
 func set_content(content: Control) -> void:
+	var held: KeptFocus.Held = KeptFocus.hold(self) if is_inside_tree() else null
+	var scrolled := _scroll.scroll_vertical
 	UI.clear(_gutter)
 	_add(content)
+	KeptFocus.give_back(self, held)
 	_place.call_deferred()
+	# After placing: the focus taken above would scroll an unplaced content.
+	_scroll.set_deferred("scroll_vertical", scrolled)
 
 
 func _add(content: Control) -> void:

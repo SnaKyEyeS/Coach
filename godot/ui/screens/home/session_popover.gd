@@ -33,17 +33,9 @@ static func popover(review: Dictionary, id: String) -> Popover:
 	return layer
 
 
-## Fills the pop-up anew from the area, keeping what is being typed.
+## Fills the pop-up anew from the area.
 static func renew(layer: Popover, review: Dictionary) -> void:
-	var before := layer.find_child("Note", true, false) as TextField
-	var typed: Variant = before.hold() if before else null
-	var had_focus := before != null and before.edit.has_focus()
 	layer.set_content(content(review, layer.get_meta("ride")))
-	var after := layer.find_child("Note", true, false) as TextField
-	if after and typed != null:
-		after.resume(typed)
-	if after and had_focus:
-		after.edit.grab_focus.call_deferred()
 
 
 static func content(review: Dictionary, id: String) -> Control:
@@ -108,6 +100,7 @@ func _head(ride: Dictionary) -> Control:
 	hint.add_child(UI.label("Esc", "TinyMuted"))
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
+	close.set_meta("focus_key", "close")
 	var right := UI.hbox(10, [hint, close])
 	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	return UI.hbox(16, [left, right])
@@ -226,6 +219,7 @@ func _unplanned(efforts: Array) -> Control:
 
 func _actions(ride: Dictionary) -> Control:
 	var open := UI.button("Open in intervals.icu", "")
+	open.set_meta("focus_key", "ride page")
 	var page := Format.text(ride, "upload_page")
 	open.disabled = page.is_empty()
 	if page:
@@ -234,6 +228,7 @@ func _actions(ride: Dictionary) -> Control:
 		open.tooltip_text = "This ride is not on intervals.icu."
 	var coach := UI.button("Ask the coach about this ride", "",
 		func() -> void: coach_wanted.emit(str(ride.title)))
+	coach.set_meta("focus_key", "ride coach")
 	var row := UI.flow(10, [open, coach])
 	# How far publishing is, or why it cannot be: said where it is read.
 	var words := str(ride.publication_text)
@@ -242,6 +237,7 @@ func _actions(ride: Dictionary) -> Control:
 			continue
 		var prepare := UI.button(str(offer.label), "", func() -> void: command_wanted.emit(offer.command))
 		prepare.disabled = offer.refused_text != null
+		prepare.set_meta("focus_key", "ride publish")
 		row.add_child(prepare)
 		row.move_child(prepare, 1)
 		# Until it is on its way there, what preparing does is what is to say.

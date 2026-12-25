@@ -148,9 +148,12 @@ func _ways(ride: Dictionary, low: bool) -> Control:
 	open.disabled = page.is_empty()
 	if page.is_empty():
 		open.tooltip_text = "This ride is not on intervals.icu."
+	open.set_meta("focus_key", "ride page")
 	ways.add_child(open)
 	var title := str(ride.title)
-	ways.add_child(UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit(title)))
+	var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit(title))
+	coach.set_meta("focus_key", "ride coach")
+	ways.add_child(coach)
 	for button: Control in ways.get_children():
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if low and ride.get("publication_question") is Dictionary:
@@ -180,13 +183,16 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 		for offer: Dictionary in end.get("offers", []):
 			if offer.action == CoreTypes.Action.MAKE_FILE:
 				var id := str(end.ride)
-				box.add_child(UI.button(str(offer.label), "", func() -> void: fit_wanted.emit(id)))
+				var make := UI.button(str(offer.label), "", func() -> void: fit_wanted.emit(id))
+				make.set_meta("focus_key", "make file")
+				box.add_child(make)
 	box.add_child(UI.paragraph(Format.text(ride, "saved_text"), "SmallMuted"))
 	if UploadLine.says_something(ride):
 		var upload := UploadLine.new(ride)
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
 		box.add_child(upload)
 	var button := UI.button("Done", "Primary", func() -> void: done.emit(), 40 if low else 46)
+	button.set_meta("focus_key", "done")
 	button.ready.connect(func() -> void: button.grab_focus(true))
 	box.add_child(button)
 	return box
