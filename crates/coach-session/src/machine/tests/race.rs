@@ -249,6 +249,18 @@ fn a_whole_race_on_a_loop() -> TestResult {
         assert!((me.place.along_m - place).abs() < 1e-6);
         assert_eq!(status.place.0, me.place.along_m);
         assert_eq!(me.ranked.rank, status.rank);
+        // The race has the power that counts for the ride, as it is. In the pause it had none.
+        let given = rider.bench.effects.iter().rev();
+        let given = given.filter_map(|(_, effect)| match effect {
+            Effect::Record(entry) => match entry.body {
+                Body::RacePower { w, .. } => Some(Watts(w)),
+                _ => None,
+            },
+            _ => None,
+        });
+        if second != 150 {
+            assert_eq!(given.take(1).last(), snapshot.power.watts, "{second} s");
+        }
         let progress = snapshot.course.ok_or("no course")?;
         assert_eq!(progress.lap, (place / 1500.0) as u32);
         let gradient = course.gradient_at(Metres(place), Metres(20.0));
@@ -268,6 +280,11 @@ fn a_whole_race_on_a_loop() -> TestResult {
                     core::cmp::Ordering::Greater => group.ahead_s <= 0.0,
                 };
                 assert!(is_so, "{:?}", status.groups);
+                // To the one who is the nearest.
+                let members = status.riders.iter().filter(|r| r.group == Some(index));
+                let away = members.map(|r| (me.gap_s - r.gap_s).abs());
+                let nearest = away.fold(f64::INFINITY, f64::min);
+                assert!(index == mine || (group.ahead_s.abs() - nearest).abs() < 1e-9);
             }
         }
     }
@@ -534,6 +551,14 @@ fn a_race_waits_for_a_power() -> TestResult {
     }
     assert!(matches!(rider.bench.state(), RideState::Paused(_)));
     assert!(matches!(rider.bench.alerts()[..], [Alert::NoPower { .. }]));
+    // Pedals that count the turns of his legs and nothing else are not enough to go on.
+    for _ in 0..5 {
+        rider.bench.sample(PEDALS, Reading::Cadence(Rpm(85.0)));
+        rider.second(None);
+        assert!(matches!(rider.bench.state(), RideState::Paused(_)));
+    }
+    let pauses = rider.bench.pauses().len();
+    assert_eq!(pauses, 1);
     // He may go on all the same, and is asked again a while later.
     rider.bench.command(RideCommand::Resume);
     for _ in 0..9 {
@@ -755,6 +780,15 @@ fn a_race_that_cannot_be_made_again_is_not_carried_on() -> TestResult {
         return Err(format!("{told:?}").into());
     };
     assert!((at.0..at.0 + 1100).contains(&from.0), "{from:?}, {at:?}");
+    // One that says what cannot be.
+    for from_ms in [0, u64::MAX] {
+        let mut wrong = entries.clone();
+        if let Body::RacePower { w, .. } = wrong[missing].body {
+            wrong[missing].body = Body::RacePower { from_ms, w };
+        }
+        let told = refused(&mode, &head, &wrong);
+        assert_eq!(told, Some(ResumeError::RaceDiffers { at }));
+    }
     Ok(())
 }
 

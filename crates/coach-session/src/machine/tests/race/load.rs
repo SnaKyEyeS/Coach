@@ -164,8 +164,14 @@ impl Raced {
         Err(format!("no wheel after {at_most} s").into())
     }
 
+    fn rests_at(&self, at: u64) -> bool {
+        let second = (at.max(1) - 1) / 1000;
+        self.gave.get(second as usize) == Some(&None)
+    }
+
     /// The most by which one order raised the load, and the most within a second, with their
-    /// times. The first load after nothing was held is left out: it is a level road at most.
+    /// times. Two are left out, which have rules of their own: the first load after nothing was
+    /// held, and what is told while the legs rest.
     fn largest_rises(&self) -> [(f64, u64); 2] {
         let given = &self.bunch.given;
         let (mut one, mut within) = ((0.0, 0), (0.0, 0));
@@ -173,8 +179,7 @@ impl Raced {
             let before = given[..=index].iter().rev();
             let mut sum = 0.0;
             for (from, rise, power) in before.take_while(|(from, ..)| from + 1000 > *at) {
-                // From nothing.
-                if rise == power {
+                if rise == power || self.rests_at(*from) {
                     break;
                 }
                 if from == at && *rise > one.0 {
@@ -201,6 +206,25 @@ impl Raced {
         let (at_once, in_a_second) = (SPED_UP * ONE_ORDER + a_step, SPED_UP * A_SECOND);
         assert!(one.0 < at_once, "{one:?} in one order, {of}");
         assert!(within.0 < in_a_second, "{within:?} within a second, {of}");
+    }
+
+    /// While the legs rest the wind does not rise, but in a virtual gear a slope that comes up
+    /// does: to the force that takes the power of a start at 6 m/s. At a faster wheel that is
+    /// more than one order may otherwise add. So it is on every road with gears; here it is
+    /// only held to that.
+    fn assert_light_at_rest(&self, of: &str) {
+        if !self.with_gears {
+            return;
+        }
+        let config = GearsConfig::default();
+        // The first second passes before anybody has told of it.
+        let resting = self.bunch.roads().into_iter();
+        for (at, road) in resting.filter(|(at, _)| self.rests_at(*at) && self.rests_at(at - 1000)) {
+            let slope = f64::from(road.grade.0) / 100.0 + f64::from(road.rolling_resistance);
+            let force = config.trainer_mass * 9.806_65 * slope;
+            let most = config.start_power / 6.0 + 0.5;
+            assert!(force < most, "{force} N at {at} ms, {of}");
+        }
     }
 
     /// With real gears: two percent a second, and nothing for a decision that comes late.
@@ -327,63 +351,77 @@ fn the_first_trial_on_the_bike() -> TestResult {
     Ok(())
 }
 
-/// Whole races, up and down and flat, with everything that people do.
+/// Races of several kinds: whether the road is flat, and the race.
+fn several(seed: u32) -> Outcome<[(bool, RideMode); 3]> {
+    Ok([
+        (false, race(hills()?.repeating(), 3, 8, seed)?),
+        (true, race(flat(6000.0)?, 1, 20, seed)?),
+        (false, race(hills()?, 1, 1, seed)?),
+    ])
+}
+
+/// Rides for 700 s with everything that people do and that happens to them: legs that rest, a
+/// sprint, a pause by hand, and a trainer that is gone for a while.
+fn ride_through(raced: &mut Raced, of: &str) -> TestResult {
+    for second in 0..700 {
+        match second {
+            100 => raced.bunch.bench.command(RideCommand::Pause),
+            106 => raced.bunch.bench.command(RideCommand::Resume),
+            200 => raced.bunch.bench.lose(TRAINER),
+            225 => {
+                raced.bunch.bench.trainer = Some((0, 0.0));
+                raced.bunch.bench.notice(TRAINER, Notice::Reconnected);
+            }
+            _ => {}
+        }
+        raced.second(match second {
+            60..=66 | 150..=152 | 300..=312 => Legs::Rest,
+            // Nobody pedals on without a load.
+            100..=106 | 211..=226 => Legs::Rest,
+            120..=127 => Legs::Give(600.0),
+            _ => Legs::Race,
+        })?;
+        let snapshot = raced.bunch.bench.machine.snapshot();
+        let held = snapshot.resistance.and_then(|resistance| resistance.held);
+        match (second, snapshot.state) {
+            (100..106 | 211..225, state) => {
+                assert!(matches!(state, RideState::Paused(_)), "{of}, {second} s");
+                assert_eq!(held, None, "{of}, {second} s");
+            }
+            (_, state) => {
+                let is_back = (106..200).contains(&second) || second > 228;
+                assert!(!is_back || state == RideState::Riding, "{of}, {second} s");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn the_load_keeps_to_its_bounds_in_whole_races() -> TestResult {
     for with_gears in [true, false] {
-        for (seed, is_flat, mode) in [
-            (1, false, race(hills()?.repeating(), 3, 8, 5)?),
-            (2, true, race(flat(6000.0)?, 1, 20, 6)?),
-            (3, false, race(hills()?, 1, 1, 7)?),
-        ] {
-            let of = format!("race {seed}, gears {with_gears}");
-            let mut raced = Raced::start(&mode, with_gears, seed)?;
-            for second in 0..700 {
-                match second {
-                    100 => raced.bunch.bench.command(RideCommand::Pause),
-                    106 => raced.bunch.bench.command(RideCommand::Resume),
-                    200 => raced.bunch.bench.lose(TRAINER),
-                    225 => {
-                        raced.bunch.bench.trainer = Some((0, 0.0));
-                        raced.bunch.bench.notice(TRAINER, Notice::Reconnected);
-                    }
-                    _ => {}
+        for seed in 1..=3 {
+            for (index, (is_flat, mode)) in several(seed)?.into_iter().enumerate() {
+                let of = format!("race {index} of {seed}, gears {with_gears}");
+                let mut raced = Raced::start(&mode, with_gears, seed.into())?;
+                ride_through(&mut raced, &of)?;
+                // A slope rises by its own rule in a real gear, two percent a second, whatever
+                // that is in watts.
+                if with_gears || is_flat {
+                    raced.assert_bounded(&of);
                 }
-                raced.second(match second {
-                    60..=66 | 150..=152 | 300..=312 => Legs::Rest,
-                    // Nobody pedals on without a load.
-                    100..=106 | 211..=226 => Legs::Rest,
-                    120..=127 => Legs::Give(600.0),
-                    _ => Legs::Race,
-                })?;
-                let snapshot = raced.bunch.bench.machine.snapshot();
-                let held = snapshot.resistance.and_then(|resistance| resistance.held);
-                match (second, snapshot.state) {
-                    (100..106 | 211..225, state) => {
-                        assert!(matches!(state, RideState::Paused(_)), "{of}, {second} s");
-                        assert_eq!(held, None, "{of}, {second} s");
+                raced.assert_slopes_rise_slowly(&of);
+                raced.assert_light_at_rest(&of);
+                // Nothing but the course's gradient, and at most the wind of a rider alone, or a
+                // little more level with another. With gears it is the road of the gear.
+                if !with_gears {
+                    let riding = config().riding;
+                    let alone = riding.drag_area * riding.air_density;
+                    for (at, road) in raced.bunch.roads() {
+                        assert!((-4.01..=4.01).contains(&road.grade.0), "{of}, {at} ms");
+                        let share = f64::from(road.wind_resistance) / alone;
+                        assert!((0.0..=1.08).contains(&share), "{of}, {at} ms: {share}");
                     }
-                    (_, state) => {
-                        let is_back = (106..200).contains(&second) || second > 228;
-                        assert!(!is_back || state == RideState::Riding, "{of}, {second} s");
-                    }
-                }
-            }
-            // A slope rises by its own rule in a real gear, two percent a second, whatever
-            // that is in watts.
-            if with_gears || is_flat {
-                raced.assert_bounded(&of);
-            }
-            raced.assert_slopes_rise_slowly(&of);
-            // Nothing but the course's gradient, and at most the wind of a rider alone, or a
-            // little more level with another. With gears it is the road of the gear.
-            if !with_gears {
-                let riding = config().riding;
-                let alone = riding.drag_area * riding.air_density;
-                for (at, road) in raced.bunch.roads() {
-                    assert!((-4.01..=4.01).contains(&road.grade.0), "{of}, {at} ms");
-                    let share = f64::from(road.wind_resistance) / alone;
-                    assert!((0.0..=1.08).contains(&share), "{of}, {at} ms: {share}");
                 }
             }
         }
@@ -467,6 +505,17 @@ fn show_the_first_trial() -> TestResult {
         println!("Legs at rest from {coasting} to {pedalling} s:");
         println!("{}", raced.table(coasting - 3, pedalling + 15));
         println!("Largest rises, and when: {:.0?}", raced.largest_rises());
+    }
+    println!("\nIn whole races: the most in one order and within a second, in W, and when in ms");
+    for with_gears in [true, false] {
+        for seed in 1..=10 {
+            for (index, (_, mode)) in several(seed)?.into_iter().enumerate() {
+                let mut raced = Raced::start(&mode, with_gears, seed.into())?;
+                ride_through(&mut raced, "shown")?;
+                let rises = raced.largest_rises();
+                println!("race {index} of {seed}, gears {with_gears}: {rises:.0?}");
+            }
+        }
     }
     Ok(())
 }
