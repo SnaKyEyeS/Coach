@@ -109,6 +109,11 @@ struct State {
     intent: Intent,
     /// Whether the trainer currently grants us control.
     granted: bool,
+    /// Another app has taken control away, whether or not anything of ours was held then, and it
+    /// has not been granted again since. When it is asked for is up to the restoring task alone:
+    /// whatever else wants something of the trainer meanwhile would only make two apps fight over
+    /// it faster.
+    is_taken: bool,
     /// Counts the events after which the intent must be put back; `applied`
     /// is how far that has been done.
     required: u64,
@@ -134,11 +139,9 @@ struct State {
 }
 
 impl State {
-    /// Another app has taken control away, and it is not back yet. When it is asked for again is up
-    /// to the restoring task alone: whatever else wants something of the trainer meanwhile would
-    /// only make two apps fight over it faster.
-    fn is_taken(&self) -> bool {
-        self.lost > self.applied
+    fn is_granted(&mut self) {
+        self.granted = true;
+        self.is_taken = false;
     }
 
     /// When control may be asked for again after it was gone, whoever wants it. A trainer need not
@@ -336,7 +339,7 @@ impl FtmsControl {
             releases,
         )
         .await?;
-        self.state().granted = true;
+        self.state().is_granted();
         Ok(())
     }
 
@@ -350,7 +353,7 @@ impl FtmsControl {
     ) -> Result<(), ControlError> {
         let (granted, is_too_soon) = {
             let state = self.state();
-            if state.is_taken() {
+            if state.is_taken {
                 return Err(ControlError::Taken);
             }
             let is_too_soon = |at| at > Instant::now();
@@ -370,7 +373,7 @@ impl FtmsControl {
                 let is_taken = {
                     let mut state = self.state();
                     state.granted = false;
-                    state.is_taken()
+                    state.is_taken
                 };
                 if is_taken {
                     return Err(ControlError::Taken);
@@ -467,7 +470,7 @@ impl FtmsControl {
                 .exchange(link, ControlPointCommand::RequestControl)
                 .await
             {
-                Ok(()) => self.state().granted = true,
+                Ok(()) => self.state().is_granted(),
                 Err(ControlError::NotConnected) => return Err(ControlError::NotConnected),
                 Err(error) if attempt == RELEASE_ATTEMPTS => return Err(error),
                 // An answer may have been lost, and the control be held.
@@ -520,7 +523,13 @@ impl FtmsControl {
                 self.refused(setting);
             }
             // Restored on reconnection anyway, or no longer wanted.
-            Err(ControlError::NotConnected | ControlError::Taken | ControlError::Overtaken) => {}
+            Err(ControlError::NotConnected | ControlError::Overtaken) => {}
+            // It is kept until control is back, and nobody may have wanted that before now.
+            Err(ControlError::Taken) => {
+                if !self.needs_restore() {
+                    self.require_restore();
+                }
+            }
             Err(_) => self.require_restore(),
         }
         result
@@ -733,6 +742,7 @@ impl GattControl for FtmsControl {
         let mut link = self.link.lock().await;
         let number = {
             let mut state = self.state();
+            state.is_taken = false;
             state.regained_at = None;
             state.connection += 1;
             state.granted = false;

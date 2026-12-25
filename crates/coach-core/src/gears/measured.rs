@@ -121,12 +121,6 @@ impl Trim {
         }
     }
 
-    /// The trainer is asked for nothing any more: there is nothing to compare until it is again.
-    pub(super) fn let_go(&mut self) {
-        self.window.clear();
-        self.is_frozen = true;
-    }
-
     pub(super) fn factor(&self) -> f64 {
         self.applied.exp()
     }

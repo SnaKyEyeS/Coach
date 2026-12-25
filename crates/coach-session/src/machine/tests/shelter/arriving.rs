@@ -672,3 +672,46 @@ fn the_gears_are_as_hard_after_a_pause_and_an_easy_step() -> TestResult {
     }
     Ok(())
 }
+
+/// A free step of a workout is paused after a sprint, on a trainer that never tells its speed and
+/// with nothing that tells a cadence. How fast the wheel runs on is reckoned there as in a free
+/// ride.
+#[test]
+fn in_the_pause_of_a_free_step_the_wheel_is_reckoned_on() -> TestResult {
+    for tenth in 0..10 {
+        let at = 60.0 + f64::from(tenth) / 10.0;
+        let free = workout::Step::new(minutes(20), Target::FreeRide);
+        let workout = Workout::new("free").step(free);
+        let mut bunch = riding(true, 0.0, 200.0, false, 1.0)?;
+        let config = in_a_bunch(PlayedShelter::default(), true);
+        bunch.bench = Bench::with(&workout, devices(), Roles::default(), config)?;
+        (bunch.seen, bunch.last) = (0, None);
+        bunch.given.clear();
+        (bunch.speedometer, bunch.has_no_cadence) = (Speedometer::Silent, true);
+        bunch.bench.command(RideCommand::Start);
+        bunch.bench.command(RideCommand::Shift(2));
+        bunch.until(at - 8.0);
+        bunch.plant.config.power = 800.0;
+        bunch.until(at);
+        bunch.plant.config.power = 200.0;
+        bunch.bench.command(RideCommand::Pause);
+        bunch.is_coasting = true;
+        bunch.until(at + 10.0);
+        bunch.bench.command(RideCommand::Resume);
+        bunch.is_coasting = false;
+        bunch.until(at + 40.0);
+        let (one, _) = bunch.rises_since(at);
+        let whole = bunch.last.map_or(0.0, |road| power_at(road, 9.0));
+        let back = bunch.roads().into_iter().find(|(given, road)| {
+            *given as f64 > (at + 10.0) * 1000.0 && power_at(*road, 9.0) > whole * 0.9
+        });
+        let back = back.ok_or("no load")?.0 as f64 / 1000.0 - at - 10.0;
+        // A wheel that began anew would be taken for a very fast one, and a load for a dear one:
+        // it took half a minute.
+        assert!(
+            one < 75.0 && back < 9.0,
+            "{one} W, back after {back} s, {at}"
+        );
+    }
+    Ok(())
+}

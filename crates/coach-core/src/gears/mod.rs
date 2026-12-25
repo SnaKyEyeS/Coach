@@ -357,12 +357,12 @@ impl VirtualGears {
 
     /// The trainer holds nothing any more: it was let go, or it is gone, or somebody else has
     /// it. Whatever comes next grows from nothing, however fast the wheel turns.
+    /// Nor is there a road any more with which a power could be compared, so the trim learns nothing.
     pub fn let_go(&mut self) {
         self.asked = SimulationParameters::default();
         self.taken = self.asked;
         self.air.let_go();
         self.rise.forfeit();
-        self.trim.let_go();
     }
 
     /// Nobody rides, and the wheel runs on against what it was told last: how fast it is has to be
@@ -445,8 +445,11 @@ impl VirtualGears {
         } else {
             // Whether they rest, turn more slowly than the wheel, or nobody tells: the freewheel
             // has let the legs go. At their next push they meet the road at the wheel's speed and
-            // not at their own, so the bound has to hold there as well.
-            let wheel = self.wheel.speed(now).unwrap_or(0.0).max(speed);
+            // not at their own, so the bound has to hold there as well. If it is not known at all
+            // it is taken to run as at a usual cadence, unless nobody rides.
+            let untold = if riding.is_light { 0.0 } else { START_CADENCE };
+            let untold = self.wheel_speed(Rpm(untold as f32));
+            let wheel = self.wheel.speed(now).unwrap_or(untold).max(speed);
             let felt = self.force_at(&had, wheel) * eased_to + wind.more * wheel * wheel;
             let most = if riding.is_light {
                 let light = as_force(self.config.start_power, wheel);
@@ -489,7 +492,11 @@ impl VirtualGears {
             .filter(|speed| *speed > 0.0);
         let wheel = self.wheel.told(now);
         let rests = self.legs.are_resting(now);
-        let is_driven = !rests && legs.is_some_and(|legs| wheel.is_none_or(|w| legs >= w * DRIVEN));
+        // A sensor's first cadence after a stop can be a few rpm. Where nobody tells how fast the
+        // wheel is, only legs that turn as one rides are taken to drive it.
+        let ride = cadence.is_some_and(|rpm| rpm.0 >= self.config.low_cadence.0);
+        let drive = |legs| wheel.map_or(ride, |wheel| legs >= wheel * DRIVEN);
+        let is_driven = !rests && legs.is_some_and(drive);
         let mut wind = Wind {
             wanted,
             whole,

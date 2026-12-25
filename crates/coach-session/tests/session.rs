@@ -1953,12 +1953,20 @@ async fn a_trainer_that_is_back_a_moment_ago_brings_no_blow() {
             // So long that nobody knows its speed any more.
             bench.sim.fail_connects(TRAINER, 3);
             bench.sim.drop_link(TRAINER);
+            // A real one takes a moment to tell its speed once it is back.
+            bench.sim.mute(TRAINER, true);
             seconds(1).await;
             let is_back = |s: &RideSnapshot| s.devices[0].link == LinkState::Connected;
             until(&session, is_back).await;
             tokio::time::sleep(Duration::from_millis(waits)).await;
             session.send(RideCommand::Resume);
             bench.sim.set_cadence(85.0);
+            let sim = bench.sim.clone();
+            let speaks = async move {
+                tokio::time::sleep(Duration::from_millis(900 - waits)).await;
+                sim.mute(TRAINER, false);
+            };
+            tokio::spawn(speaks);
             let most = largest_rise(&bench.sim, 20).await;
             assert!(
                 most < 90.0,
@@ -2091,5 +2099,92 @@ async fn coach_does_not_fight_for_the_trainer() {
         let load = watts(&bench.sim);
         assert!(load > 90.0, "{load} W, gears {with_gears}");
         end(session).await;
+    }
+}
+
+/// Another app takes the trainer while Coach holds nothing: in a pause, or before the ride begins.
+/// It keeps it for a while after he has ridden on, and then lets go. Nobody has had a load since,
+/// so it comes back bit by bit, however long that took.
+#[tokio::test(start_paused = true)]
+async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Ride {
+        Workout,
+        RealGears,
+        VirtualGears,
+    }
+    for ride in [Ride::Workout, Ride::RealGears, Ride::VirtualGears] {
+        for before_the_ride in [false, true] {
+            for keeps in [1, 12, 60] {
+                let of = format!("{ride:?}, before the ride {before_the_ride}, {keeps} s");
+                let mut bench = Bench::new();
+                bench.sim = SimTransport::new(3).with_one_gear();
+                bench.hub = hub(&bench.sim);
+                bench.connect().await;
+                let step = Step::new(minutes(30), Target::percent(110.0));
+                let mode = if ride == Ride::Workout {
+                    erg(&Workout::new("one").step(step))
+                } else {
+                    RideMode::slope(GradePercent(5.0))
+                };
+                let mut setup = bench.setup(mode);
+                if ride == Ride::VirtualGears {
+                    setup.config.gears = Some(GearsConfig::default());
+                }
+                bench.sim.set_effort(220.0);
+                if before_the_ride {
+                    bench.sim.set_cadence(0.0);
+                }
+                let session = Session::start(&bench.hub, setup).await.unwrap();
+                if before_the_ride {
+                    seconds(3).await;
+                    assert_eq!(session.snapshot().state, RideState::Ready, "{of}");
+                } else {
+                    until(&session, |s| s.state == RideState::Riding).await;
+                    seconds(30).await;
+                    session.send(RideCommand::Pause);
+                    seconds(2).await;
+                    assert_eq!(bench.sim.load(), None, "{of}");
+                }
+                bench.sim.revoke_control(TRAINER);
+                bench.sim.refuse_control(TRAINER, u32::MAX);
+                seconds(2).await;
+                assert_eq!(
+                    session.snapshot().alerts[..],
+                    [],
+                    "nothing is missed yet, {of}"
+                );
+                bench.sim.set_cadence(85.0);
+                session.send(if before_the_ride {
+                    RideCommand::Start
+                } else {
+                    RideCommand::Resume
+                });
+                seconds(keeps).await;
+                assert_eq!(bench.sim.load(), None, "{of}");
+                if keeps > 5 {
+                    let alerts = session.snapshot().alerts.to_vec();
+                    assert_eq!(alerts, [Alert::TrainerTaken], "{of}");
+                }
+                bench.sim.refuse_control(TRAINER, 0);
+                // The control waits for up to half a minute between two attempts.
+                let mut waited = 0;
+                while bench.sim.load().is_none() {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    waited += 1;
+                    assert!(waited < 40 * 20, "it never comes back, {of}");
+                }
+                let first = watts(&bench.sim);
+                assert!(first < 66.0, "{first} W at first, {of}");
+                let most = largest_rise(&bench.sim, 25).await;
+                assert!(most < 90.0, "{most} W at once, {of}");
+                assert!(
+                    watts(&bench.sim) > 120.0,
+                    "{} W in the end, {of}",
+                    watts(&bench.sim)
+                );
+                end(session).await;
+            }
+        }
     }
 }

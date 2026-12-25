@@ -99,6 +99,9 @@ const TAKEN_BACK_SHOWN: Duration = Duration::from_secs(20);
 /// An app that takes the trainer back does so sooner than this. The control asks for it again every
 /// five seconds at most.
 const TAKEN_AGAIN_WITHIN: Duration = Duration::from_secs(8);
+/// How long a load that he waits for may be kept from him before he is told why. An app that has had
+/// the trainer before gives it up at once if it does not want it now.
+const MISSED_AFTER: Duration = Duration::from_secs(2);
 /// How long the control is waited for once the link to the trainer is back. If it says nothing for
 /// longer the load goes on, as far as it is taken.
 const CONTROL_IS_BACK_WITHIN: Duration = Duration::from_secs(5);
@@ -196,7 +199,8 @@ pub struct Answer {
 pub enum Reply {
     /// The trainer accepted it; for a release, in this way.
     Done(Option<&'static str>),
-    /// The trainer is not connected. It is told when it is back.
+    /// The trainer has nothing of it: it is not connected, or another app has it. It is told when
+    /// it is back.
     Kept,
     /// The trainer refused it or did not answer. Why.
     Failed(String),
@@ -256,9 +260,15 @@ pub enum SetupError {
     Race,
 }
 
-/// Another program has taken the trainer.
+/// Another program has taken the trainer, whatever it held then.
 #[derive(Debug, Clone, Copy)]
 struct Taken {
+    /// Since when he misses it: a load was taken from his legs, or one was wanted and did not
+    /// come. As long as nothing is wanted there is nothing to tell.
+    missed_since: Option<Instant>,
+    /// It took a load from them, which he feels at once. One that does not come yet is only told
+    /// after a moment.
+    had_load: bool,
     /// How many orders had been given by then. That one of them was still carried out says
     /// nothing about whose the trainer is now.
     after_order: u64,
@@ -1106,16 +1116,8 @@ impl RideMachine {
             match notice {
                 // Whatever is wanted when it comes back, it is told at once then.
                 Notice::Lost => self.control(true),
-                // Without a load there is nothing to take from it: the rider notices
-                // nothing, and it is asked for again before the next one.
-                Notice::ControlLost if self.held.is_some() => {
-                    let was_back = self.taken.and_then(|taken| taken.back_since);
-                    let is_again = |since| elapsed(since, self.now) < TAKEN_BACK_SHOWN;
-                    self.taken = Some(Taken {
-                        after_order: self.orders_given,
-                        back_since: None,
-                        is_again: was_back.is_some_and(is_again),
-                    });
+                Notice::ControlLost => {
+                    self.trainer_was_taken();
                     // Its control asks for it again at once, and puts back what is wanted by
                     // then: that is to be light.
                     self.control(true);
@@ -1139,6 +1141,21 @@ impl RideMachine {
         self.update_reference();
     }
 
+    /// It is not ours any more. That does not depend on what it held: whoever has nothing on his
+    /// legs now has nothing on them when it is back.
+    fn trainer_was_taken(&mut self) {
+        let was_back = self.taken.and_then(|taken| taken.back_since);
+        let is_again = |since| elapsed(since, self.now) < TAKEN_BACK_SHOWN;
+        let had_load = self.held.is_some();
+        self.taken = Some(Taken {
+            missed_since: had_load.then_some(self.now),
+            had_load,
+            after_order: self.orders_given,
+            back_since: None,
+            is_again: was_back.is_some_and(is_again),
+        });
+    }
+
     /// It carries out what it is told again.
     fn has_trainer_back(&mut self) {
         self.link_back_since = None;
@@ -1149,6 +1166,11 @@ impl RideMachine {
 
     fn taken_alert(&self) -> Option<Alert> {
         let taken = self.taken?;
+        let missed = taken.back_since.unwrap_or(self.now);
+        let missed = elapsed(taken.missed_since?, missed);
+        if !taken.had_load && missed < MISSED_AFTER {
+            return None;
+        }
         match taken.back_since.map(|since| elapsed(since, self.now)) {
             None => Some(Alert::TrainerTaken),
             // Not said before it has lasted, if it did not the last time.
@@ -1357,6 +1379,9 @@ impl RideMachine {
                 Order::Hold(load) => Some(load),
                 Order::Release => None,
             };
+            if let (Some(taken), Some(_)) = (&mut self.taken, self.held) {
+                taken.missed_since.get_or_insert(self.now);
+            }
             self.orders_given += 1;
             self.waiting_since.get_or_insert(self.now);
             self.record(Body::Command(order.into()));
@@ -1429,12 +1454,22 @@ impl RideMachine {
                             self.has_trainer_back();
                         }
                     }
-                    Order::Release => self.taken = None,
+                    // Let go by it, and so ours. Where nothing was held that says nothing.
+                    Order::Release if how.is_some() => self.taken = None,
+                    Order::Release => {}
                 }
                 (AnswerResult::Done, how, None)
             }
             Reply::Kept => {
-                self.resistance.command_taken(answer.order);
+                if self.is_trainer_away() {
+                    // It is light, and told when the trainer is back.
+                    self.resistance.command_taken(answer.order);
+                } else {
+                    // Another app has had it since before the ride began, and nobody said so. It is
+                    // told once more: by now it may be back, and that not be said either.
+                    self.trainer_was_taken();
+                    self.resistance.forget_command();
+                }
                 (AnswerResult::Kept, None, None)
             }
             Reply::Failed(reason) => {

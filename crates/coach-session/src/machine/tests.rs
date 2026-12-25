@@ -161,8 +161,8 @@ impl Bench {
         for effect in self.machine.handle(input, Instant(self.now)) {
             if let Effect::Trainer { number, order } = effect {
                 self.given = number;
-                let is_away = self.trainer.is_none();
-                let reply = if is_away {
+                // A trainer that is only silent does what it is told.
+                let reply = if self.machine.is_trainer_lost() {
                     Reply::Kept
                 } else {
                     Reply::Done(None)

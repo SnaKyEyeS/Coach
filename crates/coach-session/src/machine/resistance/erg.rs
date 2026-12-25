@@ -107,6 +107,8 @@ impl Erg {
             return free.decide(engine, situation, true);
         }
         if demand.is_none() {
+            // A power target needs no wheel. A free step that was paused does: how soon its load is
+            // back hangs on how fast the wheel is known to be.
             free.gears.roll_on(now);
         }
         if free.is_engaged() && free.let_go() && decision == Decision::Unchanged {

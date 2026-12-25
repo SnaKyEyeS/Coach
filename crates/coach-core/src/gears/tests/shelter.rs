@@ -441,3 +441,30 @@ fn soft_pedalling_does_not_teach_a_real_gear() {
     }
     assert_eq!(gears.development().to_bits(), before.to_bits());
 }
+
+/// The first cadence that a sensor tells after a stop can be a few rpm, and nobody may have told
+/// yet how fast the wheel is. It is not taken to turn as slowly as that.
+#[test]
+fn a_few_rpm_do_not_drive_a_wheel_that_nobody_tells() {
+    for power in [Some(220), None] {
+        let mut gears = in_a_hard_gear();
+        gears.begin(alone(0.0), MetresPerSecond(8.0), Instant(0));
+        road_after(&mut gears, 0, 0.0, true);
+        let mut before = 0.0;
+        for second in 1..6 {
+            let at = Instant(second * 1000);
+            gears.cadence(Rpm(if second == 1 { 4.0 } else { 90.0 }), at);
+            if let Some(watts) = power {
+                gears.effort(Watts(watts), at);
+            }
+            let road = road_after(&mut gears, second * 1000, 0.0, false);
+            // It turns as at 90 rpm.
+            let watts = power_at(&road, 90.0);
+            assert!(
+                watts < before + 75.0,
+                "{watts} W after {before}, second {second}"
+            );
+            before = watts;
+        }
+    }
+}
