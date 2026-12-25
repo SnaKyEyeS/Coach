@@ -384,7 +384,8 @@ static func _rim_blocks(root: Node3D, land: Land, mat: Material) -> void:
 			if rng.randf() < 0.75:
 				var at := Vector2(p.x + rng.randf_range(-1.0, 1.0), p.z + off + rng.randf_range(-0.1, 0.7))
 				var wide := rng.randf_range(0.9, 1.8)
-				if at.y + wide < land.edge_z(at.x):
+				# Off the tarmac too: at a bend the road is not where `off` has it.
+				if at.y + wide < land.edge_z(at.x) and land.route.nearest(at.x, at.y, wide + 4.0)[0] > wide + 1.65:
 					var h := land.height(at.x, at.y)
 					caps.append(tower(at, [[h + 0.3, wide * 0.85], [h + 0.1, wide], [h - 0.8, wide * 0.8]], 6,
 						caps.size(), 0.45, 0.02))
