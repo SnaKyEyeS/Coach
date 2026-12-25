@@ -68,6 +68,7 @@ func _effort(offers: Array) -> Control:
 func _note_field(id: String, asks: String, text: String) -> Control:
 	_note = TextField.new("", text, "ride note")
 	_note.name = "Note"
+	KeptFocus.as_note(_note.edit)
 	# The words that ask for it stand in the field.
 	(_note.get_child(0) as Control).visible = false
 	_note.edit.placeholder_text = asks
