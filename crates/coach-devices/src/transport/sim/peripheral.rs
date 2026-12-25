@@ -350,13 +350,19 @@ impl Peripheral {
         self.tell_buttons();
     }
 
+    fn up_for(&self) -> Duration {
+        self.connected_at.map_or(Duration::ZERO, |at| at.elapsed())
+    }
+
+    fn is_locked(&self, model: Model) -> bool {
+        model == Model::V2Left && !self.is_unlocked && self.up_for() >= SHIFTER_LOCK
+    }
+
     fn tell_buttons(&self) {
         let Kind::Shifter(model) = self.kind else {
             return;
         };
-        let up_for = self.connected_at.map_or(Duration::ZERO, |at| at.elapsed());
-        let is_locked = model == Model::V2Left && !self.is_unlocked && up_for >= SHIFTER_LOCK;
-        if !self.is_greeted || self.muted || is_locked {
+        if !self.is_greeted || self.muted || self.is_locked(model) {
             return;
         }
         let state = match model {
@@ -406,6 +412,10 @@ impl Peripheral {
             Model::V2Right if idle >= SHIFTER_SLEEP && (self.is_sleepy || !self.has_company) => {
                 self.is_asleep = true;
                 self.close();
+            }
+            Model::V2Left if self.is_greeted && !self.muted => {
+                let up_for = self.up_for().as_secs().min(127) as u8;
+                self.tell_shifter_event(message::status(self.is_locked(model), up_for));
             }
             Model::Click | Model::V2Right | Model::V2Left => {}
         }

@@ -85,7 +85,7 @@ func test_a_calendar_card_without_a_strip_keeps_no_room_for_one() -> void:
 	var with_strip := SessionCard.new(data)
 	data = data.duplicate(true)
 	data.blocks = []
-	data.numbers.load = null
+	data.load_label = null
 	var without := SessionCard.new(data)
 	for card: SessionCard in [with_strip, without]:
 		stage.shell.add_child(card)

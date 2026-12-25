@@ -1,7 +1,7 @@
 //! Before the ride: what is chosen, whether everything is there for it, and what
 //! the ride is started with.
 
-mod ftp;
+pub(crate) mod ftp;
 mod race;
 mod reach;
 mod readiness;
@@ -35,11 +35,12 @@ use crate::ftp_test::FtpProtocol;
 use crate::offer::{Action, Offer};
 use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve, targets};
 use crate::reply::{Reply, Watch};
-use crate::rider::default_bike;
+use crate::rider::{self, default_bike};
 use crate::settings::{ChoiceItem, SettingForm};
 use crate::view::format::day;
 use crate::{maps, race_setup, worlds};
 
+pub use ftp::{TestCard, TestPage};
 pub(crate) use race::{Ground, ground};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
@@ -347,9 +348,8 @@ pub struct PreparationState {
     pub power_from_text: String,
     /// The sources to choose from, each to be pressed.
     pub power_offers: Vec<Offer>,
-    /// The FTP tests to choose from, each with its length and what it is like, on the page of
-    /// one; empty on every other.
-    pub test_offers: Vec<Offer>,
+    /// The page of the FTP tests, with those to choose from; none before any other ride.
+    pub test_page: Option<Arc<TestPage>>,
     /// The ways into a ride, for any screen: the session that is next, a free ride, an FTP
     /// test, a workout to choose.
     pub ride_offers: Vec<Offer>,
@@ -383,7 +383,7 @@ impl Default for PreparationState {
             power_from: PowerSource::PowerMeter,
             power_from_text: PowerSource::PowerMeter.label().to_owned(),
             power_offers: power_offers(PowerSource::PowerMeter),
-            test_offers: Vec::new(),
+            test_page: None,
             ride_offers: Vec::new(),
             start_offer: None,
             failure_text: None,
@@ -424,7 +424,7 @@ struct Made {
     course: Option<Arc<CourseView>>,
     chosen_place: Option<ChosenPlace>,
     ride_offers: Vec<Offer>,
-    test_offers: Vec<Offer>,
+    test_page: Option<Arc<TestPage>>,
     /// Of its workout, if it has one.
     pace: Option<Pace>,
     needs_trainer: bool,
@@ -587,7 +587,8 @@ pub(crate) fn refresh(core: &Arc<Core>) {
     maps::refresh(core);
 }
 
-/// The ways into a ride. The session of today is what is best done now.
+/// The ways into a ride, each with an action of its own. The session that is next leads,
+/// whichever day it is of; its line says which.
 fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
     let calendar = core.states.calendar.watch().latest();
     let next = calendar.next.as_ref().map(|next| {
@@ -597,22 +598,17 @@ fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
             next.duration.as_ref().map(|span| &span.text),
         ];
         let words: Vec<&str> = words.into_iter().flatten().map(|text| &**text).collect();
-        let is_today = next.date == calendar.today;
         Offer {
-            is_advised: is_today,
-            about_text: Some(if is_today {
-                "Today's session".to_owned()
-            } else {
-                format!("Next session · {}", next.date_text)
-            }),
+            is_advised: true,
+            about_text: Some(next.heading_text.clone()),
             ..Offer::new(Action::Ride, words.join(" · "), Command::Choose { ride })
         }
     });
     let ride = RideChoice::Free;
-    let free = Offer::new(Action::Ride, "Free ride", Command::Choose { ride });
+    let free = Offer::new(Action::RideFree, "Free ride", Command::Choose { ride });
     let ride = RideChoice::Race;
-    let race = Offer::new(Action::Ride, "Race", Command::Choose { ride });
-    let workout = Offer::to_ask(Action::Ride, "Workout");
+    let race = Offer::new(Action::RideRace, "Race", Command::Choose { ride });
+    let workout = Offer::to_ask(Action::ChooseWorkout, "Workout");
     let test = ftp::way(test);
     next.into_iter()
         .chain([free, race, test, workout])
@@ -679,7 +675,20 @@ fn make(core: &Core) -> Result<Made> {
     }
     let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
     if let Some(protocol) = protocol {
-        made.test_offers = ftp::offers(&choice, protocol, has_gears);
+        let preview = |protocol: FtpProtocol| {
+            let ftp = known.or(protocol.assumed_ftp());
+            let judge = Judge {
+                ftp,
+                zones: judge.zones,
+            };
+            WorkoutPreview::of(&protocol.workout(), &judge, intensity)
+        };
+        made.test_page = Some(Arc::new(TestPage {
+            head_text: core
+                .store
+                .read(|reader| Ok(rider::test_text(core, reader)))??,
+            tests: ftp::cards(&choice, protocol, has_gears, preview),
+        }));
         let why = protocol.unavailable(has_gears);
         made.problems.extend(why.map(str::to_owned));
     }
@@ -818,7 +827,7 @@ pub(crate) fn show(core: &Core) {
         power_from: source,
         power_from_text: source.label().to_owned(),
         power_offers: power_offers(source),
-        test_offers: made.test_offers.clone(),
+        test_page: made.test_page.clone(),
         ride_offers: made.ride_offers.clone(),
         start_offer: made.ride.is_some().then(|| {
             let why = (!missing.is_empty()).then(|| missing.join(" "));

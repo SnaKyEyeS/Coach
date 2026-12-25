@@ -5,6 +5,7 @@
 
 mod common;
 
+use coach_app_core::review::Annotation;
 use coach_core::model::settings::{COACH_SEES_LIVE_RIDE, SettingValue};
 use coach_core::model::{LogEntry, Source};
 use common::{Bench, TODAY, open};
@@ -165,6 +166,14 @@ async fn rides_fitness_and_powers_are_told() {
     let ride = bench.get("get_ride", json!({"id": id})).await;
     assert!(ride["figures"]["average_power_w"].as_f64().unwrap() > 50.0);
     assert!(ride.get("series").is_none());
+    // How it felt goes out in a word: 1 is the best, and nobody is to read it backwards.
+    let ride_id = serde_json::from_value(id.clone()).unwrap();
+    for (feel, word) in [(1, "Strong"), (5, "Weak")] {
+        let felt = Annotation::Feel(Some(feel));
+        bench.app.annotate_ride(ride_id, felt).await.unwrap();
+        let ride = bench.get("get_ride", json!({"id": id})).await;
+        assert_eq!(ride["rider_says"]["felt"], word);
+    }
     let ride = bench
         .get("get_ride", json!({"id": id, "series_points": 1000}))
         .await;

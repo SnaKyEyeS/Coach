@@ -102,7 +102,7 @@ func test_a_file_is_imported_once_and_said() -> void:
 	dialog.files_selected.emit(PackedStringArray(["/home/rider/Openers.zwo"]))
 	await stage.frames(8)
 	equal(stage.fixture.sent.slice(before), [{"import_file": {"path": "/home/rider/Openers.zwo"}}], "sent once")
-	check(stage.texts().contains("Imported “Openers”."), "said")
+	check(stage.texts().contains("Imported the workout “Openers”."), "said")
 	equal(_rides(stage).size(), library.workouts.size() + 1, "listed")
 	check(is_instance_valid(dialog) and dialog.is_inside_tree(), "the dialog outlives the rebuild")
 
@@ -188,14 +188,3 @@ func test_a_lost_core_ends_an_import_and_it_outlives_the_screen() -> void:
 	equal(tried, 2, "the third is not tried")
 	equal(stage.shell.imports.refused, PackedStringArray(["Stopped at b.fit: The core is not connected."]), "said")
 	check(not stage.shell.imports.is_running(), "over")
-
-
-func test_what_else_a_file_may_hold_is_said() -> void:
-	var said := preload("res://ui/screens/workouts/workouts_screen.gd").said
-	var none: Array[CoreTypes.WorkoutCard] = []
-	equal(said.call({"plan": {"workouts": 13, "sessions": 1}}, none),
-		"Imported a plan: 13 workouts, 1 session.", "a plan")
-	equal(said.call({"workout": {"workout": "x", "left_out": ["the cadence"]}}, none),
-		"Imported a workout. Left out: the cadence.", "what was left out")
-	equal(said.call({"ride": {"ride": "x", "is_known": true}}, none),
-		"That file is a ride you have already.", "a known ride")

@@ -23,9 +23,8 @@ func paint() -> void:
 	var next_length := Format.text(live, "next_length")
 	var next_line := "%s · %s" % [next_name, next_length] if next_length else next_name
 	var next_below := Format.text(live, "next_aim")
-	var steps: Array = setup.get("steps", [])
-	if live.get("step") != null and not steps.is_empty():
-		write(Vector2(left, px(24)), "STEP %d OF %d" % [int(live.step) + 1, steps.size()], 12,
+	if live.get("step_text") != null:
+		write(Vector2(left, px(24)), str(live.step_text).to_upper(), 12,
 			Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
 	if next_name:
 		write(Vector2(right, px(24)), "NEXT", 12, Tokens.c("muted"), "regular",

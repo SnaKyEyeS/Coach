@@ -435,7 +435,15 @@ const A_SECOND: f64 = 124.0;
 
 fn assert_bounded(bunch: &Bunch, since: f64, of: &str) {
     let (one, within) = bunch.rises_since(since);
-    assert!(one < ONE_ORDER, "{one} W in one order, {of}");
+    // With real gears growth that is less than the step in which wind is told, 0.01 kg/m, goes
+    // out with the next order.
+    let has_gears = bunch.bench.machine.snapshot().gears.is_some();
+    let a_step = if has_gears {
+        0.0
+    } else {
+        0.5 * 0.01 * bunch.speed().powi(3)
+    };
+    assert!(one < ONE_ORDER + a_step, "{one} W in one order, {of}");
     assert!(within < A_SECOND, "{within} W within a second, {of}");
 }
 
@@ -988,6 +996,84 @@ fn a_coast_is_noticed_by_the_power_if_the_cadence_is_late() -> TestResult {
             assert_bounded(&bunch, lost_at - 0.5, &of);
             Ok(())
         })?;
+    }
+    Ok(())
+}
+
+/// The rider pushes harder as the wheel goes, as one does. His watts speed the trainer's wheel
+/// up, no faster than its mass allows, and are no reason for the wind to come late: whatever the
+/// trainer tells of its speed.
+#[test]
+fn a_rider_who_surges_gets_the_wind_as_soon_as_one_who_does_not() -> TestResult {
+    let speeds = [
+        Speedometer::Right,
+        Speedometer::Stuck(0.0),
+        Speedometer::Stuck(2.0),
+        Speedometer::Silent,
+    ];
+    // It was 5.9, 8.9 and 3.9 s when the speed counted that he would come to in the end.
+    let surges = [
+        (132.0, 132.0, 0.65, 3.6),
+        (132.0, 300.0, 0.65, 3.6),
+        (132.0, 450.0, 0.65, 3.6),
+        (210.0, 600.0, 0.35, 1.6),
+    ];
+    for speedometer in speeds {
+        for (from, to, shelter, most_s) in surges {
+            for with_gears in [false, true] {
+                for tenths in 0..10 {
+                    let lost_at = 60.05 + f64::from(tenths) / 10.0;
+                    let played = PlayedShelter::new([(lost_at, shelter), (lost_at + 1.0, 0.0)]);
+                    let plant = RoadPlantConfig {
+                        power: from,
+                        ..rider()
+                    };
+                    let mut bunch = Bunch::new(played, plant, with_gears)?;
+                    bunch.until(45.0);
+                    // With virtual gears the speed is asked for only without a cadence.
+                    bunch.has_no_cadence = with_gears;
+                    bunch.speedometer = speedometer;
+                    bunch.until(lost_at);
+                    bunch.plant.config.power = to;
+                    bunch.until(lost_at + 20.0);
+                    let of = format!("{from} to {to} W, {speedometer:?}, gears {with_gears}");
+                    let (one, within) = bunch.rises_since(lost_at);
+                    assert!(one < ONE_ORDER * 1.15, "{one} W in one order, {of}");
+                    assert!(within < A_SECOND, "{within} W within a second, {of}");
+                    let roads = bunch.roads();
+                    let whole = roads.last().ok_or("no road")?.1.wind_resistance;
+                    let there = roads.iter().find(|(at, road)| {
+                        *at as f64 > lost_at * 1000.0 && road.wind_resistance > whole * 0.93
+                    });
+                    let after = there.ok_or("no wind")?.0 as f64 / 1000.0 - lost_at;
+                    assert!(after < most_s, "{after} s, {of}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A trainer whose speed stands at 2 m/s, and a cadence under 60: a real gear of 2 m a turn could
+/// be, but not with the power that goes into the wheel. It was believed, and an order of 290 W
+/// came of it.
+#[test]
+fn a_speed_that_stands_still_does_not_teach_a_real_gear() -> TestResult {
+    for power in [150.0, 210.0, 280.0] {
+        let plant = RoadPlantConfig { power, ..rider() };
+        let mut bunch = Bunch::new(PlayedShelter::default(), plant, true)?;
+        bunch.until(40.0);
+        bunch.speedometer = Speedometer::Stuck(2.0);
+        bunch.bench.command(RideCommand::AdjustSlope(4.0));
+        bunch.until(150.0);
+        assert!(
+            bunch.plant.cadence().0 < 60.0,
+            "{:?}",
+            bunch.plant.cadence()
+        );
+        assert_bounded(&bunch, 40.0, &format!("{power} W"));
+        let told = bunch.told();
+        assert!((told / bunch.plant.load() - 1.0).abs() < 0.1, "{told}");
     }
     Ok(())
 }

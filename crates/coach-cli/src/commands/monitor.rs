@@ -208,6 +208,8 @@ fn message(notice: &Notice) -> String {
         Notice::ReconnectFailed { attempt, error } => {
             format!("reconnection {attempt} failed: {error}")
         }
+        Notice::Locked(true) => "locked by its maker: it tells of no button".to_owned(),
+        Notice::Locked(false) => "unlocked by its maker".to_owned(),
         Notice::ControlLost => "the trainer took control away".to_owned(),
         Notice::ControlRestored => "control restored".to_owned(),
         Notice::Released(step) => format!("released ({})", step.name()),

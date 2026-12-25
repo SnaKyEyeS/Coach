@@ -548,7 +548,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     bench.sim.set_cadence(85.0);
     let end = bench.end().await;
     assert!(end.ride.is_some());
-    assert_eq!((&*end.title, &end.trainer_warning), ("Ride saved", &None));
+    assert_eq!((&*end.title, &end.trainer_warning), ("Test saved", &None));
     let review = app.review().latest().ride().cloned().unwrap();
     let test = review.test.clone().unwrap();
     // 75 % of 258 W is 194 W; the first seconds of a step lag behind.

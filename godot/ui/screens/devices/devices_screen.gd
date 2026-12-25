@@ -112,7 +112,7 @@ func _device(device: CoreTypes.DeviceCard) -> Control:
 	# Without the core nothing is known of how a device is.
 	var connection: Variant = device.connection if live else null
 	var words := UI.vbox(2, [UI.label(device.name), UI.label(
-		_about(device.kind_text, device.connection_text if live else "", device.is_simulated), "SmallMuted")])
+		device.about_text if live else device.kind_text, "SmallMuted")])
 	if device.capabilities_text:
 		words.add_child(UI.label(device.capabilities_text, "SmallMuted"))
 	var dot := DeviceStatus.dot_of(connection, 10)
@@ -170,16 +170,6 @@ func _heard(action: String, result: Dictionary, address: String) -> void:
 	queue_refresh()
 
 
-## The line under a device's name. A made-up device is said to be one.
-func _about(kind: String, connection: String, is_simulated: bool) -> String:
-	var parts := PackedStringArray([kind])
-	if connection:
-		parts.append(connection)
-	if is_simulated:
-		parts.append("simulated")
-	return " · ".join(parts)
-
-
 ## What each device says now, which changes every second.
 func _read() -> void:
 	var said := {}
@@ -216,13 +206,10 @@ func _nearby(devices: CoreTypes.DevicesState) -> Control:
 	elif nearby.is_empty():
 		rows.append(UI.paragraph("Nothing else found so far." if searching else "Nothing else found. A device is seen only while it is awake and connected to nothing else: pedal, wear the strap, and close other apps that use it.", "Muted"))
 	for found in nearby:
-		var about := _about(found.kind_text, "", found.is_simulated)
-		if found.signal_dbm != null:
-			about += " · signal %s dBm" % Format.whole(found.signal_dbm)
 		var take := OfferBar.new(found.offers, core, found.address, _asking, shell.is_ready_for_commands())
 		take.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rows.append(UI.rule())
-		rows.append(UI.hbox(12, [UI.expand(UI.vbox(2, [UI.label(found.name), UI.label(about, "SmallMuted")])), take]))
+		rows.append(UI.hbox(12, [UI.expand(UI.vbox(2, [UI.label(found.name), UI.label(found.about_text, "SmallMuted")])), take]))
 	return UI.vbox(8, rows)
 
 

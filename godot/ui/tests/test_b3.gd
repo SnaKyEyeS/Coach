@@ -26,6 +26,7 @@ func _whole_lap(stage: Stage, at_m: float) -> void:
 	var live: Dictionary = stage.core.object("live_ride").duplicate(true)
 	var length: float = stage.core.object("ride_road").road.length_m
 	live.ride.road.merge({"lap_distance_m": at_m, "lap_distance_text": "8.2 km", "to_go_text": "3.0 km",
+		"lap_distance_word_text": "of lap 1", "to_go_word_text": "to the lap's end",
 		"climb": null}, true)
 	live.ride.graph.merge({"from": 0.0, "to": length, "is_whole": true, "reason": "whole", "left_text": null,
 		"right_text": null}, true)

@@ -37,7 +37,7 @@ func test_rider_shows_figures_zones_history_and_answers_a_proposal() -> void:
 	stage.shell.go("rider")
 	await stage.frames()
 	var texts := stage.texts()
-	for wanted in ["under 105 W", "105–143 W", "over 285 W", "Set on 7 Dec 2026. Next test planned Thu 31 Dec.",
+	for wanted in ["under 105 W", "105–143 W", "over 285 W", "Set on Mon 7 Dec 2026. Next test planned Thu 31 Dec.",
 			"3.2 W/kg", "Maximum heart rate 198 → 201 bpm", "FTP set to 190 W"]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("moves to Sat 26"), "calendar proposals stay with the coach")
@@ -108,10 +108,10 @@ func test_the_question_after_a_ride_is_answered() -> void:
 	stage.fixture.send({"act": {"action": "save"}})
 	await stage.frames(8)
 	check(stage.texts().contains("Send this ride to intervals.icu?"), "asked")
-	check(stage.press("Send it"), "Send it")
+	check(stage.press("Send to intervals.icu"), "Send it")
 	await stage.frames(4)
 	check(stage.texts().contains("Waiting to be sent"), "where it stands")
-	check(stage.press("Back to the calendar"), "back")
+	check(stage.press("Done"), "done")
 	await stage.frames(4)
 	equal(stage.shell.screen_name, "home", "home")
 

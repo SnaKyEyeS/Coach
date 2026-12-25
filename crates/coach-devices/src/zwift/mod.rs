@@ -161,6 +161,8 @@ struct Click {
     held: BTreeSet<Button>,
     /// Those of them that were reported.
     reported: BTreeSet<Button>,
+    /// Whether it last said that Zwift has locked it.
+    is_locked: bool,
 }
 
 /// For a device with the service and nothing of a trainer: some trainers have it too,
@@ -197,6 +199,7 @@ pub(crate) fn click(services: &[Service]) -> Option<Box<dyn ProfileDriver>> {
                 wake: Arc::default(),
                 held: BTreeSet::new(),
                 reported: BTreeSet::new(),
+                is_locked: false,
             }) as _)
         })
 }
@@ -247,6 +250,7 @@ impl ProfileDriver for Click {
         &mut self,
         connection: &Arc<dyn Connection>,
     ) -> Result<Notifications, TransportError> {
+        self.is_locked = false;
         self.model = connection
             .maker_data(COMPANY)
             .and_then(|data| Model::of(&data));
@@ -288,6 +292,11 @@ impl ProfileDriver for Click {
             // a pair, the standard service has the right figures.
             Message::Battery(percent) if self.model == Some(Model::Click) => {
                 return Ok(vec![Heard::Battery(percent)]);
+            }
+            Message::Locked(is_locked) => {
+                let is_news = std::mem::replace(&mut self.is_locked, is_locked) != is_locked;
+                let news = is_news.then_some(Heard::Locked(is_locked));
+                return Ok(news.into_iter().collect());
             }
             Message::Battery(_) | Message::Other => return Ok(Vec::new()),
         };
@@ -445,6 +454,7 @@ mod tests {
             wake: Arc::default(),
             held: BTreeSet::new(),
             reported: BTreeSet::new(),
+            is_locked: false,
         };
         let _right = driver.pair.begin(Some(Model::V2Right));
         let both = message::button_map(&BTreeSet::from([Button::Plus, Button::Minus]));

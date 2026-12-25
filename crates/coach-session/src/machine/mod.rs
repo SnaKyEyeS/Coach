@@ -983,6 +983,7 @@ impl RideMachine {
             Notice::Released(step) => control(ControlState::Released, Some(step.name())),
             Notice::ControlNotRestored(reason) => control(ControlState::NotRestored, Some(reason)),
             Notice::Silent
+            | Notice::Locked(_)
             | Notice::ReconnectFailed { .. }
             | Notice::Unavailable { .. }
             | Notice::ControlUnavailable(_)
@@ -1265,15 +1266,19 @@ impl RideMachine {
     }
 
     /// Takes the last order for failed if the trainer has said nothing for longer than its
-    /// control can take over one. Until it is answered the load does not rise, and an answer
-    /// that never comes would leave it there, without a word.
+    /// control tries one command. Until the order is answered the load does not rise, and an
+    /// answer that never comes would leave it there, without a word.
+    ///
+    /// Most often the control has given up by then, and has said why. Not always: the order may
+    /// wait for others that go unanswered as well, for minutes at worst. The rider is not made
+    /// to wait for that. It does no harm to be early: the order is given again, and of those
+    /// that wait the control sends only the newest.
     fn give_up_waiting(&mut self) {
         let order = self.held.map_or(Order::Release, Order::Hold);
         let limit = match order {
             Order::Hold(_) => SETTING_ANSWERED_WITHIN,
             Order::Release => RELEASE_ANSWERED_WITHIN,
         };
-        // The control gives up first, and says why.
         let is_over = |since| elapsed(since, self.now) > limit;
         if self.waiting_since.is_some_and(is_over) {
             self.trainer_answer(Answer {
@@ -1290,9 +1295,9 @@ impl RideMachine {
         let is_overtaken = answer.number != self.orders_given;
         if !is_overtaken {
             self.waiting_since = None;
-        } else if matches!(answer.reply, Reply::Done(_)) && self.waiting_since.is_some() {
+        } else if let (Reply::Done(_), Some(since)) = (&answer.reply, &mut self.waiting_since) {
             // It is slow, but it does what it is told.
-            self.waiting_since = Some(self.now);
+            *since = self.now;
         }
         let (result, how, error) = match answer.reply {
             Reply::Done(how) if is_overtaken => (AnswerResult::Done, how, None),

@@ -346,6 +346,7 @@ async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
     let FileImport::Ride {
         ride,
         is_known: false,
+        ..
     } = imported
     else {
         panic!("{imported:?}");
@@ -355,7 +356,8 @@ async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
         again,
         FileImport::Ride {
             ride,
-            is_known: true
+            is_known: true,
+            text: "That file is a ride you have already.".to_owned(),
         }
     );
     let calendar = app.calendar().latest();

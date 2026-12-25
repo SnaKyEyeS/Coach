@@ -134,12 +134,6 @@ pub fn read_gpx(text: &str, smoothing: Smoothing) -> Result<Route, Problems> {
     }
     report.finish()?;
     let has_altitude = points.iter().any(|point| point.altitude.is_some());
-    if !has_altitude {
-        left_out.push(Problem {
-            path: place(line),
-            message: "has no altitudes: the road is taken as flat".to_owned(),
-        });
-    }
     let course = road(&points, smoothing).map_err(|message| Problems::one(place(line), message))?;
     let waypoints = root.children().filter(|n| n.tag_name().name() == "wpt");
     let mut named = Vec::new();

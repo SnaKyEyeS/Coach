@@ -41,6 +41,8 @@ pub struct RoutePreview {
     pub ascent_m: f64,
     /// That in words: "166 m".
     pub ascent_text: String,
+    /// Its length and its climb in a line: "14 km · 429 m ↑".
+    pub facts_text: String,
     /// Its lowest altitude.
     pub lowest_m: f64,
     /// That in words.
@@ -297,6 +299,7 @@ pub(crate) fn preview(loaded: &Loaded) -> RoutePreview {
         length_text: distance(view.length_m),
         ascent_m: view.ascent_m,
         ascent_text: height(view.ascent_m),
+        facts_text: format!("{} · {} ↑", distance(view.length_m), height(view.ascent_m)),
         lowest_m,
         lowest_text: height(lowest_m),
         highest_m,

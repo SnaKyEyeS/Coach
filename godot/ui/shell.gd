@@ -17,6 +17,7 @@ const SCREENS := {
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
+	"plan": "res://ui/screens/plan/plan_screen.gd",
 	"devices": "res://ui/screens/devices/devices_screen.gd",
 	"settings": "res://ui/screens/settings/settings_screen.gd",
 }
@@ -125,6 +126,8 @@ func go(to: String, args := {}) -> void:
 	if to in ["home", "recover"]:
 		to = "recover" if _is_interrupted() else "home"
 	close_popover()
+	if screen and screen_name == "ride" and to != "ride":
+		screen.leaving()
 	going.emit(to)
 	screen_name = to
 	_args = args
@@ -142,6 +145,9 @@ func go(to: String, args := {}) -> void:
 
 ## Asks for `choice` to be ridden and shows the screen before the ride.
 func prepare_ride(choice: Variant) -> void:
+	# The page after a ride is left first, so that the ride is let go.
+	if screen_name == "ride":
+		go("home")
 	var from := screen
 	var result: Dictionary = await core.act("choose", {"ride": choice})
 	if result.get("ok", false) and screen == from:
@@ -211,11 +217,16 @@ func _is_interrupted() -> bool:
 	return not core.object("launch").get("unfinished", []).is_empty()
 
 
+## Whether the screen has the window to itself: the ride, but not the page after it.
+func _is_full() -> bool:
+	return screen_name in FULL and not (screen != null and screen.get(&"shows_chrome") == true)
+
+
 ## The top bar, the banner and the device bar.
 func refresh_chrome() -> void:
 	if not screen:
 		return
-	var full := screen_name in FULL
+	var full := _is_full()
 	UI.clear(_top)
 	UI.clear(_foot)
 	_top_bar = null
@@ -380,7 +391,7 @@ func _post_content(post: Dictionary, when: String) -> StravaPostView:
 ## `text` empty takes the line away. Not over a ride.
 func say_preparing(text: String) -> void:
 	_preparing.text = text
-	_preparing_box.visible = not text.is_empty() and not screen_name in FULL
+	_preparing_box.visible = not text.is_empty() and not _is_full()
 
 
 ## Whether the core can be asked for anything now.
@@ -549,7 +560,7 @@ func _on_changed(area: String) -> void:
 		"devices", "sync":
 			if area == "sync":
 				_follow_question()
-			if not screen_name in FULL:
+			if not _is_full():
 				UI.clear(_foot)
 				_add_status()
 		"ride":

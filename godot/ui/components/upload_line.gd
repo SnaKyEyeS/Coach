@@ -16,10 +16,14 @@ func _init(ride: Dictionary) -> void:
 	var id := str(ride.get("id", ""))
 	if ride.get("asks_to_upload", false):
 		add_child(UI.paragraph("Send this ride to intervals.icu?", "", 1.4))
-		var yes := UI.button("Send it", "Primary", func() -> void: answered.emit(id, true))
-		var no := UI.button("Not this one", "", func() -> void: answered.emit(id, false))
-		yes.set_meta("focus_key", "upload " + id)
-		no.set_meta("focus_key", "keep " + id)
-		add_child(UI.flow(10, [yes, no]))
+		var answers := UI.flow(10)
+		for offer: Dictionary in ride.offers:
+			var send: bool = offer.action == CoreTypes.Action.UPLOAD
+			if send or offer.action == CoreTypes.Action.KEEP_HERE:
+				var button := UI.button(str(offer.label), "Primary" if send else "",
+					func() -> void: answered.emit(id, send))
+				button.set_meta("focus_key", ("upload " if send else "keep ") + id)
+				answers.add_child(button)
+		add_child(answers)
 	else:
 		add_child(UI.paragraph(Format.text(ride, "upload_text"), "SmallMuted", 1.4))

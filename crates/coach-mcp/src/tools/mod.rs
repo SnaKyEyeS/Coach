@@ -314,7 +314,9 @@ pub(crate) fn all() -> &'static [Tool] {
             label: "Studying a ride",
             done: "Studied a ride",
             description: "One ride in detail: figures, the efforts against the plan, time in \
-                          zones, the rider's effort (1-10), feel (1-5) and note. With \
+                          zones, and what the rider says: his effort (1 very easy to 10 \
+                          maximal), how it felt (from best to worst: Strong, Good, Normal, \
+                          Poor, Weak) and his note. With \
                           series_points, power, heart rate, cadence and target over time, \
                           averaged over step_s seconds.",
             writes: false,

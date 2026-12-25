@@ -47,6 +47,8 @@ pub struct FieldChange {
     pub before: Option<String>,
     /// What it would say; none if nothing.
     pub after: Option<String>,
+    /// All of it: "Title: Endurance → Rest".
+    pub text: String,
 }
 
 /// A workout that changes, as it is shown elsewhere: with its strip and its steps.
@@ -169,7 +171,9 @@ impl Fields {
         let told = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (before, after) = (told(before), told(after));
         if before != after {
+            let side = |text: &Option<String>| text.clone().unwrap_or_else(|| "nothing".to_owned());
             self.0.push(FieldChange {
+                text: format!("{name}: {} → {}", side(&before), side(&after)),
                 name: name.to_owned(),
                 before,
                 after,

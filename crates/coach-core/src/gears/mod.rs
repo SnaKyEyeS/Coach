@@ -40,12 +40,12 @@ mod tests;
 
 use crate::codec::ftms::SimulationParameters;
 use crate::model::Gearing;
-use crate::physics::{RidingParameters, VirtualBike};
-use crate::rise::{A_SECOND, AT_ONCE, Air, Legs, Rise, Wheel, as_force, speed_held};
-use crate::road_load::{RoadLoad, air_left};
+use crate::physics::{RidingParameters, VirtualBike, air_left};
+use crate::rise::{A_SECOND, AT_ONCE, Air, FLYWHEEL, Legs, Rise, Wheel, as_force};
+use crate::road_load::RoadLoad;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
-use measured::{Development, Trim};
+use measured::{Development, MOST_OFF, Trim};
 use road::{Scale, force, told};
 
 pub use cassette::{Gear, Gears};
@@ -108,7 +108,7 @@ impl Default for GearsConfig {
             mode: ShiftMode::default(),
             development: 7.5,
             trainer_mass: 80.0,
-            flywheel: 62.0,
+            flywheel: FLYWHEEL,
             max_grade: GradePercent(16.0),
             min_grade: GradePercent(-20.0),
             rise_at_once: AT_ONCE,
@@ -232,7 +232,7 @@ impl VirtualGears {
             development: Development::new(config.development),
             trim: Trim::new(config.flywheel),
             legs: Legs::default(),
-            wheel: Wheel::default(),
+            wheel: Wheel::new(config.flywheel),
             asked: SimulationParameters::default(),
             taken: SimulationParameters::default(),
             rise: Rise::new(config.rise_at_once, config.rise),
@@ -274,7 +274,12 @@ impl VirtualGears {
     /// The speed the trainer reports: that of its wheel.
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
         self.wheel.turn(speed, at);
-        if !self.legs.are_slowing(at) && !self.legs.are_speeding_up(at) {
+        // A speed that contradicts the power says nothing about the real gear either.
+        let is_credible = self
+            .wheel
+            .reckoned()
+            .is_none_or(|wheel| f64::from(speed.0) * MOST_OFF >= wheel.least);
+        if is_credible && !self.legs.are_slowing(at) && !self.legs.are_speeding_up(at) {
             let cadence = self.legs.cadence(at);
             self.development.speed(speed, cadence);
         }
@@ -367,6 +372,11 @@ impl VirtualGears {
         self.at = now;
         self.trim.advance(passed);
         let cadence = self.legs.cadence(now);
+        // With the road that it has had until now.
+        let (has, mass) = (self.asked, self.config.trainer_mass);
+        let power = self.legs.power(now);
+        self.wheel
+            .roll(power, |speed| force(&has, speed, mass), now);
 
         let (mut full, is_beyond) = self.scale().road(
             &riding.load.sheltered(&self.riding),
@@ -453,16 +463,9 @@ impl VirtualGears {
         let given = if rests || !may_rise {
             before
         } else {
-            // What the road that it has makes of the rider's power. It does not push.
-            let has = SimulationParameters {
-                grade: GradePercent(self.asked.grade.0.max(0.0)),
-                ..self.asked
-            };
-            let power = self.legs.power(now);
-            let held = power.map(|watts| speed_held(watts, |speed| self.force_at(&has, speed)));
             // Where nothing tells, it is taken to run as at a usual cadence.
             let usual = self.wheel_speed(Rpm(START_CADENCE as f32));
-            let speed = self.wheel.speed(held, now).unwrap_or(usual);
+            let speed = self.wheel.speed(now).unwrap_or(usual);
             let force = whole * wanted * speed * speed;
             self.air.grow(wanted, force, speed, &mut self.rise)
         };

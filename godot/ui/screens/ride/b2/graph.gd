@@ -32,6 +32,10 @@ class Block extends RefCounted:
 	var zone := 0
 	## Written at its foot in a window, if it fits: "228 W".
 	var label := ""
+	## A step ridden as the rider likes: no target, so only outlined.
+	var free := false
+	## False where there is no height to draw: then a pale band, sides only.
+	var has_height := true
 
 	func _init(from := 0.0, to := 0.0, high_from := 0.0, high_to := 0.0, number := 0) -> void:
 		left = from
@@ -113,8 +117,9 @@ func y_of(height: float) -> float:
 	return area.end.y - area.size.y * clampf(height, 0.0, 1.0)
 
 
-## The parts of the blocks that are drawn: {block, a, b, done, next}, `a` and `b`
-## places in the whole. A block the rider is in is in two parts.
+## The parts of the blocks that are drawn: {block, a, b, done, next, free,
+## has_height}, `a`
+## and `b` places in the whole. A block the rider is in is in two parts.
 func parts() -> Array:
 	var list := []
 	for i in blocks.size():
@@ -127,6 +132,9 @@ func parts() -> Array:
 			list.append({"block": i, "a": now, "b": b, "done": false, "next": i == next})
 		else:
 			list.append({"block": i, "a": a, "b": b, "done": b <= now, "next": i == next})
+	for part: Dictionary in list:
+		part.free = blocks[part.block].free
+		part.has_height = blocks[part.block].has_height
 	return list
 
 
@@ -210,9 +218,22 @@ func _paint_part(part: Dictionary) -> void:
 	var base := px(plot().end.y)
 	if top[1].x - top[0].x < 0.5:
 		return
+	if not part.has_height:
+		var ceiling := px(plot().position.y)
+		var faded := 0.5 if part.done else 1.0
+		draw_rect(Rect2(top[0].x, ceiling, top[1].x - top[0].x, base - ceiling), Color(Tokens.ride("muted"), 0.16 * faded))
+		for x: float in [top[0].x, top[1].x]:
+			draw_line(Vector2(x, ceiling), Vector2(x, base), Color(Tokens.ride("muted"), faded), px(1.5), true)
+		return
 	# At least a pixel high, or there is no shape to fill.
 	var shape := PackedVector2Array([Vector2(top[0].x, base), Vector2(top[0].x, minf(top[0].y, base - 1.0)),
 		Vector2(top[1].x, minf(top[1].y, base - 1.0)), Vector2(top[1].x, base)])
+	if part.free:
+		# No fill and no line to follow: its outline, dark under light.
+		shape.append(shape[0])
+		draw_polyline(shape, Color(Tokens.ride("shade"), 0.7), px(4), true)
+		draw_polyline(shape, Color(Tokens.ride("muted"), 0.6 if part.done else 1.0), px(1.5), true)
+		return
 	var colour := Tokens.ride_zone(blocks[part.block].zone)
 	var shade := Tokens.ride("shade")
 	draw_colored_polygon(shape, Color(shade, 0.42 if part.done else 0.5))
@@ -227,8 +248,13 @@ func _paint_next() -> void:
 			continue
 		var top := _top(part)
 		var base := px(plot().end.y)
-		draw_polyline(PackedVector2Array([Vector2(top[0].x, base), top[0], top[1], Vector2(top[1].x, base)]),
-			Tokens.ride("ink"), px(2.5), true)
+		if part.has_height:
+			draw_polyline(PackedVector2Array([Vector2(top[0].x, base), top[0], top[1], Vector2(top[1].x, base)]),
+				Tokens.ride("ink"), px(2.5), true)
+		else:
+			# No top: there is no height to aim for.
+			for x: float in [top[0].x, top[1].x]:
+				draw_line(Vector2(x, px(plot().position.y)), Vector2(x, base), Tokens.ride("ink"), px(2.5), true)
 		if next_text and next_width() >= 60.0:
 			write(Vector2((top[0].x + top[1].x) / 2.0, base - px(14)), next_text, 22, Tokens.ride("on_zone"),
 				"semibold", HORIZONTAL_ALIGNMENT_CENTER)
@@ -315,8 +341,15 @@ func _paint_hairline() -> void:
 		var x0: float = whole.call(block.left)
 		var colour := Tokens.ride_zone(block.zone)
 		var tall := clampf(block.left_height, 0.1, 1.0) * 18.0
-		draw_rect(box(x0, foot - tall, maxf(whole.call(block.right) - x0 - 1.0, 1.0), tall),
-			Color(colour, 0.45 if block.right <= now else 1.0))
+		var mark := box(x0, foot - tall, maxf(whole.call(block.right) - x0 - 1.0, 1.0), tall)
+		var strength := 0.45 if block.right <= now else 1.0
+		if not block.has_height:
+			draw_rect(box(x0, foot - 18.0, maxf(whole.call(block.right) - x0 - 1.0, 1.0), 18.0),
+				Color(colour, 0.25 * strength))
+		elif block.free:
+			draw_rect(mark, Color(colour, strength), false, maxf(px(1), 1.0))
+		else:
+			draw_rect(mark, Color(colour, strength))
 	_paint_hair_window(from, to, now)
 
 

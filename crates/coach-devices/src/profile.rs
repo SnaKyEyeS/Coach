@@ -42,6 +42,8 @@ pub enum Heard {
     Button(ButtonChange),
     /// The charge of the battery in percent, where it comes with the rest.
     Battery(u8),
+    /// Its maker has locked it, or unlocked it: told when it changes.
+    Locked(bool),
 }
 
 fn measured(readings: Vec<Reading>) -> Vec<Heard> {

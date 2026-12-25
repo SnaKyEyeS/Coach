@@ -374,10 +374,10 @@ func test_race_in_the_ride_menu() -> void:
 	await stage.frames(5)
 	stage.shell.open_ride_menu()
 	await stage.frames(8)
-	var free := _by_key("ride free")
-	var race := _by_key("ride race")
+	var free := _by_key("ride ride_free")
+	var race := _by_key("ride ride_race")
 	check(free != null and race != null and free != race, "told apart from the free ride")
-	await _press("ride race")
+	await _press("ride ride_race")
 	equal(_replay.sent, [{"choose": {"ride": "race"}}], "chosen")
 	var preparation: Dictionary = _replay.state("preparation").preparation
 	for offer: Dictionary in preparation.ride_offers:
@@ -386,7 +386,7 @@ func test_race_in_the_ride_menu() -> void:
 	await stage.frames(5)
 	stage.shell.open_ride_menu()
 	await stage.frames(8)
-	var entry := _by_key("ride race") as Button
+	var entry := _by_key("ride ride_race") as Button
 	check(entry != null and entry.disabled and entry.tooltip_text == "Not now.", "drawn as its offer says")
 
 

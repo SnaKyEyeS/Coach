@@ -16,6 +16,7 @@ use crate::calendar::fulfil;
 use crate::command::Command;
 use crate::context::{CourseChoice, RideContext};
 use crate::error::{AppError, Result};
+use crate::ftp_test::FtpProtocol;
 use crate::offer::{Action, Offer};
 use crate::reply::Reply;
 use crate::view::format::day;
@@ -63,6 +64,10 @@ pub(super) fn bring_home(
             ));
         }
     }
+    let is_test = context
+        .workout
+        .as_ref()
+        .is_some_and(|w| FtpProtocol::of(w).is_some());
     let (result, title) = match outcome.ride {
         Ok(Some(saved)) => {
             end.directory = Some(dir.path().display().to_string());
@@ -77,7 +82,10 @@ pub(super) fn bring_home(
                     match saved.fit {
                         Ok(()) => {
                             has_file(core, ride);
-                            (RideResult::Saved, "Ride saved")
+                            (
+                                RideResult::Saved,
+                                if is_test { "Test saved" } else { "Ride saved" },
+                            )
                         }
                         Err(why) => {
                             end.problems.push(format!(
@@ -90,7 +98,11 @@ pub(super) fn bring_home(
                                 "Try the FIT file again",
                                 make,
                             ));
-                            let title = "Ride saved, without its FIT file";
+                            let title = if is_test {
+                                "Test saved, without its FIT file"
+                            } else {
+                                "Ride saved, without its FIT file"
+                            };
                             (RideResult::SavedWithoutFile, title)
                         }
                     }

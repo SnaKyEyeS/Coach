@@ -24,7 +24,7 @@ use crate::offer::{Action, Offer};
 use crate::prepare::RideChoice;
 use crate::preview::{Judge, WorkoutPreview};
 use crate::reply::{Reply, Watch};
-use crate::view::format::{distance, height};
+use crate::view::format::{count, distance, height};
 use crate::wire::Stored;
 
 /// Most previews kept; the least that saves working them out for every change.
@@ -257,6 +257,8 @@ pub enum FileImport {
         workouts: usize,
         /// How many sessions it has.
         sessions: usize,
+        /// That in a sentence: "Imported a plan: 13 workouts, 81 sessions."
+        text: String,
     },
     /// A workout.
     Workout {
@@ -264,6 +266,8 @@ pub enum FileImport {
         workout: Id<LibraryWorkout>,
         /// What the file says that a workout of ours cannot hold.
         left_out: Vec<String>,
+        /// All of it in a line: "Imported the workout “Openers”. Left out: the cadence."
+        text: String,
     },
     /// A course; one that was there already is not taken in twice.
     Course {
@@ -273,6 +277,8 @@ pub enum FileImport {
         has_altitude: bool,
         /// What the file says that a course of ours cannot hold.
         left_out: Vec<String>,
+        /// All of it in a line.
+        text: String,
     },
     /// A ride of another recorder.
     Ride {
@@ -280,7 +286,17 @@ pub enum FileImport {
         ride: Id<Ride>,
         /// It was there already; nothing was changed.
         is_known: bool,
+        /// That in a sentence.
+        text: String,
     },
+}
+
+/// A sentence about what was taken in, with what had to be left out of it.
+fn with_left_out(mut sentence: String, left_out: &[String]) -> String {
+    if !left_out.is_empty() {
+        sentence.push_str(&format!(" Left out: {}.", left_out.join("; ")));
+    }
+    sentence
 }
 
 /// A workout that was only looked at.
@@ -306,10 +322,16 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
     let start = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_lowercase();
     if start.contains("<gpx") {
         let (record, route) = import_route(&core.store, bytes, stem)?;
+        let left_out = texts(route.left_out);
+        let mut sentence = format!("Imported the route “{}”.", record.data.name);
+        if !route.has_altitude {
+            sentence.push_str(" The file has no altitude, so it is flat.");
+        }
         return Ok(FileImport::Course {
             course: record.id,
             has_altitude: route.has_altitude,
-            left_out: texts(route.left_out),
+            text: with_left_out(sentence, &left_out),
+            left_out,
         });
     }
     let format = WorkoutFormat::of(bytes);
@@ -321,6 +343,11 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
                     .store
                     .write(|writer| writer.import_plan(Source::Import, &plan))?;
                 Ok(FileImport::Plan {
+                    text: format!(
+                        "Imported a plan: {}, {}.",
+                        count(made.workouts, "workout", "workouts"),
+                        count(made.sessions, "session", "sessions")
+                    ),
                     plan: made.plan,
                     workouts: made.workouts,
                     sessions: made.sessions,
@@ -354,15 +381,21 @@ pub(crate) fn take_in_ride(
         Imported::New(record) => FileImport::Ride {
             ride: record.id,
             is_known: false,
+            text: "Imported a ride: it is in the calendar.".to_owned(),
         },
         Imported::Known { ride, .. } => FileImport::Ride {
             ride,
             is_known: true,
+            text: "That file is a ride you have already.".to_owned(),
         },
     })
 }
 
 fn add_workout(core: &Core, workout: Workout, left_out: Vec<String>) -> Result<FileImport> {
+    let text = with_left_out(
+        format!("Imported the workout “{}”.", workout.name),
+        &left_out,
+    );
     let workout = LibraryWorkout {
         code: None,
         plan: None,
@@ -374,6 +407,7 @@ fn add_workout(core: &Core, workout: Workout, left_out: Vec<String>) -> Result<F
     Ok(FileImport::Workout {
         workout: record.id,
         left_out,
+        text,
     })
 }
 

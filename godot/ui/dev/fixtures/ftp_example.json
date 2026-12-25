@@ -1,0 +1,1069 @@
+{
+ "head_text": "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026",
+ "tests": [
+  {
+   "protocol": "ramp",
+   "name": "Ramp test",
+   "duration_text": "35 min",
+   "workout": {
+    "blocks": [
+     {
+      "left": 0.0,
+      "left_height": 0.23387097,
+      "right": 0.14285713,
+      "right_height": 0.23387097,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.14285713,
+      "left_height": 0.26612905,
+      "right": 0.17142856,
+      "right_height": 0.26612905,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.17142856,
+      "left_height": 0.2956989,
+      "right": 0.2,
+      "right_height": 0.2956989,
+      "zone": 2.0,
+      "has_height": true
+     },
+     {
+      "left": 0.2,
+      "left_height": 0.32795697,
+      "right": 0.22857143,
+      "right_height": 0.32795697,
+      "zone": 2.0,
+      "has_height": true
+     },
+     {
+      "left": 0.22857143,
+      "left_height": 0.35752687,
+      "right": 0.25714284,
+      "right_height": 0.35752687,
+      "zone": 2.0,
+      "has_height": true
+     },
+     {
+      "left": 0.25714284,
+      "left_height": 0.38709676,
+      "right": 0.28571427,
+      "right_height": 0.38709676,
+      "zone": 3.0,
+      "has_height": true
+     },
+     {
+      "left": 0.28571427,
+      "left_height": 0.41935483,
+      "right": 0.31428573,
+      "right_height": 0.41935483,
+      "zone": 3.0,
+      "has_height": true
+     },
+     {
+      "left": 0.31428573,
+      "left_height": 0.44892472,
+      "right": 0.34285712,
+      "right_height": 0.44892472,
+      "zone": 3.0,
+      "has_height": true
+     },
+     {
+      "left": 0.34285712,
+      "left_height": 0.48118278,
+      "right": 0.37142855,
+      "right_height": 0.48118278,
+      "zone": 4.0,
+      "has_height": true
+     },
+     {
+      "left": 0.37142855,
+      "left_height": 0.5107527,
+      "right": 0.4,
+      "right_height": 0.5107527,
+      "zone": 4.0,
+      "has_height": true
+     },
+     {
+      "left": 0.4,
+      "left_height": 0.5403226,
+      "right": 0.4285714,
+      "right_height": 0.5403226,
+      "zone": 5.0,
+      "has_height": true
+     },
+     {
+      "left": 0.4285714,
+      "left_height": 0.57258064,
+      "right": 0.45714286,
+      "right_height": 0.57258064,
+      "zone": 5.0,
+      "has_height": true
+     },
+     {
+      "left": 0.45714286,
+      "left_height": 0.60215056,
+      "right": 0.4857143,
+      "right_height": 0.60215056,
+      "zone": 5.0,
+      "has_height": true
+     },
+     {
+      "left": 0.4857143,
+      "left_height": 0.6344086,
+      "right": 0.5142857,
+      "right_height": 0.6344086,
+      "zone": 6.0,
+      "has_height": true
+     },
+     {
+      "left": 0.5142857,
+      "left_height": 0.6639785,
+      "right": 0.54285717,
+      "right_height": 0.6639785,
+      "zone": 6.0,
+      "has_height": true
+     },
+     {
+      "left": 0.54285717,
+      "left_height": 0.6935484,
+      "right": 0.57142854,
+      "right_height": 0.6935484,
+      "zone": 6.0,
+      "has_height": true
+     },
+     {
+      "left": 0.57142854,
+      "left_height": 0.7258065,
+      "right": 0.59999996,
+      "right_height": 0.7258065,
+      "zone": 6.0,
+      "has_height": true
+     },
+     {
+      "left": 0.59999996,
+      "left_height": 0.75537634,
+      "right": 0.62857145,
+      "right_height": 0.75537634,
+      "zone": 6.0,
+      "has_height": true
+     },
+     {
+      "left": 0.62857145,
+      "left_height": 0.78763443,
+      "right": 0.6571428,
+      "right_height": 0.78763443,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.6571428,
+      "left_height": 0.8172043,
+      "right": 0.68571424,
+      "right_height": 0.8172043,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.68571424,
+      "left_height": 0.8467742,
+      "right": 0.71428573,
+      "right_height": 0.8467742,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.71428573,
+      "left_height": 0.87903225,
+      "right": 0.7428571,
+      "right_height": 0.87903225,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.7428571,
+      "left_height": 0.9086022,
+      "right": 0.7714285,
+      "right_height": 0.9086022,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.7714285,
+      "left_height": 0.9408602,
+      "right": 0.8,
+      "right_height": 0.9408602,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.8,
+      "left_height": 0.97043014,
+      "right": 0.8285714,
+      "right_height": 0.97043014,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.8285714,
+      "left_height": 1.0,
+      "right": 0.8571428,
+      "right_height": 1.0,
+      "zone": 7.0,
+      "has_height": true
+     },
+     {
+      "left": 0.8571428,
+      "left_height": 0.25537634,
+      "right": 1.0,
+      "right_height": 0.25537634,
+      "zone": 1.0,
+      "has_height": true
+     }
+    ],
+    "duration": {
+     "s": 2100.0,
+     "text": "35 min"
+    },
+    "lines": [
+     {
+      "cadence": null,
+      "cue": "Warm-up",
+      "length": "5 min",
+      "target": "87 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "99 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "110 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "122 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "133 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "144 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "156 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "167 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "179 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "190 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "201 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "213 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "224 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "236 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "247 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "258 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "270 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "281 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "293 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "304 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "315 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "327 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "338 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "350 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "361 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Ramp",
+      "length": "1 min",
+      "target": "372 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Cool-down",
+      "length": "5 min",
+      "target": "95 W"
+     }
+    ],
+    "load": 100.54134966551,
+    "power_zones": [
+     {
+      "share": 0.31428573,
+      "time": {
+       "s": 660.0,
+       "text": "11:00"
+      },
+      "zone": 1.0
+     },
+     {
+      "share": 0.08571429,
+      "time": {
+       "s": 180.0,
+       "text": "3:00"
+      },
+      "zone": 2.0
+     },
+     {
+      "share": 0.08571429,
+      "time": {
+       "s": 180.0,
+       "text": "3:00"
+      },
+      "zone": 3.0
+     },
+     {
+      "share": 0.057142857,
+      "time": {
+       "s": 120.0,
+       "text": "2:00"
+      },
+      "zone": 4.0
+     },
+     {
+      "share": 0.08571429,
+      "time": {
+       "s": 180.0,
+       "text": "3:00"
+      },
+      "zone": 5.0
+     },
+     {
+      "share": 0.14285715,
+      "time": {
+       "s": 300.0,
+       "text": "5:00"
+      },
+      "zone": 6.0
+     },
+     {
+      "share": 0.22857143,
+      "time": {
+       "s": 480.0,
+       "text": "8:00"
+      },
+      "zone": 7.0
+     }
+    ],
+    "problem": null,
+    "problem_text": null,
+    "sentence": "25 × 1 min rising from 99 W to 372 W",
+    "steps": [
+     {
+      "length": {
+       "s": 300.0,
+       "text": "5 min"
+      },
+      "line": 0.0,
+      "name": "Warm-up",
+      "target_text": "87 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 1.0,
+      "name": "Ramp",
+      "target_text": "99 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 2.0,
+      "name": "Ramp",
+      "target_text": "110 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 3.0,
+      "name": "Ramp",
+      "target_text": "122 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 4.0,
+      "name": "Ramp",
+      "target_text": "133 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 5.0,
+      "name": "Ramp",
+      "target_text": "144 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 6.0,
+      "name": "Ramp",
+      "target_text": "156 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 7.0,
+      "name": "Ramp",
+      "target_text": "167 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 8.0,
+      "name": "Ramp",
+      "target_text": "179 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 9.0,
+      "name": "Ramp",
+      "target_text": "190 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 10.0,
+      "name": "Ramp",
+      "target_text": "201 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 11.0,
+      "name": "Ramp",
+      "target_text": "213 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 12.0,
+      "name": "Ramp",
+      "target_text": "224 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 13.0,
+      "name": "Ramp",
+      "target_text": "236 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 14.0,
+      "name": "Ramp",
+      "target_text": "247 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 15.0,
+      "name": "Ramp",
+      "target_text": "258 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 16.0,
+      "name": "Ramp",
+      "target_text": "270 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 17.0,
+      "name": "Ramp",
+      "target_text": "281 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 18.0,
+      "name": "Ramp",
+      "target_text": "293 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 19.0,
+      "name": "Ramp",
+      "target_text": "304 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 20.0,
+      "name": "Ramp",
+      "target_text": "315 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 21.0,
+      "name": "Ramp",
+      "target_text": "327 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 22.0,
+      "name": "Ramp",
+      "target_text": "338 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 23.0,
+      "name": "Ramp",
+      "target_text": "350 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 24.0,
+      "name": "Ramp",
+      "target_text": "361 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 25.0,
+      "name": "Ramp",
+      "target_text": "372 W"
+     },
+     {
+      "length": {
+       "s": 300.0,
+       "text": "5 min"
+      },
+      "line": 26.0,
+      "name": "Cool-down",
+      "target_text": "95 W"
+     }
+    ]
+   },
+   "offer": {
+    "about_text": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+    "action": "choose",
+    "command": {
+     "choose": {
+      "ride": {
+       "ftp_test": "ramp"
+      }
+     }
+    },
+    "confirm_text": null,
+    "is_advised": false,
+    "is_chosen": true,
+    "label": "Ramp test",
+    "refused_text": null
+   }
+  },
+  {
+   "protocol": "twenty_minutes",
+   "name": "20-minute test",
+   "duration_text": "1 h 11",
+   "workout": {
+    "blocks": [
+     {
+      "left": 0.0,
+      "left_height": 0.45454547,
+      "right": 0.2112676,
+      "right_height": 0.68421054,
+      "zone": 2.0,
+      "has_height": true
+     },
+     {
+      "left": 0.2112676,
+      "left_height": 1.0,
+      "right": 0.22535212,
+      "right_height": 1.0,
+      "zone": 5.0,
+      "has_height": true
+     },
+     {
+      "left": 0.22535212,
+      "left_height": 0.50239235,
+      "right": 0.23943663,
+      "right_height": 0.50239235,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.23943663,
+      "left_height": 1.0,
+      "right": 0.2535211,
+      "right_height": 1.0,
+      "zone": 5.0,
+      "has_height": true
+     },
+     {
+      "left": 0.2535211,
+      "left_height": 0.50239235,
+      "right": 0.26760563,
+      "right_height": 0.50239235,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.26760563,
+      "left_height": 1.0,
+      "right": 0.28169012,
+      "right_height": 1.0,
+      "zone": 5.0,
+      "has_height": true
+     },
+     {
+      "left": 0.28169012,
+      "left_height": 0.50239235,
+      "right": 0.29577464,
+      "right_height": 0.50239235,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.29577464,
+      "left_height": 0.50239235,
+      "right": 0.36619717,
+      "right_height": 0.50239235,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.36619717,
+      "left_height": 0.9569378,
+      "right": 0.43661973,
+      "right_height": 0.9569378,
+      "zone": 4.0,
+      "has_height": true
+     },
+     {
+      "left": 0.43661973,
+      "left_height": 0.50239235,
+      "right": 0.57746476,
+      "right_height": 0.50239235,
+      "zone": 1.0,
+      "has_height": true
+     },
+     {
+      "left": 0.57746476,
+      "left_height": 0.956938,
+      "right": 0.85915494,
+      "right_height": 0.956938,
+      "zone": null,
+      "is_free": true,
+      "has_height": true
+     },
+     {
+      "left": 0.85915494,
+      "left_height": 0.54545456,
+      "right": 1.0,
+      "right_height": 0.41148326,
+      "zone": 1.0,
+      "has_height": true
+     }
+    ],
+    "duration": {
+     "s": 4260.0,
+     "text": "1 h 11"
+    },
+    "lines": [
+     {
+      "cadence": null,
+      "cue": "Warm-up",
+      "length": "15 min",
+      "target": "95 → 143 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Fast",
+      "length": "3 × 1 min",
+      "target": "209 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Easy",
+      "length": "3 × 1 min",
+      "target": "105 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Easy",
+      "length": "5 min",
+      "target": "105 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Hard, to open the legs",
+      "length": "5 min",
+      "target": "200 W"
+     },
+     {
+      "cadence": null,
+      "cue": "Easy",
+      "length": "10 min",
+      "target": "105 W"
+     },
+     {
+      "cadence": null,
+      "cue": "The most you can hold evenly",
+      "length": "20 min",
+      "target": "your choice"
+     },
+     {
+      "cadence": null,
+      "cue": "Cool-down",
+      "length": "10 min",
+      "target": "114 → 86 W"
+     }
+    ],
+    "load": 45.9129146120485,
+    "power_zones": [
+     {
+      "share": 0.55326796,
+      "time": {
+       "s": 1693.0,
+       "text": "28:13"
+      },
+      "zone": 1.0
+     },
+     {
+      "share": 0.28986928,
+      "time": {
+       "s": 887.0,
+       "text": "14:47"
+      },
+      "zone": 2.0
+     },
+     {
+      "share": 0.0,
+      "time": {
+       "s": 0.0,
+       "text": "0:00"
+      },
+      "zone": 3.0
+     },
+     {
+      "share": 0.09803922,
+      "time": {
+       "s": 300.0,
+       "text": "5:00"
+      },
+      "zone": 4.0
+     },
+     {
+      "share": 0.05882353,
+      "time": {
+       "s": 180.0,
+       "text": "3:00"
+      },
+      "zone": 5.0
+     },
+     {
+      "share": 0.0,
+      "time": {
+       "s": 0.0,
+       "text": "0:00"
+      },
+      "zone": 6.0
+     },
+     {
+      "share": 0.0,
+      "time": {
+       "s": 0.0,
+       "text": "0:00"
+      },
+      "zone": 7.0
+     }
+    ],
+    "problem": null,
+    "problem_text": null,
+    "sentence": "3 × 1 min at 209 W with 1 min easy between, then 5 min at 200 W, then 20 min at the power you choose",
+    "steps": [
+     {
+      "length": {
+       "s": 900.0,
+       "text": "15 min"
+      },
+      "line": 0.0,
+      "name": "Warm-up",
+      "target_text": "95 → 143 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 1.0,
+      "name": "Fast 1 of 3",
+      "target_text": "209 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 2.0,
+      "name": "Easy",
+      "target_text": "105 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 1.0,
+      "name": "Fast 2 of 3",
+      "target_text": "209 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 2.0,
+      "name": "Easy",
+      "target_text": "105 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 1.0,
+      "name": "Fast 3 of 3",
+      "target_text": "209 W"
+     },
+     {
+      "length": {
+       "s": 60.0,
+       "text": "1 min"
+      },
+      "line": 2.0,
+      "name": "Easy",
+      "target_text": "105 W"
+     },
+     {
+      "length": {
+       "s": 300.0,
+       "text": "5 min"
+      },
+      "line": 3.0,
+      "name": "Easy",
+      "target_text": "105 W"
+     },
+     {
+      "length": {
+       "s": 300.0,
+       "text": "5 min"
+      },
+      "line": 4.0,
+      "name": "Hard, to open the legs",
+      "target_text": "200 W"
+     },
+     {
+      "length": {
+       "s": 600.0,
+       "text": "10 min"
+      },
+      "line": 5.0,
+      "name": "Easy",
+      "target_text": "105 W"
+     },
+     {
+      "length": {
+       "s": 1200.0,
+       "text": "20 min"
+      },
+      "line": 6.0,
+      "name": "The most you can hold evenly",
+      "target_text": "your choice"
+     },
+     {
+      "length": {
+       "s": 600.0,
+       "text": "10 min"
+      },
+      "line": 7.0,
+      "name": "Cool-down",
+      "target_text": "114 → 86 W"
+     }
+    ]
+   },
+   "offer": {
+    "about_text": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+    "action": "choose",
+    "command": {
+     "choose": {
+      "ride": {
+       "ftp_test": "twenty_minutes"
+      }
+     }
+    },
+    "confirm_text": null,
+    "is_advised": false,
+    "is_chosen": false,
+    "label": "20-minute test",
+    "refused_text": null
+   }
+  }
+ ]
+}

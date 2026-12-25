@@ -21,7 +21,7 @@ use crate::app::{App, Core, Rider};
 use crate::calendar::{monday, session_numbers};
 use crate::error::Result;
 use crate::reply::Reply;
-use crate::view::format::{day, days};
+use crate::view::format::{count, day, days, whole};
 use crate::wire::Span;
 
 /// Weeks of a new plan whose sessions are listed.
@@ -69,6 +69,8 @@ pub struct PlanOutline {
     pub dates_text: Option<String>,
     /// How many sessions it has.
     pub sessions: u32,
+    /// The event and that in a line: "Gran Fondo, Sat 3 Apr · 81 sessions".
+    pub facts_text: String,
 }
 
 /// A phase of it.
@@ -129,6 +131,10 @@ pub struct PreviewWeek {
     pub before: WeekLoad,
     /// As it would be.
     pub after: WeekLoad,
+    /// Which one it is, with its phase: "Week of Mon 28 Dec · Base".
+    pub head_text: String,
+    /// What becomes of it: "4 sessions · 5 h 10 · load 250, was nothing".
+    pub change_text: String,
 }
 
 /// What happens to a session.
@@ -166,6 +172,8 @@ pub struct PreviewSession {
     pub date_text: String,
     /// The day it is on now, in words, if it moves.
     pub from_date_text: Option<String>,
+    /// It in a line: "Thu 24 Dec · changed · was Tue 22 Dec · 1 h 05 · load 64".
+    pub facts_text: String,
 }
 
 /// A session before and after.
@@ -194,11 +202,6 @@ fn planned(file: &PlanFile) -> impl Iterator<Item = PlannedSession> + '_ {
             ..PlannedSession::new(session.date, title.unwrap_or_default())
         }
     })
-}
-
-fn count(number: usize, one: &str, many: &str) -> String {
-    let word = if number == 1 { one } else { many };
-    format!("{number} {word}")
 }
 
 fn number(count: usize) -> u32 {
@@ -247,7 +250,20 @@ impl Calendar<'_> {
         let moved = touched.before.as_ref();
         let moved = moved.filter(|before| before.date != session.date);
         let from_day = moved.map(|before| day(before.date));
+        let change_text = match change {
+            SessionChange::Added => "new",
+            SessionChange::Removed => "removed",
+            SessionChange::Changed => "changed",
+        };
+        let facts = [
+            Some(day(session.date)),
+            Some(change_text.to_owned()),
+            from_day.as_ref().map(|from| format!("was {from}")),
+            numbers.duration.as_ref().map(|span| span.text.clone()),
+            numbers.load.map(|load| format!("load {}", whole(load))),
+        ];
         Some(PreviewSession {
+            facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
             date_text: day(session.date),
             from_date_text: from_day.clone(),
             date: session.date,
@@ -256,12 +272,7 @@ impl Calendar<'_> {
             duration: numbers.duration,
             load: numbers.load.map(f64::round),
             change,
-            change_text: match change {
-                SessionChange::Added => "new",
-                SessionChange::Removed => "removed",
-                SessionChange::Changed => "changed",
-            }
-            .to_owned(),
+            change_text: change_text.to_owned(),
             from_day,
         })
     }
@@ -404,6 +415,11 @@ impl<'a> Outlook<'a> {
             goal_text: goal.clone(),
             dates_text: period.map(|(first, last)| days(first, last)),
             name: file.name.clone(),
+            facts_text: {
+                let sessions = count(file.sessions.len(), "session", "sessions");
+                let parts: Vec<String> = goal.iter().cloned().chain([sessions]).collect();
+                parts.join(" · ")
+            },
             goal,
             phases: file
                 .phases
@@ -514,13 +530,24 @@ fn preview(
         .mondays(&touched)
         .into_iter()
         .take(MOST_WEEKS)
-        .map(|week| PreviewWeek {
-            monday: week,
-            label: day(week),
-            monday_text: format!("Week of {}", day(week)),
-            phase: outlook.phase(week),
-            before: before.get(&week).cloned().unwrap_or_default().told(),
-            after: after.get(&week).cloned().unwrap_or_default().told(),
+        .map(|week| {
+            let phase = outlook.phase(week);
+            let monday_text = format!("Week of {}", day(week));
+            let head: Vec<&str> = std::iter::once(&*monday_text)
+                .chain(phase.as_deref())
+                .collect();
+            let before = before.get(&week).cloned().unwrap_or_default().told();
+            let after = after.get(&week).cloned().unwrap_or_default().told();
+            PreviewWeek {
+                monday: week,
+                label: day(week),
+                head_text: head.join(" · "),
+                change_text: format!("{}, was {}", after.text, before.text),
+                monday_text,
+                phase,
+                before,
+                after,
+            }
         })
         .collect();
 

@@ -14,7 +14,7 @@ use coach_core::workout::{Step, Target, Workout};
 use coach_devices::button::{Button, Shift};
 use coach_devices::control::Load;
 use coach_devices::device::DeviceEvent;
-use coach_devices::transport::sim::{CLICK_RIGHT, SimTransport};
+use coach_devices::transport::sim::{CLICK_LEFT, CLICK_RIGHT, SimTransport};
 use common::{Bench, TODAY, clock, open};
 
 const POD: &str = "Zwift Click, right (+)";
@@ -135,4 +135,39 @@ async fn the_pod_shifts_the_gears_and_leaves_a_workout_alone() {
     let live = bench.live();
     assert_eq!((live.gears, live.alerts.len()), (None, 0));
     bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pod_that_zwift_has_locked_says_so() {
+    let bench = with_pod().await;
+    let app = &bench.app;
+    app.search_devices();
+    let mut devices = app.devices();
+    let is_left = |name: &str| name.starts_with("Zwift Click, left");
+    let found = devices.until(|state| state.nearby.iter().any(|near| is_left(&near.name)));
+    let found = found.await.unwrap();
+    let left = found
+        .nearby
+        .iter()
+        .find(|near| is_left(&near.name))
+        .unwrap();
+    app.remember_device(&*left.address).await.unwrap();
+    app.stop_search();
+    let card = || {
+        let state = app.devices().latest();
+        let mut cards = state.remembered.iter();
+        cards.find(|card| is_left(&card.name)).unwrap().clone()
+    };
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert_eq!(card().problem_text, None);
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let why = card().problem_text.unwrap();
+    assert!(why.starts_with("Zwift has locked this pod"), "{why}");
+    assert_eq!(card().connection, Connection::Connected);
+    // Connected anew after Zwift has unlocked it.
+    bench.sim.unlock(CLICK_LEFT);
+    bench.sim.drop_link(CLICK_LEFT);
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!(card().problem_text, None);
+    app.close().await;
 }

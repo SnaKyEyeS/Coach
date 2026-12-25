@@ -145,13 +145,19 @@ const ONLY_INFORM: &[&str] = &[
     "climbs_text",
     "confirm_text",
     "dates_text",
+    "effort_scale_text",
+    "empty_text",
     "end_text",
     "facts_text",
+    "head_text",
+    "heading_text",
+    "headline_text",
     "left_text",
     "limit_text",
     "limits_text",
     "line_text",
     "no_ftp_text",
+    "notes_start_text",
     "place_text",
     "problem_text",
     "readiness_text",
@@ -162,17 +168,31 @@ const ONLY_INFORM: &[&str] = &[
     "speed_number_text",
     "start_text",
     "state_text",
+    "step_done_text",
     "target_text",
     "title_text",
     "week_text",
     "written_text",
 ];
 
+/// The endings of texts that go with another one: a word or a number whose unit stands apart, and
+/// what a line of a chart is called.
+const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
+
+/// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
+/// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
+const INFORM_THERE: [&str; 3] = [
+    "PastTest.ftp_text",
+    "RiderState.ftp_text",
+    "TestCard.duration_text",
+];
+
 /// The rule a text breaks whose fact is not beside it: 2, or 1 if what is there of the same name
 /// has a text of its own, so that this is a second one.
 fn alone(field: &str, siblings: &BTreeSet<&str>) -> Option<u8> {
     let fact = field.strip_suffix("_text")?;
-    if ONLY_INFORM.contains(&field) || siblings.contains(fact) {
+    let is_part = PARTS.iter().any(|ending| field.ends_with(ending));
+    if is_part || ONLY_INFORM.contains(&field) || siblings.contains(fact) {
         return None;
     }
     let of_it: Vec<_> = siblings
@@ -219,6 +239,7 @@ fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
         Kind::Text if field == "text" && siblings.contains("s") && owner != "Span" => Some(3),
         // Two texts for one fact.
         Kind::Text if has_text => Some(1),
+        Kind::Text if INFORM_THERE.contains(&name) => None,
         Kind::Text if alone(field, siblings).is_some() => alone(field, siblings),
         _ if field.starts_with("can_") || field.starts_with("cannot_") => Some(7),
         _ => named.map(|(_, rule)| *rule),

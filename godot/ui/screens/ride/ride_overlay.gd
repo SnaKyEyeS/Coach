@@ -122,7 +122,7 @@ func show_state(live: Dictionary, connection: String) -> void:
 	else:
 		var alerts := PackedStringArray()
 		for alert in live.get("alerts", []):
-			alerts.append("%s. %s" % [str(alert.title).trim_suffix("."), alert.explanation])
+			alerts.append(str(alert.text))
 		text = "\n".join(alerts)
 	if text != _banner_text:
 		_banner_text = text

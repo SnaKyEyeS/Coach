@@ -32,7 +32,8 @@ pub struct Offer {
     /// What it does, or when to do it, in a sentence beside the button; none if the label
     /// says enough.
     pub about_text: Option<String>,
-    /// It is what is best done now.
+    /// It leads: what is best done now, and the main button of those it stands among. One at
+    /// most.
     pub is_advised: bool,
     /// Of several of which one always holds, this one does.
     pub is_chosen: bool,
@@ -50,6 +51,20 @@ pub enum Action {
     Open,
     /// Ride it: it is chosen, and the ride can be prepared.
     Ride,
+    /// Say how a ride felt.
+    RateFeel,
+    /// Say how hard a ride was.
+    RateEffort,
+    /// Write a note on a ride. The text is to be asked for: `annotate_ride`.
+    WriteNote,
+    /// Ride without a plan, as he likes.
+    RideFree,
+    /// Ride a race against simulated riders.
+    RideRace,
+    /// Ride an FTP test.
+    RideTest,
+    /// Ride a workout. Which one is to be asked for: they are in the library.
+    ChooseWorkout,
     /// Put a session on another day. The day is to be asked for: `move_session`.
     Move,
     /// Leave a session out.

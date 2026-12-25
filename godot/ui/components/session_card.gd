@@ -26,16 +26,13 @@ func _init(data: Dictionary) -> void:
 	var n: Dictionary = data.numbers
 	if not _planned:
 		if n.get("average_heart_rate") != null:
-			_metrics.append([Format.whole(n.average_heart_rate, "bpm"), Tokens.c("heart")])
+			_metrics.append([str(n.average_heart_rate_text), Tokens.c("heart")])
 		if n.get("normalized_power_w") != null:
-			_metrics.append([Format.whole(n.normalized_power_w, "W"), Tokens.c("power")])
-		if n.get("load") != null:
-			_metrics.append(["Load " + Format.whole(n.load), Tokens.c("text_soft")])
-	else:
-		if data.status in ["missed", "skipped"]:
-			_metrics.append([str(data.status_text), Tokens.c("warning")])
-		if n.get("load") != null:
-			_metrics.append(["Est. load " + Format.whole(n.load), Tokens.c("text_soft")])
+			_metrics.append([str(n.normalized_power_text), Tokens.c("power")])
+	elif data.status in ["missed", "skipped"]:
+		_metrics.append([str(data.status_text), Tokens.c("warning")])
+	if data.get("load_label") != null:
+		_metrics.append([str(data.load_label), Tokens.c("text_soft")])
 	tooltip_text = "%s, %s" % [data.title, Format.span(n.get("duration"))]
 	var no_ftp := Format.text(n, "no_ftp_text")
 	if no_ftp:
@@ -58,7 +55,7 @@ func _head_height() -> float:
 
 
 func _distance() -> String:
-	return Format.km(card.numbers.get("distance_m"))
+	return Format.text(card.numbers, "distance_text")
 
 
 ## Whether the distance stands beside the time; in a narrow day it takes a line

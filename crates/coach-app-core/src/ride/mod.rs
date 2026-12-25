@@ -278,10 +278,7 @@ impl Progress {
             Self::PausedTrainerLost => ("Paused", "The trainer is lost. The clock waits for it."),
             Self::Finished => ("Workout finished", "Save the ride, or discard it."),
         };
-        Some(AlertText {
-            title: title.to_owned(),
-            explanation: explanation.to_owned(),
-        })
+        Some(AlertText::new(title, explanation))
     }
 
     /// Whether it is a pause, whatever the reason.
@@ -349,6 +346,19 @@ pub struct AlertText {
     pub title: String,
     /// What it means, and what to do about it.
     pub explanation: String,
+    /// Both in a line: "Paused. Pedal to go on."
+    pub text: String,
+}
+
+impl AlertText {
+    fn new(title: impl Into<String>, explanation: impl Into<String>) -> Self {
+        let (title, explanation) = (title.into(), explanation.into());
+        Self {
+            text: format!("{}. {explanation}", title.trim_end_matches('.')),
+            title,
+            explanation,
+        }
+    }
 }
 
 /// The ride as it is now. What was not measured is not there.
@@ -370,6 +380,8 @@ pub struct LiveRide {
     pub strip_position: f32,
     /// The current step, from 0.
     pub step: Option<usize>,
+    /// Which one it is, in words: "Step 3 of 8".
+    pub step_text: Option<String>,
     /// Its name.
     pub step_name: Option<String>,
     /// What it asks for: "171 W · 90 % FTP".
@@ -378,6 +390,8 @@ pub struct LiveRide {
     pub step_left: Option<Span>,
     /// Time ridden in it.
     pub step_elapsed: Option<Span>,
+    /// That against its length: "4:01 of 12 min".
+    pub step_done_text: Option<String>,
     /// How long it is, with what was added.
     pub step_length: Option<Span>,
     /// How much of it is done, 0 to 1.
@@ -453,6 +467,8 @@ pub struct LiveRide {
     pub distance_m: Option<f64>,
     /// That in words: "9.4 km".
     pub distance_text: Option<String>,
+    /// Its number in kilometres, where the unit stands apart: "9.4".
+    pub distance_number_text: Option<String>,
     /// Laps completed, on a road that begins again: in a world.
     pub lap: Option<u32>,
     /// The lap ridden now, in words: "lap 2".
@@ -929,6 +945,7 @@ async fn accompany(
     states.ride_road.publish(RideRoadState {
         road: stage.road(&launch).map(Arc::new),
     });
+    let aim = launch.protocol.and_then(FtpProtocol::aim);
     let mut set_up_for = None;
     let mut told = None;
     let mut graph = graph::Graph::default();
@@ -947,10 +964,10 @@ async fn accompany(
             });
             set_up_for = Some(turn);
         }
-        let now = curve::Told::of(&snapshot);
+        let now = curve::Told::of(&snapshot, aim);
         if told.as_ref() != Some(&now) {
             states.ride_curve.publish(RideCurveState {
-                ride: Some(curve::curve(&snapshot)),
+                ride: Some(curve::curve(&snapshot, aim)),
             });
             told = Some(now);
         }
