@@ -32,6 +32,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## Who had the keyboard when the first of the pop-ups that are up was opened:
+## {node, key, hidden, screen}, or nothing.
+var _opener := {}
 ## The files being imported, or the last that were.
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
@@ -270,7 +273,14 @@ func _drop_close_question() -> void:
 		was.queue_free()
 
 
+## Who has the keyboard now has it again when the pop-up has gone, or those
+## that follow it.
 func open_popover(layer: Popover) -> void:
+	if popover == null and _opener.is_empty():
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null:
+			_opener = {"node": weakref(focus), "key": str(focus.get_meta("focus_key", "")),
+				"hidden": not focus.has_focus(true), "screen": screen_name}
 	if popover:
 		_layers.remove_child(popover)
 		popover.queue_free()
@@ -286,6 +296,33 @@ func close_popover() -> void:
 		was.closed.emit()
 		_layers.remove_child(was)
 		was.queue_free()
+		# Once the page has been made anew, if it is, and no other pop-up came.
+		_give_back.call_deferred()
+
+
+func _give_back() -> void:
+	if popover != null or _opener.is_empty():
+		return
+	var was := _opener
+	_opener = {}
+	if closing_box or was.screen != screen_name:
+		return
+	var node: Variant = (was.node as WeakRef).get_ref()
+	if not _can_take(node):
+		node = null
+		for one: Control in find_children("*", "Control", true, false):
+			if was.key and str(one.get_meta("focus_key", "")) == was.key and _can_take(one):
+				node = one
+				break
+	if node != null:
+		(node as Control).grab_focus(was.hidden)
+
+
+static func _can_take(node: Variant) -> bool:
+	if node == null:
+		return false
+	var control := node as Control
+	return control.is_inside_tree() and not control.is_queued_for_deletion() and control.is_visible_in_tree()
 
 
 ## Sends a command the core offered, as it is; a refusal is said in the notices.

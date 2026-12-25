@@ -86,6 +86,8 @@ func _row(name_of: String) -> Control:
 
 
 func _open_riders() -> void:
+	# A press by hand gives the button the keyboard first.
+	(_by_key("riders") as Button).grab_focus()
 	await _press("riders")
 	await _stage.frames(8)
 

@@ -159,22 +159,12 @@ func _ride(preparation: Dictionary) -> Control:
 	return box
 
 
-## Shows the riders and their attacks over the page; the keyboard comes back to
-## the row that opened them.
+## Shows the riders and their attacks over the page.
 func open_riders() -> void:
 	var riders := RidersPopup.new(core, get_viewport_rect().size)
 	var layer := Popover.new(riders, RidersPopup.WIDTH)
 	riders.done.connect(shell.close_popover)
-	layer.closed.connect(func() -> void:
-		if is_instance_valid(self):
-			_back_to_riders.call_deferred())
 	shell.open_popover(layer)
-
-
-func _back_to_riders() -> void:
-	var row := find_child("Riders and attacks", true, false) as Button
-	if row and row.is_visible_in_tree():
-		row.grab_focus()
 
 
 ## Shows the road's map large over the page.
@@ -185,18 +175,8 @@ func open_map(route: Dictionary, race: CoreTypes.RaceSetup = null) -> void:
 	large.done.connect(shell.close_popover)
 	var proxy := core
 	var tree := get_tree()
-	layer.closed.connect(func() -> void:
-		StreetMap.hand_back(proxy, tree)
-		if is_instance_valid(self):
-			_back_to_map.call_deferred())
+	layer.closed.connect(func() -> void: StreetMap.hand_back(proxy, tree))
 	shell.open_popover(layer)
-
-
-## The keyboard returns to where it was.
-func _back_to_map() -> void:
-	var cover := find_child("Open map", true, false) as Button
-	if cover and cover.is_visible_in_tree():
-		cover.grab_focus()
 
 
 ## Opens a picker over the page; the core fills it while it is open.

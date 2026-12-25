@@ -3,8 +3,9 @@ extends Control
 ## A dialog above a darkened page, in the middle of the window, at most `width`
 ## wide; or, as a menu, under the button that opened it, the page left as it is
 ## (`drop_from`). Escape and a click beside it close it. The keyboard is in it
-## while it is up: on what its content chooses, else on the box itself, and Tab
-## and the arrows do not lead out of it.
+## while it is up: on what its content chooses, else on the box itself, from
+## which Tab and the arrows go to the first or the last control; neither leads
+## out of it. Who had the keyboard before gets it back (see `Shell`).
 
 ## A click beside it; the shell closes it then.
 signal close_requested
@@ -83,10 +84,15 @@ func _bring_back() -> void:
 		_panel.grab_focus()
 
 
-## Tab goes round inside: past the last control comes the first.
+## Tab goes round inside: past the last control comes the first. From the box
+## the arrows lead in as well.
 func _input(event: InputEvent) -> void:
-	var forwards := event.is_action_pressed("ui_focus_next", true, true)
-	if not forwards and not event.is_action_pressed("ui_focus_prev", true, true):
+	var on_box := get_viewport().gui_get_focus_owner() == _panel
+	var forwards := event.is_action_pressed("ui_focus_next", true, true) \
+		or on_box and (event.is_action_pressed("ui_down", true) or event.is_action_pressed("ui_right", true))
+	var backwards := event.is_action_pressed("ui_focus_prev", true, true) \
+		or on_box and (event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_left", true))
+	if not forwards and not backwards:
 		return
 	var all := _panel.find_children("*", "Control", true, false).filter(func(one: Control) -> bool:
 		return one.focus_mode == Control.FOCUS_ALL and one.is_visible_in_tree() and not one is ScrollBar \
