@@ -4075,7 +4075,8 @@ class OpenWeek:
 			return raw["phase_notes"]
 
 	## The week, its phase and what that is for, in a line: "This week · Restart: Back to riding
-	## four times a week."
+	## four times a week."; of another one with its place: "1 Feb to 7 Feb · Week 9 of 17 · Build:
+	## ..."
 	var head_text: String:
 		get:
 			return raw["head_text"]
@@ -4749,6 +4750,12 @@ class ProposalCard:
 			for one: Dictionary in raw["power_zones_after"]:
 				all.append(ZoneRange.new(one))
 			return all
+
+	## What those are, which depends on what became of the proposal: "Zones if you accept". None
+	## without any. A text, or null.
+	var power_zones_after_text: Variant:
+		get:
+			return raw["power_zones_after_text"]
 
 	## When it is no longer worth deciding on. An int, or null. Old: read
 	## `ProposalCard.expires_unix_ms`.
@@ -6111,7 +6118,7 @@ class RiderState:
 				all.append(TestOffer.new(one))
 			return all
 
-	## The tests that were ridden, the latest first.
+	## The tests that were ridden, the latest first. Old: read `TestPage::past_tests`.
 	var past_tests: Array[PastTest]:
 		get:
 			var all: Array[PastTest] = []
@@ -7252,6 +7259,14 @@ class TestPage:
 			var all: Array[TestCard] = []
 			for one: Dictionary in raw["tests"]:
 				all.append(TestCard.new(one))
+			return all
+
+	## Those that were ridden, the latest first, each with the offer that opens its ride.
+	var past_tests: Array[PastTest]:
+		get:
+			var all: Array[PastTest] = []
+			for one: Dictionary in raw["past_tests"]:
+				all.append(PastTest.new(one))
 			return all
 
 

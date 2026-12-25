@@ -93,6 +93,9 @@ pub struct ProposalCard {
     /// [`RiderState::power_zones`](crate::rider::RiderState::power_zones); empty if it changes
     /// none.
     pub power_zones_after: Vec<ZoneRange>,
+    /// What those are, which depends on what became of the proposal: "Zones if you accept".
+    /// None without any.
+    pub power_zones_after_text: Option<String>,
     /// When it is no longer worth deciding on.
     pub expires_at_unix_ms: Option<i64>,
     /// Where it stands.
@@ -321,6 +324,7 @@ pub(crate) fn card(
     let undone_unix_ms = undone_at.map(|at| at.as_millisecond());
     let in_words = |at: Option<i64>| at.map(|at| core.moment_text(at));
     let (about_kind, about_id) = draft.about.map(about).unzip();
+    let power_zones_after = zones_after(&draft.changes, profile);
     ProposalCard {
         made_unix_ms,
         made_text: core.moment_text(made_unix_ms),
@@ -342,7 +346,16 @@ pub(crate) fn card(
         reason: draft.reason.clone(),
         evidence: draft.evidence.clone(),
         about: draft.about,
-        power_zones_after: zones_after(&draft.changes, profile),
+        power_zones_after_text: (!power_zones_after.is_empty()).then(|| {
+            let is_in_force = *status == ProposalStatus::Accepted && undone_at.is_none();
+            match status {
+                ProposalStatus::Pending => "Zones if you accept",
+                _ if is_in_force => "Zones with the new FTP",
+                _ => "Zones it would have given",
+            }
+            .to_owned()
+        }),
+        power_zones_after,
         examples: draft
             .changes
             .iter()

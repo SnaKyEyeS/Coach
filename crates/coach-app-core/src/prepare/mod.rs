@@ -29,7 +29,7 @@ use crate::command::Command;
 use crate::context::{CourseChoice, Resistance, RideContext};
 use crate::course::{self, CourseView, Loaded};
 use crate::error::{AppError, Result};
-use crate::ftp_test::FtpProtocol;
+use crate::ftp_test::{self, FtpProtocol};
 use crate::offer::{Action, Offer};
 use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve, targets};
 use crate::reply::{Reply, Watch};
@@ -648,6 +648,9 @@ fn make(core: &Core) -> Result<Made> {
             head_text: core
                 .store
                 .read(|reader| Ok(rider::test_text(core, reader)))??,
+            past_tests: core
+                .store
+                .read(|reader| Ok(ftp_test::past(core, reader, core.today())))??,
             tests: ftp::cards(&choice, protocol, has_gears, preview),
         }));
         let why = protocol.unavailable(has_gears);

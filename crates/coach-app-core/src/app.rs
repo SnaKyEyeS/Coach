@@ -314,7 +314,10 @@ impl Core {
             review::refresh(self);
             strava_post::refresh(self);
         }
-        if is_any(&[Calendar, Courses, Library, Profile, Bikes, Settings]) {
+        // The page of a test has those that were ridden, with what became of each.
+        if is_any(&[
+            Calendar, Courses, Library, Profile, Bikes, Settings, Rides, Proposals,
+        ]) {
             prepare::refresh(self);
         }
     }

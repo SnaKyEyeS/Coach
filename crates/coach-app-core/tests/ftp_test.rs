@@ -187,12 +187,28 @@ async fn the_long_test_is_ridden_from_its_start_to_its_proposal() {
         (&after[0]["name"], &now[0]["high"]),
         (&now[0]["name"], &json!(105))
     );
+    let heading = |list: &str| area(&bench, "proposals")[list][0]["power_zones_after_text"].clone();
+    assert_eq!(
+        proposed.unwrap()["power_zones_after_text"],
+        "Zones if you accept"
+    );
     let id = proposed.unwrap()["id"].clone();
     send(&bench, &json!({"accept": {"id": id}})).await.unwrap();
+    assert_eq!(heading("recent"), "Zones with the new FTP");
     assert_eq!(area(&bench, "rider")["power_zones"], after);
-    let past = area(&bench, "rider")["past_tests"].clone();
+    // The page before a test is whole: it has those that were ridden, and is not older than
+    // the last of them.
+    let page = &preparation(&bench)["test_page"];
+    let past = page["past_tests"].clone();
     assert_eq!(past.as_array().unwrap().len(), 1);
     assert_eq!(past[0]["ftp_text"], format!("{ftp} W"));
+    assert_eq!(
+        past[0]["offers"][0]["command"],
+        json!({"open_ride": {"id": ride}})
+    );
+    let taken_away = json!({"delete_ride": {"id": ride}});
+    send(&bench, &taken_away).await.unwrap();
+    assert_eq!(preparation(&bench)["test_page"]["past_tests"], json!([]));
     app.close().await;
 }
 
