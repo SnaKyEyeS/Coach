@@ -686,6 +686,7 @@ impl FtmsControl {
                     {
                         let mut state = self.state();
                         state.granted = false;
+                        state.is_taken = true;
                         state.required += 1;
                         state.lost = state.required;
                     }
