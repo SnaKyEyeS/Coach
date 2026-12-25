@@ -28,6 +28,20 @@ const FORESIGHT: f64 = 6.0;
 /// Two lines that are nearer than this are the same, in metres.
 const SAME: f64 = 0.25;
 
+/// Beside somebody is who has less than this between his wheels and the other's, ahead or
+/// behind, in metres ...
+const BESIDE: f64 = 0.1;
+/// ... but a line that he is not on yet is free only with so much, in metres: he does not go
+/// back to one, and leave it again, for every few centimetres that somebody gains or loses.
+const BESIDE_ANOTHER_LINE: f64 = 0.3;
+/// Two who are [`APART`] may be nearer by so much, in metres: a sum of such numbers is not exact.
+const ROUNDING: f64 = 1e-9;
+/// Every metre that he has to go aside for a free line counts so much beside those that it is
+/// away from where he belongs: of two that are as good he keeps to the one he is on ...
+const WAY: f64 = 0.5;
+/// ... and going across somebody is as bad as so many metres.
+const ACROSS: f64 = 0.5;
+
 /// What everybody sees of a rider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Seen {
@@ -300,14 +314,10 @@ impl<'a> Sight<'a> {
             });
             let beside = self.others().any(|(_, other)| {
                 let (low, high) = (here.min(line) - APART, here.max(line) + APART);
-                self.ahead(other).abs() < BICYCLE_LENGTH + 0.1
+                self.ahead(other).abs() < BICYCLE_LENGTH + BESIDE
                     && (low..high).contains(&other.place.aside_m)
             });
-            let stay = if (line - present).abs() < SAME {
-                0.5
-            } else {
-                0.0
-            };
+            let stay = if is_same(line, present) { 0.5 } else { 0.0 };
             let across = if self.cuts_across(line, speed) {
                 FORESIGHT
             } else {
@@ -322,6 +332,62 @@ impl<'a> Sight<'a> {
             .map_or(here, |(line, _)| line)
     }
 
+    /// The nearest line to `wanted` on which nobody is beside this rider, nor will be when he has
+    /// come to it, as fast as all are now; none if the road is full. `present` is the one he is
+    /// on or on his way to, and `wheel` the one he follows: he comes near it on purpose, and does
+    /// not run into it.
+    ///
+    /// For the person only. Bots are kept apart by [`moves`](super::moves), and wait.
+    pub(super) fn clear_line(
+        &self,
+        wanted: f64,
+        present: f64,
+        wheel: Option<usize>,
+    ) -> Option<f64> {
+        if self.is_clear(wanted, present, wheel) {
+            return Some(wanted);
+        }
+        let here = self.mine().place.aside_m;
+        let cost = |line: f64| {
+            let (low, high) = (here.min(line), here.max(line));
+            let is_across = self.others().any(|(_, other)| {
+                self.ahead(other).abs() < BICYCLE_LENGTH + BESIDE
+                    && (low..high).contains(&other.place.aside_m)
+            });
+            let across = if is_across { ACROSS } else { 0.0 };
+            (line - wanted).abs() + WAY * (line - here).abs() + across
+        };
+        // The nearest free one is just beside somebody.
+        self.others()
+            .flat_map(|(_, other)| [other.place.aside_m - APART, other.place.aside_m + APART])
+            .filter(|line| self.lane.has(*line) && self.is_clear(*line, present, wheel))
+            .map(|line| (line, cost(line)))
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map(|(line, _)| line)
+    }
+
+    /// Whether nobody is beside this rider on this line, from now until he has come to it.
+    fn is_clear(&self, line_m: f64, present: f64, wheel: Option<usize>) -> bool {
+        let mine = self.mine();
+        let room = if is_same(line_m, present) {
+            BICYCLE_LENGTH + BESIDE
+        } else {
+            BICYCLE_LENGTH + BESIDE_ANOTHER_LINE
+        };
+        let takes_s = (line_m - mine.place.aside_m).abs() / speed_aside(mine.speed);
+        !self.others().any(|(index, other)| {
+            let ahead = self.ahead(other);
+            let gains = if wheel == Some(index) {
+                0.0
+            } else {
+                (other.speed - mine.speed) * takes_s
+            };
+            (other.place.aside_m - line_m).abs() < APART - ROUNDING
+                && ahead.min(ahead + gains) < room
+                && ahead.max(ahead + gains) > -room
+        })
+    }
+
     /// The nearer one of the two lines of a bunch; the other one if `of` rides in it.
     pub(super) fn file(&self, of: Option<&Seen>) -> f64 {
         match of {
@@ -331,6 +397,11 @@ impl<'a> Sight<'a> {
             None => -FILE,
         }
     }
+}
+
+/// Whether these are one line, by their distances from the middle.
+fn is_same(one: f64, other: f64) -> bool {
+    (one - other).abs() < SAME
 }
 
 /// How far two riders are apart across the road, in metres.
@@ -495,5 +566,98 @@ mod tests {
             rider.is_home = true;
         }
         assert_eq!(look(&riders, |sight| sight.open_line(14.0, 0.0)), 0.0);
+    }
+
+    /// Where the first of these riders is taken who belongs on this line and was on that one.
+    fn cleared(riders: &[Seen], wanted: f64, present: f64, wheel: Option<usize>) -> Option<f64> {
+        look(riders, |sight| sight.clear_line(wanted, present, wheel))
+    }
+
+    #[test]
+    fn a_free_line_is_the_nearest_on_which_nobody_is_beside_him() {
+        let me = at(100.0, 0.4, 10.0);
+        let to = |others: &[(f64, f64)], wanted: f64| {
+            let others = others
+                .iter()
+                .map(|(ahead, line)| at(100.0 + ahead, *line, 10.0));
+            let riders: Vec<_> = core::iter::once(me).chain(others).collect();
+            // To the millimetre.
+            let line = cleared(&riders, wanted, 0.4, None);
+            line.map(|line| (line * 1000.0).round() / 1000.0)
+        };
+        // Nobody there, or not level with him.
+        assert_eq!(to(&[], 0.5), Some(0.5));
+        assert_eq!(to(&[(2.5, 0.5), (-2.5, 0.5), (0.0, 1.0)], 0.5), Some(0.5));
+        // Somebody there: beside him, on the nearer side ...
+        assert_eq!(to(&[(1.0, 0.6)], 0.5), Some(0.1));
+        // ... on the other one, if there is no room on that ...
+        assert_eq!(to(&[(1.0, 0.6), (-1.0, -0.3)], 0.5), Some(1.1));
+        // ... or between two, if they are far enough apart.
+        assert_eq!(to(&[(1.0, 0.5), (-1.0, -0.5)], 0.5), Some(0.0));
+        // Not off the road.
+        assert_eq!(to(&[(0.0, 2.4)], 2.5), Some(1.9));
+        // No room at all: nobody is to be told a line that is none.
+        let full: Vec<_> = (-3..=3).map(|n| (0.2, 0.8 * f64::from(n))).collect();
+        assert_eq!(to(&full, 0.5), None);
+    }
+
+    /// Not once he is beside somebody, but before he goes there.
+    #[test]
+    fn a_line_that_is_taken_when_he_gets_there_is_not_free() {
+        // On his way to 1.6 m, which takes him 2 s, one comes there from behind.
+        let to = |speed: f64, wheel: Option<usize>| {
+            let riders = [at(100.0, 0.0, 10.0), at(96.0, 1.6, speed)];
+            cleared(&riders, 1.6, 0.0, wheel)
+        };
+        assert_eq!(to(10.0, None), Some(1.6));
+        assert_eq!(to(12.0, None), Some(1.1));
+        // To the wheel that he follows he comes as near on purpose ...
+        let behind = |ahead: f64| {
+            let riders = [at(100.0, 0.0, 12.0), at(100.0 + ahead, 1.6, 10.0)];
+            let clear = |wheel| cleared(&riders, 1.6, 0.0, wheel);
+            (clear(Some(1)), clear(None))
+        };
+        assert_eq!(behind(4.0), (Some(1.6), Some(1.1)));
+        // ... but he does not ride into it.
+        assert_eq!(behind(1.0), (Some(1.1), Some(1.1)));
+    }
+
+    #[test]
+    fn he_is_not_taken_across_somebody_for_a_few_centimetres() {
+        let riders = [at(100.0, 0.6, 10.0), at(100.5, 0.0, 10.0)];
+        assert_eq!(cleared(&riders, -0.3, 0.6, None), Some(0.5));
+        // Far enough it is worth it.
+        assert_eq!(cleared(&riders, -0.5, 0.6, None), Some(-0.5));
+    }
+
+    /// Follows the line in tenths of a second, as the first of these riders goes to it while the
+    /// second one is where `other` says; tells how often it became another one.
+    fn changes(wanted: f64, other: impl Fn(u32) -> (f64, f64)) -> usize {
+        let (mut here, mut line, mut changes) = (wanted, wanted, 0);
+        for step in 0..600 {
+            let (ahead, aside_m) = other(step);
+            let riders = [at(100.0, here, 10.0), at(100.0 + ahead, aside_m, 10.0)];
+            let next = cleared(&riders, wanted, line, None).unwrap_or(wanted);
+            changes += usize::from(!is_same(next, line));
+            line = next;
+            here += (line - here).clamp(-0.08, 0.08);
+        }
+        changes
+    }
+
+    #[test]
+    fn he_does_not_go_back_and_forth_between_two_lines() {
+        // Somebody straight beside him, now a little to the left and now to the right.
+        let sways = |step: u32| (0.3, if step % 14 < 7 { 0.06 } else { -0.06 });
+        assert_eq!(changes(0.0, sways), 1);
+        // Somebody half a wheel in front of being beside him, who gains and loses.
+        let hovers = |step: u32| {
+            let ahead = BICYCLE_LENGTH + if step % 10 < 5 { 0.02 } else { 0.22 };
+            (ahead, 0.1)
+        };
+        assert_eq!(changes(0.0, hovers), 1);
+        // Once he is gone, so is the reason.
+        let leaves = |step: u32| (if step < 100 { 0.5 } else { 6.0 }, 0.1);
+        assert_eq!(changes(0.0, leaves), 2);
     }
 }

@@ -17,14 +17,17 @@
 //!
 //! The app also chooses his line, for he cannot steer. That goes for the front of a bunch
 //! too: when he has done his turn there he eases off, and that is the sign to take him aside
-//! and let the others by, as every rider does; at their end there is a wheel for him.
+//! and let the others by, as every rider does; at their end there is a wheel for him. Where
+//! somebody would be beside him he gets the nearest line on which nobody is, if there is one, and
+//! else he goes through. It never costs him any speed but that of another shelter: what is pushed
+//! and braked goes by the wheel and by his power, whatever his line.
 
 use serde::{Deserialize, Serialize};
 
 use super::bot::Moment;
 use super::drive::Wheel;
 use super::lane::Lane;
-use super::sight::Wheels;
+use super::sight::{Sight, Wheels};
 
 /// The most that the account holds, in joules: a second and a half of riding.
 pub(super) const MOST_KEPT: f64 = 300.0;
@@ -248,24 +251,7 @@ impl Hold {
             None => self.in_front(at),
         };
 
-        let speed = at.rolling.speed;
-        self.line_m = match (self.stance, wheel) {
-            // Who stands is ridden around, and is not to dance in front of the others.
-            _ if speed < 1.0 => sight.mine().place.aside_m,
-            (Stance::Holding, Some((_, line_m))) => line_m,
-            // Up to a wheel for its shelter, unless he comes too fast for it.
-            (Stance::Free, Some((wheel, line_m)))
-                if wheel.gap_m > GAP && speed - wheel.speed < FASTEST_IN =>
-            {
-                line_m
-            }
-            (Stance::FallingBack, _) => sight.lane.beside_the_bunch(sight.mine().place.aside_m),
-            // Nobody to ride behind: where the first of a bunch rides, if that is free.
-            (Stance::Free, None) if sight.in_the_way(sight.file(None)).is_none() => {
-                sight.file(None)
-            }
-            _ => sight.open_line(speed + 0.5, self.line_m),
-        };
+        self.line_m = self.line(sight, wheel);
         let (push_w, braking_n) = match (self.stance, wheel) {
             (Stance::Holding, Some((wheel, _))) => self.forces(at, power_w, &wheel, step_s),
             _ => (0.0, 0.0),
@@ -275,6 +261,42 @@ impl Hold {
             braking_n,
             line_m: self.line_m,
         }
+    }
+
+    /// The line that is taken for him, now that his stance is known: the only place where one is
+    /// chosen, and it changes nothing but his line and with it his shelter.
+    ///
+    /// First where he belongs, on a wheel or beside the bunch or wherever the road is open; then
+    /// the nearest line to that on which nobody is beside him, nor will be when he gets there.
+    /// If there is none he goes where he belongs, through whoever is there.
+    fn line(&self, sight: &Sight<'_>, wheel: Option<(Wheel, f64)>) -> f64 {
+        let mine = sight.mine();
+        // Who stands is ridden around, and is not to dance in front of the others.
+        if mine.speed < 1.0 {
+            return mine.place.aside_m;
+        }
+        let behind = match (self.stance, wheel) {
+            (Stance::Holding, Some((_, line_m))) => Some(line_m),
+            // Up to a wheel for its shelter, unless he comes too fast for it.
+            (Stance::Free, Some((wheel, line_m)))
+                if wheel.gap_m > GAP && mine.speed - wheel.speed < FASTEST_IN =>
+            {
+                Some(line_m)
+            }
+            _ => None,
+        };
+        let belongs = behind.unwrap_or_else(|| match self.stance {
+            Stance::FallingBack => sight.lane.beside_the_bunch(mine.place.aside_m),
+            // Nobody to ride behind: where the first of a bunch rides, if that is free.
+            Stance::Free if wheel.is_none() && sight.in_the_way(sight.file(None)).is_none() => {
+                sight.file(None)
+            }
+            _ => sight.open_line(mine.speed + 0.5, self.line_m),
+        });
+        let follows = behind.and(self.wheel);
+        sight
+            .clear_line(belongs, self.line_m, follows)
+            .unwrap_or(belongs)
     }
 
     /// His power against what the wheel takes, which is another one now if it `is_new`.

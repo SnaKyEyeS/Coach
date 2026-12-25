@@ -1,5 +1,5 @@
-//! A race and the width of its road: on an ordinary road nothing is as it was not before roads
-//! had a width, and on a lane of 3 m, as the worlds draw theirs, there is a place for everybody.
+//! A race and the width of its road: on an ordinary road a race stays what it is, to the last
+//! bit, and on a lane of 3 m, as the worlds draw theirs, there is a place for everybody.
 
 #![allow(clippy::unwrap_used)]
 
@@ -119,8 +119,13 @@ impl Digest {
 }
 
 /// Where everybody was in every tenth of a second of sixty races, how fast, in whose shelter
-/// and with what power, to the last bit. The number was taken from the simulator as it was
-/// before roads had a width (`a9c52cf`), when all races were ridden on 6 m.
+/// and with what power, to the last bit.
+///
+/// The number was made anew on 2026-12-25, on purpose, for a decision of the owner: when somebody
+/// is beside the person, the app takes for him the nearest line on which nobody is, if there is
+/// one (`Hold::line`). Until then it was `0x652e_1426_ed0c_c862`, that of the simulator from
+/// before roads had a width (`a9c52cf`), when all races were ridden on 6 m; so it was shown that
+/// the width of the road changed none of them.
 ///
 /// A simulator that is changed on purpose gives another number, and then the new one belongs
 /// here; a change of the width of roads is no such purpose. The powers and roots are those of the
@@ -144,7 +149,7 @@ fn on_an_ordinary_road_sixty_races_are_what_they_were_to_the_last_bit() {
             digest.put(ranked.time_s.unwrap_or(-1.0).to_bits());
         }
     }
-    assert_eq!(digest.0, 0x652e_1426_ed0c_c862, "{:#018x}", digest.0);
+    assert_eq!(digest.0, 0xae5d_d637_fbb7_855c, "{:#018x}", digest.0);
 }
 
 /// A road that says it is 6 m wide is one that says nothing.
