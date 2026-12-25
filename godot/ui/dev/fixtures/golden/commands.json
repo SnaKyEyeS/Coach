@@ -20,6 +20,13 @@
       "source": "user"
     }
   },
+  "add_race_attack": {
+    "add_race_attack": {
+      "at_m": 9500.0,
+      "bot_id": "r1-1"
+    }
+  },
+  "add_race_bot": "add_race_bot",
   "annotate_ride": {
     "annotate_ride": {
       "annotation": {
@@ -75,6 +82,16 @@
   "choose_power_source": {
     "choose_power_source": {
       "source": "power_meter"
+    }
+  },
+  "choose_race_level": {
+    "choose_race_level": {
+      "level": "harder"
+    }
+  },
+  "choose_race_temper": {
+    "choose_race_temper": {
+      "temper": "lively"
     }
   },
   "choose_route": {
@@ -158,6 +175,22 @@
       "text": "Slept well."
     }
   },
+  "edit_race_attack": {
+    "edit_race_attack": {
+      "attack_id": "a7",
+      "change": {
+        "duration_s": 60
+      }
+    }
+  },
+  "edit_race_bot": {
+    "edit_race_bot": {
+      "bot_id": "r1-1",
+      "change": {
+        "style": "wheel_sucker"
+      }
+    }
+  },
   "export_plan": {
     "export_plan": {
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
@@ -215,6 +248,12 @@
     }
   },
   "measure_data": "measure_data",
+  "move_race_attack": {
+    "move_race_attack": {
+      "at_m": 12400.0,
+      "attack_id": "a7"
+    }
+  },
   "move_session": {
     "move_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
@@ -317,6 +356,16 @@
       "id": "01a29eb2-1280-773f-b36b-d504716f069b"
     }
   },
+  "remove_race_attack": {
+    "remove_race_attack": {
+      "attack_id": "a7"
+    }
+  },
+  "remove_race_bot": {
+    "remove_race_bot": {
+      "bot_id": "r1-1"
+    }
+  },
   "reset_setting": {
     "reset_setting": {
       "key": "interface.zoom"
@@ -399,6 +448,16 @@
       }
     }
   },
+  "set_race_bots": {
+    "set_race_bots": {
+      "count": 12
+    }
+  },
+  "set_race_laps": {
+    "set_race_laps": {
+      "laps": 3
+    }
+  },
   "set_setting": {
     "set_setting": {
       "key": "interface.zoom",
@@ -428,6 +487,7 @@
       "weeks": 5
     }
   },
+  "shuffle_race": "shuffle_race",
   "skip_session": {
     "skip_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"

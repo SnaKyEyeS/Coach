@@ -59,6 +59,8 @@ pub enum Action {
     WriteNote,
     /// Ride without a plan, as he likes.
     RideFree,
+    /// Ride a race against simulated riders.
+    RideRace,
     /// Ride an FTP test.
     RideTest,
     /// Ride a workout. Which one is to be asked for: they are in the library.
@@ -133,7 +135,8 @@ pub enum Action {
     Remember,
     /// Use a device for this.
     UseAs,
-    /// Give it another name. The name is to be asked for: `name_device`, `annotate_ride`.
+    /// Give it another name. The name is to be asked for: `name_device`, `annotate_ride`,
+    /// `edit_race_bot`.
     Rename,
     /// Take the load off a trainer.
     Release,
@@ -172,6 +175,10 @@ pub enum Action {
     SwitchPower,
     /// Match the trainer to the power meter, or stop that.
     Match,
+    /// Put one more there: a rider in a race, an attack.
+    Add,
+    /// Let chance decide anew.
+    Shuffle,
     /// End the ride and keep it.
     Save,
     /// End the ride and delete it.

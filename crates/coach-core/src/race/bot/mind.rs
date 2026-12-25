@@ -18,6 +18,11 @@ impl Bot {
         let before = self.intent;
         self.let_go.retain(|(_, until_s)| *until_s > at.now_s);
         self.tempo_w = self.tempo(at);
+        let rolling = &at.rolling;
+        self.alone_mps =
+            rolling
+                .parameters
+                .steady_speed(self.in_the_wind(at), rolling.gradient, 0.0);
         self.watch_the_front(at);
         self.compare(at);
         self.intent = self.next_intent(at);
@@ -251,11 +256,7 @@ impl Bot {
         if at.now_s < START_S / 2.0 || self.legs.freshness() < TIRED {
             return None;
         }
-        let rolling = &at.rolling;
-        let own = rolling
-            .parameters
-            .steady_speed(self.in_the_wind(at), rolling.gradient, 0.0);
-        let is_slower = |share: f64| leader.speed < share * own && leader.gaining < 0.05;
+        let is_slower = leader.speed < 0.95 * self.alone_mps && leader.gaining < 0.05;
         let is_long = at.now_s - self.leader_since_s > LONGEST_LEAD;
         let ahead = at.sight.ahead(leader);
         // One after another, and only from the first places.
@@ -263,9 +264,7 @@ impl Bot {
             && ahead < 8.0
             && at.sight.before() <= 2
             && !at.sight.is_somebody_coming();
-        let often = if is_slower(0.80) && ahead < 20.0 {
-            0.3
-        } else if (is_slower(0.95) || is_long) && is_next {
+        let often = if (is_slower || is_long) && is_next {
             0.2 * self.traits().work
         } else {
             0.0

@@ -33,7 +33,7 @@ use super::plan::MOST_BOTS;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
 use super::road::{EDGE, FILE, ROWS, Road, digest, files, line_up_m, longest_line_up};
-use super::shelter::{Place, shelter};
+use super::shelter::{Place, put_in_order, shelter_among};
 use super::sight::{Seen, Sight};
 use crate::course::{AfterTheEnd, Course};
 use crate::physics::{EQUIPMENT_MASS, LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
@@ -275,12 +275,19 @@ impl Race {
         let RaceState {
             riders, bots, hold, ..
         } = state;
+        let gradients: Vec<GradePercent> = seen
+            .iter()
+            .map(|rider| road.gradient(rider.place.along_m))
+            .collect();
         let mut wishes = Vec::with_capacity(riders.len());
         for (me, rider) in riders.iter().enumerate() {
+            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             let sight = Sight {
                 me,
                 riders: &seen,
                 groups: &groups,
+                // The person chooses for himself whom he rides behind.
+                slowest_mps: bot.as_ref().map_or(0.0, |bot| bot.slowest_mps(now_s)),
             };
             let at = Moment {
                 sight,
@@ -288,12 +295,11 @@ impl Race {
                 rolling: Rolling {
                     parameters: rider.bike.parameters(),
                     speed: sight.mine().speed,
-                    gradient: road.gradient(sight.mine().place.along_m),
+                    gradient: gradients[me],
                     shelter: rider.shelter,
                 },
                 now_s,
             };
-            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             wishes.push(match bot {
                 Some(bot) => {
                     if is_time_to_think {
@@ -314,7 +320,7 @@ impl Race {
             });
         }
         state.go_aside(&order, &wishes);
-        state.go_along(road, &order, &seen, &wishes, human);
+        state.go_along(&gradients, &order, &seen, &wishes, human);
         state.steps += 1;
         state.arrive(&seen);
     }
@@ -485,14 +491,12 @@ impl RaceState {
 
     /// The share of the air that the others save everybody now.
     fn find_shelter(&mut self, seen: &[Seen]) {
-        let mut near = Vec::with_capacity(seen.len());
+        let mut places: Vec<Place> = seen.iter().map(|rider| rider.place).collect();
+        put_in_order(&mut places);
         for (rider, mine) in self.riders.iter_mut().zip(seen) {
-            near.clear();
-            let around = seen
-                .iter()
-                .filter(|other| (other.place.along_m - mine.place.along_m).abs() < SHELTER_WITHIN);
-            near.extend(around.map(|other| other.place));
-            rider.shelter = shelter(mine.place, &near);
+            let is_near =
+                |other: &Place| (other.along_m - mine.place.along_m).abs() < SHELTER_WITHIN;
+            rider.shelter = shelter_among(mine.place, places.iter().copied().filter(is_near));
         }
     }
 
@@ -514,14 +518,14 @@ impl RaceState {
     /// The second half: everybody along the road, the foremost first.
     fn go_along(
         &mut self,
-        road: &Road,
+        gradients: &[GradePercent],
         order: &[usize],
         seen: &[Seen],
         wishes: &[Wish],
         human: i16,
     ) {
         for (rank, &index) in order.iter().enumerate() {
-            let gradient = road.gradient(seen[index].place.along_m);
+            let gradient = gradients[index];
             let Drive { power_w, braking_n } = wishes[index].drive;
             if index == HUMAN {
                 self.ride_human(human, power_w, braking_n, gradient);

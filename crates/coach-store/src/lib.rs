@@ -56,6 +56,7 @@ mod error;
 pub mod files;
 pub mod imports;
 mod proposals;
+mod races;
 mod reader;
 pub mod rides;
 mod schema;

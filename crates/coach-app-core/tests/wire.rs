@@ -20,6 +20,7 @@ use coach_app_core::devices::DeviceUse;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use coach_app_core::proposals::ProposalCard;
+use coach_app_core::race_setup::{AttackChange, BotChange};
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage, ShiftingWord};
 use coach_app_core::settings::Zoom;
@@ -30,6 +31,8 @@ use coach_core::model::settings::SettingValue;
 use coach_core::model::{
     Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
 };
+use coach_core::race::plan::Style;
+use coach_core::race::presets::{FieldLevel, Temper};
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
@@ -238,6 +241,38 @@ fn commands() -> Vec<Command> {
                 ..RideOverrides::default()
             },
         },
+        C::SetRaceLaps { laps: 3 },
+        C::SetRaceBots { count: 12 },
+        C::ChooseRaceLevel {
+            level: FieldLevel::Harder,
+        },
+        C::ChooseRaceTemper {
+            temper: Temper::Lively,
+        },
+        C::ShuffleRace,
+        C::AddRaceBot,
+        C::EditRaceBot {
+            bot_id: "r1-1".to_owned(),
+            change: BotChange::Style(Style::WheelSucker),
+        },
+        C::RemoveRaceBot {
+            bot_id: "r1-1".to_owned(),
+        },
+        C::AddRaceAttack {
+            bot_id: "r1-1".to_owned(),
+            at_m: Some(9500.0),
+        },
+        C::EditRaceAttack {
+            attack_id: "a7".to_owned(),
+            change: AttackChange::DurationS(60),
+        },
+        C::MoveRaceAttack {
+            attack_id: "a7".to_owned(),
+            at_m: 12_400.0,
+        },
+        C::RemoveRaceAttack {
+            attack_id: "a7".to_owned(),
+        },
         C::StartRide,
         C::Act {
             action: RideAction::Harder(1),
@@ -284,6 +319,7 @@ fn every_command_and_choice_can_be_sent() {
         RideChoice::Slope(3.0),
         RideChoice::Level(40.0),
         RideChoice::Course(hill),
+        RideChoice::Race,
     ] {
         round_trip(&ride);
     }
@@ -311,6 +347,15 @@ fn every_command_and_choice_can_be_sent() {
     ] {
         round_trip(&action);
     }
+    for change in [
+        BotChange::Name("Anna".to_owned()),
+        BotChange::LevelPercent(98),
+        BotChange::MassKg(Some(55)),
+        BotChange::MassKg(None),
+    ] {
+        round_trip(&change);
+    }
+    round_trip(&AttackChange::StrengthPercent(160));
     for annotation in [
         Annotation::Title(None),
         Annotation::Feel(Some(5)),
@@ -668,6 +713,32 @@ async fn every_state_answer_and_failure_can_be_sent() {
     }]);
     ask(Command::CloseRouteMap).await;
     ask(Command::CloseStravaPost).await;
+    // A race there, with an attack that was put by hand.
+    let race = RideChoice::Race;
+    ask(Command::Choose { ride: race }).await;
+    let bot_id = app.race_setup().latest().race.as_ref().unwrap().bots[0]
+        .id
+        .clone();
+    ask(Command::AddRaceAttack {
+        bot_id,
+        at_m: Some(1300.0),
+    })
+    .await;
+    let mut race = app.race_setup();
+    race.until(|state| {
+        state
+            .race
+            .as_ref()
+            .is_some_and(|race| race.duration.is_some())
+    })
+    .await
+    .unwrap();
+    let mut race = round_trip(&app.snapshot(Area::RaceSetup));
+    shorten(&mut race);
+    ask(Command::Choose {
+        ride: RideChoice::Free,
+    })
+    .await;
     // A folder with a route in it, and one that comes.
     let downloads = bench.root.path().join("Downloads");
     std::fs::create_dir_all(&downloads).unwrap();
@@ -701,6 +772,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut json);
     states.insert("launch, after a crash".to_owned(), json);
     states.insert("route_map, open".to_owned(), open_map);
+    states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
     states.insert("plan_week, open".to_owned(), plan_week);
     states.insert("found_routes, some".to_owned(), found_routes);

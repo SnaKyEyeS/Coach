@@ -252,3 +252,54 @@ func test_escape_in_a_field_of_another_page_does_the_same() -> void:
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
 	equal(stage.shell.screen_name, "home", "the second Escape leaves")
+
+
+func test_the_race_page_its_riders_and_the_ride_menu_keep_it_too() -> void:
+	close()
+	var replay := ReplayCore.new("race")
+	RaceStates.local_files(replay)
+	_stage = Stage.new(Vector2i(1440, 900), "mockup", "ready", "dark", replay)
+	add_child(_stage)
+	var stage := _stage
+	await stage.frames(3)
+	stage.shell.go("start")
+	await stage.frames(10)
+	await _each_keeps_it(stage, func() -> Node: return stage.shell.screen,
+		func() -> void: stage.shell.screen.queue_refresh(), "the race page")
+	stage.shell.open_ride_menu(true)
+	await stage.frames(8)
+	await _each_keeps_it(stage, func() -> Node: return stage.shell.popover,
+		func() -> void: stage.shell.popover.set_content(stage.shell.call("_ride_menu")), "the ride menu")
+	stage.shell.close_popover()
+	await stage.frames(4)
+	stage.shell.screen.call("open_riders")
+	await stage.frames(10)
+	await _each_keeps_it(stage, func() -> Node: return stage.shell.popover,
+		func() -> void: stage.shell.popover.find_children("*", "VBoxContainer", true, false) \
+			.filter(func(node: Node) -> bool: return node.has_method("rebuild"))[0].rebuild(), "the riders")
+
+
+## Content that no longer has what had the keyboard leaves it on the box.
+func test_a_pop_up_keeps_the_keyboard_when_its_control_is_gone() -> void:
+	var stage := await open()
+	var button := UI.button("Here", "")
+	button.set_meta("focus_key", "here")
+	stage.shell.open_popover(Popover.new(button))
+	await stage.frames(6)
+	button.grab_focus()
+	stage.shell.popover.set_content(UI.label("Gone"))
+	await stage.frames(4)
+	check(_owner(stage) != null and stage.shell.popover.is_ancestor_of(_owner(stage)), "still in the pop-up")
+
+
+func test_another_screen_under_a_pop_up_is_not_given_its_opener_s_keyboard() -> void:
+	var stage := await open()
+	var menu_button := _focusable(stage.shell).filter(
+		func(node: Node) -> bool: return str(node.get_meta("focus_key", "")) == "ride menu")[0] as Control
+	menu_button.grab_focus()
+	stage.key(KEY_ENTER)
+	await stage.frames(6)
+	check(stage.shell.popover != null, "the menu")
+	stage.shell.go("rider")
+	await stage.frames(8)
+	check(_key_of(stage) != "ride menu", "not taken back to the menu's button")

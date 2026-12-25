@@ -12711,18 +12711,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -12773,7 +12771,7 @@
                   "s": 460.0,
                   "text": "7:40"
                 },
-                "best_w": 143.06666666666666,
+                "best_w": 143.15,
                 "ftp_w": 107,
                 "protocol": "ramp",
                 "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -13367,18 +13365,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -13704,18 +13700,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -13855,6 +13849,20 @@
           },
           {
             "about_text": null,
+            "action": "ride_race",
+            "command": {
+              "choose": {
+                "ride": "race"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Race",
+            "refused_text": null
+          },
+          {
+            "about_text": null,
             "action": "ride_test",
             "command": {
               "choose": {
@@ -13868,16 +13876,6 @@
             "is_chosen": false,
             "label": "FTP test",
             "refused_text": null
-          },
-          {
-            "about_text": null,
-            "action": "choose_workout",
-            "command": null,
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Choose a workout",
-            "refused_text": null
           }
         ],
         "start_offer": null,
@@ -13886,7 +13884,7 @@
     }
   },
   "preparation, in a world": {
-    "revision": 16,
+    "revision": 18,
     "state": {
       "preparation": {
         "can_start": true,
@@ -14075,18 +14073,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -14412,18 +14408,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -16460,6 +16454,1046 @@
           }
         ],
         "recent": []
+      }
+    }
+  },
+  "race_setup, after the ride": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
+      }
+    }
+  },
+  "race_setup, before the ride": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
+      }
+    }
+  },
+  "race_setup, empty": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
+      }
+    }
+  },
+  "race_setup, in a world": {
+    "revision": 4,
+    "state": {
+      "race_setup": {
+        "race": {
+          "about_text": "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks",
+          "attack_count": 3,
+          "attack_count_text": "3 planned",
+          "bot_count": {
+            "max": 20,
+            "min": 1,
+            "unit": "",
+            "value": 11,
+            "value_text": "11 riders"
+          },
+          "bots": [
+            {
+              "attacks": [
+                {
+                  "at_m": 1304.0,
+                  "at_text": "580 m to go",
+                  "duration": {
+                    "s": 45.0,
+                    "text": "45 s"
+                  },
+                  "durations": [
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "duration_s": 15
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "15 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "duration_s": 30
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "30 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "duration_s": 45
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": true,
+                      "label": "45 s",
+                      "refused_text": null
+                    }
+                  ],
+                  "id": "a2",
+                  "offers": [
+                    {
+                      "about_text": null,
+                      "action": "remove",
+                      "command": {
+                        "remove_race_attack": {
+                          "attack_id": "a2"
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "Remove",
+                      "refused_text": null
+                    }
+                  ],
+                  "problem_text": null,
+                  "strength_percent": 160.0,
+                  "strength_text": "160 % of Anna's own FTP",
+                  "strengths": [
+                    {
+                      "about_text": "243 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "strength_percent": 110
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "110 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "265 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "strength_percent": 120
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "120 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "287 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "strength_percent": 130
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "130 %",
+                      "refused_text": null
+                    }
+                  ],
+                  "text": "580 m to go · 45 s"
+                }
+              ],
+              "ftp_w": 220.5,
+              "id": "r1-1",
+              "level": {
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 105,
+                "value_text": "105 % · 3.2 W/kg"
+              },
+              "mass": {
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-1",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
+              },
+              "name": "Anna",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "add",
+                  "command": {
+                    "add_race_attack": {
+                      "at_m": null,
+                      "bot_id": "r1-1"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Add an attack",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "rename",
+                  "command": null,
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Rename",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "remove_race_bot": {
+                      "bot_id": "r1-1"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "style": "steady",
+              "style_text": "Steady",
+              "styles": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-1",
+                      "change": {
+                        "style": "steady"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": true,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-1",
+                      "change": {
+                        "style": "climber"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Climber",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-1",
+                      "change": {
+                        "style": "sprinter"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Sprinter",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "attacks": [
+                {
+                  "at_m": 1000.0,
+                  "at_text": "Lap 2, climb 1",
+                  "duration": {
+                    "s": 60.0,
+                    "text": "1 min"
+                  },
+                  "durations": [
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 15
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "15 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 30
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "30 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 45
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "45 s",
+                      "refused_text": null
+                    }
+                  ],
+                  "id": "a1-1-2497e41907a354cf",
+                  "offers": [
+                    {
+                      "about_text": null,
+                      "action": "remove",
+                      "command": {
+                        "remove_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf"
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "Remove",
+                      "refused_text": null
+                    }
+                  ],
+                  "problem_text": null,
+                  "strength_percent": 150.0,
+                  "strength_text": "150 % of Ben's own FTP",
+                  "strengths": [
+                    {
+                      "about_text": "240 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 110
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "110 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "262 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 120
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "120 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "284 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 130
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "130 %",
+                      "refused_text": null
+                    }
+                  ],
+                  "text": "Lap 2, climb 1 · 1 min"
+                }
+              ],
+              "ftp_w": 218.4,
+              "id": "r1-2",
+              "level": {
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 104,
+                "value_text": "104 % · 3.2 W/kg"
+              },
+              "mass": {
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-2",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
+              },
+              "name": "Ben",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "add",
+                  "command": {
+                    "add_race_attack": {
+                      "at_m": null,
+                      "bot_id": "r1-2"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Add an attack",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "rename",
+                  "command": null,
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Rename",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "remove_race_bot": {
+                      "bot_id": "r1-2"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "style": "climber",
+              "style_text": "Climber",
+              "styles": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-2",
+                      "change": {
+                        "style": "steady"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-2",
+                      "change": {
+                        "style": "climber"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": true,
+                  "label": "Climber",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-2",
+                      "change": {
+                        "style": "sprinter"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Sprinter",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "attacks": [
+                {
+                  "at_m": 1324.0,
+                  "at_text": "560 m to go",
+                  "duration": {
+                    "s": 50.0,
+                    "text": "50 s"
+                  },
+                  "durations": [
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 15
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "15 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 30
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "30 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 45
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "45 s",
+                      "refused_text": null
+                    }
+                  ],
+                  "id": "a1-2-2497e41907a354cf",
+                  "offers": [
+                    {
+                      "about_text": null,
+                      "action": "remove",
+                      "command": {
+                        "remove_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf"
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "Remove",
+                      "refused_text": null
+                    }
+                  ],
+                  "problem_text": null,
+                  "strength_percent": 175.0,
+                  "strength_text": "175 % of Carl's own FTP",
+                  "strengths": [
+                    {
+                      "about_text": "236 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 110
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "110 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "257 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 120
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "120 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "278 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 130
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "130 %",
+                      "refused_text": null
+                    }
+                  ],
+                  "text": "560 m to go · 50 s"
+                }
+              ],
+              "ftp_w": 214.2,
+              "id": "r1-3",
+              "level": {
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 102,
+                "value_text": "102 % · 3.1 W/kg"
+              },
+              "mass": {
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-3",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
+              },
+              "name": "Carl",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "add",
+                  "command": {
+                    "add_race_attack": {
+                      "at_m": null,
+                      "bot_id": "r1-3"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Add an attack",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "rename",
+                  "command": null,
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Rename",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "remove_race_bot": {
+                      "bot_id": "r1-3"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "style": "attacker",
+              "style_text": "Attacker",
+              "styles": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-3",
+                      "change": {
+                        "style": "steady"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-3",
+                      "change": {
+                        "style": "climber"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Climber",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-3",
+                      "change": {
+                        "style": "sprinter"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Sprinter",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "duration": {
+            "s": 240.0,
+            "text": "4 min"
+          },
+          "end_text": "1.9 km",
+          "figures": [
+            {
+              "key": "distance",
+              "name": "distance",
+              "text": "1.9 km",
+              "value": 1884.0
+            },
+            {
+              "key": "climbing",
+              "name": "climbing",
+              "text": "47 m",
+              "value": 47.412372811565724
+            },
+            {
+              "key": "time",
+              "name": "time",
+              "text": "about 4 min",
+              "value": 240.0
+            }
+          ],
+          "is_customized": true,
+          "is_loop": true,
+          "laps": {
+            "max": 20,
+            "min": 1,
+            "unit": "",
+            "value": 2,
+            "value_text": "2 laps"
+          },
+          "length_m": 1884.0,
+          "level_max_percent": 105.0,
+          "level_min_percent": 90.0,
+          "level_text": "90 to 105 % of your FTP",
+          "levels": [
+            {
+              "about_text": "75 to 95 % of your FTP",
+              "action": "choose",
+              "command": {
+                "choose_race_level": {
+                  "level": "easier"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Easier",
+              "refused_text": null
+            },
+            {
+              "about_text": "90 to 105 % of your FTP",
+              "action": "choose",
+              "command": {
+                "choose_race_level": {
+                  "level": "even"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Even",
+              "refused_text": null
+            },
+            {
+              "about_text": "100 to 115 % of your FTP",
+              "action": "choose",
+              "command": {
+                "choose_race_level": {
+                  "level": "harder"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Harder",
+              "refused_text": null
+            }
+          ],
+          "marks": [
+            {
+              "at_m": 942.0,
+              "at_text": "940 m",
+              "id": "lap 2",
+              "is_movable": false,
+              "kind": "lap",
+              "label": "Lap 2"
+            },
+            {
+              "at_m": 1000.0,
+              "at_text": "Lap 2, climb 1",
+              "id": "a1-1-2497e41907a354cf",
+              "is_movable": true,
+              "kind": "attack",
+              "label": "Ben"
+            },
+            {
+              "at_m": 1304.0,
+              "at_text": "580 m to go",
+              "id": "a2",
+              "is_movable": true,
+              "kind": "attack",
+              "label": "Anna"
+            }
+          ],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "add",
+              "command": {
+                "add_race_bot": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Add a rider",
+              "refused_text": null
+            },
+            {
+              "about_text": "The same riders, and other events. Without it the race is the same one again.",
+              "action": "shuffle",
+              "command": {
+                "shuffle_race": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Shuffle",
+              "refused_text": null
+            }
+          ],
+          "problem_text": null,
+          "start_text": "0 km",
+          "tempers": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "choose_race_temper": {
+                  "temper": "calm"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Calm",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "choose_race_temper": {
+                  "temper": "mixed"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Mixed",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "choose_race_temper": {
+                  "temper": "lively"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Lively",
+              "refused_text": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "race_setup, in the ride": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
       }
     }
   },

@@ -20,9 +20,14 @@ const ASIDE_PER_SPEED: f64 = 0.1;
 /// So much air is left ahead and behind when going aside, in metres.
 const AIR: f64 = 0.05;
 
+/// How fast one goes aside at this speed along the road, both in m/s.
+pub(super) fn speed_aside(speed: f64) -> f64 {
+    FASTEST_ASIDE.min(ASIDE_STANDING + ASIDE_PER_SPEED * speed)
+}
+
 /// The line of a rider after `seconds`, on his way to the one he wants.
 pub(super) fn aside(from_m: f64, wanted_m: f64, speed: f64, seconds: f64) -> f64 {
-    let most = FASTEST_ASIDE.min(ASIDE_STANDING + ASIDE_PER_SPEED * speed) * seconds;
+    let most = speed_aside(speed) * seconds;
     let wanted = if wanted_m.is_finite() {
         wanted_m
     } else {

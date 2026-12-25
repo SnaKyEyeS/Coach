@@ -33,8 +33,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
-## What had the keyboard when the pop-up opened.
+## Who had the keyboard before the pop-ups that are up, and on which screen.
 var _opener: KeptFocus.Held
+var _opener_screen := ""
 ## The files being imported, or the last that were.
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
@@ -283,12 +284,17 @@ func _drop_close_question() -> void:
 		was.queue_free()
 
 
+## Who has the keyboard now has it again when the pop-up has gone, or those
+## that follow it.
 func open_popover(layer: Popover) -> void:
+	# The first of those that follow one another, also where one is closed and
+	# the next opened at once.
+	if popover == null and _opener == null:
+		_opener = KeptFocus.mark(self)
+		_opener_screen = screen_name
 	if popover:
 		_layers.remove_child(popover)
 		popover.queue_free()
-	else:
-		_opener = KeptFocus.mark(self)
 	popover = layer
 	layer.close_requested.connect(close_popover)
 	_layers.add_child(layer)
@@ -298,14 +304,20 @@ func close_popover() -> void:
 	if popover:
 		var was := popover
 		popover = null
-		var focus := get_viewport().gui_get_focus_owner()
-		var had_keyboard := focus == null or was.is_ancestor_of(focus)
 		was.closed.emit()
 		_layers.remove_child(was)
 		was.queue_free()
-		# Back to what opened it, unless the keyboard has gone elsewhere since.
-		if had_keyboard:
-			KeptFocus.give_back(self, _opener)
+		# Once the page has been made anew, if it is, and no other pop-up came.
+		_give_back.call_deferred()
+
+
+func _give_back() -> void:
+	if popover != null or _opener == null:
+		return
+	var held := _opener
+	_opener = null
+	if not closing_box and _opener_screen == screen_name:
+		KeptFocus.give_back(self, held)
 
 
 ## Sends a command the core offered, as it is; a refusal is said in the notices.

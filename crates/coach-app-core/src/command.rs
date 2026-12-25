@@ -8,6 +8,7 @@ use coach_core::model::{
     Bike, CourseInfo, Draft, Id, LibraryWorkout, LogEntry, Plan, PlannedSession, ProfileEntry,
     ProfileValue, Proposal, Ride, Source,
 };
+use coach_core::race::presets::{FieldLevel, Temper};
 use coach_session::{ResumeFrom, Resumption};
 use coach_sync::platform::PlatformError;
 use jiff::civil::Date;
@@ -23,6 +24,7 @@ use crate::library::{FileImport, WorkoutCheck};
 use crate::plan::PlanOverview;
 use crate::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use crate::proposals::Proposed;
+use crate::race_setup::{AttackChange, BotChange, RaceMark};
 use crate::reply::Reply;
 use crate::review::{Annotation, RideLine, RideReview};
 use crate::ride::{RideAction, RideTrace};
@@ -299,6 +301,44 @@ pub enum Command {
     OverrideRide {
         overrides: RideOverrides,
     },
+    // The race that is prepared.
+    SetRaceLaps {
+        laps: u32,
+    },
+    SetRaceBots {
+        count: u32,
+    },
+    ChooseRaceLevel {
+        level: FieldLevel,
+    },
+    ChooseRaceTemper {
+        temper: Temper,
+    },
+    ShuffleRace,
+    AddRaceBot,
+    EditRaceBot {
+        bot_id: String,
+        change: BotChange,
+    },
+    RemoveRaceBot {
+        bot_id: String,
+    },
+    AddRaceAttack {
+        bot_id: String,
+        /// None: where the core thinks best.
+        at_m: Option<f64>,
+    },
+    EditRaceAttack {
+        attack_id: String,
+        change: AttackChange,
+    },
+    MoveRaceAttack {
+        attack_id: String,
+        at_m: f64,
+    },
+    RemoveRaceAttack {
+        attack_id: String,
+    },
     // The ride.
     StartRide,
     Act {
@@ -375,6 +415,8 @@ pub enum Answer {
     Trace(RideTrace),
     /// Fitness over a period.
     Fitness(FitnessState),
+    /// Where an attack of the race is now that it was added or moved.
+    PlacedAttack(RaceMark),
     /// A file as text.
     Text(String),
     /// Where a file is.
@@ -623,6 +665,28 @@ impl App {
             C::ChoosePowerSource { source } => self.answer(self.choose_power_source(source), done),
             C::ChooseIntensity { percent } => self.answer(self.choose_intensity(percent), done),
             C::OverrideRide { overrides } => self.answer(self.override_ride(overrides), done),
+            C::SetRaceLaps { laps } => self.answer(self.set_race_laps(laps), done),
+            C::SetRaceBots { count } => self.answer(self.set_race_bots(count), done),
+            C::ChooseRaceLevel { level } => self.answer(self.choose_race_level(level), done),
+            C::ChooseRaceTemper { temper } => self.answer(self.choose_race_temper(temper), done),
+            C::ShuffleRace => self.answer(self.shuffle_race(), done),
+            C::AddRaceBot => self.answer(self.add_race_bot(), done),
+            C::EditRaceBot { bot_id, change } => {
+                self.answer(self.edit_race_bot(bot_id, change), done)
+            }
+            C::RemoveRaceBot { bot_id } => self.answer(self.remove_race_bot(bot_id), done),
+            C::AddRaceAttack { bot_id, at_m } => {
+                self.answer(self.add_race_attack(bot_id, at_m), Answer::PlacedAttack)
+            }
+            C::EditRaceAttack { attack_id, change } => {
+                self.answer(self.edit_race_attack(attack_id, change), done)
+            }
+            C::MoveRaceAttack { attack_id, at_m } => {
+                self.answer(self.move_race_attack(attack_id, at_m), Answer::PlacedAttack)
+            }
+            C::RemoveRaceAttack { attack_id } => {
+                self.answer(self.remove_race_attack(attack_id), done)
+            }
             C::StartRide => self.answer(self.start_ride(), done),
             C::Act { action } => self.answer(self.ask(action), done),
             C::RideTrace => self.answer(self.ride_trace(), Answer::Trace),

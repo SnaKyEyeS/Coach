@@ -778,8 +778,9 @@ def step6(data):
         offer("ride", f"{ride_next['title']} · {ride_next['duration']['text']}",
               {"choose": {"ride": {"session": ride_next["id"]}}}, about_text=heading, is_advised=True),
         offer("ride_free", "Free ride", {"choose": {"ride": "free"}}),
+        offer("ride_race", "Race", {"choose": {"ride": "race"}}),
         offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}}),
-        offer("choose_workout", "Choose a workout", None)]
+        offer("choose_workout", "Workout", None)]
     preparation_state.update({
         "start_offer": offer("start", "Start the ride", {"start_ride": None}), "failure_text": None,
         "power_from": "power_meter", "power_from_text": "Pedals",

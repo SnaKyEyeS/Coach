@@ -15,6 +15,7 @@ mod field;
 mod one;
 mod people;
 mod person;
+mod stops;
 mod table;
 
 type Failure = Box<dyn core::error::Error>;
@@ -39,6 +40,8 @@ const ROWS: &[(&str, Row)] = &[
     ("crawl-few", people::few_crawl),
     ("crawl-some", people::some_crawl),
     ("crawl-many", people::many_crawl),
+    ("stops-flat", stops::on_the_flat),
+    ("stops-hills", stops::in_the_hills),
     ("long", table::a_long_race),
     ("160km", people::a_very_long_race),
     ("sensible", people::sensible),

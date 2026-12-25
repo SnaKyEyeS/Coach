@@ -279,7 +279,7 @@ fn figures(loaded: &Loaded, steepest: f32) -> Vec<FigureLine> {
     .map(|(key, name, value, text)| FigureLine {
         key: key.to_owned(),
         name,
-        value,
+        value: Some(value),
         text,
     })
     .into()

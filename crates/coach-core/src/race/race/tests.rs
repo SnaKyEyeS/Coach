@@ -557,6 +557,116 @@ fn nobody_crawls() {
     }
 }
 
+/// For how many seconds somebody has been held up behind this rider by now: slower than half of
+/// what he would do alone, and not on his way to more.
+fn held_up_behind(race: &Race, slow: usize, held: &mut [u32], before: &mut [f64]) -> u32 {
+    let there = race.state.riders[slow].place().along_m;
+    for (index, rider) in race.state.riders.iter().enumerate().skip(1) {
+        let gap = there - rider.place().along_m;
+        let gradient = race.road.gradient(rider.place().along_m);
+        let alone = human().steady_speed(245.0, gradient, 0.0);
+        let speed = rider.bike.state().speed_mps;
+        let is_held = index != slow
+            && rider.finished_s.is_none()
+            && (0.0..12.0).contains(&gap)
+            && speed < 0.5 * alone
+            && speed < before[index] + 0.1;
+        held[index] = if is_held { held[index] + 1 } else { 0 };
+        before[index] = speed;
+    }
+    held.iter().copied().max().unwrap_or(0)
+}
+
+/// Whoever stops pedalling on the way is ridden round, by all and at once, whether he stops for
+/// good, for a while, or goes on with next to nothing. `examples/races` looks at a thousand
+/// races, rows `stops-flat` and `stops-hills`.
+#[test]
+fn nobody_waits_behind_one_who_stops() {
+    let courses = [
+        road(&[(9000.0, 0.0)]),
+        road(&[(3000.0, 0.0), (1500.0, 5.0), (2500.0, -3.0), (2000.0, 0.0)]),
+    ];
+    // In those after the first ones somebody waited for up to 41 s before 2026-12-25.
+    let stuck = [44, 70, 107, 271, 286, 321, 357, 402];
+    for seed in (0..12).chain(stuck) {
+        let count = [2, 3, 5, 8, 11, 20][seed as usize % 6];
+        let bots = (0..count).map(|n| {
+            let style = STYLES[(n + seed as usize) % STYLES.len()];
+            bot(n, 3.5 - 0.035 * (n % 4) as f64, style)
+        });
+        let course = &courses[seed as usize / 6 % 2];
+        let mut race = start(&plan(seed, bots.collect()), course);
+        let (mut held, mut before) = (vec![0; count + 1], vec![0.0; count + 1]);
+        for second in 0..1500 {
+            // With the others until then, and by then some of them are tired.
+            let since = second - 200 - 35 * (seed as i32 % 12);
+            let watts = match seed / 12 % 3 {
+                _ if since < 0 => race.human().wheel.map_or(230.0, |wheel| wheel.power_w),
+                0 => 0.0,
+                1 if since < 20 => 0.0,
+                1 => 200.0,
+                _ => 60.0,
+            };
+            race.advance(Watts(watts.min(500.0) as i16), SECOND);
+            if since < 0 {
+                continue;
+            }
+            let longest = held_up_behind(&race, HUMAN, &mut held, &mut before);
+            assert!(longest <= 5, "seed {seed}, {count} bots, {second} s");
+        }
+        let is_home = |rider: &Rider| rider.finished_s.is_some();
+        assert!(race.state.riders[1..].iter().all(is_home), "seed {seed}");
+    }
+}
+
+/// It is nothing about the person: a bot far too weak for the others keeps nobody either.
+#[test]
+fn nobody_waits_behind_a_bot_that_has_nothing_left() {
+    for seed in 0..12 {
+        let mut bots: Vec<_> = (0..6).map(|n| bot(n, 3.5, Style::Steady)).collect();
+        bots[2] = bot(2, 1.0, Style::Steady);
+        let mut race = start(&plan(seed, bots), &road(&[(4000.0, 0.0)]));
+        let (mut held, mut before) = ([0; 7], [0.0; 7]);
+        for second in 0..600 {
+            race.advance(Watts(0), SECOND);
+            if second > 60 {
+                let longest = held_up_behind(&race, 3, &mut held, &mut before);
+                assert!(longest <= 5, "seed {seed}, {second} s");
+            }
+        }
+        let first = race.ranking().into_iter().take(5);
+        assert!(first.into_iter().all(|ranked| ranked.time_s.is_some()));
+    }
+}
+
+/// Whoever only freewheels for a few seconds is given them: those behind him ease with him.
+#[test]
+fn who_freewheels_for_a_moment_is_not_overrun() {
+    let (mut behind, mut passed) = (0, 0);
+    for seed in 0..12 {
+        let mut race = equal(seed, 8, &road(&[(8000.0, 0.0)]));
+        for second in 0..400 {
+            let mine = race.state.riders[HUMAN].place().along_m;
+            let followers: Vec<usize> = (1..9)
+                .filter(|index| {
+                    let gap = mine - race.state.riders[*index].place().along_m;
+                    (0.0..12.0).contains(&gap)
+                })
+                .collect();
+            if second >= 100 && second % 40 == 0 {
+                race.advance(Watts(0), 5 * SECOND);
+                let mine = race.state.riders[HUMAN].place().along_m;
+                let is_past = |index: &&usize| race.state.riders[**index].place().along_m > mine;
+                behind += followers.len();
+                passed += followers.iter().filter(is_past).count();
+            }
+            let watts = race.human().wheel.map_or(230.0, |wheel| wheel.power_w);
+            race.advance(Watts(watts.min(500.0) as i16), SECOND);
+        }
+    }
+    assert!(behind > 100 && 3 * passed < behind, "{passed} of {behind}");
+}
+
 #[test]
 fn a_climb_drops_the_weak_who_come_home_by_themselves() {
     let course = road(&[(800.0, 0.0), (1500.0, 7.0), (300.0, 0.0)]);

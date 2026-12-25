@@ -57,6 +57,8 @@ areas! {
     Rides = "rides",
     /// Courses.
     Courses = "courses",
+    /// The last race.
+    Races = "races",
     /// Settings.
     Settings = "settings",
     /// Proposals.

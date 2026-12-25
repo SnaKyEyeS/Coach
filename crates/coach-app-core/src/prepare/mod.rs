@@ -2,6 +2,7 @@
 //! the ride is started with.
 
 pub(crate) mod ftp;
+mod race;
 mod reach;
 mod readiness;
 mod routes;
@@ -13,8 +14,9 @@ use coach_core::gears::{GearsConfig, ShiftMode};
 use coach_core::model::settings::{
     AUTO_PAUSE, FTP_TEST, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE, VIRTUAL_GEARS,
 };
-use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
+use coach_core::model::{Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
 use coach_core::physics::RidingParameters;
+use coach_core::problem::{Problems, Validate as _};
 use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
@@ -36,9 +38,10 @@ use crate::reply::{Reply, Watch};
 use crate::rider::{self, default_bike};
 use crate::settings::{ChoiceItem, SettingForm};
 use crate::view::format::day;
-use crate::{maps, worlds};
+use crate::{maps, race_setup, worlds};
 
 pub use ftp::{TestCard, TestPage};
+pub(crate) use race::{Ground, ground};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
@@ -72,6 +75,9 @@ pub enum RideChoice {
     Level(f32),
     /// A course, whose gradient is felt.
     Course(CourseChoice),
+    /// A race against simulated riders, along the place that is chosen: the last one, as
+    /// [`race_setup`] shows it.
+    Race,
 }
 
 /// Where a ride goes, which is a choice of its own: along a course a workout keeps
@@ -147,6 +153,22 @@ pub struct RideOverrides {
     pub power_reference: Option<String>,
 }
 
+impl RideOverrides {
+    /// The figures of the rider have the limits they have in the profile.
+    fn check(&self) -> Result<()> {
+        let ftp = self.ftp_w.map(|watts| match u16::try_from(watts) {
+            Ok(watts) => ProfileValue::Ftp(watts).validate(),
+            Err(_) => Err(Problems::one("ftp_w", format!("must not be {watts}"))),
+        });
+        let weight = self.weight_kg.map(f64::from);
+        let weight = weight.map(|kg| ProfileValue::Weight(kg).validate());
+        for checked in [ftp, weight].into_iter().flatten() {
+            checked.map_err(|problems| AppError::Invalid(format!("{problems}.")))?;
+        }
+        Ok(())
+    }
+}
+
 /// What kind of ride it is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -218,7 +240,7 @@ impl RideKind {
 }
 
 /// Which page a ride has before it, in the words of `choose`. There are few of them, and what
-/// makes the ride hard is not among them: that is [`KindWord`]. A race will be the third.
+/// makes the ride hard is not among them: that is [`KindWord`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RidePage {
@@ -228,10 +250,12 @@ pub enum RidePage {
     FtpTest,
     /// A ride without targets, along whatever road.
     Free,
+    /// A race against simulated riders.
+    Race,
 }
 
 impl RideKind {
-    /// The page it has.
+    /// The page it has if it is no race, of which the resistance does not tell.
     fn page(self) -> RidePage {
         match self {
             Self::Workout => RidePage::Workout,
@@ -271,7 +295,8 @@ pub struct ChosenRide {
     pub kind: RideKind,
     /// That in words: "ERG: the trainer holds the target".
     pub kind_text: String,
-    /// Which page it has before it: that of a workout, of an FTP test, or of a free ride.
+    /// Which page it has before it: that of a workout, of an FTP test, of a free ride, or of a
+    /// race.
     pub page: RidePage,
     /// What kind it is, in a word.
     pub ride_kind: KindWord,
@@ -386,7 +411,9 @@ pub(crate) struct Prepared {
     /// The route he had chosen was removed, and he has not chosen another yet.
     was_removed: bool,
     made: Made,
-    course: Option<(CourseChoice, i64, Loaded)>,
+    /// The course that was read last, with the smoothing it was read with, or what the rider is
+    /// told if it cannot be read.
+    course: Option<(CourseChoice, i64, std::result::Result<Loaded, String>)>,
     previews: routes::Previews,
 }
 
@@ -494,6 +521,8 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         RideChoice::Free => plain(free, "Free ride"),
         RideChoice::Slope(slope) => plain(Resistance::Slope(*slope), "Free ride"),
         RideChoice::Level(level) => plain(Resistance::Level(*level), "Free ride"),
+        // The road is felt, also where it is flat.
+        RideChoice::Race => plain(Resistance::Course, "Race"),
         RideChoice::Course(course) => {
             let title = course::name_of(core, course)?;
             plain(Resistance::Course, title.as_deref().unwrap_or("Course"))
@@ -517,11 +546,11 @@ impl RideContext {
     }
 }
 
-const NO_FTP: &str =
+pub(crate) const NO_FTP: &str =
     "Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it.";
 
 /// Looks at the choices again after a change of them or of the data.
-pub(crate) fn refresh(core: &Core) {
+pub(crate) fn refresh(core: &Arc<Core>) {
     let place = lock(&core.prepared).place.clone();
     // What cannot be read now is told where the road is read.
     if routes::is_gone(core, &place).unwrap_or(false) {
@@ -542,6 +571,7 @@ pub(crate) fn refresh(core: &Core) {
         Ok(chosen) => made.chosen_place = chosen,
         Err(error) => made.problems.push(error.to_string()),
     }
+    made.problems.extend(race_setup::refresh(core));
     let preferred = core.store.read(|reader| reader.setting(&FTP_TEST));
     // The usual one if that cannot be read.
     let preferred = FtpProtocol::from_setting(&preferred.unwrap_or_default());
@@ -576,9 +606,13 @@ fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
     });
     let ride = RideChoice::Free;
     let free = Offer::new(Action::RideFree, "Free ride", Command::Choose { ride });
-    let workout = Offer::to_ask(Action::ChooseWorkout, "Choose a workout");
+    let ride = RideChoice::Race;
+    let race = Offer::new(Action::RideRace, "Race", Command::Choose { ride });
+    let workout = Offer::to_ask(Action::ChooseWorkout, "Workout");
     let test = ftp::way(test);
-    next.into_iter().chain([free, test, workout]).collect()
+    next.into_iter()
+        .chain([free, race, test, workout])
+        .collect()
 }
 
 fn make(core: &Core) -> Result<Made> {
@@ -612,6 +646,9 @@ fn make(core: &Core) -> Result<Made> {
     let Some(meaning) = meaning(core, &choice, &place)? else {
         return Ok(made);
     };
+    if choice.is_race() {
+        made.problems.extend(race::NOT_YET.map(str::to_owned));
+    }
     let context = &meaning.context;
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
     let known = ftp.or(on.judge().ftp);
@@ -631,6 +668,8 @@ fn make(core: &Core) -> Result<Made> {
         // Only a workout has targets that need one.
         match workout {
             Some(_) => made.problems.push(NO_FTP.to_owned()),
+            // A race says itself what it needs one for.
+            None if choice.is_race() => {}
             None => made.remarks.push(RIDDEN_WITHOUT_FTP.to_owned()),
         }
     }
@@ -680,9 +719,7 @@ fn make(core: &Core) -> Result<Made> {
     }
     match road_of(core, context) {
         Ok(road) => made.course = road.map(|road| road.view),
-        Err(error) => made
-            .problems
-            .push(format!("The course cannot be read: {error}.")),
+        Err(error) => made.problems.push(error.to_string()),
     }
     if let (Some(world), None) = (&context.world, &made.course) {
         made.remarks.push(format!(
@@ -697,7 +734,11 @@ fn make(core: &Core) -> Result<Made> {
     made.ride = Some(Arc::new(ChosenRide {
         kind: context.kind(),
         kind_text: context.kind().label().to_owned(),
-        page: context.kind().page(),
+        page: if choice.is_race() {
+            RidePage::Race
+        } else {
+            context.kind().page()
+        },
         ride_kind: context.kind().word(),
         protocol: context.kind().protocol(),
         slope_percent: match context.kind() {
@@ -739,19 +780,24 @@ fn road_of(core: &Core, context: &RideContext) -> Result<Option<Loaded>> {
     }
 }
 
-/// A course, read once for as long as it is chosen and the smoothing stays.
+/// A course, read once for as long as it is chosen and the smoothing stays. One that cannot be
+/// read is tried again each time: its file may be back.
 fn course_of(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
     let smoothing = core
         .store
         .read(|reader| reader.setting(&coach_core::model::settings::ROUTE_SMOOTHING))?;
-    if let Some((known, reach, loaded)) = &lock(&core.prepared).course
-        && (known, *reach) == (choice, smoothing)
-    {
-        return Ok(loaded.clone());
-    }
-    let loaded = course::load(core, choice)?;
-    lock(&core.prepared).course = Some((choice.clone(), smoothing, loaded.clone()));
-    Ok(loaded)
+    let known = lock(&core.prepared).course.clone();
+    let known = known.filter(|(known, reach, _)| (known, *reach) == (choice, smoothing));
+    let told = match known {
+        Some((.., Ok(loaded))) => return Ok(loaded),
+        Some((.., Err(told))) => Some(told),
+        None => None,
+    };
+    // The log has the cause once.
+    let read = course::load(core, choice)
+        .map_err(|error| told.unwrap_or_else(|| course::unreadable(core, choice, &error)));
+    lock(&core.prepared).course = Some((choice.clone(), smoothing, read.clone()));
+    read.map_err(AppError::Conflict)
 }
 
 /// Whose power counts unless something else is chosen.
@@ -788,7 +834,13 @@ pub(crate) fn show(core: &Core) {
         ride_offers: made.ride_offers.clone(),
         start_offer: made.ride.is_some().then(|| {
             let why = (!missing.is_empty()).then(|| missing.join(" "));
-            let start = Offer::new(Action::Start, "Start the ride", Command::StartRide);
+            let is_race = prepared.choice.as_ref().is_some_and(RideChoice::is_race);
+            let label = if is_race {
+                "Start the race"
+            } else {
+                "Start the ride"
+            };
+            let start = Offer::new(Action::Start, label, Command::StartRide);
             start.unless(why)
         }),
         failure_text: prepared.failure.clone(),
@@ -1052,7 +1104,12 @@ impl App {
     /// Replaces the profile's figures and the settings for the rides of this run,
     /// for development tools.
     pub fn override_ride(&self, overrides: RideOverrides) -> Reply<()> {
-        self.prepare(move |prepared| prepared.overrides = overrides)
+        self.submit(move |core| {
+            overrides.check()?;
+            lock(&core.prepared).overrides = overrides;
+            refresh(core);
+            Ok(())
+        })
     }
 
     fn prepare(&self, change: impl FnOnce(&mut Prepared) + Send + 'static) -> Reply<()> {

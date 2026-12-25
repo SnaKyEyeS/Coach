@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
-    Bike, Conversation, CourseInfo, Device, LibraryWorkout, LogEntry, Message, Plan,
+    Bike, Conversation, CourseInfo, Device, LastRace, LibraryWorkout, LogEntry, Message, Plan,
     PlannedSession, PlannedTest, ProfileEntry, Proposal, Ride, SyncState,
 };
 use coach_core::problem::Validate as _;
@@ -105,6 +105,7 @@ fn readable(store: &Store) -> BTreeMap<&'static str, u32> {
         count::<Conversation>(reader, &mut counts);
         count::<Message>(reader, &mut counts);
         count::<SyncState>(reader, &mut counts);
+        count::<LastRace>(reader, &mut counts);
         Ok(counts)
     });
     read.unwrap()
@@ -208,7 +209,8 @@ fn from_version_2_a_waiting_proposal_can_give_way_in_part() {
 
     let copies = fs::read_dir(store.data_dir().backups()).unwrap();
     let mut copies = copies.map(|entry| entry.unwrap().path());
-    let is_it = |path: &PathBuf| path.to_string_lossy().ends_with("-before-version-3.db");
+    let suffix = format!("-before-version-{}.db", MIGRATIONS.len());
+    let is_it = |path: &PathBuf| path.to_string_lossy().ends_with(&suffix);
     let copy = &copies.find(is_it).unwrap();
     assert_eq!(rows(copy), before);
     let copied = Connection::open(copy).unwrap();
@@ -226,6 +228,73 @@ fn from_version_2_a_waiting_proposal_can_give_way_in_part() {
     drop(store);
     let again = open(root.path()).read(|r| r.get(waiting.id)).unwrap();
     assert_eq!(again.data, given.data);
+}
+
+/// What the owner has today: a data directory of version 3. It is copied as it was, everything
+/// in it is there afterwards as it was, and a race can be kept in it.
+#[test]
+fn from_version_3_everything_is_there_and_a_race_can_be_kept() {
+    let root = directory_of(3);
+    let database = root.path().join("coach.db");
+    let before = rows(&database);
+    let store = open(root.path());
+    assert_eq!(rows(&database), before);
+    let name = copies(root.path())
+        .into_iter()
+        .find(|name| name.contains("-before-version-"));
+    let copy = root.path().join("backups").join(name.unwrap());
+    assert_eq!(rows(&copy), before);
+    let copied = Connection::open(&copy).unwrap();
+    assert_eq!(crate::schema::version(&copied).unwrap(), 3);
+    drop(copied);
+
+    let last = |store: &Store| store.read(|reader| reader.last_race()).unwrap();
+    assert_eq!(last(&store), None);
+    let race = samples::last_race();
+    let keep = |race: &LastRace| store.write(|writer| writer.set_last_race(race.clone()));
+    keep(&race).unwrap();
+    assert_eq!(last(&store), Some(race.clone()));
+    // There is only one.
+    let other = LastRace {
+        is_customized: false,
+        ..race
+    };
+    keep(&other).unwrap();
+    assert_eq!(present(&database)["last_race"], 1);
+    drop(store);
+    assert_eq!(last(&open(root.path())), Some(other));
+    let mut after = rows(&database);
+    after.retain(|row, _| !row.starts_with("last_race"));
+    assert_eq!(after, before);
+}
+
+/// One that cannot be read is told, and is no reason not to keep the next.
+#[test]
+fn a_race_that_cannot_be_read_gives_way_to_the_next() {
+    let root = directory_of(MIGRATIONS.len());
+    alter(root.path(), "last_race", |data| {
+        data["preset"]["level"] = json!("impossible");
+        // What another build has written besides is passed over.
+        data["from_another_day"] = json!(1);
+    });
+    let store = open(root.path());
+    let told = listen(&store);
+    let last = || store.read(|reader| reader.last_race()).unwrap();
+    assert_eq!(last(), None);
+    let sentence =
+        "The race you prepared last cannot be read. The next one you prepare takes its place.";
+    let told: Vec<_> = told
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|r| r.sentence.clone())
+        .collect();
+    assert_eq!(told, [sentence]);
+    let race = samples::last_race();
+    store
+        .write(|writer| writer.set_last_race(race.clone()))
+        .unwrap();
+    assert_eq!(last(), Some(race));
 }
 
 /// A released migration is never edited: a new database is made exactly as the old ones
