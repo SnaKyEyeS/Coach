@@ -37,7 +37,9 @@ impl Bench {
         let mut config = ClaudeConfig::new(directory.path(), server);
         config.program = Some(fake("claude"));
         config.secret_directory = Some(directory.path().to_owned());
+        // Wide, for a busy computer: who tests a limit makes it narrow.
         config.silence_limit = Duration::from_secs(20);
+        config.interrupt_limit = Duration::from_secs(20);
         Self { directory, config }
     }
 
@@ -212,7 +214,8 @@ async fn a_child_that_dies_is_reported_and_the_next_turn_resumes() {
 #[tokio::test]
 async fn a_silent_child_is_stopped() {
     let mut bench = Bench::new();
-    bench.config.silence_limit = Duration::from_millis(500);
+    // The next one has to start and to answer within that, too.
+    bench.config.silence_limit = Duration::from_secs(3);
     let mut backend = bench.backend();
     let events = finish(backend.send("fake:silent".to_owned())).await;
     assert_eq!(failure(&events), Some(FailureKind::Stalled));
