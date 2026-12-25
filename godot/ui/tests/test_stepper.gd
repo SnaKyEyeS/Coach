@@ -68,3 +68,18 @@ func test_no_tooltip_shows_a_setting_s_key() -> void:
 			var said := (node as Control).tooltip_text
 			for key: String in keys:
 				check(not said.contains(key), "%s: “%s”" % [page, said])
+
+
+func test_quick_presses_all_count_and_stop_at_the_end() -> void:
+	var stage := await _settings()
+	var sent := stage.fixture.sent.size()
+	for i in 4:
+		_stepper(stage, "route.smoothing").more.pressed.emit()
+	equal(stage.fixture.sent.slice(sent).map(func(one: Dictionary) -> float: return one.set_setting.value),
+		[85.0, 95.0, 105.0, 115.0],
+		"four presses are four steps, before any answer")
+	await stage.frames(5)
+	for i in 40:
+		_stepper(stage, "route.smoothing").more.pressed.emit()
+	equal(int(stage.fixture.sent.back().set_setting.value), 300, "never past the limit")
+	check(_stepper(stage, "route.smoothing").more.disabled, "and no further, though not yet answered")

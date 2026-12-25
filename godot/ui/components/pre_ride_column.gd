@@ -108,8 +108,11 @@ func _options(preparation: Dictionary, route: Variant) -> Control:
 		var percent := int(preparation.intensity_percent)
 		var intensity := Stepper.new("intensity", str(percent), "intensity", "%", false)
 		var core := _core
-		intensity.stepped.connect(func(direction: int) -> void:
-			core.act("choose_intensity", {"percent": percent + direction}))
+		# The core holds it within its limits, which it does not tell.
+		intensity.count(core, "intensity", percent, 0.0, INF, 1.0, func(to: float) -> Signal:
+			return core.send({"choose_intensity": {"percent": int(to)}}), _ready_for_commands)
+		intensity.less.disabled = false
+		intensity.more.disabled = false
 		rows.append(_option("Intensity", intensity))
 	# How the trainer rides a session; a free ride's or a race's page says what it is.
 	var ride: Variant = preparation.get("ride")

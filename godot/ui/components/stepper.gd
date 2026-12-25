@@ -59,6 +59,48 @@ func _middle(value: String, key: String, editable: bool) -> Control:
 	return field
 
 
+## Counts presses for a number the core keeps: each goes on from what was last
+## asked for, so that quick ones all count however long the answers take, and
+## none goes past the limits. `send` is given the number and returns the signal
+## of the core's answer (`core.send`); it must not itself wait, for a coroutine
+## within a coroutine that is never answered brings the engine down when it
+## quits. `answered` is told the result; without one a refusal is announced.
+## `key` is the number's own, and what was asked is kept with `core`, for this
+## control may be made anew meanwhile.
+func count(core: CoreProxy, key: String, value: float, least: float, most: float, by: float, send: Callable,
+		enabled := true, answered := Callable()) -> void:
+	var asked: Dictionary = core.get_meta("stepping", {})
+	core.set_meta("stepping", asked)
+	var limit := func() -> void:
+		var aim: float = asked[key][0] if asked.has(key) else value
+		less.disabled = not enabled or aim <= least
+		more.disabled = not enabled or aim >= most
+	limit.call()
+	stepped.connect(func(direction: int) -> void:
+		var was: Array = asked.get(key, [value, 0])
+		var to := clampf(float(was[0]) + direction * by, least, most)
+		if to == float(was[0]):
+			return
+		asked[key] = [to, int(was[1]) + 1]
+		limit.call()
+		_ask(core, asked, key, to, send, answered))
+
+
+## Static, so that the answer is heard when the control is gone.
+static func _ask(core: CoreProxy, asked: Dictionary, key: String, to: float, send: Callable,
+		answered: Callable) -> void:
+	var result: Dictionary = await send.call(to)
+	if answered.is_valid():
+		answered.call(result)
+	elif not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		core.failed.emit(str(failure.get("message", "The core refused the command.")))
+	if asked.has(key):
+		asked[key][1] -= 1
+		if asked[key][1] <= 0:
+			asked.erase(key)
+
+
 ## The signs are drawn, not written: a font sets them above or below the middle.
 func _button(raises: bool, spoken: String, key: String) -> Button:
 	var button := UI.button("", "Quiet", func() -> void: stepped.emit(1 if raises else -1), HEIGHT)
