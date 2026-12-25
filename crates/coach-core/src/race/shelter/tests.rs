@@ -177,6 +177,17 @@ proptest! {
     }
 
     #[test]
+    fn for_many_riders_it_is_the_same_to_the_last_bit(riders in riders()) {
+        let mut in_order = riders.clone();
+        put_in_order(&mut in_order);
+        for me in &riders {
+            let one_by_one = shelter(*me, &riders);
+            let among = shelter_among(*me, in_order.iter().copied());
+            prop_assert_eq!(one_by_one.to_bits(), among.to_bits());
+        }
+    }
+
+    #[test]
     fn whatever_the_places_it_is_a_shelter(
         me in (any::<f64>(), any::<f64>()),
         riders in proptest::collection::vec(
