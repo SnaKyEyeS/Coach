@@ -4,7 +4,8 @@
 # renderer takes part in a build). Nothing is read or written of your own.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/../.." && pwd)"
-godot="${GODOT:-$here/.godot/engine/bin/godot}"
+. "$here/engine.sh"
+godot="$(godot_engine)" || exit 2
 data="$(mktemp -d -t coach-slot.XXXXXXXX)"
 trap 'rm -rf "$data"' EXIT
 failed=0
@@ -12,7 +13,7 @@ failed=0
 run() { # limit, label, arguments after --
 	local limit="$1" label="$2" code
 	shift 2
-	XDG_DATA_HOME="$data" timeout "$limit" "$godot" --path "$here" --rendering-method mobile \
+	XDG_DATA_HOME="$data" "${time_limit[@]}" "$limit" "$godot" --path "$here" --rendering-method mobile \
 		--gpu-index 0 --disable-vsync --resolution 320x200 -s res://ui/dev/slot_test.gd -- "$@" 2>&1 |
 		grep -E '^slot-test:|SCRIPT ERROR|Parse Error|^ERROR: [^0-9]' | tee "$data/log"
 	code=${PIPESTATUS[0]}

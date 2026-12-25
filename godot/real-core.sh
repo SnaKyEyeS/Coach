@@ -10,7 +10,8 @@
 # only there is it given a made-up account of intervals.icu.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-godot="${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}"
+. "$here/engine.sh"
+godot="$(godot_engine)" || exit 2
 host="${COACH_HOST:-$here/../target/debug/coach-host}"
 coach="${COACH:-$here/../target/debug/coach}"
 out="${CAPTURE_DIR:-$here/../.plans/ui-godot/real-core}"
@@ -40,7 +41,7 @@ path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "
 "$coach" demo --sim "$work/data" >/dev/null
 
 [ -f "$here/.godot/global_script_class_cache.cfg" ] || "$godot" --headless --path "$here" --import >/dev/null 2>&1
-HOME="$work/home" COACH_WORLDS_DIR="$here/../spikes/world-godot/worlds" PATH="$path" COACH_FAKE="$work/bin/claude" COACH_HOST="$host" COACH_SIMULATED=1 timeout 900 "$godot" --path "$here" --rendering-method mobile \
+HOME="$work/home" COACH_WORLDS_DIR="$here/../spikes/world-godot/worlds" PATH="$path" COACH_FAKE="$work/bin/claude" COACH_HOST="$host" COACH_SIMULATED=1 "${time_limit[@]}" 900 "$godot" --path "$here" --rendering-method mobile \
 	--gpu-index 0 --disable-vsync --resolution 320x200 res://ui/dev/real_core.tscn -- --core=fixture \
 	"--data=$work/data" "--runtime=$work/run" "--out=$out" 2>&1 | tee "$work/log"
 grep -qE '^real-core: .* DONE$' "$work/log"
