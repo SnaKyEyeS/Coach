@@ -198,7 +198,7 @@ func _type_note(stage: Stage, under: Node) -> void:
 	await stage.frames(5)
 
 
-## The first Escape leaves the field, which gives what was typed; the field
+## The first Escape leaves a note, which gives what was typed; the field
 ## keeps the keyboard's place.
 func _left_the_field(stage: Stage, where: String) -> void:
 	equal(_notes_sent(stage), ["Legs were heavy"], "%s: the note is given" % where)
@@ -234,7 +234,7 @@ func test_escape_in_the_pop_up_s_note_leaves_the_field_then_closes() -> void:
 	check(stage.shell.popover == null, "the second Escape closes")
 
 
-func test_escape_in_a_field_of_another_page_does_the_same() -> void:
+func test_escape_in_a_short_field_gives_up_what_was_typed() -> void:
 	var stage := await open()
 	stage.shell.go("rider")
 	await stage.frames(6)
@@ -247,7 +247,7 @@ func test_escape_in_a_field_of_another_page_does_the_same() -> void:
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
 	equal(stage.shell.screen_name, "rider", "still on the page")
-	check(stage.fixture.sent.size() > before, "what was typed is given")
+	equal(stage.fixture.sent.size(), before, "what was typed is not given")
 	equal(_key_of(stage), key, "the place stays")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
