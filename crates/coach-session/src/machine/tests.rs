@@ -15,7 +15,7 @@ use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
 use super::*;
 use crate::alert::Alert;
-use crate::snapshot::{LinkState, PauseCause, RideState, total_duration};
+use crate::snapshot::{LinkState, Missing, PauseCause, RideState, total_duration};
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
 
@@ -374,7 +374,7 @@ fn in_state(state: RideState) -> Result<Bench, Box<dyn core::error::Error>> {
             bench.lose(TRAINER);
             bench.run(12);
         }
-        RideState::Paused(PauseCause::Slept) => {
+        RideState::Paused(PauseCause::Slept(_)) => {
             bench.input(Input::Slept(Duration::from_secs(600)));
         }
         RideState::Paused(PauseCause::PowerLost) => return Err("only in a race".into()),
@@ -2103,13 +2103,29 @@ fn a_sleep_stops_the_timer_and_frees_the_trainer() -> TestResult {
     // The clock is put right after that; what was last heard is long ago.
     bench.now += 600_000;
     bench.input(Input::Tick);
-    let asleep = RideState::Paused(PauseCause::Slept);
+    let asleep = RideState::Paused(PauseCause::Slept(Missing::default()));
     assert_eq!(bench.state(), asleep);
     // Twice in a row it is still that.
     bench.input(Input::Slept(Duration::from_secs(600)));
     assert_eq!(bench.state(), asleep);
     assert_eq!(bench.machine.snapshot().elapsed, elapsed);
     bench.run(1);
+    assert_eq!(bench.state(), RideState::Riding);
+    // The trainer does not come back with him: pedalling is not enough until it does.
+    bench.lose(TRAINER);
+    bench.input(Input::Slept(Duration::from_secs(600)));
+    let missing = Missing {
+        trainer: true,
+        power: false,
+    };
+    bench.run(20);
+    let is_waiting = RideState::Paused(PauseCause::Slept(missing));
+    assert_eq!(bench.state(), is_waiting);
+    bench.trainer = Some((0, 0.0));
+    bench.notice(TRAINER, Notice::Reconnected);
+    assert_eq!(bench.state(), asleep);
+    bench.trainer = Some((150, 85.0));
+    bench.run(2);
     assert_eq!(bench.state(), RideState::Riding);
     // Asleep during a pause of the rider: nothing changes.
     let mut bench = in_state(RIDER)?;

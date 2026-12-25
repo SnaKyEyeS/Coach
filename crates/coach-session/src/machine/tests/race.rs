@@ -649,19 +649,26 @@ fn nobody_rides_while_the_computer_sleeps() -> TestResult {
     rider.bench.input(Input::Slept(Duration::from_secs(1800)));
     rider.bench.now += 1_800_000;
     rider.bench.input(Input::Tick);
-    let asleep = RideState::Paused(PauseCause::Slept);
-    assert_eq!(rider.bench.state(), asleep);
+    let asleep = |trainer, power| RideState::Paused(PauseCause::Slept(Missing { trainer, power }));
+    // What was last heard is long ago.
+    assert_eq!(rider.bench.state(), asleep(false, true));
     assert_eq!(rider.race(), race);
     // Whatever is lost with it, that is what has stopped him, until he rides again.
     for _ in 0..7 {
         rider.second(None);
-        assert_eq!(rider.bench.state(), asleep);
+        assert_eq!(rider.bench.state(), asleep(false, true));
     }
     rider.bench.lose(TRAINER);
     rider.second(None);
-    assert_eq!(rider.bench.state(), asleep);
+    assert_eq!(rider.bench.state(), asleep(true, true));
+    // The pedals wake up, and he pedals: not without the trainer.
+    for _ in 0..5 {
+        rider.second(Some((200, 85.0)));
+        assert_eq!(rider.bench.state(), asleep(true, false));
+    }
     rider.bench.trainer = Some((0, 0.0));
     rider.bench.notice(TRAINER, Notice::Reconnected);
+    assert_eq!(rider.bench.state(), asleep(false, false));
     let distance = rider.distance();
     rider.ride()?;
     rider.ride()?;

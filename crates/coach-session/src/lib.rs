@@ -57,7 +57,7 @@ pub use session::{
 };
 pub use sleep::{SleepMeter, SystemSleep};
 pub use snapshot::{
-    ControlStatus, CourseProgress, DeviceStatus, HistorySample, LinkState, PauseCause,
+    ControlStatus, CourseProgress, DeviceStatus, HistorySample, LinkState, Missing, PauseCause,
     PowerReading, RaceGroup, RaceStage, RaceStatus, ResistanceStatus, RiddenSecond, RideSnapshot,
     RideState, Step, StepPosition, StepTarget, total_duration,
 };

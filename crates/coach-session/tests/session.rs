@@ -30,10 +30,10 @@ use coach_record::journal::{
 use coach_record::store::{ReopenError, RideDir, RideStore};
 use coach_record::{RideSummary, summarise};
 use coach_session::{
-    Alert, Beginning, LinkState, Outcome, PauseCause, PositionSource, RaceStage, ResistanceSource,
-    ResumeError, ResumeFrom, Resumption, RideCommand, RideConfig, RideMode, RideSnapshot,
-    RideState, Roles, Session, SessionError, Setup, SleepMeter, StartError, WallClock,
-    recover_unfinished,
+    Alert, Beginning, LinkState, Missing, Outcome, PauseCause, PositionSource, RaceStage,
+    ResistanceSource, ResumeError, ResumeFrom, Resumption, RideCommand, RideConfig, RideMode,
+    RideSnapshot, RideState, Roles, Session, SessionError, Setup, SleepMeter, StartError,
+    WallClock, recover_unfinished,
 };
 use fitparser::profile::MesgNum;
 use fitparser::{FitDataRecord, Value};
@@ -818,7 +818,10 @@ async fn a_sleep_of_the_computer_stops_the_timer_and_keeps_the_time_true() {
     bench.sleep.0.store(ASLEEP, Ordering::Relaxed);
     seconds(5).await;
     let snapshot = session.snapshot();
-    assert_eq!(snapshot.state, RideState::Paused(PauseCause::Slept));
+    assert_eq!(
+        snapshot.state,
+        RideState::Paused(PauseCause::Slept(Missing::default()))
+    );
     assert!(snapshot.elapsed - before < Duration::from_secs(1));
     assert_eq!(bench.sim.load(), None);
     bench.sim.set_cadence(88.0);

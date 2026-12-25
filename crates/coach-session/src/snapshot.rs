@@ -42,8 +42,18 @@ pub enum PauseCause {
     /// No meter tells the rider's power, in a race: the others would ride away from him.
     /// Pedalling ends it once one does.
     PowerLost,
-    /// The computer slept. Pedalling ends it.
-    Slept,
+    /// The computer slept. Pedalling ends it once nothing is missing any more.
+    Slept(Missing),
+}
+
+/// What has not come back after the computer has slept, and has to before pedalling is enough
+/// to go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Missing {
+    /// The trainer.
+    pub trainer: bool,
+    /// Any meter that tells the rider's power, in a race.
+    pub power: bool,
 }
 
 /// What a step asks for, in watts as planned.

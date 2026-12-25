@@ -24,8 +24,8 @@ use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, PauseCause, Refusal, ResumeError, Resumption, RideCommand, RideSnapshot, RideState,
-    Session, Setup, StartError,
+    Beginning, Missing, PauseCause, Refusal, ResumeError, Resumption, RideCommand, RideSnapshot,
+    RideState, Session, Setup, StartError,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
@@ -276,9 +276,9 @@ pub enum Progress {
 
 impl Progress {
     /// Why the ride does not advance and how it goes on, for the middle of the screen; none
-    /// while it does.
+    /// while it does. `missing` is what a sleep has left behind.
     #[must_use]
-    pub fn standstill(self) -> Option<AlertText> {
+    pub fn standstill(self, missing: Missing) -> Option<AlertText> {
         let (title, explanation) = match self {
             Self::Riding => return None,
             Self::Ready => (
@@ -292,7 +292,14 @@ impl Progress {
                 "Paused",
                 "Nothing tells your power. Turn the cranks to wake the power meter.",
             ),
-            Self::PausedSlept => ("Paused", "The computer slept. Pedal to carry on."),
+            Self::PausedSlept => (
+                "Paused",
+                if missing.trainer {
+                    "The computer slept, and the trainer is not back yet. The clock waits for it."
+                } else {
+                    "The computer slept. Pedal to carry on."
+                },
+            ),
             Self::Finished => ("Workout finished", "Save the ride, or discard it."),
         };
         Some(AlertText::new(title, explanation))
@@ -301,7 +308,7 @@ impl Progress {
     /// The same in a race, where all the others wait as well. Not in a pause after everybody is
     /// home.
     #[must_use]
-    pub fn standstill_of_race(self) -> Option<AlertText> {
+    pub fn standstill_of_race(self, missing: Missing) -> Option<AlertText> {
         let (title, explanation) = match self {
             Self::Riding => return None,
             Self::Ready => (
@@ -328,7 +335,25 @@ impl Progress {
             ),
             Self::PausedSlept => (
                 "Race paused",
-                "The computer slept. Everybody waits where they are. Pedal to carry on.",
+                match (missing.trainer, missing.power) {
+                    (false, false) => {
+                        "The computer slept. Everybody waits where they are. Pedal to carry on."
+                    }
+                    (true, false) => {
+                        "The computer slept, and the trainer is not back yet. Everybody waits \
+                         where they are until it is back and you pedal."
+                    }
+                    (false, true) => {
+                        "The computer slept, and nothing tells your power yet. Everybody waits \
+                         where they are. Turn the cranks to wake the power meter: the race goes \
+                         on when it is back and you pedal."
+                    }
+                    (true, true) => {
+                        "The computer slept. The trainer is not back yet, and nothing tells your \
+                         power. Everybody waits where they are. Turn the cranks to wake the \
+                         power meter: the race goes on when both are back and you pedal."
+                    }
+                },
             ),
             Self::Finished => ("Race over", "Save the ride, or discard it."),
         };
