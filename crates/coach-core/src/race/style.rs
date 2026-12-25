@@ -174,17 +174,9 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Style; 5] = [
-        Style::Steady,
-        Style::Climber,
-        Style::Sprinter,
-        Style::Attacker,
-        Style::WheelSucker,
-    ];
-
     #[test]
     fn every_row_makes_sense() {
-        for style in ALL {
+        for style in Style::ALL {
             let traits = style.traits();
             let [five_seconds, one_minute, five_minutes] = traits.best;
             assert!(five_seconds > one_minute && one_minute > five_minutes);
@@ -200,7 +192,7 @@ mod tests {
 
     #[test]
     fn an_attack_of_its_own_is_one_that_its_legs_give() {
-        for style in ALL {
+        for style in Style::ALL {
             let traits = style.traits();
             let length = Duration::from_secs_f64(traits.attack_s);
             let most = traits.legs(250.0, 70.0).most(length);

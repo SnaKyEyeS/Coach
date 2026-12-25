@@ -5,6 +5,7 @@
 
 use super::drive::Wheel;
 use super::groups::Groups;
+use super::moves::speed_aside;
 use super::road::{EDGE, FILE};
 use super::shelter::{BICYCLE_LENGTH, Place};
 
@@ -40,7 +41,7 @@ pub(super) struct Seen {
     pub(super) comes_through: bool,
     /// Out of the saddle, trying to get away: whoever follows has to decide to.
     pub(super) attacks: bool,
-    /// He does not ride. He is in the way, and nobody to ride with.
+    /// He does not ride.
     pub(super) stands: bool,
     /// Past the finish. For those who still race he is not there.
     pub(super) is_home: bool,
@@ -64,9 +65,28 @@ pub(super) struct Sight<'a> {
     pub(super) me: usize,
     pub(super) riders: &'a [Seen],
     pub(super) groups: &'a Groups,
+    /// Whoever is slower than this, in m/s, and does not get faster holds him up.
+    pub(super) slowest_mps: f64,
 }
 
+/// So much room is left to one who is ridden round, in metres.
+const CLEAR: f64 = 0.4;
+/// Who gains less than this, in m/s every second, does not get faster.
+const GAINING: f64 = 0.05;
+
 impl<'a> Sight<'a> {
+    /// Whether this one is nobody to ride with, but somebody to ride round: he stands, or he is
+    /// so slow that one is better off alone. Whoever only eases off for a moment is not.
+    pub(super) fn holds_up(&self, other: &Seen) -> bool {
+        other.stands || other.speed < self.slowest_mps && other.gaining < GAINING
+    }
+
+    /// Whether the next one ahead on this line is such a one.
+    pub(super) fn is_held_up(&self, line_m: f64) -> bool {
+        self.in_the_way(line_m)
+            .is_some_and(|(_, other)| self.holds_up(other))
+    }
+
     pub(super) fn mine(&self) -> &'a Seen {
         &self.riders[self.me]
     }
@@ -79,12 +99,30 @@ impl<'a> Sight<'a> {
         riders.filter(move |(index, seen)| *index != me && (sees_all || !seen.is_home))
     }
 
-    /// Those of them in his group who ride.
+    /// Whether the way to this line, at this speed along the road, leads across the front
+    /// wheel or the rear wheel of one who holds him up, and whom he has already gone aside
+    /// from: he is to be past him first.
+    pub(super) fn cuts_across(&self, line_m: f64, speed: f64) -> bool {
+        let here = self.mine().place.aside_m;
+        self.others().any(|(_, other)| {
+            let (from, to) = (here - other.place.aside_m, line_m - other.place.aside_m);
+            let ahead = self.ahead(other);
+            let closing = (speed - other.speed).max(0.0);
+            let takes_s = (to - from).abs() / speed_aside(self.mine().speed);
+            from.abs() >= APART
+                && to * from.signum() < APART
+                && ahead > -(BICYCLE_LENGTH + CLEAR)
+                && ahead < BICYCLE_LENGTH + CLEAR + closing * takes_s
+                && self.holds_up(other)
+        })
+    }
+
+    /// Those of them in his group whom he rides with.
     pub(super) fn group(&self) -> impl Iterator<Item = (usize, &'a Seen)> + use<'a> {
         let mine = self.groups.of(self.me);
-        let groups = self.groups;
+        let (sight, groups) = (*self, self.groups);
         self.others().filter(move |(index, seen)| {
-            mine.is_some() && groups.of(*index) == mine && !seen.stands
+            mine.is_some() && groups.of(*index) == mine && !sight.holds_up(seen)
         })
     }
 
@@ -118,7 +156,7 @@ impl<'a> Sight<'a> {
         !self.riders.iter().enumerate().any(|(other, seen)| {
             let ahead = seen.place.along_m - rider.place.along_m;
             other != index
-                && !seen.stands
+                && !self.holds_up(seen)
                 && !seen.falls_back
                 && seen.is_home == rider.is_home
                 && ahead > 0.0
@@ -189,7 +227,7 @@ impl<'a> Sight<'a> {
         };
         self.others()
             .filter(|(index, other)| {
-                !other.stands
+                !self.holds_up(other)
                     && !other.falls_back
                     && !other.comes_through
                     && (whose == Wheels::All || !other.attacks)
@@ -270,7 +308,12 @@ impl<'a> Sight<'a> {
             } else {
                 0.0
             };
-            room + stay - 0.8 * (line - here).abs() - if beside { 2.5 } else { 0.0 }
+            let across = if self.cuts_across(line, speed) {
+                FORESIGHT
+            } else {
+                0.0
+            };
+            room + stay - 0.8 * (line - here).abs() - if beside { 2.5 } else { 0.0 } - across
         };
         (0..=count)
             .map(|index| f64::from(index) * LINES - EDGE)
@@ -326,6 +369,7 @@ mod tests {
             me: 0,
             riders,
             groups: &groups,
+            slowest_mps: 0.0,
         })
     }
 
@@ -368,6 +412,54 @@ mod tests {
         riders[2].place.along_m = 112.0;
         riders[3].place.along_m = 112.0;
         assert_eq!(wheel(&riders), Some(2));
+    }
+
+    /// As [`look`], for one who is held up by whoever is slower than 8 m/s.
+    fn look_in_a_hurry<T>(riders: &[Seen], see: impl Fn(Sight<'_>) -> T) -> T {
+        look(riders, |sight| {
+            see(Sight {
+                slowest_mps: 8.0,
+                ..sight
+            })
+        })
+    }
+
+    #[test]
+    fn one_who_is_much_too_slow_is_no_company() {
+        let is_wheel = |speed: f64, gaining: f64| {
+            let mut riders = [at(100.0, 0.5, 9.0), at(102.5, 0.5, speed)];
+            riders[1].gaining = gaining;
+            look_in_a_hurry(&riders, |sight| {
+                let wheel = sight.free_wheel(Wheels::NotOfAttackers, 12.0, Some(1));
+                // One thing in all respects.
+                assert_eq!(wheel.is_some(), sight.leader().is_some());
+                assert_eq!(wheel.is_none(), sight.is_held_up(0.5));
+                wheel.is_some()
+            })
+        };
+        // He eases off, he is too slow, and he is on his way to more.
+        assert!(is_wheel(8.5, -0.3));
+        assert!(!is_wheel(7.5, -0.3) && !is_wheel(0.0, 0.0));
+        assert!(is_wheel(7.5, 0.3));
+    }
+
+    #[test]
+    fn nobody_steers_across_one_whom_he_goes_round() {
+        // Aside of him by now, and not yet past him.
+        for ahead in [1.9, 0.0, -1.9] {
+            let riders = [at(100.0, 1.1, 4.0), at(100.0 + ahead, 0.5, 4.0)];
+            look_in_a_hurry(&riders, |sight| {
+                assert!(sight.cuts_across(-0.5, 10.0) && sight.cuts_across(0.5, 10.0));
+                assert!(!sight.cuts_across(1.5, 10.0));
+                assert!(sight.open_line(10.0, -0.5) >= 1.0);
+            });
+        }
+        // Past him, far behind him, and with one who is no hindrance.
+        for (ahead, speed) in [(-2.5, 4.0), (28.0, 4.0), (0.0, 9.0)] {
+            let riders = [at(100.0, 1.1, 9.0), at(100.0 + ahead, 0.5, speed)];
+            let cuts = look_in_a_hurry(&riders, |sight| sight.cuts_across(-0.5, 10.0));
+            assert!(!cuts, "{ahead} m, {speed} m/s");
+        }
     }
 
     #[test]

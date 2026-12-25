@@ -94,8 +94,9 @@ pub struct FigureLine {
     pub key: String,
     /// Its name: "Average power".
     pub name: String,
-    /// Its value, in the unit of its words; a time in seconds.
-    pub value: f64,
+    /// Its value, in the unit of its words; a time in seconds. None as long as it is not known:
+    /// the words say so.
+    pub value: Option<f64>,
     /// It in words: "171 W".
     pub text: String,
 }
@@ -308,7 +309,7 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
         value.map(|value| FigureLine {
             key: key.to_owned(),
             name: name.to_owned(),
-            value,
+            value: Some(value),
             text: text(value),
         })
     };
@@ -608,8 +609,8 @@ pub enum Transfer {
     NotSent,
     /// It is there.
     Sent {
-        /// Since when.
-        at_unix_ms: i64,
+        /// Since when; none if it came there without the app.
+        at_unix_ms: Option<i64>,
     },
     /// It is still to be sent.
     Waiting {
@@ -629,8 +630,9 @@ impl From<SyncStatus> for Transfer {
         match status {
             SyncStatus::NotSent => Self::NotSent,
             SyncStatus::Done { at } => Self::Sent {
-                at_unix_ms: at.as_millisecond(),
+                at_unix_ms: Some(at.as_millisecond()),
             },
+            SyncStatus::Found => Self::Sent { at_unix_ms: None },
             SyncStatus::Waiting {
                 since,
                 next_attempt,

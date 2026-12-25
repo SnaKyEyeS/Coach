@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 pub(super) use judgement::BESIDE_THE_BUNCH;
 use judgement::{
     ALL_OUT, ANSWERING, COMING_THROUGH, EASY_GAP, EMPTY, FALLING_BACK, FINALE, HALF_A_WHEEL,
-    LOOKING_AFTER, NO_HURRY, RISING, ROLLING_OUT, TAKING_OVER, TIRED,
+    LOOKING_AFTER, NO_HURRY, RISING, ROLLING_OUT, START_S, TAKING_OVER, TIRED, TOO_SLOW,
 };
 
 use super::chance::Chance;
@@ -104,6 +104,8 @@ pub(super) struct Bot {
     given_w: f64,
     /// The power it sets when it is in the wind, on the level, in watts.
     tempo_w: f64,
+    /// How fast it would be by itself in the wind on this gradient, in m/s.
+    alone_mps: f64,
     /// How much more it would do at the front than those who are there, on average over the
     /// last minutes: 0.1 is 10 % more power.
     strength: f64,
@@ -135,6 +137,7 @@ impl Bot {
             leader_since_s: 0.0,
             given_w: 0.0,
             tempo_w: bot.ftp_w,
+            alone_mps: 0.0,
             strength: 0.0,
             turn_since_s: None,
             turn_until_s: None,
@@ -178,6 +181,7 @@ impl Bot {
             && is_past(self.leader_since_s)
             && is_power(self.given_w)
             && is_power(self.tempo_w)
+            && (0.0..=100.0).contains(&self.alone_mps)
             && (-1.0..=1.0).contains(&self.strength)
             && self.turn_since_s.is_none_or(is_past)
             && self.turn_until_s.is_none_or(is_time)
@@ -193,6 +197,16 @@ impl Bot {
 
     pub(super) fn legs_mut(&mut self) -> &mut Legs {
         &mut self.legs
+    }
+
+    /// Whoever is slower than this and does not get faster holds it up, in m/s. At the start
+    /// everybody is slow, and only who does not ride at all holds anybody up.
+    pub(super) fn slowest_mps(&self, now_s: f64) -> f64 {
+        if now_s < START_S / 2.0 {
+            0.0
+        } else {
+            TOO_SLOW * self.alone_mps
+        }
     }
 
     /// Whether the others see it go back through the bunch.
@@ -259,14 +273,20 @@ impl Bot {
                 line_m: sight.mine().place.aside_m,
             },
         };
-        let in_the_way = sight.in_the_way(sight.mine().place.aside_m);
-        // Round one who stands, whatever else it is up to.
-        let line_m = match in_the_way {
-            Some((_, other)) if other.stands => sight.open_line(speed + 1.0, self.line_m),
-            _ => wanted.line_m,
+        // Round one who holds it up, whatever else it is up to, and not back into his line
+        // before it is past him.
+        let aside = sight.mine().place.aside_m;
+        let faster = speed.max(self.alone_mps);
+        let is_held_up = sight.is_held_up(aside)
+            || sight.is_held_up(wanted.line_m)
+            || sight.cuts_across(wanted.line_m, faster);
+        let line_m = if is_held_up {
+            sight.open_line(faster, self.line_m)
+        } else {
+            wanted.line_m
         };
         self.line_m = line_m;
-        let drive = match in_the_way {
+        let drive = match sight.in_the_way(aside) {
             Some((_, other)) => {
                 let slower = at.rolling.gain(sight.wheel(other).keep_off(speed));
                 wanted.drive.or_slower(slower)

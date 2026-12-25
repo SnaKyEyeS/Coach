@@ -5,7 +5,6 @@ extends Node
 ##   --only=A,B       only the shots whose name contains one of these
 ##   --sizes=1440x900,1920x1080  --themes=dark,light  --zooms=100,150
 
-const FtpExample := preload("res://ui/dev/ftp_example.gd")
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
@@ -69,6 +68,22 @@ var _shots := {
 	"start-empty": ["golden:empty", "ready", _page.bind("start")],
 	"start-road-route": ["mockup", "ready", _road.bind("chosen-route")],
 	"start-road-world": ["mockup", "ready", _road.bind("chosen-world")],
+	"race": ["replay:race", "ready", _race.bind("loop", "")],
+	"race-laps": ["replay:race", "ready", _race.bind("eight", "")],
+	"race-one-way": ["replay:race", "ready", _race.bind("oneway", "")],
+	"race-flat": ["replay:race", "ready", _race.bind("flat", "")],
+	"race-device": ["replay:race", "ready", _race.bind("away", "")],
+	"race-question": ["replay:race", "ready", _race.bind("loop", "question")],
+	"race-riders": ["replay:race", "ready", _race.bind("loop", "riders")],
+	"race-riders-20": ["replay:race", "ready", _race.bind("twenty", "riders")],
+	"race-attack": ["replay:race", "ready", _race.bind("loop", "attack")],
+	"race-unreadable": ["replay:race", "ready", _race.bind("unreadable", "")],
+	"race-unreadable-riders": ["replay:race", "ready", _race.bind("unreadable", "riders")],
+	"race-customized": ["replay:race", "ready", _race.bind("custom", "")],
+	"race-refused": ["replay:race", "ready", _race.bind("refused", "")],
+	"race-laps-20": ["replay:race", "ready", _race.bind("most", "")],
+	"race-riders-row": ["replay:race", "ready", _race.bind("loop", "row")],
+	"race-riders-refusal": ["replay:race", "ready", _race.bind("loop", "refusal")],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -181,7 +196,11 @@ func _shoot(out: String, name_of: String, window: Vector2i, theme: String, zoom:
 	var stage := Stage.new(window, "mockup" if replay else scene, shot[1], theme, replay)
 	add_child(stage)
 	await stage.frames(3)
-	if zoom != 100:
+	# A recorded scene has no settings to say the zoom: the stage is told.
+	if zoom != 100 and replay:
+		stage.set_zoom(zoom / 100.0)
+		await stage.frames(3)
+	elif zoom != 100:
 		stage.fixture.set_setting("interface.zoom", zoom)
 		await stage.frames(3)
 	await (shot[2] as Callable).call(stage)
@@ -349,13 +368,12 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 	replay.set_area("live_ride", live)
 
 
-## The plan page with the example season, the week of `monday` open.
+## The plan page, the week of `monday` open.
 func _plan(stage: Stage, monday: String, then: String) -> void:
-	Season.set_up(stage)
 	stage.shell.go("plan")
 	await stage.frames(8)
 	if monday:
-		Season.set_up(stage, monday)
+		await stage.fixture.send({"open_plan_week": {"date": monday}})
 		await stage.frames(6)
 	if then == "card":
 		for card: Node in stage.shell.screen.find_children("*", "BaseButton", true, false):
@@ -369,19 +387,16 @@ func _plan(stage: Stage, monday: String, then: String) -> void:
 			page.scroll_vertical = 4000
 
 
-## The page after a saved ride with a proposal come of it; `test` for an FTP test.
+## The page after a saved ride, as a core said it: a sweet-spot ride, or with
+## `test` a 20-minute test and the update it led to.
 func _saved(stage: Stage, test: bool) -> void:
-	var said: Dictionary = Stage.Fixture.read("mockup.json").reviews.values()[0]
-	var ride: Dictionary = (said.get("open", said) as Dictionary).duplicate(true)
-	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	var fixtures := Stage.Fixture.read("mockup.json")
+	var said: Dictionary = fixtures.after_test if test else fixtures.after_ride
+	var ride: Dictionary = said.ride_review.ride
 	if test:
-		var made := FtpExample.result(ride, proposals.pending[0])
-		ride = made[0]
-		proposals.pending[0] = made[1]
-	ride.proposals = [proposals.pending[0].id]
-	stage.fixture.set_area("proposals", proposals)
-	stage.fixture.set_area("ride_review", {"stage": "open", "ride": ride, "problem_text": null})
-	stage.fixture.set_area("ride", {"over": {"title": "Test saved" if test else "Ride saved", "ride": ride.id,
+		stage.fixture.set_area("proposals", said.proposals)
+	stage.fixture.set_area("ride_review", said.ride_review)
+	stage.fixture.set_area("ride", said.ride if test else {"over": {"title": "Ride saved", "ride": ride.id,
 		"problems": [], "offers": []}})
 	await stage.frames(10)
 
@@ -393,6 +408,63 @@ func _ftp_tests(stage: Stage) -> void:
 
 func _nothing(_stage: Stage) -> void:
 	pass
+
+
+## The Race page on the recorded race or a state made from it. `open`: "" the
+## page, "question" a level asked about, "riders" the pop-up, "attack" one of its
+## attacks, "row" the pop-up with the pointer on a rider, "refusal" after a
+## command the core refused. `road` "refused" is the page as the core has it
+## while races cannot be ridden, for a rider without a weight.
+func _race(stage: Stage, road: String, open: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	RaceStates.local_files(replay)
+	if road == "refused":
+		RaceStates.weight_unknown(replay)
+	else:
+		RaceStates.can_start(replay)
+	match road:
+		"most":
+			RaceStates.laps(replay, 20)
+		"eight":
+			RaceStates.laps(replay, 8)
+		"oneway":
+			RaceStates.one_way(replay)
+		"flat":
+			RaceStates.flat(replay)
+		"away":
+			RaceStates.device_away(replay)
+		"unreadable":
+			RaceStates.unreadable(replay)
+		"twenty":
+			RaceStates.riders(replay, 20)
+	stage.shell.go("start")
+	await stage.frames(10)
+	var screen := stage.shell.screen
+	match open:
+		"question":
+			(screen.find_child("Level", true, false).find_children("*", "Button", true, false)[2] as Button) \
+				.pressed.emit()
+		"riders", "attack", "row", "refusal":
+			(screen.find_child("Riders and attacks", true, false) as Button).pressed.emit()
+	await stage.frames(10)
+	if open == "attack":
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if str(button.get_meta("focus_key", "")).begins_with("chip "):
+				button.pressed.emit()
+				break
+	if open == "row":
+		var row := stage.shell.popover.find_child("Rows", true, false).get_child(3) as Control
+		stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		var motion := InputEventMouseMotion.new()
+		motion.position = row.get_global_rect().get_center()
+		motion.global_position = motion.position
+		stage.push_input(motion, true)
+	if open == "refusal":
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if str(button.get_meta("focus_key", "")) == CoreTypes.Action.SHUFFLE:
+				button.pressed.emit()
+		replay.answer(false, "That rider is not in the race any more.")
+	await stage.frames(10)
 
 
 func _page(stage: Stage, page: String) -> void:

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::RideChoice;
 use crate::command::Command;
-use crate::ftp_test::FtpProtocol;
+use crate::ftp_test::{FtpProtocol, PastTest};
 use crate::offer::{Action, Offer};
 use crate::preview::WorkoutPreview;
 use crate::view::format::length;
@@ -25,6 +25,8 @@ pub struct TestPage {
     pub head_text: String,
     /// The tests to choose from.
     pub tests: Vec<TestCard>,
+    /// Those that were ridden, the latest first, each with the offer that opens its ride.
+    pub past_tests: Vec<PastTest>,
 }
 
 /// A test to choose, with what it looks like.

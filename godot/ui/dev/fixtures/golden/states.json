@@ -12403,6 +12403,662 @@
       }
     }
   },
+  "preparation, after a test": {
+    "revision": 11,
+    "state": {
+      "preparation": {
+        "can_start": true,
+        "chosen_place": {
+          "route_id": "01a29e96-9b40-724e-bc37-cd9a485c1b28",
+          "route_name": "Demo loop",
+          "world_id": null,
+          "world_name": "No world"
+        },
+        "course": {
+          "ascent_m": 272.3600386984077,
+          "highest_m": 117.96304,
+          "is_loop": false,
+          "is_repeating": false,
+          "length_m": 29203.09715732928,
+          "lowest_m": 25.0,
+          "map": [
+            [
+              0.96329045,
+              0.54904795
+            ],
+            [
+              0.968599,
+              0.55491203
+            ],
+            [
+              0.9736325,
+              0.5610145
+            ]
+          ],
+          "name": "Demo loop",
+          "slices": [
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            },
+            {
+              "from": 0.0,
+              "steepness": "easy",
+              "to": 0.0
+            }
+          ]
+        },
+        "devices": [
+          {
+            "battery_low_text": null,
+            "battery_percent": null,
+            "connection": "connected",
+            "connection_text": "connected",
+            "device": "SIM Trainer",
+            "is_required": true,
+            "readiness_text": "Ready",
+            "role": "trainer",
+            "role_text": "Trainer",
+            "text": "Sets the resistance"
+          },
+          {
+            "battery_low_text": null,
+            "battery_percent": 87,
+            "connection": "connected",
+            "connection_text": "connected",
+            "device": "SIM Pedals",
+            "is_required": false,
+            "readiness_text": "Ready",
+            "role": "power_reference",
+            "role_text": "Power",
+            "text": "Reference for the targets"
+          },
+          {
+            "battery_low_text": null,
+            "battery_percent": 87,
+            "connection": "connected",
+            "connection_text": "connected",
+            "device": "SIM HR Strap",
+            "is_required": false,
+            "readiness_text": "Ready",
+            "role": "heart_rate",
+            "role_text": "Heart rate",
+            "text": "Shown and recorded"
+          }
+        ],
+        "failure": null,
+        "failure_text": null,
+        "intensity_percent": 100,
+        "missing": [],
+        "place": {
+          "course": {
+            "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+          }
+        },
+        "power_from": "power_meter",
+        "power_from_text": "Pedals",
+        "power_offers": [
+          {
+            "about_text": null,
+            "action": "choose",
+            "command": {
+              "choose_power_source": {
+                "source": "power_meter"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": true,
+            "label": "Pedals",
+            "refused_text": null
+          },
+          {
+            "about_text": null,
+            "action": "choose",
+            "command": {
+              "choose_power_source": {
+                "source": "trainer"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Trainer",
+            "refused_text": null
+          }
+        ],
+        "power_source": "power_meter",
+        "power_sources": [
+          {
+            "label": "Pedals",
+            "value": "power_meter"
+          },
+          {
+            "label": "Trainer",
+            "value": "trainer"
+          }
+        ],
+        "remarks": [],
+        "ride": {
+          "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+          "kind": {
+            "ftp_test": "ramp"
+          },
+          "kind_text": "FTP test: the trainer holds the target",
+          "level_percent": null,
+          "page": "ftp_test",
+          "planned_date": null,
+          "planned_date_text": null,
+          "planned_day": null,
+          "planned_for": null,
+          "protocol": "ramp",
+          "ride_kind": "ftp_test",
+          "session": null,
+          "slope_percent": null,
+          "title": "Ramp test",
+          "workout": {
+            "blocks": [
+              {
+                "has_height": true,
+                "is_free": false,
+                "left": 0.0,
+                "left_height": 0.23543689,
+                "right": 0.14285713,
+                "right_height": 0.23543689,
+                "zone": 1
+              },
+              {
+                "has_height": true,
+                "is_free": false,
+                "left": 0.14285713,
+                "left_height": 0.2645631,
+                "right": 0.17142856,
+                "right_height": 0.2645631,
+                "zone": 1
+              },
+              {
+                "has_height": true,
+                "is_free": false,
+                "left": 0.17142856,
+                "left_height": 0.2961165,
+                "right": 0.2,
+                "right_height": 0.2961165,
+                "zone": 2
+              }
+            ],
+            "duration": {
+              "s": 2100.0,
+              "text": "35 min"
+            },
+            "facts_text": "35 min · estimated load 101",
+            "lines": [
+              {
+                "cadence": null,
+                "cue": "Warm-up",
+                "length": "5 min",
+                "target": "97 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Ramp",
+                "length": "1 min",
+                "target": "109 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Ramp",
+                "length": "1 min",
+                "target": "122 W"
+              }
+            ],
+            "load": 100.56880008968014,
+            "power_zones": [
+              {
+                "share": 0.31428573,
+                "time": {
+                  "s": 660.0,
+                  "text": "11:00"
+                },
+                "zone": 1
+              },
+              {
+                "share": 0.08571429,
+                "time": {
+                  "s": 180.0,
+                  "text": "3:00"
+                },
+                "zone": 2
+              },
+              {
+                "share": 0.08571429,
+                "time": {
+                  "s": 180.0,
+                  "text": "3:00"
+                },
+                "zone": 3
+              }
+            ],
+            "problem": null,
+            "problem_text": null,
+            "sentence": "25 × 1 min rising from 109 W to 412 W",
+            "steps": [
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 0,
+                "name": "Warm-up",
+                "target_text": "97 W"
+              },
+              {
+                "length": {
+                  "s": 60.0,
+                  "text": "1 min"
+                },
+                "line": 1,
+                "name": "Ramp",
+                "target_text": "109 W"
+              },
+              {
+                "length": {
+                  "s": 60.0,
+                  "text": "1 min"
+                },
+                "line": 2,
+                "name": "Ramp",
+                "target_text": "122 W"
+              }
+            ]
+          }
+        },
+        "ride_offers": [
+          {
+            "about_text": "Next session · Wed 23 Dec",
+            "action": "ride",
+            "command": {
+              "choose": {
+                "ride": {
+                  "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                }
+              }
+            },
+            "confirm_text": null,
+            "is_advised": true,
+            "is_chosen": false,
+            "label": "Endurance · 1 h 15",
+            "refused_text": null
+          },
+          {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Free ride",
+            "refused_text": null
+          },
+          {
+            "about_text": null,
+            "action": "ride_race",
+            "command": {
+              "choose": {
+                "ride": "race"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Race",
+            "refused_text": null
+          }
+        ],
+        "start_offer": {
+          "about_text": null,
+          "action": "start",
+          "command": {
+            "start_ride": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Start the ride",
+          "refused_text": null
+        },
+        "test_page": {
+          "head_text": "Planned for Thu 31 Dec · FTP 210 W, set on Mon 7 Dec 2026",
+          "past_tests": [
+            {
+              "answer": "",
+              "date": "2026-12-22",
+              "date_text": "Tue 22 Dec 2026",
+              "day": "Tue 22 Dec 2026",
+              "ftp_text": "FTP 210 → 107 W proposed",
+              "name": "Ramp test",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "open",
+                  "command": {
+                    "open_ride": {
+                      "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Open",
+                  "refused_text": null
+                }
+              ],
+              "outcome": "Waits for your answer.",
+              "proposal": "01a29ea8-d738-75c0-a417-d228e0034398",
+              "proposed": "FTP 210 → 107 W",
+              "protocol": "ramp",
+              "result": {
+                "at": {
+                  "s": 460.0,
+                  "text": "7:40"
+                },
+                "best_w": 143.15,
+                "ftp_w": 107,
+                "protocol": "ramp",
+                "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
+              },
+              "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
+              "status": "pending",
+              "text": "Ramp test · FTP 210 → 107 W · Waits for your answer."
+            }
+          ],
+          "tests": [
+            {
+              "duration_text": "35 min",
+              "name": "Ramp test",
+              "offer": {
+                "about_text": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+                "action": "choose",
+                "command": {
+                  "choose": {
+                    "ride": {
+                      "ftp_test": "ramp"
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "Ramp test · 35 min",
+                "refused_text": null
+              },
+              "protocol": "ramp",
+              "workout": {
+                "blocks": [
+                  {
+                    "has_height": true,
+                    "is_free": false,
+                    "left": 0.0,
+                    "left_height": 0.23543689,
+                    "right": 0.14285713,
+                    "right_height": 0.23543689,
+                    "zone": 1
+                  },
+                  {
+                    "has_height": true,
+                    "is_free": false,
+                    "left": 0.14285713,
+                    "left_height": 0.2645631,
+                    "right": 0.17142856,
+                    "right_height": 0.2645631,
+                    "zone": 1
+                  },
+                  {
+                    "has_height": true,
+                    "is_free": false,
+                    "left": 0.17142856,
+                    "left_height": 0.2961165,
+                    "right": 0.2,
+                    "right_height": 0.2961165,
+                    "zone": 2
+                  }
+                ],
+                "duration": {
+                  "s": 2100.0,
+                  "text": "35 min"
+                },
+                "facts_text": "35 min · estimated load 101",
+                "lines": [
+                  {
+                    "cadence": null,
+                    "cue": "Warm-up",
+                    "length": "5 min",
+                    "target": "97 W"
+                  },
+                  {
+                    "cadence": null,
+                    "cue": "Ramp",
+                    "length": "1 min",
+                    "target": "109 W"
+                  },
+                  {
+                    "cadence": null,
+                    "cue": "Ramp",
+                    "length": "1 min",
+                    "target": "122 W"
+                  }
+                ],
+                "load": 100.56880008968014,
+                "power_zones": [
+                  {
+                    "share": 0.31428573,
+                    "time": {
+                      "s": 660.0,
+                      "text": "11:00"
+                    },
+                    "zone": 1
+                  },
+                  {
+                    "share": 0.08571429,
+                    "time": {
+                      "s": 180.0,
+                      "text": "3:00"
+                    },
+                    "zone": 2
+                  },
+                  {
+                    "share": 0.08571429,
+                    "time": {
+                      "s": 180.0,
+                      "text": "3:00"
+                    },
+                    "zone": 3
+                  }
+                ],
+                "problem": null,
+                "problem_text": null,
+                "sentence": "25 × 1 min rising from 109 W to 412 W",
+                "steps": [
+                  {
+                    "length": {
+                      "s": 300.0,
+                      "text": "5 min"
+                    },
+                    "line": 0,
+                    "name": "Warm-up",
+                    "target_text": "97 W"
+                  },
+                  {
+                    "length": {
+                      "s": 60.0,
+                      "text": "1 min"
+                    },
+                    "line": 1,
+                    "name": "Ramp",
+                    "target_text": "109 W"
+                  },
+                  {
+                    "length": {
+                      "s": 60.0,
+                      "text": "1 min"
+                    },
+                    "line": 2,
+                    "name": "Ramp",
+                    "target_text": "122 W"
+                  }
+                ]
+              }
+            },
+            {
+              "duration_text": "1 h 11",
+              "name": "20-minute test",
+              "offer": {
+                "about_text": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+                "action": "choose",
+                "command": {
+                  "choose": {
+                    "ride": {
+                      "ftp_test": "twenty_minutes"
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "20-minute test · 1 h 11",
+                "refused_text": null
+              },
+              "protocol": "twenty_minutes",
+              "workout": {
+                "blocks": [
+                  {
+                    "has_height": true,
+                    "is_free": false,
+                    "left": 0.0,
+                    "left_height": 0.45454547,
+                    "right": 0.2112676,
+                    "right_height": 0.6839827,
+                    "zone": 2
+                  },
+                  {
+                    "has_height": true,
+                    "is_free": false,
+                    "left": 0.2112676,
+                    "left_height": 1.0,
+                    "right": 0.22535212,
+                    "right_height": 1.0,
+                    "zone": 5
+                  },
+                  {
+                    "has_height": true,
+                    "is_free": false,
+                    "left": 0.22535212,
+                    "left_height": 0.5021645,
+                    "right": 0.23943663,
+                    "right_height": 0.5021645,
+                    "zone": 1
+                  }
+                ],
+                "duration": {
+                  "s": 4260.0,
+                  "text": "1 h 11"
+                },
+                "facts_text": "1 h 11 · estimated load 46",
+                "lines": [
+                  {
+                    "cadence": null,
+                    "cue": "Warm-up",
+                    "length": "15 min",
+                    "target": "105 → 158 W"
+                  },
+                  {
+                    "cadence": null,
+                    "cue": "Fast",
+                    "length": "3 × 1 min",
+                    "target": "231 W"
+                  },
+                  {
+                    "cadence": null,
+                    "cue": "Easy",
+                    "length": "3 × 1 min",
+                    "target": "116 W"
+                  }
+                ],
+                "load": 45.894061850914674,
+                "power_zones": [
+                  {
+                    "share": 0.55326796,
+                    "time": {
+                      "s": 1693.0,
+                      "text": "28:13"
+                    },
+                    "zone": 1
+                  },
+                  {
+                    "share": 0.28986928,
+                    "time": {
+                      "s": 887.0,
+                      "text": "14:47"
+                    },
+                    "zone": 2
+                  },
+                  {
+                    "share": 0.0,
+                    "time": {
+                      "s": 0.0,
+                      "text": "0:00"
+                    },
+                    "zone": 3
+                  }
+                ],
+                "problem": null,
+                "problem_text": null,
+                "sentence": "3 × 1 min at 231 W with 1 min easy between, then 5 min at 221 W, then 20 min at the power you choose",
+                "steps": [
+                  {
+                    "length": {
+                      "s": 900.0,
+                      "text": "15 min"
+                    },
+                    "line": 0,
+                    "name": "Warm-up",
+                    "target_text": "105 → 158 W"
+                  },
+                  {
+                    "length": {
+                      "s": 60.0,
+                      "text": "1 min"
+                    },
+                    "line": 1,
+                    "name": "Fast 1 of 3",
+                    "target_text": "231 W"
+                  },
+                  {
+                    "length": {
+                      "s": 60.0,
+                      "text": "1 min"
+                    },
+                    "line": 2,
+                    "name": "Easy",
+                    "target_text": "116 W"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
   "preparation, after the ride": {
     "revision": 9,
     "state": {
@@ -12709,18 +13365,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -13046,18 +13700,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -13197,6 +13849,20 @@
           },
           {
             "about_text": null,
+            "action": "ride_race",
+            "command": {
+              "choose": {
+                "ride": "race"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Race",
+            "refused_text": null
+          },
+          {
+            "about_text": null,
             "action": "ride_test",
             "command": {
               "choose": {
@@ -13210,16 +13876,6 @@
             "is_chosen": false,
             "label": "FTP test",
             "refused_text": null
-          },
-          {
-            "about_text": null,
-            "action": "choose_workout",
-            "command": null,
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Choose a workout",
-            "refused_text": null
           }
         ],
         "start_offer": null,
@@ -13228,7 +13884,7 @@
     }
   },
   "preparation, in a world": {
-    "revision": 16,
+    "revision": 18,
     "state": {
       "preparation": {
         "can_start": true,
@@ -13417,18 +14073,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -13754,18 +14408,16 @@
           },
           {
             "about_text": null,
-            "action": "ride_test",
+            "action": "ride_race",
             "command": {
               "choose": {
-                "ride": {
-                  "ftp_test": "ramp"
-                }
+                "ride": "race"
               }
             },
             "confirm_text": null,
             "is_advised": false,
             "is_chosen": false,
-            "label": "FTP test",
+            "label": "Race",
             "refused_text": null
           }
         ],
@@ -13782,6 +14434,326 @@
           "refused_text": null
         },
         "test_page": null
+      }
+    }
+  },
+  "proposals, after a test": {
+    "revision": 4,
+    "state": {
+      "proposals": {
+        "pending": [
+          {
+            "about": {
+              "ride": "01a29449-e340-7435-bc5a-8722284e8a74"
+            },
+            "about_id": "01a29449-e340-7435-bc5a-8722284e8a74",
+            "about_kind": "ride",
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "Maximum heart rate 186 → 189 bpm"
+            ],
+            "closed_because": null,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
+            "evidence": [
+              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+            ],
+            "examples": [],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29e96-9b40-771a-888d-d113abd71764",
+            "is_about_plan": false,
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "Maximum heart rate 186 → 189 bpm",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797957000000,
+            "made_text": "Tue 22 Dec, 17:30",
+            "made_unix_ms": 1797957000000,
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29e96-9b40-771a-888d-d113abd71764"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Accept",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29e96-9b40-771a-888d-d113abd71764",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
+            "power_zones_after": [],
+            "power_zones_after_text": null,
+            "reason": "Your heart rate was higher than your maximum.",
+            "source": "app",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
+            "topics": [
+              "rider"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
+          },
+          {
+            "about": {
+              "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+            },
+            "about_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
+            "about_kind": "ride",
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "FTP 210 → 107 W"
+            ],
+            "closed_because": null,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
+            "evidence": [
+              "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
+            ],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "70 W",
+                "then_w": 70
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "96 W",
+                "then_w": 96
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "107 W",
+                "then_w": 107
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29ea8-d738-75c0-a417-d228e0034398",
+            "is_about_plan": false,
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 107 W",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797958240000,
+            "made_text": "Tue 22 Dec, 17:50",
+            "made_unix_ms": 1797958240000,
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29ea8-d738-75c0-a417-d228e0034398"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Accept",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29ea8-d738-75c0-a417-d228e0034398",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
+            "power_zones_after": [
+              {
+                "high": 59,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 60 W",
+                "zone": 1
+              },
+              {
+                "high": 80,
+                "low": 60,
+                "name": "Endurance",
+                "text": "60–80 W",
+                "zone": 2
+              },
+              {
+                "high": 96,
+                "low": 81,
+                "name": "Tempo",
+                "text": "81–96 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones if you accept",
+            "reason": "Result of your ramp test.",
+            "source": "app",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
+            "topics": [
+              "rider"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
+          }
+        ],
+        "recent": [
+          {
+            "about": null,
+            "about_id": null,
+            "about_kind": null,
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "FTP 210 → 215 W"
+            ],
+            "closed_because": "replaced by a newer proposal",
+            "decided_at_unix_ms": 1797958240000,
+            "decided_text": "Tue 22 Dec, 17:50",
+            "decided_unix_ms": 1797958240000,
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "140 W",
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "194 W",
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "215 W",
+                "then_w": 215
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
+            "is_about_plan": false,
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 215 W",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797957000000,
+            "made_text": "Tue 22 Dec, 17:30",
+            "made_unix_ms": 1797957000000,
+            "offers": [],
+            "power_zones_after": [
+              {
+                "high": 119,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 120 W",
+                "zone": 1
+              },
+              {
+                "high": 162,
+                "low": 120,
+                "name": "Endurance",
+                "text": "120–162 W",
+                "zone": 2
+              },
+              {
+                "high": 194,
+                "low": 163,
+                "name": "Tempo",
+                "text": "163–194 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones it would have given",
+            "reason": "You ride above your targets.",
+            "source": "coach",
+            "status": "expired",
+            "status_text": "Closed: replaced by a newer proposal. Nothing changed.",
+            "topics": [
+              "rider"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
+          }
+        ]
       }
     }
   },
@@ -13822,14 +14794,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -13869,6 +14834,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
             "status": "pending",
@@ -13931,14 +14897,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -14000,6 +14959,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones if you accept",
             "reason": "You ride above your targets.",
             "source": "coach",
             "status": "pending",
@@ -14054,14 +15014,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -14101,6 +15054,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
             "status": "pending",
@@ -14163,14 +15117,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -14232,6 +15179,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones if you accept",
             "reason": "You ride above your targets.",
             "source": "coach",
             "status": "pending",
@@ -14286,14 +15234,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -14333,6 +15274,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
             "status": "pending",
@@ -14411,9 +15353,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958241000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958241000,
             "offers": [
               {
                 "about_text": null,
@@ -14446,6 +15388,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "A rest day helps.",
             "source": "coach",
             "status": "pending",
@@ -14472,9 +15415,9 @@
               "Thu 24 Dec: Endurance changes: its steps, its length, its notes, the name of its workout, its description and its tags"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958241000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958241000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -14695,9 +15638,9 @@
                 }
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958241000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958241000,
             "offers": [
               {
                 "about_text": null,
@@ -14715,6 +15658,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "You are tired.",
             "source": "coach",
             "status": "accepted",
@@ -14739,9 +15683,9 @@
               "Wed 23 Dec: Endurance moves to Thu 24 Dec"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958241000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958241000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -14767,9 +15711,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958241000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958241000,
             "offers": [
               {
                 "about_text": null,
@@ -14787,6 +15731,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "You have ridden hard today.",
             "source": "coach",
             "status": "accepted",
@@ -14811,9 +15756,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958239000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958239000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -14849,21 +15794,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "220 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 220 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 220 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958239000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958239000,
+            "made_unix_ms": 1797958240000,
             "offers": [],
             "power_zones_after": [
               {
@@ -14888,6 +15826,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones it would have given",
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
             "status": "accepted",
@@ -14895,9 +15834,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958239000,
+            "undone_at_unix_ms": 1797958240000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958239000,
+            "undone_unix_ms": 1797958240000,
             "warnings": []
           }
         ]
@@ -14941,14 +15880,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -14988,6 +15920,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
             "status": "pending",
@@ -15014,9 +15947,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958239000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958239000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -15052,21 +15985,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "220 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 220 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 220 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958239000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958239000,
+            "made_unix_ms": 1797958240000,
             "offers": [],
             "power_zones_after": [
               {
@@ -15091,6 +16017,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones it would have given",
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
             "status": "accepted",
@@ -15098,9 +16025,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958239000,
+            "undone_at_unix_ms": 1797958240000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958239000,
+            "undone_unix_ms": 1797958240000,
             "warnings": []
           },
           {
@@ -15117,9 +16044,9 @@
               "FTP 210 → 107 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958239000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958239000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [
               "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
             ],
@@ -15157,21 +16084,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "107 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 107 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 107 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958239000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958239000,
+            "made_unix_ms": 1797958240000,
             "offers": [],
             "power_zones_after": [
               {
@@ -15196,6 +16116,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones it would have given",
             "reason": "Result of your ramp test.",
             "source": "app",
             "status": "expired",
@@ -15220,9 +16141,9 @@
               "FTP 210 → 215 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958239000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958239000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -15258,14 +16179,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -15297,6 +16211,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones it would have given",
             "reason": "You ride above your targets.",
             "source": "coach",
             "status": "expired",
@@ -15359,14 +16274,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -15406,6 +16314,7 @@
               }
             ],
             "power_zones_after": [],
+            "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
             "source": "app",
             "status": "pending",
@@ -15468,14 +16377,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -15537,6 +16439,7 @@
                 "zone": 3
               }
             ],
+            "power_zones_after_text": "Zones if you accept",
             "reason": "You ride above your targets.",
             "source": "coach",
             "status": "pending",
@@ -15551,6 +16454,1046 @@
           }
         ],
         "recent": []
+      }
+    }
+  },
+  "race_setup, after the ride": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
+      }
+    }
+  },
+  "race_setup, before the ride": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
+      }
+    }
+  },
+  "race_setup, empty": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
+      }
+    }
+  },
+  "race_setup, in a world": {
+    "revision": 4,
+    "state": {
+      "race_setup": {
+        "race": {
+          "about_text": "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks",
+          "attack_count": 3,
+          "attack_count_text": "3 planned",
+          "bot_count": {
+            "max": 20,
+            "min": 1,
+            "unit": "",
+            "value": 11,
+            "value_text": "11 riders"
+          },
+          "bots": [
+            {
+              "attacks": [
+                {
+                  "at_m": 1304.0,
+                  "at_text": "580 m to go",
+                  "duration": {
+                    "s": 45.0,
+                    "text": "45 s"
+                  },
+                  "durations": [
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "duration_s": 15
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "15 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "duration_s": 30
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "30 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "duration_s": 45
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": true,
+                      "label": "45 s",
+                      "refused_text": null
+                    }
+                  ],
+                  "id": "a2",
+                  "offers": [
+                    {
+                      "about_text": null,
+                      "action": "remove",
+                      "command": {
+                        "remove_race_attack": {
+                          "attack_id": "a2"
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "Remove",
+                      "refused_text": null
+                    }
+                  ],
+                  "problem_text": null,
+                  "strength_percent": 160.0,
+                  "strength_text": "160 % of Anna's own FTP",
+                  "strengths": [
+                    {
+                      "about_text": "243 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "strength_percent": 110
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "110 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "265 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "strength_percent": 120
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "120 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "287 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a2",
+                          "change": {
+                            "strength_percent": 130
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "130 %",
+                      "refused_text": null
+                    }
+                  ],
+                  "text": "580 m to go · 45 s"
+                }
+              ],
+              "ftp_w": 220.5,
+              "id": "r1-1",
+              "level": {
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 105,
+                "value_text": "105 % · 3.2 W/kg"
+              },
+              "mass": {
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-1",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
+              },
+              "name": "Anna",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "add",
+                  "command": {
+                    "add_race_attack": {
+                      "at_m": null,
+                      "bot_id": "r1-1"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Add an attack",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "rename",
+                  "command": null,
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Rename",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "remove_race_bot": {
+                      "bot_id": "r1-1"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "style": "steady",
+              "style_text": "Steady",
+              "styles": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-1",
+                      "change": {
+                        "style": "steady"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": true,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-1",
+                      "change": {
+                        "style": "climber"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Climber",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-1",
+                      "change": {
+                        "style": "sprinter"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Sprinter",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "attacks": [
+                {
+                  "at_m": 1000.0,
+                  "at_text": "Lap 2, climb 1",
+                  "duration": {
+                    "s": 60.0,
+                    "text": "1 min"
+                  },
+                  "durations": [
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 15
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "15 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 30
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "30 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 45
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "45 s",
+                      "refused_text": null
+                    }
+                  ],
+                  "id": "a1-1-2497e41907a354cf",
+                  "offers": [
+                    {
+                      "about_text": null,
+                      "action": "remove",
+                      "command": {
+                        "remove_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf"
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "Remove",
+                      "refused_text": null
+                    }
+                  ],
+                  "problem_text": null,
+                  "strength_percent": 150.0,
+                  "strength_text": "150 % of Ben's own FTP",
+                  "strengths": [
+                    {
+                      "about_text": "240 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 110
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "110 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "262 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 120
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "120 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "284 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-1-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 130
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "130 %",
+                      "refused_text": null
+                    }
+                  ],
+                  "text": "Lap 2, climb 1 · 1 min"
+                }
+              ],
+              "ftp_w": 218.4,
+              "id": "r1-2",
+              "level": {
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 104,
+                "value_text": "104 % · 3.2 W/kg"
+              },
+              "mass": {
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-2",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
+              },
+              "name": "Ben",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "add",
+                  "command": {
+                    "add_race_attack": {
+                      "at_m": null,
+                      "bot_id": "r1-2"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Add an attack",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "rename",
+                  "command": null,
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Rename",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "remove_race_bot": {
+                      "bot_id": "r1-2"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "style": "climber",
+              "style_text": "Climber",
+              "styles": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-2",
+                      "change": {
+                        "style": "steady"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-2",
+                      "change": {
+                        "style": "climber"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": true,
+                  "label": "Climber",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-2",
+                      "change": {
+                        "style": "sprinter"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Sprinter",
+                  "refused_text": null
+                }
+              ]
+            },
+            {
+              "attacks": [
+                {
+                  "at_m": 1324.0,
+                  "at_text": "560 m to go",
+                  "duration": {
+                    "s": 50.0,
+                    "text": "50 s"
+                  },
+                  "durations": [
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 15
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "15 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 30
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "30 s",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": null,
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "duration_s": 45
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "45 s",
+                      "refused_text": null
+                    }
+                  ],
+                  "id": "a1-2-2497e41907a354cf",
+                  "offers": [
+                    {
+                      "about_text": null,
+                      "action": "remove",
+                      "command": {
+                        "remove_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf"
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "Remove",
+                      "refused_text": null
+                    }
+                  ],
+                  "problem_text": null,
+                  "strength_percent": 175.0,
+                  "strength_text": "175 % of Carl's own FTP",
+                  "strengths": [
+                    {
+                      "about_text": "236 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 110
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "110 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "257 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 120
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "120 %",
+                      "refused_text": null
+                    },
+                    {
+                      "about_text": "278 W",
+                      "action": "choose",
+                      "command": {
+                        "edit_race_attack": {
+                          "attack_id": "a1-2-2497e41907a354cf",
+                          "change": {
+                            "strength_percent": 130
+                          }
+                        }
+                      },
+                      "confirm_text": null,
+                      "is_advised": false,
+                      "is_chosen": false,
+                      "label": "130 %",
+                      "refused_text": null
+                    }
+                  ],
+                  "text": "560 m to go · 50 s"
+                }
+              ],
+              "ftp_w": 214.2,
+              "id": "r1-3",
+              "level": {
+                "max": 200,
+                "min": 30,
+                "unit": "%",
+                "value": 102,
+                "value_text": "102 % · 3.1 W/kg"
+              },
+              "mass": {
+                "max": 200,
+                "min": 30,
+                "unit": "kg",
+                "value": 68,
+                "value_text": "as you"
+              },
+              "mass_as_you": {
+                "about_text": null,
+                "action": "choose",
+                "command": {
+                  "edit_race_bot": {
+                    "bot_id": "r1-3",
+                    "change": {
+                      "mass_kg": null
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "As you",
+                "refused_text": null
+              },
+              "name": "Carl",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "add",
+                  "command": {
+                    "add_race_attack": {
+                      "at_m": null,
+                      "bot_id": "r1-3"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Add an attack",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "rename",
+                  "command": null,
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Rename",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "remove_race_bot": {
+                      "bot_id": "r1-3"
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "style": "attacker",
+              "style_text": "Attacker",
+              "styles": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-3",
+                      "change": {
+                        "style": "steady"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-3",
+                      "change": {
+                        "style": "climber"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Climber",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "edit_race_bot": {
+                      "bot_id": "r1-3",
+                      "change": {
+                        "style": "sprinter"
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Sprinter",
+                  "refused_text": null
+                }
+              ]
+            }
+          ],
+          "duration": {
+            "s": 240.0,
+            "text": "4 min"
+          },
+          "end_text": "1.9 km",
+          "figures": [
+            {
+              "key": "distance",
+              "name": "distance",
+              "text": "1.9 km",
+              "value": 1884.0
+            },
+            {
+              "key": "climbing",
+              "name": "climbing",
+              "text": "47 m",
+              "value": 47.412372811565724
+            },
+            {
+              "key": "time",
+              "name": "time",
+              "text": "about 4 min",
+              "value": 240.0
+            }
+          ],
+          "is_customized": true,
+          "is_loop": true,
+          "laps": {
+            "max": 20,
+            "min": 1,
+            "unit": "",
+            "value": 2,
+            "value_text": "2 laps"
+          },
+          "length_m": 1884.0,
+          "level_max_percent": 105.0,
+          "level_min_percent": 90.0,
+          "level_text": "90 to 105 % of your FTP",
+          "levels": [
+            {
+              "about_text": "75 to 95 % of your FTP",
+              "action": "choose",
+              "command": {
+                "choose_race_level": {
+                  "level": "easier"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Easier",
+              "refused_text": null
+            },
+            {
+              "about_text": "90 to 105 % of your FTP",
+              "action": "choose",
+              "command": {
+                "choose_race_level": {
+                  "level": "even"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Even",
+              "refused_text": null
+            },
+            {
+              "about_text": "100 to 115 % of your FTP",
+              "action": "choose",
+              "command": {
+                "choose_race_level": {
+                  "level": "harder"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Harder",
+              "refused_text": null
+            }
+          ],
+          "marks": [
+            {
+              "at_m": 942.0,
+              "at_text": "940 m",
+              "id": "lap 2",
+              "is_movable": false,
+              "kind": "lap",
+              "label": "Lap 2"
+            },
+            {
+              "at_m": 1000.0,
+              "at_text": "Lap 2, climb 1",
+              "id": "a1-1-2497e41907a354cf",
+              "is_movable": true,
+              "kind": "attack",
+              "label": "Ben"
+            },
+            {
+              "at_m": 1304.0,
+              "at_text": "580 m to go",
+              "id": "a2",
+              "is_movable": true,
+              "kind": "attack",
+              "label": "Anna"
+            }
+          ],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "add",
+              "command": {
+                "add_race_bot": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Add a rider",
+              "refused_text": null
+            },
+            {
+              "about_text": "The same riders, and other events. Without it the race is the same one again.",
+              "action": "shuffle",
+              "command": {
+                "shuffle_race": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Shuffle",
+              "refused_text": null
+            }
+          ],
+          "problem_text": null,
+          "start_text": "0 km",
+          "tempers": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "choose_race_temper": {
+                  "temper": "calm"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Calm",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "choose_race_temper": {
+                  "temper": "mixed"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Mixed",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "choose_race_temper": {
+                  "temper": "lively"
+                }
+              },
+              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Lively",
+              "refused_text": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "race_setup, in the ride": {
+    "revision": 1,
+    "state": {
+      "race_setup": {
+        "race": null
       }
     }
   },
@@ -17523,6 +19466,27 @@
       }
     }
   },
+  "ride, after a test": {
+    "revision": 9,
+    "state": {
+      "ride": {
+        "over": {
+          "directory": "/home/rider/coach/data/rides/2026-12-22T16-41-42Z",
+          "directory_path": "/home/rider/coach/data/rides/2026-12-22T16-41-42Z",
+          "nothing_kept": null,
+          "offers": [],
+          "problems": [],
+          "result": "saved",
+          "result_text": "Test saved",
+          "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
+          "title": "Test saved",
+          "trainer": "was_free",
+          "trainer_state": "was_free",
+          "trainer_warning": null
+        }
+      }
+    }
+  },
   "ride, after the ride": {
     "revision": 5,
     "state": {
@@ -17667,6 +19631,458 @@
             }
           ]
         }
+      }
+    }
+  },
+  "ride_review, after a test": {
+    "revision": 4,
+    "state": {
+      "ride_review": {
+        "problem_text": null,
+        "ride": {
+          "annotations": {
+            "course": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+          },
+          "asks_to_upload": false,
+          "blocks": [
+            {
+              "has_height": true,
+              "is_free": false,
+              "left": 0.0,
+              "left_height": 0.46333334,
+              "right": 0.5703422,
+              "right_height": 0.46333334,
+              "zone": 1
+            },
+            {
+              "has_height": true,
+              "is_free": false,
+              "left": 0.5703422,
+              "left_height": 0.51619047,
+              "right": 0.68441063,
+              "right_height": 0.51619047,
+              "zone": 1
+            },
+            {
+              "has_height": true,
+              "is_free": false,
+              "left": 0.68441063,
+              "left_height": 0.58190477,
+              "right": 0.7984791,
+              "right_height": 0.58190477,
+              "zone": 2
+            }
+          ],
+          "can_publish": false,
+          "effort_offers": [
+            {
+              "about_text": null,
+              "action": "rate_effort",
+              "command": {
+                "annotate_ride": {
+                  "annotation": {
+                    "effort": 1
+                  },
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "1",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rate_effort",
+              "command": {
+                "annotate_ride": {
+                  "annotation": {
+                    "effort": 2
+                  },
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "2",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rate_effort",
+              "command": {
+                "annotate_ride": {
+                  "annotation": {
+                    "effort": 3
+                  },
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "3",
+              "refused_text": null
+            }
+          ],
+          "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
+          "effort_text": null,
+          "efforts": [
+            {
+              "average_cadence": null,
+              "average_heart_rate": null,
+              "average_heart_rate_text": null,
+              "average_power_text": null,
+              "average_power_w": null,
+              "head_text": "Ramp · not ridden",
+              "is_completed": false,
+              "max_heart_rate": null,
+              "name": "Ramp",
+              "on_target": null,
+              "planned": {
+                "s": 1260.0,
+                "text": "21:00"
+              },
+              "ridden": {
+                "s": 0.0,
+                "text": "0:00"
+              },
+              "start_s": null,
+              "target_text": "target 160–412 W",
+              "target_w": [
+                160.0,
+                412.0
+              ]
+            }
+          ],
+          "ended_at": "2026-12-22T17:50:39.25",
+          "facts_text": "Tue 22 Dec 2026, 17:41 to 17:50 · indoor",
+          "feel_offers": [
+            {
+              "about_text": null,
+              "action": "rate_feel",
+              "command": {
+                "annotate_ride": {
+                  "annotation": {
+                    "feel": 1
+                  },
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Strong",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rate_feel",
+              "command": {
+                "annotate_ride": {
+                  "annotation": {
+                    "feel": 2
+                  },
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Good",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rate_feel",
+              "command": {
+                "annotate_ride": {
+                  "annotation": {
+                    "feel": 3
+                  },
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Normal",
+              "refused_text": null
+            }
+          ],
+          "feel_text": null,
+          "figure_list": [
+            {
+              "key": "duration",
+              "name": "Duration",
+              "text": "8:46",
+              "value": 526.0
+            },
+            {
+              "key": "distance",
+              "name": "Distance",
+              "text": "3.8 km",
+              "value": 3840.592143994923
+            },
+            {
+              "key": "ascent",
+              "name": "Climbed",
+              "text": "0 m",
+              "value": 3.197442310920451e-14
+            }
+          ],
+          "figures": {
+            "ascent_m": 3.197442310920451e-14,
+            "average_heart_rate": 116.34980988593156,
+            "average_power_w": 108.25665399239544,
+            "best_20_minutes_w": null,
+            "best_minute_w": 143.06666666666666,
+            "cadence_rpm": 87.99787851774897,
+            "distance_m": 3840.592143994923,
+            "duration": {
+              "s": 526.0,
+              "text": "8:46"
+            },
+            "elapsed": {
+              "s": 536.0,
+              "text": "8:56"
+            },
+            "ftp_w": 210,
+            "intensity": 0.5361858404174009,
+            "intensity_text": "54 % of FTP",
+            "load": 4.2006251215034505,
+            "max_heart_rate": 127.0,
+            "max_power_w": 151.0,
+            "no_ftp_text": null,
+            "normalized_power_w": 112.59902648765419,
+            "on_target": null,
+            "speed_kmh": 26.285421517835974,
+            "temperature_c": 21.501368867127162,
+            "work_kj": 56.943
+          },
+          "fit_file": "made",
+          "heart_rate_zones": [
+            {
+              "share": 0.60646385,
+              "time": {
+                "s": 319.0,
+                "text": "5:19"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.39353612,
+              "time": {
+                "s": 207.0,
+                "text": "3:27"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.0,
+              "time": {
+                "s": 0.0,
+                "text": "0:00"
+              },
+              "zone": 3
+            }
+          ],
+          "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
+          "is_imported": false,
+          "note_offer": {
+            "about_text": null,
+            "action": "write_note",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Note for yourself and the coach",
+            "refused_text": null
+          },
+          "note_text": "",
+          "offers": [
+            {
+              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "action": "publish",
+              "command": {
+                "prepare_strava_post": {
+                  "ride_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Prepare for Strava",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rename",
+              "command": null,
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Rename",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "delete",
+              "command": {
+                "delete_ride": {
+                  "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                }
+              },
+              "confirm_text": "Delete \"Ramp test\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Delete",
+              "refused_text": null
+            }
+          ],
+          "page": "ftp_test",
+          "planned": null,
+          "power_zones": [
+            {
+              "share": 0.6958175,
+              "time": {
+                "s": 366.0,
+                "text": "6:06"
+              },
+              "zone": 1
+            },
+            {
+              "share": 0.3041825,
+              "time": {
+                "s": 160.0,
+                "text": "2:40"
+              },
+              "zone": 2
+            },
+            {
+              "share": 0.0,
+              "time": {
+                "s": 0.0,
+                "text": "0:00"
+              },
+              "zone": 3
+            }
+          ],
+          "proposals": [
+            "01a29ea8-d738-75c0-a417-d228e0034398"
+          ],
+          "publication": {
+            "open": {
+              "suggested": false
+            }
+          },
+          "publication_question": {
+            "offers": [
+              {
+                "about_text": null,
+                "action": "keep_here",
+                "command": {
+                  "note_publication": {
+                    "is_published": false,
+                    "ride_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": true,
+                "label": "Do not publish",
+                "refused_text": null
+              },
+              {
+                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare for Strava",
+                "refused_text": null
+              }
+            ],
+            "text": "Publish to Strava?"
+          },
+          "publication_state": "open",
+          "publication_text": "Not published to Strava",
+          "saved_at_unix_ms": 1797958246000,
+          "saved_text": "Saved on this computer · 17:50",
+          "saved_unix_ms": 1797958246000,
+          "series": {
+            "altitude_m": [
+              null,
+              25.0,
+              25.0
+            ],
+            "cadence_rpm": [
+              87.896996,
+              88.02293,
+              88.02293
+            ],
+            "heart_rate": [
+              116.0,
+              112.0,
+              109.0
+            ],
+            "heart_rate_legend_text": "Heart rate, 80–130 bpm",
+            "heart_rate_scale": [
+              80.0,
+              130.0
+            ],
+            "power_legend_text": "Power, 0–200 W",
+            "power_scale_w": 200.0,
+            "power_w": [
+              113.0,
+              94.0,
+              85.0
+            ],
+            "step_s": 1,
+            "target_w": [
+              97.0,
+              97.0,
+              97.0
+            ],
+            "time_legend_text": "0:00 – 8:46"
+          },
+          "started_at": "2026-12-22T17:41:43.25",
+          "test": {
+            "at": {
+              "s": 460.0,
+              "text": "7:40"
+            },
+            "best_w": 143.06666666666666,
+            "ftp_w": 107,
+            "protocol": "ramp",
+            "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
+          },
+          "test_stretch": {
+            "from": 0.8745247,
+            "length_s": 60.0,
+            "start_s": 460.0,
+            "text": "Best minute · 143 W",
+            "to": 0.98859316
+          },
+          "test_text": "Your best minute: 143 W, from 7:40",
+          "title": "Ramp test",
+          "unplanned_efforts": [],
+          "upload": "not_sent",
+          "upload_page": null,
+          "upload_page_url": null,
+          "upload_state": "not_sent",
+          "upload_text": null,
+          "when": "Tue 22 Dec 2026, 17:41 to 17:50",
+          "when_text": "Tue 22 Dec 2026, 17:41 to 17:50"
+        },
+        "stage": "open"
       }
     }
   },
@@ -19981,7 +22397,7 @@
             "date": "2026-12-22",
             "date_text": "Tue 22 Dec 2026",
             "day": "Tue 22 Dec 2026",
-            "ftp_text": "107 W",
+            "ftp_text": "FTP 210 → 107 W proposed",
             "name": "Ramp test",
             "offers": [
               {

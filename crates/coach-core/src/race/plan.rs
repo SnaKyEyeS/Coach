@@ -42,6 +42,7 @@
 //! A field that is not in this table is an error. What does not depend on the rider or
 //! the course is checked on reading; [`RacePlan::resolve`] checks the rest.
 
+use core::ops::RangeInclusive;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,15 @@ use crate::problem::{Problems, Report, Validate};
 
 /// Most bots in one race.
 pub const MOST_BOTS: u32 = 20;
+
+/// What a bot's FTP may be, in percent of the rider's.
+pub const RIDER_FTP_PERCENT: RangeInclusive<f64> = 30.0..=200.0;
+/// What its body mass may be, in kg.
+pub const MASS_KG: RangeInclusive<f64> = 30.0..=200.0;
+/// How hard an attack may be, in percent of the bot's own FTP.
+pub const STRENGTH_PERCENT: RangeInclusive<f64> = 100.0..=600.0;
+/// How long it may last, in seconds.
+pub const DURATION_S: RangeInclusive<u32> = 5..=3600;
 
 /// Longest name, in characters.
 const LONGEST_NAME: usize = 100;
@@ -158,6 +168,29 @@ pub enum Style {
     WheelSucker,
 }
 
+impl Style {
+    /// Every one.
+    pub const ALL: [Self; 5] = [
+        Self::Steady,
+        Self::Climber,
+        Self::Sprinter,
+        Self::Attacker,
+        Self::WheelSucker,
+    ];
+
+    /// Its name on the screen.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Steady => "Steady",
+            Self::Climber => "Climber",
+            Self::Sprinter => "Sprinter",
+            Self::Attacker => "Attacker",
+            Self::WheelSucker => "Wheel sucker",
+        }
+    }
+}
+
 /// Something a bot has to do.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -207,7 +240,12 @@ impl<T> Level<T> {
     fn parts(&self) -> (&T, &'static str, f64, f64) {
         match self {
             Self::WattsPerKg(value) => (value, "w_per_kg", 1.0, 8.0),
-            Self::PercentRiderFtp(value) => (value, "percent_rider_ftp", 30.0, 200.0),
+            Self::PercentRiderFtp(value) => (
+                value,
+                "percent_rider_ftp",
+                *RIDER_FTP_PERCENT.start(),
+                *RIDER_FTP_PERCENT.end(),
+            ),
         }
     }
 }
@@ -254,15 +292,22 @@ impl Validate for Attack {
             }
         });
         let strength = self.strength_percent_own_ftp;
-        report.within("strength_percent_own_ftp", strength, 100.0, 600.0);
-        report.within("duration_s", self.duration_s.into(), 5.0, 3600.0);
+        let (low, high) = STRENGTH_PERCENT.into_inner();
+        report.within("strength_percent_own_ftp", strength, low, high);
+        let (low, high) = DURATION_S.into_inner();
+        report.within(
+            "duration_s",
+            self.duration_s.into(),
+            low.into(),
+            high.into(),
+        );
     }
 }
 
 /// Checks what a bot and a group have in common.
 fn check_mass_and_orders(mass_kg: Option<f64>, orders: &[Order], report: &mut Report) {
     if let Some(kg) = mass_kg {
-        report.within("mass_kg", kg, 30.0, 200.0);
+        report.within("mass_kg", kg, *MASS_KG.start(), *MASS_KG.end());
     }
     report.ensure(
         orders.len() <= MOST_ORDERS,

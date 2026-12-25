@@ -1,0 +1,169 @@
+//! Whole states of the pages that the example scenario of the interface shows: a season under
+//! way, any week of it, and an FTP test before and after it was ridden.
+//!
+//! Unlike `states.json` nothing in them is shortened: they are drawn. `tests/golden/pages.json`
+//! is made again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test pages`, and
+//! `godot/ui/dev/make_fixtures.py` puts them into the scenario.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+mod examples;
+
+use std::collections::BTreeMap;
+
+use coach_app_core::CourseChoice;
+use coach_app_core::calendar::{CalendarCard, CardStatus};
+use coach_app_core::ftp_test::FtpProtocol;
+use coach_app_core::library::FileImport;
+use coach_app_core::prepare::{Place, RideChoice};
+use coach_app_core::wire::{Area, Snapshot};
+use coach_core::model::ProfileValue;
+use common::{Bench, clock};
+use examples::{check_golden, round_trip, write_golden};
+use jiff::civil::{Date, date};
+use serde_json::Value;
+
+/// The day of the scenario.
+const TODAY: Date = date(2026, 12, 23);
+/// Its first week.
+const FIRST: Date = date(2026, 12, 7);
+
+/// How steep the road of the test is. The simulated rider makes some 205 W on it, which is
+/// an FTP of some 195 W.
+const CLIMB_PERCENT: f64 = 2.4;
+
+/// The demo's plan and rides with the rider of the scenario.
+async fn season() -> Bench {
+    let bench = Bench::with(|_, options| options.clock = clock(TODAY));
+    let app = &bench.app;
+    app.fill_with_demo().await.unwrap();
+    for value in [ProfileValue::Weight(60.0), ProfileValue::Ftp(190)] {
+        app.set_figure(value, Some(FIRST)).await.unwrap();
+    }
+    bench
+}
+
+/// Fifty kilometres to the north at one gradient.
+fn even_climb() -> String {
+    let mut gpx = "<gpx><trk><name>An even climb</name><trkseg>".to_owned();
+    for step in 0..=450 {
+        // A thousandth of a degree of the meridian is 111.2 m.
+        let (lat, metres) = (50.0 + f64::from(step) * 1e-3, f64::from(step) * 111.2);
+        let ele = metres * CLIMB_PERCENT / 100.0;
+        gpx.push_str(&format!(
+            "<trkpt lat=\"{lat}\" lon=\"4\"><ele>{ele}</ele></trkpt>"
+        ));
+    }
+    gpx + "</trkseg></trk></gpx>"
+}
+
+/// Starts what is chosen.
+async fn begin(bench: &Bench, choice: RideChoice) {
+    let app = &bench.app;
+    app.choose(choice).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_pages_of_the_scenario_are_what_the_core_says() {
+    let bench = season().await;
+    let app = &bench.app;
+    let mut pages: BTreeMap<String, Value> = BTreeMap::new();
+    let mut take = |area: Area, name: &str| {
+        let json = round_trip(&app.snapshot(area));
+        let state = json["state"].as_object().unwrap();
+        let (area, content) = state.iter().next().unwrap();
+        let content = content.clone();
+        pages.insert(format!("{area}, {name}"), json);
+        content
+    };
+
+    let plan = take(Area::Plan, "a season");
+    let active = &plan["active"];
+    let weeks = active["weeks"].as_array().unwrap();
+    assert_eq!((weeks.len(), &active["current_week"]), (17, &2.into()));
+    assert_eq!(active["phases"].as_array().unwrap().len(), 5);
+    assert!(active["notes_start_text"].as_str().unwrap().len() > 20);
+    // What is behind was ridden, nearly as it was planned.
+    for week in &weeks[..2] {
+        let totals = &week["totals"];
+        let [done, planned] = ["done_load", "planned_load"].map(|n| totals[n].as_f64().unwrap());
+        assert!(done > planned * 0.5 && planned > 0.0, "{totals}");
+    }
+    let offers = plan["plans"][0]["offers"].as_array().unwrap();
+    let aside = offers.iter().find(|offer| offer["action"] == "put_aside");
+    assert!(aside.unwrap()["about_text"].is_string());
+    for week in weeks {
+        let monday = week["monday_date"].as_str().unwrap();
+        let date = Some(monday.parse().unwrap());
+        app.open_plan_week(date).await.unwrap();
+        take(Area::PlanWeek, monday);
+    }
+    app.close_plan_week().await.unwrap();
+
+    // An FTP test, ridden to its end. Up an even climb, where the simulated rider makes more
+    // than on the flat: enough for an FTP above the one he has.
+    let climb = app
+        .import("climb.gpx", even_climb().into_bytes())
+        .await
+        .unwrap();
+    let FileImport::Course { course, .. } = climb else {
+        panic!("{climb:?}");
+    };
+    let place = Place::Course(CourseChoice::Library(course));
+    app.choose_place(place).await.unwrap();
+    begin(&bench, RideChoice::FtpTest(FtpProtocol::TwentyMinutes)).await;
+    bench.end().await;
+    app.choose_place(Place::Numbers).await.unwrap();
+    let over = take(Area::Ride, "after a test");
+    assert_eq!(over["over"]["title"], "Test saved");
+    let review = take(Area::RideReview, "after a test")["ride"].clone();
+    assert!(review["test_text"].is_string() && review["test_stretch"].is_object());
+    assert!(review["publication_question"].is_object());
+    let proposals = take(Area::Proposals, "after a test");
+    let mut pending = proposals["pending"].as_array().unwrap().iter();
+    let new_ftp = pending.find(|card| !card["power_zones_after"].as_array().unwrap().is_empty());
+    let id = &new_ftp.unwrap()["id"];
+    let change = new_ftp.unwrap()["changes"][0].as_str().unwrap();
+    assert!(change.starts_with("FTP 190 → 19"), "{change}");
+    assert!(review["proposals"].as_array().unwrap().contains(id));
+
+    // Before another, which would be ridden today.
+    let ramp = RideChoice::FtpTest(FtpProtocol::Ramp);
+    app.choose(ramp).await.unwrap();
+    let preparation = take(Area::Preparation, "a test");
+    let command = &preparation["test_page"]["tests"][1]["offer"]["command"];
+    assert!(command["choose"].is_object(), "{command}");
+    // Before the one that is planned; the first is among the past ones.
+    let session = app.rider().latest().next_test.clone().unwrap().session;
+    app.choose(RideChoice::Session(session)).await.unwrap();
+    let preparation = take(Area::Preparation, "a planned test");
+    let page = &preparation["test_page"];
+    assert!(
+        page["head_text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Planned for Thu 31 Dec · FTP 190 W")
+    );
+    assert_eq!(page["past_tests"][0]["ride"], review["id"]);
+
+    // An ordinary ride, asked about once it is saved.
+    let calendar = app.calendar().latest();
+    let cards = calendar.weeks.iter().flat_map(|week| &week.days);
+    let mut cards = cards.flat_map(|day| &day.cards);
+    let is_wanted = |card: &&CalendarCard| {
+        card.status == CardStatus::Planned && card.title.starts_with("Sweet spot")
+    };
+    let sweet_spot = cards.find(is_wanted).unwrap().session.unwrap();
+    begin(&bench, RideChoice::Session(sweet_spot)).await;
+    bench.end().await;
+    let review = take(Area::RideReview, "after a ride")["ride"].clone();
+    assert!(review["planned"].is_object() && review["publication_question"].is_object());
+    app.close().await;
+
+    write_golden(&[("pages.json", &pages)], &[bench.root.path()]);
+    check_golden::<Snapshot>("pages.json", &pages);
+}

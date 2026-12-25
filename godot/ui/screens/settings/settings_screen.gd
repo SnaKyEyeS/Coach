@@ -257,17 +257,16 @@ func _number(key: String, form: Dictionary, whole: bool) -> Control:
 	var value: Variant = form.value
 	var span: float = form.max - form.min
 	var step := 1.0 if span <= 20 else 5.0 if span <= 100 else 10.0
-	var put := func(to: float) -> void:
+	var proxy := core
+	var put := func(to: float) -> Signal:
 		var held := clampf(to, form.min, form.max)
-		_give(key, int(round(held)) if whole else held)
+		return proxy.send({"set_setting": {"key": key, "value": int(round(held)) if whole else held}})
 	var stepper := Stepper.new(str(form.label), Format.plain(value), key, str(form.unit))
-	stepper.less.disabled = float(value) <= form.min
-	stepper.more.disabled = float(value) >= form.max
-	stepper.stepped.connect(func(direction: int) -> void: put.call(float(value) + direction * step))
+	stepper.count(proxy, key, float(value), form.min, form.max, step, put)
 	stepper.committed.connect(func(text: String) -> void:
 		var typed := text.replace(",", ".")
 		if typed.is_valid_float():
-			put.call(typed.to_float())
+			_give(key, int(round(clampf(typed.to_float(), form.min, form.max))) if whole else clampf(typed.to_float(), form.min, form.max))
 		else:
 			core.failed.emit("“%s” is not a number." % text)
 			queue_refresh())

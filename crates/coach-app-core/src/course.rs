@@ -350,6 +350,21 @@ pub(crate) fn name_of(core: &Core, choice: &CourseChoice) -> Result<Option<Strin
     })
 }
 
+/// Said wherever a route is spoken of whose file cannot be read.
+pub(crate) const UNREADABLE: &str = "The file of this route cannot be read.";
+
+/// Notes for the log why a course cannot be read. What the rider is told of it.
+pub(crate) fn unreadable(core: &Core, choice: &CourseChoice, cause: &AppError) -> String {
+    match choice {
+        CourseChoice::Library(id) => {
+            (core.options.log)(&format!("the route {id} cannot be read: {cause}"));
+            UNREADABLE.to_owned()
+        }
+        // Only for development tools, whose user wants to know.
+        CourseChoice::MadeUp(_) => format!("This road cannot be made: {cause}."),
+    }
+}
+
 /// Reads or makes a course.
 pub(crate) fn load(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
     let (name, course, named) = match choice {

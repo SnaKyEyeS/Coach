@@ -227,18 +227,28 @@ def proposals():
     ], "recent": []}
 
 
-def plan_state():
-    weeks = []
-    for i in range(17):
-        monday = dt.date(2026, 12, 7) + dt.timedelta(weeks=i)
-        weeks.append({"label": f"{monday.day} {monday:%b}", "monday": monday.isoformat(),
-                      "totals": {"done_time": span(0, "0 s"), "done_load": 0.0, "done_distance_m": 0.0,
-                                 "planned_time": span(0, "0 s"), "planned_load": 0.0}})
-    goal = {"name": "Ronde van Vlaanderen 160 km", "date": "2027-04-03", "notes": ""}
-    active = {"id": ident(), "name": "Ronde van Vlaanderen 160 km", "goal": goal, "days_to_goal": 101,
-              "notes": "", "phases": [], "weeks": weeks, "current_week": 2, "highest_load": 300.0}
-    return {"active": active, "plans": [{"id": active["id"], "name": active["name"], "goal": goal,
-                                         "is_archived": False}]}
+def core_pages():
+    """Whole states as a real core said them, of the same day (`tests/pages.rs` of coach-app-core)."""
+    pages = json.loads((HERE / "fixtures" / "golden" / "pages.json").read_text())
+    return {name: one["state"][name.split(",")[0]] for name, one in pages.items()}
+
+
+def plan_weeks(pages, plan_, calendar_state):
+    """Every week of the plan with its days, by its Monday. Where the calendar of the mock-ups shows
+    a week, its days and what was ridden in them are the calendar's: one page is not to say
+    something else than another."""
+    weeks = {name.split(", ")[1]: one["week"] for name, one in pages.items() if name.startswith("plan_week, ")}
+    for week in plan_["active"]["weeks"]:
+        shown = next((one for one in calendar_state["weeks"] if one["monday"] == week["monday_date"]), None)
+        if shown is None:
+            continue
+        done = {key: value for key, value in shown["totals"].items() if key.startswith("done_")}
+        head, below = week_lines({**week["totals"], **done}, any(day["is_today"] for day in shown["days"]))
+        week["totals"].update({**done, "headline_text": head, "detail_texts": below})
+        told = f" · {done['done_load_text']} done" if done["done_time"]["s"] else ""
+        week["facts_text"] = f"{week['monday_text']} · load {week['totals']['planned_load_text']} planned{told}"
+        weeks[week["monday_date"]].update({"days": shown["days"], "totals": week["totals"]})
+    return weeks
 
 
 def settings():
@@ -457,15 +467,9 @@ def core_words(data):
 
     for one in states["proposals"]["pending"]:
         one["status_text"] = "Waits for your answer."
-        one["power_zones_after"] = []
+        one.update({"power_zones_after": [], "power_zones_after_text": None})
         one["topics"] = ["rider"] if one["source"] == "app" else ["calendar"]
         one["is_about_plan"] = one["source"] != "app"
-
-    active = states["plan"]["active"]
-    active["goal_text"] = "Sat 3 Apr 2027 · in 101 days"
-    active["week_text"] = f"Week {active['current_week'] + 1} of {len(active['weeks'])}"
-    active["facts_text"] = f"{active['goal_text']} · {active['week_text']}"
-    active["notes_start_text"] = active["notes"].split("\n")[0]
 
     for snapshot in data["replay"]:
         snapshot["live"].update({"place_line": None, "road": None, "graph": None})
@@ -761,23 +765,6 @@ def step6(data):
                 one.update({"offers": [made[a] for a in one["actions"]], "moved_from_date": None,
                             "moved_from_text": None})
 
-    plan_ = states["plan"]
-    for week in plan_["active"]["weeks"]:
-        week.update({"monday_date": week["monday"], "monday_text": week["label"],
-                     "open": offer("open", "Open", {"open_plan_week": {"date": week["monday"]}})})
-        say_totals(week["totals"])
-        head, below = week_lines(week["totals"], False)
-        week["totals"].update({"headline_text": head, "detail_texts": below})
-        done = f" · {week['totals']['done_load_text']} done" if week["totals"]["done_time"]["s"] else ""
-        week["facts_text"] = f"{week['label']} · load {week['totals']['planned_load_text']} planned{done}"
-    for one in plan_["plans"]:
-        one["goal_text"] = plan_["active"]["goal_text"]
-        one["file_name"] = one["name"] + ".json"
-        one["offers"] = [offer("export", "Export", {"export_plan": {"id": one["id"]}}),
-                         offer("put_aside", "Put aside", {"archive_plan": {"id": one["id"], "is_archived": True}}),
-                         offer("delete", "Delete", {"delete_plan": {"id": one["id"]}},
-                               confirm_text=f'Delete the plan "{one["name"]}"?')]
-
     preparation_state = states["preparation"]
     ride_next = calendar_state["next"]
     heading = "Today's session" if ride_next["date"] == calendar_state["today"] \
@@ -791,8 +778,9 @@ def step6(data):
         offer("ride", f"{ride_next['title']} · {ride_next['duration']['text']}",
               {"choose": {"ride": {"session": ride_next["id"]}}}, about_text=heading, is_advised=True),
         offer("ride_free", "Free ride", {"choose": {"ride": "free"}}),
+        offer("ride_race", "Race", {"choose": {"ride": "race"}}),
         offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}}),
-        offer("choose_workout", "Choose a workout", None)]
+        offer("choose_workout", "Workout", None)]
     preparation_state.update({
         "start_offer": offer("start", "Start the ride", {"start_ride": None}), "failure_text": None,
         "power_from": "power_meter", "power_from_text": "Pedals",
@@ -999,6 +987,7 @@ def review_offers(ride):
 
 
 def main():
+    pages = core_pages()
     cal = calendar()
     reviews = {}
     for week in cal["weeks"]:
@@ -1010,7 +999,7 @@ def main():
                     reviews[c["ride"]] = review(c, title, f"{date:%a} {date.day} {date:%b %Y}, 17:30 to 18:35")
     data = {
         "states": {
-            "calendar": cal, "devices": devices(), "plan": plan_state(), "review": {"open": None},
+            "calendar": cal, "devices": devices(), "plan": pages["plan, a season"], "review": {"open": None},
             "sync": {"account": "connected", "is_busy": False, "last_sync": None, "last_sync_unix_ms": None,
                      "problem": None, "refused": 0, "status": "in sync", "waiting": 0},
             "rider": rider(), "proposals": proposals(), "settings": settings(),
@@ -1061,7 +1050,22 @@ def main():
               confirm_text=unfinished["discard_question"]),
     ]
     step6(data)
-    data["states"]["strava_post"] = {"post": None}
+    data["states"].update({"strava_post": {"post": None}, "plan_week": {"week": None},
+                           "ride_review": {"stage": "closed", "ride": None, "problem_text": None}})
+    data["plan_weeks"] = plan_weeks(pages, data["states"]["plan"], data["states"]["calendar"])
+    # The page of the FTP tests, and what follows one: the end, the ride, the proposals.
+    data["test_page"] = pages["preparation, a test"]["test_page"]
+    planned = next(card for week in cal["weeks"] for day in week["days"] for card in day["cards"]
+                   if card["title"] == "FTP test")
+    data["planned_test"] = {"session": planned["session"],
+                            "test_page": pages["preparation, a planned test"]["test_page"]}
+    data["after_test"] = {"ride": pages["ride, after a test"], "ride_review": pages["ride_review, after a test"],
+                          "proposals": pages["proposals, after a test"]}
+    data["after_ride"] = {"ride_review": pages["ride_review, after a ride"]}
+    # Those two can be opened like any other.
+    for after in ("after_test", "after_ride"):
+        ride = data[after]["ride_review"]["ride"]
+        data["reviews"][ride["id"]] = ride
     data["strava_post"] = strava_post()
     # The devices before a ride with the pedals' battery getting low.
     low = [dict(one) for one in data["states"]["preparation"]["devices"]]

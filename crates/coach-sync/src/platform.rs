@@ -137,6 +137,12 @@ pub trait SyncTarget: Send + Sync {
         None
     }
 
+    /// Itself, if it can be read which rides are there. Then it is looked for a ride before
+    /// it is sent: it may have come there another way.
+    fn activity_source(&self) -> Option<&dyn ActivitySource> {
+        None
+    }
+
     /// Sends a ride. Sending the same file again must not make a second ride.
     ///
     /// # Errors

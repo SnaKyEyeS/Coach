@@ -33,6 +33,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## Who had the keyboard before the pop-ups that are up, and on which screen.
+var _opener: KeptFocus.Held
+var _opener_screen := ""
 ## The files being imported, or the last that were.
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
@@ -281,7 +284,14 @@ func _drop_close_question() -> void:
 		was.queue_free()
 
 
+## Who has the keyboard now has it again when the pop-up has gone, or those
+## that follow it.
 func open_popover(layer: Popover) -> void:
+	# The first of those that follow one another, also where one is closed and
+	# the next opened at once.
+	if popover == null and _opener == null:
+		_opener = KeptFocus.mark(self)
+		_opener_screen = screen_name
 	if popover:
 		_layers.remove_child(popover)
 		popover.queue_free()
@@ -297,6 +307,17 @@ func close_popover() -> void:
 		was.closed.emit()
 		_layers.remove_child(was)
 		was.queue_free()
+		# Once the page has been made anew, if it is, and no other pop-up came.
+		_give_back.call_deferred()
+
+
+func _give_back() -> void:
+	if popover != null or _opener == null:
+		return
+	var held := _opener
+	_opener = null
+	if not closing_box and _opener_screen == screen_name:
+		KeptFocus.give_back(self, held)
 
 
 ## Sends a command the core offered, as it is; a refusal is said in the notices.
@@ -322,14 +343,7 @@ func _follow_post() -> void:
 		when = Format.text(ride, "when_text")
 	if is_up:
 		# The same words and drawings, and what he has just said of it.
-		var focus := get_viewport().gui_get_focus_owner()
-		var key: Variant = focus.get_meta("focus_key") if focus and focus.has_meta("focus_key") else null
-		var content := _post_content(post, _post.get_meta("when") if when.is_empty() else when)
-		_post.set_content(content)
-		if key != null:
-			for node: Control in content.find_children("*", "Button", true, false):
-				if node.get_meta("focus_key", "") == key:
-					node.grab_focus.call_deferred()
+		_post.set_content(_post_content(post, _post.get_meta("when") if when.is_empty() else when))
 		return
 	# What gives way to it is closed as if by the rider: its ride is let go.
 	close_popover()
@@ -616,7 +630,10 @@ func _input(event: InputEvent) -> void:
 			return
 		_drop_close_question()
 	elif key.keycode == KEY_ESCAPE and not key.echo:
-		if popover:
+		var line := get_viewport().gui_get_focus_owner() as LineEdit
+		if line and line.is_editing() and not line.has_meta("escape_passes"):
+			KeptFocus.leave_field(line)
+		elif popover:
 			close_popover()
 		elif screen:
 			screen.escape()

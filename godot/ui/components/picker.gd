@@ -69,8 +69,7 @@ func rebuild() -> void:
 	# A closed dialog may still hear the core before it is freed.
 	if not is_inside_tree():
 		return
-	var focus := get_viewport().gui_get_focus_owner()
-	var had := "" if focus == null or not is_ancestor_of(focus) else str(focus.get_meta("focus_key", ""))
+	var held := KeptFocus.hold(self)
 	_choices.clear()
 	UI.clear(body)
 	for child in footer.get_children():
@@ -94,14 +93,12 @@ func rebuild() -> void:
 	footer.add_child(UI.button("Cancel", "", func() -> void: done.emit()))
 	footer.add_child(use_button)
 	_restyle()
-	_focus.call_deferred(had)
+	_focus.call_deferred(held)
 
 
-func _focus(had: String) -> void:
-	for node in find_children("*", "Button", true, false):
-		if not had.is_empty() and str(node.get_meta("focus_key", "")) == had:
-			(node as Button).grab_focus()
-			return
+func _focus(held: KeptFocus.Held) -> void:
+	if KeptFocus.give_back(self, held):
+		return
 	if _choices.has(selected):
 		(_choices[selected] as Button).grab_focus()
 

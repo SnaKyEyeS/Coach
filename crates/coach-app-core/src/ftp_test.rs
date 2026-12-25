@@ -22,7 +22,7 @@ use crate::efforts::StepSecond;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::prepare::RideChoice;
-use crate::proposals;
+use crate::proposals::{self, ProposalCard};
 use crate::review::by_step;
 use crate::view::format::{clock, day_of_year, power};
 use crate::wire::Span;
@@ -128,9 +128,12 @@ pub struct PastTest {
     pub result: Option<FtpResult>,
     /// The proposal that came of it; none if it confirmed the FTP, or says nothing.
     pub proposal: Option<Id<Proposal>>,
-    /// The FTP it gave: "190 W". None if it says nothing.
+    /// What its figure is, for a row of a list: "FTP 190 → 194 W proposed" while that waits for
+    /// an answer, "FTP 190 → 194 W" once accepted, "FTP 190 → 194 W, declined", "FTP 190 W
+    /// confirmed". The first is the FTP it was ridden with, whatever it is today. None if the
+    /// test says nothing: `outcome` says so.
     pub ftp_text: Option<String>,
-    /// What was proposed: "FTP 190 → 194 W".
+    /// What was proposed: "FTP 190 → 194 W". As above, that is what it changed then.
     pub proposed: Option<String>,
     /// Where that stands.
     pub status: Option<ProposalStatus>,
@@ -208,10 +211,19 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
             (Some(_), Some(card)) => card.status_text.clone(),
             (Some(_), None) => "It confirmed your FTP.".to_owned(),
         };
-        let proposed = card.as_ref().and_then(|card| card.changes.first().cloned());
-        let ftp_text = result.as_ref().map(|result| power(f64::from(result.ftp_w)));
-        let ftp = ftp_text.as_ref().map(|watts| format!("FTP {watts}"));
-        let found = proposed.clone().or(ftp);
+        let ftp_then = ride.data.facts.ftp_w;
+        let found = result.as_ref().map(|result| {
+            let to = power(f64::from(result.ftp_w));
+            match &card {
+                Some(_) if ftp_then > 0 => format!("FTP {ftp_then} → {to}"),
+                _ => format!("FTP {to}"),
+            }
+        });
+        let ftp_text = found.as_ref().map(|found| match &card {
+            Some(card) => format!("{found}{}", became_of(card)),
+            None => format!("{found} confirmed"),
+        });
+        let proposed = found.clone().filter(|_| card.is_some());
         let parts = [
             Some(protocol.name().to_owned()),
             found,
@@ -240,6 +252,17 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
     }
     past.sort_by_key(|(started_at, _)| std::cmp::Reverse(*started_at));
     Ok(past.into_iter().map(|(_, test)| test).collect())
+}
+
+/// What to say of a proposed FTP: whether it is his.
+fn became_of(card: &ProposalCard) -> &'static str {
+    match card.status {
+        ProposalStatus::Pending => " proposed",
+        ProposalStatus::Accepted if card.undone_unix_ms.is_some() => ", undone",
+        ProposalStatus::Accepted => "",
+        ProposalStatus::Declined => ", declined",
+        ProposalStatus::Expired => ", not applied",
+    }
 }
 
 fn is_ftp(change: &Change) -> bool {

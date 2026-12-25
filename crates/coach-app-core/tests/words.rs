@@ -444,9 +444,7 @@ async fn the_plan_and_any_week_of_it_have_their_lines() {
     let week = area(&bench, "plan_week")["week"].clone();
     assert_eq!(week["monday_date"], last["monday_date"]);
     let head = week["head_text"].as_str().unwrap();
-    assert!(
-        head.starts_with(week["title_text"].as_str().unwrap()),
-        "{head}"
-    );
+    let [title, place] = ["title_text", "place_text"].map(|name| week[name].as_str().unwrap());
+    assert!(head.starts_with(&format!("{title} · {place}")), "{head}");
     bench.app.close().await;
 }

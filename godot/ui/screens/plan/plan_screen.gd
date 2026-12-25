@@ -38,6 +38,7 @@ func compose() -> Control:
 	var plan := core.object("plan")
 	var active: Variant = plan.get("active")
 	var back := UI.button("‹ Calendar", "Back", func() -> void: shell.go("home"))
+	back.set_meta("focus_key", "back")
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	if not active:
 		var none := UI.vbox(12, [back, UI.label("No plan is followed", "Title"), _ask_button("")])
@@ -119,6 +120,7 @@ func _side(plan: Dictionary, active: Dictionary) -> Control:
 		# The core's first line of them.
 		var read := UI.button("Read all", "Link", _read_rules.bind(notes), 24)
 		read.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		read.set_meta("focus_key", "read rules")
 		side.add_child(UI.card("The plan's rules",
 			[UI.paragraph(Format.text(active, "notes_start_text"), "SmallMuted", 1.4), read], 6))
 	for one in CoreTypes.PlanState.new(plan).plans:

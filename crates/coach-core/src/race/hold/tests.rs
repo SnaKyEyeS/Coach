@@ -85,6 +85,7 @@ impl Pair {
                     me: 0,
                     riders: &riders,
                     groups: &groups,
+                    slowest_mps: 0.0,
                 },
                 road: &self.road,
                 rolling: Rolling {

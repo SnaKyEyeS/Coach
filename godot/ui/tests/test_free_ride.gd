@@ -191,9 +191,9 @@ func test_the_street_map_goes_to_the_large_one_and_back() -> void:
 	equal(int(sent[-1].width_px), roundi(page.size.x), "in its size")
 
 
-func test_a_page_may_say_what_sort_of_ride_it_is() -> void:
+func test_the_page_says_what_sort_of_ride_it_is() -> void:
 	var stage := await _page("hairpins", "main")
-	check(_find(stage, "Kind") == null, "the free ride page does not")
+	equal((_find(stage, "Kind") as Label).text, "FREE RIDE", "above the title")
 	var route: Dictionary = stage.fixture.object_of("chosen_route").route
 	var view := ChosenRouteView.new(route, stage.shell.core, "", [], "Race")
 	var label := view.find_child("Kind", true, false) as Label

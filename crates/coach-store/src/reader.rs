@@ -77,7 +77,7 @@ impl Raw {
             table: T::TABLE,
             what: T::NAME,
             id: self.id.clone(),
-            sentence: stored::describe(T::NAME, self.key.as_deref(), &self.data),
+            sentence: T::unreadable(self.key.as_deref(), &self.data),
             reason: error.to_string(),
         })
     }

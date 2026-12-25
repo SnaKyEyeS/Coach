@@ -10,8 +10,16 @@ signal upload_answered(id: String, send: bool)
 
 const Self := preload("res://ui/screens/home/session_popover.gd")
 
+## The chart's height follows the window's, between these: what is left over
+## OTHERS is the chart's, so that the rating is reached in a low window.
+const CHART_LOWEST := 90.0
+const CHART_HIGHEST := 200.0
+const OTHERS := 630.0
+
 ## What the rider says of the ride; none if the core offers nothing.
 var _rating: RideRating
+## The chart's plot; none for a ride without power.
+var _plot: Control
 
 
 static func popover(review: Dictionary, id: String) -> Popover:
@@ -25,17 +33,9 @@ static func popover(review: Dictionary, id: String) -> Popover:
 	return layer
 
 
-## Fills the pop-up anew from the area, keeping what is being typed.
+## Fills the pop-up anew from the area.
 static func renew(layer: Popover, review: Dictionary) -> void:
-	var before := layer.find_child("Note", true, false) as TextField
-	var typed: Variant = before.hold() if before else null
-	var had_focus := before != null and before.edit.has_focus()
 	layer.set_content(content(review, layer.get_meta("ride")))
-	var after := layer.find_child("Note", true, false) as TextField
-	if after and typed != null:
-		after.resume(typed)
-	if after and had_focus:
-		after.edit.grab_focus.call_deferred()
 
 
 static func content(review: Dictionary, id: String) -> Control:
@@ -55,6 +55,7 @@ func _init(ride: Dictionary) -> void:
 	add_child(_figures(ride))
 	var chart := _chart(ride)
 	if chart:
+		_plot = chart.get_child(0)
 		add_child(chart)
 	var efforts := _efforts(ride.get("efforts", []))
 	if efforts:
@@ -75,6 +76,16 @@ func _init(ride: Dictionary) -> void:
 	add_child(_actions(ride))
 
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit)
+	_fit()
+
+
+func _fit() -> void:
+	if _plot:
+		_plot.custom_minimum_size.y = clampf(get_viewport_rect().size.y - OTHERS, CHART_LOWEST, CHART_HIGHEST)
+
+
 func _head(ride: Dictionary) -> Control:
 	var swatch := ColorRect.new()
 	swatch.color = Tokens.zone(3)
@@ -89,6 +100,7 @@ func _head(ride: Dictionary) -> Control:
 	hint.add_child(UI.label("Esc", "TinyMuted"))
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
+	close.set_meta("focus_key", "close")
 	var right := UI.hbox(10, [hint, close])
 	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	return UI.hbox(16, [left, right])
@@ -207,6 +219,7 @@ func _unplanned(efforts: Array) -> Control:
 
 func _actions(ride: Dictionary) -> Control:
 	var open := UI.button("Open in intervals.icu", "")
+	open.set_meta("focus_key", "ride page")
 	var page := Format.text(ride, "upload_page")
 	open.disabled = page.is_empty()
 	if page:
@@ -215,6 +228,7 @@ func _actions(ride: Dictionary) -> Control:
 		open.tooltip_text = "This ride is not on intervals.icu."
 	var coach := UI.button("Ask the coach about this ride", "",
 		func() -> void: coach_wanted.emit(str(ride.title)))
+	coach.set_meta("focus_key", "ride coach")
 	var row := UI.flow(10, [open, coach])
 	# How far publishing is, or why it cannot be: said where it is read.
 	var words := str(ride.publication_text)
@@ -223,6 +237,7 @@ func _actions(ride: Dictionary) -> Control:
 			continue
 		var prepare := UI.button(str(offer.label), "", func() -> void: command_wanted.emit(offer.command))
 		prepare.disabled = offer.refused_text != null
+		prepare.set_meta("focus_key", "ride publish")
 		row.add_child(prepare)
 		row.move_child(prepare, 1)
 		# Until it is on its way there, what preparing does is what is to say.

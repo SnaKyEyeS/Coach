@@ -4,6 +4,8 @@ extends Control
 
 const SIZE := 12
 const PAD := 6.0
+## What the chart keeps free of its lines at the top, for the words.
+const HEADROOM := 28.0
 
 var stretch: Dictionary
 
@@ -28,5 +30,5 @@ func _draw() -> void:
 	var wide := Draw.width(words, SIZE) + 2 * PAD
 	# Over the middle of the stretch, and inside the chart.
 	var at := clampf((left + right - wide) / 2.0, 0.0, maxf(size.x - wide, 0.0))
-	Draw.rounded(self, Rect2(at, 5, wide, 20), Tokens.c("card"), 6, Tokens.c("line"))
-	Draw.text(self, Vector2(at + PAD, 19), words, SIZE, Tokens.c("text"))
+	Draw.rounded(self, Rect2(at, 4, wide, 20), Tokens.c("card"), 6, Tokens.c("line"))
+	Draw.text(self, Vector2(at + PAD, 18), words, SIZE, Tokens.c("text"))

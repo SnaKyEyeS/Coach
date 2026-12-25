@@ -1,7 +1,7 @@
 extends VBoxContainer
 ## The FTP tests side by side, the chosen one marked, and the past ones under
 ## them. It stands on the left of the page before the ride, in the place of the
-## workout. `page` is `preparation.test_page`, `past` is `rider.past_tests`.
+## workout. `page` is `preparation.test_page`.
 
 ## An offer's command, to be sent as it is.
 signal command_wanted(command: Variant)
@@ -11,10 +11,11 @@ signal back_wanted
 
 
 ## `narrow` puts the cards one under the other; `low` draws them flatter.
-func _init(page: Dictionary, past: Array, narrow: bool, low: bool) -> void:
+func _init(page: Dictionary, narrow: bool, low: bool) -> void:
 	name = "FtpChoice"
 	add_theme_constant_override("separation", 10 if low else 12)
 	var back := UI.button("‹ Calendar", "Back", func() -> void: back_wanted.emit())
+	back.set_meta("focus_key", "back")
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_child(back)
 	add_child(UI.vbox(2, [UI.paragraph("FTP test", "H1", 1.2),
@@ -25,6 +26,7 @@ func _init(page: Dictionary, past: Array, narrow: bool, low: bool) -> void:
 	for test: Dictionary in page.tests:
 		cards.add_child(UI.expand(_card(test, low)))
 	add_child(cards)
+	var past: Array = page.get("past_tests", [])
 	if not past.is_empty():
 		add_child(_past(past))
 

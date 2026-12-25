@@ -1,8 +1,8 @@
 class_name RideMenu
 extends VBoxContainer
 ## The ways into a ride from any screen, as the core offers them
-## (`preparation.ride_offers`): the session that is next, a free ride, a workout
-## of the rider's choosing. It says what was picked; the shell carries it out.
+## (`preparation.ride_offers`): the session that is next, a free ride, a race, the
+## FTP test, a workout of the rider's choosing. It says what was picked; the shell carries it out.
 
 ## A ride to prepare, as the core's `choose` takes it.
 signal picked(choice: Variant)
@@ -29,7 +29,7 @@ func _entry(offer: CoreTypes.Offer) -> void:
 	if offer.about_text != null:
 		add_child(UI.label(str(offer.about_text), "SmallMuted"))
 	var ride: Variant = null if offer.command == null else offer.command.choose.ride
-	var button := UI.button(offer.label + ("…" if ride == null else ""), "Primary" if offer.is_advised else "Quiet",
+	var button := UI.button(offer.label, "Primary" if offer.is_advised else "Quiet",
 		func() -> void:
 			if ride == null:
 				workouts_wanted.emit()

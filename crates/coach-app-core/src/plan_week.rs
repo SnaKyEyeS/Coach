@@ -35,7 +35,8 @@ pub struct OpenWeek {
     /// What that is for.
     pub phase_notes: Option<String>,
     /// The week, its phase and what that is for, in a line: "This week · Restart: Back to riding
-    /// four times a week."
+    /// four times a week."; of another one with its place: "1 Feb to 7 Feb · Week 9 of 17 ·
+    /// Build: ..."
     pub head_text: String,
     /// Its days with their sessions and rides, as in the calendar.
     pub days: Vec<Day>,
@@ -81,14 +82,20 @@ fn week(core: &Core, reader: &Reader<'_>, date: Option<Date>) -> Result<Option<O
     } else {
         days(first, first.saturating_add(6.days()))
     };
+    let place_text = format!("Week {} of {}", index + 1, plan.weeks.len());
+    let which = if first == monday(today) {
+        title_text.clone()
+    } else {
+        format!("{title_text} · {place_text}")
+    };
     let of_phase = phase.map(|phase| match &*phase.notes {
         "" => format!(" · {}", phase.name),
         notes => format!(" · {}: {notes}", phase.name),
     });
     Ok(Some(OpenWeek {
-        head_text: format!("{title_text}{}", of_phase.unwrap_or_default()),
+        head_text: format!("{which}{}", of_phase.unwrap_or_default()),
         title_text,
-        place_text: format!("Week {} of {}", index + 1, plan.weeks.len()),
+        place_text,
         phase_name: phase.map(|phase| phase.name.clone()),
         phase_notes: phase.map(|phase| phase.notes.clone()),
         monday_date: first,

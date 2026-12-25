@@ -108,6 +108,13 @@ static func preparation(core: Node) -> PreparationState:
 	return null if from.is_empty() else PreparationState.new(from)
 
 
+## The race that is prepared.
+## Null before the core has said it.
+static func race_setup(core: Node) -> RaceSetupState:
+	var from: Dictionary = core.object("race_setup")
+	return null if from.is_empty() else RaceSetupState.new(from)
+
+
 ## The proposals.
 ## Null before the core has said it.
 static func proposals(core: Node) -> ProposalsState:
@@ -296,6 +303,8 @@ class Action:
 	const WRITE_NOTE := "write_note"
 	## Ride without a plan, as he likes.
 	const RIDE_FREE := "ride_free"
+	## Ride a race against simulated riders.
+	const RIDE_RACE := "ride_race"
 	## Ride an FTP test.
 	const RIDE_TEST := "ride_test"
 	## Ride a workout. Which one is to be asked for: they are in the library.
@@ -370,7 +379,8 @@ class Action:
 	const REMEMBER := "remember"
 	## Use a device for this.
 	const USE_AS := "use_as"
-	## Give it another name. The name is to be asked for: `name_device`, `annotate_ride`.
+	## Give it another name. The name is to be asked for: `name_device`, `annotate_ride`,
+	## `edit_race_bot`.
 	const RENAME := "rename"
 	## Take the load off a trainer.
 	const RELEASE := "release"
@@ -409,6 +419,10 @@ class Action:
 	const SWITCH_POWER := "switch_power"
 	## Match the trainer to the power meter, or stop that.
 	const MATCH := "match"
+	## Put one more there: a rider in a race, an attack.
+	const ADD := "add"
+	## Let chance decide anew.
+	const SHUFFLE := "shuffle"
 	## End the ride and keep it.
 	const SAVE := "save"
 	## End the ride and delete it.
@@ -626,6 +640,14 @@ class KindWord:
 	const COURSE := "course"
 
 
+## What a `RaceMark` is.
+class MarkKind:
+	## A lap begins.
+	const LAP := "lap"
+	## Somebody attacks.
+	const ATTACK := "attack"
+
+
 ## What the matching of trainer and power meter does.
 class MatchingWord:
 	## The trainer is matched to the power meter.
@@ -768,7 +790,7 @@ class ReviewStage:
 
 
 ## Which page a ride has before it, in the words of `choose`. There are few of them, and what
-## makes the ride hard is not among them: that is `KindWord`. A race will be the third.
+## makes the ride hard is not among them: that is `KindWord`.
 class RidePage:
 	## A workout with targets.
 	const WORKOUT := "workout"
@@ -776,6 +798,8 @@ class RidePage:
 	const FTP_TEST := "ftp_test"
 	## A ride without targets, along whatever road.
 	const FREE := "free"
+	## A race against simulated riders.
+	const RACE := "race"
 
 
 ## What became of a ride.
@@ -854,6 +878,20 @@ class Steepness:
 	const HARD := "hard"
 	## 9 % and more.
 	const STEEP := "steep"
+
+
+## How a bot rides.
+class Style:
+	## Evenly, taking its turn in the wind.
+	const STEADY := "steady"
+	## Waits for the climbs.
+	const CLIMBER := "climber"
+	## Waits for the finish.
+	const SPRINTER := "sprinter"
+	## Tries to get away.
+	const ATTACKER := "attacker"
+	## Stays behind others.
+	const WHEEL_SUCKER := "wheel_sucker"
 
 
 ## What became of the trainer.
@@ -973,6 +1011,36 @@ class AlertText:
 	var text: String:
 		get:
 			return raw["text"]
+
+
+## A whole number that is made smaller or larger step by step.
+class Amount:
+	extends Read
+
+	## It.
+	var value: int:
+		get:
+			return int(raw["value"])
+
+	## It in words: "3 laps".
+	var value_text: String:
+		get:
+			return raw["value_text"]
+
+	## The lowest value.
+	var min: int:
+		get:
+			return int(raw["min"])
+
+	## The highest value.
+	var max: int:
+		get:
+			return int(raw["max"])
+
+	## Its unit; empty if it has none.
+	var unit: String:
+		get:
+			return raw["unit"]
 
 
 ## A bicycle, real or virtual: what decides how fast a power takes it.
@@ -1453,8 +1521,8 @@ class ChosenRide:
 		get:
 			return raw["kind_text"]
 
-	## Which page it has before it: that of a workout, of an FTP test, or of a free ride. A word of
-	## `RidePage`.
+	## Which page it has before it: that of a workout, of an FTP test, of a free ride, or of a race.
+	## A word of `RidePage`.
 	var page: String:
 		get:
 			return raw["page"]
@@ -2364,8 +2432,9 @@ class FigureLine:
 		get:
 			return raw["name"]
 
-	## Its value, in the unit of its words; a time in seconds.
-	var value: float:
+	## Its value, in the unit of its words; a time in seconds. None as long as it is not known: the
+	## words say so. A float, or null.
+	var value: Variant:
 		get:
 			return raw["value"]
 
@@ -4075,7 +4144,8 @@ class OpenWeek:
 			return raw["phase_notes"]
 
 	## The week, its phase and what that is for, in a line: "This week · Restart: Back to riding
-	## four times a week."
+	## four times a week."; of another one with its place: "1 Feb to 7 Feb · Week 9 of 17 · Build:
+	## ..."
 	var head_text: String:
 		get:
 			return raw["head_text"]
@@ -4140,12 +4210,16 @@ class PastTest:
 		get:
 			return raw["proposal"]
 
-	## The FTP it gave: "190 W". None if it says nothing. A text, or null.
+	## What its figure is, for a row of a list: "FTP 190 → 194 W proposed" while that waits for an
+	## answer, "FTP 190 → 194 W" once accepted, "FTP 190 → 194 W, declined", "FTP 190 W confirmed".
+	## The first is the FTP it was ridden with, whatever it is today. None if the test says nothing:
+	## `outcome` says so. A text, or null.
 	var ftp_text: Variant:
 		get:
 			return raw["ftp_text"]
 
-	## What was proposed: "FTP 190 → 194 W". A text, or null.
+	## What was proposed: "FTP 190 → 194 W". As above, that is what it changed then. A text, or
+	## null.
 	var proposed: Variant:
 		get:
 			return raw["proposed"]
@@ -4750,6 +4824,12 @@ class ProposalCard:
 				all.append(ZoneRange.new(one))
 			return all
 
+	## What those are, which depends on what became of the proposal: "Zones if you accept". None
+	## without any. A text, or null.
+	var power_zones_after_text: Variant:
+		get:
+			return raw["power_zones_after_text"]
+
 	## When it is no longer worth deciding on. An int, or null. Old: read
 	## `ProposalCard.expires_unix_ms`.
 	var expires_at_unix_ms: Variant:
@@ -4925,6 +5005,333 @@ class PublicationQuestion:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+
+## An attack that is planned.
+class RaceAttack:
+	extends Read
+
+	## What commands name it by. It stays when the attack is moved or changed, and no other one ever
+	## has it.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Where it starts, in metres from the beginning of the course; none if this road has no such
+	## place. A float, or null.
+	var at_m: Variant:
+		get:
+			return raw["at_m"]
+
+	## That in words: "Lap 2, climb 1", "2.4 km to go".
+	var at_text: String:
+		get:
+			return raw["at_text"]
+
+	## How long it lasts.
+	var duration: Span:
+		get:
+			return Span.new(raw["duration"])
+
+	## The lengths to choose from.
+	var durations: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["durations"]:
+				all.append(Offer.new(one))
+			return all
+
+	## How hard it is, in percent of the FTP of the one who attacks.
+	var strength_percent: float:
+		get:
+			return raw["strength_percent"]
+
+	## That in words: "160 % of Anna's own FTP".
+	var strength_text: String:
+		get:
+			return raw["strength_text"]
+
+	## How hard it can be, to choose from.
+	var strengths: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["strengths"]:
+				all.append(Offer.new(one))
+			return all
+
+	## It on a button: "Lap 2, climb 1 · 1 min".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Why it is left out of the race. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+	## What can be done with it: take it out.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
+## A simulated rider before the race.
+class RaceBot:
+	extends Read
+
+	## What commands name him by, whatever he is called. Nobody else ever has it.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## His name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How he rides. A word of `Style`.
+	var style: String:
+		get:
+			return raw["style"]
+
+	## That in words: "Wheel sucker".
+	var style_text: String:
+		get:
+			return raw["style_text"]
+
+	## The styles to choose from.
+	var styles: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["styles"]:
+				all.append(Offer.new(one))
+			return all
+
+	## How strong he is, in percent of the rider's FTP, and beside it for his own mass, if that is
+	## known: "98 % · 4.1 W/kg".
+	var level: Amount:
+		get:
+			return Amount.new(raw["level"])
+
+	## His FTP; none as long as the rider has none. A float, or null.
+	var ftp_w: Variant:
+		get:
+			return raw["ftp_w"]
+
+	## His body mass in kg: "55 kg", or "as you". If the rider has not said his own, that is the
+	## usual one that every ride takes then, as `preparation.remarks` says.
+	var mass: Amount:
+		get:
+			return Amount.new(raw["mass"])
+
+	## Gives him the body mass of the rider; chosen as long as he has none of his own.
+	var mass_as_you: Offer:
+		get:
+			return Offer.new(raw["mass_as_you"])
+
+	## The attacks planned for him, in the order of the road, and those that have no place on it
+	## last; none is shown as long as the road cannot be read.
+	var attacks: Array[RaceAttack]:
+		get:
+			var all: Array[RaceAttack] = []
+			for one: Dictionary in raw["attacks"]:
+				all.append(RaceAttack.new(one))
+			return all
+
+	## What can be done with him: one more attack, another name, take him out.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
+## Something along the profile of a race.
+class RaceMark:
+	extends Read
+
+	## Which; that of an attack is its own.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Where it is, in metres from the beginning of the course.
+	var at_m: float:
+		get:
+			return raw["at_m"]
+
+	## That in words.
+	var at_text: String:
+		get:
+			return raw["at_text"]
+
+	## What stands beside it: "Anna", "Lap 2".
+	var label: String:
+		get:
+			return raw["label"]
+
+	## What it is. A word of `MarkKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## Whether it can be put elsewhere: `move_race_attack`.
+	var is_movable: bool:
+		get:
+			return raw["is_movable"]
+
+
+## A race before it is ridden, on the road that is chosen.
+class RaceSetup:
+	extends Read
+
+	## It in a line: "Race against 11 riders at 90 to 105 % of your FTP, a few planned attacks".
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## The laps. On a road that is no loop there is one, "Start to finish"; none if the road cannot
+	## be read. May be null.
+	var laps: Amount:
+		get:
+			var value: Variant = raw["laps"]
+			return Amount.new(value) if value is Dictionary else null
+
+	## Whether the end of the road is its start, so that the laps can be chosen.
+	var is_loop: bool:
+		get:
+			return raw["is_loop"]
+
+	## From the start to the finish, over all laps; none if the road cannot be read. A float, or
+	## null.
+	var length_m: Variant:
+		get:
+			return raw["length_m"]
+
+	## About how long it takes the rider; none as long as that is not known. May be null.
+	var duration: Span:
+		get:
+			var value: Variant = raw["duration"]
+			return Span.new(value) if value is Dictionary else null
+
+	## The figures of the whole race, in the order they are shown: distance, climbing, time,
+	## steepest 100 m, climbs. As long as the time is not known its words say so, and it has no
+	## value. There are none if the road cannot be read.
+	var figures: Array[FigureLine]:
+		get:
+			var all: Array[FigureLine] = []
+			for one: Dictionary in raw["figures"]:
+				all.append(FigureLine.new(one))
+			return all
+
+	## What stands at the start of its profile: "0 km"; none if the road cannot be read. A text, or
+	## null.
+	var start_text: Variant:
+		get:
+			return raw["start_text"]
+
+	## What stands at its end: "28.8 km". A text, or null.
+	var end_text: Variant:
+		get:
+			return raw["end_text"]
+
+	## How many riders there are besides the rider.
+	var bot_count: Amount:
+		get:
+			return Amount.new(raw["bot_count"])
+
+	## How strong they are, to choose from. None is chosen once they were changed by hand.
+	var levels: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["levels"]:
+				all.append(Offer.new(one))
+			return all
+
+	## How strong the weakest is, in percent of the rider's FTP.
+	var level_min_percent: float:
+		get:
+			return raw["level_min_percent"]
+
+	## How strong the strongest is.
+	var level_max_percent: float:
+		get:
+			return raw["level_max_percent"]
+
+	## Both in words: "90 to 105 % of your FTP".
+	var level_text: String:
+		get:
+			return raw["level_text"]
+
+	## How lively the racing is, to choose from. None is chosen once it was changed by hand.
+	var tempers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["tempers"]:
+				all.append(Offer.new(one))
+			return all
+
+	## How many attacks are planned that take place on this road; none if it cannot be read. An int,
+	## or null.
+	var attack_count: Variant:
+		get:
+			var value: Variant = raw["attack_count"]
+			return null if value == null else int(value)
+
+	## That in words: "2 planned". A text, or null.
+	var attack_count_text: Variant:
+		get:
+			return raw["attack_count_text"]
+
+	## The riders.
+	var bots: Array[RaceBot]:
+		get:
+			var all: Array[RaceBot] = []
+			for one: Dictionary in raw["bots"]:
+				all.append(RaceBot.new(one))
+			return all
+
+	## What stands along the profile, in the order of the road: where a lap begins, and where an
+	## attack does.
+	var marks: Array[RaceMark]:
+		get:
+			var all: Array[RaceMark] = []
+			for one: Dictionary in raw["marks"]:
+				all.append(RaceMark.new(one))
+			return all
+
+	## Whether the riders or their attacks were changed by hand.
+	var is_customized: bool:
+		get:
+			return raw["is_customized"]
+
+	## What can be done: one more rider, the same race with other events.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+	## What is wrong with it on this road. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+
+## The race that is prepared.
+class RaceSetupState:
+	extends Read
+
+	## It; none unless a race is chosen as the next ride. May be null.
+	var race: RaceSetup:
+		get:
+			var value: Variant = raw["race"]
+			return RaceSetup.new(value) if value is Dictionary else null
 
 
 ## How far the workout that is chosen gets on a route.
@@ -6111,7 +6518,7 @@ class RiderState:
 				all.append(TestOffer.new(one))
 			return all
 
-	## The tests that were ridden, the latest first.
+	## The tests that were ridden, the latest first. Old: read `TestPage::past_tests`.
 	var past_tests: Array[PastTest]:
 		get:
 			var all: Array[PastTest] = []
@@ -7252,6 +7659,14 @@ class TestPage:
 			var all: Array[TestCard] = []
 			for one: Dictionary in raw["tests"]:
 				all.append(TestCard.new(one))
+			return all
+
+	## Those that were ridden, the latest first, each with the offer that opens its ride.
+	var past_tests: Array[PastTest]:
+		get:
+			var all: Array[PastTest] = []
+			for one: Dictionary in raw["past_tests"]:
+				all.append(PastTest.new(one))
 			return all
 
 

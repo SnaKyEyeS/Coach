@@ -187,6 +187,10 @@ impl SyncTarget for IntervalsIcu {
         Some(self)
     }
 
+    fn activity_source(&self) -> Option<&dyn ActivitySource> {
+        Some(self)
+    }
+
     fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
         let mut query = vec![("name", ride.name), ("external_id", ride.external_id)];
         if !ride.description.is_empty() {

@@ -146,7 +146,6 @@ func _body(rider: Dictionary) -> Control:
 
 
 func _power(rider: Dictionary) -> Control:
-	var ftp: Variant = _figure(rider, "ftp_w")
 	var words := UI.vbox(6)
 	words.alignment = BoxContainer.ALIGNMENT_END
 	for line in ["ftp_text", "watts_per_kg_text"]:
@@ -157,19 +156,15 @@ func _power(rider: Dictionary) -> Control:
 	UI.expand(words, 3.0)
 	var row := UI.hbox(16, [field, words])
 	var test: Variant = rider.get("test_offer")
-	if ftp and test is Dictionary:
+	if test is Dictionary:
 		var way := UI.button(str(test.label), "", _take_test.bind(test.command), 32)
 		way.disabled = test.refused_text != null
 		way.tooltip_text = Format.text(test, "refused_text")
 		way.size_flags_vertical = Control.SIZE_SHRINK_END
 		row.add_child(way)
 	var parts: Array = [row]
-	if not ftp:
-		for one: Dictionary in rider.get("tests", []):
-			if one.protocol == "ramp" and one.get("unavailable") == null:
-				var ride := UI.button("Ride the ramp test", "", _ride_test.bind("ramp"))
-				parts.append(UI.vbox(8, [UI.paragraph("Not known? The ramp test measures it (%s)." % Format.span(one.get("duration")), "Muted"),
-					UI.hbox(0, [ride])]))
+	if test is Dictionary and Format.text(test, "about_text"):
+		parts.append(UI.paragraph(Format.text(test, "about_text"), "Muted"))
 	var zones: Array = rider.get("power_zones", [])
 	if not zones.is_empty():
 		var bar := UI.hbox(3)
@@ -185,10 +180,6 @@ func _power(rider: Dictionary) -> Control:
 			bar.add_child(UI.expand(column))
 		parts.append(bar)
 	return UI.card("Power", parts, 14, "CardRoomy")
-
-
-func _ride_test(protocol: String) -> void:
-	await _take_test({"choose": {"ride": {"ftp_test": protocol}}})
 
 
 ## To the page of the tests, which is the page before riding one.

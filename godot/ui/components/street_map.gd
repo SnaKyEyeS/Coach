@@ -113,6 +113,7 @@ func _show() -> void:
 	var map: Variant = core.object("route_map").get("map")
 	var mine: bool = not _held() and map != null and str(map.route_id) == route_id
 	_sheet.map = CoreTypes.MappedRoute.new(map) if mine else null
+	_sheet.ends = _plain.ends
 	_sheet.visible = mine
 	_plain.visible = not mine
 	_sheet.queue_redraw()
@@ -121,6 +122,7 @@ func _show() -> void:
 ## The picture the core describes, stretched over the control.
 class Sheet extends Control:
 	var map: CoreTypes.MappedRoute
+	var ends := RouteMap.Ends.UNMARKED
 
 	## Tiles read so far, by path.
 	static var _tiles := {}
@@ -158,6 +160,8 @@ class Sheet extends Control:
 			draw_circle(road[0], 5.0, paper, true, -1.0, true)
 			draw_circle(road[0], 5.0, ink, false, 2.0, true)
 		_draw_landmarks(paper, ink)
+		if road.size() > 1:
+			_draw_ends(road[0], road[road.size() - 1], paper, ink)
 		_draw_scale(paper, ink)
 		var said: Variant = map.problem_text
 		if said != null:
@@ -171,6 +175,16 @@ class Sheet extends Control:
 			draw_rect(box, Color(paper, 0.85))
 			draw_string(font, box.position + Vector2(6, small + 2), str(map.attribution_text),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, small, ink)
+
+	func _draw_ends(start: Vector2, finish: Vector2, paper: Color, ink: Color) -> void:
+		match ends:
+			RouteMap.Ends.LOOP:
+				_words(start + Vector2(8, 16), "Start and finish", paper, ink)
+			RouteMap.Ends.ONE_WAY:
+				draw_rect(Rect2(finish, Vector2.ZERO).grow(6.0), paper)
+				draw_rect(Rect2(finish, Vector2.ZERO).grow(4.0), ink)
+				_words(start + Vector2(8, 16), "Start", paper, ink)
+				_words(finish + Vector2(-20, 18), "Finish", paper, ink)
 
 	func _words(at: Vector2, words: String, paper: Color, ink: Color) -> void:
 		var font := Fonts.face("medium")

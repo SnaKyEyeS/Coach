@@ -8,13 +8,15 @@ use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
-    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp,
-    LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile, PlanSession,
-    PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal,
-    ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus,
-    SettingChange, Sex, Source, Speaker, SyncOperation, SyncState, WorkoutOrigin, WorkoutRef,
-    ZoneBasis,
+    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, KeptAttack,
+    KeptBot, LastRace, LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile,
+    PlanSession, PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry,
+    ProfileValue, Proposal, ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts,
+    RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation, SyncState,
+    WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
+use coach_core::race::plan::{Attack, AttackStart, Style};
+use coach_core::race::presets::{FieldLevel, Preset, Temper};
 use coach_core::sample::Capability;
 use coach_core::workout::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
 use jiff::Timestamp;
@@ -39,6 +41,43 @@ fn put<T: Entity>(
 ) -> Result<(), Error> {
     writer.create_as(id::<T>(name), source, data)?;
     Ok(())
+}
+
+/// A race with riders of every style and every start of an attack.
+pub(super) fn last_race() -> LastRace {
+    let starts = [
+        AttackStart::DistanceM(9000.0),
+        AttackStart::BeforeFinishM(2400.0),
+        AttackStart::Climb(3),
+    ];
+    let attacks = starts.iter().zip(3..).map(|(start, number)| KeptAttack {
+        id: format!("a{number}"),
+        attack: Attack {
+            start: *start,
+            strength_percent_own_ftp: 160.0,
+            duration_s: 45,
+        },
+    });
+    let mut attacks: Vec<KeptAttack> = attacks.collect();
+    let bots = Style::ALL.iter().zip(1..).map(|(style, number)| KeptBot {
+        id: format!("r2-{number}"),
+        name: style.label().to_owned(),
+        level_percent: 90.0 + f64::from(number),
+        mass_kg: Some(55.0),
+        style: *style,
+        attacks: core::mem::take(&mut attacks),
+    });
+    LastRace {
+        preset: Preset {
+            level: FieldLevel::Even,
+            temper: Temper::Mixed,
+        },
+        is_customized: true,
+        seed: 7,
+        laps: 3,
+        last_number: 5,
+        bots: bots.collect(),
+    }
 }
 
 /// A variant that is new does not compile here: put one into the samples, then name it.
@@ -600,6 +639,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         };
         put(writer, &format!("sync {index}"), App, state)?;
     }
+    put(writer, "last race", User, last_race())?;
     for spec in settings::ALL {
         writer.set_setting(User, spec.key, &spec.default_value())?;
     }

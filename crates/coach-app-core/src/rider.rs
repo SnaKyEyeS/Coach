@@ -66,7 +66,8 @@ pub struct RiderState {
     pub next_test: Option<NextTest>,
     /// The FTP tests there are, and which of them can be ridden.
     pub tests: Arc<[TestOffer]>,
-    /// The tests that were ridden, the latest first.
+    /// The tests that were ridden, the latest first. Old: read
+    /// [`TestPage::past_tests`](crate::prepare::TestPage::past_tests).
     pub past_tests: Arc<[PastTest]>,
 }
 

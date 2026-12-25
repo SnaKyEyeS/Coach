@@ -2,7 +2,10 @@ class_name Popover
 extends Control
 ## A dialog above a darkened page, in the middle of the window, at most `width`
 ## wide; or, as a menu, under the button that opened it, the page left as it is
-## (`drop_from`). Escape and a click beside it close it.
+## (`drop_from`). Escape and a click beside it close it. The keyboard is in it
+## while it is up: on what its content chooses, else on the box itself, from
+## which Tab and the arrows go to the first or the last control; neither leads
+## out of it. Who had the keyboard before gets it back (see `Shell`).
 
 ## A click beside it; the shell closes it then.
 signal close_requested
@@ -20,6 +23,8 @@ var _scrim := Button.new()
 var _corner := Vector2.INF
 ## Keeps the content clear of the scroll bar while there is one.
 var _gutter := MarginContainer.new()
+## Where the keyboard was in here last.
+var _had: Control
 
 
 func _init(content: Control, width := 960.0) -> void:
@@ -41,12 +46,66 @@ func _init(content: Control, width := 960.0) -> void:
 	_add(content)
 	_panel.add_child(_scroll)
 	_panel.name = "Panel"
+	_panel.focus_mode = Control.FOCUS_CLICK
 	add_child(_panel)
 	resized.connect(_place)
 
 
 func _ready() -> void:
 	_place.call_deferred()
+	get_viewport().gui_focus_changed.connect(_on_focus)
+	# After the content has said where it wants it.
+	_take_focus.call_deferred()
+
+
+func _holds(control: Control) -> bool:
+	return control != null and (control == _panel or _panel.is_ancestor_of(control))
+
+
+func _take_focus() -> void:
+	if is_inside_tree() and not _holds(get_viewport().gui_get_focus_owner()):
+		_panel.grab_focus()
+
+
+## The keyboard that has strayed to the page behind is brought back.
+func _on_focus(control: Control) -> void:
+	if _holds(control):
+		_had = control
+	else:
+		_bring_back.call_deferred()
+
+
+func _bring_back() -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or _holds(get_viewport().gui_get_focus_owner()):
+		return
+	if is_instance_valid(_had) and _had.is_visible_in_tree():
+		_had.grab_focus()
+	else:
+		_panel.grab_focus()
+
+
+## Tab goes round inside: past the last control comes the first. From the box
+## the arrows lead in as well.
+func _input(event: InputEvent) -> void:
+	var on_box := get_viewport().gui_get_focus_owner() == _panel
+	var forwards := event.is_action_pressed("ui_focus_next", true, true) \
+		or on_box and (event.is_action_pressed("ui_down", true) or event.is_action_pressed("ui_right", true))
+	var backwards := event.is_action_pressed("ui_focus_prev", true, true) \
+		or on_box and (event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_left", true))
+	if not forwards and not backwards:
+		return
+	var all := _panel.find_children("*", "Control", true, false).filter(func(one: Control) -> bool:
+		return one.focus_mode == Control.FOCUS_ALL and one.is_visible_in_tree() and not one is ScrollBar \
+			and not (one is BaseButton and (one as BaseButton).disabled))
+	get_viewport().set_input_as_handled()
+	if all.is_empty():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var at := all.find(focus)
+	var to := 0 if forwards else all.size() - 1
+	if at >= 0:
+		to = posmod(at + (1 if forwards else -1), all.size())
+	(all[to] as Control).grab_focus()
 
 
 ## Hangs it as a menu whose top right corner is at `corner`.
@@ -57,10 +116,19 @@ func drop_from(corner: Vector2) -> void:
 		_scrim.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 
+## Puts `content` in the place of what was there; the keyboard stays where it
+## was, and so does what is scrolled.
 func set_content(content: Control) -> void:
+	var held: KeptFocus.Held = KeptFocus.hold(self) if is_inside_tree() else null
+	var scrolled := _scroll.scroll_vertical
 	UI.clear(_gutter)
 	_add(content)
+	# Where it was is gone: the box has it, so that it does not leave the pop-up.
+	if held and not KeptFocus.give_back(self, held):
+		_panel.grab_focus()
 	_place.call_deferred()
+	# After placing: the focus taken above would scroll an unplaced content.
+	_scroll.set_deferred("scroll_vertical", scrolled)
 
 
 func _add(content: Control) -> void:

@@ -15,7 +15,7 @@ use super::{Place, Prepared, RideChoice};
 use crate::app::{Core, lock};
 use crate::command::Command;
 use crate::context::CourseChoice;
-use crate::course;
+use crate::course::{self, UNREADABLE};
 use crate::error::{AppError, Result};
 use crate::library::remove_route;
 use crate::offer::{Action, Offer};
@@ -26,7 +26,6 @@ use crate::worlds;
 const FLAT: &str = "flat";
 const FLAT_NAME: &str = "Flat road";
 const NO_WORLD: &str = "No world";
-const UNREADABLE: &str = "The file of this route cannot be read.";
 /// The identifier of the only route a world has today.
 const MAIN: &str = "main";
 
@@ -111,7 +110,11 @@ impl Previews {
         if let Some((_, known)) = self.known.iter().find(|(known, _)| *known == id) {
             return known.clone();
         }
-        let read = course::load(core, &CourseChoice::Library(id));
+        let choice = CourseChoice::Library(id);
+        let read = course::load(core, &choice);
+        if let Err(error) = &read {
+            course::unreadable(core, &choice, error);
+        }
         let known = read.ok().map(|loaded| Known {
             preview: loaded.preview(),
             course: loaded.course,

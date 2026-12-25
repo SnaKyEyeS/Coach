@@ -91,6 +91,12 @@ pub(super) const ANSWERED_WITHIN: f64 = 25.0;
 pub(in crate::race) const BESIDE_THE_BUNCH: f64 = 1.6;
 /// How much slower than the bunch he is. A little: he has to get up to its speed again.
 pub(super) const FALLING_BACK: f64 = 0.6;
+/// Whoever goes with less than this share of one's own speed in the wind, and does not get
+/// faster, is no wheel but in the way. The best shelter saves a third of the power, which is
+/// worth an eighth of the speed, so one is better off alone long before; the rest is patience
+/// with one who eases off for a moment. On a level road he may freewheel for six
+/// seconds or more.
+pub(in crate::race) const TOO_SLOW: f64 = 0.80;
 /// How much faster than the bunch one is who comes to its front.
 pub(super) const COMING_THROUGH: f64 = 1.0;
 /// How far behind the foremost one rides who works beside him.
