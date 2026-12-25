@@ -29,6 +29,23 @@ class Stretch extends RefCounted:
 		ramp = colour
 
 
+## A group of a race, but the rider's own: where its first is, in metres since
+## the start of the ride.
+class Group extends RefCounted:
+	var place := 0.0
+	var colour := Color.TRANSPARENT
+	var radius := 0.0
+
+	func _init(at_place := 0.0, shade := Color.TRANSPARENT, size_of := 0.0) -> void:
+		place = at_place
+		colour = shade
+		radius = size_of
+
+
+## The groups of a race, and the colour of the rider's own dot, which then
+## stands where his line would; transparent in a ride that is none.
+var groups: Array[Group] = []
+var own_colour := Color.TRANSPARENT
 ## Altitudes every `spacing` metres; the last one is at the end of the road.
 var altitudes := PackedFloat32Array()
 var spacing := 10.0
@@ -156,7 +173,10 @@ func paint() -> void:
 		_paint_gradients()
 		_paint_hairline()
 	_paint_flags()
-	_paint_rider()
+	if own_colour.a > 0.0:
+		_paint_race()
+	else:
+		_paint_rider()
 	_paint_ends()
 	if middle:
 		write(at(plot().get_center().x, HEIGHT - 17.0), middle, 14, Tokens.ride("soft"), "regular",
@@ -233,6 +253,48 @@ func _paint_rider() -> void:
 	draw_line(top, bottom, Tokens.ride("line"), px(2))
 	draw_circle(centre * k, px(DOT), Tokens.ride("dot_edge"), true, -1.0, true)
 	draw_circle(centre * k, px(5.5), Tokens.ride("line"), true, -1.0, true)
+
+
+## The dots of the groups that the window holds, the nearest to the rider first:
+## {centre, lift, radius, colour}, in design units. One that would lie on another,
+## or on the rider's, stands a step higher.
+func group_dots() -> Array:
+	var list := []
+	var own := dot()
+	var taken: Array[Vector2] = [Vector2(own.x, 0.0)]
+	var nearest := groups.duplicate()
+	nearest.sort_custom(func(a: Group, b: Group) -> bool: return absf(a.place - now) < absf(b.place - now))
+	for group: Group in nearest:
+		var place := group.place
+		# On a road that repeats, one a lap ahead or behind is where the road has him.
+		if is_repeating and length > 0.0 and (place < from or place > to):
+			place = from + fposmod(place - from, length)
+		if place < from or place > to:
+			continue
+		var centre := Vector2(x_of(place), y_of_altitude(altitude(place)))
+		var lift := 0.0
+		while taken.any(func(one: Vector2) -> bool: return absf(one.x - centre.x) < 13.0 and absf(one.y - lift) < 13.0):
+			lift += 15.0
+		taken.append(Vector2(centre.x, lift))
+		list.append({"centre": centre, "lift": lift, "radius": group.radius, "colour": group.colour})
+	return list
+
+
+## A race's riders on the road: a dot a group, the rider's own the largest.
+func _paint_race() -> void:
+	for one: Dictionary in group_dots():
+		var centre: Vector2 = one.centre - Vector2(0, one.lift)
+		if one.lift > 0.0:
+			draw_line(one.centre * k, centre * k, ink("ink"), px(1.5))
+		draw_circle(centre * k, px(one.radius + 2.0), Tokens.ride("shade"), true, -1.0, true)
+		draw_circle(centre * k, px(one.radius + 0.5), ink("ink"), true, -1.0, true)
+		draw_circle(centre * k, px(one.radius - 0.5), one.colour, true, -1.0, true)
+	var own := dot()
+	if own.x < 0.0:
+		return
+	draw_circle(own * k, px(14.0), Tokens.ride("shade"), true, -1.0, true)
+	draw_circle(own * k, px(12.5), ink("ink"), true, -1.0, true)
+	draw_circle(own * k, px(9.5), own_colour, true, -1.0, true)
 
 
 ## The whole lap or road as a low shape, with the window marked on it.

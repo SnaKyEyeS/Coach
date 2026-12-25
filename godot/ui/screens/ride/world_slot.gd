@@ -14,6 +14,10 @@ signal settled
 const SCENE := "res://world/world_view.tscn"
 ## The field of a world's `world.json` with the colour of the panels over it.
 const COLOUR_FIELD := "panel_colour"
+## A race's camera: metres right of and above the world's own, so that the wheel
+## the rider follows is not hidden behind him. The world takes it only while it
+## has riders, so no other ride sees it.
+const RACE_CAMERA := Vector2(-1.3, 1.2)
 
 var world_id := ""
 var title := ""
@@ -26,6 +30,9 @@ var _view: Control
 var _note := ""
 var _ready_to_ride := false
 var _building := false
+## The riders of a race as last told, and whether the view was made ready for them.
+var _riders: Array = []
+var _expects_riders := false
 
 
 ## Headless, as in the tests, there is nothing to draw with.
@@ -71,6 +78,7 @@ func _make_view() -> Control:
 		_drop()
 		settled.emit())
 	add_child(view)
+	_expects_riders = false
 	return view
 
 
@@ -128,13 +136,38 @@ func apply(live: Dictionary) -> void:
 	if _view.get(&"paused"):
 		_view.resume()
 	var slope: Variant = live.get("gradient_percent")
-	var distance: Variant = live.get("distance_m")
+	# In a race the others are placed by the course, and so is he: the grid's
+	# offset is not in the distance ridden.
+	var race: Variant = live.get("race")
+	var distance: Variant = race.place_m if race is Dictionary else live.get("distance_m")
 	var cadence: Variant = live.get("cadence_rpm")
 	var speed: Variant = live.get("speed_mps")
 	_view.set_motion(float(speed) if speed != null and progress == "riding" else 0.0,
 		float(cadence) if cadence != null else -1.0,
 		float(slope) / 100.0 if slope != null else NAN,
 		float(distance) if distance != null else NAN)
+
+
+## Where everybody in a race is, as `race_field` says, each with his jersey's
+## index. A view that draws no riders is left alone.
+func set_riders(list: Array) -> void:
+	_riders = list
+	if not _view or not _view.has_method(&"set_riders"):
+		return
+	if not list.is_empty() and not _expects_riders:
+		_expects_riders = true
+		_view.set(&"race_camera", RACE_CAMERA)
+		_view.call(&"expect_riders")
+	_view.call(&"set_riders", list)
+
+
+## Where a rider's head is, in this control's coordinates, for a name over him;
+## null if it is not to be seen, or the view does not say.
+func head_point(id: String) -> Variant:
+	if not _view or not _ready_to_ride or not _view.has_method(&"head_point"):
+		return null
+	var head: Dictionary = _view.call(&"head_point", id)
+	return head.point if head.visible else null
 
 
 ## The band the tiles leave clear and the gap for the wheels, in this control's
@@ -149,6 +182,7 @@ func release() -> void:
 	_drop()
 	world_id = ""
 	_note = ""
+	_riders = []
 
 
 func _drop() -> void:

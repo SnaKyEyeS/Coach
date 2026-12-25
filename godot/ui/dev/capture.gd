@@ -84,6 +84,14 @@ var _shots := {
 	"race-laps-20": ["replay:race", "ready", _race.bind("most", "")],
 	"race-riders-row": ["replay:race", "ready", _race.bind("loop", "row")],
 	"race-riders-refusal": ["replay:race", "ready", _race.bind("loop", "refusal")],
+	"race-flat-holding": ["replay:race_ride@3396", "ready", _nothing],
+	"race-flat-attack": ["replay:race_ride@18000", "ready", _nothing],
+	"race-flat-paused": ["replay:race_ride@19750", "ready", _nothing],
+	"race-flat-finish": ["replay:race_finish", "ready", _nothing],
+	"race-saved": ["replay:race_saved", "ready", _nothing],
+	"race-world-holding": ["replay:race_ride@3500", "ready", _race_world.bind("holloway")],
+	"race-world-attack": ["replay:race_ride@33500", "ready", _race_world.bind("hairpins")],
+	"race-world-finish": ["replay:race_finish", "ready", _race_world.bind("flemish_sky")],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -192,7 +200,11 @@ func _ready() -> void:
 func _shoot(out: String, name_of: String, window: Vector2i, theme: String, zoom: int) -> void:
 	var shot: Array = _shots[name_of]
 	var scene := str(shot[0])
-	var replay: ReplayCore = ReplayCore.new(scene.trim_prefix("replay:")) if scene.begins_with("replay:") else null
+	# "replay:NAME@MS" stops the recording there.
+	var replay: ReplayCore = null
+	if scene.begins_with("replay:"):
+		var said := scene.trim_prefix("replay:")
+		replay = ReplayCore.new(said.get_slice("@", 0), int(said.get_slice("@", 1)) if "@" in said else -1)
 	var stage := Stage.new(window, "mockup" if replay else scene, shot[1], theme, replay)
 	add_child(stage)
 	await stage.frames(3)
@@ -465,6 +477,22 @@ func _race(stage: Stage, road: String, open: String) -> void:
 				button.pressed.emit()
 		replay.answer(false, "That rider is not in the race any more.")
 	await stage.frames(10)
+
+
+## The recorded race as if ridden in a world, which riders are drawn in where the
+## world can.
+func _race_world(stage: Stage, world: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	RaceStates.in_world(replay, world)
+	await stage.frames(4)
+	if stage.shell.world and not stage.shell.world.is_settled():
+		await stage.shell.world.settled
+	# Told again, to a world that is there now, and ridden a moment.
+	RaceStates.edit_live(replay, func(_live: Dictionary) -> void: pass)
+	replay.set_area("race_field", replay.state("race_field").race_field)
+	for i in 40:
+		await stage.frames(1)
+		RenderingServer.force_draw(false)
 
 
 func _page(stage: Stage, page: String) -> void:

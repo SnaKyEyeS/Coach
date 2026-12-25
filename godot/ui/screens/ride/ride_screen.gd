@@ -28,7 +28,8 @@ var last_setup := {}
 
 
 func watched() -> Array[String]:
-	return ["ride", "ride_setup", "ride_road", "live_ride", "ride_curve", "review", "ride_review", "proposals"]
+	return ["ride", "ride_setup", "ride_road", "live_ride", "ride_race", "race_field",
+		"ride_curve", "review", "ride_review", "proposals"]
 
 
 func _ready() -> void:
@@ -45,6 +46,11 @@ func _on_changed(area: String) -> void:
 		_apply()
 	elif area == "ride_curve":
 		_apply_curve()
+	elif area == "ride_race":
+		_apply_race()
+		_apply()
+	elif area == "race_field":
+		_apply_field()
 	elif area == "ride_road":
 		_apply_road()
 		_apply()
@@ -112,6 +118,8 @@ func compose() -> Control:
 	layout.show_setup(last_setup)
 	_apply_road.call_deferred()
 	_apply_curve.call_deferred()
+	_apply_race.call_deferred()
+	_apply_field.call_deferred()
 	_apply.call_deferred()
 	return layout
 
@@ -196,6 +204,17 @@ func _apply_road() -> void:
 	var road: Variant = core.object("ride_road").get("road")
 	if layout:
 		layout.show_road(road if road else {})
+
+
+func _apply_race() -> void:
+	var race: Variant = core.object("ride_race").get("race")
+	if layout:
+		layout.show_race(race if race else {})
+
+
+func _apply_field() -> void:
+	if layout:
+		layout.show_field(core.object("race_field"))
 
 
 func _apply_curve() -> void:

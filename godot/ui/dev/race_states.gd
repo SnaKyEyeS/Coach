@@ -183,3 +183,19 @@ static func _place(replay: ReplayCore, route_id: String, name_of: String) -> voi
 ## The content of an area, to be changed and told again.
 static func _of(replay: ReplayCore, area: String) -> Dictionary:
 	return replay.state(area)[area]
+
+
+## The recorded ride of a race, which was on the flat road, as if ridden in a
+## world.
+static func in_world(replay: ReplayCore, world := "holloway") -> void:
+	var setup := _of(replay, "ride_setup")
+	setup.ride.world = world
+	replay.set_area("ride_setup", setup)
+
+
+## Changes `live_ride.ride` in place with `change` and tells it.
+static func edit_live(replay: ReplayCore, change: Callable) -> void:
+	var state := _of(replay, "live_ride")
+	change.call(state.ride)
+	replay.set_area("live_ride", state)
+
