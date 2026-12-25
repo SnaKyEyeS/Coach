@@ -96,6 +96,18 @@ func send(command: Variant) -> Signal:
 	return reply.done
 
 
+## Answers every command still waiting: done.
+func answer_all() -> void:
+	for reply: Unanswered in _replies.duplicate():
+		reply.done.emit({"ok": true, "answer": "done"})
+
+
+## Answers the command sent last with where an attack was put.
+func answer_placed(at_m: float) -> void:
+	var reply: Unanswered = _replies.back()
+	reply.done.emit({"ok": true, "answer": {"placed_attack": {"at_m": at_m}}})
+
+
 ## Answers the command sent last, as a host would; nothing else is answered.
 func answer(ok: bool, message := "") -> void:
 	var reply: Unanswered = _replies.back()

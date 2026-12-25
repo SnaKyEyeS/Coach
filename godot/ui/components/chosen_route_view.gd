@@ -33,7 +33,8 @@ func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [],
 		_bare(shown, words, kind, figures, race)
 		return
 	add_child(_head(shown, words, kind))
-	if shown.problem_text != null:
+	# A race's page is told what is wrong with a road where Start is.
+	if shown.problem_text != null and race == null:
 		add_child(_problem(str(shown.problem_text)))
 	var panes := _panes(shown, core, race)
 	add_child(panes)
@@ -118,11 +119,10 @@ func _figures(figures: Array) -> Control:
 func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String, figures: Array,
 		race: CoreTypes.RaceSetup) -> void:
 	add_child(_head(shown, words, kind))
-	if shown.problem_text != null:
+	if shown.problem_text != null and race == null:
 		add_child(_problem(str(shown.problem_text)))
 	var drawing := RouteMap.new(RouteMap.SHAPE, true)
 	drawing.name = "Drawing"
-	drawing.whole = true
 	drawing.custom_minimum_size.y = PANES
 	drawing.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(drawing)

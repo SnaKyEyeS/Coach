@@ -9,17 +9,17 @@ extends VBoxContainer
 
 signal done
 
-## How wide it is, and the profile under the list; less high in a low window.
+## How wide it is, and the profile under the list: high enough for five flags at
+## one place, in a low window too.
 const WIDTH := 1100.0
 const PROFILE := 120.0
-const LOW_PROFILE := 90.0
 ## In a window narrower than this a rider's attacks stand on a line of their own,
 ## under him, and one more is added with a sign beside the remove button.
 const NARROW := 1120.0
 ## The columns of a row, and in a narrow window.
 const NAME := 96
 const STYLE := 140
-const LEVEL := 128
+const LEVEL := 120
 const MASS := 64
 const NAME_NARROW := 72
 const STYLE_NARROW := 124
@@ -33,7 +33,7 @@ const INSET := 14
 const ATTACKS := 150
 ## A row's controls.
 const HIGH := 36
-const GAP := 12
+const GAP := 10
 ## The least the list is left in a low window.
 const LIST := 100.0
 
@@ -44,9 +44,10 @@ var _race: CoreTypes.RaceSetup
 var _open: Array = []
 ## The rider whose name is typed.
 var _renaming := ""
-## The profile's flag the keys move, and where they asked for each.
+## The profile's flag the keys move, and the steps still to be taken for each
+## that is on its way.
 var _chosen := ""
-var _asked := {}
+var _nudges := {}
 var _profile: RouteProfile
 var _list: ScrollContainer
 var _building := false
@@ -60,6 +61,12 @@ var _pointer := -Vector2.ONE
 var _by_mouse := false
 ## What the core said of a command that it refused.
 var _refusal := ""
+## Where the keyboard is to go at the next rebuild, after what was done.
+var _wanted := ""
+## A rider who is being taken out, and whose remove button comes next.
+var _leaving: Array = []
+
+const OfferSegments := preload("res://ui/screens/start/offer_segments.gd")
 
 
 ## `window` is the size the pop-up is laid out in.
@@ -70,11 +77,15 @@ func _init(core: CoreProxy, window: Vector2) -> void:
 
 
 func _ready() -> void:
+	# Opened by the keys, the keyboard is shown where it is.
+	var opener := get_viewport().gui_get_focus_owner()
+	_by_mouse = opener == null or not opener.has_focus(true)
 	_core.changed.connect(_on_changed)
 	get_viewport().gui_focus_changed.connect(func(_to: Control) -> void:
 		if is_inside_tree():
 			_light.call_deferred())
 	rebuild()
+	_focus_on.call_deferred("done")
 
 
 func _on_changed(area: String) -> void:
@@ -122,6 +133,14 @@ func rebuild() -> void:
 		hidden = not focus.has_focus(true)
 		if focus.get_parent() is TextField:
 			typed = (focus.get_parent() as TextField).hold()
+	if not _wanted.is_empty():
+		key = _wanted
+		_wanted = ""
+		hidden = _by_mouse
+	if not _leaving.is_empty() and not _race.bots.any(
+			func(one: CoreTypes.RaceBot) -> bool: return one.id == _leaving[0]):
+		key = _leaving[1]
+		_leaving = []
 	var scrolled := _list.scroll_vertical if is_instance_valid(_list) else 0
 	_building = true
 	UI.clear(self)
@@ -267,8 +286,8 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	attacks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for attack in bot.attacks:
 		attacks.add_child(_chip(bot, attack))
-	var remove: Control = Control.new()
-	var more: Control = Control.new()
+	var remove: Control = null
+	var more: Control = null
 	for offer in bot.offers:
 		if offer.action == CoreTypes.Action.ADD:
 			var add := UI.button("+" if _is_narrow() else offer.label, "Quiet" if _is_narrow() else "Link",
@@ -284,7 +303,9 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 				attacks.add_child(add)
 			shown.append(add)
 		elif offer.action == CoreTypes.Action.REMOVE:
-			var cross := UI.button("×", "Quiet", func() -> void: _send(offer.command), HIGH - 2)
+			var cross := UI.button("×", "Quiet", func() -> void:
+				_leaving = [bot.id, _after_removal(bot.id)]
+				_send(offer.command), HIGH - 2)
 			cross.add_theme_font_size_override("font_size", 18)
 			cross.tooltip_text = "%s %s" % [offer.label, bot.name]
 			cross.set_meta("focus_key", "remove " + bot.id)
@@ -304,12 +325,12 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 		_cell(wide.mass + 2 * Stepper.BUTTON + 2, _either(mass, _mass(bot), quiet, shown)),
 		_cell(MASS_CHOICE, _as_you(bot, shown)),
 		UI.expand(Control.new()) if _is_narrow() else attacks,
-		_cell(Stepper.BUTTON, more) if _is_narrow() else null,
-		_cell(Stepper.BUTTON, remove)])
+		_cell(Stepper.BUTTON, more if more else Control.new()) if _is_narrow() else null,
+		_cell(Stepper.BUTTON, remove if remove else Control.new())])
 	line.custom_minimum_size.y = HIGH
 	var row: Control = line
 	if not _is_narrow():
-		more.free()
+		pass
 	elif bot.attacks.is_empty():
 		attacks.free()
 	else:
@@ -320,6 +341,16 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	_show_controls(row, false)
 	_lines.append(row)
 	return row
+
+
+## Where the keyboard goes when this rider has gone: the next one's remove
+## button, the one before's for the last.
+func _after_removal(id: String) -> String:
+	var bots := _race.bots
+	for i in bots.size():
+		if bots[i].id == id and bots.size() > 1:
+			return "remove " + bots[i + 1 if i + 1 < bots.size() else i - 1].id
+	return "add"
 
 
 ## His weight as the rider's own, or not: the one that holds is filled.
@@ -414,7 +445,11 @@ func _name(bot: CoreTypes.RaceBot) -> Control:
 			_renaming = ""
 			_rebuild_later()
 	field.edit.focus_exited.connect(close)
-	field.edit.text_submitted.connect(func(_text: String) -> void: close.call())
+	# Enter leaves the keyboard on his name.
+	field.edit.text_submitted.connect(func(_text: String) -> void:
+		_wanted = "rename " + id
+		close.call()
+		_rebuild_later())
 	return field
 
 
@@ -441,32 +476,30 @@ func _style(bot: CoreTypes.RaceBot) -> Control:
 
 func _level(bot: CoreTypes.RaceBot) -> Control:
 	var level := bot.level
-	var stepper := _stepper(bot, "level of " + bot.name, "level " + bot.id, level, _widths().level,
-		func(value: int) -> void:
-			_send({"edit_race_bot": {"bot_id": bot.id, "change": {"level_percent": value}}}))
-	return stepper
+	return _stepper(bot, "level of " + bot.name, "level " + bot.id, level, _widths().level, "level_percent")
 
 
 func _mass(bot: CoreTypes.RaceBot) -> Control:
-	return _stepper(bot, "weight of " + bot.name, "mass " + bot.id, bot.mass, _widths().mass, func(value: int) -> void:
-		_send({"edit_race_bot": {"bot_id": bot.id, "change": {"mass_kg": value}}}))
+	return _stepper(bot, "weight of " + bot.name, "mass " + bot.id, bot.mass, _widths().mass, "mass_kg")
 
 
 func _stepper(bot: CoreTypes.RaceBot, name_of: String, key: String, amount: CoreTypes.Amount, width: int,
-		send: Callable) -> Stepper:
-	var value := amount.value
+		field: String) -> Stepper:
 	var stepper := Stepper.new(name_of, amount.value_text, key, "", false)
 	var words := stepper.find_child("Value", true, false) as Label
 	words.custom_minimum_size.x = width
 	# The steppers have no offer of their own: `mass_as_you`'s refusal is that
 	# of every change by hand.
 	var reason: Variant = bot.mass_as_you.refused_text
-	stepper.less.disabled = reason != null or value <= amount.min
-	stepper.more.disabled = reason != null or value >= amount.max
 	if reason != null:
 		stepper.less.tooltip_text = str(reason)
 		stepper.more.tooltip_text = str(reason)
-	stepper.stepped.connect(func(direction: int) -> void: send.call(value + direction))
+	var core := _core
+	var popup: WeakRef = weakref(self)
+	var id := bot.id
+	stepper.count(core, key, amount.value, amount.min, amount.max, 1.0, func(to: float) -> Signal:
+		return core.send({"edit_race_bot": {"bot_id": id, "change": {field: int(to)}}}), reason == null,
+		func(result: Dictionary) -> void: _hear(core, result, popup))
 	return stepper
 
 
@@ -558,25 +591,11 @@ func _fact(name_of: String, words: String, control: Control = null) -> Control:
 
 
 func _choices(about: String, offers: Array[CoreTypes.Offer]) -> Control:
-	var options: Array = []
-	var chosen := ""
-	for i in offers.size():
-		options.append([str(i), offers[i].label])
-		if offers[i].is_chosen:
-			chosen = str(i)
-	var segments := Segmented.new(options, chosen)
+	var segments := OfferSegments.make(offers, HIGH - 2, func(offer: CoreTypes.Offer) -> void: _send(offer.command))
 	segments.name = about
 	var buttons := segments.find_children("*", "Button", true, false)
 	for i in buttons.size():
-		var button := buttons[i] as Button
-		button.custom_minimum_size.y = HIGH - 2
-		button.set_meta("focus_key", "%s %s" % [about, offers[i].label])
-		button.disabled = offers[i].refused_text != null
-		var told: Variant = offers[i].refused_text if offers[i].refused_text != null else offers[i].about_text
-		button.tooltip_text = "" if told == null else str(told)
-	segments.chosen.connect(func(value: String) -> void:
-		if not offers[int(value)].is_chosen:
-			_send(offers[int(value)].command))
+		(buttons[i] as Button).set_meta("focus_key", "%s %s" % [about, offers[i].label])
 	return segments
 
 
@@ -590,14 +609,16 @@ func _road() -> Control:
 	_profile.over_a_race(_race.laps.value, _race.length_m, _race.marks, str(_race.start_text),
 		str(_race.end_text), true)
 	_profile.name = "Profile"
-	_profile.custom_minimum_size.y = LOW_PROFILE if _window.y < Shell.SHORT else PROFILE
+	_profile.custom_minimum_size.y = PROFILE
 	_profile.set_meta("focus_key", "race profile")
 	_profile.chosen = _chosen
-	_profile.asked = _asked
 	_profile.moved.connect(func(id: String, at_m: float) -> void:
 		_chosen = _profile.chosen
 		_send({"move_race_attack": {"attack_id": id, "at_m": at_m}})
 		_rebuild_later())
+	_profile.nudged.connect(func(id: String, step_m: float) -> void:
+		_chosen = _profile.chosen
+		_nudge(id, step_m))
 	_profile.picked.connect(func(id: String) -> void:
 		for bot in _race.bots:
 			for attack in bot.attacks:
@@ -606,6 +627,51 @@ func _road() -> Control:
 					return)
 	_profile.draw.connect(func() -> void: _chosen = _profile.chosen)
 	return _profile
+
+
+## One press of an arrow. The core may put a flag back where it was (at the foot
+## of a climb, short of the sprint): then it is asked a step further, until it
+## gets elsewhere or the road ends, so that a press moves it or nothing does.
+## Presses made meanwhile are taken in turn.
+func _nudge(id: String, step_m: float) -> void:
+	if _nudges.has(id):
+		_nudges[id].append(step_m)
+		return
+	_nudges[id] = [step_m]
+	_take_steps(_core, id, _nudges, weakref(self))
+
+
+## Static, as `_carry`: the answers are heard when the pop-up has gone.
+static func _take_steps(core: CoreProxy, id: String, nudges: Dictionary, popup: WeakRef) -> void:
+	while not nudges[id].is_empty():
+		var step: float = nudges[id].pop_front()
+		var race: CoreTypes.RaceSetup = CoreTypes.race_setup(core).race
+		if race == null or race.length_m == null:
+			break
+		var at: Variant = null
+		for mark in race.marks:
+			if mark.id == id:
+				at = mark.at_m
+		if at == null:
+			break
+		var to := float(at)
+		while true:
+			var next := clampf(to + step, 0.0, float(race.length_m))
+			if next == to:
+				break
+			to = next
+			var result: Dictionary = await core.send({"move_race_attack": {"attack_id": id, "at_m": roundf(to)}})
+			var up: Variant = popup.get_ref()
+			if not result.get("ok", false):
+				var failure: Dictionary = result.get("failure", {})
+				if up != null and (up as Node).is_inside_tree():
+					up.call(&"_told", str(failure.get("message", "")))
+				nudges[id].clear()
+				break
+			var placed: Variant = result.get("answer", {}).get("placed_attack") if result.get("answer") is Dictionary else null
+			if placed == null or roundf(float(placed.at_m)) != roundf(float(at)):
+				break
+	nudges.erase(id)
 
 
 ## Done, and in the list one more rider and other events.
@@ -640,7 +706,10 @@ func _send(command: Variant) -> void:
 ## A refusal is said in the pop-up, or as elsewhere if that has gone meanwhile.
 ## Static, so that the answer is heard in either case.
 static func _carry(core: CoreProxy, command: Variant, popup: WeakRef) -> void:
-	var result: Dictionary = await core.send(command)
+	_hear(core, await core.send(command), popup)
+
+
+static func _hear(core: CoreProxy, result: Dictionary, popup: WeakRef) -> void:
 	var words := ""
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})

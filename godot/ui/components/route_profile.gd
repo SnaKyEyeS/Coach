@@ -11,9 +11,11 @@ extends Control
 ## The places whose names it has room for, so that a map beside it can name the
 ## same ones.
 signal named(names: PackedStringArray)
-## A movable flag was dragged, or moved by the keys, to other metres. The core
-## decides where it lands.
+## A movable flag was dragged to other metres. The core decides where it lands.
 signal moved(id: String, at_m: float)
+## A movable flag was moved by an arrow: by `step_m`, back or on. Whoever sends
+## it sees that it does get elsewhere, if there is anywhere to get.
+signal nudged(id: String, step_m: float)
 ## A movable flag was pressed without being dragged, or chosen with Enter.
 signal picked(id: String)
 
@@ -21,9 +23,11 @@ const FOOT := 16.0
 const HEAD := 14.0
 ## The room the names of places take above the road.
 const NAMES := 14.0
-## A row of flags above the road, and how many there are at most.
+## A row of flags above the road; how many there are at least, and how much of
+## the road is left below them where there are more.
 const ROW := 14.0
 const ROWS := 3
+const ROAD := 24.0
 ## A flag's cloth and what parts it from its name.
 const CLOTH := 9.0
 const BESIDE := 12.0
@@ -52,9 +56,6 @@ var _held_x := 0.0
 var _dragging := false
 ## The flag the keys move.
 var chosen := ""
-## Where the keys last asked each flag to be: from there they go on, so that
-## they leave a place the core keeps putting it back to.
-var asked := {}
 
 
 func _init(preview: CoreTypes.RoutePreview) -> void:
@@ -62,7 +63,7 @@ func _init(preview: CoreTypes.RoutePreview) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(40, 84 if preview == null or preview.landmarks.is_empty() else 84 + NAMES)
 	resized.connect(queue_redraw)
-	focus_entered.connect(queue_redraw)
+	focus_entered.connect(_choose_first)
 	focus_exited.connect(queue_redraw)
 
 
@@ -80,6 +81,18 @@ func over_a_race(laps: int, length_m: float, marks: Array[CoreTypes.RaceMark], s
 	mouse_filter = Control.MOUSE_FILTER_PASS if not marks.is_empty() else Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_ALL if _movable else Control.FOCUS_NONE
 	queue_redraw()
+
+
+## The keyboard is there: the first flag is chosen if none is.
+func _choose_first() -> void:
+	var movable := _movable_flags()
+	if not movable.is_empty() and not movable.any(func(one: CoreTypes.RaceMark) -> bool: return one.id == chosen):
+		chosen = movable[0].id
+	queue_redraw()
+
+
+func _movable_flags() -> Array[CoreTypes.RaceMark]:
+	return _flags_of().filter(func(one: CoreTypes.RaceMark) -> bool: return one.is_movable)
 
 
 func is_dragging() -> bool:
@@ -164,14 +177,17 @@ func _draw_seams(head: float, base: float) -> void:
 
 ## Where each flag stands: {mark, x, row, from, to, left, name}. Its name goes
 ## to the right of the pole, or to the left where that has no room, in the
-## highest row where it covers no other flag or name; one that fits nowhere has
-## no name (it is told when the pointer rests on it).
+## highest row where it covers no other flag or name. Flags at one place share
+## their pole, one under the other. Where no row is free it has no name (it is
+## told when the pointer rests on it) and its cloth goes to whichever side of
+## the lowest row has less on it.
 func _flags() -> Array[Dictionary]:
 	var placed: Array[Dictionary] = []
 	if _length_m <= 0.0 or size.x <= 0.0:
 		return placed
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
+	var rows := maxi(ROWS, int((size.y - FOOT - ROAD) / ROW))
 	var all: Array[Dictionary] = []
 	for mark in _flags_of():
 		var x := clampf(mark.at_m / _length_m, 0.0, 1.0) * size.x
@@ -183,7 +199,7 @@ func _flags() -> Array[Dictionary]:
 		var mark: CoreTypes.RaceMark = flag.mark
 		var wide := BESIDE + font.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var spot := {}
-		for row in ROWS:
+		for row in rows:
 			for left: bool in [false, true]:
 				var from: float = flag.x - wide if left else float(flag.x)
 				var to: float = flag.x if left else flag.x + wide
@@ -195,8 +211,10 @@ func _flags() -> Array[Dictionary]:
 			if not spot.is_empty():
 				break
 		if spot.is_empty():
-			var left: bool = flag.x + CLOTH > size.x
-			spot = {"row": ROWS - 1, "from": flag.x - (CLOTH if left else 0.0),
+			var left: bool = flag.x + CLOTH > size.x or flag.x > CLOTH \
+				and placed.filter(func(one: Dictionary) -> bool:
+					return one.row == rows - 1 and absf(one.x - flag.x) < 2.0 and not one.left).size() > 0
+			spot = {"row": rows - 1, "from": flag.x - (CLOTH if left else 0.0),
 				"to": flag.x + (0.0 if left else CLOTH), "left": left, "name": ""}
 		flag.merge(spot)
 		placed.append(flag)
@@ -204,9 +222,14 @@ func _flags() -> Array[Dictionary]:
 
 
 ## Whether a flag in `row` from `from` to `to`, its pole at `x`, covers nothing:
-## a pole runs down through the rows below its own.
+## a pole runs down through the rows below its own, but a pole that is shared
+## covers none of those on it.
 static func _is_free(placed: Array[Dictionary], row: int, from: float, to: float, x: float) -> bool:
 	for other in placed:
+		if absf(other.x - x) < 2.0:
+			if other.row == row:
+				return false
+			continue
 		if other.row == row and from < other.to + 4.0 and to > other.from - 4.0:
 			return false
 		if other.row < row and other.x > from - 2.0 and other.x < to + 2.0:
@@ -219,7 +242,11 @@ static func _is_free(placed: Array[Dictionary], row: int, from: float, to: float
 func _draw_flags(flags: Array[Dictionary], base: float) -> void:
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
-	for flag in flags:
+	# The chosen one last: nothing lies over it.
+	var drawn := flags.duplicate()
+	drawn.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.mark.id != chosen and b.mark.id == chosen)
+	for flag: Dictionary in drawn:
 		var mark: CoreTypes.RaceMark = flag.mark
 		var is_chosen := _movable and has_focus() and mark.id == chosen
 		var ink := Tokens.c("warning")
@@ -250,9 +277,10 @@ func _flag_at(point: Vector2, movable := false) -> Dictionary:
 		if movable and not (flag.mark as CoreTypes.RaceMark).is_movable:
 			continue
 		var away: float = absf(point.x - flag.x)
-		var y: float = flag.row * ROW
-		if flag.name and point.x >= flag.from and point.x <= flag.to and point.y >= y and point.y <= y + ROW:
-			away = 0.0
+		var y: float = flag.row * ROW + 3.0
+		# Its own cloth and name go before a pole that runs by.
+		if point.x >= flag.from - 1.0 and point.x <= flag.to + 1.0 and point.y >= y - 2.0 and point.y <= y + ROW - 2.0:
+			away = -1.0
 		if away <= GRIP and away < nearest and point.y >= y:
 			nearest = away
 			found = flag
@@ -312,13 +340,12 @@ func _release(x: float) -> void:
 	var at_m := roundf(clampf(x / size.x, 0.0, 1.0) * _length_m)
 	for mark in _marks:
 		if mark.id == id and roundf(mark.at_m) != at_m:
-			asked.erase(id)
 			moved.emit(id, at_m)
 
 
 ## Up and down choose a flag, left and right move it, Enter opens it.
 func _key(key: InputEventKey) -> void:
-	var movable := _flags_of().filter(func(one: CoreTypes.RaceMark) -> bool: return one.is_movable)
+	var movable := _movable_flags()
 	if movable.is_empty():
 		return
 	var at := 0
@@ -331,10 +358,7 @@ func _key(key: InputEventKey) -> void:
 		KEY_UP, KEY_DOWN:
 			chosen = movable[posmod(at + (1 if key.keycode == KEY_DOWN else -1), movable.size())].id
 		KEY_LEFT, KEY_RIGHT:
-			var step := _length_m * STEP * (-1.0 if key.keycode == KEY_LEFT else 1.0)
-			var to := roundf(clampf(float(asked.get(mark.id, mark.at_m)) + step, 0.0, _length_m))
-			asked[mark.id] = to
-			moved.emit(mark.id, to)
+			nudged.emit(mark.id, _length_m * STEP * (-1.0 if key.keycode == KEY_LEFT else 1.0))
 		KEY_ENTER, KEY_KP_ENTER:
 			if not key.echo:
 				picked.emit(mark.id)

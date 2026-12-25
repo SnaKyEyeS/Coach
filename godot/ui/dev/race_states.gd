@@ -2,7 +2,8 @@ class_name RaceStates
 ## A race in states the recording (`recorded/race.jsonl`) does not hold, made
 ## from it, for the tests and the captures of the Race page: other laps and
 ## riders, a road that is no loop, the flat road, a device that is not ready.
-## The figures stay the recording's: only the shape of what is drawn changes.
+## The figures of other laps are the recording's in proportion, and their time is
+## still being estimated.
 ## Each takes a `ReplayCore` of the scene "race".
 
 
@@ -50,6 +51,22 @@ static func edit(replay: ReplayCore, change: Callable) -> void:
 static func laps(replay: ReplayCore, count: int) -> void:
 	edit(replay, func(race: Dictionary) -> void:
 		var lap: float = race.length_m / race.laps.value
+		var more: float = float(count) / race.laps.value
+		for figure: Dictionary in race.figures:
+			match figure.key:
+				"distance":
+					figure.value = lap * count
+					figure.text = "%.1f km" % (figure.value / 1000.0)
+				"climbing":
+					figure.value *= more
+					figure.text = "%d m" % roundi(figure.value)
+				"climbs":
+					figure.value *= more
+					figure.text = str(roundi(figure.value))
+				"time":
+					figure.value = null
+					figure.text = "estimating…"
+		race.duration = null
 		race.laps.value = count
 		race.laps.value_text = "%d laps" % count
 		race.length_m = lap * count

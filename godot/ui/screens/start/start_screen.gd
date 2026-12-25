@@ -22,11 +22,11 @@ func layout_key() -> String:
 
 ## A question is taken back first.
 func escape() -> void:
-	if _asking.is_empty():
-		shell.go("home")
-	else:
-		_asking.clear()
+	if RaceCard.is_asking(_asking):
+		RaceCard.take_back(_asking)
 		queue_refresh()
+	else:
+		shell.go("home")
 
 
 ## The map of the streets is closed when the page is not looked at.
@@ -47,7 +47,7 @@ func compose() -> Control:
 		StreetMap.close(core)
 	var left := _place(route, race) if on_road and route != null else _ride(preparation)
 	var right := PreRideColumn.new(preparation, route, core, shell.is_ready_for_commands(),
-		_race_card(race) if race != null else null)
+		_race_card(race, preparation.get("missing", [])) if race != null else null)
 	right.devices_wanted.connect(func() -> void: shell.go("devices"))
 	right.picker_wanted.connect(open_picker)
 	if layout_key().ends_with("short"):
@@ -91,8 +91,8 @@ func _race() -> CoreTypes.RaceSetup:
 	return null if state == null else state.race
 
 
-func _race_card(race: CoreTypes.RaceSetup) -> Control:
-	var card := RaceCard.new(race, shell.is_ready_for_commands(), _asking)
+func _race_card(race: CoreTypes.RaceSetup, said: Array) -> Control:
+	var card := RaceCard.new(race, core, shell.is_ready_for_commands(), _asking, said)
 	card.command_wanted.connect(shell.carry_out)
 	card.asked.connect(queue_refresh)
 	card.riders_wanted.connect(open_riders)

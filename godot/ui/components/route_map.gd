@@ -10,8 +10,6 @@ extends Control
 const PADDING := 18.0
 ## Whether it is marked as a race's: where it starts and where it finishes.
 enum Ends {UNMARKED, LOOP, ONE_WAY}
-## The contour lines, each the road made larger or smaller about its middle.
-const RINGS: Array[float] = [0.55, 0.8, 1.22, 1.5, 1.8]
 ## A loop for where there is no road to show: the card of "No world".
 const SHAPE := [[0.06, 0.22], [0.18, 0.12], [0.34, 0.16], [0.5, 0.07], [0.62, 0.2], [0.8, 0.22], [0.96, 0.34],
 	[0.86, 0.46], [0.72, 0.52], [0.66, 0.68], [0.5, 0.64], [0.4, 0.72], [0.22, 0.66], [0.1, 0.74], [0.04, 0.56],
@@ -30,9 +28,6 @@ var landmarks: Array[CoreTypes.Landmark] = []
 ## The world's map under the road, or null.
 var backdrop: CoreTypes.MapBackdrop
 var ends := Ends.UNMARKED
-## The contour lines are drawn whole: the road stands small enough for the
-## outermost to be inside.
-var whole := false
 
 ## See `name_first`.
 var _first := PackedStringArray()
@@ -101,12 +96,6 @@ func _to_screen() -> Transform2D:
 	var bounds := Rect2(Vector2(points[0][0], -points[0][1]), Vector2.ZERO)
 	for point: Array in points:
 		bounds = bounds.expand(Vector2(point[0], -point[1]))
-	if contours and whole:
-		var middle := Vector2.ZERO
-		for point: Array in points:
-			middle += Vector2(point[0], -point[1]) / points.size()
-		for point: Array in points:
-			bounds = bounds.expand(middle + (Vector2(point[0], -point[1]) - middle) * RINGS[-1])
 	var room := size - Vector2.ONE * PADDING * 2.0
 	var scale_to := minf(room.x / maxf(bounds.size.x, 1e-6), room.y / maxf(bounds.size.y, 1e-6))
 	return Transform2D(0.0, Vector2.ONE * scale_to, 0.0, size / 2.0 - bounds.get_center() * scale_to)
@@ -165,7 +154,7 @@ func _draw() -> void:
 		var middle := Vector2.ZERO
 		for point in road:
 			middle += point / road.size()
-		for ring in RINGS:
+		for ring: float in [0.55, 0.8, 1.22, 1.5, 1.8]:
 			var around := PackedVector2Array()
 			for point in road:
 				around.append(middle + (point - middle) * ring)

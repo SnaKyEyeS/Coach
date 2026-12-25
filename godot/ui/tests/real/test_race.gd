@@ -46,8 +46,8 @@ func test_a_race_is_prepared() -> void:
 	var there: float = _race().length_m * 0.5
 	profile.moved.emit(str(attack.id), there)
 	await until(func() -> bool:
-		var now: Dictionary = _race().bots[0]
-		return now.attacks.any(func(one: Dictionary) -> bool: return one.at_m != attack.at_m), "moved")
+		return _race().bots[0].attacks.any(func(one: Dictionary) -> bool:
+			return one.id == attack.id and one.at_m != attack.at_m), "that one moved")
 	press("rename " + str(bot.id))
 	await stage.frames(5)
 	var edit := stage.gui_get_focus_owner() as LineEdit
