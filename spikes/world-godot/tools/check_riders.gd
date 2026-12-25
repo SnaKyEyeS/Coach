@@ -6,7 +6,9 @@ extends SceneTree
 ## with a foot down when stopped, sprint, wear what tells them apart, are drawn
 ## at three levels of detail, are named only where they can be seen, and add
 ## nothing to a ride without them. Nothing here looks at a picture: the shaders
-## are tools/rider_shots.gd's to show. Exit code 1 if any check fails.
+## are tools/rider_shots.gd's to show. Exit code 1 if any check fails, if the
+## engine reports an error, or if a group of checks did not run to its end: a
+## check that could not look has not passed.
 ##
 ## Usage: godot --headless --path . -s tools/check_riders.gd
 
@@ -14,8 +16,27 @@ const VIEW := preload("../world_view.tscn")
 const DT := 1.0 / 60.0
 const SPEED := 9.0
 
+## The app's screen in a race, 1920x1080: the band its panels leave clear and the
+## gap between them for the wheels, which in a race ends 100 higher than in
+## other rides (godot/ui/screens/ride/b2/layout.gd, RACE_LIFT).
+const RACE_CAMERA := Vector2(-1.3, 1.2)
+const RACE_FREE := Rect2(0, 0, 1920, 832)
+const RACE_GAP := Rect2(468, 832, 1052, 148)
+
 var _failed := 0
 var _passed := 0
+var _errors := Errors.new()
+var _reached: Array[String] = []
+
+
+## What the engine reports as wrong while the checks run.
+class Errors extends Logger:
+	var seen: Array[String] = []
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != ERROR_TYPE_WARNING:
+			seen.append("%s (%s:%d)" % [rationale if rationale else code, file.get_file(), line])
 
 
 func _init() -> void:
@@ -23,6 +44,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	OS.add_logger(_errors)
 	_glides()
 	_late_and_paused()
 	_corrections()
@@ -34,6 +56,16 @@ func _run() -> void:
 	_meshes()
 	await _in_a_world()
 	await _before_the_world()
+	for group: String in ["_glides", "_late_and_paused", "_corrections", "_sprints", "_across", "_nonsense",
+			"_stopping", "_looks", "_meshes", "_in_a_world", "_pausing", "_passing", "_passing", "_at_the_edge",
+			"_framing", "_starting", "_far_and_near", "_sprinting", "_colours", "_named", "_coming_and_going",
+			"_made_once", "_expected_first", "_before_the_world"]:
+		var at := _reached.find(group)
+		_check(at >= 0, "%s ran to its end" % group)
+		if at >= 0:
+			_reached.remove_at(at)
+	OS.remove_logger(_errors)
+	_check(_errors.seen.is_empty(), "the engine reported no error: %s" % str(_errors.seen.slice(0, 3)))
 	print("riders: %d checks passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed else 0)
 
@@ -75,6 +107,7 @@ func _glides() -> void:
 	_check(least > SPEED * DT * 0.98 and most < SPEED * DT * 1.02,
 		"an even speed is even between tellings (steps %.4f to %.4f)" % [least, most])
 	_check(absf(field.riders.b1.along - (100.0 + SPEED * 5.0)) < 0.05, "and he is where he is told to be")
+	_reached.append("_glides")
 
 
 func _late_and_paused() -> void:
@@ -95,6 +128,7 @@ func _late_and_paused() -> void:
 	for f in 120:
 		field.advance(DT)
 	_check(field.riders.b1.along == rest, "told to stand, as in a pause, he stands")
+	_reached.append("_late_and_paused")
 
 
 func _corrections() -> void:
@@ -119,6 +153,7 @@ func _corrections() -> void:
 	_check(absf(far.riders.b1.along - 200.0) < 1.0, "another place altogether is jumped to")
 	far.tell([])
 	_check(far.riders.is_empty(), "an empty list ends the field")
+	_reached.append("_corrections")
 
 
 func _sprints() -> void:
@@ -136,6 +171,7 @@ func _sprints() -> void:
 	_check(field.riders.b1.sprinting(), "one who goes from 180 to 500 W does")
 	field.tell(_one(720 * DT * SPEED, SPEED, {"power_w": 0}))
 	_check(field.riders.b1.cadence(-0.06) == 0.0, "at no power he freewheels")
+	_reached.append("_sprints")
 
 
 ## Told where across the road, drawn there; off the road it is the teller's
@@ -147,6 +183,7 @@ func _across() -> void:
 		and RiderField.lateral(2.5) == RiderField.EDGE and RiderField.lateral(-2.5) == -RiderField.EDGE,
 		"nobody is drawn off the road")
 	_check(RiderField.EDGE < Landscape.HALF_ROAD, "the edge is on the road")
+	_reached.append("_across")
 
 
 func _nonsense() -> void:
@@ -169,6 +206,7 @@ func _nonsense() -> void:
 	field.advance(DT)
 	_check(field.riders.b1.told_along == 10.0 and field.riders.b1.told_aside == 0.5,
 		"one whose place is lost keeps his last one")
+	_reached.append("_nonsense")
 
 
 func _stopping() -> void:
@@ -189,6 +227,7 @@ func _stopping() -> void:
 	for i in 120:
 		pose.advance(SPEED * DT, DT)
 	_check(pose.rest() < 0.01, "and takes it up as he rides off")
+	_reached.append("_stopping")
 
 
 func _looks() -> void:
@@ -207,6 +246,7 @@ func _looks() -> void:
 			var b: Dictionary = kits[j]
 			_check(_apart(a.main, b.main) > 0.2 or (a.pattern != b.pattern and _apart(a.accent, b.accent) > 0.2),
 				"jerseys %d and %d are told apart" % [i + 1, j + 1])
+	_check(not World.ids().is_empty(), "there are worlds to look at")
 	for id: String in World.ids():
 		var loaded := World.load_world(id)
 		var own: Color = (loaded.rider_material("jersey") as ShaderMaterial).get_shader_parameter("albedo")
@@ -219,6 +259,7 @@ func _looks() -> void:
 				for tone: Color in RiderLooks.SKINS:
 					bare = bare or _lab(colour).distance_to(_lab(skin * tone)) < 22.0
 				_check(not bare, "jersey %d's %s is not the colour of skin in %s" % [i + 1, part, id])
+	_reached.append("_looks")
 
 
 ## Tan, brown or peach: what a world's warm or cool light leaves looking bare.
@@ -252,6 +293,7 @@ func _meshes() -> void:
 		for tag: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
 			sound = sound and tag.x >= 0 and tag.x < RiderLooks.Slot.COUNT and tag.y >= 0 and tag.y < RiderPose.Part.COUNT
 		_check(sound, "level %d: every vertex has a colour and a part" % level)
+	_reached.append("_meshes")
 
 
 func _in_a_world() -> void:
@@ -266,6 +308,13 @@ func _in_a_world() -> void:
 	var length := view.route_length
 	var nodes := view.scene.find_children("*", "", true, false).size()
 	_check(view.route.loop, "the test's route is a loop")
+	# A race expected in a world that has seen none: made, and nothing left behind.
+	_check(view.get("_kit") == null, "no race has been in this world yet")
+	view.expect_riders()
+	for i in 12:
+		await process_frame
+	_check(view.get("_kit") != null and view.scene.find_children("*", "", true, false).size() == nodes,
+		"the first race expected is made ready and leaves nothing in the scene")
 
 	# Over the seam, told five times a second with every lap counted.
 	var from := length - 20.0
@@ -316,7 +365,11 @@ func _in_a_world() -> void:
 	await _pausing(view)
 	_passing(view, Vector2.ZERO, "with the world's camera")
 	_passing(view, Vector2(-1.3, 1.2), "with the higher camera")
+	_at_the_edge(view)
+	_framing(view)
 	view.race_camera = Vector2.ZERO
+	view.set_free_rect(Rect2())
+	view.set_gap(Rect2())
 	_starting(view)
 	_far_and_near(view)
 	_sprinting(view)
@@ -325,6 +378,7 @@ func _in_a_world() -> void:
 	_coming_and_going(view)
 	await _made_once(view, nodes)
 	view.free()
+	_reached.append("_in_a_world")
 
 
 ## Everybody `gaps` metres ahead of the rider at `at`, standing or riding.
@@ -365,6 +419,7 @@ func _pausing(view: WorldView) -> void:
 			view.set_riders(_field_at(at + SPEED * f * DT, [[6.0, -0.5]]))
 		view.ride(DT)
 	_check(view.riders.members.b1.pose.rest() < 0.05 and view.rider.pose.rest() < 0.05, "and ride off again")
+	_reached.append("_pausing")
 
 
 ## One who comes from behind and passes: seen as he comes up beside, left out
@@ -401,6 +456,66 @@ func _passing(view: WorldView, camera: Vector2, with: String) -> void:
 	# The higher camera looks past one who is right behind, and shows him.
 	if camera == Vector2.ZERO:
 		_check(view.riders.members.b1.shows == 0.0, "%s, one right behind is left out" % with)
+	_reached.append("_passing")
+
+
+## Who covers more than COVERS of the rider is left out, who covers clearly less
+## is drawn, and in between each stays as he was, so that nobody flickers.
+func _at_the_edge(view: WorldView) -> void:
+	view.race_camera = RACE_CAMERA
+	var at := 1300.0
+	_set_down(view, at, _field_at(at, [[6.0, -0.5]]))
+	var camera := view.camera
+	var picture := Rect2(Vector2.ZERO, camera.get_viewport().get_visible_rect().size)
+	var own := view.rider.global_transform
+	var own_box := Riders._box(camera, own)
+	var own_depth := (own.origin + Vector3.UP - camera.global_position).dot(-camera.global_basis.z)
+	var kept := 0
+	var wrong: Array[String] = []
+	for i in 281:
+		var along := at - 6.0 + i * 0.02
+		for aside: float in [-0.5, 0.0, 0.3, 0.9]:
+			var stand := Riders.on_road(view.route, along, aside)
+			var frame := Transform3D(Basis.looking_at(stand[1], Vector3.UP), stand[0])
+			var depth := (frame.origin + Vector3.UP - camera.global_position).dot(-camera.global_basis.z)
+			if depth < Riders.AT_THE_LENS or own_depth - depth < Riders.NEARER:
+				continue
+			var box := Riders._box(camera, frame).intersection(picture)
+			# The more of the two ways of being in the way, as a share of its limit.
+			var much := maxf(box.intersection(own_box).get_area() / own_box.get_area() / Riders.COVERS,
+				box.get_area() / picture.get_area() / Riders.FILLS)
+			var fresh := view.riders._in_the_way(camera, false, frame, own_box, own_depth)
+			var hidden := view.riders._in_the_way(camera, true, frame, own_box, own_depth)
+			if much > 1.02 and not (fresh and hidden):
+				wrong.append("drawn at %.2f of the limit" % much)
+			elif much < 0.68 and (fresh or hidden):
+				wrong.append("left out at %.2f of the limit" % much)
+			elif much > 0.72 and much < 0.98:
+				kept += 1
+				if fresh or not hidden:
+					wrong.append("not kept as he was at %.2f of the limit" % much)
+	_check(kept > 0, "somebody is found at the edge of being left out")
+	_check(wrong.is_empty(), "left out and taken back at their limits (%d wrong: %s)" % [wrong.size(),
+		str(wrong.slice(0, 3))])
+	_reached.append("_at_the_edge")
+
+
+## A race on the app's screen: the rider whole in the picture, above its foot,
+## and the wheel he follows to be seen beside him.
+func _framing(view: WorldView) -> void:
+	view.race_camera = RACE_CAMERA
+	# The view is told them in its own units, half the picture's.
+	view.set_free_rect(Rect2(RACE_FREE.position * 0.5, RACE_FREE.size * 0.5))
+	view.set_gap(Rect2(RACE_GAP.position * 0.5, RACE_GAP.size * 0.5))
+	for at: float in [200.0, 1300.0, 2400.0]:
+		_set_down(view, at, _field_at(at, [[2.5, 0.5]]))
+		var box := Riders._box(view.camera, view.rider.global_transform)
+		_check(box.position.y > 0.0 and box.end.y < 1040.0 and box.position.x > RACE_GAP.position.x \
+			and box.end.x < RACE_GAP.end.x, "at %d m the rider is whole and clear of the panels %s" % [at, Rect2i(box)])
+		var head := view.head_point("b1")
+		var point: Vector2 = head.point * 2.0  # the control is half the picture
+		_check(head.visible and not box.has_point(point), "and the wheel he follows is seen beside him %s" % Vector2i(point))
+	_reached.append("_framing")
 
 
 func _starting(view: WorldView) -> void:
@@ -422,12 +537,14 @@ func _starting(view: WorldView) -> void:
 	view.set_riders(_field_at(1300.0, [[5.0, 0.0]], SPEED, -1.0))
 	var late := (view.rider.global_position - view.route.point(1300.0)).dot(view.route.right(1300.0))
 	_check(absf(late + 1.0) < 0.02, "his place is taken on the first telling that has it")
+	_reached.append("_starting")
 
 
 func _far_and_near(view: WorldView) -> void:
 	_set_down(view, 1300.0, _field_at(1300.0, [[4.0, -0.5], [30.0, 0.0], [120.0, 0.0]]))
 	var counts := view.riders.drawn_at_each_level()
 	_check(counts == [1, 1, 1], "near, middle and far riders are drawn at their levels of detail %s" % str(counts))
+	_reached.append("_far_and_near")
 
 
 func _sprinting(view: WorldView) -> void:
@@ -448,6 +565,7 @@ func _sprinting(view: WorldView) -> void:
 	view.set_riders([])
 	view.ride(DT)
 	_check(not view.rider.pose.sprinting and not view.rider.pose.may_rest, "which ends with the race")
+	_reached.append("_sprinting")
 
 
 func _colours(view: WorldView) -> void:
@@ -463,6 +581,7 @@ func _colours(view: WorldView) -> void:
 	view.set_riders(again)
 	_check(_apart(view.riders.colour_of("b1", RiderLooks.Slot.JERSEY), RiderLooks.jersey(5).main.srgb_to_linear()) < 0.01,
 		"and changes it when told another")
+	_reached.append("_colours")
 
 
 func _named(view: WorldView) -> void:
@@ -482,6 +601,7 @@ func _named(view: WorldView) -> void:
 	view.camera.look_at_from_position(beside + Vector3.UP * 60.0, head)
 	_check(view.head_point("b1").distance > 60.0 or view.head_point("b1").visible, "over it, one is seen")
 	view.camera.look_at_from_position(eye, head)
+	_reached.append("_named")
 
 
 func _coming_and_going(view: WorldView) -> void:
@@ -498,6 +618,7 @@ func _coming_and_going(view: WorldView) -> void:
 		view.set_riders([three[0], {"id": "n%d" % i, "along_m": at + 5.0, "speed_mps": SPEED}])
 		lost += int(not view.riders.members.has("n%d" % i))
 	_check(lost == 0, "whoever goes gives his place back (%d found none)" % lost)
+	_reached.append("_coming_and_going")
 
 
 func _made_once(view: WorldView, nodes: int) -> void:
@@ -525,10 +646,29 @@ func _made_once(view: WorldView, nodes: int) -> void:
 	for i in 12:
 		await process_frame
 	_check(view.scene.find_children("*", "", true, false).size() == nodes, "a race expected leaves nothing in the scene")
+	_reached.append("_made_once")
+
+
+## A race expected before the world is asked for is made ready with it.
+func _expected_first() -> void:
+	var view: WorldView = VIEW.instantiate()
+	view.manual = true
+	view.silence_timeout = 0.0
+	view.render_size = Vector2i(1920, 1080)
+	view.options = {"no-extras": "1", "density": "0.05"}
+	root.add_child(view)
+	view.expect_riders()
+	view.prepare("holloway")
+	await view.world_ready
+	_check(view.riders == null and view.get("_kit") != null, "a race expected before the world is asked for is made ready")
+	await process_frame
+	view.free()
+	_reached.append("_expected_first")
 
 
 ## Told or expected while the world is still being built.
 func _before_the_world() -> void:
+	await _expected_first()
 	for told in [true, false]:
 		var view: WorldView = VIEW.instantiate()
 		view.manual = true
@@ -553,3 +693,5 @@ func _before_the_world() -> void:
 			_check(view.get("_kit") == null, "and dropped with it")
 		await process_frame  # not from inside world_ready
 		view.free()
+	_reached.append("_before_the_world")
+

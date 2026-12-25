@@ -24,6 +24,11 @@ const RideOverlay := preload("res://ui/screens/ride/ride_overlay.gd")
 
 ## In the last seconds of a step the next one opens.
 const CLOSING_S := 10.0
+## How much higher than in other rides the rider's wheels may sit in a race, in
+## design units: with the world's camera moved up and aside, at their usual place
+## the bicycle is cut by the foot of the screen and under the road's graph, and
+## those just behind are under it too.
+const RACE_LIFT := 100.0
 ## A repeat of steps no longer than this is one row of the rail.
 const SHORT_S := 60.0
 
@@ -188,9 +193,10 @@ func _arrange() -> void:
 		overlay.position = Vector2.ZERO
 		overlay.size = size
 	var foot := 248.0 * k
+	var lift := RACE_LIFT * k if race_box != null else 0.0
 	world.set_room(Rect2(0, 0, size.x, size.y - foot),
 		Rect2((PowerCard.SIZE.x + 16.0) * k, size.y - foot,
-			size.x - (PowerCard.SIZE.x + VitalsCard.SIZE.x + 32.0) * k, foot))
+			size.x - (PowerCard.SIZE.x + VitalsCard.SIZE.x + 32.0) * k, foot - lift))
 
 
 func _offer(action: String) -> CoreTypes.Offer:

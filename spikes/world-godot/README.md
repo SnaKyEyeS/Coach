@@ -204,7 +204,9 @@ Who comes from behind is seen. A rider is left out only when he is nearer to the
 and covers 15 % of the rider's outline, or 14 % of the picture, or is at the lens; he fades over
 0.25 s. With the world's camera, straight behind, this leaves out whoever is in the rider's own
 line a few metres back: he cannot be shown without hiding the rider. `race_camera` (metres right
-and up; zero, the default, is the world's camera) moves the eye while there are riders.
+and up; zero, the default, is the world's camera) moves the eye while there are riders. With the
+eye moved up, a host also ends its gap higher (the app: by 100 of 1080), or the rider's wheels are
+cut by the foot of the picture and who is just behind is under it.
 
 `expect_riders()` says a race is coming: meshes, materials and one empty drawing are made then
 (with the world, if it is not built yet), so that the first `set_riders` costs no stall.

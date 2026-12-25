@@ -25,6 +25,7 @@ class View extends Control:
 	var told: Array = []
 	var motion: Array = []
 	var heads := {}
+	var gap := Rect2()
 
 	func expect_riders() -> void:
 		expected += 1
@@ -41,8 +42,8 @@ class View extends Control:
 	func set_free_rect(_rect: Rect2) -> void:
 		pass
 
-	func set_gap(_rect: Rect2) -> void:
-		pass
+	func set_gap(rect: Rect2) -> void:
+		gap = rect
 
 	func pause() -> void:
 		paused = true
@@ -218,6 +219,23 @@ func test_the_world_is_told_the_riders_and_asked_for_their_heads() -> void:
 		check(absf(box.get_center().x - 1000.0) < 1.0 and box.end.y < 600.0, "over his head: %s" % box)
 
 
+func test_in_a_race_the_rider_sits_higher_so_that_he_is_whole() -> void:
+	await _race("race_ride", 3500)
+	var gap := _gap_told()
+	equal(gap.end.y, _layout().size.y - Layout.RACE_LIFT, "the gap for his wheels ends higher")
+	check(Layout.RACE_LIFT > 0.0 and gap.size.y > 90.0, "and leaves room for them: %s" % gap)
+
+
+## Where the layout tells a world that the rider's wheels may sit.
+func _gap_told() -> Rect2:
+	var layout := _layout()
+	var view := View.new()
+	layout.world.add_child(view)
+	layout.world._view = view
+	layout._arrange()
+	return view.gap
+
+
 func test_home_shows_the_result_and_asks_nothing() -> void:
 	await _race("race_finish")
 	var layout := _layout()
@@ -252,3 +270,4 @@ func test_a_ride_that_is_no_race_has_none_of_it() -> void:
 	check(layout.rail.visible, "the rail")
 	equal([layout.power.target_word, layout.power.adherence_colour], ["TARGET", ""], "the card as ever")
 	equal(layout.road_graph.own_colour.a, 0.0, "no dot of a race")
+	equal(_gap_told().end.y, layout.size.y, "his wheels where they always were")
