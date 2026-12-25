@@ -98,6 +98,8 @@ pub struct DeviceState {
     pub error: Option<TransportError>,
     /// Quantities that do not arrive although the device connects.
     pub stale: Vec<Capability>,
+    /// Whether its maker has locked it, as it says itself: it is connected and gives nothing.
+    pub is_locked: bool,
     /// What it measured last.
     pub readings: Readings,
     /// The powers it accepts, if it is a trainer that says so.
@@ -116,6 +118,7 @@ impl DeviceState {
             failures: 0,
             error: None,
             stale: Vec::new(),
+            is_locked: false,
             readings: Readings::default(),
             power_range: None,
             lease: LeaseState::Free,
@@ -185,6 +188,7 @@ impl DeviceState {
                     self.error = None;
                     self.stale.clear();
                 }
+                Notice::Locked(is_locked) => self.is_locked = *is_locked,
                 Notice::Lost => self.lost(),
                 Notice::Mute => {
                     // What is stale stays: it is what is missing.
@@ -231,6 +235,7 @@ impl DeviceState {
             Link::Off
         };
         self.stale.clear();
+        self.is_locked = false;
         self.readings = Readings::default();
     }
 

@@ -160,14 +160,22 @@ async fn the_right_pod_is_kept_awake() {
 #[tokio::test(start_paused = true)]
 async fn the_left_pod_falls_silent_when_it_is_locked() {
     let mut bench = bench(CLICK_LEFT).await;
+    let is_locked = |bench: &Bench| bench.hub.states().borrow()[0].is_locked;
     bench.tap(CLICK_LEFT, Button::Minus).await;
     assert_eq!(bench.shifts(), [Shift::Down]);
+    assert!(!is_locked(&bench));
     wait(120).await;
+    // It says so itself.
+    assert!(is_locked(&bench));
     bench.tap(CLICK_LEFT, Button::Minus).await;
     assert_eq!(bench.shifts(), []);
     assert_eq!(bench.link(), Link::Connected);
     let written = bench.sim.control_writes(CLICK_LEFT);
     assert_eq!(written, [b"RideOn".to_vec(), vec![0xFF, 0x04, 0x00]]);
+    // Of a link that is gone nothing is known.
+    bench.sim.drop_link(CLICK_LEFT);
+    wait(1).await;
+    assert!(!is_locked(&bench));
 }
 
 /// Both pods of a v2 in one hub, the left one unlocked by Zwift or not.

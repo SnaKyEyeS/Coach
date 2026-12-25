@@ -1,7 +1,7 @@
 //! Rides, fitness and best powers.
 
 use coach_app_core::review::{RideLine, RideReview};
-use coach_core::model::{Id, Ride};
+use coach_core::model::{Id, Ride, feel_word};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -151,7 +151,8 @@ fn review(ride: &RideReview, with_series: bool) -> Value {
         "heart_rate_zones": zones(&ride.heart_rate_zones),
         "rider_says": without_nulls(json!({
             "effort_1_to_10": notes.rpe,
-            "feel_1_to_5": notes.feel,
+            // In a word: a number could be read backwards.
+            "felt": notes.feel.and_then(feel_word),
             "note": (!notes.note.is_empty()).then_some(&notes.note),
         })),
         "ftp_test": ride.test.as_ref().map(|test| json!({

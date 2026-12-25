@@ -352,9 +352,13 @@ impl Drop for Endpoint {
 
 fn publish(runtime: &RuntimeDir, address: &HostAddress, file: &Path) -> io::Result<UnixListener> {
     runtime.create()?;
-    match fs::remove_file(&address.socket) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
+    // What a killed host has left, its file first: with the socket open again that would
+    // pass for the address of this one.
+    for left in [file, &address.socket] {
+        match fs::remove_file(left) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
     let listener = UnixListener::bind(&address.socket)?;
     fs::set_permissions(&address.socket, Permissions::from_mode(0o600))?;
@@ -477,6 +481,21 @@ mod tests {
         drop(endpoint);
         assert_eq!(runtime.address(&data).unwrap(), None);
         assert_eq!(fs::read_dir(runtime.path()).unwrap().count(), 0);
+    }
+
+    /// Whoever looks while a host begins would take the old address for the new socket's, and
+    /// be refused with its secret.
+    #[tokio::test]
+    async fn an_address_that_a_killed_host_left_is_gone_before_anybody_listens() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = RuntimeDir::at(root.path().join("coach"));
+        let data = root.path().join("data");
+        runtime.create().unwrap();
+        fs::write(runtime.address_file(&data), "left").unwrap();
+        // Nothing can listen where a directory is.
+        fs::create_dir(Endpoint::socket(&runtime, &data)).unwrap();
+        assert!(Endpoint::open(&runtime, &data).is_err());
+        assert!(!runtime.address_file(&data).exists());
     }
 
     #[test]

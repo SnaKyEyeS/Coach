@@ -222,7 +222,8 @@ impl RiderOn {
         self.indoor_ftp.or(self.ftp)
     }
 
-    fn set(&mut self, value: ProfileValue) {
+    /// Takes a value as if it held on the day.
+    pub fn set(&mut self, value: ProfileValue) {
         // Within the range of the type: see the checks above.
         let watts = |watts: u16| Watts(i16::try_from(watts).unwrap_or(i16::MAX));
         match value {

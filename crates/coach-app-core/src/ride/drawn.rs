@@ -17,6 +17,7 @@ use super::{
     RideRoad, RideSetup, ShiftingWord, road,
 };
 use crate::course::{Loaded, ahead};
+use crate::ftp_test::FtpProtocol;
 use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
@@ -62,6 +63,7 @@ impl Turn {
 impl Stage {
     pub(super) fn setup(&self, launch: &Launch, snapshot: &RideSnapshot) -> RideSetup {
         let zones = &launch.config.zones;
+        let aim = launch.protocol.and_then(FtpProtocol::aim);
         let planned = coach_session::total_duration(&snapshot.steps);
         RideSetup {
             title: launch.title.clone(),
@@ -73,13 +75,13 @@ impl Stage {
                 .ftp
                 .is_none()
                 .then(|| RIDDEN_WITHOUT_FTP.to_owned()),
-            workout: workout(snapshot, zones),
+            workout: workout(snapshot, zones, aim),
             offers: offers(snapshot, launch.context.kind()),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
             // Only a workout has one, and with it an FTP.
             strip: snapshot
                 .ftp
-                .map(|ftp| strip(snapshot, ftp, zones))
+                .map(|ftp| strip(snapshot, ftp, zones, aim))
                 .unwrap_or_default()
                 .into(),
             steps: snapshot.steps.iter().map(|s| s.name.to_string()).collect(),
@@ -169,10 +171,17 @@ impl Stage {
                 0.0
             },
             step: ride.step.map(|step| step.index),
+            step_text: ride
+                .step
+                .map(|step| format!("Step {} of {}", step.index + 1, ride.steps.len())),
             step_name: step.map(|step| step.name.to_string()),
             step_target: step.map(|step| target_text(ride, step.target, true)),
             step_left: ride.step.map(|step| Span::left(step.remaining)),
             step_elapsed: ride.step.map(|step| Span::ridden(step.elapsed)),
+            step_done_text: ride.step.zip(step).map(|(at, step)| {
+                let (done, length) = (Span::ridden(at.elapsed), Span::length(step.length()));
+                format!("{} of {}", done.text, length.text)
+            }),
             step_length: step.map(|step| Span::length(step.length())),
             step_progress: ride.step.map(|step| {
                 let length = step.elapsed + step.remaining;
@@ -232,6 +241,9 @@ impl Stage {
             speed_text: speed_kmh.map(|speed| format!("{speed:.1} km/h")),
             speed_number_text: speed_kmh.map(|speed| format!("{speed:.1}")),
             distance_text: ride.distance.map(|metres| distance(metres.0)),
+            distance_number_text: ride
+                .distance
+                .map(|metres| format!("{:.1}", metres.0 / 1000.0)),
             distance_m: ride.distance.map(|metres| metres.0),
             lap: laps.map(|course| course.lap),
             lap_text,
@@ -272,10 +284,7 @@ impl Stage {
             alerts: ride
                 .alerts
                 .iter()
-                .map(|alert| AlertText {
-                    title: alert.title(),
-                    explanation: alert.explanation(),
-                })
+                .map(|alert| AlertText::new(alert.title(), alert.explanation()))
                 .collect(),
         }
     }

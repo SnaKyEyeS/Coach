@@ -74,6 +74,7 @@
       "not_listed_text": "And 12 more sessions.",
       "plan": {
         "dates_text": "5 Jan to 30 Jan",
+        "facts_text": "Gran Fondo, Sat 3 Apr · 16 sessions",
         "first": "2027-01-05",
         "goal": "Gran Fondo, Sat 3 Apr",
         "goal_text": "Gran Fondo, Sat 3 Apr",
@@ -101,6 +102,7 @@
             "s": 3600.0,
             "text": "1 h 00"
           },
+          "facts_text": "Tue 5 Jan · new · 1 h · load 70",
           "from_date_text": null,
           "from_day": null,
           "load": 70.0,
@@ -131,6 +133,8 @@
             "sessions": 0,
             "text": "0 sessions, 0 h, load 0"
           },
+          "change_text": "4 sessions · 6 h · load 310, was nothing",
+          "head_text": "Week of Mon 4 Jan · Base",
           "label": "Mon 4 Jan",
           "monday": "2027-01-04",
           "monday_text": "Week of Mon 4 Jan",

@@ -20,6 +20,7 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan_week::is_about_plan;
 use crate::reply::{Reply, Watch};
+use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
 use crate::view::format::day;
 
@@ -88,6 +89,10 @@ pub struct ProposalCard {
     pub about: Option<EntityLink>,
     /// What a new FTP would mean for some targets.
     pub examples: Vec<TargetExample>,
+    /// The power zones as they would be with a new FTP, in the rows of
+    /// [`RiderState::power_zones`](crate::rider::RiderState::power_zones); empty if it changes
+    /// none.
+    pub power_zones_after: Vec<ZoneRange>,
     /// When it is no longer worth deciding on.
     pub expires_at_unix_ms: Option<i64>,
     /// Where it stands.
@@ -337,6 +342,7 @@ pub(crate) fn card(
         reason: draft.reason.clone(),
         evidence: draft.evidence.clone(),
         about: draft.about,
+        power_zones_after: zones_after(&draft.changes, profile),
         examples: draft
             .changes
             .iter()
@@ -398,6 +404,25 @@ fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
         ProposalStatus::Expired if because.is_empty() => "Expired. Nothing changed.".to_owned(),
         ProposalStatus::Expired => format!("Closed: {because}. Nothing changed."),
     }
+}
+
+/// The zones that would follow from a new FTP; empty if none is among the changes.
+fn zones_after(changes: &[Change], profile: &Profile) -> Vec<ZoneRange> {
+    let new_ftp = changes.iter().find_map(|change| match change {
+        Change::SetProfile(entry) => {
+            let field = entry.value.field();
+            matches!(field, ProfileField::Ftp | ProfileField::IndoorFtp).then_some(entry)
+        }
+        _ => None,
+    });
+    let Some(entry) = new_ftp else {
+        return Vec::new();
+    };
+    let mut rider = profile.on(entry.from);
+    rider.set(entry.value.clone());
+    let ftp = rider.ftp_indoors();
+    ftp.map(|ftp| power_zone_ranges(&rider.power_zones, ftp))
+        .unwrap_or_default()
 }
 
 fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {

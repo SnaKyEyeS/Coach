@@ -75,18 +75,18 @@ pub(super) struct Told {
 }
 
 impl Told {
-    pub(super) fn of(ride: &RideSnapshot) -> Self {
+    pub(super) fn of(ride: &RideSnapshot, aim: Option<f64>) -> Self {
         Self {
             places: Places::of(ride).map(|places| (places, places.at(ride.position()))),
-            full_w: full_height(ride),
+            full_w: full_height(ride, aim),
             zones: ride.elapsed.as_secs() / ZONES_EVERY.as_secs(),
             step: ride.step.map(|step| step.index),
         }
     }
 }
 
-fn heights(ride: &RideSnapshot) -> Vec<Option<f32>> {
-    let Some((places, full_w)) = Places::of(ride).zip(full_height(ride)) else {
+fn heights(ride: &RideSnapshot, aim: Option<f64>) -> Vec<Option<f32>> {
+    let Some((places, full_w)) = Places::of(ride).zip(full_height(ride, aim)) else {
         return Vec::new();
     };
     // Where each step begins, with what was added to those before.
@@ -123,10 +123,10 @@ fn heights(ride: &RideSnapshot) -> Vec<Option<f32>> {
 }
 
 /// The curve as it is now.
-pub(super) fn curve(ride: &RideSnapshot) -> RideCurve {
+pub(super) fn curve(ride: &RideSnapshot, aim: Option<f64>) -> RideCurve {
     let total = coach_session::total_duration(&ride.steps);
     RideCurve {
-        heights: heights(ride),
+        heights: heights(ride, aim),
         until: if total.is_zero() {
             0.0
         } else {

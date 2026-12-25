@@ -472,6 +472,10 @@ impl Supervisor {
                             self.reporter.battery(percent);
                             continue;
                         }
+                        Heard::Locked(is_locked) => {
+                            self.reporter.notice(Notice::Locked(is_locked));
+                            continue;
+                        }
                     };
                     let capability = capability_of(&reading);
                     if hearing.staleness.seen(capability, at) {

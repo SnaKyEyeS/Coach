@@ -536,15 +536,24 @@ async fn the_ways_into_a_ride_are_always_there() {
         .map(|one| one["label"].as_str().unwrap())
         .collect();
     assert_eq!(labels.len(), 4, "{labels:?}");
-    // The session that is next: today's is advised.
+    // Each has a word of its own, by which an interface knows it.
+    let actions: Vec<_> = all
+        .iter()
+        .map(|one| one["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        ["ride", "ride_free", "ride_test", "choose_workout"]
+    );
+    // The session that is next leads, whichever day it is of, and nothing else does.
     let next = &calendar["next"];
-    let is_today = next["date"] == calendar["today"];
     assert!(
         labels[0].starts_with(next["title"].as_str().unwrap()),
         "{labels:?}"
     );
-    assert_eq!(all[0]["is_advised"], is_today);
-    assert!(all[0]["about_text"].is_string());
+    let advised: Vec<_> = all.iter().map(|one| one["is_advised"] == true).collect();
+    assert_eq!(advised, [true, false, false, false]);
+    assert_eq!(all[0]["about_text"], next["heading_text"]);
     assert_eq!(labels[1..], ["Free ride", "FTP test", "Choose a workout"]);
     // Which workout is to be asked for.
     assert_eq!(all[3]["command"], Value::Null);

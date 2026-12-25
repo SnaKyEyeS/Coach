@@ -87,6 +87,8 @@ pub struct RoadClimb {
     pub text: String,
     /// "14 % at its steepest".
     pub steepest_text: String,
+    /// Both in a line: "2.7 km at 8 % · 213 m · 14 % at its steepest".
+    pub facts_text: String,
     /// It in pieces, counted like the climb.
     pub stretches: Vec<ClimbStretch>,
 }
@@ -117,10 +119,14 @@ pub struct LiveRoad {
     pub lap_distance_m: f64,
     /// That in words.
     pub lap_distance_text: String,
+    /// What stands beside it: "of lap 2", or "ridden" on a road without laps.
+    pub lap_distance_word_text: String,
     /// Distance to the end of it.
     pub to_go_m: f64,
     /// That in words.
     pub to_go_text: String,
+    /// What stands beside it: "to the lap's end", or "to go" on a road without laps.
+    pub to_go_word_text: String,
     /// How far along it is, 0 to 1.
     pub position: f32,
     /// Altitude.
@@ -196,6 +202,7 @@ fn climb_text(climb: &Climb) -> String {
 
 impl From<&Climb> for RoadClimb {
     fn from(climb: &Climb) -> Self {
+        let steepest_text = format!("{} at its steepest", percent_text(climb.steepest.0));
         Self {
             start_m: climb.start.0,
             end_m: climb.end.0,
@@ -203,7 +210,8 @@ impl From<&Climb> for RoadClimb {
             average_percent: climb.average.0,
             steepest_percent: climb.steepest.0,
             text: climb_text(climb),
-            steepest_text: format!("{} at its steepest", percent_text(climb.steepest.0)),
+            steepest_text: steepest_text.clone(),
+            facts_text: format!("{} · {steepest_text}", climb_text(climb)),
             stretches: climb
                 .stretches
                 .iter()
@@ -377,8 +385,16 @@ pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
         lap,
         lap_distance_m: done,
         lap_distance_text: distance(done),
+        lap_distance_word_text: lap_text
+            .as_ref()
+            .map_or_else(|| "ridden".to_owned(), |lap| format!("of {lap}")),
         to_go_m,
         to_go_text: distance(to_go_m),
+        to_go_word_text: match lap {
+            Some(_) => "to the lap's end",
+            None => "to go",
+        }
+        .to_owned(),
         position: (done / view.length_m) as f32,
         altitude_m: progress.altitude.0,
         gradient_percent: progress.gradient.0,

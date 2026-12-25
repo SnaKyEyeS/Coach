@@ -3,24 +3,57 @@
 
 use coach_core::model::settings::{FTP_TEST, SettingValue};
 
+use serde::{Deserialize, Serialize};
+
 use super::RideChoice;
 use crate::command::Command;
 use crate::ftp_test::FtpProtocol;
 use crate::offer::{Action, Offer};
+use crate::preview::WorkoutPreview;
 use crate::view::format::length;
 
 /// The way to their page: to the test he prefers.
-pub(super) fn way(preferred: FtpProtocol) -> Offer {
+pub(crate) fn way(preferred: FtpProtocol) -> Offer {
     let ride = RideChoice::FtpTest(preferred);
-    Offer::new(Action::Ride, "FTP test", Command::Choose { ride })
+    Offer::new(Action::RideTest, "FTP test", Command::Choose { ride })
+}
+
+/// The page of the FTP tests.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestPage {
+    /// Where the rider stands: "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026".
+    pub head_text: String,
+    /// The tests to choose from.
+    pub tests: Vec<TestCard>,
+}
+
+/// A test to choose, with what it looks like.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestCard {
+    /// Which.
+    pub protocol: FtpProtocol,
+    /// Its name.
+    pub name: String,
+    /// How long it takes at most: "35 min".
+    pub duration_text: String,
+    /// Its workout as it would be ridden, drawn and in words.
+    pub workout: WorkoutPreview,
+    /// Takes it. What it is like is its `about_text`, and why it cannot be ridden its
+    /// `refused_text`.
+    pub offer: Offer,
 }
 
 /// The tests to choose from, while `chosen` is what is about to be ridden as `choice`. A
 /// session that is planned stays the one that is ridden: then the choice is that of the
 /// setting, by which planned tests go.
-pub(super) fn offers(choice: &RideChoice, chosen: FtpProtocol, has_gears: bool) -> Vec<Offer> {
+pub(super) fn cards(
+    choice: &RideChoice,
+    chosen: FtpProtocol,
+    has_gears: bool,
+    preview: impl Fn(FtpProtocol) -> WorkoutPreview,
+) -> Vec<TestCard> {
     let is_planned = matches!(choice, RideChoice::Session(_));
-    let offer = |protocol: FtpProtocol| {
+    let card = |protocol: FtpProtocol| {
         let command = if is_planned {
             Command::SetSetting {
                 key: FTP_TEST.spec.key.to_owned(),
@@ -33,12 +66,19 @@ pub(super) fn offers(choice: &RideChoice, chosen: FtpProtocol, has_gears: bool) 
         };
         let long = length(protocol.workout().duration());
         let label = format!("{} · {long}", protocol.name());
-        Offer {
+        let offer = Offer {
             is_chosen: protocol == chosen,
             about_text: Some(protocol.description().to_owned()),
             ..Offer::new(Action::Choose, label, command)
         }
-        .unless(protocol.unavailable(has_gears))
+        .unless(protocol.unavailable(has_gears));
+        TestCard {
+            protocol,
+            name: protocol.name().to_owned(),
+            duration_text: long,
+            workout: preview(protocol),
+            offer,
+        }
     };
-    FtpProtocol::ALL.into_iter().map(offer).collect()
+    FtpProtocol::ALL.into_iter().map(card).collect()
 }

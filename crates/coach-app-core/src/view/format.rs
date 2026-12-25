@@ -99,6 +99,13 @@ pub fn road_length(metres: f64) -> String {
     }
 }
 
+/// So many of a thing: "1 session", "81 sessions".
+#[must_use]
+pub fn count(number: usize, one: &str, many: &str) -> String {
+    let word = if number == 1 { one } else { many };
+    format!("{number} {word}")
+}
+
 /// How many climbs a road has: "7 climbs".
 #[must_use]
 pub fn climbs_text(count: usize) -> String {

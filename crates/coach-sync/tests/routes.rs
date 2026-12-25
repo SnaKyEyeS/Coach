@@ -171,7 +171,7 @@ fn a_route_without_altitudes_is_flat_and_says_so() {
         "<gpx><rte><name>R</name><rtept lat='50' lon='3'/><rtept lat='50.01' lon='3'/></rte></gpx>";
     let route = ride(text);
     assert!(!route.has_altitude);
-    assert!(route.left_out[0].to_string().contains("no altitudes"));
+    assert_eq!(route.left_out, []);
     // A hundredth of a degree of the meridian at 50° N: 1112.3 m.
     close(route.course.length().0, 1_112.3, 0.5);
     // One known altitude in the middle is taken for the whole.
