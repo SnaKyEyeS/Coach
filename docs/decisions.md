@@ -1,0 +1,195 @@
+# Decisions that stand
+
+A summary, by topic, of what holds on 2026-12-25. "Owner" decided the product;
+"engineering" was decided by whoever built it and may be changed for a good reason, with a
+new entry. Dates are of 2026. **New decisions are appended at the end**, with date and
+author; a changed one gets a new entry that says which it replaces.
+
+## Product
+
+- Owner, 23.12: a native app, private use. Linux first; a port to iOS or iPadOS is a
+  possibility, not a commitment. No real-world road video.
+- Owner, 23.12: the product is 100 % graphical; the command line is for testing only.
+- Owner, 23.12: ride modes: ERG workouts, free ride with virtual gears, slope, routes
+  (GPX), FTP tests. 24.12: races too.
+- Owner, 23.12: plans and workouts are data, designed with Claude through the app's MCP
+  server on a subscription, or imported from files. The example plan is only an example.
+- Owner, 23.12: the app opens on a calendar with the next session and the coach. Analysis
+  is left to intervals.icu; a past ride shows its basic data.
+- Owner, 23.12: a single FTP. A rider profile with dated values; the app proposes changes
+  from measured values and never applies them silently.
+- Owner, 23.12: English and metric.
+- Owner, 25.12: after a ride a summary page asks how it felt (intervals.icu's scale and
+  words, 1 best), the effort and a note; a past ride's pop-up shows and changes them.
+- Owner, 25.12: the plan page shows the season, each week opening. The plan is changed only
+  through the coach there, for now.
+- Owner, 25.12: the FTP test page shows both tests side by side, with past tests.
+- Owner, 23.12: the coach's freedom is a setting; 24.12: three steps, and deleting always
+  asks, at every step. The coach may read ride notes; it follows a live ride only if
+  switched on.
+- Owner, 24.12: after a crash the rider can carry an interrupted ride on (from the second
+  it stopped, when he pedals), save it or discard it. Closing the window during a ride
+  asks. A ride left paused is saved and ended after 3 hours.
+- Engineering, 24.12: the coach's model and effort are settings (defaults: Sonnet, medium).
+
+## Data and services
+
+- Owner, 23.12: the app is the truth and works on its own. **intervals.icu is the
+  synchronisation point**, not the source of truth.
+- Owner, 24.12: nothing is written to intervals.icu without the rider's word. Connecting
+  sends nothing. The rider is asked whether the calendar is mirrored there; after he has
+  answered, rides go by themselves (setting: ask, always, never). A session changed on both
+  sides is settled by him; a change made only there is proposed here; one deleted here is
+  deleted there. Of a ride recorded twice the app's copy is kept here.
+- Rule for agents, 24.12: **no agent writes to a real account**; tests use a mock server.
+- Engineering, 24.12: rides taken in from a platform are never sent back to it. 25.12: a
+  ride found there already is not sent; one that another recorder sent first stays unsent.
+- Owner, 24.12: **Strava is for publishing, by hand.** No paid API. The app prepares the
+  file and the words to paste; the rider uploads. The post is factual, without the app's
+  name or promotion. Nothing from Strava reaches the coach (Strava's terms, as read on
+  24.12).
+- Owner, 24.12: a ride in a world carries positions of a real place that matches the world,
+  in the same file for Strava and intervals.icu. North is up, nothing is turned.
+- Owner, 24.12: **Komoot by file**: the rider downloads the GPX; the app imports it or
+  offers what appears in a watched folder. No login with a password.
+- Owner, 24.12: OpenStreetMap tiles under an imported route. Engineering: only for the
+  route opened large, cached, no prefetch, attribution shown, a setting turns it off.
+- Engineering, 23.12: the journal is the master record of a ride; FIT files are made from
+  it and kept locally.
+- Engineering, 24.12: SQLite plus ride directories; a proposal is applied whole or not at
+  all and can be undone.
+- Engineering, 24.12: the app stores no Claude account. The intervals.icu key is in a file
+  of its own (mode 0600) and in no log.
+
+## Devices and power matching
+
+- Owner, 23.12: keep it general: other trainers, sensors and head units; standards first.
+- Owner, 23.12: power reference switchable, pedals by default. **The pedals are trusted,
+  not the trainer's reported power.**
+- Engineering, 23.12: capabilities, not brands; Bluetooth through `btleplug` behind our own
+  interface; vendor protocols in small adapters.
+- Engineering, 23.12: power matching learns what the pedals read for a given command; it
+  never uses the trainer's report. 24.12: it takes the flywheel's inertia into account and
+  says "not following" only on good evidence.
+- Engineering, 23.12: speed and distance come from our physics and the reference power.
+- Engineering, 23.12: a trainer is released by a ladder, level road first; whatever becomes
+  of a ride, it is released.
+- Engineering, 24.12: a device that connects and sends nothing is shown as that.
+- Owner, 24.12: shifter pods (Zwift Click v2): the right pod alone, or both when the left
+  one is unlocked. Engineering, 24.12: no restart of a pod while both are connected.
+
+## The load
+
+- Engineering, 23.12: **no full load on resting legs.** After any interruption ERG starts
+  light (50 W at most), waits for the cranks, then grows to the target.
+- Engineering, 24.12: **one bound on a rising load** for both kinds of gears: 60 W at once,
+  then 60 W a second, nothing while the legs slow. Less load is given at once.
+- Engineering, 25.12: the road keeps the road's own pace both ways (2 % of gradient a
+  second, into a climb and out of a descent); the bound takes whatever meets legs that
+  rested, were let go or lost their load. Legs that do not drive the wheel have let go.
+- Engineering, 25.12: another app that has the trainer is not fought: the load is light,
+  the rider is told, and control is asked for at a slow pace.
+- Engineering, 25.12: **whatever changes the load is reviewed independently of its author
+  before it is ridden.**
+
+## Gears
+
+- Owner, 24.12: virtual gears like a real bicycle's, shown as teeth (chainring x sprocket),
+  with a choice of chainrings and cassette. Synchro shifting (up and down; the app picks
+  the chainring) is the default; manual stays. **No automatic shifting** (tried and
+  dropped).
+- Owner, 24.12: the default is 50/34 with a 12-speed 11-34; the editor is a pop-up.
+- Engineering, 24.12: over plain FTMS, by scaling the road told to the trainer, so that it
+  serves any FTMS trainer. The trainer's figures that FTMS does not tell are assumed and
+  said so (`coach-core/src/trainer.rs`); a trim from the pedals corrects the rest.
+
+## Races
+
+- Owner, 24.12: a third kind of ride with its own page. Up to 20 bots, with drafting; a
+  loop over a chosen number of laps, else start to finish. The last race is remembered.
+- Owner, 24.12: the app helps to hold a wheel. After the finish the ride goes on until the
+  rider ends it. A race is paused by hand only, and the whole field stands still.
+- Owner, 24.12: **no tricks**: shelter is a share of the air drag, never told as a slope.
+- Owner, 25.12: the person is **never blocked**: he cannot steer on a trainer, so the app
+  chooses his line and he goes through where there is none. **Bots keep their rules** and
+  do not overlap among themselves.
+- Engineering, 24.12: same race, seed and power give the same race; bots get no hidden
+  help; one simulated bicycle, the race's.
+- Engineering, 25.12: **level roads only** for now: a road steeper than 1 % over 100 m is
+  refused at Start, until the open points on hills are closed.
+- Owner, 25.12, decided and not yet on `develop`: the race's ride screen (a slightly higher
+  camera, names only of the wheel followed and of who attacks, a view from above on the
+  flat road, a card for a saved race, a count of riders before the start); the app takes
+  the nearest free line when somebody is beside the person.
+
+## Worlds and assets
+
+- Owner, 23.12: stylised, green backcountry worlds, chosen before the ride; a game engine
+  (Godot) draws them.
+- Owner, 24.12: **assets free or made here only**, no paid packs. Non-commercial and
+  attribution licences are allowed, recorded, and kept apart from CC0
+  (`spikes/world-godot/ASSETS.md`).
+- Owner, 24.12: in ERG a climb changes the speed, not the resistance. In a free ride the
+  slope is felt; how much of it is a setting.
+- Owner, 24.12: no memory budget for the worlds. A higher graphics level for a dedicated
+  card. Engineering: the frame-time budget is for an integrated GPU.
+
+## The interface
+
+- Owner, 23.12 and 24.12: **compact and clean**: slim controls, modest padding, pop-ups
+  over crowded pages, no control on the ride screen that is not needed. Proposals are shown
+  as pictures before they are built.
+- Engineering, 24.12: Godot 4 for the interface and the worlds, the core in a host process.
+  It draws and computes no domain numbers.
+
+## Beta and installation
+
+- Owner, 24.12: **no backward compatibility** and no upgrade paths for now. Nothing deletes
+  recorded rides on purpose.
+- Owner, 24.12: in the end the app is installed as a Nix package (a late step).
+- Owner, 25.12: a Mac package (`packaging/macos`) is built only when he asks for one.
+
+## Open points
+
+Known faults (simulation; details in `load-safety.md`):
+
+- Virtual gears: if power, cadence and speed all fall silent for some seconds just after a
+  descent ends, the load can come in one order of several hundred watts.
+- Some single orders in whole hilly races are large and not traced.
+- Virtual gears: a climb comes late (the load waits while the legs slow).
+- Trainers with a light flywheel meet the road's pace harder than a road.
+- A trainer that tells no speed, or a wrong one, is handled worse.
+- Smaller conditions of the last review, not done.
+
+Not verified:
+
+- The newer work has not been ridden on a real trainer: the bound and its later cures, a
+  shelter, races, the 12-speed gears, another app taking the trainer. No rule of hills has
+  been felt.
+- Any trainer but one (a KICKR Core 2 with a Zwift Cog).
+- Anything on a Mac.
+- Much of the interface has not been seen by a person on a screen.
+- The GitHub workflow has never run.
+- Whether intervals.icu keeps one activity when a ride reaches it twice.
+
+Closed for now:
+
+- **Races on hills**: refused at Start (`MOST_STEEP` in
+  `coach-app-core/src/prepare/race.rs`) until the load's open points are closed and
+  reviewed. Free rides on hilly roads are allowed.
+
+## Later decisions
+
+Append here: date, author, decision, why.
+
+- 25.12, owner: a second contributor joins. Work comes in by pull request into `develop`
+  with `./check` green; not all of it needs the owner's agent's review; GitHub Actions may
+  be used freely.
+- 25.12, owner: that contributor builds the app himself from the repository on his Mac; no
+  package is made for him. From a fresh clone to `./coach --demo` on macOS is therefore a
+  path that is kept written down (`contributing.md`).
+- 25.12, owner: the owner's agent merges the pull requests. Engineering, the same day:
+  every change to `develop` is a pull request, the owner's agent's too, so that there is
+  one record; its own are merged on the local gate, a contributor's on GitHub's run.
+- 25.12, owner: the repository stays private for now. Making it public would need a new
+  history (the present one holds personal details), a licence and a scan for secrets.
