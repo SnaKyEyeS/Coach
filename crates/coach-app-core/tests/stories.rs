@@ -576,6 +576,8 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     assert_eq!((&*past.day, &*past.name), ("Tue 22 Dec 2026", "Ramp test"));
     assert_eq!(past.result.as_ref(), Some(&test));
     assert_eq!(past.proposed.as_ref(), proposal.changes.first());
+    let told = format!("{}, declined", proposal.changes[0]);
+    assert_eq!(past.ftp_text.as_ref(), Some(&told));
     assert_eq!(
         (&*past.outcome, &*past.answer),
         ("Declined. Nothing changed.", "Bad legs")
@@ -599,6 +601,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     assert_eq!(both.len(), 2);
     assert_eq!((both[0].ride, &both[0].result), (short, &None));
     assert_eq!(both[0].outcome, "Not ridden far enough to say anything.");
+    assert_eq!(both[0].ftp_text, None);
     assert_eq!(both[1], known[0]);
 
     // Another run of the app finds them again; a ride that is deleted is gone.

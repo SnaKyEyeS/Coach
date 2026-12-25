@@ -608,8 +608,8 @@ pub enum Transfer {
     NotSent,
     /// It is there.
     Sent {
-        /// Since when.
-        at_unix_ms: i64,
+        /// Since when; none if it came there without the app.
+        at_unix_ms: Option<i64>,
     },
     /// It is still to be sent.
     Waiting {
@@ -629,8 +629,9 @@ impl From<SyncStatus> for Transfer {
         match status {
             SyncStatus::NotSent => Self::NotSent,
             SyncStatus::Done { at } => Self::Sent {
-                at_unix_ms: at.as_millisecond(),
+                at_unix_ms: Some(at.as_millisecond()),
             },
+            SyncStatus::Found => Self::Sent { at_unix_ms: None },
             SyncStatus::Waiting {
                 since,
                 next_attempt,

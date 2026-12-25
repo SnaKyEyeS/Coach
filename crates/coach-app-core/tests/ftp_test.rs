@@ -187,6 +187,15 @@ async fn the_long_test_is_ridden_from_its_start_to_its_proposal() {
         (&after[0]["name"], &now[0]["high"]),
         (&now[0]["name"], &json!(105))
     );
+    // Its title is the change: it is not said once more under it.
+    assert_eq!(proposed.unwrap()["lines"][0]["text"], change);
+    assert_eq!(proposed.unwrap()["lines"][0]["fields"], json!([]));
+    // And the test says what its figure is, which is not yet his FTP.
+    let row = |bench: &Bench| {
+        let page = preparation(bench)["test_page"].clone();
+        page["past_tests"][0]["ftp_text"].clone()
+    };
+    assert_eq!(row(&bench), format!("{change} proposed"));
     let heading = |list: &str| area(&bench, "proposals")[list][0]["power_zones_after_text"].clone();
     assert_eq!(
         proposed.unwrap()["power_zones_after_text"],
@@ -201,7 +210,20 @@ async fn the_long_test_is_ridden_from_its_start_to_its_proposal() {
     let page = &preparation(&bench)["test_page"];
     let past = page["past_tests"].clone();
     assert_eq!(past.as_array().unwrap().len(), 1);
-    assert_eq!(past[0]["ftp_text"], format!("{ftp} W"));
+    assert_eq!(past[0]["ftp_text"], change);
+    // What it changed then, and not what it would change now. The change was of the same day
+    // as the figure before it, which it has replaced.
+    let text = format!("20-minute test · {change} · Applied.");
+    assert_eq!(
+        (&past[0]["proposed"], &past[0]["text"]),
+        (&json!(change), &json!(text))
+    );
+    assert_eq!(area(&bench, "proposals")["recent"][0]["changes"][0], change);
+    send(&bench, &json!({"undo": {"id": id}})).await.unwrap();
+    assert_eq!(row(&bench), format!("{change}, undone"));
+    let later = json!({"set_figure": {"value": {"ftp_w": 240}, "from": null}});
+    send(&bench, &later).await.unwrap();
+    assert_eq!(row(&bench), format!("{change}, undone"));
     assert_eq!(
         past[0]["offers"][0]["command"],
         json!({"open_ride": {"id": ride}})

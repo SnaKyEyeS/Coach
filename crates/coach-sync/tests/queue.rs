@@ -19,18 +19,21 @@ use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
-    SyncTarget,
+    ActivityContent, ActivitySource, PlatformError, RemoteActivity, RemoteSession, RideUpload,
+    SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
 };
 use coach_sync::queue::{Difference, Halt, RunReport, SyncQueue, SyncStatus};
 use coach_sync::strava::Strava;
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
+use jiff::tz::TimeZone;
 use tempfile::TempDir;
 
 /// What goes wrong with a request.
 #[derive(Clone)]
 enum Fault {
+    /// Nothing: this one is well, the next is not.
+    Nothing,
     /// It does not get there.
     Before(PlatformError),
     /// It is done, and the answer is lost.
@@ -53,6 +56,8 @@ struct Fake {
     faults: Mutex<VecDeque<Fault>>,
     sessions: Mutex<BTreeMap<String, RemoteSession>>,
     rides: Mutex<Vec<KeptRide>>,
+    /// The rides it lists; none: they cannot be read there.
+    listed: Mutex<Option<Vec<RemoteActivity>>>,
     /// The names of the workouts of the sessions it was sent.
     workouts: Mutex<Vec<Option<String>>>,
     /// Requests, in order.
@@ -83,7 +88,7 @@ impl Fake {
         match fault {
             Some(Fault::Before(error)) => Err(error),
             Some(Fault::After(error)) => act().and(Err(error)),
-            None => act(),
+            Some(Fault::Nothing) | None => act(),
         }
     }
 
@@ -109,6 +114,11 @@ impl SyncTarget for Fake {
 
     fn session_source(&self) -> Option<&dyn SessionSource> {
         Some(self)
+    }
+
+    fn activity_source(&self) -> Option<&dyn ActivitySource> {
+        let can_be_read = self.listed.lock().unwrap().is_some();
+        can_be_read.then_some(self as &dyn ActivitySource)
     }
 
     fn text_of(&self, session: &PlannedSession) -> Result<String, PlatformError> {
@@ -186,6 +196,20 @@ impl SessionSource for Fake {
     }
 }
 
+impl ActivitySource for Fake {
+    fn activities(&self, first: Date, last: Date) -> Result<Vec<RemoteActivity>, PlatformError> {
+        self.serve("look".to_owned(), || {
+            let mut listed = self.listed.lock().unwrap().clone().unwrap();
+            listed.retain(|ride| (first..=last).contains(&ride.started_at.date()));
+            Ok(listed)
+        })
+    }
+
+    fn original_file(&self, _: &str) -> Result<Vec<u8>, PlatformError> {
+        Err(PlatformError::NotFound)
+    }
+}
+
 struct Bench {
     store: Store,
     fake: Arc<Fake>,
@@ -205,7 +229,7 @@ impl Bench {
         let clock = Arc::new(AtomicI64::new(start.as_millisecond()));
         let store = open(&root, &clock);
         let fake = Arc::new(Fake::default());
-        let queue = SyncQueue::new(store.clone(), fake.clone());
+        let queue = SyncQueue::new(store.clone(), fake.clone()).in_zone(TimeZone::UTC);
         Self {
             store,
             fake,
@@ -218,7 +242,8 @@ impl Bench {
     /// The app is started again: only what is on the disk is left.
     fn restart(&mut self) {
         self.store = open(&self.root, &self.clock);
-        self.queue = SyncQueue::new(self.store.clone(), self.fake.clone());
+        let queue = SyncQueue::new(self.store.clone(), self.fake.clone());
+        self.queue = queue.in_zone(TimeZone::UTC);
     }
 
     fn wait(&self, seconds: i64) {
@@ -285,11 +310,16 @@ impl Bench {
     }
 
     fn ride(&self) -> Record<Ride> {
+        self.ride_at("2026-12-24T09:00:00Z")
+    }
+
+    /// One of a minute.
+    fn ride_at(&self, start: &str) -> Record<Ride> {
         let athlete = Athlete {
             ftp_w: 200,
             weight_kg: None,
         };
-        let header = Header::new("test", "2026-12-24T09:00:00Z".parse().unwrap(), athlete);
+        let header = Header::new("test", start.parse().unwrap(), athlete);
         let (dir, mut writer) = self.store.ride_store().create(&header).unwrap();
         let mut put = |at, body| writer.append(&Entry::new(Instant(at), body)).unwrap();
         put(0, Body::Start);
@@ -1217,4 +1247,298 @@ fn a_change_goes_there_with_the_time_of_day_that_is_there() {
     assert_eq!(bench.run().done, 1);
     let there = bench.fake.only();
     assert_eq!((&*there.title, there.starts_at), ("Easy ride", evening));
+}
+
+// ---- Rides that are there another way ------------------------------------------------
+
+/// A ride of a minute that the platform lists.
+fn listed(id: &str, start: &str, external_id: Option<&str>) -> RemoteActivity {
+    RemoteActivity {
+        id: id.to_owned(),
+        started_at: start.parse().unwrap(),
+        content: ActivityContent::Open {
+            name: "Ride".to_owned(),
+            is_ride: true,
+            external_id: external_id.map(str::to_owned),
+            elapsed_s: Some(60),
+            distance_m: None,
+            load: None,
+        },
+    }
+}
+
+/// One that came through Strava: its start is all there is.
+fn withheld(id: &str, start: &str) -> RemoteActivity {
+    RemoteActivity {
+        content: ActivityContent::Withheld {
+            owner: "STRAVA".to_owned(),
+        },
+        ..listed(id, start, None)
+    }
+}
+
+impl Bench {
+    fn lists(&self, rides: &[RemoteActivity]) {
+        *self.fake.listed.lock().unwrap() = Some(rides.to_vec());
+    }
+
+    /// Looks as the app does now and then.
+    fn look(&self) -> usize {
+        let days = (date(2026, 11, 24), FIRST);
+        let theirs = self.fake.activities(days.0, days.1).unwrap();
+        self.fake.log();
+        self.queue.note_rides(&theirs, days.0, days.1).unwrap()
+    }
+
+    fn ride_state(&self, ride: &Record<Ride>) -> Option<SyncState> {
+        let entity = EntityLink::Ride(ride.id);
+        let state = self
+            .store
+            .read(|r| r.sync_state(self.queue.key(), entity))
+            .unwrap();
+        state.map(|state| state.data)
+    }
+
+    fn ride_status(&self, ride: &Record<Ride>) -> SyncStatus {
+        self.queue.status(EntityLink::Ride(ride.id)).unwrap()
+    }
+
+    /// What it is called there.
+    fn name_there(&self, ride: &Record<Ride>) -> Option<String> {
+        self.ride_state(ride)?.remote_id
+    }
+
+    /// The rider says that it is not to go there, as the app notes it.
+    fn decline(&self, ride: &Record<Ride>) {
+        let state = SyncState {
+            target: self.queue.key().to_owned(),
+            entity: EntityLink::Ride(ride.id),
+            remote_id: None,
+            content_hash: None,
+            last_sync: None,
+            pending: None,
+            last_error: None,
+        };
+        self.store.write(|w| w.set_sync_state(state)).unwrap();
+    }
+
+    fn sent(&self) -> usize {
+        self.fake.rides.lock().unwrap().len()
+    }
+}
+
+#[test]
+fn a_ride_that_is_there_already_is_known_and_never_sent() {
+    for there in [
+        listed("i1", "2026-12-24T09:00:03", None),
+        withheld("77", "2026-12-24T08:58:00"),
+    ] {
+        let mut bench = Bench::new();
+        let ride = bench.ride();
+        bench.lists(&[]);
+        assert_eq!((bench.look(), bench.ride_state(&ride)), (0, None));
+        bench.lists(std::slice::from_ref(&there));
+        assert_eq!(bench.look(), 1);
+        assert_eq!(bench.ride_status(&ride), SyncStatus::Found);
+        assert_eq!(bench.name_there(&ride), Some(there.id));
+        // Known, also after a restart: nothing goes there, whoever asks for it.
+        bench.restart();
+        assert!(bench.queue.send_ride(ride.id).unwrap());
+        assert_eq!((bench.look(), bench.run().done), (0, 0));
+        assert_eq!(bench.ride_status(&ride), SyncStatus::Found);
+        assert_eq!(bench.sent(), 0);
+        // Nor once whatever waits for the account is taken back.
+        bench.queue.take_back_all().unwrap();
+        bench.queue.withdraw(EntityLink::Ride(ride.id)).unwrap();
+        assert_eq!(bench.ride_status(&ride), SyncStatus::Found);
+    }
+}
+
+#[test]
+fn a_ride_that_waits_is_looked_for_before_it_is_sent() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    // Saved without a connection, and meanwhile uploaded by hand.
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.lists(&[listed("i1", "2026-12-24T09:00:00", None)]);
+    bench.fake.fail(&[offline()]);
+    assert_eq!(bench.run().halt, Some(Halt::Offline));
+    assert!(matches!(
+        bench.ride_status(&ride),
+        SyncStatus::Waiting { problem: Some(problem), .. } if problem.contains("no network")
+    ));
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.log(), ["look", "look"]);
+    let at = bench.now();
+    assert_eq!(bench.ride_status(&ride), SyncStatus::Found);
+    assert_eq!(bench.name_there(&ride).as_deref(), Some("i1"));
+
+    // And one that is not there goes, after the same look.
+    let other = bench.ride_at("2026-12-24T11:00:00Z");
+    bench.queue.send_ride(other.id).unwrap();
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.log(), ["look", "ride Free ride"]);
+    assert_eq!(bench.ride_status(&other), SyncStatus::Done { at });
+}
+
+#[test]
+fn a_ride_whose_answer_was_lost_is_not_there_twice() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    bench.lists(&[]);
+    bench.queue.send_ride(ride.id).unwrap();
+    // The look goes well, and the answer to the ride gets lost.
+    let lost = [Fault::Nothing, Fault::After(no_answer())];
+    bench.fake.fail(&lost);
+    assert_eq!((bench.run().failed, bench.sent()), (1, 1));
+    // It is not listed yet: sent again, and the platform knows the file.
+    bench.wait(120);
+    bench.fake.fail(&lost);
+    assert_eq!((bench.run().failed, bench.sent()), (1, 1));
+    assert_eq!(bench.fake.log(), ["look", "ride Free ride"].repeat(2));
+    // Then it is, under our name: so it was the app that sent it.
+    let name = format!("coach-ride-{}", ride.id);
+    bench.lists(&[listed("i9", "2026-12-24T09:00:00", Some(&name))]);
+    bench.wait(600);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.log(), ["look"]);
+    let at = bench.now();
+    assert_eq!(bench.ride_status(&ride), SyncStatus::Done { at });
+    assert_eq!(bench.name_there(&ride).as_deref(), Some("i9"));
+    assert_eq!(bench.sent(), 1);
+
+    // One that was sent a moment ago and is not listed yet stays sent.
+    let next = bench.ride_at("2026-12-24T11:00:00Z");
+    bench.queue.send_ride(next.id).unwrap();
+    assert_eq!(bench.run().done, 1);
+    let sent = bench.ride_state(&next);
+    assert_eq!(bench.look(), 0);
+    bench.queue.send_ride(next.id).unwrap();
+    assert_eq!((bench.run().done, bench.ride_state(&next)), (0, sent));
+}
+
+#[test]
+fn what_was_sent_keeps_its_name_when_a_copy_turns_up() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    // Another right after it: the copy is not taken for that one.
+    let next = bench.ride_at("2026-12-24T09:02:00Z");
+    bench.lists(&[]);
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.run();
+    let sent = bench.ride_state(&ride).unwrap();
+    assert_eq!(sent.remote_id.as_deref(), Some("r1"));
+    let copy = withheld("77", "2026-12-24T09:00:01");
+    let name = format!("coach-ride-{}", ride.id);
+    for theirs in [
+        vec![copy.clone()],
+        vec![copy, listed("r1", "2026-12-24T09:00:00", Some(&name))],
+    ] {
+        bench.lists(&theirs);
+        assert_eq!(bench.look(), 0);
+        assert_eq!(bench.ride_state(&ride), Some(sent.clone()));
+        assert_eq!(bench.ride_state(&next), None);
+    }
+    // Not even if the rider has the copy's file taken in, which turns out to be this ride.
+    bench.queue.came_from_there(ride.id, "77").unwrap();
+    assert_eq!(bench.ride_state(&ride), Some(sent));
+}
+
+#[test]
+fn one_ride_there_is_not_two_here() {
+    let bench = Bench::new();
+    let (first, second) = (bench.ride(), bench.ride_at("2026-12-24T09:03:00Z"));
+    for ride in [&first, &second] {
+        bench.queue.send_ride(ride.id).unwrap();
+    }
+    bench.lists(&[withheld("77", "2026-12-24T09:02:50")]);
+    assert_eq!(bench.run().done, 2);
+    // It is the nearer one's; the other goes there.
+    assert_eq!(bench.name_there(&second).as_deref(), Some("77"));
+    assert_eq!(bench.name_there(&first).as_deref(), Some("r1"));
+    assert_eq!((bench.look(), bench.sent()), (0, 1));
+}
+
+#[test]
+fn a_no_stays_a_no() {
+    let bench = Bench::new();
+    let (ride, next) = (bench.ride(), bench.ride_at("2026-12-24T09:02:00Z"));
+    bench.decline(&ride);
+    let declined = bench.ride_state(&ride);
+    bench.lists(&[listed("i1", "2026-12-24T09:00:00", None)]);
+    assert_eq!(bench.look(), 0);
+    assert_eq!(bench.ride_state(&ride), declined);
+    assert_eq!(bench.ride_status(&ride), SyncStatus::NotSent);
+    // It is that ride all the same, and not the one after it.
+    assert_eq!(bench.ride_state(&next), None);
+
+    // Said while it is looked: neither sent nor noted.
+    let other = bench.ride_at("2026-12-24T11:00:00Z");
+    bench.queue.send_ride(other.id).unwrap();
+    for theirs in [vec![listed("i2", "2026-12-24T11:00:00", None)], Vec::new()] {
+        bench.lists(&theirs);
+        bench.queue.send_ride(other.id).unwrap();
+        let (store, mut state) = (bench.store.clone(), bench.ride_state(&other).unwrap());
+        state.pending = None;
+        *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+            store.write(|w| w.set_sync_state(state)).unwrap();
+        }));
+        bench.run();
+        assert_eq!(bench.ride_status(&other), SyncStatus::NotSent);
+        assert_eq!((bench.name_there(&other), bench.sent()), (None, 0));
+    }
+}
+
+#[test]
+fn a_ride_that_was_refused_and_is_there_is_there() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    bench.lists(&[]);
+    bench.queue.send_ride(ride.id).unwrap();
+    let refused = Fault::Before(PlatformError::Refused("no".to_owned()));
+    bench.fake.fail(&[Fault::Nothing, refused]);
+    assert_eq!(bench.run().refused, 1);
+    bench.lists(&[listed("i1", "2026-12-24T09:00:00", None)]);
+    assert_eq!(bench.look(), 1);
+    assert_eq!(bench.ride_status(&ride), SyncStatus::Found);
+}
+
+#[test]
+fn a_ride_that_is_gone_there_can_be_sent_again() {
+    let bench = Bench::new();
+    let (ride, sent) = (bench.ride(), bench.ride_at("2026-12-24T11:00:00Z"));
+    bench.lists(&[]);
+    bench.queue.send_ride(sent.id).unwrap();
+    bench.run();
+    // Strava's copy, which he deletes there.
+    bench.lists(&[withheld("77", "2026-12-24T09:00:00")]);
+    assert_eq!(bench.look(), 1);
+    // Other days say nothing of it.
+    let before = date(2026, 12, 23);
+    let looked = bench.queue.note_rides(&[], date(2026, 11, 24), before);
+    assert_eq!(looked.unwrap(), 0);
+    assert_eq!(bench.name_there(&ride).as_deref(), Some("77"));
+    bench.lists(&[]);
+    assert_eq!(bench.look(), 0);
+    assert_eq!(bench.ride_state(&ride), None);
+    // What the app has sent is not sent again because it is not listed.
+    assert!(matches!(bench.ride_status(&sent), SyncStatus::Done { .. }));
+    // In the place of one there may come another.
+    bench.lists(&[withheld("78", "2026-12-24T09:00:00")]);
+    assert_eq!(bench.look(), 1);
+    bench.lists(&[listed("i1", "2026-12-24T09:00:00", None)]);
+    assert_eq!(bench.look(), 1);
+    assert_eq!(bench.name_there(&ride).as_deref(), Some("i1"));
+}
+
+#[test]
+fn a_ride_that_was_deleted_here_is_not_noted() {
+    let bench = Bench::new();
+    let gone = Id::<Ride>::derived(bench.now(), "gone");
+    // Neither as itself nor as another that was ridden then.
+    let ride = bench.ride();
+    let name = format!("coach-ride-{gone}");
+    bench.lists(&[listed("i1", "2026-12-24T09:00:00", Some(&name))]);
+    assert_eq!(bench.look(), 0);
+    assert_eq!(bench.ride_state(&ride), None);
 }

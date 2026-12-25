@@ -1366,3 +1366,148 @@ async fn a_ride_of_his_history_is_never_offered_nor_sent_back() {
         app.close().await;
     }
 }
+
+/// A ride there, as the list of the platform has it.
+fn there(id: &str, start: &str) -> Value {
+    json!({"id": id, "start_date_local": start, "type": "VirtualRide", "name": "By hand",
+        "elapsed_time": 40})
+}
+
+const RIDES: &str = "/api/v1/athlete/i7/activities";
+
+/// The owner's case: rides of the app that he has uploaded by hand before the account was
+/// connected, one of them seen there only through Strava.
+#[tokio::test(start_paused = true)]
+async fn rides_that_were_uploaded_by_hand_are_known_there() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let review = || app.review().latest().ride().cloned().unwrap();
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let mut rides = Vec::new();
+    for _ in 0..3 {
+        let id = ride(&bench).await;
+        rides.push((id, review().started_at));
+        tokio::time::sleep(Duration::from_secs(1800)).await;
+    }
+    let [by_hand, through_strava, not_there] = rides[..] else {
+        panic!("{rides:?}");
+    };
+    *server.behaviour.activities.lock().unwrap() = vec![
+        there("i41", &by_hand.1.to_string()),
+        json!({"id": "42", "start_date_local": through_strava.1.to_string(),
+            "source": "STRAVA", "_note": "not available via the API"}),
+    ];
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let state = until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    // Neither is a difference, and nothing was sent.
+    for kind in [DifferenceKind::Ride, DifferenceKind::RidesWithheld] {
+        assert!(of_kind(&state, kind).is_none());
+    }
+    assert_eq!((&*state.status, state.last_sent_unix_ms), ("in sync", None));
+    let says = async |id: Id<Ride>| {
+        app.open_ride(id).await.unwrap();
+        let ride = review();
+        (
+            ride.asks_to_upload,
+            ride.upload_text.clone(),
+            ride.upload_page.clone(),
+        )
+    };
+    let page = |id: &str| Some(format!("https://intervals.icu/activities/{id}"));
+    let known = || Some("Already on intervals.icu".to_owned());
+    assert_eq!(says(by_hand.0).await, (false, known(), page("i41")));
+    assert_eq!(says(through_strava.0).await, (false, known(), page("42")));
+    assert_eq!(says(not_there.0).await, (true, None, None));
+
+    // Whatever an interface sends, and whatever the rule: they do not go.
+    for (id, _) in [by_hand, through_strava] {
+        app.answer_upload(id, true).await.unwrap();
+    }
+    connect(app).await;
+    let always = SettingValue::Text("always".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, always)
+        .await
+        .unwrap();
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    // Without the account nothing is said of it; back at it, it is known at once.
+    app.disconnect_intervals().await.unwrap();
+    assert_eq!(says(by_hand.0).await, (false, None, None));
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    assert_eq!(says(by_hand.0).await, (false, known(), page("i41")));
+    assert_eq!(server.requests("POST"), 0);
+    app.close().await;
+}
+
+/// He is offline while he rides, and uploads the ride by hand before the app is online again.
+#[tokio::test(start_paused = true)]
+async fn a_ride_saved_offline_is_compared_before_it_is_sent() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let review = || app.review().latest().ride().cloned().unwrap();
+    bench.set_rider(190).await;
+    bench.connect().await;
+    connect(app).await;
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    // It has just been looked there, so that is not due for an hour.
+    server.says(503);
+    ride(&bench).await;
+    until(app, |s| s.waiting == 1 && s.problem.is_some() && !s.is_busy).await;
+    let start = review().started_at.to_string();
+    *server.behaviour.activities.lock().unwrap() = vec![there("i41", &start)];
+    server.says(0);
+    let posts = || server.requests(&format!("POST {RIDES}"));
+    until(app, |s| s.waiting == 0 && !s.is_busy).await;
+    upload_says(app, "Already on intervals.icu").await;
+    assert_eq!(posts(), 0);
+
+    // By the rule, right away: not there, so it goes, and once.
+    tokio::time::sleep(Duration::from_secs(900)).await;
+    ride(&bench).await;
+    upload_says(app, "Uploaded to intervals.icu").await;
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(posts(), 1);
+    app.close().await;
+}
+
+/// He connects the account long after: it is looked as far back as there is a ride to ask
+/// about, once.
+#[tokio::test(start_paused = true)]
+async fn an_old_ride_is_looked_for_when_the_account_is_new() {
+    let server = Server::new();
+    let bench = bench(&server);
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let id = ride(&bench).await;
+    let start = bench.app.review().latest().ride().unwrap().started_at;
+    bench.app.close().await;
+    *server.behaviour.activities.lock().unwrap() = vec![
+        there("i41", &start.to_string()),
+        there("i40", "2026-12-22T09:00:00"),
+    ];
+
+    let later = TODAY.saturating_add(jiff::Span::new().days(90));
+    let mut again = options(&bench.root, &bench.sim, clock(later));
+    again.intervals_server = Some(server.address.clone());
+    let app = App::attach(again).unwrap();
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let state = until(&app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    app.open_ride(id).await.unwrap();
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert!(!review.asks_to_upload);
+    assert_eq!(
+        review.upload_text.as_deref(),
+        Some("Already on intervals.icu")
+    );
+    // What else was there so long ago is not told: only the last weeks are.
+    assert!(of_kind(&state, DifferenceKind::Ride).is_none());
+    let from = |day: &str| server.requests(&format!("GET {RIDES}?oldest={day}"));
+    assert_eq!((from("2026-12-21"), from("2027-02-20")), (1, 0));
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!((from("2026-12-21"), from("2027-02-20")), (1, 1));
+    app.close().await;
+}

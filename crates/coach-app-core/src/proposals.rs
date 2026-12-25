@@ -359,7 +359,7 @@ pub(crate) fn card(
         examples: draft
             .changes
             .iter()
-            .flat_map(|change| examples(change, profile))
+            .flat_map(|change| examples(change, profile, before.reversal))
             .collect(),
         expires_at_unix_ms: draft.expires_at.map(|at| at.as_millisecond()),
         status: *status,
@@ -438,7 +438,7 @@ fn zones_after(changes: &[Change], profile: &Profile) -> Vec<ZoneRange> {
         .unwrap_or_default()
 }
 
-fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
+fn examples(change: &Change, profile: &Profile, reversal: &[Reversal]) -> Vec<TargetExample> {
     let Change::SetProfile(entry) = change else {
         return Vec::new();
     };
@@ -446,7 +446,7 @@ fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
         ProfileValue::Ftp(watts) | ProfileValue::IndoorFtp(Some(watts)) => Some(f64::from(*watts)),
         _ => None,
     };
-    let now = before(profile, entry).as_ref().and_then(watts);
+    let now = before(profile, entry, reversal).as_ref().and_then(watts);
     let Some((now, then)) = now.zip(watts(&entry.value)) else {
         return Vec::new();
     };

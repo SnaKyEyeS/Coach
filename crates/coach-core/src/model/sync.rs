@@ -41,7 +41,8 @@ pub struct SyncState {
     pub target: String,
     /// The stored thing.
     pub entity: EntityLink,
-    /// What the platform calls it, once it is there.
+    /// What the platform calls it, once it is there. A ride with a name and no `last_sync`
+    /// was found there: the app has not sent it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_id: Option<String>,
     /// A hash of the content last agreed on, to see on which side it changed.
