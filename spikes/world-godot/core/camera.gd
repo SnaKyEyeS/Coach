@@ -23,8 +23,8 @@ var free := FREE
 var gap := GAP
 ## Metres right of the middle of the road that the rider rides.
 var lateral := LATERAL
-## Metres the eye is moved to the right and up of where the rig puts it; a race
-## camera still to be chosen (tools/rider_shots.gd).
+## Metres the eye is moved to the right and up of where the rig puts it
+## (WorldView.race_camera).
 var shift := Vector2.ZERO
 var eye := Vector3.ZERO
 var target := Vector3.FORWARD

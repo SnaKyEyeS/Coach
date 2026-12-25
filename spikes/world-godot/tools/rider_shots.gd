@@ -4,8 +4,10 @@ extends SceneTree
 ##
 ## Needs a window (.plans/offscreen-rendering.md):
 ##   godot --path . -s tools/rider_shots.gd -- OUT WORLD,WORLD SCENE,SCENE [--camera high] [--at M]
-## SCENE: wheel, bunch, line, attack, sprint, descent, hairpin, far, glide.
-## Writes OUT/WORLD-SCENE[-high].png; glide writes 21 frames 0.1 s apart.
+## SCENE: wheel, bunch, line, attack, sprint, descent, hairpin, far, grid (the
+## start) and the series glide, pass-left, pass-right (one comes from behind and
+## passes) and swarm (a bunch goes round the rider).
+## Writes OUT/WORLD-SCENE[-high].png; a series writes frames 0.1 s apart.
 ## `--camera high` is a proposal not yet chosen: the eye 1.2 m higher and 1.3 m
 ## to the left.
 
@@ -44,13 +46,15 @@ func _run() -> void:
 		await view.prepare(id)
 		for scene: String in args[2].split(","):
 			var s := at if not is_nan(at) else _place(view, scene)
-			view.camera_shift(HIGH if high else Vector2.ZERO)
+			view.race_camera = HIGH if high else Vector2.ZERO
 			view.set_riders([])
-			view.set_motion(SPEED, 88.0)
+			view.set_motion(0.0 if scene == "grid" else SPEED, 88.0)
 			view.jump(s)
 			var name := "%s-%s%s" % [id, scene, "-high" if high else ""]
 			if scene == "glide":
 				await _glide(view, s, out.path_join(name))
+			elif scene.begins_with("pass") or scene == "swarm":
+				await _passing(view, scene, s, out.path_join(name))
 			else:
 				view.set_riders(field(scene, s))
 				view.settle(s)
@@ -102,6 +106,39 @@ func _glide(view: WorldView, s: float, path: String) -> void:
 	print(path.get_file(), ": 21 frames")
 
 
+## Others come from behind at 2.5 m/s more than the rider, told five times a
+## second, a frame every 0.1 s until they are well past. A passer comes up in
+## the rider's line and pulls out to the side he passes on.
+func _passing(view: WorldView, scene: String, s: float, path: String) -> void:
+	var me := {"pass-left": 0.6, "pass-right": -0.6, "swarm": 0.1}[scene] as float
+	var told := func(t: float) -> Array:
+		var list: Array = [{"id": "me", "along_m": s + SPEED * t, "aside_m": me, "speed_mps": SPEED}]
+		var others: Array = []  # [metres ahead at the start, aside at the start, aside beside him]
+		if scene == "swarm":
+			for i in 8:
+				others.append([-6.0 - 2.0 * (i / 2), me, -0.9 if i % 2 == 0 else 1.1])
+		else:
+			others = [[-8.0, me, -0.5 if scene == "pass-left" else 0.5]]
+		for i in others.size():
+			var rel: float = others[i][0] + 2.5 * t
+			var aside: float = lerpf(others[i][1], others[i][2], smoothstep(-6.0, -3.0, rel))
+			list.append({"id": "b%d" % (i + 1), "along_m": s + SPEED * t + rel, "aside_m": aside,
+				"speed_mps": SPEED + 2.5, "power_w": 260.0, "colour": i + 1})
+		return list
+	view.set_riders(told.call(0.0))
+	view.settle(s)
+	var frames := 75 if scene == "swarm" else 50
+	for step in frames * 3:
+		var t := step / 30.0
+		if step % 6 == 0:
+			view.set_riders(told.call(t))
+			view.set_motion(SPEED, 88.0, NAN, s + SPEED * t)
+		if step % 3 == 0:
+			await _save(view, "%s-%02d.png" % [path, step / 3])
+		view.ride(1.0 / 30.0)
+	print(path.get_file(), ": ", frames, " frames")
+
+
 ## A place on the route that suits the scene.
 func _place(view: WorldView, scene: String) -> float:
 	var places: Array = view.route.data.capture
@@ -148,6 +185,11 @@ static func field(scene: String, s: float) -> Array:
 	var me := {"id": "me", "along_m": s, "aside_m": 0.5, "speed_mps": SPEED, "power_w": 190.0}
 	var others: Array = []  # [metres ahead, aside, power]
 	match scene:
+		"grid":
+			me.speed_mps = 0.0
+			me.aside_m = 0.5
+			for i in 20:
+				others.append([1.6 * ((i + 1) / 2), -0.5 if i % 2 == 0 else 0.5, 0])
 		"wheel":
 			me.aside_m = 0.5
 			others = [[2.5, 0.5, 210], [4.9, 0.4, 200], [7.0, -0.5, 190]]
@@ -175,5 +217,5 @@ static func field(scene: String, s: float) -> Array:
 	var out := [me]
 	for i in others.size():
 		out.append({"id": "b%d" % (i + 1), "along_m": s + others[i][0], "aside_m": others[i][1],
-			"speed_mps": SPEED, "power_w": float(others[i][2]), "colour": i + 1})
+			"speed_mps": me.speed_mps, "power_w": float(others[i][2]), "colour": i + 1})
 	return out

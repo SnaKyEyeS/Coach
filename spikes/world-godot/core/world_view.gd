@@ -20,6 +20,9 @@ const HANG_NODES := 48  ## and no more than this many of them in one
 const LONGEST_STALL := 5.0  ## s of a stall made up; past that the host is elsewhere
 ## How far into an open route the rider is drawn at its start.
 const LEAD := 8.0
+## A rider's name is asked for no further off than this, m from the eye: beyond
+## it leaves, rock and banks hide him too often to tell.
+const NAMED_WITHIN := 60.0
 ## The second tier, for a machine or a world that cannot hold the first.
 const IGPU := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "range": "0.7", "no-glow": "1"}
 ## The level above "full", for a dedicated graphics card: see core/high.gd.
@@ -42,6 +45,9 @@ var cache_only := false
 
 var state := State.EMPTY
 var paused := false
+## A race's camera: the eye moved by this many metres right and up from where
+## the world's is while there are riders. Zero is the world's own.
+var race_camera := Vector2.ZERO
 ## Where the rider is, metres from the route's start.
 var ride_position: float:
 	get:
@@ -79,6 +85,10 @@ var _free := Rect2()  ## in the view's own units; empty: the default
 var _gap := Rect2()
 var _told: Array = []  ## the latest field, for a world not yet built
 var _lateral := RideCamera.LATERAL
+var _shift := Vector2.ZERO  ## of the eye, on its way to race_camera
+var _placed := false  ## he has taken his place in the field from "me"
+var _expects := false  ## expect_riders
+var _kit: Riders.Kit
 var _s := 0.0
 var _speed := 0.0
 var _app_grade := NAN
@@ -103,7 +113,12 @@ func _init() -> void:
 ## wait for `world_ready` or `error`. A second call replaces the first. The work
 ## is done on a thread; the caller's frames go on.
 func prepare(world_id: String, route_file := "", quality := "full", from := 0.0) -> void:
+	# A race told or expected before its world is built stays.
+	var told := _told
+	var expects := _expects
 	release()
+	_told = told
+	_expects = expects
 	var job := _job
 	state = State.PREPARING
 	var t0 := Time.get_ticks_msec()
@@ -188,6 +203,9 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 		_place(0.0, true)
 		if not await _hang(job):
 			return
+		if _expects or not _told.is_empty():
+			if not await _make_riders(job):
+				return
 		_screen.visible = true
 		state = State.RIDING
 		_place(0.0, true)
@@ -244,6 +262,40 @@ func set_motion(speed: float, cadence := -1.0, grade := NAN, distance := NAN) ->
 		_follow(distance)
 
 
+## A race is coming. What its riders are drawn with is made now, a piece a
+## frame (before the world is shown, if it is not built yet), so that the first
+## telling costs no stall. A ride without a race pays nothing for it.
+func expect_riders() -> void:
+	_expects = true
+	if state == State.RIDING:
+		_make_riders(_job)
+
+
+## The meshes (once a process), the materials (once a world) and one drawing of
+## them with nothing to show. False if the prepare was given up meanwhile.
+func _make_riders(job: int) -> bool:
+	for level: int in RiderMesh.Level.values():
+		RiderMesh.get_level(level)
+		await get_tree().process_frame
+		if job != _job:
+			return false
+	if not _kit:
+		_kit = Riders.Kit.new(world)
+		var first := Riders.new(_kit, world, route)
+		first.warm(rider.global_position)
+		_root.add_child(first)
+		for i in 3:
+			await get_tree().process_frame
+			if job != _job:
+				return false
+		first.free()
+		# A telling may have come meanwhile: the materials hold the last
+		# texture they were given.
+		if riders:
+			riders.take_materials()
+	return true
+
+
 ## The riders of a race, as the application tells them: per rider {id, along_m
 ## (metres since the route's start, every lap counted), aside_m (right of the
 ## middle of the road), speed_mps} and, where known, power_w, cadence (rev/min)
@@ -262,23 +314,36 @@ func set_riders(list: Array) -> void:
 			_root.remove_child(riders)
 			riders.free()
 			riders = null
+			_placed = false
 		return
 	var new := not riders
 	if new:
-		riders = Riders.new(world, route)
+		if not _kit:
+			_kit = Riders.Kit.new(world)
+		riders = Riders.new(_kit, world, route)
 		_root.add_child(riders)
+		rider.pose.may_rest = true
 	riders.tell(_told)
+	var me: RiderField.Ride = riders.field.riders.get(RiderField.SELF)
+	# The first word of where he is: there at once, as the others are.
+	var take_place := me != null and not _placed
+	if take_place:
+		_placed = true
+		_lateral = RiderField.lateral(me.aside)
+		if me.speed < RiderPose.STOPPED:
+			rider.pose.halt()
+			rider.advance(0.0, 0.0)
 	if new:
-		# In their places and postures at once; he himself moves over to his
-		# side of the road as the ride goes on.
+		_shift = race_camera
 		riders.settle(_s)
-		_place(0.0, false)
+	if new or take_place:
+		_place(0.0, true)
 
 
 ## Where on this control a rider's head is, for his name: {point, visible,
 ## distance (m from the eye)}. Not visible: off the picture, behind the eye,
-## left out for being in the way, beyond 300 m, or behind the ground (not
-## behind trees or houses). "me" is the rider himself.
+## left out for being in the way, beyond NAMED_WITHIN, or behind the ground (not
+## behind trees, rocks or houses). "me" is the rider himself.
 func head_point(id: String) -> Dictionary:
 	var out := {"point": Vector2.ZERO, "visible": false, "distance": 0.0}
 	if state != State.RIDING:
@@ -300,7 +365,7 @@ func head_point(id: String) -> Dictionary:
 	var corner := (size - picture * k) * 0.5 if size.x > 0.0 and size.y > 0.0 else Vector2.ZERO
 	out.point = corner + at * k
 	out.distance = camera.global_position.distance_to(head)
-	out.visible = Rect2(Vector2.ZERO, picture).has_point(at) and out.distance <= 300.0 and _clear(camera.global_position, head)
+	out.visible = Rect2(Vector2.ZERO, picture).has_point(at) and out.distance <= NAMED_WITHIN and _clear(camera.global_position, head)
 	return out
 
 
@@ -335,17 +400,20 @@ func set_clock(minutes: float) -> void:
 	_clock_due = 0.0
 
 
-## For capture tools: moves the eye by `shift` metres (right, up) from where
-## the world's camera is, to try a camera for races.
-func camera_shift(shift: Vector2) -> void:
-	_frame.shift = shift
-
-
 ## Stops riding and drawing; the last picture stays.
 func pause() -> void:
+	if paused:
+		return
 	paused = true
+	# In a race everybody waits: the picture left has them standing.
+	var race := riders != null and state == State.RIDING
+	if race:
+		rider.pose.halt()
+		rider.advance(0.0, 0.0)
+		riders.halt()
+		_place(0.0, false)
 	if scene:
-		scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		scene.render_target_update_mode = SubViewport.UPDATE_ONCE if race else SubViewport.UPDATE_DISABLED
 
 
 func resume() -> void:
@@ -383,6 +451,10 @@ func release() -> void:
 	rider = null
 	riders = null
 	_told = []
+	_expects = false
+	_kit = null
+	_placed = false
+	_shift = Vector2.ZERO
 	_lateral = RideCamera.LATERAL
 	camera = null
 	planting = null
@@ -620,9 +692,15 @@ func settle(s: float) -> void:
 		_lateral = RiderField.lateral(me.aside) if me else RideCamera.LATERAL
 		riders.settle(_s)
 		rider.pose.sprinting = false
+		_shift = race_camera
 	_place(0.0, true)
+	# In a race at the speed he is told to have: at rest he stands.
+	var step := 0.6
+	var told: RiderField.Ride = riders.field.riders.get(RiderField.SELF) if riders else null
+	if told:
+		step = told.speed * 0.12
 	for i in 25:
-		rider.advance(0.6, 0.12)
+		rider.advance(step, 0.12)
 	_place(0.0, true)
 
 
@@ -638,7 +716,9 @@ func _race(delta: float) -> void:
 			goal = RiderField.lateral(me.aside)
 			sprinting = me.sprinting()
 	rider.pose.sprinting = sprinting
+	rider.pose.may_rest = riders != null
 	_lateral = move_toward(_lateral, goal, RiderField.SIDEWAYS * delta)
+	_shift = _shift.move_toward(race_camera if riders else Vector2.ZERO, RiderField.SIDEWAYS * delta)
 
 
 ## Moves to `s` without riding there.
@@ -707,11 +787,12 @@ func _place(delta: float, snap: bool) -> void:
 		High.breathe(_env, _air, canopy, delta if not snap else 0.0)
 	var vista := _vista(s)
 	_frame.lateral = _lateral
+	_frame.shift = _shift
 	_frame.place(route, s, world.camera_rig(), camera.fov, vista, land.open_side(s) if vista > 0.0 else 0.0,
 		world.camera, delta, snap)
 	camera.look_at_from_position(_frame.eye, _frame.target)
 	if riders:
-		riders.draw(camera, _s, at, _drawn, _to_sun(), 0.0 if snap else delta)
+		riders.draw(camera, _s, rider.global_transform, _drawn, _to_sun(), 0.0 if snap else delta)
 
 
 ## Where metres `s` of the route are drawn. An open route has no road behind its

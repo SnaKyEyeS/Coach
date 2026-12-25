@@ -188,12 +188,30 @@ path, and checks what follows.
 the route's start with every lap counted, metres right of the middle of the road, m/s; power,
 cadence and the jersey's index where known (`RiderLooks.jersey(colour)` gives its colours, for the
 interface's own lists). The rider himself is in it as `"me"`: he is not drawn twice, the others are
-placed by their distance from him, and he rides on his side of the road. His own reading still goes
-to `set_motion`, whose `distance` is then his place on the course. Between two tellings the riders
-glide (`core/rider_field.gd`); a telling up to 0.5 s old is run on, after 1.5 s they rest. One
-who sprints (from his power) gets out of the saddle. Riders between the eye and the rider are left
-out, fading over 0.3 s. The names are the interface's to draw, at `head_point(id)`, every frame.
-The road of the application is wider than the worlds': past 1 m from the middle it is squeezed.
+placed by their distance from him, and he takes his side of the road from the first telling. His own
+reading still goes to `set_motion`, whose `distance` is then his place on the course. An entry's
+number that is null or not finite is as if not told; without a place a rider keeps his last one.
+
+`aside_m` is drawn as told: the application has the road's width. Further than 1.42 m from the
+middle would be off the drawn road; such a rider is held at the edge.
+
+Between two tellings the riders glide (`core/rider_field.gd`). A telling up to 0.5 s old is run
+on; after 1.5 s without one they stop. One who is stopped (the start, a pause, silence) stands over
+the bike with his left foot on the road. `pause()` in a race poses everybody so and draws that one
+picture. One who sprints (from his power) gets out of the saddle.
+
+Who comes from behind is seen. A rider is left out only when he is nearer to the eye than the rider
+and covers 15 % of the rider's outline, or 14 % of the picture, or is at the lens; he fades over
+0.25 s. With the world's camera, straight behind, this leaves out whoever is in the rider's own
+line a few metres back: he cannot be shown without hiding the rider. `race_camera` (metres right
+and up; zero, the default, is the world's camera) moves the eye while there are riders.
+
+`expect_riders()` says a race is coming: meshes, materials and one empty drawing are made then
+(with the world, if it is not built yet), so that the first `set_riders` costs no stall.
+
+The names are the interface's to draw, at `head_point(id)`, every frame. `visible` is false beyond
+60 m (`NAMED_WITHIN`), for one left out, and behind the ground; leaves, rocks, houses and other
+riders are not looked at.
 
 They are drawn as one mesh per level of detail (18 m, 60 m) and one per level of shadows, at most
 six draw calls for any number (`core/riders.gd`, `rider_shader.gd`): the world's own

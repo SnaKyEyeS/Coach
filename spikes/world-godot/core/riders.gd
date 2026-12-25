@@ -15,16 +15,41 @@ const ROWS := 32  ## riders at most
 ## one at the edge from going to and fro.
 const REACH := [18.0, 60.0, 900.0]
 const SLACK := 1.5
-## Who is nearer to the eye than the rider by this and would cover him is left
-## out, as is who is this close to the eye; see `_in_the_way`.
-const NEARER := 0.8
-const AT_THE_EYE := 4.2
-const BESIDE_HIM := 50.0  ## px of the picture kept clear either side of him
-## m over the ground, either side of the line from the eye to him, likewise:
-## seen from above, the road up to him does not run straight down the picture.
-const SIGHT := 1.2
-const FADE_TIME := 0.3
+## Only who is nearer to the eye than the rider, by this, can be left out, and
+## then only if he covers so much of the rider's part of the picture, or takes so
+## much of the whole; or at the lens itself. See `_in_the_way`.
+const NEARER := 0.6
+const COVERS := 0.15
+const FILLS := 0.14
+const AT_THE_LENS := 1.0
+const FADE_TIME := 0.25
+## The outline of a rider and bicycle, in their own space.
+const OUTLINE: Array[Vector3] = [Vector3(0, 1.72, -0.4), Vector3(-0.2, 1.3, -0.2), Vector3(0.2, 1.3, -0.2),
+	Vector3(-0.17, 0.7, 0.1), Vector3(0.17, 0.7, 0.1), Vector3(0, 0, 0.75), Vector3(0, 0, -0.93)]
 const HEAD := Vector3(0, 1.66, -0.41)  ## over the helmet, in the upper body's space
+
+
+## What a built world's riders are drawn with, made once however many races it
+## sees: the world keeps a list of the materials it gives out.
+class Kit:
+	var colours := {}  ## what is the world's own, for RiderLooks.of
+	var body: ShaderMaterial
+	var shadow: ShaderMaterial
+
+	func _init(world: World) -> void:
+		for part: String in ["black", "rim", "shoe", "skin"]:
+			var own := world.rider_material(part) as ShaderMaterial
+			var colour: Variant = own.get_shader_parameter("albedo") if own else null
+			colours[part] = colour if colour is Color else Color.GRAY
+		# The world's own material, so that what the world does to its rider's
+		# (the dapple of leaves, the dark of a tunnel) it does to theirs.
+		body = world.rider_material("jersey") as ShaderMaterial
+		var rim: Variant = body.get_shader_parameter("rim")
+		body.shader = RiderShader.body(body.shader)
+		body.set_shader_parameter("rider_rim_base", rim if rim != null else 0.0)
+		shadow = world.rider_shadow() as ShaderMaterial
+		if shadow:
+			shadow.shader = RiderShader.shadow(shadow.shader)
 
 
 class Member:
@@ -45,41 +70,43 @@ var members := {}  ## id -> Member; the rider himself is not among them
 
 var _world: World
 var _route: Route
-var _colours_of_the_world := {}
+var _kit: Kit
 var _body: Array[MultiMesh] = []
 var _shadow: Array[MultiMesh] = []
 var _instances: Array[MultiMeshInstance3D] = []
-var _shadow_material: ShaderMaterial
 var _data := PackedFloat32Array()
 var _texture: ImageTexture
 var _free: Array = range(ROWS - 1, -1, -1)
 
 
-func _init(world: World, route: Route) -> void:
+func _init(kit: Kit, world: World, route: Route) -> void:
+	_kit = kit
 	_world = world
 	_route = route
-	for part: String in ["black", "rim", "shoe", "skin"]:
-		var own := world.rider_material(part) as ShaderMaterial
-		var colour: Variant = own.get_shader_parameter("albedo") if own else null
-		_colours_of_the_world[part] = colour if colour is Color else Color.GRAY
 	_data.resize(RiderShader.WIDTH * ROWS * 4)
 	_texture = ImageTexture.create_from_image(_image())
-	# The world's own material, so that what the world does to its rider's (the
-	# dapple of leaves, the dark of a tunnel) it does to theirs.
-	var material := world.rider_material("jersey") as ShaderMaterial
-	var rim: Variant = material.get_shader_parameter("rim")
-	material.shader = RiderShader.body(material.shader)
-	material.set_shader_parameter("rider_data", _texture)
-	material.set_shader_parameter("rider_rim_base", rim if rim != null else 0.0)
-	_shadow_material = world.rider_shadow() as ShaderMaterial
-	if _shadow_material:
-		_shadow_material.shader = RiderShader.shadow(_shadow_material.shader)
-		_shadow_material.set_shader_parameter("rider_data", _texture)
+	take_materials()
 	for level: int in RiderMesh.Level.values():
 		var mesh := RiderMesh.get_level(level)
-		_body.append(_multimesh(mesh, material, "Riders%d" % level))
-		if _shadow_material:
-			_shadow.append(_multimesh(mesh, _shadow_material, "Shadows%d" % level))
+		_body.append(_multimesh(mesh, kit.body, "Riders%d" % level))
+		if kit.shadow:
+			_shadow.append(_multimesh(mesh, kit.shadow, "Shadows%d" % level))
+
+
+## Points the shared materials at this field's data again.
+func take_materials() -> void:
+	_kit.body.set_shader_parameter("rider_data", _texture)
+	if _kit.shadow:
+		_kit.shadow.set_shader_parameter("rider_data", _texture)
+
+
+## Draws one instance of each mesh with nothing in its data, so that nothing
+## shows but everything a first rider needs is made: for before a race.
+func warm(at: Vector3) -> void:
+	for node in _instances:
+		node.multimesh.set_instance_transform(0, Transform3D(Basis(), at))
+		node.multimesh.visible_instance_count = 1
+		node.custom_aabb = AABB(at - Vector3.ONE * 50.0, Vector3.ONE * 100.0)
 
 
 func _multimesh(mesh: Mesh, material: Material, node_name: String) -> MultiMesh:
@@ -128,7 +155,7 @@ func tell(list: Array) -> void:
 
 func _dress(member: Member, id: String, colour: int) -> void:
 	member.colour = colour
-	var look := RiderLooks.of(id, colour, _colours_of_the_world)
+	var look := RiderLooks.of(id, colour, _kit.colours)
 	for slot: int in RiderLooks.Slot.COUNT:
 		var c: Color = (look.colours[slot] as Color).srgb_to_linear()
 		c.a = look.pattern if slot == RiderLooks.Slot.JERSEY else 1.0
@@ -154,10 +181,20 @@ func settle(s: float) -> void:
 		_pose(member.pose, ride, _place_of(ride, s))
 		for i in 25:
 			member.pose.advance(ride.speed * 0.12, 0.12)
-		member.pose.angle = TAU * member.jitter
+		if ride.speed < RiderPose.STOPPED:
+			member.pose.halt()
+		else:
+			member.pose.angle = TAU * member.jitter
+
+
+## Everyone stops where he is, a foot down: the last picture of a pause.
+func halt() -> void:
+	for member: Member in members.values():
+		member.pose.halt()
 
 
 func _pose(pose: RiderPose, ride: RiderField.Ride, s: float) -> void:
+	pose.may_rest = true
 	pose.grade = _route.grade(s)
 	pose.bend = bend(_route, s)
 	pose.cadence = ride.cadence(pose.grade)
@@ -187,16 +224,14 @@ static func bend(route: Route, s: float) -> float:
 	return route.forward(s + 6.0).dot(route.right(s - 6.0)) / 12.0
 
 
-## Draws them as `camera` sees them, the rider himself at `s` (`own` where he
-## stands); `drawn` turns metres along the route into where that is drawn (an
+## Draws them as `camera` sees them, the rider himself at `s` (`own`: where
+## and how he stands); `drawn` turns metres along the route into where that is drawn (an
 ## open route's start), `to_sun` lays the shadows. `delta` 0: at once.
-func draw(camera: Camera3D, s: float, own: Vector3, drawn: Callable, to_sun: Vector3, delta: float) -> void:
+func draw(camera: Camera3D, s: float, own: Transform3D, drawn: Callable, to_sun: Vector3, delta: float) -> void:
 	var eye := camera.global_position
 	var ahead := -camera.global_basis.z
-	# His part of the picture and all below it, which is the road up to him.
-	var zone := _box(camera, own, ahead).grow_individual(BESIDE_HIM, 0.0, BESIDE_HIM, 0.0)
-	zone.end.y = camera.get_viewport().get_visible_rect().size.y
-	var own_depth := (own + Vector3.UP - eye).dot(ahead)
+	var own_box := _box(camera, own)
+	var own_depth := (own.origin + Vector3.UP - eye).dot(ahead)
 	var counts := [0, 0, 0]
 	for id: String in members:
 		var member: Member = members[id]
@@ -214,7 +249,7 @@ func draw(camera: Camera3D, s: float, own: Vector3, drawn: Callable, to_sun: Vec
 		var parts := member.pose.parts()
 		member.head = frame * (parts[RiderPose.Part.UPPER] * HEAD)
 
-		member.hidden = _in_the_way(camera, member.hidden, at, own, zone, own_depth)
+		member.hidden = _in_the_way(camera, member.hidden, frame, own_box, own_depth)
 		var goal := 0.0 if member.hidden else 1.0
 		member.shows = goal if delta <= 0.0 or member.fresh else move_toward(member.shows, goal, delta / FADE_TIME)
 		member.fresh = false
@@ -243,21 +278,21 @@ func draw(camera: Camera3D, s: float, own: Vector3, drawn: Callable, to_sun: Vec
 		var i: int = counts[level]
 		counts[level] = i + 1
 		var row := Color(member.row, 0, 0, 0)
-		for multi: MultiMesh in [_body[level], _shadow[level] if _shadow_material else null]:
+		for multi: MultiMesh in [_body[level], _shadow[level] if _kit.shadow else null]:
 			if multi:
 				multi.set_instance_transform(i, frame)
 				multi.set_instance_custom_data(i, row)
 	for level in _body.size():
 		_body[level].visible_instance_count = counts[level]
-		if _shadow_material:
+		if _kit.shadow:
 			_shadow[level].visible_instance_count = counts[level]
 	_texture.update(_image())
 	# One box for them all: round the rider, as far as riders are drawn.
 	var reach: float = REACH[-1]
 	for node in _instances:
-		node.custom_aabb = AABB(own - Vector3.ONE * reach, Vector3.ONE * reach * 2.0)
-	if _shadow_material:
-		_shadow_material.set_shader_parameter("shadow_sun", Rider.shadow_sun(to_sun))
+		node.custom_aabb = AABB(own.origin - Vector3.ONE * reach, Vector3.ONE * reach * 2.0)
+	if _kit.shadow:
+		_kit.shadow.set_shader_parameter("shadow_sun", Rider.shadow_sun(to_sun))
 
 
 func _image() -> Image:
@@ -272,35 +307,41 @@ func _texel(row: int, column: int, r: float, g: float, b: float, a: float) -> vo
 	_data[at + 3] = a
 
 
-## The part of the picture a rider at `at` takes, roughly.
-static func _box(camera: Camera3D, at: Vector3, forward: Vector3) -> Rect2:
-	var side := forward.cross(Vector3.UP).normalized()
-	var box := Rect2(camera.unproject_position(at + Vector3.UP * 1.7), Vector2.ZERO)
-	for p: Vector3 in [at, at + Vector3.UP + side * 0.3, at + Vector3.UP - side * 0.3]:
-		box = box.expand(camera.unproject_position(p))
+## The part of the picture a rider takes, roughly.
+static func _box(camera: Camera3D, frame: Transform3D) -> Rect2:
+	var box := Rect2(camera.unproject_position(frame * OUTLINE[0]), Vector2.ZERO)
+	for p: Vector3 in OUTLINE:
+		box = box.expand(camera.unproject_position(frame * p))
 	return box
 
 
-## Whether one at `at` stands between the eye and the rider: nearer than he by
-## enough to be behind him on the road, and either near the line of sight to him,
-## in his `zone` of the picture, or so close to the eye that he would fill it. Who was hidden needs more room to
-## come back, so that nobody flickers at the edge.
-func _in_the_way(camera: Camera3D, was: bool, at: Vector3, own: Vector3, zone: Rect2, own_depth: float) -> bool:
-	var ahead := -camera.global_basis.z
-	var depth := (at + Vector3.UP - camera.global_position).dot(ahead)
-	if depth < (AT_THE_EYE - 1.2 if not was else AT_THE_EYE - 0.9):
+## Whether one standing at `frame` would keep the rider from being seen: nearer
+## to the eye than he, and over him in the picture or large in it. Anyone else
+## is drawn, so that one who comes up is seen coming. Who was hidden needs more
+## room to come back, so that nobody flickers at the edge.
+func _in_the_way(camera: Camera3D, was: bool, frame: Transform3D, own_box: Rect2, own_depth: float) -> bool:
+	var depth := (frame.origin + Vector3.UP - camera.global_position).dot(-camera.global_basis.z)
+	if depth < AT_THE_LENS:
 		return true
-	if own_depth - depth < (NEARER if not was else NEARER * 0.6):
+	if own_depth - depth < NEARER:
 		return false
-	if depth < (AT_THE_EYE if not was else AT_THE_EYE + 0.3):
+	var slack := 0.7 if was else 1.0
+	var picture := Rect2(Vector2.ZERO, camera.get_viewport().get_visible_rect().size)
+	var box := _box(camera, frame).intersection(picture)
+	if box.get_area() > FILLS * slack * picture.get_area():
 		return true
-	var eye := camera.global_position
-	var line := Vector2(own.x - eye.x, own.z - eye.z)
-	var to := Vector2(at.x - eye.x, at.z - eye.z)
-	var nearest := to - line * clampf(to.dot(line) / line.length_squared(), 0.0, 1.0)
-	if nearest.length() < (SIGHT if not was else SIGHT + 0.3):
-		return true
-	return _box(camera, at, ahead).intersects(zone.grow(0.0 if not was else 30.0))
+	return box.intersection(own_box).get_area() > COVERS * slack * own_box.get_area()
+
+
+## How many were drawn at each level of detail.
+func drawn_at_each_level() -> Array:
+	return _body.map(func(multi: MultiMesh) -> int: return multi.visible_instance_count)
+
+
+## The colour, linear, that a rider's surface is drawn in.
+func colour_of(id: String, slot: int) -> Color:
+	var at: int = (members[id].row * RiderShader.WIDTH + RiderShader.COLOURS + slot) * 4
+	return Color(_data[at], _data[at + 1], _data[at + 2])
 
 
 ## The point in the world over a rider's head, and whether he is drawn.

@@ -6,9 +6,8 @@ extends RefCounted
 ## place, so that nothing jumps.
 ##
 ## `along` is metres since the route's start with every lap counted, so there is
-## no seam in it; `aside` is metres right of the middle of the road, as the
-## application's road has it (`lateral` is where that is on a world's narrower
-## one).
+## no seam in it; `aside` is metres right of the middle of the road, and is
+## drawn as told: the application's road for a world is the world's.
 
 const SELF := "me"  ## the rider himself, among those told
 ## A telling this old is run on at its speed in full; over the next FADE
@@ -19,8 +18,9 @@ const CATCH_TIME := 0.4  ## s, in which a small error is mostly made good
 const CATCH := 5.0  ## m/s, the most that is added or taken to make good an error
 const JUMP := 30.0  ## m: farther off than this is another place, not an error
 const SIDEWAYS := 1.2  ## m/s
-const PLAIN := 1.0  ## m from the middle: to here the world's road is as the application's
-const SQUEEZE := 0.3  ## and beyond it, so much of a metre is drawn for a metre
+## m from the middle: a rider further out would be off the drawn road (1.62 m
+## to each side). Told so, it is a fault of who tells; he is held at the edge.
+const EDGE := 1.42
 
 const SLOW_TIME := 20.0  ## s, of the power a sprint stands out from
 ## A sprint: so much above his usual power, and worth getting up for.
@@ -73,30 +73,32 @@ var riders := {}  ## id -> Ride
 
 ## The latest telling: {id, along_m, aside_m, speed_mps} and, if known,
 ## power_w, cadence and colour, per rider. Whoever is missing is gone; an empty
-## list ends the field.
+## list ends the field. A number that is none (null, not finite) is as if it had
+## not been told: without a place a rider keeps his last one, or waits for one.
 func tell(list: Array) -> void:
 	var seen := {}
-	for entry: Dictionary in list:
-		var id := str(entry.get("id", ""))
-		if id == "" or not entry.has("along_m"):
+	for entry: Variant in list:
+		if not entry is Dictionary or not entry.get("id") is String or entry.id == "":
 			continue
+		var id: String = entry.id
 		var ride: Ride = riders.get(id)
+		var along := _number(entry, "along_m", NAN)
+		if is_nan(along):
+			if ride:
+				seen[id] = true
+			continue
 		var new := ride == null
 		if new:
 			ride = Ride.new()
 			ride.id = id
 			ride.beat = float(RiderLooks.pick(id, "beat", 15)) - 7.0
 			riders[id] = ride
-		ride.told_along = float(entry.along_m)
-		ride.told_aside = float(entry.get("aside_m", 0.0))
-		ride.told_speed = clampf(float(entry.get("speed_mps", 0.0)), 0.0, 30.0)
-		var power: Variant = entry.get("power_w")
-		ride.power = NAN if power == null else float(power)
-		var cadence: Variant = entry.get("cadence")
-		ride.told_cadence = -1.0 if cadence == null else float(cadence)
-		var colour: Variant = entry.get("colour")
-		if colour != null:
-			ride.colour = int(colour)
+		ride.told_along = along
+		ride.told_aside = _number(entry, "aside_m", ride.told_aside)
+		ride.told_speed = clampf(_number(entry, "speed_mps", ride.told_speed), 0.0, 30.0)
+		ride.power = _number(entry, "power_w", NAN)
+		ride.told_cadence = _number(entry, "cadence", -1.0)
+		ride.colour = int(_number(entry, "colour", ride.colour))
 		ride.age = 0.0
 		if new:
 			_put(ride)
@@ -104,6 +106,13 @@ func tell(list: Array) -> void:
 	for id: String in riders.keys():
 		if not seen.has(id):
 			riders.erase(id)
+
+
+static func _number(entry: Dictionary, key: String, fallback: float) -> float:
+	var value: Variant = entry.get(key)
+	if not (value is float or value is int) or not is_finite(value):
+		return fallback
+	return value
 
 
 func _put(ride: Ride) -> void:
@@ -166,8 +175,6 @@ func _judge(ride: Ride, delta: float) -> void:
 		ride.usual = lerpf(ride.usual, ride.power, 1.0 - exp(-delta / SLOW_TIME))
 
 
-## Where `aside` metres from the middle of the application's road is on a
-## world's: as it is near the middle, squeezed towards the edges.
+## Where one told `aside` metres from the middle is drawn.
 static func lateral(aside: float) -> float:
-	var out := maxf(absf(aside) - PLAIN, 0.0)
-	return signf(aside) * (minf(absf(aside), PLAIN) + out * SQUEEZE)
+	return clampf(aside, -EDGE, EDGE)

@@ -3,8 +3,9 @@ extends RefCounted
 ## What tells the riders of a field apart. The jersey goes by the colour index
 ## the application gives (the interface may ask `jersey` for the same colours);
 ## everything else by the rider's id, so that he looks the same every time. No
-## red, orange or coral, which is the rider's own, and no teal, which is his in
-## White Rim. None is any team's kit.
+## red, orange or coral, which is the rider's own, no teal, which is his in
+## White Rim, and no tan, brown or peach, in which a rider looks bare. None is
+## any team's kit.
 
 enum Pattern {PLAIN, BAND, STRIPE, HALVES, SLEEVES, YOKE}
 
@@ -33,7 +34,7 @@ const JERSEYS := [
 	[Color("#92d8b8"), Color("#2b5548"), Pattern.STRIPE],
 	[Color("#25644b"), Color("#f0c63a"), Pattern.YOKE],
 	[Color("#b9a7e6"), Color("#43326f"), Pattern.PLAIN],
-	[Color("#5f4636"), Color("#f2dcb0"), Pattern.BAND],
+	[Color("#6b7426"), Color("#f2eee2"), Pattern.BAND],
 	[Color("#f3f0e6"), Color("#d96aa6"), Pattern.HALVES],
 	[Color("#2f5fc4"), Color("#f0c63a"), Pattern.YOKE],
 	[Color("#63305c"), Color("#92d8b8"), Pattern.STRIPE],

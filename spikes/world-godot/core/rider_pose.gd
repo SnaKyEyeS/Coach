@@ -7,7 +7,9 @@ extends RefCounted
 ##
 ## Postures: on the hoods; out of the saddle when it is steep and the cadence
 ## low; out of the saddle, low and in the drops, when he sprints; freewheeling,
-## pedals level and back low, on descents or at cadence 0.
+## pedals level and back low, on descents or at cadence 0; and, in a race,
+## stopped: over the top tube with the left foot on the road, the bike leant on
+## to it and the other pedal up, ready to push off.
 
 ## The parts, in the order of `parts()`. Arms: upper arm and forearm, left then
 ## right. Legs: thigh, shin, foot, crank and pedal, left then right.
@@ -24,6 +26,10 @@ const REAR := Vector3(0, WHEEL, 0.42)
 const FRONT := Vector3(0, WHEEL, -0.60)
 const PELVIS := Vector3(0, 1.0, 0.19)
 const CHAINRING_AT := BB + Vector3(0.055, 0, 0)
+const STOPPED := 0.5  ## m/s: slower than this he may put a foot down
+const STOPPED_CRANK := -0.94  ## rad: the right pedal up and forward
+const STOPPED_LEAN := 0.07  ## rad, to the left
+const FOOT_DOWN := Vector3(-0.27, 0.04, -0.02)  ## the left sole on the road
 
 ## Pedalling rate in rev/min, if it is known; below 0 it is guessed from the
 ## speed.
@@ -31,6 +37,9 @@ var cadence := -1.0
 var grade := 0.0  ## of the road under him, rise over run
 var bend := 0.0  ## curvature of the road, 1/m, positive to the right
 var sprinting := false
+## Whether he puts a foot down when he stops. The view's own rider does not,
+## outside a race.
+var may_rest := false
 ## Lean into the bend, radians about the direction of travel, for whoever
 ## places the rider.
 var roll := 0.0
@@ -44,6 +53,7 @@ var _stand := 0.0
 var _tuck := 0.0
 var _sprint := 0.0
 var _effort := 0.0
+var _rest := 0.0
 
 
 ## `distance` metres ridden in `delta` seconds.
@@ -53,6 +63,9 @@ func advance(distance: float, delta: float) -> void:
 	var rpm := cadence
 	if rpm < 0.0:
 		rpm = 0.0 if speed < 0.3 or grade < -0.04 else clampf(52.0 + speed * 4.2, 55.0, 96.0)
+	var stopped := may_rest and delta > 0.0 and speed < STOPPED
+	if stopped:
+		rpm = 0.0
 	var coasting := speed > 2.0 and rpm < 1.0
 	var sprint := sprinting and speed > 2.0 and rpm > 1.0
 	var standing := sprint or (speed > 0.3 and grade > 0.08 and rpm > 1.0 and rpm < 75.0)
@@ -64,11 +77,31 @@ func advance(distance: float, delta: float) -> void:
 	if coasting:
 		# The cranks come to rest level.
 		angle = lerp_angle(angle, 0.0 if cos(angle) > 0.0 else PI, ease)
+	_rest = lerpf(_rest, 1.0 if stopped else 0.0, ease)
+	if stopped:
+		angle = lerp_angle(angle, STOPPED_CRANK, ease)
 	_effort = clampf(rpm / 90.0, 0.0, 1.0)
 	var lean := atan(speed * speed * bend / 9.81)
 	roll = lerpf(roll, clampf(lean, -0.3, 0.3), ease)
 	# Out of the saddle the bike is thrown from side to side under him.
-	throw = sin(angle) * (0.085 + 0.075 * _sprint) * _stand
+	throw = sin(angle) * (0.085 + 0.075 * _sprint) * _stand + STOPPED_LEAN * _rest
+
+
+## Stopped at once, a foot on the road: for one who is first seen standing.
+func halt() -> void:
+	_rest = 1.0
+	_stand = 0.0
+	_tuck = 0.0
+	_sprint = 0.0
+	_effort = 0.0
+	angle = STOPPED_CRANK
+	roll = 0.0
+	throw = STOPPED_LEAN
+
+
+## 0 riding, 1 standing with a foot down.
+func rest() -> float:
+	return _rest
 
 
 ## Every part in the rider's space, indexed by `Part`.
@@ -82,10 +115,12 @@ func parts() -> Array[Transform3D]:
 	# The hips rock and the shoulders answer them.
 	var rock := sin(angle) * _effort
 	var rise := Vector3(-throw * 0.6, 0.14, -0.17) * _stand + Vector3(0, 0.0, -0.04) * _sprint
+	if _rest > 0.0:
+		rise += Vector3(0, -0.06, -0.2) * _rest
 	out[Part.HIPS] = Transform3D(Basis(), rise)
 	# The trunk turns about the hips: lower when freewheeling, up when standing,
 	# down over the bars in a sprint.
-	var turn := Basis.from_euler(Vector3(-0.13 * _tuck + 0.06 * _stand - 0.25 * _sprint, rock * 0.02,
+	var turn := Basis.from_euler(Vector3(-0.13 * _tuck + 0.06 * _stand - 0.25 * _sprint + 0.2 * _rest, rock * 0.02,
 		-rock * 0.028 - throw * 0.5))
 	var sway := Vector3(rock * 0.008, absf(cos(angle)) * 0.006 * _effort, 0)
 	var upper := Transform3D(turn, PELVIS + rise + sway - turn * PELVIS)
@@ -107,9 +142,12 @@ func parts() -> Array[Transform3D]:
 		# The foot tips toe-down at the bottom and behind.
 		var tip := 0.28 + 0.22 * cos(a + 0.6)
 		var sole := Basis(Vector3.RIGHT, -tip)
-		var ankle := pedal + sole * Vector3(0, 0.1, 0.09)
+		var foot := Transform3D(sole, pedal)
+		if i == 0 and _rest > 0.0:
+			foot = foot.interpolate_with(Transform3D(Basis(), FOOT_DOWN), _rest)
+		var ankle := foot * Vector3(0, 0.1, 0.09)
 		_reach(out, at, hip, ankle, THIGH, SHIN, Vector3(x * 0.12, 0, -1))
-		out[at + 2] = Transform3D(sole, pedal)
+		out[at + 2] = foot
 		# The crank is a rod of length 1, stretched.
 		var from := BB + Vector3(0.085 * x, 0, 0)
 		var to := pedal - Vector3(0.04 * x, 0, 0)
