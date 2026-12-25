@@ -50,8 +50,7 @@ let
         (root + "/Cargo.lock")
         # Compiled into the program, for the example data it can fill itself with.
         (root + "/examples/plans/ronde-van-vlaanderen.json")
-        # The retired interface is no part of this.
-        (fs.difference (root + "/crates") (root + "/crates/coach-app"))
+        (root + "/crates")
       ];
     };
     cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = root + "/Cargo.lock"; };

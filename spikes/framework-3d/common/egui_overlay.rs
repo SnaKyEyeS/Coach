@@ -14,7 +14,7 @@ fn family(name: &str) -> FontFamily {
 pub fn fonts(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
     for weight in ["Regular", "SemiBold"] {
-        let path = format!("{}/../../../crates/coach-app/assets/fonts/IBMPlexSans-{weight}.ttf", env!("CARGO_MANIFEST_DIR"));
+        let path = format!("{}/../../../godot/ui/fonts/IBMPlexSans-{weight}.ttf", env!("CARGO_MANIFEST_DIR"));
         let Ok(bytes) = std::fs::read(path) else { continue };
         fonts.font_data.insert(weight.into(), FontData::from_owned(bytes).into());
         fonts.families.insert(family(weight), vec![weight.into()]);

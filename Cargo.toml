@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# The GPUI front end is heavy to build: it is built only when asked for (-p coach-app).
-default-members = ["crates/coach-core", "crates/coach-devices", "crates/coach-app-core", "crates/coach-chat", "crates/coach-cli", "crates/coach-host", "crates/coach-mcp", "crates/coach-record", "crates/coach-session", "crates/coach-store", "crates/coach-sync"]
 
 [workspace.package]
 version = "0.1.0"

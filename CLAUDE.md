@@ -54,7 +54,7 @@ The user delegated the architecture: Claude designs it, supervises the work and 
 - Since 2026-12-24 (decisions in `.plans/decisions.md`; `.plans/architecture.md`, "Version 2"): a Rust core and a Godot 4 interface, as two processes.
   - Core, UI-agnostic crates: `coach-core` (codecs, workout, engine, control, metrics, physics, domain model), `coach-devices` (Bluetooth, simulator, device hub), `coach-record` (journal, FIT), `coach-session` (one ride), `coach-store` (SQLite + ride directories), `coach-sync` (formats, imports, intervals.icu), `coach-app-core` (the application: commands in, state snapshots out), the MCP server and the coach chat. A host process owns them and serves the interface over a local socket.
   - Interface and virtual worlds: one Godot 4 window. It draws; it computes no domain numbers. A ride must survive a crash of the interface.
-  - `coach-cli` is a development harness and another client of the same core. `coach-app` (GPUI) is the earlier front end, being retired.
+  - `coach-cli` is a development harness and another client of the same core. The earlier GPUI front end was removed on 2026-12-25 and is in git's history.
 - The FIT files the app records are kept locally as well as uploaded.
 - Spikes live in `spikes/` (stand-alone projects, not part of the workspace).
 

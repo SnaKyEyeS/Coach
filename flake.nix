@@ -7,9 +7,10 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      # gpui 0.3.0 needs Rust 1.100 (`str::trim_prefix`); nixpkgs' default is older.
+      # Newer than nixpkgs' default; packaging/macos uses the same.
       rust = pkgs.rust_1_100.packages.stable;
-      # Libraries GPUI opens at run time (dlopen), so they must be on LD_LIBRARY_PATH.
+      # D-Bus is for Bluetooth. The others are what the prototypes in spikes/framework-3d
+      # open at run time (dlopen), so they must be on LD_LIBRARY_PATH.
       runtimeLibs = with pkgs; [
         wayland
         vulkan-loader
