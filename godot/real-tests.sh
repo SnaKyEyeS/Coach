@@ -8,7 +8,8 @@
 # of its own, and all of it runs where there is no network.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-godot="${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}"
+. "$here/engine.sh"
+godot="$(godot_engine)" || exit 2
 export COACH_HOST="${COACH_HOST:-$here/../target/debug/coach-host}"
 [ -x "$COACH_HOST" ] || { echo "no $COACH_HOST: cargo build -p coach-host" >&2; exit 2; }
 if [ -z "${COACH_ISOLATED:-}" ] && unshare -rn true 2>/dev/null; then
@@ -31,12 +32,12 @@ cp "$here/ui/dev/fake_claude/claude" "$work/bin/claude"
 [ -x "$work/bin/claude" ] || { echo "no fake claude: the real one would be run" >&2; exit 2; }
 path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "$dir/claude" ] || printf '%s:' "$dir"; done)"
 
-timeout 120 "$godot" --headless --path "$here" --import >"$work/log" 2>&1
+"${time_limit[@]}" 120 "$godot" --headless --path "$here" --import >"$work/log" 2>&1
 status=0
 env HOME="$work/home" XDG_RUNTIME_DIR="$work/run" XDG_DATA_HOME="$work/home/share" PATH="$path" \
 	COACH_FAKE="$work/bin/claude" COACH_SIMULATED=1 COACH_TEST_ROOT="$work/data" \
 	COACH_WORLDS_DIR="$here/../spikes/world-godot/worlds" \
-	timeout 600 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture \
+	"${time_limit[@]}" 600 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture \
 	--dir=res://ui/tests/real --limit=120 ${1:+--only=$1} >"$work/log" 2>&1 || status=$?
 # The engine reports a socket nobody listens at, which the tests make on purpose.
 grep -v -A4 "Connection to remote host failed" "$work/log" || true

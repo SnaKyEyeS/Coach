@@ -199,16 +199,17 @@ mod tests {
         }
     }
 
-    /// What the scan of 2026-12-23 showed: a pair of pedals is two peripherals.
+    /// As a real scan shows them: a pair of pedals is two peripherals. The names have the shape
+    /// of real ones; their serial numbers are made up.
     #[test]
     fn the_match_that_offers_a_known_service_wins() {
-        let left = seen("AssiomaPRO49858L", &[0x1818], true);
-        let right = seen("AssiomaPRO49859R", &[], true);
+        let left = seen("AssiomaPRO12345L", &[0x1818], true);
+        let right = seen("AssiomaPRO12346R", &[], true);
         for order in [[&left, &right], [&right, &left]] {
             assert_eq!(resolve(&order, "assioma"), Ok(left.clone()));
         }
         // Named exactly, the other one can still be had.
-        assert_eq!(resolve(&[&left, &right], "49859R"), Ok(right.clone()));
+        assert_eq!(resolve(&[&left, &right], "12346R"), Ok(right.clone()));
         assert_eq!(resolve(&[&right], "assioma"), Ok(right));
     }
 
@@ -225,14 +226,14 @@ mod tests {
         assert_eq!(resolve(&[&first, &absent], "meter"), Ok(first));
     }
 
-    /// What the owner's scan showed on 2026-12-23.
+    /// What a real scan shows, with made-up serial numbers.
     #[test]
     fn one_device_of_each_kind_is_chosen() {
         let found = vec![
-            seen("KICKR CORE 82E5", &[0x1818, 0x1826, 0xFC82], true),
-            seen("Polar H10 03D14D3D", &[0x180D, 0xFEEE], true),
-            seen("AssiomaPRO49858L", &[0x1818], true),
-            seen("AssiomaPRO49859R", &[], true),
+            seen("KICKR CORE 0A1B", &[0x1818, 0x1826, 0xFC82], true),
+            seen("Polar H10 0A1B2C3D", &[0x180D, 0xFEEE], true),
+            seen("AssiomaPRO12345L", &[0x1818], true),
+            seen("AssiomaPRO12346R", &[], true),
             seen("Television", &[0x180F], true),
             // Only remembered by the system: not a second strap.
             seen("Old strap", &[0x180D], false),
@@ -241,7 +242,7 @@ mod tests {
         let names: Vec<&str> = chosen.iter().map(Discovery::label).collect();
         assert_eq!(
             names,
-            ["KICKR CORE 82E5", "Polar H10 03D14D3D", "AssiomaPRO49858L"]
+            ["KICKR CORE 0A1B", "Polar H10 0A1B2C3D", "AssiomaPRO12345L"]
         );
     }
 

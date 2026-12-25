@@ -26,7 +26,11 @@ elif [ -n "${COACH_SIMULATED:-}" ]; then
 	echo "coach: COACH_SIMULATED is set; simulated devices never ride into your own data. Use --demo." >&2
 	exit 2
 else
-	echo "coach: your data in ${COACH_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/coach}, Bluetooth devices."
+	# Where coach-store looks (data_dir.rs).
+	data="$HOME/.local/share/coach"
+	[ "$(uname)" != Darwin ] || data="$HOME/Library/Application Support/Coach"
+	[ -z "${XDG_DATA_HOME:-}" ] || data="$XDG_DATA_HOME/coach"
+	echo "coach: your data in ${COACH_DATA_DIR:-$data}, Bluetooth devices."
 fi
 
 host="$here/target/debug/coach-host"
@@ -39,7 +43,10 @@ is_stale() {
 if is_stale; then
 	echo "coach: building the background program (a first build takes some minutes)..."
 	build=(cargo build -j "${COACH_JOBS:-3}" --manifest-path "$here/Cargo.toml" -p coach-host -p coach-cli)
-	command -v cargo >/dev/null || build=(nix develop "$here" -c "${build[@]}")
+	if ! command -v cargo >/dev/null; then
+		command -v nix >/dev/null || { echo "coach: no cargo on the PATH, and no nix to get it with" >&2; exit 2; }
+		build=(nix develop "$here" -c "${build[@]}")
+	fi
 	(cd "$here" && "${build[@]}")
 	# Cargo leaves a program alone that did not change; it is up to date all the same.
 	touch "$host" "$cli"
@@ -47,7 +54,7 @@ fi
 
 # Where the host looks for the worlds.
 export COACH_WORLDS_DIR="$here/spikes/world-godot/worlds"
-interface=("$here/godot/run.sh" --core=client "${interface[@]}")
+interface=("$here/godot/run.sh" --core=client ${interface[@]+"${interface[@]}"})
 
 echo "coach: starting the background program..."
 if [ -z "$demo" ]; then
@@ -55,7 +62,8 @@ if [ -z "$demo" ]; then
 	exec "$host" launch -- "${interface[@]}"
 fi
 
-work="$(mktemp -d -t coach-demo.XXXXXXXX)"
+tmp="${TMPDIR:-/tmp}"
+work="$(mktemp -d "${tmp%/}/coach-demo.XXXXXXXX")"
 export COACH_DATA_DIR="$work/data"
 clean_up() {
 	# This host serves data that is about to go.
