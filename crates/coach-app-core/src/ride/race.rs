@@ -192,7 +192,8 @@ pub struct LiveRace {
     pub rider_count: u32,
     /// That in words: "of 12".
     pub rider_count_text: String,
-    /// His last change of place; none before the first.
+    /// How he came to the place he has: none before the first change, and while he has not
+    /// held it for two seconds.
     pub change: Option<RankChange>,
     /// The lap he is in, from 1; the last one also after the finish.
     pub lap: u32,
@@ -404,13 +405,22 @@ fn ridden(seconds: f64) -> Span {
 fn gap_time(seconds: f64) -> String {
     let whole = seconds.abs().round();
     if whole < 60.0 {
-        // Those who are home within the same second are told apart.
+        // Those who are home within the same second are told apart: it is never nothing.
         if seconds.abs() < 1.0 {
-            return format!("{:.1} s", seconds.abs());
+            return format!("{:.1} s", seconds.abs().max(0.1));
         }
         return format!("{whole:.0} s");
     }
     ridden(whole).text
+}
+
+/// "14.2 km to go", "7 m to go". It is 0 on the line and never before it.
+fn left_text(metres: f64) -> String {
+    if metres > 0.0 && metres < 10.0 {
+        format!("{:.0} m to go", metres.ceil())
+    } else {
+        format!("{} to go", road_length(metres))
+    }
 }
 
 /// "Race, 7th of 12"; "Race, not finished".
@@ -451,7 +461,7 @@ pub(crate) fn as_ridden(
 /// Tells a race from one moment to the next.
 pub(super) struct Teller {
     racers: Racers,
-    /// The place that is told, the one before it and when it changed.
+    /// The last place that he has held, the one before it and when it changed.
     rank: Option<usize>,
     change: Option<(usize, Duration)>,
     /// A new place, and since when he has it.
@@ -504,9 +514,8 @@ impl Teller {
             return;
         }
         let since = match self.new_rank {
-            // It is another one than before, whichever.
-            Some((_, since)) => since,
-            None => now,
+            Some((new, since)) if new == rank => since,
+            _ => now,
         };
         self.new_rank = Some((rank, since));
         if now.saturating_sub(since) >= HELD {
@@ -522,6 +531,8 @@ impl Teller {
         if ride.state != RideState::Ready {
             self.note_rank(race.rank, now);
         }
+        // Beside a place that he does not hold yet it would be the change to another one.
+        let change = self.change.filter(|_| self.rank == Some(race.rank));
         let age = |since: Duration| now.saturating_sub(since).as_secs_f64();
         let count = self.racers.count();
         let shelter = (race.shelter * 100.0).round() + 0.0;
@@ -541,10 +552,10 @@ impl Teller {
             rank_text: ordinal(race.rank),
             rider_count: count,
             rider_count_text: format!("of {count}"),
-            change: self.change.map(|(from, since)| RankChange {
+            change: change.map(|(from, since)| RankChange {
                 from_rank: from as u32,
                 from_rank_text: ordinal(from),
-                is_gain: self.rank.is_some_and(|rank| rank < from),
+                is_gain: race.rank < from,
                 age_s: age(since),
             }),
             lap: race.lap,
@@ -554,7 +565,7 @@ impl Teller {
             },
             place_m: race.place.0,
             left_m: race.left.0,
-            left_text: format!("{} to go", road_length(race.left.0)),
+            left_text: left_text(race.left.0),
             shelter_percent: shelter,
             shelter_text: if shelter > HARDLY {
                 format!("sheltered {shelter:.0} %")
@@ -672,10 +683,11 @@ pub(super) fn field(ride: &RideSnapshot, race: &RaceStatus) -> RaceFieldState {
 #[cfg(test)]
 mod tests {
     use coach_core::race::events::EventKind;
-    use coach_core::race::race::WheelView;
+    use coach_core::race::race::{RiderView, WheelView};
     use coach_core::race::resolve::ResolvedBot;
     use coach_core::race::result::RiderId;
-    use coach_core::units::Metres;
+    use coach_core::race::shelter::Place;
+    use coach_core::units::{Metres, Watts};
 
     use super::*;
 
@@ -790,8 +802,76 @@ mod tests {
         assert_eq!(change(14, 2), None);
         assert_eq!(change(15, 2), Some((3, true, 0.0)));
         assert_eq!(change(19, 2), Some((3, true, 4.0)));
-        assert_eq!(change(20, 4), Some((3, true, 5.0)));
-        assert_eq!(change(22, 4), Some((2, false, 0.0)));
+        // What was told belongs to the place it was told of, and not to the one before it.
+        assert_eq!(change(20, 3), None);
+        assert_eq!(change(21, 2), Some((3, true, 6.0)));
+        assert_eq!(change(22, 4), None);
+        // Every place has to be held for itself.
+        assert_eq!(change(23, 5), None);
+        assert_eq!(change(24, 5), None);
+        assert_eq!(change(25, 5), Some((2, false, 0.0)));
+    }
+
+    #[test]
+    fn it_is_never_nothing_before_the_line() {
+        let told = [14_230.0, 940.0, 12.0, 9.2, 0.4, 1e-9, 0.0].map(left_text);
+        let words = ["14.2 km", "940 m", "10 m", "10 m", "1 m", "1 m", "0 m"];
+        assert_eq!(told, words.map(|word| format!("{word} to go")));
+    }
+
+    /// Who is ahead, who behind, and who it is.
+    #[test]
+    fn the_groups_in_words() {
+        // The first group is Ben, the second he and Anna, the third Carl.
+        let groups = [(24.4, 1, false), (0.0, 2, true), (-31.0, 1, false)];
+        let groups = groups.map(|(ahead_s, size, has_me)| RaceGroup {
+            ahead_s,
+            size,
+            has_me,
+            place: Metres(3000.0 + 10.0 * ahead_s),
+        });
+        let (anna, ben, carl) = (RiderId::Bot(0), RiderId::Bot(1), RiderId::Bot(2));
+        let order = [(ben, 0), (anna, 1), (RiderId::Human, 1), (carl, 2)];
+        let riders = order.map(|(rider, group)| RiderView {
+            ranked: Ranked {
+                rank: 1,
+                rider,
+                time_s: None,
+                distance_m: 3000.0,
+            },
+            place: Place {
+                along_m: 3000.0,
+                aside_m: 0.0,
+            },
+            speed: 10.0,
+            power: Watts(200),
+            shelter: 0.0,
+            group: Some(group),
+            gap_m: 0.0,
+            gap_s: 0.0,
+        });
+        let race = RaceStatus {
+            groups: groups.into(),
+            riders: riders.into(),
+            ..status()
+        };
+        let live = Teller::new(&self::race()).live(&at(10), &race);
+        let told: Vec<_> = live
+            .groups
+            .iter()
+            .map(|group| {
+                let words = (&*group.name, group.gap_text.as_deref());
+                (words, group.rider_id.as_deref())
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (("Ben", Some("24 s ahead")), Some("b2")),
+                (("You and 1", None), None),
+                (("Carl", Some("31 s behind")), Some("b3")),
+            ]
+        );
     }
 
     #[test]
@@ -869,6 +949,32 @@ mod tests {
             ]
         );
         assert_eq!(lines[2].unfinished_text.as_deref(), Some("Not finished"));
+        // He wins, by less than can be read; those behind him come in together.
+        let result = [
+            line(0, 1, Some(600.0)),
+            line(3, 2, Some(600.004)),
+            line(1, 3, Some(607.0)),
+            line(2, 3, Some(607.0)),
+        ];
+        let told = |lines: &[RaceResultLine]| -> Vec<_> {
+            let words = |line: &RaceResultLine| {
+                let gap = line.gap_text.clone().unwrap_or_default();
+                format!("{} {} {gap}", line.rank_text, line.name)
+            };
+            lines.iter().map(words).collect()
+        };
+        assert_eq!(
+            told(&racers.results(&result)),
+            [
+                "1st You ",
+                "2nd Carl +0.1 s",
+                "3rd Anna +7 s",
+                "3rd Ben +7 s"
+            ]
+        );
+        // Two have won.
+        let result = [line(0, 1, Some(600.0)), line(1, 1, Some(600.0))];
+        assert_eq!(told(&racers.results(&result)), ["1st You ", "1st Anna "]);
         let facts = |is_finished| RaceFacts {
             rank: 7,
             riders: 12,

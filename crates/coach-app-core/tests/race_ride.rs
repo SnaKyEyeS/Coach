@@ -5,12 +5,16 @@
 
 mod common;
 
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use coach_app_core::App;
 use coach_app_core::command::{Answer, Command, Failure};
-use coach_app_core::ride::{LiveRace, LiveRide, RideAction, RideRace};
-use coach_devices::transport::sim::{PEDALS, TRAINER};
+use coach_app_core::ride::{LiveRace, LiveRide, RaceStageWord, RideAction, RideRace};
+use coach_devices::transport::sim::{PEDALS, SimTransport, TRAINER};
+use coach_session::SleepMeter;
 use common::{Bench, clock, make_worlds, options};
 use serde_json::{Value, json};
 
@@ -335,6 +339,190 @@ async fn hills_are_refused_in_words() {
     app.close().await;
 }
 
+/// A computer that sleeps when a test says so.
+#[derive(Default)]
+struct Sleep(AtomicU64);
+
+impl SleepMeter for Sleep {
+    fn slept(&self) -> Duration {
+        Duration::from_secs(self.0.load(Ordering::Relaxed))
+    }
+}
+
+/// What has stopped the clock and what is said of it.
+fn standstill(app: &App) -> (Value, String) {
+    let ride = serde_json::to_value(live(app)).unwrap();
+    let text = ride["standstill"]["text"].as_str().unwrap_or_default();
+    (ride["pause"].clone(), text.to_owned())
+}
+
+/// A pause is told by what has caused it, and not by what is lost while it lasts.
+#[tokio::test(start_paused = true)]
+async fn a_sleep_is_told_until_he_rides_again() {
+    let sleep = Arc::new(Sleep::default());
+    let meter = Arc::clone(&sleep);
+    let bench = Bench::with(|_, options| options.sleep = meter);
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let app = &bench.app;
+    prepare(app, 3).await;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(30)).await;
+    let told = || standstill(app);
+    let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+
+    // While it sleeps the meters fall silent, and the trainer is gone when it wakes up.
+    bench.sim.set_cadence(0.0);
+    for name in [TRAINER, PEDALS] {
+        bench.sim.mute(name, true);
+    }
+    sleep.0.fetch_add(600, Ordering::Relaxed);
+    let words = "Race paused. The computer slept. Everybody waits where they are. Pedal to \
+                 carry on.";
+    for _ in 0..5 {
+        wait(3).await;
+        assert_eq!(told(), (json!("slept"), words.to_owned()));
+    }
+    bench.sim.drop_link(TRAINER);
+    wait(1).await;
+    assert_eq!(told(), (json!("slept"), words.to_owned()));
+    for name in [TRAINER, PEDALS] {
+        bench.sim.mute(name, false);
+    }
+    bench.sim.set_cadence(88.0);
+    wait(60).await;
+    assert_eq!(told(), (Value::Null, String::new()));
+
+    // Asked for, it stays so, whatever the computer does.
+    send(app, json!({"act": {"action": "pause"}})).await;
+    let words = "Race paused. Everybody waits where they are until you carry on.";
+    sleep.0.fetch_add(600, Ordering::Relaxed);
+    wait(3).await;
+    assert_eq!(told(), (json!("asked"), words.to_owned()));
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+}
+
+/// He wins and gets off his bicycle: the others come in all the same, and nobody speaks of
+/// them after that. Then his ride stops with him.
+#[tokio::test(start_paused = true)]
+async fn he_wins_and_the_others_come_in() {
+    let bench = Bench::new();
+    // They are as weak as he says that he is.
+    bench.set_rider(80).await;
+    bench.connect().await;
+    let app = &bench.app;
+    prepare(app, 3).await;
+    send(app, json!("start_ride")).await;
+    let told = || standstill(app);
+    let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+    let home = until(app, |race| race.result.is_some()).await;
+    assert_eq!(home.stage, RaceStageWord::Finished);
+    let mine = home.result.unwrap();
+    let words = (&*home.rank_text, &*mine.rank_text, mine.gap_text);
+    assert_eq!(words, ("1st", "1st", None));
+    assert_eq!(home.news.unwrap().text, "You finish 1st");
+    let whole = race(app);
+    assert_eq!(whole.result.len(), 1);
+    assert_eq!(whole.riding_count_text.as_deref(), Some("3 still riding"));
+    // Those who are still on the road are behind him.
+    for group in home.groups {
+        assert!(group.gap_text.unwrap().ends_with(" behind"));
+    }
+
+    bench.sim.set_cadence(0.0);
+    let mut seconds = 0;
+    while my_race(app).stage == RaceStageWord::Finished {
+        assert_eq!(told(), (Value::Null, String::new()));
+        wait(1).await;
+        seconds += 1;
+    }
+    assert!((10..1800).contains(&seconds), "{seconds} s");
+    wait(120).await;
+    let words = "Paused. You stopped pedalling. Pedal to carry on.";
+    assert_eq!(told(), (json!("not_pedalling"), words.to_owned()));
+    assert_eq!(race(app).result.len(), 4);
+    bench.sim.set_cadence(88.0);
+    wait(5).await;
+    send(app, json!({"act": {"action": "pause"}})).await;
+    let words = "Paused. The clock waits until you carry on.";
+    assert_eq!(told(), (json!("asked"), words.to_owned()));
+    app.act(RideAction::Save);
+    bench.end().await;
+    let raced = area(app, "ride_review")["ride"]["race"].clone();
+    assert_eq!(raced["about_text"], "Race, 1st of 4");
+    app.close().await;
+}
+
+/// A world with a loop of 942 m that goes up and down by so many metres.
+fn make_oval(worlds: &Path, height: f64) {
+    let world = worlds.join("oval");
+    std::fs::create_dir_all(&world).unwrap();
+    let points: Vec<[f64; 3]> = (0..48)
+        .map(|point| {
+            let turn = f64::from(point) * std::f64::consts::TAU / 48.0;
+            let up = height / 2.0 * (1.0 - turn.cos());
+            [150.0 * turn.cos(), 150.0 * turn.sin(), up]
+        })
+        .collect();
+    let route = json!({"loop": true, "points": points});
+    std::fs::write(world.join("route.json"), route.to_string()).unwrap();
+    let descriptor = json!({"id": "oval", "name": "The Oval", "description": "Level",
+        "route": "route.json", "length_m": 942, "climb_m": 0});
+    std::fs::write(world.join("world.json"), descriptor.to_string()).unwrap();
+}
+
+/// The road of a world has been changed since: the others would not come out where they were.
+#[tokio::test(start_paused = true)]
+async fn a_race_on_a_road_that_has_changed_says_so() {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_oval(&worlds, 0.0);
+        options.worlds = Some(worlds);
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let app = &bench.app;
+    prepare(app, 3).await;
+    let oval = json!({"choose_route": {"world_id": "oval", "route_id": "main"}});
+    send(app, oval).await;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(30)).await;
+    // By a hand's breadth, and by more than is raced on.
+    let changed = [(0.4, bench.crashed()), (60.0, bench.crashed())];
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+    for (height, root) in changed {
+        make_oval(&root.path().join("worlds"), height);
+        let sim = SimTransport::new(3);
+        let mut options = options(&root, &sim, clock(common::TODAY));
+        options.worlds = Some(root.path().join("worlds"));
+        let app = App::attach(options).unwrap();
+        let mut launch = app.launched();
+        let state = launch
+            .until(|state| {
+                let ride = state.unfinished.first();
+                let on = ride.and_then(|ride| ride.carrying_on.as_ref());
+                on.is_some_and(|on| on.missing.is_empty())
+            })
+            .await
+            .unwrap();
+        let go_on = serde_json::to_value(&state.unfinished[0].offers[0]).unwrap();
+        let refused = try_send(&app, go_on["command"].clone()).await.unwrap_err();
+        let why = "This race cannot be carried on: its road has changed since. What you rode \
+                   is there and can be saved.";
+        assert_eq!(refused.message, why);
+        let offers = serde_json::to_value(&app.launched().latest().unfinished[0].offers).unwrap();
+        assert_eq!(offers[0]["refused_text"], why);
+        let saved = send(&app, offers[1]["command"].clone()).await;
+        assert!(matches!(saved, Answer::SavedRide(_)), "{saved:?}");
+        assert!(app.launched().latest().unfinished.is_empty());
+        app.close().await;
+    }
+}
+
 /// The journal of an interrupted race that does not lead to where it stopped, or that has the
 /// result already.
 #[tokio::test(start_paused = true)]
@@ -361,7 +549,7 @@ async fn what_cannot_be_carried_on_says_so_and_can_be_saved() {
         let gone = lines.iter().filter(is_power).nth(20).unwrap().clone();
         lines.into_iter().filter(|line| *line != gone).collect()
     });
-    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let sim = SimTransport::new(3);
     let other = App::attach(options(&damaged, &sim, clock(common::TODAY))).unwrap();
     let mut launch = other.launched();
     let is_ready = |state: &coach_app_core::launch::LaunchState| {
@@ -402,7 +590,7 @@ async fn what_cannot_be_carried_on_says_so_and_can_be_saved() {
         lines.push(json!({"t": at, "k": "race_result", "riders": [person]}).to_string());
         lines
     });
-    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let sim = SimTransport::new(3);
     let other = App::attach(options(&over, &sim, clock(common::TODAY))).unwrap();
     let mut calendar = other.calendar();
     let is_there = |state: &coach_app_core::calendar::CalendarState| {
@@ -434,7 +622,7 @@ async fn an_interrupted_race_is_carried_on() {
     bench.end().await;
     app.close().await;
 
-    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let sim = SimTransport::new(3);
     let other = App::attach(options(&root, &sim, clock(common::TODAY))).unwrap();
     let mut launch = other.launched();
     let state = launch

@@ -298,7 +298,8 @@ impl Progress {
         Some(AlertText::new(title, explanation))
     }
 
-    /// The same in a race, where all the others wait as well.
+    /// The same in a race, where all the others wait as well. Not in a pause after everybody is
+    /// home.
     #[must_use]
     pub fn standstill_of_race(self) -> Option<AlertText> {
         let (title, explanation) = match self {
@@ -958,13 +959,15 @@ impl App {
             Beginning::New => None,
         };
         let session = match Session::start(&core.hub, setup).await {
-            Err(StartError::Resume(ResumeError::RaceDiffers { at })) => {
-                let differs = format!("a race cannot be carried on: it differs {at:?} into it");
-                (core.options.log)(&differs);
+            Err(StartError::Resume(error)) => {
+                let Some(why) = why_no_race(&error, launch.race().is_some()) else {
+                    return Err(StartError::Resume(error).into());
+                };
+                (core.options.log)(&format!("a race cannot be carried on: {error}"));
                 if let Some(dir) = carried_on {
-                    crate::launch::cannot_carry_on(core, &dir, RACE_DIFFERS);
+                    crate::launch::cannot_carry_on(core, &dir, why);
                 }
-                return Err(AppError::Conflict(RACE_DIFFERS.to_owned()));
+                return Err(AppError::Conflict(why.to_owned()));
             }
             started => started?,
         };
@@ -1001,6 +1004,22 @@ impl App {
         Ok(())
     }
 }
+
+/// Why an interrupted race cannot be carried on any more, however often it is tried; none if it
+/// is no race, or something else is in the way.
+fn why_no_race(error: &ResumeError, is_race: bool) -> Option<&'static str> {
+    match error {
+        ResumeError::RaceDiffers { .. } => Some(RACE_DIFFERS),
+        // The riders are those that were noted when it started: only its road can be another.
+        ResumeError::DifferentRide if is_race => Some(ROAD_DIFFERS),
+        _ => None,
+    }
+}
+
+/// Said of an interrupted race whose road is not what it was: the others would not come out
+/// where they were.
+const ROAD_DIFFERS: &str = "This race cannot be carried on: its road has changed since. What you \
+                            rode is there and can be saved.";
 
 /// Said of an interrupted race whose journal does not lead to where it stopped.
 const RACE_DIFFERS: &str = "This race cannot be carried on: played again from its recording, it \
