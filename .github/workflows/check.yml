@@ -1,0 +1,93 @@
+# NEVER RUN. Written on 2026-12-25 without a run on GitHub: read the first one closely.
+#
+# Actions are pinned to a commit; the comment says which release it was. To move one:
+#   git ls-remote https://github.com/OWNER/REPOSITORY 'refs/tags/TAG' 'refs/tags/TAG^{}'
+# and take the ^{} line if there is one.
+name: check
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Smaller build directories: a runner has little disk. The tests are the same.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - uses: nix-community/cache-nix-action@135667ec418502fa5a3598af6fb9eb733888ce6a # v6.1.3
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      # The same gate as everywhere. It gets Godot from the flake's lock and runs it
+      # headless: a runner has no graphics card.
+      - run: nix develop -c ./check
+        env:
+          COACH_JOBS: "4"
+
+  # Does it build and pass on a Mac, without Nix, as a contributor there would have it?
+  # The same gate. Expected to fail at first: some tests of coach-host assume Linux
+  # (docs/contributing.md). A Mac's minutes cost ten times as much, so not on pull requests.
+  macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      # The official build, the version of the flake's lock. The sum is the one of the
+      # release's SHA512-SUMS.txt.
+      GODOT_VERSION: "4.7.2-stable"
+      GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Pinned to a commit of its master; the toolchain is the input, the one of the flake.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.0"
+          components: clippy, rustfmt
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Godot
+        run: |
+          zip="Godot_v${GODOT_VERSION}_macos.universal.zip"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$zip" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/$zip"
+          echo "${GODOT_SHA512}  $zip" | shasum -a 512 -c -
+          unzip -q "$zip"
+          echo "GODOT=$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" >>"$GITHUB_ENV"
+      - run: ./check
+        env:
+          COACH_JOBS: "3"

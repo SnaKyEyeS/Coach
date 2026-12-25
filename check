@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# The gate: what a person, an agent and CI run before anything lands on develop.
+#   ./check
+# COACH_JOBS is the number of cargo jobs (default 2). Godot is found by godot/engine.sh
+# (GODOT names one). cargo on the PATH is used as it is, else the flake's dev shell.
+# Every step is run, also after one has failed, and the end
+# says which did. No memory cap is set here, for there is no portable one: that is the
+# caller's business.
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+cd "$here" || exit 2
+
+if ! command -v cargo >/dev/null; then
+	if [ -z "${COACH_CHECK_IN_SHELL:-}" ] && command -v nix >/dev/null; then
+		COACH_CHECK_IN_SHELL=1 exec nix develop "$here" -c "$here/check" "$@"
+	fi
+	echo "check: no cargo, and no nix to get it with" >&2
+	exit 2
+fi
+
+jobs="${COACH_JOBS:-2}"
+# Nothing of the caller's may point a test at real data or have it rewrite golden files.
+unset COACH_DATA_DIR COACH_SIMULATED COACH_WORLDS_DIR COACH_WRITE_GOLDEN COACH_WRITE_RECORDINGS
+
+# Without one the interface's steps fail, and say so.
+. "$here/godot/engine.sh"
+GODOT="$(godot_engine)" || GODOT=no-godot-found
+export GODOT
+export COACH_HOST="${CARGO_TARGET_DIR:-$here/target}/debug/coach-host"
+
+summary=()
+failed=0
+# step NAME COMMAND...
+step() {
+	local name="$1" start="$SECONDS" result=ok
+	shift
+	echo
+	echo "== $name: $*"
+	"$@" || {
+		result=FAILED
+		failed=1
+	}
+	summary+=("$(printf '%-10s %-7s %5ds' "$name" "$result" "$((SECONDS - start))")")
+	[ "$result" = ok ]
+}
+
+step tests cargo test --workspace -j "$jobs" --no-fail-fast
+is_built=1
+step build cargo build -p coach-host -p coach-cli -j "$jobs" || is_built=
+step clippy cargo clippy --workspace --all-targets -j "$jobs" -- -D warnings
+step format cargo fmt --all -- --check
+step interface ./godot/run-tests.sh
+if [ -n "$is_built" ]; then
+	step real-host ./godot/real-tests.sh
+else
+	# An old program would pass for the new one.
+	summary+=("$(printf '%-10s %-7s' real-host 'NOT RUN: the build failed')")
+fi
+
+echo
+echo "== check"
+printf '%s\n' "${summary[@]}"
+exit "$failed"

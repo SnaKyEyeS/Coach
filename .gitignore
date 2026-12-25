@@ -17,3 +17,6 @@
 .env
 *.secret
 /data/
+
+# What is about one contributor and his computer, beside the shared CLAUDE.md
+CLAUDE.local.md
