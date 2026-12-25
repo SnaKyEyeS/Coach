@@ -262,7 +262,6 @@ func set_riders(list: Array) -> void:
 			_root.remove_child(riders)
 			riders.free()
 			riders = null
-			rider.pose.sprinting = false
 		return
 	var new := not riders
 	if new:
@@ -631,12 +630,14 @@ func settle(s: float) -> void:
 ## application has him across the road, and sprints by the same rule.
 func _race(delta: float) -> void:
 	var goal := RideCamera.LATERAL
+	var sprinting := false
 	if riders:
 		riders.advance(delta, _s)
 		var me: RiderField.Ride = riders.field.riders.get(RiderField.SELF)
 		if me:
 			goal = RiderField.lateral(me.aside)
-			rider.pose.sprinting = me.sprinting()
+			sprinting = me.sprinting()
+	rider.pose.sprinting = sprinting
 	_lateral = move_toward(_lateral, goal, RiderField.SIDEWAYS * delta)
 
 

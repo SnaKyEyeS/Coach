@@ -18,7 +18,7 @@ const CREAM := Color("#f2eee2")
 const JERSEYS := [
 	[Color("#d8d4c8"), INK, Pattern.PLAIN],
 	[Color("#f0c63a"), INK, Pattern.BAND],
-	[Color("#2f6fc4"), CREAM, Pattern.PLAIN],
+	[Color("#2f5fc4"), CREAM, Pattern.PLAIN],
 	[Color("#f3f0e6"), Color("#2c4f9e"), Pattern.BAND],
 	[Color("#7d52a8"), CREAM, Pattern.SLEEVES],
 	[Color("#3f9a4e"), CREAM, Pattern.STRIPE],
@@ -28,14 +28,14 @@ const JERSEYS := [
 	[Color("#b2d63e"), INK, Pattern.SLEEVES],
 	[Color("#b5338a"), Color("#f6d6ea"), Pattern.BAND],
 	[Color("#aab0ba"), Color("#6a3f9a"), Pattern.HALVES],
-	[Color("#c8962a"), CREAM, Pattern.HALVES],
+	[Color("#b89a2c"), CREAM, Pattern.HALVES],
 	[Color("#2a4480"), Color("#8fd0ee"), Pattern.BAND],
 	[Color("#92d8b8"), Color("#2b5548"), Pattern.STRIPE],
 	[Color("#25644b"), Color("#f0c63a"), Pattern.YOKE],
 	[Color("#b9a7e6"), Color("#43326f"), Pattern.PLAIN],
-	[Color("#7d5238"), Color("#f2dcb0"), Pattern.BAND],
+	[Color("#5f4636"), Color("#f2dcb0"), Pattern.BAND],
 	[Color("#f3f0e6"), Color("#d96aa6"), Pattern.HALVES],
-	[Color("#2f6fc4"), Color("#f0c63a"), Pattern.YOKE],
+	[Color("#2f5fc4"), Color("#f0c63a"), Pattern.YOKE],
 	[Color("#63305c"), Color("#92d8b8"), Pattern.STRIPE],
 ]
 const SHORTS := [Color("#1b1d24"), Color("#222c48"), Color("#35373f"), Color("#1b1d24")]

@@ -92,7 +92,7 @@ costs draw calls; measure.
 Lower height: more sky. `turn` is how far the head turns to a view (`settings().vista`). `camera()`
 is still called after the rig, for tunnels and the like, but the rear wheel is then forced back into
 the gap of the tiles. The rider pedals to the given cadence (0 stops the legs and tucks him), stands
-above 8 % under 75 rpm, leans in bends, and throws a shadow away from the world's sun; a world gives
+above 8 % under 75 rpm (and in a race in a sprint), leans in bends, and throws a shadow away from the world's sun; a world gives
 `rider_material` (colours and light) only.
 
 **The rider's shadow** is the silhouette of rider and bicycle laid flat on the road: a second
@@ -170,6 +170,8 @@ path, and checks what follows.
 | `prepare(world, route := "", quality := "full", from := 0.0)` | builds, over some frames. Ends in `world_ready` or `error`. Calling it again replaces the world. `quality`: `"high"`, `"full"` or `"igpu"` |
 | `set_motion(speed, cadence := -1.0, grade := NAN, distance := NAN)` | m/s; rev/min (below 0 unknown, 0 coasting); rise over run on the trainer (posture only); metres since the route's start, laps included. A distance error is eased out, above 30 m jumped. Silent for `silence_timeout` (3 s), the rider stops |
 | `set_free_rect(rect)`, `set_gap(rect)` | the band the tiles leave clear and the hole for the wheels, in the view's own coordinates; call on every layout or zoom change. Defaults: the ride screen's, scaled |
+| `set_riders(list)` | the others of a race, told about five times a second; `[]` ends it. See "Races" below |
+| `head_point(id)` | `{point, visible, distance}`: where a rider's head is on the view, for a name over him |
 | `set_clock(minutes)` | the ride's minutes, for a world whose light moves (the view counts by itself from there) |
 | `pause()`, `resume()` | stops riding and rendering; the last picture stays |
 | `release()` | frees everything built, also in the middle of `prepare`, without waiting for a build. Leaving the tree does the same, and does wait |
@@ -181,6 +183,28 @@ path, and checks what follows.
 | `options` | the cost knobs and switches of the harness (`{"no-glow": "1"}`); set before `prepare` |
 
 `World.ids()` lists the worlds; `worlds/<id>/world.json` describes each for the application core.
+
+**Races.** `set_riders([{id, along_m, aside_m, speed_mps, power_w, cadence, colour}, ...])`: metres since
+the route's start with every lap counted, metres right of the middle of the road, m/s; power,
+cadence and the jersey's index where known (`RiderLooks.jersey(colour)` gives its colours, for the
+interface's own lists). The rider himself is in it as `"me"`: he is not drawn twice, the others are
+placed by their distance from him, and he rides on his side of the road. His own reading still goes
+to `set_motion`, whose `distance` is then his place on the course. Between two tellings the riders
+glide (`core/rider_field.gd`); a telling up to 0.5 s old is run on, after 1.5 s they rest. One
+who sprints (from his power) gets out of the saddle. Riders between the eye and the rider are left
+out, fading over 0.3 s. The names are the interface's to draw, at `head_point(id)`, every frame.
+The road of the application is wider than the worlds': past 1 m from the middle it is squeezed.
+
+They are drawn as one mesh per level of detail (18 m, 60 m) and one per level of shadows, at most
+six draw calls for any number (`core/riders.gd`, `rider_shader.gd`): the world's own
+`rider_material("jersey")` and `rider_shadow()` with each rider's place and colours read from a
+texture. A world's rider shader therefore keeps its `uniform vec3 albedo` (and `rim`, if any), and
+takes no `MODEL_MATRIX[3]` for more than "where the rider is". Without `set_riders` nothing of
+this exists.
+
+    godot --headless --path . -s tools/check_riders.gd          # gliding, looks, names, the view
+    godot --path . -s tools/count_riders.gd -- [WORLD...]       # draws, triangles, nodes (needs a window)
+    godot --path . -s tools/rider_shots.gd -- OUT WORLDS SCENES [--camera high] [--at M]
 
 **A host must**
 
@@ -194,7 +218,8 @@ path, and checks what follows.
 **A host must not**
 
 - define classes named `WorldView, World, Route, Landscape, Terrain, Planting, Rider, RideCamera,
-  WorldCache, MeshKit, Buildings`, or the kits' classes;
+  WorldCache, MeshKit, Buildings, Riders, RiderPose, RiderField, RiderLooks, RiderMesh,
+  RiderShader`, or the kits' classes;
 - prepare two views at once (the scatter and the cache use one thread pool and one hand-over to the
   land), or set `render_size`, `manual`, `cache_only` (harness);
 - call `prepare` before the view is in the tree.
@@ -280,7 +305,7 @@ Events out are JSON: `progress`, `ready`, `position` (twice a second), `lap`, `p
 
     world_view.tscn  the one scene a host instances
     core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
-                     camera, rider, cache; main.gd is the harness
+                     camera, rider, the riders of a race, cache; main.gd is the harness
     kits/<manner>/   generators and shaders shared by the worlds of one manner
     worlds/<name>/   everything that belongs to one world; no world reads another's files
 

@@ -33,6 +33,7 @@ class Member:
 	var hidden := false
 	var head := Vector3.ZERO  ## in the world, when last drawn
 	var seen := false  ## drawn when last drawn
+	var fresh := true  ## not yet drawn: he comes in as he is to be, not by a fade
 	var jitter := 0.0
 
 
@@ -212,7 +213,8 @@ func draw(camera: Camera3D, s: float, own: Vector3, drawn: Callable, to_sun: Vec
 
 		member.hidden = _in_the_way(camera, member.hidden, at, zone, own_depth)
 		var goal := 0.0 if member.hidden else 1.0
-		member.shows = goal if delta <= 0.0 else move_toward(member.shows, goal, delta / FADE_TIME)
+		member.shows = goal if delta <= 0.0 or member.fresh else move_toward(member.shows, goal, delta / FADE_TIME)
+		member.fresh = false
 		if member.shows <= 0.0:
 			continue
 		var far := eye.distance_to(at)

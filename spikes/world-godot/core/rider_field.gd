@@ -141,6 +141,8 @@ func _glide(ride: Ride, delta: float) -> void:
 		ride.speed = pace
 	else:
 		var mend := clampf(off * (1.0 - exp(-delta / CATCH_TIME)), -CATCH * delta, CATCH * delta)
+		if absf(off) < 0.005:
+			mend = off  # or one at rest would creep for ever
 		# Who is ahead of his place waits for it; nobody rolls backwards.
 		ride.along += maxf(pace * delta + mend, 0.0)
 		ride.speed = (ride.along - before) / delta
