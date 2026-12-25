@@ -113,6 +113,9 @@ pub(super) struct Hold {
     stance: Stance,
     wheel: Option<usize>,
     kept_j: f64,
+    /// All that was ever added, and taken off, since the start.
+    pushed_j: f64,
+    braked_j: f64,
     power_w: f64,
     /// The same over a longer time.
     usual_w: f64,
@@ -153,6 +156,8 @@ impl Hold {
             stance: Stance::Free,
             wheel: None,
             kept_j: 0.0,
+            pushed_j: 0.0,
+            braked_j: 0.0,
             power_w: 0.0,
             usual_w: 0.0,
             need_w: 0.0,
@@ -173,6 +178,8 @@ impl Hold {
     pub(super) fn is_sound(&self, riders: usize) -> bool {
         // More than any power: also what it would take to follow somebody who takes off.
         const MOST: f64 = 1e6;
+        // And more work than any race has.
+        const MOST_J: f64 = 1e12;
         let powers = [
             self.power_w,
             self.usual_w,
@@ -183,6 +190,9 @@ impl Hold {
         ];
         self.wheel.is_none_or(|wheel| wheel < riders)
             && (0.0..=MOST_KEPT).contains(&self.kept_j)
+            && [self.pushed_j, self.braked_j]
+                .iter()
+                .all(|work| (0.0..=MOST_J).contains(work))
             && powers.iter().all(|watts| (0.0..=MOST).contains(watts))
             && [self.more_s, self.less_s]
                 .iter()
@@ -210,6 +220,11 @@ impl Hold {
     /// What is in the account, in joules.
     pub(super) fn kept_j(&self) -> f64 {
         self.kept_j
+    }
+
+    /// All that was added to his work since the start, and all that the brakes took, in joules.
+    pub(super) fn done_j(&self) -> (f64, f64) {
+        (self.pushed_j, self.braked_j)
     }
 
     /// What to do in a step of `step_s` seconds in which he gives `power_w`.
@@ -394,7 +409,10 @@ impl Hold {
     /// Books what was done: the push came out of the account, and what the brakes took goes
     /// into it.
     pub(super) fn book(&mut self, pushed_j: f64, taken_j: f64) {
-        self.kept_j = (self.kept_j - pushed_j + taken_j.max(0.0)).clamp(0.0, MOST_KEPT);
+        let taken_j = taken_j.max(0.0);
+        self.kept_j = (self.kept_j - pushed_j + taken_j).clamp(0.0, MOST_KEPT);
+        self.pushed_j += pushed_j;
+        self.braked_j += taken_j;
     }
 }
 

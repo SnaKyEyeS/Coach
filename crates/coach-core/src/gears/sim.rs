@@ -110,10 +110,12 @@ impl RoadPlant {
             self.force += (aim - self.force) * (1.0 - (-STEP / config.lag).exp());
             let turning = core::f64::consts::TAU / config.development;
             let strongest = config.strength * turning;
+            let able = strongest.min(config.power / self.speed.max(0.1));
+            // Legs that cannot turn faster give no more than keeps the wheel at its speed.
             let push = if self.cadence_rpm() >= config.fastest {
-                strongest.min(self.force)
+                able.min(self.force)
             } else {
-                strongest.min(config.power / self.speed.max(0.1))
+                able
             };
             self.power = push * self.speed;
             self.speed = (self.speed + (push - self.force) / config.flywheel * STEP).max(0.0);
@@ -192,4 +194,42 @@ pub fn shelter_in_a_bunch(seconds: u32, seed: u64) -> PlayedShelter {
         points.push((at, BEHIND));
     }
     PlayedShelter::new(points)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever the cadence, the legs give no more than their power, and nothing while they rest.
+    #[test]
+    fn legs_give_no_more_than_they_have() {
+        let road = SimulationParameters {
+            grade: GradePercent(3.0),
+            wind_resistance: 0.4,
+            ..SimulationParameters::default()
+        };
+        for power in [0.0, 100.0, 400.0] {
+            let config = RoadPlantConfig {
+                power,
+                strength: 200.0,
+                ..RoadPlantConfig::default()
+            };
+            // Turned faster than the legs can.
+            let mut plant = RoadPlant::new(config, Rpm(150.0));
+            plant.simulate(road);
+            // The brake takes a moment to follow.
+            plant.advance(2.0);
+            let mut before = plant.speed().0;
+            for _ in 0..10 {
+                plant.advance(0.1);
+                assert!(
+                    f64::from(plant.power().0) <= power + 1.0,
+                    "{:?}",
+                    plant.power()
+                );
+                assert!(plant.speed().0 < before, "it slows down");
+                before = plant.speed().0;
+            }
+        }
+    }
 }

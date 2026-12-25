@@ -4,6 +4,7 @@ use coach_core::units::Instant;
 use serde::{Deserialize, Serialize};
 
 use super::header::{Capability, DeviceRecord};
+use super::race::{RaceEventRecord, RacePlaceRecord, RaceRankRecord};
 
 /// One line of a journal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -203,6 +204,24 @@ pub enum Body {
     Gear(GearRecord),
     /// A comparison of the power meter with what the road of a virtual gear should take.
     GearTrim(GearTrimRecord),
+    /// The race is ridden at this power from a time on, until the next entry of this kind:
+    /// exactly what was put into it. Before the first it is none.
+    RacePower {
+        /// Riding time, pauses left out. A little before the entry itself, which is written
+        /// when the time that follows has been ridden.
+        from_ms: u64,
+        /// Watts.
+        w: i16,
+    },
+    /// Something happened in the race.
+    RaceEvent(RaceEventRecord),
+    /// Where the person is among the others, once a second.
+    RacePlace(RacePlaceRecord),
+    /// How the race stood when the ride was ended, the first one first.
+    RaceResult {
+        /// Every rider.
+        riders: Vec<RaceRankRecord>,
+    },
     /// A kind written by a newer version. Never written.
     #[serde(other)]
     Unknown,
@@ -251,6 +270,9 @@ impl Body {
                 Some(t.development_m),
             ]),
             Self::Travel(t) => t.distance_m.is_finite() && t.speed_mps.is_finite(),
+            Self::RaceEvent(event) => event.is_finite(),
+            Self::RacePlace(place) => place.is_finite(),
+            Self::RaceResult { riders } => riders.iter().all(RaceRankRecord::is_finite),
             _ => true,
         }
     }

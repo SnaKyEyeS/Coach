@@ -234,30 +234,46 @@ fn wind_that_has_come_is_not_taken_off_the_slope() {
     assert!(short.abs() < 4.0, "{short} W missing: {alone:?} {lost:?}");
 }
 
-/// After a pause nothing is held any more, and so nothing is owed: the ride goes on lightly in
-/// the wind that there is.
+/// After a pause nothing is held any more: the ride goes on lightly, however fast the wheel
+/// turns, and all of the load comes again as any load does, also what was owed before.
 #[test]
-fn a_pause_settles_what_was_owed() {
-    let mut gears = in_a_hard_gear();
-    for second in 1..20 {
-        legs_and_wheel(Some(85.0), 10.625)(&mut gears, second * 1000);
-        road_after(&mut gears, second * 1000, 0.65, false);
+fn after_a_pause_the_load_comes_from_nothing() {
+    let wheel = 10.625;
+    for shelter in [0.65, 0.0] {
+        let mut gears = in_a_hard_gear();
+        for second in 1..20 {
+            legs_and_wheel(Some(85.0), wheel)(&mut gears, second * 1000);
+            road_after(&mut gears, second * 1000, 0.65, false);
+        }
+        // They rest; the wheel is lost or not.
+        for second in 20..24 {
+            legs_and_wheel(Some(0.0), wheel)(&mut gears, second * 1000);
+            road_after(&mut gears, second * 1000, shelter, true);
+        }
+        let load = RoadLoad::new(GradePercent(0.0), shelter);
+        gears.begin(load, MetresPerSecond(8.0), Instant(24_000));
+        let first = road_after(&mut gears, 24_000, shelter, true);
+        let light = GearsConfig::default().start_power;
+        let mut before = power_at(&first, 85.0);
+        assert!(before < light + 5.0, "{before} W, {first:?}");
+        for second in 25..40 {
+            legs_and_wheel(Some(85.0), wheel)(&mut gears, second * 1000);
+            let road = road_after(&mut gears, second * 1000, shelter, false);
+            let power = power_at(&road, 85.0);
+            assert!(power < before + 62.0, "{power} W after {before}");
+            before = power;
+        }
+        let mut undisturbed = in_a_hard_gear();
+        for second in 1..40 {
+            legs_and_wheel(Some(85.0), wheel)(&mut undisturbed, second * 1000);
+            road_after(&mut undisturbed, second * 1000, shelter, false);
+        }
+        let whole = power_at(&undisturbed.asked, 85.0);
+        assert!(
+            (before - whole).abs() < 5.0,
+            "{before} W, {whole} without a pause"
+        );
     }
-    // Lost while they rest.
-    for second in 20..24 {
-        legs_and_wheel(Some(0.0), 10.0)(&mut gears, second * 1000);
-        road_after(&mut gears, second * 1000, 0.0, true);
-    }
-    let alone = RoadLoad::new(GradePercent(0.0), 0.0);
-    gears.begin(alone, MetresPerSecond(8.0), Instant(24_000));
-    let road = road_after(&mut gears, 24_000, 0.0, true);
-    let mut fresh = in_a_hard_gear();
-    fresh.begin(alone, MetresPerSecond(8.0), Instant(0));
-    let whole = road_after(&mut fresh, 0, 0.0, true).wind_resistance;
-    assert!(
-        (road.wind_resistance / whole - 1.0).abs() < 0.05,
-        "{road:?} {whole}"
-    );
 }
 
 /// What slow legs are spared is no wind that is owed: a gear that has been ridden for a while,

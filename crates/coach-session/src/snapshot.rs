@@ -6,6 +6,10 @@ use std::time::Duration;
 use coach_core::control::{FreezeReason, MatchState, Matching};
 use coach_core::gears::GearStatus;
 use coach_core::metrics::ZONE_COUNT;
+use coach_core::race::events::Event;
+use coach_core::race::hold::Stance;
+use coach_core::race::race::{RiderView, WheelView};
+use coach_core::race::result::Ranked;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
 use coach_devices::control::Load;
@@ -33,8 +37,23 @@ pub enum PauseCause {
     Rider,
     /// The rider stopped pedalling. Pedalling ends it.
     NotPedalling,
-    /// The trainer is lost. Its return ends it.
+    /// The trainer is lost. Pedalling ends it once it is back.
     TrainerLost,
+    /// No meter tells the rider's power, in a race: the others would ride away from him.
+    /// Pedalling ends it once one does.
+    PowerLost,
+    /// The computer slept. Pedalling ends it once nothing is missing any more.
+    Slept(Missing),
+}
+
+/// What has not come back after the computer has slept, and has to before pedalling is enough
+/// to go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Missing {
+    /// The trainer.
+    pub trainer: bool,
+    /// Any meter that tells the rider's power, in a race.
+    pub power: bool,
 }
 
 /// What a step asks for, in watts as planned.
@@ -215,6 +234,77 @@ pub struct CourseProgress {
     pub distance_in_lap: Metres,
 }
 
+/// How far a race is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RaceStage {
+    /// The rider has not crossed the line. Before the start, too.
+    Racing,
+    /// He is over the line, and others are not.
+    Finished,
+    /// Everybody is, or the ride has been ended.
+    Over,
+}
+
+/// Riders who ride together.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RaceGroup {
+    /// How far ahead of the rider it is, in seconds; negative behind him, 0 his own. To the
+    /// last of a group ahead, and to the first of one behind. By the clock of who leads the
+    /// race: how long he took from the one place to the other.
+    pub ahead_s: f64,
+    /// How many they are.
+    pub size: usize,
+    /// Whether the rider is among them.
+    pub has_me: bool,
+    /// Where the first of them is, in metres from the beginning of the course.
+    pub place: Metres,
+}
+
+/// A race at one moment. Places are in metres from the beginning of the course, every lap
+/// counted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RaceStatus {
+    /// How far it is.
+    pub stage: RaceStage,
+    /// The lap the rider is in, from 1. The last one also after the finish.
+    pub lap: u32,
+    /// How many there are.
+    pub laps: u32,
+    /// Where the rider is on the course: what profile and map go by. It goes on past the
+    /// finish.
+    pub place: Metres,
+    /// Where it ends.
+    pub length: Metres,
+    /// How far the rider has to go.
+    pub left: Metres,
+    /// His place in the race, from 1.
+    pub rank: usize,
+    /// The share of the air drag that the others save him; a little below 0 level with one.
+    pub shelter: f64,
+    /// What he does about the wheel ahead.
+    pub stance: Stance,
+    /// The wheel that he holds, or is lined up behind, with what it takes to stay there.
+    pub wheel: Option<WheelView>,
+    /// The groups on the road, the foremost first. Who has finished is in none.
+    pub groups: Vec<RaceGroup>,
+    /// Everybody, the first of the race first. They stand still when the timer does,
+    /// whatever speed they had.
+    pub riders: Vec<RiderView>,
+    /// All that has happened, in the order of time. It only grows; see
+    /// [`events_since`](Self::events_since).
+    pub events: Arc<[Event]>,
+    /// Who has finished, the first one first.
+    pub result: Arc<[Ranked]>,
+}
+
+impl RaceStatus {
+    /// What has happened since there were so many events.
+    #[must_use]
+    pub fn events_since(&self, count: usize) -> &[Event] {
+        self.events.get(count..).unwrap_or_default()
+    }
+}
+
 /// What the power-match controller is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ControlStatus {
@@ -308,10 +398,13 @@ pub struct RideSnapshot {
     /// Speed of the simulated bicycle, from the reference power and the gradient.
     /// Zero unless riding; `None` in a ride that goes nowhere.
     pub speed: Option<MetresPerSecond>,
-    /// Distance the simulated bicycle has covered.
+    /// Distance the simulated bicycle has covered. In a race that is not the place on the
+    /// course, for the riders line up along it.
     pub distance: Option<Metres>,
     /// Where the rider is on the course, if there is one.
     pub course: Option<CourseProgress>,
+    /// The race, if it is one. The same one until something in it has moved.
+    pub race: Option<Arc<RaceStatus>>,
     /// Temperature, if a device reports it.
     pub temperature: Option<Celsius>,
     /// The devices of the ride.

@@ -39,6 +39,7 @@
 //!   seen to move on.
 
 mod channel;
+mod race;
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
@@ -52,6 +53,7 @@ use crate::journal::{
     Role, Setpoint, TravelRecord,
 };
 use channel::{Channel, Latest, Mean};
+pub use race::{PERSON, RiddenRace};
 
 /// Seconds without a sample during which the last value is repeated.
 pub const HOLD_SECONDS: u32 = coach_core::metrics::DEFAULT_HOLD_SECONDS;
@@ -151,6 +153,8 @@ pub struct Ride {
     pub timer: Duration,
     /// How it ended; `None` if the journal does not say.
     pub finished: Option<FinishCause>,
+    /// What came of the race, if it was one.
+    pub race: Option<RiddenRace>,
     pub(crate) items: Vec<Item>,
 }
 
@@ -350,6 +354,7 @@ pub struct Replay {
     previous_position: Option<Position>,
     previous_distance: Option<f64>,
     items: Vec<Item>,
+    race: race::Telling,
 }
 
 impl Replay {
@@ -393,6 +398,7 @@ impl Replay {
             previous_position: None,
             previous_distance: None,
             items: Vec::new(),
+            race: race::Telling::default(),
         }
     }
 
@@ -453,6 +459,7 @@ impl Replay {
         if self.phase != Phase::Ready {
             self.advance(entry.at);
         }
+        self.race.take(&entry.body);
         let running = self.phase == Phase::Running;
         match entry.body {
             Body::Start if self.phase == Phase::Ready => {
@@ -582,6 +589,7 @@ impl Replay {
         };
         Ok(Ride {
             devices: self.devices.into_values().collect(),
+            race: self.header.race.as_ref().map(|race| self.race.told(race)),
             header: self.header,
             started_at: self.started_at,
             is_start_missing: self.is_start_missing,

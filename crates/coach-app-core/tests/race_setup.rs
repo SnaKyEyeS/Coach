@@ -732,25 +732,21 @@ async fn the_time_belongs_to_the_race_it_was_worked_out_for() {
     app.close().await;
 }
 
-/// The only place that says so is `NOT_YET` in `prepare/race.rs`: with it goes this test.
 #[tokio::test]
-async fn a_race_is_prepared_like_any_ride_and_cannot_start_yet() {
-    const NOT_YET: &str = "Races cannot be ridden yet: so far they can only be prepared.";
+async fn a_race_is_prepared_like_any_ride() {
     let bench = ready().await;
     bench.connect().await;
     let app = &bench.app;
+    go_to(app, None::<&str>, "flat").await;
     let state = serde_json::to_value(app.preparation().latest()).unwrap();
     assert_eq!(state["ride"]["title"], "Race");
     assert_eq!(state["ride"]["page"], "race");
     assert_eq!(state["ride"]["ride_kind"], "course");
-    assert_eq!(state["chosen_place"]["world_name"], "The Round Hill");
+    assert_eq!(state["chosen_place"]["route_name"], "Flat road");
     assert_eq!(state["devices"].as_array().unwrap().len(), 3);
     assert_eq!(state["start_offer"]["label"], "Start the race");
-    // Nothing else is in the way.
-    assert_eq!(state["start_offer"]["refused_text"], NOT_YET);
-    assert_eq!(refused(app, json!("start_ride")).await, NOT_YET);
+    assert_eq!(state["start_offer"]["refused_text"], Value::Null);
     let way = offer(&state["ride_offers"], "Race");
-    // Its page can be looked at all the same.
     assert_eq!(way["refused_text"], Value::Null);
     assert_eq!(way["command"], json!({"choose": {"ride": "race"}}));
     app.close().await;

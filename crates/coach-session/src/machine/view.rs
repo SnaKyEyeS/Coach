@@ -14,8 +14,8 @@ use super::road::Road;
 use crate::alert::Alert;
 use crate::device::Device;
 use crate::snapshot::{
-    ControlStatus, DeviceStatus, HistorySample, PauseCause, PowerReading, ResistanceStatus,
-    RideSnapshot, RideState,
+    ControlStatus, DeviceStatus, HistorySample, Missing, PauseCause, PowerReading,
+    ResistanceStatus, RideSnapshot, RideState,
 };
 
 impl RideMachine {
@@ -66,6 +66,7 @@ impl RideMachine {
             }),
             distance: self.road.as_ref().map(Road::distance),
             course: self.road.as_ref().and_then(Road::progress),
+            race: self.road.as_ref().and_then(Road::race_status),
             temperature: self
                 .devices
                 .iter()
@@ -93,10 +94,19 @@ impl RideMachine {
             Phase::Ready => RideState::Ready,
             Phase::Running => RideState::Riding,
             Phase::Paused(PauseReason::User) => RideState::Paused(PauseCause::Rider),
-            Phase::Paused(PauseReason::Auto) if self.is_trainer_lost() => {
-                RideState::Paused(PauseCause::TrainerLost)
+            Phase::Paused(PauseReason::Auto) => {
+                let missing = Missing {
+                    trainer: self.is_trainer_lost(),
+                    power: self.lacks_race_power(),
+                };
+                RideState::Paused(match missing {
+                    // It is what has stopped the ride, whatever is lost with it.
+                    _ if self.has_slept => PauseCause::Slept(missing),
+                    Missing { trainer: true, .. } => PauseCause::TrainerLost,
+                    Missing { power: true, .. } => PauseCause::PowerLost,
+                    _ => PauseCause::NotPedalling,
+                })
             }
-            Phase::Paused(PauseReason::Auto) => RideState::Paused(PauseCause::NotPedalling),
             Phase::Finished(_) => RideState::Finished,
         }
     }

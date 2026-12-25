@@ -8,7 +8,7 @@ use std::time::Duration;
 use coach_app_core::command::{Answer, Command};
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::{LiveRide, Progress, RideEnd, RideStage};
-use coach_app_core::wire::{Area, AreaState};
+use coach_app_core::wire::{Area, AreaState, Snapshot};
 use coach_core::model::ProfileValue;
 use coach_host::client::Client;
 use coach_host::place::HostAddress;
@@ -130,6 +130,28 @@ impl Raw {
             match serde_json::from_str(&line).unwrap() {
                 FromHost::Alive => {}
                 message => return Some(message),
+            }
+        }
+    }
+}
+
+impl Raw {
+    /// The states of just these areas, as they come after a `subscribe` that asks for them.
+    /// What was on its way before that is passed over: the app looks through its data while
+    /// the first clients come, and tells what it finds when it finds it.
+    pub async fn hear_states_of(&mut self, wanted: &[Area]) -> Vec<Snapshot> {
+        loop {
+            match self.hear().await {
+                Some(FromHost::States(states))
+                    if states
+                        .iter()
+                        .map(|s| s.state.area())
+                        .eq(wanted.iter().copied()) =>
+                {
+                    return states;
+                }
+                Some(FromHost::States(_)) => {}
+                other => panic!("no states of {wanted:?}: {other:?}"),
             }
         }
     }

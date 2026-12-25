@@ -1,8 +1,8 @@
 //! How long a race takes: ridden beforehand, on the side, for one race at a time. The answer
 //! is kept for as long as the question is the same; the work on another one is dropped.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coach_core::course::Course;
@@ -10,6 +10,7 @@ use coach_core::physics::RidingParameters;
 use coach_core::race::estimate::estimate;
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
+use tokio::runtime::Handle;
 
 use super::Setup;
 use crate::app::{App, Core, lock};
@@ -64,6 +65,22 @@ struct Asked {
 }
 
 impl Times {
+    /// Notes a time, if it is still that of the race that is prepared. Whether it was.
+    fn take_answer(&mut self, is_dropped: &Arc<AtomicBool>, time: Option<Duration>) -> bool {
+        let asked = self.asked.as_mut();
+        let asked = asked.filter(|asked| Arc::ptr_eq(&asked.is_dropped, is_dropped));
+        let is_awaited = asked.is_some();
+        if let Some(asked) = asked {
+            asked.time = time.map_or(Time::Unknown, Time::About);
+        }
+        is_awaited
+    }
+
+    fn close(&mut self) {
+        self.is_closed = true;
+        self.drop_asked();
+    }
+
     fn drop_asked(&mut self) {
         if let Some(asked) = self.asked.take() {
             asked.is_dropped.store(true, Ordering::Relaxed);
@@ -74,7 +91,7 @@ impl Times {
 /// How long that takes, as far as it is known. The first time it is asked, the work begins;
 /// once it is done the state is shown again.
 pub(super) fn ask(core: &Arc<Core>, question: Option<Question>) -> Time {
-    ask_by(core, question, |question, is_waiting| {
+    let work = |question: &Question, is_waiting: &dyn Fn() -> bool| {
         estimate(
             &question.race,
             &question.course,
@@ -83,67 +100,63 @@ pub(super) fn ask(core: &Arc<Core>, question: Option<Question>) -> Time {
             question.mass_kg,
             is_waiting,
         )
-    })
+    };
+    // The work does not keep the app alive.
+    let app = Arc::downgrade(core);
+    let show = move || {
+        if let Some(core) = app.upgrade() {
+            let shown = App::of(&core).submit(|core| {
+                super::refresh(core);
+                Ok(())
+            });
+            shown.forget();
+        }
+    };
+    ask_by(&core.race_times, core.handle(), question, work, show)
 }
 
 /// The same, with the work given: it asks now and then whether somebody is still waiting, and
-/// ends if nobody is.
+/// ends if nobody is. `show` is called once there is a time to show.
 fn ask_by(
-    core: &Arc<Core>,
+    times: &Arc<Mutex<Times>>,
+    handle: &Handle,
     question: Option<Question>,
     work: impl FnOnce(&Question, &dyn Fn() -> bool) -> Option<Duration> + Send + 'static,
+    show: impl FnOnce() + Send + 'static,
 ) -> Time {
-    let mut times = lock(&core.race_times);
-    if let Some(asked) = &times.asked
+    let mut known = lock(times);
+    if let Some(asked) = &known.asked
         && Some(&asked.question) == question.as_ref()
     {
         return asked.time;
     }
-    times.drop_asked();
-    let Some(question) = question.filter(|_| !times.is_closed) else {
+    known.drop_asked();
+    let Some(question) = question.filter(|_| !known.is_closed) else {
         return Time::Unknown;
     };
     let is_dropped = Arc::new(AtomicBool::new(false));
-    times.asked = Some(Asked {
+    known.asked = Some(Asked {
         question: question.clone(),
         time: Time::Unfinished,
         is_dropped: Arc::clone(&is_dropped),
     });
-    drop(times);
-    // Neither the work nor its answer keeps the app alive.
-    let app = Arc::downgrade(core);
-    core.handle().spawn_blocking(move || {
-        let is_waiting = || !is_dropped.load(Ordering::Relaxed) && app.strong_count() > 0;
+    drop(known);
+    let times = Arc::downgrade(times);
+    handle.spawn_blocking(move || {
+        let is_waiting = || !is_dropped.load(Ordering::Relaxed) && times.strong_count() > 0;
         let time = work(&question, &is_waiting);
-        if let Some(core) = app.upgrade() {
-            answer(&App::of(&core), &is_dropped, time);
+        if let Some(times) = times.upgrade()
+            && lock(&times).take_answer(&is_dropped, time)
+        {
+            show();
         }
     });
     Time::Unfinished
 }
 
-/// Notes a time, if it is still that of the race that is prepared.
-fn answer(app: &App, is_dropped: &Arc<AtomicBool>, time: Option<Duration>) {
-    {
-        let mut times = lock(&app.core().race_times);
-        let asked = times.asked.as_mut();
-        let Some(asked) = asked.filter(|asked| Arc::ptr_eq(&asked.is_dropped, is_dropped)) else {
-            return;
-        };
-        asked.time = time.map_or(Time::Unknown, Time::About);
-    }
-    app.submit(|core| {
-        super::refresh(core);
-        Ok(())
-    })
-    .forget();
-}
-
 /// Drops the work, as the app ends, and has none begun after it.
 pub(crate) fn close(core: &Core) {
-    let mut times = lock(&core.race_times);
-    times.is_closed = true;
-    times.drop_asked();
+    lock(&core.race_times).close();
 }
 
 #[cfg(test)]
@@ -152,10 +165,8 @@ mod tests {
     use coach_core::race::laps::Laps;
     use coach_core::race::presets::{FieldLevel, Preset, Temper};
     use coach_core::units::{GradePercent, Metres};
-    use coach_store::DataDir;
 
     use super::*;
-    use crate::{DeviceSource, Options};
 
     /// A race over so many metres of level road.
     fn question(metres: f64) -> Question {
@@ -175,34 +186,20 @@ mod tests {
     }
 
     /// Asks for work that has no end of its own: that it ends proves that it was dropped.
-    fn ask_for_ever(app: &App, metres: f64) -> Time {
-        ask_by(app.core(), Some(question(metres)), |_, is_waiting| {
+    fn ask_for_ever(times: &Arc<Mutex<Times>>, metres: f64) -> Time {
+        let work = |_: &Question, is_waiting: &dyn Fn() -> bool| {
             while is_waiting() {
                 std::thread::sleep(Duration::from_millis(1));
             }
             None
-        })
-    }
-
-    /// An app that has looked through its rides. That look remakes the page before a ride,
-    /// and with it the race's time: no race is prepared here, so it would drop what a test
-    /// has asked for by hand.
-    async fn app() -> (tempfile::TempDir, App) {
-        let root = tempfile::tempdir().unwrap();
-        let devices = DeviceSource::Simulated { seed: 1 };
-        let app = App::attach(Options::new(DataDir::at(root.path()), devices)).unwrap();
-        let mut launched = app.launched();
-        launched.until(|state| state.is_ready).await.unwrap();
-        // The states are made again at the end of a command, that one included: one more
-        // command, and they are.
-        app.submit(|_| Ok(())).await.unwrap();
-        (root, app)
+        };
+        let question = Some(question(metres));
+        ask_by(times, &Handle::current(), question, work, || {})
     }
 
     /// What says that the work asked for last is dropped.
-    fn flag(app: &App) -> Arc<AtomicBool> {
-        let times = lock(&app.core().race_times);
-        Arc::clone(&times.asked.as_ref().unwrap().is_dropped)
+    fn flag(times: &Mutex<Times>) -> Arc<AtomicBool> {
+        Arc::clone(&lock(times).asked.as_ref().unwrap().is_dropped)
     }
 
     /// Waits until nobody but the test has it any more: the work has ended.
@@ -218,48 +215,66 @@ mod tests {
 
     #[tokio::test]
     async fn the_work_on_a_race_that_is_no_longer_prepared_ends() {
-        let (_root, app) = app().await;
-        let core = app.core();
-        assert_eq!(ask_for_ever(&app, 1000.0), Time::Unfinished);
-        let first = flag(&app);
+        let times = Arc::default();
+        assert_eq!(ask_for_ever(&times, 1000.0), Time::Unfinished);
+        let first = flag(&times);
         // Asked again it goes on.
-        assert_eq!(ask_for_ever(&app, 1000.0), Time::Unfinished);
-        assert!(Arc::ptr_eq(&first, &flag(&app)) && !first.load(Ordering::Relaxed));
+        assert_eq!(ask_for_ever(&times, 1000.0), Time::Unfinished);
+        assert!(Arc::ptr_eq(&first, &flag(&times)) && !first.load(Ordering::Relaxed));
         // Another one takes its place.
-        assert_eq!(ask_for_ever(&app, 2000.0), Time::Unfinished);
+        assert_eq!(ask_for_ever(&times, 2000.0), Time::Unfinished);
         ended(&first).await;
         // And none at all.
-        let second = flag(&app);
-        assert_eq!(ask(core, None), Time::Unknown);
+        let second = flag(&times);
+        let none = ask_by(&times, &Handle::current(), None, |_, _| None, || {});
+        assert_eq!(none, Time::Unknown);
         ended(&second).await;
-        app.close().await;
+        // Nor does it outlive whoever asked.
+        ask_for_ever(&times, 3000.0);
+        let third = flag(&times);
+        drop(times);
+        ended(&third).await;
     }
 
     #[tokio::test]
     async fn an_answer_to_an_old_question_is_not_taken_for_one_to_the_present() {
-        let (_root, app) = app().await;
-        ask_for_ever(&app, 1000.0);
-        let old = flag(&app);
-        ask_for_ever(&app, 2000.0);
+        let times = Arc::default();
+        ask_for_ever(&times, 1000.0);
+        let old = flag(&times);
+        ask_for_ever(&times, 2000.0);
         // It was just done when the other one was asked.
-        answer(&app, &old, Some(Duration::from_secs(60)));
-        let now = || ask_for_ever(&app, 2000.0);
-        assert_eq!(now(), Time::Unfinished);
-        answer(&app, &flag(&app), Some(Duration::from_secs(90)));
-        assert_eq!(now(), Time::About(Duration::from_secs(90)));
-        app.close().await;
+        assert!(!lock(&times).take_answer(&old, Some(Duration::from_secs(60))));
+        assert_eq!(ask_for_ever(&times, 2000.0), Time::Unfinished);
+        let now = flag(&times);
+        assert!(lock(&times).take_answer(&now, Some(Duration::from_secs(90))));
+        let about = Time::About(Duration::from_secs(90));
+        assert_eq!(ask_for_ever(&times, 2000.0), about);
+        lock(&times).close();
+    }
+
+    #[tokio::test]
+    async fn a_time_is_shown_once_it_is_there() {
+        let times = Arc::default();
+        let (told, shown) = std::sync::mpsc::channel();
+        let work = |_: &Question, _: &dyn Fn() -> bool| Some(Duration::from_secs(90));
+        let show = move || told.send(()).unwrap();
+        let handle = Handle::current();
+        ask_by(&times, &handle, Some(question(1000.0)), work, show);
+        let shown =
+            tokio::task::spawn_blocking(move || shown.recv_timeout(Duration::from_secs(20)));
+        shown.await.unwrap().unwrap();
+        let about = Time::About(Duration::from_secs(90));
+        assert_eq!(ask_for_ever(&times, 1000.0), about);
     }
 
     #[tokio::test]
     async fn nothing_is_begun_once_the_app_closes() {
-        let (_root, app) = app().await;
-        let core = app.core();
-        ask_for_ever(&app, 1000.0);
-        let running = flag(&app);
-        close(core);
+        let times = Arc::default();
+        ask_for_ever(&times, 1000.0);
+        let running = flag(&times);
+        lock(&times).close();
         ended(&running).await;
-        assert_eq!(ask_for_ever(&app, 1000.0), Time::Unknown);
-        assert!(lock(&core.race_times).asked.is_none());
-        app.close().await;
+        assert_eq!(ask_for_ever(&times, 1000.0), Time::Unknown);
+        assert!(lock(&times).asked.is_none());
     }
 }

@@ -62,6 +62,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         name: "the last race",
         sql: include_str!("schema/0004_last_race.sql"),
     },
+    Migration {
+        name: "rides that were races",
+        sql: include_str!("schema/0005_races.sql"),
+    },
 ];
 
 /// How many migrations the database has had.

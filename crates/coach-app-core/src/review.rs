@@ -8,6 +8,7 @@ use coach_core::model::{
     EntityLink, FEELS, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
     RideOrigin, RiderOn, SyncState, feel_word,
 };
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
@@ -27,12 +28,14 @@ use crate::ftp_test::{self, FtpProtocol, FtpResult, TestStretch};
 use crate::offer::{Action, Offer};
 use crate::prepare::RidePage;
 use crate::preview::{ZoneTime, zone_times};
+use crate::race_setup::field_of;
 use crate::reply::{Reply, Watch};
+use crate::ride::{RideRace, as_ridden, race_text};
 use crate::rider::zone_reference;
 use crate::strava_post::{self, PublicationQuestion};
 use crate::sync;
 use crate::view::chart::round_up;
-use crate::view::format::{heart_rate, height, power, road_length, when, whole};
+use crate::view::format::{heart_rate, height, ordinal, power, road_length, when, whole};
 use crate::view::strip::Block;
 use crate::wire::Span;
 
@@ -245,6 +248,9 @@ pub struct RideReview {
     pub note_text: String,
     /// To write one, or another. The text is to be asked for.
     pub note_offer: Offer,
+    /// The race it was: what came of it, who took part and what happened. None of any other
+    /// ride.
+    pub race: Option<Box<RaceReview>>,
     /// The strip of its workout, or of the ride without one, as in the calendar.
     pub blocks: Arc<[Block]>,
     /// What an FTP test says, if it was one.
@@ -301,6 +307,48 @@ pub struct RideReview {
     pub saved_unix_ms: i64,
     /// What can be done with it.
     pub offers: Vec<Offer>,
+}
+
+/// A race that was ridden.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RaceReview {
+    /// What came of it: "Race, 7th of 12", "Race, not finished".
+    pub about_text: String,
+    /// The rider's place; when he ended the ride, if he did not come to the finish.
+    pub rank: u32,
+    /// That in words: "7th".
+    pub rank_text: String,
+    /// Whether he came to the finish.
+    pub is_finished: bool,
+    /// Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps ·
+    /// 10 km".
+    pub setup_text: String,
+    /// Who took part, what happened, and the result.
+    pub race: RideRace,
+}
+
+fn race_review(data: &Ride, ride: &Replayed) -> Option<RaceReview> {
+    let facts = data.facts.race?;
+    let record = ride.header.race.as_ref()?;
+    let lap_m = ride.header.mode.as_ref()?.course_m?;
+    let laps = (record.finish_m / lap_m).round().max(1.0) as u32;
+    let ftp = ride.ftp().map(f64::from);
+    let percents = record.bots.iter().map(|bot| Some(bot.ftp_w / ftp? * 100.0));
+    let percents: Option<Vec<f64>> = percents.collect();
+    let setup = [
+        percents.map(|percents| field_of(&percents)),
+        (laps > 1).then(|| format!("{laps} laps")),
+        Some(road_length(record.finish_m)),
+    ];
+    let setup: Vec<String> = setup.into_iter().flatten().collect();
+    Some(RaceReview {
+        about_text: race_text(&facts),
+        rank: facts.rank,
+        rank_text: ordinal(facts.rank as usize),
+        is_finished: facts.is_finished,
+        setup_text: setup.join(" · "),
+        race: as_ridden(&ResolvedRace::from(record), laps, ride.race.as_ref()?),
+    })
 }
 
 /// The numbers of a ride in words.
@@ -1008,7 +1056,9 @@ pub(crate) fn review(
         note_offer: Offer::to_ask(Action::WriteNote, "Note for yourself and the coach"),
         blocks: ride_blocks(&data.facts, &rider),
         annotations: data.annotations.clone(),
+        race: race_review(data, ride).map(Box::new),
         page: match (protocol, &data.facts.workout) {
+            _ if ride.header.race.is_some() => RidePage::Race,
             (Some(_), _) => RidePage::FtpTest,
             (None, Some(_)) => RidePage::Workout,
             (None, None) => RidePage::Free,

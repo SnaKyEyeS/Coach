@@ -5,16 +5,16 @@ use std::sync::Arc;
 use coach_core::control::Matching;
 use coach_core::gears::{GearStatus, ShiftMode};
 use coach_core::model::RiderOn;
-use coach_core::units::Watts;
+use coach_core::units::{Metres, Watts};
 use coach_devices::control::Load;
-use coach_session::{PauseCause, RideSnapshot, RideState, Step, StepTarget};
+use coach_session::{Missing, PauseCause, RaceStage, RideSnapshot, RideState, Step, StepTarget};
 
 use super::graph::Graph;
 use super::offers::{of_gears, offers};
 use super::workout::{strip, workout};
 use super::{
     AdherenceWord, AlertText, HeldWord, LiveGears, LiveRide, MatchingWord, PauseWord, Progress,
-    RideRoad, RideSetup, ShiftingWord, road,
+    RideRoad, RideSetup, ShiftingWord, on_the_road, road,
 };
 use crate::course::{Loaded, ahead};
 use crate::ftp_test::FtpProtocol;
@@ -44,6 +44,7 @@ pub(super) struct Turn {
     is_trainer: bool,
     other_is_trainer: Option<bool>,
     matching: Option<Matching>,
+    race: Option<RaceStage>,
 }
 
 impl Turn {
@@ -56,6 +57,7 @@ impl Turn {
             is_trainer: ride.power.is_trainer,
             other_is_trainer: ride.second_power.as_ref().map(|other| other.is_trainer),
             matching: ride.control.map(|control| control.matching),
+            race: ride.race.as_ref().map(|race| race.stage),
         }
     }
 }
@@ -116,7 +118,7 @@ impl Stage {
         // Past the end of the course the road goes on, but not the course.
         let place = self.course.as_ref().map(|course| {
             let length = course.view.length_m;
-            let (_, done) = course.course.lap_at(ride.distance.unwrap_or_default());
+            let (_, done) = course.course.lap_at(Metres(on_the_road(ride)));
             (done.0, length, ahead(&course.course, done.0))
         });
         let laps = ride.course.filter(|_| {
@@ -130,7 +132,7 @@ impl Stage {
             place_line(
                 &course.view.name,
                 lap_text.as_deref(),
-                in_lap.or(ride.distance.map(|metres| metres.0)),
+                in_lap.or(ride.distance.map(|_| on_the_road(ride))),
                 speed_kmh,
                 ride.course.map(|course| course.climbed.0),
             )
@@ -156,11 +158,13 @@ impl Stage {
         LiveRide {
             progress: progress(ride.state),
             is_paused: progress(ride.state).is_paused(),
-            standstill: progress(ride.state).standstill(),
+            standstill: standstill(ride.state, ride.race.as_ref().map(|race| race.stage)),
             pause: match ride.state {
                 RideState::Paused(PauseCause::Rider) => Some(PauseWord::Asked),
                 RideState::Paused(PauseCause::NotPedalling) => Some(PauseWord::NotPedalling),
                 RideState::Paused(PauseCause::TrainerLost) => Some(PauseWord::TrainerLost),
+                RideState::Paused(PauseCause::PowerLost) => Some(PauseWord::PowerLost),
+                RideState::Paused(PauseCause::Slept(_)) => Some(PauseWord::Slept),
                 RideState::Ready | RideState::Riding | RideState::Finished => None,
             },
             elapsed: Span::ridden(ride.elapsed),
@@ -281,6 +285,8 @@ impl Stage {
             ahead: place.map(|(_, _, ahead)| ahead).unwrap_or_default(),
             road: self.course.as_ref().and_then(|road| road::live(road, ride)),
             graph: graph.now(ride, self.course.as_ref()),
+            // Whoever tells the race from one moment to the next puts it here.
+            race: None,
             alerts: ride
                 .alerts
                 .iter()
@@ -314,6 +320,22 @@ fn gears(status: GearStatus) -> LiveGears {
     }
 }
 
+/// Why nothing moves. Once everybody is home nobody waits for him any more: he is on a ride
+/// like any other, until he ends it.
+fn standstill(state: RideState, race: Option<RaceStage>) -> Option<AlertText> {
+    let progress = progress(state);
+    let missing = match state {
+        RideState::Paused(PauseCause::Slept(missing)) => missing,
+        _ => Missing::default(),
+    };
+    match race {
+        Some(stage) if stage != RaceStage::Over || !progress.is_paused() => {
+            progress.standstill_of_race(missing)
+        }
+        _ => progress.standstill(missing),
+    }
+}
+
 fn progress(state: RideState) -> Progress {
     match state {
         RideState::Ready => Progress::Ready,
@@ -321,6 +343,8 @@ fn progress(state: RideState) -> Progress {
         RideState::Paused(PauseCause::Rider) => Progress::Paused,
         RideState::Paused(PauseCause::NotPedalling) => Progress::PausedNotPedalling,
         RideState::Paused(PauseCause::TrainerLost) => Progress::PausedTrainerLost,
+        RideState::Paused(PauseCause::PowerLost) => Progress::PausedPowerLost,
+        RideState::Paused(PauseCause::Slept(_)) => Progress::PausedSlept,
         RideState::Finished => Progress::Finished,
     }
 }
@@ -349,5 +373,59 @@ fn load_text(load: Load) -> String {
         Load::Power(watts) => format!("{} W", watts.0),
         Load::Road(road) => format!("{:.1} %", road.grade.0),
         Load::Level(level) => format!("level {:.0} %", level.as_percent()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The others are spoken of for as long as they wait for him, and as long as they would
+    /// ride away from him.
+    #[test]
+    fn a_race_that_is_over_pauses_like_any_ride() {
+        let causes = [
+            (PauseCause::Rider, "until you carry on"),
+            (PauseCause::NotPedalling, "Pedal to carry on"),
+            (PauseCause::TrainerLost, "The trainer is lost"),
+            (PauseCause::PowerLost, "Nothing tells your power"),
+            (
+                PauseCause::Slept(Missing::default()),
+                "The computer slept. ",
+            ),
+        ];
+        for (cause, reason) in causes {
+            let state = RideState::Paused(cause);
+            let told = |stage| standstill(state, stage).map(|said| said.text);
+            let alone = told(None);
+            assert_eq!(told(Some(RaceStage::Over)), alone);
+            let alone = alone.unwrap_or_default();
+            assert!(alone.contains(reason), "{alone}");
+            assert!(!alone.contains("Everybody") && !alone.contains("others"));
+            for stage in [RaceStage::Racing, RaceStage::Finished] {
+                let raced = told(Some(stage)).unwrap_or_default();
+                assert!(raced.starts_with("Race paused"), "{raced}");
+                assert!(raced.contains(reason), "{raced}");
+            }
+        }
+        // Pedalling is asked for where it is enough, and else what is waited for is named.
+        for (trainer, power) in [(false, false), (true, false), (false, true), (true, true)] {
+            let state = RideState::Paused(PauseCause::Slept(Missing { trainer, power }));
+            let told = |stage| standstill(state, stage).map(|said| said.text);
+            let raced = told(Some(RaceStage::Racing)).unwrap_or_default();
+            assert_eq!(raced.contains("Pedal to carry on"), !trainer && !power);
+            assert_eq!(raced.contains("the trainer is not back"), trainer && !power);
+            assert_eq!(raced.contains("when both are back"), trainer && power);
+            assert_eq!(raced.contains("wake the power meter"), power);
+            // Nobody else waits for his power.
+            let alone = told(None).unwrap_or_default();
+            assert_eq!(alone.contains("Pedal to carry on"), !trainer);
+            assert_eq!(alone.contains("the trainer is not back"), trainer);
+            assert_eq!(told(Some(RaceStage::Over)).as_deref(), Some(&*alone));
+        }
+        // The rider has ended it.
+        let ended = standstill(RideState::Finished, Some(RaceStage::Over));
+        assert_eq!(ended.map(|said| said.title).as_deref(), Some("Race over"));
+        assert_eq!(standstill(RideState::Riding, Some(RaceStage::Over)), None);
     }
 }

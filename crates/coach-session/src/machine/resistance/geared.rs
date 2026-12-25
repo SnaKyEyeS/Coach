@@ -37,6 +37,8 @@ pub(in crate::machine) struct Geared {
     told: Told,
     /// The trainer has not answered to the last road yet.
     is_pending: bool,
+    /// The trainer holds nothing since the last decision, whoever let it go.
+    is_load_lost: bool,
     is_running: bool,
     decided_at: Instant,
     /// The shelter of that decision.
@@ -61,6 +63,7 @@ impl Geared {
             gears: VirtualGears::new(config, trainer, *riding, now),
             told: Told::Unknown,
             is_pending: false,
+            is_load_lost: false,
             is_running: false,
             decided_at: now,
             decided_for: 0.0,
@@ -96,6 +99,9 @@ impl Geared {
         }
 
         let load = self.road.felt(situation.road);
+        if situation.is_trainer_lost || core::mem::take(&mut self.is_load_lost) {
+            self.gears.let_go();
+        }
         if has_begun {
             self.gears.begin(load, situation.speed, now);
         }
@@ -129,6 +135,12 @@ impl Geared {
         self.held_back_since = None;
         self.is_pending = false;
         core::mem::replace(&mut self.told, Told::Released) != Told::Released
+    }
+
+    /// The trainer does not hold its load any more, without having been let go.
+    pub(super) fn lose_the_load(&mut self) {
+        self.is_load_lost = true;
+        self.told = Told::Unknown;
     }
 
     /// Whether the trainer may hold a road of it.

@@ -354,6 +354,89 @@ async fn a_ride_goes_on_soon_after_its_host_was_killed() {
     wait_for_end(&next).await;
 }
 
+/// The race of the ride as it is now.
+async fn race_when(
+    client: &mut Client,
+    is_so: impl Fn(&coach_app_core::ride::LiveRace) -> bool,
+) -> coach_app_core::ride::LiveRace {
+    let found = client.until(|states| match states.get(Area::LiveRide)? {
+        AreaState::LiveRide(live) => live.ride.as_ref()?.race.clone().filter(|race| is_so(race)),
+        _ => None,
+    });
+    *soon(found).await.unwrap()
+}
+
+/// In real time and between two processes: the race goes on from where it was, with the same
+/// riders, and its result is that of one race.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_race_goes_on_after_its_host_was_killed() {
+    let bench = Bench::new();
+    let killed = bench.host().await;
+    let mut client = Client::connect(&killed, "test").await.unwrap();
+    get_ready(&mut client).await;
+    for command in [
+        Command::Choose {
+            ride: coach_app_core::prepare::RideChoice::Race,
+        },
+        Command::SetRaceLaps { laps: 1 },
+        Command::SetRaceBots { count: 6 },
+    ] {
+        client.send(command).await.unwrap();
+    }
+    soon(async {
+        while let Err(error) = client.send(Command::StartRide).await {
+            assert!(matches!(error, ClientError::Failed(_)), "{error}");
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    client.subscribe(Area::ALL);
+    let before = race_when(&mut client, |race| race.place_m > 60.0).await;
+    kill_process(pid(&killed), Signal::KILL).unwrap();
+    while soon(client.changed()).await.is_ok() {}
+
+    let next = bench.host().await;
+    let mut client = Client::connect(&next, "test").await.unwrap();
+    client.subscribe(Area::ALL);
+    let offered = client.until(|states| match states.get(Area::Launch)? {
+        AreaState::Launch(launch) => launch.unfinished.first().cloned(),
+        _ => None,
+    });
+    let ride = soon(offered).await.unwrap();
+    assert_eq!((&*ride.title, &ride.cannot_carry_on), ("Race", &None));
+    let carry_on = Command::CarryOn {
+        directory: ride.directory,
+        from: Default::default(),
+    };
+    soon(async {
+        while let Err(error) = client.send(carry_on.clone()).await {
+            assert!(matches!(error, ClientError::Failed(_)), "{error}");
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    let after = race_when(&mut client, |_| true).await;
+    // What was ridden in the last second may not have been on the disk.
+    let lost = before.place_m - after.place_m;
+    assert!(lost.abs() < 30.0, "{before:?} {after:?}");
+    assert_eq!(after.rider_count, 7);
+    let action = coach_app_core::ride::RideAction::Resume;
+    client.send(Command::Act { action }).await.unwrap();
+    race_when(&mut client, |race| race.place_m > after.place_m + 20.0).await;
+    let action = coach_app_core::ride::RideAction::Save;
+    client.send(Command::Act { action }).await.unwrap();
+    end_of_ride(&mut client).await;
+    let raced = client.until(|states| match states.get(Area::RideReview)? {
+        AreaState::RideReview(review) => review.ride.as_ref()?.race.clone(),
+        _ => None,
+    });
+    let raced = soon(raced).await.unwrap();
+    assert_eq!(raced.about_text, "Race, not finished");
+    assert_eq!(raced.race.result.len(), 7);
+    kill_process(pid(&next), Signal::TERM).unwrap();
+    wait_for_end(&next).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_data_of_a_newer_build_is_refused_in_words() {
     let bench = Bench::new();
