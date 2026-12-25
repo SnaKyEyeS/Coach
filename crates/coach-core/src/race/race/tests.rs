@@ -296,6 +296,95 @@ fn nobody_gets_energy_from_anywhere_else() {
     assert!(pushed > 100 && braked > 100, "{pushed} {braked}");
 }
 
+/// What is done about the wheel in the next step if the person gives so much, as it was done
+/// before the app looked for a line where nobody is: a push in watts and a brake in newtons.
+fn forces_by_the_wheel_alone(race: &Race, power: Watts) -> (f64, f64) {
+    let mut state = race.state.clone();
+    let riders = state.seen();
+    state.find_shelter(&riders);
+    let me = &state.riders[HUMAN];
+    let at = Moment {
+        sight: Sight {
+            me: HUMAN,
+            riders: &riders,
+            groups: &Groups::new(&front_to_back(&riders), &riders),
+            lane: Lane::of(state.road_width_m),
+            slowest_mps: 0.0,
+        },
+        road: &race.road,
+        rolling: Rolling {
+            parameters: me.bike.parameters(),
+            speed: riders[HUMAN].speed,
+            gradient: race.road.gradient(riders[HUMAN].place.along_m),
+            shelter: me.shelter,
+        },
+        now_s: state.now_s(),
+    };
+    let mut hold = state.hold.clone();
+    hold.forces_by_the_wheel_alone(&at, power.as_f64(), STEP_S)
+}
+
+/// Whoever is beside him, only his line depends on it: in every step he rides as far and as fast
+/// as his power, the slope and his shelter take him, with the push and the brake that the wheel he
+/// holds asks for and no other, and no body is a limit for him. He holds wheels, passes everybody
+/// or is passed, on a road and on a lane.
+#[test]
+fn who_is_beside_him_never_slows_him() {
+    let (mut braked, mut aside) = (0, 0);
+    // For how many tenths of a second his handlebar touches another one.
+    let mut touches = 0;
+    for width_m in [6.0, 3.0] {
+        let course = road(&[(3000.0, 0.0)]).on_a_road_of(Metres(width_m));
+        for (count, manner) in [4, 11, 20]
+            .into_iter()
+            .flat_map(|n| [(n, 0), (n, 1), (n, 2)])
+        {
+            for seed in 0..5 {
+                let mut race = equal(seed, count, &course);
+                while race.state.riders[HUMAN].finished_s.is_none() && race.elapsed() < 400 * SECOND
+                {
+                    let second = race.elapsed().as_secs();
+                    let wheel_w = race.human().wheel.map_or(230.0, |wheel| wheel.power_w);
+                    let power = Watts(match manner {
+                        0 => (1.02 * wheel_w).min(500.0) as i16,
+                        1 if (60..120).contains(&second) => 400,
+                        1 => 200,
+                        _ if second > 60 => 130,
+                        _ => 250,
+                    });
+                    let (push_w, braking_n) = forces_by_the_wheel_alone(&race, power);
+                    let mut bike = race.state.riders[HUMAN].bike.clone();
+                    let gradient = race.road.gradient(bike.distance().0);
+                    race.advance(power, STEP);
+                    let me = &race.state.riders[HUMAN];
+                    let pushed = Watts(power.0 + push_w as i16);
+                    bike.advance_sheltered(pushed, gradient, me.shelter, braking_n, STEP);
+                    let now_s = race.state.now_s();
+                    assert_eq!(me.bike, bike, "{count} bots, {manner}, {seed}, {now_s} s");
+                    braked += u32::from(braking_n > 0.0);
+                    // A wheel ahead, and he is taken elsewhere.
+                    let line_m = race.human().wheel.map_or(me.aside_m, |wheel| {
+                        race.state.riders[wheel.rider.index()].aside_m
+                    });
+                    aside += u32::from((me.aside_m - line_m).abs() > 0.4);
+                    let is_touched = race.state.riders[1..].iter().any(|bot| {
+                        let (one, other) = (bot.place(), me.place());
+                        (one.along_m - other.along_m).abs() < BICYCLE_LENGTH
+                            && (one.aside_m - other.aside_m).abs() < 0.42
+                    });
+                    touches += u32::from(is_touched);
+                }
+            }
+        }
+    }
+    // It is not for nothing: with the lines as they were before, 4477 and 8492.
+    assert!(
+        touches < 3500 && aside > 10_000,
+        "touches {touches}, aside {aside}"
+    );
+    assert!(braked > 10_000, "{braked}");
+}
+
 /// Rule 4. Whoever gives too little loses the wheel, and his account ends where it began.
 #[test]
 fn too_little_power_loses_the_wheel() {
