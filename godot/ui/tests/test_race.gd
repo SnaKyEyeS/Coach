@@ -733,3 +733,18 @@ func test_new_states_leave_no_nodes_behind() -> void:
 		RaceStates.edit(_replay, func(race: Dictionary) -> void: race.attack_count_text = str(i))
 		await stage.frames(5)
 	equal(orphans.call(), before, "none more")
+
+
+func test_five_attacks_of_one_rider_stand_in_a_row() -> void:
+	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720)]:
+		var stage := await _page(window)
+		_five(5000.0)
+		RaceStates.edit(_replay, func(race: Dictionary) -> void:
+			for attack: Dictionary in race.bots[0].attacks:
+				attack.text = "Lap 7, climb 2 · 45 s")
+		await stage.frames(8)
+		await _open_riders()
+		var tops := {}
+		for i in 5:
+			tops[_by_key("chip five%d" % i).get_global_rect().position.y] = true
+		equal(tops.size(), 1, "five on one line at %s: %s" % [window, tops.keys()])

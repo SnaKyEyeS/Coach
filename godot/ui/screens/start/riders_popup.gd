@@ -14,7 +14,9 @@ signal done
 const WIDTH := 1100.0
 const PROFILE := 120.0
 ## In a window narrower than this a rider's attacks stand on a line of their own,
-## under him, and one more is added with a sign beside the remove button.
+## under him, and one more is added with a sign beside the remove button. In a
+## wider one the line is for those who have more than one: side by side there,
+## as far as the row is wide.
 const NARROW := 1120.0
 ## The columns of a row, and in a narrow window.
 const NAME := 96
@@ -318,23 +320,22 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	var mass := UI.label(bot.mass.value_text, "Muted")
 	mass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var wide := _widths()
+	var below := bot.attacks.size() > (0 if _is_narrow() else 1)
 	var line := UI.hbox(wide.gap, [
 		_cell(wide.name, _name(bot)),
 		_cell(wide.style, _either(UI.margin(style, INSET, 0), _style(bot), quiet, shown)),
 		_cell(wide.level + 2 * Stepper.BUTTON + 2, _either(level, _level(bot), quiet, shown)),
 		_cell(wide.mass + 2 * Stepper.BUTTON + 2, _either(mass, _mass(bot), quiet, shown)),
 		_cell(MASS_CHOICE, _as_you(bot, shown)),
-		UI.expand(Control.new()) if _is_narrow() else attacks,
+		UI.expand(Control.new()) if _is_narrow() or below else attacks,
 		_cell(Stepper.BUTTON, more if more else Control.new()) if _is_narrow() else null,
 		_cell(Stepper.BUTTON, remove if remove else Control.new())])
 	line.custom_minimum_size.y = HIGH
 	var row: Control = line
-	if not _is_narrow():
-		pass
-	elif bot.attacks.is_empty():
-		attacks.free()
-	else:
+	if below:
 		row = UI.vbox(0, [line, UI.margin(attacks, wide.name + wide.gap, 0, 0, 3)])
+	elif _is_narrow():
+		attacks.free()
 	row.set_meta("bot", bot.id)
 	row.set_meta("shown", shown)
 	row.set_meta("quiet", quiet)
