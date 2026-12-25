@@ -150,9 +150,14 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
 
 - `develop` is the one truth: verified work only. Never force-pushed, never rewritten.
 - Work on a branch, one branch per topic. Commit small, at verified checkpoints.
-- Changes come in by **pull request into `develop`** with the gate green. Not every pull
-  request needs the owner's agent to review it; the load rule below says what must be
-  reviewed.
+- **Every change to `develop` is a pull request**, whoever makes it: the list of merged
+  pull requests is the record of what changed and why. Not every pull request needs the
+  owner's agent to review it; the load rule below says what must be reviewed.
+- The owner's agent merges pull requests. A contributor's pull request is merged when
+  GitHub's run of the gate is green (and, under the load rule, after its review).
+- The owner's agent's own pull requests are merged on its local run of the same gate, to
+  spare the runners' minutes; GitHub runs the gate again on `develop` after the merge. If
+  that run fails, mending it comes before anything else.
 - A pull request says: what changed; what was verified and how; what was **not** verified.
   There is a template.
 - No AI-attribution lines in commits or pull requests.

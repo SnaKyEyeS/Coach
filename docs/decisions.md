@@ -188,3 +188,8 @@ Append here: date, author, decision, why.
 - 25.12, owner: that contributor builds the app himself from the repository on his Mac; no
   package is made for him. From a fresh clone to `./coach --demo` on macOS is therefore a
   path that is kept written down (`contributing.md`).
+- 25.12, owner: the owner's agent merges the pull requests. Engineering, the same day:
+  every change to `develop` is a pull request, the owner's agent's too, so that there is
+  one record; its own are merged on the local gate, a contributor's on GitHub's run.
+- 25.12, owner: the repository stays private for now. Making it public would need a new
+  history (the present one holds personal details), a licence and a scan for secrets.

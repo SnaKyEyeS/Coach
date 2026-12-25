@@ -26,6 +26,9 @@ env:
 
 jobs:
   linux:
+    # The owner's agent's own pull requests are merged on its local run of the gate
+    # (docs/contributing.md); this run then comes with the push to develop.
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
