@@ -251,6 +251,19 @@ impl Race {
         self.state.finish_m
     }
 
+    /// A number that is another one for another course.
+    #[must_use]
+    pub fn course_digest(&self) -> u64 {
+        self.state.course_digest
+    }
+
+    /// Whether it can be ridden: one that was not made by
+    /// [`RacePlan::resolve`](super::plan::RacePlan::resolve) for this course may hold anything.
+    #[must_use]
+    pub fn is_sound(&self) -> bool {
+        self.state.is_sound(self.road.course())
+    }
+
     /// What has happened so far, in the order of time.
     #[must_use]
     pub fn events(&self) -> &[Event] {
