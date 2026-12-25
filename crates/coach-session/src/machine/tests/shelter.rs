@@ -12,7 +12,7 @@ mod arriving;
 mod hills;
 mod trainers;
 
-type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
+pub(super) type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
 
 /// What the trainer says of its wheel.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,9 +28,9 @@ enum Speedometer {
 /// after a moment, and only then has the road. As in `FtmsControl` it is told one thing at a
 /// time, and of what waits only the newest; as in the rig an answer to an order that is no
 /// longer the newest is not heard.
-struct Bunch {
-    bench: Bench,
-    plant: RoadPlant,
+pub(super) struct Bunch {
+    pub(super) bench: Bench,
+    pub(super) plant: RoadPlant,
     /// The road under way, with its number, and when it is answered.
     under_way: Option<(u64, u64, SimulationParameters)>,
     waiting: Option<(u64, SimulationParameters)>,
@@ -40,7 +40,7 @@ struct Bunch {
     seen: usize,
     delay: u64,
     /// The cranks stand still, the wheel turns on.
-    is_coasting: bool,
+    pub(super) is_coasting: bool,
     /// Nothing tells the cadence.
     has_no_cadence: bool,
     /// Nothing tells anything.
@@ -56,8 +56,8 @@ struct Bunch {
     brakes_for: f32,
     /// Each road that was given: when, how much more power than the one before it takes at the
     /// speed of the wheel then, and that power.
-    given: Vec<(u64, f64, f64)>,
-    last: Option<SimulationParameters>,
+    pub(super) given: Vec<(u64, f64, f64)>,
+    pub(super) last: Option<SimulationParameters>,
     /// The road the trainer has.
     has: Option<SimulationParameters>,
     /// The most that its wheel has had, in m/s.
@@ -87,10 +87,19 @@ fn rider() -> RoadPlantConfig {
 impl Bunch {
     fn new(shelter: PlayedShelter, plant: RoadPlantConfig, with_gears: bool) -> Outcome<Self> {
         let mode = RideMode::slope(GradePercent(0.0));
-        let config = in_a_bunch(shelter, with_gears);
+        Self::on(mode, in_a_bunch(shelter, with_gears), plant, 3)
+    }
+
+    /// A ride in this mode, started, and shifted up so many times.
+    pub(super) fn on(
+        mode: RideMode,
+        config: RideConfig,
+        plant: RoadPlantConfig,
+        shifts: u32,
+    ) -> Outcome<Self> {
         let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
         bench.command(RideCommand::Start);
-        for _ in 0..3 {
+        for _ in 0..shifts {
             bench.command(RideCommand::Shift(1));
         }
         Ok(Self {
@@ -117,7 +126,7 @@ impl Bunch {
         })
     }
 
-    fn tenth(&mut self) {
+    pub(super) fn tenth(&mut self) {
         self.bench.answers = Answers::ByHand;
         let power = self.plant.config.power;
         if self.is_coasting {
@@ -168,7 +177,7 @@ impl Bunch {
     }
 
     /// The trainer is gone: nothing brakes.
-    fn lose_the_trainer(&mut self) {
+    pub(super) fn lose_the_trainer(&mut self) {
         self.kept = self.last;
         self.last = None;
         self.plant.simulate(SimulationParameters::default());
@@ -176,7 +185,7 @@ impl Bunch {
     }
 
     /// It is back, and its control tells it at once what was wanted last.
-    fn has_the_trainer_back(&mut self) {
+    pub(super) fn has_the_trainer_back(&mut self) {
         self.bench.trainer = Some((0, 0.0));
         self.bench.notice(TRAINER, Notice::Reconnected);
         if let Some(road) = self.kept.take() {
@@ -230,7 +239,7 @@ impl Bunch {
     }
 
     /// Another sprocket on the bicycle itself: the wheel turns as before, the legs do not.
-    fn shift_the_bicycle(&mut self, ratio: f64) {
+    pub(super) fn shift_the_bicycle(&mut self, ratio: f64) {
         self.plant.config.development *= ratio;
     }
 
@@ -265,7 +274,7 @@ impl Bunch {
     }
 
     /// The most by which one order raised the load since then, and the most within a second.
-    fn rises_since(&self, seconds: f64) -> (f64, f64) {
+    pub(super) fn rises_since(&self, seconds: f64) -> (f64, f64) {
         let from = (seconds * 1000.0) as u64;
         let given: Vec<_> = self.given.iter().filter(|(at, ..)| *at >= from).collect();
         let (mut one, mut within) = (0.0_f64, 0.0_f64);
@@ -290,22 +299,22 @@ impl Bunch {
     }
 
     /// What the last road takes at the present speed.
-    fn told(&self) -> f64 {
+    pub(super) fn told(&self) -> f64 {
         self.last.map_or(0.0, |road| power_at(road, self.speed()))
     }
 
-    fn until(&mut self, seconds: f64) {
+    pub(super) fn until(&mut self, seconds: f64) {
         while (self.bench.now as f64) < seconds * 1000.0 {
             self.tenth();
         }
     }
 
-    fn speed(&self) -> f64 {
+    pub(super) fn speed(&self) -> f64 {
         self.plant.speed().0.into()
     }
 
     /// All roads the trainer was told, and when.
-    fn roads(&self) -> Vec<(u64, SimulationParameters)> {
+    pub(super) fn roads(&self) -> Vec<(u64, SimulationParameters)> {
         let effects = self.bench.effects.iter();
         effects
             .filter_map(|(at, effect)| Some((*at, road(effect)?)))
@@ -482,12 +491,8 @@ impl Loss {
         let shelter = PlayedShelter::new([(lost_at, 0.65), (lost_at + self.over, 0.0)]);
         let config = in_a_bunch(shelter, self.with_gears);
         let mode = RideMode::slope(GradePercent(self.slope));
-        let mut bunch = Bunch::new(PlayedShelter::default(), rider(), self.with_gears)?;
-        bunch.bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
-        bunch.bench.command(RideCommand::Start);
-        for _ in 0..if self.speed > 45.0 { 4 } else { 1 } {
-            bunch.bench.command(RideCommand::Shift(1));
-        }
+        let shifts = if self.speed > 45.0 { 4 } else { 1 };
+        let mut bunch = Bunch::on(mode, config, rider(), shifts)?;
         bunch.plant.config.power = self.power;
         bunch.delay = self.delay;
         bunch.until(until);
@@ -509,8 +514,8 @@ impl Loss {
 
 /// 60 W at once, and 60 W more that are earned within a second; with what a road is rounded by,
 /// and at a speed of the wheel that is known once a second.
-const ONE_ORDER: f64 = 66.0;
-const A_SECOND: f64 = 124.0;
+pub(super) const ONE_ORDER: f64 = 66.0;
+pub(super) const A_SECOND: f64 = 124.0;
 
 fn assert_bounded(bunch: &Bunch, since: f64, of: &str) {
     let (one, within) = bunch.rises_since(since);

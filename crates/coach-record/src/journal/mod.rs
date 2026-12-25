@@ -4,6 +4,7 @@
 mod convert;
 mod entry;
 mod header;
+mod race;
 mod reader;
 mod writer;
 
@@ -15,6 +16,10 @@ pub use entry::{
 pub use header::{
     Athlete, Capability, DeviceRecord, FORMAT, Header, ModeRecord, ResistanceKind, Role,
     StepRecord, TargetRecord, VERSION, WorkoutRecord,
+};
+pub use race::{
+    BicycleRecord, RaceAttackRecord, RaceBotRecord, RaceEventKind, RaceEventRecord,
+    RacePlaceRecord, RaceRankRecord, RaceRecord, RaceStance, rider_number,
 };
 pub use reader::{JournalReader, ReadError, ReadStats};
 pub use writer::{DEFAULT_SYNC_INTERVAL, JournalWriter, Sink, WriteError};

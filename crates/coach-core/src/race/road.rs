@@ -95,6 +95,10 @@ impl Road {
         self.finish_m
     }
 
+    pub(super) fn course(&self) -> &Course {
+        &self.course
+    }
+
     /// The gradient at so many metres from the start; level past the end of a course that
     /// does not repeat.
     pub(super) fn gradient(&self, along_m: f64) -> GradePercent {

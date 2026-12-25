@@ -6,6 +6,13 @@
 //! so that a workout that is not the one ridden, or a journal with holes, is
 //! noticed. Distance and climbing are those last recorded.
 //!
+//! A race is deterministic as well: it is ridden again with the powers and times that the
+//! journal says it was given, to the state it had, to the last bit. Every second the distance
+//! that comes out is held against the recorded one, and every event as well. If they differ,
+//! because a line is missing or the simulation has been changed since, the race is lost: it is
+//! not to go on as another one. After the last entry of it the rider is taken to have gone on
+//! at the same power until the interruption, so that the race and the timer agree.
+//!
 //! What the rider had switched, the matching and the power reference, is as he left
 //! it.
 //!
@@ -25,7 +32,7 @@ use coach_record::journal::{
 };
 
 use super::history::{History, Recent};
-use super::road::Before;
+use super::road::{Before, Differs, Road};
 use super::{Effect, RideMachine, SetupError, follow};
 use crate::config::RideConfig;
 use crate::device::{DeviceInfo, LIFETIME, elapsed};
@@ -87,6 +94,12 @@ pub enum ResumeError {
         /// Session time of the first entry that does not fit.
         at: Instant,
     },
+    /// The race cannot be made again.
+    #[error("the race cannot be made again as it was ridden, from {} s on", at.0 / 1000)]
+    RaceDiffers {
+        /// Session time of the first entry that does not fit.
+        at: Instant,
+    },
     /// It cannot be ridden with these devices or settings.
     #[error(transparent)]
     Setup(#[from] SetupError),
@@ -99,6 +112,8 @@ struct Past {
     metrics: Option<RideMetrics>,
     history: History,
     before: Before,
+    /// A race on its way through the journal.
+    road: Option<Road>,
     altitude: Option<f64>,
     /// Session time of the latest entry.
     at: Instant,
@@ -118,17 +133,19 @@ struct Past {
 }
 
 impl Past {
-    fn new(config: RideConfig, engine: Engine, history: History, header: &Header) -> Self {
+    /// What `machine`, which has not begun, is before the first entry.
+    fn new(machine: &RideMachine, header: &Header) -> Self {
         let reference = header
             .devices
             .iter()
             .find(|device| device.roles.contains(&Role::PowerReference));
         Self {
-            config,
-            engine,
+            config: machine.config.clone(),
+            engine: machine.engine.clone(),
             metrics: None,
-            history,
+            history: machine.history.clone(),
             before: Before::default(),
+            road: machine.road.clone().filter(Road::is_race),
             altitude: None,
             at: Instant(header.origin_ms),
             expected: VecDeque::new(),
@@ -156,6 +173,11 @@ impl Past {
         self.at = self.at.max(entry.at);
         self.drive(engine::Input::Tick, entry.at);
         let at = entry.at;
+        if let Some(road) = &mut self.road {
+            let timer = self.engine.snapshot().timer;
+            road.take_from_journal(&entry.body, timer)
+                .map_err(|Differs| ResumeError::RaceDiffers { at })?;
+        }
         match entry.body {
             Body::Start
             | Body::Pause { .. }
@@ -190,6 +212,8 @@ impl Past {
                 self.power.clear();
             }
             Body::Gear(gear) => self.gear = Some(gear),
+            // Written when the rider ends the ride, just before its end.
+            Body::RaceResult { .. } => return Err(ResumeError::Finished),
             Body::Matching { on } => self.matching = Some(on),
             Body::Link {
                 src,
@@ -367,13 +391,15 @@ impl RideMachine {
             weight_kg: header.athlete.weight_kg.or(config.weight_kg),
             ..config
         };
-        let mut machine = Self::new(mode, devices, roles, config, now)?;
-        let mut past = Past::new(
-            machine.config.clone(),
-            machine.engine.clone(),
-            machine.history.clone(),
-            header,
-        );
+        let mut machine = match &header.race {
+            // To the last bit the rider and the bicycle that it was begun with.
+            Some(race) => Self::with_bicycle(mode, devices, roles, config, race.rider.into(), now)?,
+            None => Self::new(mode, devices, roles, config, now)?,
+        };
+        if machine.race() != header.race {
+            return Err(ResumeError::DifferentRide);
+        }
+        let mut past = Past::new(&machine, header);
         let has_road = machine.road.is_some();
         for (index, entry) in entries.iter().enumerate() {
             past.take(entry, &entries[index + 1..])?;
@@ -400,7 +426,10 @@ impl RideMachine {
         self.engine = past.engine;
         self.metrics = past.metrics;
         self.history = past.history;
-        if let Some(road) = &mut self.road {
+        if let Some(mut road) = past.road {
+            road.ride_again(timer);
+            self.road = Some(road);
+        } else if let Some(road) = &mut self.road {
             road.restore(past.before, timer);
         }
         self.resistance.restore(past.wish);

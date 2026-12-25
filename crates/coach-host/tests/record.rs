@@ -34,6 +34,7 @@ use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_app_core::wire::AreaState;
 use coach_app_core::{DataDir, DeviceSource, Options};
+use coach_core::race::presets::Temper;
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::SimTransport;
 use coach_host::host::{Host, HostOptions};
@@ -260,7 +261,7 @@ impl Recorder {
         for (index, this) in scene_lines.iter().enumerate() {
             let is_live = this.what["states"]
                 .as_array()
-                .is_some_and(|states| states.iter().all(|state| area_of(state) == "live_ride"));
+                .is_some_and(|states| states.iter().all(|state| is_fast(&area_of(state))));
             let is_last = index + 1 == scene_lines.len();
             if is_live && !is_last && live_at.is_some_and(|at| this.at - at < LIVE_EVERY) {
                 continue;
@@ -351,6 +352,11 @@ impl Places {
 fn area_of(state: &Value) -> String {
     let state = state["state"].as_object().unwrap();
     state.keys().next().unwrap().clone()
+}
+
+/// Whether an area changes several times a second.
+fn is_fast(area: &str) -> bool {
+    ["live_ride", "race_field"].contains(&area)
 }
 
 /// The state of an area in a line, if it has one.
@@ -527,6 +533,61 @@ async fn record() -> Vec<Scene> {
         &mut scenes,
     );
 
+    // One that is ridden, on the flat road: somebody attacks, the rider pauses, and later comes
+    // to the finish and rides on.
+    let place = Place::Numbers;
+    host.send(Command::ChoosePlace { place }).await;
+    host.send(Command::ChooseRaceTemper {
+        temper: Temper::Lively,
+    })
+    .await;
+    host.send(Command::SetRaceLaps { laps: 1 }).await;
+    host.state("preparation", |state| state["can_start"] == true)
+        .await;
+    host.send(Command::StartRide).await;
+    let race = |live: &Value| live["ride"]["race"].clone();
+    host.state("live_ride", |live| race(live)["news"]["kind"] == "attack")
+        .await;
+    host.begin();
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    host.send(act(RideAction::Pause)).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    host.send(act(RideAction::Resume)).await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    host.end(
+        "race_ride",
+        Some("race"),
+        "A race on the flat road: somebody attacks; a pause of the rider, and on.",
+        &mut scenes,
+    );
+    let is_near = |live: &Value| {
+        let left = race(live)["left_m"].as_f64();
+        left.is_some_and(|left| left < 150.0)
+    };
+    host.state("live_ride", is_near).await;
+    host.begin();
+    host.state("ride_race", |state| state["race"]["stage"] == "over")
+        .await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    host.end(
+        "race_finish",
+        Some("race_ride"),
+        "The last metres of it, the finish of everybody, and the ride goes on.",
+        &mut scenes,
+    );
+    host.begin();
+    host.send(act(RideAction::Save)).await;
+    host.state("ride", |stage| stage.get("over").is_some())
+        .await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    host.end(
+        "race_saved",
+        Some("race_finish"),
+        "The race is saved and looked at.",
+        &mut scenes,
+    );
+    host.send(Command::LeaveRide).await;
+
     // Short intervals, from before the first set into it.
     let step = |seconds, percent, cue: &str| {
         Step::new(Duration::from_secs(seconds), Target::percent(percent)).with_cue(cue)
@@ -638,6 +699,6 @@ async fn the_recordings_are_what_the_host_says() {
             assert!(names.contains(after), "{after} is missing");
         }
     }
-    assert_eq!(names.len(), 11, "{names:?}");
-    assert_eq!(areas.len(), 32, "{areas:?}");
+    assert_eq!(names.len(), 14, "{names:?}");
+    assert_eq!(areas.len(), 34, "{areas:?}");
 }

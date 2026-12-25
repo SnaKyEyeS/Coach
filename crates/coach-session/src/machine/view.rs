@@ -66,6 +66,7 @@ impl RideMachine {
             }),
             distance: self.road.as_ref().map(Road::distance),
             course: self.road.as_ref().and_then(Road::progress),
+            race: self.road.as_ref().and_then(Road::race_status),
             temperature: self
                 .devices
                 .iter()
@@ -93,10 +94,15 @@ impl RideMachine {
             Phase::Ready => RideState::Ready,
             Phase::Running => RideState::Riding,
             Phase::Paused(PauseReason::User) => RideState::Paused(PauseCause::Rider),
-            Phase::Paused(PauseReason::Auto) if self.is_trainer_lost() => {
-                RideState::Paused(PauseCause::TrainerLost)
+            Phase::Paused(PauseReason::Auto) => {
+                RideState::Paused(match () {
+                    // It is what has stopped the ride, whatever is lost with it.
+                    () if self.has_slept => PauseCause::Slept,
+                    () if self.is_trainer_lost() => PauseCause::TrainerLost,
+                    () if self.lacks_race_power() => PauseCause::PowerLost,
+                    () => PauseCause::NotPedalling,
+                })
             }
-            Phase::Paused(PauseReason::Auto) => RideState::Paused(PauseCause::NotPedalling),
             Phase::Finished(_) => RideState::Finished,
         }
     }

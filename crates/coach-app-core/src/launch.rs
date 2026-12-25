@@ -302,6 +302,22 @@ pub(crate) fn offer(core: &Core, dir: &RideDir) {
     }
 }
 
+/// Notes that a ride which was offered cannot be carried on, and why. It can still be saved.
+pub(crate) fn cannot_carry_on(core: &Core, dir: &RideDir, why: &str) {
+    let name = name_of(dir);
+    core.states.launch.change(|state| {
+        let rides = state.unfinished.iter().cloned().map(|mut ride| {
+            if ride.directory == name {
+                ride.cannot_carry_on = Some(why.to_owned());
+                ride.carrying_on = None;
+                ride.offers = ride.offers();
+            }
+            ride
+        });
+        state.unfinished = rides.collect();
+    });
+}
+
 fn name_of(dir: &RideDir) -> String {
     let name = dir.path().file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
@@ -328,7 +344,9 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
         Content::Ride(ride) => ride,
         Content::Nothing => return Ok(None),
     };
-    let is_over = ride.finished.is_some();
+    // The result of a race is written as the rider ends the ride: the end itself is missing.
+    let has_result = ride.race.as_ref().is_some_and(|race| race.is_whole);
+    let is_over = ride.finished.is_some() || has_result;
     let header = &ride.header;
     let trainer = header
         .devices
@@ -387,7 +405,16 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
             when_text: when(started_at, offset.to_datetime(interrupted_at)),
             strip_position: reached(&ride, steps, planned),
             directory: name_of(dir),
-            title: workout.map_or_else(|| "Free ride".to_owned(), |w| w.name.clone()),
+            title: workout.map_or_else(
+                || {
+                    header
+                        .race
+                        .as_ref()
+                        .map_or("Free ride", |_| "Race")
+                        .to_owned()
+                },
+                |workout| workout.name.clone(),
+            ),
             when: when(started_at, offset.to_datetime(interrupted_at)),
             started_at,
             interrupted_at: offset.to_datetime(interrupted_at),

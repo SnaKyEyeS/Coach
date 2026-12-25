@@ -21,6 +21,7 @@ use crate::prepare::RideChoice;
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
+use crate::ride::race_text;
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -276,7 +277,8 @@ pub struct CalendarCard {
     pub blocks: Arc<[Block]>,
     /// Notes on the session.
     pub notes: String,
-    /// What to say about it: its notes, or without any its workout in a sentence.
+    /// What to say about it: its notes, or without any its workout in a sentence; of a race with
+    /// a name of its own what came of it.
     pub description: String,
     /// The day it was first planned for, if it was moved.
     pub moved_from: Option<Date>,
@@ -332,7 +334,8 @@ pub struct NextSession {
     pub title: String,
     /// Notes on it.
     pub notes: String,
-    /// What to say about it: its notes, or without any its workout in a sentence.
+    /// What to say about it: its notes, or without any its workout in a sentence; of a race with
+    /// a name of its own what came of it.
     pub description: String,
     /// Its planned length.
     pub duration: Option<Span>,
@@ -524,6 +527,12 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
     let ride = &record.data;
     let numbers = ride_numbers(&ride.facts);
     let (load_label, facts_text) = card_texts(ride.facts.date, CardStatus::Unplanned, &numbers);
+    // What came of a race, in the place of a name if he gave it none.
+    let (title, description) = match (&ride.facts.race, &ride.annotations.title) {
+        (Some(race), None) => (race_text(race), String::new()),
+        (Some(race), Some(title)) => (title.clone(), race_text(race)),
+        (None, _) => (ride.title().to_owned(), String::new()),
+    };
     CalendarCard {
         load_label,
         facts_text,
@@ -533,12 +542,12 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         status_text: CardStatus::Unplanned.label().to_owned(),
         actions: CardStatus::Unplanned.actions(true),
         offers: offers(CardStatus::Unplanned, None, Some(record.id), ""),
-        title: ride.title().to_owned(),
+        title,
         numbers,
         planned: None,
         blocks: ride_blocks(&ride.facts, rider),
         notes: String::new(),
-        description: String::new(),
+        description,
         moved_from: None,
         moved_from_date: None,
         moved_from_text: None,

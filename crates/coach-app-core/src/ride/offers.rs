@@ -5,7 +5,7 @@
 
 use coach_core::control::Matching;
 use coach_core::gears::{GearStatus, ShiftMode};
-use coach_session::{Refusal, RideSnapshot, RideState};
+use coach_session::{RaceStage, Refusal, RideSnapshot, RideState};
 
 use super::workout::target_text;
 use super::{RideAction, ShiftingWord};
@@ -45,13 +45,30 @@ pub(super) fn offers(ride: &RideSnapshot, kind: RideKind) -> Vec<Offer> {
         }
         offers.extend(of_sources(ride));
     }
+    let is_ridden = ride.state != RideState::Ready;
+    // Over the line he ends the ride whenever he likes, as any other.
+    let is_racing = ride
+        .race
+        .as_ref()
+        .is_some_and(|race| race.stage == RaceStage::Racing);
+    let early = "End the race here? You are not at the finish: the ride is saved, and the race as \
+                 not finished.";
+    let end = if is_racing {
+        "End the race"
+    } else {
+        "Save ride"
+    };
     offers.push(Offer {
         is_advised: ride.state == RideState::Finished,
-        refused_text: (ride.state == RideState::Ready).then(|| Refusal::NotStarted.text().into()),
-        ..offer(Action::Save, "Save ride", RideAction::Save)
+        refused_text: (!is_ridden).then(|| Refusal::NotStarted.text().into()),
+        confirm_text: (is_racing && is_ridden).then(|| early.to_owned()),
+        ..offer(Action::Save, end, RideAction::Save)
     });
-    let is_ridden = ride.state != RideState::Ready;
-    let question = "Discard this ride? Nothing of it is kept, and this cannot be undone.";
+    let question = if ride.race.is_some() {
+        "Discard this race? Nothing of the ride is kept, and this cannot be undone."
+    } else {
+        "Discard this ride? Nothing of it is kept, and this cannot be undone."
+    };
     offers.push(Offer {
         confirm_text: is_ridden.then(|| question.to_owned()),
         ..offer(Action::Discard, "Discard ride", RideAction::Discard)

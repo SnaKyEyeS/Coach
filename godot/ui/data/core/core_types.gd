@@ -205,6 +205,20 @@ static func live_ride(core: Node) -> LiveRideState:
 	return null if from.is_empty() else LiveRideState.new(from)
 
 
+## The race of the ride; nothing without one.
+## Null before the core has said it.
+static func ride_race(core: Node) -> RideRaceState:
+	var from: Dictionary = core.object("ride_race")
+	return null if from.is_empty() else RideRaceState.new(from)
+
+
+## Where everybody is; nobody without a race.
+## Null before the core has said it.
+static func race_field(core: Node) -> RaceFieldState:
+	var from: Dictionary = core.object("race_field")
+	return null if from.is_empty() else RaceFieldState.new(from)
+
+
 ## The ride that is made ready for Strava.
 ## Null before the core has said it.
 static func strava_post(core: Node) -> StravaPostState:
@@ -666,6 +680,10 @@ class PauseWord:
 	const NOT_PEDALLING := "not_pedalling"
 	## The trainer is lost.
 	const TRAINER_LOST := "trainer_lost"
+	## No meter tells the power, in a race.
+	const POWER_LOST := "power_lost"
+	## The computer slept.
+	const SLEPT := "slept"
 
 
 ## How a ride met its session. The first that fits, in this order.
@@ -719,6 +737,10 @@ class Progress:
 	const PAUSED_NOT_PEDALLING := "paused_not_pedalling"
 	## The trainer is lost; its return and pedalling go on with it.
 	const PAUSED_TRAINER_LOST := "paused_trainer_lost"
+	## In a race no meter tells the power any more; one that does and pedalling go on with it.
+	const PAUSED_POWER_LOST := "paused_power_lost"
+	## The computer slept; pedalling goes on with it.
+	const PAUSED_SLEPT := "paused_slept"
 	## The last step is done.
 	const FINISHED := "finished"
 
@@ -765,6 +787,32 @@ class PublicationWord:
 	const PUBLISHED := "published"
 	## It was refused there.
 	const REFUSED := "refused"
+
+
+## What can happen to a rider.
+class RaceNewsKind:
+	## He tries to get away.
+	const ATTACK := "attack"
+	## He is ahead of the bunch.
+	const AWAY := "away"
+	## The bunch has him back.
+	const CAUGHT := "caught"
+	## He could not stay with the bunch.
+	const DROPPED := "dropped"
+	## He is in the bunch again.
+	const BACK := "back"
+	## He crossed the line.
+	const FINISHED := "finished"
+
+
+## How far a race is.
+class RaceStageWord:
+	## The rider has not crossed the line. Before the start, too.
+	const RACING := "racing"
+	## He is over the line, and others are not.
+	const FINISHED := "finished"
+	## Everybody is, or the ride has been ended.
+	const OVER := "over"
 
 
 ## What a reading measures.
@@ -864,6 +912,18 @@ class StageWord:
 	const ENDING := "ending"
 	## It is over and everything is done.
 	const OVER := "over"
+
+
+## What the rider does about the wheel ahead.
+class StanceWord:
+	## He rides by himself.
+	const FREE := "free"
+	## He is kept on a wheel.
+	const HOLDING := "holding"
+	## He goes past.
+	const PASSING := "passing"
+	## He was at the front, has eased off, and lets the others by.
+	const FALLING_BACK := "falling_back"
 
 
 ## How steep a piece of road is, in the classes the profile is coloured by.
@@ -1211,7 +1271,8 @@ class CalendarCard:
 		get:
 			return raw["notes"]
 
-	## What to say about it: its notes, or without any its workout in a sentence.
+	## What to say about it: its notes, or without any its workout in a sentence; of a race with a
+	## name of its own what came of it.
 	var description: String:
 		get:
 			return raw["description"]
@@ -2372,6 +2433,42 @@ class FieldChange:
 			return raw["text"]
 
 
+## Where a rider is, to be drawn there. Between two states he glides on with his speed.
+class FieldRider:
+	extends Read
+
+	## Who, as in `ride_race`.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Where on the road, in metres from the beginning of the course, every lap counted. The
+	## foremost point of his bicycle.
+	var along_m: float:
+		get:
+			return raw["along_m"]
+
+	## How far to the right of its middle; negative to the left.
+	var aside_m: float:
+		get:
+			return raw["aside_m"]
+
+	## His speed; 0 while the race waits.
+	var speed_mps: float:
+		get:
+			return raw["speed_mps"]
+
+	## His power; 0 then as well.
+	var power_w: int:
+		get:
+			return int(raw["power_w"])
+
+	## His place in the race.
+	var rank: int:
+		get:
+			return int(raw["rank"])
+
+
 ## One figure of the profile.
 class Figure:
 	extends Read
@@ -3130,6 +3227,190 @@ class LiveGears:
 			return raw["limit_text"]
 
 
+## Riders who ride together.
+class LiveGroup:
+	extends Read
+
+	## How far ahead of the rider it is, in seconds; negative behind him, 0 his own.
+	var gap_s: float:
+		get:
+			return raw["gap_s"]
+
+	## That in words: "24 s ahead", "31 s behind"; none of his own. A text, or null.
+	var gap_text: Variant:
+		get:
+			return raw["gap_text"]
+
+	## The time of that alone, where its place says which: "24 s". A text, or null.
+	var gap_number_text: Variant:
+		get:
+			return raw["gap_number_text"]
+
+	## How many they are.
+	var size: int:
+		get:
+			return int(raw["size"])
+
+	## Whether the rider is among them.
+	var has_me: bool:
+		get:
+			return raw["has_me"]
+
+	## Who it is, if it is one only. A text, or null.
+	var rider_id: Variant:
+		get:
+			return raw["rider_id"]
+
+	## Who it is, in words: "Kato", "3 riders", "You and 5", "You".
+	var name: String:
+		get:
+			return raw["name"]
+
+	## Where the first of them is, counted as `place_m`.
+	var at_m: float:
+		get:
+			return raw["at_m"]
+
+
+## Something that just happened.
+class LiveNews:
+	extends Read
+
+	## Which, as in `ride_race`.
+	var number: int:
+		get:
+			return int(raw["number"])
+
+	## Who.
+	var rider_id: String:
+		get:
+			return raw["rider_id"]
+
+	## What. A word of `RaceNewsKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## It in words: "Anna attacks".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## How long ago it was, in seconds of riding.
+	var age_s: float:
+		get:
+			return raw["age_s"]
+
+
+## The rider's own race, now.
+class LiveRace:
+	extends Read
+
+	## How far it is. A word of `RaceStageWord`.
+	var stage: String:
+		get:
+			return raw["stage"]
+
+	## His place.
+	var rank: int:
+		get:
+			return int(raw["rank"])
+
+	## That in words: "7th".
+	var rank_text: String:
+		get:
+			return raw["rank_text"]
+
+	## How many take part, with him.
+	var rider_count: int:
+		get:
+			return int(raw["rider_count"])
+
+	## That in words: "of 12".
+	var rider_count_text: String:
+		get:
+			return raw["rider_count_text"]
+
+	## How he came to the place he has: none before the first change, and while he has not held it
+	## for two seconds. May be null.
+	var change: RankChange:
+		get:
+			var value: Variant = raw["change"]
+			return RankChange.new(value) if value is Dictionary else null
+
+	## The lap he is in, from 1; the last one also after the finish.
+	var lap: int:
+		get:
+			return int(raw["lap"])
+
+	## That in words: "Lap 2 of 3"; "Start to finish" if there is one only.
+	var lap_text: String:
+		get:
+			return raw["lap_text"]
+
+	## Where he is on the course, every lap counted: what profile, map and graph go by. The distance
+	## ridden is another number, for the riders line up along the road.
+	var place_m: float:
+		get:
+			return raw["place_m"]
+
+	## How far he has to go.
+	var left_m: float:
+		get:
+			return raw["left_m"]
+
+	## That in words: "14.2 km to go".
+	var left_text: String:
+		get:
+			return raw["left_text"]
+
+	## The share of the air drag that the others save him; a little below 0 level with one.
+	var shelter_percent: float:
+		get:
+			return raw["shelter_percent"]
+
+	## That in words: "sheltered 35 %", "in the wind", "7 % more wind".
+	var shelter_text: String:
+		get:
+			return raw["shelter_text"]
+
+	## What he does about the wheel ahead. A word of `StanceWord`.
+	var stance: String:
+		get:
+			return raw["stance"]
+
+	## The wheel that he holds or is lined up behind; none by himself. May be null.
+	var wheel: LiveWheel:
+		get:
+			var value: Variant = raw["wheel"]
+			return LiveWheel.new(value) if value is Dictionary else null
+
+	## The groups on the road, the foremost first. Who is home is in none.
+	var groups: Array[LiveGroup]:
+		get:
+			var all: Array[LiveGroup] = []
+			for one: Dictionary in raw["groups"]:
+				all.append(LiveGroup.new(one))
+			return all
+
+	## What happened last, for as long as it is news. May be null.
+	var news: LiveNews:
+		get:
+			var value: Variant = raw["news"]
+			return LiveNews.new(value) if value is Dictionary else null
+
+	## How he has done, once he is home. May be null.
+	var result: RaceResultLine:
+		get:
+			var value: Variant = raw["result"]
+			return RaceResultLine.new(value) if value is Dictionary else null
+
+	## What to say then: "Finished. Ride on as long as you like." A text, or null.
+	var finish_text: Variant:
+		get:
+			return raw["finish_text"]
+
+
 ## The ride as it is now. What was not measured is not there.
 class LiveRide:
 	extends Read
@@ -3539,6 +3820,13 @@ class LiveRide:
 			var value: Variant = raw["graph"]
 			return RideGraph.new(value) if value is Dictionary else null
 
+	## The rider's race; none in a ride that is none. Where the others are is in `RaceFieldState`,
+	## what has happened in `RideRaceState`. May be null.
+	var race: LiveRace:
+		get:
+			var value: Variant = raw["race"]
+			return LiveRace.new(value) if value is Dictionary else null
+
 	## What the rider has to know now, the most important first.
 	var alerts: Array[AlertText]:
 		get:
@@ -3657,6 +3945,41 @@ class LiveRoad:
 		get:
 			var value: Variant = raw["climb"]
 			return LiveClimb.new(value) if value is Dictionary else null
+
+
+## The wheel ahead.
+class LiveWheel:
+	extends Read
+
+	## Whose it is.
+	var rider_id: String:
+		get:
+			return raw["rider_id"]
+
+	## His name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How far ahead it is.
+	var gap_m: float:
+		get:
+			return raw["gap_m"]
+
+	## That in words: "0.8 m".
+	var gap_text: String:
+		get:
+			return raw["gap_text"]
+
+	## What the rider has to give to stay there.
+	var hold_power_w: int:
+		get:
+			return int(raw["hold_power_w"])
+
+	## That in words: "168 W to hold this wheel".
+	var hold_power_text: String:
+		get:
+			return raw["hold_power_text"]
 
 
 ## The map of a world, drawn for it, in a dark and a light picture of the same land.
@@ -3958,7 +4281,8 @@ class NextSession:
 		get:
 			return raw["notes"]
 
-	## What to say about it: its notes, or without any its workout in a sentence.
+	## What to say about it: its notes, or without any its workout in a sentence; of a race with a
+	## name of its own what came of it.
 	var description: String:
 		get:
 			return raw["description"]
@@ -5150,6 +5474,19 @@ class RaceBot:
 			return all
 
 
+## Where everybody is; nobody without a race.
+class RaceFieldState:
+	extends Read
+
+	## They, the first of the race first.
+	var riders: Array[FieldRider]:
+		get:
+			var all: Array[FieldRider] = []
+			for one: Dictionary in raw["riders"]:
+				all.append(FieldRider.new(one))
+			return all
+
+
 ## Something along the profile of a race.
 class RaceMark:
 	extends Read
@@ -5183,6 +5520,128 @@ class RaceMark:
 	var is_movable: bool:
 		get:
 			return raw["is_movable"]
+
+
+## Something that happened.
+class RaceNews:
+	extends Read
+
+	## Which, counted from 0 in the order of time.
+	var number: int:
+		get:
+			return int(raw["number"])
+
+	## When, in riding time.
+	var at: Span:
+		get:
+			return Span.new(raw["at"])
+
+	## Who.
+	var rider_id: String:
+		get:
+			return raw["rider_id"]
+
+	## What. A word of `RaceNewsKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## It in words: "Anna attacks", "You are away".
+	var text: String:
+		get:
+			return raw["text"]
+
+
+## How somebody has done.
+class RaceResultLine:
+	extends Read
+
+	## Who.
+	var rider_id: String:
+		get:
+			return raw["rider_id"]
+
+	## His name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## Whether he is the rider.
+	var is_me: bool:
+		get:
+			return raw["is_me"]
+
+	## Which jersey he has, as in `Racer`.
+	var colour: int:
+		get:
+			return int(raw["colour"])
+
+	## His place.
+	var rank: int:
+		get:
+			return int(raw["rank"])
+
+	## That in words: "7th".
+	var rank_text: String:
+		get:
+			return raw["rank_text"]
+
+	## His time; none if he did not finish. May be null.
+	var time: Span:
+		get:
+			var value: Variant = raw["time"]
+			return Span.new(value) if value is Dictionary else null
+
+	## How far behind the winner he was, in seconds; none of the winner, and of who did not finish.
+	## A float, or null.
+	var gap_s: Variant:
+		get:
+			return raw["gap_s"]
+
+	## That in words: "+11 s". A text, or null.
+	var gap_text: Variant:
+		get:
+			return raw["gap_text"]
+
+	## What stands in the place of a time: "Not finished". A text, or null.
+	var unfinished_text: Variant:
+		get:
+			return raw["unfinished_text"]
+
+
+## A race that was ridden.
+class RaceReview:
+	extends Read
+
+	## What came of it: "Race, 7th of 12", "Race, not finished".
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## The rider's place; when he ended the ride, if he did not come to the finish.
+	var rank: int:
+		get:
+			return int(raw["rank"])
+
+	## That in words: "7th".
+	var rank_text: String:
+		get:
+			return raw["rank_text"]
+
+	## Whether he came to the finish.
+	var is_finished: bool:
+		get:
+			return raw["is_finished"]
+
+	## Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps · 10 km".
+	var setup_text: String:
+		get:
+			return raw["setup_text"]
+
+	## Who took part, what happened, and the result.
+	var race: RideRace:
+		get:
+			return RideRace.new(raw["race"])
 
 
 ## A race before it is ridden, on the road that is chosen.
@@ -5332,6 +5791,67 @@ class RaceSetupState:
 		get:
 			var value: Variant = raw["race"]
 			return RaceSetup.new(value) if value is Dictionary else null
+
+
+## Somebody who takes part.
+class Racer:
+	extends Read
+
+	## What he is known by in this race.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## His name; "You" is the rider.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## Whether he is the rider.
+	var is_me: bool:
+		get:
+			return raw["is_me"]
+
+	## How he rides; none of the rider. A word of `Style`, or null.
+	var style: Variant:
+		get:
+			return raw["style"]
+
+	## That in words. A text, or null.
+	var style_text: Variant:
+		get:
+			return raw["style_text"]
+
+	## Which jersey he has, counted from 0, which is the rider's. The colours are the interface's
+	## own.
+	var colour: int:
+		get:
+			return int(raw["colour"])
+
+
+## A change of place.
+class RankChange:
+	extends Read
+
+	## The place before.
+	var from_rank: int:
+		get:
+			return int(raw["from_rank"])
+
+	## That in words: "8th".
+	var from_rank_text: String:
+		get:
+			return raw["from_rank_text"]
+
+	## Whether it is a better one now.
+	var is_gain: bool:
+		get:
+			return raw["is_gain"]
+
+	## How long ago it was, in seconds of riding.
+	var age_s: float:
+		get:
+			return raw["age_s"]
 
 
 ## How far the workout that is chosen gets on a route.
@@ -5665,7 +6185,7 @@ class RideGraph:
 		get:
 			return raw["reason"]
 
-	## Where it begins: seconds of the workout, or metres since the start of the ride. On a road
+	## Where it begins: seconds of the workout, or metres since the beginning of the road. On a road
 	## that repeats the place in the lap is what is left after whole laps.
 	var from: float:
 		get:
@@ -5702,6 +6222,77 @@ class RideGraph:
 	var right_text: Variant:
 		get:
 			return raw["right_text"]
+
+
+## A race: who takes part, what has happened, who is home.
+class RideRace:
+	extends Read
+
+	## How many laps it has.
+	var laps: int:
+		get:
+			return int(raw["laps"])
+
+	## From the beginning of the course to the finish, every lap counted.
+	var length_m: float:
+		get:
+			return raw["length_m"]
+
+	## That in words: "28.8 km".
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## How far it is. A word of `RaceStageWord`.
+	var stage: String:
+		get:
+			return raw["stage"]
+
+	## Everybody, the rider first.
+	var riders: Array[Racer]:
+		get:
+			var all: Array[Racer] = []
+			for one: Dictionary in raw["riders"]:
+				all.append(Racer.new(one))
+			return all
+
+	## What has happened, in the order of time; the latest 50.
+	var events: Array[RaceNews]:
+		get:
+			var all: Array[RaceNews] = []
+			for one: Dictionary in raw["events"]:
+				all.append(RaceNews.new(one))
+			return all
+
+	## Who is home, the first one first. After the ride everybody, also who did not finish.
+	var result: Array[RaceResultLine]:
+		get:
+			var all: Array[RaceResultLine] = []
+			for one: Dictionary in raw["result"]:
+				all.append(RaceResultLine.new(one))
+			return all
+
+	## How many are not home.
+	var riding_count: int:
+		get:
+			return int(raw["riding_count"])
+
+	## That in words: "7 still riding"; none once everybody is home, and after the ride. A text, or
+	## null.
+	var riding_count_text: Variant:
+		get:
+			return raw["riding_count_text"]
+
+
+## The race of the ride; nothing without one.
+class RideRaceState:
+	extends Read
+
+	## It. May be null.
+	var race: RideRace:
+		get:
+			var value: Variant = raw["race"]
+			return RideRace.new(value) if value is Dictionary else null
 
 
 ## Everything there is to show about a ride.
@@ -5837,6 +6428,13 @@ class RideReview:
 	var note_offer: Offer:
 		get:
 			return Offer.new(raw["note_offer"])
+
+	## The race it was: what came of it, who took part and what happened. None of any other ride.
+	## May be null.
+	var race: RaceReview:
+		get:
+			var value: Variant = raw["race"]
+			return RaceReview.new(value) if value is Dictionary else null
 
 	## The strip of its workout, or of the ride without one, as in the calendar.
 	var blocks: Array[Block]:

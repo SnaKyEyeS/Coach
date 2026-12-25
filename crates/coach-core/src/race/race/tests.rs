@@ -1035,6 +1035,43 @@ fn the_human_has_ridden_from_his_own_start() {
     }
 }
 
+/// What the ride reads of him is what his bicycle did, and the help he got adds up.
+#[test]
+fn the_ride_is_told_his_bicycle_and_his_help() {
+    let course = hill();
+    let mut race = equal(3, 6, &course);
+    let mut most_kept = 0.0_f64;
+    for second in 0..240 {
+        race.advance(Watts(if second % 50 > 45 { 60 } else { 190 }), SECOND);
+        let human = race.human();
+        most_kept = most_kept.max(human.kept_j);
+        // What does not fit into the account is lost, and nothing else is.
+        assert!(human.pushed_j <= human.braked_j + 1e-6);
+        assert!(human.kept_j <= human.braked_j - human.pushed_j + 1e-6);
+    }
+    let (human, bike) = (race.human(), &race.state.riders[HUMAN].bike);
+    assert_eq!((human.speed, human.climbed), (bike.speed(), bike.climbed()));
+    assert!(human.climbed.0 > 20.0, "{:?}", human.climbed);
+    assert!(human.pushed_j > 10.0 && most_kept > 10.0, "{human:?}");
+}
+
+#[test]
+fn a_race_made_by_hand_is_looked_at() {
+    let course = hill();
+    let bots = vec![bot(0, 3.5, Style::Steady)];
+    let resolved = plan(1, bots).resolve(Watts(250), 70.0, &course).unwrap();
+    let is_sound = |race: &ResolvedRace| Race::new(race, course.clone(), human()).is_sound();
+    assert!(is_sound(&resolved));
+    let mut broken = [resolved.clone(), resolved.clone(), resolved.clone()];
+    broken[0].finish_m = f64::NAN;
+    broken[1].finish_m += 700.0;
+    broken[2].bots[0].ftp_w = -3.0;
+    assert!(!broken.iter().any(is_sound));
+    // The number by which a course is known.
+    let digest = |course: &Course| Race::new(&resolved, course.clone(), human()).course_digest();
+    assert_ne!(digest(&course), digest(&course.clone().repeating()));
+}
+
 /// Laps of 40 m, with rows that take up more than half of one; and a race made by hand that
 /// ends among its rows.
 #[test]

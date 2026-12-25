@@ -116,6 +116,19 @@ pub fn climbs_text(count: usize) -> String {
     }
 }
 
+/// A place in a race: "1st", "7th", "12th", "21st".
+#[must_use]
+pub fn ordinal(place: usize) -> String {
+    let ending = match (place % 10, place % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{place}{ending}")
+}
+
 /// Metres of height: "166 m".
 #[must_use]
 pub fn height(metres: f64) -> String {
@@ -183,6 +196,15 @@ mod tests {
             assert_eq!(parse_clock(&clock(duration)), Some(duration));
         }
         assert_eq!(parse_clock("90"), Some(Duration::from_secs(90)));
+    }
+
+    #[test]
+    fn places_have_their_endings() {
+        let told: Vec<String> = [1, 2, 3, 4, 11, 12, 13, 20, 21, 22].map(ordinal).into();
+        let wanted = [
+            "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "20th", "21st", "22nd",
+        ];
+        assert_eq!(told, wanted);
     }
 
     #[test]
