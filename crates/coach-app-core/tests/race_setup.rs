@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::sync::{Arc, Mutex};
+
 use coach_app_core::App;
 use coach_app_core::command::{Answer, Command, Failure};
 use coach_app_core::prepare::RideChoice;
@@ -488,7 +490,17 @@ async fn an_imported_route_is_raced_from_its_start_to_its_finish() {
 
 #[tokio::test]
 async fn a_road_that_cannot_be_raced_says_why() {
-    let bench = ready().await;
+    let logged = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&logged);
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_worlds(&worlds);
+        options.worlds = Some(worlds);
+        options.log = Arc::new(move |line| log.lock().unwrap().push(line.to_owned()));
+    });
+    bench.set_rider(200).await;
+    send(&bench.app, json!({"choose": {"ride": "race"}})).await;
+    go_to(&bench.app, "round_hill", "main").await;
     let app = &bench.app;
     send(app, json!({"set_race_laps": {"laps": 3}})).await;
     // Twelve riders line up over a dozen metres.
@@ -523,7 +535,15 @@ async fn a_road_that_cannot_be_raced_says_why() {
     go_to(app, None::<&str>, &course.to_string()).await;
     let gone = race(app);
     let told = gone.problem_text.unwrap();
-    assert!(told.starts_with("The course cannot be read"), "{told}");
+    assert_eq!(told, "The file of this route cannot be read.");
+    // The same everywhere, and once; the cause is for the log.
+    let route = app.chosen_route().latest().route.clone().unwrap();
+    assert_eq!(route.problem_text.as_ref(), Some(&told));
+    let preparation = app.preparation().latest();
+    let said = preparation.missing.iter().filter(|why| **why == told);
+    assert_eq!(said.count(), 1);
+    let start = preparation.start_offer.clone().unwrap();
+    assert!(start.refused_text.unwrap().contains(&told));
     assert_eq!(
         (gone.figures.len(), gone.marks.len(), gone.length_m),
         (0, 0, None)
@@ -543,6 +563,11 @@ async fn a_road_that_cannot_be_raced_says_why() {
     send(app, json!({"set_race_bots": {"count": 12}})).await;
     let lively = race(app);
     assert!(lively.bots.iter().all(|bot| bot.attacks.is_empty()));
+    // However often it is looked at, the log has the cause once for the road, and once for its
+    // preview.
+    let lines = logged.lock().unwrap().clone();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines.iter().all(|line| line.contains("os error 2")));
     // By hand nothing is changed: it would keep attacks that nobody sees, or none at all.
     let by_hand =
         format!("Riders and attacks can only be changed on a road that can be read. {told}");

@@ -151,7 +151,7 @@ pub mod view;
 pub mod wire;
 pub mod worlds;
 
-pub use app::{App, Clock, DeviceSource, Options, RunningApp};
+pub use app::{App, Clock, DeviceSource, Log, Options, RunningApp};
 pub use coach_store::DataDir;
 pub use context::CourseChoice;
 pub use error::{AppError, Result};

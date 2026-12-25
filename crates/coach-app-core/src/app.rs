@@ -60,6 +60,9 @@ const LAST_WORK: Duration = Duration::from_secs(2);
 /// Says what time it is, where the rider is.
 pub type Clock = Arc<dyn Fn() -> Zoned + Send + Sync>;
 
+/// Takes a line for whoever looks for the cause of a trouble. The rider is told in other words.
+pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// How devices are reached.
 #[derive(Clone)]
 pub enum DeviceSource {
@@ -105,6 +108,8 @@ pub struct Options {
     pub sleep: Arc<dyn SleepMeter>,
     /// What time it is.
     pub clock: Clock,
+    /// Where technical causes go. Default: nowhere.
+    pub log: Log,
 }
 
 impl Options {
@@ -124,6 +129,7 @@ impl Options {
             intervals_server: None,
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
+            log: Arc::new(|_| {}),
         }
     }
 }

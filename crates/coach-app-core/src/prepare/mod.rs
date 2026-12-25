@@ -411,7 +411,9 @@ pub(crate) struct Prepared {
     /// The route he had chosen was removed, and he has not chosen another yet.
     was_removed: bool,
     made: Made,
-    course: Option<(CourseChoice, i64, Loaded)>,
+    /// The course that was read last, with the smoothing it was read with, or what the rider is
+    /// told if it cannot be read.
+    course: Option<(CourseChoice, i64, std::result::Result<Loaded, String>)>,
     previews: routes::Previews,
 }
 
@@ -705,9 +707,7 @@ fn make(core: &Core) -> Result<Made> {
     }
     match road_of(core, context) {
         Ok(road) => made.course = road.map(|road| road.view),
-        Err(error) => made
-            .problems
-            .push(format!("The course cannot be read: {error}.")),
+        Err(error) => made.problems.push(error.to_string()),
     }
     if let (Some(world), None) = (&context.world, &made.course) {
         made.remarks.push(format!(
@@ -768,19 +768,24 @@ fn road_of(core: &Core, context: &RideContext) -> Result<Option<Loaded>> {
     }
 }
 
-/// A course, read once for as long as it is chosen and the smoothing stays.
+/// A course, read once for as long as it is chosen and the smoothing stays. One that cannot be
+/// read is tried again each time: its file may be back.
 fn course_of(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
     let smoothing = core
         .store
         .read(|reader| reader.setting(&coach_core::model::settings::ROUTE_SMOOTHING))?;
-    if let Some((known, reach, loaded)) = &lock(&core.prepared).course
-        && (known, *reach) == (choice, smoothing)
-    {
-        return Ok(loaded.clone());
-    }
-    let loaded = course::load(core, choice)?;
-    lock(&core.prepared).course = Some((choice.clone(), smoothing, loaded.clone()));
-    Ok(loaded)
+    let known = lock(&core.prepared).course.clone();
+    let known = known.filter(|(known, reach, _)| (known, *reach) == (choice, smoothing));
+    let told = match known {
+        Some((.., Ok(loaded))) => return Ok(loaded),
+        Some((.., Err(told))) => Some(told),
+        None => None,
+    };
+    // The log has the cause once.
+    let read = course::load(core, choice)
+        .map_err(|error| told.unwrap_or_else(|| course::unreadable(core, choice, &error)));
+    lock(&core.prepared).course = Some((choice.clone(), smoothing, read.clone()));
+    read.map_err(AppError::Conflict)
 }
 
 /// Whose power counts unless something else is chosen.

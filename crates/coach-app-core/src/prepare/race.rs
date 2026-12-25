@@ -80,7 +80,7 @@ pub(crate) fn ground(core: &Core) -> Result<Option<Ground>> {
         Ok(None) => flat_lap()
             .map(Arc::new)
             .map_err(|error| format!("There is no road: {error}.")),
-        Err(error) => Err(format!("The course cannot be read: {error}.")),
+        Err(error) => Err(error.to_string()),
     };
     Ok(Some(Ground {
         road,
