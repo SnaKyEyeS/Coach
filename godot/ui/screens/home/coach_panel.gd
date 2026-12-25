@@ -8,12 +8,13 @@ const COACH_TEXT_WIDTH := 372.0
 ## Where Anthropic says how to install and sign in (not checked from here).
 const HELP := "https://docs.claude.com/en/docs/claude-code/setup"
 ## Remedies after which sending the same again makes sense.
-const AGAIN := ["try_again", "wait"]
+## Kinds of trouble for which the core offers nothing to press, only time.
+const PASSES := ["usage_limit", "busy"]
+## Kinds that are faults of the app: nothing the rider can do.
+const FAULTS := ["not_isolated", "storage"]
 ## What the rider can do where the app has no action for it.
-const BY_HAND := {
-	"check_account": "Look at the plan and billing of your Claude account, in a web browser.",
-	"report": "There is nothing to press for this: it is a fault of the app.",
-}
+const ACCOUNT_BY_HAND := "Look at the plan and billing of your Claude account, in a web browser."
+const FAULT_SAID := "There is nothing to press for this: it is a fault of the app."
 
 var _core: CoreProxy
 var _chat: CoachChat
@@ -209,17 +210,17 @@ func _waiting_line() -> void:
 
 
 func _blocker(failure: Dictionary) -> Control:
-	var kind := str(failure.get("kind", ""))
+	var state := str(failure.get("state", ""))
 	# The core words what keeps the coach away; before it has, the chat's sentence.
-	var words := _coach_text() if _coach_text() else str(failure.get("message", ""))
+	var words := _coach_text() if _coach_text() else str(failure.get("text", ""))
 	var parts: Array = []
-	match kind:
+	match state:
 		"not_installed":
 			parts = [UI.paragraph("Claude Code is not installed", "Subtitle", 1.3),
 				UI.paragraph(words, "Muted", 1.45),
 				UI.paragraph("Anthropic's guide to installing it uses a terminal.", "SmallMuted", 1.45), _check_again(),
 				UI.button("How to install it", "", func() -> void: OS.shell_open(HELP))]
-		"not_logged_in":
+		"not_signed_in":
 			# The core's words point to the button under them.
 			parts = [UI.paragraph("Claude Code is not signed in", "Subtitle", 1.3),
 				UI.paragraph(words, "Muted", 1.45)]
@@ -291,24 +292,41 @@ func _failure(turn: Dictionary, is_last: bool) -> Control:
 	var words := UI.paragraph(turn.text, "Muted", 1.45)
 	words.add_theme_color_override("font_color", Tokens.c("warning"))
 	var box := UI.vbox(8, [words])
-	var remedy: String = turn.get("remedy", "") if is_last else ""
-	if remedy == "restart":
-		box.add_child(_start_again())
-	elif remedy == "new_conversation":
-		var fresh := UI.button("Start a new conversation", "Pill", func() -> void: _chat.start_anew())
-		fresh.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		box.add_child(fresh)
-	elif BY_HAND.has(remedy):
-		box.add_child(UI.paragraph(BY_HAND[remedy], "SmallMuted", 1.45))
-	elif remedy == "choose_model" and not _model().is_empty():
-		box.add_child(_models(_model()))
-	elif remedy in AGAIN and not _chat.is_busy and _chat.last_asked():
-		if turn.get("retry_at") != null:
-			box.add_child(UI.paragraph("You can ask again after %s." % Format.clock_time(turn.retry_at), "SmallMuted"))
-		var again := UI.button("Send again", "Pill", func() -> void: _chat.ask(_chat.last_asked()))
-		again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		box.add_child(again)
+	if not is_last:
+		return box
+	var kind := str(turn.get("kind", ""))
+	if turn.get("retry_text", "") != "":
+		box.add_child(UI.paragraph("You can ask again after %s." % turn.retry_text, "SmallMuted"))
+	if kind in PASSES:
+		_send_again(box, "Send again")
+	elif kind in FAULTS:
+		box.add_child(UI.paragraph(FAULT_SAID, "SmallMuted", 1.45))
+	# Signing in and looking again are in what keeps the coach away, below.
+	for offer: Dictionary in turn.get("offers", []):
+		match str(offer.action):
+			"restart":
+				box.add_child(_start_again())
+			"begin_anew":
+				var fresh := UI.button(str(offer.label), "Pill", func() -> void: _chat.start_anew())
+				fresh.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				box.add_child(fresh)
+			"check_account":
+				box.add_child(UI.paragraph(ACCOUNT_BY_HAND, "SmallMuted", 1.45))
+			"choose_model":
+				if not _model().is_empty():
+					box.add_child(_models(_model()))
+			"try_again":
+				_send_again(box, str(offer.label))
 	return box
+
+
+## The last question once more, unless an answer is under way.
+func _send_again(box: Control, label: String) -> void:
+	if _chat.is_busy or not _chat.last_asked():
+		return
+	var again := UI.button(label, "Pill", func() -> void: _chat.ask(_chat.last_asked()))
+	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(again)
 
 
 func _models(setting: Dictionary) -> Control:
@@ -355,7 +373,7 @@ func _tool(block: Dictionary) -> Control:
 	# The core words each state of it.
 	var words: String = block.label
 	if not done:
-		words += "…"
+		words += " · " + str(block.waiting) if block.get("waiting", "") != "" else "…"
 	return UI.hbox(8, [dot, UI.label(words, "SmallMuted")])
 
 

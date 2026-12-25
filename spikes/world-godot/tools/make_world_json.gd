@@ -4,10 +4,15 @@ extends SceneTree
 ## file, the lap's length and climb as the route itself gives them, the world's
 ## PANEL_COLOUR (the app's panels over it), its picture.webp, if it has one, its
 ## PLAN_PLACES as "landmarks": [{"name", "at_m"}] and its ANCHOR as "anchor":
-## {"place", "lat", "lon", "north_deg"}, the real place the start of the route
-## sits at, north_deg being the compass bearing of the plan's -z. A name or
-## description already in the file is kept. With --check nothing is written and
+## {"place", "lat", "lon"}, the real place the start of the route sits at, the
+## top of the plan (-z) being north. A name or description already in the file
+## is kept, and so is "map", which make_maps.gd writes: it stays the last entry,
+## so that the two tools give the same file in either order. With --check
+## nothing is written and
 ## the exit code is 1 if a file is missing or out of step.
+##
+## --check also fails for a world without a map; whether a map is older than its
+## world it cannot say: run make_maps.gd after changing how a world looks.
 ##
 ## Usage: godot --headless --path . -s tools/make_world_json.gd [-- --check]
 
@@ -57,6 +62,13 @@ func _init() -> void:
 		var anchor: Variant = _constant(world.get_script(), "ANCHOR", null)
 		if anchor:
 			card["anchor"] = anchor
+		if old.has("map") and FileAccess.file_exists(world.dir().path_join(old.map.dark)):
+			card["map"] = old.map
+		# make_maps.gd writes it, after this tool has made the file.
+		if not card.has("map"):
+			print("no map: %s (tools/make_maps.gd -- %s)" % [id, id])
+			if check:
+				stale += 1
 		var text := JSON.stringify(card, "\t", false) + "\n"
 		if FileAccess.get_file_as_string(path) == text:
 			continue

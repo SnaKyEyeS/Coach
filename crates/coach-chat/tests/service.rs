@@ -334,19 +334,22 @@ async fn proposals_made_in_a_turn_go_with_its_message() {
 fn move_the_next_session(app: &App) -> Draft {
     let calendar = app.calendar().latest();
     let today = jiff::Zoned::now().date();
-    let session = calendar
+    // To another day than its own, whichever day it is today.
+    let (session, to) = calendar
         .weeks
         .iter()
         .flat_map(|week| &week.days)
         .filter(|day| day.date > today)
-        .flat_map(|day| &day.cards)
-        .find_map(|card| card.session)
+        .find_map(|day| {
+            let session = day.cards.iter().find_map(|card| card.session)?;
+            Some((session, day.date.tomorrow().unwrap()))
+        })
         .expect("a session to come");
     Draft {
         changes: vec![Change::MoveSession {
             id: session,
             revision: None,
-            to: today.tomorrow().unwrap(),
+            to,
         }],
         reason: "r".to_owned(),
         evidence: Vec::new(),

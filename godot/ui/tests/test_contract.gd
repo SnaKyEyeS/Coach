@@ -25,9 +25,8 @@ const DECLARED := {
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
-	"message", "messages", "remedy", "sent", "speaker", "tool", "url", "retry_at", "summary", "sessions"]
-## Asked of the core and not there yet; read with the present behaviour behind it.
-const ASKED := []
+	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
+	"retry_text"]
 
 
 static func _crates() -> String:
@@ -53,7 +52,7 @@ func test_every_key_read_in_silence_exists() -> void:
 	for path in _scripts("res://ui"):
 		for found in reads.search_all(FileAccess.get_file_as_string(path)):
 			var key := found.get_string(1) + found.get_string(2) + found.get_string(3)
-			if not (known.has(key) or DECLARED.has(key) or key in NOT_STATES or key in ASKED):
+			if not (known.has(key) or DECLARED.has(key) or key in NOT_STATES):
 				unknown.append("%s in %s" % [key, path])
 	equal(unknown, PackedStringArray(), "keys no golden example has")
 

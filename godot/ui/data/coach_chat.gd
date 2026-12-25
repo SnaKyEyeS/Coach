@@ -14,13 +14,14 @@ const SERVICE := "chat"
 ## Turns, oldest first:
 ##   {"who": "rider", "text", "pending"?}
 ##   {"who": "coach", "blocks", "live"?}, a block being {"text"},
-##   {"tool", "label", "done", "failed"} or {"proposal"}
-##   {"who": "app", "text", "kind"?, "remedy"?, "retry_at"?}: the app about the conversation
+##   {"tool", "label", "done", "failed", "waiting"} or {"proposal"}
+##   {"who": "app", "text", "kind"?, "offers"?, "retry_text"?}: the app about the conversation
 ##   {"who": "note", "text"}: what only this interface knows
 var turns: Array[Dictionary] = []
 var is_busy := false
-## {} until the first answer to `check`, then {"ready": {…}} or
-## {"unavailable": {"kind", "message"}} as the chat says it.
+## {} until the chat has said how the coach stands, then {"state", "text"}: the
+## core's word ("ready", "not_installed", "not_signed_in", "failed") and its
+## sentence.
 var status := {}
 var is_checking := false
 ## What the backend says while it tries again.
@@ -68,7 +69,8 @@ func is_available() -> bool:
 
 ## "ready", "unavailable" or "unknown".
 func readiness() -> String:
-	return "unknown" if status.is_empty() else str(status.keys()[0])
+	var state := str(status.get("state", "unknown"))
+	return state if state in ["ready", "unknown"] else "unavailable"
 
 
 ## The core's sentence for a coach that has stopped working in this run of the
@@ -105,9 +107,9 @@ func cancel_sign_in() -> void:
 	_tell("cancel_sign_in")
 
 
-## Why it cannot be talked to: {"kind", "message"}, or {}.
+## Why it cannot be talked to: {"state", "text"}, or {}.
 func blocker() -> Dictionary:
-	return status.get("unavailable", {})
+	return status if readiness() == "unavailable" else {}
 
 
 ## Looks whether the coach can be talked to.
@@ -224,10 +226,9 @@ func _on_event(service: String, event: Variant) -> void:
 	var kind: String = event.keys()[0]
 	var body: Variant = event[kind]
 	match kind:
-		"status":
+		"connection":
 			is_checking = false
-			# A word for one without fields, an object for one with.
-			status = body if body is Dictionary else {str(body): {}}
+			status = {"state": str(body.state), "text": str(body.text)}
 			_after_sign_in()
 		"sign_in_page":
 			if not signing_in.is_empty():
@@ -251,16 +252,12 @@ func _on_event(service: String, event: Variant) -> void:
 				if blocks.is_empty() or not blocks[-1].has("text"):
 					blocks.append({"text": ""})
 				blocks[-1].text += str(body.text)
-		"tool_started":
+		"tool":
 			if _is_ours(body):
-				_live().blocks.append({"tool": str(body.call), "label": str(body.label),
-					"done": false, "failed": false})
-		"tool_finished":
-			if _is_ours(body):
-				_tool_finished(body)
+				_tool(body)
 		"retrying":
 			if _is_ours(body):
-				retrying = str(body.message)
+				retrying = str(body.text)
 		"turn_ended":
 			if _is_ours(body):
 				_ended(str(body.outcome))
@@ -268,8 +265,8 @@ func _on_event(service: String, event: Variant) -> void:
 			previews[str(body.proposal)] = body
 		"applied":
 			_announced(str(body.proposal))
-		"failed":
-			_failed(body)
+		"trouble":
+			_trouble(body)
 		_:
 			return
 	changed.emit()
@@ -367,17 +364,18 @@ func _live() -> Dictionary:
 	return turns[-1]
 
 
-func _tool_finished(body: Dictionary) -> void:
+## A call of a tool as it stands now: one line of the answer, told again when it
+## waits for the rider and when it has returned.
+func _tool(body: Dictionary) -> void:
+	var state := str(body.state)
+	var line := {"tool": str(body.call), "label": str(body.text), "done": state in ["done", "failed"],
+		"failed": state == "failed", "waiting": Format.text(body, "waiting_text")}
 	var blocks: Array = _live().blocks
-	for block in blocks:
-		if block.get("tool", "") == str(body.call):
-			block.done = true
-			# The core's words for how it ended.
-			block.label = str(body.label)
-			block.failed = bool(body.failed)
+	for block: Dictionary in blocks:
+		if block.get("tool", "") == line.tool:
+			block.merge(line, true)
 			return
-	blocks.append({"tool": str(body.call), "label": str(body.label), "done": true,
-		"failed": bool(body.failed)})
+	blocks.append(line)
 
 
 func _give_up() -> void:
@@ -402,24 +400,24 @@ func _announced(id: String) -> void:
 		turns.append({"who": "coach", "blocks": [{"proposal": id}]})
 
 
-func _failed(failure: Dictionary) -> void:
+func _trouble(trouble: Dictionary) -> void:
 	is_checking = false
 	# A coach that has stopped is said once, by the core's own sentence.
 	if not broken().is_empty():
 		_give_up()
 		return
-	var kind := str(failure.get("kind", "service"))
+	var kind := str(trouble.kind)
 	# A sign-in that could not even begin.
 	if not signing_in.is_empty() and str(signing_in.url).is_empty():
 		signing_in = {}
-	var message := str(failure.get("message", ""))
+	var message := str(trouble.text)
 	if kind == "not_installed" or kind == "not_logged_in":
-		status = {"unavailable": failure}
+		status = {"state": "not_installed" if kind == "not_installed" else "not_signed_in", "text": message}
 	# A turn that failed has said so in a message already.
 	if turns.is_empty() or turns[-1].who != "app" or turns[-1].text != message:
 		turns.append({"who": "app", "text": message})
-	turns[-1].merge({"kind": kind, "remedy": str(failure.get("remedy", "")),
-		"retry_at": failure.get("retry_at_unix_ms")}, true)
+	turns[-1].merge({"kind": kind, "offers": trouble.offers,
+		"retry_text": Format.text(trouble, "retry_text")}, true)
 
 
 func _remember_word() -> void:

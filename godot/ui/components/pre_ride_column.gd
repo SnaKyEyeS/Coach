@@ -1,0 +1,169 @@
+class_name PreRideColumn
+extends VBoxContainer
+## The right-hand column of a page before a ride: the devices, a card of the
+## page's own if it has one, the options and Start. `preparation` is the content
+## of that area, `route` that of `chosen_route`'s `route` or null.
+
+## "Change" beside the devices.
+signal devices_wanted
+## A row of the options was pressed: the picker that opens.
+signal picker_wanted(kind: GDScript)
+
+var _core: CoreProxy
+var _ready_for_commands := false
+var _start: Control
+
+
+func _init(preparation: Dictionary, route: Variant, core: CoreProxy, ready_for_commands: bool,
+		own: Control = null) -> void:
+	_core = core
+	_ready_for_commands = ready_for_commands
+	add_theme_constant_override("separation", 12)
+	add_child(_devices(preparation))
+	if own:
+		add_child(own)
+	add_child(_options(preparation, route))
+	_start = _begin(preparation)
+	add_child(_start)
+
+
+## A ride without targets, along whatever road: the core says which page it has.
+static func is_free(preparation: Dictionary) -> bool:
+	var ride: Variant = preparation.get("ride")
+	return ride != null and Format.text(ride, "page") == CoreTypes.RidePage.FREE
+
+
+## In a short window Start comes first, so that it is never out of sight.
+func start_first() -> void:
+	move_child(_start, 0)
+
+
+## A line for each device; one that is not ready says why under it.
+func _devices(preparation: Dictionary) -> Control:
+	var change := UI.button("Change", "Link", func() -> void: devices_wanted.emit(), 24)
+	change.name = "Change"
+	change.set_meta("focus_key", "change devices")
+	var head := UI.caps("Devices")
+	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var rows := UI.vbox(10, [UI.hbox(10, [UI.expand(head), change])])
+	for entry: Dictionary in preparation.get("devices", []):
+		var name_text := str(entry.role_text)
+		if entry.get("device"):
+			name_text += " · " + entry.device
+		var name_label := UI.paragraph(name_text, "", 1.3)
+		name_label.add_theme_font_override("font", Fonts.face("medium"))
+		var connection: Variant = entry.get("connection") if _ready_for_commands else null
+		var state := UI.label(Format.text(entry, "readiness_text") if _ready_for_commands else "", "SmallMuted")
+		if connection == "connected":
+			state.add_theme_color_override("font_color", Tokens.c("good"))
+		var words := UI.vbox(3, [name_label])
+		if connection != "connected":
+			words.add_child(UI.paragraph(str(entry.text), "SmallMuted", 1.3))
+		# Said only when the battery is getting low: in the place of "Ready", or
+		# under the sentence of one that is not.
+		var low := Format.text(entry, "battery_low_text") if _ready_for_commands else ""
+		if low:
+			var battery := state
+			if connection != "connected":
+				battery = UI.paragraph(low, "SmallMuted", 1.3)
+				words.add_child(battery)
+			battery.text = low
+			battery.add_theme_color_override("font_color", Tokens.c("warning"))
+		var row := UI.hbox(10, [DeviceStatus.dot_of(connection, 10), UI.expand(words), state])
+		# What a ready one does is still to be read.
+		row.tooltip_text = str(entry.text)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		rows.add_child(row)
+	return UI.panel("CardRoomy", rows)
+
+
+func _options(preparation: Dictionary, route: Variant) -> Control:
+	var sources: Array = []
+	var chosen := ""
+	for one: Dictionary in preparation.get("power_offers", []):
+		var source := str(one.command.choose_power_source.source)
+		sources.append([source, str(one.label)])
+		if one.is_chosen:
+			chosen = source
+	var power := Segmented.new(sources, chosen)
+	power.chosen.connect(func(value: String) -> void: _core.act("choose_power_source", {"source": value}))
+	var percent := int(preparation.intensity_percent)
+	var intensity := Stepper.new("intensity", str(percent), "intensity", "%", false)
+	var core := _core
+	intensity.stepped.connect(func(direction: int) -> void:
+		core.act("choose_intensity", {"percent": percent + direction}))
+	var rows: Array = [_option("Power measured by", power), _option("Intensity", intensity)]
+	# How the trainer rides a session; a free ride's page says that it is one.
+	var ride: Variant = preparation.get("ride")
+	if not is_free(preparation):
+		rows.push_front(_option("Mode", UI.label(Format.DASH if ride == null
+			else Format.text(ride, "kind_text", Format.DASH), "Muted")))
+	rows.append(_road(preparation, route))
+	return UI.card("Options", rows, 14, "CardRoomy")
+
+
+func _option(name_of: String, control: Control) -> Control:
+	var label := UI.label(name_of)
+	UI.expand(label)
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := UI.flow(12, [label, control])
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return row
+
+
+## Where to ride: a row for the world and one for the route, each opens its
+## picker. The words are the core's `chosen_place`.
+func _road(preparation: Dictionary, route: Variant) -> Control:
+	var place := CoreTypes.ChosenPlace.new(preparation.chosen_place)
+	var facts := ""
+	if route != null and route.preview != null:
+		facts = "%s · %s ↑" % [route.preview.length_text, route.preview.ascent_text]
+	return UI.vbox(8, [_place_row("world", "World", place.world_name, "", WorldPicker),
+		_place_row("route", "Route", place.route_name, facts, RoutePicker)])
+
+
+func _place_row(key: String, name_of: String, value: String, facts: String, picker: GDScript) -> Button:
+	var chosen := UI.label(value, "")
+	chosen.add_theme_font_override("font", Fonts.face("medium"))
+	chosen.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	chosen.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.expand(chosen)
+	var line := UI.hbox(10, [UI.label(name_of), chosen])
+	if facts:
+		line.add_child(UI.label(facts, "SmallMuted"))
+	line.add_child(UI.label("›", "Muted"))
+	var inside := UI.margin(line, 12, 0)
+	inside.set_anchors_preset(Control.PRESET_FULL_RECT)
+	WorldPicker._let_through(inside)
+	var row := UI.button("", "Choice", func() -> void: picker_wanted.emit(picker))
+	row.set_meta("focus_key", key)
+	row.disabled = not _ready_for_commands
+	row.add_child(inside)
+	return row
+
+
+## What is missing or to be said, and Start.
+func _begin(preparation: Dictionary) -> Control:
+	var box := UI.vbox(10)
+	for sentence in preparation.get("missing", []):
+		var line := UI.paragraph(str(sentence), "", 1.45)
+		line.add_theme_color_override("font_color", Tokens.c("warning"))
+		box.add_child(line)
+	for sentence in preparation.get("remarks", []):
+		box.add_child(UI.paragraph(str(sentence), "", 1.45))
+	if preparation.get("failure_text"):
+		var failure := UI.paragraph(str(preparation.failure_text), "")
+		failure.add_theme_color_override("font_color", Tokens.c("bad_text"))
+		box.add_child(failure)
+	var core := _core
+	var start := UI.button("Start", "Primary", func() -> void: core.act("start_ride"), 56)
+	start.add_theme_font_size_override("font_size", 18)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var fill := Tokens.c("accent" if state in ["normal", "disabled"] else "accent_hover")
+		if state == "disabled":
+			fill.a = 0.4
+		start.add_theme_stylebox_override(state, ThemeBuilder.box(fill, Color.TRANSPARENT, 10))
+	var offer: Variant = preparation.get("start_offer")
+	start.disabled = offer == null or offer.refused_text != null or not _ready_for_commands
+	box.add_child(start)
+	return box

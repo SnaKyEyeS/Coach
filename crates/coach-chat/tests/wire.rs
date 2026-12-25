@@ -50,6 +50,7 @@ fn preview() -> ProposalPreview {
             first: Some(day(5)),
             last: Some(day(30)),
             sessions: 16,
+            facts_text: "Gran Fondo, Sat 3 Apr · 16 sessions".to_owned(),
         }),
         summary: vec!["16 sessions are added.".to_owned()],
         weeks: vec![PreviewWeek {
@@ -59,6 +60,8 @@ fn preview() -> ProposalPreview {
             phase: Some("Base".to_owned()),
             before: week(0, 0, 0.0),
             after: week(4, 6, 310.0),
+            head_text: "Week of Mon 4 Jan · Base".to_owned(),
+            change_text: "4 sessions · 6 h · load 310, was nothing".to_owned(),
         }],
         sessions: vec![PreviewSession {
             date: day(5),
@@ -71,6 +74,7 @@ fn preview() -> ProposalPreview {
             from_day: None,
             date_text: "Tue 5 Jan".to_owned(),
             from_date_text: None,
+            facts_text: "Tue 5 Jan · new · 1 h · load 70".to_owned(),
         }],
         sessions_not_listed: 12,
         not_listed_text: Some("And 12 more sessions.".to_owned()),

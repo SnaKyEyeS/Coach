@@ -24,7 +24,7 @@ use crate::offer::{Action, Offer};
 use crate::prepare::RideChoice;
 use crate::proposals;
 use crate::review::by_step;
-use crate::view::format::{clock, day_of_year};
+use crate::view::format::{clock, day_of_year, power};
 use crate::wire::Span;
 
 /// What a finished test says.
@@ -40,6 +40,56 @@ pub struct FtpResult {
     pub at: Span,
     /// How the one follows from the other.
     pub reasoning: String,
+}
+
+/// What to say of a test that gave nothing.
+pub(crate) const NOT_FAR_ENOUGH: &str = "Not ridden far enough to say anything.";
+
+/// The part of a ride that a test counts, to be marked on its chart.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestStretch {
+    /// When it began, in ride time.
+    pub start_s: f64,
+    /// How long it is.
+    pub length_s: f64,
+    /// Where it begins along the chart, 0 to 1.
+    pub from: f32,
+    /// Where it ends.
+    pub to: f32,
+    /// What it is: "Best 20 minutes · 200 W".
+    pub text: String,
+}
+
+impl FtpResult {
+    fn what(&self) -> &'static str {
+        match self.protocol {
+            FtpProtocol::Ramp => "minute",
+            FtpProtocol::TwentyMinutes => "20 minutes",
+        }
+    }
+
+    /// Where in a ride of so many seconds what it rests on was ridden.
+    pub(crate) fn stretch(&self, ride_s: usize) -> TestStretch {
+        let length_s = f64::from(self.protocol.measure().0);
+        let share = |at: f64| (at / ride_s.max(1) as f64).min(1.0) as f32;
+        TestStretch {
+            start_s: self.at.s,
+            length_s,
+            from: share(self.at.s),
+            to: share(self.at.s + length_s),
+            text: format!("Best {} · {}", self.what(), power(self.best_w)),
+        }
+    }
+
+    /// What it rests on: "Your best 20 minutes: 200 W, from 15:00".
+    pub(crate) fn found_text(&self) -> String {
+        let what = self.what();
+        format!(
+            "Your best {what}: {}, from {}",
+            power(self.best_w),
+            self.at.text
+        )
+    }
 }
 
 /// A test as it is put to the rider.
@@ -78,6 +128,8 @@ pub struct PastTest {
     pub result: Option<FtpResult>,
     /// The proposal that came of it; none if it confirmed the FTP, or says nothing.
     pub proposal: Option<Id<Proposal>>,
+    /// The FTP it gave: "190 W". None if it says nothing.
+    pub ftp_text: Option<String>,
     /// What was proposed: "FTP 190 → 194 W".
     pub proposed: Option<String>,
     /// Where that stands.
@@ -86,6 +138,8 @@ pub struct PastTest {
     pub answer: String,
     /// What came of the test, in a sentence.
     pub outcome: String,
+    /// It in a line: "20-minute test · FTP 182 → 190 W · Accepted."
+    pub text: String,
     /// What can be done with it: look at its ride.
     pub offers: Vec<Offer>,
 }
@@ -150,13 +204,23 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
         let card = proposal.map(|proposal| proposals::card(core, proposal, &rider, reader));
         let date = ride.data.facts.date;
         let outcome = match (&result, &card) {
-            (None, _) => "Not ridden far enough to say anything.".to_owned(),
+            (None, _) => NOT_FAR_ENOUGH.to_owned(),
             (Some(_), Some(card)) => card.status_text.clone(),
             (Some(_), None) => "It confirmed your FTP.".to_owned(),
         };
+        let proposed = card.as_ref().and_then(|card| card.changes.first().cloned());
+        let ftp_text = result.as_ref().map(|result| power(f64::from(result.ftp_w)));
+        let ftp = ftp_text.as_ref().map(|watts| format!("FTP {watts}"));
+        let found = proposed.clone().or(ftp);
+        let parts = [
+            Some(protocol.name().to_owned()),
+            found,
+            Some(outcome.clone()),
+        ];
         past.push((
             ride.data.facts.started_at,
             PastTest {
+                text: parts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
                 date_text: day_of_year(date),
                 outcome,
                 offers: vec![Offer::new(Action::Open, "Open", Command::OpenRide { id })],
@@ -167,7 +231,8 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
                 name: protocol.name().to_owned(),
                 result,
                 proposal: card.as_ref().map(|card| card.id),
-                proposed: card.as_ref().and_then(|card| card.changes.first().cloned()),
+                proposed,
+                ftp_text,
                 status: card.as_ref().map(|card| card.status),
                 answer: card.map(|card| card.answer).unwrap_or_default(),
             },
@@ -182,14 +247,14 @@ fn is_ftp(change: &Change) -> bool {
         if matches!(entry.value.field(), ProfileField::Ftp | ProfileField::IndoorFtp))
 }
 
-/// Every test, those that cannot be ridden included.
-pub(crate) fn offers() -> Vec<TestOffer> {
+/// Every test, those that cannot be ridden included, with virtual gears or without.
+pub(crate) fn offers(has_gears: bool) -> Vec<TestOffer> {
     let offer = |protocol: FtpProtocol| TestOffer {
         protocol,
         name: protocol.name().to_owned(),
         description: protocol.description().to_owned(),
         duration: Span::length(protocol.workout().duration()),
-        unavailable: protocol.unavailable().map(str::to_owned),
+        unavailable: protocol.unavailable(has_gears).map(str::to_owned),
         offers: vec![
             Offer::new(
                 Action::Ride,
@@ -198,7 +263,7 @@ pub(crate) fn offers() -> Vec<TestOffer> {
                     ride: RideChoice::FtpTest(protocol),
                 },
             )
-            .unless(protocol.unavailable()),
+            .unless(protocol.unavailable(has_gears)),
         ],
     };
     FtpProtocol::ALL.into_iter().map(offer).collect()

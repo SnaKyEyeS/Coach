@@ -6,7 +6,9 @@ use coach_devices::hub::{DeviceState, Link};
 use serde::{Deserialize, Serialize};
 
 use super::PowerSource;
-use crate::devices::{Connection, connection, display_name, holder, role_label, silence};
+use crate::devices::{
+    Connection, battery_low_text, connection, display_name, holder, role_label, silence,
+};
 
 /// A device of the ride to come.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +29,8 @@ pub struct DeviceReadiness {
     pub text: String,
     /// Charge of its battery in percent.
     pub battery_percent: Option<u8>,
+    /// Said when that is getting low, and only then: "Battery low, 15 %".
+    pub battery_low_text: Option<String>,
     /// Whether the ride cannot do without.
     pub is_required: bool,
 }
@@ -72,11 +76,11 @@ pub(crate) fn readiness(
                 None => "None is remembered: search for it among the devices.".to_owned(),
                 Some(device) => match silence(device) {
                     Some(why) => why,
-                    None if is_there(device) => battery
-                        .map_or_else(|| does.to_owned(), |b| format!("{does} · battery {b} %")),
+                    None if is_there(device) => does.to_owned(),
                     None => format!("Not seen yet. {wake}"),
                 },
             },
+            battery_low_text: battery_low_text(battery),
             battery_percent: battery,
             is_required,
         }

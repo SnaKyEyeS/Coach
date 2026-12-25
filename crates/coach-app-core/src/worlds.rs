@@ -20,9 +20,14 @@
 //! shown is what the route gives, and a figure that is far from it is reported.
 //! Fields that are not known are ignored, as the rest is the renderer's business.
 //!
-//! `anchor` is the real place it is laid at, if it has one: `{"place", "lat", "lon",
-//! "north_deg"}`, where the start of the route is and where the top of its plan points to.
-//! Rides there have positions, for a map of them elsewhere.
+//! `anchor` is the real place it is laid at, if it has one: `{"place", "lat", "lon"}`, where
+//! the start of the route is. North is the top of its plan, where z gets smaller. Rides there
+//! have positions, for a map of them elsewhere.
+//!
+//! `map` is a picture of its land from above, in two colourings: `{"dark", "light", "west",
+//! "east", "south", "north", "paper": {"dark", "light"}}`, two files beside it, where their
+//! edges are in the metres of the plan, and the colour around them. North is up on it, too.
+//! Without it the road is drawn on the plain ground.
 //!
 //! The route has `points`, each `[x east, z south, elevation]` in metres, and `loop`,
 //! which says that the last point leads to the first.
@@ -49,9 +54,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::anchor::Anchor;
 use crate::app::{App, Core, lock};
-use crate::course::{self, Loaded};
+use crate::course::{self, Frame, Loaded};
 use crate::error::Result;
 use crate::reply::{Reply, Watch};
+use crate::route_preview::MapBackdrop;
 use crate::view::format::{climbs_text, distance, height};
 
 const DESCRIPTOR: &str = "world.json";
@@ -193,6 +199,79 @@ struct Descriptor {
     /// Read by itself: a world is worth more than its place.
     #[serde(default)]
     anchor: serde_json::Value,
+    /// The same.
+    #[serde(default)]
+    map: serde_json::Value,
+}
+
+/// The map of a world, as its file has it.
+#[derive(Deserialize)]
+struct LandMap {
+    dark: String,
+    light: String,
+    west: f64,
+    east: f64,
+    south: f64,
+    north: f64,
+    paper: Paper,
+}
+
+#[derive(Deserialize)]
+struct Paper {
+    dark: String,
+    light: String,
+}
+
+impl LandMap {
+    /// Reads it, or says what is wrong with it.
+    fn of(said: &serde_json::Value, directory: &Path) -> std::result::Result<Self, String> {
+        let map = Self::deserialize(said).map_err(|error| error.to_string())?;
+        let edges = [map.west, map.east, map.south, map.north];
+        let is_area = edges.iter().all(|edge| edge.is_finite())
+            && map.west < map.east
+            && map.south < map.north;
+        if !is_area {
+            return Err("its edges are not those of an area".to_owned());
+        }
+        let is_colour = |text: &String| {
+            let digits = text.strip_prefix('#');
+            digits.is_some_and(|d| d.len() == 6 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+        };
+        if ![&map.paper.dark, &map.paper.light]
+            .into_iter()
+            .all(is_colour)
+        {
+            return Err("its paper is no colour like \"#23272b\"".to_owned());
+        }
+        for file in [&map.dark, &map.light] {
+            if !(is_own(file) && directory.join(file).is_file()) {
+                return Err(format!("it has no picture \"{file}\" of its own"));
+            }
+        }
+        Ok(map)
+    }
+
+    /// Whether a place to the east and to the north is on it.
+    fn holds(&self, (east, north): (f64, f64)) -> bool {
+        (self.west..=self.east).contains(&east) && (self.south..=self.north).contains(&north)
+    }
+
+    /// In the scale of the road's map.
+    fn under(self, frame: &Frame, directory: &Path) -> MapBackdrop {
+        let (west, south) = frame.place((self.west, self.south));
+        let (east, north) = frame.place((self.east, self.north));
+        let path = |file: &str| directory.join(file).display().to_string();
+        MapBackdrop {
+            dark_path: path(&self.dark),
+            light_path: path(&self.light),
+            west,
+            east,
+            south,
+            north,
+            dark_paper: self.paper.dark,
+            light_paper: self.paper.light,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -344,6 +423,12 @@ fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> std::result::Result<T, Str
     serde_json::from_str(&text).map_err(|error| error.to_string())
 }
 
+/// Whether this is a plain name: a world does not read what is not its own.
+fn is_own(file: &str) -> bool {
+    let file = Path::new(file);
+    file.components().count() == 1 && file.file_name().is_some()
+}
+
 /// Reads one world; what is not as it says goes to `problems`.
 fn world(
     directory: &Path,
@@ -355,11 +440,6 @@ fn world(
     if is_blank(&descriptor.id) || is_blank(&descriptor.name) {
         return Err(format!("{DESCRIPTOR}: the id or the name is empty"));
     }
-    // A plain name: a world does not read what is not its own.
-    let is_own = |file: &str| {
-        let file = Path::new(file);
-        file.components().count() == 1 && file.file_name().is_some()
-    };
     let picture = descriptor.picture.and_then(|file| {
         let path = directory.join(&file);
         let is_there = is_own(&file) && path.is_file();
@@ -405,6 +485,28 @@ fn world(
     }
     let mut view = course::view(descriptor.name.clone(), &course);
     view.map = course::map_of(&road.places);
+    let frame = Frame::around(&road.places);
+    let backdrop = match &descriptor.map {
+        serde_json::Value::Null => None,
+        said => match LandMap::of(said, directory) {
+            Ok(map) => {
+                if !road.places.iter().all(|place| map.holds(*place)) {
+                    problems.push(format!(
+                        "The map of {} does not hold all of its road.",
+                        descriptor.name
+                    ));
+                }
+                Some(map.under(&frame, directory))
+            }
+            Err(why) => {
+                problems.push(format!(
+                    "The map of {} is not shown: {why}.",
+                    descriptor.name
+                ));
+                None
+            }
+        },
+    };
     let card = WorldCard {
         id: descriptor.id,
         name: descriptor.name,
@@ -425,7 +527,8 @@ fn world(
         .landmarks
         .into_iter()
         .map(|one| (one.name, one.at_m));
-    let (loaded, beyond) = Loaded::new(course, view).with_landmarks(named.collect());
+    let loaded = Loaded::new(course, view).of_world(&frame, backdrop);
+    let (loaded, beyond) = loaded.with_landmarks(named.collect());
     problems.extend(beyond.iter().map(|name| {
         let world = &loaded.view.name;
         format!("{world}: \"{name}\" is beyond the end of its road and is not shown.")
@@ -493,6 +596,12 @@ pub(crate) fn all(core: &Core) -> Vec<(WorldCard, Loaded)> {
     lock(&core.worlds).worlds.clone()
 }
 
+/// A world with its road, by its identifier or its name; `None` if it is not in the
+/// catalogue.
+pub(crate) fn find(core: &Core, world: &str) -> Option<(WorldCard, Loaded)> {
+    lock(&core.worlds).find(world).cloned()
+}
+
 /// A world, by its identifier or its name; `None` if it is not in the catalogue.
 pub(crate) fn card_of(core: &Core, world: &str) -> Option<WorldCard> {
     let catalogue = lock(&core.worlds);
@@ -558,6 +667,70 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Metres of a degree of latitude and of longitude, by the usual series: another way than
+    /// that of the code.
+    fn degrees(latitude: f64) -> (f64, f64) {
+        let l = latitude.to_radians();
+        (
+            111_132.954 - 559.822 * (2.0 * l).cos() + 1.175 * (4.0 * l).cos(),
+            111_412.84 * l.cos() - 93.5 * (3.0 * l).cos() + 0.118 * (5.0 * l).cos(),
+        )
+    }
+
+    /// The owner: north is up everywhere. So a ride goes the way on Earth that it goes on the
+    /// map of the world.
+    #[test]
+    fn every_world_lies_where_it_says_with_north_up() -> std::result::Result<(), String> {
+        let worlds = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spikes/world-godot/worlds");
+        let mut count = 0;
+        for entry in fs::read_dir(worlds).map_err(|error| error.to_string())? {
+            let directory = entry.map_err(|error| error.to_string())?.path();
+            let said: serde_json::Value = read(&directory.join(DESCRIPTOR))?;
+            let id = &said["id"];
+            let mut problems = Vec::new();
+            let (_, loaded) = world(&directory, &mut problems)?;
+            assert!(problems.is_empty(), "{problems:?}");
+            let anchor = &said["anchor"];
+            let (Some(lat), Some(lon)) = (anchor["lat"].as_f64(), anchor["lon"].as_f64()) else {
+                return Err(format!("{id} is nowhere"));
+            };
+            assert_eq!(
+                anchor.as_object().map(|anchor| anchor.len()),
+                Some(3),
+                "{id}"
+            );
+            let points = loaded.course.points();
+            let places = points.iter().map(|point| point.position);
+            let places: Vec<_> = places.collect::<Option<_>>().ok_or("no positions")?;
+            // The ride begins at the anchor.
+            assert!((places[0].latitude - lat).abs() < 1e-9, "{id}");
+            assert!((places[0].longitude - lon).abs() < 1e-9, "{id}");
+
+            // Every place of the plan is as far to the north and to the east as on Earth.
+            let route: Route = read(&directory.join("route.json"))?;
+            let plan = road(&route, None)?.places;
+            let every = (places.len() - 1) / MAP_POINTS;
+            for (index, (x, up)) in plan.iter().enumerate() {
+                let place = places[index * every.max(1)];
+                let (north, east) = (up - plan[0].1, x - plan[0].0);
+                let (of_north, _) = degrees(f64::midpoint(lat, place.latitude));
+                let (_, of_east) = degrees(f64::midpoint(lat, place.latitude));
+                let off_north = (place.latitude - lat) * of_north - north;
+                let off_east = (place.longitude - lon) * of_east - east;
+                // A thousandth of the way there, and a hand's breadth.
+                let most = 0.1 + north.hypot(east) / 1000.0;
+                assert!(
+                    off_north.abs() < most,
+                    "{id} {index}: {off_north} of {north}"
+                );
+                assert!(off_east.abs() < most, "{id} {index}: {off_east} of {east}");
+            }
+            count += 1;
+        }
+        assert_eq!(count, 9);
+        Ok(())
+    }
 
     fn circle(radius: f64, rise: f64) -> Route {
         let points = (0..36).map(|i| {

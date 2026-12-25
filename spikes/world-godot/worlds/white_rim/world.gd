@@ -17,10 +17,9 @@ const Scatter := preload("scatter.gd")
 var SHADERS := World.root().path_join("worlds/white_rim/shaders") + "/"
 
 const PANEL_COLOUR := "#241018"  ## the app's panels over this world (world.json)
-## The foot of the first descent lies at the junction with the Shafer Trail and Potash Road
-## (38.459278, -109.79472 by Wikipedia's "White Rim Road"), and the rim runs south-south-west
-## from there, as the real road does.
-const ANCHOR := {"place": "White Rim Road, Canyonlands", "lat": 38.45253, "lon": -109.78974, "north_deg": 70}
+## The foot of the first descent lies at the east end of the road, the junction with the
+## Shafer Trail and Potash Road: 38.459278, -109.79472, by Wikipedia's "White Rim Road" alone.
+const ANCHOR := {"place": "White Rim Road, Canyonlands", "lat": 38.46065, "lon": -109.78495}
 const SUN_AZIMUTH := 108.0  ## at the start; clock_keys() moves it
 const SUN_ELEVATION := 23.0
 
@@ -51,6 +50,11 @@ func land_rules() -> Dictionary:
 	var rules := super.land_rules()
 	rules.merge({"own_relief": true, "ridges": []}, true)
 	return rules
+
+
+## The canyon goes on: the river and the buttes well beyond the road.
+func map_bounds(road: Rect2) -> Rect2:
+	return road.grow(1800.0)
 
 
 func make_land(route: Route) -> Landscape:

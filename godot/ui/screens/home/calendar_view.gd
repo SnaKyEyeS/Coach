@@ -26,11 +26,9 @@ func _init(calendar: Dictionary, compact := false) -> void:
 	var today: String = calendar.get("today", "")
 	for week in calendar.get("weeks", []):
 		var row := UI.hbox(6)
-		var holds_today := false
 		for day in week.days:
-			holds_today = holds_today or day.date == today
 			row.add_child(_day(day, day.date == today))
-		row.add_child(_totals(week.totals, holds_today))
+		row.add_child(_totals(week.totals))
 		add_child(row)
 	add_child(_legend())
 
@@ -72,27 +70,11 @@ func _day(day: Dictionary, is_today: bool) -> PanelContainer:
 	return _cell(panel) as PanelContainer
 
 
-func _totals(totals: Dictionary, holds_today: bool) -> Control:
-	var done := float(totals.done_time.s) > 0.0
-	var planned := float(totals.planned_time.s) > 0.0
-	var time := ""
-	var second := ""
-	var third := ""
-	if done:
-		time = totals.done_time.text
-		second = "Load " + Format.whole(totals.done_load)
-		if holds_today and planned:
-			third = "of %s planned" % totals.planned_time.text
-		elif float(totals.done_distance_m) > 0.0:
-			third = Format.km(totals.done_distance_m)
-	elif planned:
-		time = totals.planned_time.text
-		second = "planned"
-	var box := UI.vbox(4, [
-		UI.label(time, "Subtitle") if time else null,
-		UI.label(second, "TinyMuted") if second else null,
-		UI.paragraph(third, "TinyMuted", 1.3) if third else null,
-	])
+func _totals(totals: Dictionary) -> Control:
+	var time := Format.text(totals, "headline_text")
+	var box := UI.vbox(4, [UI.label(time, "Subtitle") if time else null])
+	for line in totals.detail_texts:
+		box.add_child(UI.paragraph(str(line), "TinyMuted", 1.3))
 	if time:
 		box.get_child(0).add_theme_font_size_override("font_size", 15)
 	return _week_cell(UI.margin(box, 8, 8))

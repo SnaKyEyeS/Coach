@@ -1,0 +1,48 @@
+{
+  "name": "Two laps of the hills",
+  "seed": 7,
+  "laps": 2,
+  "bots": [
+    {
+      "name": "Anna",
+      "level": {"w_per_kg": 4.1},
+      "mass_kg": 55,
+      "style": "climber",
+      "orders": [
+        {"attack": {"start": {"climb": 1}, "strength_percent_own_ftp": 130, "duration_s": 120}},
+        {"attack": {"start": {"climb": 4}, "strength_percent_own_ftp": 160, "duration_s": 60}}
+      ]
+    },
+    {
+      "name": "Ben",
+      "level": {"percent_rider_ftp": 95},
+      "mass_kg": 82,
+      "style": "sprinter",
+      "orders": [
+        {"attack": {"start": {"before_finish_m": 250}, "strength_percent_own_ftp": 450, "duration_s": 20}}
+      ]
+    },
+    {
+      "name": "Carl",
+      "level": {"percent_rider_ftp": 102},
+      "style": "attacker",
+      "orders": [
+        {"attack": {"start": {"distance_m": 4000}, "strength_percent_own_ftp": 170, "duration_s": 45}}
+      ]
+    },
+    {
+      "name": "Dora",
+      "level": {"percent_rider_ftp": 98},
+      "style": "wheel_sucker"
+    }
+  ],
+  "groups": [
+    {
+      "name": "Bunch",
+      "count": 8,
+      "level": {"percent_rider_ftp": {"from": 90, "to": 105}},
+      "mass_kg": 72,
+      "style": "steady"
+    }
+  ]
+}

@@ -8,6 +8,10 @@ extends RefCounted
 ## A file is done with.
 signal changed
 
+## For a caller with no report of its own: every refused file gives a notice,
+## not only a single one.
+var says_every_refusal := false
+
 var total := 0
 var done := 0
 ## What came in, as the core answers it (`imported`), each with its file's name.
@@ -56,6 +60,8 @@ func start(core: CoreProxy, paths: PackedStringArray) -> void:
 			refused.append(why if why.begins_with(path.get_file()) else "%s: %s" % [path.get_file(), why])
 			if total == 1:
 				core.failed.emit(why)
+			elif says_every_refusal:
+				core.failed.emit(refused[-1])
 		changed.emit()
 
 

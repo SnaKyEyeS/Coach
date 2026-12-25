@@ -16,7 +16,7 @@ var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 7950.0  ## m along the route: the place of picture.webp
 ## The real place the route is laid at for a ride's positions (world.json).
-const ANCHOR := {"place": "Bourg-Saint-Pierre, Great St Bernard", "lat": 45.949, "lon": 7.209, "north_deg": 180}
+const ANCHOR := {"place": "Bourg-Saint-Pierre, Great St Bernard", "lat": 45.949, "lon": 7.209}
 ## The named places of the lap, m along the road, for the app's plan of it.
 const PLAN_PLACES := [["Pine wood", 1700], ["First hairpin", 2600], ["The col", 7950], ["Descent", 10400], ["Larch wood", 12300]]
 const SUN_AZIMUTH := 14.0  ## behind the peaks, a little east of the col
@@ -67,6 +67,12 @@ func land_rules() -> Dictionary:
 		"falls": {"hairpins": 30.0, "descent": 18.0, "col": 24.0},
 		"ridges": [[3000.0, 150.0, 130.0], [4200.0, 260.0, 160.0]]}, true)
 	return rules
+
+
+## North of the col the ground is a straight trench, cut so that the peaks
+## stand in a notch (land.gd): scenery for the eye, not a place to draw.
+func map_bounds(road: Rect2) -> Rect2:
+	return road.grow_individual(850.0, 250.0, 850.0, 850.0)
 
 
 func make_land(route: Route) -> Landscape:

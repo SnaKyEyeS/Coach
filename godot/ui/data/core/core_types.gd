@@ -94,6 +94,13 @@ static func plan(core: Node) -> PlanState:
 	return null if from.is_empty() else PlanState.new(from)
 
 
+## The week that is open.
+## Null before the core has said it.
+static func plan_week(core: Node) -> PlanWeekState:
+	var from: Dictionary = core.object("plan_week")
+	return null if from.is_empty() else PlanWeekState.new(from)
+
+
 ## Before the ride.
 ## Null before the core has said it.
 static func preparation(core: Node) -> PreparationState:
@@ -139,6 +146,13 @@ static func ride_stage(core: Node) -> RideStageState:
 static func ride_review(core: Node) -> RideReviewState:
 	var from: Dictionary = core.object("ride_review")
 	return null if from.is_empty() else RideReviewState.new(from)
+
+
+## The route the next ride goes along, whether a picker is open or not.
+## Null before the core has said it.
+static func chosen_route(core: Node) -> ChosenRouteState:
+	var from: Dictionary = core.object("chosen_route")
+	return null if from.is_empty() else ChosenRouteState.new(from)
 
 
 ## The worlds and routes to choose from, while somebody looks at them: with their previews they
@@ -274,6 +288,18 @@ class Action:
 	const OPEN := "open"
 	## Ride it: it is chosen, and the ride can be prepared.
 	const RIDE := "ride"
+	## Say how a ride felt.
+	const RATE_FEEL := "rate_feel"
+	## Say how hard a ride was.
+	const RATE_EFFORT := "rate_effort"
+	## Write a note on a ride. The text is to be asked for: `annotate_ride`.
+	const WRITE_NOTE := "write_note"
+	## Ride without a plan, as he likes.
+	const RIDE_FREE := "ride_free"
+	## Ride an FTP test.
+	const RIDE_TEST := "ride_test"
+	## Ride a workout. Which one is to be asked for: they are in the library.
+	const CHOOSE_WORKOUT := "choose_workout"
 	## Put a session on another day. The day is to be asked for: `move_session`.
 	const MOVE := "move"
 	## Leave a session out.
@@ -741,6 +767,17 @@ class ReviewStage:
 	const FAILED := "failed"
 
 
+## Which page a ride has before it, in the words of `choose`. There are few of them, and what
+## makes the ride hard is not among them: that is `KindWord`. A race will be the third.
+class RidePage:
+	## A workout with targets.
+	const WORKOUT := "workout"
+	## An FTP test: which one is chosen there.
+	const FTP_TEST := "ftp_test"
+	## A ride without targets, along whatever road.
+	const FREE := "free"
+
+
 ## What became of a ride.
 class RideResult:
 	## It is saved.
@@ -891,6 +928,12 @@ class AgainstPlan:
 		get:
 			return raw["verdict_text"]
 
+	## What was planned, and how close he came to it, in a line: "Planned 1 h 05, load 66 · 97 % of
+	## the efforts' time on target". What is not known is left out; empty if nothing is.
+	var text: String:
+		get:
+			return raw["text"]
+
 
 ## What comes at some distance.
 class Ahead:
@@ -925,6 +968,11 @@ class AlertText:
 	var explanation: String:
 		get:
 			return raw["explanation"]
+
+	## Both in a line: "Paused. Pedal to go on."
+	var text: String:
+		get:
+			return raw["text"]
 
 
 ## A bicycle, real or virtual: what decides how fast a power takes it.
@@ -996,11 +1044,25 @@ class Block:
 		get:
 			return raw["right_height"]
 
-	## Zone of its mean power; none for a free ride. An int, or null.
+	## Zone of its mean power; none for a free stretch, or if no power was measured. An int, or
+	## null.
 	var zone: Variant:
 		get:
 			var value: Variant = raw["zone"]
 			return null if value == null else int(value)
+
+	## It has no target on purpose, and is no rest: the rider chooses his power there. Its height is
+	## then the power it is meant for, if there is one. Never so of what was ridden, which has its
+	## power.
+	var is_free: bool:
+		get:
+			return raw["is_free"]
+
+	## Its height means something: a target, what a free stretch is meant for, or what was measured.
+	## If not, there is no height to draw; the sides hold half of the FTP then.
+	var has_height: bool:
+		get:
+			return raw["has_height"]
 
 
 ## A session, a ride, or both in one, as the calendar shows it.
@@ -1049,6 +1111,18 @@ class CalendarCard:
 	var numbers: CardNumbers:
 		get:
 			return CardNumbers.new(raw["numbers"])
+
+	## The load with its name: "Load 66", or "Est. load 72" of what is not ridden yet. A text, or
+	## null.
+	var load_label: Variant:
+		get:
+			return raw["load_label"]
+
+	## It in a line: "Fri 25 Dec 2026 · 1 h 10 · estimated load 72", and where it stands unless it
+	## is planned and to come.
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
 
 	## What was planned, for a ride that fulfilled a session. May be null.
 	var planned: CardNumbers:
@@ -1379,6 +1453,12 @@ class ChosenRide:
 		get:
 			return raw["kind_text"]
 
+	## Which page it has before it: that of a workout, of an FTP test, or of a free ride. A word of
+	## `RidePage`.
+	var page: String:
+		get:
+			return raw["page"]
+
 	## What kind it is, in a word. A word of `KindWord`.
 	var ride_kind: String:
 		get:
@@ -1441,6 +1521,17 @@ class ChosenRide:
 		get:
 			var value: Variant = raw["workout"]
 			return WorkoutPreview.new(value) if value is Dictionary else null
+
+
+## The route the next ride goes along, whether a picker is open or not.
+class ChosenRouteState:
+	extends Read
+
+	## It; none if it is not there any more. May be null.
+	var route: ShownRoute:
+		get:
+			var value: Variant = raw["route"]
+			return ShownRoute.new(value) if value is Dictionary else null
 
 
 ## A piece of a climb.
@@ -1756,6 +1847,12 @@ class Day:
 		get:
 			return raw["is_in_month"]
 
+	## What to say where there is nothing planned nor ridden: "Rest". None if there is. A text, or
+	## null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
 	## What was planned and ridden, in this order: planned sessions, with the ride that fulfilled
 	## them, then other rides.
 	var cards: Array[CalendarCard]:
@@ -1872,6 +1969,11 @@ class DeviceCard:
 		get:
 			return raw["is_simulated"]
 
+	## What it is and how it is connected, in a line: "Trainer · connected".
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
 	## What it could be used for. Only `DeviceUse::Nothing` until it has been connected once. Old:
 	## read `DeviceCard.use_offers`.
 	var possible_uses: Array:
@@ -1884,6 +1986,11 @@ class DeviceCard:
 		get:
 			var value: Variant = raw["battery_percent"]
 			return null if value == null else int(value)
+
+	## Said when that is getting low, and only then: "Battery low, 15 %". A text, or null.
+	var battery_low_text: Variant:
+		get:
+			return raw["battery_low_text"]
 
 	## It is lent to a ride and cannot be forgotten now.
 	var is_in_use: bool:
@@ -1950,6 +2057,11 @@ class DeviceReadiness:
 		get:
 			var value: Variant = raw["battery_percent"]
 			return null if value == null else int(value)
+
+	## Said when that is getting low, and only then: "Battery low, 15 %". A text, or null.
+	var battery_low_text: Variant:
+		get:
+			return raw["battery_low_text"]
 
 	## Whether the ride cannot do without.
 	var is_required: bool:
@@ -2125,6 +2237,26 @@ class Effort:
 		get:
 			return raw["on_target"]
 
+	## Its name and how long it was ridden: "Sweet spot 1 · 10:08", or "Sweet spot 3 · not ridden".
+	var head_text: String:
+		get:
+			return raw["head_text"]
+
+	## Its average power in words: "171 W". A text, or null.
+	var average_power_text: Variant:
+		get:
+			return raw["average_power_text"]
+
+	## What was asked: "target 171 W", "target 165–175 W". A text, or null.
+	var target_text: Variant:
+		get:
+			return raw["target_text"]
+
+	## Its average heart rate in words: "162 bpm average". A text, or null.
+	var average_heart_rate_text: Variant:
+		get:
+			return raw["average_heart_rate_text"]
+
 
 ## A change that has fallen out of a proposal.
 class FallenLine:
@@ -2165,6 +2297,11 @@ class FieldChange:
 	var after: Variant:
 		get:
 			return raw["after"]
+
+	## All of it: "Title: Endurance → Rest".
+	var text: String:
+		get:
+			return raw["text"]
 
 
 ## One figure of the profile.
@@ -2720,6 +2857,16 @@ class Landmark:
 		get:
 			return raw["at_m"]
 
+	## That in words: "7.9 km".
+	var at_text: String:
+		get:
+			return raw["at_text"]
+
+	## The same as a share of the way, 0 to 1.
+	var position: float:
+		get:
+			return raw["position"]
+
 	## Where that is on the map: to the east, in the scale of the map.
 	var x: float:
 		get:
@@ -2961,6 +3108,11 @@ class LiveRide:
 			var value: Variant = raw["step"]
 			return null if value == null else int(value)
 
+	## Which one it is, in words: "Step 3 of 8". A text, or null.
+	var step_text: Variant:
+		get:
+			return raw["step_text"]
+
 	## Its name. A text, or null. Old: read `RideStep.name`.
 	var step_name: Variant:
 		get:
@@ -2983,6 +3135,11 @@ class LiveRide:
 		get:
 			var value: Variant = raw["step_elapsed"]
 			return Span.new(value) if value is Dictionary else null
+
+	## That against its length: "4:01 of 12 min". A text, or null.
+	var step_done_text: Variant:
+		get:
+			return raw["step_done_text"]
 
 	## How long it is, with what was added. May be null.
 	var step_length: Span:
@@ -3186,6 +3343,11 @@ class LiveRide:
 		get:
 			return raw["distance_text"]
 
+	## Its number in kilometres, where the unit stands apart: "9.4". A text, or null.
+	var distance_number_text: Variant:
+		get:
+			return raw["distance_number_text"]
+
 	## Laps completed, on a road that begins again: in a world. An int, or null.
 	var lap: Variant:
 		get:
@@ -3353,6 +3515,11 @@ class LiveRoad:
 		get:
 			return raw["lap_distance_text"]
 
+	## What stands beside it: "of lap 2", or "ridden" on a road without laps.
+	var lap_distance_word_text: String:
+		get:
+			return raw["lap_distance_word_text"]
+
 	## Distance to the end of it.
 	var to_go_m: float:
 		get:
@@ -3362,6 +3529,11 @@ class LiveRoad:
 	var to_go_text: String:
 		get:
 			return raw["to_go_text"]
+
+	## What stands beside it: "to the lap's end", or "to go" on a road without laps.
+	var to_go_word_text: String:
+		get:
+			return raw["to_go_word_text"]
 
 	## How far along it is, 0 to 1.
 	var position: float:
@@ -3416,6 +3588,71 @@ class LiveRoad:
 		get:
 			var value: Variant = raw["climb"]
 			return LiveClimb.new(value) if value is Dictionary else null
+
+
+## The map of a world, drawn for it, in a dark and a light picture of the same land.
+class MapBackdrop:
+	extends Read
+
+	## The path of the dark one.
+	var dark_path: String:
+		get:
+			return raw["dark_path"]
+
+	## The path of the light one.
+	var light_path: String:
+		get:
+			return raw["light_path"]
+
+	## Its left edge, in the scale of the route's map, as all four. They may lie beyond 0 and 1.
+	var west: float:
+		get:
+			return raw["west"]
+
+	## Its right edge.
+	var east: float:
+		get:
+			return raw["east"]
+
+	## Its lower edge.
+	var south: float:
+		get:
+			return raw["south"]
+
+	## Its upper edge.
+	var north: float:
+		get:
+			return raw["north"]
+
+	## The colour around the dark one, where the pane is larger: "#23272b".
+	var dark_paper: String:
+		get:
+			return raw["dark_paper"]
+
+	## The colour around the light one.
+	var light_paper: String:
+		get:
+			return raw["light_paper"]
+
+
+## Something along the route that has a name, in its place in the picture.
+class MapLandmark:
+	extends Read
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How far it is from the left edge.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## How far from the upper edge.
+	var top: float:
+		get:
+			return raw["top"]
 
 
 ## A tile of the map, in its place in the picture.
@@ -3478,6 +3715,14 @@ class MappedRoute:
 		get:
 			return raw["line"]
 
+	## The places along it that have a name.
+	var landmarks: Array[MapLandmark]:
+		get:
+			var all: Array[MapLandmark] = []
+			for one: Dictionary in raw["landmarks"]:
+				all.append(MapLandmark.new(one))
+			return all
+
 	## The tiles that are there, to be drawn under it. Those at the edges reach beyond the picture.
 	var tiles: Array[MapTile]:
 		get:
@@ -3485,6 +3730,16 @@ class MappedRoute:
 			for one: Dictionary in raw["tiles"]:
 				all.append(MapTile.new(one))
 			return all
+
+	## A round distance, to be drawn as a scale: the share of the picture's width it takes.
+	var scale_share: float:
+		get:
+			return raw["scale_share"]
+
+	## How far that is: "2 km".
+	var scale_text: String:
+		get:
+			return raw["scale_text"]
 
 	## Whether more of them are on their way.
 	var is_loading: bool:
@@ -3576,6 +3831,11 @@ class NearbyDevice:
 		get:
 			return raw["is_simulated"]
 
+	## What it is and how it is heard, in a line: "Power meter · signal -62 dBm".
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
 	## To use it.
 	var offers: Array[Offer]:
 		get:
@@ -3608,6 +3868,16 @@ class NextSession:
 	var date_text: String:
 		get:
 			return raw["date_text"]
+
+	## What it is: "Today's session", "Next session · Fri 25 Dec".
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
+
+	## It in a line: its length, the first line of what is said about it, its load.
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
 
 	## Its name.
 	var title: String:
@@ -3764,7 +4034,7 @@ class Offer:
 		get:
 			return raw["about_text"]
 
-	## It is what is best done now.
+	## It leads: what is best done now, and the main button of those it stands among. One at most.
 	var is_advised: bool:
 		get:
 			return raw["is_advised"]
@@ -3773,6 +4043,55 @@ class Offer:
 	var is_chosen: bool:
 		get:
 			return raw["is_chosen"]
+
+
+## A week of the plan with its days.
+class OpenWeek:
+	extends Read
+
+	## Its Monday. A day, "2026-12-25".
+	var monday_date: String:
+		get:
+			return raw["monday_date"]
+
+	## Which one: "This week", or its days: "15 Mar to 21 Mar".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## Where in the plan: "Week 15 of 17".
+	var place_text: String:
+		get:
+			return raw["place_text"]
+
+	## The phase it is of; none between two. A text, or null.
+	var phase_name: Variant:
+		get:
+			return raw["phase_name"]
+
+	## What that is for. A text, or null.
+	var phase_notes: Variant:
+		get:
+			return raw["phase_notes"]
+
+	## The week, its phase and what that is for, in a line: "This week · Restart: Back to riding
+	## four times a week."
+	var head_text: String:
+		get:
+			return raw["head_text"]
+
+	## Its days with their sessions and rides, as in the calendar.
+	var days: Array[Day]:
+		get:
+			var all: Array[Day] = []
+			for one: Dictionary in raw["days"]:
+				all.append(Day.new(one))
+			return all
+
+	## What it adds up to.
+	var totals: WeekTotals:
+		get:
+			return WeekTotals.new(raw["totals"])
 
 
 ## A test that was ridden.
@@ -3821,6 +4140,11 @@ class PastTest:
 		get:
 			return raw["proposal"]
 
+	## The FTP it gave: "190 W". None if it says nothing. A text, or null.
+	var ftp_text: Variant:
+		get:
+			return raw["ftp_text"]
+
 	## What was proposed: "FTP 190 → 194 W". A text, or null.
 	var proposed: Variant:
 		get:
@@ -3840,6 +4164,11 @@ class PastTest:
 	var outcome: String:
 		get:
 			return raw["outcome"]
+
+	## It in a line: "20-minute test · FTP 182 → 190 W · Accepted."
+	var text: String:
+		get:
+			return raw["text"]
 
 	## What can be done with it: look at its ride.
 	var offers: Array[Offer]:
@@ -3950,6 +4279,11 @@ class PlanCard:
 		get:
 			return raw["is_archived"]
 
+	## What to call its file when it is exported: "RVV 2027.json".
+	var file_name: String:
+		get:
+			return raw["file_name"]
+
 	## What can be done with it.
 	var offers: Array[Offer]:
 		get:
@@ -4006,10 +4340,21 @@ class PlanOverview:
 		get:
 			return raw["goal_text"]
 
+	## The day of the goal and which week it is, in a line: "Sat 3 Apr 2027 · in 101 days · Week 3
+	## of 17". Empty without either.
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
 	## Its rules and notes.
 	var notes: String:
 		get:
 			return raw["notes"]
+
+	## The first line of those, where there is no room for all.
+	var notes_start_text: String:
+		get:
+			return raw["notes_start_text"]
 
 	## Its phases with their weeks.
 	var phases: Array[PhaseSpan]:
@@ -4097,6 +4442,27 @@ class PlanWeek:
 		get:
 			return WeekTotals.new(raw["totals"])
 
+	## It in a line: "21 Dec · load 335 planned · 123 done".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## Shows its days: see `PlanWeekState`.
+	var open: Offer:
+		get:
+			return Offer.new(raw["open"])
+
+
+## The week that is open.
+class PlanWeekState:
+	extends Read
+
+	## It; none if none is. May be null.
+	var week: OpenWeek:
+		get:
+			var value: Variant = raw["week"]
+			return OpenWeek.new(value) if value is Dictionary else null
+
 
 ## Before the ride.
 class PreparationState:
@@ -4121,7 +4487,8 @@ class PreparationState:
 			var value: Variant = raw["chosen_place"]
 			return ChosenPlace.new(value) if value is Dictionary else null
 
-	## The course, if it goes along one. May be null.
+	## The course, if it goes along one, in an older shape: the area `chosen_route` has it with
+	## everything to draw. May be null.
 	var course: CourseView:
 		get:
 			var value: Variant = raw["course"]
@@ -4158,8 +4525,15 @@ class PreparationState:
 				all.append(Offer.new(one))
 			return all
 
-	## The ways into a ride, for any screen: the session that is next, a free ride, a workout to
-	## choose.
+	## The page of the FTP tests, with those to choose from; none before any other ride. May be
+	## null.
+	var test_page: TestPage:
+		get:
+			var value: Variant = raw["test_page"]
+			return TestPage.new(value) if value is Dictionary else null
+
+	## The ways into a ride, for any screen: the session that is next, a free ride, an FTP test, a
+	## workout to choose.
 	var ride_offers: Array[Offer]:
 		get:
 			var all: Array[Offer] = []
@@ -4253,6 +4627,31 @@ class Profile:
 			return raw["altitudes_m"]
 
 
+## A coloured piece of a profile.
+class ProfileBand:
+	extends Read
+
+	## Where it begins, as a share of the way.
+	var from: float:
+		get:
+			return raw["from"]
+
+	## Where it ends.
+	var to: float:
+		get:
+			return raw["to"]
+
+	## Its colour. A dip in a climb has that of an easy road. A word of `Steepness`.
+	var steepness: String:
+		get:
+			return raw["steepness"]
+
+	## Its mean gradient: "8 %".
+	var text: String:
+		get:
+			return raw["text"]
+
+
 ## A value of the profile and the day it holds from.
 class ProfileEntry:
 	extends Read
@@ -4342,6 +4741,15 @@ class ProposalCard:
 				all.append(TargetExample.new(one))
 			return all
 
+	## The power zones as they would be with a new FTP, in the rows of `RiderState::power_zones`;
+	## empty if it changes none.
+	var power_zones_after: Array[ZoneRange]:
+		get:
+			var all: Array[ZoneRange] = []
+			for one: Dictionary in raw["power_zones_after"]:
+				all.append(ZoneRange.new(one))
+			return all
+
 	## When it is no longer worth deciding on. An int, or null. Old: read
 	## `ProposalCard.expires_unix_ms`.
 	var expires_at_unix_ms: Variant:
@@ -4363,6 +4771,12 @@ class ProposalCard:
 	var topics: Array:
 		get:
 			return raw["topics"]
+
+	## Whether it concerns the plan that is followed: that itself, its sessions or workouts, a
+	## session put into its time, or another plan.
+	var is_about_plan: bool:
+		get:
+			return raw["is_about_plan"]
 
 	## What the rider said to it.
 	var answer: String:
@@ -4586,7 +5000,8 @@ class RideAnnotations:
 		get:
 			return raw.get("rpe")
 
-	## How it felt, 1 (bad) to 5 (very good). An int, or null.
+	## How it felt, 1 (the best) to 5 (the worst): the scale of intervals.icu and its direction. In
+	## words: `feel_word`. An int, or null.
 	var feel: Variant:
 		get:
 			return raw.get("feel")
@@ -4896,6 +5311,12 @@ class RideReview:
 		get:
 			return raw["title"]
 
+	## What it was, in the words of the page before a ride: that of a test has a page of its own
+	## after the ride as well. A word of `RidePage`.
+	var page: String:
+		get:
+			return raw["page"]
+
 	## When it began, where the rider was. A time where the rider was, "2026-12-25T17:31:00".
 	var started_at: String:
 		get:
@@ -4964,16 +5385,77 @@ class RideReview:
 				all.append(ZoneTime.new(one))
 			return all
 
-	## What the rider says about it.
+	## What the rider says about it. How it felt goes from 1, the best, to 5.
 	var annotations: RideAnnotations:
 		get:
 			return RideAnnotations.new(raw["annotations"])
+
+	## How it felt, in a word: "Good". None if he has not said. A text, or null.
+	var feel_text: Variant:
+		get:
+			return raw["feel_text"]
+
+	## The words there are for that, the best first; the one he gave is chosen.
+	var feel_offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["feel_offers"]:
+				all.append(Offer.new(one))
+			return all
+
+	## How hard it was: "6 of 10". None if he has not said. A text, or null.
+	var effort_text: Variant:
+		get:
+			return raw["effort_text"]
+
+	## The scale of that, one offer for each step; the one he gave is chosen.
+	var effort_offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["effort_offers"]:
+				all.append(Offer.new(one))
+			return all
+
+	## What the scale means: "Effort, 1 (very easy) to 10 (maximal)".
+	var effort_scale_text: String:
+		get:
+			return raw["effort_scale_text"]
+
+	## His note; empty if there is none.
+	var note_text: String:
+		get:
+			return raw["note_text"]
+
+	## To write one, or another. The text is to be asked for.
+	var note_offer: Offer:
+		get:
+			return Offer.new(raw["note_offer"])
+
+	## The strip of its workout, or of the ride without one, as in the calendar.
+	var blocks: Array[Block]:
+		get:
+			var all: Array[Block] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(Block.new(one))
+			return all
 
 	## What an FTP test says, if it was one. May be null.
 	var test: FtpResult:
 		get:
 			var value: Variant = raw["test"]
 			return FtpResult.new(value) if value is Dictionary else null
+
+	## What that rests on: "Your best 20 minutes: 200 W, from 15:00"; of a test that was not ridden
+	## far enough, that. None if it was no test. A text, or null.
+	var test_text: Variant:
+		get:
+			return raw["test_text"]
+
+	## Where in the ride that is, to be marked on the chart; none without a result. May be null.
+	var test_stretch: TestStretch:
+		get:
+			var value: Variant = raw["test_stretch"]
+			return TestStretch.new(value) if value is Dictionary else null
 
 	## The proposals it gave rise to, whatever became of them; they are among `App::proposals`.
 	var proposals: Array:
@@ -4986,8 +5468,8 @@ class RideReview:
 		get:
 			return raw["upload"]
 
-	## That in words: "Uploaded to intervals.icu · 18:42". None if it is not there and not meant to
-	## be. A text, or null.
+	## That in words: "Uploaded to intervals.icu · 18:42", or "Taken in from intervals.icu" of one
+	## that came from there. None if it is not there and not meant to be. A text, or null.
 	var upload_text: Variant:
 		get:
 			return raw["upload_text"]
@@ -5249,6 +5731,21 @@ class RideSeries:
 		get:
 			return raw["heart_rate_scale"]
 
+	## What the power of the chart is, for its legend: "Power, 0–200 W".
+	var power_legend_text: String:
+		get:
+			return raw["power_legend_text"]
+
+	## The same of the heart rate: "Heart rate, 80–180 bpm".
+	var heart_rate_legend_text: String:
+		get:
+			return raw["heart_rate_legend_text"]
+
+	## The time it covers: "0:00 – 1:05:21".
+	var time_legend_text: String:
+		get:
+			return raw["time_legend_text"]
+
 
 ## Steps that are ridden several times over. Where one repeat holds another, the outer one.
 class RideSet:
@@ -5469,6 +5966,17 @@ class RideStep:
 		get:
 			return raw["right_height"]
 
+	## It has no target on purpose: the rider chooses his power, and its height is the power it is
+	## meant for, if there is one.
+	var is_free: bool:
+		get:
+			return raw["is_free"]
+
+	## Its height means something; if not, there is none to draw.
+	var has_height: bool:
+		get:
+			return raw["has_height"]
+
 	## Which of the sets it belongs to, from 0; none if it is not repeated. An int, or null.
 	var set: Variant:
 		get:
@@ -5577,6 +6085,18 @@ class RiderState:
 		get:
 			return raw["bike_is_assumed"]
 
+	## Since when the FTP holds, and when it is tested next: "Set on Mon 7 Dec 2026. Next test
+	## planned Thu 31 Dec." None without an FTP. A text, or null.
+	var ftp_text: Variant:
+		get:
+			return raw["ftp_text"]
+
+	## The way to the page of the FTP tests: to the one he prefers. May be null.
+	var test_offer: Offer:
+		get:
+			var value: Variant = raw["test_offer"]
+			return Offer.new(value) if value is Dictionary else null
+
 	## The next FTP test in the calendar. May be null.
 	var next_test: NextTest:
 		get:
@@ -5638,6 +6158,11 @@ class RoadClimb:
 	var steepest_text: String:
 		get:
 			return raw["steepest_text"]
+
+	## Both in a line: "2.7 km at 8 % · 213 m · 14 % at its steepest".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
 
 	## It in pieces, counted like the climb.
 	var stretches: Array[ClimbStretch]:
@@ -5766,7 +6291,8 @@ class RoutePickerState:
 			return raw["worlds"]
 
 
-## A route, or a lap of it, before it is ridden.
+## A route as it is shown before a ride, wherever that is: in the pickers and on the page before
+## the ride. It is one lap of a road that has laps; whoever shows several, repeats it.
 class RoutePreview:
 	extends Read
 
@@ -5789,6 +6315,11 @@ class RoutePreview:
 	var ascent_text: String:
 		get:
 			return raw["ascent_text"]
+
+	## Its length and its climb in a line: "14 km · 429 m ↑".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
 
 	## Its lowest altitude.
 	var lowest_m: float:
@@ -5819,6 +6350,24 @@ class RoutePreview:
 	var steepest_text: String:
 		get:
 			return raw["steepest_text"]
+
+	## Its figures as they stand in a row, each with its name: "14.4 km", "distance a lap".
+	var figures: Array[FigureLine]:
+		get:
+			var all: Array[FigureLine] = []
+			for one: Dictionary in raw["figures"]:
+				all.append(FigureLine.new(one))
+			return all
+
+	## What stands at the start of its profile: "0 km".
+	var start_text: String:
+		get:
+			return raw["start_text"]
+
+	## What stands at its end: "14.4 km".
+	var end_text: String:
+		get:
+			return raw["end_text"]
 
 	## How many climbs it has.
 	var climb_count: int:
@@ -5851,6 +6400,15 @@ class RoutePreview:
 		get:
 			return raw["is_loop"]
 
+	## The coloured pieces of its profile: the climbs, by their gradient, in their order. Between
+	## them it has no colour.
+	var bands: Array[ProfileBand]:
+		get:
+			var all: Array[ProfileBand] = []
+			for one: Dictionary in raw["bands"]:
+				all.append(ProfileBand.new(one))
+			return all
+
 	## Its profile in slices of equal length.
 	var slices: Array[Slice]:
 		get:
@@ -5864,7 +6422,20 @@ class RoutePreview:
 		get:
 			return raw["map"]
 
-	## Where on Earth it is; none for a road that is nowhere. May be null.
+	## How many metres one unit of that is, for a scale.
+	var map_unit_m: float:
+		get:
+			return raw["map_unit_m"]
+
+	## The picture that lies under it; none without one. The line is then drawn on the plain ground.
+	## May be null.
+	var backdrop: MapBackdrop:
+		get:
+			var value: Variant = raw["backdrop"]
+			return MapBackdrop.new(value) if value is Dictionary else null
+
+	## Where on Earth it is; none for a road that is nowhere, or only laid somewhere. Such a route
+	## can be shown over a map of the streets: `open_route_map`. May be null.
 	var track: Track:
 		get:
 			var value: Variant = raw["track"]
@@ -6058,6 +6629,47 @@ class SettingsState:
 			return all
 
 
+## The route that is chosen, with the world it goes through.
+class ShownRoute:
+	extends Read
+
+	## The world; none for the plain screen. A text, or null.
+	var world_id: Variant:
+		get:
+			return raw["world_id"]
+
+	## The route, within its world.
+	var route_id: String:
+		get:
+			return raw["route_id"]
+
+	## Its title: the name of the world, or of the route without one.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## It in a line: "A high pass at first light: eight hairpins to the col".
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## The path of the world's picture; none without one. A text, or null.
+	var picture_path: Variant:
+		get:
+			return raw["picture_path"]
+
+	## What to draw of it; none for the flat road, and for a file that cannot be read. May be null.
+	var preview: RoutePreview:
+		get:
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
+
+	## Why it cannot be shown, if so. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+
 ## A slice of the profile, from one height to another.
 class Slice:
 	extends Read
@@ -6222,16 +6834,13 @@ class StravaPost:
 		get:
 			return raw["notes"]
 
-	## The ride seen from above, as it is in the file: to the east and to the north, between 0 and
-	## 1, both in the same scale. Empty if the file has no positions.
-	var map: Array:
+	## The road as he rode it, every lap one after the other, in the shape routes have everywhere.
+	## It is what is in the file: its map is empty if that has no positions. None without a road.
+	## May be null.
+	var preview: RoutePreview:
 		get:
-			return raw["map"]
-
-	## The altitudes in the file, at even distances; empty without a road.
-	var altitudes_m: Array:
-		get:
-			return raw["altitudes_m"]
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
 
 	## What he says of it afterwards: it is there, or it is not. One of them holds.
 	var offers: Array[Offer]:
@@ -6558,6 +7167,37 @@ class TargetExample:
 			return raw["then_text"]
 
 
+## A test to choose, with what it looks like.
+class TestCard:
+	extends Read
+
+	## Which. A word of `FtpProtocol`.
+	var protocol: String:
+		get:
+			return raw["protocol"]
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How long it takes at most: "35 min".
+	var duration_text: String:
+		get:
+			return raw["duration_text"]
+
+	## Its workout as it would be ridden, drawn and in words.
+	var workout: WorkoutPreview:
+		get:
+			return WorkoutPreview.new(raw["workout"])
+
+	## Takes it. What it is like is its `about_text`, and why it cannot be ridden its
+	## `refused_text`.
+	var offer: Offer:
+		get:
+			return Offer.new(raw["offer"])
+
+
 ## A test as it is put to the rider.
 class TestOffer:
 	extends Read
@@ -6595,6 +7235,54 @@ class TestOffer:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+
+## The page of the FTP tests.
+class TestPage:
+	extends Read
+
+	## Where the rider stands: "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026".
+	var head_text: String:
+		get:
+			return raw["head_text"]
+
+	## The tests to choose from.
+	var tests: Array[TestCard]:
+		get:
+			var all: Array[TestCard] = []
+			for one: Dictionary in raw["tests"]:
+				all.append(TestCard.new(one))
+			return all
+
+
+## The part of a ride that a test counts, to be marked on its chart.
+class TestStretch:
+	extends Read
+
+	## When it began, in ride time.
+	var start_s: float:
+		get:
+			return raw["start_s"]
+
+	## How long it is.
+	var length_s: float:
+		get:
+			return raw["length_s"]
+
+	## Where it begins along the chart, 0 to 1.
+	var from: float:
+		get:
+			return raw["from"]
+
+	## Where it ends.
+	var to: float:
+		get:
+			return raw["to"]
+
+	## What it is: "Best 20 minutes · 200 W".
+	var text: String:
+		get:
+			return raw["text"]
 
 
 ## Where on Earth a route is, to be drawn over a map. All in degrees.
@@ -6687,10 +7375,25 @@ class UnfinishedRide:
 		get:
 			return raw["distance_m"]
 
+	## That in words: "9.4 km". A text, or null.
+	var distance_text: Variant:
+		get:
+			return raw["distance_text"]
+
 	## Average power in watts. A float, or null.
 	var average_power_w: Variant:
 		get:
 			return raw["average_power_w"]
+
+	## That in words: "171 W". A text, or null.
+	var average_power_text: Variant:
+		get:
+			return raw["average_power_text"]
+
+	## What stands beside the time ridden: "of 1 h 05". None without a workout. A text, or null.
+	var planned_text: Variant:
+		get:
+			return raw["planned_text"]
 
 	## How many efforts of the workout were completed.
 	var efforts_done: int:
@@ -6790,6 +7493,26 @@ class UnplannedEffort:
 		get:
 			return raw["average_cadence"]
 
+	## Its name and its length: "Sprint · 0:14".
+	var head_text: String:
+		get:
+			return raw["head_text"]
+
+	## Its average power in words: "320 W".
+	var average_power_text: String:
+		get:
+			return raw["average_power_text"]
+
+	## Its highest power: "max 410 W".
+	var max_power_text: String:
+		get:
+			return raw["max_power_text"]
+
+	## What was asked meanwhile, and the highest heart rate: "asked: 95 W · 171 bpm".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
 
 ## A use of a device to choose.
 class UseItem:
@@ -6877,6 +7600,18 @@ class WeekTotals:
 	var planned_load_text: String:
 		get:
 			return raw["planned_load_text"]
+
+	## What stands first beside the week: the time ridden, or before that the time planned. None for
+	## a week with neither. A text, or null.
+	var headline_text: Variant:
+		get:
+			return raw["headline_text"]
+
+	## What stands under it, a line each: "Load 212", "87 km"; in the week of today how much was
+	## planned instead of the distance: "of 6 h 00 planned".
+	var detail_texts: Array:
+		get:
+			return raw["detail_texts"]
 
 
 ## A workout of the library as a card.
@@ -6993,6 +7728,11 @@ class WorkoutPreview:
 			for one: Dictionary in raw["lines"]:
 				all.append(StepLine.new(one))
 			return all
+
+	## Its length and its load in a line: "1 h 10 · estimated load 72".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
 
 	## What it is about in a sentence: "3 × 12 min at 167–175 W with 5 min easy between". Empty if
 	## it has no steps.

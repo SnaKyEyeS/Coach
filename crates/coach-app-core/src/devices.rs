@@ -362,12 +362,16 @@ pub struct DeviceCard {
     pub capabilities_text: String,
     /// It is made up, for trying the app without devices.
     pub is_simulated: bool,
+    /// What it is and how it is connected, in a line: "Trainer · connected".
+    pub about_text: String,
     /// What it could be used for. Only [`DeviceUse::Nothing`] until it has been
     /// connected once.
     pub possible_uses: Vec<DeviceUse>,
     /// Charge of its battery in percent, now or when last heard; none from a
     /// device that does not say, such as a trainer on the mains.
     pub battery_percent: Option<u8>,
+    /// Said when that is getting low, and only then: "Battery low, 15 %".
+    pub battery_low_text: Option<String>,
     /// It is lent to a ride and cannot be forgotten now.
     pub is_in_use: bool,
     /// Taking the load off it, if it is a trainer that can be released now.
@@ -391,6 +395,8 @@ pub struct NearbyDevice {
     pub signal_dbm: Option<i16>,
     /// It is made up, for trying the app without devices.
     pub is_simulated: bool,
+    /// What it is and how it is heard, in a line: "Power meter · signal -62 dBm".
+    pub about_text: String,
     /// To use it.
     pub offers: Vec<Offer>,
 }
@@ -556,6 +562,28 @@ fn offers(core: &Core, state: &DeviceState) -> Vec<Offer> {
     offers
 }
 
+/// The line about a device: what it is, how it is connected, whether it is made up, how
+/// strong it is heard.
+fn about(kind: &str, link: Option<String>, is_simulated: bool, signal: Option<i16>) -> String {
+    let parts = [
+        Some(kind.to_owned()),
+        link,
+        is_simulated.then(|| "simulated".to_owned()),
+        signal.map(|dbm| format!("signal {dbm} dBm")),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// What to say of a pod that Zwift has locked, as it tells itself. Coach does nothing
+/// about the lock.
+fn lock_text(state: &DeviceState) -> Option<String> {
+    state.is_locked.then(|| {
+        "Zwift has locked this pod: it is connected, but tells of no button. To \
+         unlock it, open the Zwift app and connect it there once."
+            .to_owned()
+    })
+}
+
 fn card(core: &Core, state: &DeviceState) -> DeviceCard {
     let known = &state.known;
     // Shifters have no use to choose: whichever is there shifts.
@@ -567,7 +595,9 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         .iter()
         .map(|capability| capability_label(*capability).to_owned())
         .collect();
-    let problem = silence(state).or_else(|| state.error.as_ref().map(ToString::to_string));
+    let problem = silence(state)
+        .or_else(|| lock_text(state))
+        .or_else(|| state.error.as_ref().map(ToString::to_string));
     DeviceCard {
         address: known.address.clone(),
         name: display_name(state),
@@ -608,12 +638,32 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         capabilities_text: sentence_of(&capabilities),
         capabilities,
         is_simulated: is_simulated(&known.address),
+        about_text: about(
+            kind(&known.capabilities),
+            Some(connection(state).label().to_owned()),
+            is_simulated(&known.address),
+            None,
+        ),
         possible_uses: DeviceUse::ALL.into_iter().filter(possible).collect(),
         battery_percent: known.battery_percent,
+        battery_low_text: battery_low_text(known.battery_percent),
         is_in_use: state.lease != LeaseState::Free,
         release: release_offer(core, state),
         offers: offers(core, state),
     }
+}
+
+/// From this charge on a battery is said to be low, in percent. Early enough to charge it or
+/// to buy a new cell before it matters: a fifth of a power meter that lasts some fifty hours
+/// is ten hours, a week or two of riding; and a coin cell does not fall evenly, but quickly
+/// at its end. Late enough not to be there all the time.
+const LOW_BATTERY_PERCENT: u8 = 20;
+
+/// What to say of a battery that is getting low; nothing of another, nor of a device that
+/// does not say how its battery is.
+pub(crate) fn battery_low_text(percent: Option<u8>) -> Option<String> {
+    let percent = percent.filter(|percent| *percent <= LOW_BATTERY_PERCENT)?;
+    Some(format!("Battery low, {percent} %"))
 }
 
 /// Words in a row: "Power, cadence". Empty without any.
@@ -1043,6 +1093,12 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
             )],
             signal_dbm: discovery.rssi,
             is_simulated: is_simulated(&discovery.id.0),
+            about_text: about(
+                advertised_kind(&discovery),
+                None,
+                is_simulated(&discovery.id.0),
+                discovery.rssi,
+            ),
             address: discovery.id.0,
         };
         core.states.devices.change(|state| {

@@ -14,13 +14,8 @@ func _init(card: Dictionary, date: String, calendar: Dictionary) -> void:
 	_id = str(card.session)
 	add_theme_constant_override("separation", 20)
 	var numbers: Dictionary = card.numbers
-	var facts := PackedStringArray([Format.weekday_date(date), Format.span(numbers.get("duration"))])
-	if numbers.get("load") != null:
-		facts.append("estimated load " + Format.whole(numbers.load))
-	if card.status != "planned":
-		facts.append(str(card.status_text))
 	var title := UI.vbox(6, [UI.paragraph(str(card.title), "Title", 1.2),
-		UI.paragraph(" · ".join(facts), "Muted")])
+		UI.paragraph(str(card.facts_text), "Muted")])
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	add_child(UI.hbox(16, [UI.expand(title), close]))

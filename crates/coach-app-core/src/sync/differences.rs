@@ -709,7 +709,7 @@ impl App {
                         if !core.sync.is_current(&client) {
                             return Err(NO_ACCOUNT);
                         }
-                        let taken = take_in_ride(core, &file, &name)?;
+                        let taken = take_in_ride(core, &file, &name, Some(NAME))?;
                         if let FileImport::Ride { ride, .. } = &taken {
                             client.queue.came_from_there(*ride, &id)?;
                         }

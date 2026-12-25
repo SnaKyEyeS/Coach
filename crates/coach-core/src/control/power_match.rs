@@ -53,7 +53,7 @@
 use core::time::Duration;
 
 use super::calibration::{Calibration, Learned, Learner};
-use super::campaign::{Campaign, JUDGED, Progress, RECENT, enough};
+use super::campaign::{Campaign, JUDGED, Progress, RECENT, SURE, enough, is_against_following};
 use super::command_log::CommandLog;
 use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
@@ -70,11 +70,6 @@ const MAX_UPDATE_STEP: Duration = Duration::from_secs(2);
 /// command that takes longer does not make the next one larger than this.
 const LONGEST_START_STEP: Duration = Duration::from_millis(1250);
 
-/// A change of command between two steps that the pedals must show, in watts,
-/// and the least share of it.
-const LEVEL_CHANGE: f64 = 25.0;
-const LEVEL_SHARE: f64 = 0.3;
-
 /// How long a single slow turn is not believed if no other sample follows.
 const SLOW_TURN: Duration = Duration::from_millis(1500);
 
@@ -89,8 +84,8 @@ const TRIAL: f64 = 10.0;
 const LONGEST_TRIAL: u32 = 24;
 
 /// How far the correction may move, in watts, from where the target was last met
-/// before the reference has shown that it follows. Healthy meters stay within it
-/// once the target was met; a trainer that is a little short would otherwise be
+/// before the reference has shown that it follows, and how far at the start. Healthy
+/// meters mostly stay within it; a trainer that is a little short would otherwise be
 /// told more and more, as long as the scatter hides that nothing comes of it.
 const UNSHOWN: f64 = 12.0;
 
@@ -235,7 +230,17 @@ enum Told {
     Power(Watts, Instant),
 }
 
-/// Whether the reference follows the command.
+/// Why the rider is told that the reference does not follow. That the correction is given
+/// back is no reason yet: see [`PowerMatch::is_worth_more`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Alarm {
+    /// Two comparisons in a row further from the target than any healthy meters are.
+    FarOff,
+    /// A hundred to one that it stays where it is whatever the command.
+    Odds,
+}
+
+/// Whether the reference follows the command: what the correction goes by.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Following {
     Yes,
@@ -282,16 +287,17 @@ pub struct PowerMatch {
     matching: Matching,
 
     learner: Learner,
-    /// As it was when the reference last read the target.
+    /// As it was when the reference last read the target; until it has, the assumption
+    /// that the meters agree.
     proven: Learner,
-    /// It has read the target at least once.
-    has_proof: bool,
     /// How far the correction may be from where it was then: [`UNSHOWN`], and as
     /// much again each time the reference has shown that it follows.
     leeway: f64,
     /// Comparisons for which it has been held there.
     held: u32,
     campaign: Campaign,
+    /// Why the rider is told that the reference does not follow, if he is.
+    alarm: Option<Alarm>,
     response: ResponseTime,
     /// The comparison in progress.
     window: Option<Window>,
@@ -355,6 +361,7 @@ fn later(at: Instant, by: Duration) -> Instant {
 
 const COLLECTING: MatchState = MatchState::Frozen(FreezeReason::Collecting);
 const NOT_FOLLOWING: MatchState = MatchState::Frozen(FreezeReason::TrainerNotFollowing);
+const CHECKING: MatchState = MatchState::Frozen(FreezeReason::ReferenceUnexpected);
 
 impl PowerMatch {
     /// A controller that has not commanded anything yet.
@@ -368,11 +375,11 @@ impl PowerMatch {
             config,
             matching,
             proven: learner.clone(),
-            has_proof: false,
             leeway: UNSHOWN,
             held: 0,
             learner,
             campaign: Campaign::default(),
+            alarm: None,
             response: ResponseTime::default(),
             window: None,
             comparison: None,
@@ -412,7 +419,6 @@ impl PowerMatch {
         self.matching = matching;
         self.learner = Learner::new(self.config.uncertainty());
         self.proven = self.learner.clone();
-        self.has_proof = false;
         self.correction = 0.0;
         self.reference_power = None;
         self.reference_cadence = None;
@@ -420,6 +426,7 @@ impl PowerMatch {
         self.is_implausible = false;
         self.beyond = [None; 2];
         self.following = Following::Yes;
+        self.alarm = None;
         self.comparison = None;
         self.usable = None;
         self.interrupted = 0;
@@ -551,12 +558,22 @@ impl PowerMatch {
                 self.give_up();
             }
         }
-        // While the legs or the trainer are catching up, the reference says
-        // nothing about the calibration. The same goes for a trainer that has to
-        // be told again: nobody knows what it held meanwhile.
-        let is_told = matches!(self.told, Told::Power(..));
-        let is_loaded = is_told && !self.is_trainer_lost;
-        if is_step || !is_loaded || self.easing < 1.0 || start < 1.0 {
+        // While the legs or the trainer are catching up, the reference says nothing about
+        // the calibration. And what was read before says nothing about the trainer
+        // afterwards: it may have been switched off and on, or the pedals zeroed, for
+        // which the legs must rest. Only what was learned is kept, and corrected if it
+        // no longer holds.
+        let is_interrupted = !self.is_loaded() || self.easing < 1.0 || start < 1.0;
+        if is_interrupted || self.is_reference_lost(now) {
+            // Verdicts on one reading before and one after. A step of the workout is no
+            // interruption: there they show whether the trainer has taken it. When the
+            // reference is silent for a while the odds are kept. They rest on many
+            // readings, and a radio link that fails now and then would otherwise hide a
+            // trainer at its limit for good.
+            self.usable = None;
+            self.beyond = [None; 2];
+        }
+        if is_step || is_interrupted {
             self.discard_window();
             self.campaign.clear();
             // It counts the comparisons that were just dropped.
@@ -715,16 +732,25 @@ impl PowerMatch {
         is_first && is_new && !agrees
     }
 
+    /// Whether the trainer is there and holds a load that it was told. It does not after
+    /// a pause, when it was released, and nobody knows what one held that has to be told
+    /// again.
+    fn is_loaded(&self) -> bool {
+        matches!(self.told, Told::Power(..)) && !self.is_trainer_lost
+    }
+
+    fn is_reference_lost(&self, now: Instant) -> bool {
+        self.reference_power
+            .is_none_or(|(_, at)| elapsed(at, now) > self.config.sample_timeout)
+    }
+
     /// Compares the reference with the command when that can be done, and says
     /// what the matching is doing.
     fn compare(&mut self, target: Watts, now: Instant) -> MatchState {
         if self.matching != Matching::On {
             return MatchState::PassThrough;
         }
-        let is_lost = self
-            .reference_power
-            .is_none_or(|(_, at)| elapsed(at, now) > self.config.sample_timeout);
-        if is_lost {
+        if self.is_reference_lost(now) {
             self.discard_window();
             return MatchState::ReferenceLost;
         }
@@ -739,10 +765,12 @@ impl PowerMatch {
         self.advance_window(target, now);
         if self.is_implausible {
             MatchState::ReferenceImplausible
-        } else if self.following != Following::Yes {
+        } else if self.following == Following::Yes {
+            self.verdict
+        } else if self.alarm.is_some() {
             NOT_FOLLOWING
         } else {
-            self.verdict
+            CHECKING
         }
     }
 
@@ -792,7 +820,15 @@ impl PowerMatch {
         } else {
             self.interrupted = 0;
             let before = self.usable.replace(comparison);
-            self.judge(comparison, before)
+            let verdict = self.judge(comparison, before);
+            if self.following == Following::Yes {
+                self.alarm = None;
+            } else if self.alarm.is_none()
+                && self.campaign.is_surely_unanswered(self.learner.noise())
+            {
+                self.alarm = Some(Alarm::Odds);
+            }
+            verdict
         };
     }
 
@@ -825,19 +861,22 @@ impl PowerMatch {
         // sides with the cadence.
         let is_sure = beyond.is_some() && self.beyond.contains(&beyond);
         self.beyond = [beyond, self.beyond[0]];
+        // A step of the workout moves the command by so much that the first comparison
+        // after it can be enough.
         let has_not_moved = before.filter(|_| is_first).is_some_and(|before| {
-            let told = command - before.command;
-            told.abs() >= LEVEL_CHANGE && (reference - before.reference) / told < LEVEL_SHARE
+            is_against_following([before, comparison].iter(), self.learner.noise())
         });
         if is_sure || has_not_moved {
             self.is_implausible = beyond == Some(Beyond::Below);
+            self.alarm = Some(if is_sure { Alarm::FarOff } else { Alarm::Odds });
             return self.stop_following();
         }
         if beyond.is_some() {
-            return MatchState::Frozen(FreezeReason::ReferenceUnexpected);
+            return CHECKING;
         }
         let progress = self.campaign.add(comparison, self.learner.noise());
         if progress == Progress::NotFollowing {
+            self.alarm = Some(Alarm::Odds);
             return self.stop_following();
         }
         if self.following != Following::Yes && !self.follows_again(progress) {
@@ -852,10 +891,9 @@ impl PowerMatch {
         let noise = self.learner.noise();
         if self.campaign.is_surely_met(target, noise) {
             self.proven = self.learner.clone();
-            self.has_proof = true;
             self.leeway = UNSHOWN;
             self.held = 0;
-        } else if self.has_proof && self.correction_wanted(target).abs() >= self.leeway {
+        } else if self.correction_wanted(target).abs() >= self.leeway {
             self.held += 1;
             match self.is_worth_more() {
                 Some(true) => {
@@ -867,21 +905,31 @@ impl PowerMatch {
             }
         }
         if learned == Learned::Surprising {
-            MatchState::Frozen(FreezeReason::ReferenceUnexpected)
+            CHECKING
         } else {
             MatchState::Tracking
         }
     }
 
     /// Whether the correction may go further than where it is held, by the better
-    /// guess after a while. If the command has hardly moved since the last step
-    /// there is nothing to guess from, and waiting brings nothing: only going
-    /// further shows whether the reference follows.
+    /// guess after a while.
+    ///
+    /// At odds little better than even it is given back, and no more than that: it costs
+    /// little when the guess was wrong, and the rider is told nothing. But the command
+    /// then moves by all of the correction, and whether the reference moves too soon
+    /// settles the matter, one way or the other.
+    ///
+    /// If the command has hardly moved since the last step there is nothing to guess
+    /// from, and waiting brings nothing: only going further shows whether the reference
+    /// follows.
     fn is_worth_more(&self) -> Option<bool> {
         let noise = self.learner.noise();
         let held = self.held as usize;
-        match self.campaign.guess(noise) {
-            Some(guess) => (held >= enough(noise).min(LONGEST_TRIAL as usize)).then_some(guess),
+        match self.campaign.odds_against(noise) {
+            Some(odds) => {
+                let is_over = held >= enough(noise).min(LONGEST_TRIAL as usize);
+                (odds.abs() >= SURE || is_over).then_some(odds < 0.0)
+            }
             None => (held >= JUDGED).then_some(true),
         }
     }
@@ -890,9 +938,7 @@ impl PowerMatch {
     /// and nothing came of it.
     fn is_in_vain(&self, target: f64) -> bool {
         let moved = self.correction_wanted(target);
-        self.has_proof
-            && moved.abs() >= UNSHOWN * 2.0 / 3.0
-            && self.campaign.is_in_vain(moved, self.learner.noise())
+        moved.abs() >= UNSHOWN * 2.0 / 3.0 && self.campaign.is_in_vain(moved, self.learner.noise())
     }
 
     /// How far the correction for `target` has to move, by what was learned, from
@@ -998,10 +1044,8 @@ impl PowerMatch {
         };
         let correction = |learner: &Learner| learner.estimate().command_for(target) - target;
         let mut learned = correction(&self.learner);
-        if self.has_proof {
-            let proven = correction(&self.proven);
-            learned = learned.clamp(proven - self.leeway, proven + self.leeway);
-        }
+        let proven = correction(&self.proven);
+        learned = learned.clamp(proven - self.leeway, proven + self.leeway);
         let learned = (learned + trial).clamp(-limit, limit);
         let change = if is_step {
             self.config.max_command_step

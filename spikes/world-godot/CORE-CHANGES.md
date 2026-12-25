@@ -91,3 +91,4 @@ it lives. What is left: closing the app while a world is building.
 - core/high.gd: painted shade maps stay at "high" (Larch Climb lost its road shadows); worlds/holloway, old_forest: a lighter "high" shade. (core owner) 2026-12-24
 - core/high.gd, world_view.gd, world_build.gd: switches contact, glow-more, long-shadows (off by default); tools/compare.gd, bench_high.sh/.py. (core owner) 2026-12-24
 - worlds/*/world.gd const ANCHOR; tools/make_world_json.gd writes "anchor". (core owner) 2026-12-24
+- core/world.gd: map_bounds, map_floor, map_parcel, map_ponds (only the map tool calls them); core/noise.gd (new), the shaders' noise in GDScript; tools/make_maps.gd, map_painter.gd (new) write map-{dark,light}.webp and "map" in world.json; make_world_json.gd keeps "map", and its --check fails for a world without one. (core owner) 2026-12-24

@@ -89,6 +89,23 @@ pub fn distance(metres: f64) -> String {
     }
 }
 
+/// The length of a road, where there is room for it: "940 m", "14.4 km", "163 km".
+#[must_use]
+pub fn road_length(metres: f64) -> String {
+    if (9950.0..99_950.0).contains(&metres) {
+        format!("{:.1} km", metres / 1000.0)
+    } else {
+        distance(metres)
+    }
+}
+
+/// So many of a thing: "1 session", "81 sessions".
+#[must_use]
+pub fn count(number: usize, one: &str, many: &str) -> String {
+    let word = if number == 1 { one } else { many };
+    format!("{number} {word}")
+}
+
 /// How many climbs a road has: "7 climbs".
 #[must_use]
 pub fn climbs_text(count: usize) -> String {

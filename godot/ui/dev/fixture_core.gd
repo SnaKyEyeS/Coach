@@ -15,8 +15,9 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan",
-	"preparation", "proposals", "readings", "review", "ride", "ride_setup", "rider", "route_picker", "settings",
+const FtpExample := preload("res://ui/dev/ftp_example.gd")
+const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan", "plan_week",
+	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
@@ -86,6 +87,9 @@ func load_scenario(scenario: String) -> void:
 		var recorded := ReplayCore.new("empty")
 		_content.gearing = recorded.state("gearing").gearing
 		recorded.free()
+	if not scenario.begins_with("golden:"):
+		_content.chosen_route = {"route": _shown_route()}
+		_content.route_map = {"map": null}
 	for area in AREAS:
 		_revisions[area] = 1 if _content.has(area) else 0
 
@@ -116,6 +120,13 @@ func object_of(area: String) -> Dictionary:
 ## As after a crash: a ride waits to be decided on.
 func interrupt() -> void:
 	set_area("launch", {"is_ready": true, "unfinished": [_data.unfinished]})
+
+
+## The pedals' battery is getting low, as the rows before a ride say it.
+func low_battery() -> void:
+	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
+	preparation.devices = _data.battery_low.duplicate(true)
+	set_area("preparation", preparation)
 
 
 func services() -> PackedStringArray:
@@ -187,9 +198,15 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			var ride: Variant = _data.reviews.get(str(arguments.id))
 			if ride == null:
 				ride = _just_saved(str(arguments.id))
-			set_area("review", {"open": ride})
+			_set_review({"open": ride})
+		"open_plan_week":
+			_open_plan_week(Format.text(arguments, "date"))
+		"close_plan_week":
+			set_area("plan_week", {"week": null})
+		"annotate_ride":
+			_annotate(str(arguments.id), arguments.annotation)
 		"close_ride":
-			set_area("review", {"open": null})
+			_set_review({"open": null})
 		"prepare_strava_post":
 			set_area("strava_post", {"post": _strava_post(str(arguments.ride_id))})
 		"close_strava_post":
@@ -206,6 +223,11 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("route_picker", {"worlds": null})
 		"choose_route":
 			_choose_route(arguments.world_id, str(arguments.route_id))
+		"open_route_map":
+			set_area("route_map", {"map": _mapped_route(str(arguments.route_id), int(arguments.width_px),
+				int(arguments.height_px))})
+		"close_route_map":
+			set_area("route_map", {"map": null})
 		"delete_course":
 			_remove_route(str(arguments.id))
 		"import_file":
@@ -233,7 +255,7 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 				upload.open.offers = upload.open.offers.filter(
 					func(o: Dictionary) -> bool: return str(o.action) not in ["upload", "keep_here"])
 				upload.open.upload_text = "Waiting to be sent to intervals.icu" if arguments.send else null
-				set_area("review", upload)
+				_set_review(upload)
 		"connect_intervals", "disconnect_intervals":
 			_set_field("sync", "account", "connected" if name_of == "connect_intervals" else "not_connected")
 		"set_setting":
@@ -273,17 +295,42 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("ride", "idle")
 
 
-## The sample post, for this ride: its road is that of a world, its heights are
-## made of that road's shape.
+## The open ride, as both areas that show it have it.
+func _set_review(review: Dictionary) -> void:
+	set_area("review", review)
+	var ride: Variant = review.get("open")
+	set_area("ride_review", {"stage": "open" if ride else "closed", "ride": ride, "problem_text": null})
+
+
+## The week of the followed plan, from whatever plan the area holds.
+func _open_plan_week(date: String) -> void:
+	var plan := object_of("plan")
+	if plan.get("active") is Dictionary:
+		set_area("plan_week", Season.week_state(object_of("calendar"), plan, date))
+
+
+## What he says of the open ride, as the core keeps it and words it.
+func _annotate(id: String, annotation: Dictionary) -> void:
+	var review: Dictionary = _content.review.duplicate(true)
+	if not review.get("open") or str(review.open.id) != id:
+		return
+	var said: String = annotation.keys()[0]
+	var value: Variant = annotation[said]
+	if said == "note":
+		review.open.note_text = str(value)
+	elif said in ["feel", "effort"]:
+		review.open[said + "_text"] = null
+		for offer: Dictionary in review.open[said + "_offers"]:
+			offer.is_chosen = value != null and offer.command.annotate_ride.annotation[said] == value
+			if offer.is_chosen:
+				review.open[said + "_text"] = offer.label if said == "feel" else "%s of 10" % offer.label
+	_set_review(review)
+
+
+## The sample post, for this ride.
 func _strava_post(id: String) -> Dictionary:
 	var post: Dictionary = _data.strava_post.duplicate(true)
 	post.ride_id = id
-	for world: Dictionary in _data.route_worlds:
-		if world.id == "hairpins":
-			var preview: Dictionary = world.routes[0].preview
-			post.map = preview.map.duplicate(true)
-			post.altitudes_m = preview.slices.map(func(slice: Dictionary) -> float:
-				return lerpf(preview.lowest_m, preview.highest_m, slice.from))
 	post.offers = _publication_answers(id, false)
 	return post
 
@@ -310,12 +357,15 @@ func _note_publication(id: String, is_published: bool) -> void:
 		review.open.publication_question = null
 		review.open.publication_state = "published" if is_published else "declined"
 		review.open.publication_text = "Published to Strava" if is_published else "Not published to Strava"
-		set_area("review", review)
+		_set_review(review)
 
 
 ## The ride the recording ends with: the core would ask whether to send it.
 func _just_saved(id: String) -> Dictionary:
 	var ride: Dictionary = _data.reviews.values()[0].duplicate(true)
+	# What he can say of it is for itself too.
+	for offer: Dictionary in ride.feel_offers + ride.effort_offers:
+		offer.command.annotate_ride.id = id
 	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
 		"saved_text": "Saved on this computer · 18:41"}, true)
 	# Its offers are for itself, and what a ride just saved is asked.
@@ -414,11 +464,16 @@ func set_setting(key: String, value: Variant) -> void:
 func _choose(ride: Variant) -> void:
 	var preparation: Dictionary = _content.get("preparation", {}).duplicate(true)
 	if ride is String and ride == "free":
-		preparation.ride = {"kind": "free", "ride_kind": "free", "title": "Free ride", "session": null,
+		preparation.ride = {"kind": "free", "page": "free", "ride_kind": "slope", "title": "Free ride", "session": null,
 			"planned_for": null, "planned_day": null, "planned_date": null, "planned_date_text": null,
 			"protocol": null, "slope_percent": null, "level_percent": null, "workout": null}
 	else:
 		preparation.ride = _data.states.preparation.ride.duplicate(true)
+	# A test has a page of its own; the fixtures have none, so it is the example's.
+	var test: bool = ride is Dictionary and ride.has("ftp_test")
+	if test:
+		preparation.ride.merge({"page": "ftp_test", "protocol": ride.ftp_test, "session": null}, true)
+	preparation.test_page = FtpExample.test_page() if test else null
 	for one: Dictionary in preparation.get("ride_offers", []):
 		if one.command != null:
 			one.is_chosen = var_to_str(one.command.choose.ride) == var_to_str(ride)
@@ -441,6 +496,69 @@ func _routes() -> Array:
 	return _data.get("route_worlds", [])
 
 
+## The worlds' own files, where the interface has them: given as paths, as the
+## core gives them.
+static func _world_file(world_id: String, name_of: String) -> Variant:
+	var path := ProjectSettings.globalize_path("res://world/worlds/%s/%s" % [world_id, name_of])
+	return path if FileAccess.file_exists(path) else null
+
+
+func _with_files(preview: Variant, world_id: Variant) -> Variant:
+	if preview == null or preview.get("backdrop") == null:
+		return preview
+	var seen: Dictionary = preview.duplicate(true)
+	for side in ["dark_path", "light_path"]:
+		seen.backdrop[side] = _world_file(str(world_id), str(seen.backdrop[side]).get_file())
+	if seen.backdrop.dark_path == null or seen.backdrop.light_path == null:
+		seen.backdrop = null
+	return seen
+
+
+## The content of `chosen_route` for what `preparation` has chosen.
+func _shown_route() -> Variant:
+	var place: Dictionary = _content.get("preparation", {}).get("chosen_place", {})
+	for world: Dictionary in _routes():
+		if world.id != place.get("world_id"):
+			continue
+		for route: Dictionary in world.routes:
+			if route.id != place.get("route_id"):
+				continue
+			var own: bool = world.id == null
+			var about: String = world.about_text
+			if own:
+				about = "Your route, without a world" if route.remove != null else \
+					"A flat road, no scenery. Choose a world or one of your routes to see it here."
+			return {"world_id": world.id, "route_id": route.id, "title": route.name if own else world.name,
+				"about_text": about, "picture_path": null if own else _world_file(world.id, "picture.webp"),
+				"preview": _with_files(route.preview, world.id), "problem_text": null}
+	return null
+
+
+## One of the imported routes in a picture of this size, without tiles.
+func _mapped_route(id: String, width: int, height: int) -> Variant:
+	for route: Dictionary in _routes()[0].routes:
+		if route.id != id or route.preview == null or route.preview.track == null:
+			continue
+		var seen: Dictionary = route.preview
+		var bounds := Rect2(Vector2(seen.map[0][0], -seen.map[0][1]), Vector2.ZERO)
+		for point: Array in seen.map:
+			bounds = bounds.expand(Vector2(point[0], -point[1]))
+		var scale_to := 0.86 * minf(width / maxf(bounds.size.x, 1.0), height / maxf(bounds.size.y, 1.0))
+		var size := Vector2(width, height)
+		var spot := func(x: float, y: float) -> Vector2:
+			return (size / 2.0 + (Vector2(x, -y) - bounds.get_center()) * scale_to) / size
+		return {"route_id": id, "name": route.name, "width_px": width, "height_px": height,
+			"line": seen.map.map(func(p: Array) -> Array:
+				var at: Vector2 = spot.call(p[0], p[1])
+				return [at.x, at.y]),
+			"landmarks": seen.landmarks.map(func(one: Dictionary) -> Dictionary:
+				var at: Vector2 = spot.call(one.x, one.y)
+				return {"name": one.name, "left": at.x, "top": at.y}),
+			"tiles": [], "scale_share": 2000.0 * scale_to / width, "scale_text": "2 km", "is_loading": false,
+			"attribution_text": "© OpenStreetMap contributors", "report_url": null, "problem_text": null}
+	return null
+
+
 func _open_routes() -> void:
 	if _routes().is_empty():
 		return
@@ -448,7 +566,10 @@ func _open_routes() -> void:
 	var found := _routes().duplicate(true)
 	for world: Dictionary in found:
 		world.is_chosen = world.id == place.get("world_id")
+		if world.id != null:
+			world.picture_path = _world_file(world.id, "picture.webp")
 		for route: Dictionary in world.routes:
+			route.preview = _with_files(route.preview, world.id)
 			route.is_chosen = world.is_chosen and route.id == place.get("route_id")
 			route.choose.is_chosen = route.is_chosen
 	set_area("route_picker", {"worlds": found})
@@ -462,7 +583,10 @@ func _choose_route(world_id: Variant, route_id: String) -> void:
 			if route.id == route_id:
 				_set_field("preparation", "chosen_place", {"world_id": world_id, "world_name": world.name,
 					"route_id": route_id, "route_name": route.name})
-	_open_routes()
+				set_area("chosen_route", {"route": _shown_route()})
+	# The pickers hear of it only while one is open.
+	if object_of("route_picker").get("worlds") != null:
+		_open_routes()
 
 
 func _remove_route(id: String) -> void:
@@ -499,7 +623,8 @@ func _import_workout(path: String) -> Dictionary:
 	workout.plan = null
 	library.workouts.push_front(workout)
 	set_area("library", library)
-	return {"workout": {"workout": workout.id, "left_out": []}}
+	return {"workout": {"workout": workout.id, "left_out": [],
+		"text": "Imported the workout “%s”." % workout.name}}
 
 
 func _answer_proposal(id: String, how: String) -> void:
@@ -553,7 +678,8 @@ func coach_stops() -> void:
 	system.services_down = [{"service": "chat", "called": "The coach", "name": "The coach",
 		"why": "its chat stopped unexpectedly. Start it again, or close Coach and open it again", "text": why}]
 	set_area("system", system)
-	event.emit("chat", {"failed": {"kind": "not_running", "message": why, "remedy": "restart"}})
+	event.emit("chat", {"trouble": {"kind": "not_running", "text": why, "retry_unix_ms": null, "retry_text": null,
+		"offers": [FixtureChat.offer_of("restart", "Start the coach again")]}})
 
 
 ## The words the core puts beside a snapshot's progress and adherence, for the
@@ -565,7 +691,7 @@ static func _say(live: Dictionary) -> void:
 		"paused_not_pedalling": ["Paused", "You stopped pedalling. Pedal to go on."],
 		"paused_trainer_lost": ["Paused", "The trainer is lost. The clock waits for it."],
 		"finished": ["Workout finished", "Save the ride, or discard it."]}.get(progress)
-	live.standstill = {"title": still[0], "explanation": still[1]} if still else null
+	live.standstill = {"title": still[0], "explanation": still[1], "text": "%s. %s" % still} if still else null
 	live.is_paused = progress.begins_with("paused")
 	var adherence: Variant = live.get("adherence")
 	live.adherence_text = null
@@ -717,8 +843,10 @@ class FixtureChat extends Node:
 		"service": "The coach cannot be reached. Look at your connection and try again.",
 	}
 
-	const REMEDIES := {"not_installed": "install", "not_logged_in": "sign_in", "usage_limit": "wait",
-		"service": "try_again", "no_model": "choose_model", "no_plan": "check_account"}
+	## What the core offers for each, as [action, label]; a limit only passes.
+	const OFFERS := {"not_installed": ["install", "Look again"], "not_logged_in": ["sign_in", "Sign in to Claude"],
+		"service": ["try_again", "Try again"], "no_model": ["choose_model", "Choose another model"],
+		"no_plan": ["check_account", "See your Claude account"]}
 
 	## Seconds between pieces; 0 answers at once.
 	var delay := 0.05
@@ -750,9 +878,11 @@ class FixtureChat extends Node:
 			"cancel_sign_in":
 				_say.call_deferred({"sign_in_ended": {"cancelled": true}})
 			"check_status":
-				var found: Variant = {"ready": {"version": "2.1.357 (Claude Code)"}} if readiness == "ready" \
-					else {"unavailable": _failure(readiness)}
-				_say.call_deferred({"status": found})
+				var state: String = {"ready": "ready", "not_installed": "not_installed",
+					"not_logged_in": "not_signed_in"}.get(readiness, "failed")
+				_say.call_deferred({"connection": {"state": state,
+					"text": "The coach is ready." if state == "ready" else str(FAILURES[readiness]),
+					"version": "2.1.357 (Claude Code)" if state == "ready" else null}})
 			"list":
 				_say.call_deferred({"conversations": [{"id": ID, "title": "This week",
 					"started_at_unix_ms": 1797957000000, "backend_session": null}]})
@@ -773,12 +903,15 @@ class FixtureChat extends Node:
 			return {"sessions": count, "duration": {"s": seconds, "text": text}, "load": load_,
 				"text": "%d sessions · %s · load %d" % [count, text, load_]}
 		var session := func(day: String, title: String, text: String, load_: int, change: String, from: Variant) -> Dictionary:
-			return {"date": "2026-12-26", "day": day, "title": title, "duration": {"s": 3600, "text": text},
+			var facts := [day, change] + ([] if from == null else ["was %s" % from]) + [text, "load %d" % load_]
+			return {"facts_text": " · ".join(PackedStringArray(facts)), "date": "2026-12-26", "day": day, "title": title, "duration": {"s": 3600, "text": text},
 				"load": load_, "change": change, "change_text": "new" if change == "added" else change,
 				"from_day": from}
 		return {"proposal": id, "plan": null,
 			"summary": ["Sessions already done stay as they are."],
 			"weeks": [{"monday": "2026-12-21", "label": "Mon 21 Dec", "phase": "Base",
+				"head_text": "Week of Mon 21 Dec · Base",
+				"change_text": "4 sessions · 7 h 00 · load 325, was 4 sessions · 7 h 15 · load 340",
 				"before": load_of.call(4, 26100, "7 h 15", 340), "after": load_of.call(4, 25200, "7 h 00", 325)}],
 			"sessions": [session.call("Sat 26 Dec", "Sweet spot 3 × 12", "1 h 05", 72, "changed", "Fri 25 Dec"),
 				session.call("Sun 27 Dec", "Long endurance", "2 h 30", 130, "changed", null)],
@@ -787,11 +920,15 @@ class FixtureChat extends Node:
 	func _say(event: Dictionary) -> void:
 		_core.emit_signal("event", "chat", event)
 
+	static func offer_of(action: String, label: String) -> Dictionary:
+		return {"action": action, "label": label, "command": null, "about_text": null, "confirm_text": null,
+			"refused_text": null, "is_advised": false, "is_chosen": false}
+
 	func _failure(kind: String) -> Dictionary:
-		var failure := {"kind": kind, "message": FAILURES[kind], "remedy": REMEDIES[kind]}
-		if kind == "usage_limit":
-			failure.retry_at_unix_ms = 1798010000000
-		return failure
+		var limit := kind == "usage_limit"
+		return {"kind": kind, "text": FAILURES[kind], "retry_unix_ms": 1798010000000 if limit else null,
+			"retry_text": "Wed 23 Dec, 07:53" if limit else null,
+			"offers": [offer_of(OFFERS[kind][0], OFFERS[kind][1])] if kind in OFFERS else []}
 
 	func _message(speaker: String, text: String, proposals := []) -> Dictionary:
 		return {"id": "m%d" % commands.size(), "speaker": speaker, "text": text,
@@ -800,30 +937,24 @@ class FixtureChat extends Node:
 	func _answer(text: String) -> void:
 		var run := _run
 		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}}]
-		var tool := func(name_of: String, call: String, label: String, done: bool) -> Dictionary:
-			var body := {"conversation": ID, "call": call, "tool": name_of, "label": label}
-			if done:
-				body.failed = false
-				if label == "Proposing a change (waiting for you)":
-					body.label = "Proposed a change"
-			else:
-				body.done_label = "Proposed a change" if name_of == "propose" else label
-			return {"tool_finished" if done else "tool_started": body}
+		var tool := func(name_of: String, call: String, state: String, label: String, waiting: Variant = null) -> Dictionary:
+			return {"tool": {"conversation": ID, "call": call, "tool": name_of, "state": state, "text": label,
+				"waiting_text": waiting}}
 		if script_name in FAILURES:
 			events.append({"message": {"conversation": ID, "message": _message("app", FAILURES[script_name])}})
-			events.append({"failed": _failure(script_name)})
+			events.append({"trouble": _failure(script_name)})
 			events.append({"turn_ended": {"conversation": ID, "outcome": "failed", "usage": null}})
 		elif script_name != "quiet":
-			events.append(tool.call("get_calendar", "c1", "Reading your calendar", false))
-			events.append(tool.call("get_calendar", "c1", "Reading your calendar", true))
+			events.append(tool.call("get_calendar", "c1", "running", "Reading your calendar"))
+			events.append(tool.call("get_calendar", "c1", "done", "Reading your calendar"))
 			var words := ANSWER.split(" ")
 			for i in words.size():
 				events.append({"text": {"conversation": ID, "text": words[i] + (" " if i < words.size() - 1 else "")}})
-			events.append(tool.call("propose", "p1", "Proposing a change (waiting for you)", false))
+			events.append(tool.call("propose", "p1", "waiting", "Proposing a change", "Waiting for your answer"))
 			if script_name == "free":
 				events.append(func() -> void: _apply_freely())
 			if script_name != "waiting":
-				events.append(tool.call("propose", "p1", "Proposing a change (waiting for you)", true))
+				events.append(tool.call("propose", "p1", "done", "Proposed a change"))
 				events.append({"message": {"conversation": ID, "message": _message("coach", ANSWER, [FREE if script_name == "free" else PROPOSAL])}})
 				events.append({"turn_ended": {"conversation": ID, "outcome": "answered", "usage": null}})
 		for piece in events:

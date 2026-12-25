@@ -1,20 +1,26 @@
 extends Screen
-## Before the ride: what is about to be ridden, the devices, the few options and
-## Start. Reads the `preparation` area.
+## Before the ride: what is about to be ridden on the left (the workout, or for
+## a free ride the chosen world and route), and on the right the devices, the
+## options and Start. Reads `preparation` and `chosen_route`.
 
 
 func watched() -> Array[String]:
-	return ["preparation"]
+	return ["preparation", "chosen_route"]
 
 
 func layout_key() -> String:
 	var width := "narrow" if size.x < Tokens.ONE_COLUMN else "wide"
-	# In a short window Start comes first, so that it is never out of sight.
-	return width + (" short" if size.y < 640 else "")
+	# The column fits from about this height on.
+	return width + (" short" if size.y < 600 else "")
 
 
 func escape() -> void:
 	shell.go("home")
+
+
+## The map of the streets is closed when the page is not looked at.
+func _exit_tree() -> void:
+	StreetMap.close(core)
 
 
 func compose() -> Control:
@@ -22,10 +28,16 @@ func compose() -> Control:
 	if preparation.is_empty():
 		return UI.margin(UI.label("Waiting for the core…", "Muted"), 24, 24)
 	var narrow := layout_key().begins_with("narrow")
-	var left := _ride(preparation)
-	var right := UI.vbox(16, [_devices(preparation), _options(preparation), _start(preparation)])
+	var route: Variant = core.object("chosen_route").get("route")
+	var free := PreRideColumn.is_free(preparation)
+	if not (free and route != null and _is_on_the_streets(route)):
+		StreetMap.close(core)
+	var left := _place(route) if free and route != null else _ride(preparation)
+	var right := PreRideColumn.new(preparation, route, core, shell.is_ready_for_commands())
+	right.devices_wanted.connect(func() -> void: shell.go("devices"))
+	right.picker_wanted.connect(open_picker)
 	if layout_key().ends_with("short"):
-		right.move_child(right.get_child(2), 0)
+		right.start_first()
 	var columns: BoxContainer = BoxContainer.new()
 	columns.vertical = narrow
 	columns.add_theme_constant_override("separation", 24)
@@ -35,16 +47,47 @@ func compose() -> Control:
 		columns.move_child(right, 0)
 	if not narrow:
 		right.custom_minimum_size.x = 360
-		left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var scroll := UI.scroll(UI.margin(columns, 24, 24))
+		# The place takes the page's height; a workout stands at its top.
+		left.size_flags_vertical = Control.SIZE_EXPAND_FILL if free else Control.SIZE_SHRINK_BEGIN
+	var page := UI.margin(columns, 24, 24)
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var scroll := UI.scroll(page)
 	scroll.set_meta("scroll_key", "page")
 	return scroll
 
 
-func _ride(preparation: Dictionary) -> Control:
+static func _is_on_the_streets(route: Dictionary) -> bool:
+	return route.world_id == null and route.preview != null and route.preview.track != null
+
+
+func _place(route: Dictionary) -> Control:
+	var view := ChosenRouteView.new(route, core)
+	view.world_wanted.connect(open_picker.bind(WorldPicker))
+	view.route_wanted.connect(open_picker.bind(RoutePicker))
+	view.map_wanted.connect(open_map.bind(route))
+	return UI.vbox(8, [_back(), UI.expand_down(view)])
+
+
+func _back() -> Control:
 	var back := UI.button("‹ Calendar", "Back", func() -> void: shell.go("home"))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return back
+
+
+func _ride(preparation: Dictionary) -> Control:
+	# The tests of FTP have their own page, which brings its way back.
+	var test_page: Variant = preparation.get("test_page")
+	if test_page is Dictionary:
+		const FtpChoice := preload("res://ui/screens/ftp/ftp_choice.gd")
+		var popup := preload("res://ui/components/ride_popup.gd")
+		var tests := FtpChoice.new(test_page, core.object("rider").get("past_tests", []),
+			size.x < Tokens.NARROW, size.y < 660.0)
+		tests.back_wanted.connect(func() -> void: shell.go("home"))
+		tests.command_wanted.connect(shell.carry_out)
+		tests.ride_wanted.connect(func(id: String) -> void: popup.open(shell, core, id))
+		return tests
+	var back := _back()
 	var ride: Variant = preparation.get("ride")
 	if not ride:
 		return UI.vbox(8, [back, UI.label("Nothing chosen", "H1"),
@@ -52,9 +95,7 @@ func _ride(preparation: Dictionary) -> Control:
 	var workout: Variant = ride.get("workout")
 	var facts := PackedStringArray()
 	if workout:
-		facts.append(Format.span(workout.duration))
-		if workout.get("load") != null:
-			facts.append("estimated load " + Format.whole(workout.load))
+		facts.append(str(workout.facts_text))
 	if ride.get("planned_date_text"):
 		facts.append("planned for " + ride.planned_date_text)
 	var head := UI.vbox(8, [back, UI.paragraph(ride.title, "H1", 1.2), UI.paragraph(" · ".join(facts), "Muted")])
@@ -84,59 +125,25 @@ func _ride(preparation: Dictionary) -> Control:
 	return box
 
 
-func _devices(preparation: Dictionary) -> Control:
-	var rows := UI.vbox(0, [UI.caps("Devices")])
-	for entry in preparation.get("devices", []):
-		var name_text := str(entry.role_text)
-		if entry.get("device"):
-			name_text += " · " + entry.device
-		var name_label := UI.paragraph(name_text, "", 1.3)
-		name_label.add_theme_font_override("font", Fonts.face("medium"))
-		var words := UI.vbox(3, [name_label, UI.paragraph(str(entry.text), "SmallMuted", 1.3)])
-		UI.expand(words)
-		var known := shell.is_ready_for_commands()
-		var connection: Variant = entry.get("connection") if known else null
-		var state := UI.label(Format.text(entry, "readiness_text") if known else "", "SmallMuted")
-		if connection == "connected":
-			state.add_theme_color_override("font_color", Tokens.c("good"))
-		var row := UI.hbox(14, [DeviceStatus.dot_of(connection, 10), words, state])
-		rows.add_child(UI.margin(row, 0, 14))
-		rows.add_child(UI.rule())
-	var change := UI.button("Change devices", "", func() -> void: shell.go("devices"))
-	change.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	rows.add_child(UI.margin(change, 0, 12, 0, 0))
-	return UI.panel("CardRoomy", rows)
+## Shows the road's map large over the page.
+func open_map(route: Dictionary) -> void:
+	var large := LargeMap.new(route, core, get_viewport_rect().size)
+	var layer := Popover.new(large, large.width)
+	large.done.connect(shell.close_popover)
+	var proxy := core
+	var tree := get_tree()
+	layer.closed.connect(func() -> void:
+		StreetMap.hand_back(proxy, tree)
+		if is_instance_valid(self):
+			_back_to_map.call_deferred())
+	shell.open_popover(layer)
 
 
-## Where to ride: a row for the world and one for the route, each opens its
-## picker. The words are the core's `chosen_place`.
-func _road(preparation: Dictionary) -> Control:
-	var place := CoreTypes.ChosenPlace.new(preparation.chosen_place)
-	var course: Variant = preparation.get("course")
-	var facts := "" if course == null else "%s · %s ↑" % [Format.km(course.length_m),
-		Format.whole(course.ascent_m, "m")]
-	return UI.vbox(8, [_place_row("world", "World", place.world_name, "", WorldPicker),
-		_place_row("route", "Route", place.route_name, facts, RoutePicker)])
-
-
-func _place_row(key: String, name_of: String, value: String, facts: String, picker: GDScript) -> Button:
-	var chosen := UI.label(value, "")
-	chosen.add_theme_font_override("font", Fonts.face("medium"))
-	chosen.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	chosen.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.expand(chosen)
-	var line := UI.hbox(10, [UI.label(name_of), chosen])
-	if facts:
-		line.add_child(UI.label(facts, "SmallMuted"))
-	line.add_child(UI.label("›", "Muted"))
-	var inside := UI.margin(line, 12, 0)
-	inside.set_anchors_preset(Control.PRESET_FULL_RECT)
-	WorldPicker._let_through(inside)
-	var row := UI.button("", "Choice", open_picker.bind(picker))
-	row.set_meta("focus_key", key)
-	row.disabled = not shell.is_ready_for_commands()
-	row.add_child(inside)
-	return row
+## The keyboard returns to where it was.
+func _back_to_map() -> void:
+	var cover := find_child("Open map", true, false) as Button
+	if cover and cover.is_visible_in_tree():
+		cover.grab_focus()
 
 
 ## Opens a picker over the page; the core fills it while it is open.
@@ -148,64 +155,3 @@ func open_picker(kind: GDScript) -> void:
 	layer.closed.connect(func() -> void: proxy.act("close_routes"))
 	shell.open_popover(layer)
 	core.act("open_routes")
-
-
-func _options(preparation: Dictionary) -> Control:
-	var sources: Array = []
-	var chosen := ""
-	for one: Dictionary in preparation.get("power_offers", []):
-		var source := str(one.command.choose_power_source.source)
-		sources.append([source, str(one.label)])
-		if one.is_chosen:
-			chosen = source
-	var power := Segmented.new(sources, chosen)
-	power.chosen.connect(func(value: String) -> void: core.act("choose_power_source", {"source": value}))
-	var percent := int(preparation.intensity_percent)
-	var intensity := Stepper.new("intensity", str(percent), "intensity", "%", false)
-	intensity.stepped.connect(func(direction: int) -> void:
-		core.act("choose_intensity", {"percent": percent + direction}))
-	var rows: Array = [
-		_option("Mode", UI.label(_mode(preparation.get("ride")), "Muted")),
-		_option("Power measured by", power),
-		_option("Intensity", intensity),
-	]
-	rows.append(_road(preparation))
-	return UI.card("Options", rows, 14, "CardRoomy")
-
-
-func _option(name_of: String, control: Control) -> Control:
-	var label := UI.label(name_of)
-	UI.expand(label)
-	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var row := UI.flow(12, [label, control])
-	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return row
-
-
-func _mode(ride: Variant) -> String:
-	return Format.text(ride, "kind_text", Format.DASH) if ride else Format.DASH
-
-
-func _start(preparation: Dictionary) -> Control:
-	var box := UI.vbox(10)
-	for sentence in preparation.get("missing", []):
-		var line := UI.paragraph(str(sentence), "", 1.45)
-		line.add_theme_color_override("font_color", Tokens.c("warning"))
-		box.add_child(line)
-	for sentence in preparation.get("remarks", []):
-		box.add_child(UI.paragraph(str(sentence), "", 1.45))
-	if preparation.get("failure_text"):
-		var failure := UI.paragraph(str(preparation.failure_text), "")
-		failure.add_theme_color_override("font_color", Tokens.c("bad_text"))
-		box.add_child(failure)
-	var start := UI.button("Start", "Primary", func() -> void: core.act("start_ride"), 56)
-	start.add_theme_font_size_override("font_size", 18)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var fill := Tokens.c("accent" if state in ["normal", "disabled"] else "accent_hover")
-		if state == "disabled":
-			fill.a = 0.4
-		start.add_theme_stylebox_override(state, ThemeBuilder.box(fill, Color.TRANSPARENT, 10))
-	var offer: Variant = preparation.get("start_offer")
-	start.disabled = offer == null or offer.refused_text != null or not shell.is_ready_for_commands()
-	box.add_child(start)
-	return box

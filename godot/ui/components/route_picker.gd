@@ -2,7 +2,7 @@ class_name RoutePicker
 extends Picker
 ## Which route to ride in the chosen world, or without one: the routes on the
 ## left, the selected one on the right. Without a world the rider's own are
-## among them; he imports a GPX file at the foot of the list and removes one
+## among them; he imports GPX files at the foot of the list and removes one
 ## with the core's offer, which asks first.
 
 const LIST := 330.0
@@ -15,6 +15,7 @@ var _remove: MarginContainer
 ## The routes there were, so that an imported one is selected when it comes.
 var _known: Array = []
 var file_dialog: FileDialog
+var _imports := ImportRun.new()
 
 
 func _init(in_shell: Shell) -> void:
@@ -67,7 +68,7 @@ func compose(_place: Variant) -> void:
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := UI.vbox(8, [list])
 	if none:
-		var bring := UI.button("Import a GPX file…", "", ask_for_file)
+		var bring := UI.button("Import GPX files…", "", ask_for_file)
 		bring.disabled = not shell.is_ready_for_commands()
 		left.add_child(bring)
 	else:
@@ -85,7 +86,7 @@ func _row(one: CoreTypes.RouteChoice) -> Button:
 	var title := UI.label(one.name, "Lead")
 	title.clip_text = true
 	title.add_theme_font_size_override("font_size", Tokens.size("body"))
-	var facts := "" if one.preview == null else "%s · %s ↑" % [one.preview.length_text, one.preview.ascent_text]
+	var facts := "" if one.preview == null else one.preview.facts_text
 	var from := UI.label(one.source_text, "TinyMuted")
 	var column := UI.vbox(1, [title, UI.hbox(8, [UI.label(facts, "SmallMuted"), UI.spacer(), from])])
 	var inside := UI.margin(column, 12, 6)
@@ -111,16 +112,23 @@ func _show_route() -> void:
 		_preview.add_child(words)
 		return
 	var map := RouteMap.of(seen)
-	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_preview.add_child(map)
-	_preview.add_child(RouteProfile.new(seen))
-	var per_lap := " per lap" if seen.is_loop else ""
-	var figures := UI.hbox(12)
-	for pair: Array in [[seen.length_text, "distance" + per_lap], [seen.ascent_text, "climbing" + per_lap],
-			[seen.highest_text, "highest point"], ["%d %%" % roundi(seen.steepest_percent), "steepest 100 m"],
-			[str(seen.climb_count), "climb" if seen.climb_count == 1 else "climbs"]]:
-		figures.add_child(UI.expand(UI.vbox(0, [UI.label(pair[0], "Title"), UI.label(pair[1], "TinyMuted")])))
-	_preview.add_child(figures)
+	var profile := RouteProfile.new(seen)
+	profile.named.connect(map.name_first)
+	var figures: Array = []
+	for figure in seen.figures:
+		figures.append(UI.vbox(0, [UI.label(figure.text, "Title"), UI.label(figure.name, "TinyMuted")]))
+	# A world's map is as wide as its road asks, its picture in the rest.
+	var picture: ImageTexture = null
+	if seen.backdrop != null and world().picture_path != null:
+		picture = RouteMap.picture_of(str(world().picture_path))
+	var top: Control = map if picture == null else MapPanes.new(map, MapPanes.picture(picture))
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview.add_child(top)
+	_preview.add_child(profile)
+	var row := UI.hbox(12)
+	for figure: Control in figures:
+		row.add_child(UI.expand(figure))
+	_preview.add_child(row)
 	if one.reach != null:
 		_preview.add_child(UI.paragraph(one.reach.text, ""))
 	if one.about_text != null:
@@ -164,18 +172,17 @@ func steps(key: Key) -> int:
 	return 0
 
 
-## The computer's own file dialog, for a GPX file.
+## The computer's own file dialog, for GPX files.
 func ask_for_file() -> void:
 	if file_dialog == null:
-		file_dialog = UI.file_dialog("Import a GPX file",
-			PackedStringArray(["*.gpx, *.GPX ; GPX routes"]), import_file)
+		file_dialog = UI.files_dialog("Import GPX files",
+			PackedStringArray(["*.gpx, *.GPX ; GPX routes"]), import_files)
 		add_child(file_dialog)
 	file_dialog.popup_centered(Vector2i(800, 560))
 
 
-func import_file(path: String) -> void:
-	var proxy := core
-	var result: Dictionary = await proxy.act("import_file", {"path": path})
-	if not result.get("ok", false):
-		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The file could not be imported.")))
+## Each file is one command of the core's; a refused one is said in a notice with
+## its name, and the last route to come in is the one selected.
+func import_files(paths: PackedStringArray) -> void:
+	_imports.says_every_refusal = true
+	_imports.start(core, paths)

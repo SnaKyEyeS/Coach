@@ -62,7 +62,7 @@ func test_a_conversation_that_is_too_long_offers_a_new_one() -> void:
 	var panel := load("res://ui/screens/home/coach_panel.gd") as GDScript
 	var made: Control = panel.new(stage.core, stage.shell.chat)
 	var shown: Control = made._failure({"who": "app", "text": "Too many tool calls.", "kind": "too_much",
-		"remedy": "new_conversation"}, true)
+		"offers": [stage.fixture._chat.offer_of("begin_anew", "Start a new conversation")]}, true)
 	var buttons := shown.find_children("*", "Button", true, false)
 	equal(buttons.map(func(b: Button) -> String: return b.text), ["Start a new conversation"], "one button")
 	stage.fixture._chat.commands.clear()
@@ -135,7 +135,7 @@ func test_a_card_shows_what_would_be_accepted() -> void:
 	var stage := await open()
 	var card := ProposalPanel.new({"id": "p", "status": "pending", "warnings": ["That day has passed."],
 		"changes": [], "lines": [{"text": "Sweet spot changes: its notes", "workout": null,
-			"fields": [{"name": "Notes", "before": "easy", "after": null}]}]}, "coach")
+			"fields": [{"name": "Notes", "before": "easy", "after": null, "text": "Notes: easy → nothing"}]}]}, "coach")
 	stage.shell.add_child(card)
 	await stage.frames(2)
 	var texts := card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)

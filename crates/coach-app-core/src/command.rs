@@ -189,6 +189,10 @@ pub enum Command {
     ExportPlan {
         id: Id<Plan>,
     },
+    OpenPlanWeek {
+        date: Option<Date>,
+    },
+    ClosePlanWeek,
     ArchivePlan {
         id: Id<Plan>,
         is_archived: bool,
@@ -559,6 +563,8 @@ impl App {
                 self.answer(self.plan_overview(id), |p| Answer::Plan(p.map(Box::new)))
             }
             C::ExportPlan { id } => self.answer(self.export_plan(id), Answer::Text),
+            C::OpenPlanWeek { date } => self.answer(self.open_plan_week(date), done),
+            C::ClosePlanWeek => self.answer(self.close_plan_week(), done),
             C::ArchivePlan { id, is_archived } => {
                 self.answer(self.archive_plan(id, is_archived), done)
             }

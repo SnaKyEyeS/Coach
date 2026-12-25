@@ -44,6 +44,12 @@ func test_mockup_states_have_the_golden_shapes() -> void:
 	states.live_ride = {"ride": mockup.replay[0].live}
 	states.review = {"open": mockup.reviews.values()[0]}
 	states.strava_post = {"post": mockup.strava_post}
+	# A road of a world and one of the rider's own, as the fixture core shows them.
+	for world: Dictionary in mockup.route_worlds:
+		for route: Dictionary in world.routes:
+			if route.preview != null and states.get("chosen_route") == null:
+				states.chosen_route = {"route": {"world_id": world.id, "route_id": route.id, "title": route.name,
+					"about_text": "", "picture_path": null, "preview": route.preview, "problem_text": null}}
 	for area in states:
 		var examples := []
 		for key in golden:

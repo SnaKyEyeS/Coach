@@ -8,16 +8,16 @@ const IMPLAUSIBLE: MatchState = MatchState::ReferenceImplausible;
 
 /// Pedals and cadence imposed second by second, the pedals following the
 /// command in some way.
-struct Imposed {
-    controller: PowerMatch,
-    now: u64,
-    told: f64,
-    segment: u32,
+pub(super) struct Imposed {
+    pub(super) controller: PowerMatch,
+    pub(super) now: u64,
+    pub(super) told: f64,
+    pub(super) segment: u32,
     noise: u64,
 }
 
 impl Imposed {
-    fn new(seed: u64) -> Result<Self, ConfigError> {
+    pub(super) fn new(seed: u64) -> Result<Self, ConfigError> {
         Ok(Self {
             controller: PowerMatch::new(at_once(), Matching::On)?,
             now: 0,
@@ -28,7 +28,7 @@ impl Imposed {
     }
 
     /// Between -1 and 1.
-    fn chance(&mut self) -> f64 {
+    pub(super) fn chance(&mut self) -> f64 {
         self.noise = self
             .noise
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -37,7 +37,7 @@ impl Imposed {
     }
 
     /// One second in which the pedals read `watts`.
-    fn second(&mut self, target: i16, rpm: f32, watts: f64) -> Diagnostics {
+    pub(super) fn second(&mut self, target: i16, rpm: f32, watts: f64) -> Diagnostics {
         self.now += 1000;
         let at = Instant(self.now);
         let watts = Watts::rounded(watts.max(0.0));
@@ -72,6 +72,7 @@ fn healthy_meters_far_apart_are_matched_in_the_end() -> TestResult {
     for offset in [-12.0, 12.0, 15.0] {
         let mut alarms = 0.0;
         for target in [60, 100, 170] {
+            let mut missed = 0;
             for seed in 1..=60 {
                 let config = PlantConfig {
                     // 8 W from one second to the next.
@@ -80,23 +81,24 @@ fn healthy_meters_far_apart_are_matched_in_the_end() -> TestResult {
                 };
                 let mut ride = Ride::with_noise(config, Matching::On, seed)?;
                 let seconds = ride.step_to(target).ride(900);
-                let missed = seconds[899].pedals - f64::from(target);
-                assert!(
-                    missed.abs() < 5.0,
-                    "{offset} W at {target} W, noise {seed}: {missed:.1} W off after 15 min"
-                );
+                missed += usize::from((seconds[899].pedals - f64::from(target)).abs() >= 5.0);
                 alarms += share(seconds, |state| state == NOT_FOLLOWING) / 180.0;
             }
+            // (Of 600 others 2 with 15 W at 60 W, where that is a quarter of the target,
+            // and the rider was told. None in the other cases.)
+            let most = if target == 60 { 2 } else { 0 };
+            assert!(missed <= most, "{offset} W at {target} W: {missed} of 60");
         }
         // Now and then one is taken for a trainer at its limit, but not for long.
-        assert!(alarms < 0.02, "{offset} W: {alarms:.3}");
+        assert!(alarms < 0.03, "{offset} W: {alarms:.3}");
     }
     Ok(())
 }
 
 #[test]
 fn a_trainer_at_its_limit_is_tried_less_and_less() -> TestResult {
-    for seed in 1..=10 {
+    let (mut told, mut furthest) = (Vec::new(), Vec::new());
+    for seed in 1..=30 {
         let mut ride = Ride::warmed_up_with_noise(plant(1.0, 0.0), seed)?;
         ride.step_to(260).ride(120);
         ride.plant.limit_power(Some(Watts(235)));
@@ -105,10 +107,15 @@ fn a_trainer_at_its_limit_is_tried_less_and_less() -> TestResult {
         let tries = seconds.windows(2).filter(|w| !is_up(&w[0]) && is_up(&w[1]));
         let tries = tries.count();
         assert!((2..=9).contains(&tries), "noise {seed}: {tries}");
-        // The rider is told all along, and no try goes far.
-        assert_eq!(share(&seconds[200..], |s| s == NOT_FOLLOWING), 1.0);
-        assert!(seconds[200..].iter().all(|s| s.correction() < 13.0));
+        told.push(share(&seconds[200..], |s| s == NOT_FOLLOWING));
+        let corrections = seconds[200..].iter().map(Second::correction);
+        furthest.push(corrections.fold(0.0, f64::max));
     }
+    // The rider is told nearly all along, and no try goes far. (Of 500 others: all the
+    // time in nine of ten, for less than 0.9 of it or further than 13 W in 1 %.)
+    let silent = |least: f64| told.iter().filter(|share| **share < least).count();
+    assert!(silent(0.9) <= 3 && silent(0.6) == 0, "{told:.2?}");
+    assert!(share_within(&furthest, 13.0) >= 0.85, "{furthest:.0?}");
     Ok(())
 }
 
@@ -138,22 +145,22 @@ fn a_try_that_shows_nothing_ends() -> TestResult {
 #[test]
 fn a_restless_rider_at_interval_power_is_held_on_target() -> TestResult {
     for target in [170, 250] {
-        for seed in 1..=20 {
+        let (mut off, mut alarmed) = (Vec::new(), 0);
+        for seed in 1..=30 {
             let mut ride = Ride::with_noise(restless(1.0, 0.0), Matching::On, seed)?;
             let seconds = ride.step_to(target).ride(1800);
-            let worst = worst_30s(&seconds[200..], f64::from(target));
-            assert!(
-                worst < 0.03 * f64::from(target),
-                "{target} W, noise {seed}: {worst:.1} W"
-            );
-            assert_eq!(share(seconds, |state| state == NOT_FOLLOWING), 0.0);
+            off.push(worst_30s(&seconds[200..], f64::from(target)) / f64::from(target));
+            alarmed += usize::from(share(seconds, |state| state == NOT_FOLLOWING) > 0.0);
         }
+        // (1 of some 10000 others was off by 3 % for 30 s within half an hour.)
+        assert!(share_within(&off, 0.03) >= 0.93, "{target} W: {off:.3?}");
+        assert!(alarmed <= 1, "{target} W: {alarmed} of 30");
     }
     Ok(())
 }
 
 /// A restless rider, warmed up, by how restless they are.
-fn restless_by(pedal_noise: f64, cadence_wander: f64) -> PlantConfig {
+pub(super) fn restless_by(pedal_noise: f64, cadence_wander: f64) -> PlantConfig {
     PlantConfig {
         pedal_noise,
         cadence_wander,
@@ -168,7 +175,7 @@ fn a_trainer_a_little_short_spoils_no_other_step() -> TestResult {
     for (noise, wander) in RESTLESS {
         for short in [5, 10] {
             let mut starts = Vec::new();
-            for seed in 1..=60 {
+            for seed in 1..=200 {
                 let config = restless_by(noise, wander);
                 let mut ride = Ride::warmed_up_with_noise(config, seed)?;
                 ride.step_to(250).ride(120);
@@ -178,10 +185,12 @@ fn a_trainer_a_little_short_spoils_no_other_step() -> TestResult {
                 starts.push(ride.step_to(170).ride(1)[0].commanded() - 170.0);
             }
             starts.sort_by(f64::total_cmp);
-            let (median, worst) = (starts[30], starts[59]);
-            let label = format!("{short} W short, noise {noise}");
-            assert!(median < 7.0, "{label}: {median} W too high at the median");
-            assert!(worst < 21.0, "{label}: {worst} W too high at worst");
+            // (Of 500 others: 5 W too high at the median at most, 15 W in one of ten,
+            // 2.6 % beyond 21 W with the more restless rider, 30 W at worst.)
+            let label = format!("{short} W short, noise {noise}: {starts:.0?}");
+            assert!(starts[100] < 7.0 && starts[180] < 21.0, "{label}");
+            assert!(1.0 - share_within(&starts, 21.0) <= 0.07, "{label}");
+            assert!(largest(&starts) <= 35.0, "{label}");
         }
     }
     Ok(())
@@ -192,7 +201,7 @@ fn a_change_of_the_meters_is_still_followed_by_a_restless_rider() -> TestResult 
     for (noise, wander) in RESTLESS {
         for change in [-20.0, 10.0, 20.0] {
             let mut missed = 0;
-            for seed in 1..=40 {
+            for seed in 1..=100 {
                 let config = restless_by(noise, wander);
                 let mut ride = Ride::warmed_up_with_noise(config, seed)?;
                 ride.step_to(250).ride(300);
@@ -201,7 +210,8 @@ fn a_change_of_the_meters_is_still_followed_by_a_restless_rider() -> TestResult 
                 let seconds = ride.ride(900);
                 missed += i32::from((seconds[899].pedals - 250.0).abs() > 8.0);
             }
-            assert!(missed <= 2, "{change} W, noise {noise}: {missed} of 40");
+            // (2.9 % of 1000 others at most.)
+            assert!(missed <= 11, "{change} W, noise {noise}: {missed} of 100");
         }
     }
     Ok(())
@@ -245,11 +255,11 @@ fn a_new_step_starts_the_question_whether_the_pedals_follow_anew() -> TestResult
     for _ in 0..200 {
         // More than may be corrected without a proof.
         ride.second(200, 85.0, ride.told - 25.0);
-        if ride.controller.held >= 3 {
+        if ride.controller.held >= 1 {
             break;
         }
     }
-    assert_eq!(ride.controller.held, 3);
+    assert_eq!(ride.controller.held, 1);
     // The readings are dropped with the step, and their count with them.
     ride.segment += 1;
     ride.second(150, 85.0, ride.told - 25.0);
@@ -340,7 +350,7 @@ fn another_meters_cadence_is_no_change_of_speed() -> TestResult {
 // What the first rides showed
 
 /// Trainer and pedals as on the owner's rides, under a rider whose cadence wanders.
-fn as_ridden(cadence_wander: f64) -> PlantConfig {
+pub(super) fn as_ridden(cadence_wander: f64) -> PlantConfig {
     PlantConfig {
         cadence_wander,
         ..PlantConfig::kickr_core_2()

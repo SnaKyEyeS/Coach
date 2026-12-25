@@ -1,9 +1,10 @@
 class_name RouteMap
 extends Control
-## A road seen from above, north up: its line, where it starts, and for a road
-## somewhere on Earth a scale. It is drawn so that map tiles can sit under the
-## line later (`_draw_ground`). Without a place to show, contour lines can stand
-## around it.
+## A road seen from above, north up: its line, where it starts, and a scale
+## where the length of its unit is known. A world's own map lies under the line
+## (`backdrop`): the road is fitted to the control, the picture laid by its edges
+## and clipped, and its paper colour fills what it does not reach. Without one
+## the line stands on the plain ground, and contour lines can stand around it.
 
 ## Room left around the line.
 const PADDING := 18.0
@@ -22,33 +23,58 @@ var metres_per_unit := 0.0
 var line := 2.5
 ## The places named along the road.
 var landmarks: Array[CoreTypes.Landmark] = []
+## The world's map under the road, or null.
+var backdrop: CoreTypes.MapBackdrop
+
+## See `name_first`.
+var _first := PackedStringArray()
+
+## The pictures read so far, by path: a page is made anew at every change.
+static var _pictures := {}
 
 
 func _init(road_points: Array = [], with_contours := false) -> void:
 	points = road_points
 	contours = with_contours
 	clip_contents = true
+	# A small card shrinks a world's map several times.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(40, 40)
 	resized.connect(queue_redraw)
 
 
-## The road of a preview: its map, and the scale its place on Earth gives.
+## The road of a preview, with its places and, in a world, its map.
 static func of(preview: CoreTypes.RoutePreview) -> RouteMap:
 	var map := RouteMap.new(preview.map)
 	map.landmarks = preview.landmarks
-	var track := preview.track
-	if track != null and preview.map.size() > 1:
-		var west_to_east: float = (track.east - track.west) * 111320.0 \
-			* cos(deg_to_rad((track.north + track.south) / 2.0))
-		var lowest := INF
-		var highest := -INF
-		for point: Array in preview.map:
-			lowest = minf(lowest, point[0])
-			highest = maxf(highest, point[0])
-		if highest - lowest > 0.01:
-			map.metres_per_unit = west_to_east / (highest - lowest)
+	map.backdrop = preview.backdrop
+	map.metres_per_unit = preview.map_unit_m
 	return map
+
+
+## How wide the control is when the road fills this height of it: as wide as
+## the world's map is then drawn, or the road where there is none.
+func width_for(height: float) -> float:
+	if points.size() < 2:
+		return height
+	var lowest := Vector2(points[0][0], points[0][1])
+	var highest := lowest
+	for point: Array in points:
+		lowest = lowest.min(Vector2(point[0], point[1]))
+		highest = highest.max(Vector2(point[0], point[1]))
+	var scale_to := (height - PADDING * 2.0) / maxf(highest.y - lowest.y, 1e-6)
+	if backdrop == null:
+		return (highest.x - lowest.x) * scale_to + PADDING * 2.0
+	return (backdrop.east - backdrop.west) * scale_to
+
+
+## The places whose names come first where not all fit: those that are named
+## elsewhere on the page.
+func name_first(names: PackedStringArray) -> void:
+	if names != _first:
+		_first = names
+		queue_redraw()
 
 
 ## The points where they are drawn: the whole road inside, its shape kept.
@@ -72,9 +98,48 @@ func _to_screen() -> Transform2D:
 	return Transform2D(0.0, Vector2.ONE * scale_to, 0.0, size / 2.0 - bounds.get_center() * scale_to)
 
 
-## The background: a plain ground; tiles will go here.
+## The colour the line and its names stand on.
+func ground() -> Color:
+	if backdrop == null:
+		return Tokens.c("bg")
+	return Color(backdrop.dark_paper if Tokens.dark else backdrop.light_paper)
+
+
+## The background: a plain ground, or the world's map on its paper.
 func _draw_ground() -> void:
-	Draw.rounded(self, Rect2(Vector2.ZERO, size), Tokens.c("bg"), 6.0)
+	Draw.rounded(self, Rect2(Vector2.ZERO, size), ground(), 6.0)
+	if backdrop == null or points.size() < 2:
+		return
+	var picture := picture_of(backdrop.dark_path if Tokens.dark else backdrop.light_path)
+	if picture == null:
+		return
+	var at := backdrop_rect()
+	# What of the pane the picture covers, with the pane's round corners.
+	var covered := PackedVector2Array([at.position, Vector2(at.end.x, at.position.y), at.end,
+		Vector2(at.position.x, at.end.y)])
+	for part in Geometry2D.intersect_polygons(Draw.rounded_points(Rect2(Vector2.ZERO, size), 6.0), covered):
+		var shares := PackedVector2Array()
+		for point in part:
+			shares.append((point - at.position) / at.size)
+		draw_colored_polygon(part, Color.WHITE, shares, picture)
+
+
+## Where the whole of the world's map lies, in the control's coordinates.
+func backdrop_rect() -> Rect2:
+	var to_screen := _to_screen()
+	var from := to_screen * Vector2(backdrop.west, -backdrop.north)
+	return Rect2(from, to_screen * Vector2(backdrop.east, -backdrop.south) - from)
+
+
+## A picture of a world as a texture with mipmaps; null if it cannot be read.
+static func picture_of(path: String) -> ImageTexture:
+	if not _pictures.has(path):
+		var image := WorldPicker._read(path)
+		if image == null:
+			return null
+		image.generate_mipmaps()
+		_pictures[path] = ImageTexture.create_from_image(image)
+	return _pictures[path]
 
 
 func _draw() -> void:
@@ -92,27 +157,31 @@ func _draw() -> void:
 				around.append(middle + (point - middle) * ring)
 			around.append(around[0])
 			draw_polyline(around, Color(Tokens.c("muted"), 0.3), 1.0, true)
-	draw_polyline(road, Color(Tokens.c("bg"), 0.9), line + 3.0, true)
+	draw_polyline(road, Color(ground(), 0.9), line + 3.0, true)
 	draw_polyline(road, Tokens.c("accent"), line, true)
-	draw_circle(road[0], line + 2.5, Tokens.c("bg"), true, -1.0, true)
+	draw_circle(road[0], line + 2.5, ground(), true, -1.0, true)
 	draw_circle(road[0], line + 2.5, Tokens.c("text"), false, 2.0, true)
 	_draw_landmarks()
 	if metres_per_unit > 0.0:
 		_draw_scale(road)
 
 
-## A dot for each place and its name beside it, towards the inside; a name that
-## would cover another is left out.
+## A dot for each place and its name beside it, towards the inside; a place
+## whose name would cover another, or the start, is left out.
 func _draw_landmarks() -> void:
 	if landmarks.is_empty():
 		return
 	var to_screen := _to_screen()
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
-	var taken: Array[Rect2] = []
-	for one in landmarks:
+	var start := to_screen * Vector2(points[0][0], -points[0][1])
+	var taken: Array[Rect2] = [Rect2(start, Vector2.ZERO).grow(line + 3.0)]
+	# In the order along the road, those of `name_first` before the others.
+	var ordered := landmarks.filter(func(one: CoreTypes.Landmark) -> bool: return _first.has(one.name))
+	ordered.append_array(landmarks.filter(
+		func(one: CoreTypes.Landmark) -> bool: return not _first.has(one.name)))
+	for one: CoreTypes.Landmark in ordered:
 		var at := to_screen * Vector2(one.x, -one.y)
-		draw_circle(at, 3.5, Tokens.c("text"), true, -1.0, true)
 		var wide := font.get_string_size(one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var left := at.x + 8.0 + wide > size.x - 4.0
 		var box := Rect2(at.x - 8.0 - wide if left else at.x + 8.0, at.y - font_size / 2.0 - 2.0,
@@ -120,8 +189,9 @@ func _draw_landmarks() -> void:
 		if taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
 			continue
 		taken.append(box)
+		draw_circle(at, 3.5, Tokens.c("text"), true, -1.0, true)
 		var foot := Vector2(box.position.x, at.y + font_size * 0.36)
-		draw_string_outline(font, foot, one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Tokens.c("bg"))
+		draw_string_outline(font, foot, one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, ground())
 		draw_string(font, foot, one.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Tokens.c("text"))
 
 
@@ -149,7 +219,11 @@ func _draw_scale(road: PackedVector2Array) -> void:
 	var words := "%d m" % int(metres) if metres < 1000.0 else "%d km" % int(metres / 1000.0)
 	var font := Fonts.face("medium")
 	var font_size := Tokens.size("tiny")
-	draw_string(font, foot + Vector2(0, -7), words, HORIZONTAL_ALIGNMENT_CENTER, wide, font_size, ink)
+	# Over the middle of the bar, or from its start where the bar is the shorter:
+	# the words are never cut to it.
+	var said := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, foot + Vector2(maxf((wide - said) / 2.0, 0.0), -10), words, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		font_size, ink)
 	var north := Vector2(size.x - 18, 14)
 	draw_colored_polygon(PackedVector2Array([north, north + Vector2(5, 13), north + Vector2(0, 10),
 		north + Vector2(-5, 13)]), ink)

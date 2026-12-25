@@ -10,6 +10,7 @@
 
 mod folder;
 mod geodesic;
+mod named;
 mod profile;
 
 use std::fs;
@@ -50,6 +51,9 @@ pub struct Route {
     pub course: Course,
     /// Whether the file has altitudes. Without, the road is flat.
     pub has_altitude: bool,
+    /// The places named in it that lie on the road, in the order they come: a name, and metres
+    /// from the start.
+    pub named: Vec<(String, f64)>,
     /// What the file has and the route has not, with its place.
     pub left_out: Vec<Problem>,
 }
@@ -61,6 +65,8 @@ struct Point {
 
 /// So many wrong points are told; what comes after them is not looked at.
 const MOST_WRONG: usize = 100;
+/// Longest name of a place along a road, in characters.
+const LONGEST_NAME: usize = 60;
 
 /// Reads a GPX file.
 ///
@@ -128,13 +134,28 @@ pub fn read_gpx(text: &str, smoothing: Smoothing) -> Result<Route, Problems> {
     }
     report.finish()?;
     let has_altitude = points.iter().any(|point| point.altitude.is_some());
-    if !has_altitude {
-        left_out.push(Problem {
-            path: place(line),
-            message: "has no altitudes: the road is taken as flat".to_owned(),
-        });
-    }
     let course = road(&points, smoothing).map_err(|message| Problems::one(place(line), message))?;
+    let waypoints = root.children().filter(|n| n.tag_name().name() == "wpt");
+    let mut named = Vec::new();
+    for waypoint in waypoints {
+        // Without a name there is nothing to show.
+        let Some(name) = child_text(waypoint, "name") else {
+            continue;
+        };
+        let found = match read_point(waypoint, &mut Report::default()) {
+            Some(point) => named::along(&course, point.position),
+            None => Err("its place cannot be read".to_owned()),
+        };
+        match found {
+            Ok(at) => named.push((name.chars().take(LONGEST_NAME).collect(), at)),
+            Err(why) if left_out.len() < MOST_WRONG => left_out.push(Problem {
+                path: place(waypoint),
+                message: format!("\"{name}\" is left out: {why}"),
+            }),
+            Err(_) => {}
+        }
+    }
+    named.sort_by(|(_, a), (_, b)| a.total_cmp(b));
     let name = child_text(line, "name").or_else(|| {
         let metadata = root
             .children()
@@ -145,10 +166,12 @@ pub fn read_gpx(text: &str, smoothing: Smoothing) -> Result<Route, Problems> {
         name: name.map(str::to_owned),
         course,
         has_altitude,
+        named,
         left_out,
     })
 }
 
+/// Reads a point; none if it has no place. What is wrong with it goes to `report`.
 fn read_point(node: Node<'_, '_>, report: &mut Report) -> Option<Point> {
     let mut degrees = |name: &str, most: f64| {
         let text = node.attribute(name).unwrap_or_default();

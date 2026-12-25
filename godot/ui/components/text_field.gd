@@ -18,8 +18,8 @@ func _init(label: String, value: String, key: String) -> void:
 	edit.custom_minimum_size = Vector2(40, Tokens.TARGET)
 	edit.tooltip_text = ""
 	edit.set_meta("focus_key", key)
-	edit.text_submitted.connect(func(_text: String) -> void: _commit())
-	edit.focus_exited.connect(_commit)
+	edit.text_submitted.connect(func(_text: String) -> void: commit())
+	edit.focus_exited.connect(commit)
 	add_child(edit)
 
 
@@ -40,7 +40,7 @@ func resume(typed: String) -> void:
 	_was = "\n"
 
 
-func _commit() -> void:
+func commit() -> void:
 	var now := edit.text.strip_edges()
 	if now != _was and edit.is_inside_tree():
 		_was = now

@@ -7,8 +7,8 @@ use coach_core::metrics::PowerZones;
 use coach_core::units::Watts;
 use serde::{Deserialize, Serialize};
 
-/// Height of a stretch without a target or a measured power, as a share of FTP:
-/// a rider's own, easy pace.
+/// Height of a stretch without a target, a power it is meant for or a measured one, as a
+/// share of FTP: something to stand on, said to be none ([`Block::has_height`]).
 const UNKNOWN: f64 = 0.5;
 
 /// A zone by its number: 1 for the easiest. Power has seven.
@@ -27,6 +27,10 @@ pub struct Stretch {
     pub duration: Duration,
     /// Power in watts at its start and its end, if there is one.
     pub watts: Option<(f64, f64)>,
+    /// It has no target on purpose: the rider chooses his power.
+    pub is_free: bool,
+    /// The power it is meant for all the same, if there is one: that of a test's long effort.
+    pub aim_w: Option<f64>,
 }
 
 /// One stretch as a block. Positions and heights are fractions of the strip.
@@ -40,8 +44,15 @@ pub struct Block {
     pub left_height: f32,
     /// Height of the right side.
     pub right_height: f32,
-    /// Zone of its mean power; none for a free ride.
+    /// Zone of its mean power; none for a free stretch, or if no power was measured.
     pub zone: Option<ZoneNumber>,
+    /// It has no target on purpose, and is no rest: the rider chooses his power there. Its
+    /// height is then the power it is meant for, if there is one. Never so of what was
+    /// ridden, which has its power.
+    pub is_free: bool,
+    /// Its height means something: a target, what a free stretch is meant for, or what was
+    /// measured. If not, there is no height to draw; the sides hold half of the FTP then.
+    pub has_height: bool,
 }
 
 /// The power, as a share of FTP, that reaches the top of the strip: that of the tallest
@@ -53,7 +64,8 @@ pub fn top(stretches: &[Stretch], ftp: Watts) -> f64 {
 }
 
 fn ends(stretch: &Stretch, ftp: Watts) -> [f64; 2] {
-    stretch.watts.map_or([UNKNOWN; 2], |(from, to)| {
+    let aim = stretch.aim_w.map(|watts| (watts, watts));
+    stretch.watts.or(aim).map_or([UNKNOWN; 2], |(from, to)| {
         [from, to].map(|watts| watts / ftp.as_f64())
     })
 }
@@ -81,6 +93,8 @@ pub fn blocks(stretches: &[Stretch], ftp: Watts, zones: &PowerZones) -> Vec<Bloc
                 left_height: (from / top) as f32,
                 right_height: (to / top) as f32,
                 zone: mean.and_then(|watts| power_zone(zones, watts, ftp)),
+                is_free: stretch.is_free,
+                has_height: stretch.watts.or(stretch.aim_w.map(|w| (w, w))).is_some(),
             }
         })
         .collect()
@@ -95,6 +109,8 @@ mod tests {
     fn stretch(seconds: u64, watts: Option<(f64, f64)>) -> Stretch {
         Stretch {
             duration: Duration::from_secs(seconds),
+            is_free: watts.is_none(),
+            aim_w: None,
             watts,
         }
     }
@@ -127,5 +143,16 @@ mod tests {
     fn a_free_ride_has_a_block_without_a_zone() {
         let block = laid_out(&[stretch(60, None)])[0];
         assert_eq!((block.left_height, block.zone), (0.5, None));
+        // Nobody is to draw that as a height.
+        assert!(block.is_free && !block.has_height);
+        // One that is meant for a power has its height, and still no zone.
+        let meant = Stretch {
+            aim_w: Some(250.0),
+            ..stretch(60, None)
+        };
+        let blocks = laid_out(&[stretch(60, Some((100.0, 100.0))), meant]);
+        assert!(blocks[1].is_free && blocks[1].has_height && blocks[1].zone.is_none());
+        assert_eq!((blocks[1].left_height, blocks[1].right_height), (1.0, 1.0));
+        assert_eq!((blocks[0].left_height, blocks[0].has_height), (0.4, true));
     }
 }

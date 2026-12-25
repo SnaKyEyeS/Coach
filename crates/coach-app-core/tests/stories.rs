@@ -114,6 +114,12 @@ async fn from_the_first_launch_to_a_session_done() {
     assert_eq!(Some(review.id), end.ride);
     let against = review.planned.clone().unwrap();
     assert_eq!(against.verdict_text, "done as planned");
+    let line = serde_json::to_value(&against).unwrap()["text"].clone();
+    let load = against.planned.load.unwrap().round();
+    let share = (review.figures.on_target.unwrap() * 100.0).round();
+    let expected =
+        format!("Planned 1 h 05, load {load} · {share} % of the efforts' time on target");
+    assert_eq!(line, expected.as_str());
     assert_eq!(against.session, next.id);
     assert_eq!(against.planned.duration.unwrap().text, "1 h 05");
     assert_eq!(review.figures.duration.text, "1:05:00");
@@ -542,7 +548,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     bench.sim.set_cadence(85.0);
     let end = bench.end().await;
     assert!(end.ride.is_some());
-    assert_eq!((&*end.title, &end.trainer_warning), ("Ride saved", &None));
+    assert_eq!((&*end.title, &end.trainer_warning), ("Test saved", &None));
     let review = app.review().latest().ride().cloned().unwrap();
     let test = review.test.clone().unwrap();
     // 75 % of 258 W is 194 W; the first seconds of a step lag behind.
@@ -642,8 +648,7 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     let id = card().session.unwrap();
     assert_eq!(app.rider().latest().next_test.as_ref().unwrap().session, id);
 
-    // The ramp unless he says otherwise. The other one is 71 min long, and cannot be
-    // ridden yet.
+    // The ramp unless he says otherwise. The other one is 71 min long.
     assert_eq!(length(), 35);
     choose("twenty_minutes").await.unwrap();
     assert_eq!(length(), 71);
@@ -651,7 +656,7 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     let preparation = app.preparation().latest();
     let ride = preparation.ride.as_ref().unwrap();
     assert_eq!(ride.kind, RideKind::FtpTest(FtpProtocol::TwentyMinutes));
-    assert!(preparation.missing[0].contains("Ride the ramp test"));
+    assert!(preparation.can_start, "{:?}", preparation.missing);
     choose("ramp").await.unwrap();
     let preparation = app.preparation().latest();
     assert!(preparation.can_start, "{:?}", preparation.missing);

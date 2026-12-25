@@ -44,24 +44,15 @@ func _next(calendar: Dictionary) -> Control:
 	var next: Variant = calendar.get("next")
 	var done_today: bool = calendar.get("is_today_done", false)
 	var parts: Array = []
-	var heading := "Next session"
-	if next:
-		heading = "Today's session" if next.date == calendar.today else "Next session · " + next.day
+	var heading: String = next.heading_text if next else "Next session"
 	if done_today:
 		var line := UI.hbox(8, [DeviceStatus.Dot.new(Tokens.c("good"), false), UI.label("Today's session is done")])
 		line.get_child(1).add_theme_color_override("font_color", Tokens.c("good"))
 		parts.append(line)
 	if next:
 		parts.append(UI.paragraph(next.title, "Title", 1.2))
-		var words := PackedStringArray()
-		var about := Format.text(next, "notes", Format.text(next, "description"))
-		for piece in [Format.span(next.get("duration")), about.get_slice("\n", 0)]:
-			if piece:
-				words.append(piece)
 		var workout: Variant = next.get("workout")
-		if workout and workout.get("load") != null:
-			words.append("estimated load " + Format.whole(workout.load))
-		parts.append(UI.paragraph(" · ".join(words), "Muted", 1.45))
+		parts.append(UI.paragraph(str(next.facts_text), "Muted", 1.45))
 		if workout:
 			parts.append(ProfileView.new(workout.blocks, 64, 2.0, 2.0, "Workout profile"))
 	else:
@@ -122,9 +113,11 @@ func _goal(plan: Dictionary) -> Control:
 	var active: Variant = plan.get("active")
 	if not active or not active.get("goal"):
 		return null
-	var name_label := UI.paragraph(active.goal.name, "Subtitle", 1.3)
-	var parts: Array = [name_label]
+	var open := UI.button("Open the plan", "Link", func() -> void: screen_wanted.emit("plan"), 24)
+	var head := UI.caps("Goal")
+	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var parts: Array = [UI.hbox(10, [UI.expand(head), open]), UI.paragraph(active.goal.name, "Subtitle", 1.3)]
 	for words in [Format.text(active, "goal_text"), Format.text(active, "week_text")]:
 		if words:
 			parts.append(UI.paragraph(words, "Muted"))
-	return UI.card("Goal", parts, 8)
+	return UI.card("", parts, 8)

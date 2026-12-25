@@ -16,7 +16,7 @@ var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 const PANEL_COLOUR := "#1d2a35"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 330.0  ## m along the route: the place of picture.webp
 ## The real place the route is laid at for a ride's positions (world.json).
-const ANCHOR := {"place": "Lac de Roselend, Beaufortain", "lat": 45.682, "lon": 6.623, "north_deg": 0}
+const ANCHOR := {"place": "Lac de Roselend, Beaufortain", "lat": 45.682, "lon": 6.623}
 ## The named places of the lap, m along the road, for the app's plan of it.
 const PLAN_PLACES := [["The wall", 2400], ["The col", 3400], ["Tarn", 4900], ["Pines", 7000], ["Torrent", 7950], ["Hamlet", 9350]]
 const SUN_AZIMUTH := 248.0
@@ -62,6 +62,28 @@ var _lakes: Array = []
 var _sky: ShaderMaterial
 var _clouds: Array = []  # [node, home]
 var _props: Batch
+
+
+## The tarns are flat squares that their shader cuts to the shore.
+func map_ponds(land: Landscape) -> Array[PackedVector2Array]:
+	var ponds: Array[PackedVector2Array] = []
+	for lake: Array in land.lakes:
+		var centre := Vector2(lake[0], lake[1])
+		var outline := PackedVector2Array()
+		for k in 96:
+			var ray := Vector2.from_angle(TAU * k / 96.0)
+			var far := 2.0 * maxf(lake[2], lake[3])
+			var near := 0.0
+			for i in 12:
+				var mid := (near + far) * 0.5
+				var at := centre + ray * mid
+				if land.shore(at.x, at.y, lake) < 1.0:
+					near = mid
+				else:
+					far = mid
+			outline.append(centre + ray * near)
+		ponds.append(outline)
+	return ponds
 
 
 func make_land(route: Route) -> Landscape:

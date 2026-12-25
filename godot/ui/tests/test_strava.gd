@@ -54,7 +54,7 @@ func test_a_past_ride_is_made_ready_and_shown() -> void:
 			post.notes[1], str(ride.when_text), "It is on Strava", "Not published"]:
 		check(stage.texts().contains(words), "it shows %s" % words)
 	check(stage.shell.popover.find_child("Map", true, false) != null, "the map")
-	check(stage.shell.popover.find_child("Heights", true, false) != null, "the profile")
+	check(stage.shell.popover.find_child("Profile", true, false) is RouteProfile, "the profile")
 	(stage.shell.popover.find_child("CopyTitle", true, false) as Button).pressed.emit()
 	(stage.shell.popover.find_child("CopyDescription", true, false) as Button).pressed.emit()
 	equal(_copied, [post.title, post.description], "copied as the core has them")
@@ -102,9 +102,14 @@ func test_no_road_and_no_offer() -> void:
 	await stage.frames(4)
 	check(stage.find_text("Prepare for Strava") == null, "nothing to prepare")
 	check(stage.texts().contains("published from there"), "and why")
+	var placeless: Dictionary = stage.fixture._strava_post(str(review.open.id))
+	placeless.preview.map = []
+	stage.fixture.set_area("strava_post", {"post": placeless})
+	await stage.frames(6)
+	check(stage.shell.popover.find_child("Map", true, false) == null, "no positions, no map")
+	check(stage.shell.popover.find_child("Profile", true, false) != null, "the profile alone")
 	var bare: Dictionary = stage.fixture._strava_post(str(review.open.id))
-	bare.map = []
-	bare.altitudes_m = []
+	bare.preview = null
 	stage.fixture.set_area("strava_post", {"post": bare})
 	await stage.frames(6)
 	check(stage.texts().contains("Ready for Strava"), "shown")

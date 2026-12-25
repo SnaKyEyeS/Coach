@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
-use crate::calendar::{WeekTotals, monday, weeks};
+use crate::calendar::{Week, WeekTotals, monday, weeks};
 use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
@@ -39,6 +39,8 @@ pub struct PlanCard {
     pub goal_text: Option<String>,
     /// No longer followed.
     pub is_archived: bool,
+    /// What to call its file when it is exported: "RVV 2027.json".
+    pub file_name: String,
     /// What can be done with it.
     pub offers: Vec<Offer>,
 }
@@ -56,8 +58,13 @@ pub struct PlanOverview {
     pub days_to_goal: Option<i32>,
     /// The event's day in words, and how far off it is: "Sat 3 Apr 2027 · in 101 days".
     pub goal_text: Option<String>,
+    /// The day of the goal and which week it is, in a line: "Sat 3 Apr 2027 · in 101 days ·
+    /// Week 3 of 17". Empty without either.
+    pub facts_text: String,
     /// Its rules and notes.
     pub notes: String,
+    /// The first line of those, where there is no room for all.
+    pub notes_start_text: String,
     /// Its phases with their weeks.
     pub phases: Vec<PhaseSpan>,
     /// Its weeks.
@@ -106,6 +113,10 @@ pub struct PlanWeek {
     pub monday_text: String,
     /// Planned and done. What was done counts every ride of the week.
     pub totals: WeekTotals,
+    /// It in a line: "21 Dec · load 335 planned · 123 done".
+    pub facts_text: String,
+    /// Shows its days: see [`PlanWeekState`](crate::plan_week::PlanWeekState).
+    pub open: Offer,
 }
 
 /// The first and the last day a plan says anything about.
@@ -135,6 +146,20 @@ fn goal_text(today: Date, date: Date) -> String {
     }
 }
 
+/// The line about a week: what was planned, and what was done as soon as there is any.
+fn week_text(week: &Week) -> String {
+    let totals = &week.totals;
+    let mut text = format!(
+        "{} · load {} planned",
+        week.monday.strftime("%-d %b"),
+        totals.planned_load_text
+    );
+    if totals.done_time.s > 0.0 {
+        text.push_str(&format!(" · {} done", totals.done_load_text));
+    }
+    text
+}
+
 /// The plan as a whole; `None` if it says nothing about any day.
 pub(crate) fn overview(
     core: &Core,
@@ -153,9 +178,17 @@ pub(crate) fn overview(
     let weeks: Vec<PlanWeek> = weeks(core, reader, start, count)?
         .into_iter()
         .map(|week| PlanWeek {
+            facts_text: week_text(&week),
             label: week.monday.strftime("%-d %b").to_string(),
             monday_date: week.monday,
             monday_text: week.monday.strftime("%-d %b").to_string(),
+            open: Offer::new(
+                Action::Open,
+                "Open",
+                Command::OpenPlanWeek {
+                    date: Some(week.monday),
+                },
+            ),
             monday: week.monday,
             totals: week.totals,
         })
@@ -187,21 +220,25 @@ pub(crate) fn overview(
         .flat_map(|w| [w.totals.planned_load, w.totals.done_load]);
     let highest_load = loads.fold(0.0, f64::max);
     let is_now = (start..=last).contains(&today);
+    let week_text = is_now.then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len()));
+    let goal_day = plan.goal.as_ref().map(|goal| goal_text(today, goal.date));
+    let facts = [goal_day.as_deref(), week_text.as_deref()];
     Ok(Some(PlanOverview {
+        facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
+        notes_start_text: plan.notes.lines().next().unwrap_or_default().to_owned(),
         id: record.id,
         name: plan.name.clone(),
         days_to_goal: plan
             .goal
             .as_ref()
             .map(|goal| days_between(today, goal.date)),
-        goal_text: plan.goal.as_ref().map(|goal| goal_text(today, goal.date)),
+        goal_text: goal_day,
         goal: plan.goal.clone(),
         notes: plan.notes.clone(),
         phases,
         current_week: is_now.then(|| week_of(today)),
-        current_week_text: is_now
-            .then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len())),
-        week_text: is_now.then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len())),
+        current_week_text: week_text.clone(),
+        week_text,
         weeks,
         highest_load,
     }))
@@ -232,6 +269,54 @@ fn active(today: Date, reader: &Reader<'_>, plans: &[Record<Plan>]) -> Result<Op
         }
     }
     Ok(best.map(|(_, index)| index))
+}
+
+/// The plan that is followed, as a whole.
+pub(crate) fn followed(core: &Core, reader: &Reader<'_>) -> Result<Option<PlanOverview>> {
+    let plans = reader.all::<Plan>()?;
+    match active(core.today(), reader, &plans)? {
+        Some(index) => overview(core, reader, &plans[index]),
+        None => Ok(None),
+    }
+}
+
+/// The plan that is followed, and its days.
+pub(crate) struct Followed {
+    pub(crate) id: Id<Plan>,
+    pub(crate) first: Date,
+    pub(crate) last: Date,
+}
+
+/// Which plan is followed; none if none is.
+pub(crate) fn followed_days(core: &Core, reader: &Reader<'_>) -> Result<Option<Followed>> {
+    let plans = reader.all::<Plan>()?;
+    let Some(index) = active(core.today(), reader, &plans)? else {
+        return Ok(None);
+    };
+    let plan = &plans[index];
+    let sessions = reader.sessions_of(plan.id)?;
+    Ok(span(&plan.data, &sessions).map(|(first, last)| Followed {
+        id: plan.id,
+        first,
+        last,
+    }))
+}
+
+/// A file name for a plan: its name without what a file system does not take.
+fn file_name(name: &str) -> String {
+    let is_kept = |letter: char| !letter.is_control() && !r#"/\:*?"<>|"#.contains(letter);
+    let kept: String = name
+        .chars()
+        .map(|letter| if is_kept(letter) { letter } else { ' ' })
+        .take(100)
+        .collect();
+    let words: Vec<&str> = kept.split_whitespace().collect();
+    let kept = words.join(" ");
+    // Hidden, or the folder itself, with dots before it.
+    match kept.trim_start_matches(['.', ' ']) {
+        "" => "plan.json".to_owned(),
+        name => format!("{name}.json"),
+    }
 }
 
 /// What can be done with a plan.
@@ -268,6 +353,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
         plans: plans
             .into_iter()
             .map(|record| PlanCard {
+                file_name: file_name(&record.data.name),
                 offers: offers(record.id, &record.data),
                 goal_text: record
                     .data
@@ -321,5 +407,24 @@ impl App {
     /// skipped stay.
     pub fn delete_plan(&self, id: Id<Plan>) -> Reply<()> {
         self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plan_s_file_has_its_name() {
+        for (name, file) in [
+            ("We Ride Flanders 160 km", "We Ride Flanders 160 km.json"),
+            ("Été: 3/4 \"base\"", "Été 3 4 base.json"),
+            ("../../.config", "config.json"),
+            (" . ", "plan.json"),
+            ("", "plan.json"),
+        ] {
+            assert_eq!(file_name(name), file);
+        }
+        assert_eq!(file_name(&"a".repeat(900)).len(), 105);
     }
 }

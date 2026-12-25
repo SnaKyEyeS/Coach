@@ -1,0 +1,116 @@
+class_name ChosenRouteView
+extends VBoxContainer
+## The chosen world and route as a page shows it: its name, a line about it, the
+## world's picture beside the map (or, for one of the rider's own routes, the
+## map of the streets across), the figures and the profile. A flat road has a
+## drawing for its picture, and leads to the pickers. `route` is the
+## content of the `chosen_route` area. A page may give its own line and figures;
+## the profile is a control of its own (`RouteProfile`) and can stand alone.
+
+signal world_wanted
+signal route_wanted
+## The map was pressed: it is to be shown large (`LargeMap`).
+signal map_wanted
+
+## The least height of the picture and map, and of the profile: below, the page
+## scrolls; above, they share the room there is.
+const PANES := 170.0
+const PROFILE := 130.0
+
+
+## `under` replaces the route's own line, `figures` ([{name, text}]) its figures;
+## `kind` says above the title what sort of ride the page is of.
+func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [], kind := "") -> void:
+	add_theme_constant_override("separation", 12)
+	var shown := CoreTypes.ShownRoute.new(route)
+	var preview := shown.preview
+	var words := under if under else shown.about_text
+	if preview == null:
+		_bare(shown, words, kind)
+		return
+	add_child(_head(shown, words, kind))
+	if shown.problem_text != null:
+		add_child(_problem(str(shown.problem_text)))
+	var panes := _panes(shown, core)
+	add_child(panes)
+	add_child(_figures(figures if figures else route.preview.figures))
+	var profile := RouteProfile.new(preview)
+	var map := panes.find_child("Map", true, false) as RouteMap
+	if map:
+		profile.named.connect(map.name_first)
+	profile.name = "Profile"
+	profile.custom_minimum_size.y = PROFILE
+	profile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(profile)
+
+
+func _head(shown: CoreTypes.ShownRoute, words: String, kind: String) -> Control:
+	var head := UI.vbox(2, [UI.paragraph(shown.title, "H1", 1.2), UI.paragraph(words, "Muted")])
+	if kind:
+		var label := UI.caps(kind)
+		label.name = "Kind"
+		head.add_child(label)
+		head.move_child(label, 0)
+	return head
+
+
+func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy) -> Control:
+	var line := RouteMap.of(shown.preview)
+	line.name = "Map"
+	line.custom_minimum_size.x = 80
+	var row: Control = line
+	var picture := RouteMap.picture_of(str(shown.picture_path)) if shown.picture_path != null else null
+	if shown.world_id == null and shown.preview.track != null:
+		row = StreetMap.new(core, shown.route_id, line)
+		line.name = "Line"
+		row.name = "Map"
+	elif picture:
+		row = MapPanes.new(line, MapPanes.picture(picture))
+	_openable(line if row is MapPanes else row)
+	row.custom_minimum_size.y = PANES
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.size_flags_stretch_ratio = 2.0
+	return row
+
+
+## Lays over the map a button that opens it large.
+func _openable(map: Control) -> void:
+	var cover := UI.button("", "Cover", func() -> void: map_wanted.emit(), 0)
+	cover.name = "Open map"
+	cover.set_meta("focus_key", "map")
+	cover.tooltip_text = "Open the map large"
+	cover.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map.add_child(cover)
+
+
+func _figures(figures: Array) -> Control:
+	var row := UI.flow(24)
+	for figure: Dictionary in figures:
+		row.add_child(UI.vbox(0, [UI.label(str(figure.text), "Title"), UI.label(str(figure.name), "TinyMuted")]))
+	return row
+
+
+## Where the core has no road to draw, as on the flat one: the drawing of the
+## world picker's "No world" for a picture, and the two ways to choose. No
+## figure and no map is made up.
+func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String) -> void:
+	add_child(_head(shown, words, kind))
+	if shown.problem_text != null:
+		add_child(_problem(str(shown.problem_text)))
+	var drawing := RouteMap.new(RouteMap.SHAPE, true)
+	drawing.name = "Drawing"
+	drawing.custom_minimum_size.y = PANES
+	drawing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(drawing)
+	var world := UI.button("Choose a world", "", func() -> void: world_wanted.emit(), 36)
+	var route := UI.button("Choose a route", "", func() -> void: route_wanted.emit(), 36)
+	world.set_meta("focus_key", "choose a world")
+	route.set_meta("focus_key", "choose a route")
+	add_child(UI.flow(10, [world, route]))
+
+
+func _problem(words: String) -> Control:
+	var line := UI.paragraph(words, "", 1.4)
+	line.add_theme_color_override("font_color", Tokens.c("warning"))
+	return line

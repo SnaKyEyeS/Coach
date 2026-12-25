@@ -1,0 +1,206 @@
+use proptest::prelude::*;
+
+use super::*;
+
+fn place(along_m: f64, aside_m: f64) -> Place {
+    Place { along_m, aside_m }
+}
+
+const ORIGIN: Place = Place {
+    along_m: 0.0,
+    aside_m: 0.0,
+};
+
+/// What a rider saves behind another, by wheel gap and offset.
+fn behind(gap: f64, aside: f64) -> f64 {
+    shelter(ORIGIN, &[place(gap + BICYCLE_LENGTH, aside)])
+}
+
+/// What every one of these riders saves.
+fn shelters(riders: &[Place]) -> Vec<f64> {
+    riders.iter().map(|&me| shelter(me, riders)).collect()
+}
+
+fn assert_near(found: f64, used: f64, tolerance: f64, what: &str) {
+    println!("{what}: {found:.3}, used {used}");
+    assert!((found - used).abs() <= tolerance, "{what}: {found}");
+}
+
+#[test]
+fn alone_is_exactly_alone() {
+    let me = place(1234.5, 0.3);
+    let far = [
+        place(1234.5 + 22.0, 0.3),
+        place(1200.0, 0.3),
+        place(1237.0, 4.0),
+    ];
+    assert_eq!(shelter(me, &[]), 0.0);
+    assert_eq!(shelter(me, &[me]), 0.0);
+    assert_eq!(shelter(me, &far), 0.0);
+}
+
+#[test]
+fn a_pair_by_gap_is_as_in_the_table() {
+    for (gap, used) in [
+        (0.0, 0.35),
+        (0.5, 0.35),
+        (1.0, 0.30),
+        (2.0, 0.25),
+        (3.0, 0.20),
+        (5.0, 0.15),
+        (10.0, 0.07),
+        (20.0, 0.0),
+        (50.0, 0.0),
+    ] {
+        assert_near(behind(gap, 0.0), used, 1e-9, &format!("behind by {gap} m"));
+    }
+    for (gap, used) in [(0.0, 0.02), (0.5, 0.02), (2.0, 0.0)] {
+        let saved = shelter(ORIGIN, &[place(-gap - BICYCLE_LENGTH, 0.0)]);
+        assert_near(saved, used, 1e-9, &format!("in front by {gap} m"));
+    }
+}
+
+#[test]
+fn a_pair_by_offset_is_as_in_the_table() {
+    for (offset, kept, level) in [
+        (0.0, 1.0, 0.0),
+        (0.1, 0.88, -0.014),
+        (0.2, 0.63, -0.028),
+        (0.3, 0.38, -0.042),
+        (0.5, 0.18, -0.07),
+        (0.75, 0.09, -0.04),
+        (1.0, 0.0, -0.01),
+        (1.5, 0.0, 0.0),
+    ] {
+        for aside in [offset, -offset] {
+            let share = behind(1.0, aside) / 0.30;
+            assert_near(share, kept, 1e-9, &format!("saving kept at {aside} m"));
+            let saved = shelter(ORIGIN, &[place(0.0, aside)]);
+            assert_near(saved, level, 1e-9, &format!("level at {aside} m"));
+        }
+    }
+}
+
+/// With several beside him the one who costs most counts, and no sum of them.
+#[test]
+fn level_with_two_it_costs_what_the_nearer_one_does() {
+    let (near, far) = (place(0.0, 0.5), place(0.0, -0.75));
+    assert_near(shelter(ORIGIN, &[near, far]), -0.07, 1e-9, "level with two");
+    assert_eq!(shelter(ORIGIN, &[near, far]), shelter(ORIGIN, &[near]));
+}
+
+#[test]
+fn a_line_is_as_in_the_table_within_two_hundredths() {
+    let line: Vec<_> = (0..9)
+        .map(|rank| place(f64::from(rank) * -(BICYCLE_LENGTH + 1.0), 0.0))
+        .collect();
+    let used = [0.02, 0.32, 0.42, 0.46, 0.48, 0.48, 0.48, 0.48, 0.48];
+    for (rank, (found, used)) in shelters(&line).into_iter().zip(used).enumerate() {
+        assert_near(found, used, 0.02, &format!("place {}", rank + 1));
+    }
+}
+
+/// Five rows of four, 0.5 m from wheel to wheel and 0.8 m from side to side, every other
+/// row half of that aside.
+#[test]
+fn a_bunch_is_roughly_as_in_the_table() {
+    let mut bunch = Vec::new();
+    let mut parts = Vec::new();
+    for row in 0..5 {
+        for file in 0..4 {
+            bunch.push(place(
+                f64::from(row) * -(BICYCLE_LENGTH + 0.5),
+                f64::from(file) * 0.8 + f64::from(row % 2) * 0.4,
+            ));
+            let outermost = if row % 2 == 0 { 0 } else { 3 };
+            parts.push(match row {
+                0 => "front",
+                1 => "second row",
+                _ if file == outermost => "edge",
+                4 => "rear interior",
+                _ => "interior",
+            });
+        }
+    }
+    let shelters = shelters(&bunch);
+    for (part, used) in [
+        ("front", 0.10),
+        // Not in the table: Blocken et al. 2018.
+        ("second row", 0.38),
+        ("edge", 0.30),
+        ("interior", 0.65),
+        ("rear interior", 0.70),
+    ] {
+        let of_it: Vec<f64> = shelters
+            .iter()
+            .zip(&parts)
+            .filter(|(_, of)| **of == part)
+            .map(|(saved, _)| *saved)
+            .collect();
+        println!("{part}: {of_it:.2?}");
+        let mean = of_it.iter().sum::<f64>() / of_it.len() as f64;
+        assert_near(mean, used, 0.06, part);
+    }
+}
+
+/// Riders at tenths of a metre: where the corners of the curves are, and level with one
+/// another.
+fn on_the_corners() -> impl Strategy<Value = Vec<Place>> {
+    let one = (-60_i32..60, -30_i32..30)
+        .prop_map(|(along, aside)| place(f64::from(along) / 10.0, f64::from(aside) / 10.0));
+    proptest::collection::vec(one, 1..21)
+}
+
+fn anywhere() -> impl Strategy<Value = Vec<Place>> {
+    let one = (-30.0_f64..30.0, -4.0_f64..4.0).prop_map(|(along, aside)| place(along, aside));
+    proptest::collection::vec(one, 1..21)
+}
+
+fn riders() -> impl Strategy<Value = Vec<Place>> {
+    prop_oneof![on_the_corners(), anywhere()]
+}
+
+fn is_shelter(saved: f64) -> bool {
+    // Rounding.
+    (LEAST_SHELTER - 1e-12..=MOST_FOUND + 1e-12).contains(&saved)
+}
+
+proptest! {
+    #[test]
+    fn within_bounds_and_the_same_in_any_order(
+        (riders, shuffled) in riders()
+            .prop_flat_map(|riders| (Just(riders.clone()), Just(riders).prop_shuffle())),
+    ) {
+        let saved = shelter(ORIGIN, &riders);
+        prop_assert!(is_shelter(saved), "{}", saved);
+        prop_assert_eq!(saved.to_bits(), shelter(ORIGIN, &shuffled).to_bits());
+    }
+
+    #[test]
+    fn whatever_the_places_it_is_a_shelter(
+        me in (any::<f64>(), any::<f64>()),
+        riders in proptest::collection::vec(
+            (proptest::num::f64::ANY, proptest::num::f64::ANY), 0..21
+        ),
+    ) {
+        let riders: Vec<_> = riders.into_iter().map(|(a, b)| place(a, b)).collect();
+        let saved = shelter(place(me.0, me.1), &riders);
+        prop_assert!(is_shelter(saved), "{}", saved);
+    }
+
+    /// Moving anybody by a thousandth of a millimetre never changes it visibly.
+    #[test]
+    fn nothing_jumps(
+        riders in riders(),
+        moved in any::<proptest::sample::Index>(),
+        (along, aside) in (-1e-6_f64..1e-6, -1e-6_f64..1e-6),
+    ) {
+        let before = shelter(ORIGIN, &riders);
+        prop_assert!((shelter(place(along, aside), &riders) - before).abs() < 1e-4);
+        let mut after = riders;
+        let index = moved.index(after.len());
+        after[index].along_m += along;
+        after[index].aside_m += aside;
+        prop_assert!((shelter(ORIGIN, &after) - before).abs() < 1e-5);
+    }
+}

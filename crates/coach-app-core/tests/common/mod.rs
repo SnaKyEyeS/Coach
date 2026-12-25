@@ -231,12 +231,18 @@ pub fn make_worlds(directory: &std::path::Path) {
     let route = serde_json::json!({"loop": true, "points": loop_points, "trees": 7});
     write(
         "round_hill",
-        r#"{"id": "round_hill", "name": "The Round Hill", "description": "Up and down",
+        r##"{"id": "round_hill", "name": "The Round Hill", "description": "Up and down",
             "route": "route.json", "length_m": 942, "climb_m": 24, "light": "evening",
-            "anchor": {"place": "Muziekberg, Flemish Ardennes", "lat": 50.766, "lon": 3.644,
-            "north_deg": 90}}"#,
+            "landmarks": [{"name": "The top", "at_m": 470}],
+            "anchor": {"place": "Muziekberg, Flemish Ardennes", "lat": 50.766, "lon": 3.644},
+            "map": {"dark": "map-dark.webp", "light": "map-light.webp",
+            "west": -180, "east": 180, "south": -240, "north": 180,
+            "paper": {"dark": "#23272b", "light": "#f1efe9"}}}"##,
         &route.to_string(),
     );
+    for picture in ["map-dark.webp", "map-light.webp"] {
+        std::fs::write(directory.join("round_hill").join(picture), "a picture").unwrap();
+    }
     let climb: Vec<[f64; 3]> = (0..11)
         .map(|i| [0.0, f64::from(i) * -50.0, f64::from(i) * 4.0])
         .collect();

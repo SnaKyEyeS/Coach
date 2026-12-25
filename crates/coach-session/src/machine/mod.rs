@@ -983,6 +983,7 @@ impl RideMachine {
             Notice::Released(step) => control(ControlState::Released, Some(step.name())),
             Notice::ControlNotRestored(reason) => control(ControlState::NotRestored, Some(reason)),
             Notice::Silent
+            | Notice::Locked(_)
             | Notice::ReconnectFailed { .. }
             | Notice::Unavailable { .. }
             | Notice::ControlUnavailable(_)

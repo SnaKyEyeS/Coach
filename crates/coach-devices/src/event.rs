@@ -46,6 +46,9 @@ pub enum Notice {
     /// The control of a trainer could not be set up. The connection is given up and
     /// made again: a trainer is not used as if it were only a power meter.
     ControlUnavailable(TransportError),
+    /// Its maker has locked it, as it says itself, and it gives nothing any more although it
+    /// is connected; or has unlocked it.
+    Locked(bool),
     /// The trainer took control away.
     ControlLost,
     /// Control and settings were put back.

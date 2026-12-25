@@ -84,6 +84,7 @@ func test_a_core_of_another_build_is_said() -> void:
 	await stage.frames(5)
 	press("Save ride")
 	await until(func() -> bool: return says("Ride saved"), "saved", 30.0)
-	press("Back to the calendar")
+	await until(func() -> bool: return stage.find_text("Done") != null, "the summary", 20.0)
+	press("Done")
 	# It is asked to give way; the host that comes is still of its own build.
 	await until(func() -> bool: return says("Close Coach and open it again."), "this window is the old one", 40.0)

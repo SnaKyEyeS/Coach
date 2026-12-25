@@ -83,6 +83,7 @@
       "world_id": "round_hill"
     }
   },
+  "close_plan_week": "close_plan_week",
   "close_ride": "close_ride",
   "close_route_map": "close_route_map",
   "close_routes": "close_routes",
@@ -230,6 +231,11 @@
     "note_publication": {
       "is_published": true,
       "ride_id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "open_plan_week": {
+    "open_plan_week": {
+      "date": "2026-12-31"
     }
   },
   "open_ride": {

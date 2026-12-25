@@ -58,6 +58,11 @@ pub struct RideStep {
     pub left_height: f32,
     /// Height of the right side.
     pub right_height: f32,
+    /// It has no target on purpose: the rider chooses his power, and its height is the power
+    /// it is meant for, if there is one.
+    pub is_free: bool,
+    /// Its height means something; if not, there is none to draw.
+    pub has_height: bool,
     /// Which of the sets it belongs to, from 0; none if it is not repeated.
     pub set: Option<usize>,
     /// In which round of the set it is, from 1.
@@ -106,23 +111,35 @@ pub(super) fn target_text(ride: &RideSnapshot, step: &Step) -> String {
     }
 }
 
-fn stretches(ride: &RideSnapshot) -> Vec<Stretch> {
-    let stretch = |step: &Step| Stretch {
-        duration: step.length(),
-        watts: aims(ride, step).map(|(from, to)| (from.as_f64(), to.as_f64())),
+fn stretches(ride: &RideSnapshot, aim: Option<f64>) -> Vec<Stretch> {
+    let aim_w = aim.zip(ride.ftp).map(|(share, ftp)| share * ftp.as_f64());
+    let stretch = |step: &Step| {
+        let watts = aims(ride, step).map(|(from, to)| (from.as_f64(), to.as_f64()));
+        Stretch {
+            duration: step.length(),
+            watts,
+            is_free: watts.is_none(),
+            aim_w: aim_w.filter(|_| watts.is_none()),
+        }
     };
     ride.steps.iter().map(stretch).collect()
 }
 
-/// The steps side by side.
-pub(super) fn strip(ride: &RideSnapshot, ftp: Watts, zones: &PowerZones) -> Vec<Block> {
-    blocks(&stretches(ride), ftp, zones)
+/// The steps side by side. `aim` is what those without a target are meant for, as a share of
+/// the FTP ([`FtpProtocol::aim`](crate::ftp_test::FtpProtocol::aim)).
+pub(super) fn strip(
+    ride: &RideSnapshot,
+    ftp: Watts,
+    zones: &PowerZones,
+    aim: Option<f64>,
+) -> Vec<Block> {
+    blocks(&stretches(ride, aim), ftp, zones)
 }
 
 /// The watts that reach the top of the strip; none without a workout.
-pub(super) fn full_height(ride: &RideSnapshot) -> Option<f64> {
+pub(super) fn full_height(ride: &RideSnapshot, aim: Option<f64>) -> Option<f64> {
     let ftp = ride.ftp.filter(|_| !ride.steps.is_empty())?;
-    Some(top(&stretches(ride), ftp) * ftp.as_f64())
+    Some(top(&stretches(ride, aim), ftp) * ftp.as_f64())
 }
 
 /// The sets of a workout, as the steps they are made of.
@@ -164,7 +181,11 @@ fn set_text(steps: &[Step]) -> String {
 }
 
 /// The workout as it is now; none in a ride without one, or without an FTP.
-pub(super) fn workout(ride: &RideSnapshot, zones: &PowerZones) -> Option<RideWorkout> {
+pub(super) fn workout(
+    ride: &RideSnapshot,
+    zones: &PowerZones,
+    aim: Option<f64>,
+) -> Option<RideWorkout> {
     let ftp = ride.ftp.filter(|_| !ride.steps.is_empty())?;
     let spans = spans(&ride.steps);
     let set_of = |index: usize| spans.iter().position(|span| span.contains(&index));
@@ -172,7 +193,11 @@ pub(super) fn workout(ride: &RideSnapshot, zones: &PowerZones) -> Option<RideWor
         RideState::Finished => ride.steps.len(),
         _ => ride.step.map_or(0, |step| step.index),
     };
-    let steps = ride.steps.iter().zip(strip(ride, ftp, zones)).enumerate();
+    let steps = ride
+        .steps
+        .iter()
+        .zip(strip(ride, ftp, zones, aim))
+        .enumerate();
     let steps = steps.map(|(index, (step, block))| {
         let aims = aims(ride, step);
         RideStep {
@@ -193,6 +218,8 @@ pub(super) fn workout(ride: &RideSnapshot, zones: &PowerZones) -> Option<RideWor
             right: block.right,
             left_height: block.left_height,
             right_height: block.right_height,
+            is_free: block.is_free,
+            has_height: block.has_height,
             set: set_of(index),
             round: step.set.map(|place| place.iteration),
             is_done: index < now,

@@ -34,6 +34,17 @@ static func rounded(on: CanvasItem, rect: Rect2, fill: Color, radius := 0.0, edg
 	on.draw_style_box(style, rect)
 
 
+## The outline of a rectangle with rounded corners, to clip with.
+static func rounded_points(rect: Rect2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var centres := [rect.end - Vector2(radius, radius), Vector2(rect.position.x + radius, rect.end.y - radius),
+		rect.position + Vector2(radius, radius), Vector2(rect.end.x - radius, rect.position.y + radius)]
+	for corner in 4:
+		for step in 5:
+			points.append(centres[corner] + Vector2.from_angle((corner + step / 4.0) * PI / 2.0) * radius)
+	return points
+
+
 ## A rectangle with its corners rounded one by one: top left, top right, bottom
 ## right, bottom left.
 static func corners(on: CanvasItem, rect: Rect2, fill: Color, radii: Array) -> void:
@@ -75,6 +86,18 @@ static func dashed_box(on: CanvasItem, rect: Rect2, colour: Color, radius := 8.0
 			on.draw_arc(corner[0], radius, from, from + PI / 2 * 0.34, 4, colour, 1.0, true)
 
 
+## How a block of a workout is filled and edged. A free step claims no target:
+## it is only outlined, at the height the core gives it. Where the core says there
+## is no height (`has_height` false), it is a pale band over the whole drawing
+## with its sides only: nothing that reads as a target.
+static func block_look(block: Dictionary) -> Dictionary:
+	if not block.get("has_height", true):
+		return {"fill": Color(Tokens.c("muted"), 0.16), "edge": Tokens.c("muted"), "is_band": true}
+	if block.get("is_free", false):
+		return {"fill": Color.TRANSPARENT, "edge": Tokens.c("muted"), "is_band": false}
+	return {"fill": Tokens.zone(block.zone), "edge": Color.TRANSPARENT, "is_band": false}
+
+
 ## The bar profile of a workout from the core's blocks (edges and heights 0 to 1).
 ## `dim` fades everything up to `position`, what has been ridden.
 static func blocks(on: CanvasItem, rect: Rect2, list: Array, gap: float, radius: float,
@@ -88,11 +111,23 @@ static func blocks(on: CanvasItem, rect: Rect2, list: Array, gap: float, radius:
 			x1 = x0 + 1.0
 		var h0 := rect.size.y * clampf(float(block.left_height), 0.0, 1.0)
 		var h1 := rect.size.y * clampf(float(block.right_height), 0.0, 1.0)
-		var colour := Tokens.zone(block.zone)
+		var look := block_look(block)
+		var colour: Color = look.fill
+		var edge: Color = look.edge
 		if position >= 0.0 and float(block.right) <= position:
-			colour.a = dim
+			colour.a *= dim
+			edge.a *= dim
 		var bottom := rect.end.y
-		if absf(h0 - h1) < 0.5:
+		if look.is_band:
+			on.draw_rect(Rect2(x0, rect.position.y, x1 - x0, rect.size.y), colour)
+			for x: float in [x0 + 0.5, x1 - 0.5]:
+				on.draw_line(Vector2(x, rect.position.y), Vector2(x, bottom), edge, 1.0)
+		elif edge.a > 0.0:
+			# Half a pixel in, so that the line of one pixel is a sharp one.
+			on.draw_polyline(PackedVector2Array([Vector2(x0 + 0.5, bottom - 0.5), Vector2(x0 + 0.5, bottom - h0 + 0.5),
+				Vector2(x1 - 0.5, bottom - h1 + 0.5), Vector2(x1 - 0.5, bottom - 0.5),
+				Vector2(x0 + 0.5, bottom - 0.5)]), edge, 1.0)
+		elif absf(h0 - h1) < 0.5:
 			var r := int(min(radius, (x1 - x0) / 2.0, h0 / 2.0))
 			rounded(on, Rect2(x0, bottom - h0, x1 - x0, h0), colour, r)
 		else:

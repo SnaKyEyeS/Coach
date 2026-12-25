@@ -127,7 +127,7 @@ func test_an_imported_file_is_selected() -> void:
 	var stage := await _open("route")
 	var picker := _picker(stage) as RoutePicker
 	var before := picker.choices().size()
-	picker.import_file("/home/rider/Muur.gpx")
+	picker.import_files(PackedStringArray(["/home/rider/Muur.gpx"]))
 	await stage.frames(8)
 	equal(stage.fixture.sent[-1], {"import_file": {"path": "/home/rider/Muur.gpx"}}, "the core's command")
 	equal(picker.choices().size(), before + 1, "it is listed")
@@ -153,7 +153,7 @@ func test_a_world_has_its_own_routes() -> void:
 	_button(stage, "route").pressed.emit()
 	await stage.frames(8)
 	equal(_picker(stage).choices(), ["main"], "the loop")
-	check(stage.find_text("Import a GPX file…", stage.shell.popover) == null, "no import in a world")
+	check(stage.find_text("Import GPX files…", stage.shell.popover) == null, "no import in a world")
 
 
 func test_the_dialog_fits_a_small_window() -> void:
@@ -166,3 +166,18 @@ func test_the_dialog_fits_a_small_window() -> void:
 		var panel := stage.shell.popover.panel_rect()
 		check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(panel), "%s picker: %s" % [row, panel])
 		close()
+
+
+func test_several_files_at_once() -> void:
+	var stage := await _open("route")
+	var picker := _picker(stage) as RoutePicker
+	var before := picker.choices().size()
+	var said: Array = []
+	stage.core.failed.connect(func(why: String) -> void: said.append(why))
+	stage.fixture.fail_with = "It has no road."
+	picker.import_files(PackedStringArray(["/r/broken.gpx", "/r/Muur.gpx", "/r/Bosberg.gpx"]))
+	await stage.frames(12)
+	equal(picker.choices().size(), before + 2, "the routes are listed")
+	equal(picker.selected, "gpx-Bosberg", "the last one is selected")
+	equal(said.size(), 1, "the refused file is said")
+	check(not said.is_empty() and str(said[0]) == "broken.gpx: It has no road.", "by its name")

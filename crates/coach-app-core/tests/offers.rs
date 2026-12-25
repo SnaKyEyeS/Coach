@@ -535,30 +535,39 @@ async fn the_ways_into_a_ride_are_always_there() {
         .iter()
         .map(|one| one["label"].as_str().unwrap())
         .collect();
-    assert_eq!(labels.len(), 3, "{labels:?}");
-    // The session that is next: today's is advised.
+    assert_eq!(labels.len(), 4, "{labels:?}");
+    // Each has a word of its own, by which an interface knows it.
+    let actions: Vec<_> = all
+        .iter()
+        .map(|one| one["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        ["ride", "ride_free", "ride_test", "choose_workout"]
+    );
+    // The session that is next leads, whichever day it is of, and nothing else does.
     let next = &calendar["next"];
-    let is_today = next["date"] == calendar["today"];
     assert!(
         labels[0].starts_with(next["title"].as_str().unwrap()),
         "{labels:?}"
     );
-    assert_eq!(all[0]["is_advised"], is_today);
-    assert!(all[0]["about_text"].is_string());
-    assert_eq!(labels[1..], ["Free ride", "Choose a workout"]);
+    let advised: Vec<_> = all.iter().map(|one| one["is_advised"] == true).collect();
+    assert_eq!(advised, [true, false, false, false]);
+    assert_eq!(all[0]["about_text"], next["heading_text"]);
+    assert_eq!(labels[1..], ["Free ride", "FTP test", "Choose a workout"]);
     // Which workout is to be asked for.
-    assert_eq!(all[2]["command"], Value::Null);
+    assert_eq!(all[3]["command"], Value::Null);
     press(&bench, &all[0]).await;
     assert_eq!(area(&bench, "preparation")["ride"]["title"], next["title"]);
     press(&bench, &all[1]).await;
     assert_eq!(area(&bench, "preparation")["ride"]["ride_kind"], "slope");
     // Also without a session, and in a ride.
     let bench = Bench::ready().await;
-    assert_eq!(ways(&bench).len(), 2);
+    assert_eq!(ways(&bench).len(), 3);
     press(&bench, &ways(&bench)[0]).await;
     bench.app.start_ride().await.unwrap();
     bench.ride_for(std::time::Duration::from_secs(5)).await;
-    assert_eq!(ways(&bench).len(), 2);
+    assert_eq!(ways(&bench).len(), 3);
     bench.app.act(coach_app_core::ride::RideAction::Discard);
     bench.end().await;
     bench.app.close().await;

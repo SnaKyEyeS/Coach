@@ -42,7 +42,7 @@ use coach_core::model::{
     SyncState,
 };
 use coach_record::store::{RideDir, Upload};
-use coach_store::imports::ORIGINAL_FILE;
+use coach_store::imports::{ImportNote, ORIGINAL_FILE};
 use coach_store::{Reader, Store, Writer};
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
@@ -231,16 +231,27 @@ impl SyncQueue {
         Ok(SyncStatus::of(state.map(|record| record.data).as_ref()))
     }
 
-    /// Notes that a ride is to be sent. One that is there already is not sent again.
+    /// Whether a ride was imported from this very platform: it is there already, and never
+    /// goes back.
+    #[must_use]
+    pub fn is_from_there(&self, dir: &RideDir) -> bool {
+        ImportNote::of(dir).is_some_and(|note| note.is_from(self.target.name()))
+    }
+
+    /// Notes that a ride is to be sent. One that is there already is not sent again. False if
+    /// it came from there: then nothing is noted.
     ///
     /// # Errors
     /// [`coach_store::Error`].
-    pub fn send_ride(&self, ride: Id<Ride>) -> Result<(), coach_store::Error> {
+    pub fn send_ride(&self, ride: Id<Ride>) -> Result<bool, coach_store::Error> {
         self.store.write(|writer| {
             let dir = self.store.ride_dir(&writer.get(ride)?.data);
+            if self.is_from_there(&dir) {
+                return Ok(false);
+            }
             let mut state = self.state(writer, EntityLink::Ride(ride))?;
             if state.last_sync.is_some() {
-                return Ok(());
+                return Ok(true);
             }
             // Known from the ride's own files, if the database was made anew.
             if let Some(upload) = dir.state().uploads.remove(self.key()) {
@@ -249,9 +260,10 @@ impl SyncQueue {
                 state.pending = None;
                 state.last_error = None;
                 writer.set_sync_state(state)?;
-                return Ok(());
+                return Ok(true);
             }
-            enqueue(writer, state, SyncOperation::Push)
+            enqueue(writer, state, SyncOperation::Push)?;
+            Ok(true)
         })
     }
 
@@ -664,6 +676,12 @@ impl SyncQueue {
                 dir,
                 session,
             } => {
+                // It may wait since before that was known of it.
+                if self.is_from_there(dir) {
+                    return Err(PlatformError::Refused(
+                        "the ride came from there".to_owned(),
+                    ));
+                }
                 let file = ride_file(dir)
                     .ok_or_else(|| PlatformError::Refused("the ride has no FIT file".to_owned()))?;
                 let ride = RideUpload {
