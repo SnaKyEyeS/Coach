@@ -16,7 +16,7 @@
 //! |---|---|---|
 //! | The speed | The cadence tells it as long as the cranks drive the wheel, whose one gear is known. Else as with real gears | What the trainer tells of its wheel. If that cannot be true or is missing, what the rider's power and the trainer's road have made of it ([`Wheel`]) |
 //! | They slow down: nothing more, but for a slope that is owed with real gears, for a climb always slows them | The cadence falls ([`Legs::are_slowing`]): there is one gear, so the wheel does as well | The wheel does ([`Wheel::is_slowing`]). The cadence falls with every harder gear, without anybody slowing down. Only where the trainer tells no speed it is all there is |
-//! | They rest | The power is 0, or the cadence, whichever is told first ([`Legs::are_resting`]) | The same |
+//! | They rest or have let go | The power is 0, or the cadence, whichever is told first ([`Legs::are_resting`]). Or they turn more slowly than the wheel, or nobody tells how fast: then the bound holds at the wheel's speed as well as at theirs | The same, or they give far less than the wheel's road takes: their cadence says nothing, for the gear is not known ([`Legs::push_against`]) |
 //!
 //! While the cranks do not drive the wheel nobody feels the wind that the trainer is told, and
 //! it would be there in one blow at the next turn. [`Air`] keeps account of it.
@@ -142,11 +142,26 @@ impl Recent {
 /// in a row are, as soon as half a second more has passed. Three seconds always are one.
 const RESTED_MS: u64 = 1500;
 
+/// Legs drive the wheel if they give at least this share of what its road takes at its speed. A
+/// freewheel that runs ahead of them leaves them the few watts of the drivetrain, whatever their
+/// cadence; who eases off gives less than the road takes, too, but not so much less.
+const DRIVES: f64 = 0.25;
+/// And who gives so many watts drives it in any case.
+const DRIVES_WITH: f64 = 50.0;
+
+/// Whether legs that give this power drive a wheel whose road takes so many watts.
+#[must_use]
+pub fn drives(power: Watts, road: f64) -> bool {
+    power.0 > 0 && power.as_f64() >= (DRIVES * road).min(DRIVES_WITH)
+}
+
 /// What is known of the rider's legs.
 #[derive(Debug, Clone, Default)]
 pub struct Legs {
     turning: Recent,
     power: Option<(Watts, Instant)>,
+    /// With that power they do not drive the wheel.
+    is_idle: bool,
     /// Since when they rest.
     still: Option<Instant>,
     /// When they were last known to have rested for [`RESTED_MS`].
@@ -162,7 +177,14 @@ impl Legs {
 
     /// The power that counts, whichever meter it is from.
     pub fn push(&mut self, watts: Watts, at: Instant) {
+        self.push_against(watts, 0.0, at);
+    }
+
+    /// The same where it is known how many watts the wheel's road takes: with far less than that
+    /// they do not drive it.
+    pub fn push_against(&mut self, watts: Watts, road: f64, at: Instant) {
         self.power = Some((watts, at));
+        self.is_idle = !drives(watts, road);
         self.look(at);
     }
 
@@ -200,11 +222,11 @@ impl Legs {
             .map(|(watts, _)| watts)
     }
 
-    /// Whether they rest. A sensor may go on telling the last cadence for some seconds; the
-    /// power is 0 by then.
+    /// Whether they rest, or turn without driving the wheel, which is the same to it. A sensor
+    /// may go on telling the last cadence for some seconds; the power is 0 by then.
     #[must_use]
     pub fn are_resting(&self, now: Instant) -> bool {
-        self.power(now).is_some_and(|watts| watts.0 <= 0)
+        (self.is_idle && self.power(now).is_some())
             || self.cadence(now).is_some_and(|rpm| rpm.0 <= 0.0)
     }
 
@@ -221,6 +243,9 @@ impl Legs {
     }
 }
 
+/// Of the wheel of somebody who rides on the flat, in m/s: 36 km/h. It is taken for that where
+/// nothing is known.
+pub const USUAL_SPEED: f64 = 10.0;
 /// Faster than this no wheel is taken to turn, in m/s.
 const FASTEST: f64 = 25.0;
 /// In such steps it is reckoned on, in seconds.
@@ -322,9 +347,16 @@ impl Wheel {
         let before = self
             .reckoned
             .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS);
+        if before.is_none() && power <= 0.0 {
+            // Legs that rest say nothing of a wheel of which nothing was known: it may stand,
+            // or run on fast.
+            self.reckoned = None;
+            return;
+        }
         let begin = || Reckoned {
             least: 0.0,
-            most: speed_in_the_end(power, force),
+            // What he gives now can be less than what brought it to its speed.
+            most: speed_in_the_end(power, force).max(USUAL_SPEED),
             slowest: 0.0,
         };
         let (mut wheel, at) = before.unwrap_or_else(|| (begin(), now));
@@ -388,6 +420,14 @@ impl Wheel {
             (Some(told), Some(wheel)) => Some(told.max(wheel.slowest)),
             (told, wheel) => told.or(wheel.map(|wheel| wheel.most)),
         }
+    }
+
+    /// Whether it stands. Only the trainer can say that: a wheel that is reckoned to stand may be
+    /// one whose brake has less friction than is thought.
+    #[must_use]
+    pub fn stands(&self, now: Instant) -> bool {
+        self.told(now)
+            .is_some_and(|speed| speed <= 0.0 && self.can_have(speed))
     }
 
     /// Whether it slows down; none if the trainer does not tell.
@@ -571,9 +611,9 @@ mod tests {
         let reckoned = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.most);
         let least = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.least);
         for second in 0..20 {
-            wheel.roll(Some(power(9.0)), road, Instant(second * 1000));
+            wheel.roll(Some(power(11.0)), road, Instant(second * 1000));
             assert!(
-                (reckoned(&wheel) - 9.0).abs() < 0.05,
+                (reckoned(&wheel) - 11.0).abs() < 0.05,
                 "{}",
                 reckoned(&wheel)
             );
@@ -581,12 +621,12 @@ mod tests {
             assert!(second > 0 || least(&wheel) < 0.1);
             assert!(second < 19 || least(&wheel) > 7.0, "{}", least(&wheel));
         }
-        // 200 W more are 200 J in a second, for a wheel that has 2430: 0.36 m/s, not the 13 m/s
+        // 200 W more are 200 J in a second, for a wheel that has 3630: 0.3 m/s, not the 14 m/s
         // that they would come to.
-        let more = Watts(power(9.0).0 + 200);
+        let more = Watts(power(11.0).0 + 200);
         wheel.roll(Some(more), road, Instant(20_000));
         assert!(
-            (reckoned(&wheel) - 9.36).abs() < 0.05,
+            (reckoned(&wheel) - 11.3).abs() < 0.05,
             "{}",
             reckoned(&wheel)
         );
@@ -595,7 +635,7 @@ mod tests {
             wheel.roll(Some(Watts(0)), road, Instant(second * 1000));
         }
         assert!(
-            (8.3..8.7).contains(&reckoned(&wheel)),
+            (10.0..10.5).contains(&reckoned(&wheel)),
             "{}",
             reckoned(&wheel)
         );
@@ -687,6 +727,44 @@ mod tests {
         let lost = gained - slowest(&wheel);
         let expected = 4.0 * 16.0 / trainer.lightest_flywheel;
         assert!((lost - expected).abs() < 0.01, "{lost} {expected}");
+    }
+
+    /// Of a wheel of which nothing was known, little power says little, and none nothing: it may
+    /// run on from before. And that it stands only the trainer can say.
+    #[test]
+    fn legs_that_give_little_do_not_make_a_wheel_slow() {
+        let mut wheel = Wheel::new(heavy());
+        for second in 0..3 {
+            wheel.roll(Some(Watts(0)), road, Instant(second * 1000));
+            assert_eq!(wheel.reckoned(), None);
+        }
+        assert!(!wheel.stands(Instant(2000)));
+        wheel.roll(Some(Watts(30)), road, Instant(3000));
+        assert_eq!(wheel.reckoned().map(|wheel| wheel.most), Some(USUAL_SPEED));
+        // Known, it is reckoned on while they rest, until it stands: by the reckoning.
+        for second in 4..200 {
+            wheel.roll(Some(Watts(0)), road, Instant(second * 1000));
+        }
+        assert_eq!(wheel.speed(Instant(199_000)), Some(0.0));
+        assert!(!wheel.stands(Instant(199_000)));
+        wheel.turn(MetresPerSecond(0.0), Instant(199_000));
+        assert!(wheel.stands(Instant(199_000)));
+    }
+
+    /// Who eases off still drives the wheel; the few watts of a drivetrain do not.
+    #[test]
+    fn legs_drive_the_wheel_with_a_part_of_what_its_road_takes() {
+        for (power, road, drive) in [
+            (0, 0.0, false),
+            (4, 0.0, true),
+            (4, 130.0, false),
+            (20, 130.0, false),
+            (40, 130.0, true),
+            (45, 400.0, false),
+            (55, 400.0, true),
+        ] {
+            assert_eq!(drives(Watts(power), road), drive, "{power} W of {road}");
+        }
     }
 
     /// What it was before nobody knew the power says nothing of now.

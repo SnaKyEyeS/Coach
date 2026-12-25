@@ -80,7 +80,7 @@ fn legs_and_wheel(rpm: Option<f32>, wheel: f32) -> impl Fn(&mut VirtualGears, u6
         if let Some(rpm) = rpm {
             gears.cadence(Rpm(rpm), Instant(at));
         }
-        gears.trainer_speed(MetresPerSecond(wheel), Instant(at));
+        gears.trainer_speed(MetresPerSecond(wheel), Instant(at), true);
     }
 }
 
@@ -113,7 +113,7 @@ fn a_coast_without_a_change_holds_nothing_back() {
             let rpm = if rests { 0.0 } else { 85.0 };
             gears.cadence(Rpm(rpm), Instant(second * 1000));
             if tells_speed {
-                gears.trainer_speed(MetresPerSecond(10.625), Instant(second * 1000));
+                gears.trainer_speed(MetresPerSecond(10.625), Instant(second * 1000), true);
             }
             roads.push(road_after(&mut gears, second * 1000, shelter, rests));
         }
@@ -310,7 +310,7 @@ fn the_real_gear_is_learned_while_the_wheel_gains_speed() {
         let at = Instant(second * 1000);
         gears.effort(Watts(300), at);
         gears.cadence(Rpm(rpm), at);
-        gears.trainer_speed(MetresPerSecond(rpm / 60.0 * development), at);
+        gears.trainer_speed(MetresPerSecond(rpm / 60.0 * development), at, true);
         road_after(&mut gears, second * 1000, 0.0, false);
     }
     let learned = gears.development();
@@ -341,7 +341,7 @@ fn a_trainer_with_much_friction_is_believed_if_that_is_known() {
             gears.power(plant.power(), at);
             gears.cadence(plant.cadence(), at);
             if second >= 60 {
-                gears.trainer_speed(plant.speed(), at);
+                gears.trainer_speed(plant.speed(), at, true);
             }
             let on = Riding {
                 load: alone(-5.0),
@@ -359,4 +359,137 @@ fn a_trainer_with_much_friction_is_believed_if_that_is_known() {
     let (usual, known) = (learned(8.0), learned(25.0));
     assert_eq!(usual, None);
     assert!(known.is_some_and(|second| second < 70), "{known:?}");
+}
+
+/// Where the wheel stands there is no wind to wait for: he sets off with all of it.
+#[test]
+fn a_wheel_that_stands_has_its_wind_at_once() {
+    let wind = |wheel: f32| {
+        let mut gears = in_a_hard_gear();
+        gears.begin(alone(0.0), MetresPerSecond(0.0), Instant(1000));
+        legs_and_wheel(Some(0.0), wheel)(&mut gears, 1000);
+        road_after(&mut gears, 1000, 0.0, true).wind_resistance
+    };
+    assert!(wind(0.0) > 0.4, "{}", wind(0.0));
+    assert!(wind(9.0) < 0.01, "{}", wind(9.0));
+}
+
+/// What a load may rise by is earned while the trainer holds one. When it is let go that is gone,
+/// too: the load that comes next begins with nothing earned.
+#[test]
+fn what_was_earned_is_gone_with_the_load() {
+    let mut gears = in_a_hard_gear();
+    for second in 1..20 {
+        legs_and_wheel(Some(85.0), 10.625)(&mut gears, second * 1000);
+        road_after(&mut gears, second * 1000, 0.0, false);
+    }
+    gears.let_go();
+    // Decided on again in the same moment, by legs that turn.
+    let road = road_after(&mut gears, 19_000, 0.0, false);
+    assert!(power_at(&road, 85.0) < 5.0, "{road:?}");
+}
+
+/// Nobody rides and the legs turn on with some 40 W, for a minute and a half: a pause, or an easy
+/// step of a workout. Nothing about the trainer is learned from that, neither how much it is off
+/// nor its real gear, which a wheel that runs on would tell wrongly.
+#[test]
+fn nothing_is_learned_while_nobody_rides() {
+    let mut gears = in_a_hard_gear();
+    let ride = |gears: &mut VirtualGears, seconds: core::ops::Range<u64>| {
+        for second in seconds {
+            let at = Instant(second * 1000);
+            legs_and_wheel(Some(85.0), 10.625)(gears, second * 1000);
+            let watts = Watts::rounded(power_at(&gears.asked, 85.0));
+            gears.effort(watts, at);
+            gears.power(watts, at);
+            road_after(gears, second * 1000, 0.0, false);
+        }
+    };
+    ride(&mut gears, 1..60);
+    let (trim, development) = (gears.trim(), gears.development());
+    gears.let_go();
+    for second in 60..150 {
+        let at = Instant(second * 1000);
+        gears.cadence(Rpm(60.0), at);
+        gears.trainer_speed(MetresPerSecond(9.0), at, false);
+        gears.effort(Watts(40), at);
+        gears.power(Watts(40), at);
+        gears.roll_on(at);
+    }
+    assert_eq!(gears.development().to_bits(), development.to_bits());
+    gears.begin(alone(0.0), MetresPerSecond(8.0), Instant(150_000));
+    ride(&mut gears, 150..180);
+    assert!(
+        (gears.trim() / trim - 1.0).abs() < 0.02,
+        "{} {trim}",
+        gears.trim()
+    );
+    assert_eq!(gears.development().to_bits(), development.to_bits());
+}
+
+/// Nor is the real gear learned from legs that turn more slowly than the wheel on a descent.
+#[test]
+fn soft_pedalling_does_not_teach_a_real_gear() {
+    let mut gears = in_a_hard_gear();
+    let before = gears.development();
+    for second in 1..60 {
+        let at = Instant(second * 1000);
+        gears.cadence(Rpm(50.0), at);
+        gears.effort(Watts(8), at);
+        gears.trainer_speed(MetresPerSecond(10.0), at, true);
+        road_after(&mut gears, second * 1000, 0.0, false);
+    }
+    assert_eq!(gears.development().to_bits(), before.to_bits());
+}
+
+/// The first cadence that a sensor tells after a stop can be a few rpm, and nobody may have told
+/// yet how fast the wheel is. It is not taken to turn as slowly as that.
+#[test]
+fn a_few_rpm_do_not_drive_a_wheel_that_nobody_tells() {
+    for power in [Some(220), None] {
+        let mut gears = in_a_hard_gear();
+        gears.begin(alone(0.0), MetresPerSecond(8.0), Instant(0));
+        road_after(&mut gears, 0, 0.0, true);
+        let mut before = 0.0;
+        for second in 1..6 {
+            let at = Instant(second * 1000);
+            gears.cadence(Rpm(if second == 1 { 4.0 } else { 90.0 }), at);
+            if let Some(watts) = power {
+                gears.effort(Watts(watts), at);
+            }
+            let road = road_after(&mut gears, second * 1000, 0.0, false);
+            // It turns as at 90 rpm.
+            let watts = power_at(&road, 90.0);
+            assert!(
+                watts < before + 75.0,
+                "{watts} W after {before}, second {second}"
+            );
+            before = watts;
+        }
+    }
+}
+
+/// A meter that says 0 W tells nothing of how fast the wheel is, and here nobody else tells
+/// anything. A climb begins as lightly there as at a usual cadence, and grows no faster.
+#[test]
+fn a_climb_is_bounded_on_a_wheel_of_which_nothing_is_known() {
+    let mut gears = in_a_hard_gear();
+    gears.begin(alone(5.0), MetresPerSecond(8.0), Instant(0));
+    let mut before = 0.0;
+    for second in 0..6 {
+        let at = Instant(second * 1000);
+        gears.effort(Watts(0), at);
+        let on = Riding {
+            load: alone(5.0),
+            is_light: second == 0,
+            is_pending: false,
+        };
+        let road = gears.road(on, at);
+        gears.road_taken();
+        let watts = power_at(&road, 85.0);
+        let most = if second == 0 { 55.0 } else { before + 65.0 };
+        assert!(watts < most, "{watts} W after {before}, second {second}");
+        before = watts;
+    }
+    assert!(before > 90.0, "{before} W in the end");
 }

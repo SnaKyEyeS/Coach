@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use coach_core::codec::ftms::{ControlPointCommand, ResultCode};
 use coach_core::course::Course;
+use coach_core::gears::GearsConfig;
 use coach_core::race::laps::Laps;
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
 use coach_core::units::{GradePercent, Metres, Watts};
@@ -1839,4 +1840,375 @@ fn what_cannot_be_carried_on_is_refused_and_left_alone() {
             Err(StartError::Reopen(ReopenError::Finished))
         ));
     });
+}
+
+// ---- What comes back to the legs, through the real devices' layer --------------------------
+
+const GRAVITY: f64 = 9.806_65;
+
+/// What a load takes at the speed of the trainer's wheel, in watts.
+fn watts(sim: &SimTransport) -> f64 {
+    takes(sim.load(), sim.wheel_speed().0.into())
+}
+
+/// The same of a load at such a speed.
+fn takes(load: Option<Load>, speed: f64) -> f64 {
+    match load {
+        None => 0.0,
+        Some(Load::Road(road)) => {
+            let slope = f64::from(road.grade.0) / 100.0 + f64::from(road.rolling_resistance);
+            let wind = 0.5 * f64::from(road.wind_resistance) * speed * speed;
+            (80.0 * GRAVITY * slope + wind).max(0.0) * speed
+        }
+        Some(Load::Power(watts)) => watts.as_f64(),
+        Some(other) => panic!("{other:?}"),
+    }
+}
+
+/// The first load among these commands: what a control puts back.
+fn first_setting(commands: &[ControlPointCommand]) -> Option<Load> {
+    commands.iter().find_map(|command| match *command {
+        ControlPointCommand::SetTargetPower(watts) => Some(Load::Power(watts)),
+        ControlPointCommand::SetSimulation(road) => Some(Load::Road(road)),
+        _ => None,
+    })
+}
+
+/// The most by which the load rises at once, looked at every 50 ms for so many seconds.
+async fn largest_rise(sim: &SimTransport, seconds: u64) -> f64 {
+    let (mut before, mut most) = (watts(sim), 0.0_f64);
+    for _ in 0..seconds * 20 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let now = watts(sim);
+        most = most.max(now - before);
+        before = now;
+    }
+    most
+}
+
+/// On a trainer with one gear and a wheel that runs on, on the flat, with virtual gears or not.
+async fn on_the_flat(with_gears: bool) -> (Bench, Session) {
+    let mut bench = Bench::new();
+    bench.sim = SimTransport::new(3).with_one_gear();
+    bench.hub = hub(&bench.sim);
+    bench.connect().await;
+    let mut setup = bench.setup(RideMode::slope(GradePercent(0.0)));
+    if with_gears {
+        setup.config.gears = Some(GearsConfig::default());
+    }
+    let session = Session::start(&bench.hub, setup).await.unwrap();
+    bench.sim.set_effort(220.0);
+    until(&session, |s| s.state == RideState::Riding).await;
+    seconds(40).await;
+    (bench, session)
+}
+
+async fn end(session: Session) {
+    session.send(RideCommand::Discard);
+    let _ = session.outcome().await;
+}
+
+/// He sprints and pauses by hand; the wheel runs on, and he rides on.
+#[tokio::test(start_paused = true)]
+async fn after_a_sprint_and_a_pause_the_load_comes_back_bit_by_bit() {
+    for with_gears in [true, false] {
+        for pause in [2, 5, 10] {
+            let (bench, session) = on_the_flat(with_gears).await;
+            bench.sim.set_effort(650.0);
+            seconds(8).await;
+            let before = watts(&bench.sim);
+            assert!(before > 250.0, "{before} W");
+            session.send(RideCommand::Pause);
+            bench.sim.set_cadence(0.0);
+            bench.sim.set_effort(220.0);
+            seconds(pause).await;
+            assert!(
+                bench.sim.wheel_speed().0 > 8.0,
+                "{:?}",
+                bench.sim.wheel_speed()
+            );
+            assert_eq!(bench.sim.load(), None);
+            session.send(RideCommand::Resume);
+            bench.sim.set_cadence(85.0);
+            let most = largest_rise(&bench.sim, 30).await;
+            assert!(
+                most < 90.0,
+                "{most} W at once, {pause} s, gears {with_gears}"
+            );
+            assert!(watts(&bench.sim) > 150.0, "{} W", watts(&bench.sim));
+            end(session).await;
+        }
+    }
+}
+
+/// The link to the trainer drops in a pause, and he rides on as soon as it is back.
+#[tokio::test(start_paused = true)]
+async fn a_trainer_that_is_back_a_moment_ago_brings_no_blow() {
+    for with_gears in [true, false] {
+        for waits in [0, 200, 500, 900] {
+            let (bench, session) = on_the_flat(with_gears).await;
+            session.send(RideCommand::Pause);
+            bench.sim.set_cadence(0.0);
+            seconds(1).await;
+            // So long that nobody knows its speed any more.
+            bench.sim.fail_connects(TRAINER, 3);
+            bench.sim.drop_link(TRAINER);
+            // A real one takes a moment to tell its speed once it is back.
+            bench.sim.mute(TRAINER, true);
+            seconds(1).await;
+            let is_back = |s: &RideSnapshot| s.devices[0].link == LinkState::Connected;
+            until(&session, is_back).await;
+            tokio::time::sleep(Duration::from_millis(waits)).await;
+            session.send(RideCommand::Resume);
+            bench.sim.set_cadence(85.0);
+            let sim = bench.sim.clone();
+            let speaks = async move {
+                tokio::time::sleep(Duration::from_millis(900 - waits)).await;
+                sim.mute(TRAINER, false);
+            };
+            tokio::spawn(speaks);
+            let most = largest_rise(&bench.sim, 20).await;
+            assert!(
+                most < 90.0,
+                "{most} W at once, {waits} ms, gears {with_gears}"
+            );
+            end(session).await;
+        }
+    }
+}
+
+/// The trainer answers slowly, and its link drops with an order under way. What its control puts
+/// back is what was wanted last, and that is light.
+#[tokio::test(start_paused = true)]
+async fn an_order_that_was_under_way_does_not_come_back() {
+    for with_gears in [true, false] {
+        for under_way in [100, 600, 1100] {
+            let (bench, session) = on_the_flat(with_gears).await;
+            bench
+                .sim
+                .delay_responses(TRAINER, Duration::from_millis(1200));
+            session.send(RideCommand::AdjustSlope(3.0));
+            tokio::time::sleep(Duration::from_millis(under_way)).await;
+            bench.sim.drop_link(TRAINER);
+            let before = bench.commands().len();
+            let is_back = |s: &RideSnapshot| s.devices[0].link == LinkState::Connected;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(!is_back(&session.snapshot()));
+            until(&session, is_back).await;
+            // The simulated trainer keeps its load meanwhile; what counts is what it is told.
+            let speed = bench.sim.wheel_speed();
+            seconds(4).await;
+            let told = first_setting(&bench.commands()[before..]);
+            let first = takes(told, speed.0.into());
+            let most = largest_rise(&bench.sim, 20).await;
+            let of = format!("{told:?}, {under_way} ms, gears {with_gears}");
+            assert!(
+                told.is_some() && first < 70.0,
+                "{first} W are put back, {of}"
+            );
+            assert!(most < 90.0, "{most} W at once, {of}");
+            end(session).await;
+        }
+    }
+}
+
+/// A refused order, and then another app takes the trainer, in a workout and in virtual gears:
+/// what its control puts back is light, whatever failed before.
+#[tokio::test(start_paused = true)]
+async fn after_a_refusal_and_a_take_over_the_load_is_light() {
+    for with_gears in [true, false] {
+        let (bench, session) = if with_gears {
+            on_the_flat(true).await
+        } else {
+            let bench = Bench::new();
+            let step = |percent| Step::new(minutes(10), Target::percent(percent));
+            let workout = Workout::new("two").step(step(110.0)).step(step(120.0));
+            let session = bench.ride(&workout).await;
+            seconds(40).await;
+            (bench, session)
+        };
+        // So its control has the last load that was taken to put back.
+        bench.sim.answer_next(TRAINER, ResultCode::InvalidParameter);
+        // Something new to tell.
+        session.send(if with_gears {
+            RideCommand::Shift(3)
+        } else {
+            RideCommand::SkipStep
+        });
+        let was_refused = |s: &RideSnapshot| {
+            let alerts = s.alerts.iter();
+            alerts
+                .into_iter()
+                .any(|a| matches!(a, Alert::TrainerNotObeying { .. }))
+        };
+        until(&session, was_refused).await;
+        let before = bench.commands().len();
+        bench.sim.revoke_control(TRAINER);
+        let most = largest_rise(&bench.sim, 20).await;
+        let told = first_setting(&bench.commands()[before..]);
+        let first = takes(told, bench.sim.wheel_speed().0.into());
+        let of = format!("{told:?}, gears {with_gears}");
+        assert!(
+            told.is_some() && first < 70.0,
+            "{first} W are put back, {of}"
+        );
+        assert!(most < 90.0, "{most} W at once, {of}");
+        end(session).await;
+    }
+}
+
+/// Another app takes the trainer back 0.3 s after every request. Coach asks at the pace of its
+/// control, stays light, and says so all the time.
+#[tokio::test(start_paused = true)]
+async fn coach_does_not_fight_for_the_trainer() {
+    for with_gears in [true, false] {
+        let (bench, session) = if with_gears {
+            on_the_flat(true).await
+        } else {
+            let bench = Bench::new();
+            let session = bench.ride(&short()).await;
+            seconds(40).await;
+            (bench, session)
+        };
+        let is_request =
+            |command: &&ControlPointCommand| **command == ControlPointCommand::RequestControl;
+        let requests = || bench.commands().iter().filter(is_request).count();
+        let before = requests();
+        let mut seen = before;
+        bench.sim.revoke_control(TRAINER);
+        for tenth in 0..400 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if requests() > seen {
+                seen = requests();
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                bench.sim.revoke_control(TRAINER);
+            }
+            let alerts = session.snapshot().alerts.to_vec();
+            if tenth > 60 {
+                assert_eq!(alerts, [Alert::TrainerTaken], "{tenth}, gears {with_gears}");
+            }
+        }
+        let asked = requests() - before;
+        assert!(
+            (5..=11).contains(&asked),
+            "{asked} times, gears {with_gears}"
+        );
+        // The other app is closed.
+        seconds(12).await;
+        assert_eq!(session.snapshot().alerts[..], [Alert::TrainerTakenBack]);
+        let load = watts(&bench.sim);
+        assert!(load > 90.0, "{load} W, gears {with_gears}");
+        end(session).await;
+    }
+}
+
+/// Another app takes the trainer while Coach holds nothing, or he pauses while it has it. It keeps
+/// it for a while after he has ridden on, and then lets go. Nobody has had a load since, so it
+/// comes back bit by bit, however long that took.
+#[tokio::test(start_paused = true)]
+async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Ride {
+        Workout,
+        RealGears,
+        VirtualGears,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Taken {
+        /// The ride never hears of it: only that what it asks for is kept.
+        BeforeTheSession,
+        BeforeTheRide,
+        InThePause,
+        BeforeThePause,
+    }
+    let moments = [
+        Taken::BeforeTheSession,
+        Taken::BeforeTheRide,
+        Taken::InThePause,
+        Taken::BeforeThePause,
+    ];
+    for ride in [Ride::Workout, Ride::RealGears, Ride::VirtualGears] {
+        for taken in moments {
+            for keeps in [1, 12, 60] {
+                let of = format!("{ride:?}, taken {taken:?}, {keeps} s");
+                let mut bench = Bench::new();
+                bench.sim = SimTransport::new(3).with_one_gear();
+                bench.hub = hub(&bench.sim);
+                bench.connect().await;
+                let step = Step::new(minutes(30), Target::percent(110.0));
+                let mode = if ride == Ride::Workout {
+                    erg(&Workout::new("one").step(step))
+                } else {
+                    RideMode::slope(GradePercent(5.0))
+                };
+                let mut setup = bench.setup(mode);
+                if ride == Ride::VirtualGears {
+                    setup.config.gears = Some(GearsConfig::default());
+                }
+                bench.sim.set_effort(220.0);
+                let is_ready = matches!(taken, Taken::BeforeTheSession | Taken::BeforeTheRide);
+                if is_ready {
+                    bench.sim.set_cadence(0.0);
+                }
+                let take = async |at| {
+                    if at == taken {
+                        bench.sim.revoke_control(TRAINER);
+                        bench.sim.refuse_control(TRAINER, u32::MAX);
+                        seconds(2).await;
+                    }
+                };
+                take(Taken::BeforeTheSession).await;
+                let session = Session::start(&bench.hub, setup).await.unwrap();
+                if is_ready {
+                    seconds(3).await;
+                    assert_eq!(session.snapshot().state, RideState::Ready, "{of}");
+                    take(Taken::BeforeTheRide).await;
+                } else {
+                    until(&session, |s| s.state == RideState::Riding).await;
+                    seconds(30).await;
+                    take(Taken::BeforeThePause).await;
+                    session.send(RideCommand::Pause);
+                    seconds(2).await;
+                    take(Taken::InThePause).await;
+                }
+                // What Coach has told the trainer since it was taken: the other app's load stays on it.
+                let before = bench.commands().len();
+                let told = || first_setting(&bench.commands()[before..]);
+                if taken != Taken::BeforeThePause {
+                    let alerts = session.snapshot().alerts.to_vec();
+                    assert_eq!(alerts, [], "nothing is missed yet, {of}");
+                }
+                bench.sim.set_cadence(85.0);
+                session.send(if is_ready {
+                    RideCommand::Start
+                } else {
+                    RideCommand::Resume
+                });
+                seconds(keeps).await;
+                assert_eq!(told(), None, "{of}");
+                if keeps > 5 {
+                    let alerts = session.snapshot().alerts.to_vec();
+                    assert_eq!(alerts, [Alert::TrainerTaken], "{of}");
+                }
+                bench.sim.refuse_control(TRAINER, 0);
+                // The control waits for up to half a minute between two attempts.
+                let mut waited = 0;
+                while told().is_none() {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    waited += 1;
+                    assert!(waited < 40 * 20, "it never comes back, {of}");
+                }
+                let first = watts(&bench.sim);
+                assert!(first < 66.0, "{first} W at first, {of}");
+                let most = largest_rise(&bench.sim, 25).await;
+                assert!(most < 90.0, "{most} W at once, {of}");
+                assert!(
+                    watts(&bench.sim) > 120.0,
+                    "{} W in the end, {of}",
+                    watts(&bench.sim)
+                );
+                end(session).await;
+            }
+        }
+    }
 }

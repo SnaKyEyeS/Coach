@@ -62,7 +62,7 @@ impl Bench {
         self.now += 1000;
         let now = Instant(self.now);
         self.gears.cadence(self.plant.cadence(), now);
-        self.gears.trainer_speed(self.plant.speed(), now);
+        self.gears.trainer_speed(self.plant.speed(), now, true);
         self.gears.power(self.plant.power(), now);
         self.decide();
     }
@@ -783,7 +783,7 @@ proptest! {
         for (second, (rpm, (grade, shelter), by, is_light, watts, speed)) in steps.into_iter().enumerate() {
             let now = Instant((second as u64 + 1) * 1000);
             gears.cadence(Rpm(rpm), now);
-            gears.trainer_speed(MetresPerSecond(speed), now);
+            gears.trainer_speed(MetresPerSecond(speed), now, true);
             gears.power(Watts(watts), now);
             gears.shift(by);
             if mode == ShiftMode::Manual {

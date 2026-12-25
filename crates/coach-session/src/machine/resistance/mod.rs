@@ -51,7 +51,7 @@ pub(super) enum Meter {
 pub(super) struct Situation {
     /// Whether the cranks turn; `None` if nobody knows.
     pub(super) is_pedalling: Option<bool>,
-    pub(super) is_trainer_lost: bool,
+    pub(super) is_trainer_away: bool,
     /// The load of the road here; its gradient is that of the course.
     pub(super) road: RoadLoad,
     /// Speed of the simulated bicycle.
@@ -146,17 +146,6 @@ impl Resistance {
             }
             Self::Direct(direct) => direct.forget_command(),
             Self::Geared(geared) => geared.forget_command(),
-            Self::None => {}
-        }
-    }
-
-    /// The trainer does not hold its load any more, for another app has it: what it is told next
-    /// comes to legs that have none.
-    pub(super) fn lose_the_load(&mut self) {
-        match self {
-            Self::Erg(erg) => erg.lose_the_load(),
-            Self::Direct(direct) => direct.lose_the_load(),
-            Self::Geared(geared) => geared.lose_the_load(),
             Self::None => {}
         }
     }
@@ -272,13 +261,14 @@ impl Resistance {
         }
     }
 
-    /// The speed of the trainer's wheel.
-    pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
+    /// The speed of the trainer's wheel. Its one gear is learned from it only while the ride
+    /// goes on (`is_ridden`): in a pause it runs on faster than the legs turn.
+    pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant, is_ridden: bool) {
         if let Self::Direct(direct) = self {
             direct.trainer_speed(speed, at);
         }
         if let Some(geared) = self.all_gears() {
-            geared.gears.trainer_speed(speed, at);
+            geared.gears.trainer_speed(speed, at, is_ridden);
         }
     }
 

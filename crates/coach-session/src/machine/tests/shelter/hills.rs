@@ -9,10 +9,15 @@ use super::*;
 
 const GRAVITY: f64 = 9.806_65;
 
-/// How much faster than on the road the cadence may fall. The trainer makes the slope for 80 kg
-/// and slows a flywheel of 62 with it, so it could be 1.3; its brake takes a moment, and it stays
-/// below 1.2. A tenth of a turn in a minute is nothing either way.
-const NOT_FASTER: f64 = 1.2;
+/// How much faster than on the road the cadence may fall, in a second and in three: a trainer that
+/// makes the slope for 80 kg slows a flywheel of 62 kg with it. Its brake takes a moment, so it is
+/// 1.17 and 1.20 today, over all hills to 12 %; the bound is what the two masses make of it.
+///
+/// So it hangs on [`TrainerFigures::flywheel`]. From some 55 kg downwards the road's pace, 2 % a
+/// second, is harsher than a road: 1.3 times at 55 kg, 1.8 at 35, 2.8 at 20. There it would have to
+/// be slower, by as much as the flywheel is lighter.
+const NOT_FASTER: f64 = 80.0 / 62.0;
+/// A tenth of a turn in a minute is nothing either way.
 const NOTHING: f64 = 0.5;
 
 /// The force of a road on a rider and his bicycle of 80 kg, in newtons.
@@ -37,7 +42,13 @@ fn on_a_road(mut speed: f64, power: f64, from: f64, to: f64) -> Vec<f64> {
 
 /// The most that a cadence falls within a second.
 fn fall(cadences: &[f64]) -> f64 {
-    let falls = cadences.windows(11).map(|second| second[0] - second[10]);
+    fall_in(1, cadences)
+}
+
+/// The same within so many.
+fn fall_in(seconds: usize, cadences: &[f64]) -> f64 {
+    let falls = cadences.windows(seconds * 10 + 1);
+    let falls = falls.map(|part| part[0] - part[seconds * 10]);
     falls.fold(0.0, f64::max)
 }
 
@@ -88,6 +99,9 @@ fn a_hill_is_no_harsher_than_on_the_road() -> TestResult {
         (350.0, -3.0, 6.0),
         (640.0, 0.0, 6.0),
         (450.0, -1.0, 8.0),
+        (250.0, 0.0, 12.0),
+        (300.0, 3.0, 12.0),
+        (250.0, -6.0, 12.0),
     ];
     for real_gear in [None, Some(7.5), Some(10.4)] {
         for (power, from, to) in hills {
@@ -119,9 +133,11 @@ fn a_hill_is_no_harsher_than_on_the_road() -> TestResult {
                         let asks = road_force(steepest, speed) * turn / 0.975;
                         assert!(brake < asks * 1.02 + 5.0, "{brake} J a turn, {asks}, {of}");
                     }
-                    let (here, there) = (fall(&here), fall(&road));
-                    let of = format!("{here} rpm in a second, {there} on the road, {of}");
-                    assert!(here < there * NOT_FASTER + NOTHING, "{of}");
+                    for seconds in [1, 3] {
+                        let (here, there) = (fall_in(seconds, &here), fall_in(seconds, &road));
+                        let of = format!("{here} rpm in {seconds} s, {there} on the road, {of}");
+                        assert!(here < there * NOT_FASTER + NOTHING, "{of}");
+                    }
                 }
             }
         }
@@ -164,6 +180,35 @@ fn a_flat_road_adds_nothing_while_the_legs_rest() -> TestResult {
             let (one, _) = bunch.rises_since(90.0);
             assert!(one < 1.0, "{one} W at {power} W, gears {with_gears}");
         }
+    }
+    Ok(())
+}
+
+/// What the measure is on trainers with a lighter flywheel, known and not hidden: there a hill is
+/// harsher than on the road, and a rule that knows better has to change this test.
+#[test]
+fn on_a_light_flywheel_a_hill_is_harsher_than_on_the_road() -> TestResult {
+    for (flywheel, least, most) in [(62.0, 1.0, 1.25), (35.0, 1.6, 2.0), (20.0, 2.4, 3.0)] {
+        let mut worst = 0.0_f64;
+        for (power, from, to) in [(250.0, 0.0, 6.0), (200.0, -5.0, 0.0), (250.0, -6.0, 5.0)] {
+            let mut bunch = on_a_slope(power, from, Some(7.5), 0.0)?;
+            bunch.plant.config.flywheel = flywheel;
+            bunch.until(90.35);
+            let before = bunch.bench.machine.snapshot().speed.ok_or("no speed")?;
+            bunch.bench.command(RideCommand::AdjustSlope(to - from));
+            let mut here = Vec::new();
+            for _ in 0..80 {
+                bunch.tenth();
+                here.push(f64::from(bunch.plant.cadence().0));
+            }
+            let road = on_a_road(before.0.into(), power, from.into(), to.into());
+            let road: Vec<f64> = road.iter().map(|speed| speed / 7.5 * 60.0).collect();
+            worst = worst.max(fall(&here) / fall(&road));
+        }
+        assert!(
+            (least..most).contains(&worst),
+            "{worst} times at {flywheel} kg"
+        );
     }
     Ok(())
 }
