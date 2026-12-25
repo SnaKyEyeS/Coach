@@ -374,7 +374,7 @@ pub(super) fn live_climb(loaded: &Loaded, near: Near, here: f64) -> LiveClimb {
 /// Where on the road the ride is; none if there is none.
 pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
     let progress = ride.course?;
-    let here = ride.distance.unwrap_or_default().0;
+    let here = super::on_the_road(ride);
     let view = &loaded.view;
     let done = progress.distance_in_lap.0.min(view.length_m);
     let lap = view.is_repeating.then_some(progress.lap);

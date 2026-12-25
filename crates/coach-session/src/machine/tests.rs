@@ -1,6 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 mod gears;
+mod race;
 mod shelter;
 
 use coach_core::codec::ftms::SupportedPowerRange;
@@ -373,6 +374,10 @@ fn in_state(state: RideState) -> Result<Bench, Box<dyn core::error::Error>> {
             bench.lose(TRAINER);
             bench.run(12);
         }
+        RideState::Paused(PauseCause::Slept) => {
+            bench.input(Input::Slept(Duration::from_secs(600)));
+        }
+        RideState::Paused(PauseCause::PowerLost) => return Err("only in a race".into()),
         RideState::Finished => bench.command(RideCommand::Finish),
     }
     assert_eq!(bench.state(), state);
@@ -1899,6 +1904,8 @@ fn every_alert_has_words() {
     ] {
         assert!(alert.title().len() <= 45, "{}", alert.title());
         assert!(alert.explanation().len() > alert.title().len());
+        // Not every ride has one.
+        assert!(!alert.explanation().contains("workout"), "{alert:?}");
     }
 }
 
@@ -2096,7 +2103,11 @@ fn a_sleep_stops_the_timer_and_frees_the_trainer() -> TestResult {
     // The clock is put right after that; what was last heard is long ago.
     bench.now += 600_000;
     bench.input(Input::Tick);
-    assert_eq!(bench.state(), STILL);
+    let asleep = RideState::Paused(PauseCause::Slept);
+    assert_eq!(bench.state(), asleep);
+    // Twice in a row it is still that.
+    bench.input(Input::Slept(Duration::from_secs(600)));
+    assert_eq!(bench.state(), asleep);
     assert_eq!(bench.machine.snapshot().elapsed, elapsed);
     bench.run(1);
     assert_eq!(bench.state(), RideState::Riding);
@@ -2647,6 +2658,7 @@ fn head(machine: &RideMachine) -> Result<journal::Header, Box<dyn core::error::E
     Ok(journal::Header {
         workout: machine.workout().map(Into::into),
         mode: Some(machine.mode()),
+        race: machine.race(),
         devices: machine.device_records(),
         ..journal::Header::new("test", "2026-12-26T17:00:00Z".parse()?, athlete)
     })

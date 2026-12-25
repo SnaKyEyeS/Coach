@@ -10,6 +10,7 @@ use coach_core::units::Metres;
 use coach_session::{RideSnapshot, Step};
 use serde::{Deserialize, Serialize};
 
+use super::on_the_road;
 use super::road::{self, Near};
 use crate::course::Loaded;
 
@@ -61,7 +62,7 @@ pub struct RideGraph {
     pub shows: GraphShows,
     /// Why this part of it.
     pub reason: GraphReason,
-    /// Where it begins: seconds of the workout, or metres since the start of the ride. On a
+    /// Where it begins: seconds of the workout, or metres since the beginning of the road. On a
     /// road that repeats the place in the lap is what is left after whole laps.
     pub from: f64,
     /// Where it ends, in the same.
@@ -307,7 +308,7 @@ impl Graph {
         }
         let road = road?;
         let length = road.course.length().0;
-        let here = ride.distance.unwrap_or_default().0;
+        let here = on_the_road(ride);
         // Past the end of a road that is over, its end is what there is.
         let place = if road.course.after_the_end() == AfterTheEnd::Over {
             here.min(length)

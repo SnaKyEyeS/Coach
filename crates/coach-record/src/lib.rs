@@ -56,6 +56,10 @@
 //! | `marker` | `text` | A note |
 //! | `gear` | `front`, `rear`, `mode` (`manual`, `synchro`), `reason` (`start`, `rider`, `mode`) | The virtual gear from this moment |
 //! | `gear_trim` | `expected_w`, `measured_w`, `trim`, `applied`, `development_m` | The trainer against the road of the gear, every 5 s of steady riding |
+//! | `race_power` | `from_ms`, `w` | The race is ridden at this power from this riding time on, until the next one |
+//! | `race_event` | `time_s`, `place_m`, `rider`, `event` (`attack`, `away`, `caught`, `dropped`, `back`, `finished`), `rank` | Something happened in the race |
+//! | `race_place` | `rank`, `shelter`, `stance` (`free`, `holding`, `passing`, `falling_back`), `wheel`, `gap_m`, `pushed_j`, `braked_j` | The rider among the others, once a second, and the help he has had to hold a wheel since the start |
+//! | `race_result` | `riders`: `rider`, `rank`, `time_s`, `place_m` of each | How the race stood when the ride was ended |
 //! | `matching` | `on` | The rider turned power matching on or off |
 //!
 //! ## Rules
@@ -82,6 +86,11 @@
 //!   somebody riding in it but the rider ([`recover`]).
 //! - `athlete.ftp_w` is absent if the rider had none when the ride began. Such a ride
 //!   has no zones, no intensity and no load, also after he has set one.
+//! - A ride with a `race` in the header is a race against simulated riders. It is made again
+//!   from the header, the course and the `race_power` entries; everything else that is said
+//!   of it only tells what came of it. `position` has the distance that the rider has ridden;
+//!   his place on the course is that and the header's `start_m`. A rider is a number: 0 the
+//!   person, 1 the first of `bots`.
 //! - Values are never `null` or non-finite where a number is expected.
 
 pub mod fit;
@@ -92,7 +101,7 @@ pub mod store;
 mod summary;
 
 pub use replay::{
-    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, SHORTEST_RIDE,
-    SIGNS_OF_RIDING, Second, TimerChange,
+    HOLD_SECONDS, LONGEST_GAP, LapSpan, PERSON, Position, Replay, ReplayError, RiddenRace, Ride,
+    SHORTEST_RIDE, SIGNS_OF_RIDING, Second, TimerChange,
 };
 pub use summary::{LapSummary, RideSummary, summarise};

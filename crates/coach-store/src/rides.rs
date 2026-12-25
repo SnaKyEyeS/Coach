@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use coach_core::metrics::{CURVE_SECONDS, best_averages};
 use coach_core::model::{
-    BestPower, Id, JournalStamp, Record, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin,
-    SessionStatus, Source,
+    BestPower, Id, JournalStamp, RaceFacts, Record, Ride, RideAnnotations, RideBar, RideFacts,
+    RideOrigin, SessionStatus, Source,
 };
 use coach_record::Ride as RecordedRide;
 use coach_record::store::{RideDir, RideStore};
@@ -268,7 +268,18 @@ fn facts(ride: &RecordedRide) -> RideFacts {
             .collect(),
         ftp_w: header.athlete.ftp_w,
         weight_kg: header.athlete.weight_kg.map(f64::from),
+        race: race_facts(ride),
     }
+}
+
+fn race_facts(ride: &RecordedRide) -> Option<RaceFacts> {
+    let bots = ride.header.race.as_ref()?.bots.len();
+    let person = ride.race.as_ref()?.person()?;
+    Some(RaceFacts {
+        rank: u32::try_from(person.rank).ok()?,
+        riders: u32::try_from(bots + 1).ok()?,
+        is_finished: person.time_s.is_some(),
+    })
 }
 
 /// Precise enough for a picture, and short to write.

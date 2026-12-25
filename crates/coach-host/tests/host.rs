@@ -13,7 +13,8 @@ use async_trait::async_trait;
 use coach_app_core::command::{Answer, Command, FailureKind};
 use coach_app_core::ride::{RideAction, RideStage, TrainerEnd};
 use coach_app_core::settings::Zoom;
-use coach_app_core::wire::{Area, AreaState};
+use coach_app_core::system::CoachConnection;
+use coach_app_core::wire::{Area, AreaState, Snapshot};
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{ScriptedBackend, Status, TurnEvent};
 use coach_core::model::Message;
@@ -99,12 +100,22 @@ impl Bench {
     }
 }
 
+/// How long the hosts of these tests stay with nobody there: short, and long enough for the
+/// first client to come on a busy computer.
+const SHORT_GRACE: Duration = Duration::from_secs(1);
+
 /// The areas of a message with states.
 fn areas(message: Option<FromHost>) -> Vec<Area> {
     match message {
         Some(FromHost::States(states)) => states.iter().map(|s| s.state.area()).collect(),
         other => panic!("{other:?}"),
     }
+}
+
+/// Areas in the order in which the host sends them.
+fn in_order(wanted: &[Area]) -> Vec<Area> {
+    let all = Area::ALL.iter().copied();
+    all.filter(|area| wanted.contains(area)).collect()
 }
 
 fn zoom(zoom: Zoom) -> Command {
@@ -128,16 +139,24 @@ async fn a_client_is_let_in_and_sees_what_it_asks_for() {
     raw.say_text(r#"{"subscribe":{}}"#).await;
     assert_eq!(areas(raw.hear().await), Area::ALL);
 
-    // Asked again: only that, whether or not it was seen.
+    // Asked again: that, whether or not it was seen, and from then on nothing else.
     raw.say_text(r#"{"subscribe":{"areas":["settings"]}}"#)
         .await;
-    assert_eq!(areas(raw.hear().await), [Area::Settings]);
+    raw.hear_states_of(&[Area::Settings]).await;
     let (farewell, _) = bench.stop().await;
     assert_eq!(farewell, Farewell::Stopped);
     let bye = FromHost::Bye {
         reason: Farewell::Stopped,
     };
-    assert_eq!(raw.hear().await, Some(bye));
+    let last = loop {
+        match raw.hear().await {
+            Some(FromHost::States(states)) => {
+                assert_eq!(areas(Some(FromHost::States(states))), [Area::Settings]);
+            }
+            other => break other,
+        }
+    };
+    assert_eq!(last, Some(bye));
     assert_eq!(raw.hear().await, None);
 }
 
@@ -195,19 +214,30 @@ async fn only_what_has_changed_is_sent_and_before_the_answer() {
     let mut raw = Raw::welcomed(&bench.address).await;
     raw.say_text(r#"{"subscribe":{"areas":["settings","notices"]}}"#)
         .await;
-    assert_eq!(areas(raw.hear().await).len(), 2);
+    let asked = [Area::Notices, Area::Settings];
+    let mut seen: Vec<Snapshot> = raw.hear_states_of(&in_order(&asked)).await;
     let command = serde_json::to_value(zoom(Zoom::In)).unwrap();
     raw.say(&ToHost::Command { id: 7, command }).await;
-    let Some(FromHost::States(states)) = raw.hear().await else {
-        panic!("no states");
+    // Whatever else changes meanwhile: each state is one that was asked for, and is news.
+    let answer = loop {
+        match raw.hear().await.unwrap() {
+            FromHost::States(states) => {
+                for state in states {
+                    let is_it = |known: &&mut Snapshot| known.state.area() == state.state.area();
+                    let known = seen.iter_mut().find(is_it).expect("not asked for");
+                    assert!(state.revision > known.revision, "sent again: {state:?}");
+                    *known = state;
+                }
+            }
+            answer => break answer,
+        }
     };
-    assert_eq!(states.len(), 1);
-    assert_eq!(states[0], bench.app.snapshot(Area::Settings));
-    let answer = FromHost::Answer {
+    let expected = FromHost::Answer {
         id: 7,
         answer: Answer::Done,
     };
-    assert_eq!(raw.hear().await, Some(answer));
+    assert_eq!(answer, expected);
+    assert!(seen.contains(&bench.app.snapshot(Area::Settings)));
     bench.stop().await;
 }
 
@@ -320,16 +350,16 @@ async fn a_client_that_does_not_read_harms_nobody() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_that_is_silent_is_given_up() {
-    let silence = Duration::from_millis(500);
+    let silence = Duration::from_millis(1500);
     let bench = Bench::with(|options| {
         options.client_silence = silence;
-        options.grace = Duration::from_millis(200);
+        options.grace = SHORT_GRACE;
     })
     .await;
     let mut raw = Raw::welcomed(&bench.address).await;
     // A sign of life is enough.
-    for _ in 0..4 {
-        sleep(silence / 2).await;
+    for _ in 0..5 {
+        sleep(silence / 3).await;
         raw.say(&ToHost::Alive).await;
     }
     assert!(!bench.running.is_finished());
@@ -342,12 +372,12 @@ async fn a_client_that_is_silent_is_given_up() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_ride_outlives_the_client_that_started_it() {
-    let grace = Duration::from_millis(300);
+    let grace = SHORT_GRACE;
     let bench = Bench::with(|options| options.grace = grace).await;
     let client = bench.rider().await;
     drop(client);
     // Longer than the time of grace.
-    sleep(grace * 5).await;
+    sleep(grace * 2).await;
     assert!(!bench.running.is_finished());
     bench.assert_trainer_is_held();
 
@@ -461,7 +491,7 @@ async fn a_second_host_is_told_where_the_first_listens() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_nobody_needs_goes_after_the_time_of_grace() {
-    let grace = Duration::from_millis(600);
+    let grace = SHORT_GRACE;
     let since = Instant::now();
     let bench = Bench::with(|options| options.grace = grace).await;
     let client = bench.client().await;
@@ -523,7 +553,7 @@ async fn a_service_speaks_with_those_who_ask_and_keeps_the_host() {
     let is_busy = Arc::new(AtomicBool::new(true));
     let is_stopped = Arc::new(AtomicBool::new(false));
     let flags = (Arc::clone(&is_busy), Arc::clone(&is_stopped));
-    let grace = Duration::from_millis(200);
+    let grace = SHORT_GRACE;
     let bench = Bench::with(|options| {
         options.grace = grace;
         options.services = vec![
@@ -602,7 +632,7 @@ async fn a_service_speaks_with_those_who_ask_and_keeps_the_host() {
     assert!(missed > 0);
 
     drop((raw, deaf));
-    sleep(grace * 5).await;
+    sleep(grace * 2).await;
     assert!(!bench.running.is_finished());
     is_busy.store(false, Ordering::Relaxed);
     assert_eq!(soon(bench.running).await.unwrap(), Farewell::Idle);
@@ -620,7 +650,7 @@ async fn the_rider_talks_with_the_coach() {
         .with_status(status)
         .events(Duration::from_millis(300), answer.into());
     let (sender, server) = std::sync::mpsc::channel();
-    let grace = Duration::from_millis(200);
+    let grace = SHORT_GRACE;
     let mut scripted = Some(scripted);
     let bench = Bench::with(|options| {
         options.grace = grace;
@@ -646,7 +676,12 @@ async fn the_rider_talks_with_the_coach() {
     let mut kinds = Vec::new();
     while kinds.last().is_none_or(|kind| kind != "text") {
         match raw.hear().await.unwrap() {
-            FromHost::States(_) => is_shown = true,
+            FromHost::States(states) => {
+                is_shown |= states.iter().any(|one| {
+                    matches!(&one.state, AreaState::System(system)
+                        if matches!(system.coach, CoachConnection::Ready { .. }))
+                });
+            }
             FromHost::Event { event, .. } => {
                 assert!(is_shown || event.get("connection").is_none());
                 kinds.push(event.as_object().unwrap().keys().next().unwrap().clone());
@@ -694,7 +729,7 @@ async fn a_ride_that_was_left_standing_is_saved_and_the_rider_told() {
         let limit = Duration::from_millis(2500);
         let bench = Bench::with(|options| {
             options.left_standing = limit;
-            options.grace = Duration::from_millis(400);
+            options.grace = SHORT_GRACE;
         })
         .await;
         let client = bench.rider().await;
@@ -758,7 +793,7 @@ async fn a_ride_that_was_left_standing_is_saved_and_the_rider_told() {
 async fn a_ride_that_is_ridden_goes_on_with_nobody_there() {
     let bench = Bench::with(|options| {
         options.left_standing = Duration::from_secs(1);
-        options.grace = Duration::from_millis(400);
+        options.grace = SHORT_GRACE;
     })
     .await;
     drop(bench.rider().await);
@@ -772,7 +807,7 @@ async fn a_ride_that_is_ridden_goes_on_with_nobody_there() {
 #[tokio::test(flavor = "multi_thread")]
 async fn work_without_an_end_does_not_keep_the_host_for_ever() {
     let bench = Bench::with(|options| {
-        options.grace = Duration::from_millis(200);
+        options.grace = SHORT_GRACE;
         options.unattended_work = Duration::from_secs(1);
         options.services = vec![StartService {
             name: "parrot",

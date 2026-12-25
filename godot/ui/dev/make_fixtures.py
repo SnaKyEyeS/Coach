@@ -156,7 +156,7 @@ def review(ride_card, title, when):
                "average_heart_rate": 150.0, "max_heart_rate": 178.0, "cadence_rpm": 87.0, "intensity": 0.77,
                "work_kj": 539.0, "ascent_m": 12.0, "best_20_minutes_w": None, "best_minute_w": 180.0,
                "max_power_w": 192.0, "ftp_w": 190, "on_target": 0.97, "speed_kmh": 30.5, "temperature_c": 21.0}
-    return {"id": ride_card["ride"], "title": title, "when": when, "is_imported": False,
+    return {"id": ride_card["ride"], "title": title, "when": when, "is_imported": False, "race": None,
             "started_at": "2026-12-21T17:30:00", "ended_at": "2026-12-21T18:35:21",
             "annotations": {}, "planned": {"session": ride_card["session"], "title": title,
                                             "planned": numbers(65, load=66)},
@@ -342,7 +342,7 @@ def live(t):
             "distance_m": 7800.0 + 9.0 * t, "temperature_c": 20.4, "intensity_percent": 100,
             "resistance": "171 W", "matching": "matched to the power meter", "course_position": None,
             "to_go_m": None, "climbed_m": 42.0, "altitude_m": 80.0, "gradient_percent": 2.0,
-            "ahead": [], "alerts": []}
+            "ahead": [], "alerts": [], "race": None}
 
 
 def worlds():

@@ -11,9 +11,9 @@ use coach_core::model::{
     EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, KeptAttack,
     KeptBot, LastRace, LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile,
     PlanSession, PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry,
-    ProfileValue, Proposal, ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts,
-    RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation, SyncState,
-    WorkoutOrigin, WorkoutRef, ZoneBasis,
+    ProfileValue, Proposal, ProposalStatus, RaceFacts, Reversal, Ride, RideAnnotations, RideBar,
+    RideFacts, RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation,
+    SyncState, WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
 use coach_core::race::plan::{Attack, AttackStart, Style};
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
@@ -331,6 +331,11 @@ fn ride(origin: RideOrigin, directory: &str) -> Ride {
             }],
             ftp_w: 190,
             weight_kg: Some(60.0),
+            race: Some(RaceFacts {
+                rank: 7,
+                riders: 12,
+                is_finished: true,
+            }),
         },
         annotations: RideAnnotations {
             title: Some("Before dinner".to_owned()),

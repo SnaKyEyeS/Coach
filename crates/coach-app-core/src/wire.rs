@@ -266,6 +266,10 @@ areas! {
     /// The ride as it is now: the only area that changes several times a second
     /// ([`ride`]).
     LiveRide(ride::LiveRideState) = live_ride,
+    /// The race of the ride: who takes part, what has happened, who is home ([`ride`]).
+    RideRace(ride::RideRaceState) = ride_race,
+    /// Where everybody in the race is, several times a second ([`ride`]).
+    RaceField(ride::RaceFieldState) = race_field,
     /// The ride that is made ready for Strava ([`strava_post`]).
     StravaPost(strava_post::StravaPostState) = strava_post,
     /// The rider ([`rider`]).

@@ -114,6 +114,9 @@ pub enum StartError {
     /// The interrupted ride cannot be carried on like this.
     #[error("the ride cannot be carried on: {0}")]
     Resume(ResumeError),
+    /// The session is defective. The interrupted ride can still be saved.
+    #[error("the ride cannot be carried on: {0}")]
+    Stopped(#[from] tokio::task::JoinError),
 }
 
 impl From<ResumeError> for StartError {
@@ -226,15 +229,16 @@ impl Session {
                 } = ride.reopen()?;
                 let wall = setup.wall_clock.now;
                 let frame = Frame::resuming(clock, &devices, &header, &entries, wall);
-                let (machine, first) = RideMachine::carry_on(
-                    setup.mode,
-                    frame.devices(devices),
-                    frame.roles(setup.roles),
-                    setup.config,
-                    (&header, &entries),
-                    frame.now(),
-                    how,
-                )?;
+                let (mode, config) = (setup.mode, setup.config);
+                let (devices, roles) = (frame.devices(devices), frame.roles(setup.roles));
+                let now = frame.now();
+                // A long race takes some seconds to be ridden again. Whatever the devices say
+                // meanwhile is heard after it.
+                let carried_on = spawn_blocking(move || {
+                    let journal = (&header, &entries[..]);
+                    RideMachine::carry_on(mode, devices, roles, config, journal, now, how)
+                });
+                let (machine, first) = carried_on.await??;
                 (frame, machine, first, Some((ride, writer)))
             }
         };
@@ -497,6 +501,7 @@ fn header(machine: &RideMachine, now: Instant, wall_clock: &WallClock) -> Header
         utc_offset_s: wall_clock.utc_offset_s,
         workout: machine.workout().map(Into::into),
         mode: Some(machine.mode()),
+        race: machine.race(),
         devices: machine.device_records(),
         ..Header::new(env!("CARGO_PKG_VERSION"), wall_clock.now, athlete)
     }
