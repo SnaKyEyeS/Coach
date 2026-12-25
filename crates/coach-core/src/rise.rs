@@ -1,6 +1,13 @@
 //! How fast a load may rise against the legs. One rule, for a road in virtual gears and for
 //! the wind with real ones.
 //!
+//! The road keeps the road's own pace. The bound takes everything that meets legs which rested,
+//! were let go or lost their load: a start, a resume, a trainer or a meter that is back, a
+//! shelter that goes, a shift, and a slope that changed while they rested. And what it holds
+//! back stays owed until it was given: no pause, no shift and no new step brings it at once. Only
+//! that the trainer holds nothing any more makes a new beginning, and then all of it is owed.
+//! (In virtual gears a slope into which somebody pedals comes under the bound as well.)
+//!
 //! What the legs meet is a power: so many watts at once, so many more a second, nothing while
 //! they slow down or rest. A trainer makes forces, and a force is worth its power at the speed
 //! of the trainer's wheel, whoever or whatever turns it.
@@ -8,7 +15,7 @@
 //! | | Virtual gears | Real gears |
 //! |---|---|---|
 //! | The speed | The cadence tells it as long as the cranks drive the wheel, whose one gear is known. Else as with real gears | What the trainer tells of its wheel. If that cannot be true or is missing, what the rider's power and the trainer's road have made of it ([`Wheel`]) |
-//! | They slow down | The cadence falls ([`Legs::are_slowing`]): there is one gear, so the wheel does as well | The wheel does ([`Wheel::is_slowing`]). The cadence falls with every harder gear, without anybody slowing down. Only where the trainer tells no speed it is all there is |
+//! | They slow down: nothing more, but for a slope that is owed with real gears, for a climb always slows them | The cadence falls ([`Legs::are_slowing`]): there is one gear, so the wheel does as well | The wheel does ([`Wheel::is_slowing`]). The cadence falls with every harder gear, without anybody slowing down. Only where the trainer tells no speed it is all there is |
 //! | They rest | The power is 0, or the cadence, whichever is told first ([`Legs::are_resting`]) | The same |
 //!
 //! While the cranks do not drive the wheel nobody feels the wind that the trainer is told, and
@@ -127,22 +134,56 @@ impl Recent {
     }
 }
 
+/// So long legs have to rest to have rested: from then on what the road did meanwhile comes to
+/// them as any other load does that they did not have, and not at the road's own pace.
+///
+/// Sensors tell once a second. One reading of nothing is no rest: it may be a wrong one, or a
+/// turn left out, and in a second the road brings no more than legs that pedal get anyway. Two
+/// in a row are, as soon as half a second more has passed. Three seconds always are one.
+const RESTED_MS: u64 = 1500;
+
 /// What is known of the rider's legs.
 #[derive(Debug, Clone, Default)]
 pub struct Legs {
     turning: Recent,
     power: Option<(Watts, Instant)>,
+    /// Since when they rest.
+    still: Option<Instant>,
+    /// When they were last known to have rested for [`RESTED_MS`].
+    rested: Option<Instant>,
 }
 
 impl Legs {
     /// The cadence that counts.
     pub fn turn(&mut self, rpm: Rpm, at: Instant) {
         self.turning.tell(rpm.0, at);
+        self.look(at);
     }
 
     /// The power that counts, whichever meter it is from.
     pub fn push(&mut self, watts: Watts, at: Instant) {
         self.power = Some((watts, at));
+        self.look(at);
+    }
+
+    /// Keeps account of how long they rest.
+    fn look(&mut self, at: Instant) {
+        if self.are_resting(at) {
+            let since = *self.still.get_or_insert(at);
+            if at.millis_since(since) >= RESTED_MS {
+                self.rested = Some(at);
+            }
+        } else {
+            self.still = None;
+        }
+    }
+
+    /// Whether they have rested, for a second at least, at any time since `before`. It is up to
+    /// what they do and not to the state of the ride: nobody has to have paused it.
+    #[must_use]
+    pub fn have_rested(&self, before: Instant, now: Instant) -> bool {
+        let long = |since: Instant| now.millis_since(since) >= RESTED_MS;
+        self.rested.is_some_and(|at| at >= before) || self.still.is_some_and(long)
     }
 
     /// The cadence, if it is known.
@@ -315,6 +356,14 @@ impl Wheel {
         self.told.now(now).map(f64::from)
     }
 
+    /// Whether it is reckoned on from a moment ago. If not it begins anew, and how fast it can be
+    /// at most hangs on the road that it is rolled against first.
+    #[must_use]
+    pub fn goes_on(&self, now: Instant) -> bool {
+        self.reckoned
+            .is_some_and(|(_, at)| now.millis_since(at) <= LIFETIME_MS)
+    }
+
     /// As it is reckoned to be, if the power is known.
     #[must_use]
     pub fn reckoned(&self) -> Option<Reckoned> {
@@ -368,28 +417,32 @@ fn speed_in_the_end(power: f64, force: impl Fn(f64) -> f64) -> f64 {
 /// account, as long as it is the same all the time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Air {
-    /// None as long as nothing was given.
-    given: Option<f64>,
+    given: f64,
     /// How much when the trainer last took it.
-    taken: Option<f64>,
+    taken: f64,
 }
 
 impl Air {
-    /// How much that is; none as long as nothing was.
+    /// How much that is.
     #[must_use]
-    pub fn given(&self) -> Option<f64> {
+    pub fn given(&self) -> f64 {
         self.given
+    }
+
+    /// The trainer holds nothing any more: all of it has to be given again.
+    pub fn let_go(&mut self) {
+        *self = Self::default();
     }
 
     /// Gives all of it: something else bounds the load.
     pub fn give(&mut self, wanted: f64) -> f64 {
-        self.given = Some(wanted);
+        self.given = wanted;
         wanted
     }
 
     /// Gives no more than there was; less at once.
     pub fn hold(&mut self, wanted: f64) -> f64 {
-        self.give(self.given.map_or(wanted, |given| given.min(wanted)))
+        self.give(self.given.min(wanted))
     }
 
     /// Gives as much more as the load may rise, and spends it. `force` is what all that is
@@ -416,9 +469,7 @@ impl Air {
 
     /// It has not, or nobody knows: it goes on from the lesser of the two.
     pub fn was_lost(&mut self) {
-        if let Some(taken) = self.taken {
-            self.hold(taken);
-        }
+        self.hold(self.taken);
     }
 }
 
@@ -449,8 +500,9 @@ mod tests {
     fn the_air_comes_as_fast_as_the_load_may_rise_and_goes_at_once() {
         let mut air = Air::default();
         let mut rise = Rise::default();
-        // The first is no rise: there was nothing before.
-        assert!((air.grow(0.5, 10.0, 10.0, &mut rise) - 0.5).abs() < 1e-12);
+        // The first is a rise, too: before it there was nothing.
+        assert!(air.grow(0.5, 10.0, 10.0, &mut rise).abs() < 1e-12);
+        air.give(0.5);
         assert!((air.grow(1.0, 20.0, 10.0, &mut rise) - 0.5).abs() < 1e-12);
         rise.earn(1000);
         // 60 W are 6 N of the 10 that are owed.

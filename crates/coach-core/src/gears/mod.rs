@@ -47,7 +47,7 @@ use crate::trainer::TrainerFigures;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
 use measured::{Development, Trim};
-use road::{Scale, force, told};
+use road::{Scale, a_step, force, told};
 
 pub use cassette::{Gear, Gears};
 pub use measured::TrimReading;
@@ -350,11 +350,19 @@ impl VirtualGears {
 
     // ---- What the trainer is told --------------------------------------------------
 
+    /// The trainer holds nothing any more: it was let go, or it is gone, or somebody else has
+    /// it. Whatever comes next grows from nothing, however fast the wheel turns.
+    pub fn let_go(&mut self) {
+        self.asked = SimulationParameters::default();
+        self.taken = self.asked;
+        self.air.let_go();
+        self.rise.forfeit();
+    }
+
     /// The bicycle sets off, or goes on after a pause, at `speed`.
     pub fn begin(&mut self, load: RoadLoad, speed: MetresPerSecond, now: Instant) {
         self.at = now;
-        self.rise.forfeit();
-        self.air = Air::default();
+        self.let_go();
         // Once there is a gear it is up to the rider, also after a stop.
         if speed < STANDING && !self.is_chosen {
             self.go_to(self.gear_to_start(load), ShiftReason::Start);
@@ -418,10 +426,24 @@ impl VirtualGears {
             let left_out = left_out / (wind.whole * speed * speed).max(1e-9);
             self.air.give((wind.wanted - left_out).max(wind.before));
         }
+        let had = self.asked;
         self.asked = told(&full, speed, force, self.trainer.mass);
+        if riding.is_light {
+            self.keep_light(&had, speed, now);
+        }
         let risen = self.force_at(&self.asked, speed) - felt;
         self.rise.spend(risen, speed);
         self.asked
+    }
+
+    /// Legs that rest do not turn the wheel, and it can be fast. At its speed the road takes no
+    /// more than the one that it had, or than a start: it is what they meet at their next turn.
+    fn keep_light(&mut self, had: &SimulationParameters, legs: f64, now: Instant) {
+        let speed = self.wheel.speed(now).unwrap_or(0.0).max(legs);
+        let most = as_force(self.config.start_power, speed).max(self.force_at(had, speed));
+        if self.force_at(&self.asked, speed) > most + a_step(self.trainer.mass) {
+            self.asked = told(&self.asked, speed, most, self.trainer.mass);
+        }
     }
 
     /// Leaves out of the road the wind that the trainer is not to be given yet. As long as the
@@ -457,7 +479,11 @@ impl VirtualGears {
         if is_driven {
             return wind;
         }
-        let given = if rests || !may_rise {
+        let stands = self.wheel.speed(now).is_some_and(|speed| speed <= 0.0);
+        let given = if stands {
+            // Where the wheel stands there is no wind.
+            self.air.give(wanted)
+        } else if rests || !may_rise {
             before
         } else {
             // Where nothing tells, it is taken to run as at a usual cadence.

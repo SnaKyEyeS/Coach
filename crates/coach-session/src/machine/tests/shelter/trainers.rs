@@ -124,33 +124,35 @@ fn a_true_speed_is_never_lifted_on_the_usual_trainer() -> TestResult {
 }
 
 /// On a trainer with 18 N of friction the slowest wheel does have a say, downhill and after
-/// coasts. The wind is never back later than when the larger of the two speeds counted
-/// (`de2661a`), whose times these are, in seconds.
+/// coasts. It costs the wind a second at most.
 #[test]
 fn much_friction_does_not_keep_the_wind_away() -> TestResult {
+    let usual = TrainerFigures::default();
+    let without = TrainerFigures {
+        heaviest_flywheel: f64::INFINITY,
+        ..usual
+    };
     let plant = RoadPlantConfig {
         strength: 90.0,
         friction: 18.0,
         ..rider()
     };
-    let before: [(&[Piece], [f64; 10]); 3] = [
-        (ROLLING, [3.9, 0.9, 0.9, 0.9, 0.9, 1.9, 7.9, 0.9, 0.9, 0.9]),
-        (COASTS, [2.0, 2.0, 3.0, 10.9, 2.9, 3.9, 5.9, 15.9, 5.9, 1.9]),
-        (
-            DESCENT,
-            [16.9, 12.9, 11.9, 11.9, 11.9, 12.0, 11.0, 11.0, 11.0, 18.0],
-        ),
-    ];
-    for (pieces, before) in before {
-        for (lost_at, before) in moments(pieces, 10).zip(before) {
-            let bunch = over(pieces, plant, TrainerFigures::default(), lost_at, 30.0)?;
-            let now = wind_is_back(&bunch, lost_at).ok_or("no wind")?;
+    let mut has_a_say = false;
+    for pieces in [ROLLING, COASTS, DESCENT] {
+        for lost_at in moments(pieces, 20) {
+            let back = |trainer| {
+                let bunch = over(pieces, plant, trainer, lost_at, 60.0)?;
+                Outcome::Ok(wind_is_back(&bunch, lost_at).ok_or("no wind")?)
+            };
+            let (with, without) = (back(usual)?, back(without)?);
             assert!(
-                now <= before + 0.11,
-                "{now} s, {before} before, lost at {lost_at}"
+                with < without + 1.1,
+                "{with} s, {without} without, lost at {lost_at}"
             );
+            has_a_say |= with > without;
         }
     }
+    assert!(has_a_say);
     Ok(())
 }
 
