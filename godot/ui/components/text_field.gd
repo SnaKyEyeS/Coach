@@ -33,6 +33,13 @@ func hold() -> Variant:
 	return edit.text
 
 
+## Has `value` again in the place of what was typed, with nothing to give.
+func take_back(value: String) -> void:
+	edit.text = value
+	edit.caret_column = value.length()
+	_was = value.strip_edges()
+
+
 func resume(typed: String) -> void:
 	edit.text = typed
 	edit.caret_column = typed.length()

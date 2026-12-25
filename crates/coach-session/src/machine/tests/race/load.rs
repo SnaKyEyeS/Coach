@@ -6,7 +6,7 @@ use coach_core::gears::sim::RoadPlantConfig;
 use coach_core::road_load::PlayedShelter;
 use coach_core::trainer::TrainerFigures;
 
-use super::super::shelter::{A_SECOND, Bunch, ONE_ORDER};
+use super::super::shelter::{A_SECOND, Bunch, ONE_ORDER, power_at};
 use super::*;
 
 /// What he does with his legs for a second.
@@ -524,6 +524,185 @@ fn the_trainer_never_hears_of_the_help() -> TestResult {
             alone.bunch.bench.machine.snapshot().distance,
             raced.bunch.bench.machine.snapshot().distance
         );
+    }
+    Ok(())
+}
+
+/// The bound for what arrives in so many seconds from this moment on, the first load counted.
+fn assert_arrives(raced: &Raced, at: f64, of: &str) {
+    let (one, within) = raced.bunch.rises_since(at);
+    let a_step = if raced.with_gears { 0.0 } else { 14.0 };
+    assert!(one < 1.05 * ONE_ORDER + a_step, "{one} W at once, {of}");
+    assert!(
+        within < 1.05 * A_SECOND + a_step,
+        "{within} W within a second, {of}"
+    );
+}
+
+/// Behind a wheel he turns his legs lightly, more slowly than his own wheel, which is what one
+/// does there. The wheel ahead is gone by the time he pushes: he had let go, whatever his cadence.
+#[test]
+fn a_wheel_that_is_lost_while_he_pedals_softly_comes_under_the_bound() -> TestResult {
+    for with_gears in [true, false] {
+        for soft in [(40.0, 4), (60.0, 15), (0.0, 0)] {
+            for seed in 1..=3 {
+                let of = format!("{soft:?}, race {seed}, gears {with_gears}");
+                let mut raced = Raced::start(&first_trial(4, seed)?, with_gears, seed.into())?;
+                raced
+                    .on_a_wheel(12, 300)
+                    .map_err(|error| format!("{of}: {error}"))?;
+                let at = raced.bunch.bench.now as f64 / 1000.0;
+                raced.bunch.soft = Some(soft);
+                for _ in 0..60 {
+                    if raced.status()?.shelter < 0.05 {
+                        break;
+                    }
+                    raced.second(Legs::Give(150.0))?;
+                }
+                assert!(raced.status()?.shelter < 0.05, "it was not lost, {of}");
+                raced.bunch.soft = None;
+                for _ in 0..15 {
+                    raced.second(Legs::Give(220.0))?;
+                }
+                assert_arrives(&raced, at, &of);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// He pauses by hand, which stops everybody, the trainer is gone meanwhile, and he goes on the
+/// moment it is back, before it has told its speed.
+#[test]
+fn a_race_goes_on_lightly_with_a_trainer_that_is_just_back() -> TestResult {
+    for with_gears in [true, false] {
+        for waits in [0.0, 0.3, 0.8, 1.2] {
+            let of = format!("{waits} s after, gears {with_gears}");
+            let mut raced = Raced::start(&first_trial(4, 2)?, with_gears, 5)?;
+            raced.on_a_wheel(12, 300)?;
+            raced.bunch.bench.command(RideCommand::Pause);
+            raced.second(Legs::Rest)?;
+            let stood = raced.status()?.riders.clone();
+            raced.bunch.lose_the_trainer();
+            for _ in 0..8 {
+                raced.second(Legs::Rest)?;
+            }
+            let at = raced.bunch.bench.now as f64 / 1000.0;
+            raced.bunch.has_the_trainer_back();
+            raced.bunch.until(at + waits);
+            assert_eq!(raced.status()?.riders, stood, "they ride without him, {of}");
+            raced.bunch.bench.command(RideCommand::Resume);
+            for _ in 0..15 {
+                raced.second(Legs::Give(200.0))?;
+            }
+            let (one, within) = raced.bunch.rises_since(at);
+            // Nobody knows how fast the wheel is: it is taken for a usual one.
+            assert!(one < 95.0 && within < 160.0, "{one} and {within} W, {of}");
+        }
+    }
+    Ok(())
+}
+
+/// Another app takes the trainer in the middle of a race. The race goes on, for his legs do; he
+/// reads what has happened, has a light load, and gets the road back bit by bit.
+#[test]
+fn a_race_goes_on_while_another_app_has_the_trainer() -> TestResult {
+    for with_gears in [true, false] {
+        let of = format!("gears {with_gears}");
+        let mut raced = Raced::start(&first_trial(4, 3)?, with_gears, 9)?;
+        raced.on_a_wheel(12, 300)?;
+        let before = raced.status()?.place;
+        let at = raced.bunch.bench.now as f64 / 1000.0;
+        raced.bunch.bench.notice(TRAINER, Notice::ControlLost);
+        let told = raced.bunch.bench.orders().last().copied();
+        let Some(Order::Hold(Load::Road(road))) = told else {
+            return Err("nothing told".into());
+        };
+        let light = power_at(road, raced.bunch.speed());
+        assert!(light < 61.0, "{light} W are put back, {of}");
+        assert_eq!(raced.bunch.bench.alerts(), [Alert::TrainerTaken], "{of}");
+        raced.bunch.last = None;
+        for _ in 0..3 {
+            raced.second(Legs::Race)?;
+        }
+        raced.bunch.bench.notice(TRAINER, Notice::ControlRestored);
+        for _ in 0..15 {
+            raced.second(Legs::Race)?;
+        }
+        assert_eq!(raced.bunch.bench.state(), RideState::Riding, "{of}");
+        assert!(raced.status()?.place.0 > before.0 + 100.0, "{of}");
+        assert_arrives(&raced, at, &of);
+    }
+    Ok(())
+}
+
+/// He is home and the others are not: nothing pauses by itself, so he may turn on lightly for as
+/// long as he likes, or rest, and the trainer may go. When he rides on his gears are as hard as
+/// they were, and what comes back comes under the bound.
+#[test]
+fn after_his_own_finish_nothing_wrong_is_learned() -> TestResult {
+    let mode = race_of(
+        Preset {
+            level: FieldLevel::Easier,
+            temper: Temper::Calm,
+        },
+        flat(2000.0)?.repeating(),
+        1,
+        5,
+        4,
+    )?;
+    for with_gears in [true, false] {
+        for what in [
+            "turns on lightly",
+            "rests",
+            "loses the trainer",
+            "pauses by hand",
+        ] {
+            let of = format!("{what}, gears {with_gears}");
+            let mut raced = Raced::start(&mode, with_gears, 6)?;
+            while raced.status()?.stage == RaceStage::Racing && raced.seconds.len() < 600 {
+                // He wants to be home first.
+                raced.second(Legs::Give(260.0))?;
+            }
+            for _ in 0..20 {
+                raced.second(Legs::Give(200.0))?;
+            }
+            let force = |raced: &Raced| {
+                let road = raced.bunch.last;
+                road.map_or(f64::NAN, |road| power_at(road, 9.0) / 9.0)
+            };
+            let before = force(&raced);
+            match what {
+                "loses the trainer" => raced.bunch.lose_the_trainer(),
+                "pauses by hand" => raced.bunch.bench.command(RideCommand::Pause),
+                _ => {}
+            }
+            raced.bunch.soft = Some(if what == "rests" {
+                (0.0, 0)
+            } else {
+                (55.0, 30)
+            });
+            for _ in 0..90 {
+                raced
+                    .bunch
+                    .until((raced.bunch.bench.now + 1000) as f64 / 1000.0);
+            }
+            let at = raced.bunch.bench.now as f64 / 1000.0;
+            match what {
+                "loses the trainer" => raced.bunch.has_the_trainer_back(),
+                "pauses by hand" => raced.bunch.bench.command(RideCommand::Resume),
+                _ => {}
+            }
+            raced.bunch.soft = None;
+            raced.bunch.plant.config.power = 200.0;
+            raced.bunch.until(at + 40.0);
+            assert_arrives(&raced, at, &of);
+            let after = force(&raced);
+            assert!(
+                (after - before).abs() < 1.6,
+                "{before} N, {after} after, {of}"
+            );
+        }
     }
     Ok(())
 }

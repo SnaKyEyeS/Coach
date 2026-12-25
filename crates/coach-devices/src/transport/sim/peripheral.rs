@@ -548,8 +548,12 @@ impl Peripheral {
         );
     }
 
-    pub(super) fn revoke_control(&mut self) {
+    pub(super) fn take_control(&mut self) {
         self.has_control = false;
+    }
+
+    pub(super) fn revoke_control(&mut self) {
+        self.take_control();
         self.status(&FitnessMachineStatus::ControlPermissionLost);
     }
 

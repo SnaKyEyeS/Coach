@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 /// What is not in the host.
-const OTHERS: [&str; 2] = ["coach-app", "coach-cli"];
+const OTHERS: [&str; 1] = ["coach-cli"];
 
 fn main() -> io::Result<()> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

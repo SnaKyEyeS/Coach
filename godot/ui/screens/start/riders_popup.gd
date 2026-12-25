@@ -431,11 +431,13 @@ func _name(bot: CoreTypes.RaceBot) -> Control:
 			_renaming = ""
 			_rebuild_later()
 	field.edit.focus_exited.connect(close)
-	# Enter leaves the keyboard on his name.
-	field.edit.text_submitted.connect(func(_text: String) -> void:
+	# Enter leaves the keyboard on his name, and so does a name given up.
+	var finish := func() -> void:
 		_wanted = "rename " + id
 		close.call()
-		_rebuild_later())
+		_rebuild_later()
+	field.edit.text_submitted.connect(func(_text: String) -> void: finish.call())
+	KeptFocus.when_given_up(field.edit, finish)
 	return field
 
 
@@ -713,8 +715,8 @@ func _told(words: String) -> void:
 		_rebuild_later()
 
 
-## Escape goes back one step: from a name being typed, from an attack, and only
-## then out of the pop-up, which is the shell's to do.
+## Escape goes back one step: from an attack, and only then out of the pop-up,
+## which is the shell's to do, as is Escape in a name being typed.
 func _input(event: InputEvent) -> void:
 	var mouse := event as InputEventMouse
 	if mouse:
@@ -730,16 +732,6 @@ func _input(event: InputEvent) -> void:
 	for list: OptionButton in find_children("*", "OptionButton", true, false):
 		if list.get_popup().visible:
 			return
-	if _renaming:
-		var id := _renaming
-		var field := get_viewport().gui_get_focus_owner()
-		if field != null and field.get_parent() is TextField:
-			(field.get_parent() as TextField).hold()
-		_renaming = ""
-		rebuild()
-		_focus_on("rename " + id)
-	elif not _open.is_empty():
+	if not _open.is_empty():
 		_close_one()
-	else:
-		return
-	get_viewport().set_input_as_handled()
+		get_viewport().set_input_as_handled()

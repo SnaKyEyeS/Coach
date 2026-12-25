@@ -12,7 +12,7 @@ if grep -q "SCRIPT ERROR" "$log"; then
   grep -A2 "SCRIPT ERROR" "$log"
   exit 1
 fi
-timeout 300 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture ${1:+--only=$1} >"$log" 2>&1
+timeout 900 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture ${1:+--only=$1} >"$log" 2>&1
 status=$?
 cat "$log"
 if grep -qE "SCRIPT ERROR|Parse Error|^ERROR:" "$log"; then

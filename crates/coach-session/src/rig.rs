@@ -130,8 +130,8 @@ async fn carry_out(
     let reply = match result {
         Ok(how) => Reply::Done(how),
         // The control remembers what is wanted, and sees to it when the link is
-        // back.
-        Err(ControlError::NotConnected) => Reply::Kept,
+        // back, or the trainer ours again.
+        Err(ControlError::NotConnected | ControlError::Taken) => Reply::Kept,
         Err(ControlError::Overtaken) if is_overtaken() => return None,
         Err(error) => Reply::Failed(error.to_string()),
     };

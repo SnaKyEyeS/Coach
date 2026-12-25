@@ -106,6 +106,7 @@ func _ready() -> void:
 	notices.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
+	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
 	_apply_zoom()
 	screen_name = "home"
 	_apply_theme()

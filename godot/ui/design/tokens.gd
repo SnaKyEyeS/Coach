@@ -2,8 +2,8 @@ class_name Tokens
 ## Every colour, size, space and radius of the interface. Views name tokens from
 ## here and hold no literal colours.
 ##
-## Dark values are those of the approved mock-ups and of the earlier app's
-## `theme.rs` (Nord). Light values are its "Snow Storm" palette; the surfaces
+## Dark values are those of the approved mock-ups and of the removed GPUI front
+## end's `theme.rs` (Nord). Light values are its "Snow Storm" palette; the surfaces
 ## the mock-ups add (cards, today, dashed edges) are derived from it.
 
 ## What the ride over a world is drawn with, the same in both themes: it lies

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use coach_core::codec::ftms::ResultCode;
+use coach_core::units::MetresPerSecond;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -161,6 +162,11 @@ impl SimTransport {
         self.with(name, Peripheral::revoke_control);
     }
 
+    /// Test hook: another app takes control, and the trainer does not say so.
+    pub fn take_control_silently(&self, name: &str) {
+        self.with(name, Peripheral::take_control);
+    }
+
     /// Test hook: control point writes are accepted but never answered.
     pub fn silence_control(&self, name: &str, silent: bool) {
         self.with(name, |p| p.silent_control = silent);
@@ -179,6 +185,22 @@ impl SimTransport {
         self.with(name, |p| {
             p.fixed_answers.insert(op_code, result);
         });
+    }
+
+    /// Test hook: what the rider gives on a trainer with one gear while it simulates a road,
+    /// in watts.
+    pub fn set_effort(&self, watts: f64) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        world.rider.set_effort(watts);
+    }
+
+    /// Test hook: how fast the trainer's wheel turns now. It runs on while the legs rest.
+    #[must_use]
+    pub fn wheel_speed(&self) -> MetresPerSecond {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        MetresPerSecond(world.rider.wheel_speed() as f32)
     }
 
     /// Test hook: what the trainer makes the rider push against; `None` when it

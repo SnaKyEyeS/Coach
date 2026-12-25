@@ -41,6 +41,9 @@ pub(super) struct Bunch {
     delay: u64,
     /// The cranks stand still, the wheel turns on.
     pub(super) is_coasting: bool,
+    /// They turn at this cadence, more slowly than the wheel: the freewheel runs, and the
+    /// meters say these few watts. Once the wheel has come down to them they drive it with that.
+    pub(super) soft: Option<(f32, i16)>,
     /// Nothing tells the cadence.
     has_no_cadence: bool,
     /// Nothing tells anything.
@@ -111,6 +114,7 @@ impl Bunch {
             seen: 0,
             delay: 200,
             is_coasting: false,
+            soft: None,
             has_no_cadence: false,
             is_silent: false,
             keeps_cadence_ms: 0,
@@ -131,6 +135,9 @@ impl Bunch {
         let power = self.plant.config.power;
         if self.is_coasting {
             self.plant.config.power = 0.0;
+        } else if let Some((rpm, watts)) = self.soft {
+            let runs_ahead = self.wheels_cadence() > rpm;
+            self.plant.config.power = if runs_ahead { 0.0 } else { watts.into() };
         }
         self.plant.advance(0.1);
         self.plant.config.power = power;
@@ -204,8 +211,11 @@ impl Bunch {
         // No meter reads the same twice.
         let swing = 1.0 + 0.05 * (self.bench.now as f64 * 0.0023).sin();
         let power = Watts::rounded(self.plant.power().as_f64() * swing);
-        let power = self.meters.unwrap_or(power);
-        let turning = self.cadence();
+        let mut power = self.meters.unwrap_or(power);
+        let mut turning = self.cadence();
+        if let Some((rpm, watts)) = self.soft {
+            (power, turning) = (Watts(watts), Rpm(rpm.min(self.wheels_cadence())));
+        }
         for source in [TRAINER, PEDALS] {
             if (source == PEDALS && self.bench.pedals.is_none()) || (source == TRAINER && is_away) {
                 continue;
@@ -225,6 +235,11 @@ impl Bunch {
             Speedometer::Silent => return,
         };
         self.bench.sample(TRAINER, Reading::Speed(speed));
+    }
+
+    /// The cadence of legs that drive the wheel at its speed.
+    fn wheels_cadence(&self) -> f32 {
+        (self.speed() / self.plant.config.development * 60.0) as f32
     }
 
     /// What the sensors say.
@@ -333,7 +348,7 @@ fn road(effect: &Effect) -> Option<SimulationParameters> {
 }
 
 /// Watts that a road takes from the cranks at this speed of the wheel.
-fn power_at(road: SimulationParameters, speed: f64) -> f64 {
+pub(super) fn power_at(road: SimulationParameters, speed: f64) -> f64 {
     let slope = f64::from(road.grade.0) / 100.0 + f64::from(road.rolling_resistance);
     let wind = 0.5 * f64::from(road.wind_resistance) * speed * speed;
     (80.0 * 9.806_65 * slope + wind).max(0.0) * speed

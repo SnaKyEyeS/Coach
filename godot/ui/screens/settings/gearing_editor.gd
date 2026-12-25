@@ -188,6 +188,10 @@ func _fields(key: String, part: CoreTypes.GearingPart, count: int) -> Control:
 		field.focus_exited.connect(func() -> void:
 			if not _making and field.is_inside_tree():
 				_give(key, texts))
+		KeptFocus.when_given_up(field, func() -> void:
+			# With nothing else typed there is nothing left to send.
+			if texts == _texts(part.teeth):
+				_typed.erase(key))
 		row.add_child(field)
 	if count == 0:
 		var fewer := UI.button("Remove", "", func() -> void:

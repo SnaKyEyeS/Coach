@@ -31,10 +31,9 @@ fi
 
 host="$here/target/debug/coach-host"
 cli="$here/target/debug/coach"
-# The older interface (coach-app) is no part of this.
 is_stale() {
 	[ ! -x "$host" ] || [ ! -x "$cli" ] ||
-		[ -n "$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/crates" -path "$here/crates/coach-app" -prune -o \
+		[ -n "$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/crates" \
 			-type f \( -newer "$host" -o -newer "$cli" \) -print -quit)" ]
 }
 if is_stale; then
