@@ -33,7 +33,7 @@ func _entry(offer: CoreTypes.Offer) -> void:
 		key = "next" if ride.has("session") else "test" if ride.has("ftp_test") else "other"
 	elif ride != null:
 		key = str(ride)
-	var button := UI.button(offer.label + ("…" if ride == null else ""), "Primary" if key == "next" else "Quiet",
+	var button := UI.button(offer.label, "Primary" if key == "next" else "Quiet",
 		func() -> void:
 			if ride == null:
 				workouts_wanted.emit()

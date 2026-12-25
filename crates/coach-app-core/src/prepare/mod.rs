@@ -610,7 +610,7 @@ fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
     let free = Offer::new(Action::Ride, "Free ride", Command::Choose { ride });
     let ride = RideChoice::Race;
     let race = Offer::new(Action::Ride, "Race", Command::Choose { ride });
-    let workout = Offer::to_ask(Action::Ride, "Choose a workout");
+    let workout = Offer::to_ask(Action::Ride, "Workout");
     let test = ftp::way(test);
     next.into_iter()
         .chain([free, race, test, workout])

@@ -545,10 +545,7 @@ async fn the_ways_into_a_ride_are_always_there() {
     );
     assert_eq!(all[0]["is_advised"], is_today);
     assert!(all[0]["about_text"].is_string());
-    assert_eq!(
-        labels[1..],
-        ["Free ride", "Race", "FTP test", "Choose a workout"]
-    );
+    assert_eq!(labels[1..], ["Free ride", "Race", "FTP test", "Workout"]);
     // Which workout is to be asked for.
     assert_eq!(all[4]["command"], Value::Null);
     press(&bench, &all[0]).await;

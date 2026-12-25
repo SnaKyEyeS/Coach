@@ -744,7 +744,7 @@ def step6(data):
               is_advised=ride_next["date"] == calendar_state["today"]),
         offer("ride", "Free ride", {"choose": {"ride": "free"}}),
         offer("ride", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}}),
-        offer("ride", "Choose a workout", None)]
+        offer("ride", "Workout", None)]
     preparation_state.update({
         "start_offer": offer("start", "Start the ride", {"start_ride": None}), "failure_text": None,
         "power_from": "power_meter", "power_from_text": "Pedals",
