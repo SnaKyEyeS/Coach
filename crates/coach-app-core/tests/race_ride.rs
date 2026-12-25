@@ -1,0 +1,477 @@
+//! A race from the page before it to the ride in the calendar, in simulated time: ridden by a
+//! simulated rider with real devices' ways, read as an interface reads it.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::time::Duration;
+
+use coach_app_core::App;
+use coach_app_core::command::{Answer, Command, Failure};
+use coach_app_core::ride::{LiveRace, LiveRide, RideAction, RideRace};
+use coach_devices::transport::sim::{PEDALS, TRAINER};
+use common::{Bench, clock, make_worlds, options};
+use serde_json::{Value, json};
+
+/// A rider before a race of one lap on the flat road, 5 km, against so many.
+async fn ready(bots: u32) -> Bench {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_worlds(&worlds);
+        options.worlds = Some(worlds);
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    prepare(&bench.app, bots).await;
+    bench
+}
+
+async fn prepare(app: &App, bots: u32) {
+    send(app, json!({"choose": {"ride": "race"}})).await;
+    send(app, json!({"set_race_laps": {"laps": 1}})).await;
+    send(app, json!({"set_race_bots": {"count": bots}})).await;
+}
+
+async fn try_send(app: &App, command: Value) -> Result<Answer, Failure> {
+    let command: Command = serde_json::from_value(command).unwrap();
+    app.dispatch(command).await.map_err(|error| (&error).into())
+}
+
+async fn send(app: &App, command: Value) -> Answer {
+    try_send(app, command).await.unwrap()
+}
+
+fn live(app: &App) -> LiveRide {
+    app.live_ride().latest().ride.clone().expect("no ride")
+}
+
+fn my_race(app: &App) -> LiveRace {
+    *live(app).race.expect("no race")
+}
+
+fn race(app: &App) -> RideRace {
+    *app.ride_race().latest().race.clone().expect("no race")
+}
+
+/// Rides on until the race is like this.
+async fn until(app: &App, is_so: impl Fn(&LiveRace) -> bool) -> LiveRace {
+    let limit = Duration::from_secs(3 * 3600);
+    let mut states = app.live_ride();
+    let wait = states.until(|state| {
+        let race = state.ride.as_ref().and_then(|ride| ride.race.as_ref());
+        race.is_some_and(|race| is_so(race))
+    });
+    let state = tokio::time::timeout(limit, wait).await.unwrap().unwrap();
+    *state.ride.clone().unwrap().race.unwrap()
+}
+
+/// The offer with this action in the ride.
+fn offer(app: &App, action: &str) -> Value {
+    let setup = serde_json::to_value(app.ride_setup().latest()).unwrap();
+    let offers = setup["ride"]["offers"].as_array().unwrap().clone();
+    let mut offers = offers.into_iter();
+    offers
+        .find(|offer| offer["action"] == action)
+        .expect("no such offer")
+}
+
+fn area(app: &App, area: &str) -> Value {
+    serde_json::to_value(app.snapshot(serde_json::from_value(json!(area)).unwrap())).unwrap()
+        ["state"][area]
+        .clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_race_is_ridden_from_its_page_to_the_calendar() {
+    let bench = ready(5).await;
+    let app = &bench.app;
+    let start = area(app, "preparation")["start_offer"].clone();
+    assert_eq!(start["label"], "Start the race");
+    assert_eq!(start["refused_text"], Value::Null);
+    bench.sim.set_cadence(0.0);
+    send(app, start["command"].clone()).await;
+
+    // On the grid: everybody stands in rows, and the clock waits for him.
+    let grid = my_race(app);
+    assert_eq!((grid.rider_count, &*grid.rider_count_text), (6, "of 6"));
+    assert_eq!(
+        (&*grid.lap_text, &*grid.left_text),
+        ("Start to finish", "5.0 km to go")
+    );
+    assert_eq!(grid.change, None);
+    assert_eq!(
+        live(app).standstill.unwrap().text,
+        "Start pedalling. The race starts with your first strokes."
+    );
+    let field = app.race_field().latest();
+    assert_eq!(field.riders.len(), 6);
+    assert!(field.riders.iter().all(|rider| rider.speed_mps == 0.0));
+    assert!(field.riders.iter().any(|rider| rider.id == "me"));
+    let before = race(app);
+    assert_eq!((before.laps, before.length_m), (1, 5000.0));
+    let me = &before.riders[0];
+    assert_eq!(
+        (&*me.id, &*me.name, me.colour, me.is_me),
+        ("me", "You", 0, true)
+    );
+    assert_eq!(
+        (&*before.riders[1].name, before.riders[1].colour),
+        ("Anna", 1)
+    );
+    assert!(before.events.is_empty() && before.result.is_empty());
+    assert_eq!(before.riding_count_text.as_deref(), Some("6 still riding"));
+
+    // Under way. The place on the road is ahead of the distance by where he stood.
+    bench.sim.set_cadence(88.0);
+    bench.ride_for(Duration::from_secs(120)).await;
+    let (ride, now) = (live(app), my_race(app));
+    let start_m = grid.place_m;
+    let ahead = now.place_m - ride.distance_m.unwrap();
+    assert!((ahead - start_m).abs() < 1e-6, "{ahead} {start_m}");
+    let road = ride.road.as_ref().unwrap();
+    assert!((road.lap_distance_m - now.place_m).abs() < 1.0);
+    assert!((now.left_m + now.place_m - 5000.0).abs() < 1e-6);
+    let sizes: u32 = now.groups.iter().map(|group| group.size).sum();
+    assert_eq!(sizes, 6);
+    assert_eq!(now.groups.iter().filter(|group| group.has_me).count(), 1);
+    for group in &now.groups {
+        assert_eq!(group.rider_id.is_some(), group.size == 1, "{group:?}");
+        assert_eq!(group.gap_text.is_none(), group.has_me, "{group:?}");
+    }
+    assert!(
+        app.race_field()
+            .latest()
+            .riders
+            .iter()
+            .all(|rider| rider.speed_mps > 3.0)
+    );
+
+    // A pause by hand: everybody waits, and no speed is told.
+    send(app, json!({"act": {"action": "pause"}})).await;
+    let (waiting, at) = (app.race_field().latest(), my_race(app));
+    assert!(
+        waiting
+            .riders
+            .iter()
+            .all(|rider| rider.speed_mps == 0.0 && rider.power_w == 0)
+    );
+    assert_eq!(
+        live(app).standstill.unwrap().text,
+        "Race paused. Everybody waits where they are until you carry on."
+    );
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(app.race_field().latest(), waiting);
+    assert_eq!(my_race(app), at);
+    // Ending it now is asked about.
+    let save = offer(app, "save");
+    assert_eq!(save["label"], "End the race");
+    assert!(
+        save["confirm_text"]
+            .as_str()
+            .unwrap()
+            .starts_with("End the race here?")
+    );
+    send(app, json!({"act": {"action": "resume"}})).await;
+
+    // Over the line the ride goes on.
+    let home = until(app, |race| race.result.is_some()).await;
+    let result = home.result.clone().unwrap();
+    assert!(result.is_me && result.time.is_some());
+    assert_eq!(result.rank, home.rank);
+    assert_eq!(
+        home.finish_text.as_deref(),
+        Some("Finished. Ride on as long as you like.")
+    );
+    assert_eq!(offer(app, "save")["label"], "Save ride");
+    assert_eq!(offer(app, "save")["confirm_text"], Value::Null);
+    let elapsed = live(app).elapsed.time();
+    until(app, |race| race.place_m > 6000.0).await;
+    assert!(live(app).elapsed.time() > elapsed);
+    assert_eq!(my_race(app).rank, home.rank);
+    assert_eq!((my_race(app).left_m, my_race(app).lap), (0.0, 1));
+    let whole = race(app);
+    assert!(whole.result.iter().any(|line| line.is_me));
+    let first = &whole.result[0];
+    assert_eq!((first.rank, first.gap_text.as_deref()), (1, None));
+    assert!(whole.result[1].gap_text.as_ref().unwrap().starts_with('+'));
+    // What happened has its time and its words.
+    assert!(whole.events.is_sorted_by(|a, b| a.at.s <= b.at.s));
+    let mut mine = whole.events.iter().filter(|news| news.rider_id == "me");
+    let finish = mine.next_back().unwrap();
+    assert_eq!(finish.text, format!("You finish {}", home.rank_text));
+
+    let distance = live(app).distance_m.unwrap();
+    send(app, json!({"act": {"action": "save"}})).await;
+    let end = bench.end().await;
+    let id = end.ride.unwrap();
+    assert_eq!(area(app, "ride_race")["race"], Value::Null);
+    assert_eq!(area(app, "race_field")["riders"], json!([]));
+
+    // Looked at afterwards.
+    let review = area(app, "ride_review")["ride"].clone();
+    assert_eq!(review["page"], "race");
+    assert_eq!(review["title"], "Race");
+    let raced = &review["race"];
+    let words = format!("Race, {} of 6", home.rank_text);
+    assert_eq!(raced["about_text"], words);
+    assert_eq!(raced["is_finished"], true);
+    assert_eq!(
+        raced["setup_text"],
+        "5 riders at 90 to 105 % of your FTP · 5.0 km"
+    );
+    assert_eq!(raced["race"]["stage"], "over");
+    assert_eq!(raced["race"]["result"].as_array().unwrap().len(), 6);
+    let events = serde_json::to_value(&whole.events).unwrap();
+    let told = raced["race"]["events"].as_array().unwrap();
+    assert_eq!(&told[..whole.events.len()], events.as_array().unwrap());
+    // The ride is as long as he rode, not as far as he came.
+    let figure = review["figures"]["distance_m"].as_f64().unwrap();
+    assert!((figure - distance).abs() < 15.0, "{figure} {distance}");
+    // Its card says what came of it; a name of its own does not take that away.
+    let card = |app: &App| {
+        let calendar = area(app, "calendar").to_string();
+        calendar.matches(&words).count()
+    };
+    assert!(card(app) > 0);
+    let name = json!({"annotate_ride": {"id": id, "annotation": {"title": "Before lunch"}}});
+    send(app, name).await;
+    assert!(card(app) > 0);
+    // Nothing of the rank goes into a post.
+    send(app, json!({"prepare_strava_post": {"ride_id": id}})).await;
+    let post = area(app, "strava_post")["post"].clone();
+    for text in ["title", "description"] {
+        let words = post[text].as_str().unwrap();
+        assert!(
+            !words.contains(&home.rank_text) && !words.contains("Coach"),
+            "{words}"
+        );
+    }
+    app.close().await;
+}
+
+/// He ends it on the way: the ride is kept, and the race is one that was not finished.
+#[tokio::test(start_paused = true)]
+async fn a_race_ended_on_the_way_is_not_finished() {
+    let bench = ready(3).await;
+    let app = &bench.app;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(100)).await;
+    app.act(RideAction::Save);
+    bench.end().await;
+    let raced = area(app, "ride_review")["ride"]["race"].clone();
+    assert_eq!(raced["about_text"], "Race, not finished");
+    assert_eq!(raced["is_finished"], false);
+    let result = raced["race"]["result"].as_array().unwrap().clone();
+    assert_eq!(result.len(), 4);
+    for line in result {
+        assert_eq!(
+            (&line["time"], &line["gap_text"]),
+            (&Value::Null, &Value::Null)
+        );
+        assert_eq!(line["unfinished_text"], "Not finished");
+    }
+    // The same race is there the next time.
+    prepare(app, 3).await;
+    app.close().await;
+}
+
+/// The pedals fall silent and the trainer tells no power either: everybody waits, and he is
+/// not told that he has stopped pedalling.
+#[tokio::test(start_paused = true)]
+async fn a_race_waits_with_a_reason() {
+    let bench = ready(3).await;
+    let app = &bench.app;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(60)).await;
+    let mut states = app.live_ride();
+    for name in [TRAINER, PEDALS] {
+        bench.sim.mute(name, true);
+    }
+    let waits = states.until(|state| state.ride.as_ref().is_some_and(|ride| ride.is_paused));
+    let state = tokio::time::timeout(Duration::from_secs(60), waits).await;
+    let ride = state.unwrap().unwrap().ride.clone().unwrap();
+    let ride = serde_json::to_value(ride).unwrap();
+    assert_eq!(ride["pause"], "power_lost");
+    assert_eq!(ride["progress"], "paused_power_lost");
+    let why = ride["standstill"]["text"].as_str().unwrap();
+    assert!(
+        why.starts_with("Race paused. Nothing tells your power"),
+        "{why}"
+    );
+    let at = my_race(app).place_m;
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(my_race(app).place_m, at);
+    for name in [TRAINER, PEDALS] {
+        bench.sim.mute(name, false);
+    }
+    until(app, |race| race.place_m > at + 100.0).await;
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+}
+
+/// The road decides whether it can be raced on for now, up and down alike.
+#[tokio::test(start_paused = true)]
+async fn hills_are_refused_in_words() {
+    let bench = ready(3).await;
+    let app = &bench.app;
+    let hill = json!({"choose_route": {"world_id": "round_hill", "route_id": "main"}});
+    send(app, hill).await;
+    let start = area(app, "preparation")["start_offer"].clone();
+    let why = start["refused_text"].as_str().unwrap().to_owned();
+    assert!(
+        why.starts_with("Races are ridden on level roads for now"),
+        "{why}"
+    );
+    let refused = try_send(app, json!("start_ride")).await.unwrap_err();
+    assert_eq!(refused.message, why);
+    // The page of the race shows it all the same.
+    assert_eq!(area(app, "race_setup")["race"]["problem_text"], Value::Null);
+    let flat = json!({"choose_route": {"world_id": null, "route_id": "flat"}});
+    send(app, flat).await;
+    let start = area(app, "preparation")["start_offer"].clone();
+    assert_eq!(start["refused_text"], Value::Null);
+    app.close().await;
+}
+
+/// The journal of an interrupted race that does not lead to where it stopped, or that has the
+/// result already.
+#[tokio::test(start_paused = true)]
+async fn what_cannot_be_carried_on_says_so_and_can_be_saved() {
+    let bench = ready(4).await;
+    let app = &bench.app;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(150)).await;
+    let (damaged, over) = (bench.crashed(), bench.crashed());
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+    let change = |root: &tempfile::TempDir, change: &dyn Fn(Vec<String>) -> Vec<String>| {
+        let mut rides = std::fs::read_dir(root.path().join("data/rides")).unwrap();
+        let path = rides.next().unwrap().unwrap().path().join("journal.jsonl");
+        let lines = std::fs::read_to_string(&path).unwrap();
+        let lines = change(lines.lines().map(str::to_owned).collect());
+        std::fs::write(path, lines.join("\n") + "\n").unwrap();
+    };
+
+    // One of the powers it was ridden at is missing.
+    change(&damaged, &|lines| {
+        let is_power = |line: &&String| line.contains("race_power");
+        let gone = lines.iter().filter(is_power).nth(20).unwrap().clone();
+        lines.into_iter().filter(|line| *line != gone).collect()
+    });
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let other = App::attach(options(&damaged, &sim, clock(common::TODAY))).unwrap();
+    let mut launch = other.launched();
+    let is_ready = |state: &coach_app_core::launch::LaunchState| {
+        let on = state
+            .unfinished
+            .first()
+            .and_then(|ride| ride.carrying_on.as_ref());
+        on.is_some_and(|on| on.missing.is_empty())
+    };
+    let state = launch.until(is_ready).await.unwrap();
+    let go_on = serde_json::to_value(&state.unfinished[0].offers[0]).unwrap();
+    let refused = try_send(&other, go_on["command"].clone())
+        .await
+        .unwrap_err();
+    let why = "This race cannot be carried on: played again from its recording, it does not \
+               come out as it was. What you rode is there and can be saved.";
+    assert_eq!(refused.message, why);
+    let offers = serde_json::to_value(&other.launched().latest().unfinished[0].offers).unwrap();
+    assert_eq!(
+        (&offers[0]["label"], &offers[0]["refused_text"]),
+        (&json!("Carry on"), &json!(why))
+    );
+    let Answer::SavedRide(id) = send(&other, offers[1]["command"].clone()).await else {
+        panic!("not saved");
+    };
+    send(&other, json!({"open_ride": {"id": id}})).await;
+    // Only what is known of it: himself, and who was home.
+    let raced = area(&other, "ride_review")["ride"]["race"].clone();
+    assert_eq!(raced["about_text"], "Race, not finished");
+    let result = raced["race"]["result"].as_array().unwrap().clone();
+    assert_eq!((result.len(), &result[0]["is_me"]), (1, &json!(true)));
+    other.close().await;
+
+    // He had ended it, and only the end itself is missing: it is saved, and nobody races on.
+    change(&over, &|mut lines| {
+        let at = serde_json::from_str::<Value>(lines.last().unwrap()).unwrap()["t"].clone();
+        let person = json!({"rider": 0, "rank": 3, "place_m": 1234.0});
+        lines.push(json!({"t": at, "k": "race_result", "riders": [person]}).to_string());
+        lines
+    });
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let other = App::attach(options(&over, &sim, clock(common::TODAY))).unwrap();
+    let mut calendar = other.calendar();
+    let is_there = |state: &coach_app_core::calendar::CalendarState| {
+        let text = serde_json::to_string(state).unwrap();
+        text.contains("Race, not finished")
+    };
+    let limit = Duration::from_secs(600);
+    let saved = tokio::time::timeout(limit, calendar.until(is_there)).await;
+    assert!(saved.is_ok(), "{:?}", other.launched().latest().unfinished);
+    assert!(other.launched().latest().unfinished.is_empty());
+    other.close().await;
+}
+
+/// The app dies in the middle of a race: the next one offers it, and it goes on from the same
+/// place with the same riders.
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_race_is_carried_on() {
+    let bench = ready(4).await;
+    let app = &bench.app;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(150)).await;
+    let (root, before) = (bench.crashed(), my_race(app));
+    let names: Vec<_> = race(app)
+        .riders
+        .into_iter()
+        .map(|rider| rider.name)
+        .collect();
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let other = App::attach(options(&root, &sim, clock(common::TODAY))).unwrap();
+    let mut launch = other.launched();
+    let state = launch
+        .until(|state| {
+            let ride = state.unfinished.first();
+            let on = ride.and_then(|ride| ride.carrying_on.as_ref());
+            on.is_some_and(|on| on.missing.is_empty())
+        })
+        .await
+        .unwrap();
+    let found = &state.unfinished[0];
+    assert_eq!(found.title, "Race");
+    let go_on = serde_json::to_value(&found.offers[0]).unwrap();
+    assert_eq!(go_on["refused_text"], Value::Null);
+    sim.set_cadence(0.0);
+    send(&other, go_on["command"].clone()).await;
+    let after = my_race(&other);
+    // The last of the journal may not have been on the disk.
+    assert!(
+        (after.place_m - before.place_m).abs() < 60.0,
+        "{after:?} {before:?}"
+    );
+    let again: Vec<_> = race(&other)
+        .riders
+        .into_iter()
+        .map(|rider| rider.name)
+        .collect();
+    assert_eq!(again, names);
+    let standstill = live(&other).standstill.unwrap();
+    assert_eq!(standstill.title, "Race paused");
+    sim.set_cadence(88.0);
+    send(&other, json!({"act": {"action": "resume"}})).await;
+    until(&other, |race| race.result.is_some()).await;
+    other.act(RideAction::Save);
+    let mut ride = other.ride();
+    ride.until(|stage| !stage.is_active()).await.unwrap();
+    let raced = area(&other, "ride_review")["ride"]["race"].clone();
+    assert_eq!(raced["is_finished"], true);
+    other.close().await;
+}

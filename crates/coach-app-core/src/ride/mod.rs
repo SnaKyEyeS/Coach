@@ -8,6 +8,7 @@ mod drawn;
 mod graph;
 mod home;
 mod offers;
+mod race;
 mod road;
 mod trainer;
 mod workout;
@@ -18,12 +19,13 @@ use std::time::Duration;
 
 use coach_core::gears::ShiftMode;
 use coach_core::model::{Id, Ride};
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, PauseCause, Refusal, Resumption, RideCommand, RideSnapshot, RideState, Session,
-    Setup,
+    Beginning, PauseCause, Refusal, ResumeError, Resumption, RideCommand, RideSnapshot, RideState,
+    Session, Setup, StartError,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
@@ -49,6 +51,11 @@ use home::bring_home;
 pub use curve::RideCurve;
 pub use graph::{GraphReason, GraphShows, RideGraph};
 pub(crate) use home::{finish_what_was_left, keep, take_in};
+pub use race::{
+    FieldRider, LiveGroup, LiveNews, LiveRace, LiveWheel, RaceFieldState, RaceNews, RaceNewsKind,
+    RaceResultLine, RaceStageWord, Racer, RankChange, RideRace, RideRaceState, StanceWord,
+};
+pub(crate) use race::{as_ridden, race_text};
 pub use road::{ClimbStage, ClimbStretch, LiveClimb, LiveRoad, Profile, RideRoad, RoadClimb};
 pub use trainer::ReleaseOffer;
 pub(crate) use trainer::{free_as_soon_as_it_is_there, release_offer};
@@ -570,6 +577,9 @@ pub struct LiveRide {
     /// The part of the workout or of the road that the graph shows now; none in a ride that
     /// has neither.
     pub graph: Option<RideGraph>,
+    /// The rider's race; none in a ride that is none. Where the others are is in
+    /// [`RaceFieldState`], what has happened in [`RideRaceState`].
+    pub race: Option<Box<LiveRace>>,
     /// What the rider has to know now, the most important first.
     pub alerts: Vec<AlertText>,
 }
@@ -739,6 +749,18 @@ impl App {
     #[must_use]
     pub fn live_ride(&self) -> Watch<LiveRideState> {
         self.core().states.live_ride.watch()
+    }
+
+    /// The race of the ride: who takes part, what has happened, who is home.
+    #[must_use]
+    pub fn ride_race(&self) -> Watch<RideRaceState> {
+        self.core().states.ride_race.watch()
+    }
+
+    /// Where everybody in the race is, for whoever draws them.
+    #[must_use]
+    pub fn race_field(&self) -> Watch<RaceFieldState> {
+        self.core().states.race_field.watch()
     }
 
     /// The last ten minutes of the ride, second by second; empty without one.
@@ -931,7 +953,21 @@ impl App {
             sleep: Arc::clone(&core.options.sleep),
             store: core.store.ride_store(),
         };
-        let session = Session::start(&core.hub, setup).await?;
+        let carried_on = match &setup.beginning {
+            Beginning::CarryOn { ride, .. } => Some(ride.clone()),
+            Beginning::New => None,
+        };
+        let session = match Session::start(&core.hub, setup).await {
+            Err(StartError::Resume(ResumeError::RaceDiffers { at })) => {
+                let differs = format!("a race cannot be carried on: it differs {at:?} into it");
+                (core.options.log)(&differs);
+                if let Some(dir) = carried_on {
+                    crate::launch::cannot_carry_on(core, &dir, RACE_DIFFERS);
+                }
+                return Err(AppError::Conflict(RACE_DIFFERS.to_owned()));
+            }
+            started => started?,
+        };
         crate::launch::decided(core, session.dir());
         if is_new {
             if launch.intensity != 100 {
@@ -966,6 +1002,10 @@ impl App {
     }
 }
 
+/// Said of an interrupted race whose journal does not lead to where it stopped.
+const RACE_DIFFERS: &str = "This race cannot be carried on: played again from its recording, it \
+                            does not come out as it was. What you rode is there and can be saved.";
+
 /// What an interrupted ride was, from what was noted when it started.
 fn started_as(dir: &RideDir) -> Result<Origin> {
     let context = RideContext::of(dir).ok_or(AppError::NotNow(
@@ -975,7 +1015,9 @@ fn started_as(dir: &RideDir) -> Result<Origin> {
         .read_journal()
         .map_err(|error| AppError::Ride(error.to_string()))?;
     let ftp = Watts(journal.header().athlete.ftp_w);
-    Ok(Origin::Started(context, Some(ftp).filter(|ftp| ftp.0 > 0)))
+    let race = journal.header().race.as_ref().map(ResolvedRace::from);
+    let ftp = Some(ftp).filter(|ftp| ftp.0 > 0);
+    Ok(Origin::Started(Box::new(context), ftp, race))
 }
 
 /// Shows the ride and passes commands on until it is over, then brings it home.
@@ -1003,6 +1045,7 @@ async fn accompany(
     let mut set_up_for = None;
     let mut told = None;
     let mut graph = graph::Graph::default();
+    let mut teller = launch.race().map(race::Teller::new);
     let mut was_discarded = false;
     let mut verdict = None;
     let gives_up = launch.protocol.and_then(|protocol| protocol.gives_up());
@@ -1025,8 +1068,21 @@ async fn accompany(
             });
             told = Some(now);
         }
+        let race = snapshot.race.as_deref().zip(teller.as_mut());
+        let race = race.map(|(race, teller)| {
+            if let Some(news) = teller.news(race) {
+                states.ride_race.publish(RideRaceState {
+                    race: Some(Box::new(news)),
+                });
+            }
+            states.race_field.publish(race::field(&snapshot, race));
+            Box::new(teller.live(&snapshot, race))
+        });
         states.live_ride.publish(LiveRideState {
-            ride: Some(stage.live(&snapshot, &mut graph)),
+            ride: Some(LiveRide {
+                race,
+                ..stage.live(&snapshot, &mut graph)
+            }),
         });
         // Last: who sees it finds the other two.
         show_stage(core, RideStage::Riding);
@@ -1132,6 +1188,8 @@ fn has_ended(core: &Core, stage: RideStage) {
     core.states.ride_curve.publish(RideCurveState::default());
     core.states.ride_road.publish(RideRoadState::default());
     core.states.live_ride.publish(LiveRideState::default());
+    core.states.ride_race.publish(RideRaceState::default());
+    core.states.race_field.publish(RaceFieldState::default());
     show_stage(core, stage);
 }
 
@@ -1140,6 +1198,14 @@ fn raw(core: &Core) -> Option<Arc<RideSnapshot>> {
     let ride = lock(&core.ride);
     let snapshots = ride.as_ref()?.snapshots.as_ref()?;
     Some(Arc::clone(&snapshots.borrow()))
+}
+
+/// Where on its road the ride is, in metres from the beginning of the course, every lap counted:
+/// what profile, map and graph go by. In a race that is not the distance ridden, for the riders
+/// line up along the road.
+fn on_the_road(ride: &RideSnapshot) -> f64 {
+    let raced = ride.race.as_ref().map(|race| race.place);
+    raced.or(ride.distance).unwrap_or_default().0
 }
 
 /// The step to go to if the rider has given up the test.

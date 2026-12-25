@@ -801,6 +801,39 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let imported = other.dispatch(Command::ImportFile { path }).await.unwrap();
     let json = round_trip(&imported);
     answers.insert(name(&json), json);
+    // A race on the flat road: on the way, and as it is looked at afterwards.
+    let place = Place::Numbers;
+    for command in [
+        Command::ChoosePlace { place },
+        Command::Choose {
+            ride: RideChoice::Race,
+        },
+        Command::SetRaceLaps { laps: 1 },
+    ] {
+        other.dispatch(command).await.unwrap();
+    }
+    let mut preparation = other.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    other.dispatch(Command::StartRide).await.unwrap();
+    let mut live = other.live_ride();
+    let is_told = |state: &coach_app_core::ride::LiveRideState| {
+        let race = state.ride.as_ref().and_then(|ride| ride.race.as_ref());
+        race.is_some_and(|race| race.wheel.is_some() && race.news.is_some())
+    };
+    live.until(is_told).await.unwrap();
+    let mut keep = |area: Area, example: &str| {
+        let mut json = round_trip(&other.snapshot(area));
+        shorten(&mut json);
+        states.insert(example.to_owned(), json);
+    };
+    keep(Area::LiveRide, "live_ride, in a race");
+    keep(Area::RideRace, "ride_race, in a race");
+    keep(Area::RaceField, "race_field, in a race");
+    keep(Area::RideSetup, "ride_setup, in a race");
+    other.act(RideAction::Save);
+    let mut ride = other.ride();
+    ride.until(|stage| !stage.is_active()).await.unwrap();
+    keep(Area::RideReview, "ride_review, after a race");
     other.close().await;
 
     let shown: BTreeSet<String> = states

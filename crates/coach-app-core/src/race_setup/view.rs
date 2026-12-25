@@ -53,11 +53,7 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
     let no_road = setup.road.as_ref().err().cloned();
     let problems = no_road.into_iter().chain(problems.iter().cloned());
     let problems: Vec<String> = problems.chain(left_out).collect();
-    let who = match count {
-        1 => "one rider".to_owned(),
-        count => format!("{count} riders"),
-    };
-    let about = format!("Race against {who} at {level_text}");
+    let about = format!("Race against {}", field_text(count, &level_text));
     let road = setup.road.as_ref().ok();
     RaceSetup {
         about_text: match laps {
@@ -107,6 +103,21 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
         ],
         problem_text: (!problems.is_empty()).then(|| problems.join(" ")),
     }
+}
+
+/// Who rides besides the rider: "11 riders at 90 to 105 % of your FTP".
+fn field_text(count: u32, level_text: &str) -> String {
+    let who = match count {
+        1 => "one rider".to_owned(),
+        count => format!("{count} riders"),
+    };
+    format!("{who} at {level_text}")
+}
+
+/// The same of riders whose levels are these, in percent.
+pub(crate) fn field_of(percents: &[f64]) -> String {
+    let (least, most) = span_of(percents);
+    field_text(percents.len() as u32, &level_text(least, most))
 }
 
 fn riders_text(count: u32) -> String {

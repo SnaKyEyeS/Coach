@@ -366,6 +366,7 @@ fn ride(
         workout,
         course: None,
         world: None,
+        race: None,
     };
     context.write(&dir).map_err(|error| fail(&error))?;
     take_in(core, &dir, Some(&context))

@@ -7,7 +7,7 @@
 use std::fs;
 use std::io;
 
-use coach_core::model::{CourseInfo, Id, PlannedSession};
+use coach_core::model::{CourseInfo, Id, LastRace, PlannedSession};
 use coach_core::workout::Workout;
 use coach_record::store::RideDir;
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,9 @@ pub(crate) struct RideContext {
     pub(crate) course: Option<CourseChoice>,
     #[serde(default)]
     pub(crate) world: Option<String>,
+    /// The race as it was prepared, if it is one. As it was ridden it is in the journal.
+    #[serde(default)]
+    pub(crate) race: Option<LastRace>,
 }
 
 impl RideContext {

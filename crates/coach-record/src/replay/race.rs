@@ -16,6 +16,8 @@ pub struct RiddenRace {
     /// How everybody has done, the first one first. Of a ride that was not ended by the rider
     /// only those who had crossed the line are known, and himself.
     pub result: Vec<RaceRankRecord>,
+    /// Whether that is everybody, as it is written when the rider ends the ride.
+    pub is_whole: bool,
 }
 
 impl RiddenRace {
@@ -50,6 +52,7 @@ impl Telling {
 
     pub(super) fn told(self, race: &RaceRecord) -> RiddenRace {
         let events = self.events;
+        let is_whole = self.result.is_some();
         let result = self.result.unwrap_or_else(|| {
             let home = events
                 .iter()
@@ -73,6 +76,10 @@ impl Telling {
             }));
             result
         });
-        RiddenRace { events, result }
+        RiddenRace {
+            events,
+            result,
+            is_whole,
+        }
     }
 }

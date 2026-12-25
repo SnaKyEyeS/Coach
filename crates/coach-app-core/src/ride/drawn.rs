@@ -5,16 +5,16 @@ use std::sync::Arc;
 use coach_core::control::Matching;
 use coach_core::gears::{GearStatus, ShiftMode};
 use coach_core::model::RiderOn;
-use coach_core::units::Watts;
+use coach_core::units::{Metres, Watts};
 use coach_devices::control::Load;
-use coach_session::{PauseCause, RideSnapshot, RideState, Step, StepTarget};
+use coach_session::{PauseCause, RaceStage, RideSnapshot, RideState, Step, StepTarget};
 
 use super::graph::Graph;
 use super::offers::{of_gears, offers};
 use super::workout::{strip, workout};
 use super::{
     AdherenceWord, AlertText, HeldWord, LiveGears, LiveRide, MatchingWord, PauseWord, Progress,
-    RideRoad, RideSetup, ShiftingWord, road,
+    RideRoad, RideSetup, ShiftingWord, on_the_road, road,
 };
 use crate::course::{Loaded, ahead};
 use crate::ftp_test::FtpProtocol;
@@ -44,6 +44,7 @@ pub(super) struct Turn {
     is_trainer: bool,
     other_is_trainer: Option<bool>,
     matching: Option<Matching>,
+    race: Option<RaceStage>,
 }
 
 impl Turn {
@@ -56,6 +57,7 @@ impl Turn {
             is_trainer: ride.power.is_trainer,
             other_is_trainer: ride.second_power.as_ref().map(|other| other.is_trainer),
             matching: ride.control.map(|control| control.matching),
+            race: ride.race.as_ref().map(|race| race.stage),
         }
     }
 }
@@ -116,7 +118,7 @@ impl Stage {
         // Past the end of the course the road goes on, but not the course.
         let place = self.course.as_ref().map(|course| {
             let length = course.view.length_m;
-            let (_, done) = course.course.lap_at(ride.distance.unwrap_or_default());
+            let (_, done) = course.course.lap_at(Metres(on_the_road(ride)));
             (done.0, length, ahead(&course.course, done.0))
         });
         let laps = ride.course.filter(|_| {
@@ -130,7 +132,7 @@ impl Stage {
             place_line(
                 &course.view.name,
                 lap_text.as_deref(),
-                in_lap.or(ride.distance.map(|metres| metres.0)),
+                in_lap.or(ride.distance.map(|_| on_the_road(ride))),
                 speed_kmh,
                 ride.course.map(|course| course.climbed.0),
             )
@@ -287,6 +289,8 @@ impl Stage {
             ahead: place.map(|(_, _, ahead)| ahead).unwrap_or_default(),
             road: self.course.as_ref().and_then(|road| road::live(road, ride)),
             graph: graph.now(ride, self.course.as_ref()),
+            // Whoever tells the race from one moment to the next puts it here.
+            race: None,
             alerts: ride
                 .alerts
                 .iter()

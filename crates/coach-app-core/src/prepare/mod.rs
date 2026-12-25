@@ -17,11 +17,12 @@ use coach_core::model::settings::{
 use coach_core::model::{Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
 use coach_core::physics::RidingParameters;
 use coach_core::problem::{Problems, Validate as _};
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
-use coach_session::{RideConfig, RideMode, Roles};
+use coach_session::{PositionSource, RideConfig, RideMode, Roles};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +42,7 @@ use crate::view::format::day;
 use crate::{maps, race_setup, worlds};
 
 pub use ftp::{TestCard, TestPage};
-pub(crate) use race::{Ground, ground};
+pub(crate) use race::{Ground, ground, refused_road};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
@@ -446,6 +447,16 @@ pub(crate) struct Launch {
     pub(crate) rider: RiderOn,
 }
 
+impl Launch {
+    /// The race, if it is one.
+    pub(crate) fn race(&self) -> Option<&ResolvedRace> {
+        match &self.mode.position {
+            PositionSource::Race(ride) => Some(&ride.race),
+            _ => None,
+        }
+    }
+}
+
 /// What a choice means: how the ride is made hard, and what is noted with it.
 struct Meaning {
     context: RideContext,
@@ -478,6 +489,7 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         workout,
         course,
         world,
+        race: None,
     };
     let plain = |resistance, title: &str| Meaning {
         context: context.clone()(resistance, None),
@@ -522,7 +534,7 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         RideChoice::Slope(slope) => plain(Resistance::Slope(*slope), "Free ride"),
         RideChoice::Level(level) => plain(Resistance::Level(*level), "Free ride"),
         // The road is felt, also where it is flat.
-        RideChoice::Race => plain(Resistance::Course, "Race"),
+        RideChoice::Race => plain(Resistance::Course, RACE),
         RideChoice::Course(course) => {
             let title = course::name_of(core, course)?;
             plain(Resistance::Course, title.as_deref().unwrap_or("Course"))
@@ -546,6 +558,8 @@ impl RideContext {
     }
 }
 
+/// What a race is called that has no other name.
+const RACE: &str = "Race";
 pub(crate) const NO_FTP: &str =
     "Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it.";
 
@@ -646,9 +660,6 @@ fn make(core: &Core) -> Result<Made> {
     let Some(meaning) = meaning(core, &choice, &place)? else {
         return Ok(made);
     };
-    if choice.is_race() {
-        made.problems.extend(race::NOT_YET.map(str::to_owned));
-    }
     let context = &meaning.context;
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
     let known = ftp.or(on.judge().ftp);
@@ -862,8 +873,8 @@ pub(crate) const RIDDEN_WITHOUT_FTP: &str = "Your FTP is not set: this ride has 
 /// now.
 pub(crate) enum Origin {
     Prepared,
-    /// With the FTP it was ridden at, if there was one.
-    Started(RideContext, Option<Watts>),
+    /// With the FTP it was ridden at, if there was one, and the race as it was ridden.
+    Started(Box<RideContext>, Option<Watts>, Option<ResolvedRace>),
 }
 
 /// Puts together what a ride is started with.
@@ -879,20 +890,31 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         )
     };
     let is_carried_on = matches!(origin, Origin::Started(..));
+    let mut race = None;
     let (context, title, ftp) = match origin {
-        Origin::Started(context, ftp) => {
+        Origin::Started(context, ftp, ridden) => {
             let title = context.workout.as_ref().map(|workout| workout.name.clone());
-            (
-                context,
-                title.unwrap_or_else(|| "Free ride".to_owned()),
-                ftp,
-            )
+            if let Some(ridden) = ridden {
+                // The flat road is the only one that a ride has no name for.
+                let road = match road_of(core, &context)? {
+                    Some(road) => road,
+                    None => race::flat_lap().map_err(|error| AppError::Ride(error.to_string()))?,
+                };
+                race = Some((ridden, road));
+            }
+            let plain = if race.is_some() { RACE } else { "Free ride" };
+            (*context, title.unwrap_or_else(|| plain.to_owned()), ftp)
         }
         Origin::Prepared => {
             let nothing = AppError::NotNow("Nothing is chosen yet.");
             let choice = choice.ok_or(nothing)?;
             let gone = AppError::NotNow("What was chosen is not there any more.");
-            let meaning = meaning(core, &choice, &place)?.ok_or(gone)?;
+            let mut meaning = meaning(core, &choice, &place)?.ok_or(gone)?;
+            if choice.is_race() {
+                let ready = race_setup::ready(core)?;
+                meaning.context.race = Some(ready.last);
+                race = Some((ready.race, ready.road));
+            }
             (meaning.context, meaning.title, overrides.ftp_w.map(Watts))
         }
     };
@@ -957,8 +979,14 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         // Without the rider's mass there is still one to move.
         config.riding.mass += coach_core::physics::DEFAULT_RIDER_MASS;
     }
-    let course = road_of(core, &context)?;
-    let mode = mode(&context, ftp, course.as_ref())?;
+    let is_race = race.is_some();
+    let (mode, course) = match race {
+        Some((race, road)) => (RideMode::race(race, Arc::clone(&road.course)), Some(road)),
+        None => {
+            let course = road_of(core, &context)?;
+            (mode(&context, ftp, course.as_ref())?, course)
+        }
+    };
     let source = source.unwrap_or_else(|| PowerSource::from_setting(&default_source));
     Ok(Launch {
         roles: roles(core, source, overrides.power_reference.as_deref())?,
@@ -966,7 +994,9 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         config,
         title: match (&course, context.resistance) {
             // Carried on, it has only what was noted.
-            (Some(course), Resistance::Course) if is_carried_on && context.course.is_some() => {
+            (Some(course), Resistance::Course)
+                if is_carried_on && context.course.is_some() && !is_race =>
+            {
                 course.view.name.clone()
             }
             _ => title,

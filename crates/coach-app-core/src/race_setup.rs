@@ -28,9 +28,10 @@ use coach_core::race::resolve::ResolvedRace;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core};
-use crate::error::Result;
+use crate::course::Loaded;
+use crate::error::{AppError, Result};
 use crate::offer::Offer;
-use crate::prepare::{Ground, NO_FTP, ground};
+use crate::prepare::{Ground, NO_FTP, ground, refused_road};
 use crate::reply::Watch;
 use crate::review::FigureLine;
 use crate::wire::Span;
@@ -38,6 +39,7 @@ use crate::wire::Span;
 pub use edit::{AttackChange, BotChange};
 use times::Question;
 pub(crate) use times::{Times, close};
+pub(crate) use view::field_of;
 
 /// The race that is prepared.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -242,7 +244,7 @@ impl Setup {
         let last = core.store.read(|reader| reader.last_race())?;
         let last = last.unwrap_or_else(|| LastRace::first(None));
         let road = ground.road.clone();
-        let road = road.map(|course| Road::new(course, last.laps));
+        let road = road.map(|road| Road::new(road.course, last.laps));
         Ok(Some(Self {
             // Without a road the race stays that of the one before.
             last: last.on(road.as_ref().ok().map(|road| &road.laps)),
@@ -275,6 +277,11 @@ impl Setup {
     /// How many riders there are with the rider himself.
     fn riders(&self) -> usize {
         self.last.bots.len() + 1
+    }
+
+    /// Why it cannot be ridden on this road for now.
+    fn refused_road(&self) -> Option<String> {
+        refused_road(&self.road.as_ref().ok()?.course)
     }
 
     /// The race as it can be ridden here, in plain numbers: with the laps of this road, and
@@ -316,12 +323,37 @@ pub(crate) fn refresh(core: &Arc<Core>) -> Vec<String> {
     let resolved = setup.resolved();
     let question = Question::of(&setup, resolved.as_ref().ok());
     let time = times::ask(core, question);
-    let problems = resolved.err().unwrap_or_default();
+    let mut problems = resolved.err().unwrap_or_default();
     let race = view::of(&setup, &problems, time);
+    problems.extend(setup.refused_road());
     core.states.race_setup.publish(RaceSetupState {
         race: Some(Box::new(race)),
     });
     problems
+}
+
+/// Everything a race is started with.
+pub(crate) struct Ready {
+    /// The race, for this rider on this road.
+    pub(crate) race: ResolvedRace,
+    /// The road.
+    pub(crate) road: Loaded,
+    /// It as it was prepared.
+    pub(crate) last: LastRace,
+}
+
+/// The race that is prepared, to be started now. It is the one that is there the next time.
+pub(crate) fn ready(core: &Core) -> Result<Ready> {
+    let setup = Setup::now(core)?.ok_or(AppError::NotNow("No race is chosen."))?;
+    let race = setup.resolved().map_err(AppError::NotReady)?;
+    if let Some(why) = setup.refused_road() {
+        return Err(AppError::NotReady(vec![why]));
+    }
+    let Setup { last, ground, .. } = setup;
+    let road = ground.road.map_err(AppError::Conflict)?;
+    core.store
+        .write(|writer| writer.set_last_race(last.clone()))?;
+    Ok(Ready { race, road, last })
 }
 
 impl App {
