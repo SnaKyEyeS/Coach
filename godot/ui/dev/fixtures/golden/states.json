@@ -12746,7 +12746,7 @@
               "date": "2026-12-22",
               "date_text": "Tue 22 Dec 2026",
               "day": "Tue 22 Dec 2026",
-              "ftp_text": "107 W",
+              "ftp_text": "FTP 210 → 107 W proposed",
               "name": "Ramp test",
               "offers": [
                 {
@@ -14480,14 +14480,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -14594,21 +14587,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "107 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 107 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 107 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958246000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958246000,
+            "made_unix_ms": 1797958240000,
             "offers": [
               {
                 "about_text": null,
@@ -14690,9 +14676,9 @@
               "FTP 210 → 215 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958246000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958246000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -14728,14 +14714,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -14821,14 +14800,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -14931,14 +14903,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -15055,14 +15020,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -15165,14 +15123,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -15289,14 +15240,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -15415,9 +15359,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958247000,
+            "made_at_unix_ms": 1797958241000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958247000,
+            "made_unix_ms": 1797958241000,
             "offers": [
               {
                 "about_text": null,
@@ -15477,9 +15421,9 @@
               "Thu 24 Dec: Endurance changes: its steps, its length, its notes, the name of its workout, its description and its tags"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958247000,
+            "decided_at_unix_ms": 1797958241000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958247000,
+            "decided_unix_ms": 1797958241000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -15700,9 +15644,9 @@
                 }
               }
             ],
-            "made_at_unix_ms": 1797958247000,
+            "made_at_unix_ms": 1797958241000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958247000,
+            "made_unix_ms": 1797958241000,
             "offers": [
               {
                 "about_text": null,
@@ -15745,9 +15689,9 @@
               "Wed 23 Dec: Endurance moves to Thu 24 Dec"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958247000,
+            "decided_at_unix_ms": 1797958241000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958247000,
+            "decided_unix_ms": 1797958241000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -15773,9 +15717,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958247000,
+            "made_at_unix_ms": 1797958241000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958247000,
+            "made_unix_ms": 1797958241000,
             "offers": [
               {
                 "about_text": null,
@@ -15818,9 +15762,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958246000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958246000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -15856,21 +15800,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "220 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 220 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 220 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958246000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958246000,
+            "made_unix_ms": 1797958240000,
             "offers": [],
             "power_zones_after": [
               {
@@ -15903,9 +15840,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958246000,
+            "undone_at_unix_ms": 1797958240000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958246000,
+            "undone_unix_ms": 1797958240000,
             "warnings": []
           }
         ]
@@ -15949,14 +15886,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -16023,9 +15953,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958246000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958246000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -16061,21 +15991,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "220 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 220 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 220 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958246000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958246000,
+            "made_unix_ms": 1797958240000,
             "offers": [],
             "power_zones_after": [
               {
@@ -16108,9 +16031,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958246000,
+            "undone_at_unix_ms": 1797958240000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958246000,
+            "undone_unix_ms": 1797958240000,
             "warnings": []
           },
           {
@@ -16127,9 +16050,9 @@
               "FTP 210 → 107 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958246000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958246000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [
               "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
             ],
@@ -16167,21 +16090,14 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "107 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 107 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 107 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958246000,
+            "made_at_unix_ms": 1797958240000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958246000,
+            "made_unix_ms": 1797958240000,
             "offers": [],
             "power_zones_after": [
               {
@@ -16231,9 +16147,9 @@
               "FTP 210 → 215 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958246000,
+            "decided_at_unix_ms": 1797958240000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958246000,
+            "decided_unix_ms": 1797958240000,
             "evidence": [],
             "examples": [
               {
@@ -16269,14 +16185,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -16371,14 +16280,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -16481,14 +16383,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "215 W",
-                    "before": "210 W",
-                    "name": "FTP",
-                    "text": "FTP: 210 W → 215 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 210 → 215 W",
                 "workout": null
               }
@@ -21468,7 +21363,7 @@
             "date": "2026-12-22",
             "date_text": "Tue 22 Dec 2026",
             "day": "Tue 22 Dec 2026",
-            "ftp_text": "107 W",
+            "ftp_text": "FTP 210 → 107 W proposed",
             "name": "Ramp test",
             "offers": [
               {

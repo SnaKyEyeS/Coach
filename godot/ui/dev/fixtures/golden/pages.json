@@ -15752,7 +15752,7 @@
               "date": "2026-12-23",
               "date_text": "Wed 23 Dec 2026",
               "day": "Wed 23 Dec 2026",
-              "ftp_text": "196 W",
+              "ftp_text": "FTP 190 → 196 W proposed",
               "name": "20-minute test",
               "offers": [
                 {
@@ -17815,7 +17815,7 @@
               "date": "2026-12-23",
               "date_text": "Wed 23 Dec 2026",
               "day": "Wed 23 Dec 2026",
-              "ftp_text": "196 W",
+              "ftp_text": "FTP 190 → 196 W proposed",
               "name": "20-minute test",
               "offers": [
                 {
@@ -18999,14 +18999,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "189 bpm",
-                    "before": "186 bpm",
-                    "name": "Maximum heart rate",
-                    "text": "Maximum heart rate: 186 bpm → 189 bpm"
-                  }
-                ],
+                "fields": [],
                 "text": "Maximum heart rate 186 → 189 bpm",
                 "workout": null
               }
@@ -19113,14 +19106,7 @@
                 "date": null,
                 "date_text": null,
                 "day": null,
-                "fields": [
-                  {
-                    "after": "196 W",
-                    "before": "190 W",
-                    "name": "FTP",
-                    "text": "FTP: 190 W → 196 W"
-                  }
-                ],
+                "fields": [],
                 "text": "FTP 190 → 196 W",
                 "workout": null
               }

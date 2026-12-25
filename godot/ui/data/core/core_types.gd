@@ -4141,12 +4141,16 @@ class PastTest:
 		get:
 			return raw["proposal"]
 
-	## The FTP it gave: "190 W". None if it says nothing. A text, or null.
+	## What its figure is, for a row of a list: "FTP 190 → 194 W proposed" while that waits for an
+	## answer, "FTP 190 → 194 W" once accepted, "FTP 190 → 194 W, declined", "FTP 190 W confirmed".
+	## The first is the FTP it was ridden with, whatever it is today. None if the test says nothing:
+	## `outcome` says so. A text, or null.
 	var ftp_text: Variant:
 		get:
 			return raw["ftp_text"]
 
-	## What was proposed: "FTP 190 → 194 W". A text, or null.
+	## What was proposed: "FTP 190 → 194 W". As above, that is what it changed then. A text, or
+	## null.
 	var proposed: Variant:
 		get:
 			return raw["proposed"]
