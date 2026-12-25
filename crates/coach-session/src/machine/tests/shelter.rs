@@ -8,6 +8,9 @@ use coach_core::trainer::TrainerFigures;
 
 use super::*;
 
+mod hills;
+mod trainers;
+
 type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
 
 /// What the trainer says of its wheel.
@@ -44,6 +47,8 @@ struct Bunch {
     speedometer: Speedometer,
     /// What the power meters say, if not what is true.
     meters: Option<Watts>,
+    /// The trainer brakes for so many times its true speed.
+    brakes_for: f32,
     /// Each road that was given: when, how much more power than the one before it takes at the
     /// speed of the wheel then, and that power.
     given: Vec<(u64, f64, f64)>,
@@ -92,6 +97,7 @@ impl Bunch {
             turned: (Rpm(0.0), 0),
             speedometer: Speedometer::Right,
             meters: None,
+            brakes_for: 1.0,
             given: Vec::new(),
             last: None,
             has: None,
@@ -109,7 +115,10 @@ impl Bunch {
         self.bench.now += 100;
         let now = self.bench.now;
         if let Some((_, number, road)) = self.under_way.take_if(|(at, ..)| *at <= now) {
-            self.plant.simulate(road);
+            self.plant.simulate(SimulationParameters {
+                wind_resistance: road.wind_resistance * self.brakes_for.powi(2),
+                ..road
+            });
             self.has = Some(road);
             if number == self.bench.given {
                 let order = Order::Hold(Load::Road(road));
@@ -1174,9 +1183,9 @@ fn a_true_speed_counts_whatever_is_reckoned() -> TestResult {
     Ok(())
 }
 
-/// Up to where a speed is believed that is told too low, and what that costs: all of the wind
-/// within a second, where the bound would let through half of it. From half the speed on the
-/// bound holds.
+/// Up to where a speed is believed that is told too low, and what that costs at 40 km/h: all of
+/// the wind within a second, where the bound would let through half of it. From half the speed
+/// on the bound holds.
 #[test]
 fn a_speed_that_is_told_far_too_low_is_not_believed() -> TestResult {
     let usual = TrainerFigures::default();

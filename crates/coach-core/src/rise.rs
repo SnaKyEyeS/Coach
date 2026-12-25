@@ -194,15 +194,15 @@ const STEP: f64 = 0.1;
 /// 1.17: what is left there, 1.6 in speed being 4 in power, is for a power meter that reads too
 /// much, for a while or for a moment, which the reckoned wheel cannot tell from a rider.
 ///
-/// The price: a trainer that brakes for its true speed and tells down to 0.63 of it is believed.
-/// The wind of a lost wheel then raises the load by up to 210 W within a second at 40 km/h and
-/// 380 at 50, where the bound means some 110. One that also brakes by the speed it tells, as with
-/// a wrong wheel size, makes little of that. No trainer that does the former is known; what is
-/// known to happen is a speed that stands still, is 0, or is not told.
+/// The same number says how slow a wheel can be at all ([`Reckoned::slowest`]), and a speed that is
+/// believed counts for no less.
 ///
-/// Tried and left out: a floor under a speed that is believed, a wheel reckoned against this
-/// many times the force. It halves the 380 W, but after a power meter has read far too much it
-/// lifts a true speed, and the wind comes 0.5 to 3 s later.
+/// The price: a trainer that brakes for its true speed and tells down to 0.63 of it is believed.
+/// The wind of a lost wheel then raises the load by some 220 W within a second, where the bound
+/// means some 110, and by 315 when the rider has just surged by 320 W, for the slowest wheel
+/// takes its time to follow. One that also brakes by the speed it tells, as with a wrong wheel
+/// size, makes little of that. No trainer that does the former is known; what is known to happen
+/// is a speed that stands still, is 0, or is not told.
 pub const MOST_OFF: f64 = 1.6;
 
 /// Between which speeds a wheel is that is reckoned on from its energy, in m/s. What it had
@@ -214,6 +214,11 @@ pub struct Reckoned {
     pub least: f64,
     /// And at most this.
     pub most: f64,
+    /// No trainer that is only out of tune is slower than this, in any gear and on any slope:
+    /// against [`MOST_OFF`] times the force of its road, with the heaviest flywheel while it
+    /// gains speed and the lightest while it loses some. A trainer with more friction of its own
+    /// than `least_force` times that can be, downhill.
+    pub slowest: f64,
 }
 
 /// What is known of the trainer's wheel: what the trainer tells, and what follows from the
@@ -231,6 +236,14 @@ pub struct Reckoned {
 /// where it cannot or is not there. It is not drawn towards the speed told either, however
 /// slowly: a trainer that told half its speed from the start would draw it down to where it is
 /// believed.
+///
+/// What is not known of the flywheel counts only where a speed that is believed is lifted
+/// ([`Reckoned::slowest`]). The two others are reckoned with the usual one. As a judge the
+/// slowest wheel would refuse a true speed less often, which happens for seconds where a steep
+/// road begins and was not seen to delay the wind; but it would believe a trainer that tells
+/// half its speed as soon as the rider surges. And with the fastest wheel in place of a speed
+/// that is not told, a rider who surges would get the wind of a lost wheel one to three seconds
+/// later on every such trainer, to spare the lightest some 35 W.
 #[derive(Debug, Clone)]
 pub struct Wheel {
     told: Recent,
@@ -265,22 +278,33 @@ impl Wheel {
         };
         let power = power.as_f64().max(0.0);
         let force = |speed: f64| road(speed).max(self.trainer.least_force);
-        let flywheel = self.trainer.flywheel.max(1.0);
         let before = self
             .reckoned
             .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS);
         let begin = || Reckoned {
             least: 0.0,
             most: speed_in_the_end(power, force),
+            slowest: 0.0,
         };
         let (mut wheel, at) = before.unwrap_or_else(|| (begin(), now));
         let passed = now.millis_since(at) as f64 / 1000.0;
         let steps = (passed / STEP).ceil();
+        let pushed = |speed: f64, force: f64| power / speed.max(1.0) - force;
+        let go_on = |speed: &mut f64, pushed: f64, flywheel: f64| {
+            *speed = (*speed + pushed / flywheel.max(1.0) * passed / steps).clamp(0.0, FASTEST);
+        };
         for _ in 0..steps as u32 {
             for speed in [&mut wheel.least, &mut wheel.most] {
-                let gain = (power / speed.max(1.0) - force(*speed)) / flywheel;
-                *speed = (*speed + gain * passed / steps).clamp(0.0, FASTEST);
+                let pushed = pushed(*speed, force(*speed));
+                go_on(speed, pushed, self.trainer.flywheel);
             }
+            let pushed = pushed(wheel.slowest, MOST_OFF * force(wheel.slowest));
+            let flywheel = if pushed > 0.0 {
+                self.trainer.heaviest_flywheel
+            } else {
+                self.trainer.lightest_flywheel
+            };
+            go_on(&mut wheel.slowest, pushed, flywheel);
         }
         self.reckoned = Some((wheel, now));
     }
@@ -305,13 +329,16 @@ impl Wheel {
             .is_none_or(|wheel| speed * MOST_OFF >= wheel.least)
     }
 
-    /// The speed to work with: the one told if that can be true, else the most that it is
-    /// reckoned to have, for one that is too low would make every force look cheap. None if
-    /// there is neither.
+    /// The speed to work with: the one told if that can be true, but no less than the slowest
+    /// that a wheel can be; else the most that it is reckoned to have. One that is too low would
+    /// make every force look cheap. None if there is neither.
     #[must_use]
     pub fn speed(&self, now: Instant) -> Option<f64> {
         let told = self.told(now).filter(|&told| self.can_have(told));
-        told.or(self.reckoned().map(|wheel| wheel.most))
+        match (told, self.reckoned()) {
+            (Some(told), Some(wheel)) => Some(told.max(wheel.slowest)),
+            (told, wheel) => told.or(wheel.map(|wheel| wheel.most)),
+        }
     }
 
     /// Whether it slows down; none if the trainer does not tell.
@@ -547,34 +574,67 @@ mod tests {
     fn a_speed_that_is_told_counts_if_it_can_be_true() {
         let power = Some(Watts::rounded(road(9.0) * 9.0));
         let mut wheel = Wheel::new(heavy());
-        for second in 0..60 {
+        for second in 0..600 {
             wheel.roll(power, road, Instant(second * 1000));
         }
         let mut speed_if_told = |told: f32| {
-            wheel.turn(MetresPerSecond(told), Instant(59_000));
-            wheel.speed(Instant(59_000)).unwrap_or(f64::NAN)
+            wheel.turn(MetresPerSecond(told), Instant(599_000));
+            wheel.speed(Instant(599_000)).unwrap_or(f64::NAN)
         };
-        // Reckoned are 9 m/s. Down to 1.6 times less, and as much more as it likes.
-        for told in [5.75, 7.0, 9.0, 12.0, 20.0] {
+        // Reckoned are 9 m/s, and 6.9 against 1.6 times the force. What is told counts down to
+        // there; below that these count, and below 9 / 1.6 it is not believed at all.
+        for told in [7.1, 9.0, 12.0, 20.0] {
             assert!(
                 (speed_if_told(told) - f64::from(told)).abs() < 1e-6,
                 "{told}"
             );
         }
+        let slowest = speed_if_told(5.75);
+        assert!((road(slowest) * slowest * 1.6 / (road(9.0) * 9.0) - 1.0).abs() < 0.02);
+        assert!((speed_if_told(6.5) - slowest).abs() < 1e-6);
         for told in [0.0, 2.0, 4.0, 5.4] {
             assert!((speed_if_told(told) - 9.0).abs() < 0.1, "{told}");
         }
         // What was told long ago is not known any more.
         assert!(
             wheel
-                .speed(Instant(64_000))
+                .speed(Instant(604_000))
                 .is_some_and(|speed| (speed - 9.0).abs() < 0.1)
         );
-        wheel.roll(None, road, Instant(64_000));
-        assert_eq!(wheel.speed(Instant(64_000)), None);
+        wheel.roll(None, road, Instant(604_000));
+        assert_eq!(wheel.speed(Instant(604_000)), None);
         // Without a power any speed can be true.
-        wheel.turn(MetresPerSecond(2.0), Instant(64_000));
-        assert_eq!(wheel.speed(Instant(64_000)), Some(2.0));
+        wheel.turn(MetresPerSecond(2.0), Instant(604_000));
+        assert_eq!(wheel.speed(Instant(604_000)), Some(2.0));
+    }
+
+    /// While it gains speed the slowest wheel is one with the heaviest flywheel, while it loses
+    /// some one with the lightest, both against 1.6 times the force.
+    #[test]
+    fn the_slowest_wheel_has_what_makes_it_slowest() {
+        let slowest = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.slowest);
+        let trainer = TrainerFigures::default();
+        let heaviest = TrainerFigures {
+            flywheel: trainer.heaviest_flywheel,
+            least_force: trainer.least_force * MOST_OFF,
+            ..trainer
+        };
+        let (mut wheel, mut heavy) = (Wheel::new(trainer), Wheel::new(heaviest));
+        for second in 0..20 {
+            let (power, now) = (Some(Watts(400)), Instant(second * 1000));
+            wheel.roll(power, road, now);
+            heavy.roll(power, |speed| MOST_OFF * road(speed), now);
+        }
+        let gained = heavy.reckoned().map_or(f64::NAN, |wheel| wheel.least);
+        assert!(gained > 5.0, "{gained}");
+        assert!((slowest(&wheel) - gained).abs() < 1e-9);
+        // Then nobody pushes, against 16 N: 0.8 m/s less in every second.
+        for second in 0..=4 {
+            wheel.roll(Some(Watts(0)), |_| 10.0, Instant(19_000 + second * 1000));
+        }
+        let lost = gained - slowest(&wheel);
+        let expected = 4.0 * 16.0 / trainer.lightest_flywheel;
+        assert!((lost - expected).abs() < 0.01, "{lost} {expected}");
     }
 
     /// What it was before nobody knew the power says nothing of now.

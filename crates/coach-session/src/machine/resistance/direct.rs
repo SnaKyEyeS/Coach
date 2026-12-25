@@ -9,13 +9,18 @@
 //! therefore light. From there the load grows at a limited pace. Less load is
 //! given at once.
 //!
-//! The slope's pace is a force, so many percent a second. The wind that comes back when a
-//! wheel is lost weighs most at high speed, where a force is worth many watts, and has the
-//! bound of [`coach_core::rise`], in watts. The two share: the wind waits for what the slope
-//! takes of its watts, and the slope for what the wind has just risen by. They are worked out
-//! at the speed of the trainer's wheel, for it is with that speed that it turns the
-//! coefficient into a force, and the legs meet that force there; with real gears the cadence
-//! says nothing about it.
+//! The slope's pace is a force, so many percent a second, and at speed that is worth many watts:
+//! 190 a second at 40 km/h, and more where a descent ends, for what goes down is given back at
+//! once. It is not held to a bound in watts, for this is what a hill does: its force slows the
+//! wheel, as fast as it slows the bicycle on the road, and the legs meet it as the cadence falls.
+//! At 60 W a second a climb at speed would come up to 17 s late (`tests/shelter/hills.rs`).
+//!
+//! The wind that comes back when a wheel is lost weighs most at high speed, where a force is
+//! worth many watts, and has the bound of [`coach_core::rise`], in watts. The two share: the
+//! wind waits for what the slope takes of its watts, and the slope for what the wind has just
+//! risen by. They are worked out at the speed of the trainer's wheel, for it is with that speed
+//! that it turns the coefficient into a force, and the legs meet that force there; with real
+//! gears the cadence says nothing about it.
 
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
