@@ -212,7 +212,8 @@ pub struct LiveRace {
     pub shelter_text: String,
     /// What he does about the wheel ahead.
     pub stance: StanceWord,
-    /// The wheel that he holds or is lined up behind; none by himself.
+    /// The wheel that he holds or is lined up behind; none by himself, and none while he passes
+    /// or rides beside somebody.
     pub wheel: Option<LiveWheel>,
     /// The groups on the road, the foremost first. Who is home is in none.
     pub groups: Vec<LiveGroup>,
@@ -546,6 +547,11 @@ impl Teller {
             self.racers.results(&all)
         });
         let result = result.and_then(|lines| lines.into_iter().find(|line| line.is_me));
+        // The race has the next rider ahead there also while he goes past him, or is beside him
+        // and not behind yet or any more: by then there is no wheel to hold.
+        let is_passing = race.stance == Stance::Passing;
+        let wheel = race.wheel.as_ref();
+        let wheel = wheel.filter(|wheel| !is_passing && wheel.gap_m > 0.0);
         LiveRace {
             stage: stage_word(race.stage),
             rank: race.rank as u32,
@@ -580,10 +586,9 @@ impl Teller {
                 Stance::Passing => StanceWord::Passing,
                 Stance::FallingBack => StanceWord::FallingBack,
             },
-            wheel: race.wheel.as_ref().and_then(|wheel| {
+            wheel: wheel.and_then(|wheel| {
                 let racer = stands(rider_number(wheel.rider))?;
-                // Wheels may overlap by some centimetres.
-                let gap_m = wheel.gap_m.max(0.0);
+                let gap_m = wheel.gap_m;
                 let watts = wheel.power_w.max(0.0).round();
                 Some(LiveWheel {
                     rider_id: racer.id.clone(),
@@ -775,13 +780,28 @@ mod tests {
             ..status()
         };
         let live = teller.live(&at(10), &race);
-        let wheel = live.wheel.unwrap_or_else(|| unreachable!("he holds one"));
-        assert_eq!((&*wheel.rider_id, &*wheel.name), ("b1", "Anna"));
+        let held = live.wheel.unwrap_or_else(|| unreachable!("he holds one"));
+        assert_eq!((&*held.rider_id, &*held.name), ("b1", "Anna"));
         assert_eq!(
-            (&*wheel.gap_text, &*wheel.hold_power_text),
+            (&*held.gap_text, &*held.hold_power_text),
             ("0.8 m", "168 W to hold this wheel")
         );
         assert_eq!((&*live.lap_text, &*live.rank_text), ("Lap 2 of 3", "3rd"));
+        // On his way past, or beside him, there is no wheel to hold.
+        let told = |stance, gap_m| {
+            let wheel = Some(WheelView { gap_m, ..wheel });
+            let race = RaceStatus {
+                stance,
+                wheel,
+                ..status()
+            };
+            Teller::new(&self::race()).live(&at(10), &race).wheel
+        };
+        assert_eq!(told(Stance::Passing, 0.84), None);
+        for stance in [Stance::Free, Stance::Holding, Stance::FallingBack] {
+            assert_eq!(told(stance, -1.2), None);
+            assert!(told(stance, 0.84).is_some());
+        }
     }
 
     /// Side by side riders change places all the time: that is no news.

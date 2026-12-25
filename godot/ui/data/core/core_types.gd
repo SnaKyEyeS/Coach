@@ -3379,7 +3379,8 @@ class LiveRace:
 		get:
 			return raw["stance"]
 
-	## The wheel that he holds or is lined up behind; none by himself. May be null.
+	## The wheel that he holds or is lined up behind; none by himself, and none while he passes or
+	## rides beside somebody. May be null.
 	var wheel: LiveWheel:
 		get:
 			var value: Variant = raw["wheel"]
