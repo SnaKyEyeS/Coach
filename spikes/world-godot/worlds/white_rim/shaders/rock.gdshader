@@ -34,6 +34,8 @@ vec3 painted(vec3 col) {
 		float ru = u + (facet(vec2(wp.x / 4.0, wp.y / 3.0) + 7.0) - 0.5) * 4.0;
 		float ry = y + (facet(vec2(wp.x / 3.0, wp.y / 2.0) + 3.0) - 0.5) * 2.4;
 		float lit = dot(col, vec3(0.45, 0.45, 0.1)) * 0.5 + 0.55;
+		// The rock's own runs and cracks show through a change of colour.
+		float grained = clamp(dot(col, vec3(0.45, 0.45, 0.1)) * 1.9, 0.6, 1.25);
 		int kind = painted_kind[i];
 		if (kind == 1) {
 			// Desert varnish: blue-black curtains hung from a high ledge.
@@ -48,7 +50,7 @@ vec3 painted(vec3 col) {
 			// An alcove: deep shade under a pale brow.
 			float r = length(vec2(ru / 21.0, ry / 17.0));
 			if (r < 1.0) {
-				col = mix(vec3(0.36, 0.14, 0.11), vec3(0.11, 0.04, 0.07), smoothstep(0.1, 0.9, ry / 17.0 / sqrt(max(1.0 - ru * ru / 441.0, 0.05)))) * (0.85 + 0.3 * grain);
+				col = mix(vec3(0.42, 0.18, 0.14), vec3(0.15, 0.06, 0.09), smoothstep(0.1, 0.9, ry / 17.0 / sqrt(max(1.0 - ru * ru / 441.0, 0.05)))) * (0.85 + 0.3 * grain) * grained;
 			} else if (r < 1.2) {
 				col = vec3(0.90, 0.56, 0.34) * (0.85 + 0.3 * grain);
 			}
@@ -59,9 +61,9 @@ vec3 painted(vec3 col) {
 			if (abs(w) < 1.0) {
 				float thick = sqrt(1.0 - w * w);
 				if (abs(ry - 8.0 - bend) < 2.4 * thick) {
-					col = vec3(0.92, 0.76, 0.56) * (0.85 + 0.25 * grain) * lit;
+					col = vec3(0.92, 0.76, 0.56) * (0.85 + 0.25 * grain) * grained;
 				} else if (abs(ry - 4.0 - bend) < 1.8 * thick) {
-					col = vec3(0.40, 0.14, 0.18) * (0.85 + 0.3 * grain) * lit;
+					col = vec3(0.46, 0.19, 0.21) * (0.85 + 0.3 * grain) * grained;
 				}
 			}
 		} else if (kind == 5) {
@@ -80,6 +82,78 @@ vec3 painted(vec3 col) {
 	return col;
 }
 
+// The wall's rock by the metres along the road (at.x) and over its floor.
+vec3 wall_rock(vec2 at, float rock, float tone, float dist) {
+	float u = at.x;
+	float v = at.y;
+	float fine = 1.0 - smoothstep(70.0, 220.0, dist);
+	if (rock > 0.175) {
+		// Soft beds: thin, level, each its own colour, the hard ones standing
+		// out pale; rubble at the very foot.
+		float y = v + (vnoise(vec2(u / 23.0, 4.0)) - 0.5) * 1.6 + (vnoise(vec2(u / 4.0, v / 3.0)) - 0.5) * 0.5;
+		float bed = floor(y / 0.9);
+		float pick = hash21(vec2(bed, 11.0));
+		vec3 col = pick < 0.34 ? vec3(0.60, 0.31, 0.27) : pick < 0.62 ? vec3(0.70, 0.38, 0.27)
+				: pick < 0.82 ? vec3(0.54, 0.29, 0.29) : vec3(0.76, 0.54, 0.40);
+		col *= 1.0 - 0.28 * step(fract(y / 0.9), 0.16) * fine;
+		col *= 0.9 + 0.2 * step(0.5, facet(vec2(u / 2.1, y / 0.9)));
+		if (v < 2.2) {
+			vec3 rubble = mix(vec3(0.66, 0.36, 0.26), vec3(0.72, 0.42, 0.30), step(0.6, facet(vec2(u / 0.5, v / 0.35))));
+			col = mix(rubble, col, step(0.6 + 0.9 * facet(vec2(u / 3.0, 2.0)), v));
+		}
+		return col;
+	}
+	// The massive bed: one rock from foot to brow, in broad soft patches.
+	vec3 col = mix(vec3(0.68, 0.36, 0.26), vec3(0.74, 0.43, 0.30), step(0.52, facet(vec2(u / 7.0, v / 11.0))));
+	col = mix(col, vec3(0.62, 0.31, 0.26), step(0.62, facet(vec2(u / 4.0, v / 17.0) + 5.0)));
+	col *= 0.86 + 0.3 * tone;
+	// Pale scars where a sheet has come away.
+	float scar = facet(vec2(u / 3.6, v / 8.0) + 11.0) * 0.8 + facet(vec2(u / 0.9, v / 1.8)) * 0.2;
+	col = mix(col, vec3(0.83, 0.55, 0.38), step(0.77, scar));
+	// Desert varnish: long dark runs hanging from the brow, of every width.
+	float sway = (vnoise(vec2(u / 3.0, v / 9.0)) - 0.5) * 0.9;
+	float broad = vnoise(vec2((u + sway) / 4.3, v / 60.0 + 3.0));
+	float thin = vnoise(vec2((u + sway) / 0.9, v / 24.0));
+	float foot = 3.0 + 26.0 * vnoise(vec2(u / 6.0, 8.0));
+	float run = step(0.6, broad * 0.75 + thin * 0.25) * step(foot - 3.0 * thin, v);
+	col = mix(col, vec3(0.37, 0.20, 0.21), run * 0.85);
+	col = mix(col, vec3(0.27, 0.15, 0.18), run * step(0.66, thin) * fine);
+	col = mix(col, vec3(0.48, 0.25, 0.23), (1.0 - run) * step(0.74, thin) * step(0.45, broad) * fine * 0.8);
+	// Upright cracks, none of them from foot to top.
+	float w = fwidth(u) + 0.02;
+	float t = (u + sway * 1.6 + (vnoise(vec2(u / 2.0, v / 2.5)) - 0.5) * 0.35) / 2.3;
+	float line = 1.0 - smoothstep(0.02, 0.02 + w / 2.3, abs(fract(t) - 0.5));
+	line *= step(0.52, vnoise(vec2(floor(t) * 3.7, v / 9.0)));
+	col *= 1.0 - 0.42 * line * clamp(1.5 - w * 1.4, 0.0, 1.0) * fine;
+	// Close to the eye the face is pitted.
+	col *= 1.0 - 0.12 * step(0.74, vnoise(vec2(u / 0.5, v / 0.7))) * step(0.5, vnoise(vec2(u / 2.0, v / 3.0))) * (1.0 - smoothstep(20.0, 60.0, dist));
+	return col;
+}
+
+// A gorge wall at some distance: upright ribs of two tones, varnish run down
+// them, cracks that stop and start, here and there a bedding break. It runs
+// along the face, whichever way that looks.
+vec3 gorge_rock(vec3 col, vec3 at, vec3 n, float dist) {
+	float q = dot(at.xz, normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0)));
+	// Which way along a face points must not flip the pattern.
+	q = abs(n.z) > abs(n.x) ? at.x + at.z * 0.2 : at.z + at.x * 0.2;
+	float sway = (vnoise(vec2(q / 9.0, at.y / 23.0)) - 0.5) * 4.0;
+	float rib = facet(vec2((q + sway) / 11.0, at.y / 90.0));
+	col *= rib > 0.58 ? 1.13 : rib < 0.36 ? 0.88 : 1.0;
+	float close = 1.0 - smoothstep(500.0, 1400.0, dist);
+	float run = step(0.62, vnoise(vec2((q + sway) / 5.5, at.y / 140.0)) * 0.75 + vnoise(vec2((q + sway) / 1.6, at.y / 45.0)) * 0.25);
+	run *= smoothstep(0.35, 0.55, vnoise(vec2(q / 13.0, at.y / 37.0)));
+	col *= 1.0 - 0.26 * run * close;
+	float t = (q + sway * 1.5) / 6.0;
+	float w = fwidth(t) + 0.001;
+	float crack = (1.0 - smoothstep(0.025, 0.025 + w, abs(fract(t) - 0.5))) * step(0.5, vnoise(vec2(floor(t) * 3.7, at.y / 19.0)));
+	col *= 1.0 - 0.3 * crack * clamp(1.5 - w * 4.0, 0.0, 1.0);
+	float y = at.y + (vnoise(vec2(q / 40.0, 3.0)) - 0.5) * 14.0 + (vnoise(vec2(q / 7.0, 5.0)) - 0.5) * 2.5;
+	float bed = step(fract(y / 17.0), 0.07) * step(0.45, vnoise(vec2(q / 31.0, floor(y / 17.0))));
+	col *= 1.0 - 0.2 * bed * close;
+	return col;
+}
+
 void fragment() {
 	vec3 to_eye = CAMERA_POSITION_WORLD - wp;
 	vec3 n = normalize(cross(dFdx(wp), dFdy(wp)));
@@ -94,10 +168,20 @@ void fragment() {
 	if (flat_ > 0.5 && kind > 0.3 && wp.y < 60.0) {
 		kind += (facet(wp.xz / 1.9) - 0.5) * 0.55;
 	}
+	// And broadly so round the mesa's lip, where the dirt gives out.
+	bool mesa_top = wp.y > 326.0 && flat_ > 0.5;
+	if (mesa_top && kind < 0.99) {
+		kind += (facet(wp.xz / 3.1) - 0.5) * 0.9 + (facet(wp.xz / 13.0 + 4.0) - 0.5) * 1.1;
+	}
 	// Only at the White Rim's own height: elsewhere it is a blend of the two.
 	bool rim = kind > 0.25 && kind <= 0.75 && wp.y < 9.0 && wp.y > -14.0;
 	bool joints = dist < (wp.y < -62.0 ? 900.0 : 2200.0);
-	vec3 col = strata(wp, 1.0 - flat_, near, rim, joints);
+	// Down in the gorge the big faces have joints of their own (below).
+	bool gorge_face = wp.y < -62.0 && flat_ < 0.5;
+	vec3 col = strata(wp, 1.0 - flat_, near, rim, joints && !gorge_face);
+	if (gorge_face) {
+		col = gorge_rock(col, wp, n, dist);
+	}
 	if (kind > 0.75 && flat_ > 0.5) {
 		// Red dirt, broad patches of darker crust, and pale slickrock showing
 		// through in slabs.
@@ -107,7 +191,8 @@ void fragment() {
 		// Dark knobbly crust in small patches.
 		float crust = dist < 200.0 ? step(0.66, facet(p / 4.5 + 31.0)) * step(0.45, facet(p / 0.9)) : 0.0;
 		col = mix(col, vec3(0.65, 0.31, 0.21), crust * (1.0 - smoothstep(60.0, 200.0, dist)));
-		float slab = facet(p / 15.0 + 3.0) * 0.75 + facet(p / 3.5) * 0.25;
+		// Its edge broken finely too, or slivers of dirt stand in it as lines.
+		float slab = facet(p / 15.0 + 3.0) * 0.75 + facet(p / 3.5) * 0.25 + (facet(p / 0.8) - 0.5) * 0.05 * near;
 		// More bare rock near the road.
 		if (slab > 0.66 - 0.08 * COLOR.g && wp.y < 60.0) {
 			float tone = 0.0;
@@ -130,6 +215,15 @@ void fragment() {
 		col = mix(col, vec3(0.83, 0.62, 0.45), step(0.62, facet(wp.xz / 5.0 + 2.0)));
 		col *= 1.0 - 0.25 * crack;
 		col *= 1.0 - 0.2 * near * step(0.8, facet(wp.xz / 0.4)) * step(0.5, facet(wp.xz / 2.0));
+	} else if (mesa_top) {
+		// Bare rock at the mesa's edge: cracked plates, pale and tan, with red
+		// dust blown across them.
+		float tone = 0.0;
+		float crack = dist < 500.0 ? plates(wp.xz, 3.0, tone) : 0.0;
+		col = vec3(0.82, 0.61, 0.44) + tone * 0.2;
+		col = mix(col, vec3(0.88, 0.71, 0.52), step(0.63, facet(wp.xz / 8.0 + 2.0)));
+		col = mix(col, vec3(0.75, 0.40, 0.25), step(0.6, facet(wp.xz / 4.3 + 7.0) * 0.6 + facet(wp.xz / 1.3) * 0.4));
+		col *= 1.0 - 0.3 * crack;
 	} else if (flat_ > 0.0) {
 		// Dust on the tops of ledges.
 		col = mix(col, col * 1.13 + vec3(0.03), flat_);
@@ -182,6 +276,13 @@ void fragment() {
 		col = mix(col, vec3(0.80, 0.50, 0.34), step(0.82, fract(y / 9.0)) * step(0.35, facet(vec2(q / 13.0, floor(y / 9.0)))));
 		col = mix(col, vec3(0.30, 0.12, 0.12), step(fract(y / 9.0), 0.07));
 	}
+	// A cliff beside the road (wall.gd).
+	bool cliff = COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r > 0.1 && COLOR.r < 0.25;
+	if (cliff) {
+		col = wall_rock(UV, COLOR.r, COLOR.a, dist);
+		// Dust lies on its ledges and on the fallen slabs.
+		col = mix(col, vec3(0.80, 0.50, 0.35), 0.55 * smoothstep(0.55, 0.85, n.y));
+	}
 	// Fresh cuts down in the gorge catch what light there is.
 	if (wp.y < -62.0 && COLOR.b > 0.5) {
 		col *= vec3(1.3, 1.2, 1.12);
@@ -214,5 +315,12 @@ void fragment() {
 		col *= vec3(0.62, 0.56, 0.68);
 	}
 	col = canyon_light(lin(col), n, wp);
+	if (cliff || gorge_face) {
+		// A warm sun on red rock at hand would burn: the walls across the river
+		// are seen through air, and this one must sit with them.
+		float warm = clamp((light_tint.r - light_tint.b) * 0.8, 0.0, 0.36);
+		col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), warm);
+		col *= 1.0 - 0.3 * warm;
+	}
 	ALBEDO = canyon_air(col, wp, CAMERA_POSITION_WORLD);
 }

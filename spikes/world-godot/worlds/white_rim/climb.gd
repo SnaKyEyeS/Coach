@@ -48,6 +48,13 @@ static func pieces(land: Land, solid := false) -> Array:
 			"The arch":
 				var arch := _arch(p, right, land.route.forward(s), rng)
 				parts.append(_low(arch, p.y + 4.5) if solid else arch)
+				# Where the lip has fallen away under a foot, rock goes down to meet it.
+				for end: float in [-10.5, 10.5]:
+					var at := p + right * end
+					var ground := land.height(at.x, at.z)
+					if ground < p.y - 6.0:
+						parts.append(Landmarks.tower(Vector2(at.x, at.z), [[p.y - 4.5, 2.6], [p.y - 9.0, 2.3],
+							[ground - 3.0, 4.5]], 7, 4200 + parts.size(), 0.3, 0.1))
 			"Lone butte":
 				# Close enough to ride under, on the side away from the wall.
 				for e: Array in [[62.0, 32.0, 17.0, 0.0], [44.0, 10.0, 6.0, 38.0], [88.0, 14.0, 5.0, -34.0]]:

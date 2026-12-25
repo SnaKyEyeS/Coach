@@ -22,6 +22,9 @@ const PANEL_COLOUR := "#241018"  ## the app's panels over this world (world.json
 const ANCHOR := {"place": "White Rim Road, Canyonlands", "lat": 38.46065, "lon": -109.78495}
 const SUN_AZIMUTH := 108.0  ## at the start; clock_keys() moves it
 const SUN_ELEVATION := 23.0
+## Where the world's picture is taken: the gooseneck, whole. tools/make_pictures.gd
+## draws it in the morning light; the committed one is at noon (minute 32).
+const PICTURE_AT := 7850.0
 
 var _land: Land
 var _painted: Array[ShaderMaterial] = []  ## what the hour repaints

@@ -14,7 +14,7 @@ const Gorge := preload("gorge.gd")
 
 const TOP := 340.0
 const SLOTS := 7  ## road legs stacked at one x, at most
-const SHELF_IN := 4.6  ## m of shelf behind the road's centre
+const SHELF_IN := 7.6  ## m of shelf behind the road's centre: wall.gd stands in it
 const SHELF_OUT := 3.4  ## and in front of it
 const TAPER := 14.0  ## m over which a shelf ends beyond a hairpin
 ## The heights of a cut face's points over its shelf, in pairs a hand apart.

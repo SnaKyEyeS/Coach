@@ -257,57 +257,42 @@ func piece(from: int, to: int) -> Array:
 	return [v, nor, col, idx, false]
 
 
-## The water: three flat tones, sand inside the bends and a thin broken green
-## along the banks.
-func river(kit: MeshKit) -> void:
+## The water: one sheet, its points carrying what the shader paints it from: in
+## UV the metres down the river and to the left of its middle, in COLOR how it
+## bends (to the left above a half) and the way to its left.
+func river() -> Array:
 	var n := water.size()
-	var side := PackedVector2Array()  # to the left of the way down
-	var bend := PackedFloat32Array()  # radians over 150 m, to the left
+	var v := PackedVector3Array()
+	var col := PackedColorArray()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var across := [-HALF_WIDTH - 2.0, -30.0, 0.0, 30.0, HALF_WIDTH + 2.0]
+	var along := 0.0
+	var rows := 0
 	for i in n:
-		var t := (water[mini(i + 1, n - 1)] - water[maxi(i - 1, 0)]).normalized()
-		side.append(Vector2(-t.y, t.x))
-		var before := (water[i] - water[maxi(i - 3, 0)]).normalized()
-		var after := (water[mini(i + 3, n - 1)] - water[i]).normalized()
-		bend.append(before.angle_to(after) if i > 2 and i < n - 3 else 0.0)
-	var noise := func(i: int, seed_: int) -> float:
-		var f := i / 6.0
-		var k := floori(f)
-		var a := float(hash(Vector2i(k, seed_)) % 1000) / 1000.0
-		var b := float(hash(Vector2i(k + 1, seed_)) % 1000) / 1000.0
-		return lerpf(a, b, f - k)
-	for i in n - 1:
+		if i > 0:
+			along += water[i].distance_to(water[i - 1])
 		if water[i].x < -7000.0 or water[i].x > 9000.0:
 			continue
-		var band := func(one: Array, two: Array, y: float, colour: Color) -> void:
-			var a: Vector2 = water[i] + side[i] * one[0]
-			var b: Vector2 = water[i + 1] + side[i + 1] * two[0]
-			var c: Vector2 = water[i + 1] + side[i + 1] * two[1]
-			var d: Vector2 = water[i] + side[i] * one[1]
-			kit.quad("r", Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y), Vector3(d.x, y, d.y), colour)
-		band.call([-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], [-HALF_WIDTH - 2.0, HALF_WIDTH + 2.0], WATER, Color("#6f8a7a"))
-		# Which side lies away from the overlook.
-		var away := signf(side[i].dot(water[i] - OVERLOOK))
-		if away == 0.0:
-			away = 1.0
-		var fine := func(k: int, seed_: int) -> float:
-			var a_ := float(hash(Vector2i(k >> 1, seed_)) % 1000) / 1000.0
-			var b_ := float(hash(Vector2i((k >> 1) + 1, seed_)) % 1000) / 1000.0
-			return lerpf(a_, b_, (k & 1) * 0.5)
-		# The deeper channel wanders from bank to bank.
-		var channel := func(k: int) -> Array:
-			var mid: float = (float(noise.call(k, 4)) - 0.5) * 60.0 + (float(fine.call(k, 14)) - 0.5) * 14.0
-			var half: float = 3.0 + float(noise.call(k, 8)) * 10.0
-			return [mid - half, mid + half]
-		band.call(channel.call(i), channel.call(i + 1), WATER + 0.1, Color("#566e66"))
-		# The sky lies on it in patches that thicken and die away.
-		for patch: int in 3:
-			var sheen := func(k: int) -> Array:
-				var thick := maxf(float(fine.call(k + patch * 7, 20 + patch)) - 0.5, 0.0) * 30.0
-				var mid: float = away * (-10.0 + patch * 18.0) + (float(noise.call(k, 30 + patch)) - 0.5) * 30.0
-				return [mid - thick * 0.5, mid + thick * 0.5]
-			var one_: Array = sheen.call(i)
-			var two_: Array = sheen.call(i + 1)
-			if one_[1] - one_[0] > 0.5 or two_[1] - two_[0] > 0.5:
-				band.call(one_, two_, WATER + 0.2 + patch * 0.02, Color("#9fb6ae") if patch != 1 else Color("#b9c9c4"))
-		# The banks are the ground's own: its uneven height draws the waterline
-		# (height), and the shader its sand (rock.gdshader).
+		var t := (water[mini(i + 1, n - 1)] - water[maxi(i - 1, 0)]).normalized()
+		var side := Vector2(-t.y, t.x)
+		var bend := 0.0
+		if i > 2 and i < n - 3:
+			bend = (water[i] - water[i - 3]).angle_to(water[i + 3] - water[i])
+		# Positive angles turn from the river's way towards its `side`.
+		var colour := Color(clampf(0.5 + bend * 0.6, 0.0, 1.0), side.x * 0.5 + 0.5, side.y * 0.5 + 0.5)
+		for o: float in across:
+			var p: Vector2 = water[i] + side * o
+			v.append(Vector3(p.x, WATER, p.y))
+			col.append(colour)
+			uv.append(Vector2(along, o))
+		if rows > 0:
+			var k := (rows - 1) * across.size()
+			for j in across.size() - 1:
+				idx.append_array([k + j, k + j + across.size(), k + j + across.size() + 1,
+						k + j, k + j + across.size() + 1, k + j + 1])
+		rows += 1
+	var nor := PackedVector3Array()
+	nor.resize(v.size())
+	nor.fill(Vector3.UP)
+	return [v, nor, col, uv, idx]

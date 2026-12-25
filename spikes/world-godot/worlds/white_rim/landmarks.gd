@@ -178,9 +178,8 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material, water
 
 ## The Green River.
 static func _river(root: Node3D, land: Land, mat: Material) -> void:
-	var kit := MeshKit.new()
-	land.gorge.river(kit)
-	_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "river")
+	var made: Array = land.gorge.river()
+	_instance(root, Terrain._mesh(made[0], made[1], made[2], made[3], made[4]), mat, "river")
 
 
 ## The shelves of the climb and the drop as a pale band on the fill under
