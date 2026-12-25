@@ -44,6 +44,23 @@ pub const LEAST_SHELTER: f64 = -0.07;
 /// The most that a shelter may be: no air at all. Nobody comes near it.
 pub const MOST_SHELTER: f64 = 1.0;
 
+/// A shelter put within its limits; what is not a number is none.
+#[must_use]
+pub fn within_limits(shelter: f64) -> f64 {
+    if shelter.is_nan() {
+        0.0
+    } else {
+        shelter.clamp(LEAST_SHELTER, MOST_SHELTER)
+    }
+}
+
+/// The share of the air drag that is left of all behind this shelter. The one place where what
+/// is saved becomes what is left: for the speed of a bicycle, and for what a trainer is told.
+#[must_use]
+pub fn air_left(shelter: f64) -> f64 {
+    1.0 - within_limits(shelter)
+}
+
 /// Rider and bicycle, in kg: more than twice the heaviest rider of a profile, with luggage.
 const HEAVIEST: f64 = 500.0;
 /// The air, in kg/m³: at -60 °C at sea level it is 1.66.
@@ -146,13 +163,9 @@ impl RidingParameters {
         self.mass * GRAVITY * metres / self.efficiency
     }
 
-    /// The force of the air for each (m/s)² of speed, in newtons. The one place where a
-    /// shelter, a share of the drag that is saved, becomes the share that is left. One out of
-    /// range is put within it, and what is not a number counts as 0.
+    /// The force of the air behind this shelter for each (m/s)² of speed, in newtons.
     fn air_resistance(&self, shelter: f64) -> f64 {
-        let shelter = if shelter.is_nan() { 0.0 } else { shelter };
-        let left = 1.0 - shelter.clamp(LEAST_SHELTER, MOST_SHELTER);
-        0.5 * self.air_density * self.drag_area * left
+        0.5 * self.air_density * self.drag_area * air_left(shelter)
     }
 
     /// What the wheel has to push with, in newtons.

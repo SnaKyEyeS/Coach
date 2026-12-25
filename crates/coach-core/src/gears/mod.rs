@@ -40,9 +40,9 @@ mod tests;
 
 use crate::codec::ftms::SimulationParameters;
 use crate::model::Gearing;
-use crate::physics::{RidingParameters, VirtualBike};
+use crate::physics::{RidingParameters, VirtualBike, air_left};
 use crate::rise::{A_SECOND, AT_ONCE, Air, Legs, Rise, Wheel, as_force, speed_held};
-use crate::road_load::{RoadLoad, air_left};
+use crate::road_load::RoadLoad;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
 use measured::{Development, Trim};

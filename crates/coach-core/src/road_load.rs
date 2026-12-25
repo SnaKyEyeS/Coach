@@ -5,36 +5,15 @@
 //! drag, which goes with the square of the speed. Told as a slope it would be right at one
 //! speed only.
 
-use crate::physics::RidingParameters;
+use crate::physics::{RidingParameters, air_left, within_limits};
 use crate::units::GradePercent;
-
-/// The least a shelter can be: level with another rider one feels more drag than alone.
-pub const LEAST_SHELTER: f64 = -0.07;
-/// The most: no air at all. Nobody comes near it.
-pub const MOST_SHELTER: f64 = 1.0;
-
-/// The share of the air drag that is left of all behind this shelter. The one place where what is
-/// saved becomes what is left. A shelter out of range is put within it, and what is not a
-/// number is none.
-#[must_use]
-pub fn air_left(shelter: f64) -> f64 {
-    1.0 - within_range(shelter)
-}
-
-fn within_range(shelter: f64) -> f64 {
-    if shelter.is_nan() {
-        0.0
-    } else {
-        shelter.clamp(LEAST_SHELTER, MOST_SHELTER)
-    }
-}
 
 /// The load of the road at one place.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RoadLoad {
     /// The gradient.
     pub gradient: GradePercent,
-    /// Within its range, and a number.
+    /// Within its limits, and a number.
     shelter: f64,
 }
 
@@ -46,7 +25,7 @@ impl RoadLoad {
     pub fn new(gradient: GradePercent, shelter: f64) -> Self {
         Self {
             gradient,
-            shelter: within_range(shelter),
+            shelter: within_limits(shelter),
         }
     }
 
@@ -56,7 +35,8 @@ impl RoadLoad {
         Self::new(gradient, 0.0)
     }
 
-    /// The shelter, from [`LEAST_SHELTER`] to [`MOST_SHELTER`].
+    /// The shelter, from [`LEAST_SHELTER`](crate::physics::LEAST_SHELTER) to
+    /// [`MOST_SHELTER`](crate::physics::MOST_SHELTER).
     #[must_use]
     pub fn shelter(&self) -> f64 {
         self.shelter
@@ -118,6 +98,23 @@ impl PlayedShelter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The two ways a shelter goes: into the speed, and into what a trainer is told. On both it
+    /// is taken off once, and the same.
+    #[test]
+    fn the_speed_and_the_trainer_feel_the_same_shelter_once() {
+        use crate::physics::{LEAST_SHELTER, MOST_SHELTER};
+        let riding = RidingParameters::default();
+        for shelter in [LEAST_SHELTER, 0.0, 0.2, 0.35, 0.65, MOST_SHELTER] {
+            for gradient in [-3.0, 0.0, 6.0].map(GradePercent) {
+                let told = RoadLoad::new(gradient, shelter).sheltered(&riding);
+                assert!((told.drag_area - riding.drag_area * (1.0 - shelter)).abs() < 1e-12);
+                let trainer = told.power_at(11.0, gradient, 0.0, 0.0);
+                let speed = riding.power_at(11.0, gradient, shelter, 0.0);
+                assert!((trainer - speed).abs() < 1e-9, "{shelter} {gradient:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_shelter_is_the_share_of_the_drag_that_is_saved() {

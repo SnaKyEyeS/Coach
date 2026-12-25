@@ -19,9 +19,9 @@
 
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
-use coach_core::physics::RidingParameters;
+use coach_core::physics::{RidingParameters, air_left};
 use coach_core::rise::{Air, Legs, Rise, Wheel, speed_held};
-use coach_core::road_load::{RoadLoad, air_left};
+use coach_core::road_load::RoadLoad;
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
 use coach_record::journal::Setpoint;
