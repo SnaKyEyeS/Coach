@@ -282,3 +282,21 @@ fn what_slow_legs_are_spared_is_not_owed() {
         );
     }
 }
+
+/// At a start the wheel is slower than the power would hold it in the end. That is no
+/// contradiction: the real gear is learned from the first seconds on.
+#[test]
+fn the_real_gear_is_learned_while_the_wheel_gains_speed() {
+    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    let development = 5.2_f32;
+    for second in 1..8_u64 {
+        let rpm = 55.0 + second as f32;
+        let at = Instant(second * 1000);
+        gears.effort(Watts(300), at);
+        gears.cadence(Rpm(rpm), at);
+        gears.trainer_speed(MetresPerSecond(rpm / 60.0 * development), at);
+        road_after(&mut gears, second * 1000, 0.0, false);
+    }
+    let learned = gears.development();
+    assert!((learned - f64::from(development)).abs() < 0.05, "{learned}");
+}

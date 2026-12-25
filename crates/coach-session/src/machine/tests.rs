@@ -8,7 +8,7 @@ use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
 use coach_core::units::{GradePercent, Metres, MetresPerSecond};
 use coach_core::workout::{self, Limits, Target, Workout};
-use coach_devices::control::ResistanceLevel;
+use coach_devices::control::{RELEASE_ANSWERED_WITHIN, ResistanceLevel};
 use coach_devices::transport::TransportError;
 use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
@@ -1759,10 +1759,16 @@ fn an_order_that_is_never_answered_is_given_up() -> TestResult {
 }
 
 /// A trainer that takes its time and is told something new meanwhile, again and again, answers
-/// all the same: only silence is a failure.
+/// all the same: only silence is a failure, and an answer that something failed is no sign of
+/// life.
 #[test]
 fn a_slow_trainer_is_not_taken_for_a_silent_one() -> TestResult {
-    for is_silent in [false, true] {
+    let failed = || Reply::Failed("no answer in time".to_owned());
+    for (reply, is_told) in [
+        (Some(Reply::Done(None)), false),
+        (Some(failed()), true),
+        (None, true),
+    ] {
         let mut bench = Bench::in_mode(
             RideMode::slope(GradePercent(1.0)),
             devices(),
@@ -1778,13 +1784,49 @@ fn a_slow_trainer_is_not_taken_for_a_silent_one() -> TestResult {
             let by = if second % 2 == 0 { -0.5 } else { 0.3 };
             bench.command(RideCommand::AdjustSlope(by));
             bench.run(1);
-            if !is_silent && bench.given > number {
-                bench.answer_to(number, last, Reply::Done(None));
+            if let Some(reply) = reply.clone().filter(|_| bench.given > number) {
+                bench.answer_to(number, last, reply);
             }
             alerts += bench.alerts().len();
         }
-        assert_eq!(alerts > 0, is_silent, "{alerts}");
+        assert_eq!(alerts > 0, is_told, "{alerts} {reply:?}");
     }
+    Ok(())
+}
+
+/// A release may take longer than a setting: control asked for, and every step of the ladder.
+/// It is given up as well in the end, and given again.
+#[test]
+fn a_release_that_is_never_answered_is_given_up_later() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.run(5);
+    bench.answers = Answers::ByHand;
+    bench.command(RideCommand::Pause);
+    assert_eq!(bench.orders().last(), Some(&RELEASED));
+    let given = bench.given;
+    bench.run(RELEASE_ANSWERED_WITHIN.as_secs() - 1);
+    assert_eq!((bench.given, bench.alerts()), (given, vec![]));
+    bench.run(6);
+    assert!(bench.given > given, "it is told again");
+    assert_eq!(bench.orders().last(), Some(&RELEASED));
+    let reason = "the trainer does not answer".into();
+    assert_eq!(bench.alerts(), [Alert::TrainerNotObeying { reason }]);
+    Ok(())
+}
+
+/// The last order has been answered, and then an older one is: nobody waits for anything.
+#[test]
+fn a_late_answer_begins_no_waiting() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.run(5);
+    bench.answers = Answers::ByHand;
+    let (number, before) = (bench.given, *bench.orders().last().ok_or("no order")?);
+    bench.command(RideCommand::Pause);
+    let released = Reply::Done(Some("level-road"));
+    bench.answers_with(RELEASED, released);
+    bench.answer_to(number, before, Reply::Done(None));
+    bench.run(RELEASE_ANSWERED_WITHIN.as_secs() + 10);
+    assert_eq!(bench.alerts(), []);
     Ok(())
 }
 
