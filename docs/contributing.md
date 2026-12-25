@@ -164,6 +164,11 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
 
 ### Not stepping on each other
 
+- **What is outstanding is in the repository's Issues**: faults, open points, features
+  wanted. Before starting on one, say so in a comment and put the label `in progress` on
+  it; open an issue for what you find and do not mend at once. `load` marks what falls
+  under the load rule; `idea` marks what the owner has not decided. No personal data there
+  either: no ride journals, no device names.
 - Say what you are working on early: open a **draft** pull request with a few lines.
 - One branch per topic.
 - **Generated files are regenerated, never merged by hand.** In a conflict take either
