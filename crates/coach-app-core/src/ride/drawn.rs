@@ -156,11 +156,17 @@ impl Stage {
         LiveRide {
             progress: progress(ride.state),
             is_paused: progress(ride.state).is_paused(),
-            standstill: progress(ride.state).standstill(),
+            standstill: if ride.race.is_some() {
+                progress(ride.state).standstill_of_race()
+            } else {
+                progress(ride.state).standstill()
+            },
             pause: match ride.state {
                 RideState::Paused(PauseCause::Rider) => Some(PauseWord::Asked),
                 RideState::Paused(PauseCause::NotPedalling) => Some(PauseWord::NotPedalling),
                 RideState::Paused(PauseCause::TrainerLost) => Some(PauseWord::TrainerLost),
+                RideState::Paused(PauseCause::PowerLost) => Some(PauseWord::PowerLost),
+                RideState::Paused(PauseCause::Slept) => Some(PauseWord::Slept),
                 RideState::Ready | RideState::Riding | RideState::Finished => None,
             },
             elapsed: Span::ridden(ride.elapsed),
@@ -321,6 +327,8 @@ fn progress(state: RideState) -> Progress {
         RideState::Paused(PauseCause::Rider) => Progress::Paused,
         RideState::Paused(PauseCause::NotPedalling) => Progress::PausedNotPedalling,
         RideState::Paused(PauseCause::TrainerLost) => Progress::PausedTrainerLost,
+        RideState::Paused(PauseCause::PowerLost) => Progress::PausedPowerLost,
+        RideState::Paused(PauseCause::Slept) => Progress::PausedSlept,
         RideState::Finished => Progress::Finished,
     }
 }

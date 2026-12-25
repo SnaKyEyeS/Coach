@@ -259,12 +259,17 @@ pub enum Progress {
     PausedNotPedalling,
     /// The trainer is lost; its return and pedalling go on with it.
     PausedTrainerLost,
+    /// In a race no meter tells the power any more; one that does and pedalling go on with it.
+    PausedPowerLost,
+    /// The computer slept; pedalling goes on with it.
+    PausedSlept,
     /// The last step is done.
     Finished,
 }
 
 impl Progress {
-    /// Why the ride does not advance, for the middle of the screen; none while it does.
+    /// Why the ride does not advance and how it goes on, for the middle of the screen; none
+    /// while it does.
     #[must_use]
     pub fn standstill(self) -> Option<AlertText> {
         let (title, explanation) = match self {
@@ -276,7 +281,48 @@ impl Progress {
             Self::Paused => ("Paused", "The clock waits until you carry on."),
             Self::PausedNotPedalling => ("Paused", "You stopped pedalling. Pedal to carry on."),
             Self::PausedTrainerLost => ("Paused", "The trainer is lost. The clock waits for it."),
+            Self::PausedPowerLost => (
+                "Paused",
+                "Nothing tells your power. Turn the cranks to wake the power meter.",
+            ),
+            Self::PausedSlept => ("Paused", "The computer slept. Pedal to carry on."),
             Self::Finished => ("Workout finished", "Save the ride, or discard it."),
+        };
+        Some(AlertText::new(title, explanation))
+    }
+
+    /// The same in a race, where all the others wait as well.
+    #[must_use]
+    pub fn standstill_of_race(self) -> Option<AlertText> {
+        let (title, explanation) = match self {
+            Self::Riding => return None,
+            Self::Ready => (
+                "Start pedalling",
+                "The race starts with your first strokes.",
+            ),
+            Self::Paused => (
+                "Race paused",
+                "Everybody waits where they are until you carry on.",
+            ),
+            Self::PausedNotPedalling => (
+                "Race paused",
+                "Everybody waits where they are. Pedal to carry on.",
+            ),
+            Self::PausedTrainerLost => (
+                "Race paused",
+                "The trainer is lost. Everybody waits where they are until it is back and you \
+                 pedal.",
+            ),
+            Self::PausedPowerLost => (
+                "Race paused",
+                "Nothing tells your power, and the others would ride away from you. Turn the \
+                 cranks to wake the power meter: the race goes on when it is back and you pedal.",
+            ),
+            Self::PausedSlept => (
+                "Race paused",
+                "The computer slept. Everybody waits where they are. Pedal to carry on.",
+            ),
+            Self::Finished => ("Race over", "Save the ride, or discard it."),
         };
         Some(AlertText::new(title, explanation))
     }
@@ -286,7 +332,11 @@ impl Progress {
     pub fn is_paused(self) -> bool {
         matches!(
             self,
-            Self::Paused | Self::PausedNotPedalling | Self::PausedTrainerLost
+            Self::Paused
+                | Self::PausedNotPedalling
+                | Self::PausedTrainerLost
+                | Self::PausedPowerLost
+                | Self::PausedSlept
         )
     }
 }
@@ -301,6 +351,10 @@ pub enum PauseWord {
     NotPedalling,
     /// The trainer is lost.
     TrainerLost,
+    /// No meter tells the power, in a race.
+    PowerLost,
+    /// The computer slept.
+    Slept,
 }
 
 /// What a trainer holds.

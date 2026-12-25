@@ -212,6 +212,8 @@ impl Past {
                 self.power.clear();
             }
             Body::Gear(gear) => self.gear = Some(gear),
+            // Written when the rider ends the ride, just before its end.
+            Body::RaceResult { .. } => return Err(ResumeError::Finished),
             Body::Matching { on } => self.matching = Some(on),
             Body::Link {
                 src,

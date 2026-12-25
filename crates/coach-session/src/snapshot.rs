@@ -35,11 +35,15 @@ pub enum RideState {
 pub enum PauseCause {
     /// The rider asked. Only the rider ends it.
     Rider,
-    /// The rider stopped pedalling. Pedalling ends it. So does a pause that the computer's
-    /// sleep began, and in a race one for which no meter tells the power any more.
+    /// The rider stopped pedalling. Pedalling ends it.
     NotPedalling,
-    /// The trainer is lost. Its return ends it.
+    /// The trainer is lost. Pedalling ends it once it is back.
     TrainerLost,
+    /// No meter tells the rider's power, in a race: the others would ride away from him.
+    /// Pedalling ends it once one does.
+    PowerLost,
+    /// The computer slept. Pedalling ends it.
+    Slept,
 }
 
 /// What a step asks for, in watts as planned.

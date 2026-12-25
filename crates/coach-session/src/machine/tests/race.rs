@@ -549,7 +549,9 @@ fn a_race_waits_for_a_power() -> TestResult {
     for _ in 0..7 {
         rider.second(None);
     }
-    assert!(matches!(rider.bench.state(), RideState::Paused(_)));
+    // He pedals, and is not told that he has stopped.
+    let is_waiting = RideState::Paused(PauseCause::PowerLost);
+    assert_eq!(rider.bench.state(), is_waiting);
     assert!(matches!(rider.bench.alerts()[..], [Alert::NoPower { .. }]));
     // Pedals that count the turns of his legs and nothing else are not enough to go on.
     for _ in 0..5 {
@@ -729,6 +731,31 @@ fn a_race_is_carried_on_from_any_line() -> TestResult {
         let told = has(known) + has(&written(&bench));
         assert_eq!(told, race.events.len(), "{cut}");
     }
+    Ok(())
+}
+
+/// The rider has ended the ride, and the computer stopped before that was written: there is a
+/// result, and nobody races any more.
+#[test]
+fn a_race_with_its_result_is_over() -> TestResult {
+    let mode = race(hills()?.repeating(), 2, 5, 11)?;
+    let mut rider = Rider::start(&mode, 12)?;
+    let head = head(&rider.bench.machine)?;
+    for _ in 0..60 {
+        rider.ride()?;
+    }
+    rider.bench.command(RideCommand::Finish);
+    let entries = written(&rider.bench);
+    let result = entries
+        .iter()
+        .position(|entry| matches!(entry.body, Body::RaceResult { .. }))
+        .ok_or("no result")?;
+    let carried_on = |count: usize| {
+        let now = rider.bench.now + 5000;
+        carried_on(&mode, &config(), &entries[..count], &head, now).err()
+    };
+    assert_eq!(carried_on(result), None);
+    assert_eq!(carried_on(result + 1), Some(ResumeError::Finished));
     Ok(())
 }
 

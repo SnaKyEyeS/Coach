@@ -97,7 +97,14 @@ impl RideMachine {
             Phase::Paused(PauseReason::Auto) if self.is_trainer_lost() => {
                 RideState::Paused(PauseCause::TrainerLost)
             }
-            Phase::Paused(PauseReason::Auto) => RideState::Paused(PauseCause::NotPedalling),
+            Phase::Paused(PauseReason::Auto) => {
+                let is_power_lost = self.is_race() && !self.has_power(self.reference);
+                RideState::Paused(match () {
+                    () if is_power_lost => PauseCause::PowerLost,
+                    () if self.has_slept => PauseCause::Slept,
+                    () => PauseCause::NotPedalling,
+                })
+            }
             Phase::Finished(_) => RideState::Finished,
         }
     }

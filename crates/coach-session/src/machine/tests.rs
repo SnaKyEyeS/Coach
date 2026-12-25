@@ -374,6 +374,10 @@ fn in_state(state: RideState) -> Result<Bench, Box<dyn core::error::Error>> {
             bench.lose(TRAINER);
             bench.run(12);
         }
+        RideState::Paused(PauseCause::Slept) => {
+            bench.input(Input::Slept(Duration::from_secs(600)));
+        }
+        RideState::Paused(PauseCause::PowerLost) => return Err("only in a race".into()),
         RideState::Finished => bench.command(RideCommand::Finish),
     }
     assert_eq!(bench.state(), state);
@@ -2095,7 +2099,11 @@ fn a_sleep_stops_the_timer_and_frees_the_trainer() -> TestResult {
     // The clock is put right after that; what was last heard is long ago.
     bench.now += 600_000;
     bench.input(Input::Tick);
-    assert_eq!(bench.state(), STILL);
+    let asleep = RideState::Paused(PauseCause::Slept);
+    assert_eq!(bench.state(), asleep);
+    // Twice in a row it is still that.
+    bench.input(Input::Slept(Duration::from_secs(600)));
+    assert_eq!(bench.state(), asleep);
     assert_eq!(bench.machine.snapshot().elapsed, elapsed);
     bench.run(1);
     assert_eq!(bench.state(), RideState::Riding);

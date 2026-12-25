@@ -816,7 +816,7 @@ async fn a_sleep_of_the_computer_stops_the_timer_and_keeps_the_time_true() {
     bench.sleep.0.store(ASLEEP, Ordering::Relaxed);
     seconds(5).await;
     let snapshot = session.snapshot();
-    assert_eq!(snapshot.state, RideState::Paused(PauseCause::NotPedalling));
+    assert_eq!(snapshot.state, RideState::Paused(PauseCause::Slept));
     assert!(snapshot.elapsed - before < Duration::from_secs(1));
     assert_eq!(bench.sim.load(), None);
     bench.sim.set_cadence(88.0);

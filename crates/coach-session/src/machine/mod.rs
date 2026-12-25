@@ -304,6 +304,8 @@ pub struct RideMachine {
     step_began: Instant,
 
     still_since: Option<Instant>,
+    /// The computer's sleep has stopped the timer, and it has not run since.
+    has_slept: bool,
     pedalling_due: Instant,
     /// The rider resumed although the trainer is gone.
     rides_without_trainer: bool,
@@ -418,6 +420,7 @@ impl RideMachine {
             failures: 0,
             step_began: now,
             still_since: None,
+            has_slept: false,
             pedalling_due: now,
             rides_without_trainer: false,
             recent_power: Recent::default(),
@@ -781,6 +784,8 @@ impl RideMachine {
     }
 
     fn slept(&mut self, gap: Duration) {
+        // Somebody whose legs had stopped before has more to know than that.
+        self.has_slept |= self.engine.snapshot().phase == Phase::Running;
         self.drive(engine::Input::RiderStopped);
         self.control(true);
         self.record(Body::Suspended {
@@ -806,6 +811,7 @@ impl RideMachine {
                 }
             }
             Phase::Running => {
+                self.has_slept = false;
                 let has_stopped = self.has_stopped_pedalling() && !self.is_rolling();
                 let is_power_missed = self.is_power_missed();
                 if self.is_trainer_missed() || has_stopped || is_power_missed {
