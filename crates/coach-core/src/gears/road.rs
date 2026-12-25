@@ -68,6 +68,12 @@ fn balance(road: &SimulationParameters, speed: f64, mass: f64) -> f64 {
     mass * GRAVITY * slope + wind
 }
 
+/// By how much force the same road can differ from one time that it is told to another: a step
+/// of its slope, and a little for the arithmetic.
+pub(super) fn a_step(mass: f64) -> f64 {
+    1.01 * GRADE_STEP / 100.0 * mass * GRAVITY
+}
+
 /// The road as it is told: with less slope if at this speed of the trainer's wheel its
 /// force is not to be more than `most`. With the speed the force then still changes as
 /// the road's would. What the coarse steps of the wind resistance leave out goes into the

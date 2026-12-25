@@ -195,6 +195,29 @@ impl Raced {
         [one, within]
     }
 
+    /// The most in one order and within a second in the 15 s after a pause or a loss, the first
+    /// load counted.
+    fn arriving(&self, at: u64) -> (f64, f64) {
+        let span = at * 1000..(at + 15) * 1000;
+        let given = &self.bunch.given;
+        let loads: Vec<_> = given.iter().filter(|(at, ..)| span.contains(at)).collect();
+        let (mut one, mut within) = (0.0_f64, 0.0_f64);
+        for (index, (at, ..)) in loads.iter().enumerate() {
+            let mut sum = 0.0;
+            for (from, rise, _) in loads[..=index].iter().rev() {
+                if from + 1000 <= *at {
+                    break;
+                }
+                if from == at {
+                    one = one.max(*rise);
+                }
+                sum += rise;
+                within = within.max(sum);
+            }
+        }
+        (one, within)
+    }
+
     /// The bounds of any load, as for a wheel that is lost.
     fn assert_bounded(&self, of: &str) {
         let [one, within] = self.largest_rises();
@@ -368,11 +391,8 @@ fn ride_through(raced: &mut Raced, of: &str) -> TestResult {
         match second {
             100 => raced.bunch.bench.command(RideCommand::Pause),
             106 => raced.bunch.bench.command(RideCommand::Resume),
-            200 => raced.bunch.bench.lose(TRAINER),
-            225 => {
-                raced.bunch.bench.trainer = Some((0, 0.0));
-                raced.bunch.bench.notice(TRAINER, Notice::Reconnected);
-            }
+            200 => raced.bunch.lose_the_trainer(),
+            225 => raced.bunch.has_the_trainer_back(),
             _ => {}
         }
         raced.second(match second {
@@ -415,6 +435,15 @@ fn the_load_keeps_to_its_bounds_in_whole_races() -> TestResult {
                 // that is in watts.
                 if with_gears || is_flat {
                     raced.assert_bounded(&of);
+                }
+                // On a level road also what comes back after a pause and from a trainer that was
+                // gone. The end of a descent is not held to it yet in a virtual gear.
+                if is_flat {
+                    for at in [106, 225] {
+                        let (one, within) = raced.arriving(at);
+                        assert!(one < 1.05 * ONE_ORDER, "{one} W at once at {at} s, {of}");
+                        assert!(within < 1.05 * A_SECOND, "{within} W at {at} s, {of}");
+                    }
                 }
                 raced.assert_slopes_rise_slowly(&of);
                 raced.assert_light_at_rest(&of);
@@ -519,7 +548,8 @@ fn show_the_first_trial() -> TestResult {
                 let mut raced = Raced::start(&mode, with_gears, seed.into())?;
                 ride_through(&mut raced, "shown")?;
                 let rises = raced.largest_rises();
-                println!("race {index} of {seed}, gears {with_gears}: {rises:.0?}");
+                let arriving = [106, 225].map(|at| raced.arriving(at));
+                println!("race {index} of {seed}, gears {with_gears}: {rises:.0?}, {arriving:.0?}");
             }
         }
     }

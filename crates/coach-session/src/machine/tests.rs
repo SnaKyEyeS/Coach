@@ -1873,6 +1873,7 @@ fn an_answer_to_another_order_than_the_last_changes_nothing() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
     bench.run(5);
     let last = *bench.orders().last().ok_or("no order")?;
+    bench.answers = Answers::ByHand;
     bench.notice(TRAINER, Notice::ControlLost);
     bench.answer_to(bench.given + 5, last, Reply::Done(None));
     assert_eq!(bench.alerts(), [Alert::TrainerTaken]);
@@ -2313,12 +2314,24 @@ fn slope(percent: f32) -> RideMode {
 #[test]
 fn a_slope_grows_to_its_gradient_and_falls_at_once() -> TestResult {
     let mut bench = on(slope(5.0), config())?;
-    bench.run(6);
-    assert_eq!(grades(&mut bench), [0.0, 2.0, 4.0, 5.0]);
+    // From nothing it grows as any load, 60 W a second.
+    bench.run(12);
+    let mut climbs = grades(&mut bench);
+    climbs.dedup();
+    assert_eq!(climbs, [0.0, 0.8, 1.7, 2.5, 3.4, 4.2, 5.0]);
     bench.run(60);
     assert!(grades(&mut bench).is_empty());
     bench.command(RideCommand::AdjustSlope(-6.5));
     assert_eq!(grades(&mut bench), [-1.5]);
+    // While he pedals it comes at the road's pace, out of a descent as into a climb.
+    bench.command(RideCommand::AdjustSlope(5.5));
+    bench.run(4);
+    let climbs = grades(&mut bench);
+    assert!(
+        climbs.windows(2).all(|pair| pair[1] - pair[0] < 2.6),
+        "{climbs:?}"
+    );
+    assert_eq!(climbs.last(), Some(&4.0));
     // Never beyond what may be asked for.
     for _ in 0..10 {
         bench.command(RideCommand::AdjustSlope(9.0));
@@ -2329,12 +2342,12 @@ fn a_slope_grows_to_its_gradient_and_falls_at_once() -> TestResult {
     assert_eq!(bench.new_orders(), [RELEASED]);
     bench.run(30);
     assert_eq!(bench.new_orders(), []);
-    // The road is felt as the simulated bicycle would feel it.
+    // Then lightly, and without the wind that the bicycle still meets.
     bench.command(RideCommand::Resume);
     let orders = bench.new_orders();
     assert!(
         matches!(orders[..], [Order::Hold(Load::Road(road))]
-            if road.grade.0 == 0.0 && road.rolling_resistance > 0.0 && road.wind_resistance > 0.3),
+            if road.grade.0 == 0.0 && road.rolling_resistance > 0.0 && road.wind_resistance < 0.01),
         "{orders:?}"
     );
     Ok(())
@@ -2349,9 +2362,18 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     bench.command(RideCommand::Start);
     bench.run(8);
     assert_eq!(grades(&mut bench), [0.0]);
+    let arrives = |bench: &mut Bench| {
+        bench.run(12);
+        let grades = grades(bench);
+        assert_eq!(grades.last(), Some(&8.0));
+        assert!(
+            grades.windows(2).all(|pair| pair[1] - pair[0] < 1.0),
+            "{grades:?}"
+        );
+        assert!(grades[0] < 1.0, "{grades:?}");
+    };
     bench.pedal();
-    bench.run(6);
-    assert_eq!(grades(&mut bench), [2.0, 4.0, 6.0, 8.0]);
+    arrives(&mut bench);
 
     // Nobody knows whether they turn.
     (bench.trainer, bench.pedals) = (None, None);
@@ -2360,7 +2382,7 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     bench.run(12);
     assert!(bench.alerts().contains(&Alert::LoadHeldBack));
     bench.pedal();
-    bench.run(6);
+    bench.run(12);
     assert!(!bench.alerts().contains(&Alert::LoadHeldBack));
 
     // The trainer is gone: its control is left with a light load to put back.
@@ -2370,15 +2392,14 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     assert_eq!(grades(&mut bench), [0.0]);
     bench.trainer = Some((97, 85.0));
     bench.notice(TRAINER, Notice::Reconnected);
-    bench.run(6);
-    assert_eq!(grades(&mut bench), [2.0, 4.0, 6.0, 8.0]);
+    arrives(&mut bench);
     Ok(())
 }
 
 #[test]
 fn a_failed_slope_is_asked_for_again() -> TestResult {
     let mut bench = on(slope(5.0), config())?;
-    bench.run(6);
+    bench.run(10);
     let last = *bench.new_orders().last().ok_or("no order")?;
     bench.answers_with(last, failed("busy"));
     assert!(matches!(

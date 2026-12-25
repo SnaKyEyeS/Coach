@@ -115,7 +115,7 @@ For GDScript, `godot/ui/data/core/core_types.gd` has a class for each object of 
 ## States
 
 - Each area has a revision that counts its changes from 1 **in one run of the host**. After a connection to another `run` they begin again: replace what you have.
-- After `subscribe` the present state of every area asked for comes in one message, then only areas that have changed, whole. A state is not changed in part and never needs the one before.
+- After `subscribe` the present state of every area asked for comes in one message, then only areas that have changed, whole. A state is not changed in part and never needs the one before. Whoever asks again may still get what was on its way for the earlier `subscribe` first: take every state for the area it names, and wait for no order.
 - **The areas in one `states` message belong together.** Take all of them in, then act on them. `live_ride` changes about five times a second during a ride, everything else at most once a second.
 - Changes less than 16 ms apart are sent together.
 - `ride_setup` follows the ride: it is told again when a step begins, the rider changes something or the ride pauses. It has the workout with its steps and sets as they are now, and what can be done. `live_ride.ride.step` counts into `ride_setup.ride.workout.steps`.

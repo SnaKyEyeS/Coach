@@ -1091,6 +1091,10 @@ impl RideMachine {
                         after_order: self.orders_given,
                         back_since: None,
                     });
+                    // Its control asks for it again at once, and puts back what is wanted by
+                    // then: that is to be light.
+                    self.resistance.lose_the_load();
+                    self.control(true);
                 }
                 Notice::ControlRestored => {
                     self.refusal = None;

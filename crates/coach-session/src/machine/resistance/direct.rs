@@ -3,19 +3,30 @@
 //!
 //! # Safety of the legs
 //!
-//! As with a power target, nothing heavy meets legs at rest. Unless something
-//! shows that the cranks turn, and while the trainer is gone, no more than a
-//! level road is asked for: what its control puts back after an outage is
-//! therefore light. From there the load grows at a limited pace. Less load is
-//! given at once.
+//! As with a power target, nothing heavy meets legs at rest. Unless something shows that the
+//! cranks turn, and while the trainer is gone, no more than a level road is asked for, and no
+//! more than there was: what its control puts back after an outage is therefore light. Less load
+//! is given at once.
 //!
-//! The slope's pace is a force, so many percent a second. The wind that comes back when a
-//! wheel is lost weighs most at high speed, where a force is worth many watts, and has the
-//! bound of [`coach_core::rise`], in watts. The two share: the wind waits for what the slope
-//! takes of its watts, and the slope for what the wind has just risen by. They are worked out
-//! at the speed of the trainer's wheel, for it is with that speed that it turns the
-//! coefficient into a force, and the legs meet that force there; with real gears the cadence
-//! says nothing about it.
+//! From there the load grows, in one of two ways.
+//!
+//! - *The road has the road's own pace*: so many percent a second, up into a climb and out of a
+//!   descent alike. At speed that is worth hundreds of watts, and it is no blow, for this is what
+//!   a hill does: its force slows the wheel, as fast as it slows a bicycle, and the legs meet it
+//!   as the cadence falls. Under a bound in watts a climb at speed would come up to 17 s late.
+//! - *What the legs did not have comes under the bound* of [`coach_core::rise`], in watts: they
+//!   rested, or the trainer had let go. Then the road has no say, for on a road nobody pauses at
+//!   50 km/h, or finds a climb under his wheels that he did not ride into. That is the wind, always,
+//!   and of the slope what is `owed`.
+//!
+//! The two share: what is owed and the wind wait for what the road takes of the watts, and the
+//! road for what the wind has just risen by. They are worked out at the speed of the trainer's
+//! wheel, for it is with that speed that it turns the coefficient into a force, and the legs meet
+//! that force there; with real gears the cadence says nothing about it.
+//!
+//! What cannot be bounded here: the trainer is told a slope and a wind, no watts, and it makes the
+//! force at a speed that it knows better. Between two readings of it a rider who speeds up adds
+//! to his own load; so does a gear that he shifts on his bicycle.
 
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
@@ -72,6 +83,9 @@ pub(in crate::machine) struct Direct {
     value: f32,
     /// How far it had grown when the trainer last took it.
     taken: f32,
+    /// How much of the slope that is still to come is owed to legs that did not have it: they
+    /// rested, or the trainer had let go. It comes under the bound, not at the road's pace.
+    owed: f32,
     /// The share of the wind that is told, and what bounds its rise.
     air: Air,
     rise: Rise,
@@ -81,9 +95,13 @@ pub(in crate::machine) struct Direct {
     /// The trainer has not answered to the last load yet: until it does, no more
     /// is asked for.
     is_pending: bool,
+    /// The trainer holds nothing since the last decision, whoever let it go.
+    is_load_lost: bool,
     told: Told,
     is_running: bool,
     decided_at: Instant,
+    /// The last decision, also one about the wind alone.
+    looked_at: Instant,
     /// The shelter of that decision.
     decided_for: f64,
     held_back_since: Option<Instant>,
@@ -106,14 +124,17 @@ impl Direct {
             legs: Legs::default(),
             value: 0.0,
             taken: 0.0,
+            owed: 0.0,
             air: Air::default(),
             rise: Rise::default(),
             earned_at: now,
             wind_risen: 0.0,
             is_pending: false,
+            is_load_lost: false,
             told: Told::Unknown,
             is_running: false,
             decided_at: now,
+            looked_at: now,
             decided_for: 0.0,
             held_back_since: None,
         };
@@ -182,11 +203,15 @@ impl Direct {
         self.load(self.target(road.gradient), air_left(road.shelter()))
     }
 
-    /// Reckons the trainer's wheel on with the road that it has had until now.
-    fn roll_the_wheel(&mut self, now: Instant) {
+    /// Reckons the trainer's wheel on with the road that it has had until now. One that begins
+    /// anew is taken to have had all of the wind that there is, for what it is told then is
+    /// light, and says nothing about the time before.
+    fn roll_the_wheel(&mut self, wanted: f64, now: Instant) {
         let slope = f64::from(self.value) / 100.0 + self.riding.rolling_resistance;
         let slope = self.config.trainer.mass * GRAVITY * slope;
-        let wind = 0.5 * self.wind_resistance(self.air.given().unwrap_or(1.0));
+        let goes_on = self.wheel.goes_on(now);
+        let air = if goes_on { self.air.given() } else { wanted };
+        let wind = 0.5 * self.wind_resistance(air);
         let power = self.legs.power(now);
         self.wheel
             .roll(power, |speed| slope + wind * speed * speed, now);
@@ -200,28 +225,74 @@ impl Direct {
         speed.unwrap_or(f64::from(bicycle.0).max(USUAL_SPEED))
     }
 
-    /// The share of the wind to tell now that the slope has risen by so many percent.
-    fn grown_air(
+    /// What one percent of slope is, in newtons.
+    fn a_percent(&self) -> f64 {
+        self.config.trainer.mass * GRAVITY / 100.0
+    }
+
+    /// Lets come what the legs do not have yet, as fast as any load may rise: what is owed to
+    /// them of the slope, then the wind. The road's own pace, by which the slope has just risen
+    /// by so many percent, goes first.
+    fn let_come(
         &mut self,
         wanted: f64,
         risen: f32,
+        is_due: bool,
         bicycle: MetresPerSecond,
         now: Instant,
-    ) -> f64 {
+    ) {
         let speed = self.wheel_speed(bicycle, now);
-        let slope = self.config.trainer.mass * GRAVITY * f64::from(risen) / 100.0;
-        self.rise.spend(slope, speed);
+        self.rise.spend(self.a_percent() * f64::from(risen), speed);
         // The cadence falls with a harder gear, too: it counts only if the wheel is silent.
         let slows = self.wheel.is_slowing(now);
         let slows = slows.unwrap_or_else(|| self.legs.are_slowing(now));
-        if self.is_pending || slows || self.legs.are_resting(now) {
-            return self.air.hold(wanted);
+        if !self.is_pending && is_due {
+            let more = (self.rise.force(speed) / self.a_percent()).min(self.owed.into());
+            self.rise.spend(more * self.a_percent(), speed);
+            self.value += more as f32;
+            self.owed -= more as f32;
         }
+        if self.is_pending || slows {
+            self.air.hold(wanted);
+            return;
+        }
+        self.wind_risen += self.grow_the_wind(wanted, speed);
+    }
+
+    /// As much more of the wind as the load may rise; by how much force that is.
+    fn grow_the_wind(&mut self, wanted: f64, speed: f64) -> f64 {
         let before = self.air.hold(wanted);
         let whole = 0.5 * self.wind_resistance(1.0) * speed * speed;
         let given = self.air.grow(wanted, whole * wanted, speed, &mut self.rise);
-        self.wind_risen += whole * (given - before);
-        given
+        whole * (given - before)
+    }
+
+    /// The trainer holds nothing any more. What comes next is no more than a level road, and
+    /// its wind only as far as the wheel stands.
+    fn begin_anew(&mut self, target: f32, wanted: f64, bicycle: MetresPerSecond, now: Instant) {
+        self.value = target.min(0.0);
+        self.taken = self.value;
+        self.owe(target);
+        self.air.let_go();
+        self.rise.forfeit();
+        self.wind_risen = 0.0;
+        match self.scale {
+            Scale::Slope => {
+                let speed = self.wheel_speed(bicycle, now);
+                self.grow_the_wind(wanted, speed);
+            }
+            // It knows no wind.
+            Scale::Level => _ = self.air.give(wanted),
+        }
+    }
+
+    /// All of the slope that is still to come is owed to the legs.
+    fn owe(&mut self, target: f32) {
+        self.owed = match self.scale {
+            Scale::Slope => (target - self.value).max(0.0),
+            // A level of the brake is no force that anybody knows: it has its own pace.
+            Scale::Level => 0.0,
+        };
     }
 
     pub(super) fn slope(&self) -> GradePercent {
@@ -259,6 +330,12 @@ impl Direct {
         }
     }
 
+    /// The trainer does not hold its load any more, without having been let go.
+    pub(super) fn lose_the_load(&mut self) {
+        self.is_load_lost = true;
+        self.told = Told::Unknown;
+    }
+
     /// The trainer did not take the last load: it grows on from the one before.
     pub(super) fn forget_command(&mut self) {
         self.told = Told::Unknown;
@@ -289,6 +366,8 @@ impl Direct {
             return Decision::NotDue;
         }
         let has_begun = is_running && !self.is_running;
+        let decided_before = self.looked_at;
+        self.looked_at = now;
         self.is_running = is_running;
         if is_due {
             self.decided_at = now;
@@ -306,17 +385,25 @@ impl Direct {
             return Decision::Tell(Order::Release);
         }
 
-        self.roll_the_wheel(now);
         let target = road.gradient.0;
-        let is_light = situation.is_trainer_lost || situation.is_pedalling != Some(true);
         let wanted = air_left(road.shelter());
-        let air = if has_begun || is_light {
-            self.value = target.min(0.0);
+        self.roll_the_wheel(wanted, now);
+        let is_light = situation.is_pedalling != Some(true);
+        let is_load_lost = core::mem::take(&mut self.is_load_lost);
+        if situation.is_pedalling.is_none() || self.legs.have_rested(decided_before, now) {
+            self.owe(target);
+        }
+        if has_begun || situation.is_trainer_lost || is_load_lost {
+            self.begin_anew(target, wanted, situation.speed, now);
+        } else if is_light || self.legs.are_resting(now) {
+            // Nothing rises while they rest, and a climb is not held against them.
+            let most = if is_light { target.min(0.0) } else { target };
+            self.value = self.value.min(most);
             self.rise.forfeit();
             self.wind_risen = 0.0;
-            self.air.hold(wanted)
+            self.air.hold(wanted);
         } else {
-            let rise = match self.scale {
+            let pace = match self.scale {
                 Scale::Slope => self.config.gradient_rise,
                 Scale::Level => self.config.level_rise,
             };
@@ -325,20 +412,23 @@ impl Direct {
             } else {
                 passed.min(LONGEST_STEP_MS) as f32 / 1000.0
             };
-            let before = self.value.max(target.min(0.0));
             // What the wind has risen by since the slope last did comes off it.
             let wind = if is_due {
                 core::mem::take(&mut self.wind_risen)
             } else {
                 0.0
             };
-            let wind = (wind / (self.config.trainer.mass * GRAVITY) * 100.0) as f32;
-            self.value = target.min(before + (rise * seconds - wind).max(0.0));
+            let wind = (wind / self.a_percent()) as f32;
+            let to_come = (target - self.value).max(0.0);
+            self.owed = self.owed.min(to_come);
+            let risen = (to_come - self.owed).min((pace * seconds - wind).max(0.0));
+            self.value = target.min(self.value + risen);
             if !self.is_pending {
                 self.rise.earn(earned);
             }
-            self.grown_air(wanted, self.value - before, situation.speed, now)
-        };
+            self.let_come(wanted, risen, is_due, situation.speed, now);
+        }
+        let air = self.air.given();
         let is_unknown = situation.is_pedalling.is_none() && target > 0.0;
         keep(&mut self.held_back_since, is_unknown, now);
 

@@ -42,6 +42,8 @@ pub(in crate::machine) struct Erg {
     due: Instant,
     not_following_since: Option<Instant>,
     held_back_since: Option<Instant>,
+    /// The trainer holds nothing since the last decision, whoever let it go.
+    is_load_lost: bool,
     /// The road of the free steps, with virtual gears. Without them such a step releases
     /// the trainer (decision 61).
     pub(super) free: Option<Geared>,
@@ -62,6 +64,7 @@ impl Erg {
             due: now,
             not_following_since: None,
             held_back_since: None,
+            is_load_lost: false,
             free,
         })
     }
@@ -86,7 +89,10 @@ impl Erg {
         }
         self.segment = segment;
         self.due = Instant(now.0 + PERIOD_MS);
-        self.controller.set_trainer_lost(situation.is_trainer_lost);
+        // For its target it is as if the trainer had been gone: it begins lightly.
+        let is_load_lost = core::mem::take(&mut self.is_load_lost);
+        self.controller
+            .set_trainer_lost(situation.is_trainer_lost || is_load_lost);
         let decision = self.controller.update(demand, now);
         let diagnostics = decision.diagnostics;
         self.diagnostics = Some(diagnostics);
@@ -110,6 +116,14 @@ impl Erg {
             return Decision::Tell(Order::Release);
         }
         decision
+    }
+
+    /// The trainer does not hold its load any more, without having been let go.
+    pub(super) fn lose_the_load(&mut self) {
+        self.is_load_lost = true;
+        if let Some(free) = self.free.as_mut().filter(|free| free.is_engaged()) {
+            free.lose_the_load();
+        }
     }
 
     /// The controller's view: at every decision while it matches, else when it

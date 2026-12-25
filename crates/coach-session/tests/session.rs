@@ -779,7 +779,8 @@ async fn another_app_on_the_trainer_is_told_while_it_lasts_and_after() {
     let bench = Bench::new();
     let session = bench.ride(&short()).await;
     seconds(30).await;
-    bench.sim.refuse_control(TRAINER, 1);
+    // Its control asks for it again, and so does the light load that it is told at once.
+    bench.sim.refuse_control(TRAINER, 2);
     bench.sim.revoke_control(TRAINER);
     tokio::time::sleep(Duration::from_millis(500)).await;
     let alerts = session.snapshot().alerts.to_vec();
@@ -1230,9 +1231,9 @@ async fn a_slope_is_ridden_changed_paused_and_released() {
     let bench = Bench::new();
     let session = bench.ride_mode(RideMode::slope(GradePercent(6.0))).await;
     until(&session, |s| s.state == RideState::Riding).await;
-    // From a level road upwards, at 2 % a second.
+    // From a level road upwards, as any load that he did not have.
     let mut grades = Vec::new();
-    for _ in 0..12 {
+    for _ in 0..24 {
         tokio::time::sleep(Duration::from_millis(500)).await;
         grades.extend(grade(&bench.sim));
     }
@@ -1257,7 +1258,7 @@ async fn a_slope_is_ridden_changed_paused_and_released() {
     session.send(RideCommand::Resume);
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(grade(&bench.sim) <= Some(10));
-    seconds(5).await;
+    seconds(8).await;
     assert_eq!(grade(&bench.sim), Some(35));
     session.send(RideCommand::Finish);
     let outcome = session.outcome().await;
@@ -1741,7 +1742,7 @@ fn a_route_is_carried_on_at_the_same_place_and_twice() {
         assert!((there.altitude.0 - progress.altitude.0).abs() < 1.0);
         assert!((there.climbed.0 - progress.climbed.0).abs() < 1.0);
         session.send(RideCommand::Resume);
-        seconds(10).await;
+        seconds(16).await;
         assert_eq!(grade(&bench.sim), Some(80));
         reached = session.snapshot().distance.unwrap();
         assert!(reached > after.distance.unwrap());

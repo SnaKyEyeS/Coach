@@ -150,6 +150,17 @@ impl Resistance {
         }
     }
 
+    /// The trainer does not hold its load any more, for another app has it: what it is told next
+    /// comes to legs that have none.
+    pub(super) fn lose_the_load(&mut self) {
+        match self {
+            Self::Erg(erg) => erg.lose_the_load(),
+            Self::Direct(direct) => direct.lose_the_load(),
+            Self::Geared(geared) => geared.lose_the_load(),
+            Self::None => {}
+        }
+    }
+
     /// The trainer holds what it was told, or will as soon as it is back. The load
     /// grows from there.
     pub(super) fn command_taken(&mut self, order: Order) {
