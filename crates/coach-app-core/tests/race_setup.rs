@@ -372,6 +372,82 @@ async fn an_attack_is_planned_moved_and_taken_out() {
     app.close().await;
 }
 
+/// Two attacks of one rider that overlap make no sense: the later one goes beside.
+#[tokio::test]
+async fn the_attacks_of_a_rider_come_one_after_another() {
+    let bench = ready().await;
+    let app = &bench.app;
+    send(app, json!({"choose_race_temper": {"temper": "calm"}})).await;
+    go_to(app, None::<&str>, "flat").await;
+    let carl = id_of(app, "Carl");
+    let add = async |at: f64| {
+        let command = json!({"add_race_attack": {"bot_id": carl, "at_m": at}});
+        match send(app, command).await {
+            Answer::PlacedAttack(mark) => mark,
+            other => panic!("{other:?}"),
+        }
+    };
+    let first = add(5000.0).await;
+    assert!((first.at_m - 5000.0).abs() < 1.0);
+    // At the same place: after it, or before it.
+    let second = add(5000.0).await;
+    let away = (second.at_m - 5000.0).abs();
+    assert!((300.0..800.0).contains(&away), "{second:?}");
+    // Moved onto the first one it does not cover it either, and the answer is where it is.
+    let to = json!({"move_race_attack": {"attack_id": second.id, "at_m": 5010.0}});
+    let Answer::PlacedAttack(moved) = send(app, to).await else {
+        panic!("no mark");
+    };
+    assert!((moved.at_m - 5000.0).abs() > 300.0, "{moved:?}");
+    assert!(race(app).marks.contains(&moved));
+    // One that would last into the next is refused, and nothing is changed.
+    let early = if moved.at_m < first.at_m {
+        &moved
+    } else {
+        &first
+    };
+    let before = race(app);
+    let longer =
+        json!({"edit_race_attack": {"attack_id": early.id, "change": {"duration_s": 180}}});
+    assert_eq!(
+        refused(app, longer).await,
+        "It would reach into another attack of Carl."
+    );
+    assert_eq!(race(app), before);
+    // Another rider attacks where he likes.
+    let dora = id_of(app, "Dora");
+    let same = json!({"add_race_attack": {"bot_id": dora, "at_m": 5000.0}});
+    send(app, same).await;
+    assert!((race(app).bots[3].attacks[0].at_m.unwrap() - 5000.0).abs() < 1.0);
+
+    // They are listed in the order of the road, whenever they were planned.
+    add(9000.0).await;
+    add(1000.0).await;
+    let places: Vec<f64> = race(app).bots[2]
+        .attacks
+        .iter()
+        .map(|attack| attack.at_m.unwrap())
+        .collect();
+    assert_eq!(places.len(), 4);
+    assert!(places.is_sorted(), "{places:?}");
+
+    // On a short road there is no room for five.
+    go_to(app, "climb", "main").await;
+    let emil = id_of(app, "Emil");
+    let command = json!({"add_race_attack": {"bot_id": emil, "at_m": null}});
+    let mut answer = try_send(app, command.clone()).await;
+    while answer.is_ok() {
+        answer = try_send(app, command.clone()).await;
+    }
+    let count = race(app).bots[4].attacks.len();
+    assert!((1..5).contains(&count), "{count}");
+    assert_eq!(
+        answer.unwrap_err().message,
+        "There is no room for it beside the other attacks of Emil."
+    );
+    app.close().await;
+}
+
 /// A rider who leaves takes his identifier along: whoever comes later with his name is not
 /// changed by what was meant for him.
 #[tokio::test]

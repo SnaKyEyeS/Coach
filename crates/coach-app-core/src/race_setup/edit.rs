@@ -6,10 +6,11 @@ use coach_core::race::laps::Laps;
 use coach_core::race::plan::{
     Attack, AttackStart, DURATION_S, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, STRENGTH_PERCENT, Style,
 };
-use coach_core::race::presets::{FieldLevel, MOST_LAPS, Preset, Temper};
+use coach_core::race::presets::{FieldLevel, MOST_LAPS, Preset, Temper, attack};
+use coach_core::race::room::Room;
 use serde::{Deserialize, Serialize};
 
-use super::{RaceMark, Setup, view};
+use super::{RaceMark, Road, Setup, view};
 use crate::app::App;
 use crate::error::{AppError, Result};
 use crate::reply::Reply;
@@ -22,6 +23,8 @@ pub(super) const ENOUGH: &str = "A rider can have five attacks at most.";
 pub(super) const FULL: &str = "There can be 20 riders at most.";
 /// Where a new attack is put if no climb is free, as shares of the race, the best first.
 const PLACES: [f64; 6] = [0.83, 0.72, 0.6, 0.45, 0.3, 0.15];
+/// The FTP by which the reach of an attack is judged as long as the rider has none, in watts.
+const USUAL_FTP_W: f64 = 200.0;
 /// Attacks closer together than this share of the race are at the same place.
 const SAME_PLACE: f64 = 0.02;
 
@@ -65,17 +68,41 @@ fn within(value: u32, limits: (f64, f64), what: &str, unit: &str) -> Result<()> 
     }
 }
 
+/// The attacks of a rider but for this one.
+fn others(bot: &KeptBot, id: &str) -> Vec<Attack> {
+    let others = bot.attacks.iter().filter(|kept| kept.id != id);
+    others.map(|kept| kept.attack).collect()
+}
+
 impl Setup {
     fn bot(&mut self, id: &str) -> Result<&mut KeptBot> {
         let mut bots = self.last.bots.iter_mut();
         bots.find(|bot| bot.id == id).ok_or_else(|| gone("rider"))
     }
 
-    fn attack(&mut self, id: &str) -> Result<&mut Attack> {
-        let mut attacks = self.last.bots.iter_mut().flat_map(|bot| &mut bot.attacks);
-        let kept = attacks.find(|kept| kept.id == id);
-        kept.map(|kept| &mut kept.attack)
-            .ok_or_else(|| gone("attack"))
+    /// An attack and its rider.
+    fn attack(&self, id: &str) -> Result<(&KeptBot, Attack)> {
+        let mut found = self.last.bots.iter().filter_map(|bot| {
+            let kept = bot.attacks.iter().find(|kept| kept.id == id)?;
+            Some((bot, kept.attack))
+        });
+        found.next().ok_or_else(|| gone("attack"))
+    }
+
+    /// Puts another one in its place.
+    fn set_attack(&mut self, id: &str, attack: Attack) {
+        let attacks = self.last.bots.iter_mut().flat_map(|bot| &mut bot.attacks);
+        for kept in attacks.filter(|kept| kept.id == id) {
+            kept.attack = attack;
+        }
+    }
+
+    /// Puts an attack near this place.
+    fn move_attack(&mut self, id: &str, at_m: f64) -> Result<()> {
+        let (bot, attack) = self.attack(id)?;
+        let start = self.start_for(bot, &attack, &others(bot, id), Some(at_m))?;
+        self.set_attack(id, Attack { start, ..attack });
+        Ok(())
     }
 
     /// Why nothing can be changed by hand; none if it can. A change by hand keeps the attacks
@@ -103,13 +130,42 @@ impl Setup {
         self.open_laps().err()
     }
 
-    /// The start that is meant by a place on the profile; the best one there is if none is
-    /// given.
-    fn start_near(&self, at_m: Option<f64>) -> Result<AttackStart> {
+    /// The road with this rider on it, to see how far his attacks reach. Without an FTP to go
+    /// by he has a usual one: the race cannot start without it.
+    fn room(&self, bot: &KeptBot) -> Result<Room<'_>> {
+        let Road { course, laps } = self
+            .road
+            .as_ref()
+            .map_err(|why| AppError::Conflict(why.clone()))?;
+        let ftp_w = self.ground.ftp.map_or(USUAL_FTP_W, |ftp| ftp.as_f64());
+        let mass_kg = bot.mass_kg.unwrap_or_else(|| self.ground.mass_kg());
+        Ok(Room {
+            course,
+            laps,
+            rider: self.ground.riding.with_rider(mass_kg),
+            ftp_w: ftp_w * bot.level_percent / 100.0,
+        })
+    }
+
+    /// The start that is meant by a place on the profile, or the best one there is if none is
+    /// given, for an attack of this rider: the nearest from which it overlaps none of his
+    /// others.
+    fn start_for(
+        &self,
+        bot: &KeptBot,
+        attack: &Attack,
+        others: &[Attack],
+        at_m: Option<f64>,
+    ) -> Result<AttackStart> {
         let laps = self.open_laps().map_err(AppError::Conflict)?;
         let at_m = at_m.unwrap_or_else(|| self.free_place(laps));
-        let start = laps.start_near(at_m, self.riders());
-        start.ok_or_else(|| AppError::Conflict("There is no such place.".to_owned()))
+        let start = self.room(bot)?.nearest(at_m, attack, others, self.riders());
+        start.ok_or_else(|| {
+            AppError::Conflict(format!(
+                "There is no room for it beside the other attacks of {}.",
+                bot.name
+            ))
+        })
     }
 
     /// Where a new attack goes if nobody says where: to the last climb at which there is none
@@ -180,7 +236,8 @@ impl Setup {
     }
 
     fn edit_attack(&mut self, id: &str, change: AttackChange) -> Result<()> {
-        let attack = self.attack(id)?;
+        let (bot, before) = self.attack(id)?;
+        let mut attack = before;
         match change {
             AttackChange::DurationS(seconds) => {
                 let (least, most) = DURATION_S.into_inner();
@@ -197,14 +254,28 @@ impl Setup {
                 attack.strength_percent_own_ftp = percent.into();
             }
         }
+        let others = others(bot, id);
+        // Two that already do, since the road is another one, can still be changed.
+        let room = self.room(bot)?;
+        if room.is_free(&before, &others) && !room.is_free(&attack, &others) {
+            return Err(AppError::Conflict(format!(
+                "It would reach into another attack of {}.",
+                bot.name
+            )));
+        }
+        self.set_attack(id, attack);
         Ok(())
     }
 
     fn add_attack(&mut self, id: &str, at_m: Option<f64>) -> Result<String> {
-        let start = self.start_near(at_m)?;
-        if self.bot(id)?.attacks.len() >= MOST_ATTACKS {
+        let bot = self.last.bots.iter().find(|bot| bot.id == id);
+        let bot = bot.ok_or_else(|| gone("rider"))?;
+        if bot.attacks.len() >= MOST_ATTACKS {
             return Err(AppError::Conflict(ENOUGH.to_owned()));
         }
+        // Its start is still to be found.
+        let wanted = attack(bot.style, AttackStart::DistanceM(0.0));
+        let start = self.start_for(bot, &wanted, &others(bot, ""), at_m)?;
         let added = self.last.add_attack(id, start);
         added.ok_or_else(|| gone("rider"))
     }
@@ -320,12 +391,11 @@ impl App {
     }
 
     /// Puts an attack near this place, in metres from the beginning of the course. The answer
-    /// is where it went: to the foot of a climb close by, and never into the rows of the
-    /// start or into the sprint.
+    /// is where it went: to the foot of a climb close by, never into the rows of the start or
+    /// into the sprint, and beside his other attacks if it would overlap one.
     pub fn move_race_attack(&self, attack_id: String, at_m: f64) -> Reply<RaceMark> {
         self.edit_race(move |setup| {
-            let start = setup.start_near(Some(at_m))?;
-            setup.attack(&attack_id)?.start = start;
+            setup.move_attack(&attack_id, at_m)?;
             setup.placed(&attack_id)
         })
     }

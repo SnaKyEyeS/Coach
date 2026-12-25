@@ -4,6 +4,7 @@
 //! - [`plan`]: a race as it is written down.
 //! - [`presets`]: races made from two words, how strong the others are and how lively it is.
 //! - [`laps`]: the course as often as it is ridden, and where on it an attack may start.
+//! - [`room`]: room for the attacks of one rider, so that no two overlap.
 //! - [`resolve`]: a race in plain numbers, for one rider on one course.
 //! - [`estimate`]: about how long it takes him.
 //! - [`race`]: the race while it is ridden, and [`events`] and [`result`] of it.
@@ -36,6 +37,7 @@ pub mod reserve;
 pub mod resolve;
 pub mod result;
 mod road;
+pub mod room;
 pub mod shelter;
 mod sight;
 pub mod style;

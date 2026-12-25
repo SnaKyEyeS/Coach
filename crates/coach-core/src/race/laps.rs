@@ -209,6 +209,15 @@ impl Laps {
         if let Some((_, foot)) = feet.min_by(|a, b| a.0.total_cmp(&b.0)) {
             return Some(AttackStart::Climb(foot.number));
         }
+        self.start_at(at_m, riders)
+    }
+
+    /// The same without going to a climb close by.
+    #[must_use]
+    pub fn start_at(&self, at_m: f64, riders: usize) -> Option<AttackStart> {
+        let (from, to) = self.open_road(riders)?;
+        let finish = self.finish_m();
+        let at_m = if at_m > from { at_m.min(to) } else { from };
         // In whole steps, unless the open road is shorter than one.
         let stepped = |metres: f64, low: f64, high: f64| {
             ((metres / STEP_M).round() * STEP_M).clamp(low, high)

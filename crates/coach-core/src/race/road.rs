@@ -19,7 +19,7 @@ pub(super) const CLIMB: f32 = 3.0;
 
 /// The gradient that a rider feels is the mean over so much road, as in a ride without
 /// others.
-const SMOOTHING: Metres = Metres(20.0);
+pub(super) const SMOOTHING: Metres = Metres(20.0);
 /// How finely the climbing that is left is known, in metres.
 const SAMPLE: f64 = 100.0;
 
