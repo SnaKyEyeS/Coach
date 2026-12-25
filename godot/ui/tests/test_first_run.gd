@@ -86,15 +86,16 @@ func test_a_half_typed_value_survives_news_of_the_core() -> void:
 	check(stage.fixture.sent.any(func(c: Dictionary) -> bool: return c.has("set_figure")), "and sent")
 
 
-func test_the_ramp_test_is_offered_to_who_has_no_ftp() -> void:
+func test_the_core_s_way_to_the_tests_is_there_without_an_ftp() -> void:
 	var stage := await _empty()
 	var rider: Dictionary = stage.core.object("rider").duplicate(true)
-	rider.tests = [{"protocol": "ramp", "name": "Ramp test", "unavailable": null, "description": "",
-		"duration": {"s": 2100.0, "text": "35 min"}}]
+	rider.test_offer = {"action": "ride_test", "label": "Find your FTP",
+		"command": {"choose": {"ride": {"ftp_test": "ramp"}}}, "about_text": null, "confirm_text": null,
+		"refused_text": null, "is_advised": false, "is_chosen": false}
 	stage.fixture.set_area("rider", rider)
 	stage.shell.go("rider")
 	await stage.frames(3)
-	stage.press("Ride the ramp test")
+	check(stage.press("Find your FTP"), "under the core's label")
 	await stage.frames(5)
 	check(stage.fixture.sent.any(func(c: Dictionary) -> bool:
 		return c.has("choose") and c.choose.ride == {"ftp_test": "ramp"}), "chosen")

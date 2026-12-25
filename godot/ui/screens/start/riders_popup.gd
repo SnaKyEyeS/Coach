@@ -125,39 +125,24 @@ func rebuild() -> void:
 	# A name that was being typed goes with its rider.
 	if not _race.bots.any(func(one: CoreTypes.RaceBot) -> bool: return one.id == _renaming):
 		_renaming = ""
-	var focus := get_viewport().gui_get_focus_owner()
-	var key := ""
-	var hidden := false
-	var typed: Variant = null
-	if focus != null and is_ancestor_of(focus):
-		key = str(focus.get_meta("focus_key", ""))
-		# A ring the pointer did not leave is not put there anew.
-		hidden = not focus.has_focus(true)
-		if focus.get_parent() is TextField:
-			typed = (focus.get_parent() as TextField).hold()
+	var held := KeptFocus.hold(self)
 	if not _wanted.is_empty():
-		key = _wanted
+		held = KeptFocus.on(_wanted, not _by_mouse)
 		_wanted = ""
-		hidden = _by_mouse
 	if not _leaving.is_empty() and not _race.bots.any(
 			func(one: CoreTypes.RaceBot) -> bool: return one.id == _leaving[0]):
-		key = _leaving[1]
+		if held == null:
+			held = KeptFocus.on("", false)
+		held.node = null
+		held.key = _leaving[1]
 		_leaving = []
 	var scrolled := _list.scroll_vertical if is_instance_valid(_list) else 0
 	_building = true
 	UI.clear(self)
 	_compose()
 	_building = false
-	var found := false
-	for node: Control in find_children("*", "Control", true, false):
-		if not key.is_empty() and str(node.get_meta("focus_key", "")) == key:
-			node.grab_focus(hidden)
-			found = true
-			if typed != null and node.get_parent() is TextField:
-				(node.get_parent() as TextField).resume(typed)
-			break
 	# What had the keyboard is gone, as a rider who was taken out.
-	if not key.is_empty() and not found:
+	if held and not KeptFocus.give_back(self, held):
 		_focus_on("done")
 	_fit.call_deferred(scrolled)
 

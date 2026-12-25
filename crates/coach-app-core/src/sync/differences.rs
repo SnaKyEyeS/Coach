@@ -22,9 +22,9 @@ use coach_sync::platform::{
     ActivityContent, ActivitySource as _, PlatformError, RemoteActivity, RemoteRider,
     RemoteSession, RiderSource as _,
 };
-use coach_sync::queue::{Difference, ReconcileError};
-use jiff::civil::{Date, DateTime};
-use jiff::{SignedDuration, Timestamp, ToSpan as _};
+use coach_sync::queue::{Difference, ReconcileError, RideSpan};
+use jiff::civil::Date;
+use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
@@ -41,8 +41,6 @@ use crate::view::format::{day, length};
 
 /// How far back rides are looked for.
 const RIDES_DAYS: i64 = 30;
-/// Clocks of two recorders may differ by so much.
-const CLOCKS_APART: SignedDuration = SignedDuration::from_mins(10);
 
 /// Something that is not the same at intervals.icu and here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -146,27 +144,46 @@ impl Seen {
 
 // ---- Looking ----------------------------------------------------------------------
 
-/// Looks at the figures and the rides of the last weeks.
-pub(super) fn look(core: &Core, client: &Client) -> std::result::Result<(), PlatformError> {
+/// Looks at the figures and the rides of the last weeks, and notes which rides here are
+/// there already: he is not asked about those, and they are not sent. The first time it looks
+/// as far back as there is a ride he would be asked about.
+pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>> {
     let today = core.today();
-    let found = client.platform.rider().and_then(|rider| {
-        let first = today.saturating_sub(RIDES_DAYS.days());
-        Ok((rider, client.platform.activities(first, today)?))
-    });
+    let recent = today.saturating_sub(RIDES_DAYS.days());
+    let is_first = lock(&core.sync.seen).compared_at.is_none();
+    let open = if is_first {
+        client.queue.oldest_open_ride()?
+    } else {
+        None
+    };
+    let first = open.map_or(recent, |day| recent.min(day.saturating_sub(1.day())));
+    let found = client
+        .platform
+        .rider()
+        .and_then(|rider| Ok((rider, client.platform.activities(first, today)?)));
+    if let Ok((_, rides)) = &found
+        && core.sync.is_current(client)
+    {
+        client.queue.note_rides(rides, first, today)?;
+    }
     let mut seen = lock(&core.sync.seen);
     if !core.sync.is_current(client) {
-        return Ok(());
+        return Ok(None);
     }
     // What will not be better soon is looked at again when it is time.
     if found.as_ref().err().and_then(super::halt).is_none() {
         seen.looked = Some(Instant::now());
     }
     seen.problem = found.as_ref().err().map(ToString::to_string);
-    let (rider, rides) = found?;
+    let (rider, mut rides) = match found {
+        Ok(found) => found,
+        Err(error) => return Ok(Some(error)),
+    };
+    rides.retain(|ride| ride.started_at.date() >= recent);
     seen.rider = Some(rider);
     seen.rides = rides;
     seen.compared_at = Some(core.now().timestamp());
-    Ok(())
+    Ok(None)
 }
 
 /// Compares the sessions of these days, before any of ours is sent.
@@ -502,23 +519,13 @@ fn rides(
         .filter_map(|state| state.data.remote_id)
         .collect();
     let zone = core.now().time_zone().clone();
-    let ours: Vec<(DateTime, DateTime)> = reader
+    let ours: Vec<RideSpan> = reader
         .rides_between(first.saturating_sub(1.day()), core.today())?
         .iter()
-        .map(|ride: &Record<Ride>| {
-            let facts = &ride.data.facts;
-            let start = facts.started_at.to_zoned(zone.clone()).datetime();
-            let end = SignedDuration::from_secs(facts.elapsed_s.into());
-            (
-                start.saturating_sub(CLOCKS_APART),
-                start.saturating_add(end),
-            )
-        })
+        .map(|ride: &Record<Ride>| RideSpan::of(ride, &zone))
         .collect();
     let is_here = |ride: &RemoteActivity| {
-        let is_within =
-            |(start, end): &(DateTime, DateTime)| (*start..=*end).contains(&ride.started_at);
-        known.contains(&ride.id) || ours.iter().any(is_within)
+        known.contains(&ride.id) || ours.iter().any(|ours| ours.is_ridden_with(ride))
     };
     let mut differences = Vec::new();
     let mut withheld = 0;

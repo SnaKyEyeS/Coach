@@ -4,6 +4,7 @@ use coach_core::codec::ftms::SimulationParameters;
 use coach_core::gears::GearsConfig;
 use coach_core::gears::sim::RoadPlantConfig;
 use coach_core::road_load::PlayedShelter;
+use coach_core::trainer::TrainerFigures;
 
 use super::super::shelter::{A_SECOND, Bunch, ONE_ORDER};
 use super::*;
@@ -221,7 +222,7 @@ impl Raced {
         let resting = self.bunch.roads().into_iter();
         for (at, road) in resting.filter(|(at, _)| self.rests_at(*at) && self.rests_at(at - 1000)) {
             let slope = f64::from(road.grade.0) / 100.0 + f64::from(road.rolling_resistance);
-            let force = config.trainer_mass * 9.806_65 * slope;
+            let force = TrainerFigures::default().mass * 9.806_65 * slope;
             let most = config.start_power / 6.0 + 0.5;
             assert!(force < most, "{force} N at {at} ms, {of}");
         }

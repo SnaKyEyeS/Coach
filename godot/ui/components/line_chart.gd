@@ -5,6 +5,8 @@ extends Control
 
 var bands: Array = []  # [from, to] as shares of the width
 var series: Array = []  # {values, low, high, colour, area}
+## The lines stay this far under the top: room for words laid over the chart.
+var headroom := 10.0
 
 
 func _init() -> void:
@@ -44,6 +46,6 @@ func _runs(line: Dictionary, base: float) -> Array:
 			run = PackedVector2Array()
 			continue
 		var share := clampf((float(values[i]) - float(line.low)) / span, 0.0, 1.0)
-		run.append(Vector2(size.x * i / maxf(values.size() - 1, 1.0), base - share * (base - 10.0)))
+		run.append(Vector2(size.x * i / maxf(values.size() - 1, 1.0), base - share * (base - headroom)))
 	runs.append(run)
 	return runs

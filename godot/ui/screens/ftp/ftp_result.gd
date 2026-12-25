@@ -17,14 +17,16 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 func _under_chart(box: Control, chart: Control, ride: Dictionary, low: bool) -> void:
 	var stretch: Variant = ride.get("test_stretch")
 	if chart and stretch is Dictionary:
-		chart.get_child(0).add_child(StretchMark.new(stretch))
+		var plot := chart.get_child(0) as LineChart
+		plot.headroom = StretchMark.HEADROOM
+		plot.add_child(StretchMark.new(stretch))
 	for proposal: Dictionary in _waiting:
 		var zones: Array = proposal.get("power_zones_after", [])
 		if not zones.is_empty():
-			box.add_child(_zones(zones, low))
+			box.add_child(_zones(Format.text(proposal, "power_zones_after_text"), zones, low))
 
 
-func _zones(zones: Array, low: bool) -> Control:
+func _zones(heading: String, zones: Array, low: bool) -> Control:
 	var table := GridContainer.new()
 	table.columns = 3
 	table.add_theme_constant_override("h_separation", 24)
@@ -33,7 +35,7 @@ func _zones(zones: Array, low: bool) -> Control:
 		table.add_child(UI.label("Z%d" % zone.zone, "SmallMuted"))
 		table.add_child(UI.label(str(zone.name), "Small"))
 		table.add_child(UI.label(str(zone.text), "SmallMuted"))
-	var card := UI.card("Zones if you accept", [table], 4 if low else 8)
+	var card := UI.card(heading, [table], 4 if low else 8)
 	card.name = "ZonesAfter"
 	return card
 

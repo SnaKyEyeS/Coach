@@ -184,10 +184,18 @@ mod tests {
         })
     }
 
-    fn app() -> (tempfile::TempDir, App) {
+    /// An app that has looked through its rides. That look remakes the page before a ride,
+    /// and with it the race's time: no race is prepared here, so it would drop what a test
+    /// has asked for by hand.
+    async fn app() -> (tempfile::TempDir, App) {
         let root = tempfile::tempdir().unwrap();
         let devices = DeviceSource::Simulated { seed: 1 };
         let app = App::attach(Options::new(DataDir::at(root.path()), devices)).unwrap();
+        let mut launched = app.launched();
+        launched.until(|state| state.is_ready).await.unwrap();
+        // The states are made again at the end of a command, that one included: one more
+        // command, and they are.
+        app.submit(|_| Ok(())).await.unwrap();
         (root, app)
     }
 
@@ -210,7 +218,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_work_on_a_race_that_is_no_longer_prepared_ends() {
-        let (_root, app) = app();
+        let (_root, app) = app().await;
         let core = app.core();
         assert_eq!(ask_for_ever(&app, 1000.0), Time::Unfinished);
         let first = flag(&app);
@@ -229,7 +237,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_answer_to_an_old_question_is_not_taken_for_one_to_the_present() {
-        let (_root, app) = app();
+        let (_root, app) = app().await;
         ask_for_ever(&app, 1000.0);
         let old = flag(&app);
         ask_for_ever(&app, 2000.0);
@@ -244,7 +252,7 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_is_begun_once_the_app_closes() {
-        let (_root, app) = app();
+        let (_root, app) = app().await;
         let core = app.core();
         ask_for_ever(&app, 1000.0);
         let running = flag(&app);

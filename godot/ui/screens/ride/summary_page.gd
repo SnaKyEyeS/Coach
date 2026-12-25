@@ -16,8 +16,18 @@ const RIGHT_WIDTH := 360
 ## Under this height (design pixels) the chart is lower and the Strava question
 ## stands with the other ways out.
 const LOW := 660.0
+## The chart's height. In a low window it takes what is left while the page fits,
+## down to the least; where the page scrolls anyway it is given more to be read.
+const CHART_FULL := 180.0
+const CHART_LEAST := 70.0
+const CHART_SCROLLING := 110.0
 
 var _rating: RideRating
+## The chart's plot (none for a ride without power), and the two columns.
+var _plot: Control
+var _main: Control
+var _aside: Control
+var _narrow := false
 
 
 ## `end` is how the ride ended; `proposals` those that wait and came of it.
@@ -31,13 +41,36 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 	var columns := BoxContainer.new()
 	columns.vertical = narrow
 	columns.add_theme_constant_override("separation", 24)
-	columns.add_child(UI.expand(_left(end, ride, low)))
+	_narrow = narrow
+	_main = _left(end, ride, low)
+	columns.add_child(UI.expand(_main))
 	var right := _right(end, ride, proposals, has_fit, low)
 	if not narrow:
 		right.custom_minimum_size.x = RIGHT_WIDTH
 	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	columns.add_child(right)
+	_aside = right
 	add_child(UI.expand(UI.margin(columns, 24, 16 if low else 24)))
+
+	if low and _plot:
+		# What the columns need is known once their words are wrapped, and again
+		# whenever it changes.
+		for node: Control in [self, _main, _aside]:
+			node.resized.connect(_fit_chart, CONNECT_DEFERRED)
+			node.minimum_size_changed.connect(_fit_chart, CONNECT_DEFERRED)
+
+
+func _fit_chart() -> void:
+	var content := get_child(0) as Control
+	var margins := content.get_combined_minimum_size().y - (content.get_child(0) as Control).get_combined_minimum_size().y
+	var least := _plot.custom_minimum_size.y
+	# Side by side the chart shares a column's height only; one under the other,
+	# the whole page's.
+	var taken := (content.get_child(0) as Control).get_combined_minimum_size().y - least if _narrow \
+		else _main.get_combined_minimum_size().y - least
+	var room := size.y - margins - taken
+	var fits := room >= CHART_LEAST and (_narrow or _aside.get_combined_minimum_size().y + margins <= size.y)
+	_plot.custom_minimum_size.y = floorf(minf(room, CHART_FULL)) if fits else CHART_SCROLLING
 
 
 ## Sends what is typed and not yet sent, before the page goes.
@@ -54,7 +87,8 @@ func _left(end: Dictionary, ride: Dictionary, low: bool) -> Control:
 	box.add_child(parts._figures(ride))
 	var chart: Control = parts._chart(ride)
 	if chart:
-		(chart.get_child(0) as Control).custom_minimum_size.y = 70 if low else 180
+		_plot = chart.get_child(0)
+		_plot.custom_minimum_size.y = CHART_LEAST if low else CHART_FULL
 		# The span of the time axis, in the core's words.
 		var series: Dictionary = ride.series
 		((chart.get_child(1) as Control).get_child(1) as Label).text = Format.text(series, "time_legend_text")
@@ -114,9 +148,12 @@ func _ways(ride: Dictionary, low: bool) -> Control:
 	open.disabled = page.is_empty()
 	if page.is_empty():
 		open.tooltip_text = "This ride is not on intervals.icu."
+	open.set_meta("focus_key", "ride page")
 	ways.add_child(open)
 	var title := str(ride.title)
-	ways.add_child(UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit(title)))
+	var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit(title))
+	coach.set_meta("focus_key", "ride coach")
+	ways.add_child(coach)
 	for button: Control in ways.get_children():
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if low and ride.get("publication_question") is Dictionary:
@@ -146,13 +183,16 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 		for offer: Dictionary in end.get("offers", []):
 			if offer.action == CoreTypes.Action.MAKE_FILE:
 				var id := str(end.ride)
-				box.add_child(UI.button(str(offer.label), "", func() -> void: fit_wanted.emit(id)))
+				var make := UI.button(str(offer.label), "", func() -> void: fit_wanted.emit(id))
+				make.set_meta("focus_key", "make file")
+				box.add_child(make)
 	box.add_child(UI.paragraph(Format.text(ride, "saved_text"), "SmallMuted"))
 	if UploadLine.says_something(ride):
 		var upload := UploadLine.new(ride)
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
 		box.add_child(upload)
 	var button := UI.button("Done", "Primary", func() -> void: done.emit(), 40 if low else 46)
+	button.set_meta("focus_key", "done")
 	button.ready.connect(func() -> void: button.grab_focus(true))
 	box.add_child(button)
 	return box

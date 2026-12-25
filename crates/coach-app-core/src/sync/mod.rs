@@ -11,6 +11,9 @@
 //!   sessions are mirrored whenever the calendar changes, if he wanted that; what was noted
 //!   before he turned it off again is not sent any more. Both hold for the account he said
 //!   it of (`account`), and are looked up again when something is sent.
+//! - A ride that is there already, however it came there, is neither asked about nor sent:
+//!   that is noted whenever it is looked there, and looked at once more right before one is
+//!   sent.
 //! - What is different there is looked at before anything of the calendar is sent, and
 //!   every hour. That only reads, and nothing here changes by it. A session that was
 //!   changed or deleted there is not sent and not deleted before the rider has said so;
@@ -344,9 +347,11 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mirrors = core.sync.wishes().mirrors();
     let (first, last) = mirrored_days(core);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
-    let mut problem = is_due
-        .then(|| differences::look(core, client))
-        .and_then(std::result::Result::err);
+    let mut problem = if is_due {
+        differences::look(core, client)?
+    } else {
+        None
+    };
     // Nothing of the calendar goes there before it is known what is different.
     let mut is_compared = false;
     if mirrors && (is_due || has_changed || client.queue.has_waiting_sessions()?) {
@@ -420,6 +425,8 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
     Some(match status {
         SyncStatus::NotSent => return None,
         SyncStatus::Done { at } => format!("Uploaded to {NAME} · {}", moment(*at, now)),
+        // Not when: only that it is there is known.
+        SyncStatus::Found => format!("Already on {NAME}"),
         SyncStatus::Waiting { problem: None, .. } => format!("Waiting to be sent to {NAME}"),
         SyncStatus::Waiting {
             problem: Some(problem),
@@ -444,7 +451,6 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
 
 /// The page of a ride there; none before it is there.
 pub(crate) fn page_of(state: &SyncState) -> Option<String> {
-    state.last_sync?;
     activity_page(state.remote_id.as_deref()?)
 }
 

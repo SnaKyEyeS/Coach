@@ -4144,7 +4144,8 @@ class OpenWeek:
 			return raw["phase_notes"]
 
 	## The week, its phase and what that is for, in a line: "This week · Restart: Back to riding
-	## four times a week."
+	## four times a week."; of another one with its place: "1 Feb to 7 Feb · Week 9 of 17 · Build:
+	## ..."
 	var head_text: String:
 		get:
 			return raw["head_text"]
@@ -4209,12 +4210,16 @@ class PastTest:
 		get:
 			return raw["proposal"]
 
-	## The FTP it gave: "190 W". None if it says nothing. A text, or null.
+	## What its figure is, for a row of a list: "FTP 190 → 194 W proposed" while that waits for an
+	## answer, "FTP 190 → 194 W" once accepted, "FTP 190 → 194 W, declined", "FTP 190 W confirmed".
+	## The first is the FTP it was ridden with, whatever it is today. None if the test says nothing:
+	## `outcome` says so. A text, or null.
 	var ftp_text: Variant:
 		get:
 			return raw["ftp_text"]
 
-	## What was proposed: "FTP 190 → 194 W". A text, or null.
+	## What was proposed: "FTP 190 → 194 W". As above, that is what it changed then. A text, or
+	## null.
 	var proposed: Variant:
 		get:
 			return raw["proposed"]
@@ -4818,6 +4823,12 @@ class ProposalCard:
 			for one: Dictionary in raw["power_zones_after"]:
 				all.append(ZoneRange.new(one))
 			return all
+
+	## What those are, which depends on what became of the proposal: "Zones if you accept". None
+	## without any. A text, or null.
+	var power_zones_after_text: Variant:
+		get:
+			return raw["power_zones_after_text"]
 
 	## When it is no longer worth deciding on. An int, or null. Old: read
 	## `ProposalCard.expires_unix_ms`.
@@ -6507,7 +6518,7 @@ class RiderState:
 				all.append(TestOffer.new(one))
 			return all
 
-	## The tests that were ridden, the latest first.
+	## The tests that were ridden, the latest first. Old: read `TestPage::past_tests`.
 	var past_tests: Array[PastTest]:
 		get:
 			var all: Array[PastTest] = []
@@ -7648,6 +7659,14 @@ class TestPage:
 			var all: Array[TestCard] = []
 			for one: Dictionary in raw["tests"]:
 				all.append(TestCard.new(one))
+			return all
+
+	## Those that were ridden, the latest first, each with the offer that opens its ride.
+	var past_tests: Array[PastTest]:
+		get:
+			var all: Array[PastTest] = []
+			for one: Dictionary in raw["past_tests"]:
+				all.append(PastTest.new(one))
 			return all
 
 

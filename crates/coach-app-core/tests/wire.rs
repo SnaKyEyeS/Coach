@@ -9,11 +9,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
-mod settle;
+mod examples;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Debug;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use coach_app_core::CourseChoice;
@@ -21,6 +19,7 @@ use coach_app_core::command::{Answer, CarryOnFrom, Command, Failure, FailureKind
 use coach_app_core::devices::DeviceUse;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
+use coach_app_core::proposals::ProposalCard;
 use coach_app_core::race_setup::{AttackChange, BotChange};
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage, ShiftingWord};
@@ -37,88 +36,9 @@ use coach_core::race::presets::{FieldLevel, Temper};
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
+use examples::{check_golden, name, round_trip, shorten, write_golden};
 use jiff::civil::date;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
-
-fn golden(name: &str) -> PathBuf {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
-    PathBuf::from(path).join(name)
-}
-
-/// Writes and reads a value; returns what was written.
-fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T) -> Value {
-    let text = serde_json::to_string(value).unwrap();
-    let read: T = serde_json::from_str(&text).unwrap_or_else(|error| {
-        panic!("{error}: {}", &text[..text.len().min(2000)]);
-    });
-    assert_eq!(read, *value);
-    serde_json::from_str(&text).unwrap()
-}
-
-/// The name of the variant in JSON.
-fn name(value: &Value) -> String {
-    match value {
-        Value::String(name) => name.clone(),
-        Value::Object(fields) => fields.keys().next().unwrap().clone(),
-        other => panic!("{other}"),
-    }
-}
-
-/// Long lists say nothing more than their beginning.
-fn shorten(value: &mut Value) {
-    const MOST: usize = 3;
-    match value {
-        Value::Array(items) => {
-            items.truncate(MOST);
-            items.iter_mut().for_each(shorten);
-        }
-        Value::Object(fields) => fields.values_mut().for_each(shorten),
-        _ => {}
-    }
-}
-
-/// Makes the example files again, if that is asked for.
-fn write_golden(files: &[(&str, &BTreeMap<String, Value>)], directories: &[&Path]) {
-    if std::env::var_os("COACH_WRITE_GOLDEN").is_none() {
-        return;
-    }
-    let read = |file: &str| {
-        let text = std::fs::read_to_string(golden(file)).unwrap_or_else(|_| "{}".to_owned());
-        serde_json::from_str::<BTreeMap<String, Value>>(&text).unwrap()
-    };
-    let files = files.iter();
-    let (names, mut examples): (Vec<&str>, Vec<_>) = files
-        .map(|&(file, examples)| (file, (read(file), examples.clone())))
-        .unzip();
-    settle::settle(&mut examples, directories);
-    for (file, (_, examples)) in names.into_iter().zip(examples) {
-        let text = serde_json::to_string_pretty(&examples).unwrap();
-        std::fs::write(golden(file), text + "\n").unwrap();
-    }
-}
-
-/// Holds an example file to the types: it reads as `T`, which writes the same.
-fn check_golden<T: Serialize + DeserializeOwned>(file: &str, examples: &BTreeMap<String, Value>) {
-    let text = std::fs::read_to_string(golden(file)).unwrap();
-    let kept: BTreeMap<String, Value> = serde_json::from_str(&text).unwrap();
-    let names = |examples: &BTreeMap<String, Value>| -> BTreeSet<String> {
-        examples.keys().cloned().collect()
-    };
-    assert_eq!(names(&kept), names(examples), "{file}: make it again");
-    for (name, example) in &kept {
-        let read: T = serde_json::from_value(example.clone())
-            .unwrap_or_else(|error| panic!("{file}, {name}: {error}"));
-        // Through text: that is how short numbers stay short.
-        let written = serde_json::to_string(&read).unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&written).unwrap(),
-            *example,
-            "{file}, {name}: the type has changed, make it again"
-        );
-    }
-}
 
 fn id<T>(name: &str) -> Id<T> {
     Id::derived("2026-12-22T17:00:00Z".parse().unwrap(), name)
@@ -515,7 +435,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
                 "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
                 "changed without asking" => ["proposals", "calendar"].contains(&&*area),
                 "paused" => ["live_ride", "ride_curve"].contains(&&*area),
-                "after a test" => ["rider"].contains(&&*area),
+                "after a test" => {
+                    ["rider", "preparation", "proposals", "ride", "ride_review"].contains(&&*area)
+                }
                 "in a world" => [
                     "live_ride",
                     "ride_setup",
@@ -659,6 +581,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
     app.act(RideAction::Save);
     bench.end().await;
     take("after a test");
+    let state = app.proposals().latest();
+    let is_of_a_test = |card: &&ProposalCard| !card.power_zones_after.is_empty();
+    assert!(state.pending.iter().take(3).any(|card| is_of_a_test(&card)));
     // The ride against its plan is looked at again.
     app.open_ride(planned).await.unwrap();
 

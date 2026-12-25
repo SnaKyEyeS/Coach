@@ -124,8 +124,7 @@ func _ride(preparation: Dictionary) -> Control:
 	if test_page is Dictionary:
 		const FtpChoice := preload("res://ui/screens/ftp/ftp_choice.gd")
 		var popup := preload("res://ui/components/ride_popup.gd")
-		var tests := FtpChoice.new(test_page, core.object("rider").get("past_tests", []),
-			size.x < Tokens.NARROW, size.y < 660.0)
+		var tests := FtpChoice.new(test_page, size.x < Tokens.NARROW, size.y < 660.0)
 		tests.back_wanted.connect(func() -> void: shell.go("home"))
 		tests.command_wanted.connect(shell.carry_out)
 		tests.ride_wanted.connect(func(id: String) -> void: popup.open(shell, core, id))

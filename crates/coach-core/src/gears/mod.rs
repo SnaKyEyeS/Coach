@@ -41,11 +41,12 @@ mod tests;
 use crate::codec::ftms::SimulationParameters;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike, air_left};
-use crate::rise::{A_SECOND, AT_ONCE, Air, FLYWHEEL, Legs, Rise, Wheel, as_force};
+use crate::rise::{A_SECOND, AT_ONCE, Air, Legs, Rise, Wheel, as_force};
 use crate::road_load::RoadLoad;
+use crate::trainer::TrainerFigures;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 
-use measured::{Development, MOST_OFF, Trim};
+use measured::{Development, Trim};
 use road::{Scale, force, told};
 
 pub use cassette::{Gear, Gears};
@@ -75,14 +76,6 @@ pub struct GearsConfig {
     /// measured. Default 7.5: 50 × 14 and 2.1 m, as measured on a KICKR CORE 2 with
     /// a Zwift Cog.
     pub development: f64,
-    /// Mass the trainer assumes, in kg; FTMS neither says nor sets it. Default 80, an
-    /// assumption that the trim corrects.
-    pub trainer_mass: f64,
-    /// Mass of its flywheel as felt at the speed of its wheel, in kg, while it simulates a
-    /// road. Speeding up the legs takes power for it, which the trim must not take for a
-    /// load. Of one trainer: fitted to the first two rides with gears on a KICKR CORE 2 with
-    /// a Zwift Cog (2026-12-24; 56 to 69 kg), where ERG mode had shown 24 to 27. Default 62.
-    pub flywheel: f64,
     /// Steepest slope a trainer is asked for. Default 16 %, what a KICKR CORE is sold
     /// for.
     pub max_grade: GradePercent,
@@ -107,8 +100,6 @@ impl Default for GearsConfig {
             circumference: 2.136,
             mode: ShiftMode::default(),
             development: 7.5,
-            trainer_mass: 80.0,
-            flywheel: FLYWHEEL,
             max_grade: GradePercent(16.0),
             min_grade: GradePercent(-20.0),
             rise_at_once: AT_ONCE,
@@ -193,6 +184,7 @@ struct Wind {
 #[derive(Debug, Clone)]
 pub struct VirtualGears {
     config: GearsConfig,
+    trainer: TrainerFigures,
     riding: RidingParameters,
     gears: Gears,
     gear: Gear,
@@ -221,18 +213,25 @@ pub struct VirtualGears {
 }
 
 impl VirtualGears {
-    /// The gears of a bicycle with these properties; the rider's mass included.
+    /// The gears of a bicycle with these properties, the rider's mass included, on such a
+    /// trainer.
     #[must_use]
-    pub fn new(config: GearsConfig, riding: RidingParameters, now: Instant) -> Self {
+    pub fn new(
+        config: GearsConfig,
+        trainer: TrainerFigures,
+        riding: RidingParameters,
+        now: Instant,
+    ) -> Self {
         let gears = Gears::new(&config.gearing);
         let mut made = Self {
             gear: gears.all()[0],
             mode: config.mode,
             is_chosen: false,
             development: Development::new(config.development),
-            trim: Trim::new(config.flywheel),
+            trim: Trim::new(trainer.flywheel),
             legs: Legs::default(),
-            wheel: Wheel::new(config.flywheel),
+            wheel: Wheel::new(trainer),
+            trainer,
             asked: SimulationParameters::default(),
             taken: SimulationParameters::default(),
             rise: Rise::new(config.rise_at_once, config.rise),
@@ -275,11 +274,8 @@ impl VirtualGears {
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
         self.wheel.turn(speed, at);
         // A speed that contradicts the power says nothing about the real gear either.
-        let is_credible = self
-            .wheel
-            .reckoned()
-            .is_none_or(|wheel| f64::from(speed.0) * MOST_OFF >= wheel.least);
-        if is_credible && !self.legs.are_slowing(at) && !self.legs.are_speeding_up(at) {
+        let can_be = self.wheel.can_have(speed.0.into());
+        if can_be && !self.legs.are_slowing(at) && !self.legs.are_speeding_up(at) {
             let cadence = self.legs.cadence(at);
             self.development.speed(speed, cadence);
         }
@@ -373,7 +369,7 @@ impl VirtualGears {
         self.trim.advance(passed);
         let cadence = self.legs.cadence(now);
         // With the road that it has had until now.
-        let (has, mass) = (self.asked, self.config.trainer_mass);
+        let (has, mass) = (self.asked, self.trainer.mass);
         let power = self.legs.power(now);
         self.wheel
             .roll(power, |speed| force(&has, speed, mass), now);
@@ -382,6 +378,7 @@ impl VirtualGears {
             &riding.load.sheltered(&self.riding),
             riding.load.gradient,
             &self.config,
+            self.trainer.mass,
         );
         self.is_beyond_trainer = is_beyond && !riding.is_light;
         self.trim.is_frozen = riding.is_light || is_beyond;
@@ -421,7 +418,7 @@ impl VirtualGears {
             let left_out = left_out / (wind.whole * speed * speed).max(1e-9);
             self.air.give((wind.wanted - left_out).max(wind.before));
         }
-        self.asked = told(&full, speed, force, self.config.trainer_mass);
+        self.asked = told(&full, speed, force, self.trainer.mass);
         let risen = self.force_at(&self.asked, speed) - felt;
         self.rise.spend(risen, speed);
         self.asked
@@ -548,7 +545,7 @@ impl VirtualGears {
     }
 
     fn force_at(&self, road: &SimulationParameters, speed: f64) -> f64 {
-        force(road, speed, self.config.trainer_mass)
+        force(road, speed, self.trainer.mass)
     }
 
     fn wheel_speed(&self, cadence: Rpm) -> f64 {

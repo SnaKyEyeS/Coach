@@ -8,6 +8,7 @@ use coach_core::gears::GearsConfig;
 use coach_core::metrics::PowerZones;
 use coach_core::physics::{EQUIPMENT_MASS, RidingParameters};
 use coach_core::road_load::PlayedShelter;
+use coach_core::trainer::TrainerFigures;
 use coach_core::units::{GradePercent, Watts};
 
 /// How a slope, a course or a level of the brake is passed on to the trainer. A
@@ -28,6 +29,8 @@ pub struct ResistanceConfig {
     /// How fast the level of the brake may rise, in percent per second. It falls
     /// at once. Default 10.
     pub level_rise: f32,
+    /// What is taken for granted about the trainer, with virtual gears and with real ones.
+    pub trainer: TrainerFigures,
 }
 
 impl Default for ResistanceConfig {
@@ -38,6 +41,7 @@ impl Default for ResistanceConfig {
             min_gradient: GradePercent(-20.0),
             gradient_rise: 2.0,
             level_rise: 10.0,
+            trainer: TrainerFigures::default(),
         }
     }
 }

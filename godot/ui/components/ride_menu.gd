@@ -1,8 +1,8 @@
 class_name RideMenu
 extends VBoxContainer
 ## The ways into a ride from any screen, as the core offers them
-## (`preparation.ride_offers`): the session that is next, a free ride, a workout
-## of the rider's choosing. It says what was picked; the shell carries it out.
+## (`preparation.ride_offers`): the session that is next, a free ride, a race, the
+## FTP test, a workout of the rider's choosing. It says what was picked; the shell carries it out.
 
 ## A ride to prepare, as the core's `choose` takes it.
 signal picked(choice: Variant)

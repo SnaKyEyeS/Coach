@@ -20,7 +20,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::{RidingParameters, air_left};
-use coach_core::rise::{Air, FLYWHEEL, Legs, Rise, Wheel};
+use coach_core::rise::{Air, Legs, Rise, Wheel};
 use coach_core::road_load::RoadLoad;
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
@@ -102,7 +102,7 @@ impl Direct {
             wish: None,
             config,
             riding: *riding,
-            wheel: Wheel::new(FLYWHEEL),
+            wheel: Wheel::new(config.trainer),
             legs: Legs::default(),
             value: 0.0,
             taken: 0.0,
@@ -185,7 +185,7 @@ impl Direct {
     /// Reckons the trainer's wheel on with the road that it has had until now.
     fn roll_the_wheel(&mut self, now: Instant) {
         let slope = f64::from(self.value) / 100.0 + self.riding.rolling_resistance;
-        let slope = self.riding.mass * GRAVITY * slope;
+        let slope = self.config.trainer.mass * GRAVITY * slope;
         let wind = 0.5 * self.wind_resistance(self.air.given().unwrap_or(1.0));
         let power = self.legs.power(now);
         self.wheel
@@ -209,7 +209,7 @@ impl Direct {
         now: Instant,
     ) -> f64 {
         let speed = self.wheel_speed(bicycle, now);
-        let slope = self.riding.mass * GRAVITY * f64::from(risen) / 100.0;
+        let slope = self.config.trainer.mass * GRAVITY * f64::from(risen) / 100.0;
         self.rise.spend(slope, speed);
         // The cadence falls with a harder gear, too: it counts only if the wheel is silent.
         let slows = self.wheel.is_slowing(now);
@@ -332,7 +332,7 @@ impl Direct {
             } else {
                 0.0
             };
-            let wind = (wind / (self.riding.mass * GRAVITY) * 100.0) as f32;
+            let wind = (wind / (self.config.trainer.mass * GRAVITY) * 100.0) as f32;
             self.value = target.min(before + (rise * seconds - wind).max(0.0));
             if !self.is_pending {
                 self.rise.earn(earned);

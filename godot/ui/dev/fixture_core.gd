@@ -15,7 +15,6 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const FtpExample := preload("res://ui/dev/ftp_example.gd")
 const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan", "plan_week",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "worlds"]
@@ -302,11 +301,17 @@ func _set_review(review: Dictionary) -> void:
 	set_area("ride_review", {"stage": "open" if ride else "closed", "ride": ride, "problem_text": null})
 
 
-## The week of the followed plan, from whatever plan the area holds.
+## The week of the followed plan with this day in it, or that of today.
 func _open_plan_week(date: String) -> void:
-	var plan := object_of("plan")
-	if plan.get("active") is Dictionary:
-		set_area("plan_week", Season.week_state(object_of("calendar"), plan, date))
+	var active: Variant = object_of("plan").get("active")
+	if not active is Dictionary:
+		return
+	var monday := date
+	if date.is_empty() and active.get("current_week") != null:
+		monday = str(active.weeks[int(active.current_week)].monday_date)
+	var weeks: Array = _data.plan_weeks.keys().filter(func(one: String) -> bool: return one <= monday)
+	if not weeks.is_empty():
+		set_area("plan_week", {"week": _data.plan_weeks[weeks.max()].duplicate(true)})
 
 
 ## What he says of the open ride, as the core keeps it and words it.
@@ -469,11 +474,20 @@ func _choose(ride: Variant) -> void:
 			"protocol": null, "slope_percent": null, "level_percent": null, "workout": null}
 	else:
 		preparation.ride = _data.states.preparation.ride.duplicate(true)
-	# A test has a page of its own; the fixtures have none, so it is the example's.
+	# A test has a page of its own.
 	var test: bool = ride is Dictionary and ride.has("ftp_test")
-	if test:
+	var planned: bool = ride is Dictionary and str(ride.get("session")) == _data.planned_test.session
+	if planned:
+		preparation.ride.merge({"page": "ftp_test", "protocol": "ramp", "title": "FTP test", "session": ride.session}, true)
+	elif test:
 		preparation.ride.merge({"page": "ftp_test", "protocol": ride.ftp_test, "session": null}, true)
-	preparation.test_page = FtpExample.test_page() if test else null
+	preparation.test_page = null
+	if planned:
+		preparation.test_page = _data.planned_test.test_page.duplicate(true)
+	elif test:
+		preparation.test_page = _data.test_page.duplicate(true)
+		for card: Dictionary in preparation.test_page.tests:
+			card.offer.is_chosen = card.protocol == ride.ftp_test
 	for one: Dictionary in preparation.get("ride_offers", []):
 		if one.command != null:
 			one.is_chosen = var_to_str(one.command.choose.ride) == var_to_str(ride)

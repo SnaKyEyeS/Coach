@@ -5,7 +5,6 @@ extends TestCase
 
 func _at(window := Vector2i(1440, 900), theme := "dark") -> Stage:
 	var stage := await open(window, "mockup", "ready", theme)
-	Season.set_up(stage)
 	stage.shell.go("plan")
 	await stage.frames(6)
 	return stage
@@ -40,7 +39,6 @@ func test_every_week_is_a_button_that_opens_it() -> void:
 	(_buttons(stage)[8] as Button).pressed.emit()
 	await stage.frames(3)
 	equal(stage.fixture.sent.slice(before), [{"open_plan_week": {"date": "2027-02-01"}}], "the week's offer")
-	Season.set_up(stage, "2027-02-01")
 	await stage.frames(4)
 	check(stage.texts().contains("Week 9 of 17") and stage.texts().contains("Build"), "that week is shown")
 
@@ -80,7 +78,7 @@ func test_the_rules_can_be_read_in_full() -> void:
 
 func test_a_planned_card_opens_the_calendar_s_pop_up() -> void:
 	var stage := await _at()
-	Season.set_up(stage, "2027-02-01")
+	stage.fixture.send({"open_plan_week": {"date": "2027-02-01"}})
 	await stage.frames(4)
 	var cards := stage.shell.screen.find_children("*", "BaseButton", true, false).filter(
 		func(node: Node) -> bool: return (node is SessionCard and (node as SessionCard).card.get("ride") == null
@@ -130,7 +128,7 @@ func test_an_export_is_offered_under_the_core_s_name() -> void:
 		func(node: Node) -> bool: return node is FileDialog))
 	check(not dialogs.is_empty(), "asked where to")
 	if not dialogs.is_empty():
-		equal((dialogs[0] as FileDialog).current_file, "We Ride Flanders 160 km.json", "the name")
+		equal((dialogs[0] as FileDialog).current_file, "Ronde van Vlaanderen 160 km.json", "the name")
 		(dialogs[0] as FileDialog).hide()
 
 

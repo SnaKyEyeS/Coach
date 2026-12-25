@@ -4,6 +4,7 @@ use coach_core::codec::ftms::SimulationParameters;
 use coach_core::gears::GearsConfig;
 use coach_core::gears::sim::{RoadPlant, RoadPlantConfig, shelter_in_a_bunch};
 use coach_core::road_load::PlayedShelter;
+use coach_core::trainer::TrainerFigures;
 
 use super::*;
 
@@ -14,6 +15,8 @@ pub(super) type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
 enum Speedometer {
     Right,
     Stuck(f32),
+    /// So many times the true one.
+    Off(f32),
     Silent,
 }
 
@@ -41,6 +44,8 @@ pub(super) struct Bunch {
     /// The last cadence while they turned, and when.
     turned: (Rpm, u64),
     speedometer: Speedometer,
+    /// What the power meters say, if not what is true.
+    meters: Option<Watts>,
     /// Each road that was given: when, how much more power than the one before it takes at the
     /// speed of the wheel then, and that power.
     pub(super) given: Vec<(u64, f64, f64)>,
@@ -98,6 +103,7 @@ impl Bunch {
             keeps_cadence_ms: 0,
             turned: (Rpm(0.0), 0),
             speedometer: Speedometer::Right,
+            meters: None,
             given: Vec::new(),
             last: None,
             has: None,
@@ -155,6 +161,7 @@ impl Bunch {
         // No meter reads the same twice.
         let swing = 1.0 + 0.05 * (self.bench.now as f64 * 0.0023).sin();
         let power = Watts::rounded(self.plant.power().as_f64() * swing);
+        let power = self.meters.unwrap_or(power);
         let turning = self.cadence();
         let is_away = self.bench.trainer.is_none();
         for source in [TRAINER, PEDALS] {
@@ -172,6 +179,7 @@ impl Bunch {
         let speed = match self.speedometer {
             Speedometer::Right => self.plant.speed(),
             Speedometer::Stuck(speed) => MetresPerSecond(speed),
+            Speedometer::Off(times) => MetresPerSecond(self.plant.speed().0 * times),
             Speedometer::Silent => return,
         };
         self.bench.sample(TRAINER, Reading::Speed(speed));
@@ -1101,6 +1109,195 @@ fn a_speed_that_stands_still_does_not_teach_a_real_gear() -> TestResult {
         assert_bounded(&bunch, 40.0, &format!("{power} W"));
         let told = bunch.told();
         assert!((told / bunch.plant.load() - 1.0).abs() < 0.1, "{told}");
+    }
+    Ok(())
+}
+
+/// Real gears and a wheel lost from a deep shelter at second 90 and some tenths, after whatever
+/// was before. Until when 93 % of the wind is told, and the most within a second.
+fn lost_after(
+    plant: RoadPlantConfig,
+    trainer: TrainerFigures,
+    slope: f32,
+    before: impl Fn(&mut Bunch, f64),
+) -> Outcome<(f64, f64)> {
+    let (mut slowest, mut most) = (0.0_f64, 0.0_f64);
+    for tenths in 0..10 {
+        let lost_at = 90.05 + f64::from(tenths) / 10.0;
+        let played = PlayedShelter::new([(lost_at, 0.65), (lost_at + 0.7, 0.0)]);
+        let mut config = in_a_bunch(played, false);
+        config.resistance.trainer = trainer;
+        let mode = RideMode::slope(GradePercent(slope));
+        let mut bunch = Bunch::new(PlayedShelter::default(), plant, false)?;
+        bunch.bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        bunch.bench.command(RideCommand::Start);
+        before(&mut bunch, lost_at);
+        bunch.until(lost_at);
+        bunch.meters = None;
+        bunch.until(lost_at + 40.0);
+        let roads = bunch.roads();
+        let whole = roads.last().ok_or("no road")?.1.wind_resistance;
+        let there = roads.iter().find(|(at, road)| {
+            *at as f64 > lost_at * 1000.0 && road.wind_resistance > whole * 0.93
+        });
+        slowest = slowest.max(there.ok_or("no wind")?.0 as f64 / 1000.0 - lost_at);
+        most = most.max(bunch.rises_since(lost_at).1);
+    }
+    Ok((slowest, most))
+}
+
+fn with_150_w() -> RoadPlantConfig {
+    RoadPlantConfig {
+        power: 150.0,
+        ..rider()
+    }
+}
+
+/// A trainer that tells its speed knows it better than anybody can reckon it. Downhill, with
+/// more friction than is thought, or after a power meter that read far too much, the reckoned
+/// wheel runs away, and the wind came after 8 to 12 s.
+#[test]
+fn a_true_speed_counts_whatever_is_reckoned() -> TestResult {
+    let usual = TrainerFigures::default();
+    let plant = with_150_w();
+    let stiff = RoadPlantConfig {
+        friction: 12.0,
+        ..plant
+    };
+    let reads = |watts: i16, for_s: f64| {
+        move |bunch: &mut Bunch, lost_at: f64| {
+            bunch.until(lost_at - for_s);
+            bunch.meters = Some(Watts(watts));
+        }
+    };
+    let nothing = |_: &mut Bunch, _: f64| {};
+    let cases = [
+        (
+            "nothing special",
+            lost_after(plant, usual, 0.0, nothing)?,
+            4.0,
+        ),
+        ("3 % down", lost_after(plant, usual, -3.0, nothing)?, 8.0),
+        (
+            "the same with friction",
+            lost_after(stiff, usual, -3.0, nothing)?,
+            4.0,
+        ),
+        (
+            "400 W for a minute",
+            lost_after(plant, usual, 0.0, reads(400, 60.0))?,
+            4.0,
+        ),
+        (
+            "1500 W four times",
+            lost_after(plant, usual, 0.0, reads(1500, 4.0))?,
+            4.0,
+        ),
+    ];
+    for (name, (slowest, most), limit) in cases {
+        assert!(slowest < limit, "{name}: after {slowest} s");
+        assert!(most < A_SECOND, "{name}: {most} W within a second");
+    }
+    Ok(())
+}
+
+/// Up to where a speed is believed that is told too low, and what that costs: all of the wind
+/// within a second, where the bound would let through half of it. From half the speed on the
+/// bound holds.
+#[test]
+fn a_speed_that_is_told_far_too_low_is_not_believed() -> TestResult {
+    let usual = TrainerFigures::default();
+    for times in [0.3, 0.5, 0.55] {
+        let (_, most) = lost_after(with_150_w(), usual, 0.0, |bunch, _| {
+            bunch.speedometer = Speedometer::Off(times);
+        })?;
+        assert!(most < A_SECOND, "{times}: {most} W within a second");
+    }
+    let (_, most) = lost_after(with_150_w(), usual, 0.0, |bunch, _| {
+        bunch.speedometer = Speedometer::Off(0.7);
+    })?;
+    assert!(
+        (180.0..230.0).contains(&most),
+        "the price: {most} W within a second"
+    );
+    Ok(())
+}
+
+/// A trainer with a flywheel of 10 kg whose speed cannot be believed, and a rider who surges.
+/// With the usual figure one order brings up to 116 W with real gears and 123 with virtual ones,
+/// with its own 85 and 94. What comes within a second hardly depends on the figure (some 150 W):
+/// so light a wheel changes its speed within the second between two readings.
+#[test]
+fn a_light_flywheel_is_reckoned_with_if_it_is_known() -> TestResult {
+    let light = TrainerFigures {
+        flywheel: 10.0,
+        ..TrainerFigures::default()
+    };
+    for with_gears in [false, true] {
+        for tenths in 0..10 {
+            let lost_at = 60.05 + f64::from(tenths) / 10.0;
+            let played = PlayedShelter::new([(lost_at, 0.65), (lost_at + 0.7, 0.0)]);
+            let mut config = in_a_bunch(played, with_gears);
+            config.resistance.trainer = light;
+            let plant = RoadPlantConfig {
+                power: 132.0,
+                flywheel: 10.0,
+                ..rider()
+            };
+            let mut bunch = Bunch::new(PlayedShelter::default(), plant, with_gears)?;
+            let mode = RideMode::slope(GradePercent(0.0));
+            bunch.bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+            bunch.bench.command(RideCommand::Start);
+            bunch.until(40.0);
+            bunch.speedometer = Speedometer::Stuck(0.0);
+            bunch.has_no_cadence = with_gears;
+            bunch.until(lost_at);
+            bunch.plant.config.power = 450.0;
+            bunch.until(lost_at + 10.0);
+            let (one, _) = bunch.rises_since(lost_at);
+            assert!(one < 105.0, "{one} W in one order, gears {with_gears}");
+        }
+    }
+    Ok(())
+}
+
+/// With real gears the trainer makes the slope for the mass that it assumes, whoever rides. A
+/// rider of another weight gets the same roads at the same moments, also from a trainer whose
+/// speed cannot be believed, when a wheel is lost where the road goes up.
+#[test]
+fn with_real_gears_the_riders_weight_does_not_change_the_road() -> TestResult {
+    let roads = |mass: f64, meter: Speedometer, after: f64, more: f32| -> Outcome<_> {
+        let lost_at = 60.05;
+        let played = PlayedShelter::new([(lost_at, 0.65), (lost_at + 0.7, 0.0)]);
+        let mut config = in_a_bunch(played, false);
+        config.riding.mass = mass;
+        // So fast that all of the wind is far more than may come at once.
+        let plant = RoadPlantConfig {
+            power: 500.0,
+            ..rider()
+        };
+        let mut bunch = Bunch::new(PlayedShelter::default(), plant, false)?;
+        let mode = RideMode::slope(GradePercent(2.0));
+        bunch.bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        bunch.bench.command(RideCommand::Start);
+        bunch.speedometer = meter;
+        bunch.until(lost_at + after);
+        bunch.bench.command(RideCommand::AdjustSlope(more));
+        bunch.until(lost_at + 15.0);
+        Ok(bunch.roads())
+    };
+    for meter in [Speedometer::Right, Speedometer::Stuck(0.0)] {
+        for after in [0.0, 0.5, 1.0, 1.5] {
+            // A gentle rise leaves some of the bound to the wind, a steep one nothing.
+            for more in [0.1, 0.2, 1.0, 5.0] {
+                let usual = roads(80.0, meter, after, more)?;
+                assert!(usual.len() > 5);
+                for mass in [60.0, 105.0] {
+                    let of = format!("{mass} kg, {meter:?}, {more} % after {after} s");
+                    assert_eq!(roads(mass, meter, after, more)?, usual, "{of}");
+                }
+            }
+        }
     }
     Ok(())
 }

@@ -21,8 +21,10 @@
 //! # Never twice
 //!
 //! The attempt is noted before anything is sent. If then the answer is lost, or the
-//! app with it, the next attempt looks for the thing by the app's identifier. A ride's file is known again by the platform itself,
-//! and one that was sent is not sent again.
+//! app with it, the next attempt looks for the thing by the app's identifier. One that was
+//! sent is not sent again. A ride may also have come there another way, so it is looked for by
+//! its time as well, right before it is sent: see `rides`. If the platform does not list it
+//! yet, it still knows the same file again by itself.
 //!
 //! # Both sides
 //!
@@ -30,6 +32,7 @@
 
 mod content;
 mod reconcile;
+mod rides;
 
 use std::fs;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,8 +47,9 @@ use coach_core::model::{
 use coach_record::store::{RideDir, Upload};
 use coach_store::imports::{ImportNote, ORIGINAL_FILE};
 use coach_store::{Reader, Store, Writer};
-use jiff::Timestamp;
 use jiff::civil::{Date, date};
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan as _};
 
 use crate::platform::{
     PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionUpload, SyncTarget,
@@ -53,6 +57,8 @@ use crate::platform::{
 use content::{Agreed, hash_of};
 
 pub use reconcile::{Difference, ReconcileError};
+pub use rides::RideSpan;
+use rides::{Found, is_found};
 
 /// Attempts after which an operation is given up.
 const MOST_ATTEMPTS: u32 = 12;
@@ -75,6 +81,8 @@ pub enum SyncStatus {
         /// Since when.
         at: Timestamp,
     },
+    /// It is there, and the app has not sent it.
+    Found,
     /// Something is still to be done.
     Waiting {
         /// What.
@@ -111,6 +119,7 @@ impl SyncStatus {
                 reason: reason.clone(),
             },
             (None, None, Some(at)) => Self::Done { at },
+            (None, None, None) if is_found(state) => Self::Found,
             (None, None, None) => Self::NotSent,
         }
     }
@@ -157,6 +166,8 @@ pub struct SyncQueue {
     target: Arc<dyn SyncTarget>,
     /// See [`SyncQueue::key`].
     key: Arc<str>,
+    /// Where the rider is: platforms give the time of a ride by the clock on the wall.
+    zone: TimeZone,
     running: Arc<Mutex<()>>,
 }
 
@@ -180,6 +191,7 @@ enum Task {
         note: String,
         dir: RideDir,
         session: Option<String>,
+        date: Date,
     },
     Session {
         session: PlannedSession,
@@ -191,6 +203,10 @@ enum Task {
 
 enum Sent {
     Ride(SentRide),
+    /// It was there already, and nothing was sent.
+    Found(Found),
+    /// The rider has thought better of it before it was sent.
+    Unwanted,
     Session(Box<Agreed>, RemoteSession),
     Deleted,
     /// It is different there, and nothing was done. What it is called there.
@@ -209,8 +225,15 @@ impl SyncQueue {
             store,
             target,
             key: key.into(),
+            zone: TimeZone::system(),
             running: Arc::default(),
         }
+    }
+
+    /// The same for a rider who is somewhere else than this computer thinks.
+    #[must_use]
+    pub fn in_zone(self, zone: TimeZone) -> Self {
+        Self { zone, ..self }
     }
 
     /// What its states are stored under ([`SyncState::target`]): the platform, and the
@@ -250,7 +273,7 @@ impl SyncQueue {
                 return Ok(false);
             }
             let mut state = self.state(writer, EntityLink::Ride(ride))?;
-            if state.last_sync.is_some() {
+            if state.last_sync.is_some() || is_found(&state) {
                 return Ok(true);
             }
             // Known from the ride's own files, if the database was made anew.
@@ -280,10 +303,15 @@ impl SyncQueue {
         self.store.write(|writer| {
             writer.get(ride)?;
             let mut state = self.state(writer, EntityLink::Ride(ride))?;
-            state.remote_id = Some(remote_id.to_owned());
-            state.last_sync = Some(writer.now());
-            state.pending = None;
-            state.last_error = None;
+            // One that is there under another name keeps it: this is a second copy.
+            if state.last_sync.is_some() || is_found(&state) {
+                return Ok(());
+            }
+            let found = Found {
+                remote_id: remote_id.to_owned(),
+                is_named: false,
+            };
+            self.is_there(writer, &mut state, found, false);
             writer.set_sync_state(state)?;
             Ok(())
         })
@@ -318,7 +346,7 @@ impl SyncQueue {
             if matches!(entity, EntityLink::Session(_)) && is_there {
                 return enqueue(writer, state, SyncOperation::Remove);
             }
-            if state.last_sync.is_none() {
+            if state.last_sync.is_none() && !is_found(&state) {
                 return writer.delete(record.id);
             }
             state.pending = None;
@@ -629,6 +657,7 @@ impl SyncQueue {
                         None => None,
                     };
                     Task::Ride {
+                        date: ride.data.facts.date,
                         name: ride.data.title().to_owned(),
                         note: ride.data.annotations.note.clone(),
                         dir: self.store.ride_dir(&ride.data),
@@ -663,6 +692,29 @@ impl SyncQueue {
         Ok(entries.iter().find(is_it).cloned())
     }
 
+    /// What makes it needless to send a ride: it is there already, or it is not wanted any
+    /// more by the time that is known.
+    fn look_for_ride(&self, job: &Job, date: Date) -> Result<Option<Sent>, PlatformError> {
+        let (EntityLink::Ride(id), Some(source)) =
+            (job.state.entity, self.target.activity_source())
+        else {
+            return Ok(None);
+        };
+        // Its day may be another there.
+        let (first, last) = (date.saturating_sub(1.day()), date.saturating_add(1.day()));
+        let theirs = source.activities(first, last)?;
+        let looked = self.store.read(|reader| {
+            let state = self.state(reader, job.state.entity)?;
+            if state.pending.is_none() {
+                return Ok(Some(Sent::Unwanted));
+            }
+            let mut found = self.found_rides(reader, &theirs, (first, last))?;
+            Ok(found.remove(&id).map(Sent::Found))
+        });
+        // What cannot be read here is no reason to send a ride a second time.
+        looked.map_err(|error| PlatformError::NotUnderstood(error.to_string()))
+    }
+
     fn carry_out(
         &self,
         job: &Job,
@@ -675,6 +727,7 @@ impl SyncQueue {
                 note,
                 dir,
                 session,
+                date,
             } => {
                 // It may wait since before that was known of it.
                 if self.is_from_there(dir) {
@@ -691,6 +744,9 @@ impl SyncQueue {
                     file: &file,
                     session: session.as_deref(),
                 };
+                if let Some(needless) = self.look_for_ride(job, *date)? {
+                    return Ok(needless);
+                }
                 self.target.push_ride(&ride).map(Sent::Ride)
             }
             Task::Session { session } => {
@@ -777,6 +833,16 @@ impl SyncQueue {
                     state.remote_id = None;
                     state.content_hash = None;
                     state.last_sync = None;
+                    Outcome::Done
+                }
+                Ok(Sent::Unwanted) => return Ok(Outcome::Done),
+                Ok(Sent::Found(found)) => {
+                    // He has said meanwhile that it is not to go there: that stays said.
+                    if !is_changed_mind {
+                        // This attempt is counted already.
+                        let was_tried = job.state.pending.as_ref().is_some_and(|p| p.attempts > 1);
+                        self.is_there(writer, &mut state, found, was_tried);
+                    }
                     Outcome::Done
                 }
                 Ok(Sent::Ride(sent)) => {

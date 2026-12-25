@@ -258,7 +258,8 @@ fn client(core: &Core, kept: &Kept) -> Result<Client> {
         None => IntervalsIcu::new(&account),
     };
     Ok(Client {
-        queue: SyncQueue::new(core.store.clone(), Arc::new(platform.clone())),
+        queue: SyncQueue::new(core.store.clone(), Arc::new(platform.clone()))
+            .in_zone(core.now().time_zone().clone()),
         platform,
         epoch: 0,
     })

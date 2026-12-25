@@ -33,9 +33,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
-## Who had the keyboard when the first of the pop-ups that are up was opened:
-## {node, key, hidden, screen}, or nothing.
-var _opener := {}
+## Who had the keyboard before the pop-ups that are up, and on which screen.
+var _opener: KeptFocus.Held
+var _opener_screen := ""
 ## The files being imported, or the last that were.
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
@@ -287,11 +287,11 @@ func _drop_close_question() -> void:
 ## Who has the keyboard now has it again when the pop-up has gone, or those
 ## that follow it.
 func open_popover(layer: Popover) -> void:
-	if popover == null and _opener.is_empty():
-		var focus := get_viewport().gui_get_focus_owner()
-		if focus != null:
-			_opener = {"node": weakref(focus), "key": str(focus.get_meta("focus_key", "")),
-				"hidden": not focus.has_focus(true), "screen": screen_name}
+	# The first of those that follow one another, also where one is closed and
+	# the next opened at once.
+	if popover == null and _opener == null:
+		_opener = KeptFocus.mark(self)
+		_opener_screen = screen_name
 	if popover:
 		_layers.remove_child(popover)
 		popover.queue_free()
@@ -312,28 +312,12 @@ func close_popover() -> void:
 
 
 func _give_back() -> void:
-	if popover != null or _opener.is_empty():
+	if popover != null or _opener == null:
 		return
-	var was := _opener
-	_opener = {}
-	if closing_box or was.screen != screen_name:
-		return
-	var node: Variant = (was.node as WeakRef).get_ref()
-	if not _can_take(node):
-		node = null
-		for one: Control in find_children("*", "Control", true, false):
-			if was.key and str(one.get_meta("focus_key", "")) == was.key and _can_take(one):
-				node = one
-				break
-	if node != null:
-		(node as Control).grab_focus(was.hidden)
-
-
-static func _can_take(node: Variant) -> bool:
-	if node == null:
-		return false
-	var control := node as Control
-	return control.is_inside_tree() and not control.is_queued_for_deletion() and control.is_visible_in_tree()
+	var held := _opener
+	_opener = null
+	if not closing_box and _opener_screen == screen_name:
+		KeptFocus.give_back(self, held)
 
 
 ## Sends a command the core offered, as it is; a refusal is said in the notices.
@@ -359,14 +343,7 @@ func _follow_post() -> void:
 		when = Format.text(ride, "when_text")
 	if is_up:
 		# The same words and drawings, and what he has just said of it.
-		var focus := get_viewport().gui_get_focus_owner()
-		var key: Variant = focus.get_meta("focus_key") if focus and focus.has_meta("focus_key") else null
-		var content := _post_content(post, _post.get_meta("when") if when.is_empty() else when)
-		_post.set_content(content)
-		if key != null:
-			for node: Control in content.find_children("*", "Button", true, false):
-				if node.get_meta("focus_key", "") == key:
-					node.grab_focus.call_deferred()
+		_post.set_content(_post_content(post, _post.get_meta("when") if when.is_empty() else when))
 		return
 	# What gives way to it is closed as if by the rider: its ride is let go.
 	close_popover()
@@ -653,7 +630,10 @@ func _input(event: InputEvent) -> void:
 			return
 		_drop_close_question()
 	elif key.keycode == KEY_ESCAPE and not key.echo:
-		if popover:
+		var line := get_viewport().gui_get_focus_owner() as LineEdit
+		if line and line.is_editing() and not line.has_meta("escape_passes"):
+			KeptFocus.leave_field(line)
+		elif popover:
 			close_popover()
 		elif screen:
 			screen.escape()
