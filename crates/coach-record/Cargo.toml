@@ -15,7 +15,8 @@ embedded-io.workspace = true
 jiff.workspace = true
 rustyfit.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# float_roundtrip: a race is made again from its numbers, to the last bit.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 
 [dev-dependencies]
