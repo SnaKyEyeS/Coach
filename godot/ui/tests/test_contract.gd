@@ -25,7 +25,8 @@ const DECLARED := {
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
-	"message", "messages", "remedy", "sent", "speaker", "tool", "url", "retry_at", "summary", "sessions"]
+	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
+	"retry_text"]
 ## Asked of the core and not there yet; read with the present behaviour behind it.
 const ASKED := []
 

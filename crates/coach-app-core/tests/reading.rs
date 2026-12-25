@@ -163,6 +163,7 @@ const ONLY_INFORM: &[&str] = &[
     "start_text",
     "state_text",
     "target_text",
+    "title_text",
     "week_text",
     "written_text",
 ];

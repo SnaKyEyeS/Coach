@@ -106,6 +106,8 @@ pub struct PlanWeek {
     pub monday_text: String,
     /// Planned and done. What was done counts every ride of the week.
     pub totals: WeekTotals,
+    /// Shows its days: see [`PlanWeekState`](crate::plan_week::PlanWeekState).
+    pub open: Offer,
 }
 
 /// The first and the last day a plan says anything about.
@@ -156,6 +158,13 @@ pub(crate) fn overview(
             label: week.monday.strftime("%-d %b").to_string(),
             monday_date: week.monday,
             monday_text: week.monday.strftime("%-d %b").to_string(),
+            open: Offer::new(
+                Action::Open,
+                "Open",
+                Command::OpenPlanWeek {
+                    date: Some(week.monday),
+                },
+            ),
             monday: week.monday,
             totals: week.totals,
         })
@@ -232,6 +241,37 @@ fn active(today: Date, reader: &Reader<'_>, plans: &[Record<Plan>]) -> Result<Op
         }
     }
     Ok(best.map(|(_, index)| index))
+}
+
+/// The plan that is followed, as a whole.
+pub(crate) fn followed(core: &Core, reader: &Reader<'_>) -> Result<Option<PlanOverview>> {
+    let plans = reader.all::<Plan>()?;
+    match active(core.today(), reader, &plans)? {
+        Some(index) => overview(core, reader, &plans[index]),
+        None => Ok(None),
+    }
+}
+
+/// The plan that is followed, and its days.
+pub(crate) struct Followed {
+    pub(crate) id: Id<Plan>,
+    pub(crate) first: Date,
+    pub(crate) last: Date,
+}
+
+/// Which plan is followed; none if none is.
+pub(crate) fn followed_days(core: &Core, reader: &Reader<'_>) -> Result<Option<Followed>> {
+    let plans = reader.all::<Plan>()?;
+    let Some(index) = active(core.today(), reader, &plans)? else {
+        return Ok(None);
+    };
+    let plan = &plans[index];
+    let sessions = reader.sessions_of(plan.id)?;
+    Ok(span(&plan.data, &sessions).map(|(first, last)| Followed {
+        id: plan.id,
+        first,
+        last,
+    }))
 }
 
 /// What can be done with a plan.

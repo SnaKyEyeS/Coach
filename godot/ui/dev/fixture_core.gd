@@ -288,14 +288,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			set_area("ride", "idle")
 
 
-## The sample post, for this ride: its road is that of a world.
+## The sample post, for this ride.
 func _strava_post(id: String) -> Dictionary:
 	var post: Dictionary = _data.strava_post.duplicate(true)
 	post.ride_id = id
-	for world: Dictionary in _data.route_worlds:
-		if world.id == "hairpins":
-			post.preview = world.routes[0].preview.duplicate(true)
-			post.preview.backdrop = null
 	post.offers = _publication_answers(id, false)
 	return post
 
@@ -634,7 +630,8 @@ func coach_stops() -> void:
 	system.services_down = [{"service": "chat", "called": "The coach", "name": "The coach",
 		"why": "its chat stopped unexpectedly. Start it again, or close Coach and open it again", "text": why}]
 	set_area("system", system)
-	event.emit("chat", {"failed": {"kind": "not_running", "message": why, "remedy": "restart"}})
+	event.emit("chat", {"trouble": {"kind": "not_running", "text": why, "retry_unix_ms": null, "retry_text": null,
+		"offers": [FixtureChat.offer_of("restart", "Start the coach again")]}})
 
 
 ## The words the core puts beside a snapshot's progress and adherence, for the
@@ -798,8 +795,10 @@ class FixtureChat extends Node:
 		"service": "The coach cannot be reached. Look at your connection and try again.",
 	}
 
-	const REMEDIES := {"not_installed": "install", "not_logged_in": "sign_in", "usage_limit": "wait",
-		"service": "try_again", "no_model": "choose_model", "no_plan": "check_account"}
+	## What the core offers for each, as [action, label]; a limit only passes.
+	const OFFERS := {"not_installed": ["install", "Look again"], "not_logged_in": ["sign_in", "Sign in to Claude"],
+		"service": ["try_again", "Try again"], "no_model": ["choose_model", "Choose another model"],
+		"no_plan": ["check_account", "See your Claude account"]}
 
 	## Seconds between pieces; 0 answers at once.
 	var delay := 0.05
@@ -831,9 +830,11 @@ class FixtureChat extends Node:
 			"cancel_sign_in":
 				_say.call_deferred({"sign_in_ended": {"cancelled": true}})
 			"check_status":
-				var found: Variant = {"ready": {"version": "2.1.357 (Claude Code)"}} if readiness == "ready" \
-					else {"unavailable": _failure(readiness)}
-				_say.call_deferred({"status": found})
+				var state: String = {"ready": "ready", "not_installed": "not_installed",
+					"not_logged_in": "not_signed_in"}.get(readiness, "failed")
+				_say.call_deferred({"connection": {"state": state,
+					"text": "The coach is ready." if state == "ready" else str(FAILURES[readiness]),
+					"version": "2.1.357 (Claude Code)" if state == "ready" else null}})
 			"list":
 				_say.call_deferred({"conversations": [{"id": ID, "title": "This week",
 					"started_at_unix_ms": 1797957000000, "backend_session": null}]})
@@ -868,11 +869,15 @@ class FixtureChat extends Node:
 	func _say(event: Dictionary) -> void:
 		_core.emit_signal("event", "chat", event)
 
+	static func offer_of(action: String, label: String) -> Dictionary:
+		return {"action": action, "label": label, "command": null, "about_text": null, "confirm_text": null,
+			"refused_text": null, "is_advised": false, "is_chosen": false}
+
 	func _failure(kind: String) -> Dictionary:
-		var failure := {"kind": kind, "message": FAILURES[kind], "remedy": REMEDIES[kind]}
-		if kind == "usage_limit":
-			failure.retry_at_unix_ms = 1798010000000
-		return failure
+		var limit := kind == "usage_limit"
+		return {"kind": kind, "text": FAILURES[kind], "retry_unix_ms": 1798010000000 if limit else null,
+			"retry_text": "Wed 23 Dec, 07:53" if limit else null,
+			"offers": [offer_of(OFFERS[kind][0], OFFERS[kind][1])] if kind in OFFERS else []}
 
 	func _message(speaker: String, text: String, proposals := []) -> Dictionary:
 		return {"id": "m%d" % commands.size(), "speaker": speaker, "text": text,
@@ -881,30 +886,24 @@ class FixtureChat extends Node:
 	func _answer(text: String) -> void:
 		var run := _run
 		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}}]
-		var tool := func(name_of: String, call: String, label: String, done: bool) -> Dictionary:
-			var body := {"conversation": ID, "call": call, "tool": name_of, "label": label}
-			if done:
-				body.failed = false
-				if label == "Proposing a change (waiting for you)":
-					body.label = "Proposed a change"
-			else:
-				body.done_label = "Proposed a change" if name_of == "propose" else label
-			return {"tool_finished" if done else "tool_started": body}
+		var tool := func(name_of: String, call: String, state: String, label: String, waiting: Variant = null) -> Dictionary:
+			return {"tool": {"conversation": ID, "call": call, "tool": name_of, "state": state, "text": label,
+				"waiting_text": waiting}}
 		if script_name in FAILURES:
 			events.append({"message": {"conversation": ID, "message": _message("app", FAILURES[script_name])}})
-			events.append({"failed": _failure(script_name)})
+			events.append({"trouble": _failure(script_name)})
 			events.append({"turn_ended": {"conversation": ID, "outcome": "failed", "usage": null}})
 		elif script_name != "quiet":
-			events.append(tool.call("get_calendar", "c1", "Reading your calendar", false))
-			events.append(tool.call("get_calendar", "c1", "Reading your calendar", true))
+			events.append(tool.call("get_calendar", "c1", "running", "Reading your calendar"))
+			events.append(tool.call("get_calendar", "c1", "done", "Reading your calendar"))
 			var words := ANSWER.split(" ")
 			for i in words.size():
 				events.append({"text": {"conversation": ID, "text": words[i] + (" " if i < words.size() - 1 else "")}})
-			events.append(tool.call("propose", "p1", "Proposing a change (waiting for you)", false))
+			events.append(tool.call("propose", "p1", "waiting", "Proposing a change", "Waiting for your answer"))
 			if script_name == "free":
 				events.append(func() -> void: _apply_freely())
 			if script_name != "waiting":
-				events.append(tool.call("propose", "p1", "Proposing a change (waiting for you)", true))
+				events.append(tool.call("propose", "p1", "done", "Proposed a change"))
 				events.append({"message": {"conversation": ID, "message": _message("coach", ANSWER, [FREE if script_name == "free" else PROPOSAL])}})
 				events.append({"turn_ended": {"conversation": ID, "outcome": "answered", "usage": null}})
 		for piece in events:

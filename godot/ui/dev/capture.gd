@@ -500,10 +500,8 @@ func _coach(stage: Stage, state: String) -> void:
 	await stage.frames()
 	if state in ["streaming", "stopped"]:
 		var id: String = coach.ID
-		stage.fixture.event.emit("chat", {"tool_started": {"conversation": id, "call": "c1",
-			"tool": "get_calendar", "label": "Reading your calendar"}})
-		stage.fixture.event.emit("chat", {"tool_finished": {"conversation": id, "call": "c1",
-			"tool": "get_calendar", "label": "Reading your calendar", "failed": false}})
+		stage.fixture.event.emit("chat", {"tool": {"conversation": id, "call": "c1",
+			"tool": "get_calendar", "state": "done", "text": "Reading your calendar", "waiting_text": null}})
 		stage.fixture.event.emit("chat", {"text": {"conversation": id,
 			"text": "Yes. Your last hard session was **Monday**, so the sweet-spot"}})
 	if state == "stopped":

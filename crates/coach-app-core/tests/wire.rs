@@ -221,6 +221,8 @@ fn commands() -> Vec<Command> {
         C::DeleteCourse { id: id("course") },
         C::PlanOverview { id: id("plan") },
         C::ExportPlan { id: id("plan") },
+        C::OpenPlanWeek { date: Some(last) },
+        C::ClosePlanWeek,
         C::ArchivePlan {
             id: id("plan"),
             is_archived: true,
@@ -750,6 +752,10 @@ async fn every_state_answer_and_failure_can_be_sent() {
         place: Place::World("round_hill".to_owned()),
     })
     .await;
+    ask(Command::OpenPlanWeek { date: None }).await;
+    let mut plan_week = round_trip(&app.snapshot(Area::PlanWeek));
+    shorten(&mut plan_week);
+    ask(Command::ClosePlanWeek).await;
     let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
     shorten(&mut chosen_route);
     let trainer = app.devices().latest();
@@ -843,6 +849,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     states.insert("route_map, open".to_owned(), open_map);
     states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
+    states.insert("plan_week, open".to_owned(), plan_week);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();

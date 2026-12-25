@@ -258,7 +258,7 @@ func test_an_answer_can_be_stopped() -> void:
 func test_a_proposal_waits_while_the_coach_waits() -> void:
 	var stage := await _asked("waiting")
 	var texts := stage.texts()
-	check(texts.contains("(waiting for you)…"), "the tool line says who is waited for")
+	check(texts.contains("Waiting for your answer"), "the tool line says who is waited for")
 	check(texts.contains("PROPOSED CHANGES") and texts.contains("Decline"), "with its answers")
 
 
@@ -305,3 +305,22 @@ func test_narrow_windows_keep_the_calendar_usable() -> void:
 		var days := stage.shell.find_children("*", "PanelContainer", true, false).filter(
 			func(n: Node) -> bool: return n.has_meta("date"))
 		check(days.is_empty() or days[0].size.x >= 85, "no squeeze with the coach open")
+
+
+func test_a_tool_that_waits_says_so_and_then_how_it_ended() -> void:
+	var stage := await _asked("waiting")
+	check(stage.texts().contains("Proposing a change · Waiting for your answer"), "as it waits")
+	stage = await _asked("answer")
+	check(stage.texts().contains("Proposed a change") and not stage.texts().contains("Waiting for your"),
+		"once it has returned")
+
+
+func test_a_limit_says_when_and_a_fault_of_the_service_can_be_tried_again() -> void:
+	var stage := await _asked("usage_limit")
+	check(stage.texts().contains("You can ask again after Wed 23 Dec, 07:53."), "the core's moment")
+	check(stage.find_text("Send again") != null, "and the question can go again")
+	stage = await _asked("service")
+	var before := stage.fixture.chat().commands.size()
+	check(stage.press("Try again"), "the core's offer")
+	await stage.frames(4)
+	check(stage.fixture.chat().commands.size() > before, "asked again")

@@ -132,6 +132,7 @@ mod measure;
 pub mod notices;
 pub mod offer;
 pub mod plan;
+pub mod plan_week;
 pub mod prepare;
 pub mod preview;
 pub mod proposals;

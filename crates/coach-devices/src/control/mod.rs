@@ -18,7 +18,9 @@ use coach_core::units::Watts;
 use crate::event::Reporter;
 use crate::transport::{Connection, Service, TransportError};
 
-pub use ftms::{DEFAULT_COMMAND_TIMEOUT, FtmsControl};
+pub use ftms::{
+    DEFAULT_COMMAND_TIMEOUT, FtmsControl, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN,
+};
 pub use load::{Load, ResistanceLevel};
 
 /// Why a command failed.
@@ -45,8 +47,8 @@ pub enum ControlError {
     /// No answer in time.
     #[error("the trainer did not answer in time")]
     Timeout,
-    /// Given up for a release asked for meanwhile.
-    #[error("given up: the trainer is being released")]
+    /// Given up for a release or a newer setting asked for meanwhile.
+    #[error("given up: the trainer is told something newer")]
     Overtaken,
     /// The transport failed.
     #[error(transparent)]
@@ -143,7 +145,9 @@ pub trait TrainerControl: Send + Sync {
     /// Brakes at a fixed level. Held back while paused, like a target power.
     async fn set_resistance(&self, level: ResistanceLevel) -> Result<(), ControlError>;
 
-    /// Holds a load of any kind; the last one asked for counts.
+    /// Holds a load of any kind; the last one asked for counts. While the trainer has
+    /// not answered to one, only the newest waits; those between are
+    /// [`Overtaken`](ControlError::Overtaken) and never sent.
     async fn hold(&self, load: Load) -> Result<(), ControlError> {
         match load {
             Load::Power(power) => self.set_target_power(power).await,

@@ -4,6 +4,7 @@
       "preview": {
         "blocks": [
           {
+            "is_free": false,
             "left": 0.0,
             "left_height": 0.23543689,
             "right": 0.14285713,
@@ -11,6 +12,7 @@
             "zone": 1
           },
           {
+            "is_free": false,
             "left": 0.14285713,
             "left_height": 0.2645631,
             "right": 0.17142856,
@@ -18,6 +20,7 @@
             "zone": 1
           },
           {
+            "is_free": false,
             "left": 0.17142856,
             "left_height": 0.2961165,
             "right": 0.2,
@@ -339,10 +342,24 @@
           "monday": "2026-12-07",
           "monday_date": "2026-12-07",
           "monday_text": "7 Dec",
+          "open": {
+            "about_text": null,
+            "action": "open",
+            "command": {
+              "open_plan_week": {
+                "date": "2026-12-07"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Open",
+            "refused_text": null
+          },
           "totals": {
-            "done_distance_m": 120057.75198434446,
+            "done_distance_m": 120056.03491431038,
             "done_distance_text": "120 km",
-            "done_load": 182.0911620541259,
+            "done_load": 182.08799483705525,
             "done_load_text": "182",
             "done_time": {
               "s": 14700.0,
@@ -361,10 +378,24 @@
           "monday": "2026-12-14",
           "monday_date": "2026-12-14",
           "monday_text": "14 Dec",
+          "open": {
+            "about_text": null,
+            "action": "open",
+            "command": {
+              "open_plan_week": {
+                "date": "2026-12-14"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Open",
+            "refused_text": null
+          },
           "totals": {
-            "done_distance_m": 172931.37157199273,
+            "done_distance_m": 172926.9949901792,
             "done_distance_text": "173 km",
-            "done_load": 290.17754000156947,
+            "done_load": 290.16131202273283,
             "done_load_text": "290",
             "done_time": {
               "s": 21000.0,
@@ -383,6 +414,20 @@
           "monday": "2026-12-21",
           "monday_date": "2026-12-21",
           "monday_text": "21 Dec",
+          "open": {
+            "about_text": null,
+            "action": "open",
+            "command": {
+              "open_plan_week": {
+                "date": "2026-12-21"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Open",
+            "refused_text": null
+          },
           "totals": {
             "done_distance_m": 0.0,
             "done_distance_text": "0 m",
@@ -603,6 +648,7 @@
           "normalized_power_w": null
         },
         "session": "01a29e96-9b40-7003-9ceb-d63e0afdb03a",
+        "text": "Planned 50 min, load 47 · 99 % of the efforts' time on target",
         "title": "Sweet spot 2 × 10",
         "verdict": "as_planned",
         "verdict_text": "done as planned"
@@ -936,6 +982,7 @@
                 ],
                 "blocks": [
                   {
+                    "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5971429,
                     "right": 0.24,
@@ -943,6 +990,7 @@
                     "zone": 2
                   },
                   {
+                    "is_free": false,
                     "left": 0.24,
                     "left_height": 0.8952381,
                     "right": 0.44,
@@ -950,6 +998,7 @@
                     "zone": 3
                   },
                   {
+                    "is_free": false,
                     "left": 0.44,
                     "left_height": 0.5542857,
                     "right": 0.53999996,
@@ -964,19 +1013,19 @@
                 "moved_from_text": null,
                 "notes": "",
                 "numbers": {
-                  "average_heart_rate": 140.6862287429143,
+                  "average_heart_rate": 140.68356118706237,
                   "average_heart_rate_text": "141 bpm",
-                  "distance_m": 24974.479950014902,
+                  "distance_m": 24973.964454273584,
                   "distance_text": "25 km",
                   "duration": {
                     "s": 3000.0,
                     "text": "50 min"
                   },
-                  "load": 47.2773938103997,
+                  "load": 47.276609922958045,
                   "load_text": "47",
                   "no_ftp_text": null,
                   "normalized_power_text": "158 W",
-                  "normalized_power_w": 158.20094600718852
+                  "normalized_power_w": 158.19963446864028
                 },
                 "offers": [
                   {
@@ -1031,6 +1080,7 @@
                 ],
                 "blocks": [
                   {
+                    "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5971429,
                     "right": 0.13333333,
@@ -1038,6 +1088,7 @@
                     "zone": 2
                   },
                   {
+                    "is_free": false,
                     "left": 0.13333333,
                     "left_height": 0.6628571,
                     "right": 0.93333334,
@@ -1045,6 +1096,7 @@
                     "zone": 2
                   },
                   {
+                    "is_free": false,
                     "left": 0.93333334,
                     "left_height": 0.52666664,
                     "right": 1.0,
@@ -1059,19 +1111,19 @@
                 "moved_from_text": null,
                 "notes": "",
                 "numbers": {
-                  "average_heart_rate": 136.7497221604801,
+                  "average_heart_rate": 136.74772171593688,
                   "average_heart_rate_text": "137 bpm",
-                  "distance_m": 36671.726455514014,
+                  "distance_m": 36671.260179375655,
                   "distance_text": "37 km",
                   "duration": {
                     "s": 4500.0,
                     "text": "1 h 15"
                   },
-                  "load": 52.80440513745194,
+                  "load": 52.80360022562009,
                   "load_text": "53",
                   "no_ftp_text": null,
                   "normalized_power_text": "137 W",
-                  "normalized_power_w": 136.50470657830954
+                  "normalized_power_w": 136.50366618526036
                 },
                 "offers": [
                   {
@@ -1122,9 +1174,9 @@
         "monday": "2026-12-07",
         "monday_date": "2026-12-07",
         "totals": {
-          "done_distance_m": 120057.75198434446,
+          "done_distance_m": 120056.03491431038,
           "done_distance_text": "120 km",
-          "done_load": 182.0911620541259,
+          "done_load": 182.08799483705525,
           "done_load_text": "182",
           "done_time": {
             "s": 14700.0,
@@ -1157,13 +1209,15 @@
                 ],
                 "blocks": [
                   {
+                    "is_free": false,
                     "left": 0.0,
-                    "left_height": 0.59761906,
+                    "left_height": 0.5971429,
                     "right": 0.18461539,
-                    "right_height": 0.59761906,
+                    "right_height": 0.5971429,
                     "zone": 2
                   },
                   {
+                    "is_free": false,
                     "left": 0.18461539,
                     "left_height": 0.8952381,
                     "right": 0.33846155,
@@ -1171,6 +1225,7 @@
                     "zone": 3
                   },
                   {
+                    "is_free": false,
                     "left": 0.33846155,
                     "left_height": 0.5547619,
                     "right": 0.41538462,
@@ -1185,19 +1240,19 @@
                 "moved_from_text": null,
                 "notes": "",
                 "numbers": {
-                  "average_heart_rate": 143.05103872787893,
+                  "average_heart_rate": 143.04539625545013,
                   "average_heart_rate_text": "143 bpm",
-                  "distance_m": 32844.72877197664,
+                  "distance_m": 32843.48348681876,
                   "distance_text": "33 km",
                   "duration": {
                     "s": 3900.0,
                     "text": "1 h 05"
                   },
-                  "load": 64.37484851665256,
+                  "load": 64.370621312215,
                   "load_text": "64",
                   "no_ftp_text": null,
                   "normalized_power_text": "162 W",
-                  "normalized_power_w": 161.9019343428113
+                  "normalized_power_w": 161.8966185725479
                 },
                 "offers": [
                   {
@@ -1254,6 +1309,7 @@
                 ],
                 "blocks": [
                   {
+                    "is_free": false,
                     "left": 0.0,
                     "left_height": 0.5,
                     "right": 0.13333333,
@@ -1261,6 +1317,7 @@
                     "zone": 2
                   },
                   {
+                    "is_free": false,
                     "left": 0.13333333,
                     "left_height": 0.6595238,
                     "right": 0.93333334,
@@ -1268,6 +1325,7 @@
                     "zone": 2
                   },
                   {
+                    "is_free": false,
                     "left": 0.93333334,
                     "left_height": 0.6,
                     "right": 1.0,
@@ -1357,9 +1415,9 @@
         "monday": "2026-12-14",
         "monday_date": "2026-12-14",
         "totals": {
-          "done_distance_m": 172931.37157199273,
+          "done_distance_m": 172926.9949901792,
           "done_distance_text": "173 km",
-          "done_load": 290.17754000156947,
+          "done_load": 290.16131202273283,
           "done_load_text": "290",
           "done_time": {
             "s": 21000.0,

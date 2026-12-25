@@ -45,7 +45,8 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
-    prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync, worlds,
+    plan_week, prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync,
+    worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -282,7 +283,8 @@ impl Core {
                 self.notice(error.to_string());
             }
         }
-        if is_any(&[Profile, Bikes, Calendar, Rides, Proposals]) {
+        // Virtual gears decide which tests can be ridden.
+        if is_any(&[Profile, Bikes, Calendar, Rides, Proposals, Settings]) {
             self.show(&states.rider, |reader| rider::load(self, reader));
         }
         if is_any(&[Bikes]) {
@@ -302,6 +304,7 @@ impl Core {
         }
         if is_any(&[Calendar, Rides, Profile]) {
             self.show(&states.plan, |reader| plan::load(self, reader));
+            plan_week::refresh(self);
         }
         if is_any(&[Rides]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));

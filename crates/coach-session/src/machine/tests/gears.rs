@@ -432,7 +432,7 @@ fn an_interrupted_ride_goes_on_in_its_gear() -> TestResult {
 /// one before.
 #[test]
 fn an_answer_to_the_road_before_does_not_let_the_load_rise() -> TestResult {
-    let climb = |answers_the_old: bool| -> Result<f32, Box<dyn core::error::Error>> {
+    let climb = |to_the_old: Option<Reply>| -> Result<f32, Box<dyn core::error::Error>> {
         let mut ride = Ride::new(hills()?, geared(ShiftMode::Synchro))?;
         ride.bench.command(RideCommand::Start);
         ride.run(30);
@@ -443,8 +443,8 @@ fn an_answer_to_the_road_before_does_not_let_the_load_rise() -> TestResult {
         }
         ride.run(2);
         assert!(ride.bench.given > number, "a new road was told");
-        if answers_the_old {
-            ride.bench.answer_to(number, old, Reply::Done(None));
+        if let Some(reply) = to_the_old {
+            ride.bench.answer_to(number, old, reply);
         }
         ride.run(3);
         match last_road(&ride.bench)? {
@@ -452,7 +452,10 @@ fn an_answer_to_the_road_before_does_not_let_the_load_rise() -> TestResult {
             other => Err(format!("{other:?}").into()),
         }
     };
-    assert_eq!(climb(true)?.to_bits(), climb(false)?.to_bits());
+    let unheard = climb(None)?.to_bits();
+    for reply in [Reply::Done(None), Reply::Kept] {
+        assert_eq!(climb(Some(reply))?.to_bits(), unheard);
+    }
     Ok(())
 }
 

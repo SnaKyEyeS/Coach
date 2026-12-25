@@ -18,6 +18,7 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plan_week::is_about_plan;
 use crate::reply::{Reply, Watch};
 use crate::sync;
 use crate::view::format::day;
@@ -95,6 +96,9 @@ pub struct ProposalCard {
     pub status_text: String,
     /// What it is about, each once.
     pub topics: Vec<ProposalTopic>,
+    /// Whether it concerns the plan that is followed: that itself, its sessions or workouts, a
+    /// session put into its time, or another plan.
+    pub is_about_plan: bool,
     /// What the rider said to it.
     pub answer: String,
     /// Why the app closed it before the rider answered, such as "replaced by a newer
@@ -285,6 +289,8 @@ pub(crate) fn card(
             topics.push(topic);
         }
     }
+    // What cannot be read now is not said to.
+    let is_about_plan = is_about_plan(core, reader, &draft.changes).unwrap_or(false);
     let offers = match (status, &obstacle) {
         (ProposalStatus::Pending, _) => vec![
             Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id }),
@@ -340,6 +346,7 @@ pub(crate) fn card(
         status: *status,
         status_text: status_text(*status, decision.as_ref()),
         topics,
+        is_about_plan,
         answer: decision
             .as_ref()
             .map(|decision| decision.note.clone())

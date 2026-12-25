@@ -27,6 +27,8 @@ pub struct Stretch {
     pub duration: Duration,
     /// Power in watts at its start and its end, if there is one.
     pub watts: Option<(f64, f64)>,
+    /// It has no target on purpose: the rider chooses his power.
+    pub is_free: bool,
 }
 
 /// One stretch as a block. Positions and heights are fractions of the strip.
@@ -40,8 +42,11 @@ pub struct Block {
     pub left_height: f32,
     /// Height of the right side.
     pub right_height: f32,
-    /// Zone of its mean power; none for a free ride.
+    /// Zone of its mean power; none for a free stretch, or if no power was measured.
     pub zone: Option<ZoneNumber>,
+    /// It has no target on purpose, and is no rest: the rider chooses his power there. Its
+    /// height says nothing then. Never so of what was ridden, which has its power.
+    pub is_free: bool,
 }
 
 /// The power, as a share of FTP, that reaches the top of the strip: that of the tallest
@@ -81,6 +86,7 @@ pub fn blocks(stretches: &[Stretch], ftp: Watts, zones: &PowerZones) -> Vec<Bloc
                 left_height: (from / top) as f32,
                 right_height: (to / top) as f32,
                 zone: mean.and_then(|watts| power_zone(zones, watts, ftp)),
+                is_free: stretch.is_free,
             }
         })
         .collect()
@@ -95,6 +101,7 @@ mod tests {
     fn stretch(seconds: u64, watts: Option<(f64, f64)>) -> Stretch {
         Stretch {
             duration: Duration::from_secs(seconds),
+            is_free: watts.is_none(),
             watts,
         }
     }

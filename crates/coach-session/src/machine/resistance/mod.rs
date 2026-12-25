@@ -34,7 +34,7 @@ const SUDDEN_SHELTER: f64 = 0.05;
 /// the next one. More of it does wait for a trainer that has not answered yet: until then the
 /// load does not rise.
 fn is_sudden(road: RoadLoad, before: f64, is_pending: bool) -> bool {
-    let change = road.shelter - before;
+    let change = road.shelter() - before;
     change >= SUDDEN_SHELTER || (change <= -SUDDEN_SHELTER && !is_pending)
 }
 
@@ -74,7 +74,7 @@ pub(super) enum Decision {
 #[derive(Debug, Clone)]
 pub(super) enum Resistance {
     Erg(Box<Erg>),
-    Direct(Direct),
+    Direct(Box<Direct>),
     Geared(Box<Geared>),
     None,
 }
@@ -93,7 +93,7 @@ impl Resistance {
         let geared = |road, gears| Geared::new(road, gears, riding, now);
         let road = |wish| match gears.clone() {
             Some(gears) => Self::Geared(Box::new(geared(direct(Scale::Slope, wish), gears))),
-            None => Self::Direct(direct(Scale::Slope, wish)),
+            None => Self::Direct(Box::new(direct(Scale::Slope, wish))),
         };
         Ok(match *source {
             ResistanceSource::Workout(_) => {
@@ -104,7 +104,7 @@ impl Resistance {
             ResistanceSource::Slope(gradient) => road(Some(gradient.0)),
             ResistanceSource::Course => road(None),
             ResistanceSource::Level(level) => {
-                Self::Direct(direct(Scale::Level, Some(level.as_percent())))
+                Self::Direct(Box::new(direct(Scale::Level, Some(level.as_percent()))))
             }
             ResistanceSource::None => Self::None,
         })
@@ -234,6 +234,16 @@ impl Resistance {
             .unwrap_or_default()
     }
 
+    /// The power that counts for the ride, whichever meter it is from.
+    pub(super) fn effort(&mut self, watts: Watts, at: Instant) {
+        if let Self::Direct(direct) = self {
+            direct.effort(watts, at);
+        }
+        if let Some(geared) = self.all_gears() {
+            geared.gears.effort(watts, at);
+        }
+    }
+
     /// The power that counts for the ride, from the meter that was chosen.
     pub(super) fn ride_power(&mut self, watts: Watts, at: Instant) {
         if let Some(geared) = self.all_gears() {
@@ -243,6 +253,9 @@ impl Resistance {
 
     /// The cadence that counts for the ride.
     pub(super) fn ride_cadence(&mut self, rpm: Rpm, at: Instant) {
+        if let Self::Direct(direct) = self {
+            direct.cadence(rpm, at);
+        }
         if let Some(geared) = self.all_gears() {
             geared.gears.cadence(rpm, at);
         }
@@ -251,7 +264,7 @@ impl Resistance {
     /// The speed of the trainer's wheel.
     pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
         if let Self::Direct(direct) = self {
-            direct.trainer_speed(speed);
+            direct.trainer_speed(speed, at);
         }
         if let Some(geared) = self.all_gears() {
             geared.gears.trainer_speed(speed, at);
@@ -339,5 +352,24 @@ impl Resistance {
             Self::Geared(geared) => geared.alerts(now, alerts),
             Self::None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Relief waits for nothing, and more wind for a trainer that has not answered: the load
+    /// could not rise, and the time that it earns meanwhile would be spent for nothing.
+    #[test]
+    fn a_sudden_wind_waits_only_for_an_answer() {
+        let sudden = |shelter: f64, is_pending| {
+            is_sudden(RoadLoad::new(GradePercent(0.0), shelter), 0.35, is_pending)
+        };
+        assert!(sudden(0.41, false) && sudden(0.41, true));
+        assert!(sudden(0.29, false) && !sudden(0.29, true));
+        assert!(!sudden(0.32, false) && !sudden(0.38, false));
+        // What is no number is no shelter, and that is a change.
+        assert!(sudden(f64::NAN, false));
     }
 }

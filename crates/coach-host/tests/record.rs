@@ -639,5 +639,5 @@ async fn the_recordings_are_what_the_host_says() {
         }
     }
     assert_eq!(names.len(), 11, "{names:?}");
-    assert_eq!(areas.len(), 31, "{areas:?}");
+    assert_eq!(areas.len(), 32, "{areas:?}");
 }

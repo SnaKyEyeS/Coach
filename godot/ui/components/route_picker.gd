@@ -2,7 +2,7 @@ class_name RoutePicker
 extends Picker
 ## Which route to ride in the chosen world, or without one: the routes on the
 ## left, the selected one on the right. Without a world the rider's own are
-## among them; he imports a GPX file at the foot of the list and removes one
+## among them; he imports GPX files at the foot of the list and removes one
 ## with the core's offer, which asks first.
 
 const LIST := 330.0
@@ -15,6 +15,7 @@ var _remove: MarginContainer
 ## The routes there were, so that an imported one is selected when it comes.
 var _known: Array = []
 var file_dialog: FileDialog
+var _imports := ImportRun.new()
 
 
 func _init(in_shell: Shell) -> void:
@@ -67,7 +68,7 @@ func compose(_place: Variant) -> void:
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := UI.vbox(8, [list])
 	if none:
-		var bring := UI.button("Import a GPX file…", "", ask_for_file)
+		var bring := UI.button("Import GPX files…", "", ask_for_file)
 		bring.disabled = not shell.is_ready_for_commands()
 		left.add_child(bring)
 	else:
@@ -171,18 +172,17 @@ func steps(key: Key) -> int:
 	return 0
 
 
-## The computer's own file dialog, for a GPX file.
+## The computer's own file dialog, for GPX files.
 func ask_for_file() -> void:
 	if file_dialog == null:
-		file_dialog = UI.file_dialog("Import a GPX file",
-			PackedStringArray(["*.gpx, *.GPX ; GPX routes"]), import_file)
+		file_dialog = UI.files_dialog("Import GPX files",
+			PackedStringArray(["*.gpx, *.GPX ; GPX routes"]), import_files)
 		add_child(file_dialog)
 	file_dialog.popup_centered(Vector2i(800, 560))
 
 
-func import_file(path: String) -> void:
-	var proxy := core
-	var result: Dictionary = await proxy.act("import_file", {"path": path})
-	if not result.get("ok", false):
-		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The file could not be imported.")))
+## Each file is one command of the core's; a refused one is said in a notice with
+## its name, and the last route to come in is the one selected.
+func import_files(paths: PackedStringArray) -> void:
+	_imports.says_every_refusal = true
+	_imports.start(core, paths)

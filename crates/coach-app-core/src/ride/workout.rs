@@ -107,9 +107,13 @@ pub(super) fn target_text(ride: &RideSnapshot, step: &Step) -> String {
 }
 
 fn stretches(ride: &RideSnapshot) -> Vec<Stretch> {
-    let stretch = |step: &Step| Stretch {
-        duration: step.length(),
-        watts: aims(ride, step).map(|(from, to)| (from.as_f64(), to.as_f64())),
+    let stretch = |step: &Step| {
+        let watts = aims(ride, step).map(|(from, to)| (from.as_f64(), to.as_f64()));
+        Stretch {
+            duration: step.length(),
+            watts,
+            is_free: watts.is_none(),
+        }
     };
     ride.steps.iter().map(stretch).collect()
 }

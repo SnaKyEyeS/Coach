@@ -364,10 +364,7 @@ fn the_pedals_feel_the_road_through_the_gear() {
                     speed: gear.ratio() * config.circumference / config.development,
                     trim: 1.0,
                 };
-                let load = RoadLoad {
-                    gradient: GradePercent(grade),
-                    shelter,
-                };
+                let load = RoadLoad::new(GradePercent(grade), shelter);
                 let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config);
                 let wheel = turns * config.development;
                 let trainer = force(&told, wheel, config.trainer_mass) * wheel;
@@ -722,13 +719,13 @@ proptest! {
             if mode == ShiftMode::Manual {
                 gears.shift_front(by);
             }
-            let load = RoadLoad { gradient: GradePercent(grade), shelter };
+            let load = RoadLoad::new(GradePercent(grade), shelter);
             let on = Riding { load, is_light, is_pending: false };
             let road = gears.road(on, now);
             let speed = f64::from(rpm) / 60.0 * gears.development();
             let rise = force(&road, speed, 80.0) - force(&last, speed, 80.0);
             prop_assert!(road.grade.0.is_finite());
-            let most = MOST / speed.max(SLOW);
+            let most = MOST / speed.max(6.0);
             prop_assert!(rise <= most, "{rise} N at {speed} m/s");
             last = road;
         }

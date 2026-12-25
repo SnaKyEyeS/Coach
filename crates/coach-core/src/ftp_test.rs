@@ -27,11 +27,10 @@
 //! # What the long test needs from a trainer
 //!
 //! In its 20 minutes the rider chooses the power, so the trainer must resist without a
-//! target. A free-ride step releases the trainer (decision 61), and with one gear there
-//! is then next to nothing to push against. So **it cannot be ridden well yet** on a
-//! trainer with a single cog (decision 225). A slope set by the rider would do, as it does
-//! in a free ride, and virtual gears would do better; neither exists inside a workout. The
-//! ramp is ridden in ERG mode and needs none of this.
+//! target. With virtual gears a free step is a road, flat unless the ride goes along one with
+//! hills, on which he shifts as in a free ride. Without them such a step releases the trainer
+//! (decision 61) and there is next to nothing to push against, so then **it is not ridden**.
+//! The ramp is ridden in ERG mode and needs none of this.
 
 use core::ops::Range;
 use core::time::Duration;
@@ -60,8 +59,8 @@ struct Protocol {
     tag: &'static str,
     name: &'static str,
     description: &'static str,
-    /// Why it cannot be ridden, if it cannot.
-    unavailable: Option<&'static str>,
+    /// Why it cannot be ridden without virtual gears, if it cannot.
+    needs_gears: Option<&'static str>,
     stages: &'static [Stage],
     /// Which of the stages is measured.
     counted: usize,
@@ -107,7 +106,7 @@ static RAMP: Protocol = Protocol {
                   target, which rises every minute. Keep pedalling until you can no longer hold \
                   your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % \
                   of your best minute.",
-    unavailable: None,
+    needs_gears: None,
     stages: &[
         Stage::Steps(1, &[Piece(300, Power::Steady(46.0), "Warm-up")]),
         Stage::Rising {
@@ -132,10 +131,10 @@ static TWENTY_MINUTES: Protocol = Protocol {
                   holds the targets around it, but none during the 20 minutes: there you choose \
                   the power with cadence and gears. FTP is taken as 95 % of your 20-minute \
                   average.",
-    unavailable: Some(
-        "The 20-minute test cannot be ridden here yet: in its 20 minutes you choose the power \
-         yourself, and without virtual gears the trainer gives you nothing to push against. Ride \
-         the ramp test instead.",
+    needs_gears: Some(
+        "The 20-minute test needs virtual gears: in its 20 minutes you choose the power yourself, \
+         and without them the trainer gives you nothing to push against. Turn them on in the \
+         settings, or ride the ramp test.",
     ),
     stages: &[
         Stage::Steps(1, &[Piece(900, Power::Ramp(50.0, 75.0), "Warm-up")]),
@@ -228,6 +227,12 @@ impl FtpProtocol {
         Self::ALL.into_iter().find(has).unwrap_or_default()
     }
 
+    /// Its value there.
+    #[must_use]
+    pub fn setting(self) -> &'static str {
+        self.data().key
+    }
+
     /// The tag its workout is known by, also when a plan uses it.
     #[must_use]
     pub fn tag(self) -> &'static str {
@@ -253,11 +258,11 @@ impl FtpProtocol {
         self.data().description
     }
 
-    /// Why it cannot be ridden, in words; `None` if it can. See "What the long test
+    /// Why it cannot be ridden, with virtual gears or without, in words; `None` if it can. See "What the long test
     /// needs from a trainer" above.
     #[must_use]
-    pub fn unavailable(self) -> Option<&'static str> {
-        self.data().unavailable
+    pub fn unavailable(self, has_gears: bool) -> Option<&'static str> {
+        self.data().needs_gears.filter(|_| !has_gears)
     }
 
     /// The FTP to ride it by as long as the rider's is not known. The ramp rises until he
@@ -374,6 +379,9 @@ mod tests {
         assert_eq!(length, Duration::from_secs(71 * 60));
         assert_eq!(FtpProtocol::TwentyMinutes.counted_steps(), 10..11);
         assert_eq!(FtpProtocol::TwentyMinutes.gives_up(), None);
+        assert_eq!(FtpProtocol::TwentyMinutes.unavailable(true), None);
+        assert!(FtpProtocol::TwentyMinutes.unavailable(false).is_some());
+        assert_eq!(FtpProtocol::Ramp.unavailable(false), None);
     }
 
     #[test]

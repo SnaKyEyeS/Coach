@@ -398,6 +398,25 @@ pub struct AgainstPlan {
     pub verdict: PlanVerdict,
     /// That in words: "done as planned", "done, 2 of 3 efforts".
     pub verdict_text: String,
+    /// What was planned, and how close he came to it, in a line: "Planned 1 h 05, load 66 ·
+    /// 97 % of the efforts' time on target". What is not known is left out; empty if nothing
+    /// is.
+    pub text: String,
+}
+
+/// The line under a ride that fulfilled a session.
+fn planned_text(planned: &CardNumbers, on_target: Option<f64>) -> String {
+    let duration = planned.duration.as_ref().map(|span| span.text.clone());
+    let load = planned
+        .load_text
+        .as_ref()
+        .map(|load| format!("load {load}"));
+    let numbers: Vec<String> = duration.into_iter().chain(load).collect();
+    let numbers = (!numbers.is_empty()).then(|| format!("Planned {}", numbers.join(", ")));
+    let on_target =
+        on_target.map(|share| format!("{:.0} % of the efforts' time on target", share * 100.0));
+    let parts: Vec<String> = numbers.into_iter().chain(on_target).collect();
+    parts.join(" · ")
 }
 
 /// How a ride met its session. The first that fits, in this order.
@@ -867,6 +886,8 @@ pub(crate) fn review(
         AgainstPlan {
             session: session.id,
             title: session.data.title,
+            // A test is no matter of targets met.
+            text: planned_text(&planned, figures.on_target.filter(|_| test.is_none())),
             planned,
             verdict,
             verdict_text,

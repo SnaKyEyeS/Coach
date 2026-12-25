@@ -94,6 +94,13 @@ static func plan(core: Node) -> PlanState:
 	return null if from.is_empty() else PlanState.new(from)
 
 
+## The week that is open.
+## Null before the core has said it.
+static func plan_week(core: Node) -> PlanWeekState:
+	var from: Dictionary = core.object("plan_week")
+	return null if from.is_empty() else PlanWeekState.new(from)
+
+
 ## Before the ride.
 ## Null before the core has said it.
 static func preparation(core: Node) -> PreparationState:
@@ -771,8 +778,10 @@ class ReviewStage:
 ## Which page a ride has before it, in the words of `choose`. There are few of them, and what
 ## makes the ride hard is not among them: that is `KindWord`.
 class RidePage:
-	## A workout with targets, an FTP test among them.
+	## A workout with targets.
 	const WORKOUT := "workout"
+	## An FTP test: which one is chosen there.
+	const FTP_TEST := "ftp_test"
 	## A ride without targets, along whatever road.
 	const FREE := "free"
 	## A race against simulated riders.
@@ -943,6 +952,12 @@ class AgainstPlan:
 		get:
 			return raw["verdict_text"]
 
+	## What was planned, and how close he came to it, in a line: "Planned 1 h 05, load 66 · 97 % of
+	## the efforts' time on target". What is not known is left out; empty if nothing is.
+	var text: String:
+		get:
+			return raw["text"]
+
 
 ## What comes at some distance.
 class Ahead:
@@ -1078,11 +1093,18 @@ class Block:
 		get:
 			return raw["right_height"]
 
-	## Zone of its mean power; none for a free ride. An int, or null.
+	## Zone of its mean power; none for a free stretch, or if no power was measured. An int, or
+	## null.
 	var zone: Variant:
 		get:
 			var value: Variant = raw["zone"]
 			return null if value == null else int(value)
+
+	## It has no target on purpose, and is no rest: the rider chooses his power there. Its height
+	## says nothing then. Never so of what was ridden, which has its power.
+	var is_free: bool:
+		get:
+			return raw["is_free"]
 
 
 ## A session, a ride, or both in one, as the calendar shows it.
@@ -1461,8 +1483,8 @@ class ChosenRide:
 		get:
 			return raw["kind_text"]
 
-	## Which page it has before it: that of a workout, of a free ride, or of a race. A word of
-	## `RidePage`.
+	## Which page it has before it: that of a workout, of an FTP test, of a free ride, or of a race.
+	## A word of `RidePage`.
 	var page: String:
 		get:
 			return raw["page"]
@@ -3978,6 +4000,49 @@ class Offer:
 			return raw["is_chosen"]
 
 
+## A week of the plan with its days.
+class OpenWeek:
+	extends Read
+
+	## Its Monday. A day, "2026-12-25".
+	var monday_date: String:
+		get:
+			return raw["monday_date"]
+
+	## Which one: "This week", or its days: "15 Mar to 21 Mar".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## Where in the plan: "Week 15 of 17".
+	var place_text: String:
+		get:
+			return raw["place_text"]
+
+	## The phase it is of; none between two. A text, or null.
+	var phase_name: Variant:
+		get:
+			return raw["phase_name"]
+
+	## What that is for. A text, or null.
+	var phase_notes: Variant:
+		get:
+			return raw["phase_notes"]
+
+	## Its days with their sessions and rides, as in the calendar.
+	var days: Array[Day]:
+		get:
+			var all: Array[Day] = []
+			for one: Dictionary in raw["days"]:
+				all.append(Day.new(one))
+			return all
+
+	## What it adds up to.
+	var totals: WeekTotals:
+		get:
+			return WeekTotals.new(raw["totals"])
+
+
 ## A test that was ridden.
 class PastTest:
 	extends Read
@@ -4300,6 +4365,22 @@ class PlanWeek:
 		get:
 			return WeekTotals.new(raw["totals"])
 
+	## Shows its days: see `PlanWeekState`.
+	var open: Offer:
+		get:
+			return Offer.new(raw["open"])
+
+
+## The week that is open.
+class PlanWeekState:
+	extends Read
+
+	## It; none if none is. May be null.
+	var week: OpenWeek:
+		get:
+			var value: Variant = raw["week"]
+			return OpenWeek.new(value) if value is Dictionary else null
+
 
 ## Before the ride.
 class PreparationState:
@@ -4362,8 +4443,17 @@ class PreparationState:
 				all.append(Offer.new(one))
 			return all
 
-	## The ways into a ride, for any screen: the session that is next, a free ride, a workout to
-	## choose.
+	## The FTP tests to choose from, each with its length and what it is like, on the page of one;
+	## empty on every other.
+	var test_offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["test_offers"]:
+				all.append(Offer.new(one))
+			return all
+
+	## The ways into a ride, for any screen: the session that is next, a free ride, an FTP test, a
+	## workout to choose.
 	var ride_offers: Array[Offer]:
 		get:
 			var all: Array[Offer] = []
@@ -4592,6 +4682,12 @@ class ProposalCard:
 	var topics: Array:
 		get:
 			return raw["topics"]
+
+	## Whether it concerns the plan that is followed: that itself, its sessions or workouts, a
+	## session put into its time, or another plan.
+	var is_about_plan: bool:
+		get:
+			return raw["is_about_plan"]
 
 	## What the rider said to it.
 	var answer: String:
@@ -5009,13 +5105,15 @@ class RaceSetup:
 				all.append(Offer.new(one))
 			return all
 
-	## How many attacks are planned that take place on this road.
-	var attack_count: int:
+	## How many attacks are planned that take place on this road; none if it cannot be read. An int,
+	## or null.
+	var attack_count: Variant:
 		get:
-			return int(raw["attack_count"])
+			var value: Variant = raw["attack_count"]
+			return null if value == null else int(value)
 
-	## That in words: "2 planned".
-	var attack_count_text: String:
+	## That in words: "2 planned". A text, or null.
+	var attack_count_text: Variant:
 		get:
 			return raw["attack_count_text"]
 
