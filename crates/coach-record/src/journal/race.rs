@@ -4,6 +4,7 @@
 //! A rider is a number here: 0 is the person on the trainer, 1 the first bot of
 //! [`RaceRecord::bots`], and so on.
 
+use coach_core::course::ORDINARY_ROAD;
 use coach_core::physics::RidingParameters;
 use coach_core::race::events::{Event, EventKind};
 use coach_core::race::hold::Stance;
@@ -24,6 +25,10 @@ pub struct RaceRecord {
     pub seed: u32,
     /// Where it ends, in metres from the beginning of the course, every lap counted.
     pub finish_m: f64,
+    /// The width of its road, in metres. A journal without it is of a race from before roads
+    /// had one, when all were ridden on 6 m.
+    #[serde(default = "ordinary_road_m")]
+    pub road_width_m: f64,
     /// To know the course by.
     pub course_digest: u64,
     /// Where the person started, in metres from the beginning of the course. His place at any
@@ -33,6 +38,10 @@ pub struct RaceRecord {
     pub rider: BicycleRecord,
     /// The others.
     pub bots: Vec<RaceBotRecord>,
+}
+
+fn ordinary_road_m() -> f64 {
+    ORDINARY_ROAD.0
 }
 
 /// A rider on his bicycle, as the simulation takes them.
@@ -243,6 +252,7 @@ impl From<&RaceRecord> for ResolvedRace {
         Self {
             seed: record.seed,
             finish_m: record.finish_m,
+            road_width_m: record.road_width_m,
             bots: bots.collect(),
         }
     }

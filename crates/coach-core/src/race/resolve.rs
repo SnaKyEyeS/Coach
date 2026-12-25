@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::lane::{Lane, NARROWEST_M};
 use super::laps::Laps;
 use super::plan::{Attack, BotPlan, GroupPlan, Level, Order, RacePlan, Spread, Style};
 use super::road::line_up_m;
@@ -17,6 +18,8 @@ pub struct ResolvedRace {
     pub seed: u32,
     /// Where it ends, in metres from the start, every lap counted.
     pub finish_m: f64,
+    /// The width of its road, in metres.
+    pub road_width_m: f64,
     /// Who takes part besides the rider: those named one by one, then the groups.
     pub bots: Vec<ResolvedBot>,
 }
@@ -56,7 +59,7 @@ impl RacePlan {
     /// Everything that is wrong with it, by itself ([`Validate`]), with the rider's
     /// figures, or on this course: laps of a course that does not repeat, a climb it does
     /// not have, an attack that does not start before the finish, a race no longer than the
-    /// rows at its start.
+    /// rows at its start, a road too narrow for one.
     pub fn resolve(
         &self,
         rider_ftp: Watts,
@@ -96,6 +99,12 @@ impl RacePlan {
                  {rows_m:.0} m"
             ),
         );
+        let road_width_m = course.road_width().0;
+        report.ensure(
+            Lane::is_enough(road_width_m),
+            "road",
+            format!("is {road_width_m} m wide, and a race needs {NARROWEST_M} m"),
+        );
         let mut bots = Vec::new();
         report.field("bots", |report| {
             for (index, bot) in self.bots.iter().enumerate() {
@@ -113,6 +122,7 @@ impl RacePlan {
         Ok(ResolvedRace {
             seed: self.seed,
             finish_m,
+            road_width_m,
             bots,
         })
     }

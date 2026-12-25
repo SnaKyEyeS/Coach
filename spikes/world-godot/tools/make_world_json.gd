@@ -1,7 +1,8 @@
 extends SceneTree
 ## Writes each world's `world.json`, the descriptor the application core reads
 ## (.plans/app-core-2026-12-24.md, "Worlds"): id, name, description, the route
-## file, the lap's length and climb as the route itself gives them, the world's
+## file, the lap's length and climb as the route itself gives them, the width of
+## the road as it is drawn ("road_width_m"), the world's
 ## PANEL_COLOUR (the app's panels over it), its picture.webp, if it has one, its
 ## PLAN_PLACES as "landmarks": [{"name", "at_m"}] and its ANCHOR as "anchor":
 ## {"place", "lat", "lon"}, the real place the start of the route sits at, the
@@ -47,6 +48,7 @@ func _init() -> void:
 			"route": world.route_path().get_file(),
 			"length_m": roundi(route.length),
 			"climb_m": roundi(_climb(route)),
+			"road_width_m": _road_width(world, route),
 		}
 		if route.data.has("landmarks"):
 			card["landmarks"] = route.data.landmarks.map(func(e: Dictionary) -> Dictionary:
@@ -79,6 +81,36 @@ func _init() -> void:
 			FileAccess.open(path, FileAccess.WRITE).store_string(text)
 			print("wrote %s: %d m, %d m of climbing" % [id, card.length_m, card.climb_m])
 	quit(1 if stale and check else 0)
+
+
+## The width of the road where it is narrowest, in metres to a decimal: of the
+## mesh that the world draws, as far as it lies above the verge (its rim is
+## tucked under that). A race is ridden on so much road, and riders have to get
+## by where it is narrowest, wherever that is.
+func _road_width(world: World, route: Route) -> float:
+	var land := world.make_land(route)
+	var drawn := Node3D.new()
+	world.make_terrain(land)._road(drawn)
+	var least := INF
+	for piece: MeshInstance3D in drawn.get_children():
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var places: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]  # m across, m along
+		var width := 0.0
+		for i in range(1, points.size()):
+			var s := places[i].y
+			if places[i - 1].y != s:  # the next cross-section
+				least = minf(least, width)
+				width = 0.0
+				continue
+			var verge := land.profile(0.0, s, 1.0)
+			var from := points[i - 1].y - verge
+			var to := points[i].y - verge
+			var above := 1.0 if minf(from, to) >= 0.0 else clampf(maxf(from, to) / absf(to - from), 0.0, 1.0)
+			width += above * (places[i].x - places[i - 1].x)
+		least = minf(least, width)
+	drawn.free()
+	return snappedf(least, 0.1)
 
 
 ## A constant of the world's script or of the kit it extends.

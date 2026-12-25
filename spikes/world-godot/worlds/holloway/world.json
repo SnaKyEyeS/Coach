@@ -5,6 +5,7 @@
 	"route": "route.json",
 	"length_m": 11168,
 	"climb_m": 165,
+	"road_width_m": 3.0,
 	"panel_colour": "#13241b",
 	"picture": "picture.webp",
 	"landmarks": [

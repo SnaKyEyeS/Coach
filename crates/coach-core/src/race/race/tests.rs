@@ -8,6 +8,7 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::race::lane::NARROWEST_M;
 use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
 use crate::race::shelter::BICYCLE_LENGTH;
 use crate::units::Metres;
@@ -162,8 +163,9 @@ proptest! {
         riding in any_riding(),
         cuts in prop::collection::vec(1_u64..700, 1..8),
         saved_at in any::<prop::sample::Index>(),
+        width_m in prop::sample::select(&[6.0, 3.0, NARROWEST_M, 10.0]),
     ) {
-        let course = hill();
+        let course = hill().on_a_road_of(Metres(width_m));
         let mut whole = start(&plan, &course);
         let mut cut = start(&plan, &course);
         let saved_at = saved_at.index(riding.len());
@@ -197,6 +199,7 @@ proptest! {
                 prop_assert!(value.is_finite());
             }
             prop_assert!((0.0..=22.0).contains(&view.speed));
+            prop_assert!(Lane::of(width_m).has(view.place.aside_m));
         }
         let human = whole.human();
         prop_assert!(human.gradient.0.is_finite() && human.shelter.is_finite());
@@ -517,6 +520,14 @@ fn everybody_takes_his_turn_in_the_wind() {
     assert!(together > 90 && 7 * idle < together, "{idle} of {together}");
 }
 
+/// These seeds on an ordinary road, and again on a lane as the worlds have it.
+fn on_a_road_and_on_a_lane(
+    seeds: impl Iterator<Item = u32> + Clone,
+) -> impl Iterator<Item = (u32, f64)> {
+    let widths = [6.0, 3.0].into_iter();
+    widths.flat_map(move |width_m| seeds.clone().map(move |seed| (seed, width_m)))
+}
+
 /// Nobody gets stuck behind another, or behind one who does not ride: on a level road all are
 /// soon faster than walking and stay so, and all come home. `examples/races` looks at
 /// thousands of races, rows `crawl-few` to `crawl-many`.
@@ -526,7 +537,7 @@ fn nobody_crawls() {
     const LONGEST: u32 = 5;
     // Those after the first ones got stuck before 2026-12-24.
     let stuck = [125, 173, 266, 1179, 1380, 1397, 1444, 1940];
-    for seed in (0..24).chain(stuck) {
+    for (seed, width_m) in on_a_road_and_on_a_lane((0..24).chain(stuck)) {
         let count = [2, 3, 4, 5, 5, 8, 11, 20][seed as usize % 8];
         // One who never starts, one who is slow, and one who does what his wheel takes.
         let rides = |race: &Race| match seed / 8 % 3 {
@@ -538,7 +549,8 @@ fn nobody_crawls() {
                 .map_or(230.0, |wheel| wheel.power_w)
                 .min(500.0),
         };
-        let mut race = equal(seed, count, &road(&[(2500.0, 0.0)]));
+        let course = road(&[(2500.0, 0.0)]).on_a_road_of(Metres(width_m));
+        let mut race = equal(seed, count, &course);
         let mut slow = vec![0; count + 1];
         for second in 0..500 {
             race.advance(Watts(rides(&race) as i16), SECOND);
@@ -546,13 +558,16 @@ fn nobody_crawls() {
                 let speed = rider.bike.state().speed_mps;
                 let is_slow = second > 60 && rider.finished_s.is_none() && speed < 4.0;
                 *slow = if is_slow { *slow + 1 } else { 0 };
-                assert!(*slow <= LONGEST, "seed {seed}, {count} bots, {second} s");
+                assert!(
+                    *slow <= LONGEST,
+                    "seed {seed}, {width_m} m, {count} bots, {second} s"
+                );
             }
         }
         let bots = &race.state.riders[1..];
         assert!(
             bots.iter().all(|bot| bot.finished_s.is_some()),
-            "seed {seed}, {count} bots"
+            "seed {seed}, {width_m} m, {count} bots"
         );
     }
 }
@@ -588,14 +603,15 @@ fn nobody_waits_behind_one_who_stops() {
     ];
     // In those after the first ones somebody waited for up to 41 s before 2026-12-25.
     let stuck = [44, 70, 107, 271, 286, 321, 357, 402];
-    for seed in (0..12).chain(stuck) {
+    for (seed, width_m) in on_a_road_and_on_a_lane((0..12).chain(stuck)) {
         let count = [2, 3, 5, 8, 11, 20][seed as usize % 6];
         let bots = (0..count).map(|n| {
             let style = STYLES[(n + seed as usize) % STYLES.len()];
             bot(n, 3.5 - 0.035 * (n % 4) as f64, style)
         });
-        let course = &courses[seed as usize / 6 % 2];
-        let mut race = start(&plan(seed, bots.collect()), course);
+        let course = courses[seed as usize / 6 % 2].clone();
+        let course = course.on_a_road_of(Metres(width_m));
+        let mut race = start(&plan(seed, bots.collect()), &course);
         let (mut held, mut before) = (vec![0; count + 1], vec![0.0; count + 1]);
         for second in 0..1500 {
             // With the others until then, and by then some of them are tired.
@@ -612,7 +628,10 @@ fn nobody_waits_behind_one_who_stops() {
                 continue;
             }
             let longest = held_up_behind(&race, HUMAN, &mut held, &mut before);
-            assert!(longest <= 5, "seed {seed}, {count} bots, {second} s");
+            assert!(
+                longest <= 5,
+                "seed {seed}, {width_m} m, {count} bots, {second} s"
+            );
         }
         let is_home = |rider: &Rider| rider.finished_s.is_some();
         assert!(race.state.riders[1..].iter().all(is_home), "seed {seed}");

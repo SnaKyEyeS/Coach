@@ -7,7 +7,7 @@
 //! another, if nobody is there; then all go along, the foremost first, and nobody further
 //! than up to the one ahead of him. So bicycles that were apart before are so after it.
 
-use super::road::EDGE;
+use super::lane::Lane;
 use super::shelter::{BICYCLE_LENGTH, Place};
 use super::sight::APART;
 
@@ -25,15 +25,15 @@ pub(super) fn speed_aside(speed: f64) -> f64 {
     FASTEST_ASIDE.min(ASIDE_STANDING + ASIDE_PER_SPEED * speed)
 }
 
-/// The line of a rider after `seconds`, on his way to the one he wants.
-pub(super) fn aside(from_m: f64, wanted_m: f64, speed: f64, seconds: f64) -> f64 {
+/// The line of a rider on this lane after `seconds`, on his way to the one he wants.
+pub(super) fn aside(lane: Lane, from_m: f64, wanted_m: f64, speed: f64, seconds: f64) -> f64 {
     let most = speed_aside(speed) * seconds;
     let wanted = if wanted_m.is_finite() {
         wanted_m
     } else {
         from_m
     };
-    (from_m + (wanted.clamp(-EDGE, EDGE) - from_m).clamp(-most, most)).clamp(-EDGE, EDGE)
+    lane.within(from_m + (lane.within(wanted) - from_m).clamp(-most, most))
 }
 
 /// Whether a bicycle may go from its place to this line: nobody is there, or it moves away
@@ -69,11 +69,12 @@ mod tests {
 
     #[test]
     fn aside_step_by_step_and_never_off_the_road() {
-        assert!((aside(0.0, 2.0, 10.0, 0.1) - 0.08).abs() < 1e-12);
-        assert!((aside(0.0, -2.0, 2.0, 0.1) + 0.04).abs() < 1e-12);
-        assert!((aside(1.0, 2.0, 0.0, 0.1) - 1.02).abs() < 1e-12);
-        assert_eq!(aside(EDGE, 9.0, 10.0, 0.1), EDGE);
-        assert_eq!(aside(1.0, f64::NAN, 10.0, 0.1), 1.0);
+        let lane = Lane::of(6.0);
+        assert!((aside(lane, 0.0, 2.0, 10.0, 0.1) - 0.08).abs() < 1e-12);
+        assert!((aside(lane, 0.0, -2.0, 2.0, 0.1) + 0.04).abs() < 1e-12);
+        assert!((aside(lane, 1.0, 2.0, 0.0, 0.1) - 1.02).abs() < 1e-12);
+        assert_eq!(aside(lane, 2.5, 9.0, 10.0, 0.1), 2.5);
+        assert_eq!(aside(lane, 1.0, f64::NAN, 10.0, 0.1), 1.0);
     }
 
     #[test]
