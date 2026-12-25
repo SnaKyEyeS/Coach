@@ -61,8 +61,9 @@ pub struct RideConfig {
     pub auto_start: bool,
     /// How long the rider must have been seen not pedalling before the timer
     /// stops; `None` never stops it. Default 2 s, on top of the 3 s sensors take
-    /// to notice. Never in a race, whatever is set here: there legs rest on a descent or
-    /// behind a wheel, and only the rider knows when he wants the others to wait.
+    /// to notice. In a race only once everybody is home, whatever is set here: before that
+    /// legs rest on a descent or behind a wheel, and only the rider knows when he wants the
+    /// others to wait.
     pub auto_pause: Option<Duration>,
     /// How long the workout goes on without the trainer before it waits for it.
     /// Default 10 s: a reconnection usually takes less.

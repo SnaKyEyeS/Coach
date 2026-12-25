@@ -384,7 +384,12 @@ fn ride_through(raced: &mut Raced, of: &str) -> TestResult {
         })?;
         let snapshot = raced.bunch.bench.machine.snapshot();
         let held = snapshot.resistance.and_then(|resistance| resistance.held);
+        let stage = snapshot.race.ok_or("no race")?.stage;
         match (second, snapshot.state) {
+            // Home before the others he keeps none of them waiting, trainer or not.
+            (211..225, state) if stage == RaceStage::Finished => {
+                assert_eq!(state, RideState::Riding, "{of}, {second} s");
+            }
             (100..106 | 211..225, state) => {
                 assert!(matches!(state, RideState::Paused(_)), "{of}, {second} s");
                 assert_eq!(held, None, "{of}, {second} s");

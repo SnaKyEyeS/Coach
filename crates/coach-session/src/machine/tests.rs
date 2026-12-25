@@ -1902,6 +1902,8 @@ fn every_alert_has_words() {
     ] {
         assert!(alert.title().len() <= 45, "{}", alert.title());
         assert!(alert.explanation().len() > alert.title().len());
+        // Not every ride has one.
+        assert!(!alert.explanation().contains("workout"), "{alert:?}");
     }
 }
 

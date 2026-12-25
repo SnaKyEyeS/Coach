@@ -71,8 +71,8 @@ impl Alert {
     pub fn explanation(&self) -> String {
         match self {
             Self::TrainerLost { name } => format!(
-                "The connection to {name} dropped. The workout waits for it; resume to ride on \
-                 without resistance control."
+                "The connection to {name} dropped and is being made again. If the ride is paused, \
+                 resume to go on without resistance control."
             ),
             Self::TrainerNotObeying { reason } => format!(
                 "The trainer did not take the last command ({reason}). It is tried again. Another \
@@ -120,8 +120,8 @@ impl Alert {
                     .to_owned()
             }
             Self::NotRecording { reason } => format!(
-                "The ride file cannot be written ({reason}). The workout goes on, but what \
-                 happens now is lost."
+                "The ride file cannot be written ({reason}). The ride goes on, but what happens \
+                 now is lost."
             ),
         }
     }

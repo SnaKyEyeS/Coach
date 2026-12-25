@@ -75,7 +75,7 @@ use crate::device::{Device, DeviceInfo, elapsed};
 use crate::mode::{PositionSource, ResistanceSource, RideMode};
 use crate::refusal::Refusal;
 use crate::roles::{RoleError, Roles};
-use crate::snapshot::{Step, StepPosition};
+use crate::snapshot::{RaceStage, Step, StepPosition};
 use history::{History, Recent};
 use resistance::{Decision, Meter, Resistance, Situation};
 use road::Road;
@@ -498,10 +498,6 @@ impl RideMachine {
         self.road.as_ref().and_then(Road::race_record)
     }
 
-    fn is_race(&self) -> bool {
-        self.road.as_ref().is_some_and(Road::is_race)
-    }
-
     fn has_workout(&self) -> bool {
         !self.steps.is_empty()
     }
@@ -814,7 +810,10 @@ impl RideMachine {
                 self.has_slept = false;
                 let has_stopped = self.has_stopped_pedalling() && !self.is_rolling();
                 let is_power_missed = self.is_power_missed();
-                if self.is_trainer_missed() || has_stopped || is_power_missed {
+                let has_reason = self.is_trainer_missed() || has_stopped || is_power_missed;
+                // Once he is home he may do what he likes until the others are, too: a pause
+                // would keep them from the line.
+                if has_reason && self.race_stage() != Some(RaceStage::Finished) {
                     self.drive(engine::Input::RiderStopped);
                 }
                 if is_power_missed {
@@ -825,8 +824,7 @@ impl RideMachine {
             Phase::Paused(PauseReason::Auto) if !trainer_lost => {
                 // Only on a sign that the cranks turn: a trainer that is back is
                 // none, and its load would meet legs at rest.
-                let has_power = !self.is_race() || self.has_power(self.reference);
-                if pedalling == Some(true) && has_power {
+                if pedalling == Some(true) && !self.lacks_race_power() {
                     self.drive(engine::Input::RiderResumed);
                 }
             }
@@ -850,8 +848,11 @@ impl RideMachine {
         }
     }
 
+    /// Whether his legs have rested for too long. In a race they may: one rolls there, and
+    /// nobody waits. When it is over it is a ride like any other.
     fn has_stopped_pedalling(&self) -> bool {
-        !self.is_race()
+        self.race_stage()
+            .is_none_or(|stage| stage == RaceStage::Over)
             && self.now >= self.pedalling_due
             && self
                 .config
@@ -884,10 +885,19 @@ impl RideMachine {
                 .is_some_and(|gone| gone >= self.config.trainer_grace)
     }
 
-    /// Nobody can tell his power in a race: the others would ride away from him through no
-    /// fault of his. By himself he only loses some metres, and the ride goes on.
+    /// Nobody can tell his power while he races: the others would ride away from him through
+    /// no fault of his. By himself he only loses some metres, and the ride goes on.
+    fn lacks_race_power(&self) -> bool {
+        self.race_stage() == Some(RaceStage::Racing) && !self.has_power(self.reference)
+    }
+
     fn is_power_missed(&self) -> bool {
-        self.is_race() && self.now >= self.pedalling_due && !self.has_power(self.reference)
+        self.lacks_race_power() && self.now >= self.pedalling_due
+    }
+
+    /// How far the race is; none if it is no race.
+    fn race_stage(&self) -> Option<RaceStage> {
+        self.road.as_ref().and_then(Road::race_stage)
     }
 
     // ---- Devices ------------------------------------------------------------

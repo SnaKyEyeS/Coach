@@ -24,7 +24,7 @@ use coach_record::journal::{Body, PositionRecord, RaceRecord, TravelRecord};
 
 use super::SetupError;
 use crate::mode::PositionSource;
-use crate::snapshot::{CourseProgress, RaceStatus};
+use crate::snapshot::{CourseProgress, RaceStage, RaceStatus};
 use racing::Racing;
 
 /// Stretch of road over which the gradient is averaged.
@@ -182,6 +182,11 @@ impl Road {
     /// Whether others ride with him.
     pub(super) fn is_race(&self) -> bool {
         self.racing().is_some()
+    }
+
+    /// How far the race is.
+    pub(super) fn race_stage(&self) -> Option<RaceStage> {
+        self.racing().map(|racing| racing.status().stage)
     }
 
     pub(super) fn speed(&self) -> MetresPerSecond {

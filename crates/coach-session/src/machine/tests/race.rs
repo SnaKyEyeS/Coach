@@ -478,6 +478,72 @@ fn legs_at_rest_never_stop_a_race() -> TestResult {
     Ok(())
 }
 
+/// Over the line he may stop, take his feet off the pedals and switch the trainer off: the
+/// others come in all the same. When everybody is home it is a ride like any other, which
+/// stops with his legs if that is what he has set.
+#[test]
+fn after_the_finish_the_others_come_in_and_then_it_is_a_free_ride() -> TestResult {
+    let home = || -> Outcome<Rider> {
+        let mode = race(flat(1200.0)?, 1, 5, 8)?;
+        let mut rider = Rider::start(&mode, 5)?;
+        // Hard enough to be home before somebody else.
+        while rider.status()?.stage == RaceStage::Racing {
+            rider.second(Some((330, 90.0)));
+        }
+        assert_eq!(rider.status()?.stage, RaceStage::Finished);
+        Ok(rider)
+    };
+    let left_alone = |rider: &mut Rider, legs: Option<(i16, f32)>| -> TestResult {
+        for _ in 0..600 {
+            if rider.status()?.stage == RaceStage::Over {
+                return Ok(());
+            }
+            assert_eq!(rider.bench.state(), RideState::Riding);
+            rider.second(legs);
+        }
+        Err("they do not come in".into())
+    };
+
+    // His legs rest. He still rolls when the last one is home, and stops when he stands.
+    let mut rider = home()?;
+    left_alone(&mut rider, Some((0, 0.0)))?;
+    assert_eq!(rider.status()?.result.len(), 6);
+    for _ in 0..300 {
+        rider.second(Some((0, 0.0)));
+    }
+    let still = RideState::Paused(PauseCause::NotPedalling);
+    assert_eq!(rider.bench.state(), still);
+    rider.second(Some((150, 85.0)));
+    rider.second(Some((150, 85.0)));
+    assert_eq!(rider.bench.state(), RideState::Riding);
+    // Meters that say nothing are no reason to stop any more, and no cause to tell.
+    for _ in 0..30 {
+        rider.second(None);
+        assert_eq!(rider.bench.state(), RideState::Riding);
+    }
+
+    // Everything is switched off.
+    let mut rider = home()?;
+    rider.bench.lose(PEDALS);
+    rider.bench.lose(TRAINER);
+    left_alone(&mut rider, None)?;
+    for _ in 0..12 {
+        rider.second(None);
+    }
+    let lost = RideState::Paused(PauseCause::TrainerLost);
+    assert_eq!(rider.bench.state(), lost);
+
+    // Without auto-pause nothing ever stops it.
+    let mut rider = home()?;
+    rider.bench.machine.config.auto_pause = None;
+    left_alone(&mut rider, Some((0, 0.0)))?;
+    for _ in 0..300 {
+        rider.second(Some((0, 0.0)));
+        assert_eq!(rider.bench.state(), RideState::Riding);
+    }
+    Ok(())
+}
+
 /// The trainer is gone and the pedals still tell what he does: the race goes on for the ten
 /// seconds that a reconnection usually takes. Then the others wait for him.
 #[test]
@@ -583,8 +649,19 @@ fn nobody_rides_while_the_computer_sleeps() -> TestResult {
     rider.bench.input(Input::Slept(Duration::from_secs(1800)));
     rider.bench.now += 1_800_000;
     rider.bench.input(Input::Tick);
-    assert!(matches!(rider.bench.state(), RideState::Paused(_)));
+    let asleep = RideState::Paused(PauseCause::Slept);
+    assert_eq!(rider.bench.state(), asleep);
     assert_eq!(rider.race(), race);
+    // Whatever is lost with it, that is what has stopped him, until he rides again.
+    for _ in 0..7 {
+        rider.second(None);
+        assert_eq!(rider.bench.state(), asleep);
+    }
+    rider.bench.lose(TRAINER);
+    rider.second(None);
+    assert_eq!(rider.bench.state(), asleep);
+    rider.bench.trainer = Some((0, 0.0));
+    rider.bench.notice(TRAINER, Notice::Reconnected);
     let distance = rider.distance();
     rider.ride()?;
     rider.ride()?;
