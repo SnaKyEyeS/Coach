@@ -268,6 +268,24 @@ fn from_version_3_everything_is_there_and_a_race_can_be_kept() {
     assert_eq!(after, before);
 }
 
+/// What the owner has now: a data directory of version 4. Its rides were no races, and are as
+/// they were; its last race too.
+#[test]
+fn from_version_4_the_rides_are_what_they_were() {
+    let root = directory_of(4);
+    let database = root.path().join("coach.db");
+    let before = rows(&database);
+    let store = open(root.path());
+    assert_eq!(rows(&database), before);
+    let copy = copies(root.path());
+    assert!(copy.iter().any(|name| name.contains("-before-version-")));
+    let (rides, race) = store
+        .read(|reader| Ok((reader.all::<Ride>()?, reader.last_race()?)))
+        .unwrap();
+    assert!(!rides.is_empty() && race.is_some());
+    assert!(rides.iter().all(|ride| ride.data.facts.race.is_none()));
+}
+
 /// One that cannot be read is told, and is no reason not to keep the next.
 #[test]
 fn a_race_that_cannot_be_read_gives_way_to_the_next() {

@@ -49,6 +49,18 @@ pub struct BestPower {
     pub watts: f64,
 }
 
+/// What a race came to, for the person on the trainer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RaceFacts {
+    /// His place, from 1; when he ended the ride, if he did not come to the finish.
+    pub rank: u32,
+    /// How many took part, with him.
+    pub riders: u32,
+    /// Whether he came to the finish.
+    pub is_finished: bool,
+}
+
 /// The numbers of a ride, all derived from its journal and replaceable by
 /// reading that again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -113,6 +125,9 @@ pub struct RideFacts {
     /// The rider's mass that speed and distance are based on, in kg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight_kg: Option<f64>,
+    /// What came of the race, if it was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<RaceFacts>,
 }
 
 /// How a ride felt, in the words of intervals.icu, from 1 on: the best comes first.
@@ -191,7 +206,10 @@ impl Ride {
             .title
             .as_deref()
             .or(self.facts.workout.as_deref())
-            .unwrap_or("Free ride")
+            .unwrap_or(match self.facts.race {
+                Some(_) => "Race",
+                None => "Free ride",
+            })
     }
 }
 

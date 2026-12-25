@@ -1,0 +1,5 @@
+-- New: the optional field `facts.race` of a ride: the rider's place in a race, how many took
+-- part, and whether he came to the finish. A ride from before was no race.
+--
+-- Nothing is rewritten. The version keeps away an app that does not know the field: it would
+-- lose it in the next row it writes.

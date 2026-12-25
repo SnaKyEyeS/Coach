@@ -101,7 +101,7 @@ pub mod store;
 mod summary;
 
 pub use replay::{
-    HOLD_SECONDS, LONGEST_GAP, LapSpan, Position, Replay, ReplayError, Ride, SHORTEST_RIDE,
-    SIGNS_OF_RIDING, Second, TimerChange,
+    HOLD_SECONDS, LONGEST_GAP, LapSpan, PERSON, Position, Replay, ReplayError, RiddenRace, Ride,
+    SHORTEST_RIDE, SIGNS_OF_RIDING, Second, TimerChange,
 };
 pub use summary::{LapSummary, RideSummary, summarise};

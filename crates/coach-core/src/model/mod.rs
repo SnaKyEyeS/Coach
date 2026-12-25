@@ -24,8 +24,8 @@ pub mod settings;
 mod sync;
 
 pub use activity::{
-    BestPower, FEELS, JournalStamp, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin,
-    feel_word,
+    BestPower, FEELS, JournalStamp, RaceFacts, Ride, RideAnnotations, RideBar, RideFacts,
+    RideOrigin, feel_word,
 };
 pub use chat::{Conversation, LogEntry, Message, Speaker};
 pub use course::CourseInfo;
