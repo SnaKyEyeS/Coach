@@ -17,6 +17,8 @@ var less: Button
 var more: Button
 ## Null where the number is only shown.
 var field: TextField
+## Draws the buttons as pressable as the number allows; see `count`.
+var _limit: Callable
 
 
 ## `name_of` is what a screen reader says of the buttons; `key` marks what has
@@ -61,44 +63,65 @@ func _middle(value: String, key: String, editable: bool) -> Control:
 
 ## Counts presses for a number the core keeps: each goes on from what was last
 ## asked for, so that quick ones all count however long the answers take, and
-## none goes past the limits. `send` is given the number and returns the signal
-## of the core's answer (`core.send`); it must not itself wait, for a coroutine
-## within a coroutine that is never answered brings the engine down when it
-## quits. `answered` is told the result; without one a refusal is announced.
-## `key` is the number's own, and what was asked is kept with `core`, for this
-## control may be made anew meanwhile.
+## none goes past the limits. A number that is shown while answers are out and
+## was not asked for here has been changed elsewhere: it is the newer one, and
+## the next press goes on from it. (One changed elsewhere to a number that was
+## asked for cannot be told from the core's answer to that: then what was asked
+## last stands.) The buttons are worked out again when an answer is in.
+##
+## `send` is given the number and returns the signal of the core's answer
+## (`core.send`); it must not itself wait, for a coroutine within a coroutine
+## that is never answered brings the engine down when it quits. `answered` is
+## told the result; without one a refusal is announced. `key` is the number's
+## own, and what was asked is kept with `core`, for this control may be made
+## anew meanwhile.
 func count(core: CoreProxy, key: String, value: float, least: float, most: float, by: float, send: Callable,
 		enabled := true, answered := Callable()) -> void:
+	# {key: {to, waiting, values: the number before and those asked for}}
 	var asked: Dictionary = core.get_meta("stepping", {})
 	core.set_meta("stepping", asked)
-	var limit := func() -> void:
-		var aim: float = asked[key][0] if asked.has(key) else value
+	# The control that shows the number now, by its key.
+	var shown: Dictionary = core.get_meta("steppers", {})
+	core.set_meta("steppers", shown)
+	shown[key] = weakref(self)
+	if asked.has(key) and not (asked[key].values as Array).any(
+			func(one: float) -> bool: return is_equal_approx(one, value)):
+		asked[key].to = value
+		asked[key].values.append(value)
+	_limit = func() -> void:
+		var aim: float = asked[key].to if asked.has(key) else value
 		less.disabled = not enabled or aim <= least
 		more.disabled = not enabled or aim >= most
-	limit.call()
+	_limit.call()
 	stepped.connect(func(direction: int) -> void:
-		var was: Array = asked.get(key, [value, 0])
-		var to := clampf(float(was[0]) + direction * by, least, most)
-		if to == float(was[0]):
+		var entry: Dictionary = asked.get(key, {"to": value, "waiting": 0, "values": [value]})
+		var to := clampf(float(entry.to) + direction * by, least, most)
+		if to == float(entry.to):
 			return
-		asked[key] = [to, int(was[1]) + 1]
-		limit.call()
-		_ask(core, asked, key, to, send, answered))
+		entry.to = to
+		entry.waiting += 1
+		entry.values.append(to)
+		asked[key] = entry
+		_limit.call()
+		_ask(core, asked, shown, key, to, send, answered))
 
 
 ## Static, so that the answer is heard when the control is gone.
-static func _ask(core: CoreProxy, asked: Dictionary, key: String, to: float, send: Callable,
+static func _ask(core: CoreProxy, asked: Dictionary, shown: Dictionary, key: String, to: float, send: Callable,
 		answered: Callable) -> void:
 	var result: Dictionary = await send.call(to)
+	if asked.has(key):
+		asked[key].waiting -= 1
+		if asked[key].waiting <= 0:
+			asked.erase(key)
+	var control: Variant = (shown[key] as WeakRef).get_ref()
+	if control != null:
+		(control as Stepper)._limit.call()
 	if answered.is_valid():
 		answered.call(result)
 	elif not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
 		core.failed.emit(str(failure.get("message", "The core refused the command.")))
-	if asked.has(key):
-		asked[key][1] -= 1
-		if asked[key][1] <= 0:
-			asked.erase(key)
 
 
 ## The signs are drawn, not written: a font sets them above or below the middle.
