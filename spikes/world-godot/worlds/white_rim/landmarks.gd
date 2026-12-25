@@ -281,6 +281,37 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 		for c in rng.randi_range(2, 5):
 			var r := rng.randf_range(0.7, 1.7)
 			crowns[0].append(_crown(at + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2)), y + r * 0.9, r, 2000 + crowns[0].size()))
+	# Where the neck leaves a broad flat behind the road, a thicket: tamarisk in
+	# clumps, a cottonwood here and there.
+	s = 15600.0
+	while s < 17000.0:
+		s += rng.randf_range(1.5, 4.0)
+		var p := land.route.point(s)
+		var right := land.route.right(s)
+		var off := rng.randf_range(9.0, 48.0) * (-1.0 if rng.randf() < 0.45 else 1.0)
+		var at := Vector2(p.x + right.x * off, p.z + right.z * off)
+		var y := land.gorge.drawn(at.x, at.y)
+		# The flat behind the road lies lower than the river and stays dry.
+		var river := land.gorge.nearest(at).distance_to(at) - Land.Gorge.HALF_WIDTH
+		if y < (-276.8 if river < 6.0 else -280.0) or y > p.y + 0.5 or sin(s / 41.0 + 2.0) + sin(s / 17.0) < -1.5:
+			continue
+		if rng.randf() < 0.12 and absf(off) > 18.0:
+			var tall := rng.randf_range(6.0, 9.5)
+			var r := tall * rng.randf_range(0.3, 0.4)
+			var n := trunks.size()
+			trunks.append(tower(at, [[y + tall * 0.55, r * 0.12], [y - 0.3, r * 0.22]], 5, n, 0.2, 0.0))
+			for c in 6:
+				var off_c := Vector2.from_angle(c * 1.2 + rng.randf()) * r * (0.0 if c == 0 else rng.randf_range(0.6, 0.95))
+				crowns[c % 2].append(_crown(at + off_c, y + tall * (1.0 if c == 0 else rng.randf_range(0.56, 0.86)),
+						r * (0.72 if c == 0 else rng.randf_range(0.42, 0.56)), 4000 + n * 7 + c))
+			continue
+		for c in rng.randi_range(2, 6):
+			var r := rng.randf_range(0.7, 1.8)
+			var q := at + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
+			# Low and plain: a third of a crown's triangles.
+			crowns[0].append(tower(q, [[y + r * 1.3, r * 0.3], [y + r * 0.9, r * 0.9], [y + r * 0.3, r], [y - 0.2, r * 0.5]], 8,
+					5000 + crowns[0].size(), 0.6, r * 0.18))
+
 	# Scrub on the sand between the road and the water.
 	var scrub: Array = [[], []]
 	s = float(land.geo.river_s[0])

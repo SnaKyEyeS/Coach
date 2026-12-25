@@ -4,6 +4,7 @@ extends RefCounted
 ## blackbrush, grass, yucca and juniper, sparse and evenly spaced.
 
 const Land := preload("land.gd")
+const Shelf := preload("shelf.gd")
 
 var land: Land
 var route: Route
@@ -34,6 +35,28 @@ func plant(p: Planting) -> void:
 	_open(p)
 	_lip(p)
 	_brink(p)
+	_talus(p)
+
+
+## What has fallen from the cliffs: blocks and stones up their talus, the small
+## ones seen only at hand, and here and there a bush.
+func _talus(p: Planting) -> void:
+	var spots: Array = []
+	Shelf.cliffs(land, spots)
+	var rng := p.rng
+	for spot: Array in spots:
+		var at: Vector3 = spot[0]
+		var size: float = spot[1]
+		if not p.clear_of_road(at, 2.1):
+			continue
+		if size < 0.0:
+			_put(p, p.pick(["blackbrush", "blackbrush", "silver", "grass"]), at, Vector3.ONE * -size, 48, 150.0)
+			continue
+		var kind := "talus" if size >= 0.9 else ("rubble" if size >= 0.3 else "grit")
+		var lean := Vector3(rng.randf_range(-0.5, 0.5), 0.0, rng.randf_range(-0.5, 0.5))
+		var shape := Vector3(size, size * rng.randf_range(0.3, 0.75), size * rng.randf_range(0.55, 0.9))
+		var reach: float = {"talus": 520.0, "rubble": 180.0, "grit": 70.0}[kind]
+		p.put(kind, p.xform(at, shape, rng.randf() * TAU, lean), 64, 0.0, reach, Color(rng.randf(), 0, 0))
 
 
 func _shelves(p: Planting) -> void:

@@ -22,12 +22,13 @@ const TALUS := Color(0.0, 0.0, 0.3)
 static func build(root: Node3D, land: Land, mat: Material) -> void:
 	for piece: Array in pieces(land):
 		var uv: PackedVector2Array = piece[4] if piece.size() > 4 else PackedVector2Array()
-		Landmarks._instance(root, Terrain._mesh(piece[0], piece[1], piece[2], uv, piece[3]), mat, "shelf")
+		# The cliffs (wall.gd) are the pieces that carry UV.
+		Landmarks._instance(root, Terrain._mesh(piece[0], piece[1], piece[2], uv, piece[3]), mat, "wall" if piece.size() > 4 else "shelf")
 
 
 ## The shelf's triangles, [vertices, normals, colours, indices] per piece; the
 ## fallen blocks are the last. tools/check_ground.gd reads them too.
-static func pieces(land: Land) -> Array:
+static func pieces(land: Land, spots: Array = []) -> Array:
 	var out: Array = []
 	var from := float(land.geo.river_s[0])
 	var to := float(land.geo.river_s[1])
@@ -91,15 +92,22 @@ static func pieces(land: Land) -> Array:
 		col.resize(v.size())
 		col.fill(Color(0.0, 0.0, 0.0))
 		out.append([v, nor, col, idx])
-	out.append_array(_walls(land, from + 40.0, to - 40.0))
-	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
-		out.append_array(_facings(land, float(span[0]), float(span[1])))
+	out.append_array(cliffs(land, spots))
 	return out
 
 
-## The cliffs beside the road, on whichever side the ground stands higher, and
-## the slabs lying at their feet.
-static func _walls(land: Land, from: float, to: float) -> Array:
+## Every cliff beside the road; what has fallen at their feet is added to
+## `spots` (wall.gd `_strew`), for scatter.gd to plant.
+static func cliffs(land: Land, spots: Array) -> Array:
+	var out := _walls(land, float(land.geo.river_s[0]) + 40.0, float(land.geo.river_s[1]) - 40.0, spots)
+	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
+		out.append_array(_facings(land, float(span[0]), float(span[1]), spots))
+	return out
+
+
+## The cliffs beside the river road, on whichever side the ground stands higher, and
+## the fins standing in their side canyons.
+static func _walls(land: Land, from: float, to: float, spots: Array) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 97
@@ -111,8 +119,7 @@ static func _walls(land: Land, from: float, to: float) -> Array:
 		var turn := land.route.right(s - 6.0).signed_angle_to(land.route.right(s + 6.0), Vector3.UP)
 		if absf(turn) > 0.02 and signf(turn) == -side:
 			return clampf(0.8 * 12.0 / absf(turn), 6.5, FAR)
-		return FAR
-	var stones := [PackedVector3Array(), PackedColorArray(), PackedInt32Array(), PackedVector2Array()]
+		return FAR + Wall.set_back(s, side)
 	for side: float in [-1.0, 1.0]:
 		var rise := func(s: float) -> float:
 			var p := land.route.point(s)
@@ -126,66 +133,39 @@ static func _walls(land: Land, from: float, to: float) -> Array:
 				high = maxf(high, maxf(Land.noise1(s / 37.0, 131) - 0.34, 0.0) * 24.0)
 			return high
 		for run: Array in Wall.runs(from, to, rise):
-			if run.size() < 3:
-				continue
-			out.append_array(Wall.pieces(run, side, frame, natural, reach_at, rng))
-			var s: float = run[0][0] + 6.0
-			while s < run[-1][0] - 6.0:
-				s += rng.randf_range(3.0, 16.0)
-				var long := 0.7 + pow(rng.randf(), 3.0) * 3.4
-				# Clear of the track whichever way it has turned.
-				var off := maxf(4.6 - long * 0.3, 1.9 + long * 0.62)
-				var p := land.route.point(s)
-				var way := land.route.right(s) * side
-				_fallen(stones, Vector3(p.x + way.x * off, p.y - 0.3, p.z + way.z * off), long, p.y, rng)
-	_put(out, stones)
+			if run.size() >= 3:
+				out.append_array(Wall.pieces(run, side, frame, natural, reach_at, rng, spots))
+	# A blade of rock left standing in some of the side canyons.
+	var blades := [PackedVector3Array(), PackedColorArray(), PackedInt32Array(), PackedVector2Array()]
+	for m: Array in [Wall.MOUTHS[1], Wall.MOUTHS[2], Wall.MOUTHS[3]]:
+		var s := lerpf(float(m[0]), float(m[1]), 0.62)
+		var p := land.route.point(s)
+		var high: float = maxf(natural.call(p, land.route.right(s) * float(m[2]), 22.0), natural.call(p, land.route.right(s) * float(m[2]), 32.0))
+		if high - p.y < 8.0:
+			continue
+		var at := p + land.route.right(s) * float(m[2]) * 12.0 + Vector3(0, -0.3, 0)
+		var made := Wall.fin(at, land.route.forward(s).rotated(Vector3.UP, 0.5), 9.0, minf((high - p.y) * 0.75, 24.0), 2.6)
+		var first: int = blades[0].size()
+		blades[0].append_array(made[0])
+		blades[1].append_array(made[2])
+		for i: int in made[1]:
+			blades[2].append(first + i)
+		for q: Vector3 in made[0]:
+			blades[3].append(Vector2(q.x + q.z, q.y - p.y))
+	if not blades[0].is_empty():
+		var nor := PackedVector3Array()
+		nor.resize(blades[0].size())
+		nor.fill(Vector3.UP)
+		out.append([blades[0], nor, blades[1], blades[2], blades[3]])
 	return out
-
-
-## A slab of the wall's rock lying on the floor, added to `into` (vertices,
-## colours, indices, uvs).
-static func _fallen(into: Array, at: Vector3, long: float, road_y: float, rng: RandomNumberGenerator) -> void:
-	var size := Vector3(long, long * rng.randf_range(0.22, 0.5), long * rng.randf_range(0.5, 0.8))
-	var made := Wall.slab(at + Vector3(0, size.y * 0.3, 0), size, rng.randf() * TAU,
-			rng.randf_range(-0.45, 0.45), rng.randf())
-	var first: int = into[0].size()
-	into[0].append_array(made[0])
-	into[1].append_array(made[2])
-	for i: int in made[1]:
-		into[2].append(first + i)
-	for q: Vector3 in made[0]:
-		into[3].append(Vector2(q.x + q.z, q.y - road_y))
-
-
-static func _put(out: Array, stones: Array) -> void:
-	if stones[0].is_empty():
-		return
-	var nor := PackedVector3Array()
-	nor.resize(stones[0].size())
-	nor.fill(Vector3.UP)
-	out.append([stones[0], nor, stones[1], stones[2], stones[3]])
-
-
-## A ridge: the ground lies well below on both sides, well clear of the water.
-static func _ridge(land: Land, s: float) -> bool:
-	var p := land.route.point(s)
-	if p.y <= -262.0:
-		return false
-	for side: float in [-1.0, 1.0]:
-		for o: float in [13.0, 22.0]:
-			var q := p + land.route.right(s) * side * o
-			if _natural(land, q.x, q.z) >= p.y - 4.0:
-				return false
-	return true
 
 
 ## The faces the land cuts for the road's legs on the drop and the climb are
 ## flat at hand: the same cliff stands against them.
-static func _facings(land: Land, from: float, to: float) -> Array:
+static func _facings(land: Land, from: float, to: float, spots: Array) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(from)
-	var stones := [PackedVector3Array(), PackedColorArray(), PackedInt32Array(), PackedVector2Array()]
 	var frame := func(s: float) -> Array:
 		return [land.route.point(s), land.route.right(s)]
 	var natural := func(p: Vector3, way: Vector3, o: float) -> float:
@@ -205,18 +185,21 @@ static func _facings(land: Land, from: float, to: float) -> Array:
 			return minf(high - (p.y - 0.3), 17.0)
 		for run: Array in Wall.runs(from, to, rise):
 			if run.size() >= 6:
-				out.append_array(Wall.pieces(run, side, frame, natural, reach_at, rng, 0.6))
-				# Stones at its foot, or the foot is one ruled line.
-				var s: float = run[0][0] + 4.0
-				while s < run[-1][0] - 4.0:
-					s += rng.randf_range(1.5, 9.0)
-					var long := 0.3 + pow(rng.randf(), 2.0) * 1.1
-					var p := land.route.point(s)
-					var way := land.route.right(s) * side
-					var off := 4.7 - long * 0.35 + rng.randf_range(-0.3, 0.2)
-					_fallen(stones, Vector3(p.x + way.x * off, p.y - 0.3, p.z + way.z * off), long, p.y, rng)
-	_put(out, stones)
+				out.append_array(Wall.pieces(run, side, frame, natural, reach_at, rng, spots, 0.6))
 	return out
+
+
+## A ridge: the ground lies well below on both sides, well clear of the water.
+static func _ridge(land: Land, s: float) -> bool:
+	var p := land.route.point(s)
+	if p.y <= -262.0:
+		return false
+	for side: float in [-1.0, 1.0]:
+		for o: float in [13.0, 22.0]:
+			var q := p + land.route.right(s) * side * o
+			if _natural(land, q.x, q.z) >= p.y - 4.0:
+				return false
+	return true
 
 
 ## The ground before the road was cut.

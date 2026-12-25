@@ -11,6 +11,7 @@ extends Landscape
 ## Points are Vector4(z, y, ground, track).
 
 const Gorge := preload("gorge.gd")
+const Wall := preload("wall.gd")
 
 const TOP := 340.0
 const SLOTS := 7  ## road legs stacked at one x, at most
@@ -54,6 +55,17 @@ func _init(r: Route, p_rules: Dictionary) -> void:
 	levels.reverse()
 	for k in SLOTS:
 		legs.append([])
+	# Where a cliff by the river road stands back, the gorge's grid stands back
+	# with it, or it would fill the opening.
+	var s := float(geo.river_s[0]) + 40.0
+	while s < float(geo.river_s[1]) - 40.0:
+		for side: float in [-1.0, 1.0]:
+			var back := Wall.set_back(s, side)
+			if back > 3.0:
+				var p := r.point(s)
+				var way := r.right(s) * side
+				gorge.opened.append([Vector2(p.x, p.z), Vector2(way.x, way.z).normalized(), 36.0 + back])
+		s += 8.0
 	_read_legs(geo.drop_s, false)
 	_read_legs(geo.climb_s, true)
 	_read_bench(geo.drop_s[1] - 80.0, geo.climb_s[0] + 72.0)

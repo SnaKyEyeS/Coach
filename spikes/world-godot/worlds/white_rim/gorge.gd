@@ -33,10 +33,14 @@ const OVERLOOK := Vector2(1350, 1450)
 const TRACK := 4.5  ## m each side that count as the road's floor
 const CLEAR := 17.0  ## m each side the grid is sunk out of the shelf's way
 const SUNK := 14.0
+const HIDDEN := 29.0  ## m: short of shelf.gd's reach, where a wall covers the grid
 const ROAD_BUCKET := 100.0
 const BUCKET := 300.0
 const REACH := 2  ## buckets searched each way: beyond that the profile is level
 
+## Where the grid is sunk far out, on one side of the road: [the road's point,
+## the way out, how far].
+var opened: Array = []
 var water := PackedVector2Array()
 var neck := PackedVector2Array()
 var edge: Callable  ## x -> the White Rim's edge, z
@@ -125,10 +129,26 @@ func near_road(p: Vector2) -> Vector2:
 	return Vector2(sqrt(best), y)
 
 
+func _road_height(p: Vector2) -> float:
+	return near_road(p).y
+
+
 ## What a thing stands on.
 func height(x: float, z: float) -> float:
 	var road := near_road(Vector2(x, z))
 	return road.y - 0.3 if road.x < TRACK else _natural(x, z)
+
+
+## Where the mesh itself lies: its cells are 13 m, far coarser than the
+## ground's own unevenness by the water.
+func drawn(x: float, z: float) -> float:
+	var i := clampi(xs.bsearch(x) - 1, 0, xs.size() - 2)
+	var j := clampi(zs.bsearch(z) - 1, 0, zs.size() - 2)
+	var cell := minf(xs[i + 1] - xs[i], zs[j + 1] - zs[j])
+	var u := clampf((x - xs[i]) / (xs[i + 1] - xs[i]), 0.0, 1.0)
+	var w := clampf((z - zs[j]) / (zs[j + 1] - zs[j]), 0.0, 1.0)
+	return lerpf(lerpf(_vertex(xs[i], zs[j], cell).y, _vertex(xs[i + 1], zs[j], cell).y, u),
+			lerpf(_vertex(xs[i], zs[j + 1], cell).y, _vertex(xs[i + 1], zs[j + 1], cell).y, u), w)
 
 
 ## What the grid draws: under the shelf it keeps out of the way.
@@ -137,7 +157,15 @@ func ground(x: float, z: float) -> float:
 	var natural := _natural(x, z)
 	# By the water the sunk strip would fill with it: just under the floor there.
 	var deep := 1.5 if road.y < -262.0 else SUNK
-	return minf(natural, road.y - deep) if road.x < CLEAR else natural
+	# And where it stands high, out to where the cliff over the shelf hides it.
+	if road.x < CLEAR or (road.x < HIDDEN and natural > road.y + 3.0):
+		return minf(natural, road.y - deep)
+	for o: Array in opened:
+		var to: Vector2 = Vector2(x, z) - o[0]
+		var out: float = to.dot(o[1])
+		if out > 0.0 and out < o[2] and absf(to.cross(o[1])) < 11.0:
+			return minf(natural, _road_height(o[0]) - deep)
+	return natural
 
 
 func _natural(x: float, z: float) -> float:
@@ -154,6 +182,11 @@ func _natural(x: float, z: float) -> float:
 	# The shore is uneven, so that the water finds its own line along it.
 	if d < 40.0 and y < -272.0:
 		y += (_noise(p / 13.0, 61) - 0.4) * 4.6 + (_noise(p / 37.0, 63) - 0.45) * 3.6
+	# Behind the river road on a neck, sand lies: no slot down beside the road.
+	if y < -275.0 and d > 16.0:
+		var road := near_road(p)
+		if road.x < 45.0 and road.y < -262.0:
+			y = maxf(y, road.y - 4.2 - _noise(p / 11.0, 67))
 	return y
 
 
@@ -215,7 +248,16 @@ func _vertex(x: float, z: float, cell: float) -> Vector3:
 				knot = e[0]
 		if not is_nan(knot):
 			p = q + (p - q).normalized() * (knot + HALF_WIDTH + (0.05 if knot > 0.0 else -0.05))
-	return Vector3(p.x, ground(p.x, p.y), p.y)
+	var y := ground(p.x, p.y)
+	# By the river road the cliffs are seen from close under: their edges go in
+	# and out and up and down, or they are ruled.
+	var road := near_road(p).x
+	# Cliffs only: on the flats what stands on the ground would be buried.
+	if road > CLEAR + cell and road < 140.0 and d > 12.0 and y > -258.0:
+		var jag := Vector2(_noise(p / 11.0, 71), _noise(p / 11.0, 73)) - Vector2(0.5, 0.5)
+		p += jag * cell * 0.45
+		y = ground(p.x, p.y) + (_noise(p / 9.0, 75) - 0.5) * 5.0
+	return Vector3(p.x, y, p.y)
 
 
 ## The columns `from` to `to` of the grid: terrain.gd's job.
@@ -242,7 +284,9 @@ func piece(from: int, to: int) -> Array:
 				kind = 1.0 if at.y > -1.8 and at.y < -1.2 else 0.5
 			# COLOR.g here: in the shadow of the near wall.
 			var shade := 1.0 if at.y < -62.0 and at.z - lip < 62.0 + _noise(Vector2(at.x, 0) / 70.0, 7) * 60.0 else 0.0
-			col.append(Color(kind, shade, 0.0, 1.0))
+			# COLOR.a a shade under 1: beside the river, where low ground is wet.
+			var wet := 0.95 if at.y < -270.0 and nearest(Vector2(at.x, at.z)).distance_to(Vector2(at.x, at.z)) < HALF_WIDTH + 10.0 else 1.0
+			col.append(Color(kind, shade, 0.0, wet))
 	for i in to - from:
 		for j in rows - 1:
 			var a := i * rows + j

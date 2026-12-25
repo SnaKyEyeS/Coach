@@ -7,6 +7,7 @@ extends World
 ## the domes the lights, the basin's violet the far dark.
 
 const Shelf := preload("shelf.gd")
+const Wall := preload("wall.gd")
 const Climb := preload("climb.gd")
 const Kit := preload("../../kits/poster/kit.gd")
 const Land := preload("land.gd")
@@ -211,6 +212,8 @@ func _plants() -> Material:
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	var mat := _plants()
+	if kind in ["talus", "rubble", "grit"]:
+		return _stone(variant)
 	match kind:
 		"blackbrush": kit = Props.bush(Color("#5f5a3a"), Color("#a69a66"), 130, variant)
 		"silver": kit = Props.bush(Color("#8c9077"), Color("#c4c6a6"), 150, variant)
@@ -230,6 +233,34 @@ func mesh(kind: String, variant: int) -> Mesh:
 			push_error("unknown kind " + kind)
 			return null
 	return kit.build(func(_n: String) -> Material: return mat)
+
+
+## A fallen block of the wall's own rock, one metre long: planted at every size.
+func _stone(variant: int) -> Mesh:
+	if not _rock:
+		_rock = _material("rock")
+	var made := Wall.slab(Vector3.ZERO, Vector3.ONE, variant * 1.9, 0.0, 0.8 + 0.2 * variant)
+	var v: PackedVector3Array = made[0]
+	var uv := PackedVector2Array()
+	for q in v:
+		uv.append(Vector2((q.x + q.z) * 3.0 + variant * 7.0, 1.6 + q.y))
+	var nor := PackedVector3Array()
+	nor.resize(v.size())
+	nor.fill(Vector3.UP)
+	# COLOR.b a touch: a stone lying loose (rock.gdshader).
+	var col := PackedColorArray()
+	for c: Color in made[2]:
+		col.append(Color(c.r, c.g, 0.06, c.a))
+	var mesh := Ground._mesh(v, nor, col, uv, made[1])
+	mesh.surface_set_material(0, _rock)
+	return mesh
+
+
+## Cheaper levels leave out the grit and thin the small stones.
+func quality_rules(quality: String) -> Dictionary:
+	if quality != "igpu":
+		return {}
+	return {"drop": ["grit"], "keep": {"rubble": 0.6}}
 
 
 func extras(root: Node3D, _p: Planting) -> void:
