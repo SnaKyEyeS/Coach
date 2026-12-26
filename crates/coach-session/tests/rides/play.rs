@@ -73,6 +73,9 @@ pub struct Trip {
     pub wobbles: f64,
     /// When the trainer drops what it holds, by itself: it says nothing and goes on taking orders.
     pub drops: Vec<f64>,
+    /// Metres in a turn of the cranks by the chainring and the sprocket that the rider has stated, right or
+    /// wrong. In a workout they are there for its free steps.
+    pub said: Option<f64>,
 }
 pub fn plant(flywheel: f64) -> RoadPlantConfig {
     RoadPlantConfig {
@@ -101,6 +104,7 @@ impl Trip {
             holds: None,
             wobbles: 0.0,
             drops: vec![],
+            said: None,
         }
     }
     pub fn act(mut self, at: f64, what: Do) -> Self {
@@ -253,6 +257,16 @@ pub fn judge(ride: &Trip, seen: &Seen, from: f64) -> Verdict {
     v
 }
 
+/// Virtual gears, and the real one as the app has it from the rider's statement.
+fn gears(said: Option<f64>) -> GearsConfig {
+    let usual = GearsConfig::default();
+    GearsConfig {
+        development: said.unwrap_or(usual.development),
+        is_development_known: said.is_some(),
+        ..usual
+    }
+}
+
 type Failure = Box<dyn core::error::Error + Send + Sync>;
 
 pub fn play(ride: &Trip) -> Seen {
@@ -314,7 +328,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     let config = RideConfig {
         weight_kg: Some(70.0),
         ftp: Some(ftp),
-        gears: ride.kind.gears().then(GearsConfig::default),
+        gears: (ride.kind.gears() || ride.said.is_some()).then(|| gears(ride.said)),
         shelter: ride
             .shelter
             .clone()
