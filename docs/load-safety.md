@@ -139,7 +139,8 @@ Each with its figure in the table `WIDER` of the matrix.
 - **A real gear easier than 50 on 14, and the ride begins down a hill**: the brake has nothing
   to do there that could bear out what the trainer tells, so the gears stay far too light
   for as long as the descent lasts (on -4 %: 92 to 180 s with 34 teeth, and not within three
-  minutes with 30). `Bike::on_trainer` would end it; no screen sets it yet.
+  minutes with 30). Stating the gear on the trainer (`Bike::on_trainer`, in the
+  bicycle's gears under Settings) ends it; nothing is stated unless the rider does so.
 - **A trainer that tells no speed**: its real gear is known to some 15 % only, by his power; up
   to 160 W in one order, 250 with 56 teeth on 11; after a pause it is 4 to 8 s until he has
   something to push against, and up to 12 until all of the load is back. **Down a steep hill

@@ -66,6 +66,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         name: "rides that were races",
         sql: include_str!("schema/0005_races.sql"),
     },
+    Migration {
+        name: "the gear on the trainer",
+        sql: include_str!("schema/0006_trainer_gear.sql"),
+    },
 ];
 
 /// How many migrations the database has had.

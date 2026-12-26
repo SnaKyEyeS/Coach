@@ -169,7 +169,7 @@ pub enum Action {
     /// Shift in this way: one of several.
     ChooseShifting,
     /// Give the bicycle other chainrings, or another cassette. The teeth are to be asked for:
-    /// `set_chainrings`, `set_cassette`.
+    /// `set_chainrings`, `set_cassette`, `set_trainer_gear`.
     SetTeeth,
     /// Have the other power meter count.
     SwitchPower,

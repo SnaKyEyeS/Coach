@@ -158,9 +158,8 @@ Known faults (simulation; each with its figure in `load-safety.md`, "Open"):
 
 - Virtual gears: a climb comes late (the load waits while the legs slow).
 - A bicycle with a small chainring on a trainer with one sprocket has gears that are far too
-  light until it has been ridden on the level for some seconds; on a descent they stay so. A
-  setting for the chainring and the sprocket on the trainer (`Bike::on_trainer`) is ready in
-  the core, not stored yet and without a screen: **the owner decides whether there is one**.
+  light until it has been ridden on the level for some seconds; on a descent they stay so,
+  unless the chainring and the sprocket on the trainer are stated (`Bike::on_trainer`).
 - A trainer that tells no speed, or a wrong one, is handled worse.
 - A very light flywheel, or a speed told two seconds late, lets single orders of 130 to 280 W
   through; real gears on a light flywheel meet a hill harder than on a road.
@@ -269,3 +268,6 @@ Append here: date, author, decision, why.
   full with what the best place behind one wheel saves). And where staying on a wheel takes
   more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
+- 26.12, owner: the gear that the chain is in on a trainer with virtual gears can be stated
+  (chainring and sprocket, in the bicycle's gears), and by default it is learned while riding.
+  It is stored with the bicycle (schema 6) and stays when the chainrings or the cassette change.

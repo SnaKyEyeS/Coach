@@ -1,0 +1,2 @@
+-- A bicycle may say which gear it has on the trainer (`on_trainer`). It is optional, so
+-- nothing is rewritten; an app that does not know it would lose it.

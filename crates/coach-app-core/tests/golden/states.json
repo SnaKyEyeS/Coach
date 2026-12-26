@@ -7400,6 +7400,121 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
+        "on_trainer": {
+          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
+          "chainring": null,
+          "chainring_max": 70,
+          "chainring_min": 20,
+          "chainrings": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 34,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "34",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "50",
+              "refused_text": null
+            }
+          ],
+          "development_m": null,
+          "development_text": null,
+          "is_learned": true,
+          "learn": {
+            "about_text": null,
+            "action": "choose",
+            "command": {
+              "learn_trainer_gear": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": true,
+            "label": "Found out while riding",
+            "refused_text": null
+          },
+          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+          "own": {
+            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "sprocket": null,
+          "sprocket_max": 60,
+          "sprocket_min": 9,
+          "sprockets": [
+            {
+              "about_text": "Zwift Cog",
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "14",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 11
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "11",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 12
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "12",
+              "refused_text": null
+            }
+          ],
+          "text": "Found out while riding"
+        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -7778,6 +7893,121 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
+        "on_trainer": {
+          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
+          "chainring": null,
+          "chainring_max": 70,
+          "chainring_min": 20,
+          "chainrings": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 34,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "34",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "50",
+              "refused_text": null
+            }
+          ],
+          "development_m": null,
+          "development_text": null,
+          "is_learned": true,
+          "learn": {
+            "about_text": null,
+            "action": "choose",
+            "command": {
+              "learn_trainer_gear": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": true,
+            "label": "Found out while riding",
+            "refused_text": null
+          },
+          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+          "own": {
+            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "sprocket": null,
+          "sprocket_max": 60,
+          "sprocket_min": 9,
+          "sprockets": [
+            {
+              "about_text": "Zwift Cog",
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "14",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 11
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "11",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 12
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "12",
+              "refused_text": null
+            }
+          ],
+          "text": "Found out while riding"
+        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -8156,6 +8386,121 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
+        "on_trainer": {
+          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
+          "chainring": null,
+          "chainring_max": 70,
+          "chainring_min": 20,
+          "chainrings": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 34,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "34",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "50",
+              "refused_text": null
+            }
+          ],
+          "development_m": null,
+          "development_text": null,
+          "is_learned": true,
+          "learn": {
+            "about_text": null,
+            "action": "choose",
+            "command": {
+              "learn_trainer_gear": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": true,
+            "label": "Found out while riding",
+            "refused_text": null
+          },
+          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+          "own": {
+            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "sprocket": null,
+          "sprocket_max": 60,
+          "sprocket_min": 9,
+          "sprockets": [
+            {
+              "about_text": "Zwift Cog",
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "14",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 11
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "11",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 12
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "12",
+              "refused_text": null
+            }
+          ],
+          "text": "Found out while riding"
+        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -8534,6 +8879,121 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
+        "on_trainer": {
+          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
+          "chainring": null,
+          "chainring_max": 70,
+          "chainring_min": 20,
+          "chainrings": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 34,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "34",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "50",
+              "refused_text": null
+            }
+          ],
+          "development_m": null,
+          "development_text": null,
+          "is_learned": true,
+          "learn": {
+            "about_text": null,
+            "action": "choose",
+            "command": {
+              "learn_trainer_gear": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": true,
+            "label": "Found out while riding",
+            "refused_text": null
+          },
+          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+          "own": {
+            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
+            "action": "set_teeth",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Other teeth",
+            "refused_text": null
+          },
+          "sprocket": null,
+          "sprocket_max": 60,
+          "sprocket_min": 9,
+          "sprockets": [
+            {
+              "about_text": "Zwift Cog",
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 14
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "14",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 11
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "11",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_trainer_gear": {
+                  "chainring": 50,
+                  "sprocket": 12
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "12",
+              "refused_text": null
+            }
+          ],
+          "text": "Found out while riding"
+        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -10675,7 +11135,7 @@
     }
   },
   "live_ride, in a race": {
-    "revision": 1105,
+    "revision": 485,
     "state": {
       "live_ride": {
         "ride": {
@@ -10702,15 +11162,15 @@
           ],
           "alerts": [],
           "altitude_m": 0.0,
-          "cadence_rpm": 88.02293,
+          "cadence_rpm": 87.959915,
           "climbed_m": 0.0,
-          "course_position": 0.3827089,
-          "distance_m": 1901.5445873178137,
-          "distance_number_text": "1.9",
-          "distance_text": "1.9 km",
+          "course_position": 0.15595755,
+          "distance_m": 767.7877526135217,
+          "distance_number_text": "0.8",
+          "distance_text": "770 m",
           "elapsed": {
-            "s": 220.25,
-            "text": "3:40"
+            "s": 96.25,
+            "text": "1:36"
           },
           "gears": {
             "can_shift_down": true,
@@ -10794,7 +11254,7 @@
             "shows": "road",
             "to": 5000.0
           },
-          "heart_rate": 127,
+          "heart_rate": 126,
           "heart_rate_zone": 2,
           "held": 0.0,
           "held_kind": "slope",
@@ -10802,25 +11262,25 @@
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 1913.5445873178137,
+          "lap_distance_m": 779.7877526135217,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.4021164,
+          "needle": 0.4100529,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "Flat road · lap 1 · 1.9 km · 33.0 km/h · 0 m climbed",
-          "power_3s_w": 152,
+          "place_line": "Flat road · lap 1 · 780 m · 33.2 km/h · 0 m climbed",
+          "power_3s_w": 155,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 149,
+          "power_w": 157,
           "power_zone": 2,
           "progress": "riding",
           "race": {
@@ -10828,7 +11288,7 @@
             "finish_text": null,
             "groups": [
               {
-                "at_m": 1928.1821085261818,
+                "at_m": 782.5880777861989,
                 "gap_number_text": null,
                 "gap_s": 0.0,
                 "gap_text": null,
@@ -10840,55 +11300,55 @@
             ],
             "lap": 1,
             "lap_text": "Start to finish",
-            "left_m": 3086.4554126821863,
-            "left_number_text": "3.1",
-            "left_text": "3.1 km to go",
+            "left_m": 4220.212247386478,
+            "left_number_text": "4.2",
+            "left_text": "4.2 km to go",
             "left_word_text": "km to go",
             "name_tags": [
               {
-                "gap_m": 0.8000044820988024,
+                "gap_m": 0.7994092578640448,
                 "gap_text": "0.8 m",
                 "is_attacking": false,
-                "name": "Ivo",
-                "rider_id": "b9"
+                "name": "Fay",
+                "rider_id": "b6"
               },
               {
                 "gap_m": null,
                 "gap_text": null,
                 "is_attacking": true,
-                "name": "Carl",
-                "rider_id": "b3"
+                "name": "Jill",
+                "rider_id": "b10"
               }
             ],
             "news": {
               "age_s": 0.25,
               "deed_text": "attacks",
               "kind": "attack",
-              "name": "Carl",
+              "name": "Jill",
               "number": 0,
-              "rider_id": "b3",
-              "text": "Carl attacks"
+              "rider_id": "b10",
+              "text": "Jill attacks"
             },
-            "place_m": 1913.5445873178137,
-            "rank": 8,
-            "rank_text": "8th",
+            "place_m": 779.7877526135217,
+            "rank": 4,
+            "rank_text": "4th",
             "result": null,
             "rider_count": 12,
             "rider_count_text": "of 12",
             "shelter_fill": 1.0,
-            "shelter_percent": 53.0,
-            "shelter_text": "sheltered 53 %",
+            "shelter_percent": 39.0,
+            "shelter_text": "sheltered 39 %",
             "stage": "racing",
             "stance": "holding",
-            "standing_number_text": "8th",
+            "standing_number_text": "4th",
             "standing_word_text": "of 12",
             "wheel": {
-              "gap_m": 0.8000044820988024,
+              "gap_m": 0.7994092578640448,
               "gap_text": "0.8 m",
-              "hold_power_text": "98 W to hold this wheel",
-              "hold_power_w": 98,
-              "name": "Ivo",
-              "rider_id": "b9",
+              "hold_power_text": "124 W to hold this wheel",
+              "hold_power_w": 124,
+              "name": "Fay",
+              "rider_id": "b6",
               "rides_away": false,
               "rides_away_text": null
             }
@@ -10920,25 +11380,25 @@
             "gradient_percent": 0.0,
             "gradient_text": "0.0 %",
             "lap": 0,
-            "lap_distance_m": 1913.5445873178137,
-            "lap_distance_text": "1.9 km",
+            "lap_distance_m": 779.7877526135217,
+            "lap_distance_text": "780 m",
             "lap_distance_word_text": "of lap 1",
             "lap_text": "lap 1",
-            "line_text": "Flat road · lap 1 · 1.9 km · 33.0 km/h · 0 m climbed",
-            "position": 0.3827089,
+            "line_text": "Flat road · lap 1 · 780 m · 33.2 km/h · 0 m climbed",
+            "position": 0.15595755,
             "steepness": "easy",
-            "to_go_m": 3086.4554126821863,
-            "to_go_text": "3.1 km",
+            "to_go_m": 4220.212247386478,
+            "to_go_text": "4.2 km",
             "to_go_word_text": "to the lap's end"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 151,
-          "speed_kmh": 33.003136,
-          "speed_mps": 9.167538,
-          "speed_number_text": "33.0",
-          "speed_text": "33.0 km/h",
+          "second_power_w": 150,
+          "speed_kmh": 33.193882,
+          "speed_mps": 9.220523,
+          "speed_number_text": "33.2",
+          "speed_text": "33.2 km/h",
           "standstill": null,
           "step": null,
           "step_average_w": 153,
@@ -10951,11 +11411,11 @@
           "step_target": null,
           "step_text": null,
           "strip_position": 0.0,
-          "target_mark": 0.25925925,
+          "target_mark": 0.32804233,
           "target_w": null,
           "target_zone": null,
-          "temperature_c": 21.55,
-          "to_go_m": 3086.4554126821863,
+          "temperature_c": 21.51,
+          "to_go_m": 4220.212247386478,
           "zone_times": [
             {
               "share": 0.0,
@@ -10966,18 +11426,18 @@
               "zone": 1
             },
             {
-              "share": 1.0,
+              "share": 0.9895833,
               "time": {
-                "s": 220.0,
-                "text": "3:40"
+                "s": 95.0,
+                "text": "1:35"
               },
               "zone": 2
             },
             {
-              "share": 0.0,
+              "share": 0.010416667,
               "time": {
-                "s": 0.0,
-                "text": "0:00"
+                "s": 1.0,
+                "text": "0:01"
               },
               "zone": 3
             }
@@ -16800,39 +17260,39 @@
     }
   },
   "race_field, in a race": {
-    "revision": 883,
+    "revision": 387,
     "state": {
       "race_field": {
         "riders": [
           {
-            "along_m": 1928.18,
+            "along_m": 782.59,
             "aside_m": 0.5,
-            "gap_m": 12.94,
-            "gap_text": "13 m",
-            "id": "b10",
-            "power_w": 176,
+            "gap_m": 1.1,
+            "gap_text": "1.1 m",
+            "id": "b9",
+            "power_w": 175,
             "rank": 1,
-            "speed_mps": 9.17
+            "speed_mps": 9.22
           },
           {
-            "along_m": 1925.76,
-            "aside_m": 0.5,
-            "gap_m": 10.51,
-            "gap_text": "11 m",
-            "id": "b2",
-            "power_w": 125,
-            "rank": 2,
-            "speed_mps": 9.17
-          },
-          {
-            "along_m": 1923.28,
-            "aside_m": 0.5,
-            "gap_m": 8.04,
-            "gap_text": "8.0 m",
+            "along_m": 782.29,
+            "aside_m": -0.5,
+            "gap_m": 0.8,
+            "gap_text": "0.8 m",
             "id": "b6",
-            "power_w": 111,
+            "power_w": 178,
+            "rank": 2,
+            "speed_mps": 9.22
+          },
+          {
+            "along_m": 780.38,
+            "aside_m": 0.5,
+            "gap_m": null,
+            "gap_text": null,
+            "id": "b7",
+            "power_w": 117,
             "rank": 3,
-            "speed_mps": 9.17
+            "speed_mps": 9.22
           }
         ],
         "road_width_m": 6.0
@@ -20061,13 +20521,13 @@
           "events": [
             {
               "at": {
-                "s": 220.0,
-                "text": "3:40"
+                "s": 96.0,
+                "text": "1:36"
               },
               "kind": "attack",
               "number": 0,
-              "rider_id": "b3",
-              "text": "Carl attacks"
+              "rider_id": "b10",
+              "text": "Jill attacks"
             }
           ],
           "laps": 1,
@@ -20128,27 +20588,18 @@
               "has_height": true,
               "is_free": false,
               "left": 0.0,
-              "left_height": 0.7285714,
-              "right": 0.27272728,
-              "right_height": 0.7285714,
+              "left_height": 0.7304762,
+              "right": 0.625,
+              "right_height": 0.7304762,
               "zone": 2
             },
             {
               "has_height": true,
               "is_free": false,
-              "left": 0.27272728,
-              "left_height": 0.7309524,
-              "right": 0.54545456,
-              "right_height": 0.7309524,
-              "zone": 2
-            },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.54545456,
-              "left_height": 0.73,
-              "right": 0.8181818,
-              "right_height": 0.73,
+              "left": 0.625,
+              "left_height": 0.7304762,
+              "right": 1.0,
+              "right_height": 0.7304762,
               "zone": 2
             }
           ],
@@ -20209,8 +20660,8 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-23T17:33:41.04",
-          "facts_text": "Wed 23 Dec 2026, 17:30 to 17:33 · indoor",
+          "ended_at": "2026-12-23T17:31:37.04",
+          "facts_text": "Wed 23 Dec 2026, 17:30 to 17:31 · indoor",
           "feel_offers": [
             {
               "about_text": null,
@@ -20269,14 +20720,14 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "3:40",
-              "value": 220.0
+              "text": "1:36",
+              "value": 96.0
             },
             {
               "key": "distance",
               "name": "Distance",
-              "text": "1.9 km",
-              "value": 1890.5488350200503
+              "text": "760 m",
+              "value": 756.7238723523608
             },
             {
               "key": "ascent",
@@ -20287,32 +20738,32 @@
           ],
           "figures": {
             "ascent_m": 0.0,
-            "average_heart_rate": 126.99545454545455,
-            "average_power_w": 153.3181818181818,
+            "average_heart_rate": 127.05208333333333,
+            "average_power_w": 153.39583333333334,
             "best_20_minutes_w": null,
-            "best_minute_w": 153.8,
-            "cadence_rpm": 87.99773393110796,
-            "distance_m": 1890.5488350200503,
+            "best_minute_w": 153.38333333333333,
+            "cadence_rpm": 87.99799585342407,
+            "distance_m": 756.7238723523608,
             "duration": {
-              "s": 220.0,
-              "text": "3:40"
+              "s": 96.0,
+              "text": "1:36"
             },
             "elapsed": {
-              "s": 220.0,
-              "text": "3:40"
+              "s": 96.0,
+              "text": "1:36"
             },
             "ftp_w": 210,
-            "intensity": 0.7303310107021602,
+            "intensity": 0.7283739408297635,
             "intensity_text": "73 % of FTP",
-            "load": 3.25956513173646,
-            "max_heart_rate": 128.0,
-            "max_power_w": 158.0,
+            "load": 1.414742927146346,
+            "max_heart_rate": 130.0,
+            "max_power_w": 162.0,
             "no_ftp_text": null,
-            "normalized_power_w": 153.36951224745366,
+            "normalized_power_w": 152.95852757425033,
             "on_target": null,
-            "speed_kmh": 30.93625366396446,
-            "temperature_c": 21.501545455239036,
-            "work_kj": 33.73
+            "speed_kmh": 28.377145213213527,
+            "temperature_c": 21.50083335240682,
+            "work_kj": 14.726
           },
           "fit_file": "made",
           "heart_rate_zones": [
@@ -20327,8 +20778,8 @@
             {
               "share": 1.0,
               "time": {
-                "s": 220.0,
-                "text": "3:40"
+                "s": 96.0,
+                "text": "1:36"
               },
               "zone": 2
             },
@@ -20406,18 +20857,18 @@
               "zone": 1
             },
             {
-              "share": 1.0,
+              "share": 0.9895833,
               "time": {
-                "s": 220.0,
-                "text": "3:40"
+                "s": 95.0,
+                "text": "1:35"
               },
               "zone": 2
             },
             {
-              "share": 0.0,
+              "share": 0.010416667,
               "time": {
-                "s": 0.0,
-                "text": "0:00"
+                "s": 1.0,
+                "text": "0:01"
               },
               "zone": 3
             }
@@ -20472,13 +20923,13 @@
               "events": [
                 {
                   "at": {
-                    "s": 220.0,
-                    "text": "3:40"
+                    "s": 96.0,
+                    "text": "1:36"
                   },
                   "kind": "attack",
                   "number": 0,
-                  "rider_id": "b3",
-                  "text": "Carl attacks"
+                  "rider_id": "b10",
+                  "text": "Jill attacks"
                 }
               ],
               "laps": 1,
@@ -20487,31 +20938,16 @@
               "result": [
                 {
                   "clock_text": "Not finished",
-                  "colour": 10,
+                  "colour": 9,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
-                  "name": "Jill",
+                  "name": "Ivo",
                   "rank": 1,
                   "rank_number_text": "1",
                   "rank_text": "1st",
                   "result_text": "Not finished",
-                  "rider_id": "b10",
-                  "time": null,
-                  "unfinished_text": "Not finished"
-                },
-                {
-                  "clock_text": "Not finished",
-                  "colour": 2,
-                  "gap_s": null,
-                  "gap_text": null,
-                  "is_me": false,
-                  "name": "Ben",
-                  "rank": 2,
-                  "rank_number_text": "2",
-                  "rank_text": "2nd",
-                  "result_text": "Not finished",
-                  "rider_id": "b2",
+                  "rider_id": "b9",
                   "time": null,
                   "unfinished_text": "Not finished"
                 },
@@ -20522,11 +20958,26 @@
                   "gap_text": null,
                   "is_me": false,
                   "name": "Fay",
+                  "rank": 2,
+                  "rank_number_text": "2",
+                  "rank_text": "2nd",
+                  "result_text": "Not finished",
+                  "rider_id": "b6",
+                  "time": null,
+                  "unfinished_text": "Not finished"
+                },
+                {
+                  "clock_text": "Not finished",
+                  "colour": 7,
+                  "gap_s": null,
+                  "gap_text": null,
+                  "is_me": false,
+                  "name": "Gus",
                   "rank": 3,
                   "rank_number_text": "3",
                   "rank_text": "3rd",
                   "result_text": "Not finished",
-                  "rider_id": "b6",
+                  "rider_id": "b7",
                   "time": null,
                   "unfinished_text": "Not finished"
                 }
@@ -20561,13 +21012,13 @@
               "riding_count_text": null,
               "stage": "over"
             },
-            "rank": 8,
-            "rank_text": "8th",
+            "rank": 4,
+            "rank_text": "4th",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km"
           },
-          "saved_at_unix_ms": 1798043621310,
-          "saved_text": "Saved on this computer · 17:33",
-          "saved_unix_ms": 1798043621310,
+          "saved_at_unix_ms": 1798043497960,
+          "saved_text": "Saved on this computer · 17:31",
+          "saved_unix_ms": 1798043497960,
           "series": {
             "altitude_m": [
               null,
@@ -20580,21 +21031,21 @@
               88.02293
             ],
             "heart_rate": [
-              128.0,
-              127.0,
-              127.0
+              130.0,
+              130.0,
+              128.0
             ],
-            "heart_rate_legend_text": "Heart rate, 120–130 bpm",
+            "heart_rate_legend_text": "Heart rate, 120–140 bpm",
             "heart_rate_scale": [
               120.0,
-              130.0
+              140.0
             ],
             "power_legend_text": "Power, 0–200 W",
             "power_scale_w": 200.0,
             "power_w": [
-              152.0,
-              147.0,
-              148.0
+              162.0,
+              156.0,
+              154.0
             ],
             "step_s": 1,
             "target_w": [
@@ -20602,7 +21053,7 @@
               null,
               null
             ],
-            "time_legend_text": "0:00 – 3:40"
+            "time_legend_text": "0:00 – 1:36"
           },
           "started_at": "2026-12-23T17:30:01.04",
           "test": null,
@@ -20614,15 +21065,15 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043621310
+              "since_unix_ms": 1798043497960
             }
           },
           "upload_page": null,
           "upload_page_url": null,
           "upload_state": "waiting",
           "upload_text": "Waiting to be sent to intervals.icu",
-          "when": "Wed 23 Dec 2026, 17:30 to 17:33",
-          "when_text": "Wed 23 Dec 2026, 17:30 to 17:33"
+          "when": "Wed 23 Dec 2026, 17:30 to 17:31",
+          "when_text": "Wed 23 Dec 2026, 17:30 to 17:31"
         },
         "stage": "open"
       }

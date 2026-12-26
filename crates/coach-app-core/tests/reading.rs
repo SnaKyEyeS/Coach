@@ -351,8 +351,9 @@ fn no_new_field_breaks_a_rule() {
 
 /// Fields that are left out when there is nothing in them: all of documents of the store,
 /// which some states still hold as they are.
-const LEFT_OUT: [&str; 9] = [
+const LEFT_OUT: [&str; 10] = [
     "Bike.gearing",
+    "Bike.on_trainer",
     "CourseInfo.note",
     "ProfileEntry.note",
     "RideAnnotations.course",
