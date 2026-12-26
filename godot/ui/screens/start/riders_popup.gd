@@ -13,10 +13,10 @@ signal done
 ## one place, in a low window too.
 const WIDTH := 1100.0
 const PROFILE := 120.0
-## In a window narrower than this a rider's attacks stand on a line of their own,
-## under him, and one more is added with a sign beside the remove button. In a
-## wider one the line is for those who have more than one: side by side there,
-## as far as the row is wide.
+## In a window narrower than this there is no column for the attacks: they stand
+## on a line of their own, under the rider, and one more is added with a sign
+## beside the remove button. In a wider one they stay in their column, side by
+## side as far as it is wide and then on further lines.
 const NARROW := 1120.0
 ## The columns of a row, and in a narrow window.
 const NAME := 96
@@ -28,13 +28,18 @@ const STYLE_NARROW := 124
 const LEVEL_NARROW := 112
 const MASS_NARROW := 52
 const GAP_NARROW := 8
-## The room beside the weight for the choice of the rider's own.
-const MASS_CHOICE := 68
+## The room beside the weight for the choice of the rider's own: no less than
+## that button is wide, or the columns after it stand off their heads.
+const MASS_CHOICE := 72
+## What a stepper takes beside the words in its middle.
+const STEPS := 2 * Stepper.BUTTON + 4
 ## Where the dropdown writes, and so the words that stand for it.
 const INSET := 14
 const ATTACKS := 150
 ## A row's controls.
 const HIGH := 36
+## An attack's chip.
+const CHIP := HIGH - 6
 const GAP := 10
 ## The least the list is left in a low window.
 const LIST := 100.0
@@ -227,8 +232,8 @@ func _heads() -> Control:
 	var line := UI.hbox(wide.gap, [
 		_cell(wide.name, UI.label("Rider", "SmallMuted")),
 		_cell(wide.style, UI.margin(style, INSET, 0)),
-		_cell(wide.level + 2 * Stepper.BUTTON + 2, level),
-		_cell(wide.mass + 2 * Stepper.BUTTON + 2, mass),
+		_cell(wide.level + STEPS, level),
+		_cell(wide.mass + STEPS, mass),
 		_cell(MASS_CHOICE, Control.new()),
 		UI.expand(Control.new()) if _is_narrow() else UI.expand(_cell(ATTACKS, UI.label("Attacks", "SmallMuted"))),
 		_cell(Stepper.BUTTON, Control.new()) if _is_narrow() else null,
@@ -268,9 +273,9 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	var shown: Array[Control] = []
 	var quiet: Array[Control] = []
 	var attacks := UI.flow(6)
+	attacks.name = "Attacks"
 	UI.expand(attacks)
 	attacks.custom_minimum_size.x = ATTACKS
-	attacks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for attack in bot.attacks:
 		attacks.add_child(_chip(bot, attack))
 	var remove: Control = null
@@ -278,7 +283,7 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	for offer in bot.offers:
 		if offer.action == CoreTypes.Action.ADD:
 			var add := UI.button("+" if _is_narrow() else offer.label, "Quiet" if _is_narrow() else "Link",
-				func() -> void: _send(offer.command), HIGH - 2)
+				func() -> void: _send(offer.command), HIGH - 2 if _is_narrow() else CHIP)
 			add.set_meta("focus_key", "attack " + bot.id)
 			_refuse(add, offer)
 			if _is_narrow():
@@ -305,28 +310,40 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 	var mass := UI.label(bot.mass.value_text, "Muted")
 	mass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var wide := _widths()
-	var below := bot.attacks.size() > (0 if _is_narrow() else 1)
+	# In its column, the first line of chips is level with the other cells.
+	var column: Control = null
+	if not _is_narrow():
+		column = UI.expand(UI.margin(attacks, 0, (HIGH - CHIP) / 2))
 	var line := UI.hbox(wide.gap, [
-		_cell(wide.name, _name(bot)),
-		_cell(wide.style, _either(UI.margin(style, INSET, 0), _style(bot), quiet, shown)),
-		_cell(wide.level + 2 * Stepper.BUTTON + 2, _either(level, _level(bot), quiet, shown)),
-		_cell(wide.mass + 2 * Stepper.BUTTON + 2, _either(mass, _mass(bot), quiet, shown)),
-		_cell(MASS_CHOICE, _as_you(bot, shown)),
-		UI.expand(Control.new()) if _is_narrow() or below else attacks,
-		_cell(Stepper.BUTTON, more if more else Control.new()) if _is_narrow() else null,
-		_cell(Stepper.BUTTON, remove if remove else Control.new())])
-	line.custom_minimum_size.y = HIGH
+		_first_line(_cell(wide.name, _name(bot))),
+		_first_line(_cell(wide.style, _either(UI.margin(style, INSET, 0), _style(bot), quiet, shown))),
+		_first_line(_cell(wide.level + STEPS, _either(level, _level(bot), quiet, shown))),
+		_first_line(_cell(wide.mass + STEPS, _either(mass, _mass(bot), quiet, shown))),
+		_first_line(_cell(MASS_CHOICE, _as_you(bot, shown))),
+		column if column else UI.expand(Control.new()),
+		_first_line(_cell(Stepper.BUTTON, more if more else Control.new())) if _is_narrow() else null,
+		_first_line(_cell(Stepper.BUTTON, remove if remove else Control.new()))])
 	var row: Control = line
-	if below:
-		row = UI.vbox(0, [line, UI.margin(attacks, wide.name + wide.gap, 0, 0, 3)])
-	elif _is_narrow():
-		attacks.free()
+	if _is_narrow():
+		if bot.attacks.is_empty():
+			attacks.free()
+		else:
+			row = UI.vbox(0, [line, UI.margin(attacks, wide.name + wide.gap, 0, 0, 3)])
 	row.set_meta("bot", bot.id)
 	row.set_meta("shown", shown)
 	row.set_meta("quiet", quiet)
 	_show_controls(row, false)
 	_lines.append(row)
 	return row
+
+
+## A cell of a row, kept level with the row's first line when the attacks make
+## the row higher.
+func _first_line(cell: Control) -> Control:
+	var box := UI.margin(cell, 0, 0)
+	box.custom_minimum_size.y = HIGH
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return box
 
 
 ## Where the keyboard goes when this rider has gone: the next one's remove
@@ -496,7 +513,7 @@ func _chip(bot: CoreTypes.RaceBot, attack: CoreTypes.RaceAttack) -> Button:
 	var id := attack.id
 	var chip := UI.button(attack.text, "", func() -> void: _open_one(bot_id, id), HIGH - 2)
 	# Lower than a row, so that two of them do not touch.
-	chip.custom_minimum_size.y = HIGH - 6
+	chip.custom_minimum_size.y = CHIP
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chip.add_theme_font_size_override("font_size", Tokens.size("small"))
 	chip.set_meta("focus_key", "chip " + id)
