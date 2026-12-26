@@ -19,5 +19,6 @@ pub mod race;
 pub mod rise;
 pub mod road_load;
 pub mod sample;
+pub mod trainer;
 pub mod units;
 pub mod workout;

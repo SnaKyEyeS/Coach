@@ -12,6 +12,8 @@ use coach_core::workout::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::estimated;
+use crate::ftp_test::FtpProtocol;
 use crate::sentence;
 use crate::view::format::length;
 use crate::view::strip::{Block, Stretch, ZoneNumber, blocks};
@@ -131,6 +133,8 @@ pub struct WorkoutPreview {
     pub blocks: Arc<[Block]>,
     /// The steps in words.
     pub lines: Arc<[StepLine]>,
+    /// Its length and its load in a line: "1 h 10 · estimated load 72".
+    pub facts_text: String,
     /// What it is about in a sentence: "3 × 12 min at 167–175 W with 5 min easy
     /// between". Empty if it has no steps.
     pub sentence: String,
@@ -148,6 +152,7 @@ impl WorkoutPreview {
         let ftp = judge.ftp.unwrap_or(NOMINAL_FTP);
         let lines = lines(&workout.steps, judge.ftp, intensity).into();
         let base = Self {
+            facts_text: Span::length(workout.duration()).text,
             duration: Span::length(workout.duration()),
             lines,
             sentence: sentence::of(&workout.steps, judge.ftp, intensity),
@@ -166,10 +171,17 @@ impl WorkoutPreview {
         let share = f64::from(intensity) / 100.0;
         let summary = power_summary(targets(&resolved, share), ftp, judge.zones);
         let is_known = judge.ftp.is_some() || !uses_watts(&workout.steps);
+        let load = summary.load.filter(|_| is_known);
+        let aim = FtpProtocol::of(workout).and_then(FtpProtocol::aim);
+        let aim = aim.map(|share| share * ftp.as_f64());
         Self {
-            load: summary.load.filter(|_| is_known),
+            facts_text: load.map_or_else(
+                || base.facts_text.clone(),
+                |load| format!("{} · {}", base.facts_text, estimated(load)),
+            ),
+            load,
             power_zones: zone_times(&summary.time_in_zones),
-            blocks: blocks(&stretches(&resolved, share), ftp, &judge.zones).into(),
+            blocks: blocks(&stretches(&resolved, share, aim), ftp, &judge.zones).into(),
             steps: steps(workout, &resolved, &base.lines).into(),
             ..base
         }
@@ -202,7 +214,7 @@ pub(crate) fn targets(workout: &ResolvedWorkout, share: f64) -> impl Iterator<It
     })
 }
 
-fn stretches(workout: &ResolvedWorkout, share: f64) -> Vec<Stretch> {
+fn stretches(workout: &ResolvedWorkout, share: f64, aim_w: Option<f64>) -> Vec<Stretch> {
     workout
         .steps()
         .iter()
@@ -212,6 +224,7 @@ fn stretches(workout: &ResolvedWorkout, share: f64) -> Vec<Stretch> {
                 duration: step.duration,
                 watts: ends.map(|(from, to)| (from * share, to * share)),
                 is_free: ends.is_none(),
+                aim_w: aim_w.filter(|_| ends.is_none()),
             }
         })
         .collect()

@@ -19,16 +19,17 @@ use serde::{Deserialize, Serialize};
 pub(super) use judgement::BESIDE_THE_BUNCH;
 use judgement::{
     ALL_OUT, ANSWERING, COMING_THROUGH, EASY_GAP, EMPTY, FALLING_BACK, FINALE, HALF_A_WHEEL,
-    LOOKING_AFTER, NO_HURRY, RISING, ROLLING_OUT, TAKING_OVER, TIRED,
+    LOOKING_AFTER, NO_HURRY, RISING, ROLLING_OUT, START_S, TAKING_OVER, TIRED, TOO_SLOW,
 };
 
 use super::chance::Chance;
 use super::drive::{Drive, Rolling, reach};
+use super::lane::{Lane, is_out_of_the_way};
 use super::legs::Legs;
 use super::plan::Style;
 use super::race::STEP_S;
 use super::resolve::{ResolvedAttack, ResolvedBot};
-use super::road::{EDGE, Road, by_gradient};
+use super::road::{Road, by_gradient};
 use super::shelter::BICYCLE_LENGTH;
 use super::sight::{Seen, Sight};
 use super::style::Traits;
@@ -104,6 +105,8 @@ pub(super) struct Bot {
     given_w: f64,
     /// The power it sets when it is in the wind, on the level, in watts.
     tempo_w: f64,
+    /// How fast it would be by itself in the wind on this gradient, in m/s.
+    alone_mps: f64,
     /// How much more it would do at the front than those who are there, on average over the
     /// last minutes: 0.1 is 10 % more power.
     strength: f64,
@@ -135,6 +138,7 @@ impl Bot {
             leader_since_s: 0.0,
             given_w: 0.0,
             tempo_w: bot.ftp_w,
+            alone_mps: 0.0,
             strength: 0.0,
             turn_since_s: None,
             turn_until_s: None,
@@ -144,13 +148,13 @@ impl Bot {
 
     /// Whether this may be a bot among so many riders `now_s` seconds into a race of so many
     /// metres: as it is read from a file.
-    pub(super) fn is_sound(&self, riders: usize, finish_m: f64, now_s: f64) -> bool {
+    pub(super) fn is_sound(&self, riders: usize, lane: Lane, finish_m: f64, now_s: f64) -> bool {
         // Nothing that a bot has in mind is further away than this, in seconds.
         const LONGEST: f64 = 3700.0;
         let is_time = |seconds: f64| (0.0..=now_s + LONGEST).contains(&seconds);
         let is_past = |seconds: f64| (0.0..=now_s).contains(&seconds);
         let is_rider = |index: usize| index < riders;
-        let is_line = |metres: f64| (-EDGE..=EDGE).contains(&metres);
+        let is_line = |metres: f64| lane.has(metres);
         let is_power = |watts: f64| (0.0..=1e5).contains(&watts);
         let is_intent = match self.intent {
             Intent::ComeThrough { until_s, file_m } => is_time(until_s) && is_line(file_m),
@@ -178,6 +182,7 @@ impl Bot {
             && is_past(self.leader_since_s)
             && is_power(self.given_w)
             && is_power(self.tempo_w)
+            && (0.0..=100.0).contains(&self.alone_mps)
             && (-1.0..=1.0).contains(&self.strength)
             && self.turn_since_s.is_none_or(is_past)
             && self.turn_until_s.is_none_or(is_time)
@@ -193,6 +198,16 @@ impl Bot {
 
     pub(super) fn legs_mut(&mut self) -> &mut Legs {
         &mut self.legs
+    }
+
+    /// Whoever is slower than this and does not get faster holds it up, in m/s. At the start
+    /// everybody is slow, and only who does not ride at all holds anybody up.
+    pub(super) fn slowest_mps(&self, now_s: f64) -> f64 {
+        if now_s < START_S / 2.0 {
+            0.0
+        } else {
+            TOO_SLOW * self.alone_mps
+        }
     }
 
     /// Whether the others see it go back through the bunch.
@@ -259,14 +274,20 @@ impl Bot {
                 line_m: sight.mine().place.aside_m,
             },
         };
-        let in_the_way = sight.in_the_way(sight.mine().place.aside_m);
-        // Round one who stands, whatever else it is up to.
-        let line_m = match in_the_way {
-            Some((_, other)) if other.stands => sight.open_line(speed + 1.0, self.line_m),
-            _ => wanted.line_m,
+        // Round one who holds it up, whatever else it is up to, and not back into his line
+        // before it is past him.
+        let aside = sight.mine().place.aside_m;
+        let faster = speed.max(self.alone_mps);
+        let is_held_up = sight.is_held_up(aside)
+            || sight.is_held_up(wanted.line_m)
+            || sight.cuts_across(wanted.line_m, faster);
+        let line_m = if is_held_up {
+            sight.open_line(faster, self.line_m)
+        } else {
+            wanted.line_m
         };
         self.line_m = line_m;
-        let drive = match in_the_way {
+        let drive = match sight.in_the_way(aside) {
             Some((_, other)) => {
                 let slower = at.rolling.gain(sight.wheel(other).keep_off(speed));
                 wanted.drive.or_slower(slower)
@@ -356,9 +377,8 @@ impl Bot {
         let sight = &at.sight;
         let aside = sight.mine().place.aside_m;
         let most = self.in_the_wind(at);
-        let is_out_of_the_way = aside.abs() > BESIDE_THE_BUNCH - 0.5;
         // Slower than whoever rides freely, and not than one who is held up, perhaps by himself.
-        let drive = match sight.fastest().filter(|_| is_out_of_the_way) {
+        let drive = match sight.fastest().filter(|_| is_out_of_the_way(aside)) {
             Some(bunch) => {
                 let gain = reach(at.rolling.speed, (bunch - FALLING_BACK).max(1.0));
                 at.rolling.gain(gain).at_most(most)
@@ -367,7 +387,7 @@ impl Bot {
         };
         Wish {
             drive,
-            line_m: BESIDE_THE_BUNCH.copysign(aside),
+            line_m: sight.lane.beside_the_bunch(aside),
         }
     }
 

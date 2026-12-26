@@ -9,10 +9,19 @@
 //! specification (`https://intervals.icu/api/v1/docs`) and was only tried against a server
 //! of our own**: uploading rides, and what becomes of a time of day set there.
 //!
+//! **Unverified on the real service** as well: setting what the rider says of an
+//! activity (`PUT /activity/{id}` with `feel`, `icu_rpe` and `description`), and above
+//! all that such a change with only some fields leaves the others as they are. Only the
+//! fields that are meant are sent.
+//!
 //! How each thing is sent:
 //!
 //! - **A ride**: the FIT file. The server knows a file again by its hash, so sending
 //!   it twice makes one ride.
+//! - **What the rider says of a ride**: `feel`, `icu_rpe` and `description` of the
+//!   activity, each only if it is to be set. The activity is read first: see the queue.
+//!   Here a 403 is about that one activity (one that came through another platform, say),
+//!   not about the key.
 //! - **A planned session**: an entry of the calendar. Its workout goes as text in the
 //!   description, from which the server builds the steps. An entry that is known is
 //!   changed in place; one that may be there from an attempt without an answer is
@@ -38,8 +47,9 @@ use jiff::civil::Date;
 
 use crate::http::{Http, Method, Payload, to_json};
 use crate::platform::{
-    ActivitySource, FitnessDay, PlatformError, RemoteActivity, RemoteRider, RemoteSession,
-    RideUpload, RiderSource, SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
+    ActivitySource, AnnotationTarget, Annotations, FitnessDay, PlatformError, RemoteActivity,
+    RemoteRider, RemoteSession, RideUpload, RiderSource, SentRide, SessionRef, SessionSource,
+    SessionUpload, SyncTarget,
 };
 
 /// The name under which its sync states are stored.
@@ -184,6 +194,14 @@ impl SyncTarget for IntervalsIcu {
     }
 
     fn session_source(&self) -> Option<&dyn SessionSource> {
+        Some(self)
+    }
+
+    fn activity_source(&self) -> Option<&dyn ActivitySource> {
+        Some(self)
+    }
+
+    fn annotation_target(&self) -> Option<&dyn AnnotationTarget> {
         Some(self)
     }
 
@@ -351,6 +369,33 @@ impl ActivitySource for IntervalsIcu {
         let path = format!("/activity/{}/file", checked(id)?);
         let answer = self.http.send(Method::Get, &path, &[], &Payload::Nothing)?;
         Ok(answer.into_body())
+    }
+}
+
+impl AnnotationTarget for IntervalsIcu {
+    fn annotations(&self, id: &str) -> Result<Annotations, PlatformError> {
+        let path = format!("/activity/{}", checked(id)?);
+        let answer = self
+            .http
+            .send_about_one(Method::Get, &path, &Payload::Nothing)?;
+        answer
+            .json::<wire::Said>()?
+            .into_annotations()
+            .ok_or_else(|| {
+                PlatformError::Refused("what it has of this ride cannot be read".to_owned())
+            })
+    }
+
+    fn annotate(&self, id: &str, annotations: &Annotations) -> Result<(), PlatformError> {
+        let path = format!("/activity/{}", checked(id)?);
+        let said = wire::NewSaid {
+            feel: annotations.feel,
+            icu_rpe: annotations.exertion,
+            description: annotations.description.as_deref(),
+        };
+        let payload = Payload::Json(to_json(&said));
+        self.http.send_about_one(Method::Put, &path, &payload)?;
+        Ok(())
     }
 }
 

@@ -2,7 +2,8 @@
 //! crash, and to know afterwards which session it was for.
 //!
 //! The journal has the workout in watts, laid out; this has it as it was planned,
-//! and what the journal does not know of: the session, the course, the world.
+//! and what the journal does not know of: the session, the course, the world. A race is in the
+//! journal whole.
 
 use std::fs;
 use std::io;

@@ -5,6 +5,8 @@ extends "res://ui/screens/ride/b2/piece.gd"
 
 const SIZE := Vector2(452, 232)
 const BAR := Rect2(32, 170, 388, 0)
+## How wide the bar of the shelter is.
+const DRAFT_WIDE := 150.0
 
 
 ## A zone on the scale: from `start` to `end`, 0 to 1.
@@ -29,6 +31,15 @@ var power := ""
 var target := ""
 var adherence := ""
 var on_target := false
+## What the figure beside the power is: in a race, what holds the wheel ahead.
+var target_word := "TARGET"
+## The colour of the line at the top right, a key of `Tokens.RIDE`; "" for the
+## adherence's own two.
+var adherence_colour := ""
+## In a race, how much the others shelter him, as the core tells it: 0 for none
+## to 1 for the most one wheel gives; below 0 if there is nothing to show. It
+## stands where the adherence does, which a race has none of.
+var draft := -1.0
 var zones: Array[Zone] = []
 ## The zone ridden in; 0 if none.
 var zone := 0
@@ -64,14 +75,16 @@ func paint() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, 1)
 	figure(16, 150, power, "W", 132)
 	if target:
-		words(SIZE.x - 20, 77, "TARGET", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+		words(SIZE.x - 20, 77, target_word, 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
 		var unit := words(SIZE.x - 20, 131, "W", 18, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
 		write(Vector2(px(SIZE.x - 24) - unit, px(131)), target, 54, ink("ink"), "medium",
 			HORIZONTAL_ALIGNMENT_RIGHT)
 		if adherence:
-			var colour := "good" if on_target else "warning"
+			var colour := adherence_colour if adherence_colour else "good" if on_target else "warning"
 			var w := words(SIZE.x - 20, 30, adherence, 18, colour, "regular", HORIZONTAL_ALIGNMENT_RIGHT)
 			Draw.dot(self, Vector2(px(SIZE.x - 31) - w, px(24)), px(5), Tokens.ride(colour))
+	if draft >= 0.0:
+		_paint_draft()
 	if not zones.is_empty():
 		if by_time:
 			_paint_times()
@@ -80,6 +93,18 @@ func paint() -> void:
 	elif no_zones:
 		draw_multiline_string(Fonts.face(), at(20, 180), no_zones, HORIZONTAL_ALIGNMENT_LEFT, px(SIZE.x - 40),
 			fs(14), 3, Tokens.ride("muted"))
+
+
+## A slim bar under its name, at the top right.
+func _paint_draft() -> void:
+	var left := SIZE.x - 20.0 - DRAFT_WIDE
+	words(left - 10, 30, "DRAFT", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+	var track := box(left, 19, DRAFT_WIDE, 12)
+	Draw.rounded(self, track, Color(ink("ink"), 0.14), px(6))
+	if draft > 0.0:
+		# Never narrower than it is high: the least of it is a dot.
+		var wide := maxf(track.size.x * minf(draft, 1.0), track.size.y)
+		Draw.rounded(self, Rect2(track.position, Vector2(wide, track.size.y)), ink("good"), px(6))
 
 
 func _paint_zones() -> void:

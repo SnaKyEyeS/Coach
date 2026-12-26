@@ -187,8 +187,7 @@ func rider_material(part: String) -> Material:
 		s.set_shader_parameter("colour", Color("#3a1620"))
 		s.set_shader_parameter("strength", 0.5)
 		return s
-	# Teal: a red jersey is lost on red dirt.
-	var colours := {"frame": "#f0e4c8", "black": "#161014", "shorts": "#1d1c28", "jersey": "#1f8f90",
+	var colours := {"frame": "#f0e4c8", "black": "#161014", "shorts": "#1d1c28", "jersey": RiderLooks.OWN_IN.white_rim,
 		"stripe": "#f0e4c8", "skin": "#d9a283", "helmet": "#f4ead2", "shoe": "#ece6d8", "rim": "#6b5a60"}
 	return _material("flat", {"albedo": Color(colours[part]), "air": 0.0})
 

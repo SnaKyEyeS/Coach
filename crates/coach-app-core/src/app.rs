@@ -45,7 +45,8 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
-    plan_week, prepare, proposals, review, ride, rider, settings, strava_post, sync, worlds,
+    plan_week, prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync,
+    worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -58,6 +59,9 @@ const LAST_WORK: Duration = Duration::from_secs(2);
 
 /// Says what time it is, where the rider is.
 pub type Clock = Arc<dyn Fn() -> Zoned + Send + Sync>;
+
+/// Takes a line for whoever looks for the cause of a trouble. The rider is told in other words.
+pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// How devices are reached.
 #[derive(Clone)]
@@ -104,6 +108,8 @@ pub struct Options {
     pub sleep: Arc<dyn SleepMeter>,
     /// What time it is.
     pub clock: Clock,
+    /// Where technical causes go. Default: nowhere.
+    pub log: Log,
 }
 
 impl Options {
@@ -123,6 +129,7 @@ impl Options {
             intervals_server: None,
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
+            log: Arc::new(|_| {}),
         }
     }
 }
@@ -156,6 +163,7 @@ pub(crate) struct Core {
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) found: Mutex<found::Found>,
+    pub(crate) race_times: Arc<Mutex<race_setup::Times>>,
     pub(crate) tests: Mutex<ftp_test::KnownTests>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
@@ -263,8 +271,8 @@ impl Core {
     /// Makes the states again that depend on what was touched.
     fn refresh(self: &Arc<Self>) {
         use Area::{
-            Bikes, Calendar, CoachingLog, Courses, Library, Profile, Proposals, Rides, Settings,
-            Sync,
+            Bikes, Calendar, CoachingLog, Courses, Library, Profile, Proposals, Races, Rides,
+            Settings, Sync,
         };
         let touched = std::mem::take(&mut *lock(&self.touched));
         if touched.is_empty() {
@@ -314,7 +322,10 @@ impl Core {
             review::refresh(self);
             strava_post::refresh(self);
         }
-        if is_any(&[Calendar, Courses, Library, Profile, Bikes, Settings]) {
+        // The page of a test has those that were ridden, with what became of each.
+        if is_any(&[
+            Calendar, Courses, Library, Profile, Bikes, Settings, Rides, Proposals, Races,
+        ]) {
             prepare::refresh(self);
         }
     }
@@ -468,6 +479,7 @@ impl App {
             worlds: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),
+            race_times: Arc::default(),
             tests: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
@@ -577,6 +589,7 @@ impl App {
         self.stop_search();
         self.core.sync.stop();
         maps::close(&self.core);
+        race_setup::close(&self.core);
         self.end_ride_and_wait().await;
         self.core.hub.close().await;
         // Behind everything that was queued.

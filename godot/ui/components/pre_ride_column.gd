@@ -19,7 +19,11 @@ func _init(preparation: Dictionary, route: Variant, core: CoreProxy, ready_for_c
 	_core = core
 	_ready_for_commands = ready_for_commands
 	add_theme_constant_override("separation", 12)
-	add_child(_devices(preparation))
+	var devices := _devices(preparation)
+	# The cards of one column have one padding; a race's are the closer ones.
+	if is_race(preparation):
+		devices.theme_type_variation = "Card"
+	add_child(devices)
 	if own:
 		add_child(own)
 	add_child(_options(preparation, route))
@@ -33,9 +37,15 @@ static func is_free(preparation: Dictionary) -> bool:
 	return ride != null and Format.text(ride, "page") == CoreTypes.RidePage.FREE
 
 
+## A race against simulated riders.
+static func is_race(preparation: Dictionary) -> bool:
+	var ride: Variant = preparation.get("ride")
+	return ride != null and Format.text(ride, "page") == CoreTypes.RidePage.RACE
+
+
 ## In a short window Start comes first, so that it is never out of sight.
-func start_first() -> void:
-	move_child(_start, 0)
+func start_first(first := true) -> void:
+	move_child(_start, 0 if first else get_child_count() - 1)
 
 
 ## A line for each device; one that is not ready says why under it.
@@ -45,7 +55,10 @@ func _devices(preparation: Dictionary) -> Control:
 	change.set_meta("focus_key", "change devices")
 	var head := UI.caps("Devices")
 	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var rows := UI.vbox(10, [UI.hbox(10, [UI.expand(head), change])])
+	# The button is higher than the heading: it reaches into the room around the
+	# line, so that the heading stands where the other cards' do.
+	var link := UI.margin(change, 0, -5)
+	var rows := UI.vbox(10, [UI.hbox(10, [UI.expand(head), link])])
 	for entry: Dictionary in preparation.get("devices", []):
 		var name_text := str(entry.role_text)
 		if entry.get("device"):
@@ -85,21 +98,29 @@ func _options(preparation: Dictionary, route: Variant) -> Control:
 		sources.append([source, str(one.label)])
 		if one.is_chosen:
 			chosen = source
-	var power := Segmented.new(sources, chosen)
+	# A race's column is the longer one, with its card: its options stand closer.
+	var race := is_race(preparation)
+	var power := Segmented.new(sources, chosen, 34 if race else 42)
 	power.chosen.connect(func(value: String) -> void: _core.act("choose_power_source", {"source": value}))
-	var percent := int(preparation.intensity_percent)
-	var intensity := Stepper.new("intensity", str(percent), "intensity", "%", false)
-	var core := _core
-	intensity.stepped.connect(func(direction: int) -> void:
-		core.act("choose_intensity", {"percent": percent + direction}))
-	var rows: Array = [_option("Power measured by", power), _option("Intensity", intensity)]
-	# How the trainer rides a session; a free ride's page says that it is one.
+	var rows: Array = [_option("Power measured by", power)]
+	# Intensity means nothing in a race.
+	if not race:
+		var percent := int(preparation.intensity_percent)
+		var intensity := Stepper.new("intensity", str(percent), "intensity", "%", false)
+		var core := _core
+		# The core holds it within its limits, which it does not tell.
+		intensity.count(core, "intensity", percent, 0.0, INF, 1.0, func(to: float) -> Signal:
+			return core.send({"choose_intensity": {"percent": int(to)}}), _ready_for_commands)
+		intensity.less.disabled = false
+		intensity.more.disabled = false
+		rows.append(_option("Intensity", intensity))
+	# How the trainer rides a session; a free ride's or a race's page says what it is.
 	var ride: Variant = preparation.get("ride")
-	if not is_free(preparation):
-		rows.push_front(_option("Mode", UI.label(Format.DASH if ride == null
-			else Format.text(ride, "kind_text", Format.DASH), "Muted")))
+	if not is_free(preparation) and not race:
+		rows.push_front(_mode(Format.DASH if ride == null
+			else Format.text(ride, "kind_text", Format.DASH), preparation.get("test_page") is Dictionary))
 	rows.append(_road(preparation, route))
-	return UI.card("Options", rows, 14, "CardRoomy")
+	return UI.card("Options", rows, 10 if race else 14, "Card" if race else "CardRoomy")
 
 
 func _option(name_of: String, control: Control) -> Control:
@@ -109,6 +130,22 @@ func _option(name_of: String, control: Control) -> Control:
 	var row := UI.flow(12, [label, control])
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return row
+
+
+## What makes the ride hard: a sentence of the core, which wraps beside its name
+## so that it never widens the column. On the page of the FTP tests two lines are
+## kept for it, so that nothing under it moves when the other test is taken.
+func _mode(words: String, keeps_two_lines: bool) -> Control:
+	var value := UI.paragraph(words, "Muted", 1.3)
+	value.name = "Mode"
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if keeps_two_lines:
+		value.ready.connect(func() -> void:
+			var high := value.get_theme_font("font").get_height(value.get_theme_font_size("font_size"))
+			value.custom_minimum_size.y = 2.0 * high + value.get_theme_constant("line_spacing"))
+	var label := UI.label("Mode")
+	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(12, [label, value])
 
 
 ## Where to ride: a row for the world and one for the route, each opens its
@@ -156,14 +193,23 @@ func _begin(preparation: Dictionary) -> Control:
 		failure.add_theme_color_override("font_color", Tokens.c("bad_text"))
 		box.add_child(failure)
 	var core := _core
-	var start := UI.button("Start", "Primary", func() -> void: core.act("start_ride"), 56)
+	var offer: Variant = preparation.get("start_offer")
+	# A race's button says what the core says, and why it cannot be pressed.
+	var label := "Start"
+	if is_race(preparation) and offer != null:
+		label = str(offer.label)
+		var reason: Variant = offer.refused_text
+		# What is missing says it already: the reason may be all of that in one.
+		if reason != null and preparation.get("missing", []).is_empty() and not reason in preparation.get("remarks", []):
+			box.add_child(UI.paragraph(str(reason), "", 1.45))
+	var start := UI.button(label, "Primary", func() -> void: core.act("start_ride"), 56)
+	start.set_meta("focus_key", "Start")
 	start.add_theme_font_size_override("font_size", 18)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var fill := Tokens.c("accent" if state in ["normal", "disabled"] else "accent_hover")
 		if state == "disabled":
 			fill.a = 0.4
 		start.add_theme_stylebox_override(state, ThemeBuilder.box(fill, Color.TRANSPARENT, 10))
-	var offer: Variant = preparation.get("start_offer")
 	start.disabled = offer == null or offer.refused_text != null or not _ready_for_commands
 	box.add_child(start)
 	return box

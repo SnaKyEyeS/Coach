@@ -43,7 +43,8 @@ func test_a_free_ride_on_an_empty_profile() -> void:
 	await stage.frames(5)
 	press("Save ride")
 	await until(func() -> bool: return says("Ride saved"), "saved")
-	press("Back to the calendar")
+	await until(func() -> bool: return stage.find_text("Done") != null, "the summary", 20.0)
+	press("Done")
 	if not await until(func() -> bool: return not _card().is_empty(), "the ride is in the calendar"):
 		return
 	var card := _card()

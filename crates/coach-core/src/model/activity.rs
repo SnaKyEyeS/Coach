@@ -49,6 +49,18 @@ pub struct BestPower {
     pub watts: f64,
 }
 
+/// What a race came to, for the person on the trainer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RaceFacts {
+    /// His place, from 1; when he ended the ride, if he did not come to the finish.
+    pub rank: u32,
+    /// How many took part, with him.
+    pub riders: u32,
+    /// Whether he came to the finish.
+    pub is_finished: bool,
+}
+
 /// The numbers of a ride, all derived from its journal and replaceable by
 /// reading that again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -113,6 +125,19 @@ pub struct RideFacts {
     /// The rider's mass that speed and distance are based on, in kg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight_kg: Option<f64>,
+    /// What came of the race, if it was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<RaceFacts>,
+}
+
+/// How a ride felt, in the words of intervals.icu, from 1 on: the best comes first.
+pub const FEELS: [&str; 5] = ["Strong", "Good", "Normal", "Poor", "Weak"];
+
+/// The word for how a ride felt; none for a number that is not on the scale.
+#[must_use]
+pub fn feel_word(feel: u8) -> Option<&'static str> {
+    let index = usize::from(feel).checked_sub(1)?;
+    FEELS.get(index).copied()
 }
 
 /// What the rider adds to a ride. Kept when its numbers are made again.
@@ -125,7 +150,8 @@ pub struct RideAnnotations {
     /// Perceived exertion, 1 (nothing at all) to 10 (everything).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rpe: Option<u8>,
-    /// How it felt, 1 (bad) to 5 (very good).
+    /// How it felt, 1 (the best) to 5 (the worst): the scale of intervals.icu and its
+    /// direction. In words: [`feel_word`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feel: Option<u8>,
     /// Whatever there is to say about it.
@@ -180,7 +206,10 @@ impl Ride {
             .title
             .as_deref()
             .or(self.facts.workout.as_deref())
-            .unwrap_or("Free ride")
+            .unwrap_or(match self.facts.race {
+                Some(_) => "Race",
+                None => "Free ride",
+            })
     }
 }
 

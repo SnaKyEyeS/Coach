@@ -116,6 +116,8 @@ const NAMES: &[(&str, u8)] = &[
     ("discard_question", 7),
     ("asks_to_upload", 7),
     // One word, one meaning.
+    ("least", 8),
+    ("most", 8),
     ("why", 8),
     ("problem", 8),
     ("failure", 8),
@@ -127,6 +129,95 @@ const NAMES: &[(&str, u8)] = &[
     ("directory", 8),
     ("data_directory", 8),
 ];
+
+/// The lines of the tables for facts of any kind, which have `value` and `text`.
+const TABLES: [&str; 2] = ["DeviceReading", "FigureLine"];
+
+/// Texts without a fact beside them: they only inform. One that somebody may want to decide
+/// by, such as how many there are of something, is not put here but gets its number.
+const ONLY_INFORM: &[&str] = &[
+    "about_text",
+    "applies_text",
+    "attribution_text",
+    "backup_text",
+    "battery_low_text",
+    "because_text",
+    "clock_text",
+    "climbs_text",
+    "confirm_text",
+    "dates_text",
+    "deed_text",
+    "effort_scale_text",
+    "empty_text",
+    "end_text",
+    "facts_text",
+    "finish_text",
+    "head_text",
+    "heading_text",
+    "headline_text",
+    "left_text",
+    "limit_text",
+    "limits_text",
+    "line_text",
+    "no_ftp_text",
+    "notes_start_text",
+    "place_text",
+    "placing_text",
+    "problem_text",
+    "readiness_text",
+    "refused_text",
+    "result_text",
+    "right_text",
+    "setup_text",
+    "share_text",
+    "source_text",
+    "speed_number_text",
+    "start_text",
+    "state_text",
+    "step_done_text",
+    "target_text",
+    "unfinished_text",
+    "title_text",
+    "week_text",
+    "written_text",
+];
+
+/// The endings of texts that go with another one: a word or a number whose unit stands apart, and
+/// what a line of a chart is called.
+const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
+
+/// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
+/// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
+const INFORM_THERE: [&str; 3] = [
+    "PastTest.ftp_text",
+    "RiderState.ftp_text",
+    "TestCard.duration_text",
+];
+
+/// The rule a text breaks whose fact is not beside it: 2, or 1 if what is there of the same name
+/// has a text of its own, so that this is a second one.
+fn alone(field: &str, siblings: &BTreeSet<&str>) -> Option<u8> {
+    let fact = field.strip_suffix("_text")?;
+    let is_part = PARTS.iter().any(|ending| field.ends_with(ending));
+    if is_part || ONLY_INFORM.contains(&field) || siblings.contains(fact) {
+        return None;
+    }
+    let of_it: Vec<_> = siblings
+        .iter()
+        .filter(|other| !other.ends_with("_text"))
+        .filter(|other| {
+            other
+                .strip_prefix(fact)
+                .is_some_and(|rest| rest.starts_with('_'))
+        })
+        .collect();
+    let has_own = |other: &&&str| siblings.contains(format!("{other}_text").as_str());
+    match of_it.len() {
+        0 => Some(2),
+        _ if of_it.iter().all(has_own) => Some(1),
+        _ => None,
+    }
+}
 
 /// The rule a field breaks, if one that can be told from its name and its kind.
 fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
@@ -148,8 +239,15 @@ fn breach(name: &str, shape: &Shape, siblings: &BTreeSet<&str>) -> Option<u8> {
         Kind::Float | Kind::Int if named.is_some_and(|(_, rule)| *rule == 4) => None,
         Kind::Day if !["date", "today"].contains(&field) && !field.ends_with("_date") => Some(4),
         Kind::Int if field.ends_with("_at_unix_ms") => Some(4),
+        // A fact with its text inside, which only a length of time has.
+        Kind::Text if field == "text" && siblings.contains("value") && !TABLES.contains(&owner) => {
+            Some(3)
+        }
+        Kind::Text if field == "text" && siblings.contains("s") && owner != "Span" => Some(3),
         // Two texts for one fact.
         Kind::Text if has_text => Some(1),
+        Kind::Text if INFORM_THERE.contains(&name) => None,
+        Kind::Text if alone(field, siblings).is_some() => alone(field, siblings),
         _ if field.starts_with("can_") || field.starts_with("cannot_") => Some(7),
         _ => named.map(|(_, rule)| *rule),
     }
@@ -186,6 +284,26 @@ fn listed() -> BTreeMap<String, (u8, Option<String>)> {
     let all: BTreeMap<_, _> = entries.iter().cloned().collect();
     assert_eq!(all.len(), entries.len(), "one is listed twice");
     all
+}
+
+#[test]
+fn a_fact_with_its_text_inside_and_a_text_alone_are_noticed() {
+    let siblings = |names: &[&'static str]| -> BTreeSet<&str> { names.iter().copied().collect() };
+    let text = Shape {
+        kind: Kind::Text,
+        ..Shape::default()
+    };
+    let amount = siblings(&["value", "text", "min", "max"]);
+    assert_eq!(breach("Amount.text", &text, &amount), Some(3));
+    let line = siblings(&["key", "name", "value", "text"]);
+    assert_eq!(breach("FigureLine.text", &text, &line), None);
+    let race = siblings(&["attacks_text", "level_text", "level_min_percent"]);
+    assert_eq!(breach("RaceSetup.attacks_text", &text, &race), Some(2));
+    assert_eq!(breach("RaceSetup.level_text", &text, &race), None);
+    // The number has its text: another one is a second.
+    let twice = siblings(&["attack_count", "attack_count_text", "attack_text"]);
+    assert_eq!(breach("RaceSetup.attack_text", &text, &twice), Some(1));
+    assert_eq!(breach("RaceSetup.attack_count_text", &text, &twice), None);
 }
 
 /// How many there were when the list was begun, and four of the virtual gears that were
@@ -319,7 +437,12 @@ fn no_class_of_the_layer_has_the_name_of_one_of_the_interface() {
 /// The layer the interface reads the states through is that of the types of now.
 #[test]
 fn the_reading_layer_is_up_to_date() {
-    let sources = ["src", "../coach-core/src/model", "../coach-session/src"];
+    let sources = [
+        "src",
+        "../coach-core/src/model",
+        "../coach-session/src",
+        "../coach-core/src/race",
+    ];
     let sources = sources.map(|path| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path));
     let docs = gdscript::Docs::of(&sources.each_ref().map(PathBuf::as_path));
     let old = listed()

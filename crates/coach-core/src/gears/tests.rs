@@ -1,3 +1,5 @@
+mod learning;
+mod missing;
 mod shelter;
 
 use proptest::prelude::*;
@@ -15,6 +17,10 @@ struct Bench {
     asked: SimulationParameters,
 }
 
+fn trainer() -> TrainerFigures {
+    TrainerFigures::default()
+}
+
 fn alone(grade: f32) -> RoadLoad {
     RoadLoad::alone(GradePercent(grade))
 }
@@ -26,7 +32,17 @@ fn riding() -> RidingParameters {
 
 impl Bench {
     fn new(config: GearsConfig, plant: RoadPlantConfig, grade: f32) -> Self {
-        let mut gears = VirtualGears::new(config, riding(), Instant(0));
+        Self::on(trainer(), config, plant, grade)
+    }
+
+    /// With what is known of the trainer.
+    fn on(
+        trainer: TrainerFigures,
+        config: GearsConfig,
+        plant: RoadPlantConfig,
+        grade: f32,
+    ) -> Self {
+        let mut gears = VirtualGears::new(config, trainer, riding(), Instant(0));
         gears.begin(alone(grade), MetresPerSecond(0.0), Instant(0));
         gears.take_shifts();
         Self {
@@ -49,6 +65,7 @@ impl Bench {
         let now = Instant(self.now);
         self.gears.cadence(self.plant.cadence(), now);
         self.gears.trainer_speed(self.plant.speed(), now);
+        self.gears.effort(self.plant.power(), now);
         self.gears.power(self.plant.power(), now);
         self.decide();
     }
@@ -236,7 +253,7 @@ fn by_hand_front_and_rear_are_shifted_apart() {
         mode: ShiftMode::Manual,
         ..GearsConfig::default()
     };
-    let mut gears = VirtualGears::new(config, riding(), Instant(0));
+    let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
     gears.restore(
         Gear {
             front: 34,
@@ -305,7 +322,7 @@ fn by_hand_there_is_a_chainring_to_change_only_if_there_are_several() {
             gearing,
             ..GearsConfig::default()
         };
-        let mut gears = VirtualGears::new(config, riding(), Instant(0));
+        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
         while gears.shift_front(-1) {}
         let mut larger = 0;
         while gears.shift_front(1) {
@@ -326,7 +343,7 @@ fn a_gear_that_is_gone_is_replaced_by_the_one_most_like_it() {
         gearing: gravel(),
         ..GearsConfig::default()
     };
-    let mut gears = VirtualGears::new(config, riding(), Instant(0));
+    let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
     let before = Gear {
         front: 50,
         rear: 17,
@@ -365,9 +382,9 @@ fn the_pedals_feel_the_road_through_the_gear() {
                     trim: 1.0,
                 };
                 let load = RoadLoad::new(GradePercent(grade), shelter);
-                let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config);
+                let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config, 80.0);
                 let wheel = turns * config.development;
-                let trainer = force(&told, wheel, config.trainer_mass) * wheel;
+                let trainer = force(&told, wheel, 80.0) * wheel;
                 assert!(
                     (trainer / bicycle - 1.0).abs() < 1e-4,
                     "{gear} {grade} {shelter} {rpm}"
@@ -384,11 +401,11 @@ fn what_a_trainer_cannot_do_is_cut_and_said() {
         speed: 1.3,
         trim: 1.0,
     };
-    let (road, is_beyond) = scale.road(&riding(), GradePercent(18.0), &config);
+    let (road, is_beyond) = scale.road(&riding(), GradePercent(18.0), &config, 80.0);
     assert_eq!((road.grade, is_beyond), (GradePercent(16.0), true));
-    let (road, is_beyond) = scale.road(&riding(), GradePercent(-40.0), &config);
+    let (road, is_beyond) = scale.road(&riding(), GradePercent(-40.0), &config, 80.0);
     assert_eq!((road.grade, is_beyond), (GradePercent(-20.0), false));
-    let (road, _) = scale.road(&riding(), GradePercent(f32::NAN), &config);
+    let (road, _) = scale.road(&riding(), GradePercent(f32::NAN), &config, 80.0);
     assert_eq!(road.grade, GradePercent(0.0));
 }
 
@@ -472,6 +489,46 @@ fn the_trim_is_bounded_and_slow() {
         before = trim;
     }
     assert!(before < 0.61, "{before}");
+}
+
+/// The mass that a trainer assumes is made up for if it is known: the pedals feel the same, also
+/// while a load grows, and its wheel is reckoned to be as fast.
+#[test]
+fn the_pedals_do_not_feel_the_mass_that_a_trainer_assumes() {
+    let on = |mass: f64| {
+        let figures = TrainerFigures { mass, ..trainer() };
+        let plant = RoadPlantConfig {
+            mass,
+            ..RoadPlantConfig::default()
+        };
+        let mut bench = Bench::on(figures, GearsConfig::default(), plant, 4.0);
+        bench.put_in(34, 27);
+        let mut felt = Vec::new();
+        for second in 0..80 {
+            if second == 60 {
+                bench.gears.shift(4);
+            }
+            bench.second();
+            let speed = f64::from(bench.plant.speed().0);
+            let wheel = bench
+                .gears
+                .wheel
+                .reckoned()
+                .map_or(0.0, |wheel| wheel.least);
+            felt.push((force(&bench.asked, speed, mass), wheel));
+        }
+        felt
+    };
+    let usual = on(80.0);
+    assert!(usual.last().is_some_and(|(_, wheel)| *wheel > 3.0));
+    for mass in [70.0, 95.0] {
+        for (second, (one, other)) in on(mass).iter().zip(&usual).enumerate() {
+            let of = format!("{mass} kg, second {second}: {one:?} {other:?}");
+            // A slope is told in steps of 0.1 %.
+            assert!((one.0 - other.0).abs() < 0.9, "force, {of}");
+            assert!((one.1 - other.1).abs() < 0.15, "wheel, {of}");
+        }
+    }
 }
 
 #[test]
@@ -574,7 +631,7 @@ fn a_shift_down_is_felt_at_once() {
 
 #[test]
 fn a_slow_rider_is_relieved_and_not_loaded_while_he_slows() {
-    let mut gears = VirtualGears::new(GearsConfig::default(), riding(), Instant(0));
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
     let mut at = 0;
     let mut tell = |rpm: f32, grade: f32| {
         at += 1000;
@@ -656,17 +713,32 @@ fn a_shift_down_never_adds_load() {
 /// for that.
 #[test]
 fn slowing_legs_do_not_teach_the_trim() {
-    let mut bench = Bench::synchro(RoadPlantConfig::default(), 4.0);
-    bench.put_in(34, 27);
-    bench.run(120);
-    bench.gears.shift(2);
-    for _ in 0..60 {
-        bench.second();
-        assert!(
-            (bench.gears.trim() - 1.0).abs() < 0.05,
-            "{}",
-            bench.gears.trim()
-        );
+    // On the usual trainer, and on one with a heavier flywheel that is known.
+    for flywheel in [62.0, 120.0] {
+        let figures = TrainerFigures {
+            flywheel,
+            ..trainer()
+        };
+        let plant = RoadPlantConfig {
+            flywheel,
+            ..RoadPlantConfig::default()
+        };
+        let mut bench = Bench::on(figures, GearsConfig::default(), plant, 4.0);
+        bench.put_in(34, 27);
+        bench.run(120);
+        bench.gears.shift(2);
+        let mut readings = 0;
+        for _ in 0..60 {
+            bench.second();
+            let trim = bench.gears.trim();
+            assert!((trim - 1.0).abs() < 0.05, "{trim}, {flywheel} kg");
+            if let Some(reading) = bench.gears.take_trim_reading() {
+                let off = reading.measured / reading.expected;
+                assert!((off - 1.0).abs() < 0.06, "{off}, {flywheel} kg");
+                readings += 1;
+            }
+        }
+        assert!(readings > 3, "{readings}");
     }
 }
 
@@ -679,7 +751,9 @@ fn nothing_is_added_before_the_trainer_has_answered() {
     let mut tell = |by: i8, is_pending: bool| {
         bench.gears.shift(by);
         bench.now += 1000;
-        bench.gears.cadence(Rpm(cadence), Instant(bench.now));
+        let (now, speed) = (Instant(bench.now), bench.plant.speed());
+        bench.gears.cadence(Rpm(cadence), now);
+        bench.gears.trainer_speed(speed, now);
         let riding = Riding {
             load: alone(5.0),
             is_light: false,
@@ -694,6 +768,66 @@ fn nothing_is_added_before_the_trainer_has_answered() {
     assert!(tell(0, false) > first + 30.0);
 }
 
+/// A second of a ride: cadence, slope and shelter, shifts, whether the load is to be light, power, and the
+/// speed that the trainer tells.
+type Step = (f32, (f32, f64), i8, bool, i16, f32);
+
+/// The first order of a ride that brings more than it may, at the speed of his legs.
+fn first_jump(mode: ShiftMode, gearing: Gearing, steps: Vec<Step>) -> Option<String> {
+    let config = GearsConfig {
+        mode,
+        gearing,
+        ..GearsConfig::default()
+    };
+    let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
+    gears.begin(alone(0.0), MetresPerSecond(0.0), Instant(0));
+    let mut last = SimulationParameters::default();
+    for (second, (rpm, (grade, shelter), by, is_light, watts, speed)) in
+        steps.into_iter().enumerate()
+    {
+        let now = Instant((second as u64 + 1) * 1000);
+        gears.cadence(Rpm(rpm), now);
+        gears.trainer_speed(MetresPerSecond(speed), now);
+        gears.power(Watts(watts), now);
+        gears.shift(by);
+        if mode == ShiftMode::Manual {
+            gears.shift_front(by);
+        }
+        let on = Riding {
+            load: RoadLoad::new(GradePercent(grade), shelter),
+            is_light,
+            is_pending: false,
+        };
+        let road = gears.road(on, now);
+        let speed = f64::from(rpm) / 60.0 * gears.development();
+        let rise = force(&road, speed, 80.0) - force(&last, speed, 80.0);
+        // And a step of the slope, and of the wind.
+        let most = AT_ONCE / speed.max(6.0) + a_step(80.0) + 0.5;
+        if rise > most || !road.grade.0.is_finite() {
+            return Some(format!(
+                "{rise} N at {speed} m/s in second {second}: {last:?}, {road:?}"
+            ));
+        }
+        last = road;
+    }
+    None
+}
+
+/// He goes into a shelter as a descent ends: less wind than he had, and more slope. The most of it comes
+/// neither at the slowest speed that the wheel may have nor at the fastest, but between them, where the
+/// road that he had began to brake at all.
+#[test]
+fn less_wind_on_more_of_a_slope_is_no_jump() {
+    let steps = vec![
+        (0.0, (0.0, 0.0), 2, false, 0, 3.0),
+        (0.0, (0.0, 0.0), 3, false, 0, 3.0),
+        (30.7, (-2.6, 0.0), 1, false, 0, 3.0),
+        (53.2, (0.0, 0.56), 1, false, 0, 3.0),
+    ];
+    let jump = first_jump(ShiftMode::Manual, Gearing::compact_road(), steps);
+    assert_eq!(jump, None);
+}
+
 proptest! {
     /// Whatever the rider, the road and the readings do, the load rises within its
     /// bounds.
@@ -706,28 +840,7 @@ proptest! {
             1..80,
         ),
     ) {
-        let config = GearsConfig { mode, gearing, ..GearsConfig::default() };
-        let mut gears = VirtualGears::new(config, riding(), Instant(0));
-        gears.begin(alone(0.0), MetresPerSecond(0.0), Instant(0));
-        let mut last = SimulationParameters::default();
-        for (second, (rpm, (grade, shelter), by, is_light, watts, speed)) in steps.into_iter().enumerate() {
-            let now = Instant((second as u64 + 1) * 1000);
-            gears.cadence(Rpm(rpm), now);
-            gears.trainer_speed(MetresPerSecond(speed), now);
-            gears.power(Watts(watts), now);
-            gears.shift(by);
-            if mode == ShiftMode::Manual {
-                gears.shift_front(by);
-            }
-            let load = RoadLoad::new(GradePercent(grade), shelter);
-            let on = Riding { load, is_light, is_pending: false };
-            let road = gears.road(on, now);
-            let speed = f64::from(rpm) / 60.0 * gears.development();
-            let rise = force(&road, speed, 80.0) - force(&last, speed, 80.0);
-            prop_assert!(road.grade.0.is_finite());
-            let most = MOST / speed.max(6.0);
-            prop_assert!(rise <= most, "{rise} N at {speed} m/s");
-            last = road;
-        }
+        let jump = first_jump(mode, gearing, steps);
+        prop_assert!(jump.is_none(), "{jump:?}");
     }
 }

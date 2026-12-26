@@ -8,6 +8,7 @@ use coach_core::gears::GearsConfig;
 use coach_core::metrics::PowerZones;
 use coach_core::physics::{EQUIPMENT_MASS, RidingParameters};
 use coach_core::road_load::PlayedShelter;
+use coach_core::trainer::TrainerFigures;
 use coach_core::units::{GradePercent, Watts};
 
 /// How a slope, a course or a level of the brake is passed on to the trainer. A
@@ -28,6 +29,8 @@ pub struct ResistanceConfig {
     /// How fast the level of the brake may rise, in percent per second. It falls
     /// at once. Default 10.
     pub level_rise: f32,
+    /// What is taken for granted about the trainer, with virtual gears and with real ones.
+    pub trainer: TrainerFigures,
 }
 
 impl Default for ResistanceConfig {
@@ -38,6 +41,7 @@ impl Default for ResistanceConfig {
             min_gradient: GradePercent(-20.0),
             gradient_rise: 2.0,
             level_rise: 10.0,
+            trainer: TrainerFigures::default(),
         }
     }
 }
@@ -57,7 +61,9 @@ pub struct RideConfig {
     pub auto_start: bool,
     /// How long the rider must have been seen not pedalling before the timer
     /// stops; `None` never stops it. Default 2 s, on top of the 3 s sensors take
-    /// to notice.
+    /// to notice. In a race only once everybody is home, whatever is set here: before that
+    /// legs rest on a descent or behind a wheel, and only the rider knows when he wants the
+    /// others to wait.
     pub auto_pause: Option<Duration>,
     /// How long the workout goes on without the trainer before it waits for it.
     /// Default 10 s: a reconnection usually takes less.
@@ -73,10 +79,11 @@ pub struct RideConfig {
     pub gears: Option<GearsConfig>,
     /// A shelter from the wind that is played as if there were riders around, to try what the
     /// trainer makes of it. It is felt, and does not make the simulated bicycle faster.
-    /// Default none.
+    /// Default none. A race has riders around, and does without.
     pub shelter: PlayedShelter,
     /// Whether the ride ends where the course does, if the course does not repeat and
-    /// there is no workout, which ends by itself. Default yes (decision 300). If not, it
+    /// there is neither a workout, which ends by itself, nor a race, which only the rider
+    /// ends. Default yes (decision 300). If not, it
     /// goes on along a flat road until the rider ends it.
     pub finish_at_course_end: bool,
     /// The simulated bicycle, which gives speed and distance.

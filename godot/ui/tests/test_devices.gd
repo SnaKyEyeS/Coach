@@ -172,6 +172,6 @@ func test_a_silent_device_is_said_in_the_core_s_words() -> void:
 	var riding := await open()
 	riding.fixture.start_ride(false)
 	riding.fixture.hold()
-	riding.fixture.show_snapshot(0, {"alerts": [{"title": "No heart rate", "explanation": sentence}]})
+	riding.fixture.show_snapshot(0, {"alerts": [{"title": "No heart rate", "explanation": sentence, "text": "No heart rate. " + sentence}]})
 	await riding.frames(6)
 	check(riding.texts().contains("No heart rate. " + sentence), "over the ride")

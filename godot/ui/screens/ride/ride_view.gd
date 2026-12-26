@@ -26,6 +26,16 @@ func show_curve(_curve: Dictionary) -> void:
 	pass
 
 
+## The content of `ride_race.race`, or {} in a ride that is no race.
+func show_race(_race: Dictionary) -> void:
+	pass
+
+
+## The content of `race_field`: where the riders of a race are.
+func show_field(_field: Dictionary) -> void:
+	pass
+
+
 ## Numbers the core no longer confirms are shown faded.
 func set_stale(_stale: bool) -> void:
 	pass

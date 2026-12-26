@@ -22,6 +22,13 @@ var _shots := {
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
 	"rider-applied": ["mockup", "ready", _rider_applied],
+	"plan": ["mockup", "ready", _plan.bind("", "")],
+	"plan-later": ["mockup", "ready", _plan.bind("2027-02-01", "")],
+	"plan-card": ["mockup", "ready", _plan.bind("2027-02-01", "card")],
+	"plan-delete": ["mockup", "ready", _plan.bind("", "delete")],
+	"ride-summary": ["mockup", "ready", _saved.bind(false)],
+	"ride-summary-test": ["mockup", "ready", _saved.bind(true)],
+	"start-ftp-test": ["mockup", "ready", _ftp_tests],
 	"home-coach": ["mockup", "ready", _coach.bind("answer")],
 	"home-coach-open": ["mockup", "ready", _coach.bind("open")],
 	"home-coach-ride-menu": ["mockup", "ready", _ride_menu],
@@ -61,6 +68,30 @@ var _shots := {
 	"start-empty": ["golden:empty", "ready", _page.bind("start")],
 	"start-road-route": ["mockup", "ready", _road.bind("chosen-route")],
 	"start-road-world": ["mockup", "ready", _road.bind("chosen-world")],
+	"race": ["replay:race", "ready", _race.bind("loop", "")],
+	"race-laps": ["replay:race", "ready", _race.bind("eight", "")],
+	"race-one-way": ["replay:race", "ready", _race.bind("oneway", "")],
+	"race-flat": ["replay:race", "ready", _race.bind("flat", "")],
+	"race-device": ["replay:race", "ready", _race.bind("away", "")],
+	"race-question": ["replay:race", "ready", _race.bind("loop", "question")],
+	"race-riders": ["replay:race", "ready", _race.bind("loop", "riders")],
+	"race-riders-20": ["replay:race", "ready", _race.bind("twenty", "riders")],
+	"race-attack": ["replay:race", "ready", _race.bind("loop", "attack")],
+	"race-unreadable": ["replay:race", "ready", _race.bind("unreadable", "")],
+	"race-unreadable-riders": ["replay:race", "ready", _race.bind("unreadable", "riders")],
+	"race-customized": ["replay:race", "ready", _race.bind("custom", "")],
+	"race-refused": ["replay:race", "ready", _race.bind("refused", "")],
+	"race-laps-20": ["replay:race", "ready", _race.bind("most", "")],
+	"race-riders-row": ["replay:race", "ready", _race.bind("loop", "row")],
+	"race-riders-refusal": ["replay:race", "ready", _race.bind("loop", "refusal")],
+	"race-flat-holding": ["replay:race_ride@3396", "ready", _nothing],
+	"race-flat-attack": ["replay:race_ride@18000", "ready", _nothing],
+	"race-flat-paused": ["replay:race_ride@19750", "ready", _nothing],
+	"race-flat-finish": ["replay:race_finish", "ready", _nothing],
+	"race-saved": ["replay:race_saved", "ready", _nothing],
+	"race-world-holding": ["replay:race_ride@3500", "ready", _race_world.bind("holloway")],
+	"race-world-attack": ["replay:race_ride@33500", "ready", _race_world.bind("hairpins")],
+	"race-world-finish": ["replay:race_finish", "ready", _race_world.bind("flemish_sky")],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -169,11 +200,19 @@ func _ready() -> void:
 func _shoot(out: String, name_of: String, window: Vector2i, theme: String, zoom: int) -> void:
 	var shot: Array = _shots[name_of]
 	var scene := str(shot[0])
-	var replay: ReplayCore = ReplayCore.new(scene.trim_prefix("replay:")) if scene.begins_with("replay:") else null
+	# "replay:NAME@MS" stops the recording there.
+	var replay: ReplayCore = null
+	if scene.begins_with("replay:"):
+		var said := scene.trim_prefix("replay:")
+		replay = ReplayCore.new(said.get_slice("@", 0), int(said.get_slice("@", 1)) if "@" in said else -1)
 	var stage := Stage.new(window, "mockup" if replay else scene, shot[1], theme, replay)
 	add_child(stage)
 	await stage.frames(3)
-	if zoom != 100:
+	# A recorded scene has no settings to say the zoom: the stage is told.
+	if zoom != 100 and replay:
+		stage.set_zoom(zoom / 100.0)
+		await stage.frames(3)
+	elif zoom != 100:
 		stage.fixture.set_setting("interface.zoom", zoom)
 		await stage.frames(3)
 	await (shot[2] as Callable).call(stage)
@@ -334,14 +373,126 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 		graph.merge({"from": climb.start_m - 1000.0, "to": climb.end_m + 200.0, "is_whole": false, "reason": "climb",
 			"left_text": live.ride.road.climb.text, "right_text": climb.text}, true)
 	elif state == "stretch":
-		live.ride.road.merge({"lap": null, "lap_text": null}, true)
+		live.ride.road.merge({"lap": null, "lap_text": null, "lap_distance_word_text": "ridden",
+			"to_go_word_text": "to go"}, true)
 		live.ride.road.merge({"lap_distance_m": here, "lap_distance_text": "74 km", "to_go_text": "86 km"}, true)
 		graph.merge({"from": here - 1000.0, "to": here + 4000.0, "is_whole": false, "reason": "stretch"}, true)
 	replay.set_area("live_ride", live)
 
 
+## The plan page, the week of `monday` open.
+func _plan(stage: Stage, monday: String, then: String) -> void:
+	stage.shell.go("plan")
+	await stage.frames(8)
+	if monday:
+		await stage.fixture.send({"open_plan_week": {"date": monday}})
+		await stage.frames(6)
+	if then == "card":
+		for card: Node in stage.shell.screen.find_children("*", "BaseButton", true, false):
+			if card is SessionCard and (card as SessionCard).card.get("ride") == null:
+				(card as SessionCard).pressed.emit()
+				break
+	elif then == "delete":
+		stage.press("Delete")
+		await stage.frames(4)
+		for page: ScrollContainer in stage.shell.screen.find_children("*", "ScrollContainer", true, false):
+			page.scroll_vertical = 4000
+
+
+## The page after a saved ride, as a core said it: a sweet-spot ride, or with
+## `test` a 20-minute test and the update it led to.
+func _saved(stage: Stage, test: bool) -> void:
+	var fixtures := Stage.Fixture.read("mockup.json")
+	var said: Dictionary = fixtures.after_test if test else fixtures.after_ride
+	var ride: Dictionary = said.ride_review.ride
+	if test:
+		stage.fixture.set_area("proposals", said.proposals)
+	stage.fixture.set_area("ride_review", said.ride_review)
+	stage.fixture.set_area("ride", said.ride if test else {"over": {"title": "Ride saved", "ride": ride.id,
+		"problems": [], "offers": []}})
+	await stage.frames(10)
+
+
+func _ftp_tests(stage: Stage) -> void:
+	await stage.fixture.send({"choose": {"ride": {"ftp_test": "ramp"}}})
+	stage.shell.go("start")
+
+
 func _nothing(_stage: Stage) -> void:
 	pass
+
+
+## The Race page on the recorded race or a state made from it. `open`: "" the
+## page, "question" a level asked about, "riders" the pop-up, "attack" one of its
+## attacks, "row" the pop-up with the pointer on a rider, "refusal" after a
+## command the core refused. `road` "refused" is the page as the core has it
+## while races cannot be ridden, for a rider without a weight.
+func _race(stage: Stage, road: String, open: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	RaceStates.local_files(replay)
+	if road == "refused":
+		RaceStates.weight_unknown(replay)
+	else:
+		RaceStates.can_start(replay)
+	match road:
+		"most":
+			RaceStates.laps(replay, 20)
+		"eight":
+			RaceStates.laps(replay, 8)
+		"oneway":
+			RaceStates.one_way(replay)
+		"flat":
+			RaceStates.flat(replay)
+		"away":
+			RaceStates.device_away(replay)
+		"unreadable":
+			RaceStates.unreadable(replay)
+		"twenty":
+			RaceStates.riders(replay, 20)
+	stage.shell.go("start")
+	await stage.frames(10)
+	var screen := stage.shell.screen
+	match open:
+		"question":
+			(screen.find_child("Level", true, false).find_children("*", "Button", true, false)[2] as Button) \
+				.pressed.emit()
+		"riders", "attack", "row", "refusal":
+			(screen.find_child("Riders and attacks", true, false) as Button).pressed.emit()
+	await stage.frames(10)
+	if open == "attack":
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if str(button.get_meta("focus_key", "")).begins_with("chip "):
+				button.pressed.emit()
+				break
+	if open == "row":
+		var row := stage.shell.popover.find_child("Rows", true, false).get_child(3) as Control
+		stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		var motion := InputEventMouseMotion.new()
+		motion.position = row.get_global_rect().get_center()
+		motion.global_position = motion.position
+		stage.push_input(motion, true)
+	if open == "refusal":
+		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+			if str(button.get_meta("focus_key", "")) == CoreTypes.Action.SHUFFLE:
+				button.pressed.emit()
+		replay.answer(false, "That rider is not in the race any more.")
+	await stage.frames(10)
+
+
+## The recorded race as if ridden in a world, which riders are drawn in where the
+## world can.
+func _race_world(stage: Stage, world: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	RaceStates.in_world(replay, world)
+	await stage.frames(4)
+	if stage.shell.world and not stage.shell.world.is_settled():
+		await stage.shell.world.settled
+	# Told again, to a world that is there now, and ridden a moment.
+	RaceStates.edit_live(replay, func(_live: Dictionary) -> void: pass)
+	replay.set_area("race_field", replay.state("race_field").race_field)
+	for i in 40:
+		await stage.frames(1)
+		RenderingServer.force_draw(false)
 
 
 func _page(stage: Stage, page: String) -> void:

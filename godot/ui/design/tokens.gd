@@ -2,8 +2,8 @@ class_name Tokens
 ## Every colour, size, space and radius of the interface. Views name tokens from
 ## here and hold no literal colours.
 ##
-## Dark values are those of the approved mock-ups and of the earlier app's
-## `theme.rs` (Nord). Light values are its "Snow Storm" palette; the surfaces
+## Dark values are those of the approved mock-ups and of the removed GPUI front
+## end's `theme.rs` (Nord). Light values are its "Snow Storm" palette; the surfaces
 ## the mock-ups add (cards, today, dashed edges) are derived from it.
 
 ## What the ride over a world is drawn with, the same in both themes: it lies
@@ -98,6 +98,13 @@ static func c(name: String) -> Color:
 static func ride(name: String) -> Color:
 	assert(RIDE.has(name), "no ride colour " + name)
 	return Color(RIDE[name])
+
+
+## A jersey of a race, by the core's index, as the worlds dress the rider seen
+## there (`RiderLooks`); 0 is the rider's own, whose colour is that of the world
+## he rides in, "" without one.
+static func jersey(index: int, world := "") -> Color:
+	return RiderLooks.own(world) if index <= 0 else RiderLooks.jersey(index).main
 
 
 static func ramp(steepness: String) -> Color:

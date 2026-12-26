@@ -47,6 +47,8 @@ pub struct FieldChange {
     pub before: Option<String>,
     /// What it would say; none if nothing.
     pub after: Option<String>,
+    /// All of it: "Title: Endurance → Rest".
+    pub text: String,
 }
 
 /// A workout that changes, as it is shown elsewhere: with its strip and its steps.
@@ -79,9 +81,26 @@ impl ChangeLine {
     }
 }
 
-/// The value the figure had when the proposal was made for it.
-pub(super) fn before(profile: &Profile, entry: &ProfileEntry) -> Option<ProfileValue> {
+/// The value the figure had when the proposal was made for it. `reversal` is what the proposal
+/// has changed, if it was carried out: a value of the same day is only there any more.
+pub(super) fn before(
+    profile: &Profile,
+    entry: &ProfileEntry,
+    reversal: &[Reversal],
+) -> Option<ProfileValue> {
     let field = entry.value.field();
+    let replaced = reversal.iter().find_map(|step| match step {
+        Reversal::Thing { before, .. } => {
+            let former = before.as_ref()?.data.clone();
+            let former: ProfileEntry = serde_json::from_value(former).ok()?;
+            let is_it = former.from == entry.from && former.value.field() == field;
+            is_it.then_some(former.value)
+        }
+        Reversal::Setting { .. } => None,
+    });
+    if replaced.is_some() {
+        return replaced;
+    }
     let earlier = profile
         .series(field)
         .take_while(|known| known.from <= entry.from)
@@ -169,7 +188,9 @@ impl Fields {
         let told = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (before, after) = (told(before), told(after));
         if before != after {
+            let side = |text: &Option<String>| text.clone().unwrap_or_else(|| "nothing".to_owned());
             self.0.push(FieldChange {
+                text: format!("{name}: {} → {}", side(&before), side(&after)),
                 name: name.to_owned(),
                 before,
                 after,
@@ -333,7 +354,7 @@ fn list_of(fields: &[FieldChange], workout: Option<&WorkoutChange>) -> String {
 /// A change in words and field by field. What it acts on may be gone by now.
 pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) -> ChangeLine {
     match change {
-        Change::SetProfile(entry) => figure(entry, profile),
+        Change::SetProfile(entry) => figure(entry, profile, things.reversal),
         Change::SetSetting(change) => setting(change, things),
         Change::CreateSession(new) => {
             let text = format!("{} is added", new.title);
@@ -413,21 +434,14 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
     }
 }
 
-fn figure(entry: &ProfileEntry, profile: &Profile) -> ChangeLine {
+/// A figure: its text has both values already, so there are no fields to tell.
+fn figure(entry: &ProfileEntry, profile: &Profile, reversal: &[Reversal]) -> ChangeLine {
     let name = field_name(entry.value.field());
-    let told = |value: &ProfileValue| {
-        let (number, unit) = value_text(value);
-        format!("{number} {unit}").trim_end().to_owned()
-    };
-    let old = before(profile, entry);
-    let begin = old.as_ref().map(|old| format!("{} → ", value_text(old).0));
-    let text = format!("{name} {}{}", begin.unwrap_or_default(), told(&entry.value));
-    let mut fields = Fields::default();
-    fields.add(name, old.as_ref().map(told), Some(told(&entry.value)));
-    ChangeLine {
-        fields: fields.0,
-        ..ChangeLine::new(None, text)
-    }
+    let (number, unit) = value_text(&entry.value);
+    let old = before(profile, entry, reversal);
+    let begin = old.map(|old| format!("{} → ", value_text(&old).0));
+    let text = format!("{name} {}{number} {unit}", begin.unwrap_or_default());
+    ChangeLine::new(None, text.trim_end().to_owned())
 }
 
 fn setting(change: &SettingChange, things: &Before<'_>) -> ChangeLine {

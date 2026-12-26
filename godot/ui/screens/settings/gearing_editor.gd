@@ -58,8 +58,7 @@ func rebuild() -> void:
 	# A closed pop-up may still hear the core before it is freed.
 	if not is_inside_tree():
 		return
-	var focus := get_viewport().gui_get_focus_owner()
-	var had := "" if focus == null or not is_ancestor_of(focus) else str(focus.get_meta("focus_key", ""))
+	var held := KeptFocus.hold(self)
 	_making = true
 	UI.clear(self)
 	var said := core.object("gearing")
@@ -68,14 +67,7 @@ func rebuild() -> void:
 	else:
 		_compose(CoreTypes.GearingState.new(said))
 	_making = false
-	if had.is_empty():
-		return
-	for node: Control in find_children("*", "Control", true, false):
-		if str(node.get_meta("focus_key", "")) == had:
-			node.grab_focus()
-			if node is LineEdit:
-				(node as LineEdit).caret_column = (node as LineEdit).text.length()
-			break
+	KeptFocus.give_back(self, held)
 
 
 func _compose(gearing: CoreTypes.GearingState) -> void:
@@ -196,6 +188,10 @@ func _fields(key: String, part: CoreTypes.GearingPart, count: int) -> Control:
 		field.focus_exited.connect(func() -> void:
 			if not _making and field.is_inside_tree():
 				_give(key, texts))
+		KeptFocus.when_given_up(field, func() -> void:
+			# With nothing else typed there is nothing left to send.
+			if texts == _texts(part.teeth):
+				_typed.erase(key))
 		row.add_child(field)
 	if count == 0:
 		var fewer := UI.button("Remove", "", func() -> void:

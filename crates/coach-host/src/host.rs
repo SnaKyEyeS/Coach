@@ -75,6 +75,10 @@ impl HostOptions {
     /// The usual host.
     #[must_use]
     pub fn new(app: Options, runtime: RuntimeDir) -> Self {
+        let app = Options {
+            log: Arc::new(|line| log(line)),
+            ..app
+        };
         Self {
             app,
             runtime,

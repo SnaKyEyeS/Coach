@@ -1,6 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 mod gears;
+mod race;
 mod shelter;
 
 use coach_core::codec::ftms::SupportedPowerRange;
@@ -8,13 +9,13 @@ use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
 use coach_core::units::{GradePercent, Metres, MetresPerSecond};
 use coach_core::workout::{self, Limits, Target, Workout};
-use coach_devices::control::ResistanceLevel;
+use coach_devices::control::{RELEASE_ANSWERED_WITHIN, ResistanceLevel};
 use coach_devices::transport::TransportError;
 use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
 use super::*;
 use crate::alert::Alert;
-use crate::snapshot::{LinkState, PauseCause, RideState, total_duration};
+use crate::snapshot::{LinkState, Missing, PauseCause, RideState, total_duration};
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
 
@@ -160,8 +161,8 @@ impl Bench {
         for effect in self.machine.handle(input, Instant(self.now)) {
             if let Effect::Trainer { number, order } = effect {
                 self.given = number;
-                let is_away = self.trainer.is_none();
-                let reply = if is_away {
+                // A trainer that is only silent does what it is told.
+                let reply = if self.machine.is_trainer_lost() {
                     Reply::Kept
                 } else {
                     Reply::Done(None)
@@ -373,6 +374,10 @@ fn in_state(state: RideState) -> Result<Bench, Box<dyn core::error::Error>> {
             bench.lose(TRAINER);
             bench.run(12);
         }
+        RideState::Paused(PauseCause::Slept(_)) => {
+            bench.input(Input::Slept(Duration::from_secs(600)));
+        }
+        RideState::Paused(PauseCause::PowerLost) => return Err("only in a race".into()),
         RideState::Finished => bench.command(RideCommand::Finish),
     }
     assert_eq!(bench.state(), state);
@@ -1129,6 +1134,7 @@ fn the_rider_may_ride_on_without_the_trainer() -> TestResult {
     assert_eq!(bench.state(), RideState::Riding);
     bench.pedal();
     bench.notice(TRAINER, Notice::Reconnected);
+    bench.notice(TRAINER, Notice::ControlRestored);
     bench.effects.clear();
     bench.assert_load_grows_to(100);
     assert_eq!(bench.state(), RideState::Riding);
@@ -1689,11 +1695,163 @@ fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
 /// Slope, virtual gears and a workout: the load waits for the answer to the last order. If that
 /// never comes the order counts as failed: the rider is told, it is given again, and the load
 /// goes on.
+/// What an order brought is there when it is answered. If that took seconds the next rise is a
+/// second away from then, and not from when the order was given.
+#[test]
+fn after_an_answer_that_was_late_the_load_waits_a_second() -> TestResult {
+    for gears in [None, Some(coach_core::gears::GearsConfig::default())] {
+        for late in 0..4 {
+            let config = RideConfig {
+                gears: gears.clone(),
+                ..config()
+            };
+            let mode = RideMode::slope(GradePercent(6.0));
+            let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+            bench.command(RideCommand::Start);
+            if gears.is_some() {
+                // In the gear that he sets off in all of it is there too soon.
+                bench.command(RideCommand::Shift(8));
+            }
+            bench.run(2);
+            bench.answers = Answers::ByHand;
+            bench.run(5);
+            bench.now += 250 * late;
+            let last = *bench.orders().last().ok_or("no order")?;
+            bench.answers_with(last, Reply::Done(None));
+            let (answered, given) = (bench.now, bench.given);
+            while bench.given == given {
+                assert!(bench.now < answered + 5000, "nothing more comes");
+                bench.now += 50;
+                bench.input(Input::Tick);
+                if bench.now % 1000 == 0 {
+                    bench.sample(PEDALS, Reading::Cadence(Rpm(85.0)));
+                    bench.sample(PEDALS, Reading::Power(Watts(150)));
+                }
+            }
+            let after = bench.now - answered;
+            assert!(after >= 1000, "{after} ms");
+        }
+    }
+    Ok(())
+}
+
+/// The link is back, and the trainer has just told that it has its light load again. The next step is a
+/// second away from that moment, and not from when the light load was worked out, long before.
+#[test]
+fn after_a_link_is_back_the_load_waits_a_second() -> TestResult {
+    for gears in [None, Some(coach_core::gears::GearsConfig::default())] {
+        for late in 1..8 {
+            let config = RideConfig {
+                gears: gears.clone(),
+                ..config()
+            };
+            let mode = RideMode::slope(GradePercent(6.0));
+            let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+            bench.command(RideCommand::Start);
+            bench.run(10);
+            bench.lose(TRAINER);
+            bench.run(3);
+            bench.trainer = Some((97, 85.0));
+            bench.notice(TRAINER, Notice::Reconnected);
+            bench.answers = Answers::ByHand;
+            // Its control takes a moment.
+            for _ in 0..late {
+                bench.now += 125;
+                bench.input(Input::Tick);
+            }
+            let last = *bench.orders().last().ok_or("no order")?;
+            bench.answers_with(last, Reply::Done(None));
+            let (answered, given) = (bench.now, bench.given);
+            while bench.given == given {
+                assert!(bench.now < answered + 5000, "nothing more comes");
+                bench.now += 50;
+                bench.input(Input::Tick);
+                if bench.now % 1000 == 0 {
+                    bench.sample(PEDALS, Reading::Cadence(Rpm(85.0)));
+                    bench.sample(PEDALS, Reading::Power(Watts(150)));
+                }
+            }
+            let after = bench.now - answered;
+            assert!(after >= 1000, "{after} ms, gears {}", gears.is_some());
+        }
+    }
+    Ok(())
+}
+
+/// A road that stays as it is is told again every ten seconds: a trainer that was taken without a word
+/// would refuse it, and else nobody would notice. Not while an answer is awaited, and not a power target.
+#[test]
+fn a_road_that_stays_is_told_again() -> TestResult {
+    let mut bench = on(slope(2.0), config())?;
+    bench.run(20);
+    let last = *bench.new_orders().last().ok_or("no order")?;
+    bench.run(60);
+    let again = bench.new_orders();
+    assert_eq!(again.len(), 6, "{again:?}");
+    assert!(again.iter().all(|order| *order == last), "{again:?}");
+    bench.answers = Answers::ByHand;
+    bench.run(15);
+    assert_eq!(bench.new_orders().len(), 1);
+
+    let mut bench = Bench::riding(60)?;
+    bench.command(RideCommand::ToggleMatching);
+    bench.run(20);
+    bench.new_orders();
+    bench.run(60);
+    assert_eq!(bench.new_orders(), []);
+    Ok(())
+}
+
+/// What is under way to a slow trainer when he stops is no load that he had: it is taken back, and
+/// comes under the bound when he pedals again.
+#[test]
+fn legs_that_stop_have_not_had_what_is_still_under_way() -> TestResult {
+    let slopes = |bench: &mut Bench| grades(bench).last().copied();
+    let mut bench = on(slope(2.0), config())?;
+    bench.run(20);
+    bench.answers = Answers::ByHand;
+    bench.command(RideCommand::AdjustSlope(4.0));
+    bench.run(2);
+    let under_way = slopes(&mut bench).ok_or("no order")?;
+    assert!(under_way > 2.5, "{under_way}");
+    // The trainer says nothing. He turns the cranks without pushing.
+    bench.pedals = Some((0, 85.0));
+    bench.trainer = Some((0, 85.0));
+    bench.run(4);
+    let rests = slopes(&mut bench).ok_or("no order")?;
+    assert!(rests <= 2.0, "{rests}");
+    Ok(())
+}
+
+/// The link is back, its control has not told the trainer anything yet, and then another app has it. No
+/// load was taken from his legs by that, so he is not told before he has missed one for a while.
+#[test]
+fn a_trainer_that_is_taken_before_it_held_anything_is_no_loss_yet() -> TestResult {
+    let mut bench = on(slope(2.0), config())?;
+    bench.run(20);
+    bench.lose(TRAINER);
+    bench.run(3);
+    bench.trainer = Some((97, 85.0));
+    bench.answers = Answers::ByHand;
+    bench.notice(TRAINER, Notice::Reconnected);
+    bench.now += 250;
+    bench.notice(TRAINER, Notice::ControlLost);
+    assert!(!bench.alerts().contains(&Alert::TrainerTaken));
+    // The order was given before the link was lost.
+    bench.run(3);
+    assert!(bench.alerts().contains(&Alert::TrainerTaken));
+    Ok(())
+}
+
 #[test]
 fn an_order_that_is_never_answered_is_given_up() -> TestResult {
     let steep = || RideMode::slope(GradePercent(6.0));
     let with_gears = RideConfig {
-        gears: Some(coach_core::gears::GearsConfig::default()),
+        gears: Some(coach_core::gears::GearsConfig {
+            // What the bench tells: 9 m/s at 85 rpm. There is nothing to learn.
+            development: 9.0 * 60.0 / 85.0,
+            ..coach_core::gears::GearsConfig::default()
+        }),
         ..config()
     };
     let workout = workout().resolve(Watts(200), &Limits::default())?;
@@ -1759,10 +1917,16 @@ fn an_order_that_is_never_answered_is_given_up() -> TestResult {
 }
 
 /// A trainer that takes its time and is told something new meanwhile, again and again, answers
-/// all the same: only silence is a failure.
+/// all the same: only silence is a failure, and an answer that something failed is no sign of
+/// life.
 #[test]
 fn a_slow_trainer_is_not_taken_for_a_silent_one() -> TestResult {
-    for is_silent in [false, true] {
+    let failed = || Reply::Failed("no answer in time".to_owned());
+    for (reply, is_told) in [
+        (Some(Reply::Done(None)), false),
+        (Some(failed()), true),
+        (None, true),
+    ] {
         let mut bench = Bench::in_mode(
             RideMode::slope(GradePercent(1.0)),
             devices(),
@@ -1778,13 +1942,49 @@ fn a_slow_trainer_is_not_taken_for_a_silent_one() -> TestResult {
             let by = if second % 2 == 0 { -0.5 } else { 0.3 };
             bench.command(RideCommand::AdjustSlope(by));
             bench.run(1);
-            if !is_silent && bench.given > number {
-                bench.answer_to(number, last, Reply::Done(None));
+            if let Some(reply) = reply.clone().filter(|_| bench.given > number) {
+                bench.answer_to(number, last, reply);
             }
             alerts += bench.alerts().len();
         }
-        assert_eq!(alerts > 0, is_silent, "{alerts}");
+        assert_eq!(alerts > 0, is_told, "{alerts} {reply:?}");
     }
+    Ok(())
+}
+
+/// A release may take longer than a setting: control asked for, and every step of the ladder.
+/// It is given up as well in the end, and given again.
+#[test]
+fn a_release_that_is_never_answered_is_given_up_later() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.run(5);
+    bench.answers = Answers::ByHand;
+    bench.command(RideCommand::Pause);
+    assert_eq!(bench.orders().last(), Some(&RELEASED));
+    let given = bench.given;
+    bench.run(RELEASE_ANSWERED_WITHIN.as_secs() - 1);
+    assert_eq!((bench.given, bench.alerts()), (given, vec![]));
+    bench.run(6);
+    assert!(bench.given > given, "it is told again");
+    assert_eq!(bench.orders().last(), Some(&RELEASED));
+    let reason = "the trainer does not answer".into();
+    assert_eq!(bench.alerts(), [Alert::TrainerNotObeying { reason }]);
+    Ok(())
+}
+
+/// The last order has been answered, and then an older one is: nobody waits for anything.
+#[test]
+fn a_late_answer_begins_no_waiting() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.run(5);
+    bench.answers = Answers::ByHand;
+    let (number, before) = (bench.given, *bench.orders().last().ok_or("no order")?);
+    bench.command(RideCommand::Pause);
+    let released = Reply::Done(Some("level-road"));
+    bench.answers_with(RELEASED, released);
+    bench.answer_to(number, before, Reply::Done(None));
+    bench.run(RELEASE_ANSWERED_WITHIN.as_secs() + 10);
+    assert_eq!(bench.alerts(), []);
     Ok(())
 }
 
@@ -1826,6 +2026,7 @@ fn an_answer_to_another_order_than_the_last_changes_nothing() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
     bench.run(5);
     let last = *bench.orders().last().ok_or("no order")?;
+    bench.answers = Answers::ByHand;
     bench.notice(TRAINER, Notice::ControlLost);
     bench.answer_to(bench.given + 5, last, Reply::Done(None));
     assert_eq!(bench.alerts(), [Alert::TrainerTaken]);
@@ -1855,6 +2056,8 @@ fn every_alert_has_words() {
     ] {
         assert!(alert.title().len() <= 45, "{}", alert.title());
         assert!(alert.explanation().len() > alert.title().len());
+        // Not every ride has one.
+        assert!(!alert.explanation().contains("workout"), "{alert:?}");
     }
 }
 
@@ -2052,9 +2255,29 @@ fn a_sleep_stops_the_timer_and_frees_the_trainer() -> TestResult {
     // The clock is put right after that; what was last heard is long ago.
     bench.now += 600_000;
     bench.input(Input::Tick);
-    assert_eq!(bench.state(), STILL);
+    let asleep = RideState::Paused(PauseCause::Slept(Missing::default()));
+    assert_eq!(bench.state(), asleep);
+    // Twice in a row it is still that.
+    bench.input(Input::Slept(Duration::from_secs(600)));
+    assert_eq!(bench.state(), asleep);
     assert_eq!(bench.machine.snapshot().elapsed, elapsed);
     bench.run(1);
+    assert_eq!(bench.state(), RideState::Riding);
+    // The trainer does not come back with him: pedalling is not enough until it does.
+    bench.lose(TRAINER);
+    bench.input(Input::Slept(Duration::from_secs(600)));
+    let missing = Missing {
+        trainer: true,
+        power: false,
+    };
+    bench.run(20);
+    let is_waiting = RideState::Paused(PauseCause::Slept(missing));
+    assert_eq!(bench.state(), is_waiting);
+    bench.trainer = Some((0, 0.0));
+    bench.notice(TRAINER, Notice::Reconnected);
+    assert_eq!(bench.state(), asleep);
+    bench.trainer = Some((150, 85.0));
+    bench.run(2);
     assert_eq!(bench.state(), RideState::Riding);
     // Asleep during a pause of the rider: nothing changes.
     let mut bench = in_state(RIDER)?;
@@ -2260,12 +2483,28 @@ fn slope(percent: f32) -> RideMode {
 #[test]
 fn a_slope_grows_to_its_gradient_and_falls_at_once() -> TestResult {
     let mut bench = on(slope(5.0), config())?;
-    bench.run(6);
-    assert_eq!(grades(&mut bench), [0.0, 2.0, 4.0, 5.0]);
+    // From nothing it grows as any load, 60 W a second.
+    bench.run(12);
+    let mut climbs = grades(&mut bench);
+    climbs.dedup();
+    assert_eq!(climbs, [0.0, 0.8, 1.7, 2.5, 3.4, 4.2, 5.0]);
+    // Then it is only told again.
     bench.run(60);
-    assert!(grades(&mut bench).is_empty());
+    let mut again = grades(&mut bench);
+    assert_eq!(again.len(), 6, "{again:?}");
+    again.dedup();
+    assert_eq!(again, [5.0]);
     bench.command(RideCommand::AdjustSlope(-6.5));
     assert_eq!(grades(&mut bench), [-1.5]);
+    // While he pedals it comes at the road's pace, out of a descent as into a climb.
+    bench.command(RideCommand::AdjustSlope(5.5));
+    bench.run(4);
+    let climbs = grades(&mut bench);
+    assert!(
+        climbs.windows(2).all(|pair| pair[1] - pair[0] < 2.6),
+        "{climbs:?}"
+    );
+    assert_eq!(climbs.last(), Some(&4.0));
     // Never beyond what may be asked for.
     for _ in 0..10 {
         bench.command(RideCommand::AdjustSlope(9.0));
@@ -2276,12 +2515,12 @@ fn a_slope_grows_to_its_gradient_and_falls_at_once() -> TestResult {
     assert_eq!(bench.new_orders(), [RELEASED]);
     bench.run(30);
     assert_eq!(bench.new_orders(), []);
-    // The road is felt as the simulated bicycle would feel it.
+    // Then lightly, and without the wind that the bicycle still meets.
     bench.command(RideCommand::Resume);
     let orders = bench.new_orders();
     assert!(
         matches!(orders[..], [Order::Hold(Load::Road(road))]
-            if road.grade.0 == 0.0 && road.rolling_resistance > 0.0 && road.wind_resistance > 0.3),
+            if road.grade.0 == 0.0 && road.rolling_resistance > 0.0 && road.wind_resistance < 0.01),
         "{orders:?}"
     );
     Ok(())
@@ -2296,9 +2535,18 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     bench.command(RideCommand::Start);
     bench.run(8);
     assert_eq!(grades(&mut bench), [0.0]);
+    let arrives = |bench: &mut Bench| {
+        bench.run(12);
+        let grades = grades(bench);
+        assert_eq!(grades.last(), Some(&8.0));
+        assert!(
+            grades.windows(2).all(|pair| pair[1] - pair[0] < 1.0),
+            "{grades:?}"
+        );
+        assert!(grades[0] < 1.0, "{grades:?}");
+    };
     bench.pedal();
-    bench.run(6);
-    assert_eq!(grades(&mut bench), [2.0, 4.0, 6.0, 8.0]);
+    arrives(&mut bench);
 
     // Nobody knows whether they turn.
     (bench.trainer, bench.pedals) = (None, None);
@@ -2307,7 +2555,7 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     bench.run(12);
     assert!(bench.alerts().contains(&Alert::LoadHeldBack));
     bench.pedal();
-    bench.run(6);
+    bench.run(12);
     assert!(!bench.alerts().contains(&Alert::LoadHeldBack));
 
     // The trainer is gone: its control is left with a light load to put back.
@@ -2317,15 +2565,15 @@ fn legs_at_rest_meet_no_slope() -> TestResult {
     assert_eq!(grades(&mut bench), [0.0]);
     bench.trainer = Some((97, 85.0));
     bench.notice(TRAINER, Notice::Reconnected);
-    bench.run(6);
-    assert_eq!(grades(&mut bench), [2.0, 4.0, 6.0, 8.0]);
+    bench.notice(TRAINER, Notice::ControlRestored);
+    arrives(&mut bench);
     Ok(())
 }
 
 #[test]
 fn a_failed_slope_is_asked_for_again() -> TestResult {
     let mut bench = on(slope(5.0), config())?;
-    bench.run(6);
+    bench.run(10);
     let last = *bench.new_orders().last().ok_or("no order")?;
     bench.answers_with(last, failed("busy"));
     assert!(matches!(
@@ -2582,6 +2830,7 @@ fn head(machine: &RideMachine) -> Result<journal::Header, Box<dyn core::error::E
     Ok(journal::Header {
         workout: machine.workout().map(Into::into),
         mode: Some(machine.mode()),
+        race: machine.race(),
         devices: machine.device_records(),
         ..journal::Header::new("test", "2026-12-26T17:00:00Z".parse()?, athlete)
     })

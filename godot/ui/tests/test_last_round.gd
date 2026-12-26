@@ -63,17 +63,20 @@ func test_the_trainer_can_be_released_and_the_answer_is_said() -> void:
 	check(stage.texts().contains("The trainer is free."), "the answer's sentence")
 
 
-func _over(stage: Stage, title: String, ride: Variant) -> void:
+func _over(stage: Stage, title: String, ride: Variant, offers := []) -> void:
 	var over := _golden("ride", "after the ride")
 	over.over.title = title
 	over.over.ride = ride
+	over.over.offers = offers
 	stage.fixture.set_area("ride", over)
 	await stage.frames(5)
 
 
 func test_the_fit_file_can_be_tried_again() -> void:
 	var stage := await open()
-	await _over(stage, "Ride saved, without its FIT file", "r1")
+	# The offer says that it can be, not the title.
+	await _over(stage, "Ride saved, without its FIT file", "r1", [{"action": "make_file",
+		"label": "Try the FIT file again", "command": {"make_fit_file": {"id": "r1"}}, "refused_text": null}])
 	check(stage.texts().contains("Ride saved, without its FIT file"), "the core's title")
 	stage.press("Try the FIT file again")
 	await stage.frames(5)

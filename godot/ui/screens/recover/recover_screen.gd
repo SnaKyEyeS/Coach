@@ -65,11 +65,11 @@ func compose() -> Control:
 
 func _figures(ride: Dictionary) -> Control:
 	var cells := [["Recorded", Format.span(ride.get("ridden")),
-		"of " + Format.span(ride.planned) if ride.get("planned") else ""]]
-	if ride.get("distance_m") != null:
-		cells.append(["Distance", Format.km(ride.distance_m), ""])
-	if ride.get("average_power_w") != null:
-		cells.append(["Average power", Format.whole(ride.average_power_w, "W"), ""])
+		Format.text(ride, "planned_text")]]
+	if ride.get("distance_text") != null:
+		cells.append(["Distance", str(ride.distance_text), ""])
+	if ride.get("average_power_text") != null:
+		cells.append(["Average power", str(ride.average_power_text), ""])
 	var efforts := Format.text(ride, "efforts_text")
 	if efforts:
 		cells.append(["Efforts", efforts, ""])

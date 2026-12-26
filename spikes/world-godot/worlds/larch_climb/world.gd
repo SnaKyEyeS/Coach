@@ -146,7 +146,7 @@ func _init() -> void:
 		"water": ["#4f9aa0", "#d6f0ea"],
 		"ridges": ["#3f6e62", "#5d8a86", "#7ea6ac"],
 		"haze": "#c3dbdc",
-		"rider": {"frame": "#e8e4da", "black": "#1b2024", "shorts": "#1f2f3d", "jersey": "#e8735a",
+		"rider": {"frame": "#e8e4da", "black": "#1b2024", "shorts": "#1f2f3d", "jersey": RiderLooks.OWN_IN.larch_climb,
 			"stripe": "#fdf3c4", "skin": "#d9a07c", "helmet": "#f4ecd8", "shoe": "#e8e4d8", "rim": "#8a938c"},
 	}
 

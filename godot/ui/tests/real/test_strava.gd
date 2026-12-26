@@ -57,7 +57,8 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	await until(func() -> bool: return _post().is_empty(), "closed at the core", 10.0)
 	await stage.frames(5)
 	check(not says("Publish to Strava?"), "nothing left to ask")
-	press("Back to the calendar")
+	await until(func() -> bool: return stage.find_text("Done") != null, "the summary", 20.0)
+	press("Done")
 	if not await until(func() -> bool: return stage.shell.screen_name == "home", "the calendar", 20.0):
 		return
 	await stage.frames(10)

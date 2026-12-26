@@ -17,6 +17,7 @@ const SCREENS := {
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
+	"plan": "res://ui/screens/plan/plan_screen.gd",
 	"devices": "res://ui/screens/devices/devices_screen.gd",
 	"settings": "res://ui/screens/settings/settings_screen.gd",
 }
@@ -32,6 +33,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## Who had the keyboard before the pop-ups that are up, and on which screen.
+var _opener: KeptFocus.Held
+var _opener_screen := ""
 ## The files being imported, or the last that were.
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
@@ -102,6 +106,7 @@ func _ready() -> void:
 	notices.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
+	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
 	_apply_zoom()
 	screen_name = "home"
 	_apply_theme()
@@ -122,6 +127,8 @@ func go(to: String, args := {}) -> void:
 	if to in ["home", "recover"]:
 		to = "recover" if _is_interrupted() else "home"
 	close_popover()
+	if screen and screen_name == "ride" and to != "ride":
+		screen.leaving()
 	going.emit(to)
 	screen_name = to
 	_args = args
@@ -139,6 +146,9 @@ func go(to: String, args := {}) -> void:
 
 ## Asks for `choice` to be ridden and shows the screen before the ride.
 func prepare_ride(choice: Variant) -> void:
+	# The page after a ride is left first, so that the ride is let go.
+	if screen_name == "ride":
+		go("home")
 	var from := screen
 	var result: Dictionary = await core.act("choose", {"ride": choice})
 	if result.get("ok", false) and screen == from:
@@ -208,11 +218,16 @@ func _is_interrupted() -> bool:
 	return not core.object("launch").get("unfinished", []).is_empty()
 
 
+## Whether the screen has the window to itself: the ride, but not the page after it.
+func _is_full() -> bool:
+	return screen_name in FULL and not (screen != null and screen.get(&"shows_chrome") == true)
+
+
 ## The top bar, the banner and the device bar.
 func refresh_chrome() -> void:
 	if not screen:
 		return
-	var full := screen_name in FULL
+	var full := _is_full()
 	UI.clear(_top)
 	UI.clear(_foot)
 	_top_bar = null
@@ -270,7 +285,14 @@ func _drop_close_question() -> void:
 		was.queue_free()
 
 
+## Who has the keyboard now has it again when the pop-up has gone, or those
+## that follow it.
 func open_popover(layer: Popover) -> void:
+	# The first of those that follow one another, also where one is closed and
+	# the next opened at once.
+	if popover == null and _opener == null:
+		_opener = KeptFocus.mark(self)
+		_opener_screen = screen_name
 	if popover:
 		_layers.remove_child(popover)
 		popover.queue_free()
@@ -286,6 +308,17 @@ func close_popover() -> void:
 		was.closed.emit()
 		_layers.remove_child(was)
 		was.queue_free()
+		# Once the page has been made anew, if it is, and no other pop-up came.
+		_give_back.call_deferred()
+
+
+func _give_back() -> void:
+	if popover != null or _opener == null:
+		return
+	var held := _opener
+	_opener = null
+	if not closing_box and _opener_screen == screen_name:
+		KeptFocus.give_back(self, held)
 
 
 ## Sends a command the core offered, as it is; a refusal is said in the notices.
@@ -311,14 +344,7 @@ func _follow_post() -> void:
 		when = Format.text(ride, "when_text")
 	if is_up:
 		# The same words and drawings, and what he has just said of it.
-		var focus := get_viewport().gui_get_focus_owner()
-		var key: Variant = focus.get_meta("focus_key") if focus and focus.has_meta("focus_key") else null
-		var content := _post_content(post, _post.get_meta("when") if when.is_empty() else when)
-		_post.set_content(content)
-		if key != null:
-			for node: Control in content.find_children("*", "Button", true, false):
-				if node.get_meta("focus_key", "") == key:
-					node.grab_focus.call_deferred()
+		_post.set_content(_post_content(post, _post.get_meta("when") if when.is_empty() else when))
 		return
 	# What gives way to it is closed as if by the rider: its ride is let go.
 	close_popover()
@@ -343,7 +369,7 @@ func _post_content(post: Dictionary, when: String) -> StravaPostView:
 ## `text` empty takes the line away. Not over a ride.
 func say_preparing(text: String) -> void:
 	_preparing.text = text
-	_preparing_box.visible = not text.is_empty() and not screen_name in FULL
+	_preparing_box.visible = not text.is_empty() and not _is_full()
 
 
 ## Whether the core can be asked for anything now.
@@ -512,7 +538,7 @@ func _on_changed(area: String) -> void:
 		"devices", "sync":
 			if area == "sync":
 				_follow_question()
-			if not screen_name in FULL:
+			if not _is_full():
 				UI.clear(_foot)
 				_add_status()
 		"ride":
@@ -605,7 +631,10 @@ func _input(event: InputEvent) -> void:
 			return
 		_drop_close_question()
 	elif key.keycode == KEY_ESCAPE and not key.echo:
-		if popover:
+		var line := get_viewport().gui_get_focus_owner() as LineEdit
+		if line and line.is_editing() and not line.has_meta("escape_passes"):
+			KeptFocus.leave_field(line)
+		elif popover:
 			close_popover()
 		elif screen:
 			screen.escape()

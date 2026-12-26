@@ -48,7 +48,7 @@ pub use machine::{
     Answer, Effect, End, Input, Order, Reply, ResumeError, ResumeFrom, Resumption, RideCommand,
     RideMachine, SetupError,
 };
-pub use mode::{FREE_RIDE_SLOPE, PositionSource, ResistanceSource, RideMode};
+pub use mode::{FREE_RIDE_SLOPE, PositionSource, RaceRide, ResistanceSource, RideMode};
 pub use recovery::{Recovered, recover_unfinished};
 pub use refusal::Refusal;
 pub use roles::{Assignment, RoleError, Roles};
@@ -57,8 +57,8 @@ pub use session::{
 };
 pub use sleep::{SleepMeter, SystemSleep};
 pub use snapshot::{
-    ControlStatus, CourseProgress, DeviceStatus, HistorySample, LinkState, PauseCause,
-    PowerReading, ResistanceStatus, RiddenSecond, RideSnapshot, RideState, Step, StepPosition,
-    StepTarget, total_duration,
+    ControlStatus, CourseProgress, DeviceStatus, HistorySample, LinkState, Missing, PauseCause,
+    PowerReading, RaceGroup, RaceStage, RaceStatus, ResistanceStatus, RiddenSecond, RideSnapshot,
+    RideState, Step, StepPosition, StepTarget, total_duration,
 };
 pub use zone::Zone;

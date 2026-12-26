@@ -11,6 +11,12 @@
 //!   sessions are mirrored whenever the calendar changes, if he wanted that; what was noted
 //!   before he turned it off again is not sent any more. Both hold for the account he said
 //!   it of (`account`), and are looked up again when something is sent.
+//! - What the rider says of a ride follows it: with the ride when it is sent or found
+//!   there, and whenever he says it later. What the platform has otherwise stays
+//!   ([`coach_sync::queue::AnnotationStatus`]).
+//! - A ride that is there already, however it came there, is neither asked about nor sent:
+//!   that is noted whenever it is looked there, and looked at once more right before one is
+//!   sent.
 //! - What is different there is looked at before anything of the calendar is sent, and
 //!   every hour. That only reads, and nothing here changes by it. A session that was
 //!   changed or deleted there is not sent and not deleted before the rider has said so;
@@ -28,12 +34,12 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use coach_core::model::settings::{MIRROR_CALENDAR, SettingValue};
-use coach_core::model::{EntityLink, Id, Record, Ride, SyncState};
+use coach_core::model::{EntityLink, Id, Record, Ride, RideAnnotations, SyncState, feel_word};
 use coach_store::imports::ImportNote;
 use coach_store::{Area, Reader};
 use coach_sync::intervals_icu::{IntervalsIcu, NAME, activity_page};
 use coach_sync::platform::PlatformError;
-use coach_sync::queue::{Halt, RunReport, SyncQueue, SyncStatus};
+use coach_sync::queue::{AnnotationStatus, Halt, RunReport, SyncQueue, SyncStatus};
 use jiff::civil::Date;
 use jiff::{ToSpan as _, Zoned};
 use serde::{Deserialize, Serialize};
@@ -344,9 +350,11 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mirrors = core.sync.wishes().mirrors();
     let (first, last) = mirrored_days(core);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
-    let mut problem = is_due
-        .then(|| differences::look(core, client))
-        .and_then(std::result::Result::err);
+    let mut problem = if is_due {
+        differences::look(core, client)?
+    } else {
+        None
+    };
     // Nothing of the calendar goes there before it is known what is different.
     let mut is_compared = false;
     if mirrors && (is_due || has_changed || client.queue.has_waiting_sessions()?) {
@@ -368,7 +376,12 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         let wishes = core.sync.wishes();
         let is_wished = match entity {
             EntityLink::Session(_) => is_compared && wishes.mirrors(),
-            EntityLink::Ride(id) => wishes.sends_rides() || !wishes.by_rule.contains(&id),
+            // One that is there waits to be told what he says of it.
+            EntityLink::Ride(id) => match client.queue.status(entity) {
+                Ok(SyncStatus::Done { .. }) => true,
+                Ok(SyncStatus::Found) => wishes.tells_of_found(),
+                _ => wishes.sends_rides() || !wishes.by_rule.contains(&id),
+            },
             _ => true,
         };
         core.sync.is_current(client) && is_wished
@@ -420,6 +433,8 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
     Some(match status {
         SyncStatus::NotSent => return None,
         SyncStatus::Done { at } => format!("Uploaded to {NAME} · {}", moment(*at, now)),
+        // Not when: only that it is there is known.
+        SyncStatus::Found => format!("Already on {NAME}"),
         SyncStatus::Waiting { problem: None, .. } => format!("Waiting to be sent to {NAME}"),
         SyncStatus::Waiting {
             problem: Some(problem),
@@ -442,9 +457,67 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
     })
 }
 
+/// Where what the rider says of a ride stands, as it is shown: nothing of one that was
+/// found there while the rider's word keeps it from going.
+pub(crate) fn annotation_status(
+    core: &Core,
+    state: Option<&SyncState>,
+    annotations: &RideAnnotations,
+) -> AnnotationStatus {
+    let status = AnnotationStatus::of(state, annotations);
+    let is_held_back =
+        matches!(SyncStatus::of(state), SyncStatus::Found) && !core.sync.wishes().tells_of_found();
+    match status {
+        AnnotationStatus::Waiting { .. } if is_held_back => AnnotationStatus::Nothing,
+        status => status,
+    }
+}
+
+/// That in words; none if there is nothing to say.
+pub(crate) fn annotation_text(status: &AnnotationStatus) -> Option<String> {
+    Some(match status {
+        AnnotationStatus::Nothing => return None,
+        AnnotationStatus::Waiting { problem: None } => {
+            format!("What you say of this ride is waiting to be sent to {NAME}")
+        }
+        AnnotationStatus::Waiting {
+            problem: Some(problem),
+        } => format!("What you say of this ride is waiting to be sent to {NAME}: {problem}"),
+        AnnotationStatus::Told(there) => {
+            let felt = there.feel.is_some() || there.exertion.is_some();
+            match (felt, there.description.is_some()) {
+                (true, true) => format!("How it felt and your note are on {NAME}"),
+                (false, true) => format!("Your note is on {NAME}"),
+                _ => format!("How it felt is on {NAME}"),
+            }
+        }
+        AnnotationStatus::Kept(theirs) => {
+            let feel = theirs.feel.map(|feel| match feel_word(feel) {
+                Some(word) => format!("feel ({word})"),
+                None => "feel".to_owned(),
+            });
+            let effort = theirs.exertion.map(|rpe| format!("effort ({rpe} of 10)"));
+            let note = theirs
+                .description
+                .as_ref()
+                .map(|_| "description".to_owned());
+            let other: Vec<String> = [feel, effort, note].into_iter().flatten().collect();
+            let listed = match other.split_last() {
+                Some((last, rest)) if !rest.is_empty() => {
+                    format!("{} and {last}", rest.join(", "))
+                }
+                _ => other.join(""),
+            };
+            format!("{NAME} has another {listed} for this ride, which is kept there")
+        }
+        AnnotationStatus::Refused { reason } => {
+            format!("What you say of this ride was not taken by {NAME}: {reason}")
+        }
+    })
+}
+
 /// The page of a ride there; none before it is there.
 pub(crate) fn page_of(state: &SyncState) -> Option<String> {
-    state.last_sync?;
     activity_page(state.remote_id.as_deref()?)
 }
 
@@ -456,6 +529,7 @@ pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
         remote_id: None,
         content_hash: None,
         last_sync: None,
+        told: None,
         pending: None,
         last_error: None,
     }
@@ -480,12 +554,23 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         .collect();
     states.sort_by_key(|state| state.pending.as_ref().map(|pending| pending.since));
     // What was noted of a calendar that is not mirrored any more is not sent.
-    let is_wanted = |entity| mirrors || !matches!(entity, EntityLink::Session(_));
+    let is_wanted = |state: &SyncState| {
+        let is_held_back =
+            matches!(SyncStatus::of(Some(state)), SyncStatus::Found) && !wishes.tells_of_found();
+        (mirrors || !matches!(state.entity, EntityLink::Session(_))) && !is_held_back
+    };
     let waiting: Vec<_> = states
         .iter()
-        .filter(|state| state.pending.is_some() && is_wanted(state.entity))
+        .filter(|state| state.pending.is_some() && is_wanted(state))
         .collect();
-    let is_refused = |state: &&SyncState| state.pending.is_none() && state.last_error.is_some();
+    // What was given up of what is said of a ride is noted with it.
+    let is_refused = |state: &&SyncState| {
+        let was_told = state
+            .told
+            .as_ref()
+            .is_some_and(|told| told.refused.is_some());
+        state.pending.is_none() && (state.last_error.is_some() || was_told)
+    };
     let last = states.iter().filter_map(|state| state.last_sync).max();
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
@@ -646,6 +731,16 @@ pub(crate) fn came_from_there(core: &Core, ride: &Ride) -> bool {
 /// Said of such a ride where others say how far their upload is.
 pub(crate) fn taken_in_text() -> String {
     format!("Taken in from {NAME}")
+}
+
+/// Notes that the rider has said something of a ride: a ride that is there is told.
+pub(crate) fn ride_annotated(core: &Core, ride: Id<Ride>) -> Result<()> {
+    if let Some(client) = core.sync.client()
+        && client.queue.send_annotations(ride)?
+    {
+        core.sync.wake.notify_one();
+    }
+    Ok(())
 }
 
 /// Queues a ride that was just saved, if the rider wants that of every ride.

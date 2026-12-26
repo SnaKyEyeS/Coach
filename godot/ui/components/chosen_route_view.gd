@@ -6,6 +6,9 @@ extends VBoxContainer
 ## drawing for its picture, and leads to the pickers. `route` is the
 ## content of the `chosen_route` area. A page may give its own line and figures;
 ## the profile is a control of its own (`RouteProfile`) and can stand alone.
+## For a race (`race`) the profile runs over all its laps with the marks, the map
+## says where it starts and finishes, and a flat road has figures and a level
+## line too. A race on a road that cannot be read has no profile.
 
 signal world_wanted
 signal route_wanted
@@ -20,28 +23,45 @@ const PROFILE := 130.0
 
 ## `under` replaces the route's own line, `figures` ([{name, text}]) its figures;
 ## `kind` says above the title what sort of ride the page is of.
-func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [], kind := "") -> void:
+func _init(route: Dictionary, core: CoreProxy, under := "", figures: Array = [], kind := "",
+		race: CoreTypes.RaceSetup = null) -> void:
 	add_theme_constant_override("separation", 12)
 	var shown := CoreTypes.ShownRoute.new(route)
 	var preview := shown.preview
 	var words := under if under else shown.about_text
 	if preview == null:
-		_bare(shown, words, kind)
+		_bare(shown, words, kind, figures, race)
 		return
 	add_child(_head(shown, words, kind))
-	if shown.problem_text != null:
+	# A race's page is told what is wrong with a road where Start is.
+	if shown.problem_text != null and race == null:
 		add_child(_problem(str(shown.problem_text)))
-	var panes := _panes(shown, core)
+	var panes := _panes(shown, core, race)
 	add_child(panes)
-	add_child(_figures(figures if figures else route.preview.figures))
-	var profile := RouteProfile.new(preview)
+	# A race's figures are its own, and there are none if it cannot read the road.
+	add_child(_figures(figures if figures or race != null else route.preview.figures))
+	if race != null and race.length_m == null:
+		return
+	var profile := _profile(preview, race)
 	var map := panes.find_child("Map", true, false) as RouteMap
 	if map:
 		profile.named.connect(map.name_first)
+	add_child(profile)
+
+
+## How a race's map is marked.
+static func ends_of(race: CoreTypes.RaceSetup) -> RouteMap.Ends:
+	return RouteMap.Ends.LOOP if race.is_loop else RouteMap.Ends.ONE_WAY
+
+
+func _profile(preview: CoreTypes.RoutePreview, race: CoreTypes.RaceSetup) -> RouteProfile:
+	var profile := RouteProfile.new(preview)
+	if race != null:
+		profile.over_a_race(race.laps.value, race.length_m, race.marks, str(race.start_text), str(race.end_text))
 	profile.name = "Profile"
 	profile.custom_minimum_size.y = PROFILE
 	profile.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(profile)
+	return profile
 
 
 func _head(shown: CoreTypes.ShownRoute, words: String, kind: String) -> Control:
@@ -54,8 +74,10 @@ func _head(shown: CoreTypes.ShownRoute, words: String, kind: String) -> Control:
 	return head
 
 
-func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy) -> Control:
+func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy, race: CoreTypes.RaceSetup) -> Control:
 	var line := RouteMap.of(shown.preview)
+	if race != null:
+		line.ends = ends_of(race)
 	line.name = "Map"
 	line.custom_minimum_size.x = 80
 	var row: Control = line
@@ -94,15 +116,23 @@ func _figures(figures: Array) -> Control:
 ## Where the core has no road to draw, as on the flat one: the drawing of the
 ## world picker's "No world" for a picture, and the two ways to choose. No
 ## figure and no map is made up.
-func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String) -> void:
+func _bare(shown: CoreTypes.ShownRoute, words: String, kind: String, figures: Array,
+		race: CoreTypes.RaceSetup) -> void:
 	add_child(_head(shown, words, kind))
-	if shown.problem_text != null:
+	if shown.problem_text != null and race == null:
 		add_child(_problem(str(shown.problem_text)))
 	var drawing := RouteMap.new(RouteMap.SHAPE, true)
 	drawing.name = "Drawing"
 	drawing.custom_minimum_size.y = PANES
 	drawing.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(drawing)
+	if race != null:
+		add_child(_figures(figures))
+	if race != null and race.length_m != null:
+		# A level line needs no more than its least: the drawing has the room.
+		var level := _profile(null, race)
+		level.size_flags_vertical = Control.SIZE_FILL
+		add_child(level)
 	var world := UI.button("Choose a world", "", func() -> void: world_wanted.emit(), 36)
 	var route := UI.button("Choose a route", "", func() -> void: route_wanted.emit(), 36)
 	world.set_meta("focus_key", "choose a world")

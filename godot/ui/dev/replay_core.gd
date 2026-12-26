@@ -41,6 +41,17 @@ func play_to(at_ms: int) -> void:
 		_apply(_ahead.pop_front())
 
 
+## Applies what the host said next until `is_there` says so of this core. Whether that
+## moment came: a recording changes when the core does, and a moment named in
+## milliseconds would then hold something else.
+func play_until(is_there: Callable) -> bool:
+	while not is_there.call(self):
+		if _ahead.is_empty():
+			return false
+		_apply(_ahead.pop_front())
+	return true
+
+
 ## The lines of a scene, those of the scenes before it already applied.
 func _lines(scene: String) -> Array:
 	var text := FileAccess.get_file_as_string(DIR + scene + ".jsonl")
@@ -94,6 +105,25 @@ func send(command: Variant) -> Signal:
 	var reply := Unanswered.new()
 	_replies.append(reply)
 	return reply.done
+
+
+## Answers every command still waiting: done.
+func answer_all() -> void:
+	for reply: Unanswered in _replies.duplicate():
+		reply.done.emit({"ok": true, "answer": "done"})
+
+
+## Answers the command sent last with where an attack was put.
+func answer_placed(at_m: float) -> void:
+	var reply: Unanswered = _replies.back()
+	reply.done.emit({"ok": true, "answer": {"placed_attack": {"at_m": at_m}}})
+
+
+## Answers the command sent last, as a host would; nothing else is answered.
+func answer(ok: bool, message := "") -> void:
+	var reply: Unanswered = _replies.back()
+	reply.done.emit({"ok": true, "answer": "done"} if ok
+		else {"ok": false, "failure": {"kind": "not_now", "message": message, "details": []}})
 
 
 func restart(service: String) -> void:

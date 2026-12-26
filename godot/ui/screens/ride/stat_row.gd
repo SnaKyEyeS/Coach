@@ -8,10 +8,10 @@ func key_of(d: Dictionary) -> String:
 
 func _values(d: Dictionary) -> Array:
 	var list := []
-	if d.get("speed_kmh") != null:
-		list.append(["SPEED", Format.one_decimal(d.speed_kmh), "km/h"])
-	if d.get("distance_m") != null:
-		list.append(["DISTANCE", "%.1f" % (float(d.distance_m) / 1000.0), "km"])
+	if d.get("speed_number_text") != null:
+		list.append(["SPEED", str(d.speed_number_text), "km/h"])
+	if d.get("distance_number_text") != null:
+		list.append(["DISTANCE", str(d.distance_number_text), "km"])
 	if d.get("climbed_m") != null:
 		list.append(["CLIMBED", Format.whole(d.climbed_m), "m"])
 	if d.get("temperature_c") != null:

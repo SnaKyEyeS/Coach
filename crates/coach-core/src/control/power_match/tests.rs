@@ -691,6 +691,27 @@ fn the_correction_is_limited_in_watts_and_as_a_share() -> TestResult {
     Ok(())
 }
 
+/// The load still grows from a start when a harder step begins: it goes on growing at the pace of any
+/// load, however high the new target is.
+#[test]
+fn a_harder_step_in_a_start_comes_no_faster() -> TestResult {
+    for begins in 1..5 {
+        let mut ride = Ride::new(PlantConfig::default(), Matching::Off)?;
+        ride.demand = Some(demand(150, 1));
+        ride.ride(begins);
+        ride.demand = Some(Demand {
+            max_power: Watts(1200),
+            ..demand(900, 2)
+        });
+        ride.ride(8);
+        for pair in ride.log.windows(2) {
+            let more = pair[1].commanded() - pair[0].commanded();
+            assert!(more <= 61.0, "{more} W at once, {begins} s after the start");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_ramp_is_followed() -> TestResult {
     let (mut tracking, mut off) = (Vec::new(), Vec::new());
@@ -1340,6 +1361,22 @@ fn the_load_grows_over_some_seconds_after_a_stop() -> TestResult {
     }
     assert_eq!(commanded[99], 0);
     assert_eq!(commanded[100..107], [50, 83, 116, 148, 181, 214, 214]);
+    Ok(())
+}
+
+/// A strong rider's target would come faster in those five seconds than any load may that legs did
+/// not have. It takes the time that it needs, evenly to the end.
+#[test]
+fn no_target_grows_faster_than_any_load_may() -> TestResult {
+    let mut controller = PowerMatch::new(PowerMatchConfig::default(), Matching::Off)?;
+    let mut commanded = Vec::new();
+    for second in 0..12 {
+        let at = Instant(second * 1000);
+        controller.reference_cadence(Rpm(85.0), at);
+        let decision = obeyed(&mut controller, Some(demand(400, 0)), at);
+        commanded.push(decision.diagnostics.commanded.map_or(0, |watts| watts.0));
+    }
+    assert_eq!(commanded[..8], [50, 110, 170, 230, 290, 350, 400, 400]);
     Ok(())
 }
 

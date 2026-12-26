@@ -120,6 +120,35 @@ impl RemoteSession {
     }
 }
 
+/// What the rider says of a ride, as it is exchanged. None: nothing is said of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Annotations {
+    /// How it felt, 1 (the best) to 5 (the worst).
+    pub feel: Option<u8>,
+    /// Perceived exertion, 1 to 10.
+    pub exertion: Option<u8>,
+    /// The words that go with it.
+    pub description: Option<String>,
+}
+
+/// What the rider says of a ride can be said of one that is there.
+pub trait AnnotationTarget: Send + Sync {
+    /// What the platform has of it for the ride it calls `id`.
+    ///
+    /// # Errors
+    /// [`PlatformError`]; one whose content cannot be read there is refused, so that
+    /// nothing is written over what is not seen. [`PlatformError::Unauthorised`] is for
+    /// the account only: what is forbidden of this one ride is refused.
+    fn annotations(&self, id: &str) -> Result<Annotations, PlatformError>;
+
+    /// Sets what is given, and nothing else: what is none in `annotations` is left as it
+    /// is there. Whether it may be set is for the caller to find out.
+    ///
+    /// # Errors
+    /// As [`annotations`](Self::annotations).
+    fn annotate(&self, id: &str, annotations: &Annotations) -> Result<(), PlatformError>;
+}
+
 /// Rides and planned sessions can be sent there.
 pub trait SyncTarget: Send + Sync {
     /// The platform's name. It is stored: never change it.
@@ -134,6 +163,17 @@ pub trait SyncTarget: Send + Sync {
     /// Itself, if its planned sessions can be read, too. Then each is looked at right
     /// before it is replaced or deleted, and left alone if it is not what it was.
     fn session_source(&self) -> Option<&dyn SessionSource> {
+        None
+    }
+
+    /// Itself, if it can be read which rides are there. Then it is looked for a ride before
+    /// it is sent: it may have come there another way.
+    fn activity_source(&self) -> Option<&dyn ActivitySource> {
+        None
+    }
+
+    /// Itself, if it can be told what the rider says of a ride that is there.
+    fn annotation_target(&self) -> Option<&dyn AnnotationTarget> {
         None
     }
 

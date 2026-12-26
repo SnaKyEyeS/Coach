@@ -5,33 +5,38 @@ use std::time::Duration;
 
 use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
 use coach_core::model::{
-    EntityLink, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
-    RideOrigin, RiderOn, SyncState,
+    EntityLink, FEELS, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
+    RideOrigin, RiderOn, SyncState, feel_word,
 };
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
-use coach_sync::queue::SyncStatus;
+use coach_sync::queue::{AnnotationStatus, SyncStatus};
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
-use crate::calendar::{CardNumbers, ride_numbers, session_numbers};
+use crate::calendar::{CardNumbers, ride_blocks, ride_numbers, session_numbers};
 use crate::command::Command;
 use crate::context::RideContext;
 use crate::efforts::{Effort, StepSecond, UnplannedEffort, of_ride, on_target, unplanned};
 use crate::error::{AppError, Result};
-use crate::ftp_test::{self, FtpProtocol, FtpResult};
+use crate::ftp_test::{self, FtpProtocol, FtpResult, TestStretch};
 use crate::offer::{Action, Offer};
+use crate::prepare::RidePage;
 use crate::preview::{ZoneTime, zone_times};
+use crate::race_setup::field_of;
 use crate::reply::{Reply, Watch};
+use crate::ride::{RideRace, as_ridden, placing_text, race_text};
 use crate::rider::zone_reference;
 use crate::strava_post::{self, PublicationQuestion};
 use crate::sync;
 use crate::view::chart::round_up;
-use crate::view::format::{distance, heart_rate, height, power, when, whole};
+use crate::view::format::{heart_rate, height, ordinal, power, road_length, when, whole};
+use crate::view::strip::Block;
 use crate::wire::Span;
 
 /// Points of the chart of a ride: about one for every two pixels of a wide one.
@@ -92,8 +97,9 @@ pub struct FigureLine {
     pub key: String,
     /// Its name: "Average power".
     pub name: String,
-    /// Its value, in the unit of its words; a time in seconds.
-    pub value: f64,
+    /// Its value, in the unit of its words; a time in seconds. None as long as it is not known:
+    /// the words say so.
+    pub value: Option<f64>,
     /// It in words: "171 W".
     pub text: String,
 }
@@ -129,6 +135,32 @@ impl From<&Transfer> for TransferWord {
             Transfer::Sent { .. } => Self::Sent,
             Transfer::Waiting { .. } => Self::Waiting,
             Transfer::Refused(_) => Self::Refused,
+        }
+    }
+}
+
+/// Where what the rider says of a ride stands with intervals.icu, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnnotationWord {
+    /// It is still to be sent.
+    Waiting,
+    /// It is there.
+    Sent,
+    /// Something else is there, and stays.
+    Kept,
+    /// It was given up.
+    Refused,
+}
+
+impl AnnotationWord {
+    fn of(status: &AnnotationStatus) -> Option<Self> {
+        match status {
+            AnnotationStatus::Nothing => None,
+            AnnotationStatus::Waiting { .. } => Some(Self::Waiting),
+            AnnotationStatus::Told(_) => Some(Self::Sent),
+            AnnotationStatus::Kept(_) => Some(Self::Kept),
+            AnnotationStatus::Refused { .. } => Some(Self::Refused),
         }
     }
 }
@@ -200,6 +232,9 @@ pub struct RideReview {
     pub id: Id<Ride>,
     /// Its name.
     pub title: String,
+    /// What it was, in the words of the page before a ride: that of a test has a page of its
+    /// own after the ride as well.
+    pub page: RidePage,
     /// When it began, where the rider was.
     pub started_at: DateTime,
     /// When it ended.
@@ -223,10 +258,34 @@ pub struct RideReview {
     /// Time in each heart-rate zone of the rider that day; none if his zones are
     /// not known.
     pub heart_rate_zones: Vec<ZoneTime>,
-    /// What the rider says about it.
+    /// What the rider says about it. How it felt goes from 1, the best, to 5.
     pub annotations: RideAnnotations,
+    /// How it felt, in a word: "Good". None if he has not said.
+    pub feel_text: Option<String>,
+    /// The words there are for that, the best first; the one he gave is chosen.
+    pub feel_offers: Vec<Offer>,
+    /// How hard it was: "6 of 10". None if he has not said.
+    pub effort_text: Option<String>,
+    /// The scale of that, one offer for each step; the one he gave is chosen.
+    pub effort_offers: Vec<Offer>,
+    /// What the scale means: "Effort, 1 (very easy) to 10 (maximal)".
+    pub effort_scale_text: String,
+    /// His note; empty if there is none.
+    pub note_text: String,
+    /// To write one, or another. The text is to be asked for.
+    pub note_offer: Offer,
+    /// The race it was: what came of it, who took part and what happened. None of any other
+    /// ride.
+    pub race: Option<Box<RaceReview>>,
+    /// The strip of its workout, or of the ride without one, as in the calendar.
+    pub blocks: Arc<[Block]>,
     /// What an FTP test says, if it was one.
     pub test: Option<FtpResult>,
+    /// What that rests on: "Your best 20 minutes: 200 W, from 15:00"; of a test that was not
+    /// ridden far enough, that. None if it was no test.
+    pub test_text: Option<String>,
+    /// Where in the ride that is, to be marked on the chart; none without a result.
+    pub test_stretch: Option<TestStretch>,
     /// The proposals it gave rise to, whatever became of them; they are among
     /// [`App::proposals`].
     pub proposals: Vec<Id<Proposal>>,
@@ -237,6 +296,12 @@ pub struct RideReview {
     pub upload_text: Option<String>,
     /// Its page at intervals.icu, to open in the browser; none before it is there.
     pub upload_page: Option<String>,
+    /// Where what he says of it (its `feel`, effort and note) stands with
+    /// intervals.icu. None if there is nothing to say: he has said nothing, or the ride
+    /// is not there.
+    pub annotation_state: Option<AnnotationWord>,
+    /// That in words: "How it felt is on intervals.icu".
+    pub annotation_text: Option<String>,
     /// Whether the rider is to be asked to send it there
     /// ([`App::answer_upload`]).
     pub asks_to_upload: bool,
@@ -276,13 +341,59 @@ pub struct RideReview {
     pub offers: Vec<Offer>,
 }
 
+/// A race that was ridden.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RaceReview {
+    /// What came of it: "Race, 7th of 12", "Race, not finished".
+    pub about_text: String,
+    /// The rider's place; when he ended the ride, if he did not come to the finish.
+    pub rank: u32,
+    /// That in words: "7th".
+    pub rank_text: String,
+    /// What heads the card of the race, where "Race" stands above it already: "7th of 12",
+    /// "Not finished".
+    pub placing_text: String,
+    /// Whether he came to the finish.
+    pub is_finished: bool,
+    /// Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps ·
+    /// 10 km".
+    pub setup_text: String,
+    /// Who took part, what happened, and the result.
+    pub race: RideRace,
+}
+
+fn race_review(data: &Ride, ride: &Replayed) -> Option<RaceReview> {
+    let facts = data.facts.race?;
+    let record = ride.header.race.as_ref()?;
+    let lap_m = ride.header.mode.as_ref()?.course_m?;
+    let laps = (record.finish_m / lap_m).round().max(1.0) as u32;
+    let ftp = ride.ftp().map(f64::from);
+    let percents = record.bots.iter().map(|bot| Some(bot.ftp_w / ftp? * 100.0));
+    let percents: Option<Vec<f64>> = percents.collect();
+    let setup = [
+        percents.map(|percents| field_of(&percents)),
+        (laps > 1).then(|| format!("{laps} laps")),
+        Some(road_length(record.finish_m)),
+    ];
+    let setup: Vec<String> = setup.into_iter().flatten().collect();
+    Some(RaceReview {
+        about_text: race_text(&facts),
+        rank: facts.rank,
+        rank_text: ordinal(facts.rank as usize),
+        placing_text: placing_text(&facts),
+        is_finished: facts.is_finished,
+        setup_text: setup.join(" · "),
+        race: as_ridden(&ResolvedRace::from(record), laps, ride.race.as_ref()?),
+    })
+}
+
 /// The numbers of a ride in words.
 fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
     let line = |key: &str, name: &str, value: Option<f64>, text: &dyn Fn(f64) -> String| {
         value.map(|value| FigureLine {
             key: key.to_owned(),
             name: name.to_owned(),
-            value,
+            value: Some(value),
             text: text(value),
         })
     };
@@ -298,7 +409,7 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
             is_stopped.then_some(of.elapsed.s),
             &|_| of.elapsed.text.clone(),
         ),
-        line("distance", "Distance", of.distance_m, &distance),
+        line("distance", "Distance", of.distance_m, &road_length),
         line("ascent", "Climbed", of.ascent_m, &height),
         line("speed", "Average speed", of.speed_kmh, &|kmh| {
             format!("{kmh:.1} km/h")
@@ -351,6 +462,32 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
 }
 
 /// What can be done with a ride. What it is asked of him comes first.
+/// What he can say of how a ride felt.
+fn feel_offers(id: Id<Ride>, said: Option<u8>) -> Vec<Offer> {
+    let offer = |(feel, word): (u8, &str)| {
+        let annotation = Annotation::Feel(Some(feel));
+        let command = Command::AnnotateRide { id, annotation };
+        Offer {
+            is_chosen: said == Some(feel),
+            ..Offer::new(Action::RateFeel, word, command)
+        }
+    };
+    (1..).zip(FEELS).map(offer).collect()
+}
+
+/// What he can say of how hard a ride was.
+fn effort_offers(id: Id<Ride>, said: Option<u8>) -> Vec<Offer> {
+    let offer = |effort: u8| {
+        let annotation = Annotation::Effort(Some(effort));
+        let command = Command::AnnotateRide { id, annotation };
+        Offer {
+            is_chosen: said == Some(effort),
+            ..Offer::new(Action::RateEffort, effort.to_string(), command)
+        }
+    };
+    (1..=10).map(offer).collect()
+}
+
 fn offers(
     id: Id<Ride>,
     title: &str,
@@ -540,6 +677,12 @@ pub struct RideSeries {
     pub power_scale_w: f32,
     /// The least and the most of the chart's scale of heart rates.
     pub heart_rate_scale: [f32; 2],
+    /// What the power of the chart is, for its legend: "Power, 0–200 W".
+    pub power_legend_text: String,
+    /// The same of the heart rate: "Heart rate, 80–180 bpm".
+    pub heart_rate_legend_text: String,
+    /// The time it covers: "0:00 – 1:05:21".
+    pub time_legend_text: String,
 }
 
 /// Where a ride stands with a platform it is sent to.
@@ -550,8 +693,8 @@ pub enum Transfer {
     NotSent,
     /// It is there.
     Sent {
-        /// Since when.
-        at_unix_ms: i64,
+        /// Since when; none if it came there without the app.
+        at_unix_ms: Option<i64>,
     },
     /// It is still to be sent.
     Waiting {
@@ -571,8 +714,9 @@ impl From<SyncStatus> for Transfer {
         match status {
             SyncStatus::NotSent => Self::NotSent,
             SyncStatus::Done { at } => Self::Sent {
-                at_unix_ms: at.as_millisecond(),
+                at_unix_ms: Some(at.as_millisecond()),
             },
+            SyncStatus::Found => Self::Sent { at_unix_ms: None },
             SyncStatus::Waiting {
                 since,
                 next_attempt,
@@ -669,21 +813,21 @@ pub(crate) fn series(ride: &Replayed, most: usize) -> RideSeries {
     let known = |series: &[Option<f32>]| series.iter().flatten().copied().collect::<Vec<_>>();
     let highest = known(&power_w).into_iter().chain(known(&target_w));
     let beats = known(&heart_rate);
+    let power_scale_w = round_up(highest.fold(1.0, f32::max), 50.0);
+    let least = beats.iter().copied().reduce(f32::min);
+    let least = least.map_or(60.0, |bpm| (bpm / 10.0).floor() * 10.0);
+    let most_beats = beats.iter().copied().reduce(f32::max);
+    let most_beats = most_beats.map_or(200.0, |bpm| round_up(bpm + 1.0, 10.0));
     RideSeries {
+        time_legend_text: format!(
+            "0:00 – {}",
+            Span::ridden(Duration::from_secs(seconds.len() as u64)).text
+        ),
         step_s: step as u32,
-        power_scale_w: round_up(highest.fold(1.0, f32::max), 50.0),
-        heart_rate_scale: [
-            beats
-                .iter()
-                .copied()
-                .reduce(f32::min)
-                .map_or(60.0, |b| (b / 10.0).floor() * 10.0),
-            beats
-                .iter()
-                .copied()
-                .reduce(f32::max)
-                .map_or(200.0, |b| round_up(b + 1.0, 10.0)),
-        ],
+        power_scale_w,
+        power_legend_text: format!("Power, 0–{power_scale_w:.0} W"),
+        heart_rate_scale: [least, most_beats],
+        heart_rate_legend_text: format!("Heart rate, {least:.0}–{most_beats:.0} bpm"),
         power_w,
         target_w,
         heart_rate,
@@ -761,11 +905,15 @@ fn figures(record: &Ride, ride: &Replayed, efforts: &[Effort]) -> RideFigures {
     }
 }
 
-/// The test a ride was, and what it says.
-pub(crate) fn test_result(core: &Core, record: &Ride, ride: &Replayed) -> Option<FtpResult> {
+/// The test a ride was; none if it was none.
+fn test_of(core: &Core, record: &Ride) -> Option<FtpProtocol> {
     let context = RideContext::of(&core.store.ride_dir(record))?;
-    let protocol = FtpProtocol::of(context.workout.as_ref()?)?;
-    ftp_test::evaluate(protocol, &by_step(ride))
+    FtpProtocol::of(context.workout.as_ref()?)
+}
+
+/// What a ride says that was a test.
+pub(crate) fn test_result(core: &Core, record: &Ride, ride: &Replayed) -> Option<FtpResult> {
+    ftp_test::evaluate(test_of(core, record)?, &by_step(ride))
 }
 
 impl Publication {
@@ -872,7 +1020,8 @@ pub(crate) fn review(
         Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
         _ => data.title().to_owned(),
     };
-    let test = test_result(core, data, ride);
+    let protocol = test_of(core, data);
+    let test = protocol.and_then(|protocol| ftp_test::evaluate(protocol, &by_step(ride)));
     let planned = session.map(|session| {
         let planned = session_numbers(core, &session.data, &rider);
         // A test that says something was ridden as it is meant to be: a ramp ends when the
@@ -910,6 +1059,7 @@ pub(crate) fn review(
     } else {
         FitFile::Missing
     };
+    let annotation = sync::annotation_status(core, upload_state.as_ref(), &data.annotations);
     let upload: Transfer = upload.into();
     let upload_page = upload_state.as_ref().and_then(sync::page_of);
     Ok(RideReview {
@@ -934,7 +1084,31 @@ pub(crate) fn review(
         series: series(ride, points),
         power_zones: power_zones(ride, &on_the_day.power_zones),
         heart_rate_zones: heart_rate_zones(ride, &on_the_day),
+        feel_text: data.annotations.feel.and_then(feel_word).map(str::to_owned),
+        feel_offers: feel_offers(record.id, data.annotations.feel),
+        effort_text: data.annotations.rpe.map(|rpe| format!("{rpe} of 10")),
+        effort_offers: effort_offers(record.id, data.annotations.rpe),
+        effort_scale_text: "Effort, 1 (very easy) to 10 (maximal)".to_owned(),
+        note_text: data.annotations.note.clone(),
+        note_offer: Offer::to_ask(Action::WriteNote, "Note for yourself and the coach"),
+        blocks: ride_blocks(&data.facts, &rider),
         annotations: data.annotations.clone(),
+        race: race_review(data, ride).map(Box::new),
+        page: match (protocol, &data.facts.workout) {
+            _ if ride.header.race.is_some() => RidePage::Race,
+            (Some(_), _) => RidePage::FtpTest,
+            (None, Some(_)) => RidePage::Workout,
+            (None, None) => RidePage::Free,
+        },
+        test_text: protocol.map(|_| {
+            test.as_ref().map_or_else(
+                || ftp_test::NOT_FAR_ENOUGH.to_owned(),
+                FtpResult::found_text,
+            )
+        }),
+        test_stretch: test
+            .as_ref()
+            .map(|test| test.stretch(ride.seconds().count())),
         test,
         proposals: about
             .into_iter()
@@ -943,6 +1117,8 @@ pub(crate) fn review(
             .collect(),
         upload_text,
         upload_page,
+        annotation_state: AnnotationWord::of(&annotation),
+        annotation_text: sync::annotation_text(&annotation),
         upload,
         asks_to_upload,
         saved_at_unix_ms: record.created_at.as_millisecond(),
@@ -1026,7 +1202,7 @@ pub enum Annotation {
     Title(Option<String>),
     /// How hard it was, from 1 (nothing at all) to 10 (everything).
     Effort(Option<u8>),
-    /// How it felt, from 1 (bad) to 5 (very good).
+    /// How it felt, from 1 (strong) to 5 (weak), as intervals.icu counts.
     Feel(Option<u8>),
     /// A note.
     Note(String),
@@ -1075,6 +1251,7 @@ impl App {
     /// Notes what the rider says about a ride.
     pub fn annotate_ride(&self, id: Id<Ride>, annotation: Annotation) -> Reply<()> {
         self.submit(move |core| {
+            let goes_there = !matches!(annotation, Annotation::Title(_));
             core.store.write(|writer| {
                 let mut annotations = writer.get(id)?.data.annotations;
                 match annotation {
@@ -1085,6 +1262,9 @@ impl App {
                 }
                 writer.annotate_ride(id, annotations)
             })?;
+            if goes_there {
+                sync::ride_annotated(core, id)?;
+            }
             Ok(())
         })
     }

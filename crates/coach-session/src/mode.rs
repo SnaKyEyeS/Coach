@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use coach_core::course::Course;
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::GradePercent;
 use coach_core::workout::ResolvedWorkout;
 use coach_devices::control::ResistanceLevel;
@@ -20,7 +21,7 @@ pub enum ResistanceSource {
     /// A road of one gradient, which the rider can change.
     Slope(GradePercent),
     /// The gradient of the course at the rider's place. Takes
-    /// [`PositionSource::Course`].
+    /// [`PositionSource::Course`] or [`PositionSource::Race`].
     Course,
     /// A fixed level of the brake, which the rider can change.
     Level(ResistanceLevel),
@@ -40,6 +41,19 @@ pub enum PositionSource {
     /// On a course, whose gradient decides the speed at a given power, also in a
     /// workout whose targets ignore it.
     Course(Arc<Course>),
+    /// In a race against simulated riders. Takes [`ResistanceSource::Course`]: the others
+    /// are felt in the resistance, and one who is held at a power feels nothing.
+    Race(RaceRide),
+}
+
+/// A race and the course it is ridden on: all that is needed to begin it, and to make it
+/// again when it was interrupted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RaceRide {
+    /// The race, as it was made for this rider and this course.
+    pub race: ResolvedRace,
+    /// The course.
+    pub course: Arc<Course>,
 }
 
 /// A kind of ride.
@@ -85,6 +99,15 @@ impl RideMode {
         }
     }
 
+    /// A race on a course whose gradient is felt, as is the shelter of the others.
+    #[must_use]
+    pub fn race(race: ResolvedRace, course: Arc<Course>) -> Self {
+        Self {
+            resistance: ResistanceSource::Course,
+            position: PositionSource::Race(RaceRide { race, course }),
+        }
+    }
+
     /// The same along a course.
     #[must_use]
     pub fn along(self, course: Arc<Course>) -> Self {
@@ -106,6 +129,7 @@ impl RideMode {
     pub fn course(&self) -> Option<&Arc<Course>> {
         match &self.position {
             PositionSource::Course(course) => Some(course),
+            PositionSource::Race(race) => Some(&race.course),
             PositionSource::None | PositionSource::Road => None,
         }
     }

@@ -77,6 +77,7 @@ fn a_session_that_cannot_be_read_is_not_a_deleted_one() {
                 remote_id: Some("e1".to_owned()),
                 content_hash: None,
                 last_sync: Some(writer.now()),
+                told: None,
                 pending: None,
                 last_error: None,
             })?;

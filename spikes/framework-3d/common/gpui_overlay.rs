@@ -7,7 +7,7 @@ use super::live::{self, Live};
 pub fn load_fonts(cx: &App) {
     let fonts = ["Regular", "Medium", "SemiBold"].map(|weight| {
         let path = format!(
-            "{}/../../../crates/coach-app/assets/fonts/IBMPlexSans-{weight}.ttf",
+            "{}/../../../godot/ui/fonts/IBMPlexSans-{weight}.ttf",
             env!("CARGO_MANIFEST_DIR")
         );
         std::borrow::Cow::Owned(std::fs::read(path).expect("font"))

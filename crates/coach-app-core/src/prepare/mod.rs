@@ -1,7 +1,8 @@
 //! Before the ride: what is chosen, whether everything is there for it, and what
 //! the ride is started with.
 
-mod ftp;
+pub(crate) mod ftp;
+mod race;
 mod reach;
 mod readiness;
 mod routes;
@@ -13,13 +14,15 @@ use coach_core::gears::{GearsConfig, ShiftMode};
 use coach_core::model::settings::{
     AUTO_PAUSE, FTP_TEST, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE, VIRTUAL_GEARS,
 };
-use coach_core::model::{Id, LibraryWorkout, PlannedSession, RiderOn};
+use coach_core::model::{Bike, Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
 use coach_core::physics::RidingParameters;
+use coach_core::problem::{Problems, Validate as _};
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
-use coach_session::{RideConfig, RideMode, Roles};
+use coach_session::{PositionSource, RideConfig, RideMode, Roles};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -29,15 +32,17 @@ use crate::command::Command;
 use crate::context::{CourseChoice, Resistance, RideContext};
 use crate::course::{self, CourseView, Loaded};
 use crate::error::{AppError, Result};
-use crate::ftp_test::FtpProtocol;
+use crate::ftp_test::{self, FtpProtocol};
 use crate::offer::{Action, Offer};
 use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve, targets};
 use crate::reply::{Reply, Watch};
-use crate::rider::default_bike;
+use crate::rider::{self, default_bike};
 use crate::settings::{ChoiceItem, SettingForm};
 use crate::view::format::day;
-use crate::{maps, worlds};
+use crate::{maps, race_setup, worlds};
 
+pub use ftp::{TestCard, TestPage};
+pub(crate) use race::{Ground, ground, refused_road};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
@@ -71,6 +76,9 @@ pub enum RideChoice {
     Level(f32),
     /// A course, whose gradient is felt.
     Course(CourseChoice),
+    /// A race against simulated riders, along the place that is chosen: the last one, as
+    /// [`race_setup`] shows it.
+    Race,
 }
 
 /// Where a ride goes, which is a choice of its own: along a course a workout keeps
@@ -146,6 +154,22 @@ pub struct RideOverrides {
     pub power_reference: Option<String>,
 }
 
+impl RideOverrides {
+    /// The figures of the rider have the limits they have in the profile.
+    fn check(&self) -> Result<()> {
+        let ftp = self.ftp_w.map(|watts| match u16::try_from(watts) {
+            Ok(watts) => ProfileValue::Ftp(watts).validate(),
+            Err(_) => Err(Problems::one("ftp_w", format!("must not be {watts}"))),
+        });
+        let weight = self.weight_kg.map(f64::from);
+        let weight = weight.map(|kg| ProfileValue::Weight(kg).validate());
+        for checked in [ftp, weight].into_iter().flatten() {
+            checked.map_err(|problems| AppError::Invalid(format!("{problems}.")))?;
+        }
+        Ok(())
+    }
+}
+
 /// What kind of ride it is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -217,7 +241,7 @@ impl RideKind {
 }
 
 /// Which page a ride has before it, in the words of `choose`. There are few of them, and what
-/// makes the ride hard is not among them: that is [`KindWord`]. A race will be the third.
+/// makes the ride hard is not among them: that is [`KindWord`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RidePage {
@@ -227,10 +251,12 @@ pub enum RidePage {
     FtpTest,
     /// A ride without targets, along whatever road.
     Free,
+    /// A race against simulated riders.
+    Race,
 }
 
 impl RideKind {
-    /// The page it has.
+    /// The page it has if it is no race, of which the resistance does not tell.
     fn page(self) -> RidePage {
         match self {
             Self::Workout => RidePage::Workout,
@@ -270,7 +296,8 @@ pub struct ChosenRide {
     pub kind: RideKind,
     /// That in words: "ERG: the trainer holds the target".
     pub kind_text: String,
-    /// Which page it has before it: that of a workout, of an FTP test, or of a free ride.
+    /// Which page it has before it: that of a workout, of an FTP test, of a free ride, or of a
+    /// race.
     pub page: RidePage,
     /// What kind it is, in a word.
     pub ride_kind: KindWord,
@@ -322,9 +349,8 @@ pub struct PreparationState {
     pub power_from_text: String,
     /// The sources to choose from, each to be pressed.
     pub power_offers: Vec<Offer>,
-    /// The FTP tests to choose from, each with its length and what it is like, on the page of
-    /// one; empty on every other.
-    pub test_offers: Vec<Offer>,
+    /// The page of the FTP tests, with those to choose from; none before any other ride.
+    pub test_page: Option<Arc<TestPage>>,
     /// The ways into a ride, for any screen: the session that is next, a free ride, an FTP
     /// test, a workout to choose.
     pub ride_offers: Vec<Offer>,
@@ -358,7 +384,7 @@ impl Default for PreparationState {
             power_from: PowerSource::PowerMeter,
             power_from_text: PowerSource::PowerMeter.label().to_owned(),
             power_offers: power_offers(PowerSource::PowerMeter),
-            test_offers: Vec::new(),
+            test_page: None,
             ride_offers: Vec::new(),
             start_offer: None,
             failure_text: None,
@@ -386,7 +412,9 @@ pub(crate) struct Prepared {
     /// The route he had chosen was removed, and he has not chosen another yet.
     was_removed: bool,
     made: Made,
-    course: Option<(CourseChoice, i64, Loaded)>,
+    /// The course that was read last, with the smoothing it was read with, or what the rider is
+    /// told if it cannot be read.
+    course: Option<(CourseChoice, i64, std::result::Result<Loaded, String>)>,
     previews: routes::Previews,
 }
 
@@ -397,7 +425,7 @@ struct Made {
     course: Option<Arc<CourseView>>,
     chosen_place: Option<ChosenPlace>,
     ride_offers: Vec<Offer>,
-    test_offers: Vec<Offer>,
+    test_page: Option<Arc<TestPage>>,
     /// Of its workout, if it has one.
     pace: Option<Pace>,
     needs_trainer: bool,
@@ -417,6 +445,16 @@ pub(crate) struct Launch {
     pub(crate) intensity: u16,
     pub(crate) protocol: Option<FtpProtocol>,
     pub(crate) rider: RiderOn,
+}
+
+impl Launch {
+    /// The race, if it is one.
+    pub(crate) fn race(&self) -> Option<&ResolvedRace> {
+        match &self.mode.position {
+            PositionSource::Race(ride) => Some(&ride.race),
+            _ => None,
+        }
+    }
 }
 
 /// What a choice means: how the ride is made hard, and what is noted with it.
@@ -494,6 +532,8 @@ fn meaning(core: &Core, choice: &RideChoice, place: &Place) -> Result<Option<Mea
         RideChoice::Free => plain(free, "Free ride"),
         RideChoice::Slope(slope) => plain(Resistance::Slope(*slope), "Free ride"),
         RideChoice::Level(level) => plain(Resistance::Level(*level), "Free ride"),
+        // The road is felt, also where it is flat.
+        RideChoice::Race => plain(Resistance::Course, RACE),
         RideChoice::Course(course) => {
             let title = course::name_of(core, course)?;
             plain(Resistance::Course, title.as_deref().unwrap_or("Course"))
@@ -517,11 +557,13 @@ impl RideContext {
     }
 }
 
-const NO_FTP: &str =
+/// What a race is called that has no other name.
+const RACE: &str = "Race";
+pub(crate) const NO_FTP: &str =
     "Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it.";
 
 /// Looks at the choices again after a change of them or of the data.
-pub(crate) fn refresh(core: &Core) {
+pub(crate) fn refresh(core: &Arc<Core>) {
     let place = lock(&core.prepared).place.clone();
     // What cannot be read now is told where the road is read.
     if routes::is_gone(core, &place).unwrap_or(false) {
@@ -542,6 +584,7 @@ pub(crate) fn refresh(core: &Core) {
         Ok(chosen) => made.chosen_place = chosen,
         Err(error) => made.problems.push(error.to_string()),
     }
+    made.problems.extend(race_setup::refresh(core));
     let preferred = core.store.read(|reader| reader.setting(&FTP_TEST));
     // The usual one if that cannot be read.
     let preferred = FtpProtocol::from_setting(&preferred.unwrap_or_default());
@@ -557,7 +600,8 @@ pub(crate) fn refresh(core: &Core) {
     maps::refresh(core);
 }
 
-/// The ways into a ride. The session of today is what is best done now.
+/// The ways into a ride, each with an action of its own. The session that is next leads,
+/// whichever day it is of; its line says which.
 fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
     let calendar = core.states.calendar.watch().latest();
     let next = calendar.next.as_ref().map(|next| {
@@ -567,22 +611,21 @@ fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
             next.duration.as_ref().map(|span| &span.text),
         ];
         let words: Vec<&str> = words.into_iter().flatten().map(|text| &**text).collect();
-        let is_today = next.date == calendar.today;
         Offer {
-            is_advised: is_today,
-            about_text: Some(if is_today {
-                "Today's session".to_owned()
-            } else {
-                format!("Next session · {}", next.date_text)
-            }),
+            is_advised: true,
+            about_text: Some(next.heading_text.clone()),
             ..Offer::new(Action::Ride, words.join(" · "), Command::Choose { ride })
         }
     });
     let ride = RideChoice::Free;
-    let free = Offer::new(Action::Ride, "Free ride", Command::Choose { ride });
-    let workout = Offer::to_ask(Action::Ride, "Choose a workout");
+    let free = Offer::new(Action::RideFree, "Free ride", Command::Choose { ride });
+    let ride = RideChoice::Race;
+    let race = Offer::new(Action::RideRace, "Race", Command::Choose { ride });
+    let workout = Offer::to_ask(Action::ChooseWorkout, "Workout");
     let test = ftp::way(test);
-    next.into_iter().chain([free, test, workout]).collect()
+    next.into_iter()
+        .chain([free, race, test, workout])
+        .collect()
 }
 
 fn make(core: &Core) -> Result<Made> {
@@ -635,12 +678,30 @@ fn make(core: &Core) -> Result<Made> {
         // Only a workout has targets that need one.
         match workout {
             Some(_) => made.problems.push(NO_FTP.to_owned()),
+            // A race says itself what it needs one for.
+            None if choice.is_race() => {}
             None => made.remarks.push(RIDDEN_WITHOUT_FTP.to_owned()),
         }
     }
     let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
     if let Some(protocol) = protocol {
-        made.test_offers = ftp::offers(&choice, protocol, has_gears);
+        let preview = |protocol: FtpProtocol| {
+            let ftp = known.or(protocol.assumed_ftp());
+            let judge = Judge {
+                ftp,
+                zones: judge.zones,
+            };
+            WorkoutPreview::of(&protocol.workout(), &judge, intensity)
+        };
+        made.test_page = Some(Arc::new(TestPage {
+            head_text: core
+                .store
+                .read(|reader| Ok(rider::test_text(core, reader)))??,
+            past_tests: core
+                .store
+                .read(|reader| Ok(ftp_test::past(core, reader, core.today())))??,
+            tests: ftp::cards(&choice, protocol, has_gears, preview),
+        }));
         let why = protocol.unavailable(has_gears);
         made.problems.extend(why.map(str::to_owned));
     }
@@ -668,9 +729,7 @@ fn make(core: &Core) -> Result<Made> {
     }
     match road_of(core, context) {
         Ok(road) => made.course = road.map(|road| road.view),
-        Err(error) => made
-            .problems
-            .push(format!("The course cannot be read: {error}.")),
+        Err(error) => made.problems.push(error.to_string()),
     }
     if let (Some(world), None) = (&context.world, &made.course) {
         made.remarks.push(format!(
@@ -685,7 +744,11 @@ fn make(core: &Core) -> Result<Made> {
     made.ride = Some(Arc::new(ChosenRide {
         kind: context.kind(),
         kind_text: context.kind().label().to_owned(),
-        page: context.kind().page(),
+        page: if choice.is_race() {
+            RidePage::Race
+        } else {
+            context.kind().page()
+        },
         ride_kind: context.kind().word(),
         protocol: context.kind().protocol(),
         slope_percent: match context.kind() {
@@ -727,19 +790,24 @@ fn road_of(core: &Core, context: &RideContext) -> Result<Option<Loaded>> {
     }
 }
 
-/// A course, read once for as long as it is chosen and the smoothing stays.
+/// A course, read once for as long as it is chosen and the smoothing stays. One that cannot be
+/// read is tried again each time: its file may be back.
 fn course_of(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
     let smoothing = core
         .store
         .read(|reader| reader.setting(&coach_core::model::settings::ROUTE_SMOOTHING))?;
-    if let Some((known, reach, loaded)) = &lock(&core.prepared).course
-        && (known, *reach) == (choice, smoothing)
-    {
-        return Ok(loaded.clone());
-    }
-    let loaded = course::load(core, choice)?;
-    lock(&core.prepared).course = Some((choice.clone(), smoothing, loaded.clone()));
-    Ok(loaded)
+    let known = lock(&core.prepared).course.clone();
+    let known = known.filter(|(known, reach, _)| (known, *reach) == (choice, smoothing));
+    let told = match known {
+        Some((.., Ok(loaded))) => return Ok(loaded),
+        Some((.., Err(told))) => Some(told),
+        None => None,
+    };
+    // The log has the cause once.
+    let read = course::load(core, choice)
+        .map_err(|error| told.unwrap_or_else(|| course::unreadable(core, choice, &error)));
+    lock(&core.prepared).course = Some((choice.clone(), smoothing, read.clone()));
+    read.map_err(AppError::Conflict)
 }
 
 /// Whose power counts unless something else is chosen.
@@ -772,11 +840,17 @@ pub(crate) fn show(core: &Core) {
         power_from: source,
         power_from_text: source.label().to_owned(),
         power_offers: power_offers(source),
-        test_offers: made.test_offers.clone(),
+        test_page: made.test_page.clone(),
         ride_offers: made.ride_offers.clone(),
         start_offer: made.ride.is_some().then(|| {
             let why = (!missing.is_empty()).then(|| missing.join(" "));
-            let start = Offer::new(Action::Start, "Start the ride", Command::StartRide);
+            let is_race = prepared.choice.as_ref().is_some_and(RideChoice::is_race);
+            let label = if is_race {
+                "Start the race"
+            } else {
+                "Start the ride"
+            };
+            let start = Offer::new(Action::Start, label, Command::StartRide);
             start.unless(why)
         }),
         failure_text: prepared.failure.clone(),
@@ -798,8 +872,8 @@ pub(crate) const RIDDEN_WITHOUT_FTP: &str = "Your FTP is not set: this ride has 
 /// now.
 pub(crate) enum Origin {
     Prepared,
-    /// With the FTP it was ridden at, if there was one.
-    Started(RideContext, Option<Watts>),
+    /// With the FTP it was ridden at, if there was one, and the race as it was ridden.
+    Started(Box<RideContext>, Option<Watts>, Option<ResolvedRace>),
 }
 
 /// Puts together what a ride is started with.
@@ -815,20 +889,29 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         )
     };
     let is_carried_on = matches!(origin, Origin::Started(..));
+    let mut race = None;
     let (context, title, ftp) = match origin {
-        Origin::Started(context, ftp) => {
+        Origin::Started(context, ftp, ridden) => {
             let title = context.workout.as_ref().map(|workout| workout.name.clone());
-            (
-                context,
-                title.unwrap_or_else(|| "Free ride".to_owned()),
-                ftp,
-            )
+            if let Some(ridden) = ridden {
+                // The flat road is the only one that a ride has no name for.
+                let road = match road_of(core, &context)? {
+                    Some(road) => road,
+                    None => race::flat_lap().map_err(|error| AppError::Ride(error.to_string()))?,
+                };
+                race = Some((ridden, road));
+            }
+            let plain = if race.is_some() { RACE } else { "Free ride" };
+            (*context, title.unwrap_or_else(|| plain.to_owned()), ftp)
         }
         Origin::Prepared => {
             let nothing = AppError::NotNow("Nothing is chosen yet.");
             let choice = choice.ok_or(nothing)?;
             let gone = AppError::NotNow("What was chosen is not there any more.");
             let meaning = meaning(core, &choice, &place)?.ok_or(gone)?;
+            if choice.is_race() {
+                race = Some(race_setup::ready(core)?);
+            }
             (meaning.context, meaning.title, overrides.ftp_w.map(Watts))
         }
     };
@@ -885,16 +968,19 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         config.riding = bike.data.riding_parameters(0.0);
         config.equipment_kg = bike.data.mass_kg;
         if let Some(gears) = &mut config.gears {
-            gears.circumference = f64::from(bike.data.wheel_circumference_mm) / 1000.0;
-            if let Some(gearing) = &bike.data.gearing {
-                gears.gearing = gearing.clone();
-            }
+            fit_gears(gears, &bike.data);
         }
         // Without the rider's mass there is still one to move.
         config.riding.mass += coach_core::physics::DEFAULT_RIDER_MASS;
     }
-    let course = road_of(core, &context)?;
-    let mode = mode(&context, ftp, course.as_ref())?;
+    let is_race = race.is_some();
+    let (mode, course) = match race {
+        Some((race, road)) => (RideMode::race(race, Arc::clone(&road.course)), Some(road)),
+        None => {
+            let course = road_of(core, &context)?;
+            (mode(&context, ftp, course.as_ref())?, course)
+        }
+    };
     let source = source.unwrap_or_else(|| PowerSource::from_setting(&default_source));
     Ok(Launch {
         roles: roles(core, source, overrides.power_reference.as_deref())?,
@@ -902,7 +988,9 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         config,
         title: match (&course, context.resistance) {
             // Carried on, it has only what was noted.
-            (Some(course), Resistance::Course) if is_carried_on && context.course.is_some() => {
+            (Some(course), Resistance::Course)
+                if is_carried_on && context.course.is_some() && !is_race =>
+            {
                 course.view.name.clone()
             }
             _ => title,
@@ -1040,7 +1128,12 @@ impl App {
     /// Replaces the profile's figures and the settings for the rides of this run,
     /// for development tools.
     pub fn override_ride(&self, overrides: RideOverrides) -> Reply<()> {
-        self.prepare(move |prepared| prepared.overrides = overrides)
+        self.submit(move |core| {
+            overrides.check()?;
+            lock(&core.prepared).overrides = overrides;
+            refresh(core);
+            Ok(())
+        })
     }
 
     fn prepare(&self, change: impl FnOnce(&mut Prepared) + Send + 'static) -> Reply<()> {
@@ -1056,4 +1149,43 @@ impl App {
 pub(crate) fn failed(core: &Core, why: Option<String>) {
     lock(&core.prepared).failure = why;
     show(core);
+}
+
+/// The virtual gears of this bicycle, and the one that it really has on the trainer.
+fn fit_gears(gears: &mut GearsConfig, bike: &Bike) {
+    gears.circumference = f64::from(bike.wheel_circumference_mm) / 1000.0;
+    if let Some(gearing) = &bike.gearing {
+        gears.gearing = gearing.clone();
+    }
+    if let Some(gear) = bike.on_trainer {
+        gears.development = gear.development();
+        gears.is_development_known = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_core::model::TrainerGear;
+
+    use super::*;
+
+    #[test]
+    fn the_gear_on_the_trainer_is_known_if_the_bicycle_says_it() {
+        let fitted = |on_trainer| {
+            let mut gears = GearsConfig::default();
+            let bike = Bike {
+                on_trainer,
+                ..Bike::road("Road")
+            };
+            fit_gears(&mut gears, &bike);
+            (gears.development, gears.is_development_known)
+        };
+        assert_eq!(fitted(None), (7.5, false));
+        let compact = TrainerGear {
+            chainring: 34,
+            sprocket: 14,
+        };
+        let (metres, is_known) = fitted(Some(compact));
+        assert!((metres - 5.1).abs() < 1e-9 && is_known);
+    }
 }

@@ -1,6 +1,6 @@
 //! One scripted GATT server.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use coach_core::codec::ftms::{
@@ -8,6 +8,7 @@ use coach_core::codec::ftms::{
     SimulationParameters, StopOrPause, SupportedResistanceRange,
 };
 use coach_core::gatt::{characteristic as ch, service as svc};
+use coach_core::sample::Capability;
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -32,6 +33,8 @@ const SHIFTER_SLEEP: Duration = Duration::from_secs(60);
 const SHIFTER_LOCK: Duration = Duration::from_secs(50);
 /// Usual delay between a control point write and its indication.
 const RESPONSE_DELAY: Duration = Duration::from_millis(20);
+/// A speedometer is late by so much at most.
+const LATEST: Duration = Duration::from_secs(5);
 
 const READ: Properties = Properties {
     read: true,
@@ -54,6 +57,20 @@ const CONTROL: Properties = Properties {
     notify: false,
     indicate: true,
 };
+
+/// How a trainer tells the speed of its wheel.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Speedometer {
+    /// As it is.
+    #[default]
+    Right,
+    /// This one, whatever it is, in m/s.
+    Stuck(f64),
+    /// So many times what it is.
+    Times(f64),
+    /// What it was so many seconds ago.
+    Late(usize),
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -83,6 +100,8 @@ pub(super) struct Peripheral {
     subscribers: HashMap<CharacteristicId, mpsc::UnboundedSender<Vec<u8>>>,
     has_control: bool,
     pub(super) control_writes: Vec<Vec<u8>>,
+    /// When it was asked for control.
+    pub(super) asked_at: Vec<Instant>,
     pub(super) failing_connects: u32,
     pub(super) silent_control: bool,
     pub(super) next_result: Option<ResultCode>,
@@ -98,6 +117,12 @@ pub(super) struct Peripheral {
     /// What the crank counter reads for good.
     pub(super) stuck_crank: Option<(u16, u16)>,
     pub(super) muted: bool,
+    /// What it does not tell, while it tells the rest.
+    pub(super) hushed: HashSet<Capability>,
+    /// What it makes of the speed of its wheel.
+    pub(super) speedometer: Speedometer,
+    /// The true speeds of the last seconds, the latest last.
+    speeds: VecDeque<(Instant, f64)>,
     /// It waits to be paired: it sends nothing and drops the link after this long.
     pub(super) unpaired: Option<Duration>,
     /// The heart rate a trainer has from a strap paired with it.
@@ -183,6 +208,7 @@ impl Peripheral {
             subscribers: HashMap::new(),
             has_control: false,
             control_writes: Vec::new(),
+            asked_at: Vec::new(),
             failing_connects: 0,
             silent_control: false,
             next_result: None,
@@ -194,6 +220,9 @@ impl Peripheral {
             failing_subscriptions: HashMap::new(),
             stuck_crank: None,
             muted: false,
+            hushed: HashSet::new(),
+            speedometer: Speedometer::Right,
+            speeds: VecDeque::new(),
             unpaired: None,
             relayed: None,
             connected_at: None,
@@ -350,13 +379,19 @@ impl Peripheral {
         self.tell_buttons();
     }
 
+    fn up_for(&self) -> Duration {
+        self.connected_at.map_or(Duration::ZERO, |at| at.elapsed())
+    }
+
+    fn is_locked(&self, model: Model) -> bool {
+        model == Model::V2Left && !self.is_unlocked && self.up_for() >= SHIFTER_LOCK
+    }
+
     fn tell_buttons(&self) {
         let Kind::Shifter(model) = self.kind else {
             return;
         };
-        let up_for = self.connected_at.map_or(Duration::ZERO, |at| at.elapsed());
-        let is_locked = model == Model::V2Left && !self.is_unlocked && up_for >= SHIFTER_LOCK;
-        if !self.is_greeted || self.muted || is_locked {
+        if !self.is_greeted || self.muted || self.is_locked(model) {
             return;
         }
         let state = match model {
@@ -406,6 +441,10 @@ impl Peripheral {
             Model::V2Right if idle >= SHIFTER_SLEEP && (self.is_sleepy || !self.has_company) => {
                 self.is_asleep = true;
                 self.close();
+            }
+            Model::V2Left if self.is_greeted && !self.muted => {
+                let up_for = self.up_for().as_secs().min(127) as u8;
+                self.tell_shifter_event(message::status(self.is_locked(model), up_for));
             }
             Model::Click | Model::V2Right | Model::V2Left => {}
         }
@@ -538,8 +577,12 @@ impl Peripheral {
         );
     }
 
-    pub(super) fn revoke_control(&mut self) {
+    pub(super) fn take_control(&mut self) {
         self.has_control = false;
+    }
+
+    pub(super) fn revoke_control(&mut self) {
+        self.take_control();
         self.status(&FitnessMachineStatus::ControlPermissionLost);
     }
 
@@ -568,7 +611,7 @@ impl Peripheral {
         match command {
             C::RequestControl => {}
             C::Reset => {
-                rider.load = None;
+                rider.meets(None, Instant::now());
                 self.has_control = false;
                 self.status(&FitnessMachineStatus::Reset);
             }
@@ -577,21 +620,23 @@ impl Peripheral {
                 let Some(share) = range.share_of(target) else {
                     return ResultCode::InvalidParameter;
                 };
-                rider.load = Some(Load::Level(ResistanceLevel::percent(share * 100.0)));
+                let level = ResistanceLevel::percent(share * 100.0);
+                rider.meets(Some(Load::Level(level)), Instant::now());
             }
             C::SetTargetPower(watts) => {
                 if !(0..=MAX_TARGET).contains(&watts.0) {
                     return ResultCode::InvalidParameter;
                 }
-                rider.load = Some(Load::Power(watts));
+                rider.meets(Some(Load::Power(watts)), Instant::now());
             }
             C::StartOrResume => {}
-            C::StopOrPause(StopOrPause::Stop) => rider.load = None,
+            C::StopOrPause(StopOrPause::Stop) => rider.meets(None, Instant::now()),
             C::StopOrPause(StopOrPause::Pause) => {}
             // Without gradient, wind and friction there is nothing to push
             // against.
             C::SetSimulation(road) => {
-                rider.load = (road != SimulationParameters::default()).then_some(Load::Road(road));
+                let is_road = road != SimulationParameters::default();
+                rider.meets(is_road.then_some(Load::Road(road)), Instant::now());
             }
         }
         ResultCode::Success
@@ -624,6 +669,9 @@ impl Peripheral {
             return Err(TransportError::Backend("write failed".into()));
         }
         self.control_writes.push(data.to_vec());
+        if ControlPointCommand::parse(data) == Ok(ControlPointCommand::RequestControl) {
+            self.asked_at.push(Instant::now());
+        }
         if self.ignored_writes > 0 {
             self.ignored_writes -= 1;
             return Ok(None);
@@ -658,6 +706,7 @@ impl Peripheral {
             }
             return;
         }
+        self.see_the_wheel(rider.wheel_speed());
         if self.muted {
             return;
         }
@@ -669,22 +718,57 @@ impl Peripheral {
         }
     }
 
+    /// Remembers its speed for as long as a speedometer can be late.
+    fn see_the_wheel(&mut self, speed: f64) {
+        let now = Instant::now();
+        self.speeds.push_back((now, speed));
+        self.speeds
+            .retain(|(at, _)| now.duration_since(*at) <= LATEST);
+    }
+
+    /// Its speed so long ago, or as long ago as it is known.
+    fn wheel_before(&self, seconds: usize) -> f64 {
+        let ago = Duration::from_secs(seconds as u64);
+        let then = self.speeds.iter().rev().find(|(at, _)| at.elapsed() >= ago);
+        let then = then.or(self.speeds.front());
+        then.map_or(0.0, |&(_, speed)| speed)
+    }
+
     fn tick_trainer(&mut self, rider: &Rider) {
         let power = (rider.power.round() as i16).saturating_add(self.noise.jitter(3));
         // Speed, cadence and power.
-        let speed = (rider.wheel_speed() * 360.0).round() as u16;
-        let cadence = (rider.cadence * 2.0).round() as u16;
-        let mut data = 0x0044u16.to_le_bytes().to_vec();
-        data.extend(speed.to_le_bytes());
-        data.extend(cadence.to_le_bytes());
-        data.extend(power.to_le_bytes());
+        let speed = match self.speedometer {
+            Speedometer::Right => rider.wheel_speed(),
+            Speedometer::Stuck(speed) => speed,
+            Speedometer::Times(times) => rider.wheel_speed() * times,
+            Speedometer::Late(seconds) => self.wheel_before(seconds),
+        };
+        let speed = (speed * 360.0).round() as u16;
+        let cadence = (rider.counted_cadence() * 2.0).round() as u16;
+        // The speed is there unless the first bit says that it is not.
+        let mut flags = 0x0001u16;
+        let mut values = Vec::new();
+        for (capability, flag, value) in [
+            (Capability::Speed, 0x0001, speed),
+            (Capability::Cadence, 0x0004, cadence),
+            (Capability::Power, 0x0040, power.cast_unsigned()),
+        ] {
+            if !self.hushed.contains(&capability) {
+                flags ^= flag;
+                values.extend(value.to_le_bytes());
+            }
+        }
+        let mut data = flags.to_le_bytes().to_vec();
+        data.extend(values);
         self.notify(base_id(svc::FITNESS_MACHINE, ch::INDOOR_BIKE_DATA), data);
-        let mut data = 0x0000u16.to_le_bytes().to_vec();
-        data.extend(power.to_le_bytes());
-        self.notify(
-            base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
-            data,
-        );
+        if !self.hushed.contains(&Capability::Power) {
+            let mut data = 0x0000u16.to_le_bytes().to_vec();
+            data.extend(power.to_le_bytes());
+            self.notify(
+                base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
+                data,
+            );
+        }
         if let Some(bpm) = self.relayed {
             let id = base_id(svc::HEART_RATE, ch::HEART_RATE_MEASUREMENT);
             self.notify(id, vec![0, bpm]);
@@ -697,15 +781,22 @@ impl Peripheral {
         let balance = (99 + self.noise.jitter(2)) as u8;
         let (revolutions, time) = self.stuck_crank.unwrap_or_else(|| rider.crank());
         // Balance with left reference, crank data.
-        let mut data = 0x0023u16.to_le_bytes().to_vec();
+        let counts = !self.hushed.contains(&Capability::Cadence);
+        let flags = if counts { 0x0023u16 } else { 0x0003 };
+        let mut data = flags.to_le_bytes().to_vec();
         data.extend(power.to_le_bytes());
         data.push(balance);
-        data.extend(revolutions.to_le_bytes());
-        data.extend(time.to_le_bytes());
-        self.notify(
-            base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
-            data,
-        );
+        if counts {
+            data.extend(revolutions.to_le_bytes());
+            data.extend(time.to_le_bytes());
+        }
+        // The power is what such a measurement is about: without it there is none.
+        if !self.hushed.contains(&Capability::Power) {
+            self.notify(
+                base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
+                data,
+            );
+        }
         let temperature = 2150 + self.noise.jitter(5);
         self.notify(
             base_id(svc::ENVIRONMENTAL_SENSING, ch::TEMPERATURE),

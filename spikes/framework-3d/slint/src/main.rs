@@ -15,8 +15,8 @@ use std::time::Instant;
 use slint::wgpu_30::WGPUConfiguration;
 
 slint::slint! {
-    import "../../../../crates/coach-app/assets/fonts/IBMPlexSans-Regular.ttf";
-    import "../../../../crates/coach-app/assets/fonts/IBMPlexSans-SemiBold.ttf";
+    import "../../../../godot/ui/fonts/IBMPlexSans-Regular.ttf";
+    import "../../../../godot/ui/fonts/IBMPlexSans-SemiBold.ttf";
 
     component Metric inherits VerticalLayout {
         in property <string> name;

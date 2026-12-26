@@ -1,4 +1,4 @@
-//! The road of a race: the laps of a course up to the finish, and how it lies across.
+//! The road of a race: the laps of a course up to the finish.
 
 use super::curve::{Curve, value_at};
 use super::plan::MOST_BOTS;
@@ -7,11 +7,6 @@ use crate::course::{AfterTheEnd, Course};
 use crate::physics::RidingParameters;
 use crate::units::{GradePercent, Metres};
 
-/// How far from the middle of the road one may ride, in metres: a road of 6 m, and half a
-/// metre left on either side.
-pub(super) const EDGE: f64 = 2.5;
-/// The two lines that a bunch rides in, by their distance from the middle, in metres.
-pub(super) const FILE: f64 = 0.5;
 /// So many riders are led by one; in a larger group two ride at the front, side by side.
 const LED_BY_ONE: usize = 6;
 /// From this gradient on, in percent, a road is a climb.
@@ -19,7 +14,7 @@ pub(super) const CLIMB: f32 = 3.0;
 
 /// The gradient that a rider feels is the mean over so much road, as in a ride without
 /// others.
-const SMOOTHING: Metres = Metres(20.0);
+pub(super) const SMOOTHING: Metres = Metres(20.0);
 /// How finely the climbing that is left is known, in metres.
 const SAMPLE: f64 = 100.0;
 
@@ -95,6 +90,10 @@ impl Road {
         self.finish_m
     }
 
+    pub(super) fn course(&self) -> &Course {
+        &self.course
+    }
+
     /// The gradient at so many metres from the start; level past the end of a course that
     /// does not repeat.
     pub(super) fn gradient(&self, along_m: f64) -> GradePercent {
@@ -133,22 +132,22 @@ impl Road {
 /// A number that is another one for another course: from every point of it, and what comes
 /// after its end. (FNV-1a, 64 bits.)
 pub(super) fn digest(course: &Course) -> u64 {
-    let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut take = |bits: u64| {
-        for byte in bits.to_le_bytes() {
-            digest = (digest ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
-    take(match course.after_the_end() {
+    let after = match course.after_the_end() {
         AfterTheEnd::Over => 0,
         AfterTheEnd::Loop => 1,
         AfterTheEnd::Again => 2,
-    });
-    for point in course.points() {
-        take(point.distance.0.to_bits());
-        take(point.altitude.0.to_bits());
-    }
-    digest
+    };
+    let points = course.points().iter();
+    let points = points.flat_map(|p| [p.distance.0.to_bits(), p.altitude.0.to_bits()]);
+    digest_of([after].into_iter().chain(points))
+}
+
+/// The same of any numbers.
+pub(super) fn digest_of(numbers: impl Iterator<Item = u64>) -> u64 {
+    let bytes = numbers.flat_map(u64::to_le_bytes);
+    bytes.fold(0xcbf2_9ce4_8422_2325, |digest, byte| {
+        (digest ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// What a rider with this FTP can hold on the level for so many seconds, in watts.

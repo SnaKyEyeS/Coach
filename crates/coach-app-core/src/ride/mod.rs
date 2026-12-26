@@ -8,6 +8,7 @@ mod drawn;
 mod graph;
 mod home;
 mod offers;
+mod race;
 mod road;
 mod trainer;
 mod workout;
@@ -18,12 +19,13 @@ use std::time::Duration;
 
 use coach_core::gears::ShiftMode;
 use coach_core::model::{Id, Ride};
+use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, PauseCause, Refusal, Resumption, RideCommand, RideSnapshot, RideState, Session,
-    Setup,
+    Beginning, Missing, PauseCause, Refusal, ResumeError, Resumption, RideCommand, RideSnapshot,
+    RideState, Session, Setup, StartError,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
@@ -49,6 +51,12 @@ use home::bring_home;
 pub use curve::RideCurve;
 pub use graph::{GraphReason, GraphShows, RideGraph};
 pub(crate) use home::{finish_what_was_left, keep, take_in};
+pub use race::{
+    FieldRider, LiveGroup, LiveNews, LiveRace, LiveWheel, NameTag, RaceFieldState, RaceNews,
+    RaceNewsKind, RaceResultLine, RaceStageWord, Racer, RankChange, RideRace, RideRaceState,
+    StanceWord,
+};
+pub(crate) use race::{as_ridden, placing_text, race_text};
 pub use road::{ClimbStage, ClimbStretch, LiveClimb, LiveRoad, Profile, RideRoad, RoadClimb};
 pub use trainer::ReleaseOffer;
 pub(crate) use trainer::{free_as_soon_as_it_is_there, release_offer};
@@ -210,6 +218,9 @@ pub struct RideSetup {
     pub workout: Option<RideWorkout>,
     /// What the rider can do now.
     pub offers: Vec<Offer>,
+    /// What to ask him once before the ride is ended now, above the offers `save` and
+    /// `discard`.
+    pub end_question: EndQuestion,
     /// As `workout.length`.
     pub planned: Option<Span>,
     /// As `workout.steps`: the strip, a block for each step; empty without one.
@@ -222,6 +233,15 @@ pub struct RideSetup {
     pub course: Option<Arc<CourseView>>,
     /// The virtual world, by its name.
     pub world: Option<String>,
+}
+
+/// The question before a ride is ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndQuestion {
+    /// The question itself: "End the ride?".
+    pub title: String,
+    /// What saving it now means.
+    pub explanation: String,
 }
 
 /// The road of the ride; nothing without a ride, or without a road.
@@ -259,14 +279,19 @@ pub enum Progress {
     PausedNotPedalling,
     /// The trainer is lost; its return and pedalling go on with it.
     PausedTrainerLost,
+    /// In a race no meter tells the power any more; one that does and pedalling go on with it.
+    PausedPowerLost,
+    /// The computer slept; pedalling goes on with it.
+    PausedSlept,
     /// The last step is done.
     Finished,
 }
 
 impl Progress {
-    /// Why the ride does not advance, for the middle of the screen; none while it does.
+    /// Why the ride does not advance and how it goes on, for the middle of the screen; none
+    /// while it does. `missing` is what a sleep has left behind.
     #[must_use]
-    pub fn standstill(self) -> Option<AlertText> {
+    pub fn standstill(self, missing: Missing) -> Option<AlertText> {
         let (title, explanation) = match self {
             Self::Riding => return None,
             Self::Ready => (
@@ -276,12 +301,76 @@ impl Progress {
             Self::Paused => ("Paused", "The clock waits until you carry on."),
             Self::PausedNotPedalling => ("Paused", "You stopped pedalling. Pedal to carry on."),
             Self::PausedTrainerLost => ("Paused", "The trainer is lost. The clock waits for it."),
+            Self::PausedPowerLost => (
+                "Paused",
+                "Nothing tells your power. Turn the cranks to wake the power meter.",
+            ),
+            Self::PausedSlept => (
+                "Paused",
+                if missing.trainer {
+                    "The computer slept, and the trainer is not back yet. The clock waits for it."
+                } else {
+                    "The computer slept. Pedal to carry on."
+                },
+            ),
             Self::Finished => ("Workout finished", "Save the ride, or discard it."),
         };
-        Some(AlertText {
-            title: title.to_owned(),
-            explanation: explanation.to_owned(),
-        })
+        Some(AlertText::new(title, explanation))
+    }
+
+    /// The same in a race, where all the others wait as well. Not in a pause after everybody is
+    /// home.
+    #[must_use]
+    pub fn standstill_of_race(self, missing: Missing) -> Option<AlertText> {
+        let (title, explanation) = match self {
+            Self::Riding => return None,
+            Self::Ready => (
+                "Start pedalling",
+                "The race starts with your first strokes.",
+            ),
+            Self::Paused => (
+                "Race paused",
+                "Everybody waits where they are until you carry on.",
+            ),
+            Self::PausedNotPedalling => (
+                "Race paused",
+                "Everybody waits where they are. Pedal to carry on.",
+            ),
+            Self::PausedTrainerLost => (
+                "Race paused",
+                "The trainer is lost. Everybody waits where they are until it is back and you \
+                 pedal.",
+            ),
+            Self::PausedPowerLost => (
+                "Race paused",
+                "Nothing tells your power, and the others would ride away from you. Turn the \
+                 cranks to wake the power meter: the race goes on when it is back and you pedal.",
+            ),
+            Self::PausedSlept => (
+                "Race paused",
+                match (missing.trainer, missing.power) {
+                    (false, false) => {
+                        "The computer slept. Everybody waits where they are. Pedal to carry on."
+                    }
+                    (true, false) => {
+                        "The computer slept, and the trainer is not back yet. Everybody waits \
+                         where they are until it is back and you pedal."
+                    }
+                    (false, true) => {
+                        "The computer slept, and nothing tells your power yet. Everybody waits \
+                         where they are. Turn the cranks to wake the power meter: the race goes \
+                         on when it is back and you pedal."
+                    }
+                    (true, true) => {
+                        "The computer slept. The trainer is not back yet, and nothing tells your \
+                         power. Everybody waits where they are. Turn the cranks to wake the \
+                         power meter: the race goes on when both are back and you pedal."
+                    }
+                },
+            ),
+            Self::Finished => ("Race over", "Save the ride, or discard it."),
+        };
+        Some(AlertText::new(title, explanation))
     }
 
     /// Whether it is a pause, whatever the reason.
@@ -289,7 +378,11 @@ impl Progress {
     pub fn is_paused(self) -> bool {
         matches!(
             self,
-            Self::Paused | Self::PausedNotPedalling | Self::PausedTrainerLost
+            Self::Paused
+                | Self::PausedNotPedalling
+                | Self::PausedTrainerLost
+                | Self::PausedPowerLost
+                | Self::PausedSlept
         )
     }
 }
@@ -304,6 +397,10 @@ pub enum PauseWord {
     NotPedalling,
     /// The trainer is lost.
     TrainerLost,
+    /// No meter tells the power, in a race.
+    PowerLost,
+    /// The computer slept.
+    Slept,
 }
 
 /// What a trainer holds.
@@ -349,6 +446,19 @@ pub struct AlertText {
     pub title: String,
     /// What it means, and what to do about it.
     pub explanation: String,
+    /// Both in a line: "Paused. Pedal to go on."
+    pub text: String,
+}
+
+impl AlertText {
+    fn new(title: impl Into<String>, explanation: impl Into<String>) -> Self {
+        let (title, explanation) = (title.into(), explanation.into());
+        Self {
+            text: format!("{}. {explanation}", title.trim_end_matches('.')),
+            title,
+            explanation,
+        }
+    }
 }
 
 /// The ride as it is now. What was not measured is not there.
@@ -370,6 +480,8 @@ pub struct LiveRide {
     pub strip_position: f32,
     /// The current step, from 0.
     pub step: Option<usize>,
+    /// Which one it is, in words: "Step 3 of 8".
+    pub step_text: Option<String>,
     /// Its name.
     pub step_name: Option<String>,
     /// What it asks for: "171 W · 90 % FTP".
@@ -378,6 +490,8 @@ pub struct LiveRide {
     pub step_left: Option<Span>,
     /// Time ridden in it.
     pub step_elapsed: Option<Span>,
+    /// That against its length: "4:01 of 12 min".
+    pub step_done_text: Option<String>,
     /// How long it is, with what was added.
     pub step_length: Option<Span>,
     /// How much of it is done, 0 to 1.
@@ -430,7 +544,7 @@ pub struct LiveRide {
     pub target_zone: Option<ZoneNumber>,
     /// Where the power of the last 3 s is on the zone bar, 0 to 1.
     pub needle: Option<f32>,
-    /// Where the target is on it.
+    /// Where the target is on it. In a race, the power that holds the wheel while he holds one.
     pub target_mark: Option<f32>,
     /// The other view of the bar: the time spent in each zone so far. Empty without
     /// an FTP.
@@ -453,6 +567,8 @@ pub struct LiveRide {
     pub distance_m: Option<f64>,
     /// That in words: "9.4 km".
     pub distance_text: Option<String>,
+    /// Its number in kilometres, where the unit stands apart: "9.4".
+    pub distance_number_text: Option<String>,
     /// Laps completed, on a road that begins again: in a world.
     pub lap: Option<u32>,
     /// The lap ridden now, in words: "lap 2".
@@ -500,6 +616,9 @@ pub struct LiveRide {
     /// The part of the workout or of the road that the graph shows now; none in a ride that
     /// has neither.
     pub graph: Option<RideGraph>,
+    /// The rider's race; none in a ride that is none. Where the others are is in
+    /// [`RaceFieldState`], what has happened in [`RideRaceState`].
+    pub race: Option<Box<LiveRace>>,
     /// What the rider has to know now, the most important first.
     pub alerts: Vec<AlertText>,
 }
@@ -669,6 +788,18 @@ impl App {
     #[must_use]
     pub fn live_ride(&self) -> Watch<LiveRideState> {
         self.core().states.live_ride.watch()
+    }
+
+    /// The race of the ride: who takes part, what has happened, who is home.
+    #[must_use]
+    pub fn ride_race(&self) -> Watch<RideRaceState> {
+        self.core().states.ride_race.watch()
+    }
+
+    /// Where everybody in the race is, for whoever draws them.
+    #[must_use]
+    pub fn race_field(&self) -> Watch<RaceFieldState> {
+        self.core().states.race_field.watch()
     }
 
     /// The last ten minutes of the ride, second by second; empty without one.
@@ -861,7 +992,23 @@ impl App {
             sleep: Arc::clone(&core.options.sleep),
             store: core.store.ride_store(),
         };
-        let session = Session::start(&core.hub, setup).await?;
+        let carried_on = match &setup.beginning {
+            Beginning::CarryOn { ride, .. } => Some(ride.clone()),
+            Beginning::New => None,
+        };
+        let session = match Session::start(&core.hub, setup).await {
+            Err(StartError::Resume(error)) => {
+                let Some(why) = why_no_race(&error, launch.race().is_some()) else {
+                    return Err(StartError::Resume(error).into());
+                };
+                (core.options.log)(&format!("a race cannot be carried on: {error}"));
+                if let Some(dir) = carried_on {
+                    crate::launch::cannot_carry_on(core, &dir, why);
+                }
+                return Err(AppError::Conflict(why.to_owned()));
+            }
+            started => started?,
+        };
         crate::launch::decided(core, session.dir());
         if is_new {
             if launch.intensity != 100 {
@@ -896,6 +1043,26 @@ impl App {
     }
 }
 
+/// Why an interrupted race cannot be carried on any more, however often it is tried; none if it
+/// is no race, or something else is in the way.
+fn why_no_race(error: &ResumeError, is_race: bool) -> Option<&'static str> {
+    match error {
+        ResumeError::RaceDiffers { .. } => Some(RACE_DIFFERS),
+        // The riders are those that were noted when it started: only its road can be another.
+        ResumeError::DifferentRide if is_race => Some(ROAD_DIFFERS),
+        _ => None,
+    }
+}
+
+/// Said of an interrupted race whose road is not what it was: the others would not come out
+/// where they were.
+const ROAD_DIFFERS: &str = "This race cannot be carried on: its road has changed since. What you \
+                            rode is there and can be saved.";
+
+/// Said of an interrupted race whose journal does not lead to where it stopped.
+const RACE_DIFFERS: &str = "This race cannot be carried on: played again from its recording, it \
+                            does not come out as it was. What you rode is there and can be saved.";
+
 /// What an interrupted ride was, from what was noted when it started.
 fn started_as(dir: &RideDir) -> Result<Origin> {
     let context = RideContext::of(dir).ok_or(AppError::NotNow(
@@ -905,7 +1072,9 @@ fn started_as(dir: &RideDir) -> Result<Origin> {
         .read_journal()
         .map_err(|error| AppError::Ride(error.to_string()))?;
     let ftp = Watts(journal.header().athlete.ftp_w);
-    Ok(Origin::Started(context, Some(ftp).filter(|ftp| ftp.0 > 0)))
+    let race = journal.header().race.as_ref().map(ResolvedRace::from);
+    let ftp = Some(ftp).filter(|ftp| ftp.0 > 0);
+    Ok(Origin::Started(Box::new(context), ftp, race))
 }
 
 /// Shows the ride and passes commands on until it is over, then brings it home.
@@ -929,9 +1098,11 @@ async fn accompany(
     states.ride_road.publish(RideRoadState {
         road: stage.road(&launch).map(Arc::new),
     });
+    let aim = launch.protocol.and_then(FtpProtocol::aim);
     let mut set_up_for = None;
     let mut told = None;
     let mut graph = graph::Graph::default();
+    let mut teller = launch.race().map(race::Teller::new);
     let mut was_discarded = false;
     let mut verdict = None;
     let gives_up = launch.protocol.and_then(|protocol| protocol.gives_up());
@@ -947,15 +1118,28 @@ async fn accompany(
             });
             set_up_for = Some(turn);
         }
-        let now = curve::Told::of(&snapshot);
+        let now = curve::Told::of(&snapshot, aim);
         if told.as_ref() != Some(&now) {
             states.ride_curve.publish(RideCurveState {
-                ride: Some(curve::curve(&snapshot)),
+                ride: Some(curve::curve(&snapshot, aim)),
             });
             told = Some(now);
         }
+        let race = snapshot.race.as_deref().zip(teller.as_mut());
+        let race = race.map(|(race, teller)| {
+            if let Some(news) = teller.news(race) {
+                states.ride_race.publish(RideRaceState {
+                    race: Some(Box::new(news)),
+                });
+            }
+            states.race_field.publish(teller.field(&snapshot, race));
+            Box::new(teller.live(&snapshot, race))
+        });
         states.live_ride.publish(LiveRideState {
-            ride: Some(stage.live(&snapshot, &mut graph)),
+            ride: Some(LiveRide {
+                race,
+                ..stage.live(&snapshot, &mut graph)
+            }),
         });
         // Last: who sees it finds the other two.
         show_stage(core, RideStage::Riding);
@@ -1061,6 +1245,8 @@ fn has_ended(core: &Core, stage: RideStage) {
     core.states.ride_curve.publish(RideCurveState::default());
     core.states.ride_road.publish(RideRoadState::default());
     core.states.live_ride.publish(LiveRideState::default());
+    core.states.ride_race.publish(RideRaceState::default());
+    core.states.race_field.publish(RaceFieldState::default());
     show_stage(core, stage);
 }
 
@@ -1069,6 +1255,14 @@ fn raw(core: &Core) -> Option<Arc<RideSnapshot>> {
     let ride = lock(&core.ride);
     let snapshots = ride.as_ref()?.snapshots.as_ref()?;
     Some(Arc::clone(&snapshots.borrow()))
+}
+
+/// Where on its road the ride is, in metres from the beginning of the course, every lap counted:
+/// what profile, map and graph go by. In a race that is not the distance ridden, for the riders
+/// line up along the road.
+fn on_the_road(ride: &RideSnapshot) -> f64 {
+    let raced = ride.race.as_ref().map(|race| race.place);
+    raced.or(ride.distance).unwrap_or_default().0
 }
 
 /// The step to go to if the rider has given up the test.

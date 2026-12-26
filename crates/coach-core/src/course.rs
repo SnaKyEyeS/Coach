@@ -68,7 +68,12 @@ pub struct Course {
     /// At least two, distances strictly increasing from zero.
     points: Vec<CoursePoint>,
     after: AfterTheEnd,
+    /// Where it is narrowest.
+    road_width: Metres,
 }
+
+/// The width of a road that nothing is known of: two lanes.
+pub const ORDINARY_ROAD: Metres = Metres(6.0);
 
 impl Course {
     /// A course through `points`.
@@ -100,6 +105,7 @@ impl Course {
         Ok(Self {
             points,
             after: AfterTheEnd::Over,
+            road_width: ORDINARY_ROAD,
         })
     }
 
@@ -122,6 +128,19 @@ impl Course {
             },
             ..self
         }
+    }
+
+    /// The same course on a road of this width, where it is narrowest. Without this it is
+    /// [`ORDINARY_ROAD`].
+    #[must_use]
+    pub fn on_a_road_of(self, road_width: Metres) -> Self {
+        Self { road_width, ..self }
+    }
+
+    /// The width of its road, where it is narrowest.
+    #[must_use]
+    pub fn road_width(&self) -> Metres {
+        self.road_width
     }
 
     /// What comes after its end.

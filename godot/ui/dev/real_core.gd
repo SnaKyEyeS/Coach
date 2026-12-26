@@ -84,7 +84,8 @@ func _run() -> void:
 		return
 	await _until("the ride is saved", func() -> bool: return _stage.find_text("Ride saved") != null, 30.0)
 	await _shot("ride-saved")
-	_press("Back to the calendar")
+	await _until("the summary", func() -> bool: return _stage.find_text("Done") != null, 20.0)
+	_press("Done")
 	await _until("the calendar again", func() -> bool: return _stage.shell.screen_name == "home")
 	await _shot("home-after")
 	await _in_a_world()
@@ -262,7 +263,8 @@ func _in_a_world() -> void:
 		_log("the world was not released")
 		_bad += 1
 	await _shot("world-saved")
-	_press("Back to the calendar")
+	await _until("the summary", func() -> bool: return _stage.find_text("Done") != null, 20.0)
+	_press("Done")
 	await _until("the calendar", func() -> bool: return _stage.shell.screen_name == "home")
 
 
@@ -321,7 +323,8 @@ func _interrupted() -> void:
 			_press("Not this one")
 			await _until("declined", func() -> bool: return _stage.find_text("Send it") == null)
 			await _shot("saved-declined")
-		_press("Back to the calendar")
+		await _until("the summary", func() -> bool: return _stage.find_text("Done") != null, 20.0)
+		_press("Done")
 		await _until("the calendar", func() -> bool: return _stage.shell.screen_name == "home")
 
 

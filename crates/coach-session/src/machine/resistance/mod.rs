@@ -51,7 +51,7 @@ pub(super) enum Meter {
 pub(super) struct Situation {
     /// Whether the cranks turn; `None` if nobody knows.
     pub(super) is_pedalling: Option<bool>,
-    pub(super) is_trainer_lost: bool,
+    pub(super) is_trainer_away: bool,
     /// The load of the road here; its gradient is that of the course.
     pub(super) road: RoadLoad,
     /// Speed of the simulated bicycle.
@@ -90,7 +90,7 @@ impl Resistance {
         now: Instant,
     ) -> Result<Self, ConfigError> {
         let direct = |scale, wish| Direct::new(scale, wish, *config, riding, now);
-        let geared = |road, gears| Geared::new(road, gears, riding, now);
+        let geared = |road, gears| Geared::new(road, gears, config.trainer, riding, now);
         let road = |wish| match gears.clone() {
             Some(gears) => Self::Geared(Box::new(geared(direct(Scale::Slope, wish), gears))),
             None => Self::Direct(Box::new(direct(Scale::Slope, wish))),
@@ -165,6 +165,18 @@ impl Resistance {
             (Self::Direct(direct), Order::Hold(_)) => direct.command_taken(),
             (Self::Geared(geared), Order::Hold(_)) => geared.command_taken(),
             _ => {}
+        }
+    }
+
+    /// The trainer was gone, and its control has just told it what was wanted last. That is a
+    /// step up by itself, so the next one is a second away from it. (A power target grows from the
+    /// moment in which the trainer is known to be back anyway.)
+    pub(super) fn holds_again(&mut self, now: Instant) {
+        match self {
+            Self::Erg(erg) => erg.holds_again(now),
+            Self::Direct(direct) => direct.holds_again(now),
+            Self::Geared(geared) => geared.holds_again(now),
+            Self::None => {}
         }
     }
 

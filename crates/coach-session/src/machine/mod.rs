@@ -29,6 +29,12 @@
 //!   the free steps of a workout. The gear shows in the load only, never in the speed.
 //! - **Speed and place** come from the power and the gradient of the road, also in
 //!   a workout: a climb slows the rider down, whatever the trainer holds.
+//! - **A race.** The others ride for as long as the timer runs, and stand still when it does.
+//!   Legs at rest never stop it: he rolls on, or out, as on the road, and pauses by hand. What
+//!   is no doing of his does: the trainer gone for a while, no meter left that tells his
+//!   power, the computer's sleep. The others wait then, and it goes on from the very same
+//!   state when he pedals again and what was gone is back. It ends when he ends the ride,
+//!   before the finish or long after it.
 //! - **A ride carried on** after a crash is rebuilt from its journal and waits in
 //!   a pause (see `restore`).
 //! - **Sleep of the computer.** It stops the timer, like legs that stop.
@@ -60,7 +66,7 @@ use coach_devices::control::{Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WIT
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
     self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, LinkStatus,
-    ModeRecord, ReferenceReason, Role, TrainerCommand,
+    ModeRecord, RaceRecord, ReferenceReason, Role, TrainerCommand,
 };
 
 use crate::alert::Alert;
@@ -69,15 +75,24 @@ use crate::device::{Device, DeviceInfo, elapsed};
 use crate::mode::{PositionSource, ResistanceSource, RideMode};
 use crate::refusal::Refusal;
 use crate::roles::{RoleError, Roles};
-use crate::snapshot::{Step, StepPosition};
+use crate::snapshot::{RaceStage, Step, StepPosition};
 use history::{History, Recent};
 use resistance::{Decision, Meter, Resistance, Situation};
 use road::Road;
 
 pub use restore::{ResumeError, ResumeFrom, Resumption};
 
+/// An answer that takes longer is later than those of any trainer usually are: a KICKR CORE 2 took
+/// 1.7 s at worst. What the order brought has only just come to the legs then, and the next one
+/// will be faster: that rise is a second away from now and not from when this one was given.
+const USUALLY_ANSWERED_WITHIN: Duration = Duration::from_secs(2);
 /// After a command failed, how long until the next target is given.
 const COMMAND_RETRY_MS: u64 = 2000;
+/// A road that stays as it is is told again after so long. A trainer that another app has taken
+/// without a word holds nothing, and as long as it is told nothing it has nothing to refuse: the rider
+/// would be without a load until the road changes. A power target is not told again: what does not
+/// follow it is seen by the power.
+const TOLD_AGAIN_AFTER: Duration = Duration::from_secs(10);
 /// After the rider starts or resumes by hand, how long pedalling may take to
 /// begin before the timer stops for the lack of it.
 const PEDALLING_GRACE_MS: u64 = 10_000;
@@ -90,6 +105,15 @@ const ROLLING: MetresPerSecond = MetresPerSecond(1.0);
 /// For how long the rider is told that the trainer was taken by another program and
 /// is back: long enough to be read on the bike.
 const TAKEN_BACK_SHOWN: Duration = Duration::from_secs(20);
+/// An app that takes the trainer back does so sooner than this. The control asks for it again every
+/// five seconds at most.
+const TAKEN_AGAIN_WITHIN: Duration = Duration::from_secs(8);
+/// How long a load that he waits for may be kept from him before he is told why. An app that has had
+/// the trainer before gives it up at once if it does not want it now.
+const MISSED_AFTER: Duration = Duration::from_secs(2);
+/// How long the control is waited for once the link to the trainer is back. If it says nothing for
+/// longer the load goes on, as far as it is taken.
+const CONTROL_IS_BACK_WITHIN: Duration = Duration::from_secs(5);
 
 /// What the rider can ask for.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,7 +208,8 @@ pub struct Answer {
 pub enum Reply {
     /// The trainer accepted it; for a release, in this way.
     Done(Option<&'static str>),
-    /// The trainer is not connected. It is told when it is back.
+    /// The trainer has nothing of it: it is not connected, or another app has it. It is told when
+    /// it is back.
     Kept,
     /// The trainer refused it or did not answer. Why.
     Failed(String),
@@ -236,16 +261,30 @@ pub enum SetupError {
     /// The FTP makes no sense.
     #[error(transparent)]
     Ftp(#[from] WorkoutError),
+    /// A race in which something else than its road sets the resistance.
+    #[error("a race is ridden on the resistance of its road")]
+    RaceWithoutItsRoad,
+    /// A race that was made for another course, or by hand.
+    #[error("the race does not fit the course")]
+    Race,
 }
 
-/// Another program has taken the trainer.
+/// Another program has taken the trainer, whatever it held then.
 #[derive(Debug, Clone, Copy)]
 struct Taken {
+    /// Since when he misses it: a load was taken from his legs, or one was wanted and did not
+    /// come. As long as nothing is wanted there is nothing to tell.
+    missed_since: Option<Instant>,
+    /// It took a load from them, which he feels at once. One that does not come yet is only told
+    /// after a moment.
+    had_load: bool,
     /// How many orders had been given by then. That one of them was still carried out says
     /// nothing about whose the trainer is now.
     after_order: u64,
     /// Since when it is ours again.
     back_since: Option<Instant>,
+    /// It had been ours again for a moment only: the other app does not give up.
+    is_again: bool,
 }
 
 /// A ride in progress.
@@ -280,6 +319,8 @@ pub struct RideMachine {
     held: Option<Load>,
     /// How many orders the trainer was given.
     orders_given: u64,
+    /// When the last one was given.
+    told_at: Instant,
     /// Since when it has said nothing to them, if one is to be answered.
     waiting_since: Option<Instant>,
     commands_held_until: Instant,
@@ -287,11 +328,15 @@ pub struct RideMachine {
     refusal: Option<Arc<str>>,
     /// The last time another program took it, while that is worth telling.
     taken: Option<Taken>,
+    /// Since when its link is back while its control has not told it yet what is wanted.
+    link_back_since: Option<Instant>,
     /// Commands failed in a row.
     failures: u32,
     step_began: Instant,
 
     still_since: Option<Instant>,
+    /// The computer's sleep has stopped the timer, and it has not run since.
+    has_slept: bool,
     pedalling_due: Instant,
     /// The rider resumed although the trainer is gone.
     rides_without_trainer: bool,
@@ -315,12 +360,36 @@ impl RideMachine {
         config: RideConfig,
         now: Instant,
     ) -> Result<Self, SetupError> {
+        let riding = match config.weight_kg {
+            Some(weight) => RidingParameters {
+                mass: f64::from(weight) + config.equipment_kg,
+                ..config.riding
+            },
+            None => config.riding,
+        };
+        Self::with_bicycle(mode, devices, roles, config, riding, now)
+    }
+
+    /// The same with this rider on his bicycle.
+    fn with_bicycle(
+        mode: RideMode,
+        devices: Vec<DeviceInfo>,
+        roles: Roles,
+        config: RideConfig,
+        riding: RidingParameters,
+        now: Instant,
+    ) -> Result<Self, SetupError> {
         let assigned = roles.assign(&devices)?;
         let trainer = assigned
             .trainer
             .filter(|_| mode.resistance != ResistanceSource::None);
         if mode.resistance == ResistanceSource::Course && mode.course().is_none() {
             return Err(SetupError::NoCourse);
+        }
+        if matches!(mode.position, PositionSource::Race(_))
+            && mode.resistance != ResistanceSource::Course
+        {
+            return Err(SetupError::RaceWithoutItsRoad);
         }
         let range = devices
             .iter()
@@ -332,13 +401,6 @@ impl RideMachine {
             power_match.min_command = power_match.min_command.max(range.minimum);
             power_match.max_command = power_match.max_command.min(range.maximum);
         }
-        let riding = match config.weight_kg {
-            Some(weight) => RidingParameters {
-                mass: f64::from(weight) + config.equipment_kg,
-                ..config.riding
-            },
-            None => config.riding,
-        };
         let matching = config.matching;
         let resistance = Resistance::new(
             &mode.resistance,
@@ -350,8 +412,7 @@ impl RideMachine {
             now,
         )?;
         let record = mode.record();
-        let road = (mode.position != PositionSource::None)
-            .then(|| Road::new(mode.course().cloned(), riding, config.shelter.clone()));
+        let road = Road::new(&mode.position, riding, config.shelter.clone())?;
         let (engine, steps, workout_name) = match mode.resistance {
             ResistanceSource::Workout(workout) => {
                 let steps = workout.steps().iter().map(Step::from).collect();
@@ -385,11 +446,14 @@ impl RideMachine {
             commands_held_until: now,
             refusal: None,
             taken: None,
+            link_back_since: None,
             orders_given: 0,
+            told_at: now,
             waiting_since: None,
             failures: 0,
             step_began: now,
             still_since: None,
+            has_slept: false,
             pedalling_due: now,
             rides_without_trainer: false,
             recent_power: Recent::default(),
@@ -459,6 +523,12 @@ impl RideMachine {
     #[must_use]
     pub fn mode(&self) -> ModeRecord {
         self.mode
+    }
+
+    /// The race, for the head of the journal; none if it is no race.
+    #[must_use]
+    pub fn race(&self) -> Option<RaceRecord> {
+        self.road.as_ref().and_then(Road::race_record)
     }
 
     fn has_workout(&self) -> bool {
@@ -565,17 +635,29 @@ impl RideMachine {
         if let Some(road) = &mut self.road {
             road.advance(power, self.resistance.slope(), timer);
         }
+        self.record_race();
         if !self.history.is_due(timer) {
             return;
         }
         let sample = self.history_sample(timer);
         self.history.push(sample, self.step_position());
         let Some(road) = &self.road else { return };
-        let is_over = road.is_over();
-        self.record(road.record());
-        // A workout has an end of its own.
+        // A workout has an end of its own, and a race goes on until the rider ends it.
+        let is_over = road.is_over() && !road.is_race();
+        let (place, record) = (road.race_place(), road.record());
+        if let Some(place) = place {
+            self.record(place);
+        }
+        self.record(record);
         if is_over && self.workout_name.is_none() && self.config.finish_at_course_end {
             self.drive(engine::Input::Stop);
+        }
+    }
+
+    fn record_race(&mut self) {
+        let records = self.road.as_mut().map(Road::take_race_records);
+        for body in records.unwrap_or_default() {
+            self.record(body);
         }
     }
 
@@ -701,6 +783,10 @@ impl RideMachine {
             RideCommand::Mark(text) => self.record(Body::Marker { text }),
             RideCommand::Finish if phase == Phase::Ready => self.finish(End::NothingRidden),
             RideCommand::Finish => {
+                if let Some(road) = &mut self.road {
+                    road.end_race();
+                }
+                self.record_race();
                 self.drive(engine::Input::Stop);
             }
             RideCommand::Discard => self.finish(End::Discarded),
@@ -727,6 +813,8 @@ impl RideMachine {
     }
 
     fn slept(&mut self, gap: Duration) {
+        // Somebody whose legs had stopped before has more to know than that.
+        self.has_slept |= self.engine.snapshot().phase == Phase::Running;
         self.drive(engine::Input::RiderStopped);
         self.control(true);
         self.record(Body::Suspended {
@@ -752,15 +840,24 @@ impl RideMachine {
                 }
             }
             Phase::Running => {
+                self.has_slept = false;
                 let has_stopped = self.has_stopped_pedalling() && !self.is_rolling();
-                if self.is_trainer_missed() || has_stopped {
+                let is_power_missed = self.is_power_missed();
+                let has_reason = self.is_trainer_missed() || has_stopped || is_power_missed;
+                // Once he is home he may do what he likes until the others are, too: a pause
+                // would keep them from the line.
+                if has_reason && self.race_stage() != Some(RaceStage::Finished) {
                     self.drive(engine::Input::RiderStopped);
+                }
+                if is_power_missed {
+                    // What was last heard is no sign that he pedals now.
+                    self.recent_power.clear();
                 }
             }
             Phase::Paused(PauseReason::Auto) if !trainer_lost => {
                 // Only on a sign that the cranks turn: a trainer that is back is
                 // none, and its load would meet legs at rest.
-                if pedalling == Some(true) {
+                if pedalling == Some(true) && !self.lacks_race_power() {
                     self.drive(engine::Input::RiderResumed);
                 }
             }
@@ -784,8 +881,12 @@ impl RideMachine {
         }
     }
 
+    /// Whether his legs have rested for too long. In a race they may: one rolls there, and
+    /// nobody waits. When it is over it is a ride like any other.
     fn has_stopped_pedalling(&self) -> bool {
-        self.now >= self.pedalling_due
+        self.race_stage()
+            .is_none_or(|stage| stage == RaceStage::Over)
+            && self.now >= self.pedalling_due
             && self
                 .config
                 .auto_pause
@@ -808,6 +909,20 @@ impl RideMachine {
         self.trainer_device().is_some_and(Device::is_lost)
     }
 
+    /// Whether it holds nothing of ours: it is gone, or back so lately that its control has not
+    /// told it anything yet, or another app has it. What it is told
+    /// meanwhile its control keeps, and tells it when it has it again.
+    fn is_trainer_away(&self) -> bool {
+        let since = self.link_back_since;
+        let waits = since.is_some_and(|since| elapsed(since, self.now) < CONTROL_IS_BACK_WITHIN);
+        self.is_trainer_taken() || waits || self.is_trainer_lost()
+    }
+
+    /// Whether another app has it now, as far as is known.
+    fn is_trainer_taken(&self) -> bool {
+        self.taken.is_some_and(|taken| taken.back_since.is_none())
+    }
+
     /// The trainer has been gone for too long to go on without it.
     fn is_trainer_missed(&self) -> bool {
         !self.rides_without_trainer
@@ -815,6 +930,21 @@ impl RideMachine {
                 .trainer_device()
                 .and_then(|trainer| trainer.lost_for(self.now))
                 .is_some_and(|gone| gone >= self.config.trainer_grace)
+    }
+
+    /// Nobody can tell his power while he races: the others would ride away from him through
+    /// no fault of his. By himself he only loses some metres, and the ride goes on.
+    fn lacks_race_power(&self) -> bool {
+        self.race_stage() == Some(RaceStage::Racing) && !self.has_power(self.reference)
+    }
+
+    fn is_power_missed(&self) -> bool {
+        self.lacks_race_power() && self.now >= self.pedalling_due
+    }
+
+    /// How far the race is; none if it is no race.
+    fn race_stage(&self) -> Option<RaceStage> {
+        self.road.as_ref().and_then(Road::race_stage)
     }
 
     // ---- Devices ------------------------------------------------------------
@@ -983,6 +1113,7 @@ impl RideMachine {
             Notice::Released(step) => control(ControlState::Released, Some(step.name())),
             Notice::ControlNotRestored(reason) => control(ControlState::NotRestored, Some(reason)),
             Notice::Silent
+            | Notice::Locked(_)
             | Notice::ReconnectFailed { .. }
             | Notice::Unavailable { .. }
             | Notice::ControlUnavailable(_)
@@ -1000,13 +1131,11 @@ impl RideMachine {
             match notice {
                 // Whatever is wanted when it comes back, it is told at once then.
                 Notice::Lost => self.control(true),
-                // Without a load there is nothing to take from it: the rider notices
-                // nothing, and it is asked for again before the next one.
-                Notice::ControlLost if self.held.is_some() => {
-                    self.taken = Some(Taken {
-                        after_order: self.orders_given,
-                        back_since: None,
-                    });
+                Notice::ControlLost => {
+                    self.trainer_was_taken(self.held.is_some() && !self.is_trainer_away());
+                    // Its control asks for it again at once, and puts back what is wanted by
+                    // then: that is to be light.
+                    self.control(true);
                 }
                 Notice::ControlRestored => {
                     self.refusal = None;
@@ -1027,24 +1156,53 @@ impl RideMachine {
         self.update_reference();
     }
 
+    /// It is not ours any more. That does not depend on what it held: whoever has nothing on his
+    /// legs now has nothing on them when it is back.
+    fn trainer_was_taken(&mut self, had_load: bool) {
+        if self.is_trainer_taken() {
+            // It is told by whoever hears of it first.
+            return;
+        }
+        let was_back = self.taken.and_then(|taken| taken.back_since);
+        let is_again = |since| elapsed(since, self.now) < TAKEN_BACK_SHOWN;
+        self.taken = Some(Taken {
+            missed_since: self.held.map(|_| self.now),
+            had_load,
+            after_order: self.orders_given,
+            back_since: None,
+            is_again: was_back.is_some_and(is_again),
+        });
+    }
+
     /// It carries out what it is told again.
     fn has_trainer_back(&mut self) {
+        if self.is_trainer_away() {
+            self.resistance.holds_again(self.now);
+        }
+        self.link_back_since = None;
         if let Some(taken) = &mut self.taken {
             taken.back_since.get_or_insert(self.now);
         }
     }
 
     fn taken_alert(&self) -> Option<Alert> {
-        match self.taken?.back_since {
+        let taken = self.taken?;
+        let missed = taken.back_since.unwrap_or(self.now);
+        let missed = elapsed(taken.missed_since?, missed);
+        if !taken.had_load && missed < MISSED_AFTER {
+            return None;
+        }
+        match taken.back_since.map(|since| elapsed(since, self.now)) {
             None => Some(Alert::TrainerTaken),
-            Some(since) => {
-                (elapsed(since, self.now) < TAKEN_BACK_SHOWN).then_some(Alert::TrainerTakenBack)
-            }
+            // Not said before it has lasted, if it did not the last time.
+            Some(ours) if taken.is_again && ours < TAKEN_AGAIN_WITHIN => Some(Alert::TrainerTaken),
+            Some(ours) => (ours < TAKEN_BACK_SHOWN).then_some(Alert::TrainerTakenBack),
         }
     }
 
     /// Its control tells it what is wanted now.
     fn trainer_is_back(&mut self) {
+        self.link_back_since = self.held.map(|_| self.now);
         self.commands_held_until = self.now;
         self.refusal = None;
         self.rides_without_trainer = false;
@@ -1219,14 +1377,14 @@ impl RideMachine {
         }
         let situation = Situation {
             is_pedalling: self.is_pedalling(),
-            is_trainer_lost: self.is_trainer_lost(),
+            is_trainer_away: self.is_trainer_away(),
             road: self.road_load(),
             speed: self.road.as_ref().map_or(MetresPerSecond(0.0), Road::speed),
             now: self.now,
         };
         let order = match self.resistance.decide(&self.engine, &situation, force) {
             Decision::NotDue => return,
-            Decision::Unchanged => None,
+            Decision::Unchanged => self.told_again(),
             Decision::Tell(order) => Some(order),
         };
         self.record_gears();
@@ -1234,7 +1392,7 @@ impl RideMachine {
             // Taking the load off never waits. Nor does what a lost trainer is to
             // hold on its return: that goes no further than its control.
             order == Order::Release
-                || self.is_trainer_lost()
+                || self.is_trainer_away()
                 || self.now >= self.commands_held_until
         });
         if let Some(order) = sent {
@@ -1242,7 +1400,11 @@ impl RideMachine {
                 Order::Hold(load) => Some(load),
                 Order::Release => None,
             };
+            if let (Some(taken), Some(_)) = (&mut self.taken, self.held) {
+                taken.missed_since.get_or_insert(self.now);
+            }
             self.orders_given += 1;
+            self.told_at = self.now;
             self.waiting_since.get_or_insert(self.now);
             self.record(Body::Command(order.into()));
             self.effects.push(Effect::Trainer {
@@ -1258,6 +1420,14 @@ impl RideMachine {
         }
     }
 
+    /// The order that the trainer has had for long, if it is a road and nothing is known to be amiss.
+    fn told_again(&self) -> Option<Order> {
+        let is_well = self.waiting_since.is_none() && !self.is_trainer_away();
+        let is_long_ago = elapsed(self.told_at, self.now) >= TOLD_AGAIN_AFTER;
+        let road = self.held.filter(|load| matches!(load, Load::Road(_)));
+        road.filter(|_| is_well && is_long_ago).map(Order::Hold)
+    }
+
     fn record_gears(&mut self) {
         for body in self.resistance.gear_records() {
             self.record(body);
@@ -1265,15 +1435,19 @@ impl RideMachine {
     }
 
     /// Takes the last order for failed if the trainer has said nothing for longer than its
-    /// control can take over one. Until it is answered the load does not rise, and an answer
-    /// that never comes would leave it there, without a word.
+    /// control tries one command. Until the order is answered the load does not rise, and an
+    /// answer that never comes would leave it there, without a word.
+    ///
+    /// Most often the control has given up by then, and has said why. Not always: the order may
+    /// wait for others that go unanswered as well, for minutes at worst. The rider is not made
+    /// to wait for that. It does no harm to be early: the order is given again, and of those
+    /// that wait the control sends only the newest.
     fn give_up_waiting(&mut self) {
         let order = self.held.map_or(Order::Release, Order::Hold);
         let limit = match order {
             Order::Hold(_) => SETTING_ANSWERED_WITHIN,
             Order::Release => RELEASE_ANSWERED_WITHIN,
         };
-        // The control gives up first, and says why.
         let is_over = |since| elapsed(since, self.now) > limit;
         if self.waiting_since.is_some_and(is_over) {
             self.trainer_answer(Answer {
@@ -1288,11 +1462,13 @@ impl RideMachine {
         // It was under way when a newer order was given: what the trainer makes of that one
         // is still to be heard. An answer to an order never given says nothing either.
         let is_overtaken = answer.number != self.orders_given;
+        let mut is_late = false;
         if !is_overtaken {
-            self.waiting_since = None;
-        } else if matches!(answer.reply, Reply::Done(_)) && self.waiting_since.is_some() {
+            let since = self.waiting_since.take();
+            is_late = since.is_some_and(|since| elapsed(since, self.now) > USUALLY_ANSWERED_WITHIN);
+        } else if let (Reply::Done(_), Some(since)) = (&answer.reply, &mut self.waiting_since) {
             // It is slow, but it does what it is told.
-            self.waiting_since = Some(self.now);
+            *since = self.now;
         }
         let (result, how, error) = match answer.reply {
             Reply::Done(how) if is_overtaken => (AnswerResult::Done, how, None),
@@ -1301,6 +1477,10 @@ impl RideMachine {
             Reply::Done(how) => {
                 self.failures = 0;
                 self.refusal = None;
+                let is_back = self.link_back_since.take().is_some() && !self.is_trainer_away();
+                if is_back || is_late {
+                    self.resistance.holds_again(self.now);
+                }
                 self.resistance.command_taken(answer.order);
                 match answer.order {
                     Order::Hold(_) => {
@@ -1309,12 +1489,22 @@ impl RideMachine {
                             self.has_trainer_back();
                         }
                     }
-                    Order::Release => self.taken = None,
+                    // Let go by it, and so ours. Where nothing was held that says nothing.
+                    Order::Release if how.is_some() => self.taken = None,
+                    Order::Release => {}
                 }
                 (AnswerResult::Done, how, None)
             }
             Reply::Kept => {
-                self.resistance.command_taken(answer.order);
+                if self.is_trainer_away() {
+                    // It is light, and told when the trainer is back.
+                    self.resistance.command_taken(answer.order);
+                } else {
+                    // Another app has had it since before the ride began, and nobody said so. It is
+                    // told once more: by now it may be back, and that not be said either.
+                    self.trainer_was_taken(false);
+                    self.resistance.forget_command();
+                }
                 (AnswerResult::Kept, None, None)
             }
             Reply::Failed(reason) => {

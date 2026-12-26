@@ -33,7 +33,9 @@ func test_from_an_empty_directory_to_a_saved_ride() -> void:
 		"the screen before a ride says what is missing")
 
 	press("Set your weight and FTP") if stage.shell.screen_name == "home" else stage.shell.go("rider")
-	await until(func() -> bool: return says("Ride the ramp test") and says("assumed"), "the rider page")
+	await until(func() -> bool:
+		var way: Variant = core.object("rider").get("test_offer")
+		return way is Dictionary and says(str(way.label)) and says("assumed"), "the rider page")
 	await _type(stage, "weight_kg", "72")
 	await until(func() -> bool: return _figure(stage, "weight_kg") != null, "the weight is kept")
 	await _type(stage, "bike", "9.5")

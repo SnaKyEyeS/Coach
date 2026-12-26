@@ -52,6 +52,8 @@ const BEHIND_ONE: Curve = &[
     (10.0, 0.07),
     (20.0, 0.0),
 ];
+/// The most that a single rider ahead saves: right on his wheel.
+pub const MOST_BEHIND_ONE: f64 = BEHIND_ONE[0].1;
 /// Share of that saving which is kept, by the offset to the side in metres.
 const KEPT_ASIDE: Curve = &[
     (0.0, 1.0),
@@ -133,13 +135,32 @@ pub fn shelter(me: Place, others: &[Place]) -> f64 {
         return 0.0;
     }
     let mut others: Vec<Place> = others.iter().copied().filter(|p| p.is_finite()).collect();
-    // Sums of floats depend on the order.
-    others.sort_unstable_by(|a, b| {
+    put_in_order(&mut others);
+    shelter_among(me, others.into_iter())
+}
+
+/// So much of what the curve says at `x`. Of nothing it is nothing, and the curve is not asked:
+/// most riders are too far away for most of the curves.
+fn times(share: f64, curve: Curve, x: f64) -> f64 {
+    if share > 0.0 {
+        share * value_at(curve, x)
+    } else {
+        0.0
+    }
+}
+
+/// From the back to the front. Sums of floats depend on the order.
+pub(super) fn put_in_order(places: &mut [Place]) {
+    places.sort_unstable_by(|a, b| {
         let along = a.along_m.total_cmp(&b.along_m);
         along.then(a.aside_m.total_cmp(&b.aside_m))
     });
+}
 
-    let mut savings = Vec::with_capacity(others.len());
+/// The same as [`shelter`] for whoever asks for many riders: all places are finite, and `others`
+/// come as [`put_in_order`] puts them.
+pub(super) fn shelter_among(me: Place, others: impl Iterator<Item = Place>) -> f64 {
+    let mut savings = Vec::with_capacity(others.size_hint().1.unwrap_or(0));
     let (mut beside, mut push, mut behind) = (0.0, 0.0, 0.0);
     let (mut left, mut right) = (0.0, 0.0);
     for other in others {
@@ -149,20 +170,20 @@ pub fn shelter(me: Place, others: &[Place]) -> f64 {
         let gap = along - BICYCLE_LENGTH;
         // Level with one another nobody shelters anybody; it comes as one falls behind.
         let clear = (along / BICYCLE_LENGTH).min(1.0);
-        let in_bunch = clear * value_at(BUNCH_BY_GAP, gap) * value_at(BUNCH_ASIDE, aside);
+        let in_bunch = times(clear * value_at(BUNCH_BY_GAP, gap), BUNCH_ASIDE, aside);
 
-        let costs = value_at(BESIDE, aside) * value_at(BESIDE_ALONG, along);
+        let costs = times(value_at(BESIDE_ALONG, along), BESIDE, aside);
         beside = costs.max(beside);
         if ahead > 0.0 {
             let saving = value_at(BEHIND_ONE, gap);
-            savings.push(clear * saving * value_at(KEPT_ASIDE, aside));
+            savings.push(times(clear * saving, KEPT_ASIDE, aside));
             if to_the_right > 0.0 {
                 right += in_bunch;
             } else {
                 left += in_bunch;
             }
         } else {
-            push += clear * value_at(PUSH_BY_GAP, gap) * value_at(PUSH_ASIDE, aside);
+            push += times(clear * value_at(PUSH_BY_GAP, gap), PUSH_ASIDE, aside);
             behind += in_bunch;
         }
     }

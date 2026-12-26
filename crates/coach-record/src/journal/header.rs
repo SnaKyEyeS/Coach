@@ -5,6 +5,8 @@ use coach_core::units::Instant;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::race::RaceRecord;
+
 /// Value of the header's `format` field.
 pub const FORMAT: &str = "coach-journal";
 /// Newest format version this code reads, and the one it writes.
@@ -35,6 +37,9 @@ pub struct Header {
     /// before 2026-12-24, which are all workouts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeRecord>,
+    /// The race against simulated riders, if it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<RaceRecord>,
     /// Devices known at the start. Later ones come as `device` entries.
     pub devices: Vec<DeviceRecord>,
 }
@@ -54,6 +59,7 @@ impl Header {
             athlete,
             workout: None,
             mode: None,
+            race: None,
             devices: Vec::new(),
         }
     }

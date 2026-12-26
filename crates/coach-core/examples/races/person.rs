@@ -27,6 +27,31 @@ pub enum Manner {
     Attacks(i16, u32),
     /// Does what a sensible rider does, with the legs of a steady bot of his FTP.
     Sensible,
+    /// The same, but from a second on, and again after every so many, he gives only this power
+    /// for so long.
+    Breaks {
+        from_s: u32,
+        every_s: u32,
+        for_s: u32,
+        watts: i16,
+    },
+}
+
+impl Manner {
+    /// Whether he has one of his breaks in this second.
+    pub fn is_in_a_break(self, second: u32) -> bool {
+        match self {
+            Self::Breaks {
+                from_s,
+                every_s,
+                for_s,
+                ..
+            } => second
+                .checked_sub(from_s)
+                .is_some_and(|since| since % every_s < for_s),
+            _ => false,
+        }
+    }
 }
 
 /// A person during one race.
@@ -83,7 +108,11 @@ impl Person {
             Manner::Noisy(watts) => (f64::from(watts) * uneven(tenths, 0.10)) as i16,
             Manner::Attacks(watts, at) if (at..at + 60).contains(&second) => 2 * watts,
             Manner::Attacks(watts, _) => watts,
-            Manner::Sensible => return self.sensible(tenths, race),
+            Manner::Breaks { watts, .. } if self.manner.is_in_a_break(second) => {
+                self.given_w = f64::from(watts);
+                self.legs.ride(self.given_w, Duration::from_millis(100)).0
+            }
+            Manner::Sensible | Manner::Breaks { .. } => return self.sensible(tenths, race),
         })
     }
 

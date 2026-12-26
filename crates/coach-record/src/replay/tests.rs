@@ -431,3 +431,97 @@ fn a_meter_that_counts_no_cadence_is_not_believed_beside_one_that_does() -> Resu
     assert_eq!(of(0)?, Some(0.0));
     Ok(())
 }
+
+// ---- Races ----------------------------------------------------------------------------
+
+fn race_of_two() -> crate::journal::RaceRecord {
+    use crate::journal::{BicycleRecord, RaceBotRecord, RaceRecord};
+    RaceRecord {
+        seed: 1,
+        finish_m: 1000.0,
+        road_width_m: 6.0,
+        course_digest: 7,
+        start_m: 5.0,
+        rider: BicycleRecord::from(coach_core::physics::RidingParameters::default()),
+        bots: vec![RaceBotRecord {
+            name: "Anna".to_owned(),
+            ftp_w: 200.0,
+            mass_kg: 60.0,
+            style: coach_core::race::plan::Style::Steady,
+            attacks: Vec::new(),
+        }],
+    }
+}
+
+/// With the result that is written at the end of a ride, and without it.
+#[test]
+fn a_race_is_told_whole_or_as_far_as_it_is_known() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::journal::{
+        RaceEventKind, RaceEventRecord, RacePlaceRecord, RaceRankRecord, RaceStance,
+    };
+    let finished = |rider, rank, time_s| {
+        Body::RaceEvent(RaceEventRecord {
+            time_s,
+            place_m: 1000.0,
+            rider,
+            event: RaceEventKind::Finished,
+            rank: Some(rank),
+        })
+    };
+    let place = |rank| {
+        Body::RacePlace(RacePlaceRecord {
+            rank,
+            shelter: 0.0,
+            stance: RaceStance::Free,
+            wheel: None,
+            gap_m: None,
+            pushed_j: 0.0,
+            braked_j: 0.0,
+        })
+    };
+    let travel = |distance_m| {
+        Body::Travel(TravelRecord {
+            distance_m,
+            speed_mps: 10.0,
+        })
+    };
+    let read = |bodies: Vec<Body>| -> Result<RiddenRace, Box<dyn std::error::Error>> {
+        let mut header = header();
+        header.race = Some(race_of_two());
+        let mut replay = Replay::new(header);
+        replay.apply(&Entry::new(Instant(0), Body::Start));
+        for (second, body) in (1..).zip(bodies) {
+            replay.apply(&Entry::new(Instant(second * 1000), body));
+        }
+        Ok(replay.finish()?.race.ok_or("no race")?)
+    };
+    let done = |rider, rank, time_s, place_m| RaceRankRecord {
+        rider,
+        rank,
+        time_s,
+        place_m,
+    };
+    // Interrupted: who is home, and where he was.
+    let known = read(vec![
+        travel(400.0),
+        place(2),
+        finished(1, 1, 2.5),
+        travel(700.0),
+    ])?;
+    assert_eq!(known.events.len(), 1);
+    assert_eq!(
+        known.result,
+        [done(1, 1, Some(2.5), 1000.0), done(0, 2, None, 705.0)]
+    );
+    // He was home himself, and rode on.
+    let known = read(vec![finished(0, 1, 2.5), place(1), travel(1400.0)])?;
+    assert_eq!(known.result, [done(0, 1, Some(2.5), 1000.0)]);
+    assert_eq!(known.person().map(|person| person.rank), Some(1));
+    // As it was written at the end.
+    let riders = vec![done(1, 1, None, 900.0), done(0, 2, None, 805.0)];
+    let result = Body::RaceResult {
+        riders: riders.clone(),
+    };
+    assert_eq!(read(vec![travel(800.0), place(2), result])?.result, riders);
+    Ok(())
+}

@@ -25,14 +25,14 @@ use crate::command::{CarryOnFrom, Command};
 use crate::context::RideContext;
 use crate::efforts::{self, Effort};
 use crate::error::{AppError, Result};
-use crate::ftp_test;
+use crate::ftp_test::{self, FtpProtocol};
 use crate::offer::{Action, Offer};
 use crate::prepare::{DeviceReadiness, readiness, usual_source};
 use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
 use crate::review::by_step;
 use crate::ride::{finish_what_was_left, free_as_soon_as_it_is_there, keep};
-use crate::view::format::{clock, length as in_words, when};
+use crate::view::format::{clock, length as in_words, power, road_length, when};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::Span;
 
@@ -72,8 +72,14 @@ pub struct UnfinishedRide {
     pub planned: Option<Span>,
     /// Distance in metres.
     pub distance_m: Option<f64>,
+    /// That in words: "9.4 km".
+    pub distance_text: Option<String>,
     /// Average power in watts.
     pub average_power_w: Option<f64>,
+    /// That in words: "171 W".
+    pub average_power_text: Option<String>,
+    /// What stands beside the time ridden: "of 1 h 05". None without a workout.
+    pub planned_text: Option<String>,
     /// How many efforts of the workout were completed.
     pub efforts_done: usize,
     /// How many it has.
@@ -296,6 +302,22 @@ pub(crate) fn offer(core: &Core, dir: &RideDir) {
     }
 }
 
+/// Notes that a ride which was offered cannot be carried on, and why. It can still be saved.
+pub(crate) fn cannot_carry_on(core: &Core, dir: &RideDir, why: &str) {
+    let name = name_of(dir);
+    core.states.launch.change(|state| {
+        let rides = state.unfinished.iter().cloned().map(|mut ride| {
+            if ride.directory == name {
+                ride.cannot_carry_on = Some(why.to_owned());
+                ride.carrying_on = None;
+                ride.offers = ride.offers();
+            }
+            ride
+        });
+        state.unfinished = rides.collect();
+    });
+}
+
 fn name_of(dir: &RideDir) -> String {
     let name = dir.path().file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
@@ -322,7 +344,9 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
         Content::Ride(ride) => ride,
         Content::Nothing => return Ok(None),
     };
-    let is_over = ride.finished.is_some();
+    // The result of a race is written as the rider ends the ride: the end itself is missing.
+    let has_result = ride.race.as_ref().is_some_and(|race| race.is_whole);
+    let is_over = ride.finished.is_some() || has_result;
     let header = &ride.header;
     let trainer = header
         .devices
@@ -367,7 +391,12 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
         .unwrap_or_default();
     let summary = ride.summary();
     let powers: Vec<_> = ride.seconds().map(|second| second.power).collect();
-    let strip: Vec<Stretch> = steps.iter().map(stretch).collect();
+    let protocol = context
+        .as_ref()
+        .and_then(|context| FtpProtocol::of(context.workout.as_ref()?));
+    let aim = protocol.and_then(FtpProtocol::aim).zip(ride.ftp());
+    let aim_w = aim.map(|(share, ftp)| share * f64::from(ftp));
+    let strip: Vec<Stretch> = steps.iter().map(|step| stretch(step, aim_w)).collect();
     let started_at = offset.to_datetime(at(ride.started_at));
     let mut found = Found {
         ride: UnfinishedRide {
@@ -376,14 +405,27 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
             when_text: when(started_at, offset.to_datetime(interrupted_at)),
             strip_position: reached(&ride, steps, planned),
             directory: name_of(dir),
-            title: workout.map_or_else(|| "Free ride".to_owned(), |w| w.name.clone()),
+            title: workout.map_or_else(
+                || {
+                    header
+                        .race
+                        .as_ref()
+                        .map_or("Free ride", |_| "Race")
+                        .to_owned()
+                },
+                |workout| workout.name.clone(),
+            ),
             when: when(started_at, offset.to_datetime(interrupted_at)),
             started_at,
             interrupted_at: offset.to_datetime(interrupted_at),
             ridden: Span::ridden(ride.timer),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
+            planned_text: (!planned.is_zero())
+                .then(|| format!("of {}", Span::length(planned).text)),
             distance_m: summary.distance_m,
+            distance_text: summary.distance_m.map(road_length),
             average_power_w: mean(&powers),
+            average_power_text: mean(&powers).map(power),
             efforts_done: efforts.iter().filter(|e| e.is_completed).count(),
             efforts_planned: efforts.len(),
             strip: blocks(&strip, Watts(ride.ftp().unwrap_or(0)), &zones).into(),
@@ -517,7 +559,7 @@ fn length(step: &StepRecord) -> Duration {
     Duration::from_millis(step.duration_ms)
 }
 
-fn stretch(step: &StepRecord) -> Stretch {
+fn stretch(step: &StepRecord, aim_w: Option<f64>) -> Stretch {
     let watts = match step.target {
         TargetRecord::Steady { watts } => Some((watts, watts)),
         TargetRecord::Range { low, high } => {
@@ -530,7 +572,8 @@ fn stretch(step: &StepRecord) -> Stretch {
     Stretch {
         duration: length(step),
         watts: watts.map(|(from, to)| (from.into(), to.into())),
-        is_free: matches!(step.target, TargetRecord::FreeRide),
+        is_free: watts.is_none(),
+        aim_w: aim_w.filter(|_| watts.is_none()),
     }
 }
 
@@ -619,6 +662,10 @@ mod tests {
             max_heart_rate: None,
             average_cadence: None,
             on_target: None,
+            head_text: String::new(),
+            average_power_text: None,
+            target_text: None,
+            average_heart_rate_text: None,
         };
         let (done, begun, not) = (
             effort(Some(1.0), true),

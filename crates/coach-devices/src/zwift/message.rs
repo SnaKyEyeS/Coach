@@ -24,6 +24,11 @@ const BUTTON_MAP: u8 = 0x23;
 /// Charge of the battery.
 const BATTERY: u8 = 0x19;
 
+/// How the status of the left pod of a Click v2 begins.
+const STATUS: &[u8] = &[0xFF, 0x05, 0x00, 0xEA, 0x05];
+/// Its field that says whether Zwift has locked it: 0 or 1.
+const LOCK: u64 = 2;
+
 /// The bit of each button of a Click v2. It is cleared while the button is held.
 const BITS: [(Button, u32); 10] = [
     (Button::Left, 0x0001),
@@ -45,6 +50,8 @@ pub(crate) enum Message {
     Held(BTreeSet<Button>),
     /// Charge of the battery in percent.
     Battery(u8),
+    /// Whether Zwift has locked it: it then tells of no button any more.
+    Locked(bool),
     /// Anything else: the answer to the hello, a sign of life, things unknown.
     Other,
 }
@@ -114,6 +121,19 @@ fn value(fields: &[Field], wanted: u64) -> Option<u64> {
         .and_then(|(_, value)| *value)
 }
 
+/// Reads the lock from the length and the fields of a status. Its form is known from the
+/// descriptions of others only, so what does not look like them tells nothing.
+fn is_locked(status: &[u8]) -> Option<bool> {
+    let mut at = 0;
+    let length = usize::try_from(number(status, &mut at).ok()?).ok()?;
+    let inner = status.get(at..at.checked_add(length)?)?;
+    match value(&fields(inner).ok()?, LOCK)? {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 impl Message {
     /// Decodes what a controller sent.
     ///
@@ -121,6 +141,9 @@ impl Message {
     ///
     /// If a message of a known kind is malformed.
     pub(crate) fn parse(data: &[u8]) -> Result<Self, CodecError> {
+        if let Some(status) = data.strip_prefix(STATUS) {
+            return Ok(is_locked(status).map_or(Self::Other, Self::Locked));
+        }
         let Some((&opcode, body)) = data.split_first() else {
             return Ok(Self::Other);
         };
@@ -157,6 +180,13 @@ pub(crate) fn two_buttons(held: &BTreeSet<Button>) -> Vec<u8> {
     let state = |button| u8::from(!held.contains(&button));
     let (plus, minus) = (state(Button::Plus), state(Button::Minus));
     vec![TWO_BUTTONS, 0x08, plus, 0x10, minus]
+}
+
+/// What the left pod of a Click v2 sends about itself: only what is read of it, with the
+/// seconds it has been up.
+pub(crate) fn status(is_locked: bool, up_for: u8) -> Vec<u8> {
+    let inner = [0x10, u8::from(is_locked), 0x18, up_for & 0x7F];
+    [STATUS, &[inner.len() as u8], &inner].concat()
 }
 
 /// What a Click v2 sends with these buttons held.
@@ -232,6 +262,29 @@ mod tests {
         ] {
             assert_eq!(Message::parse(other), Ok(Message::Other));
         }
+    }
+
+    /// Built from the descriptions of others (sources in the notes named above), not from a
+    /// frame that was captured.
+    #[test]
+    fn the_lock_of_the_left_pod() {
+        let status = |inner: &[u8]| [STATUS, &[inner.len() as u8], inner].concat();
+        let read = |inner: &[u8]| Message::parse(&status(inner)).unwrap();
+        assert_eq!(read(&[0x10, 0, 0x18, 0x84, 0x07]), Message::Locked(false));
+        assert_eq!(read(&[0x10, 1, 0x18, 0x84, 0x07]), Message::Locked(true));
+        assert_eq!(read(&[0x0A, 2, 0x10, 1, 0x10, 0]), Message::Locked(false));
+        // What says nothing of it, or not as described.
+        assert_eq!(read(&[0x18, 0x01]), Message::Other);
+        assert_eq!(read(&[0x10, 7]), Message::Other);
+        assert_eq!(read(&[0x12, 1, 1]), Message::Other);
+        let whole = status(&[0x10, 1]);
+        for end in 0..whole.len() {
+            assert_eq!(Message::parse(&whole[..end]), Ok(Message::Other), "{end}");
+        }
+        assert_eq!(
+            Message::parse(&super::status(true, 50)),
+            Ok(Message::Locked(true))
+        );
     }
 
     #[test]

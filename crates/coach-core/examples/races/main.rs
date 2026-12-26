@@ -3,6 +3,7 @@
 //! ```text
 //! cargo run --release -p coach-core --example races                    all rows, 200 races each
 //! cargo run --release -p coach-core --example races -- equal attack 50 some of them, 50 races
+//! cargo run --release -p coach-core --example races -- equal width=3   on a lane of 3 m
 //! cargo run --release -p coach-core --example races -- one 7           one race told, seed 7
 //! cargo run --release -p coach-core --example races -- breaks          against Olds 1998
 //! cargo run --release -p coach-core --example races -- speed           how long the computing takes
@@ -10,11 +11,13 @@
 //!
 //! The rows, by name, are in [`ROWS`]. They do not depend on each other.
 
+mod bodies;
 mod breaks;
 mod field;
 mod one;
 mod people;
 mod person;
+mod stops;
 mod table;
 
 type Failure = Box<dyn core::error::Error>;
@@ -39,6 +42,9 @@ const ROWS: &[(&str, Row)] = &[
     ("crawl-few", people::few_crawl),
     ("crawl-some", people::some_crawl),
     ("crawl-many", people::many_crawl),
+    ("stops-flat", stops::on_the_flat),
+    ("stops-hills", stops::in_the_hills),
+    ("bodies", bodies::through_one_another),
     ("long", table::a_long_race),
     ("160km", people::a_very_long_race),
     ("sensible", people::sensible),
@@ -49,6 +55,10 @@ const ROWS: &[(&str, Row)] = &[
 fn main() -> Result<(), Failure> {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let number = words.iter().find_map(|word| word.parse().ok());
+    if let Some(width) = words.iter().find_map(|word| word.strip_prefix("width=")) {
+        // Nobody else is there to set it.
+        let _ = field::ROAD_WIDTH_M.set(width.parse()?);
+    }
     match words.first().map(String::as_str) {
         Some("one") => return one::tell(number.unwrap_or(7)),
         Some("breaks") => return breaks::print(),

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use coach_core::metrics::PowerZones;
-use coach_core::model::settings::VIRTUAL_GEARS;
+use coach_core::model::settings::{FTP_TEST, VIRTUAL_GEARS};
 use coach_core::model::{
     Bike, Id, PlannedSession, PlannedTest, ProfileEntry, ProfileField, ProfileValue, Record,
     RiderOn, SessionStatus, Sex, Source, ZoneBasis,
@@ -19,7 +19,7 @@ use crate::command::Command;
 use crate::error::Result;
 use crate::ftp_test::{self, FtpProtocol, PastTest, TestOffer};
 use crate::offer::{Action, Offer};
-use crate::prepare::RideChoice;
+use crate::prepare::{self, RideChoice};
 use crate::reply::{Reply, Watch};
 use crate::view::format::{day, day_of_year};
 use crate::view::strip::ZoneNumber;
@@ -57,11 +57,17 @@ pub struct RiderState {
     pub bike: Option<Bike>,
     /// Whether that is only assumed.
     pub bike_is_assumed: bool,
+    /// Since when the FTP holds, and when it is tested next: "Set on Mon 7 Dec 2026. Next test
+    /// planned Thu 31 Dec." None without an FTP.
+    pub ftp_text: Option<String>,
+    /// The way to the page of the FTP tests: to the one he prefers.
+    pub test_offer: Option<Offer>,
     /// The next FTP test in the calendar.
     pub next_test: Option<NextTest>,
     /// The FTP tests there are, and which of them can be ridden.
     pub tests: Arc<[TestOffer]>,
-    /// The tests that were ridden, the latest first.
+    /// The tests that were ridden, the latest first. Old: read
+    /// [`TestPage::past_tests`](crate::prepare::TestPage::past_tests).
     pub past_tests: Arc<[PastTest]>,
 }
 
@@ -356,11 +362,19 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             }
         })
         .collect();
-    let next_test = reader
-        .sessions_between(today, today.saturating_add(1.year()))?
-        .into_iter()
-        .find(|session| session.data.status == SessionStatus::Planned && is_test(&session.data));
+    let next_test = next_test(reader, today)?;
     let ftp = on.ftp_indoors();
+    let entries = rider.profile.series(ProfileField::Ftp);
+    let since = entries.take_while(|entry| entry.from <= today).last();
+    let ftp_text = since.map(|entry| {
+        let next = next_test.as_ref();
+        let next = next.map(|test| format!(" Next test planned {}.", day(test.data.date)));
+        format!(
+            "Set on {}.{}",
+            day_of_year(entry.from),
+            next.unwrap_or_default()
+        )
+    });
     let bike = default_bike(reader)?;
     let watts_per_kg = ftp.zip(on.weight_kg).map(|(ftp, kg)| ftp.as_f64() / kg);
     Ok(RiderState {
@@ -397,6 +411,10 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             .collect(),
         bike_is_assumed: bike.is_none(),
         bike: Some(bike.map_or_else(assumed_bike, |bike| bike.data)),
+        ftp_text,
+        test_offer: Some(prepare::ftp::way(FtpProtocol::from_setting(
+            &reader.setting(&FTP_TEST)?,
+        ))),
         next_test: next_test.map(|session| NextTest {
             session: session.id,
             date: session.data.date,
@@ -413,6 +431,33 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
         tests: ftp_test::offers(reader.setting(&VIRTUAL_GEARS)?).into(),
         past_tests: ftp_test::past(core, reader, today)?.into(),
     })
+}
+
+/// The next FTP test in the calendar.
+fn next_test(reader: &Reader<'_>, today: Date) -> Result<Option<Record<PlannedSession>>> {
+    let sessions = reader.sessions_between(today, today.saturating_add(1.year()))?;
+    Ok(sessions
+        .into_iter()
+        .find(|session| session.data.status == SessionStatus::Planned && is_test(&session.data)))
+}
+
+/// Where he stands before a test: "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026".
+pub(crate) fn test_text(core: &Core, reader: &Reader<'_>) -> Result<String> {
+    let today = core.today();
+    let planned =
+        next_test(reader, today)?.map(|session| format!("Planned for {}", day(session.data.date)));
+    let rider = core.rider(reader)?;
+    let entries = rider.profile.series(ProfileField::Ftp);
+    let since = entries.take_while(|entry| entry.from <= today).last();
+    let ftp = since.map_or_else(
+        || "Your FTP is not set".to_owned(),
+        |entry| {
+            let set_on = day_of_year(entry.from);
+            format!("FTP {}, set on {set_on}", in_words(&entry.value))
+        },
+    );
+    let parts: Vec<String> = planned.into_iter().chain([ftp]).collect();
+    Ok(parts.join(" · "))
 }
 
 /// Whether a session is an FTP test: it says so, or its workout is one.

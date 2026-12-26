@@ -68,3 +68,63 @@ func test_no_tooltip_shows_a_setting_s_key() -> void:
 			var said := (node as Control).tooltip_text
 			for key: String in keys:
 				check(not said.contains(key), "%s: “%s”" % [page, said])
+
+
+func test_quick_presses_all_count_and_stop_at_the_end() -> void:
+	var stage := await _settings()
+	var sent := stage.fixture.sent.size()
+	for i in 4:
+		_stepper(stage, "route.smoothing").more.pressed.emit()
+	equal(stage.fixture.sent.slice(sent).map(func(one: Dictionary) -> float: return one.set_setting.value),
+		[85.0, 95.0, 105.0, 115.0],
+		"four presses are four steps, before any answer")
+	await stage.frames(5)
+	for i in 40:
+		_stepper(stage, "route.smoothing").more.pressed.emit()
+	equal(int(stage.fixture.sent.back().set_setting.value), 300, "never past the limit")
+	check(_stepper(stage, "route.smoothing").more.disabled, "and no further, though not yet answered")
+
+
+## The Race page over a core that answers when told to.
+func _race() -> ReplayCore:
+	close()
+	var replay := ReplayCore.new("race")
+	_stage = Stage.new(Vector2i(1440, 900), "mockup", "ready", "dark", replay)
+	add_child(_stage)
+	await _stage.frames(3)
+	_stage.shell.go("start")
+	await _stage.frames(8)
+	return replay
+
+
+func _laps(replay: ReplayCore) -> Array:
+	return replay.sent.filter(func(one: Variant) -> bool: return one.has("set_race_laps")) \
+		.map(func(one: Dictionary) -> int: return one.set_race_laps.laps)
+
+
+func test_after_a_refusal_the_buttons_are_as_the_number_allows() -> void:
+	var replay := await _race()
+	RaceStates.laps(replay, 19)
+	await _stage.frames(8)
+	_stepper(_stage, "laps").more.pressed.emit()
+	check(_stepper(_stage, "laps").more.disabled, "no further while 20 is asked")
+	replay.answer(false, "No.")
+	await _stage.frames(8)
+	check(not _stepper(_stage, "laps").more.disabled, "refused: 19 can be raised again")
+	# The page made anew while the answer is out: the new control hears it too.
+	_stepper(_stage, "laps").more.pressed.emit()
+	RaceStates.edit(replay, func(race: Dictionary) -> void: race.attack_count_text = "meanwhile")
+	await _stage.frames(8)
+	replay.answer(false, "No.")
+	await _stage.frames(8)
+	check(not _stepper(_stage, "laps").more.disabled, "and the one made meanwhile")
+
+
+func test_a_number_changed_elsewhere_is_gone_on_from() -> void:
+	var replay := await _race()
+	_stepper(_stage, "laps").more.pressed.emit()
+	RaceStates.laps(replay, 10)
+	await _stage.frames(8)
+	_stepper(_stage, "laps").more.pressed.emit()
+	equal(_laps(replay), [3, 11], "from what is shown, which is newer")
+	replay.answer_all()

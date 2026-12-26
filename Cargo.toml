@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# The GPUI front end is heavy to build: it is built only when asked for (-p coach-app).
-default-members = ["crates/coach-core", "crates/coach-devices", "crates/coach-app-core", "crates/coach-chat", "crates/coach-cli", "crates/coach-host", "crates/coach-mcp", "crates/coach-record", "crates/coach-session", "crates/coach-store", "crates/coach-sync"]
 
 [workspace.package]
 version = "0.1.0"
@@ -65,3 +63,11 @@ panic = "warn"
 [profile.dev]
 debug = "limited"
 split-debuginfo = "unpacked"
+
+# The numbers of the core at speed also in the builds that are run every day: whole races are
+# ridden to say how long one takes, and rides in the tests. Measured on 2026-12-25 with a race of
+# 29 minutes and 11 riders: 13.4 G cycles at level 0, 3.0 at 1, 2.6 at 2, 2.7 at 3. The results
+# are the same to the last bit, and overflow checks and debug assertions stay. The price: this
+# crate alone takes 25 s to build anew where it took 8.
+[profile.dev.package.coach-core]
+opt-level = 2

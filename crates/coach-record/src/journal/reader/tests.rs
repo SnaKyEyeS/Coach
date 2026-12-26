@@ -1,10 +1,14 @@
+use coach_core::physics::RidingParameters;
+use coach_core::race::plan::Style;
+use coach_core::race::resolve::{ResolvedAttack, ResolvedBot, ResolvedRace};
 use coach_core::units::Instant;
 
 use super::*;
 use crate::journal::{
     AnswerRecord, AnswerResult, Athlete, Capability, ControlState, ControllerRecord, DeviceRecord,
     FinishCause, GearReason, GearRecord, GearTrimRecord, JournalWriter, LapEndCause, Leg,
-    LinkStatus, PauseCause, PositionRecord, ReferenceReason, Role, Setpoint, ShiftMode,
+    LinkStatus, PauseCause, PositionRecord, RaceEventKind, RaceEventRecord, RacePlaceRecord,
+    RaceRankRecord, RaceRecord, RaceStance, ReferenceReason, Role, Setpoint, ShiftMode,
     TrainerCommand, TravelRecord,
 };
 
@@ -147,6 +151,34 @@ fn every_body() -> Vec<Body> {
             lon: Some(4.352),
             speed_mps: None,
         }),
+        Body::RacePower {
+            from_ms: 3_599_750,
+            w: 214,
+        },
+        Body::RaceEvent(RaceEventRecord {
+            time_s: 3_841.231_7,
+            place_m: 33_510.0,
+            rider: 3,
+            event: RaceEventKind::Finished,
+            rank: Some(1),
+        }),
+        Body::RacePlace(RacePlaceRecord {
+            rank: 7,
+            shelter: -0.07,
+            stance: RaceStance::FallingBack,
+            wheel: Some(4),
+            gap_m: None,
+            pushed_j: 0.0,
+            braked_j: 12.25,
+        }),
+        Body::RaceResult {
+            riders: vec![RaceRankRecord {
+                rider: 0,
+                rank: 2,
+                time_s: None,
+                place_m: 33_211.5,
+            }],
+        },
         Body::Marker {
             text: "felt \"good\"\nreally".to_owned(),
         },
@@ -178,6 +210,55 @@ fn every_kind_of_entry_comes_back_as_written() -> TestResult {
     assert_eq!(read_header, header());
     assert_eq!(read_entries, entries);
     assert_eq!(stats, ReadStats::default());
+    Ok(())
+}
+
+/// The head of a race gives it back to the last bit, whatever its numbers are.
+#[test]
+fn the_race_in_the_head_comes_back_as_it_was() -> TestResult {
+    let ftp = 1000.0 / 7.0;
+    let bots = (0..20_u32).map(|n| ResolvedBot {
+        name: format!("Bot {n}"),
+        ftp_w: ftp * (1.0 + f64::from(n) / 30.0),
+        mass_kg: 70.0 - f64::from(n) / 3.0,
+        style: Style::ALL[n as usize % 5],
+        attacks: vec![ResolvedAttack {
+            start_m: 1e4 / f64::from(n + 3),
+            power_w: 1.7 * ftp,
+            duration_s: 60,
+        }],
+    });
+    let race = ResolvedRace {
+        seed: u32::MAX,
+        finish_m: 100_000.0 / 3.0,
+        road_width_m: 28.0 / 9.0,
+        bots: bots.collect(),
+    };
+    let riding = RidingParameters::default().with_rider(200.0 / 3.0);
+    let header = Header {
+        race: Some(RaceRecord {
+            seed: race.seed,
+            finish_m: race.finish_m,
+            road_width_m: race.road_width_m,
+            course_digest: u64::MAX - 1,
+            start_m: 2.35 * 3.0,
+            rider: riding.into(),
+            bots: race.bots.iter().map(Into::into).collect(),
+        }),
+        ..header()
+    };
+    let bytes = JournalWriter::create(Vec::new(), &header)?.into_sink();
+    let (read, ..) = self::read(&bytes)?;
+    assert_eq!(read, header);
+    let record = read.race.ok_or("no race")?;
+    assert_eq!(ResolvedRace::from(&record), race);
+    assert_eq!(RidingParameters::from(record.rider), riding);
+    // Before roads had a width all were 6 m wide.
+    let mut old = serde_json::to_value(&record)?;
+    let fields = old.as_object_mut().ok_or("no fields")?;
+    fields.remove("road_width_m").ok_or("no width")?;
+    let old: RaceRecord = serde_json::from_value(old)?;
+    assert_eq!(old.road_width_m, 6.0);
     Ok(())
 }
 

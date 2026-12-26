@@ -89,13 +89,39 @@ impl Http {
         payload: &Payload<'_>,
     ) -> Result<Answer, PlatformError> {
         let url = format!("{}{path}", self.base);
+        answer(self.dispatch(method, &url, query, payload)?)
+    }
+
+    fn dispatch(
+        &self,
+        method: Method,
+        url: &str,
+        query: &[(&str, &str)],
+        payload: &Payload<'_>,
+    ) -> Result<Response<Body>, PlatformError> {
         let response = match (method, payload) {
-            (Method::Get, _) => self.prepare(self.agent.get(&url), query).call(),
-            (Method::Delete, _) => self.prepare(self.agent.delete(&url), query).call(),
-            (Method::Post, payload) => self.fill(self.agent.post(&url), query, payload),
-            (Method::Put, payload) => self.fill(self.agent.put(&url), query, payload),
+            (Method::Get, _) => self.prepare(self.agent.get(url), query).call(),
+            (Method::Delete, _) => self.prepare(self.agent.delete(url), query).call(),
+            (Method::Post, payload) => self.fill(self.agent.post(url), query, payload),
+            (Method::Put, payload) => self.fill(self.agent.put(url), query, payload),
         };
-        answer(response.map_err(|error| failure(&error))?)
+        response.map_err(|error| failure(&error))
+    }
+
+    /// As [`send`](Self::send), for a request about one thing that may be closed to this
+    /// account: there a 403 refuses that thing, and only a 401 is the key.
+    pub(crate) fn send_about_one(
+        &self,
+        method: Method,
+        path: &str,
+        payload: &Payload<'_>,
+    ) -> Result<Answer, PlatformError> {
+        let url = format!("{}{path}", self.base);
+        let response = self.dispatch(method, &url, &[], payload)?;
+        if response.status().as_u16() == 403 {
+            return Err(PlatformError::Refused("status 403".to_owned()));
+        }
+        answer(response)
     }
 
     pub(crate) fn get<T: DeserializeOwned>(

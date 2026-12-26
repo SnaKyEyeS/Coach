@@ -302,6 +302,17 @@ impl FtpProtocol {
         (self.data().best_s, self.data().share)
     }
 
+    /// What the part without a target is meant for, as a share of the FTP: the average that
+    /// gives back the FTP he has. None for a test whose every step has a target.
+    #[must_use]
+    pub fn aim(self) -> Option<f64> {
+        let data = self.data();
+        let is_free = |piece: &Piece| matches!(piece.1, Power::Free);
+        let has_free = matches!(&data.stages[data.counted],
+            Stage::Steps(_, pieces) if pieces.iter().any(is_free));
+        has_free.then(|| 1.0 / data.share)
+    }
+
     /// Where the rider's giving up leads to, for a test that ends so: the steps that are
     /// ridden until then, and the one that follows.
     #[must_use]

@@ -9,11 +9,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
-mod settle;
+mod examples;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Debug;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use coach_app_core::CourseChoice;
@@ -21,6 +19,8 @@ use coach_app_core::command::{Answer, CarryOnFrom, Command, Failure, FailureKind
 use coach_app_core::devices::DeviceUse;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
+use coach_app_core::proposals::ProposalCard;
+use coach_app_core::race_setup::{AttackChange, BotChange};
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage, ShiftingWord};
 use coach_app_core::settings::Zoom;
@@ -31,91 +31,14 @@ use coach_core::model::settings::SettingValue;
 use coach_core::model::{
     Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
 };
+use coach_core::race::plan::Style;
+use coach_core::race::presets::{FieldLevel, Temper};
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
+use examples::{check_golden, name, round_trip, shorten, write_golden};
 use jiff::civil::date;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
-
-fn golden(name: &str) -> PathBuf {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
-    PathBuf::from(path).join(name)
-}
-
-/// Writes and reads a value; returns what was written.
-fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T) -> Value {
-    let text = serde_json::to_string(value).unwrap();
-    let read: T = serde_json::from_str(&text).unwrap_or_else(|error| {
-        panic!("{error}: {}", &text[..text.len().min(2000)]);
-    });
-    assert_eq!(read, *value);
-    serde_json::from_str(&text).unwrap()
-}
-
-/// The name of the variant in JSON.
-fn name(value: &Value) -> String {
-    match value {
-        Value::String(name) => name.clone(),
-        Value::Object(fields) => fields.keys().next().unwrap().clone(),
-        other => panic!("{other}"),
-    }
-}
-
-/// Long lists say nothing more than their beginning.
-fn shorten(value: &mut Value) {
-    const MOST: usize = 3;
-    match value {
-        Value::Array(items) => {
-            items.truncate(MOST);
-            items.iter_mut().for_each(shorten);
-        }
-        Value::Object(fields) => fields.values_mut().for_each(shorten),
-        _ => {}
-    }
-}
-
-/// Makes the example files again, if that is asked for.
-fn write_golden(files: &[(&str, &BTreeMap<String, Value>)], directories: &[&Path]) {
-    if std::env::var_os("COACH_WRITE_GOLDEN").is_none() {
-        return;
-    }
-    let read = |file: &str| {
-        let text = std::fs::read_to_string(golden(file)).unwrap_or_else(|_| "{}".to_owned());
-        serde_json::from_str::<BTreeMap<String, Value>>(&text).unwrap()
-    };
-    let files = files.iter();
-    let (names, mut examples): (Vec<&str>, Vec<_>) = files
-        .map(|&(file, examples)| (file, (read(file), examples.clone())))
-        .unzip();
-    settle::settle(&mut examples, directories);
-    for (file, (_, examples)) in names.into_iter().zip(examples) {
-        let text = serde_json::to_string_pretty(&examples).unwrap();
-        std::fs::write(golden(file), text + "\n").unwrap();
-    }
-}
-
-/// Holds an example file to the types: it reads as `T`, which writes the same.
-fn check_golden<T: Serialize + DeserializeOwned>(file: &str, examples: &BTreeMap<String, Value>) {
-    let text = std::fs::read_to_string(golden(file)).unwrap();
-    let kept: BTreeMap<String, Value> = serde_json::from_str(&text).unwrap();
-    let names = |examples: &BTreeMap<String, Value>| -> BTreeSet<String> {
-        examples.keys().cloned().collect()
-    };
-    assert_eq!(names(&kept), names(examples), "{file}: make it again");
-    for (name, example) in &kept {
-        let read: T = serde_json::from_value(example.clone())
-            .unwrap_or_else(|error| panic!("{file}, {name}: {error}"));
-        // Through text: that is how short numbers stay short.
-        let written = serde_json::to_string(&read).unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&written).unwrap(),
-            *example,
-            "{file}, {name}: the type has changed, make it again"
-        );
-    }
-}
 
 fn id<T>(name: &str) -> Id<T> {
     Id::derived("2026-12-22T17:00:00Z".parse().unwrap(), name)
@@ -318,6 +241,38 @@ fn commands() -> Vec<Command> {
                 ..RideOverrides::default()
             },
         },
+        C::SetRaceLaps { laps: 3 },
+        C::SetRaceBots { count: 12 },
+        C::ChooseRaceLevel {
+            level: FieldLevel::Harder,
+        },
+        C::ChooseRaceTemper {
+            temper: Temper::Lively,
+        },
+        C::ShuffleRace,
+        C::AddRaceBot,
+        C::EditRaceBot {
+            bot_id: "r1-1".to_owned(),
+            change: BotChange::Style(Style::WheelSucker),
+        },
+        C::RemoveRaceBot {
+            bot_id: "r1-1".to_owned(),
+        },
+        C::AddRaceAttack {
+            bot_id: "r1-1".to_owned(),
+            at_m: Some(9500.0),
+        },
+        C::EditRaceAttack {
+            attack_id: "a7".to_owned(),
+            change: AttackChange::DurationS(60),
+        },
+        C::MoveRaceAttack {
+            attack_id: "a7".to_owned(),
+            at_m: 12_400.0,
+        },
+        C::RemoveRaceAttack {
+            attack_id: "a7".to_owned(),
+        },
         C::StartRide,
         C::Act {
             action: RideAction::Harder(1),
@@ -364,6 +319,7 @@ fn every_command_and_choice_can_be_sent() {
         RideChoice::Slope(3.0),
         RideChoice::Level(40.0),
         RideChoice::Course(hill),
+        RideChoice::Race,
     ] {
         round_trip(&ride);
     }
@@ -391,6 +347,15 @@ fn every_command_and_choice_can_be_sent() {
     ] {
         round_trip(&action);
     }
+    for change in [
+        BotChange::Name("Anna".to_owned()),
+        BotChange::LevelPercent(98),
+        BotChange::MassKg(Some(55)),
+        BotChange::MassKg(None),
+    ] {
+        round_trip(&change);
+    }
+    round_trip(&AttackChange::StrengthPercent(160));
     for annotation in [
         Annotation::Title(None),
         Annotation::Feel(Some(5)),
@@ -470,7 +435,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
                 "connected" => ["sync", "system", "proposals", "review"].contains(&&*area),
                 "changed without asking" => ["proposals", "calendar"].contains(&&*area),
                 "paused" => ["live_ride", "ride_curve"].contains(&&*area),
-                "after a test" => ["rider"].contains(&&*area),
+                "after a test" => {
+                    ["rider", "preparation", "proposals", "ride", "ride_review"].contains(&&*area)
+                }
                 "in a world" => [
                     "live_ride",
                     "ride_setup",
@@ -614,6 +581,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
     app.act(RideAction::Save);
     bench.end().await;
     take("after a test");
+    let state = app.proposals().latest();
+    let is_of_a_test = |card: &&ProposalCard| !card.power_zones_after.is_empty();
+    assert!(state.pending.iter().take(3).any(|card| is_of_a_test(&card)));
     // The ride against its plan is looked at again.
     app.open_ride(planned).await.unwrap();
 
@@ -743,6 +713,32 @@ async fn every_state_answer_and_failure_can_be_sent() {
     }]);
     ask(Command::CloseRouteMap).await;
     ask(Command::CloseStravaPost).await;
+    // A race there, with an attack that was put by hand.
+    let race = RideChoice::Race;
+    ask(Command::Choose { ride: race }).await;
+    let bot_id = app.race_setup().latest().race.as_ref().unwrap().bots[0]
+        .id
+        .clone();
+    ask(Command::AddRaceAttack {
+        bot_id,
+        at_m: Some(1300.0),
+    })
+    .await;
+    let mut race = app.race_setup();
+    race.until(|state| {
+        state
+            .race
+            .as_ref()
+            .is_some_and(|race| race.duration.is_some())
+    })
+    .await
+    .unwrap();
+    let mut race = round_trip(&app.snapshot(Area::RaceSetup));
+    shorten(&mut race);
+    ask(Command::Choose {
+        ride: RideChoice::Free,
+    })
+    .await;
     // A folder with a route in it, and one that comes.
     let downloads = bench.root.path().join("Downloads");
     std::fs::create_dir_all(&downloads).unwrap();
@@ -776,6 +772,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut json);
     states.insert("launch, after a crash".to_owned(), json);
     states.insert("route_map, open".to_owned(), open_map);
+    states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
     states.insert("plan_week, open".to_owned(), plan_week);
     states.insert("found_routes, some".to_owned(), found_routes);
@@ -804,6 +801,39 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let imported = other.dispatch(Command::ImportFile { path }).await.unwrap();
     let json = round_trip(&imported);
     answers.insert(name(&json), json);
+    // A race on the flat road: on the way, and as it is looked at afterwards.
+    let place = Place::Numbers;
+    for command in [
+        Command::ChoosePlace { place },
+        Command::Choose {
+            ride: RideChoice::Race,
+        },
+        Command::SetRaceLaps { laps: 1 },
+    ] {
+        other.dispatch(command).await.unwrap();
+    }
+    let mut preparation = other.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    other.dispatch(Command::StartRide).await.unwrap();
+    let mut live = other.live_ride();
+    let is_told = |state: &coach_app_core::ride::LiveRideState| {
+        let race = state.ride.as_ref().and_then(|ride| ride.race.as_ref());
+        race.is_some_and(|race| race.wheel.is_some() && race.news.is_some())
+    };
+    live.until(is_told).await.unwrap();
+    let mut keep = |area: Area, example: &str| {
+        let mut json = round_trip(&other.snapshot(area));
+        shorten(&mut json);
+        states.insert(example.to_owned(), json);
+    };
+    keep(Area::LiveRide, "live_ride, in a race");
+    keep(Area::RideRace, "ride_race, in a race");
+    keep(Area::RaceField, "race_field, in a race");
+    keep(Area::RideSetup, "ride_setup, in a race");
+    other.act(RideAction::Save);
+    let mut ride = other.ride();
+    ride.until(|stage| !stage.is_active()).await.unwrap();
+    keep(Area::RideReview, "ride_review, after a race");
     other.close().await;
 
     let shown: BTreeSet<String> = states

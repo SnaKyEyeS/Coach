@@ -5,10 +5,10 @@
 
 use coach_core::control::Matching;
 use coach_core::gears::{GearStatus, ShiftMode};
-use coach_session::{Refusal, RideSnapshot, RideState};
+use coach_session::{RaceStage, Refusal, RideSnapshot, RideState};
 
 use super::workout::target_text;
-use super::{RideAction, ShiftingWord};
+use super::{EndQuestion, RideAction, ShiftingWord};
 use crate::command::Command;
 use crate::offer::{Action, Offer};
 use crate::prepare::{PowerSource, RideKind};
@@ -45,18 +45,51 @@ pub(super) fn offers(ride: &RideSnapshot, kind: RideKind) -> Vec<Offer> {
         }
         offers.extend(of_sources(ride));
     }
+    let is_ridden = ride.state != RideState::Ready;
+    let end = if is_racing(ride) {
+        "End the race"
+    } else {
+        "Save ride"
+    };
     offers.push(Offer {
         is_advised: ride.state == RideState::Finished,
-        refused_text: (ride.state == RideState::Ready).then(|| Refusal::NotStarted.text().into()),
-        ..offer(Action::Save, "Save ride", RideAction::Save)
+        refused_text: (!is_ridden).then(|| Refusal::NotStarted.text().into()),
+        ..offer(Action::Save, end, RideAction::Save)
     });
-    let is_ridden = ride.state != RideState::Ready;
-    let question = "Discard this ride? Nothing of it is kept, and this cannot be undone.";
+    let question = if ride.race.is_some() {
+        "Discard this race? Nothing of the ride is kept, and this cannot be undone."
+    } else {
+        "Discard this ride? Nothing of it is kept, and this cannot be undone."
+    };
     offers.push(Offer {
         confirm_text: is_ridden.then(|| question.to_owned()),
         ..offer(Action::Discard, "Discard ride", RideAction::Discard)
     });
     offers
+}
+
+/// Before the finish. Over the line he ends the ride whenever he likes, as any other.
+fn is_racing(ride: &RideSnapshot) -> bool {
+    ride.race
+        .as_ref()
+        .is_some_and(|race| race.stage == RaceStage::Racing)
+}
+
+/// The one question before the ride is ended, so that `save` asks nothing of its own.
+pub(super) fn end_question(ride: &RideSnapshot) -> EndQuestion {
+    // On the grid there is no race to give up yet.
+    let (title, explanation) = if is_racing(ride) && ride.state != RideState::Ready {
+        (
+            "End the race here?",
+            "You are not at the finish: the ride is saved, and the race as not finished.",
+        )
+    } else {
+        ("End the ride?", "Saving keeps what you have ridden.")
+    };
+    EndQuestion {
+        title: title.to_owned(),
+        explanation: explanation.to_owned(),
+    }
 }
 
 /// Without a workout there are none.

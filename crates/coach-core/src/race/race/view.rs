@@ -5,7 +5,7 @@ use crate::race::groups::Groups;
 use crate::race::hold::Stance;
 use crate::race::result::{Ranked, RiderId, ranking};
 use crate::race::shelter::{BICYCLE_LENGTH, Place};
-use crate::units::{GradePercent, Watts};
+use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
 /// A rider as others see him, in numbers.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,16 +37,25 @@ pub struct HumanView {
     /// How far he has ridden, in metres: from his own place at the start, which may be some
     /// metres along the course.
     pub ridden_m: f64,
+    /// His speed.
+    pub speed: MetresPerSecond,
+    /// How far he has climbed since his start.
+    pub climbed: Metres,
     /// The gradient of the road where he is.
     pub gradient: GradePercent,
     /// The share of the air drag that the others save him; below 0 level with another.
     pub shelter: f64,
     /// Whether he is kept on a wheel, or goes past.
     pub stance: Stance,
-    /// The wheel ahead of him that he holds, or is lined up behind.
+    /// The wheel that he is behind, in its line and with a gap: he holds it, or is lined up behind
+    /// it. None while he is beside it or on his way to it.
     pub wheel: Option<WheelView>,
     /// What the account of holding a wheel has in it, in joules.
     pub kept_j: f64,
+    /// What was added to his work since the start to hold a wheel, in joules ...
+    pub pushed_j: f64,
+    /// ... and what the brakes took off his motion.
+    pub braked_j: f64,
 }
 
 /// The wheel that the human rides behind.
@@ -56,7 +65,10 @@ pub struct WheelView {
     pub rider: RiderId,
     /// How far ahead it is, in metres.
     pub gap_m: f64,
-    /// What it takes to stay there, in watts, smooth enough to read.
+    /// What it takes to stay there, in watts, smooth enough to read: to keep his speed in his
+    /// air, gaining and losing as the wheel does, and to come up to its speed for one who has
+    /// become slower. For him to read; the [`estimate`](crate::race::estimate::estimate) of his
+    /// time rides by it too. The ride makes no order of it.
     pub power_w: f64,
 }
 
@@ -131,14 +143,19 @@ impl Race {
                 power_w: hold.told_w(),
             })
         });
+        let (pushed_j, braked_j) = hold.done_j();
         HumanView {
             along_m,
             ridden_m: along_m - self.state.human_start_m,
+            speed: rider.bike.speed(),
+            climbed: rider.bike.climbed(),
             gradient: self.road.gradient(along_m),
             shelter: rider.shelter,
             stance: hold.stance(),
             wheel: ahead,
             kept_j: hold.kept_j(),
+            pushed_j,
+            braked_j,
         }
     }
 }

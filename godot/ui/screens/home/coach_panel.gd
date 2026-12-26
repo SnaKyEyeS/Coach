@@ -58,6 +58,10 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	_input.custom_minimum_size = Vector2(80, 46)
 	_input.text = chat.draft
 	_input.set_meta("focus_key", "coach message")
+	KeptFocus.as_note(_input)
+	# It has the keyboard as the panel opens and keeps its draft: Escape is for
+	# the panel.
+	_input.set_meta("escape_passes", true)
 	_input.text_changed.connect(func(text: String) -> void: chat.draft = text)
 	_input.text_submitted.connect(func(_text: String) -> void: _submit())
 	UI.expand(_input)

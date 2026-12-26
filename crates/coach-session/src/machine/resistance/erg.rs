@@ -86,7 +86,7 @@ impl Erg {
         }
         self.segment = segment;
         self.due = Instant(now.0 + PERIOD_MS);
-        self.controller.set_trainer_lost(situation.is_trainer_lost);
+        self.controller.set_trainer_lost(situation.is_trainer_away);
         let decision = self.controller.update(demand, now);
         let diagnostics = decision.diagnostics;
         self.diagnostics = Some(diagnostics);
@@ -106,10 +106,23 @@ impl Erg {
             // The controller has let go; the road takes its place.
             return free.decide(engine, situation, true);
         }
+        if demand.is_none() {
+            // A power target needs no wheel. A free step that was paused does: how soon its load is
+            // back hangs on how fast the wheel is known to be.
+            free.gears.roll_on(now);
+        }
         if free.is_engaged() && free.let_go() && decision == Decision::Unchanged {
             return Decision::Tell(Order::Release);
         }
         decision
+    }
+
+    /// See [`Resistance::holds_again`](super::Resistance::holds_again).
+    pub(super) fn holds_again(&mut self, now: Instant) {
+        self.due = Instant(now.0 + PERIOD_MS);
+        if let Some(free) = &mut self.free {
+            free.holds_again(now);
+        }
     }
 
     /// The controller's view: at every decision while it matches, else when it

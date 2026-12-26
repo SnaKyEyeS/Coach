@@ -1,0 +1,31 @@
+extends RefCounted
+## The pop-up of a past ride for a page that does not keep one itself: asks for
+## the ride, fills the pop-up as the core answers, and lets it go when closed.
+
+const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+
+
+static func open(shell: Shell, core: CoreProxy, id: String) -> void:
+	core.act("open_ride", {"id": id})
+	var layer := SessionPopover.popover(core.object("review"), id)
+	var connect_body := func() -> void:
+		var body := layer.find_child("Session", true, false) as SessionPopover
+		if not body or body.close_wanted.is_connected(shell.close_popover):
+			return
+		body.close_wanted.connect(shell.close_popover)
+		body.command_wanted.connect(shell.carry_out)
+		body.upload_answered.connect(func(ride: String, send: bool) -> void:
+			core.act("answer_upload", {"id": ride, "send": send}))
+		body.coach_wanted.connect(func(title: String) -> void:
+			shell.chat.draft = "About my ride “%s”: " % title
+			shell.go("home", {"coach": true}))
+	var follow := func(area: String) -> void:
+		if area == "review":
+			SessionPopover.renew(layer, core.object("review"))
+			connect_body.call()
+	core.changed.connect(follow)
+	layer.closed.connect(func() -> void:
+		core.changed.disconnect(follow)
+		core.act("close_ride"))
+	shell.open_popover(layer)
+	connect_body.call()

@@ -21,16 +21,25 @@
 //! # Never twice
 //!
 //! The attempt is noted before anything is sent. If then the answer is lost, or the
-//! app with it, the next attempt looks for the thing by the app's identifier. A ride's file is known again by the platform itself,
-//! and one that was sent is not sent again.
+//! app with it, the next attempt looks for the thing by the app's identifier. One that was
+//! sent is not sent again. A ride may also have come there another way, so it is looked for by
+//! its time as well, right before it is sent: see `rides`. If the platform does not list it
+//! yet, it still knows the same file again by itself.
+//!
+//! # What the rider says of a ride
+//!
+//! It follows the ride as an operation of its own: see `annotations`.
 //!
 //! # Both sides
 //!
 //! See [`reconcile`](SyncQueue::reconcile).
 
+mod annotations;
 mod content;
 mod reconcile;
+mod rides;
 
+use std::collections::VecDeque;
 use std::fs;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -39,20 +48,26 @@ use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{
     EntityLink, Id, PendingOperation, PlannedSession, Record, Ride, SessionStatus, SyncOperation,
-    SyncState,
+    SyncState, ToldAnnotations,
 };
 use coach_record::store::{RideDir, Upload};
 use coach_store::imports::{ImportNote, ORIGINAL_FILE};
 use coach_store::{Reader, Store, Writer};
-use jiff::Timestamp;
 use jiff::civil::{Date, date};
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan as _};
 
 use crate::platform::{
-    PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionUpload, SyncTarget,
+    Annotations, PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionUpload,
+    SyncTarget,
 };
+use annotations::{described, describing, description_of, has_news_since, is_annotating, said_of};
 use content::{Agreed, hash_of};
 
+pub use annotations::AnnotationStatus;
 pub use reconcile::{Difference, ReconcileError};
+pub use rides::RideSpan;
+use rides::{Found, is_found};
 
 /// Attempts after which an operation is given up.
 const MOST_ATTEMPTS: u32 = 12;
@@ -75,6 +90,8 @@ pub enum SyncStatus {
         /// Since when.
         at: Timestamp,
     },
+    /// It is there, and the app has not sent it.
+    Found,
     /// Something is still to be done.
     Waiting {
         /// What.
@@ -100,6 +117,13 @@ impl SyncStatus {
         let Some(state) = state else {
             return Self::NotSent;
         };
+        // What is to be said of a ride does not move it: see `AnnotationStatus`.
+        if is_annotating(state) {
+            return match state.last_sync {
+                Some(at) => Self::Done { at },
+                None => Self::Found,
+            };
+        }
         match (&state.pending, &state.last_error, state.last_sync) {
             (Some(pending), problem, _) => Self::Waiting {
                 operation: pending.operation,
@@ -111,6 +135,7 @@ impl SyncStatus {
                 reason: reason.clone(),
             },
             (None, None, Some(at)) => Self::Done { at },
+            (None, None, None) if is_found(state) => Self::Found,
             (None, None, None) => Self::NotSent,
         }
     }
@@ -157,6 +182,8 @@ pub struct SyncQueue {
     target: Arc<dyn SyncTarget>,
     /// See [`SyncQueue::key`].
     key: Arc<str>,
+    /// Where the rider is: platforms give the time of a ride by the clock on the wall.
+    zone: TimeZone,
     running: Arc<Mutex<()>>,
 }
 
@@ -177,20 +204,32 @@ struct Job {
 enum Task {
     Ride {
         name: String,
-        note: String,
+        note: Option<String>,
         dir: RideDir,
         session: Option<String>,
+        date: Date,
     },
     Session {
         session: PlannedSession,
     },
     Delete,
+    /// What the rider says of a ride that is there.
+    Annotate {
+        remote_id: String,
+        said: Annotations,
+    },
     /// There is nothing to be sent.
     Nothing,
 }
 
 enum Sent {
     Ride(SentRide),
+    /// It was there already, and nothing was sent.
+    Found(Found),
+    /// The rider has thought better of it before it was sent.
+    Unwanted,
+    /// What is now known of what the platform was told of a ride.
+    Annotated(ToldAnnotations),
     Session(Box<Agreed>, RemoteSession),
     Deleted,
     /// It is different there, and nothing was done. What it is called there.
@@ -209,8 +248,15 @@ impl SyncQueue {
             store,
             target,
             key: key.into(),
+            zone: TimeZone::system(),
             running: Arc::default(),
         }
+    }
+
+    /// The same for a rider who is somewhere else than this computer thinks.
+    #[must_use]
+    pub fn in_zone(self, zone: TimeZone) -> Self {
+        Self { zone, ..self }
     }
 
     /// What its states are stored under ([`SyncState::target`]): the platform, and the
@@ -250,7 +296,7 @@ impl SyncQueue {
                 return Ok(false);
             }
             let mut state = self.state(writer, EntityLink::Ride(ride))?;
-            if state.last_sync.is_some() {
+            if state.last_sync.is_some() || is_found(&state) {
                 return Ok(true);
             }
             // Known from the ride's own files, if the database was made anew.
@@ -259,6 +305,7 @@ impl SyncQueue {
                 state.last_sync = Some(upload.at);
                 state.pending = None;
                 state.last_error = None;
+                self.note_annotations(writer, &mut state)?;
                 writer.set_sync_state(state)?;
                 return Ok(true);
             }
@@ -280,10 +327,16 @@ impl SyncQueue {
         self.store.write(|writer| {
             writer.get(ride)?;
             let mut state = self.state(writer, EntityLink::Ride(ride))?;
-            state.remote_id = Some(remote_id.to_owned());
-            state.last_sync = Some(writer.now());
-            state.pending = None;
-            state.last_error = None;
+            // One that is there under another name keeps it: this is a second copy.
+            if state.last_sync.is_some() || is_found(&state) {
+                return Ok(());
+            }
+            let found = Found {
+                remote_id: remote_id.to_owned(),
+                is_named: false,
+            };
+            self.is_there(writer, &mut state, found, false);
+            self.note_annotations(writer, &mut state)?;
             writer.set_sync_state(state)?;
             Ok(())
         })
@@ -318,7 +371,7 @@ impl SyncQueue {
             if matches!(entity, EntityLink::Session(_)) && is_there {
                 return enqueue(writer, state, SyncOperation::Remove);
             }
-            if state.last_sync.is_none() {
+            if state.last_sync.is_none() && !is_found(&state) {
                 return writer.delete(record.id);
             }
             state.pending = None;
@@ -444,6 +497,7 @@ impl SyncQueue {
                 remote_id: None,
                 content_hash: None,
                 last_sync: None,
+                told: None,
                 pending: None,
                 last_error: None,
             },
@@ -481,7 +535,8 @@ impl SyncQueue {
         };
         // What of ours is there, read once if it is asked.
         let mut entries: Option<Vec<RemoteSession>> = None;
-        for waiting in waiting()? {
+        let mut work: VecDeque<_> = waiting()?.into();
+        while let Some(waiting) = work.pop_front() {
             if !is_wanted(waiting.data.entity) {
                 continue;
             }
@@ -515,7 +570,8 @@ impl SyncQueue {
                     None
                 }
             };
-            match self.finish(&job, result)? {
+            let outcome = self.finish(&job, result)?;
+            match outcome {
                 Outcome::Done => report.done += 1,
                 Outcome::Refused => report.refused += 1,
                 Outcome::Held => report.held += 1,
@@ -524,6 +580,14 @@ impl SyncQueue {
             if halt.is_some() {
                 report.halt = halt;
                 break;
+            }
+            // A ride that has just been found or sent may have how it felt to follow.
+            if outcome == Outcome::Done && matches!(job.task, Task::Ride { .. }) {
+                let entity = job.state.entity;
+                let state = self.store.read(|r| r.sync_state(self.key(), entity))?;
+                if let Some(state) = state.filter(|state| state.data.pending.is_some()) {
+                    work.push_front(state);
+                }
             }
         }
         report.next = waiting()?
@@ -586,11 +650,27 @@ impl SyncQueue {
                 }
                 return Ok(None);
             }
+            // A ride deleted here: nothing more is said of it there.
+            if let EntityLink::Ride(id) = state.entity
+                && is_annotating(&state)
+                && writer.find(id)?.is_none()
+            {
+                state.pending = None;
+                writer.set_sync_state(state)?;
+                return Ok(None);
+            }
+            let Some(pending) = &mut state.pending else {
+                return Ok(None);
+            };
             let is_first = pending.attempts == 0;
             let operation = pending.operation;
             pending.attempts += 1;
             pending.not_before = None;
             let task = self.task(writer, &state, operation)?;
+            if let Task::Ride { note, .. } = &task {
+                // If the answer is lost, this tells that what is there is from here.
+                describing(&mut state, note.as_deref());
+            }
             if let Task::Session { session } = &task
                 && is_first
                 && state.remote_id.is_none()
@@ -618,6 +698,15 @@ impl SyncQueue {
                 },
                 None => Task::Nothing,
             },
+            (EntityLink::Ride(id), SyncOperation::Annotate) => {
+                match (reader.find(id)?, &state.remote_id) {
+                    (Some(ride), Some(remote_id)) => Task::Annotate {
+                        remote_id: remote_id.clone(),
+                        said: said_of(state, &ride.data.annotations),
+                    },
+                    _ => Task::Nothing,
+                }
+            }
             (EntityLink::Ride(id), SyncOperation::Push) => match reader.find(id)? {
                 Some(ride) => {
                     let session = reader.session_of_ride(id)?;
@@ -629,8 +718,9 @@ impl SyncQueue {
                         None => None,
                     };
                     Task::Ride {
+                        date: ride.data.facts.date,
                         name: ride.data.title().to_owned(),
-                        note: ride.data.annotations.note.clone(),
+                        note: description_of(&ride.data.annotations),
                         dir: self.store.ride_dir(&ride.data),
                         session: session.and_then(|state| state.data.remote_id),
                     }
@@ -663,6 +753,29 @@ impl SyncQueue {
         Ok(entries.iter().find(is_it).cloned())
     }
 
+    /// What makes it needless to send a ride: it is there already, or it is not wanted any
+    /// more by the time that is known.
+    fn look_for_ride(&self, job: &Job, date: Date) -> Result<Option<Sent>, PlatformError> {
+        let (EntityLink::Ride(id), Some(source)) =
+            (job.state.entity, self.target.activity_source())
+        else {
+            return Ok(None);
+        };
+        // Its day may be another there.
+        let (first, last) = (date.saturating_sub(1.day()), date.saturating_add(1.day()));
+        let theirs = source.activities(first, last)?;
+        let looked = self.store.read(|reader| {
+            let state = self.state(reader, job.state.entity)?;
+            if state.pending.is_none() {
+                return Ok(Some(Sent::Unwanted));
+            }
+            let mut found = self.found_rides(reader, &theirs, (first, last))?;
+            Ok(found.remove(&id).map(Sent::Found))
+        });
+        // What cannot be read here is no reason to send a ride a second time.
+        looked.map_err(|error| PlatformError::NotUnderstood(error.to_string()))
+    }
+
     fn carry_out(
         &self,
         job: &Job,
@@ -675,6 +788,7 @@ impl SyncQueue {
                 note,
                 dir,
                 session,
+                date,
             } => {
                 // It may wait since before that was known of it.
                 if self.is_from_there(dir) {
@@ -687,10 +801,13 @@ impl SyncQueue {
                 let ride = RideUpload {
                     external_id: &external_id,
                     name,
-                    description: note,
+                    description: note.as_deref().unwrap_or_default(),
                     file: &file,
                     session: session.as_deref(),
                 };
+                if let Some(needless) = self.look_for_ride(job, *date)? {
+                    return Ok(needless);
+                }
                 self.target.push_ride(&ride).map(Sent::Ride)
             }
             Task::Session { session } => {
@@ -733,6 +850,9 @@ impl SyncQueue {
                 };
                 self.target.delete_session(&session).map(|()| Sent::Deleted)
             }
+            Task::Annotate { remote_id, said } => self
+                .annotate(&job.state, remote_id, said)
+                .map(Sent::Annotated),
             Task::Nothing => Ok(Sent::Deleted),
         }
     }
@@ -779,10 +899,39 @@ impl SyncQueue {
                     state.last_sync = None;
                     Outcome::Done
                 }
+                Ok(Sent::Unwanted) => return Ok(Outcome::Done),
+                Ok(Sent::Found(found)) => {
+                    // He has said meanwhile that it is not to go there: that stays said.
+                    if !is_changed_mind {
+                        // This attempt is counted already.
+                        let was_tried = job.state.pending.as_ref().is_some_and(|p| p.attempts > 1);
+                        self.is_there(writer, &mut state, found, was_tried);
+                        self.note_annotations(writer, &mut state)?;
+                    }
+                    Outcome::Done
+                }
                 Ok(Sent::Ride(sent)) => {
+                    described(&mut state, sent.was_known);
                     state.remote_id = sent.id;
                     state.last_sync = Some(now);
                     state.pending = None;
+                    state.last_error = None;
+                    self.note_annotations(writer, &mut state)?;
+                    Outcome::Done
+                }
+                Ok(Sent::Annotated(told)) => {
+                    // Said otherwise while it was under way: still to be sent.
+                    if let (EntityLink::Ride(id), Task::Annotate { said, .. }) =
+                        (state.entity, &job.task)
+                    {
+                        let now_said = writer
+                            .find(id)?
+                            .map(|r| said_of(&state, &r.data.annotations));
+                        if !now_said.is_some_and(|now| has_news_since(&told, said, &now)) {
+                            state.pending = None;
+                        }
+                    }
+                    state.told = Some(told).filter(|told| *told != ToldAnnotations::default());
                     Outcome::Done
                 }
                 Ok(Sent::Session(agreed, remote)) => {
@@ -800,6 +949,11 @@ impl SyncQueue {
                     state.content_hash = Some(agreed.to_string());
                     state.last_sync = Some(now);
                     Outcome::Done
+                }
+                Err(error) if matches!(job.task, Task::Annotate { .. }) => {
+                    let outcome = fail_annotating(&mut state, &error, now);
+                    writer.set_sync_state(state)?;
+                    return Ok(outcome);
                 }
                 Err(error) => {
                     let outcome = fail(&mut state, &error, now);
@@ -913,6 +1067,26 @@ fn fail(state: &mut SyncState, error: &PlatformError, now: Timestamp) -> Outcome
     };
     pending.not_before = now.checked_add(wait).ok();
     Outcome::Failed
+}
+
+/// As [`fail`], for what is said of a ride. A ride that is not found is tried once more,
+/// a minute later: one that has just been uploaded may not be there to be read yet. What
+/// is given up is noted with what was told, not as a failure of the ride.
+fn fail_annotating(state: &mut SyncState, error: &PlatformError, now: Timestamp) -> Outcome {
+    if let Some(pending) = &mut state.pending
+        && *error == PlatformError::NotFound
+        && pending.attempts < 2
+    {
+        state.last_error = Some(error.to_string());
+        pending.not_before = now.checked_add(FIRST_WAIT).ok();
+        return Outcome::Failed;
+    }
+    let outcome = fail(state, error, now);
+    if outcome == Outcome::Refused {
+        let told = state.told.get_or_insert_default();
+        told.refused = state.last_error.take();
+    }
+    outcome
 }
 
 /// Puts an operation in place of the one that waits, if any. It keeps its place in the

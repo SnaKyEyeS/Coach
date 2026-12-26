@@ -9,6 +9,8 @@
 //!   between the rider and the brake.
 //! - The rider makes a constant power as long as the torque is within his strength and
 //!   the legs do not spin faster than they can.
+//! - There is a freewheel: legs that give nothing stand still, and the wheel runs on until the
+//!   brake has stopped it. When they push again they are at its speed at once.
 //!
 //! Not modelled: how a real trainer regulates its brake, what it does with rolling
 //! resistance and wind (some may ignore them), an inertia that it simulates, the noise
@@ -78,6 +80,8 @@ pub struct RoadPlant {
     force: f64,
     /// Of the rider now, in watts.
     power: f64,
+    /// Time that has passed and was less than a step, in seconds.
+    left: f64,
 }
 
 impl RoadPlant {
@@ -88,8 +92,18 @@ impl RoadPlant {
             speed: f64::from(cadence.0) / 60.0 * config.development,
             force: config.friction,
             power: 0.0,
+            left: 0.0,
             road: SimulationParameters::default(),
             config,
+        }
+    }
+
+    /// A wheel that turns at this speed already, on a level road.
+    #[must_use]
+    pub fn rolling(config: RoadPlantConfig, speed: MetresPerSecond) -> Self {
+        Self {
+            speed: speed.0.into(),
+            ..Self::new(config, Rpm(0.0))
         }
     }
 
@@ -105,29 +119,39 @@ impl RoadPlant {
             grade: GradePercent(self.road.grade.0.min(config.steepest as f32)),
             ..self.road
         };
-        for _ in 0..(seconds / STEP).round() as u32 {
+        self.left += seconds;
+        let steps = (self.left / STEP).round();
+        self.left -= steps * STEP;
+        for _ in 0..steps as u32 {
             let aim = (config.gain * force(&road, self.speed, config.mass)).max(config.friction);
             self.force += (aim - self.force) * (1.0 - (-STEP / config.lag).exp());
             let turning = core::f64::consts::TAU / config.development;
             let strongest = config.strength * turning;
+            let able = strongest.min(config.power / self.speed.max(0.1));
+            // Legs that cannot turn faster give no more than keeps the wheel at its speed.
             let push = if self.cadence_rpm() >= config.fastest {
-                strongest.min(self.force)
+                able.min(self.force)
             } else {
-                strongest.min(config.power / self.speed.max(0.1))
+                able
             };
             self.power = push * self.speed;
             self.speed = (self.speed + (push - self.force) / config.flywheel * STEP).max(0.0);
         }
     }
 
+    /// Of cranks that drive the wheel.
     fn cadence_rpm(&self) -> f64 {
         self.speed / self.config.development * 60.0
     }
 
-    /// The cadence.
+    /// The cadence; none of legs that rest.
     #[must_use]
     pub fn cadence(&self) -> Rpm {
-        Rpm(self.cadence_rpm() as f32)
+        if self.config.power > 0.0 {
+            Rpm(self.cadence_rpm() as f32)
+        } else {
+            Rpm(0.0)
+        }
     }
 
     /// The power at the pedals.
@@ -192,4 +216,69 @@ pub fn shelter_in_a_bunch(seconds: u32, seed: u64) -> PlayedShelter {
         points.push((at, BEHIND));
     }
     PlayedShelter::new(points)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever the cadence, the legs give no more than their power, and nothing while they rest.
+    #[test]
+    fn legs_give_no_more_than_they_have() {
+        let road = SimulationParameters {
+            grade: GradePercent(3.0),
+            wind_resistance: 0.4,
+            ..SimulationParameters::default()
+        };
+        for power in [0.0, 100.0, 400.0] {
+            let config = RoadPlantConfig {
+                power,
+                strength: 200.0,
+                ..RoadPlantConfig::default()
+            };
+            // Turned faster than the legs can.
+            let mut plant = RoadPlant::new(config, Rpm(150.0));
+            plant.simulate(road);
+            // The brake takes a moment to follow.
+            plant.advance(2.0);
+            let mut before = plant.speed().0;
+            for _ in 0..10 {
+                plant.advance(0.1);
+                assert!(
+                    f64::from(plant.power().0) <= power + 1.0,
+                    "{:?}",
+                    plant.power()
+                );
+                assert!(plant.speed().0 < before, "it slows down");
+                before = plant.speed().0;
+            }
+        }
+    }
+
+    /// Legs that rest stand still while the wheel runs on, and slows down by its road.
+    #[test]
+    fn the_wheel_runs_on_without_the_legs() {
+        let mut plant = RoadPlant::new(RoadPlantConfig::default(), Rpm(88.0));
+        plant.advance(5.0);
+        let before = plant.speed().0;
+        plant.config.power = 0.0;
+        plant.advance(5.0);
+        assert_eq!(plant.cadence(), Rpm(0.0));
+        assert!(
+            (0.8..1.0).contains(&(plant.speed().0 / before)),
+            "{:?}",
+            plant.speed()
+        );
+        plant.simulate(SimulationParameters {
+            grade: GradePercent(8.0),
+            ..SimulationParameters::default()
+        });
+        plant.advance(15.0);
+        assert_eq!(plant.speed(), MetresPerSecond(0.0));
+
+        let mut plant = RoadPlant::rolling(RoadPlantConfig::default(), MetresPerSecond(9.0));
+        assert_eq!(plant.speed(), MetresPerSecond(9.0));
+        plant.advance(0.1);
+        assert!((plant.cadence().0 - 72.0).abs() < 1.0);
+    }
 }

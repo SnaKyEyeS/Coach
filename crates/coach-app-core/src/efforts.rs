@@ -21,6 +21,7 @@ use coach_record::journal::{StepRecord, TargetRecord, WorkoutRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::view::adherence::tolerance;
+use crate::view::format::{self, whole};
 use crate::wire::Span;
 
 /// The first zone whose steps are efforts, counted from 0.
@@ -66,6 +67,15 @@ pub struct Effort {
     /// Share of the time ridden with the power on target, 0 to 1; none without a
     /// target.
     pub on_target: Option<f64>,
+    /// Its name and how long it was ridden: "Sweet spot 1 · 10:08", or "Sweet spot 3 · not
+    /// ridden".
+    pub head_text: String,
+    /// Its average power in words: "171 W".
+    pub average_power_text: Option<String>,
+    /// What was asked: "target 171 W", "target 165–175 W".
+    pub target_text: Option<String>,
+    /// Its average heart rate in words: "162 bpm average".
+    pub average_heart_rate_text: Option<String>,
 }
 
 /// An effort that was not planned.
@@ -87,6 +97,14 @@ pub struct UnplannedEffort {
     pub max_heart_rate: Option<f64>,
     /// Average cadence.
     pub average_cadence: Option<f64>,
+    /// Its name and its length: "Sprint · 0:14".
+    pub head_text: String,
+    /// Its average power in words: "320 W".
+    pub average_power_text: String,
+    /// Its highest power: "max 410 W".
+    pub max_power_text: String,
+    /// What was asked meanwhile, and the highest heart rate: "asked: 95 W · 171 bpm".
+    pub facts_text: String,
 }
 
 /// One second of a ride and the step of the workout it belongs to.
@@ -185,17 +203,34 @@ fn of_steps(
     let powers = planned.iter().filter_map(|step| power(step.target));
     let length = Duration::from_millis(planned.iter().map(|step| step.duration_ms).sum());
     let time = Duration::from_secs(ridden.len() as u64);
+    let target_w = powers.fold(None, |range: Option<(f64, f64)>, (low, _, high)| {
+        Some(range.map_or((low, high), |(l, h)| (l.min(low), h.max(high))))
+    });
+    let (average_power_w, average_heart_rate) = (average(|s| s.power), average(|s| s.heart_rate));
     Effort {
+        head_text: if ridden.is_empty() {
+            format!("{name} · not ridden")
+        } else {
+            format!("{name} · {}", Span::ridden(time).text)
+        },
+        average_power_text: average_power_w.map(format::power),
+        target_text: target_w.map(|(low, high)| {
+            let (low, high) = (whole(low), whole(high));
+            match low == high {
+                true => format!("target {low} W"),
+                false => format!("target {low}–{high} W"),
+            }
+        }),
+        average_heart_rate_text: average_heart_rate
+            .map(|bpm| format!("{} average", format::heart_rate(bpm))),
         name,
         start_s: ridden.first().map(|(at, _)| *at as f64),
         ridden: Span::ridden(time),
         is_completed: time.as_secs_f64() >= length.as_secs_f64() * COMPLETED,
         planned: Span::ridden(length),
-        target_w: powers.fold(None, |range: Option<(f64, f64)>, (low, _, high)| {
-            Some(range.map_or((low, high), |(l, h)| (l.min(low), h.max(high))))
-        }),
-        average_power_w: average(|s| s.power),
-        average_heart_rate: average(|s| s.heart_rate),
+        target_w,
+        average_power_w,
+        average_heart_rate,
         max_heart_rate: ridden
             .iter()
             .filter_map(|(_, (_, s))| s.heart_rate)
@@ -252,18 +287,31 @@ pub(crate) fn unplanned(
                 "Effort"
             };
             let powers = of(range.clone(), |s| s.power);
+            let name = if is_one {
+                name.to_owned()
+            } else {
+                format!("{name} {number}")
+            };
+            let ridden = Span::ridden(Duration::from_secs(range.len() as u64));
+            let target_w = mean(&of(range.clone(), |s| s.target))?;
+            let average_power_w = mean(&powers)?;
+            let max_power_w = highest(powers)?;
+            let max_heart_rate =
+                highest(of(range.start..range.end + HEART_LAG_S, |s| s.heart_rate));
+            let facts = std::iter::once(format!("asked: {}", format::power(target_w)))
+                .chain(max_heart_rate.map(format::heart_rate));
             Some(UnplannedEffort {
-                name: if is_one {
-                    name.to_owned()
-                } else {
-                    format!("{name} {number}")
-                },
+                head_text: format!("{name} · {}", ridden.text),
+                average_power_text: format::power(average_power_w),
+                max_power_text: format!("max {}", format::power(max_power_w)),
+                facts_text: facts.collect::<Vec<_>>().join(" · "),
+                name,
                 start_s: range.start as f64,
-                ridden: Span::ridden(Duration::from_secs(range.len() as u64)),
-                target_w: mean(&of(range.clone(), |s| s.target))?,
-                average_power_w: mean(&powers)?,
-                max_power_w: highest(powers)?,
-                max_heart_rate: highest(of(range.start..range.end + HEART_LAG_S, |s| s.heart_rate)),
+                ridden,
+                target_w,
+                average_power_w,
+                max_power_w,
+                max_heart_rate,
                 average_cadence: mean(&of(range, |s| s.cadence)),
             })
         })

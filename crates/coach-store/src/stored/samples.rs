@@ -8,19 +8,39 @@ use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
-    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp,
-    LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile, PlanSession,
-    PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal,
-    ProposalStatus, Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus,
-    SettingChange, Sex, Source, Speaker, SyncOperation, SyncState, WorkoutOrigin, WorkoutRef,
-    ZoneBasis,
+    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, KeptAttack,
+    KeptBot, LastRace, LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile,
+    PlanSession, PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry,
+    ProfileValue, Proposal, ProposalStatus, RaceFacts, Reversal, Ride, RideAnnotations, RideBar,
+    RideFacts, RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation,
+    SyncState, Told, ToldAnnotations, WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
+use coach_core::race::plan::{Attack, AttackStart, Style};
+use coach_core::race::presets::{FieldLevel, Preset, Temper};
 use coach_core::sample::Capability;
 use coach_core::workout::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
 use jiff::Timestamp;
 use jiff::civil::date;
 
 use crate::{Entity, Error, Writer};
+
+/// What a platform was told of a ride, with a value in every place.
+fn told() -> ToldAnnotations {
+    fn all<T: Clone>(value: T) -> Told<T> {
+        Told {
+            sent: Some(value.clone()),
+            sending: Some(value.clone()),
+            settled: Some(value.clone()),
+            theirs: Some(value),
+        }
+    }
+    ToldAnnotations {
+        feel: all(2),
+        exertion: all(7),
+        note: all("Legs fine.".to_owned()),
+        refused: Some("Not this one.".to_owned()),
+    }
+}
 
 /// When all of it was written: 2026-12-24T18:00:00Z.
 pub(super) fn now() -> Timestamp {
@@ -39,6 +59,43 @@ fn put<T: Entity>(
 ) -> Result<(), Error> {
     writer.create_as(id::<T>(name), source, data)?;
     Ok(())
+}
+
+/// A race with riders of every style and every start of an attack.
+pub(super) fn last_race() -> LastRace {
+    let starts = [
+        AttackStart::DistanceM(9000.0),
+        AttackStart::BeforeFinishM(2400.0),
+        AttackStart::Climb(3),
+    ];
+    let attacks = starts.iter().zip(3..).map(|(start, number)| KeptAttack {
+        id: format!("a{number}"),
+        attack: Attack {
+            start: *start,
+            strength_percent_own_ftp: 160.0,
+            duration_s: 45,
+        },
+    });
+    let mut attacks: Vec<KeptAttack> = attacks.collect();
+    let bots = Style::ALL.iter().zip(1..).map(|(style, number)| KeptBot {
+        id: format!("r2-{number}"),
+        name: style.label().to_owned(),
+        level_percent: 90.0 + f64::from(number),
+        mass_kg: Some(55.0),
+        style: *style,
+        attacks: core::mem::take(&mut attacks),
+    });
+    LastRace {
+        preset: Preset {
+            level: FieldLevel::Even,
+            temper: Temper::Mixed,
+        },
+        is_customized: true,
+        seed: 7,
+        laps: 3,
+        last_number: 5,
+        bots: bots.collect(),
+    }
 }
 
 /// A variant that is new does not compile here: put one into the samples, then name it.
@@ -292,6 +349,11 @@ fn ride(origin: RideOrigin, directory: &str) -> Ride {
             }],
             ftp_w: 190,
             weight_kg: Some(60.0),
+            race: Some(RaceFacts {
+                rank: 7,
+                riders: 12,
+                is_finished: true,
+            }),
         },
         annotations: RideAnnotations {
             title: Some("Before dinner".to_owned()),
@@ -464,6 +526,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
                 chainrings: vec![34, 50],
                 sprockets: vec![11, 13, 15, 17, 19, 21, 24, 28],
             }),
+            on_trainer: None,
             is_default: true,
         },
     )?;
@@ -578,9 +641,13 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
     for (index, (entity, operation)) in links
         .into_iter()
         .zip(
-            [SyncOperation::Push, SyncOperation::Remove]
-                .into_iter()
-                .cycle(),
+            [
+                SyncOperation::Push,
+                SyncOperation::Remove,
+                SyncOperation::Annotate,
+            ]
+            .into_iter()
+            .cycle(),
         )
         .enumerate()
     {
@@ -590,6 +657,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
             remote_id: Some("42".to_owned()),
             content_hash: Some("abc".to_owned()),
             last_sync: Some(now()),
+            told: Some(told()),
             pending: Some(PendingOperation {
                 operation,
                 since: now(),
@@ -600,6 +668,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         };
         put(writer, &format!("sync {index}"), App, state)?;
     }
+    put(writer, "last race", User, last_race())?;
     for spec in settings::ALL {
         writer.set_setting(User, spec.key, &spec.default_value())?;
     }

@@ -21,8 +21,6 @@ func compose() -> Control:
 	var narrow := layout_key() == "narrow"
 	var title := UI.label("Rider", "H2")
 	var left := UI.vbox(20, [title, _body(rider), _power(rider), _heart(rider)])
-	if not rider.get("past_tests", []).is_empty():
-		left.add_child(_tests(rider.past_tests))
 	var right := UI.vbox(16)
 	for proposal in core.object("proposals").get("pending", []):
 		if _about_profile(proposal):
@@ -148,30 +146,25 @@ func _body(rider: Dictionary) -> Control:
 
 
 func _power(rider: Dictionary) -> Control:
-	var ftp: Variant = _figure(rider, "ftp_w")
-	var lines := PackedStringArray()
-	if ftp:
-		var line := "Set on %s." % Format.date(ftp.from)
-		if rider.get("next_test"):
-			line += " Next test planned %s." % rider.next_test.day
-		lines.append(line)
-	if rider.get("watts_per_kg") != null:
-		lines.append("%s W/kg" % Format.one_decimal(rider.watts_per_kg))
 	var words := UI.vbox(6)
 	words.alignment = BoxContainer.ALIGNMENT_END
-	for line in lines:
-		words.add_child(UI.paragraph(line, "Muted", 1.45))
+	for line in ["ftp_text", "watts_per_kg_text"]:
+		if rider.get(line) != null:
+			words.add_child(UI.paragraph(str(rider[line]), "Muted", 1.45))
 	var field := _field(rider, "FTP · W", "ftp_w")
 	field.size_flags_stretch_ratio = 1.0
 	UI.expand(words, 3.0)
 	var row := UI.hbox(16, [field, words])
+	var test: Variant = rider.get("test_offer")
+	if test is Dictionary:
+		var way := UI.button(str(test.label), "", _take_test.bind(test.command), 32)
+		way.disabled = test.refused_text != null
+		way.tooltip_text = Format.text(test, "refused_text")
+		way.size_flags_vertical = Control.SIZE_SHRINK_END
+		row.add_child(way)
 	var parts: Array = [row]
-	if not ftp:
-		for test: Dictionary in rider.get("tests", []):
-			if test.protocol == "ramp" and test.get("unavailable") == null:
-				var ride := UI.button("Ride the ramp test", "", _ride_test.bind("ramp"))
-				parts.append(UI.vbox(8, [UI.paragraph("Not known? The ramp test measures it (%s)." % Format.span(test.get("duration")), "Muted"),
-					UI.hbox(0, [ride])]))
+	if test is Dictionary and Format.text(test, "about_text"):
+		parts.append(UI.paragraph(Format.text(test, "about_text"), "Muted"))
 	var zones: Array = rider.get("power_zones", [])
 	if not zones.is_empty():
 		var bar := UI.hbox(3)
@@ -189,8 +182,9 @@ func _power(rider: Dictionary) -> Control:
 	return UI.card("Power", parts, 14, "CardRoomy")
 
 
-func _ride_test(protocol: String) -> void:
-	var result: Dictionary = await core.act("choose", {"ride": {"ftp_test": protocol}})
+## To the page of the tests, which is the page before riding one.
+func _take_test(command: Variant) -> void:
+	var result: Dictionary = await core.send(command)
 	if result.get("ok", false):
 		shell.go("start")
 
@@ -203,31 +197,13 @@ func _heart(rider: Dictionary) -> Control:
 	])], 14, "CardRoomy")
 
 
-## The tests ridden, the latest first, as the core words them.
-func _tests(tests: Array) -> Control:
-	var list := UI.vbox(10)
-	for test in tests:
-		var found := Format.text(test, "proposed")
-		if found.is_empty() and test.get("result"):
-			found = "FTP " + Format.whole(test.result.ftp_w, "W")
-		var words := PackedStringArray()
-		for piece in [str(test.name), found, Format.text(test, "outcome")]:
-			if piece:
-				words.append(piece)
-		var day := UI.label(str(test.day), "Muted")
-		day.custom_minimum_size.x = 140
-		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		list.add_child(UI.hbox(12, [day, UI.expand(UI.paragraph(" · ".join(words), "", 1.4))]))
-	return UI.card("Past tests", [list], 14, "CardRoomy")
-
-
 func _history(rider: Dictionary) -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	for item in rider.get("history", []):
-		var day := UI.label(Format.date(item.entry.from), "Muted")
+		var day := UI.label(str(item.from_text), "Muted")
 		day.custom_minimum_size.x = 96
 		day.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		grid.add_child(day)

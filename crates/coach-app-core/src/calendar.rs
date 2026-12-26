@@ -21,7 +21,8 @@ use crate::prepare::RideChoice;
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
-use crate::view::format::{day, distance, heart_rate, power, whole};
+use crate::ride::race_text;
+use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
 
@@ -158,6 +159,12 @@ pub struct WeekTotals {
     pub planned_load: f64,
     /// That in words.
     pub planned_load_text: String,
+    /// What stands first beside the week: the time ridden, or before that the time planned.
+    /// None for a week with neither.
+    pub headline_text: Option<String>,
+    /// What stands under it, a line each: "Load 212", "87 km"; in the week of today how much
+    /// was planned instead of the distance: "of 6 h 00 planned".
+    pub detail_texts: Vec<String>,
 }
 
 /// A day.
@@ -175,6 +182,8 @@ pub struct Day {
     pub is_past: bool,
     /// It is of the month that is shown, and not of one beside it.
     pub is_in_month: bool,
+    /// What to say where there is nothing planned nor ridden: "Rest". None if there is.
+    pub empty_text: Option<String>,
     /// What was planned and ridden, in this order: planned sessions, with the ride
     /// that fulfilled them, then other rides.
     pub cards: Vec<CalendarCard>,
@@ -257,13 +266,19 @@ pub struct CalendarCard {
     pub title: String,
     /// The numbers: of the ride if there is one, else of the plan.
     pub numbers: CardNumbers,
+    /// The load with its name: "Load 66", or "Est. load 72" of what is not ridden yet.
+    pub load_label: Option<String>,
+    /// It in a line: "Fri 25 Dec 2026 · 1 h 10 · estimated load 72", and where it stands
+    /// unless it is planned and to come.
+    pub facts_text: String,
     /// What was planned, for a ride that fulfilled a session.
     pub planned: Option<CardNumbers>,
     /// The small picture: a ride's as it was ridden, a session's as planned.
     pub blocks: Arc<[Block]>,
     /// Notes on the session.
     pub notes: String,
-    /// What to say about it: its notes, or without any its workout in a sentence.
+    /// What to say about it: its notes, or without any its workout in a sentence; of a race with
+    /// a name of its own what came of it.
     pub description: String,
     /// The day it was first planned for, if it was moved.
     pub moved_from: Option<Date>,
@@ -311,11 +326,16 @@ pub struct NextSession {
     pub day: String,
     /// The same.
     pub date_text: String,
+    /// What it is: "Today's session", "Next session · Fri 25 Dec".
+    pub heading_text: String,
+    /// It in a line: its length, the first line of what is said about it, its load.
+    pub facts_text: String,
     /// Its name.
     pub title: String,
     /// Notes on it.
     pub notes: String,
-    /// What to say about it: its notes, or without any its workout in a sentence.
+    /// What to say about it: its notes, or without any its workout in a sentence; of a race with
+    /// a name of its own what came of it.
     pub description: String,
     /// Its planned length.
     pub duration: Option<Span>,
@@ -333,6 +353,32 @@ pub(crate) fn describe(notes: &str, workout: Option<&WorkoutPreview>) -> String 
 
 fn seconds(seconds: u32) -> Duration {
     Duration::from_secs(seconds.into())
+}
+
+/// The load of something that is not ridden yet, in a line of facts.
+pub(crate) fn estimated(load: f64) -> String {
+    format!("estimated load {}", whole(load))
+}
+
+/// The load with its name, and the line about a card.
+fn card_texts(date: Date, status: CardStatus, numbers: &CardNumbers) -> (Option<String>, String) {
+    let is_ridden = matches!(status, CardStatus::Done | CardStatus::Unplanned);
+    let load = numbers.load_text.as_ref();
+    let label = load.map(|load| match is_ridden {
+        true => format!("Load {load}"),
+        false => format!("Est. load {load}"),
+    });
+    let facts = [
+        Some(day_of_year(date)),
+        numbers.duration.as_ref().map(|span| span.text.clone()),
+        load.map(|load| match is_ridden {
+            true => format!("load {load}"),
+            false => format!("estimated load {load}"),
+        }),
+        (status != CardStatus::Planned).then(|| status.label().to_owned()),
+    ];
+    let facts: Vec<String> = facts.into_iter().flatten().collect();
+    (label, facts.join(" · "))
 }
 
 pub(crate) fn ride_numbers(facts: &RideFacts) -> CardNumbers {
@@ -382,6 +428,7 @@ pub(crate) fn ride_blocks(facts: &RideFacts, rider: &Rider) -> Arc<[Block]> {
             duration: seconds(bar.seconds),
             watts: bar.watts.map(|watts| (watts, watts)),
             is_free: false,
+            aim_w: None,
         })
         .collect();
     let zones = rider.zones_on(facts.date);
@@ -410,7 +457,11 @@ fn session_card(
         (None, Some(preview)) => Arc::clone(&preview.blocks),
         (None, None) => Arc::default(),
     };
+    let numbers = ride.map_or_else(|| planned.clone(), |ride| ride_numbers(&ride.data.facts));
+    let (load_label, facts_text) = card_texts(session.date, status, &numbers);
     CalendarCard {
+        load_label,
+        facts_text,
         session: Some(record.id),
         ride: ride.map(|ride| ride.id),
         status,
@@ -425,7 +476,7 @@ fn session_card(
         title: ride
             .and_then(|ride| ride.data.annotations.title.clone())
             .unwrap_or_else(|| session.title.clone()),
-        numbers: ride.map_or_else(|| planned.clone(), |ride| ride_numbers(&ride.data.facts)),
+        numbers,
         planned: ride.map(|_| planned),
         blocks,
         description: describe(&session.notes, preview.as_deref()),
@@ -474,19 +525,29 @@ fn offers(
 
 fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
     let ride = &record.data;
+    let numbers = ride_numbers(&ride.facts);
+    let (load_label, facts_text) = card_texts(ride.facts.date, CardStatus::Unplanned, &numbers);
+    // What came of a race, in the place of a name if he gave it none.
+    let (title, description) = match (&ride.facts.race, &ride.annotations.title) {
+        (Some(race), None) => (race_text(race), String::new()),
+        (Some(race), Some(title)) => (title.clone(), race_text(race)),
+        (None, _) => (ride.title().to_owned(), String::new()),
+    };
     CalendarCard {
+        load_label,
+        facts_text,
         session: None,
         ride: Some(record.id),
         status: CardStatus::Unplanned,
         status_text: CardStatus::Unplanned.label().to_owned(),
         actions: CardStatus::Unplanned.actions(true),
         offers: offers(CardStatus::Unplanned, None, Some(record.id), ""),
-        title: ride.title().to_owned(),
-        numbers: ride_numbers(&ride.facts),
+        title,
+        numbers,
         planned: None,
         blocks: ride_blocks(&ride.facts, rider),
         notes: String::new(),
-        description: String::new(),
+        description,
         moved_from: None,
         moved_from_date: None,
         moved_from_text: None,
@@ -503,8 +564,25 @@ struct Sums {
 }
 
 impl Sums {
-    fn done(self) -> WeekTotals {
+    /// With its words. `is_now`: it is the week of today, of which some is still to come.
+    fn done(self, is_now: bool) -> WeekTotals {
+        let planned = (!self.planned.is_zero()).then(|| Span::length(self.planned).text);
+        let distance_m = self.totals.done_distance_m;
+        let (headline_text, detail_texts) = if self.done.is_zero() {
+            let below = planned.iter().map(|_| "planned".to_owned()).collect();
+            (planned, below)
+        } else {
+            let load = format!("Load {}", whole(self.totals.done_load));
+            let below = match planned.filter(|_| is_now) {
+                Some(planned) => Some(format!("of {planned} planned")),
+                None => (distance_m > 0.0).then(|| distance(distance_m)),
+            };
+            let time = Span::length(self.done).text;
+            (Some(time), std::iter::once(load).chain(below).collect())
+        };
         WeekTotals {
+            headline_text,
+            detail_texts,
             done_time: Span::length(self.done),
             planned_time: Span::length(self.planned),
             done_load_text: whole(self.totals.done_load),
@@ -545,7 +623,6 @@ fn weeks_of(
     let mut days: BTreeMap<Date, Day> = (0..i64::from(count) * 7)
         .map(|day| {
             let date = monday.saturating_add(day.days());
-            let cards = Vec::new();
             let label = match date.day() {
                 1 => date.strftime("%-d %b").to_string(),
                 day => day.to_string(),
@@ -557,7 +634,8 @@ fn weeks_of(
                 is_today: date == rider.today,
                 is_past: date < rider.today,
                 is_in_month: is_in_month(date),
-                cards,
+                empty_text: None,
+                cards: Vec::new(),
             };
             (date, day)
         })
@@ -598,7 +676,10 @@ fn weeks_of(
             day.cards.push(ride_card(ride, &rider));
         }
     }
-    let mut days = days.into_values();
+    let mut days = days.into_values().map(|day| Day {
+        empty_text: day.cards.is_empty().then(|| "Rest".to_owned()),
+        ..day
+    });
     Ok((0..i64::from(count))
         .map(|week| {
             let monday = monday.saturating_add((week * 7).days());
@@ -606,7 +687,10 @@ fn weeks_of(
                 monday,
                 monday_date: monday,
                 days: days.by_ref().take(7).collect(),
-                totals: totals.remove(&monday).unwrap_or_default().done(),
+                totals: totals
+                    .remove(&monday)
+                    .unwrap_or_default()
+                    .done(monday == self::monday(rider.today)),
             }
         })
         .collect())
@@ -627,13 +711,29 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
             let workout = core.workout_of(&record.data, &rider);
             let workout = workout.map(|workout| core.preview(&workout, &rider.judge()));
             let duration = record.data.planned_duration(rider.protocol);
+            let duration = duration.map(Span::length);
+            let description = describe(&record.data.notes, workout.as_deref());
+            let about = description.lines().next().filter(|line| !line.is_empty());
+            let load = workout.as_ref().and_then(|workout| workout.load);
+            let facts = [
+                duration.as_ref().map(|span| span.text.clone()),
+                about.map(str::to_owned),
+                load.map(estimated),
+            ];
+            let facts: Vec<String> = facts.into_iter().flatten().collect();
             NextSession {
+                heading_text: if record.data.date == today {
+                    "Today's session".to_owned()
+                } else {
+                    format!("Next session · {}", day(record.data.date))
+                },
+                facts_text: facts.join(" · "),
                 id: record.id,
                 date: record.data.date,
                 day: day(record.data.date),
                 date_text: day(record.data.date),
-                duration: duration.map(Span::length),
-                description: describe(&record.data.notes, workout.as_deref()),
+                duration,
+                description,
                 workout,
                 title: record.data.title,
                 notes: record.data.notes,

@@ -18,16 +18,18 @@ mod plan;
 mod plan_file;
 mod profile;
 mod proposal;
+mod race;
 mod record;
 pub mod settings;
 mod sync;
 
 pub use activity::{
-    BestPower, JournalStamp, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin,
+    BestPower, FEELS, JournalStamp, RaceFacts, Ride, RideAnnotations, RideBar, RideFacts,
+    RideOrigin, feel_word,
 };
 pub use chat::{Conversation, LogEntry, Message, Speaker};
 pub use course::CourseInfo;
-pub use gear::{Bike, Device, DeviceRole, Gearing};
+pub use gear::{Bike, Device, DeviceRole, Gearing, TrainerGear};
 pub use id::Id;
 pub use plan::{
     GoalEvent, LibraryWorkout, Phase, Plan, PlannedSession, PlannedTest, PlannedWorkout,
@@ -42,8 +44,9 @@ pub use profile::{
 pub use proposal::{
     Change, Decision, Draft, Fallen, Former, Proposal, ProposalStatus, Reversal, SettingChange,
 };
+pub use race::{KeptAttack, KeptBot, LONGEST_BOT_NAME, LastRace, MOST_ATTACKS, is_name, seen_name};
 pub use record::{EntityLink, Record, Source};
-pub use sync::{PendingOperation, SyncOperation, SyncState};
+pub use sync::{PendingOperation, SyncOperation, SyncState, Told, ToldAnnotations};
 
 /// Longest title or other single line, in characters.
 const LINE: usize = 200;

@@ -11,6 +11,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use coach_core::codec::ftms::ResultCode;
+use coach_core::gears::sim::RoadPlantConfig;
+use coach_core::sample::Capability;
+use coach_core::units::MetresPerSecond;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -23,6 +26,9 @@ use crate::control::Load;
 use crate::zwift::Model;
 use peripheral::Peripheral;
 use rider::Rider;
+
+pub use peripheral::Speedometer;
+pub use rider::Held;
 
 /// Name of the simulated trainer.
 pub const TRAINER: &str = "SIM Trainer";
@@ -161,6 +167,11 @@ impl SimTransport {
         self.with(name, Peripheral::revoke_control);
     }
 
+    /// Test hook: another app takes control, and the trainer does not say so.
+    pub fn take_control_silently(&self, name: &str) {
+        self.with(name, Peripheral::take_control);
+    }
+
     /// Test hook: control point writes are accepted but never answered.
     pub fn silence_control(&self, name: &str, silent: bool) {
         self.with(name, |p| p.silent_control = silent);
@@ -179,6 +190,95 @@ impl SimTransport {
         self.with(name, |p| {
             p.fixed_answers.insert(op_code, result);
         });
+    }
+
+    /// Test hook: what the rider gives on a trainer with one gear while it simulates a road,
+    /// in watts.
+    pub fn set_effort(&self, watts: f64) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        world.rider.set_effort(watts);
+    }
+
+    /// Test hook: the trainer with one gear is this one, and what is said of the rider is so. He
+    /// pushes with his power whatever it holds, also if that is nothing.
+    pub fn set_plant(&self, config: RoadPlantConfig) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        world.rider.pushes_on = true;
+        world.rider.set_plant(config);
+    }
+
+    /// Test hook: another sprocket on the bicycle itself, so many times as hard: the wheel turns
+    /// as before, the legs do not.
+    pub fn shift_the_bicycle(&self, ratio: f64) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        let mut config = world.rider.plant();
+        config.development *= ratio;
+        world.rider.set_plant(config);
+    }
+
+    /// Test hook: the legs turn at this cadence, or more slowly with the wheel, and hardly push:
+    /// the meters say these few watts. Until [`set_cadence`](Self::set_cadence).
+    pub fn pedal_softly(&self, rpm: f64, watts: f64) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        world.rider.pedal_softly(rpm, watts);
+    }
+
+    /// Test hook: the sensors count this cadence, whatever the legs do; none for the true one.
+    pub fn miscount(&self, rpm: Option<f64>) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        world.rider.counted = rpm;
+    }
+
+    /// Test hook: the device does not tell this, or tells it again. The rest goes on. A power
+    /// meter that does not tell the power tells nothing.
+    pub fn hush(&self, name: &str, what: Capability, is_hushed: bool) {
+        self.with(name, |p| {
+            if is_hushed {
+                p.hushed.insert(what);
+            } else {
+                p.hushed.remove(&what);
+            }
+        });
+    }
+
+    /// Test hook: how the trainer tells the speed of its wheel.
+    pub fn set_speedometer(&self, name: &str, speedometer: Speedometer) {
+        self.with(name, |p| p.speedometer = speedometer);
+    }
+
+    /// Test hook: the trainer holds nothing any more, whoever took that off.
+    pub fn drop_load(&self) {
+        let mut world = lock(&self.world);
+        let now = tokio::time::Instant::now();
+        world.rider.advance(now);
+        world.rider.meets(None, now);
+    }
+
+    /// Test hook: everything that the trainer was given to hold so far.
+    #[must_use]
+    pub fn loads(&self) -> Vec<Held> {
+        lock(&self.world).rider.loads.clone()
+    }
+
+    /// Test hook: the power of the legs and their cadence now.
+    #[must_use]
+    pub fn legs(&self) -> (f64, f64) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        (world.rider.power, world.rider.cadence)
+    }
+
+    /// Test hook: how fast the trainer's wheel turns now. It runs on while the legs rest.
+    #[must_use]
+    pub fn wheel_speed(&self) -> MetresPerSecond {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        MetresPerSecond(world.rider.wheel_speed() as f32)
     }
 
     /// Test hook: what the trainer makes the rider push against; `None` when it
@@ -284,6 +384,15 @@ impl SimTransport {
         lock(&self.world)
             .named(name)
             .map(|p| p.control_writes.clone())
+            .unwrap_or_default()
+    }
+
+    /// Test hook: when the trainer was asked for control so far.
+    #[must_use]
+    pub fn asked_for_control(&self, name: &str) -> Vec<tokio::time::Instant> {
+        lock(&self.world)
+            .named(name)
+            .map(|p| p.asked_at.clone())
             .unwrap_or_default()
     }
 

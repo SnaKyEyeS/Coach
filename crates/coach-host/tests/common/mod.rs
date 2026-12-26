@@ -8,7 +8,7 @@ use std::time::Duration;
 use coach_app_core::command::{Answer, Command};
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::{LiveRide, Progress, RideEnd, RideStage};
-use coach_app_core::wire::{Area, AreaState};
+use coach_app_core::wire::{Area, AreaState, Snapshot};
 use coach_core::model::ProfileValue;
 use coach_host::client::Client;
 use coach_host::place::HostAddress;
@@ -20,6 +20,19 @@ use tokio::time::timeout;
 
 /// Longer than anything here should take on a busy machine.
 pub const PATIENCE: Duration = Duration::from_secs(30);
+
+/// Whether a process still runs. One that is gone does not, nor one that has ended and
+/// waits to be collected by whoever started it (a zombie). Asked of `ps`, which Linux and
+/// macOS both have, so that nothing here reads `/proc`.
+pub fn is_running(pid: u32) -> bool {
+    let asked = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&asked.stdout);
+    let state = state.trim();
+    !state.is_empty() && !state.starts_with('Z')
+}
 
 pub async fn soon<T>(what: impl Future<Output = T>) -> T {
     timeout(PATIENCE, what).await.expect("it takes too long")
@@ -122,14 +135,37 @@ impl Raw {
     pub async fn hear(&mut self) -> Option<FromHost> {
         loop {
             let mut line = String::new();
-            // A host that has given up may leave the socket with something unread.
+            // A host that has given up may leave the socket with something unread, or
+            // with a line it had only half sent: one without its end is no message.
             let read = soon(self.reader.read_line(&mut line)).await.unwrap_or(0);
-            if read == 0 {
+            if read == 0 || !line.ends_with('\n') {
                 return None;
             }
             match serde_json::from_str(&line).unwrap() {
                 FromHost::Alive => {}
                 message => return Some(message),
+            }
+        }
+    }
+}
+
+impl Raw {
+    /// The states of just these areas, as they come after a `subscribe` that asks for them.
+    /// What was on its way before that is passed over: the app looks through its data while
+    /// the first clients come, and tells what it finds when it finds it.
+    pub async fn hear_states_of(&mut self, wanted: &[Area]) -> Vec<Snapshot> {
+        loop {
+            match self.hear().await {
+                Some(FromHost::States(states))
+                    if states
+                        .iter()
+                        .map(|s| s.state.area())
+                        .eq(wanted.iter().copied()) =>
+                {
+                    return states;
+                }
+                Some(FromHost::States(_)) => {}
+                other => panic!("no states of {wanted:?}: {other:?}"),
             }
         }
     }

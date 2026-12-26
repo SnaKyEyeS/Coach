@@ -8,7 +8,7 @@ use coach_core::problem::Validate;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::{Area, Error, Writer};
+use crate::{Area, Error, Writer, stored};
 
 /// A type that is stored, each value in a [`Record`].
 pub trait Entity: Validate + Serialize + DeserializeOwned + Clone + PartialEq {
@@ -22,6 +22,12 @@ pub trait Entity: Validate + Serialize + DeserializeOwned + Clone + PartialEq {
     /// What no two of them share, if there is such a thing.
     fn key(&self) -> Option<String> {
         None
+    }
+
+    /// What to tell the rider of one that cannot be read, of which only its key and its
+    /// content as text are there. Unless it says something else, it stays in the data.
+    fn unreadable(key: Option<&str>, data: &str) -> String {
+        stored::describe(Self::NAME, key, data)
     }
 
     /// The other things it names, with the place where it does. They must exist

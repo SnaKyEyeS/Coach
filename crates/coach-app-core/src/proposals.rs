@@ -20,6 +20,7 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan_week::is_about_plan;
 use crate::reply::{Reply, Watch};
+use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
 use crate::view::format::day;
 
@@ -88,6 +89,13 @@ pub struct ProposalCard {
     pub about: Option<EntityLink>,
     /// What a new FTP would mean for some targets.
     pub examples: Vec<TargetExample>,
+    /// The power zones as they would be with a new FTP, in the rows of
+    /// [`RiderState::power_zones`](crate::rider::RiderState::power_zones); empty if it changes
+    /// none.
+    pub power_zones_after: Vec<ZoneRange>,
+    /// What those are, which depends on what became of the proposal: "Zones if you accept".
+    /// None without any.
+    pub power_zones_after_text: Option<String>,
     /// When it is no longer worth deciding on.
     pub expires_at_unix_ms: Option<i64>,
     /// Where it stands.
@@ -316,6 +324,7 @@ pub(crate) fn card(
     let undone_unix_ms = undone_at.map(|at| at.as_millisecond());
     let in_words = |at: Option<i64>| at.map(|at| core.moment_text(at));
     let (about_kind, about_id) = draft.about.map(about).unzip();
+    let power_zones_after = zones_after(&draft.changes, profile);
     ProposalCard {
         made_unix_ms,
         made_text: core.moment_text(made_unix_ms),
@@ -337,10 +346,20 @@ pub(crate) fn card(
         reason: draft.reason.clone(),
         evidence: draft.evidence.clone(),
         about: draft.about,
+        power_zones_after_text: (!power_zones_after.is_empty()).then(|| {
+            let is_in_force = *status == ProposalStatus::Accepted && undone_at.is_none();
+            match status {
+                ProposalStatus::Pending => "Zones if you accept",
+                _ if is_in_force => "Zones with the new FTP",
+                _ => "Zones it would have given",
+            }
+            .to_owned()
+        }),
+        power_zones_after,
         examples: draft
             .changes
             .iter()
-            .flat_map(|change| examples(change, profile))
+            .flat_map(|change| examples(change, profile, before.reversal))
             .collect(),
         expires_at_unix_ms: draft.expires_at.map(|at| at.as_millisecond()),
         status: *status,
@@ -400,7 +419,26 @@ fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
     }
 }
 
-fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
+/// The zones that would follow from a new FTP; empty if none is among the changes.
+fn zones_after(changes: &[Change], profile: &Profile) -> Vec<ZoneRange> {
+    let new_ftp = changes.iter().find_map(|change| match change {
+        Change::SetProfile(entry) => {
+            let field = entry.value.field();
+            matches!(field, ProfileField::Ftp | ProfileField::IndoorFtp).then_some(entry)
+        }
+        _ => None,
+    });
+    let Some(entry) = new_ftp else {
+        return Vec::new();
+    };
+    let mut rider = profile.on(entry.from);
+    rider.set(entry.value.clone());
+    let ftp = rider.ftp_indoors();
+    ftp.map(|ftp| power_zone_ranges(&rider.power_zones, ftp))
+        .unwrap_or_default()
+}
+
+fn examples(change: &Change, profile: &Profile, reversal: &[Reversal]) -> Vec<TargetExample> {
     let Change::SetProfile(entry) = change else {
         return Vec::new();
     };
@@ -408,7 +446,7 @@ fn examples(change: &Change, profile: &Profile) -> Vec<TargetExample> {
         ProfileValue::Ftp(watts) | ProfileValue::IndoorFtp(Some(watts)) => Some(f64::from(*watts)),
         _ => None,
     };
-    let now = before(profile, entry).as_ref().and_then(watts);
+    let now = before(profile, entry, reversal).as_ref().and_then(watts);
     let Some((now, then)) = now.zip(watts(&entry.value)) else {
         return Vec::new();
     };

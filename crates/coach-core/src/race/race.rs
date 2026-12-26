@@ -28,12 +28,13 @@ use super::events::{Event, EventKind, Watch};
 use super::gaps::FirstBy;
 use super::groups::Groups;
 use super::hold::{Hold, Stance};
+use super::lane::{FILE, Lane};
 use super::moves;
 use super::plan::MOST_BOTS;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
-use super::road::{EDGE, FILE, ROWS, Road, digest, files, line_up_m, longest_line_up};
-use super::shelter::{Place, shelter};
+use super::road::{ROWS, Road, digest, files, line_up_m, longest_line_up};
+use super::shelter::{Place, put_in_order, shelter_among};
 use super::sight::{Seen, Sight};
 use crate::course::{AfterTheEnd, Course};
 use crate::physics::{EQUIPMENT_MASS, LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
@@ -75,6 +76,8 @@ pub struct RaceState {
     /// To know the course by.
     course_digest: u64,
     finish_m: f64,
+    /// The width of its road.
+    road_width_m: f64,
     steps: u64,
     is_ended: bool,
     /// Time that has passed since the last step ...
@@ -166,6 +169,7 @@ impl Race {
         let state = RaceState {
             course_digest: digest(&course),
             finish_m: race.finish_m,
+            road_width_m: race.road_width_m,
             steps: 0,
             is_ended: false,
             waiting: Duration::ZERO,
@@ -251,6 +255,19 @@ impl Race {
         self.state.finish_m
     }
 
+    /// A number that is another one for another course.
+    #[must_use]
+    pub fn course_digest(&self) -> u64 {
+        self.state.course_digest
+    }
+
+    /// Whether it can be ridden: one that was not made by
+    /// [`RacePlan::resolve`](super::plan::RacePlan::resolve) for this course may hold anything.
+    #[must_use]
+    pub fn is_sound(&self) -> bool {
+        self.state.is_sound(self.road.course())
+    }
+
     /// What has happened so far, in the order of time.
     #[must_use]
     pub fn events(&self) -> &[Event] {
@@ -272,15 +289,24 @@ impl Race {
             let news = state.watch.look(now_s, &seen, &groups);
             state.events.extend(news);
         }
+        let gradients: Vec<GradePercent> = seen
+            .iter()
+            .map(|rider| road.gradient(rider.place.along_m))
+            .collect();
+        let lane = Lane::of(state.road_width_m);
         let RaceState {
             riders, bots, hold, ..
         } = state;
         let mut wishes = Vec::with_capacity(riders.len());
         for (me, rider) in riders.iter().enumerate() {
+            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             let sight = Sight {
                 me,
                 riders: &seen,
                 groups: &groups,
+                lane,
+                // The person chooses for himself whom he rides behind.
+                slowest_mps: bot.as_ref().map_or(0.0, |bot| bot.slowest_mps(now_s)),
             };
             let at = Moment {
                 sight,
@@ -288,12 +314,11 @@ impl Race {
                 rolling: Rolling {
                     parameters: rider.bike.parameters(),
                     speed: sight.mine().speed,
-                    gradient: road.gradient(sight.mine().place.along_m),
+                    gradient: gradients[me],
                     shelter: rider.shelter,
                 },
                 now_s,
             };
-            let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             wishes.push(match bot {
                 Some(bot) => {
                     if is_time_to_think {
@@ -314,9 +339,10 @@ impl Race {
             });
         }
         state.go_aside(&order, &wishes);
-        state.go_along(road, &order, &seen, &wishes, human);
+        state.go_along(&gradients, &order, &seen, &wishes, human);
         state.steps += 1;
         state.arrive(&seen);
+        state.look_at_the_wheel();
     }
 }
 
@@ -366,14 +392,14 @@ impl Rider {
 
     /// Whether he may be there `now_s` seconds into a race of so many metres. That his bicycle
     /// is one was seen when it was read.
-    fn is_sound(&self, finish_m: f64, now_s: f64) -> bool {
+    fn is_sound(&self, lane: Lane, finish_m: f64, now_s: f64) -> bool {
         let state = self.bike.state();
         let most_m = longest_line_up() + f64::from(state.max_speed_mps) * now_s;
         // Gravity and the brakes together change a speed by less than this in a step.
         const MOST_GAINED: f64 = 1000.0;
         (0.0..=most_m).contains(&state.distance_m)
             && state.climbed_m <= most_m
-            && (-EDGE..=EDGE).contains(&self.aside_m)
+            && lane.has(self.aside_m)
             && self.power_w >= 0
             && (LEAST_SHELTER..=MOST_SHELTER).contains(&self.shelter)
             && self.gaining.abs() <= MOST_GAINED
@@ -427,12 +453,14 @@ impl RaceState {
     /// damaged file. What cannot be is refused, so that nothing further on has to ask.
     fn is_sound(&self, course: &Course) -> bool {
         let (count, now_s, finish_m) = (self.riders.len(), self.now_s(), self.finish_m);
+        let lane = Lane::of(self.road_width_m);
         let laps = finish_m / course.length().0;
         let is_whole = (laps - laps.round()).abs() < 1e-9 * laps && laps.round() >= 1.0;
         let is_once = course.after_the_end() == AfterTheEnd::Over;
         let most_work = i64::from(self.waiting.subsec_nanos()) * i64::from(i16::MAX);
         is_whole
             && (!is_once || laps.round() == 1.0)
+            && Lane::is_enough(self.road_width_m)
             && self.steps < MOST_STEPS
             && self.waiting < STEP
             && (0..=most_work).contains(&self.waiting_work)
@@ -440,7 +468,7 @@ impl RaceState {
             && count <= MOST_BOTS as usize + 1
             && self.watch.is_sound(count)
             && self.burst.is_sound(now_s)
-            && self.hold.is_sound(count)
+            && self.hold.is_sound(count, lane)
             && self.first_by.is_sound(line_up_m(count), finish_m, now_s)
             && (0.0..=line_up_m(count)).contains(&self.human_start_m)
             && (self.riders.first())
@@ -448,11 +476,11 @@ impl RaceState {
             && self
                 .riders
                 .iter()
-                .all(|rider| rider.is_sound(finish_m, now_s))
+                .all(|rider| rider.is_sound(lane, finish_m, now_s))
             && self
                 .bots
                 .iter()
-                .all(|bot| bot.is_sound(count, finish_m, now_s))
+                .all(|bot| bot.is_sound(count, lane, finish_m, now_s))
             && self
                 .events
                 .iter()
@@ -485,24 +513,23 @@ impl RaceState {
 
     /// The share of the air that the others save everybody now.
     fn find_shelter(&mut self, seen: &[Seen]) {
-        let mut near = Vec::with_capacity(seen.len());
+        let mut places: Vec<Place> = seen.iter().map(|rider| rider.place).collect();
+        put_in_order(&mut places);
         for (rider, mine) in self.riders.iter_mut().zip(seen) {
-            near.clear();
-            let around = seen
-                .iter()
-                .filter(|other| (other.place.along_m - mine.place.along_m).abs() < SHELTER_WITHIN);
-            near.extend(around.map(|other| other.place));
-            rider.shelter = shelter(mine.place, &near);
+            let is_near =
+                |other: &Place| (other.along_m - mine.place.along_m).abs() < SHELTER_WITHIN;
+            rider.shelter = shelter_among(mine.place, places.iter().copied().filter(is_near));
         }
     }
 
     /// The first half of a step: everybody towards the line he wants.
     fn go_aside(&mut self, order: &[usize], wishes: &[Wish]) {
+        let lane = Lane::of(self.road_width_m);
         for &index in order {
             let rider = &self.riders[index];
             let from = rider.place();
             let speed = rider.bike.state().speed_mps;
-            let line_m = moves::aside(from.aside_m, wishes[index].line_m, speed, STEP_S);
+            let line_m = moves::aside(lane, from.aside_m, wishes[index].line_m, speed, STEP_S);
             let bots = self.riders.iter().enumerate().skip(HUMAN + 1);
             let others = bots.filter(|(other, _)| *other != index);
             if index == HUMAN || moves::is_free(from, line_m, others.map(|(_, r)| r.place())) {
@@ -514,14 +541,14 @@ impl RaceState {
     /// The second half: everybody along the road, the foremost first.
     fn go_along(
         &mut self,
-        road: &Road,
+        gradients: &[GradePercent],
         order: &[usize],
         seen: &[Seen],
         wishes: &[Wish],
         human: i16,
     ) {
         for (rank, &index) in order.iter().enumerate() {
-            let gradient = road.gradient(seen[index].place.along_m);
+            let gradient = gradients[index];
             let Drive { power_w, braking_n } = wishes[index].drive;
             if index == HUMAN {
                 self.ride_human(human, power_w, braking_n, gradient);
@@ -564,6 +591,12 @@ impl RaceState {
         self.hold.book(push_w * STEP_S, taken_j);
     }
 
+    /// Whether he is still behind his wheel, now that all have gone on.
+    fn look_at_the_wheel(&mut self) {
+        let place = |index: usize| self.riders.get(index).map(Rider::place);
+        self.hold.look(self.riders[HUMAN].place(), place);
+    }
+
     /// Who has crossed the line in the step that is just over, and how far the first is.
     fn arrive(&mut self, before: &[Seen]) {
         let now_s = self.now_s();
@@ -602,4 +635,8 @@ impl RaceState {
 }
 
 #[cfg(test)]
+mod promise;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod told;

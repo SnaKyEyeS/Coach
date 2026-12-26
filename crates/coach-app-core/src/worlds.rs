@@ -20,6 +20,9 @@
 //! shown is what the route gives, and a figure that is far from it is reported.
 //! Fields that are not known are ignored, as the rest is the renderer's business.
 //!
+//! `road_width_m` is how wide the road is drawn, in metres, where it is narrowest: races are
+//! ridden on so much of it. Without it, or with null, it is an ordinary road of 6 m.
+//!
 //! `anchor` is the real place it is laid at, if it has one: `{"place", "lat", "lon"}`, where
 //! the start of the route is. North is the top of its plan, where z gets smaller. Rides there
 //! have positions, for a map of them elsewhere.
@@ -48,6 +51,7 @@ use std::path::{Path, PathBuf};
 
 use coach_core::course::{AfterTheEnd, Course, CourseError, CoursePoint};
 use coach_core::model::settings::{WORLDS_DIRECTORY, WORLDS_QUALITY};
+use coach_core::race::lane::WIDEST_M;
 use coach_core::units::Metres;
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -191,6 +195,7 @@ struct Descriptor {
     route: String,
     length_m: Option<f64>,
     climb_m: Option<f64>,
+    road_width_m: Option<f64>,
     /// The name of a file beside it.
     picture: Option<String>,
     /// What along its road has a name.
@@ -470,7 +475,19 @@ fn world(
     };
     let road =
         road(&route, anchor.as_ref()).map_err(|why| format!("{}: {why}", descriptor.route))?;
-    let course = road.course;
+    let course = match descriptor.road_width_m {
+        None => road.course,
+        Some(width_m) if width_m > 0.0 && width_m <= WIDEST_M => {
+            road.course.on_a_road_of(Metres(width_m))
+        }
+        Some(width_m) => {
+            problems.push(format!(
+                "{} says that its road is {width_m} m wide: it is taken for an ordinary one.",
+                descriptor.name
+            ));
+            road.course
+        }
+    };
     let (length_m, climb_m) = (course.length().0, course.ascent().0);
     for (what, said, is) in [
         ("long", descriptor.length_m, length_m),

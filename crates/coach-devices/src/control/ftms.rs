@@ -4,6 +4,13 @@
 //! been told. Whenever the two may differ (reconnection, permission lost, a
 //! command that failed), a per-connection task puts the intent back, retrying
 //! with backoff for as long as it stands and the link is up.
+//!
+//! # Another app
+//!
+//! The trainer has been taken when it says so, and just as well when it refuses control or a
+//! command for the want of it: not every trainer says it, and none does to somebody who has just
+//! come. From then on nothing is sent, all that is wanted is kept, and control is asked for at one
+//! pace, whoever wants something: at once for the first time, then every five seconds at most.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -32,12 +39,28 @@ pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// How many times a command that failed or went unanswered is sent.
 const ATTEMPTS: u32 = 4;
 const RETRY_DELAY: Duration = Duration::from_millis(500);
-/// In this time a setting that is sent is answered or given up, all attempts together.
-pub const SETTING_ANSWERED_WITHIN: Duration = Duration::from_millis(
-    ATTEMPTS as u64 * (DEFAULT_COMMAND_TIMEOUT.as_millis() as u64 + RETRY_DELAY.as_millis() as u64),
-);
-/// The same for a release: control asked for, then every step of the ladder.
-pub const RELEASE_ANSWERED_WITHIN: Duration = Duration::from_secs(40);
+/// In this time a setting that is sent is answered or given up, all attempts together. It may
+/// have to wait for others before it: an earlier command, a request for control, the start of a
+/// session, each of which is given up as late. So this is no bound on how long an answer can take,
+/// but on how long a trainer can be silent before the first of them has failed.
+pub const SETTING_ANSWERED_WITHIN: Duration = times(attempt_of(DEFAULT_COMMAND_TIMEOUT), ATTEMPTS);
+/// The same for a release, which waits for nothing but a moment: control asked for as often as
+/// it is refused, then every step of the ladder once.
+pub const RELEASE_ANSWERED_WITHIN: Duration = OVERTAKE_GRACE
+    .saturating_add(times(attempt_of(DEFAULT_COMMAND_TIMEOUT), RELEASE_ATTEMPTS))
+    .saturating_add(times(
+        DEFAULT_COMMAND_TIMEOUT,
+        ReleaseStep::DEFAULT_ORDER.len() as u32,
+    ));
+
+const fn attempt_of(timeout: Duration) -> Duration {
+    timeout.saturating_add(RETRY_DELAY)
+}
+
+const fn times(duration: Duration, count: u32) -> Duration {
+    duration.saturating_mul(count)
+}
+
 /// How often a step of a release is tried when it cannot even be written. One
 /// that is refused or goes unanswered is not repeated: the next may work.
 const RELEASE_ATTEMPTS: u32 = 3;
@@ -93,6 +116,9 @@ struct State {
     intent: Intent,
     /// Whether the trainer currently grants us control.
     granted: bool,
+    /// Another app has taken control away, whether or not anything of ours was held then, and it
+    /// has not been granted again since.
+    is_taken: bool,
     /// Counts the events after which the intent must be put back; `applied`
     /// is how far that has been done.
     required: u64,
@@ -110,12 +136,35 @@ struct State {
     over: u64,
     /// Counts connections, to end the tasks of earlier ones.
     connection: u64,
-    restored_at: Option<Instant>,
+    /// When control was last asked for after it was gone.
+    asked_again_at: Option<Instant>,
     power_range: Option<SupportedPowerRange>,
     resistance_range: Option<SupportedResistanceRange>,
+    /// To whom the present connection tells what happens.
+    reporter: Option<Reporter>,
 }
 
 impl State {
+    fn is_granted(&mut self) {
+        self.granted = true;
+        self.is_taken = false;
+    }
+
+    /// When control may be asked for again after it was gone, whoever wants it.
+    fn may_ask_again_at(&self) -> Option<Instant> {
+        self.asked_again_at.map(|at| at + RESTORE_INTERVAL)
+    }
+
+    /// Whether it may be asked for right now. Then it is.
+    fn asks_again(&mut self) -> bool {
+        let now = Instant::now();
+        let may_ask = self.may_ask_again_at().is_none_or(|at| at <= now);
+        if may_ask {
+            self.asked_again_at = Some(now);
+        }
+        may_ask
+    }
+
     /// The trainer has taken this setting.
     fn took(&mut self, setting: Setting) {
         if setting.number > self.over {
@@ -201,6 +250,25 @@ impl FtmsControl {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Another app has the trainer: it has said so, or refused something for the want of control.
+    /// Told once until it is ours again.
+    fn is_lost(&self) {
+        let reporter = {
+            let mut state = self.state();
+            state.granted = false;
+            if core::mem::replace(&mut state.is_taken, true) {
+                return;
+            }
+            state.required += 1;
+            state.lost = state.required;
+            state.reporter.clone()
+        };
+        if let Some(reporter) = reporter {
+            reporter.notice(Notice::ControlLost);
+        }
+        self.wake.notify_one();
+    }
+
     /// Has the restoring task put the intent back.
     fn require_restore(&self) {
         self.state().required += 1;
@@ -283,6 +351,10 @@ impl FtmsControl {
                 () = self.overtaken(releases) => return Err(ControlError::Overtaken),
             };
             match &result {
+                Err(ControlError::ControlNotPermitted) => {
+                    self.is_lost();
+                    return Err(ControlError::Taken);
+                }
                 Err(error) if attempt < ATTEMPTS && transient(command, error) => {}
                 _ => return result,
             }
@@ -304,30 +376,28 @@ impl FtmsControl {
             releases,
         )
         .await?;
-        self.state().granted = true;
+        self.state().is_granted();
         Ok(())
     }
 
-    /// Runs a command, requesting control first when it is not held, and once
-    /// more if the trainer says it is not.
+    /// Runs a command, requesting control first when it is not held.
     async fn controlled(
         &self,
         link: &mut Link,
         task: Task,
         releases: u64,
     ) -> Result<(), ControlError> {
-        let granted = self.state().granted;
-        if !granted {
+        let (is_granted, is_taken) = {
+            let state = self.state();
+            (state.granted, state.is_taken)
+        };
+        if is_taken {
+            return Err(ControlError::Taken);
+        }
+        if !is_granted {
             self.acquire(link, releases).await?;
         }
-        match self.execute(link, task, releases).await {
-            Err(ControlError::ControlNotPermitted) => {
-                self.state().granted = false;
-                self.acquire(link, releases).await?;
-                self.execute(link, task, releases).await
-            }
-            result => result,
-        }
+        self.execute(link, task, releases).await
     }
 
     /// One command on the current link.
@@ -336,7 +406,12 @@ impl FtmsControl {
         let releases = *self.releases.borrow();
         let mut link = self.link.lock().await;
         let link = link.as_mut().ok_or(ControlError::NotConnected)?;
-        self.controlled(link, task, releases).await
+        let result = self.controlled(link, task, releases).await;
+        if result == Err(ControlError::Taken) {
+            // It is kept until control is back, and nobody may have wanted that before now.
+            self.require_restore();
+        }
+        result
     }
 
     /// What this step of a release tells the trainer.
@@ -375,6 +450,9 @@ impl FtmsControl {
                 if error == ControlError::NotConnected || link.responses.is_closed() {
                     return Err(ControlError::NotConnected);
                 }
+                if error == ControlError::Taken {
+                    return Err(error);
+                }
                 let is_unwritten = matches!(error, ControlError::Transport(_));
                 failure = error;
                 if !is_unwritten || attempt == RELEASE_ATTEMPTS {
@@ -387,7 +465,7 @@ impl FtmsControl {
     }
 
     /// One attempt at one step of a release. If the trainer says that control is
-    /// not held after all, it is asked for once more.
+    /// not held after all, it is asked for once more, unless that was only just done.
     async fn release_exchange(
         &self,
         link: &mut Link,
@@ -397,12 +475,18 @@ impl FtmsControl {
         if result != Err(ControlError::ControlNotPermitted) {
             return result;
         }
-        self.state().granted = false;
+        self.is_lost();
+        if !self.state().asks_again() {
+            return Err(ControlError::Taken);
+        }
         self.control_for_release(link).await?;
-        self.exchange(link, command).await
+        match self.exchange(link, command).await {
+            Err(ControlError::ControlNotPermitted) => Err(ControlError::Taken),
+            result => result,
+        }
     }
 
-    /// Asks for the control that a release needs, a few times if it is refused:
+    /// Asks for the control that a release needs, a few times if the request fails:
     /// without it every step would be refused as well, and none be to blame.
     async fn control_for_release(&self, link: &mut Link) -> Result<(), ControlError> {
         let mut attempt = 1;
@@ -411,8 +495,13 @@ impl FtmsControl {
                 .exchange(link, ControlPointCommand::RequestControl)
                 .await
             {
-                Ok(()) => self.state().granted = true,
+                Ok(()) => self.state().is_granted(),
                 Err(ControlError::NotConnected) => return Err(ControlError::NotConnected),
+                // Another app has it, and gives it up no sooner for being asked faster.
+                Err(ControlError::ControlNotPermitted) => {
+                    self.is_lost();
+                    return Err(ControlError::Taken);
+                }
                 Err(error) if attempt == RELEASE_ATTEMPTS => return Err(error),
                 // An answer may have been lost, and the control be held.
                 Err(ControlError::Timeout) => return Ok(()),
@@ -463,8 +552,8 @@ impl FtmsControl {
             Err(ControlError::InvalidParameter | ControlError::NotSupported) => {
                 self.refused(setting);
             }
-            // Restored on reconnection anyway, or no longer wanted.
-            Err(ControlError::NotConnected | ControlError::Overtaken) => {}
+            // Restored anyway, on reconnection or when control is back, or no longer wanted.
+            Err(ControlError::NotConnected | ControlError::Taken | ControlError::Overtaken) => {}
             Err(_) => self.require_restore(),
         }
         result
@@ -518,7 +607,10 @@ impl FtmsControl {
             if !(state.intent.control || state.release_owed) || state.required <= state.applied {
                 return Ok(None);
             }
-            state.restored_at = Some(Instant::now());
+            if !state.asks_again() {
+                // Somebody was faster: a release has just asked.
+                return Ok(None);
+            }
             (state.required, state.release_owed)
         };
         let link = link.as_mut().ok_or(ControlError::NotConnected)?;
@@ -574,7 +666,7 @@ impl FtmsControl {
                 }
                 continue;
             }
-            let earliest = self.state().restored_at.map(|at| at + RESTORE_INTERVAL);
+            let earliest = self.state().may_ask_again_at();
             if let Some(earliest) = earliest {
                 tokio::time::sleep_until(earliest).await;
             }
@@ -617,14 +709,7 @@ impl FtmsControl {
             }
             match FitnessMachineStatus::parse(&payload) {
                 Ok(FitnessMachineStatus::ControlPermissionLost) => {
-                    reporter.notice(Notice::ControlLost);
-                    {
-                        let mut state = self.state();
-                        state.granted = false;
-                        state.required += 1;
-                        state.lost = state.required;
-                    }
-                    self.wake.notify_one();
+                    self.is_lost();
                 }
                 Ok(_) => {}
                 Err(error) => reporter.notice(Notice::Malformed {
@@ -677,9 +762,11 @@ impl GattControl for FtmsControl {
         let mut link = self.link.lock().await;
         let number = {
             let mut state = self.state();
+            state.is_taken = false;
             state.connection += 1;
             state.granted = false;
-            state.restored_at = None;
+            state.asked_again_at = None;
+            state.reporter = Some(reporter.clone());
             if state.intent.control || state.release_owed {
                 state.required += 1;
             } else {
@@ -707,6 +794,7 @@ impl GattControl for FtmsControl {
         let mut state = self.state();
         state.connection += 1;
         state.granted = false;
+        state.reporter = None;
         *link = None;
     }
 }
@@ -761,7 +849,15 @@ impl TrainerControl for FtmsControl {
                     result => result,
                 }
             }
-            (Ok(()) | Err(ControlError::OperationFailed | ControlError::NotConnected), _) => result,
+            (
+                Ok(())
+                | Err(
+                    ControlError::OperationFailed
+                    | ControlError::NotConnected
+                    | ControlError::Taken,
+                ),
+                _,
+            ) => result,
             (Err(_), _) => {
                 self.require_restore();
                 result
@@ -820,7 +916,20 @@ impl TrainerControl for FtmsControl {
         // Without a link the trainer cannot be told: the caller must not believe
         // it was.
         let link = link.as_mut().ok_or(ControlError::NotConnected)?;
-        self.take_load_off(link).await.map(Released::By)
+        let may_try = {
+            let mut state = self.state();
+            !state.is_taken || state.asks_again()
+        };
+        let result = if may_try {
+            self.take_load_off(link).await
+        } else {
+            Err(ControlError::Taken)
+        };
+        if result == Err(ControlError::Taken) {
+            // It is done as soon as the trainer is ours again.
+            self.require_restore();
+        }
+        result.map(Released::By)
     }
 
     fn power_range(&self) -> Option<SupportedPowerRange> {

@@ -29,6 +29,12 @@ pub struct Bike {
     /// Its gears, for rides with virtual shifting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gearing: Option<Gearing>,
+    /// The one gear that it has on a trainer when the shifting is virtual. If it is not said it is found
+    /// out while he rides, within a minute or so where the trainer tells its speed. Nothing sets it yet, so
+    /// it is neither stored nor shown to the interface: a screen for it begins with taking `skip` away and
+    /// making the interface's reading layer again.
+    #[serde(skip)]
+    pub on_trainer: Option<TrainerGear>,
     /// Whether it is the one used unless another is chosen. At most one is.
     #[serde(default)]
     pub is_default: bool,
@@ -42,6 +48,29 @@ pub struct Gearing {
     pub chainrings: Vec<u8>,
     /// Teeth of the sprockets, smallest first.
     pub sprockets: Vec<u8>,
+}
+
+/// The gear that the chain is in on a trainer whose own sprocket stays as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrainerGear {
+    /// Teeth of the chainring that the chain is on.
+    pub chainring: u8,
+    /// Teeth of the sprocket on the trainer: 14 on a Zwift Cog.
+    pub sprocket: u8,
+}
+
+impl TrainerGear {
+    /// What the trainer's wheel goes for each turn of its sprocket, in metres. It is no real wheel: a
+    /// trainer tells a speed as of a bicycle's, and a KICKR CORE 2 takes it for one of 2.1 m. Of others
+    /// that is assumed.
+    const CIRCUMFERENCE: f64 = 2.1;
+
+    /// Metres that the trainer's wheel goes in a turn of the cranks.
+    #[must_use]
+    pub fn development(self) -> f64 {
+        f64::from(self.chainring) / f64::from(self.sprocket.max(1)) * Self::CIRCUMFERENCE
+    }
 }
 
 impl Gearing {
@@ -80,6 +109,7 @@ impl Bike {
             // 700 × 28C.
             wheel_circumference_mm: 2136,
             gearing: None,
+            on_trainer: None,
             is_default: false,
         }
     }
@@ -111,6 +141,21 @@ impl Validate for Bike {
         );
         let circumference = f64::from(self.wheel_circumference_mm);
         report.within("wheel_circumference_mm", circumference, 1000.0, 3000.0);
+        if let Some(gear) = self.on_trainer {
+            report.field("on_trainer", |report| {
+                for (name, teeth, real) in [
+                    ("chainring", gear.chainring, Gearing::CHAINRING_TEETH),
+                    ("sprocket", gear.sprocket, Gearing::SPROCKET_TEETH),
+                ] {
+                    report.within(
+                        name,
+                        teeth.into(),
+                        (*real.start()).into(),
+                        (*real.end()).into(),
+                    );
+                }
+            });
+        }
         if let Some(gearing) = &self.gearing {
             report.field("gearing", |report| {
                 for (name, teeth, most, real) in [
@@ -272,5 +317,24 @@ mod tests {
         for wrong in [&[][..], &[50, 34], &[34, 34], &[2], &[28, 38, 48, 58]] {
             assert!(with(wrong).is_err(), "{wrong:?}");
         }
+    }
+
+    #[test]
+    fn the_gear_on_the_trainer_makes_its_way() {
+        let gear = |chainring, sprocket| TrainerGear {
+            chainring,
+            sprocket,
+        };
+        assert!((gear(50, 14).development() - 7.5).abs() < 1e-9);
+        assert!((gear(34, 14).development() - 5.1).abs() < 1e-9);
+        let with = |gear| {
+            Bike {
+                on_trainer: Some(gear),
+                ..Bike::road("Road")
+            }
+            .validate()
+        };
+        assert!(with(gear(34, 14)).is_ok());
+        assert!(with(gear(34, 0)).is_err() && with(gear(5, 14)).is_err());
     }
 }
