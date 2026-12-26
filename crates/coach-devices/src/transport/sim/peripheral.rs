@@ -34,6 +34,8 @@ const SHIFTER_SLEEP: Duration = Duration::from_secs(60);
 const SHIFTER_LOCK: Duration = Duration::from_secs(50);
 /// Usual delay between a control point write and its indication.
 const RESPONSE_DELAY: Duration = Duration::from_millis(20);
+/// A power meter that measures whole turns repeats the last one for so long.
+const TURN_KEPT: Duration = Duration::from_secs(3);
 /// A speedometer is late by so much at most.
 const LATEST: Duration = Duration::from_secs(5);
 
@@ -150,6 +152,11 @@ pub(super) struct Peripheral {
     pub(super) is_stuck: bool,
     /// What a power meter said last.
     last_said: Vec<u8>,
+    /// It measures whole turns of the cranks: of the last one that ended, how manyeth it was,
+    /// when it told it first, and its power.
+    pub(super) by_the_turn: Option<(u64, Instant, f64)>,
+    /// So many of its next messages arrive cut short.
+    pub(super) garbled: u32,
     /// A trainer's own gears, if it offers them.
     pub(super) vendor: Option<Vendor>,
 }
@@ -246,6 +253,8 @@ impl Peripheral {
             written: Vec::new(),
             is_stuck: false,
             last_said: Vec::new(),
+            by_the_turn: None,
+            garbled: 0,
             vendor: None,
         }
     }
@@ -842,8 +851,23 @@ impl Peripheral {
         }
     }
 
+    /// The power of the last whole turn, if that is all it measures: 0 W until the first one has
+    /// ended, and the same again until no other has followed for a while.
+    fn power_of_the_turn(&mut self, rider: &Rider) -> f64 {
+        let Some((turns, at, _)) = self.by_the_turn else {
+            return rider.power;
+        };
+        if rider.turns() != turns {
+            self.by_the_turn = Some((rider.turns(), Instant::now(), rider.power));
+        } else if at.elapsed() >= TURN_KEPT {
+            self.by_the_turn = Some((turns, at, 0.0));
+        }
+        self.by_the_turn.map_or(0.0, |(_, _, power)| power)
+    }
+
     fn tick_power_meter(&mut self, rider: &Rider) {
-        let power = self.measured(rider.power * PEDAL_GAIN, 4);
+        let power = self.power_of_the_turn(rider);
+        let power = self.measured(power * PEDAL_GAIN, 4);
         let balance = (99 + self.noise.jitter(2)) as u8;
         let (revolutions, time) = self.stuck_crank.unwrap_or_else(|| rider.crank());
         // Balance with left reference, crank data.
@@ -861,9 +885,14 @@ impl Peripheral {
             if !self.is_stuck || self.last_said.is_empty() {
                 self.last_said = data;
             }
+            let mut said = self.last_said.clone();
+            if self.garbled > 0 {
+                self.garbled -= 1;
+                said.truncate(3);
+            }
             self.notify(
                 base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
-                self.last_said.clone(),
+                said,
             );
         }
         let temperature = 2150 + self.noise.jitter(5);

@@ -424,6 +424,22 @@ impl SimTransport {
         self.with(name, |p| p.is_stuck = is_stuck);
     }
 
+    /// Test hook: a power meter measures whole turns of the cranks, as pedals do: 0 W until the
+    /// first one from rest has ended, and the last one again for 3 s after they stop.
+    pub fn measure_whole_turns(&self, name: &str) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        let turns = world.rider.turns();
+        if let Some(peripheral) = world.named(name) {
+            peripheral.by_the_turn = Some((turns, tokio::time::Instant::now(), 0.0));
+        }
+    }
+
+    /// Test hook: the next `count` messages of a power meter arrive cut short.
+    pub fn garble(&self, name: &str, count: u32) {
+        self.with(name, |p| p.garbled = count);
+    }
+
     /// Test hook: every write that a trainer has had so far, lost ones too, with what the
     /// legs did at that moment.
     #[must_use]

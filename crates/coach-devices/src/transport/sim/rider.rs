@@ -274,6 +274,11 @@ impl Rider {
         }
     }
 
+    /// How many turns of the cranks have ended.
+    pub(super) fn turns(&self) -> u64 {
+        self.last_event.0
+    }
+
     /// The crank counters as a sensor reports them, wrapping.
     pub(super) fn crank(&self) -> (u16, u16) {
         (self.last_event.0 as u16, self.last_event.1 as u16)

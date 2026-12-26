@@ -22,6 +22,7 @@ use super::{Variation, judge, may_judge, may_start, pedal_as_told};
 
 mod judging;
 mod leaving;
+mod look;
 mod rest;
 
 /// What the script does about a line that is shown.
