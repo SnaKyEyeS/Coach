@@ -160,7 +160,7 @@ Known faults (simulation; each with its figure in `load-safety.md`, "Open"):
 - A bicycle with a small chainring on a trainer with one sprocket has gears that are far too
   light until it has been ridden on the level for some seconds; on a descent they stay so.
   Stating the chainring and the sprocket on the trainer (`Bike::on_trainer`) would end it; the
-  setting is not on the screen yet (issue 26).
+  setting is not on the screen, and shelved (the entry of 26.12 below).
 - A trainer that tells no speed, or a wrong one, is handled worse.
 - A very light flywheel, or a speed told two seconds late, lets single orders of 130 to 280 W
   through; real gears on a light flywheel meet a hill harder than on a road.
@@ -350,3 +350,10 @@ Append here: date, author, decision, why.
   where nothing stated gives 417). The core keeps the command. Before the setting is shown:
   the review's cures A and B, a decision on clipping in, and a third review
   (`load-safety.md`, "Open").
+- 26.12, owner: **the setting for the gear on the trainer is shelved.** The gear is learned
+  while riding, as the apps this one replaces do it (there the trainer works it out from
+  cadence and the flywheel's speed, and nothing is asked). What can be measured or learned is
+  not asked of the rider: the less a load leans on what somebody states, the better. The
+  setting stays in the core and the store, off the screen. A trainer's own gears, where the
+  real gear is measured in the trainer, are the way on (`load-safety.md`, "A trial of a
+  trainer's own gears").
