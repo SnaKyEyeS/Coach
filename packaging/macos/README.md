@@ -1,7 +1,7 @@
 # Coach for macOS
 
 ```sh
-nix build .#macos --cores 2        # result/Coach-macos-arm64.zip: Coach.app and README.txt
+nix build .#macos --cores 2        # result/Coach-macos-arm64.zip: Coach.app, README.txt, LICENSES/
 ```
 
 Built on Linux, no Mac needed; about a quarter of an hour the first time. Send the zip as it is.
@@ -14,6 +14,20 @@ Neither `./coach` nor the development shell builds or fetches any of this.
   interface is exported with Godot's own macOS template.
 - **Signature:** ad hoc, not notarized (that needs a paid Apple developer account). The
   receiver allows it once in System Settings, as `README.txt` explains.
+
+## The licences
+
+`LICENSES/` in the zip, beside `README.txt`:
+
+| File | Of |
+|---|---|
+| `Coach.txt` | Coach (MIT), the repository's `LICENSE` |
+| `IBM-Plex-OFL.txt` | the fonts in the interface |
+| `Godot.txt` | the engine and what it is built from: Godot's `LICENSE.txt` and `COPYRIGHT.txt` |
+| `Rust-crates.txt` | the crates in `coach-host` (`licenses.sh`) |
+
+A crate with a licence that `about.toml` does not name stops the build: look at it, then
+add it.
 
 ## The bundle
 

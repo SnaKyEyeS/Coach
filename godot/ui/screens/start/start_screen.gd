@@ -43,7 +43,8 @@ func compose() -> Control:
 	var is_race := PreRideColumn.is_race(preparation)
 	var on_road := is_race or PreRideColumn.is_free(preparation)
 	var race := _race() if is_race else null
-	if not (on_road and route != null and _is_on_the_streets(route)):
+	# A pop-up that holds the map has it for its own route.
+	if not (on_road and route != null and _is_on_the_streets(route)) and not StreetMap.is_held(core):
 		StreetMap.close(core)
 	var left := _place(route, race) if on_road and route != null else _ride(preparation)
 	var right := PreRideColumn.new(preparation, route, core, shell.is_ready_for_commands(),

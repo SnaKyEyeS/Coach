@@ -66,6 +66,17 @@ much more of every order, until the power meter has found it out.
   one is learned only where he pushes or the brake takes about what he gives. One that is
   learned too hard down a hill takes all of the load away, and then nothing is left that could
   put it right.
+- **What the rider states of his real gear is a first guess, never evidence.** Chainring and
+  sprocket (`Bike::on_trainer`) say what a load has to feel like from the first turn. How fast
+  the wheel can be at most, which is what the bound is reckoned with, is not taken from them,
+  for a chainring is easily miscounted: before anything is measured it is the wheel of the
+  hardest gear a bicycle has (12 m a turn; 56 teeth on 11 are 10.7), and from then on 1.2 times
+  what his power says, or a told speed that his power bears out. That is the same speed whatever
+  was stated, and nothing in the code asks whether somebody has. As long as a stated gear
+  passed for known, 34 teeth on 17 stated for 56 on 11 were 3586 W in one order. The load is
+  still built on the statement, so a wrong one is not harmless: see "Open".
+- **One told speed alone is no measure of the wheel**, for nobody knows how fast it changes; and
+  until the real gear has been borne out a told speed is taken to be a second old.
 - **A trainer is told the same road again after ten seconds**, so that one which another app
   has taken without a word gets something to refuse.
 - **A trainer is caught lying only after more than two seconds** of the same impossible speed:
@@ -139,9 +150,37 @@ Each with its figure in the table `WIDER` of the matrix.
 - **A real gear easier than 50 on 14, and the ride begins down a hill**: the brake has nothing
   to do there that could bear out what the trainer tells, so the gears stay far too light
   for as long as the descent lasts (on -4 %: 92 to 180 s with 34 teeth, and not within three
-  minutes with 30). `Bike::on_trainer` would end it; no screen sets it yet.
+  minutes with 30). Stating the gear on the trainer (`Bike::on_trainer`) would end it; no
+  screen sets it yet (next point).
+- **Stating the gear on the trainer is not on the screen** (issue 26). The core takes it
+  (`set_trainer_gear`, `protocol.md`; the development command `coach host send` can send it),
+  the interface does not offer it, so it is learned while riding. A second independent review,
+  **all of it simulated**, found:
+  - *Nothing stated*: land. Loads are as before or lower, much lower at starts and on trainers
+    that tell their speed late or not at all (starts on -4 %, a speed two seconds late: 466 W
+    in one order before, 60 now; rides over hills, the same lateness: 460 W before, 218 now).
+    The price: a load is there 0.1 to 0.5 s later, and without a told speed a gear harder than
+    50 on 14 stays too heavy some seconds longer.
+  - *The right gear stated*: land. It keeps its gain where a speed is told.
+  - *A wrong one stated*: no blow where a speed is told, and it is true, and the flywheel has
+    20 kg or more (84 W at most in one order with too small a gear, 94 with too large, 115 with
+    nothing stated; only an order after clipping in can be 263 W a second later, 119).
+    Stated too large there is no load for 21 to 37 s at a time over hills, and on a descent
+    for as long as it lasts. **Stated too small it can be worse than nothing stated** on a
+    light flywheel or without a told speed (34 teeth stated for 50; in brackets, the same with
+    nothing stated): clipping in, a few turns and a short rest, down 3 %, 336 W in one order on
+    5 kg (176), 796 W on 5 kg with a speed a second late (417), 457 W a second after an order
+    on 10 kg (332); over hills with no speed told, 246 W on 10 kg (61); a brake at 0.75 with no
+    speed told, 186 W on 10 kg and 167 on 62 (40 to 62); a power meter that shows too little
+    with no speed told, up to 275 W (63); a trainer that tells 0.6 of its speed, 521 W (57; no
+    such trainer is known). And a climb in the hardest gear can stay 1.4 times too heavy (10 kg,
+    no speed told: 234 s of 260).
+  - *To come before it is on the screen*: the review's two cures (A: until a told speed has
+    borne the gear out, the wheel is reckoned with no less than the gear assumed with nothing
+    stated; B: the brake is learned from 30 rpm on, also while slow legs are spared), a
+    decision on clipping in, and a third review.
 - **A trainer that tells no speed**: its real gear is known to some 15 % only, by his power; up
-  to 160 W in one order, 250 with 56 teeth on 11; after a pause it is 4 to 8 s until he has
+  to 160 W in one order (13 of 7,466 scenes above 100); after a pause it is 4 to 8 s until he has
   something to push against, and up to 12 until all of the load is back. **Down a steep hill
   before the gear is known** (he has not yet ridden evenly for ten seconds on a road that
   brakes) the wheel may be much faster than his cadence says, and it takes up to 27 s until
@@ -194,6 +233,57 @@ Each with its figure in the table `WIDER` of the matrix.
   flat.
 - The resistance-level order of FTMS (its width is not settled).
 - A computer that sleeps while an answer is awaited.
+
+## A trial of a trainer's own gears
+
+Some trainers are said to take a gear ratio over a vendor's service and then do the gears
+themselves. The protocol is the vendor's and unpublished, **and nothing of this is verified on
+hardware**. Nothing in a ride uses it. One development command does, `coach gears-probe`
+(`crates/coach-cli/src/commands/gears_probe/`). The bound above does **not** hold here: what the
+firmware makes of a ratio is not known, and it is assumed to apply at once.
+
+**The rule: nothing that may change the load is written while the legs are not known to be at
+rest.** A load that stays does no harm: whoever stops pedalling is out of it. A write that changes
+it under turning legs does, and for an unknown firmware no order of writes is safe. So there is
+none: not in a step, not in a retry, not on the way out, not after `q` or Ctrl-C.
+
+- **At rest** is known when the power meter has said 0 W, and cadence 0 if it counts the cranks,
+  for 2 s, and was heard in the last 2.5 s; the trial itself waits for a word of just now. A
+  trainer that says that the cranks turn forbids it. After "Pedal now" no word of rest is believed
+  until turning was heard: a stuck meter is found out. What is not known counts as turning. The
+  connection to the trainer refuses the write (`rest.rs`), whoever makes it, the release by FTMS
+  too; requests to the vendor's service and reads are free.
+- **What it does**, one step for each key: the hello and requests; the masses, a level road,
+  another gear and then the neutral one (the bicycle's own: a trainer may follow only from the
+  second ratio on, and is to follow before it is measured); neutral pedalled; 0.7 of it; then 1.1
+  and 1.25 of it. For each gear: stop pedalling, the gear is told and read back (at most three
+  times), pedal up to 60 rpm, half a minute is measured, stop. Neutral again after each.
+- **Limits in the code**: no ratio outside 0.75 to 3.5, no harder gear before the measured power
+  followed the easier one, none after one that was too heavy, and never a power. A bicycle's own
+  gear above 3.5 (50 or 52 on 14) is told as 3.5, and no harder one is then tried.
+- **Stop rules while he pedals**, by the power meter if there is one: more than 200 W; at speed,
+  more than half above what the step should take (by the app's model, an approximation) for 3 s;
+  neutral at more than half above the model; a cadence under 40 after over 50; no power heard for
+  5 s; a message that does not decode; a lost link; `q`; Ctrl-C. Each has one consequence: "Stop
+  pedalling", and nothing is written before he rests. Not to reach 50 rpm in 15 s is a finding
+  about the gear, not a fault.
+- **The way out** waits up to 20 s for rest. Then it tells neutral if that was pedalled and
+  right, else the easiest gear that was, else none, and releases the trainer as the app does. If
+  rest is not known it writes **nothing** and says to stop pedalling and pull the plug. It takes
+  150 s at most.
+- **What the person does**: feet still until it says "Pedal now"; start gently, for he starts in a
+  gear that nobody knows; stop at any surprise. Pull the plug if it brakes on, or if it says so.
+  **Switch the trainer off and on before the next ride**: a gear may stay stored. Use the power
+  meter: without one the trainer judges itself, and is asked whether he rests.
+- **What the rule does not cover**: a brake that follows a gear many seconds late, or changes when
+  the link drops, changes under turning legs without a write: there are only the stop rules and
+  his legs. And legs that start again on their own are seen only when the sensor tells.
+- **In simulation only, never run on a trainer.** Three independent looks at an earlier form, which
+  changed gears while he pedalled, each found a firmware that its order of writes hurt; hence the
+  rule. This form needs its own independent look before a bike.
+- **Left for later, separate trials**: gears changed while he pedals and how abrupt a shift is; a
+  slope, its sign and its scale; a road told every second; an FTMS road or ERG while a ratio is
+  set; a link lost while one is set; a change of chainring.
 
 ## Before you ride a new build
 

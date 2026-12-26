@@ -34,7 +34,7 @@ func _ready() -> void:
 	# A ride that cannot be saved can still be ended.
 	if is_finished or not can_save:
 		offered = _offers([CoreTypes.Action.SAVE, CoreTypes.Action.DISCARD])
-	var bar := OfferBar.new(offered, _core, "", {}, true, _answered).stacked(46,
+	var bar := OfferBar.new(offered, _core, "", {}, true, _answered).stacked(Tokens.TARGET_LARGE,
 		CoreTypes.Action.SAVE if is_finished else "")
 	bar.sending.connect(_on_sending)
 	var cancel := ["Cancel", "Quiet", func() -> void: cancelled.emit()]
@@ -70,7 +70,7 @@ func _answered(_action: String, result: Dictionary) -> void:
 
 
 func _button(entry: Array) -> Button:
-	return UI.button(entry[0], entry[1], entry[2], 46)
+	return UI.button(entry[0], entry[1], entry[2], Tokens.TARGET_LARGE)
 
 
 func _show(title: String, words: String, parts: Array) -> void:

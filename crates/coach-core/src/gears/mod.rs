@@ -76,11 +76,10 @@ pub struct GearsConfig {
     /// The mode a ride begins in. Default synchro.
     pub mode: ShiftMode,
     /// Metres the trainer's wheel goes in a turn of the cranks, until it has been
-    /// measured. Default 7.5: 50 × 14 and 2.1 m, as measured on a KICKR CORE 2 with
-    /// a Zwift Cog.
+    /// measured: what the rider has stated, if he has. It is a first guess in either case. How
+    /// fast the wheel can be at most is never taken from it. Default 7.5: 50 × 14 and 2.1 m, as
+    /// measured on a KICKR CORE 2 with a Zwift Cog.
     pub development: f64,
-    /// The rider has said so: it is no guess. Default false.
-    pub is_development_known: bool,
     /// Steepest slope a trainer is asked for. Default 16 %, what a KICKR CORE is sold
     /// for.
     pub max_grade: GradePercent,
@@ -105,7 +104,6 @@ impl Default for GearsConfig {
             circumference: 2.136,
             mode: ShiftMode::default(),
             development: 7.5,
-            is_development_known: false,
             max_grade: GradePercent(16.0),
             min_grade: GradePercent(-20.0),
             rise_at_once: AT_ONCE,
@@ -175,11 +173,11 @@ const FEW_WATTS: f64 = 15.0;
 /// So many times as fast as it is thought to be the wheel can be, beside what it gains meanwhile. Where
 /// the trainer tells its speed: a sensor's error, and one turn of the cranks against another.
 const SURELY: f64 = 1.05;
-/// Where only the legs or their power tell it: as far as a power can tell the real gear, or 60 teeth in
-/// front in place of 50.
-const ROUGHLY: f64 = 1.2;
-/// And where not even that is known: 56 teeth on 11 are 1.43 times the 50 on 14 that is assumed.
+/// Where only the legs tell it, it is up to what is known of the real gear ([`Development::unsure`]). Where
+/// nothing is, or not even the legs do: 56 teeth on 11 are 1.43 times the 50 on 14 that is assumed.
 const HARDLY: f64 = 1.6;
+/// So late a trainer may tell its speed, in milliseconds. Once the real gear is known the legs tell that as well.
+const LATE_MS: u64 = 1000;
 /// The bicycle stands, more or less.
 const STANDING: MetresPerSecond = MetresPerSecond(2.0);
 /// Power with which a rider is assumed to set off, in W for each kg that moves.
@@ -276,7 +274,7 @@ impl VirtualGears {
             gear: gears.all()[0],
             mode: config.mode,
             is_chosen: false,
-            development: Development::new(config.development, config.is_development_known),
+            development: Development::new(config.development),
             trim: Trim::new(trainer.flywheel),
             legs: Legs::default(),
             wheel: Wheel::new(trainer),
@@ -577,18 +575,25 @@ impl VirtualGears {
         let by_power = self.wheel.reckoned().map_or(0.0, |wheel| wheel.least);
         let legs = legs.or(told).unwrap_or(by_power);
         let runs = self.wheel_that_runs(now).max(legs);
-        let changes = self.wheel.turns_on(now).unwrap_or_else(|| {
+        let late = if self.development.is_known() {
+            0
+        } else {
+            LATE_MS
+        };
+        let by_wheel = self.wheel.turns_on(late, now);
+        let changes = by_wheel.unwrap_or_else(|| {
             let turns = self.legs.go_on(now);
             self.wheel_speed(Rpm(turns as f32))
         });
-        // It does not matter where it is his power that tells the speed.
-        let is_gear_known = self.development.is_known() || cadence.is_none();
-        let unsure = if told.is_some() {
-            SURELY
-        } else if self.wheel.knows().is_some() && is_gear_known {
-            ROUGHLY
+        // Where nothing holds him yet a light wheel is much faster within a second.
+        let gains = changes.max(0.0);
+        let by_legs = self.development.unsure();
+        let fastest = if by_wheel.is_some() {
+            runs * SURELY + gains
+        } else if self.wheel.knows().is_some() {
+            (runs + gains) * by_legs
         } else {
-            HARDLY
+            (runs + gains) * by_legs.max(HARDLY)
         };
         // Beside a cadence also one that is not believed: it may be that of an easier gear than is thought.
         // But no legs turn a wheel that stands.
@@ -599,8 +604,7 @@ impl VirtualGears {
             slowest,
             slower: (slowest / SURELY + changes.min(0.0)).max(0.0),
             runs,
-            // Where nothing holds him yet a light wheel is much faster within a second.
-            fastest: (runs * unsure + changes.max(0.0)).max(self.wheel.knows().unwrap_or(0.0)),
+            fastest: fastest.max(self.wheel.knows().unwrap_or(0.0)),
         }
     }
 

@@ -25,64 +25,42 @@ Refactor to keep it so. In practice:
 
 ## Set-up
 
-### Linux
+One way on Linux (x86-64) and on a Mac (Apple Silicon): [Nix](https://nixos.org/download/)
+with flakes, and nothing else to install. `nix develop` gives the toolchain of the flake's
+lock: Rust with clippy and rustfmt, pkg-config, and on Linux mold, clang and the libraries
+for Bluetooth and graphics. Godot is not in the shell: `godot/engine.sh` fetches the one of
+the same lock, unless `$GODOT` names another or a Godot 4.7 is on the `PATH` or in
+`/Applications`. `./coach` and `./check` enter the shell by themselves when there is no
+`cargo` on the `PATH`.
 
-Nix with flakes. `nix develop` gives the toolchain: Rust 1.100.0, clippy, rustfmt, mold,
-clang and the libraries for Bluetooth and graphics. Godot 4.7.2 is not in the shell:
-`godot/engine.sh` takes `$GODOT`, else a Godot 4.7 on the `PATH`, else fetches the one of
-the flake's lock.
+```sh
+./coach --demo
+./check          # or: nix develop -c ./check
+```
+
+The Rust is the one that nixpkgs has as its default, so that the public cache has it ready;
+it moves when the lock does (`nix flake update`, as its own pull request, with `./check`).
+There is no second way: a Rust from rustup or a Godot from a download may differ from what
+the gate runs with.
 
 `.cargo/config.toml` caps the build at 4 jobs and links with mold and clang on x86-64
 Linux. `coach-core` is built at opt-level 2 also in dev (see `Cargo.toml`).
 
-### macOS (Apple Silicon)
+### On a Mac
 
-The flake's dev shell is for x86-64 Linux only; a Mac does without Nix. On GitHub's Mac
-runners (Apple Silicon) the workspace builds with these steps and `./check` passes whole
-(2026-12-26). **Nothing has been run on a real Mac**: no window, no Bluetooth, no trainer.
-Note here what turns out otherwise.
+On GitHub's Mac runners (Apple Silicon) the workspace builds in this shell and `./check`
+runs whole (2026-12-26). **Nothing has been run on a real Mac**: no window, no Bluetooth,
+no trainer. Note here what turns out otherwise.
 
-1. **Apple's command-line tools** (git, the C compiler that some crates need, `python3`):
+1. **Apple's command-line tools** (git): `xcode-select --install`.
 
-   ```sh
-   xcode-select --install
-   ```
+2. **Nix**, with flakes enabled, then the commands above. The first run fetches some
+   hundreds of megabytes and builds for some minutes.
 
-   If the build asks for CMake, install that too (unverified whether it does).
-
-2. **Rust 1.100.0** (the flake's version), through [rustup](https://rustup.rs):
-
-   ```sh
-   rustup toolchain install 1.100.0 --component clippy --component rustfmt
-   cd coach && rustup override set 1.100.0     # in your clone
-   ```
-
-3. **Godot 4.7.2** (the flake's version), the standard build, not the .NET one, from
-   <https://godotengine.org/download/archive/4.7.2-stable/>. Put `Godot.app` in
-   `/Applications`. The scripts look, in this order, at `$GODOT`; at `godot4` and `godot`
-   on the `PATH` and then at `/Applications/Godot.app`, taking only a 4.7; then at Nix
-   (`godot/engine.sh`). Elsewhere, name it:
-
-   ```sh
-   export GODOT=/path/to/Godot.app/Contents/MacOS/Godot
-   ```
-
-   If macOS refuses to start a downloaded Godot, open it once from the Finder.
-
-4. **Claude Code**, signed in, for the coach. The app finds `claude` on the `PATH`, in
+3. **Claude Code**, signed in, for the coach. The app finds `claude` on the `PATH`, in
    `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`. It runs without it.
 
-5. **Try it**, then run the gate:
-
-   ```sh
-   ./coach --demo
-   ./check
-   ```
-
-   The first run builds for some minutes. `./coach` asks for no Nix when `cargo` and Godot
-   are found. `timeout` is not needed (the scripts fall back to `perl`).
-
-6. **With your own devices** (`./coach`, by you, never by your agent): macOS asks whether
+4. **With your own devices** (`./coach`, by you, never by your agent): macOS asks whether
    the program that started the app may use Bluetooth, here the terminal. Expected,
    unverified; if nothing is found, look in System Settings, Privacy & Security,
    Bluetooth. Read `load-safety.md`, "Before you ride a new build", first.
@@ -148,9 +126,13 @@ interface's headless tests, the worlds' checks that need no window
 says at the end which failed. `COACH_JOBS` sets the cargo jobs (default 2): heavy parallel
 builds have crashed a development laptop. A first run takes long.
 
-GitHub runs it on Linux for every pull request into `develop` and on Linux and a Mac for
-every push to `develop`, about 20 minutes each, with Rust from rustup and Godot from its
-release: the Nix dev shell itself is not checked there.
+GitHub runs it in the same dev shell, on Linux and on a Mac, for every pull request into
+`develop` and every push to it, and on any branch when asked by hand (Actions, "Run
+workflow"): 20 to 40 minutes. The repository is public, so the runs cost nothing.
+
+Every push to `develop` also publishes the Mac package (`packaging/macos/`) on GitHub, as
+the prerelease `rolling`. A pull request that touches the packaging, `flake.nix` or
+`flake.lock` builds it and publishes nothing (`.github/workflows/rolling.yml`).
 
 A test that asks a real service or a real account is marked `#[ignore]` and stays so.
 
@@ -161,11 +143,12 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
 - **Every change to `develop` is a pull request**, whoever makes it: the list of merged
   pull requests is the record of what changed and why. Not every pull request needs the
   owner's agent to review it; the load rule below says what must be reviewed.
-- The owner's agent merges pull requests. A contributor's pull request is merged when
-  GitHub's run of the gate is green (and, under the load rule, after its review).
-- The owner's agent's own pull requests are merged on its local run of the same gate, to
-  spare the runners' minutes; GitHub runs the gate again on `develop` after the merge. If
-  that run fails, mending it comes before anything else.
+- The owner's agent merges pull requests. A pull request is merged when GitHub's run of
+  the gate is green, whoever made it (and, under the load rule, after its review). The
+  rule on `develop` asks for the Linux job; a red Mac job is read first, and what it shows
+  is cured or gets an issue.
+- The repository is public: an issue, a pull request, a comment and a run's log are read
+  by anybody. Nothing personal goes there.
 - A pull request says: what changed; what was verified and how; what was **not** verified.
   There is a template.
 - No AI-attribution lines in commits or pull requests.
@@ -231,7 +214,8 @@ or an order more or less). These paths decide it:
 | `crates/coach-devices/src/transport/sim/` | The simulated trainer: it decides what the tests can see |
 | `crates/coach-app-core/src/ride/`, `prepare/`, `gearing.rs`, `worlds.rs` | How a ride is set up and started, which races are allowed |
 | `crates/coach-core/src/model/settings.rs`, `gear.rs` | Defaults of settings that reach the load |
-| `crates/coach-cli/src/commands/erg.rs`, `ride/` | The harness that commands a real trainer |
+| `crates/coach-cli/src/commands/erg.rs`, `ride/`, `gears_probe/` | The harness that commands a real trainer |
+| `crates/coach-devices/src/zwift/trainer.rs` | What is written to a trainer that does the gears itself (the trial only) |
 
 A change outside the list that can change an order falls under the rule too.
 

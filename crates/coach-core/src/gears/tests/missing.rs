@@ -10,7 +10,7 @@ type Second = (f64, f64, f64);
 /// What the real gear is taken for at the end, with a trainer that tells every speed but those of these
 /// seconds.
 fn learned(ride: &[Second], missing: core::ops::Range<usize>) -> f64 {
-    let mut development = Development::new(7.5, true);
+    let mut development = Development::new(7.5);
     for (second, &(rpm, watts, slope)) in ride.iter().enumerate() {
         let turns = rpm / 60.0;
         let driven = Driven {
@@ -87,7 +87,7 @@ fn in_an_easier_gear(second: u64) -> Driven {
 #[test]
 fn two_short_pieces_are_no_long_stretch() {
     for (rests, goes_on_at) in [(false, 10), (true, 6)] {
-        let mut development = Development::new(7.5, false);
+        let mut development = Development::new(7.5);
         for second in 0..6 {
             development.is_driven(in_an_easier_gear(second), &trainer());
         }
@@ -107,7 +107,7 @@ fn two_short_pieces_are_no_long_stretch() {
 /// gear of 10 m: more comes out of the flywheel than he gives.
 #[test]
 fn a_wheel_that_slows_down_ahead_of_his_legs_is_no_harder_gear() {
-    let mut development = Development::new(7.5, false);
+    let mut development = Development::new(7.5);
     for second in 0..13 {
         let driven = Driven {
             told: Some(12.0 - 0.3 * second as f64),

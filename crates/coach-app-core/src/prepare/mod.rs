@@ -1159,7 +1159,6 @@ fn fit_gears(gears: &mut GearsConfig, bike: &Bike) {
     }
     if let Some(gear) = bike.on_trainer {
         gears.development = gear.development();
-        gears.is_development_known = true;
     }
 }
 
@@ -1170,7 +1169,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_gear_on_the_trainer_is_known_if_the_bicycle_says_it() {
+    fn the_gear_on_the_trainer_is_what_the_bicycle_says() {
         let fitted = |on_trainer| {
             let mut gears = GearsConfig::default();
             let bike = Bike {
@@ -1178,14 +1177,13 @@ mod tests {
                 ..Bike::road("Road")
             };
             fit_gears(&mut gears, &bike);
-            (gears.development, gears.is_development_known)
+            gears.development
         };
-        assert_eq!(fitted(None), (7.5, false));
+        assert!((fitted(None) - 7.5).abs() < 1e-9);
         let compact = TrainerGear {
             chainring: 34,
             sprocket: 14,
         };
-        let (metres, is_known) = fitted(Some(compact));
-        assert!((metres - 5.1).abs() < 1e-9 && is_known);
+        assert!((fitted(Some(compact)) - 5.1).abs() < 1e-9);
     }
 }

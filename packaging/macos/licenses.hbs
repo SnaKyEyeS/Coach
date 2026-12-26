@@ -1,0 +1,21 @@
+Rust crates in coach-host, Coach's background program, and their licences.
+The source of each is at https://crates.io/crates/NAME/VERSION.
+Rust's standard library (https://github.com/rust-lang/rust) is linked in too: MIT or
+Apache-2.0, at the user's choice; both texts are below.
+
+{{#each crates}}
+{{{package.name}}} {{{package.version}}}  {{{license}}}
+{{/each}}
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{{id}}})
+
+Used by:
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+--------------------------------------------------------------------------------
+
+{{{text}}}
+{{/each}}

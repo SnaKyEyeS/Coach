@@ -97,10 +97,10 @@ func arrange() -> void:
 	harder.text = harder_text if shifting.is_empty() else "+"
 	_show_offered()
 	var screen := size / maxf(k, 1e-6)
-	_put(pause, Rect2(screen.x - 292, 26, 141, 56))
-	_put(end, Rect2(screen.x - 141, 26, 109, 56))
-	_put(easier, Rect2(32, screen.y - 314, 98, 46))
-	_put(harder, Rect2(138, screen.y - 314, 98, 46))
+	_put(pause, Rect2(screen.x - 284, 24, 141, 40))
+	_put(end, Rect2(screen.x - 133, 24, 109, 40))
+	_put(easier, Rect2(32, screen.y - 304, 98, 36))
+	_put(harder, Rect2(138, screen.y - 304, 98, 36))
 
 
 func _put(button: OverlayButton, design: Rect2) -> void:
@@ -113,13 +113,13 @@ func paint() -> void:
 	if not shown:
 		return
 	var screen := size / maxf(k, 1e-6)
-	panel(box(screen.x - 308, 16, 292, 76))
+	panel(box(screen.x - 292, 16, 276, 56))
 	# A ride with gears may offer no intensity: then only the keys are told.
 	var intensity: bool = easier.get_meta("offered", true) or harder.get_meta("offered", true)
-	var tall := 92.0 if shifting.is_empty() else 114.0 if intensity else 36.0
+	var tall := 82.0 if shifting.is_empty() else 104.0 if intensity else 36.0
 	panel(box(16, screen.y - 256 - tall, 236, tall))
 	if not shifting.is_empty():
-		words(32, screen.y - (346 if intensity else 268), shifting, 14, "soft")
+		words(32, screen.y - (336 if intensity else 268), shifting, 14, "soft")
 	if not intensity:
 		return
-	words(32, screen.y - 322, caption.to_upper(), 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+	words(32, screen.y - 312, caption.to_upper(), 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)

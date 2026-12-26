@@ -7,6 +7,8 @@ use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
 use coach_core::units::{GradePercent, MetresPerSecond, Rpm};
 use tokio::time::Instant;
 
+use super::own_gears::OwnRoad;
+
 use crate::control::Load;
 
 /// Power without any trainer command.
@@ -32,9 +34,24 @@ pub struct Held {
     pub wheel: f64,
 }
 
+/// A write that a trainer has had, and what the legs did at that moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Written {
+    /// Its bytes.
+    pub data: Vec<u8>,
+    /// To its maker's own service, and not to the standard control.
+    pub is_vendors: bool,
+    /// How fast the cranks turned, in rpm, whatever any sensor made of it.
+    pub cadence: f64,
+    /// For how long they had been turning.
+    pub turning_for: Duration,
+}
+
 /// The rider's effort over time.
 pub(super) struct Rider {
     updated: Instant,
+    /// Since when the legs turn; none at rest.
+    turning_since: Option<Instant>,
     /// What the trainer makes the rider push against; `None` when it is free.
     pub(super) load: Option<Load>,
     pub(super) power: f64,
@@ -57,6 +74,9 @@ pub(super) struct Rider {
     pub(super) counted: Option<f64>,
     /// Every load that the trainer has had.
     pub(super) loads: Vec<Held>,
+    /// What a trainer that does the gears itself makes of its road, in the place of the
+    /// load above; none as long as it was told nothing of the kind.
+    pub(super) own: Option<OwnRoad>,
     /// Crank revolutions since the start, fractional.
     revolutions: f64,
     /// Whole revolutions and the time of the last one, in 1/1024 s.
@@ -68,6 +88,7 @@ impl Rider {
     pub(super) fn new() -> Self {
         Self {
             updated: Instant::now(),
+            turning_since: Some(Instant::now()),
             load: None,
             power: FREE_RIDE_WATTS,
             cadence: CADENCE_RPM,
@@ -78,6 +99,7 @@ impl Rider {
             soft: None,
             counted: None,
             loads: Vec::new(),
+            own: None,
             revolutions: 0.0,
             last_event: (0, 0),
             elapsed: Duration::ZERO,
@@ -97,7 +119,8 @@ impl Rider {
             // The plant says the power and the cadence.
         } else if self.cadence > 0.0 {
             let target = self.effort();
-            self.power += (target - self.power) * (1.0 - (-seconds / LAG_SECONDS).exp());
+            let lag = self.own.map_or(LAG_SECONDS, |own| own.lag);
+            self.power += (target - self.power) * (1.0 - (-seconds / lag).exp());
         } else {
             // Legs at rest make no power, whatever the trainer asks for.
             self.power = 0.0;
@@ -188,12 +211,18 @@ impl Rider {
         let was_resting = self.cadence <= 0.0 || was_soft;
         let speed = MetresPerSecond(self.wheel_speed() as f32);
         self.cadence = rpm.max(0.0);
+        self.turning_since = (rpm > 0.0).then(|| self.turning_since.unwrap_or_else(Instant::now));
         if rpm <= 0.0 {
             self.power = 0.0;
             self.plant = Some(RoadPlant::rolling(self.config, speed));
         } else if !was_resting {
             self.plant = None;
         }
+    }
+
+    /// For how long the legs have been turning.
+    pub(super) fn turning_for(&self) -> Duration {
+        self.turning_since.map_or(Duration::ZERO, |at| at.elapsed())
     }
 
     /// What he gives on a trainer with one gear.
@@ -234,12 +263,20 @@ impl Rider {
     /// The power this rider settles at.
     fn effort(&self) -> f64 {
         let against = |watts: f64| (FREE_RIDE_WATTS + watts).clamp(0.0, STRONGEST);
+        if let Some(own) = self.own {
+            return own.power(self.cadence);
+        }
         match self.load {
             None => FREE_RIDE_WATTS,
             Some(Load::Power(watts)) => watts.as_f64(),
             Some(Load::Road(road)) => against(f64::from(road.grade.0) * WATTS_PER_GRADE),
             Some(Load::Level(level)) => against(f64::from(level.as_percent()) * WATTS_PER_LEVEL),
         }
+    }
+
+    /// How many turns of the cranks have ended.
+    pub(super) fn turns(&self) -> u64 {
+        self.last_event.0
     }
 
     /// The crank counters as a sensor reports them, wrapping.

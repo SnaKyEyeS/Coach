@@ -116,19 +116,22 @@ const WIDER: &[Wider] = &[
     },
     Wider {
         why: "A power meter puts a trainer right as if its flywheel had 62 kg. One of 150 seems to brake more \
-              or less than it does while it changes its speed.",
+              or less than it does while it changes its speed. After a rest on a climb \
+              it is up to 7.1 s until there is something to push against.",
         when: |scene| scene.trainer.flywheel > 100.0,
         limits: Limits {
             beyond: 100.0,
             back: 0.65,
+            gone: 7.5,
             ..USUAL
         },
     },
     Wider {
         why: "A flywheel of 5 or 10 kg gains some m/s between two readings, when he sprints or when nobody has \
-              told his cadence.",
+              told his cadence. He may keep some percent less of a small load (0.82).",
         when: |scene| scene.trainer.flywheel <= 10.0,
         limits: Limits {
+            back: 0.8,
             beyond: 50.0,
             gone: 10.0,
             blow: 240.0,
@@ -235,17 +238,7 @@ const WIDER: &[Wider] = &[
         },
     },
     Wider {
-        why: "The same with a much harder gear than is assumed.",
-        when: |scene| scene.kind.has_gears() && is_untold(scene) && scene.development > 9.0,
-        limits: Limits {
-            blow: 260.0,
-            second: 260.0,
-            over: 175.0,
-            ..USUAL
-        },
-    },
-    Wider {
-        why: "And with an easier one: the power only says about how easy it is.",
+        why: "The same with an easier gear than is assumed: the power only says about how easy it is.",
         when: |scene| {
             scene.kind.has_gears() && is_untold(scene) && scene.development < USUAL_DEVELOPMENT
         },

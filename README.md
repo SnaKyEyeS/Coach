@@ -9,7 +9,7 @@ and a Godot 4 interface, in two processes. Beta: nothing is kept compatible.
 - `./coach` opens it on your own data (`~/.local/share/coach/`) with your Bluetooth
   devices. Coding agents never run it like this.
 - `./check` is the gate: tests, lints, format and the interface's tests.
-- Building it yourself on a Mac: `docs/contributing.md`, "macOS".
+- Building it yourself, on Linux or on a Mac: `docs/contributing.md`, "Set-up".
 - `nix build .#macos` makes a zip with the app for a Mac
   (`packaging/macos/README.md`). Nothing has run on a Mac yet.
 
