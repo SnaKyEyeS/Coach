@@ -1,0 +1,122 @@
+#
+# Actions are pinned to a commit; the comment says which release it was. To move one:
+#   git ls-remote https://github.com/OWNER/REPOSITORY 'refs/tags/TAG' 'refs/tags/TAG^{}'
+# and take the ^{} line if there is one.
+name: check
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: Also on a Mac (its minutes cost ten times as much)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Smaller build directories: a runner has little disk. The tests are the same.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  # Without Nix: the dev shell's clippy for this Rust is not in the public binary cache, so
+  # a runner builds it from source, and the first run ended there with a full disk. The
+  # same Rust comes from rustup and the same Godot from its release; what the dev shell
+  # itself gives is not checked here.
+  linux:
+    # The owner's agent's own pull requests are merged on its local run of the gate
+    # (docs/contributing.md); this run then comes with the push to develop.
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # The official build, the version of the flake's lock. The sum is the one of the
+      # release's SHA512-SUMS.txt.
+      GODOT_VERSION: "4.7.2-stable"
+      GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # D-Bus is for Bluetooth; mold and clang are the linker of .cargo/config.toml.
+      - name: What the build needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev libssl-dev pkg-config mold clang
+      # Pinned to a commit of its master; the toolchain is the input, the one of the flake.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.0"
+          components: clippy, rustfmt
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Godot
+        run: |
+          zip="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$zip" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/$zip"
+          echo "${GODOT_SHA512}  $zip" | sha512sum -c -
+          unzip -q "$zip"
+          echo "GODOT=$RUNNER_TEMP/Godot_v${GODOT_VERSION}_linux.x86_64" >>"$GITHUB_ENV"
+      # The same gate as everywhere. Godot runs headless: a runner has no graphics card.
+      - run: ./check
+        env:
+          COACH_JOBS: "4"
+
+  # Does it build and pass on a Mac, without Nix, as a contributor there would have it?
+  # The same gate. A Mac's minutes cost ten times as much, so not on pull requests.
+  macos:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mac)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      # The official build, the version of the flake's lock. The sum is the one of the
+      # release's SHA512-SUMS.txt.
+      GODOT_VERSION: "4.7.2-stable"
+      GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Pinned to a commit of its master; the toolchain is the input, the one of the flake.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.0"
+          components: clippy, rustfmt
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Godot
+        run: |
+          zip="Godot_v${GODOT_VERSION}_macos.universal.zip"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$zip" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/$zip"
+          echo "${GODOT_SHA512}  $zip" | shasum -a 512 -c -
+          unzip -q "$zip"
+          echo "GODOT=$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" >>"$GITHUB_ENV"
+      - run: ./check
+        env:
+          COACH_JOBS: "3"
+          # A runner draws the interface's tests at half a laptop's pace.
+          COACH_TEST_LIMIT: "120"

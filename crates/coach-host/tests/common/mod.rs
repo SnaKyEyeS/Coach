@@ -21,6 +21,19 @@ use tokio::time::timeout;
 /// Longer than anything here should take on a busy machine.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 
+/// Whether a process still runs. One that is gone does not, nor one that has ended and
+/// waits to be collected by whoever started it (a zombie). Asked of `ps`, which Linux and
+/// macOS both have, so that nothing here reads `/proc`.
+pub fn is_running(pid: u32) -> bool {
+    let asked = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&asked.stdout);
+    let state = state.trim();
+    !state.is_empty() && !state.starts_with('Z')
+}
+
 pub async fn soon<T>(what: impl Future<Output = T>) -> T {
     timeout(PATIENCE, what).await.expect("it takes too long")
 }
@@ -122,9 +135,10 @@ impl Raw {
     pub async fn hear(&mut self) -> Option<FromHost> {
         loop {
             let mut line = String::new();
-            // A host that has given up may leave the socket with something unread.
+            // A host that has given up may leave the socket with something unread, or
+            // with a line it had only half sent: one without its end is no message.
             let read = soon(self.reader.read_line(&mut line)).await.unwrap_or(0);
-            if read == 0 {
+            if read == 0 || !line.ends_with('\n') {
                 return None;
             }
             match serde_json::from_str(&line).unwrap() {

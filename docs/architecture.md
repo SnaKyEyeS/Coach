@@ -1,0 +1,242 @@
+# Architecture
+
+The code as it is on 2026-12-25. Where this page and the code differ, the code is right:
+mend the page. Each crate's `lib.rs` says more.
+
+## Two processes
+
+```text
+  Godot interface (godot/) · command line · tests
+        │ commands                     ▲ states, events
+        ▼                              │       one JSON value a line, over a Unix socket
+  coach-host ──────────────────────────────────────────────────────────────
+  │  App (coach-app-core): devices, ride, recording, store, sync          │
+  │  Services beside it: the MCP server and the chat (claude -p)          │
+  ─────────────────────────────────────────────────────────────────────────
+        │ Bluetooth (or simulated)     │ files                  │ HTTPS
+   trainer, meters, strap        SQLite, ride directories   intervals.icu, map tiles
+```
+
+The host owns everything. The interface draws what it is told and sends commands. A ride
+survives a crash of the interface. One host serves one data directory; it goes 30 s after
+its last client unless a ride is on.
+
+## Principles
+
+1. **`coach-core` does no I/O** and reads no clock: bytes or events in, values or commands
+   out, time as an argument. So everything in it is tested without a device.
+2. **Capabilities, not brands.**
+3. **Every outside dependency is behind our own interface.**
+4. **The ride never depends on the network or the interface.** It is journalled as it
+   happens.
+5. **What runs on the bike runs in a test**, on simulated or replayed devices.
+
+## Crates
+
+| Crate | What | Uses (of ours) |
+|---|---|---|
+| `coach-core` | Codecs, workouts, the engine, power matching, virtual gears, physics, the rise bound, metrics, courses and climbs, the domain model, the race simulator | nothing |
+| `coach-devices` | Transports (Bluetooth, simulated, replay), profile drivers, trainer control, the device hub | core |
+| `coach-record` | The ride journal, its summary, FIT files | core |
+| `coach-session` | One ride: a pure `RideMachine` and the task around it | core, devices, record |
+| `coach-store` | SQLite, ride directories, the rides' index, backups | core, record |
+| `coach-sync` | File formats, route importers, platform traits, intervals.icu, the upload queue, map tiles | core, record, store |
+| `coach-app-core` | The application: commands in, states out | all of the above |
+| `coach-mcp` | The MCP server: the coach's tools | app-core, core, store |
+| `coach-chat` | The chat: drives the installed Claude Code | app-core, core, mcp |
+| `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
+| `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, store, host |
+
+## Commands and states
+
+`coach-app-core` is the boundary. Whatever a rider can do is a `Command`
+(`command.rs`); whatever a screen shows is a **state** of an **area** (`wire.rs`, the
+`areas!` list). Each area has a revision that counts its changes.
+
+Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `library`,
+`notices`, `plan`, `plan_week`, `preparation`, `race_setup`, `proposals`, `review`,
+`ride`, `ride_setup`, `ride_stage`, `ride_review`, `chosen_route`, `route_picker`,
+`found_routes`, `route_map`, `ride_road`, `ride_curve`, `live_ride`, `ride_race`,
+`race_field`, `strava_post`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`.
+
+- What the rider can do stands in a state as an **offer**: a label, a ready command, why
+  not, what to ask first. A client does not work it out.
+- The wire's rules (names, units, times) are at the top of `wire.rs`; the protocol is in
+  `protocol.md`.
+- Golden examples of every state, command, answer and failure are in
+  `crates/coach-app-core/tests/golden/`. A test also writes the typed GDScript layer,
+  `godot/ui/data/core/core_types.gd`.
+
+## The interface (`godot/`)
+
+Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
+
+| Where | What |
+|---|---|
+| `godot/core/core_client.gd` | The connection to the host |
+| `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
+| `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
+| `godot/ui/screens/` | `home` (calendar, coach panel), `start` (before a ride, races), `ride`, `recover`, `workouts`, `plan`, `ftp`, `rider`, `devices`, `settings` |
+| `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
+| `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
+| `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
+
+The ride screen shows **nothing of a race** yet.
+
+## The worlds
+
+In `spikes/world-godot/` (a project of its own), linked into `godot/world/`. A world is
+`worlds/<id>/`: `world.json` (name, length, climb, landmarks, real place, map), `route.json`
+(the road and its altitudes), `world.gd` and `props.gd` (the scenery), and pictures.
+`core/` is shared by all. The core reads `world.json` and `route.json`
+(`coach-app-core/src/worlds.rs`) and builds the road as the renderer does: what is felt is
+what is seen. Nine worlds. See `spikes/world-godot/README.md` for the budgets and checks.
+
+## The coach
+
+- `coach-mcp`: tools over the application (`src/tools/`). Reading is free. Changes are
+  **proposals** that the rider accepts or declines, unless a setting gives the coach that
+  freedom. Deleting, the profile and settings always ask. Streamable HTTP on 127.0.0.1
+  with a secret per run.
+- `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
+  login that Claude Code has. The app stores no account. Conversations and the coaching
+  log are in the store.
+- In the host they are one service (`coach-host/src/coach.rs`). A service speaks to
+  clients by **events**; one that dies is started again.
+
+## Devices
+
+```text
+transport/      Bluetooth (btleplug) · simulated · replay
+profile.rs      one ProfileDriver per characteristic: payload -> readings, buttons
+control/        TrainerControl: FTMS; one command at a time; the last wish is put back
+device.rs       one connected device and its reconnection
+hub/            all devices, for as long as the app runs; the trainer is lent to one ride
+vendors.rs      the one list of vendor adapters (today: zwift/, the shifter pods)
+```
+
+The control of a trainer is a **lease** with one holder. However the holder ends, the
+trainer is released. A crash is covered at the next start.
+
+The simulated devices (`transport/sim/`) ride on the same model of trainer and rider as the
+tests of the gears, with a freewheel.
+
+## The ride
+
+`coach-session`. Every rule is in the pure `RideMachine` (`machine/`): inputs with their
+time go in, effects come out. The `Session` around it only waits, passes on and writes; a
+second task, the rig (`rig.rs`), talks to the trainer so that the ride never waits for it.
+
+A `RideMode` is a **resistance source** (workout, slope, course, race, level, none) and a
+**position source** (none, road, course), chosen independently. Speed and distance always
+come from our physics and the reference power, never from the trainer's wheel.
+`load-safety.md` says how the load is kept safe.
+
+## Recording and the store
+
+- The **journal** (`coach-record`), one JSON line per entry, is the master record of a
+  ride. The summary and the FIT file are made from it, also after a crash.
+- The **store** (`coach-store`): `coach.db` (SQLite) for everything but the rides, `rides/`
+  for the journals, `backups/`. The database's index of rides can be made again from the
+  journals. The data directory is `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach` (macOS:
+  `~/Library/Application Support/Coach`). Simulated rides go beside real ones, never among
+  them.
+
+## Where would I add ...
+
+### a new kind of device
+
+1. Its codec in `coach-core/src/codec/`, with tests on bytes.
+2. A `Capability` and reading in `coach-core/src/sample.rs`, if it measures something new.
+3. A `ProfileDriver` in `coach-devices/src/profile.rs`; for a vendor protocol a module of
+   its own, listed in `vendors.rs`.
+4. A simulated peripheral in `transport/sim/`.
+5. A trainer that is not FTMS: implement `TrainerControl` (`control/mod.rs`). The load
+   rule applies.
+
+### a new platform to sync with
+
+1. Implement what it offers of the traits in `coach-sync/src/platform.rs`: `SyncTarget`,
+   `SessionSource`, `ActivitySource`, `RiderSource`. `intervals_icu/` is the example.
+2. Wire it in `coach-app-core/src/sync/`.
+3. Test against a mock server. No test writes to a real account.
+
+Where data goes is a product decision: ask first.
+
+### a new screen
+
+`godot/README.md`, "Adding a screen". If the core lacks something the screen needs, add it
+to the core: a field or area, a command, then regenerate (`contributing.md`).
+
+### a new setting
+
+`coach-core/src/model/settings.rs`. The Settings screen is made from the schema.
+
+### a new tool for the coach
+
+A function in `coach-mcp/src/tools/` and its entry in the list there.
+
+### a new world
+
+A directory in `spikes/world-godot/worlds/`; then `tools/make_world_json.gd`,
+`tools/make_maps.gd` and the checks of its README. The core has a test that lists each
+world's climbs (`coach-app-core/tests/climbs_of_the_worlds.txt`). Assets: free or made
+here, recorded in `ASSETS.md`.
+
+### something in the race
+
+The simulator is pure code in `coach-core/src/race/`. Rules of a race are tests; the
+harness `cargo run -p coach-core --example races` rides many of them.
+
+| Module | What |
+|---|---|
+| `plan` | A race as it is written down (data) |
+| `presets` | Races made from two words: strength and liveliness |
+| `laps` | The course over its laps, and where an attack may start |
+| `room` | So that one rider's attacks do not overlap |
+| `resolve` | A written race in plain numbers, for this rider on this course |
+| `estimate` | About how long it takes the rider (an estimate, and shown as one) |
+| `race` | The race while it is ridden; `race/race/view.rs` is what can be seen of it |
+| `events` | What happens: attack, caught, dropped, ... |
+| `result` | The order, during and after |
+| `bot` | A bot: from what it sees to power and line (`mind`, `judgement`, `company`) |
+| `burst` | Whether the person attacks |
+| `drive` | From where a rider wants to be to pedals and brakes |
+| `hold` | Holding a wheel for the person, who has no brakes and cannot steer |
+| `moves` | Bicycles do not go through one another (the bots) |
+| `sight` | What a rider sees: wheels, free lines |
+| `shelter` | The drag that the others save a rider |
+| `reserve`, `legs` | How long a rider can go hard (critical power, W') |
+| `style` | The five kinds of bot, one table of numbers |
+| `groups`, `gaps` | Who rides together, and how far apart |
+| `road` | The road of a race, also across |
+| `chance`, `curve` | Repeatable chance; curves through points |
+
+Around it: `coach-session/src/machine/road/racing.rs` puts the race in the ride (one
+bicycle: the race's); `coach-app-core/src/race_setup/` is the page before, `prepare/race.rs`
+whether it may start (level roads only for now), `ride/race.rs` the states during it.
+
+The same race, seed and power give the same race, to the last bit. Where the model stands
+in for something real, say so in the code.
+
+### a sporting director who advises the rider during a race
+
+A design that fits, not built:
+
+- **Reads**: the race's view (`coach-core/src/race/race/view.rs`: every rider's place,
+  speed, power, shelter, group and gap; the person's gradient, wheel and stance) and its
+  `events`. Outside the core the same is in the states `ride_race` (riders, news, result),
+  `race_field` (where everybody is) and the race part of `live_ride` (`LiveRace`).
+- **Advice by rules** belongs beside the race in `coach-core`: a pure function from the
+  view to a sentence or nothing, deterministic and tested. A director that knows only what
+  a director would know should say so: the bots' own minds are not his to read.
+- **Speaks** through the states: a field of `ride_race` or of `LiveRace` (or an area of its
+  own), set in `coach-app-core/src/ride/race.rs`. The interface draws the text. If it is to
+  be kept with the ride, it goes in the journal.
+- **Advice by Claude** would be a service in the host (`coach-host/src/service.rs`) that
+  reads states and speaks by events. The coach may follow a ride only if the rider switched
+  on `coach.sees_live_ride` (off by default). Answers take seconds.
+- It **advises**; it never changes the load or the rider's line.
+
+What the app says and where on the screen is a product decision: ask the owner, with a
+picture, before building it.
