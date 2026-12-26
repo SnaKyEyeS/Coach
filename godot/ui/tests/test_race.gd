@@ -79,7 +79,7 @@ func _offer(offers: Array, label: String) -> Dictionary:
 
 
 func _row(name_of: String) -> Control:
-	for node: Control in _popup().find_children("*", "HBoxContainer", true, false):
+	for node: Control in _popup().find_children("*", "Container", true, false):
 		if str(node.get_meta("bot", "")) == _id(name_of):
 			return node
 	return null
@@ -635,6 +635,18 @@ func _five(at_m: float) -> void:
 			race.bots[0].attacks.append(other))
 
 
+## So many attacks of the first rider, each a copy of one he has.
+func _attacks_of_the_first(count: int) -> void:
+	RaceStates.edit(_replay, func(race: Dictionary) -> void:
+		var attack: Dictionary = race.bots[0].attacks[0]
+		race.bots[0].attacks = []
+		for i in count:
+			var other: Dictionary = attack.duplicate(true)
+			other.id = "six%d" % i
+			other.text = "Lap 7, climb 2 · 45 s"
+			race.bots[0].attacks.append(other))
+
+
 func test_flags_at_one_place_are_all_seen_and_taken() -> void:
 	for window: Vector2i in [Vector2i(1440, 900), Vector2i(960, 720)]:
 		var stage := await _page(window)
@@ -736,16 +748,28 @@ func test_new_states_leave_no_nodes_behind() -> void:
 	equal(orphans.call(), before, "none more")
 
 
-func test_five_attacks_of_one_rider_stand_in_a_row() -> void:
-	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720)]:
+func test_a_rider_s_attacks_wrap_inside_the_attacks_column() -> void:
+	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1920, 1080), Vector2i(1280, 720)]:
 		var stage := await _page(window)
-		_five(5000.0)
-		RaceStates.edit(_replay, func(race: Dictionary) -> void:
-			for attack: Dictionary in race.bots[0].attacks:
-				attack.text = "Lap 7, climb 2 · 45 s")
+		_attacks_of_the_first(6)
 		await stage.frames(8)
 		await _open_riders()
+		var head: Label = null
+		for label: Label in _popup().find_children("*", "Label", true, false):
+			if label.text == "Attacks":
+				head = label
+		var rider: Dictionary = RaceStates.setup(_replay).bots[0]
+		var row := _row(str(rider.name))
+		var column := (_find("Attacks", row) as Control).get_global_rect()
+		equal(column.position.x, head.get_global_rect().position.x, "the column is under its head at %s" % window)
 		var tops := {}
-		for i in 5:
-			tops[_by_key("chip five%d" % i).get_global_rect().position.y] = true
-		equal(tops.size(), 1, "five on one line at %s: %s" % [window, tops.keys()])
+		for i in 6:
+			var chip := _by_key("chip six%d" % i).get_global_rect()
+			tops[chip.position.y] = true
+			check(chip.position.x >= column.position.x and chip.end.x <= column.end.x,
+				"attack %d in the column at %s: %s in %s" % [i, window, chip, column])
+			check(row.get_global_rect().encloses(chip), "attack %d in the row at %s" % [i, window])
+		check(tops.size() > 1, "on several lines")
+		var first := _by_key("chip six0").get_global_rect()
+		equal(_by_key("rename " + str(rider.id)).get_global_rect().get_center().y, first.get_center().y,
+			"the name is level with the first line at %s" % window)
