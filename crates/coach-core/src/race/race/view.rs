@@ -65,7 +65,10 @@ pub struct WheelView {
     pub rider: RiderId,
     /// How far ahead it is, in metres.
     pub gap_m: f64,
-    /// What it takes to stay there, in watts, smooth enough to read.
+    /// What it takes to stay there, in watts, smooth enough to read: to keep his speed in his
+    /// air, gaining and losing as the wheel does, and to come up to its speed for one who has
+    /// become slower. For him to read; the [`estimate`](crate::race::estimate::estimate) of his
+    /// time rides by it too. The ride makes no order of it.
     pub power_w: f64,
 }
 

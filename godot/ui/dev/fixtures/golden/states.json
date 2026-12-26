@@ -10704,8 +10704,8 @@
           "altitude_m": 0.0,
           "cadence_rpm": 88.02293,
           "climbed_m": 0.0,
-          "course_position": 0.38391978,
-          "distance_m": 1907.598904247697,
+          "course_position": 0.3827089,
+          "distance_m": 1901.5445873178137,
           "distance_number_text": "1.9",
           "distance_text": "1.9 km",
           "elapsed": {
@@ -10802,25 +10802,25 @@
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 1919.598904247697,
+          "lap_distance_m": 1913.5445873178137,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.4047619,
+          "needle": 0.4021164,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "Flat road · lap 1 · 1.9 km · 33.9 km/h · 0 m climbed",
-          "power_3s_w": 153,
+          "place_line": "Flat road · lap 1 · 1.9 km · 33.0 km/h · 0 m climbed",
+          "power_3s_w": 152,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 150,
+          "power_w": 149,
           "power_zone": 2,
           "progress": "riding",
           "race": {
@@ -10828,7 +10828,7 @@
             "finish_text": null,
             "groups": [
               {
-                "at_m": 1929.5132292782043,
+                "at_m": 1928.1821085261818,
                 "gap_number_text": null,
                 "gap_s": 0.0,
                 "gap_text": null,
@@ -10841,17 +10841,17 @@
             "is_sheltered": true,
             "lap": 1,
             "lap_text": "Start to finish",
-            "left_m": 3080.4010957523033,
+            "left_m": 3086.4554126821863,
             "left_number_text": "3.1",
             "left_text": "3.1 km to go",
             "left_word_text": "km to go",
             "name_tags": [
               {
-                "gap_m": 0.7980804956614975,
+                "gap_m": 0.8000044820988024,
                 "gap_text": "0.8 m",
                 "is_attacking": false,
-                "name": "Dora",
-                "rider_id": "b4"
+                "name": "Ivo",
+                "rider_id": "b9"
               },
               {
                 "gap_m": null,
@@ -10870,25 +10870,25 @@
               "rider_id": "b3",
               "text": "Carl attacks"
             },
-            "place_m": 1919.598904247697,
+            "place_m": 1913.5445873178137,
             "rank": 8,
             "rank_text": "8th",
             "result": null,
             "rider_count": 12,
             "rider_count_text": "of 12",
-            "shelter_percent": 56.0,
-            "shelter_text": "sheltered 56 %",
+            "shelter_percent": 53.0,
+            "shelter_text": "sheltered 53 %",
             "stage": "racing",
             "stance": "holding",
             "standing_number_text": "8th",
             "standing_word_text": "of 12",
             "wheel": {
-              "gap_m": 0.7980804956614975,
+              "gap_m": 0.8000044820988024,
               "gap_text": "0.8 m",
-              "hold_power_text": "109 W to hold this wheel",
-              "hold_power_w": 109,
-              "name": "Dora",
-              "rider_id": "b4"
+              "hold_power_text": "98 W to hold this wheel",
+              "hold_power_w": 98,
+              "name": "Ivo",
+              "rider_id": "b9"
             }
           },
           "remaining": null,
@@ -10918,25 +10918,25 @@
             "gradient_percent": 0.0,
             "gradient_text": "0.0 %",
             "lap": 0,
-            "lap_distance_m": 1919.598904247697,
+            "lap_distance_m": 1913.5445873178137,
             "lap_distance_text": "1.9 km",
             "lap_distance_word_text": "of lap 1",
             "lap_text": "lap 1",
-            "line_text": "Flat road · lap 1 · 1.9 km · 33.9 km/h · 0 m climbed",
-            "position": 0.38391978,
+            "line_text": "Flat road · lap 1 · 1.9 km · 33.0 km/h · 0 m climbed",
+            "position": 0.3827089,
             "steepness": "easy",
-            "to_go_m": 3080.4010957523033,
+            "to_go_m": 3086.4554126821863,
             "to_go_text": "3.1 km",
             "to_go_word_text": "to the lap's end"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 152,
-          "speed_kmh": 33.87363,
-          "speed_mps": 9.409342,
-          "speed_number_text": "33.9",
-          "speed_text": "33.9 km/h",
+          "second_power_w": 151,
+          "speed_kmh": 33.003136,
+          "speed_mps": 9.167538,
+          "speed_number_text": "33.0",
+          "speed_text": "33.0 km/h",
           "standstill": null,
           "step": null,
           "step_average_w": 153,
@@ -10949,11 +10949,11 @@
           "step_target": null,
           "step_text": null,
           "strip_position": 0.0,
-          "target_mark": 0.2883598,
+          "target_mark": 0.25925925,
           "target_w": null,
           "target_zone": null,
           "temperature_c": 21.55,
-          "to_go_m": 3080.4010957523033,
+          "to_go_m": 3086.4554126821863,
           "zone_times": [
             {
               "share": 0.0,
@@ -16803,34 +16803,34 @@
       "race_field": {
         "riders": [
           {
-            "along_m": 1929.51,
+            "along_m": 1928.18,
             "aside_m": 0.5,
-            "gap_m": 8.21,
-            "gap_text": "8.2 m",
-            "id": "b6",
-            "power_w": 188,
-            "rank": 1,
-            "speed_mps": 9.41
-          },
-          {
-            "along_m": 1927.54,
-            "aside_m": 1.6,
-            "gap_m": 6.25,
-            "gap_text": "6.2 m",
-            "id": "b2",
-            "power_w": 200,
-            "rank": 2,
-            "speed_mps": 8.85
-          },
-          {
-            "along_m": 1927.12,
-            "aside_m": 0.5,
-            "gap_m": 5.82,
-            "gap_text": "5.8 m",
+            "gap_m": 12.94,
+            "gap_text": "13 m",
             "id": "b10",
-            "power_w": 135,
+            "power_w": 176,
+            "rank": 1,
+            "speed_mps": 9.17
+          },
+          {
+            "along_m": 1925.76,
+            "aside_m": 0.5,
+            "gap_m": 10.51,
+            "gap_text": "11 m",
+            "id": "b2",
+            "power_w": 125,
+            "rank": 2,
+            "speed_mps": 9.17
+          },
+          {
+            "along_m": 1923.28,
+            "aside_m": 0.5,
+            "gap_m": 8.04,
+            "gap_text": "8.0 m",
+            "id": "b6",
+            "power_w": 111,
             "rank": 3,
-            "speed_mps": 9.41
+            "speed_mps": 9.17
           }
         ],
         "road_width_m": 6.0
@@ -20135,18 +20135,18 @@
               "has_height": true,
               "is_free": false,
               "left": 0.27272728,
-              "left_height": 0.7304762,
+              "left_height": 0.7309524,
               "right": 0.54545456,
-              "right_height": 0.7304762,
+              "right_height": 0.7309524,
               "zone": 2
             },
             {
               "has_height": true,
               "is_free": false,
               "left": 0.54545456,
-              "left_height": 0.7290476,
+              "left_height": 0.73,
               "right": 0.8181818,
-              "right_height": 0.7290476,
+              "right_height": 0.73,
               "zone": 2
             }
           ],
@@ -20274,7 +20274,7 @@
               "key": "distance",
               "name": "Distance",
               "text": "1.9 km",
-              "value": 1896.3102540216364
+              "value": 1890.5488350200503
             },
             {
               "key": "ascent",
@@ -20286,11 +20286,11 @@
           "figures": {
             "ascent_m": 0.0,
             "average_heart_rate": 126.99545454545455,
-            "average_power_w": 153.22727272727272,
+            "average_power_w": 153.3181818181818,
             "best_20_minutes_w": null,
-            "best_minute_w": 153.6,
+            "best_minute_w": 153.8,
             "cadence_rpm": 87.99773393110796,
-            "distance_m": 1896.3102540216364,
+            "distance_m": 1890.5488350200503,
             "duration": {
               "s": 220.0,
               "text": "3:40"
@@ -20300,17 +20300,17 @@
               "text": "3:40"
             },
             "ftp_w": 210,
-            "intensity": 0.7297598860859263,
+            "intensity": 0.7303310107021602,
             "intensity_text": "73 % of FTP",
-            "load": 3.254469113745325,
+            "load": 3.25956513173646,
             "max_heart_rate": 128.0,
             "max_power_w": 158.0,
             "no_ftp_text": null,
-            "normalized_power_w": 153.24957607804453,
+            "normalized_power_w": 153.36951224745366,
             "on_target": null,
-            "speed_kmh": 31.03053142944496,
+            "speed_kmh": 30.93625366396446,
             "temperature_c": 21.501545455239036,
-            "work_kj": 33.71
+            "work_kj": 33.73
           },
           "fit_file": "made",
           "heart_rate_zones": [
@@ -20485,16 +20485,16 @@
               "result": [
                 {
                   "clock_text": "Not finished",
-                  "colour": 6,
+                  "colour": 10,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
-                  "name": "Fay",
+                  "name": "Jill",
                   "rank": 1,
                   "rank_number_text": "1",
                   "rank_text": "1st",
                   "result_text": "Not finished",
-                  "rider_id": "b6",
+                  "rider_id": "b10",
                   "time": null,
                   "unfinished_text": "Not finished"
                 },
@@ -20515,16 +20515,16 @@
                 },
                 {
                   "clock_text": "Not finished",
-                  "colour": 10,
+                  "colour": 6,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
-                  "name": "Jill",
+                  "name": "Fay",
                   "rank": 3,
                   "rank_number_text": "3",
                   "rank_text": "3rd",
                   "result_text": "Not finished",
-                  "rider_id": "b10",
+                  "rider_id": "b6",
                   "time": null,
                   "unfinished_text": "Not finished"
                 }
@@ -20563,9 +20563,9 @@
             "rank_text": "8th",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km"
           },
-          "saved_at_unix_ms": 1798043621750,
+          "saved_at_unix_ms": 1798043621310,
           "saved_text": "Saved on this computer · 17:33",
-          "saved_unix_ms": 1798043621750,
+          "saved_unix_ms": 1798043621310,
           "series": {
             "altitude_m": [
               null,
@@ -20578,8 +20578,8 @@
               88.02293
             ],
             "heart_rate": [
-              127.0,
               128.0,
+              127.0,
               127.0
             ],
             "heart_rate_legend_text": "Heart rate, 120–130 bpm",
@@ -20590,9 +20590,9 @@
             "power_legend_text": "Power, 0–200 W",
             "power_scale_w": 200.0,
             "power_w": [
-              151.0,
-              148.0,
-              149.0
+              152.0,
+              147.0,
+              148.0
             ],
             "step_s": 1,
             "target_w": [
@@ -20612,7 +20612,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043621750
+              "since_unix_ms": 1798043621310
             }
           },
           "upload_page": null,

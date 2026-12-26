@@ -78,6 +78,14 @@ pub(super) struct Drive {
 }
 
 impl Rolling<'_> {
+    /// The work of the legs that brings him from his speed to this one, in joules, besides what
+    /// the road and the air take; below 0 if it is slower.
+    pub(super) fn work_to(&self, speed: f64) -> f64 {
+        let own = self.parameters;
+        let motion = 0.5 * (own.mass + own.wheel_mass) * (speed * speed - self.speed * self.speed);
+        motion / own.efficiency
+    }
+
     /// What it takes to gain so much. Never both pedals and brakes.
     pub(super) fn gain(&self, gaining: f64) -> Drive {
         let gaining = gaining.max(-HARDEST_BRAKING);
@@ -194,5 +202,12 @@ mod tests {
         // (3.138 + 0.784 + 81.4) N · 2 m/s / 0.976
         assert!((drive.power_w - 174.8).abs() < 0.1, "{drive:?}");
         assert_eq!(drive.braking_n, 0.0);
+        // 81.4 kg from 0 to 5 m/s, and from 6 to 5.
+        assert!((rolling.work_to(5.0) - 1042.5).abs() < 0.1);
+        let faster = Rolling {
+            speed: 6.0,
+            ..rolling
+        };
+        assert!((faster.work_to(5.0) + 458.7).abs() < 0.1);
     }
 }
