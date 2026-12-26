@@ -1,0 +1,71 @@
+# A rolling build: the Mac package of the newest `develop`, as the prerelease `rolling`.
+# A pull request that touches the packaging builds it and publishes nothing.
+#
+# Actions are pinned to a commit; the comment says which release it was (check.yml says how
+# to move one).
+name: rolling
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+    paths:
+      - packaging/**
+      - flake.nix
+      - flake.lock
+      - .github/workflows/rolling.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rolling-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The Mac package is built on Linux (packaging/macos/README.md). This job runs what the
+  # repository says to run, so it may only read.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix build .#macos -L --cores 4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Coach-macos-arm64
+          path: result/Coach-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # Apart from the build, so that the permission to write is never where the repository's
+  # build runs.
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Coach-macos-arm64
+      # Made anew each time, so that the tag is on the commit that was built.
+      - run: |
+          gh release delete rolling --cleanup-tag --yes || true
+          gh release create rolling Coach-macos-arm64.zip \
+            --prerelease --target "$GITHUB_SHA" --title "Rolling build" \
+            --notes "Built from commit $GITHUB_SHA of develop.
+          For Macs with Apple Silicon and macOS 14 or later.
+          Signed ad hoc and not notarized, so macOS asks once: README.txt in the zip says how.
+          Nothing of it has been run on a real Mac yet.
+          The licences are in the zip, in LICENSES."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

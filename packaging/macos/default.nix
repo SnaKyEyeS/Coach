@@ -1,5 +1,5 @@
 # Coach for macOS, built on Linux: `nix build .#macos` gives result/Coach-macos-arm64.zip,
-# which holds Coach.app and a README. See packaging/macos/README.md.
+# which holds Coach.app, a README and the licences. See packaging/macos/README.md.
 #
 # Nothing is compiled for macOS by Nix itself: the standard library of Rust, Apple's SDK
 # and Godot's template come ready-made from the binary cache, of the nixpkgs of the lock.
@@ -51,6 +51,11 @@ let
         # Compiled into the program, for the example data it can fill itself with.
         (root + "/examples/plans/ronde-van-vlaanderen.json")
         (root + "/crates")
+        # What the list of the crates' licences is made with.
+        ./about.toml
+        ./licenses.hbs
+        ./crate-dirs.hbs
+        ./licenses.sh
       ];
     };
     cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = root + "/Cargo.lock"; };
@@ -58,6 +63,7 @@ let
       rust.cargo
       rust.rustc
       pkgs.rustPlatform.cargoSetupHook
+      pkgs.cargo-about
     ];
 
     CARGO_BUILD_TARGET = target;
@@ -85,6 +91,7 @@ let
       grep -rhI '^cargo::rustc-env=COACH_BUILD=' target/${target}/release/build |
         sort -u | cut -d= -f3 > $out/build
       [ "$(wc -w < $out/build)" = 1 ]
+      bash packaging/macos/licenses.sh $out/licenses.txt
       runHook postInstall
     '';
     # Those of Linux do not know the file format.
@@ -108,6 +115,7 @@ pkgs.stdenvNoCC.mkDerivation {
       (root + "/spikes/world-godot/world_view.tscn")
       ./export_presets.cfg
       ./README.txt
+      (root + "/LICENSE")
     ];
   };
   nativeBuildInputs = [
@@ -163,6 +171,16 @@ pkgs.stdenvNoCC.mkDerivation {
 
     # Ad hoc: macOS runs no unsigned program on Apple Silicon.
     rcodesign sign app/Coach.app
+
+    # The package is downloaded by anybody: the licences of what it ships go with it.
+    mkdir app/LICENSES
+    install -m644 LICENSE app/LICENSES/Coach.txt
+    # The fonts are in the interface's package.
+    install -m644 godot/ui/fonts/OFL.txt app/LICENSES/IBM-Plex-OFL.txt
+    # The engine's template is the app's main program. From the sources nixpkgs builds it
+    # from, which the binary cache has.
+    cat ${pkgs.godot_4.src}/LICENSE.txt ${pkgs.godot_4.src}/COPYRIGHT.txt > app/LICENSES/Godot.txt
+    install -m644 ${host}/licenses.txt app/LICENSES/Rust-crates.txt
     runHook postBuild
   '';
 
@@ -193,6 +211,12 @@ pkgs.stdenvNoCC.mkDerivation {
     llvm-otool -L "$contents/MacOS/coach-host" | grep CoreBluetooth.framework
     # Without it macOS ends the program at its first use of Bluetooth.
     grep -A1 NSBluetoothAlwaysUsageDescription "$contents/Info.plist"
+    for text in Coach IBM-Plex-OFL Godot Rust-crates; do
+      [ -s app/LICENSES/$text.txt ] || {
+        echo "the licences of $text are missing" >&2
+        exit 1
+      }
+    done
     runHook postCheck
   '';
 
@@ -201,7 +225,7 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out
     cp packaging/macos/README.txt app/
     find app -exec touch -hd @315532800 {} +
-    (cd app && zip -qrXy $out/Coach-macos-arm64.zip README.txt Coach.app)
+    (cd app && zip -qrXy $out/Coach-macos-arm64.zip README.txt LICENSES Coach.app)
     runHook postInstall
   '';
   dontFixup = true;
