@@ -16,11 +16,23 @@ const VitalsCard := preload("res://ui/screens/ride/b2/vitals_card.gd")
 const Graph := preload("res://ui/screens/ride/b2/graph.gd")
 const RoadGraph := preload("res://ui/screens/ride/b2/road_graph.gd")
 const RoadFeed := preload("res://ui/screens/ride/road_feed.gd")
+const RaceBox := preload("res://ui/screens/ride/b2/race_box.gd")
+const RaceTags := preload("res://ui/screens/ride/b2/race_tags.gd")
+const RaceFeed := preload("res://ui/screens/ride/race_feed.gd")
 const Controls := preload("res://ui/screens/ride/b2/controls.gd")
 const RideOverlay := preload("res://ui/screens/ride/ride_overlay.gd")
 
 ## In the last seconds of a step the next one opens.
 const CLOSING_S := 10.0
+## How much higher than in other rides the rider's wheels may sit in a race, in
+## design units: with the world's camera moved up and aside, at their usual place
+## the bicycle is cut by the foot of the screen and under the road's graph, and
+## those just behind are under it too.
+const RACE_LIFT := 100.0
+## How far above the foot the line that starts a race ends, in design units: in
+## the graph's place, which is not drawn until the start. Below every rider and
+## every telling of those off the picture.
+const START_FOOT := 8.0
 ## A repeat of steps no longer than this is one row of the rail.
 const SHORT_S := 60.0
 
@@ -31,6 +43,14 @@ var graph := Graph.new()
 ## Where the graph is, in a ride whose graph is the road's.
 var road_graph := RoadGraph.new()
 var controls := Controls.new()
+## The pieces of a race, made when a ride first says it is one: the box in the
+## rail's place and the names in the world. Null in every other ride.
+var race_box: RaceBox
+var race_tags: RaceTags
+var _race: CoreTypes.RideRace
+var _field := {}
+## Whether the place behind has been told where the riders are.
+var _field_told := false
 var pieces: Array[Control] = []
 var _shell: Shell
 var _set_up: CoreTypes.RideSetup
@@ -38,12 +58,16 @@ var _live: CoreTypes.LiveRide
 var _road: CoreTypes.RideRoad
 ## What each piece was last drawn from: only what changes is redrawn.
 var _drawn := {}
+var _stale := false
 
 
 func _init(behind: WorldSlot, shell: Shell) -> void:
 	world = behind
 	_shell = shell
 	clip_contents = true
+	# A world stands behind the screen already; a road from above is this one's own.
+	if behind.get_parent() == null:
+		add_child(behind)
 	road_graph.visible = false
 	pieces = [graph, road_graph, rail, power, vitals, controls]
 	for piece in pieces:
@@ -78,6 +102,10 @@ func show_live(live: Dictionary) -> void:
 	_live = CoreTypes.LiveRide.new(live)
 	_draw_all()
 	world.apply(live)
+	# Once, when the ride first says it is a race: the field itself is told when
+	# it changes, and an old one told again would hold the riders back.
+	if not _field_told:
+		_tell_field()
 
 
 func show_road(road: Dictionary) -> void:
@@ -86,6 +114,29 @@ func show_road(road: Dictionary) -> void:
 		RoadFeed.set_road(road_graph, _road)
 	_drawn.clear()
 	_draw_all()
+
+
+func show_race(race: Dictionary) -> void:
+	_race = null if race.is_empty() else CoreTypes.RideRace.new(race)
+	_drawn.clear()
+	_draw_all()
+	# The jerseys come with the race.
+	_tell_field()
+
+
+func show_field(field: Dictionary) -> void:
+	_field = field
+	_tell_field()
+
+
+func _tell_field() -> void:
+	if _live != null and _live.race != null:
+		var list := RaceFeed.field(_field, _race)
+		_field_told = not list.is_empty()
+		var width: Variant = _field.get("road_width_m")
+		if width != null:
+			world.set_road_width(float(width))
+		world.set_riders(list)
 
 
 func show_curve(curve: Dictionary) -> void:
@@ -101,6 +152,7 @@ func set_stale(stale: bool) -> void:
 	for piece in pieces:
 		piece.set("faded", stale)
 		piece.queue_redraw()
+	_stale = stale
 	graph.modulate.a = 0.4 if stale else 1.0
 	road_graph.modulate.a = graph.modulate.a
 
@@ -126,6 +178,13 @@ static func place(scene: Dictionary, screen: Vector2, k: float) -> void:
 	var graph_piece: Control = scene.graph
 	graph_piece.position = Vector2(0, screen.y - Graph.HEIGHT * k)
 	graph_piece.size = Vector2(screen.x, Graph.HEIGHT * k)
+	if scene.has("race"):
+		var race_piece: Control = scene.race
+		race_piece.position = Vector2(16, 16) * k
+		race_piece.size = Vector2(RaceBox.WIDTH, race_piece.design_height()) * k
+		var tags_piece: Control = scene.tags
+		tags_piece.position = Vector2.ZERO
+		tags_piece.size = screen
 	if scene.has("road"):
 		var road_piece: Control = scene.road
 		road_piece.position = graph_piece.position
@@ -143,15 +202,21 @@ func _arrange() -> void:
 	var k := minf(size.x / 1920.0, size.y / 1080.0)
 	# Zoomed below 100 % the rider asks for smaller; above it the screen is full.
 	k *= minf(_shell.zoom_percent() / 100.0, 1.0)
-	place({"graph": graph, "road": road_graph, "rail": rail, "power": power, "vitals": vitals, "controls": controls}, size, k)
+	var scene := {"graph": graph, "road": road_graph, "rail": rail, "power": power, "vitals": vitals,
+		"controls": controls}
+	if race_box != null:
+		scene.merge({"race": race_box, "tags": race_tags})
+	place(scene, size, k)
 	var overlay := get_node_or_null("Overlay") as Control
 	if overlay:
 		overlay.position = Vector2.ZERO
 		overlay.size = size
+		overlay.set_foot(START_FOOT * k)
 	var foot := 248.0 * k
+	var lift := RACE_LIFT * k if race_box != null else 0.0
 	world.set_room(Rect2(0, 0, size.x, size.y - foot),
 		Rect2((PowerCard.SIZE.x + 16.0) * k, size.y - foot,
-			size.x - (PowerCard.SIZE.x + VitalsCard.SIZE.x + 32.0) * k, foot))
+			size.x - (PowerCard.SIZE.x + VitalsCard.SIZE.x + 32.0) * k, foot - lift))
 
 
 func _offer(action: String) -> CoreTypes.Offer:
@@ -174,11 +239,49 @@ func _is_new(name_of: String, key: Array, anyway := false) -> bool:
 func _draw_all() -> void:
 	if _set_up == null or _live == null:
 		return
+	if _live.race != null:
+		_draw_race()
 	_draw_rail()
 	_draw_power()
 	_draw_vitals()
 	_draw_graph()
 	_draw_controls()
+
+
+## The pieces of a race, in the order they lie in: the names under the panels,
+## the box where the rail stands in a workout.
+func _make_race() -> void:
+	race_box = RaceBox.new()
+	race_tags = RaceTags.new()
+	race_tags.locate = _head_of
+	for piece: Control in [race_tags, race_box]:
+		piece.set("panel_colour", world.panel_colour())
+		piece.set("faded", _stale)
+		pieces.append(piece)
+		add_child(piece)
+	move_child(race_tags, graph.get_index())
+	move_child(race_box, rail.get_index())
+	rail.visible = false
+	_arrange()
+
+
+## A rider's head in the pixels of the names, from the world's behind them.
+func _head_of(id: String) -> Variant:
+	var head: Variant = world.head_point(id)
+	return null if head == null else world.global_position + head - race_tags.global_position
+
+
+func _draw_race() -> void:
+	if race_box == null:
+		_make_race()
+	if not _is_new("race", [_live.raw.race, _race == null]):
+		return
+	var was := race_box.design_height()
+	RaceFeed.set_box(race_box, _live.race, _race, world.world_id)
+	race_tags.wanted = RaceFeed.tags(_live.race, _race, world.world_id)
+	race_tags.changed()
+	if race_box.design_height() != was:
+		_arrange()
 
 
 func _closing() -> bool:
@@ -250,7 +353,8 @@ func _offered(button: Button, action: String) -> void:
 
 ## The road of a ride with no workout: the rail tells of it.
 func _free_road() -> CoreTypes.LiveRoad:
-	return _live.road if _set_up.workout == null else null
+	# A race has its own box there, and its road is told in the line of numbers.
+	return _live.road if _set_up.workout == null and _live.race == null else null
 
 
 ## The climb that is told: coming or ridden.
@@ -302,7 +406,13 @@ func _draw_power(anyway := false) -> void:
 	if _set_up == null or _live == null:
 		return
 	var times := _live.zone_times
+	var race := _live.race
+	var wheel: CoreTypes.LiveWheel = null if race == null or race.result != null else race.wheel
+	# The core may tell no power to hold while he does not hold the wheel.
+	if wheel != null and wheel.raw.get("hold_power_w") == null:
+		wheel = null
 	var key := [_live.power_3s_w, _live.target_w, _live.adherence_text, _live.power_zone, _live.needle,
+		null if wheel == null else [wheel.hold_power_w, race.shelter_text],
 		_live.target_mark, _live.power_source_text, by_time, _live.raw.get("zone_times") if by_time else null]
 	if not _is_new("power", key, anyway):
 		return
@@ -312,6 +422,15 @@ func _draw_power(anyway := false) -> void:
 	power.adherence = "" if _live.adherence_text == null else str(_live.adherence_text)
 	# A word when on target, else by how much it is off.
 	power.on_target = _live.adherence is String and _live.adherence == "on_target"
+	power.target_word = "TARGET"
+	power.adherence_colour = ""
+	# In a race nothing is asked of him but what holds the wheel ahead, and it
+	# is said with how much that wheel shelters him.
+	if wheel != null:
+		power.target_word = "TO HOLD"
+		power.target = str(wheel.hold_power_w)
+		power.adherence = race.shelter_text
+		power.adherence_colour = "good" if race.is_sheltered else "soft"
 	var zones: Array[PowerCard.Zone] = []
 	for band in _set_up.zone_bar:
 		zones.append(PowerCard.Zone.new(band.zone, band.start, band.end,
@@ -339,7 +458,8 @@ func _draw_vitals() -> void:
 	var said_below := road != null and (road.lap == null or int(road.lap) == 0)
 	if _live.speed_number_text != null:
 		stats.append([str(_live.speed_number_text), "km/h"])
-	if _live.distance_number_text != null and climb == null and not said_below:
+	# In a race the lap and the distance to go tell it.
+	if _live.distance_number_text != null and climb == null and not said_below and _live.race == null:
 		stats.append([str(_live.distance_number_text), "km"])
 	if _live.climbed_m != null and climb == null:
 		stats.append([Format.whole(_live.climbed_m), "m ↑"])
@@ -350,7 +470,8 @@ func _draw_vitals() -> void:
 		stats.append(gradient)
 	if climb != null:
 		stats.append([climb.to_top_text if climb.stage == CoreTypes.ClimbStage.CLIMBING else climb.text, ""])
-	var place_line := "" if _live.place_line == null or road != null or climb != null else str(_live.place_line)
+	var place_line := "" if _live.place_line == null or road != null or climb != null or _live.race != null \
+		else str(_live.place_line)
 	var gears: Variant = _live.raw.get("gears")
 	if not _is_new("vitals", [_live.heart_rate, _live.heart_rate_zone, _live.cadence_rpm, stats, place_line, gears]):
 		return
@@ -369,11 +490,24 @@ func _draw_vitals() -> void:
 func _draw_graph() -> void:
 	var on_road := _road != null and RoadFeed.shows_road(_live)
 	graph.visible = not on_road
-	road_graph.visible = on_road
+	# Before a race starts its place is the start line's.
+	road_graph.visible = on_road and not (_live.race != null
+		and str(_live.raw.get("progress", "")) == CoreTypes.Progress.READY)
 	if on_road:
+		var race := _live.race
 		if _is_new("road", [_live.raw.get("graph"), _live.road.lap, snappedf(_live.road.lap_distance_m, 0.5),
-				_live.road.lap_distance_text, _live.road.to_go_text]):
+				_live.road.lap_distance_text, _live.road.to_go_text,
+				null if race == null else [_live.raw.race.groups, race.result == null, _live.elapsed.text,
+					_race == null]]):
 			RoadFeed.set_live(road_graph, _road, _live)
+			if race != null:
+				# The box tells the distance: under the road stands the time.
+				road_graph.left_figure = _live.elapsed.text
+				road_graph.left_word = "elapsed"
+				road_graph.right_figure = ""
+				road_graph.right_word = ""
+				RaceFeed.set_road(road_graph, race, _race, world.world_id)
+				road_graph.queue_redraw()
 		return
 	var workout := _set_up.workout
 	var closing := _closing()

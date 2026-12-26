@@ -29,6 +29,11 @@ var power := ""
 var target := ""
 var adherence := ""
 var on_target := false
+## What the figure beside the power is: in a race, what holds the wheel ahead.
+var target_word := "TARGET"
+## The colour of the line at the top right, a key of `Tokens.RIDE`; "" for the
+## adherence's own two.
+var adherence_colour := ""
 var zones: Array[Zone] = []
 ## The zone ridden in; 0 if none.
 var zone := 0
@@ -64,12 +69,12 @@ func paint() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, 1)
 	figure(16, 150, power, "W", 132)
 	if target:
-		words(SIZE.x - 20, 77, "TARGET", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+		words(SIZE.x - 20, 77, target_word, 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
 		var unit := words(SIZE.x - 20, 131, "W", 18, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
 		write(Vector2(px(SIZE.x - 24) - unit, px(131)), target, 54, ink("ink"), "medium",
 			HORIZONTAL_ALIGNMENT_RIGHT)
 		if adherence:
-			var colour := "good" if on_target else "warning"
+			var colour := adherence_colour if adherence_colour else "good" if on_target else "warning"
 			var w := words(SIZE.x - 20, 30, adherence, 18, colour, "regular", HORIZONTAL_ALIGNMENT_RIGHT)
 			Draw.dot(self, Vector2(px(SIZE.x - 31) - w, px(24)), px(5), Tokens.ride(colour))
 	if not zones.is_empty():

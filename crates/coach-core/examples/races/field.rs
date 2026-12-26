@@ -1,5 +1,6 @@
 //! Races to look at: who rides, where, and how the person on the trainer would.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use coach_core::course::Course;
@@ -124,6 +125,9 @@ pub fn rolling() -> Result<Course, Failure> {
     )?)
 }
 
+/// How wide the roads of all races are, in metres, if not as usual.
+pub static ROAD_WIDTH_M: OnceLock<f64> = OnceLock::new();
+
 /// A race of these bots at its start.
 pub fn race(bots: Vec<BotPlan>, course: &Course, seed: u32) -> Result<Race, Failure> {
     let plan = RacePlan {
@@ -132,6 +136,10 @@ pub fn race(bots: Vec<BotPlan>, course: &Course, seed: u32) -> Result<Race, Fail
         laps: 1,
         bots,
         groups: Vec::new(),
+    };
+    let course = match ROAD_WIDTH_M.get() {
+        Some(width) => &course.clone().on_a_road_of(Metres(*width)),
+        None => course,
     };
     let resolved = plan.resolve(Watts(FTP), MASS, course)?;
     let human = RidingParameters::default().with_rider(MASS);

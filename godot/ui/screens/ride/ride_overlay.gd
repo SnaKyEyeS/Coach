@@ -5,6 +5,7 @@ extends Control
 ## riding" only move about here.
 
 const Action := CoreTypes.Action
+const OverlayButton := preload("res://ui/screens/ride/b2/overlay_button.gd")
 ## The offers that have a button here.
 const BUTTONS: Array[String] = [Action.START, Action.GO_ON, Action.SAVE, Action.DISCARD]
 
@@ -25,6 +26,9 @@ const AWAY := {
 var _dim := ColorRect.new()
 var _centre := CenterContainer.new()
 var _banner := MarginContainer.new()
+## Where the line of a race before its start stands, at the foot.
+var _foot := MarginContainer.new()
+var _is_race := false
 var _shown := "-"
 var _banner_text := "-"
 ## "" for the pause itself, "end" while asking how to end.
@@ -32,6 +36,8 @@ var _step := ""
 ## Which offers are being asked about once more (see `OfferBar`).
 var _asking := {}
 var _offers: Array[CoreTypes.Offer] = []
+## The core's question before the ride is ended; null before it has said it.
+var _end_question: CoreTypes.EndQuestion
 ## What of the offers is drawn, to make anew only when that changes.
 var _offered := ""
 var _state := ""
@@ -59,6 +65,16 @@ func _init() -> void:
 	resized.connect(func() -> void:
 		_banner.add_theme_constant_override("margin_top", int(size.y * 0.19)))
 	add_child(_banner)
+	_foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_foot(8.0)
+	add_child(_foot)
+
+
+## How far above the screen's foot the line of a race ends, in pixels.
+func set_foot(above: float) -> void:
+	_foot.add_theme_constant_override("margin_bottom", int(above))
 
 
 ## Asks how the ride is to end.
@@ -82,10 +98,11 @@ func back() -> bool:
 	return true
 
 
-## What the core offers in the ride as it is now.
-func show_offers(offers: Array[CoreTypes.Offer]) -> void:
+## What the core offers in the ride as it is now, and what it asks before the end.
+func show_offers(offers: Array[CoreTypes.Offer], end_question: CoreTypes.EndQuestion) -> void:
 	_offers = offers
-	var seen := []
+	_end_question = end_question
+	var seen := [] if end_question == null else [end_question.title, end_question.explanation]
 	for offer in offers:
 		seen.append([offer.action, offer.refused_text == null])
 		if offer.action in BUTTONS:
@@ -109,6 +126,11 @@ func show_state(live: Dictionary, connection: String) -> void:
 	var shifting := gear_keys(gears, "  ", "chainring", "shifting mode")
 	if shifting != _shifting:
 		_shifting = shifting
+		if progress == _state:
+			_make()
+	var in_race := live.get("race") is Dictionary
+	if in_race != _is_race:
+		_is_race = in_race
 		if progress == _state:
 			_make()
 	if progress != _state:
@@ -151,11 +173,18 @@ static func gear_keys(gears: Variant, gap: String, ring: String, mode: String) -
 
 func _make() -> void:
 	UI.clear(_centre)
+	UI.clear(_foot)
 	_dim.visible = _is_paused or _state == "finished"
 	var end_ride := ["End ride", "", _ask.bind("end")]
 	if _step == "end":
-		_centre.add_child(_box("End the ride?", "Saving keeps what you have ridden.",
+		var title := "" if _end_question == null else _end_question.title
+		var explanation := "" if _end_question == null else _end_question.explanation
+		_centre.add_child(_box(title, explanation,
 			[Action.SAVE, Action.DISCARD], Action.SAVE, [["Keep riding", "Quiet", _ask.bind("")]]))
+	elif _state == "ready" and _is_race:
+		# The riders are lined up around him: the words stand at the foot,
+		# below them.
+		_foot.add_child(_line(end_ride))
 	elif _state == "ready":
 		_still([Action.START], Action.START, [end_ride])
 	elif _is_paused:
@@ -168,6 +197,37 @@ func _make() -> void:
 func _still(actions: Array[String], lead: String, buttons: Array) -> void:
 	_centre.add_child(_box(Format.text(_standstill, "title"), Format.text(_standstill, "explanation"),
 		actions, lead, buttons, _keys()))
+
+
+## The start of a race in a slim line: the core's title, explanation and offer
+## to start, and the way out. Dark glass in both themes, over the world.
+func _line(end_ride: Array) -> Control:
+	var title := UI.label(Format.text(_standstill, "title"))
+	title.add_theme_color_override("font_color", Tokens.ride("ink"))
+	title.add_theme_font_override("font", Fonts.face("semibold"))
+	var words := UI.label(Format.text(_standstill, "explanation"))
+	words.add_theme_color_override("font_color", Tokens.ride("soft"))
+	var start := _offers.filter(func(offer: CoreTypes.Offer) -> bool: return offer.action == Action.START)
+	var offered: Array[CoreTypes.Offer] = []
+	offered.assign(start)
+	var row := UI.hbox(14, [title, words,
+		OfferBar.new(offered, core, "", _asking).without_asides(),
+		UI.button(end_ride[0], end_ride[1], end_ride[2])])
+	for button: Button in row.find_children("*", "Button", true, false):
+		for style in OverlayButton.dress(button):
+			style.content_margin_left = 16.0
+			style.content_margin_right = 16.0
+	var glass := ThemeBuilder.box(Color(Tokens.DARK.surface_float), Tokens.ride("edge"), 10)
+	glass.content_margin_left = 18.0
+	glass.content_margin_right = 8.0
+	glass.content_margin_top = 6.0
+	glass.content_margin_bottom = 6.0
+	var panel := PanelContainer.new()
+	panel.name = "StartLine"
+	panel.add_theme_stylebox_override("panel", glass)
+	panel.add_child(row)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return panel
 
 
 ## The keys of what can be done now, told where the ride stands still and there

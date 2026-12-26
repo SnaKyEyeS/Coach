@@ -3,6 +3,7 @@ extends ScrollContainer
 ## the rider on the right. `ride` is the saved ride as `ride_review` has it.
 
 const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const RaceCard := preload("res://ui/screens/ride/race_card.gd")
 
 signal done
 signal upload_answered(id: String, send: bool)
@@ -82,6 +83,8 @@ func give() -> void:
 func _left(end: Dictionary, ride: Dictionary, low: bool) -> Control:
 	var box := UI.vbox(10 if low else 18, [_head(end, ride)])
 	_troubles(box, end)
+	if ride.get("race") is Dictionary:
+		box.add_child(RaceCard.card(ride.race))
 	# The figures, the chart and the efforts are drawn as in the calendar's pop-up.
 	var parts := SessionPopover.new(ride)
 	box.add_child(parts._figures(ride))

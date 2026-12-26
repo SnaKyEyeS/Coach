@@ -17,6 +17,8 @@ use coach_core::race::hold::Stance;
 use coach_core::race::plan::Style;
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::race::result::Ranked;
+use coach_core::race::shelter::BICYCLE_LENGTH;
+use coach_core::units::Watts;
 use coach_record::PERSON;
 use coach_record::journal::{RaceEventKind, RaceEventRecord, RaceRankRecord, rider_number};
 use coach_session::{RaceGroup, RaceStage, RaceStatus, RideSnapshot, RideState};
@@ -32,6 +34,12 @@ const MOST_EVENTS: usize = 50;
 const HELD: Duration = Duration::from_secs(2);
 /// So little shelter, in percent, is none to speak of.
 const HARDLY: f64 = 2.5;
+/// For how long, in riding time, a change of place is told.
+const CHANGE_TOLD: Duration = Duration::from_secs(6);
+/// For how long, in seconds of riding, what has just happened is news.
+const NEWS_TOLD_S: f64 = 10.0;
+/// For how long, in seconds of riding, who attacked is named, if nothing ends it before.
+const ATTACKER_NAMED_S: f64 = 15.0;
 
 // ---- What is told -----------------------------------------------------------------------
 
@@ -143,6 +151,8 @@ pub struct RaceResultLine {
     pub rank: u32,
     /// That in words: "7th".
     pub rank_text: String,
+    /// The place as a column of places shows it: "7".
+    pub rank_number_text: String,
     /// His time; none if he did not finish.
     pub time: Option<Span>,
     /// How far behind the winner he was, in seconds; none of the winner, and of who did not
@@ -152,6 +162,11 @@ pub struct RaceResultLine {
     pub gap_text: Option<String>,
     /// What stands in the place of a time: "Not finished".
     pub unfinished_text: Option<String>,
+    /// His own time, or what stands in its place: "8:40", "Not finished".
+    pub clock_text: String,
+    /// What a list of results says of him: the winner's time, how far behind him the others
+    /// were, or that he did not finish: "8:40", "+11 s", "Not finished".
+    pub result_text: String,
 }
 
 /// Where everybody is; nobody without a race.
@@ -159,6 +174,8 @@ pub struct RaceResultLine {
 pub struct RaceFieldState {
     /// They, the first of the race first.
     pub riders: Vec<FieldRider>,
+    /// How wide the road is that the race is ridden on, in metres; none without a race.
+    pub road_width_m: Option<f64>,
 }
 
 /// Where a rider is, to be drawn there. Between two states he glides on with his speed.
@@ -177,6 +194,12 @@ pub struct FieldRider {
     pub power_w: i16,
     /// His place in the race.
     pub rank: u32,
+    /// How far the road is clear between his bicycle and the rider's, ahead or behind, in
+    /// metres. None of the rider, of who is alongside him, and of anybody once the rider is
+    /// home.
+    pub gap_m: Option<f64>,
+    /// That in words: "46 m".
+    pub gap_text: Option<String>,
 }
 
 /// The rider's own race, now.
@@ -192,6 +215,11 @@ pub struct LiveRace {
     pub rider_count: u32,
     /// That in words: "of 12".
     pub rider_count_text: String,
+    /// What a screen shows large for where he stands: his place, "7th"; before the start,
+    /// when nobody has one, how many there are, "12".
+    pub standing_number_text: String,
+    /// The words after it: "of 12"; before the start "riders".
+    pub standing_word_text: String,
     /// How he came to the place he has: none before the first change, and while he has not
     /// held it for two seconds.
     pub change: Option<RankChange>,
@@ -206,18 +234,27 @@ pub struct LiveRace {
     pub left_m: f64,
     /// That in words: "14.2 km to go".
     pub left_text: String,
+    /// Its figure alone, to be shown large: "14.2".
+    pub left_number_text: String,
+    /// The words after the figure: "km to go".
+    pub left_word_text: String,
     /// The share of the air drag that the others save him; a little below 0 level with one.
     pub shelter_percent: f64,
     /// That in words: "sheltered 35 %", "in the wind", "7 % more wind".
     pub shelter_text: String,
+    /// Whether the others save him enough of the drag to speak of.
+    pub is_sheltered: bool,
     /// What he does about the wheel ahead.
     pub stance: StanceWord,
     /// The wheel that he holds or is lined up behind; none by himself, and none while he passes
     /// or rides beside somebody.
     pub wheel: Option<LiveWheel>,
+    /// Who is to be named where the riders are drawn: the wheel he has ahead, then who is
+    /// attacking. Nobody once he is home.
+    pub name_tags: Vec<NameTag>,
     /// The groups on the road, the foremost first. Who is home is in none.
     pub groups: Vec<LiveGroup>,
-    /// What happened last, for as long as it is news.
+    /// What happened last, for as long as it is news: 10 s of riding.
     pub news: Option<LiveNews>,
     /// How he has done, once he is home.
     pub result: Option<RaceResultLine>,
@@ -234,8 +271,26 @@ pub struct RankChange {
     pub from_rank_text: String,
     /// Whether it is a better one now.
     pub is_gain: bool,
+    /// The places gained or lost: "▲ 1", "▼ 3".
+    pub text: String,
     /// How long ago it was, in seconds of riding.
     pub age_s: f64,
+}
+
+/// A rider to be named over where he is drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NameTag {
+    /// Who, as in `ride_race`.
+    pub rider_id: String,
+    /// His name.
+    pub name: String,
+    /// How far ahead he is, if his is the wheel, in metres; none of who is only attacking.
+    pub gap_m: Option<f64>,
+    /// That in words, as said after the name: "0.8 m".
+    pub gap_text: Option<String>,
+    /// Whether he is attacking: for 15 s of riding after he did, unless he is caught,
+    /// dropped or home before.
+    pub is_attacking: bool,
 }
 
 /// What the rider does about the wheel ahead.
@@ -263,10 +318,11 @@ pub struct LiveWheel {
     pub gap_m: f64,
     /// That in words: "0.8 m".
     pub gap_text: String,
-    /// What the rider has to give to stay there.
-    pub hold_power_w: u32,
+    /// What the rider has to give to stay there; none unless he is held on it and moving, and
+    /// none once he is home.
+    pub hold_power_w: Option<u32>,
     /// That in words: "168 W to hold this wheel".
-    pub hold_power_text: String,
+    pub hold_power_text: Option<String>,
 }
 
 /// Riders who ride together.
@@ -301,6 +357,11 @@ pub struct LiveNews {
     pub kind: RaceNewsKind,
     /// It in words: "Anna attacks".
     pub text: String,
+    /// Who did it, as the sentence begins: "Anna", "You". A name too long for its place is
+    /// cut, and the rest of the sentence kept.
+    pub name: String,
+    /// The rest of the sentence: "attacks", "finishes 3rd".
+    pub deed_text: String,
     /// How long ago it was, in seconds of riding.
     pub age_s: f64,
 }
@@ -342,6 +403,18 @@ impl Racers {
     }
 
     fn news(&self, number: usize, event: &RaceEventRecord) -> Option<RaceNews> {
+        let (racer, kind, deed) = self.deed(event)?;
+        Some(RaceNews {
+            number: number as u32,
+            at: ridden(event.time_s),
+            rider_id: racer.id.clone(),
+            kind,
+            text: format!("{} {deed}", racer.name),
+        })
+    }
+
+    /// Who did what, and the sentence after his name.
+    fn deed(&self, event: &RaceEventRecord) -> Option<(&Racer, RaceNewsKind, String)> {
         let racer = self.get(event.rider)?;
         let (kind, others, mine) = match event.event {
             RaceEventKind::Attack => (RaceNewsKind::Attack, "attacks", "attack"),
@@ -355,13 +428,58 @@ impl Racers {
         };
         let does = if racer.is_me { mine } else { others };
         let rank = event.rank.map(|rank| format!(" {}", ordinal(rank)));
-        Some(RaceNews {
-            number: number as u32,
-            at: ridden(event.time_s),
-            rider_id: racer.id.clone(),
-            kind,
-            text: format!("{} {does}{}", racer.name, rank.unwrap_or_default()),
-        })
+        Some((racer, kind, format!("{does}{}", rank.unwrap_or_default())))
+    }
+
+    /// Who attacked a short while ago and has not been caught, dropped or come home since,
+    /// in the order in which they went. The rider himself is not among them.
+    fn attackers(&self, events: &[Event], now_s: f64) -> Vec<&Racer> {
+        let mut attackers: Vec<&Racer> = Vec::new();
+        for event in events {
+            let record = RaceEventRecord::from(event);
+            let Some(racer) = self.get(record.rider).filter(|racer| !racer.is_me) else {
+                continue;
+            };
+            match record.event {
+                RaceEventKind::Attack if now_s - record.time_s < ATTACKER_NAMED_S => {
+                    if !attackers.contains(&racer) {
+                        attackers.push(racer);
+                    }
+                }
+                RaceEventKind::Caught | RaceEventKind::Dropped | RaceEventKind::Finished => {
+                    attackers.retain(|one| *one != racer);
+                }
+                _ => {}
+            }
+        }
+        attackers
+    }
+
+    /// The wheel ahead, then the attackers; one who is both is one tag.
+    fn name_tags(&self, wheel: Option<&LiveWheel>, events: &[Event], now_s: f64) -> Vec<NameTag> {
+        let mut tags: Vec<NameTag> = wheel
+            .map(|wheel| NameTag {
+                rider_id: wheel.rider_id.clone(),
+                name: wheel.name.clone(),
+                gap_m: Some(wheel.gap_m),
+                gap_text: Some(wheel.gap_text.clone()),
+                is_attacking: false,
+            })
+            .into_iter()
+            .collect();
+        for racer in self.attackers(events, now_s) {
+            match tags.iter_mut().find(|tag| tag.rider_id == racer.id) {
+                Some(tag) => tag.is_attacking = true,
+                None => tags.push(NameTag {
+                    rider_id: racer.id.clone(),
+                    name: racer.name.clone(),
+                    gap_m: None,
+                    gap_text: None,
+                    is_attacking: true,
+                }),
+            }
+        }
+        tags
     }
 
     /// The latest of what has happened.
@@ -380,6 +498,13 @@ impl Racers {
             let racer = self.get(ranked.rider)?;
             let gap_s = ranked.time_s.zip(best).map(|(time, best)| time - best);
             let gap_s = gap_s.filter(|gap| *gap > 0.0);
+            let time = ranked.time_s.map(ridden);
+            let gap_text = gap_s.map(|gap| format!("+{}", gap_time(gap)));
+            let unfinished_text = time.is_none().then(|| "Not finished".to_owned());
+            let clock_text = time.as_ref().map(|time| time.text.clone());
+            let clock_text = clock_text
+                .or_else(|| unfinished_text.clone())
+                .unwrap_or_default();
             Some(RaceResultLine {
                 rider_id: racer.id.clone(),
                 name: racer.name.clone(),
@@ -387,14 +512,38 @@ impl Racers {
                 colour: racer.colour,
                 rank: ranked.rank as u32,
                 rank_text: ordinal(ranked.rank),
-                time: ranked.time_s.map(ridden),
+                rank_number_text: ranked.rank.to_string(),
+                time,
                 gap_s,
-                gap_text: gap_s.map(|gap| format!("+{}", gap_time(gap))),
-                unfinished_text: ranked.time_s.is_none().then(|| "Not finished".to_owned()),
+                result_text: gap_text.clone().unwrap_or_else(|| clock_text.clone()),
+                gap_text,
+                unfinished_text,
+                clock_text,
             })
         };
         result.iter().filter_map(line).collect()
     }
+}
+
+/// A gap on the road: "0.8 m", "46 m", "1.2 km".
+fn gap_metres(metres: f64) -> String {
+    if metres < 9.95 {
+        format!("{metres:.1} m")
+    } else if metres < 995.0 {
+        format!("{metres:.0} m")
+    } else {
+        road_length(metres)
+    }
+}
+
+/// What it takes to stay on the wheel he holds: only while the race keeps him on it, under way
+/// and not yet home. The card's number and the mark on the zone bar are this one.
+pub(super) fn hold_power(ride: &RideSnapshot, race: &RaceStatus) -> Option<Watts> {
+    let is_moving =
+        ride.state == RideState::Riding && ride.speed.is_some_and(|speed| speed.0 > 0.0);
+    let is_held = is_moving && race.stance == Stance::Holding && race.stage == RaceStage::Racing;
+    let wheel = race.wheel.filter(|_| is_held)?;
+    Some(Watts(wheel.power_w.max(0.0).round() as i16))
 }
 
 /// A time of the race, which is one of riding.
@@ -415,12 +564,24 @@ fn gap_time(seconds: f64) -> String {
     ridden(whole).text
 }
 
-/// "14.2 km to go", "7 m to go". It is 0 on the line and never before it.
-fn left_text(metres: f64) -> String {
-    if metres > 0.0 && metres < 10.0 {
-        format!("{:.0} m to go", metres.ceil())
+/// The distance to go as figure and words, "14.2" and "km to go", "7" and "m to go". It is
+/// 0 on the line and never before it.
+fn left_parts(metres: f64) -> (String, String) {
+    let length = if metres > 0.0 && metres < 10.0 {
+        format!("{:.0} m", metres.ceil())
     } else {
-        format!("{} to go", road_length(metres))
+        road_length(metres)
+    };
+    let (figure, unit) = length.split_once(' ').unwrap_or((&length, ""));
+    (figure.to_owned(), format!("{unit} to go"))
+}
+
+/// "7th of 12"; "Not finished".
+pub(crate) fn placing_text(race: &RaceFacts) -> String {
+    if race.is_finished {
+        format!("{} of {}", ordinal(race.rank as usize), race.riders)
+    } else {
+        "Not finished".to_owned()
     }
 }
 
@@ -462,6 +623,7 @@ pub(crate) fn as_ridden(
 /// Tells a race from one moment to the next.
 pub(super) struct Teller {
     racers: Racers,
+    road_width_m: f64,
     /// The last place that he has held, the one before it and when it changed.
     rank: Option<usize>,
     change: Option<(usize, Duration)>,
@@ -475,6 +637,7 @@ impl Teller {
     pub(super) fn new(race: &ResolvedRace) -> Self {
         Self {
             racers: Racers::of(race),
+            road_width_m: race.road_width_m,
             rank: None,
             change: None,
             new_rank: None,
@@ -534,6 +697,7 @@ impl Teller {
         }
         // Beside a place that he does not hold yet it would be the change to another one.
         let change = self.change.filter(|_| self.rank == Some(race.rank));
+        let change = change.filter(|(_, since)| now.saturating_sub(*since) < CHANGE_TOLD);
         let age = |since: Duration| now.saturating_sub(since).as_secs_f64();
         let count = self.racers.count();
         let shelter = (race.shelter * 100.0).round() + 0.0;
@@ -547,21 +711,53 @@ impl Teller {
             self.racers.results(&all)
         });
         let result = result.and_then(|lines| lines.into_iter().find(|line| line.is_me));
-        // The race has the next rider ahead there also while he goes past him, or is beside him
-        // and not behind yet or any more: by then there is no wheel to hold.
+        // The race tells a wheel only while he is behind it, in its line and with a gap; one
+        // that he goes past is no wheel to show.
         let is_passing = race.stance == Stance::Passing;
-        let wheel = race.wheel.as_ref();
-        let wheel = wheel.filter(|wheel| !is_passing && wheel.gap_m > 0.0);
+        let wheel = race.wheel.as_ref().filter(|_| !is_passing);
+        let wheel = wheel.and_then(|wheel| {
+            let racer = stands(rider_number(wheel.rider))?;
+            let gap_m = wheel.gap_m;
+            let watts = hold_power(ride, race).map(|watts| watts.0);
+            Some(LiveWheel {
+                rider_id: racer.id.clone(),
+                name: racer.name.clone(),
+                gap_m,
+                gap_text: gap_metres(gap_m),
+                hold_power_w: watts.map(|watts| u32::from(watts.unsigned_abs())),
+                hold_power_text: watts.map(|watts| format!("{watts} W to hold this wheel")),
+            })
+        });
+        let name_tags = match result {
+            Some(_) => Vec::new(),
+            None => self
+                .racers
+                .name_tags(wheel.as_ref(), &race.events, now.as_secs_f64()),
+        };
+        // On the grid nobody has a place yet: the field is counted in its stead.
+        let (standing_number_text, standing_word_text) = if ride.state == RideState::Ready {
+            (count.to_string(), "riders".to_owned())
+        } else {
+            (ordinal(race.rank), format!("of {count}"))
+        };
+        let (left_number_text, left_word_text) = left_parts(race.left.0);
         LiveRace {
             stage: stage_word(race.stage),
             rank: race.rank as u32,
             rank_text: ordinal(race.rank),
             rider_count: count,
             rider_count_text: format!("of {count}"),
+            standing_number_text,
+            standing_word_text,
             change: change.map(|(from, since)| RankChange {
                 from_rank: from as u32,
                 from_rank_text: ordinal(from),
                 is_gain: race.rank < from,
+                text: format!(
+                    "{} {}",
+                    if race.rank < from { "▲" } else { "▼" },
+                    from.abs_diff(race.rank)
+                ),
                 age_s: age(since),
             }),
             lap: race.lap,
@@ -571,7 +767,9 @@ impl Teller {
             },
             place_m: race.place.0,
             left_m: race.left.0,
-            left_text: left_text(race.left.0),
+            left_text: format!("{left_number_text} {left_word_text}"),
+            left_number_text,
+            left_word_text,
             shelter_percent: shelter,
             shelter_text: if shelter > HARDLY {
                 format!("sheltered {shelter:.0} %")
@@ -580,25 +778,15 @@ impl Teller {
             } else {
                 "in the wind".to_owned()
             },
+            is_sheltered: shelter > HARDLY,
             stance: match race.stance {
                 Stance::Free => StanceWord::Free,
                 Stance::Holding => StanceWord::Holding,
                 Stance::Passing => StanceWord::Passing,
                 Stance::FallingBack => StanceWord::FallingBack,
             },
-            wheel: wheel.and_then(|wheel| {
-                let racer = stands(rider_number(wheel.rider))?;
-                let gap_m = wheel.gap_m;
-                let watts = wheel.power_w.max(0.0).round();
-                Some(LiveWheel {
-                    rider_id: racer.id.clone(),
-                    name: racer.name.clone(),
-                    gap_m,
-                    gap_text: format!("{gap_m:.1} m"),
-                    hold_power_w: watts as u32,
-                    hold_power_text: format!("{watts:.0} W to hold this wheel"),
-                })
-            }),
+            wheel,
+            name_tags,
             groups: race
                 .groups
                 .iter()
@@ -606,14 +794,18 @@ impl Teller {
                 .map(|(index, group)| self.group(race, index, group))
                 .collect(),
             news: race.events.last().and_then(|event: &Event| {
-                let number = race.events.len() - 1;
-                let news = self.racers.news(number, &RaceEventRecord::from(event))?;
                 let age_s = (now.as_secs_f64() - event.time_s).max(0.0);
+                if age_s >= NEWS_TOLD_S {
+                    return None;
+                }
+                let (racer, kind, deed_text) = self.racers.deed(&RaceEventRecord::from(event))?;
                 Some(LiveNews {
-                    number: news.number,
-                    rider_id: news.rider_id,
-                    kind: news.kind,
-                    text: news.text,
+                    number: (race.events.len() - 1) as u32,
+                    rider_id: racer.id.clone(),
+                    kind,
+                    text: format!("{} {deed_text}", racer.name),
+                    name: racer.name.clone(),
+                    deed_text,
                     age_s,
                 })
             }),
@@ -653,6 +845,47 @@ impl Teller {
             at_m: group.place.0,
         }
     }
+
+    /// Where everybody is. Nobody moves while the timer stands.
+    pub(super) fn field(&self, ride: &RideSnapshot, race: &RaceStatus) -> RaceFieldState {
+        let is_riding = ride.state == RideState::Riding;
+        let id = |ranked: &Ranked| match rider_number(ranked.rider) {
+            PERSON => "me".to_owned(),
+            number => format!("b{number}"),
+        };
+        // A centimetre is enough to draw by, and half as long to write.
+        let rounded = |value: f64| (value * 100.0).round() / 100.0;
+        let me = race.riders.iter().find(|rider| is_me(&rider.ranked));
+        let clear_m = |along_m: f64| {
+            let gap = (along_m - me?.place.along_m).abs() - BICYCLE_LENGTH;
+            (gap > 0.0).then_some(gap)
+        };
+        // Once he is home nobody is told of by how far he is: the others are left to ride.
+        let is_racing = race.stage == RaceStage::Racing;
+        let riders = race.riders.iter().map(|rider| {
+            let gap_m = (is_racing && !is_me(&rider.ranked))
+                .then(|| clear_m(rider.place.along_m))
+                .flatten();
+            FieldRider {
+                id: id(&rider.ranked),
+                along_m: rounded(rider.place.along_m),
+                aside_m: rounded(rider.place.aside_m),
+                speed_mps: if is_riding { rounded(rider.speed) } else { 0.0 },
+                power_w: if is_riding { rider.power.0 } else { 0 },
+                rank: rider.ranked.rank as u32,
+                gap_m: gap_m.map(rounded),
+                gap_text: gap_m.map(gap_metres),
+            }
+        });
+        RaceFieldState {
+            riders: riders.collect(),
+            road_width_m: Some(self.road_width_m),
+        }
+    }
+}
+
+fn is_me(ranked: &Ranked) -> bool {
+    rider_number(ranked.rider) == PERSON
 }
 
 fn stage_word(stage: RaceStage) -> RaceStageWord {
@@ -663,28 +896,6 @@ fn stage_word(stage: RaceStage) -> RaceStageWord {
     }
 }
 
-/// Where everybody is. Nobody moves while the timer stands.
-pub(super) fn field(ride: &RideSnapshot, race: &RaceStatus) -> RaceFieldState {
-    let is_riding = ride.state == RideState::Riding;
-    let id = |ranked: &Ranked| match rider_number(ranked.rider) {
-        PERSON => "me".to_owned(),
-        number => format!("b{number}"),
-    };
-    // A centimetre is enough to draw by, and half as long to write.
-    let rounded = |value: f64| (value * 100.0).round() / 100.0;
-    let riders = race.riders.iter().map(|rider| FieldRider {
-        id: id(&rider.ranked),
-        along_m: rounded(rider.place.along_m),
-        aside_m: rounded(rider.place.aside_m),
-        speed_mps: if is_riding { rounded(rider.speed) } else { 0.0 },
-        power_w: if is_riding { rider.power.0 } else { 0 },
-        rank: rider.ranked.rank as u32,
-    });
-    RaceFieldState {
-        riders: riders.collect(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use coach_core::race::events::EventKind;
@@ -692,7 +903,7 @@ mod tests {
     use coach_core::race::resolve::ResolvedBot;
     use coach_core::race::result::RiderId;
     use coach_core::race::shelter::Place;
-    use coach_core::units::{Metres, Watts};
+    use coach_core::units::{Metres, MetresPerSecond, Watts};
 
     use super::*;
 
@@ -707,6 +918,7 @@ mod tests {
         ResolvedRace {
             seed: 1,
             finish_m: 6000.0,
+            road_width_m: 6.0,
             bots: vec![bot("Anna"), bot("Ben"), bot("Carl")],
         }
     }
@@ -749,6 +961,7 @@ mod tests {
         machine.handle(Input::Command(RideCommand::Start), start);
         RideSnapshot {
             elapsed: Duration::from_secs(seconds),
+            speed: Some(MetresPerSecond(9.0)),
             ..machine.snapshot()
         }
     }
@@ -782,25 +995,104 @@ mod tests {
         let live = teller.live(&at(10), &race);
         let held = live.wheel.unwrap_or_else(|| unreachable!("he holds one"));
         assert_eq!((&*held.rider_id, &*held.name), ("b1", "Anna"));
+        assert_eq!((&*held.gap_text, held.hold_power_w), ("0.8 m", Some(168)));
         assert_eq!(
-            (&*held.gap_text, &*held.hold_power_text),
-            ("0.8 m", "168 W to hold this wheel")
+            held.hold_power_text.as_deref(),
+            Some("168 W to hold this wheel")
         );
         assert_eq!((&*live.lap_text, &*live.rank_text), ("Lap 2 of 3", "3rd"));
-        // On his way past, or beside him, there is no wheel to hold.
-        let told = |stance, gap_m| {
-            let wheel = Some(WheelView { gap_m, ..wheel });
+        // On his way past there is no wheel to hold. That a wheel is one only while he is
+        // behind it, in its line and with a gap, is the race's to say (`coach-core`).
+        let told = |stance| {
             let race = RaceStatus {
                 stance,
-                wheel,
+                wheel: Some(wheel),
                 ..status()
             };
             Teller::new(&self::race()).live(&at(10), &race).wheel
         };
-        assert_eq!(told(Stance::Passing, 0.84), None);
+        assert_eq!(told(Stance::Passing), None);
         for stance in [Stance::Free, Stance::Holding, Stance::FallingBack] {
-            assert_eq!(told(stance, -1.2), None);
-            assert!(told(stance, 0.84).is_some());
+            assert!(told(stance).is_some());
+        }
+    }
+
+    /// The wheel and its gap are told whenever there is one; what holds it only while he is
+    /// on it.
+    #[test]
+    fn a_power_to_hold_is_told_only_while_he_holds_the_wheel() {
+        let held = RaceStatus {
+            stance: Stance::Holding,
+            wheel: Some(WheelView {
+                rider: RiderId::Bot(0),
+                gap_m: 0.8,
+                power_w: 167.6,
+            }),
+            ..status()
+        };
+        let told = |ride: &RideSnapshot, race: &RaceStatus| {
+            let live = Teller::new(&self::race()).live(ride, race);
+            let wheel = live.wheel.map(|wheel| {
+                assert_eq!(
+                    wheel.hold_power_w.is_some(),
+                    wheel.hold_power_text.is_some()
+                );
+                (wheel.gap_text, wheel.hold_power_w)
+            });
+            assert_eq!(
+                hold_power(ride, race).map(|watts| watts.0),
+                wheel
+                    .as_ref()
+                    .and_then(|(_, watts)| *watts)
+                    .map(|w| w as i16)
+            );
+            wheel
+        };
+        let riding = at(10);
+        let with = |gap: &str, watts| Some((gap.to_owned(), watts));
+        assert_eq!(told(&riding, &held), with("0.8 m", Some(168)));
+        // Lined up behind a wheel that he does not hold, as on the grid or with a gap.
+        let lined_up = RaceStatus {
+            stance: Stance::Free,
+            wheel: held.wheel.map(|wheel| WheelView {
+                gap_m: 7.8,
+                ..wheel
+            }),
+            ..held.clone()
+        };
+        assert_eq!(told(&riding, &lined_up), with("7.8 m", None));
+        let still = RideSnapshot {
+            speed: Some(MetresPerSecond(0.0)),
+            ..riding.clone()
+        };
+        assert_eq!(told(&still, &held), with("0.8 m", None));
+        let paused = RideSnapshot {
+            state: RideState::Paused(coach_session::PauseCause::Rider),
+            ..riding.clone()
+        };
+        assert_eq!(told(&paused, &held), with("0.8 m", None));
+        let waiting = RideSnapshot {
+            state: RideState::Ready,
+            ..riding.clone()
+        };
+        assert_eq!(told(&waiting, &held), with("0.8 m", None));
+        let home = RaceStatus {
+            stage: RaceStage::Finished,
+            ..held.clone()
+        };
+        assert_eq!(told(&riding, &home), with("0.8 m", None));
+    }
+
+    #[test]
+    fn a_gap_on_the_road_in_words() {
+        for (metres, words) in [
+            (0.84, "0.8 m"),
+            (9.9, "9.9 m"),
+            (9.96, "10 m"),
+            (46.4, "46 m"),
+            (1234.0, "1.2 km"),
+        ] {
+            assert_eq!(gap_metres(metres), words);
         }
     }
 
@@ -824,7 +1116,8 @@ mod tests {
         assert_eq!(change(19, 2), Some((3, true, 4.0)));
         // What was told belongs to the place it was told of, and not to the one before it.
         assert_eq!(change(20, 3), None);
-        assert_eq!(change(21, 2), Some((3, true, 6.0)));
+        // And is no longer told after six seconds.
+        assert_eq!(change(21, 2), None);
         assert_eq!(change(22, 4), None);
         // Every place has to be held for itself.
         assert_eq!(change(23, 5), None);
@@ -834,9 +1127,272 @@ mod tests {
 
     #[test]
     fn it_is_never_nothing_before_the_line() {
-        let told = [14_230.0, 940.0, 12.0, 9.2, 0.4, 1e-9, 0.0].map(left_text);
-        let words = ["14.2 km", "940 m", "10 m", "10 m", "1 m", "1 m", "0 m"];
-        assert_eq!(told, words.map(|word| format!("{word} to go")));
+        let told = [14_230.0, 940.0, 12.0, 9.2, 0.4, 1e-9, 0.0].map(left_parts);
+        let words = [
+            ("14.2", "km"),
+            ("940", "m"),
+            ("10", "m"),
+            ("10", "m"),
+            ("1", "m"),
+            ("1", "m"),
+            ("0", "m"),
+        ];
+        assert_eq!(
+            told,
+            words.map(|(figure, unit)| (figure.to_owned(), format!("{unit} to go")))
+        );
+        let live = Teller::new(&race()).live(&at(10), &status());
+        assert_eq!(
+            (
+                &*live.left_number_text,
+                &*live.left_word_text,
+                &*live.left_text
+            ),
+            ("3.0", "km to go", "3.0 km to go")
+        );
+    }
+
+    /// What a screen shows large, and after it: nobody has a place on the grid.
+    #[test]
+    fn where_he_stands_before_the_start_and_after_it() {
+        let mut teller = Teller::new(&race());
+        let mut told = |ride: &RideSnapshot| {
+            let live = teller.live(ride, &status());
+            (live.standing_number_text, live.standing_word_text)
+        };
+        let waiting = RideSnapshot {
+            state: RideState::Ready,
+            ..at(0)
+        };
+        assert_eq!(told(&waiting), ("4".to_owned(), "riders".to_owned()));
+        assert_eq!(told(&at(10)), ("3rd".to_owned(), "of 4".to_owned()));
+    }
+
+    #[test]
+    fn places_gained_and_lost_in_words() {
+        let mut teller = Teller::new(&race());
+        let mut change = |seconds: u64, rank: usize| {
+            let race = RaceStatus { rank, ..status() };
+            teller
+                .live(&at(seconds), &race)
+                .change
+                .map(|change| change.text)
+        };
+        change(0, 4);
+        change(1, 1);
+        assert_eq!(change(3, 1).as_deref(), Some("▲ 3"));
+        change(10, 2);
+        assert_eq!(change(12, 2).as_deref(), Some("▼ 1"));
+        assert_eq!(change(17, 2).as_deref(), Some("▼ 1"));
+        assert_eq!(change(18, 2), None);
+    }
+
+    #[test]
+    fn shelter_is_spoken_of_from_where_it_counts() {
+        let is_sheltered = |shelter| {
+            let race = RaceStatus {
+                shelter,
+                ..status()
+            };
+            Teller::new(&self::race()).live(&at(10), &race).is_sheltered
+        };
+        assert!(is_sheltered(0.35) && is_sheltered(0.03));
+        assert!(!is_sheltered(0.02) && !is_sheltered(0.0) && !is_sheltered(-0.07));
+    }
+
+    fn event(time_s: f64, rider: RiderId, kind: EventKind) -> Event {
+        Event {
+            time_s,
+            distance_m: 100.0,
+            rider,
+            kind,
+        }
+    }
+
+    /// The name is given apart from what follows it, so that a long one can be cut alone.
+    #[test]
+    fn what_happened_is_news_for_a_while_and_in_two_parts() {
+        let long = "Maximiliane ".repeat(9);
+        let mut long_named = race();
+        long_named.bots[0].name = long.clone();
+        let news = |race_of: &ResolvedRace, kind, seconds| {
+            let status = RaceStatus {
+                events: vec![event(100.0, RiderId::Bot(0), kind)].into(),
+                ..status()
+            };
+            Teller::new(race_of).live(&at(seconds), &status).news
+        };
+        let told = news(&long_named, EventKind::Attack, 101)
+            .unwrap_or_else(|| unreachable!("it has just happened"));
+        assert_eq!((&*told.name, &*told.deed_text), (&*long, "attacks"));
+        assert_eq!(told.text, format!("{long} attacks"));
+        let told = news(&race(), EventKind::Finished(3), 109)
+            .unwrap_or_else(|| unreachable!("still news"));
+        assert_eq!(
+            (&*told.name, &*told.deed_text, &*told.text),
+            ("Anna", "finishes 3rd", "Anna finishes 3rd")
+        );
+        assert_eq!(news(&race(), EventKind::Attack, 110), None);
+    }
+
+    #[test]
+    fn who_is_named_and_for_how_long() {
+        let (anna, ben, carl) = (RiderId::Bot(0), RiderId::Bot(1), RiderId::Bot(2));
+        let wheel = Some(WheelView {
+            rider: anna,
+            gap_m: 0.8,
+            power_w: 170.0,
+        });
+        let told = |events: Vec<Event>, wheel: Option<WheelView>, seconds| {
+            let status = RaceStatus {
+                events: events.into(),
+                wheel,
+                ..status()
+            };
+            let live = Teller::new(&self::race()).live(&at(seconds), &status);
+            let tag = |tag: NameTag| {
+                assert_eq!(tag.gap_m.is_some(), tag.gap_text.is_some());
+                let detail = tag.gap_text.unwrap_or_default();
+                (tag.name, detail, tag.is_attacking)
+            };
+            live.name_tags.into_iter().map(tag).collect::<Vec<_>>()
+        };
+        let named =
+            |name: &str, detail: &str, attacks| (name.to_owned(), detail.to_owned(), attacks);
+        let attack = |at_s, who| event(at_s, who, EventKind::Attack);
+        assert_eq!(told(vec![], wheel, 100), [named("Anna", "0.8 m", false)]);
+        // The wheel first, then whoever went, for 15 s; one who is both is one name.
+        let gone = vec![attack(90.0, carl), attack(95.0, anna), attack(96.0, carl)];
+        assert_eq!(
+            told(gone.clone(), wheel, 100),
+            [named("Anna", "0.8 m", true), named("Carl", "", true)]
+        );
+        assert_eq!(
+            told(gone.clone(), None, 109),
+            [named("Anna", "", true), named("Carl", "", true)]
+        );
+        assert_eq!(told(gone.clone(), None, 110), [named("Carl", "", true)]);
+        assert_eq!(told(gone, None, 111), []);
+        // Caught, dropped or home, and he is no longer named.
+        for end in [
+            EventKind::Caught,
+            EventKind::Dropped,
+            EventKind::Finished(1),
+        ] {
+            let events = vec![attack(95.0, ben), event(98.0, ben, end)];
+            assert_eq!(told(events, None, 100), [], "{end:?}");
+        }
+        // Getting away does not end it, and another attack begins it again.
+        let again = vec![
+            attack(80.0, ben),
+            event(83.0, ben, EventKind::Caught),
+            attack(95.0, ben),
+            event(99.0, ben, EventKind::Away),
+        ];
+        assert_eq!(told(again, None, 100), [named("Ben", "", true)]);
+        // The rider himself is not named to himself.
+        assert_eq!(told(vec![attack(95.0, RiderId::Human)], None, 100), []);
+    }
+
+    /// Once he is home nobody is named, and nobody is told of by how far he is.
+    #[test]
+    fn home_he_is_told_of_nobody() {
+        let ranked = |rider, rank, time_s| Ranked {
+            rank,
+            rider,
+            time_s,
+            distance_m: 6000.0,
+        };
+        let view = |ranked, along_m| RiderView {
+            ranked,
+            place: Place {
+                along_m,
+                aside_m: 0.0,
+            },
+            speed: 10.0,
+            power: Watts(200),
+            shelter: 0.0,
+            group: None,
+            gap_m: 0.0,
+            gap_s: 0.0,
+        };
+        let (anna, me) = (RiderId::Bot(0), RiderId::Human);
+        let riders = |time_s| {
+            vec![
+                view(ranked(anna, 1, Some(500.0)), 6000.0),
+                view(ranked(me, 2, time_s), 5000.0),
+            ]
+        };
+        let attack = vec![event(99.0, anna, EventKind::Attack)];
+        let status = |stage, time_s: Option<f64>| RaceStatus {
+            stage,
+            riders: riders(time_s),
+            events: attack.clone().into(),
+            result: match time_s {
+                Some(_) => vec![ranked(anna, 1, Some(500.0)), ranked(me, 2, time_s)].into(),
+                None => Vec::new().into(),
+            },
+            ..self::status()
+        };
+        let mut teller = Teller::new(&race());
+        let racing = status(RaceStage::Racing, None);
+        assert_eq!(teller.live(&at(100), &racing).name_tags.len(), 1);
+        let gap = teller.field(&at(100), &racing).riders[0].gap_text.clone();
+        assert!(gap.is_some());
+        let home = status(RaceStage::Finished, Some(511.4));
+        let live = teller.live(&at(100), &home);
+        assert_eq!(live.name_tags, []);
+        let field = teller.field(&at(100), &home);
+        assert!(
+            field
+                .riders
+                .iter()
+                .all(|rider| rider.gap_text.is_none() && rider.gap_m.is_none())
+        );
+        let mine = live.result.unwrap_or_else(|| unreachable!("he is home"));
+        assert_eq!(
+            (
+                &*mine.rank_number_text,
+                &*mine.clock_text,
+                &*mine.result_text
+            ),
+            ("2", "8:31", "+11 s")
+        );
+    }
+
+    /// The one text of a line of results: the winner's time, else the gap, else that he did
+    /// not finish.
+    #[test]
+    fn a_result_is_a_time_a_gap_or_unfinished() {
+        let line = |rider, rank, time_s| RaceRankRecord {
+            rider,
+            rank,
+            time_s,
+            place_m: 6000.0,
+        };
+        let told = Racers::of(&race()).results(&[
+            line(1, 1, Some(500.0)),
+            line(2, 2, Some(511.0)),
+            line(0, 3, None),
+        ]);
+        let words: Vec<_> = told
+            .iter()
+            .map(|line| {
+                (
+                    &*line.rank_number_text,
+                    &*line.clock_text,
+                    &*line.result_text,
+                )
+            })
+            .collect();
+        assert_eq!(
+            words,
+            [
+                ("1", "8:20", "8:20"),
+                ("2", "8:31", "+11 s"),
+                ("3", "Not finished", "Not finished"),
+            ]
+        );
     }
 
     /// Who is ahead, who behind, and who it is.
@@ -1002,5 +1558,7 @@ mod tests {
         };
         assert_eq!(race_text(&facts(true)), "Race, 7th of 12");
         assert_eq!(race_text(&facts(false)), "Race, not finished");
+        assert_eq!(placing_text(&facts(true)), "7th of 12");
+        assert_eq!(placing_text(&facts(false)), "Not finished");
     }
 }

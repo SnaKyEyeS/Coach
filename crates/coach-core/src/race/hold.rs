@@ -17,14 +17,23 @@
 //!
 //! The app also chooses his line, for he cannot steer. That goes for the front of a bunch
 //! too: when he has done his turn there he eases off, and that is the sign to take him aside
-//! and let the others by, as every rider does; at their end there is a wheel for him.
+//! and let the others by, as every rider does; at their end there is a wheel for him. Where
+//! somebody would be beside him he gets the nearest line on which nobody is, if there is one, and
+//! else he goes through.
+//!
+//! **Behind a wheel** is in its line and with a gap ([`is_behind`]), and that one condition is for
+//! everything: only there is he pushed and braked, is he [`Stance::Holding`], and is he told of the
+//! wheel and of what it takes. Where the app takes him out of its line, or he comes beside it, the
+//! help ends and he rides as his legs take him, sheltered or not: nobody beside him ever brakes
+//! him. He still follows that wheel, and is brought back behind it as soon as there is room.
 
 use serde::{Deserialize, Serialize};
 
-use super::bot::{BESIDE_THE_BUNCH, Moment};
+use super::bot::Moment;
 use super::drive::Wheel;
-use super::road::EDGE;
-use super::sight::Wheels;
+use super::lane::Lane;
+use super::shelter::Place;
+use super::sight::{Seen, Sight, Wheels, is_behind};
 
 /// The most that the account holds, in joules: a second and a half of riding.
 pub(super) const MOST_KEPT: f64 = 300.0;
@@ -111,7 +120,10 @@ pub enum Stance {
 #[serde(deny_unknown_fields)]
 pub(super) struct Hold {
     stance: Stance,
+    /// The one he follows, whether he is behind it or on his way there ...
     wheel: Option<usize>,
+    /// ... and whether he is behind it: see [`is_behind`].
+    is_behind: bool,
     kept_j: f64,
     /// All that was ever added, and taken off, since the start.
     pushed_j: f64,
@@ -155,6 +167,7 @@ impl Hold {
         Self {
             stance: Stance::Free,
             wheel: None,
+            is_behind: false,
             kept_j: 0.0,
             pushed_j: 0.0,
             braked_j: 0.0,
@@ -175,7 +188,7 @@ impl Hold {
     }
 
     /// Whether this may be the state of it among so many riders: as it is read from a file.
-    pub(super) fn is_sound(&self, riders: usize) -> bool {
+    pub(super) fn is_sound(&self, riders: usize, lane: Lane) -> bool {
         // More than any power: also what it would take to follow somebody who takes off.
         const MOST: f64 = 1e6;
         // And more work than any race has.
@@ -189,6 +202,8 @@ impl Hold {
             self.told_w(),
         ];
         self.wheel.is_none_or(|wheel| wheel < riders)
+            && (self.is_behind || self.stance != Stance::Holding)
+            && (self.wheel.is_some() || !self.is_behind)
             && (0.0..=MOST_KEPT).contains(&self.kept_j)
             && [self.pushed_j, self.braked_j]
                 .iter()
@@ -197,17 +212,31 @@ impl Hold {
             && [self.more_s, self.less_s]
                 .iter()
                 .all(|seconds| (0.0..=10.0).contains(seconds))
-            && (-EDGE..=EDGE).contains(&self.line_m)
+            && lane.has(self.line_m)
     }
 
-    /// Whether he rides without a wheel, or goes past one.
+    /// Whether he rides without a wheel to follow, or goes past one. On his way to a wheel, or
+    /// beside it for a moment, he goes with it.
     pub(super) fn is_in_the_wind(&self) -> bool {
         self.wheel.is_none() || self.stance == Stance::Passing
     }
 
-    /// The wheel he holds, or is lined up behind.
+    /// The wheel that he is behind, at whatever distance: the one he holds, if he holds one.
     pub(super) fn wheel(&self) -> Option<usize> {
-        self.wheel
+        self.wheel.filter(|_| self.is_behind)
+    }
+
+    /// Looks where he is now. Who is not behind his wheel any more holds it no longer; it is still
+    /// the one he follows, and he comes back to it if he can.
+    ///
+    /// Once at the start of a step, to know what to do, and once at its end, so that nothing is
+    /// told of a wheel that was true a tenth of a second ago.
+    pub(super) fn look(&mut self, me: Place, place: impl Fn(usize) -> Option<Place>) {
+        let wheel = self.wheel.and_then(place);
+        self.is_behind = wheel.is_some_and(|wheel| is_behind(me, wheel, self.is_behind));
+        if self.stance == Stance::Holding && !self.is_behind {
+            self.stance = Stance::Free;
+        }
     }
 
     /// What it takes to stay on that wheel, in watts, for him to read: with what it gains and
@@ -238,36 +267,21 @@ impl Hold {
         };
         self.wheel = sight.free_wheel(Wheels::All, within, before);
         let is_new = self.wheel != before;
-        let wheel = self
-            .wheel
-            .and_then(|index| sight.riders.get(index))
-            .map(|seen| (sight.wheel(seen), seen.place.aside_m));
-        self.compare(at, power_w, wheel.map(|(wheel, _)| wheel), is_new, step_s);
-        self.stance = match wheel {
-            Some((wheel, _)) => self.behind(at.rolling.speed, &wheel),
+        self.is_behind &= !is_new;
+        self.look(sight.mine().place, |index| {
+            sight.riders.get(index).map(|seen| seen.place)
+        });
+        let followed = self.wheel.and_then(|index| sight.riders.get(index));
+        let wheel = followed.map(|seen| sight.wheel(seen));
+        self.compare(at, power_w, wheel, is_new, step_s);
+        self.stance = match &wheel {
+            Some(wheel) => self.with_a_wheel(at.rolling.speed, wheel),
             None => self.in_front(at),
         };
 
-        let speed = at.rolling.speed;
-        self.line_m = match (self.stance, wheel) {
-            // Who stands is ridden around, and is not to dance in front of the others.
-            _ if speed < 1.0 => sight.mine().place.aside_m,
-            (Stance::Holding, Some((_, line_m))) => line_m,
-            // Up to a wheel for its shelter, unless he comes too fast for it.
-            (Stance::Free, Some((wheel, line_m)))
-                if wheel.gap_m > GAP && speed - wheel.speed < FASTEST_IN =>
-            {
-                line_m
-            }
-            (Stance::FallingBack, _) => BESIDE_THE_BUNCH.copysign(sight.mine().place.aside_m),
-            // Nobody to ride behind: where the first of a bunch rides, if that is free.
-            (Stance::Free, None) if sight.in_the_way(sight.file(None)).is_none() => {
-                sight.file(None)
-            }
-            _ => sight.open_line(speed + 0.5, self.line_m),
-        };
+        self.line_m = self.line(sight, followed);
         let (push_w, braking_n) = match (self.stance, wheel) {
-            (Stance::Holding, Some((wheel, _))) => self.forces(at, power_w, &wheel, step_s),
+            (Stance::Holding, Some(wheel)) => self.forces(at, power_w, &wheel, step_s),
             _ => (0.0, 0.0),
         };
         Help {
@@ -275,6 +289,40 @@ impl Hold {
             braking_n,
             line_m: self.line_m,
         }
+    }
+
+    /// The line that is taken for him, now that his stance is known: the only place where one is
+    /// chosen. His shelter depends on it, and whether he is behind a wheel; nothing else does.
+    ///
+    /// First where he belongs, on a wheel or beside the bunch or wherever the road is open; then
+    /// the nearest line to that on which nobody is beside him, nor will be when he gets there.
+    /// If there is none he goes where he belongs, through whoever is there.
+    fn line(&self, sight: &Sight<'_>, followed: Option<&Seen>) -> f64 {
+        let mine = sight.mine();
+        // Who stands is ridden around, and is not to dance in front of the others.
+        if mine.speed < 1.0 {
+            return mine.place.aside_m;
+        }
+        let behind = followed.filter(|wheel| match self.stance {
+            Stance::Holding => true,
+            // Up to it or back to it for its shelter, unless he comes too fast for it or is
+            // beside it by now.
+            Stance::Free => sight.wheel(wheel).gap_m > 0.0 && mine.speed - wheel.speed < FASTEST_IN,
+            Stance::Passing | Stance::FallingBack => false,
+        });
+        let behind = behind.map(|wheel| wheel.place.aside_m);
+        let belongs = behind.unwrap_or_else(|| match self.stance {
+            Stance::FallingBack => sight.lane.beside_the_bunch(mine.place.aside_m),
+            // Nobody to ride behind: where the first of a bunch rides, if that is free.
+            Stance::Free if followed.is_none() && sight.in_the_way(sight.file(None)).is_none() => {
+                sight.file(None)
+            }
+            _ => sight.open_line(mine.speed + 0.5, self.line_m),
+        });
+        let follows = behind.and(self.wheel);
+        sight
+            .clear_line(belongs, self.line_m, follows)
+            .unwrap_or(belongs)
     }
 
     /// His power against what the wheel takes, which is another one now if it `is_new`.
@@ -367,8 +415,9 @@ impl Hold {
         }
     }
 
-    /// With a wheel ahead.
-    fn behind(&mut self, speed: f64, wheel: &Wheel) -> Stance {
+    /// With a wheel to follow. He holds it only where he is behind it: beside it he is free, or
+    /// goes past.
+    fn with_a_wheel(&mut self, speed: f64, wheel: &Wheel) -> Stance {
         let faster = speed - wheel.speed;
         let within = BEGINS_WITHIN + faster.max(0.0).powi(2) / (2.0 * COMING_IN);
         match self.stance {
@@ -379,8 +428,9 @@ impl Hold {
                 Stance::Passing
             }
             _ if self.less_s >= TO_LET_GO => Stance::Free,
+            // By `look` he is behind it.
             Stance::Holding if wheel.gap_m < ENDS_BEYOND => Stance::Holding,
-            _ if (0.0..within).contains(&wheel.gap_m) && faster < FASTEST_IN => Stance::Holding,
+            _ if self.is_behind && wheel.gap_m < within && faster < FASTEST_IN => Stance::Holding,
             // Still beside it.
             Stance::FallingBack if wheel.gap_m <= 0.0 => Stance::FallingBack,
             _ => Stance::Free,

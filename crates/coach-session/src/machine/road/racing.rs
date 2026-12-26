@@ -48,6 +48,7 @@ impl Racing {
         let record = RaceRecord {
             seed: ride.race.seed,
             finish_m: ride.race.finish_m,
+            road_width_m: ride.race.road_width_m,
             course_digest: race.course_digest(),
             start_m: race.human().along_m,
             rider: BicycleRecord::from(rider),

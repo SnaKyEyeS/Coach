@@ -234,5 +234,68 @@ func test_over_a_world_faded_numbers_keep_their_panels() -> void:
 func test_the_panels_over_a_world_without_a_colour_are_neutral() -> void:
 	var slot := WorldSlot.new()
 	slot.show_world("no_such_world", "Nowhere")
-	equal(slot.panel_colour(), Tokens.c("surface_float"), "neutral")
+	equal(slot.panel_colour(), Color(Tokens.DARK.surface_float), "neutral")
 	slot.free()
+
+
+## What is written on the panels is light in both themes, so the panels are dark.
+func test_over_a_world_the_panels_are_dark_in_the_light_theme() -> void:
+	var was := Tokens.dark
+	Tokens.dark = false
+	for id: String in ["no_such_world", "holloway"]:
+		var slot := WorldSlot.new()
+		slot.show_world(id, id)
+		var panel := slot.panel_colour()
+		check(panel.get_luminance() < 0.25 and Tokens.ride("ink").get_luminance() > 0.75,
+			"%s: light ink on a dark panel, got %s" % [id, panel])
+		check(slot.is_tinted() == (id == "holloway"), id + ": the world's own colour, if it has one")
+		slot.free()
+	Tokens.dark = was
+
+
+func test_a_plain_ride_is_started_from_the_box() -> void:
+	var stage := await _riding()
+	stage.fixture.show_snapshot(0, {"progress": "ready"})
+	await stage.frames(5)
+	equal(stage.shell.find_children("StartLine", "PanelContainer", true, false).size(), 0, "no line")
+	equal(stage.shell.find_children("*", "PanelContainer", true, false).filter(
+		func(panel: Node) -> bool: return (panel as PanelContainer).theme_type_variation == "Modal").size(), 1,
+		"the box")
+	var said: Dictionary = stage.core.object("live_ride").ride.standstill
+	check(stage.texts().contains(str(said.title)) and stage.texts().contains(str(said.explanation)), "in the core's words")
+
+
+## The interface asks what the core says to ask, and once.
+func test_the_question_before_the_end_is_the_core_s() -> void:
+	var stage := await _riding()
+	var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	setup.ride.end_question = {"title": "End the race here?", "explanation": "You are not at the finish."}
+	stage.fixture.set_area("ride_setup", setup)
+	stage.key(KEY_SPACE)
+	await stage.frames(3)
+	stage.press("End ride")
+	await stage.frames(3)
+	check(stage.texts().contains("End the race here?") and stage.texts().contains("You are not at the finish."),
+		"asked in its words")
+	stage.fixture.sent.clear()
+	stage.press("Save ride")
+	equal(stage.fixture.sent.map(func(c: Dictionary) -> Variant: return c.get("act", {}).get("action")), ["save"],
+		"one press saves: not asked again")
+
+
+## The question is open while the ride goes on: what the core asks by now is
+## what is shown, also when its offers have not changed.
+func test_an_open_question_follows_the_core_s() -> void:
+	# Over a world, where a new setup does not make the screen anew.
+	var stage := await _riding(Vector2i(1440, 900), true)
+	stage.key(KEY_SPACE)
+	await stage.frames(3)
+	stage.press("End ride")
+	await stage.frames(3)
+	check(stage.texts().contains("Keep riding"), "the question is open: " + stage.texts())
+	var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	setup.ride.end_question = {"title": "End the race here?", "explanation": "You are not at the finish."}
+	stage.fixture.set_area("ride_setup", setup)
+	await stage.frames(5)
+	check(stage.texts().contains("End the race here?") and stage.texts().contains("You are not at the finish."),
+		"the new words: " + stage.texts())

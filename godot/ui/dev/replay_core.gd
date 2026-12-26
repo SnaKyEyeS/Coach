@@ -41,6 +41,17 @@ func play_to(at_ms: int) -> void:
 		_apply(_ahead.pop_front())
 
 
+## Applies what the host said next until `is_there` says so of this core. Whether that
+## moment came: a recording changes when the core does, and a moment named in
+## milliseconds would then hold something else.
+func play_until(is_there: Callable) -> bool:
+	while not is_there.call(self):
+		if _ahead.is_empty():
+			return false
+		_apply(_ahead.pop_front())
+	return true
+
+
 ## The lines of a scene, those of the scenes before it already applied.
 func _lines(scene: String) -> Array:
 	var text := FileAccess.get_file_as_string(DIR + scene + ".jsonl")

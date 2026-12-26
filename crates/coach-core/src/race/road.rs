@@ -1,4 +1,4 @@
-//! The road of a race: the laps of a course up to the finish, and how it lies across.
+//! The road of a race: the laps of a course up to the finish.
 
 use super::curve::{Curve, value_at};
 use super::plan::MOST_BOTS;
@@ -7,11 +7,6 @@ use crate::course::{AfterTheEnd, Course};
 use crate::physics::RidingParameters;
 use crate::units::{GradePercent, Metres};
 
-/// How far from the middle of the road one may ride, in metres: a road of 6 m, and half a
-/// metre left on either side.
-pub(super) const EDGE: f64 = 2.5;
-/// The two lines that a bunch rides in, by their distance from the middle, in metres.
-pub(super) const FILE: f64 = 0.5;
 /// So many riders are led by one; in a larger group two ride at the front, side by side.
 const LED_BY_ONE: usize = 6;
 /// From this gradient on, in percent, a road is a climb.

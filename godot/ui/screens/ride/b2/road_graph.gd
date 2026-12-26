@@ -1,16 +1,20 @@
 extends "res://ui/screens/ride/b2/graph.gd"
 ## The road where the workout would be, as the approved mock-up B3: its profile
 ## in one neutral tone, the climbs in the colours of their gradient, what is
-## behind the rider faint. `from`, `to` and `now` are metres since the start of
-## the ride; on a road that repeats, the place in the lap is what is left after
-## whole laps. Which part is shown, and the scale of heights, are the core's.
+## behind the rider faint. `from`, `to` and `now` are places on the course, in
+## metres from its beginning with every lap counted; on a road that repeats, the
+## place in the lap is what is left after whole laps. Which part is shown, and the scale of heights, are the core's.
 
+const Jersey := preload("res://ui/components/jersey.gd")
 ## Outside the climbs the road has one tone.
 const PLAIN := "a3acba"
 ## In a window the foot of the plot is the gradients' band: the profile and the
 ## rider stay above it.
 const LABEL_BAND := 20.0
 const DOT := 8.5
+## The rider's own dot in a race, to its outer edge.
+const OWN_DOT := 14.0
+const SLACK := 0.01
 
 
 ## A piece of a climb, in metres of the lap.
@@ -29,6 +33,27 @@ class Stretch extends RefCounted:
 		ramp = colour
 
 
+## A group of a race, but the rider's own: where its first is, a place on the
+## course.
+class Group extends RefCounted:
+	var place := 0.0
+	var colour := Color.TRANSPARENT
+	var radius := 0.0
+	## The second colour of a lone rider's jersey; else `colour` again.
+	var accent := Color.TRANSPARENT
+
+	func _init(at_place := 0.0, shade := Color.TRANSPARENT, size_of := 0.0,
+			second := Color.TRANSPARENT) -> void:
+		place = at_place
+		colour = shade
+		radius = size_of
+		accent = second if second.a > 0.0 else shade
+
+
+## The groups of a race, and the colour of the rider's own dot, which then
+## stands where his line would; transparent in a ride that is none.
+var groups: Array[Group] = []
+var own_colour := Color.TRANSPARENT
 ## Altitudes every `spacing` metres; the last one is at the end of the road.
 var altitudes := PackedFloat32Array()
 var spacing := 10.0
@@ -61,7 +86,7 @@ func has_profile() -> bool:
 	return altitudes.size() >= 2 and length > 0.0 and (altitudes.size() - 1) * spacing >= length - spacing
 
 
-## The altitude at a place, in metres since the start of the ride.
+## The altitude at a place on the course.
 func altitude(place: float) -> float:
 	var count := altitudes.size()
 	if count < 2:
@@ -93,7 +118,7 @@ func _laps() -> PackedFloat64Array:
 	return list
 
 
-## The stretches of climbs in the window, in metres since the start of the ride.
+## The stretches of climbs in the window, as places on the course.
 func shown_stretches() -> Array[Stretch]:
 	var list: Array[Stretch] = []
 	for begin in _laps():
@@ -156,7 +181,10 @@ func paint() -> void:
 		_paint_gradients()
 		_paint_hairline()
 	_paint_flags()
-	_paint_rider()
+	if own_colour.a > 0.0:
+		_paint_race()
+	else:
+		_paint_rider()
 	_paint_ends()
 	if middle:
 		write(at(plot().get_center().x, HEIGHT - 17.0), middle, 14, Tokens.ride("soft"), "regular",
@@ -233,6 +261,56 @@ func _paint_rider() -> void:
 	draw_line(top, bottom, Tokens.ride("line"), px(2))
 	draw_circle(centre * k, px(DOT), Tokens.ride("dot_edge"), true, -1.0, true)
 	draw_circle(centre * k, px(5.5), Tokens.ride("line"), true, -1.0, true)
+
+
+## The dots of the groups that the window holds, the nearest to the rider first:
+## {centre, lift, radius, colour}, in design units. One that would lie on another,
+## or on the rider's, stands as much higher as clears it.
+func group_dots() -> Array:
+	var list := []
+	var own := dot()
+	# Each dot as {x, lift, reach}: how far from its middle it covers.
+	var taken: Array[Vector3] = [Vector3(own.x, 0.0, OWN_DOT)]
+	var nearest := groups.duplicate()
+	nearest.sort_custom(func(a: Group, b: Group) -> bool: return absf(a.place - now) < absf(b.place - now))
+	for group: Group in nearest:
+		var place := group.place
+		# On a road that repeats, one a lap ahead or behind is where the road has him.
+		if is_repeating and length > 0.0 and (place < from or place > to):
+			place = from + fposmod(place - from, length)
+		if place < from or place > to:
+			continue
+		var centre := Vector2(x_of(place), y_of_altitude(altitude(place)))
+		var lift := 0.0
+		var reach := group.radius + 2.0
+		var moved := true
+		while moved:
+			moved = false
+			for one in taken:
+				# The slack: a rounded sum must not count as lying on it still.
+				if absf(one.x - centre.x) < one.z + reach and absf(one.y - lift) < one.z + reach - SLACK:
+					lift = one.y + one.z + reach
+					moved = true
+		taken.append(Vector3(centre.x, lift, reach))
+		list.append({"centre": centre, "lift": lift, "radius": group.radius, "colour": group.colour,
+			"accent": group.accent})
+	return list
+
+
+## A race's riders on the road: a dot a group, the rider's own the largest.
+func _paint_race() -> void:
+	for one: Dictionary in group_dots():
+		var centre: Vector2 = one.centre - Vector2(0, one.lift)
+		if one.lift > 0.0:
+			draw_line(one.centre * k, centre * k, ink("ink"), px(1.5))
+		draw_circle(centre * k, px(one.radius + 2.0), Tokens.ride("shade"), true, -1.0, true)
+		Jersey.new(one.colour, one.accent).dot(self, centre * k, px(one.radius - 0.5), ink("ink"), px(1.0))
+	var own := dot()
+	if own.x < 0.0:
+		return
+	draw_circle(own * k, px(OWN_DOT), Tokens.ride("shade"), true, -1.0, true)
+	draw_circle(own * k, px(12.5), ink("ink"), true, -1.0, true)
+	draw_circle(own * k, px(9.5), own_colour, true, -1.0, true)
 
 
 ## The whole lap or road as a low shape, with the window marked on it.

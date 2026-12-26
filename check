@@ -50,6 +50,7 @@ step build cargo build -p coach-host -p coach-cli -j "$jobs" || is_built=
 step clippy cargo clippy --workspace --all-targets -j "$jobs" -- -D warnings
 step format cargo fmt --all -- --check
 step interface ./godot/run-tests.sh
+step worlds ./spikes/world-godot/tools/check.sh
 if [ -n "$is_built" ]; then
 	step real-host ./godot/real-tests.sh
 else
