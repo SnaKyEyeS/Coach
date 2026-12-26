@@ -5,44 +5,58 @@
 
   outputs = { self, nixpkgs }:
     let
-      system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
-      # Newer than nixpkgs' default; packaging/macos uses the same.
-      rust = pkgs.rust_1_100.packages.stable;
-      # D-Bus is for Bluetooth. The others are what the prototypes in spikes/framework-3d
-      # open at run time (dlopen), so they must be on LD_LIBRARY_PATH.
-      runtimeLibs = with pkgs; [
-        wayland
-        vulkan-loader
-        libxkbcommon
-        libxcb
-        libx11
-        fontconfig
-        freetype
-        libglvnd
-        dbus
-      ];
+      # Where the app is developed. The dev shell gives the same Rust on each: the one of
+      # the lock's nixpkgs, which the public cache has ready with its clippy and rustfmt.
+      systems = [ "x86_64-linux" "aarch64-darwin" ];
+      forEach = shell: nixpkgs.lib.genAttrs systems (system: shell nixpkgs.legacyPackages.${system});
+      linux = nixpkgs.legacyPackages.x86_64-linux;
     in
     {
-      # For a friend with a Mac, built here: `nix build .#macos` (packaging/macos/README.md).
-      packages.${system}.macos = pkgs.callPackage ./packaging/macos {
+      # The Mac package, built on Linux: `nix build .#macos` (packaging/macos/README.md).
+      packages.x86_64-linux.macos = linux.callPackage ./packaging/macos {
         darwin = nixpkgs.legacyPackages.aarch64-darwin;
       };
 
-      devShells.${system}.default = pkgs.mkShell {
-        nativeBuildInputs = with pkgs; [
-          rust.cargo
-          rust.rustc
-          rust.clippy
-          rust.rustfmt
-          rust-analyzer
-          pkg-config
-          mold
-          clang
-        ];
-        buildInputs = runtimeLibs ++ (with pkgs; [ openssl ]);
-        LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
-        RUST_SRC_PATH = "${rust.rustPlatform.rustLibSrc}";
-      };
+      devShells = forEach (pkgs:
+        let
+          inherit (pkgs) lib;
+          isLinux = pkgs.stdenv.hostPlatform.isLinux;
+          rust = pkgs.rustPackages;
+          # D-Bus is for Bluetooth. The others are what the prototypes in spikes/framework-3d
+          # open at run time (dlopen), so they must be on LD_LIBRARY_PATH. A Mac has its own
+          # Bluetooth and graphics.
+          runtimeLibs = lib.optionals isLinux (with pkgs; [
+            wayland
+            vulkan-loader
+            libxkbcommon
+            libxcb
+            libx11
+            fontconfig
+            freetype
+            libglvnd
+            dbus
+          ]);
+        in
+        {
+          default = pkgs.mkShell ({
+            nativeBuildInputs = [
+              rust.cargo
+              rust.rustc
+              rust.clippy
+              rust.rustfmt
+              pkgs.rust-analyzer
+              pkgs.pkg-config
+            ]
+            # The linker of .cargo/config.toml, which is for Linux.
+            ++ lib.optionals isLinux [ pkgs.mold pkgs.clang ];
+            buildInputs = runtimeLibs
+              ++ lib.optionals isLinux [ pkgs.openssl ]
+              # Rust's standard library links with it there.
+              ++ lib.optionals (!isLinux) [ pkgs.libiconv ];
+            RUST_SRC_PATH = "${rust.rustPlatform.rustLibSrc}";
+          } // lib.optionalAttrs isLinux {
+            LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibs;
+          });
+        });
     };
 }

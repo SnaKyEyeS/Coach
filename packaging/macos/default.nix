@@ -17,7 +17,7 @@ let
   # The oldest macOS that Rust's standard library of nixpkgs runs on.
   oldest = "14.0";
 
-  rust = pkgs.rust_1_100.packages.stable;
+  rust = pkgs.rustPackages;
   sdk = "${darwin.apple-sdk}/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk";
   # The `libc` crate names it, nothing here calls it, and this SDK leaves it out: an empty
   # one to link with. Every Mac has the real one. (The linker could drop what no symbol is
@@ -63,7 +63,7 @@ let
     CARGO_BUILD_TARGET = target;
     CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = clang;
     # Its own compiler, with the standard library that the same version was built with there.
-    CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS = "--sysroot ${darwin.rust_1_100.packages.stable.rustc-unwrapped}";
+    CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS = "--sysroot ${darwin.rustPackages.rustc-unwrapped}";
     CC_aarch64_apple_darwin = clang;
     AR_aarch64_apple_darwin = "${llvmPackages.llvm}/bin/llvm-ar";
     MACOSX_DEPLOYMENT_TARGET = oldest;

@@ -197,6 +197,19 @@ Append here: date, author, decision, why.
 - 26.12, engineering: on GitHub the gate runs without Nix (Rust from rustup, Godot from its
   release, checked against the release's sums): the dev shell's clippy for this Rust is not
   in the public Nix cache and a runner cannot build it. The dev shell is not checked there.
+- 26.12, owner: one way to build, on Linux and on a Mac, and the same on GitHub: the
+  flake's dev shell. The Rust is no longer pinned to a version newer than nixpkgs' default
+  (the pin dated from a front end that has left the tree, and was why the cache lacked
+  clippy): it is nixpkgs' own, which the cache has whole for both systems, and moves with
+  the lock. The lock stays at nixpkgs of 16.12 (Rust 1.99.1, Godot 4.7.2): for the one of
+  24.12 the cache had no Godot for a Mac yet. A lock is moved only to a nixpkgs whose
+  shell and Godot the cache has for both systems (`nix build --dry-run` says so). This replaces the entry above. The shell for a Mac is unverified until it has
+  been entered on one.
+- 26.12, owner: the repository is public, as it is, with its history. So GitHub's runs cost
+  nothing: the gate runs there on Linux and on a Mac for every pull request and every push
+  to `develop`, the owner's agent's pull requests too, and a pull request is merged on
+  that run. This replaces the entries on a private repository, on the Mac job by hand and
+  on the owner's agent's local run.
 - 26.12, engineering: tests ask `ps` and `getsid`, never `/proc`, so that they run on a Mac;
   a test that can only be for one system says so at its head.
 - 26.12, engineering, after a review of the race's screen: every figure and every word of a
