@@ -188,6 +188,28 @@ func test_a_change_of_place_and_news_are_shown_as_told() -> void:
 	equal(box.size.y, box.design_height(), "laid out anew")
 
 
+func test_the_mark_of_a_place_gained_or_lost_is_clear_of_the_place_and_the_field() -> void:
+	var box := RaceBox.new()
+	add_child(box)
+	# The screen's factor at every window and zoom there is, small ones included,
+	# where type stops shrinking before the box does.
+	for k: float in [0.4, 0.53, 0.6, 0.67, 0.75, 0.83, 1.0, 1.33]:
+		box.set_scale_factor(k)
+		box.size = Vector2(RaceBox.WIDTH, 400) * k
+		for case: Array in [["1st", "of 2"], ["12th", "of 12"], ["20th", "of 21"]]:
+			box.rank_text = case[0]
+			box.count_text = case[1]
+			box.change_text = "▼ 19"
+			var said := "%s %s at %s" % [case[0], case[1], k]
+			var mark := box.change_box()
+			for words: Rect2 in box.place_boxes():
+				check(not mark.intersects(words), "%s: %s meets %s" % [said, mark, words])
+			check(Rect2(Vector2.ZERO, box.size).encloses(mark), "%s: in the box: %s" % [said, mark])
+			check(mark.position.x > box.size.x / 2.0 and mark.end.y < box.px(RaceBox.PLACE_Y - 24.0),
+				"%s: in the upper right corner: %s" % [said, mark])
+	box.queue_free()
+
+
 ## Gus is followed and attacks; the recording ends with no wheel beside him, so
 ## the state is made.
 func _gus_followed_and_attacking() -> void:

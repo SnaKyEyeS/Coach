@@ -275,6 +275,9 @@ func _road(stage: Stage, state: String) -> void:
 		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
 			if button.theme_type_variation == &"ChoiceChosen":
 				button.grab_focus()
+	# A map of the streets is asked for once the choice has rested on its route.
+	await get_tree().create_timer(StreetMap.RESTED + 0.2).timeout
+	await stage.frames(4)
 	if state == "remove":
 		await stage.frames(3)
 		for button: Button in stage.shell.popover.find_children("*", "Button", true, false):

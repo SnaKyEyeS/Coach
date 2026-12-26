@@ -108,6 +108,14 @@ impl Wishes {
         }
     }
 
+    /// Whether how a ride felt goes to one that was found there, which the app did not
+    /// send: as long as he has not said that rides never go there, and not before anything
+    /// of this account has been answered.
+    pub(super) fn tells_of_found(&self) -> bool {
+        let is_never = self.rides.as_deref() == Some(NEVER);
+        !is_never && (self.sends_rides() || !self.is_mirror_open())
+    }
+
     /// Whether he has chosen what becomes of rides.
     pub(super) fn has_rule_for_rides(&self) -> bool {
         self.rides.is_some()

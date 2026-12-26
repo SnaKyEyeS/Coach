@@ -67,8 +67,13 @@ const TEXT := {
 const SPACE := {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24}
 const RADIUS := {"chip": 4, "s": 6, "m": 8, "l": 10, "xl": 12}
 
-## Height of what can be pressed.
-const TARGET := 44
+## Height of what can be pressed: a word of body size with little above and
+## below it.
+const TARGET := 36
+## The choices that stand out in a dialog or a column, and the line of the chat.
+const TARGET_LARGE := 40
+## The one thing a page is for, the start of a ride.
+const TARGET_MAIN := 44
 const TOP_BAR := 48
 ## The buttons of the top bar: lower than [constant TARGET], for a pointer at a desk.
 const BAR_BUTTON := 32

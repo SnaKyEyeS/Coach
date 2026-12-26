@@ -11,6 +11,15 @@ const ROW := 40.0
 const RESULT_ROW := 38.0
 const GROUPS_TOP := 178.0
 const RESULTS_TOP := 212.0
+## The place and the field stand on one line, the field a little after the place.
+const PLACE_Y := 80.0
+const PLACE_SIZE := 88
+const COUNT_SIZE := 26
+const COUNT_AFTER := 10.0
+## The mark of a place gained or lost has the box's upper right corner, above
+## the line of the field: after "of 12" it lay on it.
+const CHANGE_Y := 40.0
+const CHANGE_SIZE := 24
 
 
 ## A group on the road, or a line of the result.
@@ -62,13 +71,13 @@ func design_height() -> float:
 
 func paint() -> void:
 	panel(box(0, 0, WIDTH, design_height()))
-	var wide := words(16, 80, rank_text, 88, "ink", "semibold")
-	write(Vector2(px(26) + wide, px(80)), count_text, 26, ink("soft"))
+	var wide := words(16, PLACE_Y, rank_text, PLACE_SIZE, "ink", "semibold")
+	write(Vector2(px(16 + COUNT_AFTER) + wide, px(PLACE_Y)), count_text, COUNT_SIZE, ink("soft"))
 	if is_home:
 		_paint_home()
 		return
 	if change_text:
-		words(WIDTH - 16, 74, change_text, 26, "good" if change_is_gain else "warning", "semibold",
+		words(WIDTH - 16, CHANGE_Y, change_text, CHANGE_SIZE, "good" if change_is_gain else "warning", "semibold",
 			HORIZONTAL_ALIGNMENT_RIGHT)
 	words(16, 116, lap_text, 18, "soft")
 	figure(16, 154, left_value, left_unit, 30)
@@ -94,6 +103,27 @@ func paint() -> void:
 	_dot(30, y + ROW / 2.0, news_jersey)
 	var line := news_line()
 	words(50, y + 26, " ".join(line), _news_size(), "ink" if news_is_attack else "soft", _news_weight())
+
+
+## Where the place and the field are written, in pixels, each as high as its
+## line of type.
+func place_boxes() -> Array[Rect2]:
+	var rank := _line_box(px(16), PLACE_Y, rank_text, PLACE_SIZE, "semibold")
+	return [rank, _line_box(rank.end.x + px(COUNT_AFTER), PLACE_Y, count_text, COUNT_SIZE, "regular")]
+
+
+## Where the mark of a change of place is written, in pixels.
+func change_box() -> Rect2:
+	var left := px(WIDTH - 16) - advance(change_text, CHANGE_SIZE, "semibold")
+	return _line_box(left, CHANGE_Y, change_text, CHANGE_SIZE, "semibold")
+
+
+## A text from `left`, in pixels, on a baseline given in design units.
+func _line_box(left: float, baseline: float, text: String, size_name: int, weight: String) -> Rect2:
+	var high := fs(size_name)
+	var font := Fonts.face(weight)
+	return Rect2(left, px(baseline) - font.get_ascent(high), advance(text, size_name, weight),
+		font.get_ascent(high) + font.get_descent(high))
 
 
 func _news_size() -> int:

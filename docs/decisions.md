@@ -283,3 +283,21 @@ Append here: date, author, decision, why.
   so no order of writes is safe for somebody who pedals; a load that stays is, since he can stop.
   The connection itself refuses the write. In simulation only; an independent look is due before
   it is run on a trainer (`load-safety.md`).
+- 26.12, owner: how a ride felt goes to intervals.icu with the ride, and so does a note that
+  is written or changed after the upload, as the activity's description. Engineering, the
+  same day: the feel, the perceived exertion (`feel`, `icu_rpe`) and the note are told once
+  the ride is there, and again when the rider changes them; an operation of its own in the
+  queue, and what was told is stored with the ride's sync state (schema 6). The activity is
+  read first, and a value is set only where there is none or exactly what the app set itself
+  before. Another one stays and the ride says so. What is cleared here is not cleared there.
+  The note goes only to a ride that the app uploaded, never to one only found there, and of
+  such a one nothing goes while rides are set never to go, or before anything about the
+  account is answered. For these requests only a 401 is the key: a 403 or the like is about
+  that one activity; one not found is tried once more a minute later, for it may have just
+  been uploaded. Unverified on the real service: that a `PUT` with only these fields leaves
+  the rest of the activity as it was (only they are sent), how it writes a description back
+  (one that it changes would be kept as its own), and that a new activity can be read and
+  changed as soon as its upload is answered.
+- 26.12, engineering: the picker of routes shows the streets too, and holds the core's one
+  map while it is up. A route's map is asked for only once the choice has rested on it for
+  0.4 s, so that the tile server is asked for nothing that is only passed over.

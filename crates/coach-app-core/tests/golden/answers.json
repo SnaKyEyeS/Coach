@@ -486,6 +486,8 @@
   },
   "review": {
     "review": {
+      "annotation_state": null,
+      "annotation_text": null,
       "annotations": {},
       "asks_to_upload": false,
       "blocks": [

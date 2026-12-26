@@ -60,7 +60,7 @@ func fit_text() -> void:
 
 
 func _key_size() -> int:
-	return 11 if size.y < 48.0 else 12
+	return 11 if size.y < 38.0 else 12
 
 
 func _key_width() -> float:

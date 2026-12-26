@@ -32,7 +32,7 @@ func _init(route: Dictionary, core: CoreProxy, window: Vector2, ends := RouteMap
 	line.ends = ends
 	var map: Control = line
 	var wide := room
-	if shown.world_id == null and shown.preview.track != null:
+	if StreetMap.has_place(shown.world_id, shown.preview):
 		map = StreetMap.new(core, shown.route_id, line, true)
 		line.name = "Line"
 	else:

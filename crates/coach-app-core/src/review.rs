@@ -12,7 +12,7 @@ use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
-use coach_sync::queue::SyncStatus;
+use coach_sync::queue::{AnnotationStatus, SyncStatus};
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
@@ -135,6 +135,32 @@ impl From<&Transfer> for TransferWord {
             Transfer::Sent { .. } => Self::Sent,
             Transfer::Waiting { .. } => Self::Waiting,
             Transfer::Refused(_) => Self::Refused,
+        }
+    }
+}
+
+/// Where what the rider says of a ride stands with intervals.icu, in a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnnotationWord {
+    /// It is still to be sent.
+    Waiting,
+    /// It is there.
+    Sent,
+    /// Something else is there, and stays.
+    Kept,
+    /// It was given up.
+    Refused,
+}
+
+impl AnnotationWord {
+    fn of(status: &AnnotationStatus) -> Option<Self> {
+        match status {
+            AnnotationStatus::Nothing => None,
+            AnnotationStatus::Waiting { .. } => Some(Self::Waiting),
+            AnnotationStatus::Told(_) => Some(Self::Sent),
+            AnnotationStatus::Kept(_) => Some(Self::Kept),
+            AnnotationStatus::Refused { .. } => Some(Self::Refused),
         }
     }
 }
@@ -270,6 +296,12 @@ pub struct RideReview {
     pub upload_text: Option<String>,
     /// Its page at intervals.icu, to open in the browser; none before it is there.
     pub upload_page: Option<String>,
+    /// Where what he says of it (its `feel`, effort and note) stands with
+    /// intervals.icu. None if there is nothing to say: he has said nothing, or the ride
+    /// is not there.
+    pub annotation_state: Option<AnnotationWord>,
+    /// That in words: "How it felt is on intervals.icu".
+    pub annotation_text: Option<String>,
     /// Whether the rider is to be asked to send it there
     /// ([`App::answer_upload`]).
     pub asks_to_upload: bool,
@@ -1027,6 +1059,7 @@ pub(crate) fn review(
     } else {
         FitFile::Missing
     };
+    let annotation = sync::annotation_status(core, upload_state.as_ref(), &data.annotations);
     let upload: Transfer = upload.into();
     let upload_page = upload_state.as_ref().and_then(sync::page_of);
     Ok(RideReview {
@@ -1084,6 +1117,8 @@ pub(crate) fn review(
             .collect(),
         upload_text,
         upload_page,
+        annotation_state: AnnotationWord::of(&annotation),
+        annotation_text: sync::annotation_text(&annotation),
         upload,
         asks_to_upload,
         saved_at_unix_ms: record.created_at.as_millisecond(),
@@ -1216,6 +1251,7 @@ impl App {
     /// Notes what the rider says about a ride.
     pub fn annotate_ride(&self, id: Id<Ride>, annotation: Annotation) -> Reply<()> {
         self.submit(move |core| {
+            let goes_there = !matches!(annotation, Annotation::Title(_));
             core.store.write(|writer| {
                 let mut annotations = writer.get(id)?.data.annotations;
                 match annotation {
@@ -1226,6 +1262,9 @@ impl App {
                 }
                 writer.annotate_ride(id, annotations)
             })?;
+            if goes_there {
+                sync::ride_annotated(core, id)?;
+            }
             Ok(())
         })
     }

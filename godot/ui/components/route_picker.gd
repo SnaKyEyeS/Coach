@@ -3,10 +3,13 @@ extends Picker
 ## Which route to ride in the chosen world, or without one: the routes on the
 ## left, the selected one on the right. Without a world the rider's own are
 ## among them; he imports GPX files at the foot of the list and removes one
-## with the core's offer, which asks first.
+## with the core's offer, which asks first. One of them that has a place is shown
+## over the streets, for which the picker holds the core's map while it is up.
 
 const LIST := 330.0
 const NARROW_LIST := 250.0
+## The least height of a map of the streets: less shows too little of them.
+const STREETS := 170.0
 
 ## Which removal is being asked about (see `OfferBar`).
 var _asking := {}
@@ -20,6 +23,18 @@ var _imports := ImportRun.new()
 
 func _init(in_shell: Shell) -> void:
 	super(in_shell, "Choose a route", "Use this route")
+
+
+func _enter_tree() -> void:
+	StreetMap.hold(core)
+
+
+## However it was closed: the page's map is asked for again, and where the page
+## has none the core's is put away.
+func _exit_tree() -> void:
+	StreetMap.hand_back(core, get_tree())
+	if get_tree().get_nodes_in_group(StreetMap.GROUP).is_empty():
+		StreetMap.close(core)
 
 
 ## The world whose routes these are: the chosen one.
@@ -121,7 +136,14 @@ func _show_route() -> void:
 	var picture: ImageTexture = null
 	if seen.backdrop != null and world().picture_path != null:
 		picture = RouteMap.picture_of(str(world().picture_path))
-	var top: Control = map if picture == null else MapPanes.new(map, MapPanes.picture(picture))
+	var top: Control = map
+	if StreetMap.has_place(world().id, seen):
+		map.name = "Line"
+		top = StreetMap.new(core, one.id, map, true, StreetMap.RESTED)
+		top.name = "Map"
+		top.custom_minimum_size.y = STREETS
+	elif picture != null:
+		top = MapPanes.new(map, MapPanes.picture(picture))
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview.add_child(top)
 	_preview.add_child(profile)
