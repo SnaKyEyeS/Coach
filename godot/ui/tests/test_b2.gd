@@ -77,7 +77,7 @@ func test_the_controls_come_with_the_mouse_and_go_when_it_rests() -> void:
 	controls.pause.pressed.emit()
 	rail.skip.pressed.emit()
 	equal(heard, ["pause", "skip"], "what is wanted")
-	equal(controls.pause.get_global_rect().position, Vector2(1628, 26), "pause at the top right")
+	equal(controls.pause.get_global_rect().position, Vector2(1636, 24), "pause at the top right")
 	check(not controls.pause.get_global_rect().intersects(rail.get_global_rect()), "clear of the rail")
 	check(controls.easier.get_global_rect().end.y < scene.power.position.y, "intensity above the power")
 	controls.rest()

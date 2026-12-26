@@ -453,6 +453,18 @@ class AdherenceWord:
 	const OVER := "over"
 
 
+## Where what the rider says of a ride stands with intervals.icu, in a word.
+class AnnotationWord:
+	## It is still to be sent.
+	const WAITING := "waiting"
+	## It is there.
+	const SENT := "sent"
+	## Something else is there, and stays.
+	const KEPT := "kept"
+	## It was given up.
+	const REFUSED := "refused"
+
+
 ## Something to do with a card of the calendar.
 class CardAction:
 	## Look at its ride: `App::open_ride`.
@@ -6650,6 +6662,18 @@ class RideReview:
 	var upload_page: Variant:
 		get:
 			return raw["upload_page"]
+
+	## Where what he says of it (its `feel`, effort and note) stands with intervals.icu. None if
+	## there is nothing to say: he has said nothing, or the ride is not there. A word of
+	## `AnnotationWord`, or null.
+	var annotation_state: Variant:
+		get:
+			return raw["annotation_state"]
+
+	## That in words: "How it felt is on intervals.icu". A text, or null.
+	var annotation_text: Variant:
+		get:
+			return raw["annotation_text"]
 
 	## Whether the rider is to be asked to send it there (`App::answer_upload`). Old: read
 	## `RideReview.offers`.

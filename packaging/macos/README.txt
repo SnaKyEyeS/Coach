@@ -1,4 +1,5 @@
 Coach for Macs with Apple Silicon (M1 or later), macOS 14 or later.
+The licences of Coach and of what it ships are in the folder LICENSES.
 
 FIRST START
 1. Drag Coach into the Applications folder, and open it there.

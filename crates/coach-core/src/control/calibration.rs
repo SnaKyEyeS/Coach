@@ -357,6 +357,9 @@ impl Matrix {
 
     /// Solves `self · x = right`. The matrix is a sum of a positive diagonal and
     /// squares, so it can always be inverted.
+    // Rows and columns of one matrix are indexed as the algebra is written; the clippy of
+    // Rust 1.99 wants an iterator for the columns.
+    #[allow(clippy::needless_range_loop)]
     fn solve(&self, right: Vector) -> Vector {
         let (mut rows, mut right) = (self.0, right);
         for pivot in 0..3 {

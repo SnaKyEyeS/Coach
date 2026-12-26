@@ -1,0 +1,17 @@
+# Which crates' licences go into the Mac package (cargo-about; see default.nix).
+targets = ["aarch64-apple-darwin"]
+# Exactly those that are used: a new one stops the build, to be looked at first.
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "MPL-2.0",
+  # The root certificates of `webpki-roots` (Mozilla's list): data, not code.
+  "CDLA-Permissive-2.0",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }

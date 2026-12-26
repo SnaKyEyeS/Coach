@@ -95,7 +95,7 @@ func shown_rows() -> Array[Row]:
 
 
 func _current_height() -> float:
-	return 132.0 if closing else 252.0 if controls else 192.0
+	return 132.0 if closing else 236.0 if controls else 192.0
 
 
 func _next_height() -> float:
@@ -122,8 +122,8 @@ func arrange() -> void:
 	skip.visible = with_controls and skip.get_meta("offered", true) and not rows.is_empty()
 	skip.text = skip_text
 	skip.set_meta("focus_key", skip_text)
-	_put(back, Rect2(24, 8 + 184, 105, 56))
-	_put(minute, Rect2(137, 8 + 184, 95, 56))
+	_put(back, Rect2(24, 8 + 184, 105, 40))
+	_put(minute, Rect2(137, 8 + 184, 95, 40))
 	_put(skip, Rect2(16, 8 + _current_height() + 2, 292, 36))
 
 

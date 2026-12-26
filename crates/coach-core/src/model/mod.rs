@@ -46,7 +46,7 @@ pub use proposal::{
 };
 pub use race::{KeptAttack, KeptBot, LONGEST_BOT_NAME, LastRace, MOST_ATTACKS, is_name, seen_name};
 pub use record::{EntityLink, Record, Source};
-pub use sync::{PendingOperation, SyncOperation, SyncState};
+pub use sync::{PendingOperation, SyncOperation, SyncState, Told, ToldAnnotations};
 
 /// Longest title or other single line, in characters.
 const LINE: usize = 200;

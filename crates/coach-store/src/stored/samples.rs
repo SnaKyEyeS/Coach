@@ -13,7 +13,7 @@ use coach_core::model::{
     PlanSession, PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry,
     ProfileValue, Proposal, ProposalStatus, RaceFacts, Reversal, Ride, RideAnnotations, RideBar,
     RideFacts, RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation,
-    SyncState, TrainerGear, WorkoutOrigin, WorkoutRef, ZoneBasis,
+    SyncState, Told, ToldAnnotations, TrainerGear, WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
 use coach_core::race::plan::{Attack, AttackStart, Style};
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
@@ -23,6 +23,24 @@ use jiff::Timestamp;
 use jiff::civil::date;
 
 use crate::{Entity, Error, Writer};
+
+/// What a platform was told of a ride, with a value in every place.
+fn told() -> ToldAnnotations {
+    fn all<T: Clone>(value: T) -> Told<T> {
+        Told {
+            sent: Some(value.clone()),
+            sending: Some(value.clone()),
+            settled: Some(value.clone()),
+            theirs: Some(value),
+        }
+    }
+    ToldAnnotations {
+        feel: all(2),
+        exertion: all(7),
+        note: all("Legs fine.".to_owned()),
+        refused: Some("Not this one.".to_owned()),
+    }
+}
 
 /// When all of it was written: 2026-12-24T18:00:00Z.
 pub(super) fn now() -> Timestamp {
@@ -626,9 +644,13 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
     for (index, (entity, operation)) in links
         .into_iter()
         .zip(
-            [SyncOperation::Push, SyncOperation::Remove]
-                .into_iter()
-                .cycle(),
+            [
+                SyncOperation::Push,
+                SyncOperation::Remove,
+                SyncOperation::Annotate,
+            ]
+            .into_iter()
+            .cycle(),
         )
         .enumerate()
     {
@@ -638,6 +660,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
             remote_id: Some("42".to_owned()),
             content_hash: Some("abc".to_owned()),
             last_sync: Some(now()),
+            told: Some(told()),
             pending: Some(PendingOperation {
                 operation,
                 since: now(),

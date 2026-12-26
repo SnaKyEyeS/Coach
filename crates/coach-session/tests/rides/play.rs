@@ -292,7 +292,11 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
         hub.remember(found(&scan.recv().await.ok_or("nothing")?));
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let root = tempfile::tempdir_in("/dev/shm")?;
+    // In memory where there is a place for it, as in `legs`: a Mac has none.
+    let root = match tempfile::tempdir_in("/dev/shm") {
+        Ok(root) => root,
+        Err(_) => tempfile::tempdir()?,
+    };
     let ftp = Watts(ride.ftp);
     let course = if ride.course.is_empty() {
         None

@@ -115,6 +115,9 @@ hub/            all devices, for as long as the app runs; the trainer is lent to
 vendors.rs      the one list of vendor adapters (today: zwift/, the shifter pods)
 ```
 
+`zwift/trainer.rs` holds the messages of a trainer that does the gears itself. No ride uses
+them: only the development command `coach gears-probe` (`load-safety.md`).
+
 The control of a trainer is a **lease** with one holder. However the holder ends, the
 trainer is released. A crash is covered at the next start.
 
@@ -157,7 +160,8 @@ come from our physics and the reference power, never from the trainer's wheel.
 ### a new platform to sync with
 
 1. Implement what it offers of the traits in `coach-sync/src/platform.rs`: `SyncTarget`,
-   `SessionSource`, `ActivitySource`, `RiderSource`. `intervals_icu/` is the example.
+   `SessionSource`, `ActivitySource`, `RiderSource`, `AnnotationTarget` (to be told what
+   the rider says of a ride that is there). `intervals_icu/` is the example.
 2. Wire it in `coach-app-core/src/sync/`.
 3. Test against a mock server. No test writes to a real account.
 

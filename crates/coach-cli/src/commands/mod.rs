@@ -4,6 +4,7 @@ pub(crate) mod demo;
 pub(crate) mod devices;
 pub(crate) mod dump;
 pub(crate) mod erg;
+pub(crate) mod gears_probe;
 pub(crate) mod host;
 pub(crate) mod monitor;
 pub(crate) mod ride;

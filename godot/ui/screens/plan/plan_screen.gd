@@ -134,7 +134,7 @@ func _ask_button(plan_name: String) -> Button:
 		func() -> void:
 			if plan_name and shell.chat.draft.is_empty():
 				shell.chat.draft = "About my plan “%s”: " % plan_name
-			shell.go("home", {"coach": true}), 40)
+			shell.go("home", {"coach": true}), Tokens.TARGET_LARGE)
 	ask.set_meta("focus_key", "ask the coach")
 	return ask
 

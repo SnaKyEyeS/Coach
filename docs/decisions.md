@@ -196,6 +196,19 @@ Append here: date, author, decision, why.
 - 26.12, engineering: on GitHub the gate runs without Nix (Rust from rustup, Godot from its
   release, checked against the release's sums): the dev shell's clippy for this Rust is not
   in the public Nix cache and a runner cannot build it. The dev shell is not checked there.
+- 26.12, owner: one way to build, on Linux and on a Mac, and the same on GitHub: the
+  flake's dev shell. The Rust is no longer pinned to a version newer than nixpkgs' default
+  (the pin dated from a front end that has left the tree, and was why the cache lacked
+  clippy): it is nixpkgs' own, which the cache has whole for both systems, and moves with
+  the lock. The lock stays at nixpkgs of 16.12 (Rust 1.99.1, Godot 4.7.2): for the one of
+  24.12 the cache had no Godot for a Mac yet. A lock is moved only to a nixpkgs whose
+  shell and Godot the cache has for both systems (`nix build --dry-run` says so). This replaces the entry above. The shell for a Mac is unverified until it has
+  been entered on one.
+- 26.12, owner: the repository is public, as it is, with its history. So GitHub's runs cost
+  nothing: the gate runs there on Linux and on a Mac for every pull request and every push
+  to `develop`, the owner's agent's pull requests too, and a pull request is merged on
+  that run. This replaces the entries on a private repository, on the Mac job by hand and
+  on the owner's agent's local run.
 - 26.12, engineering: tests ask `ps` and `getsid`, never `/proc`, so that they run on a Mac;
   a test that can only be for one system says so at its head.
 - 26.12, engineering, after a review of the race's screen: every figure and every word of a
@@ -268,6 +281,40 @@ Append here: date, author, decision, why.
   full with what the best place behind one wheel saves). And where staying on a wheel takes
   more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
+- 26.12, engineering: a trainer's own gears (a vendor's unpublished messages) are tried first
+  by a development command, `coach gears-probe`, one step for each key press, everything
+  recorded without address or serial number. Limits in the code (3.5 stays the hardest ratio,
+  also for a large chainring), the easier gear before any harder one, harder gears in tenths
+  and never unwatched, the easiest gear left if neutral was the load, judged by measured
+  power at equal cadence, and a way out that ends in the app's release. After an independent
+  review and its cures, in simulation only: never run on a trainer, and a second look is due
+  before it is. No ride uses it (`load-safety.md`).
+- 26.12, engineering: `coach gears-probe` tells the trainer nothing that may change its load while
+  the legs turn, on no path. In the place of the entry above where that says otherwise: no tenths,
+  no way out that writes to turning legs, no slope. What a firmware makes of a ratio is not known,
+  so no order of writes is safe for somebody who pedals; a load that stays is, since he can stop.
+  The connection itself refuses the write. In simulation only; an independent look is due before
+  it is run on a trainer (`load-safety.md`).
+- 26.12, owner: how a ride felt goes to intervals.icu with the ride, and so does a note that
+  is written or changed after the upload, as the activity's description. Engineering, the
+  same day: the feel, the perceived exertion (`feel`, `icu_rpe`) and the note are told once
+  the ride is there, and again when the rider changes them; an operation of its own in the
+  queue, and what was told is stored with the ride's sync state (schema 6). The activity is
+  read first, and a value is set only where there is none or exactly what the app set itself
+  before. Another one stays and the ride says so. What is cleared here is not cleared there.
+  The note goes only to a ride that the app uploaded, never to one only found there, and of
+  such a one nothing goes while rides are set never to go, or before anything about the
+  account is answered. For these requests only a 401 is the key: a 403 or the like is about
+  that one activity; one not found is tried once more a minute later, for it may have just
+  been uploaded. Unverified on the real service: that a `PUT` with only these fields leaves
+  the rest of the activity as it was (only they are sent), how it writes a description back
+  (one that it changes would be kept as its own), and that a new activity can be read and
+  changed as soon as its upload is answered.
+- 26.12, engineering: the picker of routes shows the streets too, and holds the core's one
+  map while it is up. A route's map is asked for only once the choice has rested on it for
+  0.4 s, so that the tile server is asked for nothing that is only passed over.
+- 26.12, owner: a rolling build of the Mac package after every push to `develop`, as a
+  prerelease, with the licences of what it ships.
 - 26.12, owner: the gear that the chain is in on a trainer with virtual gears can be stated
   (chainring and sprocket, in the bicycle's gears), and by default it is learned while riding.
   It is stored with the bicycle (schema 6) and stays when the chainrings or the cassette change.

@@ -214,6 +214,57 @@ Each with its figure in the table `WIDER` of the matrix.
 - The resistance-level order of FTMS (its width is not settled).
 - A computer that sleeps while an answer is awaited.
 
+## A trial of a trainer's own gears
+
+Some trainers are said to take a gear ratio over a vendor's service and then do the gears
+themselves. The protocol is the vendor's and unpublished, **and nothing of this is verified on
+hardware**. Nothing in a ride uses it. One development command does, `coach gears-probe`
+(`crates/coach-cli/src/commands/gears_probe/`). The bound above does **not** hold here: what the
+firmware makes of a ratio is not known, and it is assumed to apply at once.
+
+**The rule: nothing that may change the load is written while the legs are not known to be at
+rest.** A load that stays does no harm: whoever stops pedalling is out of it. A write that changes
+it under turning legs does, and for an unknown firmware no order of writes is safe. So there is
+none: not in a step, not in a retry, not on the way out, not after `q` or Ctrl-C.
+
+- **At rest** is known when the power meter has said 0 W, and cadence 0 if it counts the cranks,
+  for 2 s, and was heard in the last 2.5 s; the trial itself waits for a word of just now. A
+  trainer that says that the cranks turn forbids it. After "Pedal now" no word of rest is believed
+  until turning was heard: a stuck meter is found out. What is not known counts as turning. The
+  connection to the trainer refuses the write (`rest.rs`), whoever makes it, the release by FTMS
+  too; requests to the vendor's service and reads are free.
+- **What it does**, one step for each key: the hello and requests; the masses, a level road,
+  another gear and then the neutral one (the bicycle's own: a trainer may follow only from the
+  second ratio on, and is to follow before it is measured); neutral pedalled; 0.7 of it; then 1.1
+  and 1.25 of it. For each gear: stop pedalling, the gear is told and read back (at most three
+  times), pedal up to 60 rpm, half a minute is measured, stop. Neutral again after each.
+- **Limits in the code**: no ratio outside 0.75 to 3.5, no harder gear before the measured power
+  followed the easier one, none after one that was too heavy, and never a power. A bicycle's own
+  gear above 3.5 (50 or 52 on 14) is told as 3.5, and no harder one is then tried.
+- **Stop rules while he pedals**, by the power meter if there is one: more than 200 W; at speed,
+  more than half above what the step should take (by the app's model, an approximation) for 3 s;
+  neutral at more than half above the model; a cadence under 40 after over 50; no power heard for
+  5 s; a message that does not decode; a lost link; `q`; Ctrl-C. Each has one consequence: "Stop
+  pedalling", and nothing is written before he rests. Not to reach 50 rpm in 15 s is a finding
+  about the gear, not a fault.
+- **The way out** waits up to 20 s for rest. Then it tells neutral if that was pedalled and
+  right, else the easiest gear that was, else none, and releases the trainer as the app does. If
+  rest is not known it writes **nothing** and says to stop pedalling and pull the plug. It takes
+  150 s at most.
+- **What the person does**: feet still until it says "Pedal now"; start gently, for he starts in a
+  gear that nobody knows; stop at any surprise. Pull the plug if it brakes on, or if it says so.
+  **Switch the trainer off and on before the next ride**: a gear may stay stored. Use the power
+  meter: without one the trainer judges itself, and is asked whether he rests.
+- **What the rule does not cover**: a brake that follows a gear many seconds late, or changes when
+  the link drops, changes under turning legs without a write: there are only the stop rules and
+  his legs. And legs that start again on their own are seen only when the sensor tells.
+- **In simulation only, never run on a trainer.** Three independent looks at an earlier form, which
+  changed gears while he pedalled, each found a firmware that its order of writes hurt; hence the
+  rule. This form needs its own independent look before a bike.
+- **Left for later, separate trials**: gears changed while he pedals and how abrupt a shift is; a
+  slope, its sign and its scale; a road told every second; an FTMS road or ERG while a ratio is
+  set; a link lost while one is set; a change of chainring.
+
 ## Before you ride a new build
 
 1. `./check` is green, and whatever changed the load has had its independent review.

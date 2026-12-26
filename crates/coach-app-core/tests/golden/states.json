@@ -7400,121 +7400,6 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
-        "on_trainer": {
-          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
-          "chainring": null,
-          "chainring_max": 70,
-          "chainring_min": 20,
-          "chainrings": [
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 34,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "34",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "50",
-              "refused_text": null
-            }
-          ],
-          "development_m": null,
-          "development_text": null,
-          "is_learned": true,
-          "learn": {
-            "about_text": null,
-            "action": "choose",
-            "command": {
-              "learn_trainer_gear": null
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": true,
-            "label": "Found out while riding",
-            "refused_text": null
-          },
-          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-          "own": {
-            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-            "action": "set_teeth",
-            "command": null,
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Other teeth",
-            "refused_text": null
-          },
-          "sprocket": null,
-          "sprocket_max": 60,
-          "sprocket_min": 9,
-          "sprockets": [
-            {
-              "about_text": "Zwift Cog",
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "14",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 11
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "11",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 12
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "12",
-              "refused_text": null
-            }
-          ],
-          "text": "Found out while riding"
-        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -7893,121 +7778,6 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
-        "on_trainer": {
-          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
-          "chainring": null,
-          "chainring_max": 70,
-          "chainring_min": 20,
-          "chainrings": [
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 34,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "34",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "50",
-              "refused_text": null
-            }
-          ],
-          "development_m": null,
-          "development_text": null,
-          "is_learned": true,
-          "learn": {
-            "about_text": null,
-            "action": "choose",
-            "command": {
-              "learn_trainer_gear": null
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": true,
-            "label": "Found out while riding",
-            "refused_text": null
-          },
-          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-          "own": {
-            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-            "action": "set_teeth",
-            "command": null,
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Other teeth",
-            "refused_text": null
-          },
-          "sprocket": null,
-          "sprocket_max": 60,
-          "sprocket_min": 9,
-          "sprockets": [
-            {
-              "about_text": "Zwift Cog",
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "14",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 11
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "11",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 12
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "12",
-              "refused_text": null
-            }
-          ],
-          "text": "Found out while riding"
-        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -8386,121 +8156,6 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
-        "on_trainer": {
-          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
-          "chainring": null,
-          "chainring_max": 70,
-          "chainring_min": 20,
-          "chainrings": [
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 34,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "34",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "50",
-              "refused_text": null
-            }
-          ],
-          "development_m": null,
-          "development_text": null,
-          "is_learned": true,
-          "learn": {
-            "about_text": null,
-            "action": "choose",
-            "command": {
-              "learn_trainer_gear": null
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": true,
-            "label": "Found out while riding",
-            "refused_text": null
-          },
-          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-          "own": {
-            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-            "action": "set_teeth",
-            "command": null,
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Other teeth",
-            "refused_text": null
-          },
-          "sprocket": null,
-          "sprocket_max": 60,
-          "sprocket_min": 9,
-          "sprockets": [
-            {
-              "about_text": "Zwift Cog",
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "14",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 11
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "11",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 12
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "12",
-              "refused_text": null
-            }
-          ],
-          "text": "Found out while riding"
-        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -8879,121 +8534,6 @@
         ],
         "gears_text": "16 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 14 and 50 × 19.",
         "is_assumed": true,
-        "on_trainer": {
-          "about_text": "Say it and the gears are right from the first pedal stroke, also on a trainer that tells no speed; otherwise it is found out in the first half minute of even pedalling. A ride still corrects a stated gear that the trainer's wheel contradicts.",
-          "chainring": null,
-          "chainring_max": 70,
-          "chainring_min": 20,
-          "chainrings": [
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 34,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "34",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "50",
-              "refused_text": null
-            }
-          ],
-          "development_m": null,
-          "development_text": null,
-          "is_learned": true,
-          "learn": {
-            "about_text": null,
-            "action": "choose",
-            "command": {
-              "learn_trainer_gear": null
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": true,
-            "label": "Found out while riding",
-            "refused_text": null
-          },
-          "limits_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-          "own": {
-            "about_text": "A chainring with 20 to 70 teeth, a sprocket with 9 to 60.",
-            "action": "set_teeth",
-            "command": null,
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Other teeth",
-            "refused_text": null
-          },
-          "sprocket": null,
-          "sprocket_max": 60,
-          "sprocket_min": 9,
-          "sprockets": [
-            {
-              "about_text": "Zwift Cog",
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 14
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "14",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 11
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "11",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_trainer_gear": {
-                  "chainring": 50,
-                  "sprocket": 12
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "12",
-              "refused_text": null
-            }
-          ],
-          "text": "Found out while riding"
-        },
         "text": "50/34 with 11-34, 12-speed"
       }
     }
@@ -18441,6 +17981,8 @@
     "state": {
       "review": {
         "open": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {
             "course": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
           },
@@ -18948,6 +18490,8 @@
     "state": {
       "review": {
         "open": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {},
           "asks_to_upload": false,
           "blocks": [
@@ -19394,6 +18938,8 @@
     "state": {
       "review": {
         "open": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {
             "course": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
           },
@@ -19880,6 +19426,8 @@
     "state": {
       "review": {
         "open": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {},
           "asks_to_upload": false,
           "blocks": [
@@ -20581,6 +20129,8 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {},
           "asks_to_upload": false,
           "blocks": [
@@ -21016,9 +20566,9 @@
             "rank_text": "4th",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km"
           },
-          "saved_at_unix_ms": 1798043497960,
+          "saved_at_unix_ms": 1798043497310,
           "saved_text": "Saved on this computer · 17:31",
-          "saved_unix_ms": 1798043497960,
+          "saved_unix_ms": 1798043497310,
           "series": {
             "altitude_m": [
               null,
@@ -21065,7 +20615,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043497960
+              "since_unix_ms": 1798043497310
             }
           },
           "upload_page": null,
@@ -21085,6 +20635,8 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {
             "course": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
           },
@@ -21460,9 +21012,9 @@
           "publication_state": "open",
           "publication_text": "Not published to Strava",
           "race": null,
-          "saved_at_unix_ms": 1797958245000,
+          "saved_at_unix_ms": 1797958240000,
           "saved_text": "Saved on this computer · 17:50",
-          "saved_unix_ms": 1797958245000,
+          "saved_unix_ms": 1797958240000,
           "series": {
             "altitude_m": [
               null,
@@ -21538,6 +21090,8 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {
             "course": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
           },
@@ -22047,6 +21601,8 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {},
           "asks_to_upload": false,
           "blocks": [
@@ -22505,6 +22061,8 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "annotation_state": null,
+          "annotation_text": null,
           "annotations": {},
           "asks_to_upload": false,
           "blocks": [

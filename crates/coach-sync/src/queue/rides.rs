@@ -228,6 +228,7 @@ impl SyncQueue {
                 }
                 let attempts = state.pending.as_ref().map_or(0, |pending| pending.attempts);
                 self.is_there(writer, &mut state, found, attempts > 0);
+                self.note_annotations(writer, &mut state)?;
                 writer.set_sync_state(state)?;
                 count += 1;
             }

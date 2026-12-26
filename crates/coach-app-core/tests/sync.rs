@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use coach_app_core::command::{Answer, Command, Failure, FailureKind};
 use coach_app_core::prepare::RideChoice;
-use coach_app_core::review::Transfer;
+use coach_app_core::review::{Annotation, AnnotationWord, Transfer};
 use coach_app_core::ride::RideAction;
 use coach_app_core::settings::SettingItem;
 use coach_app_core::sync::{AccountState, Secret};
@@ -44,6 +44,10 @@ struct Behaviour {
     activities: Mutex<Vec<Value>>,
     /// The file of each of them.
     file: Mutex<Vec<u8>>,
+    /// One activity, asked for by itself.
+    activity: Mutex<serde_json::Map<String, Value>>,
+    /// What each change of it was sent.
+    changes: Mutex<Vec<Value>>,
 }
 
 impl Behaviour {
@@ -55,6 +59,17 @@ impl Behaviour {
         let json = |value: Value| value.to_string().into_bytes();
         if path.ends_with("/file") {
             return (200, self.file.lock().unwrap().clone());
+        }
+        if let Some((_, id)) = path.split_once("/activity/") {
+            let mut activity = self.activity.lock().unwrap();
+            if method == "PUT" {
+                // A partial update.
+                let change: Value = serde_json::from_slice(body).unwrap();
+                activity.extend(change.as_object().unwrap().clone());
+                self.changes.lock().unwrap().push(change);
+            }
+            activity.insert("id".to_owned(), id.into());
+            return (200, json(activity.clone().into()));
         }
         if path.ends_with("/activities") {
             return match method {
@@ -1509,5 +1524,130 @@ async fn an_old_ride_is_looked_for_when_the_account_is_new() {
     assert_eq!((from("2026-12-21"), from("2027-02-20")), (1, 0));
     tokio::time::sleep(Duration::from_secs(4000)).await;
     assert_eq!((from("2026-12-21"), from("2027-02-20")), (1, 1));
+    app.close().await;
+}
+
+/// Waits until the ride on show says this of how it felt.
+async fn annotation_says(app: &App, expected: &str) {
+    let mut review = app.review();
+    let wait = review.until(|state| {
+        state
+            .ride()
+            .is_some_and(|ride| ride.annotation_text.as_deref() == Some(expected))
+    });
+    let shown = tokio::time::timeout(Duration::from_secs(20), wait).await;
+    assert!(
+        shown.is_ok_and(|shown| shown.is_some()),
+        "not {expected:?} but {:?}",
+        app.review()
+            .latest()
+            .ride()
+            .map(|ride| ride.annotation_text.clone())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn how_it_felt_follows_the_ride_and_replaces_nothing_there() {
+    let server = Server::new();
+    server
+        .behaviour
+        .activity
+        .lock()
+        .unwrap()
+        .insert("description".to_owned(), "His own words".into());
+    let bench = bench(&server);
+    let app = &bench.app;
+    let review = || app.review().latest().ride().cloned().unwrap();
+    bench.set_rider(190).await;
+    bench.connect().await;
+    connect(app).await;
+    let id = ride(&bench).await;
+    upload_says(app, "Uploaded to intervals.icu").await;
+    assert_eq!(review().annotation_state, None);
+    assert_eq!(review().annotation_text, None);
+
+    // Said after the ride has gone.
+    app.annotate_ride(id, Annotation::Feel(Some(2)))
+        .await
+        .unwrap();
+    annotation_says(app, "How it felt is on intervals.icu").await;
+    assert_eq!(review().annotation_state, Some(AnnotationWord::Sent));
+    let upload = review().upload_text.clone();
+    assert!(upload.unwrap().starts_with("Uploaded to"));
+
+    // He has said another effort there.
+    server
+        .behaviour
+        .activity
+        .lock()
+        .unwrap()
+        .insert("icu_rpe".to_owned(), 9.into());
+    app.annotate_ride(id, Annotation::Effort(Some(6)))
+        .await
+        .unwrap();
+    annotation_says(
+        app,
+        "intervals.icu has another effort (9 of 10) for this ride, which is kept there",
+    )
+    .await;
+    assert_eq!(review().annotation_state, Some(AnnotationWord::Kept));
+
+    // A note does not go over words that are there, and nothing cleared here clears there.
+    app.annotate_ride(id, Annotation::Note("Legs fine".to_owned()))
+        .await
+        .unwrap();
+    annotation_says(
+        app,
+        "intervals.icu has another effort (9 of 10) and description for this ride, which is \
+         kept there",
+    )
+    .await;
+    app.annotate_ride(id, Annotation::Feel(None)).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(
+        *server.behaviour.changes.lock().unwrap(),
+        [json!({"feel": 2})]
+    );
+    let activity = server.behaviour.activity.lock().unwrap().clone();
+    assert_eq!(activity["description"], "His own words");
+    assert_eq!(
+        (&activity["feel"], &activity["icu_rpe"]),
+        (&json!(2), &json!(9))
+    );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_said_of_a_ride_found_there_stays_here_if_rides_are_never_to_go() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let review = || app.review().latest().ride().cloned().unwrap();
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let id = ride(&bench).await;
+    let start = review().started_at.to_string();
+    *server.behaviour.activities.lock().unwrap() = vec![there("i41", &start)];
+    connect(app).await;
+    let never = SettingValue::Text("never".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, never).await.unwrap();
+    app.open_ride(id).await.unwrap();
+    upload_says(app, "Already on intervals.icu").await;
+    app.annotate_ride(id, Annotation::Feel(Some(2)))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(review().annotation_text, None);
+    assert_eq!(app.sync().latest().waiting, 0);
+    assert!(server.behaviour.changes.lock().unwrap().is_empty());
+
+    // He thinks otherwise: it goes.
+    app.reset_setting(UPLOAD_RIDES.spec.key).await.unwrap();
+    app.sync_now().await.unwrap();
+    annotation_says(app, "How it felt is on intervals.icu").await;
+    assert_eq!(
+        *server.behaviour.changes.lock().unwrap(),
+        [json!({"feel": 2})]
+    );
     app.close().await;
 }

@@ -82,7 +82,7 @@ func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy, race: CoreTypes.RaceSe
 	line.custom_minimum_size.x = 80
 	var row: Control = line
 	var picture := RouteMap.picture_of(str(shown.picture_path)) if shown.picture_path != null else null
-	if shown.world_id == null and shown.preview.track != null:
+	if StreetMap.has_place(shown.world_id, shown.preview):
 		row = StreetMap.new(core, shown.route_id, line)
 		line.name = "Line"
 		row.name = "Map"

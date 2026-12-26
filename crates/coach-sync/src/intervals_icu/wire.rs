@@ -10,7 +10,9 @@ use coach_core::problem::Validate as _;
 use jiff::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::platform::{ActivityContent, FitnessDay, RemoteActivity, RemoteRider, RemoteSession};
+use crate::platform::{
+    ActivityContent, Annotations, FitnessDay, RemoteActivity, RemoteRider, RemoteSession,
+};
 
 /// The sport the app is about.
 pub(super) const SPORT: &str = "Ride";
@@ -140,13 +142,62 @@ pub(super) struct Activity {
     icu_training_load: Option<f64>,
 }
 
+/// Whether an activity is only said to exist. A stub has this note and nothing to go by.
+/// That one from Strava would ever come without it is not known, so its emptiness counts
+/// too.
+fn is_stub(note: Option<&str>, source: Option<&str>, is_empty: bool) -> bool {
+    note.is_some() || (source == Some("STRAVA") && is_empty)
+}
+
+/// Of one activity, what the rider says of it.
+#[derive(Deserialize)]
+pub(super) struct Said {
+    /// Asked for so that an answer about something else is not taken for "nothing said".
+    #[serde(rename = "id")]
+    _id: Identifier,
+    source: Option<String>,
+    #[serde(rename = "_note")]
+    note: Option<String>,
+    name: Option<String>,
+    elapsed_time: Option<f64>,
+    feel: Option<f64>,
+    icu_rpe: Option<f64>,
+    description: Option<String>,
+}
+
+impl Said {
+    /// What it has; none if it is a stub, of which nothing can be told.
+    pub(super) fn into_annotations(self) -> Option<Annotations> {
+        let is_empty = self.name.is_none() && self.elapsed_time.is_none();
+        if is_stub(self.note.as_deref(), self.source.as_deref(), is_empty) {
+            return None;
+        }
+        // A number that is not on our scale stays one that differs from ours.
+        let number = |value: f64| value.round().clamp(0.0, 255.0) as u8;
+        Some(Annotations {
+            feel: self.feel.map(number),
+            exertion: self.icu_rpe.map(number),
+            description: self.description.filter(|text| !text.is_empty()),
+        })
+    }
+}
+
+/// What is set of an activity. **Only these fields, and only those that are meant.**
+#[derive(Serialize)]
+pub(super) struct NewSaid<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) feel: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) icu_rpe: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) description: Option<&'a str>,
+}
+
 impl From<Activity> for RemoteActivity {
     fn from(activity: Activity) -> Self {
         let source = activity.source.unwrap_or_default();
-        // A stub has this note and nothing to go by. That one from Strava would
-        // ever come without it is not known, so its emptiness counts too.
-        let is_stub = activity.note.is_some()
-            || (source == "STRAVA" && activity.name.is_none() && activity.elapsed_time.is_none());
+        let is_empty = activity.name.is_none() && activity.elapsed_time.is_none();
+        let is_stub = is_stub(activity.note.as_deref(), Some(&source), is_empty);
         Self {
             id: activity.id.0,
             started_at: activity.start_date_local,
