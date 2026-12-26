@@ -1014,6 +1014,7 @@ def main():
     # What the core gives besides, and the mock-ups do not show.
     for one in reviews.values():
         one.update({"unplanned_efforts": [], "upload_text": None, "asks_to_upload": False,
+                    "annotation_state": None, "annotation_text": None,
                     "saved_at_unix_ms": 0, "saved_text": "Saved on this computer"})
     for one in data["states"]["proposals"]["pending"]:
         one.update({"can_undo": False, "decided_at_unix_ms": None, "undone_at_unix_ms": None})

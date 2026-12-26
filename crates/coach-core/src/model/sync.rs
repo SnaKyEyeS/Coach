@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{EntityLink, LINE};
+use super::{EntityLink, LINE, NOTE};
 use crate::problem::{Report, Validate};
 
 /// What remains to be done on the platform.
@@ -14,6 +14,9 @@ pub enum SyncOperation {
     Push,
     /// Delete it there.
     Remove,
+    /// Of a ride that is there: say what the rider says of it
+    /// ([`RideAnnotations`](super::RideAnnotations)). Never the ride itself.
+    Annotate,
 }
 
 /// An operation waiting to be carried out.
@@ -30,6 +33,83 @@ pub struct PendingOperation {
     /// When to try again, if it failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_before: Option<Timestamp>,
+}
+
+/// What became of one of the things the rider says of a ride, on a platform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Told<T> {
+    /// What the app last set there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<T>,
+    /// What it is setting, noted before it is sent: if the answer is lost, this tells
+    /// that what is there is from the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sending: Option<T>,
+    /// What the rider had said when it was last settled with what is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<T>,
+    /// What is there instead of that, and stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<T>,
+}
+
+impl<T> Default for Told<T> {
+    fn default() -> Self {
+        Self {
+            sent: None,
+            sending: None,
+            settled: None,
+            theirs: None,
+        }
+    }
+}
+
+impl<T: PartialEq> Told<T> {
+    /// Whether nothing is known of it.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn values(&self) -> impl Iterator<Item = &T> {
+        [&self.sent, &self.sending, &self.settled]
+            .into_iter()
+            .flatten()
+    }
+}
+
+/// What a platform was told of a ride that is there, and what it has instead.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToldAnnotations {
+    /// How it felt ([`RideAnnotations::feel`](super::RideAnnotations)).
+    #[serde(default, skip_serializing_if = "Told::is_empty")]
+    pub feel: Told<u8>,
+    /// The perceived exertion.
+    #[serde(default, skip_serializing_if = "Told::is_empty")]
+    pub exertion: Told<u8>,
+    /// The note, as the whole text that goes there.
+    #[serde(default, skip_serializing_if = "Told::is_empty")]
+    pub note: Told<String>,
+    /// Why saying it was given up; none while it waits or once it is said again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+impl Validate for ToldAnnotations {
+    fn check(&self, report: &mut Report) {
+        // What is there instead may be off our scale.
+        for (name, told, most) in [("feel", &self.feel, 5_u8), ("exertion", &self.exertion, 10)] {
+            for value in told.values() {
+                report.within(name, (*value).into(), 1.0, most.into());
+            }
+        }
+        let theirs = self.note.theirs.iter();
+        for text in self.note.values().chain(theirs) {
+            report.text("note", text, NOTE);
+        }
+    }
 }
 
 /// One stored thing on one platform. There is at most one of these for each such
@@ -51,6 +131,9 @@ pub struct SyncState {
     /// When both sides last agreed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sync: Option<Timestamp>,
+    /// Of a ride that is there: what the platform was told of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<ToldAnnotations>,
     /// What waits to be done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<PendingOperation>,
@@ -69,6 +152,9 @@ impl Validate for SyncState {
             if let Some(text) = text {
                 report.title(name, text, LINE);
             }
+        }
+        if let Some(told) = &self.told {
+            report.field("told", |report| told.check(report));
         }
     }
 }

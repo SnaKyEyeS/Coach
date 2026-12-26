@@ -269,3 +269,18 @@ Append here: date, author, decision, why.
   full with what the best place behind one wheel saves). And where staying on a wheel takes
   more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
+- 26.12, owner: how a ride felt goes to intervals.icu with the ride, and so does a note that
+  is written or changed after the upload, as the activity's description. Engineering, the
+  same day: the feel, the perceived exertion (`feel`, `icu_rpe`) and the note are told once
+  the ride is there, and again when the rider changes them; an operation of its own in the
+  queue, and what was told is stored with the ride's sync state (schema 6). The activity is
+  read first, and a value is set only where there is none or exactly what the app set itself
+  before. Another one stays and the ride says so. What is cleared here is not cleared there.
+  The note goes only to a ride that the app uploaded, never to one only found there, and of
+  such a one nothing goes while rides are set never to go, or before anything about the
+  account is answered. For these requests only a 401 is the key: a 403 or the like is about
+  that one activity; one not found is tried once more a minute later, for it may have just
+  been uploaded. Unverified on the real service: that a `PUT` with only these fields leaves
+  the rest of the activity as it was (only they are sent), how it writes a description back
+  (one that it changes would be kept as its own), and that a new activity can be read and
+  changed as soon as its upload is answered.

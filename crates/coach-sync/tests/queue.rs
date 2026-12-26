@@ -11,7 +11,7 @@ use std::time::Duration;
 use coach_core::model::settings::{FTP_TEST, SettingValue};
 use coach_core::model::{
     Change, Draft, EntityLink, Id, PlannedSession, PlannedTest, Proposal, Record, Ride,
-    SessionStatus, Source, SyncOperation, SyncState,
+    RideAnnotations, SessionStatus, Source, SyncOperation, SyncState,
 };
 use coach_core::units::Instant;
 use coach_core::workout::{Step, Target, Workout};
@@ -19,10 +19,10 @@ use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    ActivityContent, ActivitySource, PlatformError, RemoteActivity, RemoteSession, RideUpload,
-    SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
+    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, RemoteActivity,
+    RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
 };
-use coach_sync::queue::{Difference, Halt, RunReport, SyncQueue, SyncStatus};
+use coach_sync::queue::{AnnotationStatus, Difference, Halt, RunReport, SyncQueue, SyncStatus};
 use coach_sync::strava::Strava;
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
@@ -64,6 +64,10 @@ struct Fake {
     log: Mutex<Vec<String>>,
     /// Done while the next request is under way.
     meanwhile: Mutex<Option<Hook>>,
+    /// What it has of what is said of its rides.
+    felt: Mutex<BTreeMap<String, Annotations>>,
+    /// Every time it was told, with what it was told.
+    told: Mutex<Vec<(String, Annotations)>>,
 }
 
 impl Fake {
@@ -116,6 +120,10 @@ impl SyncTarget for Fake {
         Some(self)
     }
 
+    fn annotation_target(&self) -> Option<&dyn AnnotationTarget> {
+        Some(self)
+    }
+
     fn activity_source(&self) -> Option<&dyn ActivitySource> {
         let can_be_read = self.listed.lock().unwrap().is_some();
         can_be_read.then_some(self as &dyn ActivitySource)
@@ -130,6 +138,11 @@ impl SyncTarget for Fake {
             let mut rides = self.rides.lock().unwrap();
             let was_known = rides.iter().any(|known| known.file == ride.file);
             if !was_known {
+                if !ride.description.is_empty() {
+                    let mut felt = self.felt.lock().unwrap();
+                    let there = felt.entry("r1".to_owned()).or_default();
+                    there.description = Some(ride.description.to_owned());
+                }
                 rides.push(KeptRide {
                     external_id: ride.external_id.to_owned(),
                     file: ride.file.to_vec(),
@@ -207,6 +220,38 @@ impl ActivitySource for Fake {
 
     fn original_file(&self, _: &str) -> Result<Vec<u8>, PlatformError> {
         Err(PlatformError::NotFound)
+    }
+}
+
+impl AnnotationTarget for Fake {
+    fn annotations(&self, id: &str) -> Result<Annotations, PlatformError> {
+        self.serve(format!("felt {id}"), || {
+            Ok(self
+                .felt
+                .lock()
+                .unwrap()
+                .get(id)
+                .cloned()
+                .unwrap_or_default())
+        })
+    }
+
+    fn annotate(&self, id: &str, said: &Annotations) -> Result<(), PlatformError> {
+        self.serve(format!("say {id}"), || {
+            self.told
+                .lock()
+                .unwrap()
+                .push((id.to_owned(), said.clone()));
+            // A partial update.
+            let mut felt = self.felt.lock().unwrap();
+            let there = felt.entry(id.to_owned()).or_default();
+            there.feel = said.feel.or(there.feel);
+            there.exertion = said.exertion.or(there.exertion);
+            if said.description.is_some() {
+                there.description.clone_from(&said.description);
+            }
+            Ok(())
+        })
     }
 }
 
@@ -1316,6 +1361,7 @@ impl Bench {
             remote_id: None,
             content_hash: None,
             last_sync: None,
+            told: None,
             pending: None,
             last_error: None,
         };
@@ -1541,4 +1587,449 @@ fn a_ride_that_was_deleted_here_is_not_noted() {
     bench.lists(&[listed("i1", "2026-12-24T09:00:00", Some(&name))]);
     assert_eq!(bench.look(), 0);
     assert_eq!(bench.ride_state(&ride), None);
+}
+
+fn felt(feel: impl Into<Option<u8>>, exertion: impl Into<Option<u8>>) -> Annotations {
+    Annotations {
+        feel: feel.into(),
+        exertion: exertion.into(),
+        description: None,
+    }
+}
+
+fn noted(note: &str) -> Annotations {
+    Annotations {
+        description: Some(note.to_owned()),
+        ..Annotations::default()
+    }
+}
+
+impl Bench {
+    /// The rider says how a ride felt, as the app notes it.
+    fn rate(&self, ride: &Record<Ride>, said: Annotations) -> bool {
+        let mut annotations = self.said(ride);
+        annotations.feel = said.feel;
+        annotations.rpe = said.exertion;
+        self.store
+            .write(|w| w.annotate_ride(ride.id, annotations))
+            .unwrap();
+        self.queue.send_annotations(ride.id).unwrap()
+    }
+
+    /// The rider writes a note on a ride.
+    fn write(&self, ride: &Record<Ride>, note: &str) -> bool {
+        let mut annotations = self.said(ride);
+        note.clone_into(&mut annotations.note);
+        self.store
+            .write(|w| w.annotate_ride(ride.id, annotations))
+            .unwrap();
+        self.queue.send_annotations(ride.id).unwrap()
+    }
+
+    fn said(&self, ride: &Record<Ride>) -> RideAnnotations {
+        self.store
+            .read(|r| r.get(ride.id))
+            .unwrap()
+            .data
+            .annotations
+    }
+
+    fn annotation_status(&self, ride: &Record<Ride>) -> AnnotationStatus {
+        let state = self.ride_state(ride);
+        AnnotationStatus::of(state.as_ref(), &self.said(ride))
+    }
+
+    /// A ride that has gone there, nothing said of it.
+    fn sent_ride(&self) -> Record<Ride> {
+        let ride = self.ride();
+        self.queue.send_ride(ride.id).unwrap();
+        assert_eq!(self.run().done, 1);
+        self.fake.log();
+        ride
+    }
+
+    fn told(&self) -> Vec<Annotations> {
+        let told = std::mem::take(&mut *self.fake.told.lock().unwrap());
+        told.into_iter()
+            .inspect(|(id, _)| assert_eq!(id, "r1"))
+            .map(|(_, said)| said)
+            .collect()
+    }
+
+    fn there(&self) -> Annotations {
+        self.fake.felt.lock().unwrap()["r1"].clone()
+    }
+
+    fn put_there(&self, said: Annotations) {
+        self.fake.felt.lock().unwrap().insert("r1".to_owned(), said);
+    }
+}
+
+#[test]
+fn how_it_felt_goes_with_the_ride_when_it_is_known_by_then() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    // Nothing is noted of a ride that is not there.
+    assert!(!bench.rate(&ride, felt(2, 6)));
+    assert_eq!(bench.annotation_status(&ride), AnnotationStatus::Nothing);
+    bench.queue.send_ride(ride.id).unwrap();
+    assert_eq!(bench.run().done, 2);
+    assert_eq!(bench.fake.log(), ["ride Free ride", "felt r1", "say r1"]);
+    assert_eq!(bench.told(), [felt(2, 6)]);
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+}
+
+#[test]
+fn how_it_felt_is_sent_when_it_is_said_later_and_again_when_it_changes() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    assert!(bench.rate(&ride, felt(2, None)));
+    assert_eq!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Waiting { problem: None }
+    );
+    // The ride itself is there all along.
+    assert!(matches!(bench.ride_status(&ride), SyncStatus::Done { .. }));
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.told(), [felt(2, None)]);
+    // The exertion later: only what is new is set.
+    assert!(bench.rate(&ride, felt(2, 7)));
+    bench.run();
+    assert_eq!(bench.told(), [felt(None, 7)]);
+    // Changed: what the app set itself is replaced.
+    assert!(bench.rate(&ride, felt(4, 7)));
+    bench.run();
+    assert_eq!(bench.told(), [felt(4, None)]);
+    assert_eq!(bench.there(), felt(4, 7));
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+    assert_eq!(bench.sent(), 1);
+}
+
+#[test]
+fn what_was_told_is_not_told_twice() {
+    let mut bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.rate(&ride, felt(2, 6));
+    bench.run();
+    bench.fake.log();
+    bench.restart();
+    assert!(!bench.rate(&ride, felt(2, 6)));
+    bench.queue.send_ride(ride.id).unwrap();
+    assert_eq!(bench.run().done, 0);
+    assert!(bench.fake.log().is_empty());
+}
+
+#[test]
+fn another_answer_there_is_kept_and_told_of() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.put_there(felt(4, None));
+    bench.rate(&ride, felt(2, 6));
+    bench.run();
+    // Only the one of which there was nothing there.
+    assert_eq!(bench.told(), [felt(None, 6)]);
+    assert_eq!(bench.there(), felt(4, 6));
+    assert_eq!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Kept(felt(4, None))
+    );
+    assert!(matches!(bench.ride_status(&ride), SyncStatus::Done { .. }));
+    // Changed there after the app set it: that is his, too.
+    bench.put_there(felt(4, 9));
+    bench.rate(&ride, felt(2, 5));
+    bench.run();
+    assert_eq!(bench.told(), []);
+    assert_eq!(bench.there(), felt(4, 9));
+    assert_eq!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Kept(felt(4, 9))
+    );
+    // Until he says the same here.
+    bench.rate(&ride, felt(4, 9));
+    bench.run();
+    assert_eq!(bench.told(), []);
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+}
+
+#[test]
+fn the_same_answer_there_already_sends_nothing() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.put_there(felt(2, 6));
+    bench.rate(&ride, felt(2, 6));
+    bench.run();
+    assert_eq!(bench.fake.log(), ["felt r1"]);
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+    // It was not the app that set it, so another one does not replace it.
+    bench.rate(&ride, felt(3, 6));
+    bench.run();
+    assert_eq!(bench.told(), []);
+}
+
+#[test]
+fn what_is_cleared_here_is_not_cleared_there() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.rate(&ride, felt(2, 6));
+    bench.run();
+    bench.fake.log();
+    bench.told();
+    assert!(!bench.rate(&ride, felt(None, None)));
+    assert_eq!(bench.run().done, 0);
+    assert!(bench.fake.log().is_empty());
+    assert_eq!(bench.there(), felt(2, 6));
+    assert_eq!(bench.annotation_status(&ride), AnnotationStatus::Nothing);
+    // Said anew, it replaces what the app had set.
+    assert!(bench.rate(&ride, felt(5, None)));
+    bench.run();
+    assert_eq!(bench.told(), [felt(5, None)]);
+}
+
+#[test]
+fn a_ride_that_was_there_already_is_told_how_it_felt() {
+    // Found before he has said anything, and after.
+    for is_said_first in [false, true] {
+        let bench = Bench::new();
+        let ride = bench.ride();
+        if is_said_first {
+            bench.rate(&ride, felt(2, 6));
+        }
+        bench.lists(&[listed("r1", "2026-12-24T09:00:03", None)]);
+        assert_eq!(bench.look(), 1);
+        if !is_said_first {
+            assert!(bench.rate(&ride, felt(2, 6)));
+        }
+        assert_eq!(bench.run().done, 1);
+        assert_eq!(bench.told(), [felt(2, 6)]);
+        assert_eq!(bench.ride_status(&ride), SyncStatus::Found);
+        assert_eq!(bench.sent(), 0);
+    }
+    // And one that is found by the look right before it is sent.
+    let bench = Bench::new();
+    let ride = bench.ride();
+    bench.rate(&ride, felt(1, None));
+    bench.lists(&[listed("r1", "2026-12-24T09:00:03", None)]);
+    bench.queue.send_ride(ride.id).unwrap();
+    assert_eq!(bench.run().done, 2);
+    assert_eq!(bench.told(), [felt(1, None)]);
+    assert_eq!(bench.sent(), 0);
+}
+
+#[test]
+fn how_it_felt_waits_offline_and_is_sent_after_a_restart() {
+    let mut bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.rate(&ride, felt(2, 6));
+    bench.fake.fail(&[offline()]);
+    assert_eq!(bench.run().halt, Some(Halt::Offline));
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Waiting { problem: Some(_) }
+    ));
+    bench.restart();
+    // A fault of the server: it waits for its time.
+    bench.fake.fail(&[
+        Fault::Nothing,
+        Fault::Before(PlatformError::ServerFault(500)),
+    ]);
+    assert_eq!(bench.run().failed, 1);
+    assert_eq!(bench.run().done, 0);
+    bench.wait(61);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.told(), [felt(2, 6)]);
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+}
+
+#[test]
+fn after_a_lost_answer_the_apps_own_value_is_still_its_own() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.rate(&ride, felt(2, None));
+    bench
+        .fake
+        .fail(&[Fault::Nothing, Fault::After(no_answer())]);
+    assert_eq!(bench.run().failed, 1);
+    bench.told();
+    // He says otherwise before it is tried again.
+    bench.rate(&ride, felt(3, None));
+    bench.run();
+    assert_eq!(bench.told(), [felt(3, None)]);
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+}
+
+#[test]
+fn what_is_said_while_it_is_under_way_is_sent_after_it() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.rate(&ride, felt(2, None));
+    let (store, queue, id) = (bench.store.clone(), bench.queue.clone(), ride.id);
+    *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        let annotations = RideAnnotations {
+            feel: Some(3),
+            ..RideAnnotations::default()
+        };
+        store.write(|w| w.annotate_ride(id, annotations)).unwrap();
+        queue.send_annotations(id).unwrap();
+    }));
+    bench.run();
+    bench.run();
+    assert_eq!(bench.there(), felt(3, None));
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+}
+
+#[test]
+fn a_refusal_is_of_how_it_felt_and_not_of_the_ride() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.rate(&ride, felt(2, None));
+    let refused = PlatformError::Refused("no".to_owned());
+    bench.fake.fail(&[Fault::Before(refused)]);
+    assert_eq!(bench.run().refused, 1);
+    assert_eq!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Refused {
+            reason: "no".to_owned()
+        }
+    );
+    assert!(matches!(bench.ride_status(&ride), SyncStatus::Done { .. }));
+    // Said again, it is tried again.
+    assert!(bench.rate(&ride, felt(2, None)));
+    bench.run();
+    assert!(matches!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(_)
+    ));
+}
+
+#[test]
+fn strava_is_told_nothing_of_how_it_felt() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let queue = SyncQueue::new(bench.store.clone(), Arc::new(Strava));
+    assert!(Strava.annotation_target().is_none());
+    // Also of a ride that is there.
+    queue.came_from_there(ride.id, "1").unwrap();
+    assert!(!bench.rate(&ride, felt(2, 6)));
+    assert!(!bench.write(&ride, "Legs fine"));
+    assert!(!queue.send_annotations(ride.id).unwrap());
+    assert_eq!(queue.run().unwrap(), RunReport::default());
+}
+
+#[test]
+fn a_note_written_after_the_ride_has_gone_is_sent_and_again_when_it_changes() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    assert!(bench.write(&ride, "Legs fine\n"));
+    bench.run();
+    assert_eq!(bench.told(), [noted("Legs fine")]);
+    assert_eq!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Told(noted("Legs fine"))
+    );
+    assert!(bench.write(&ride, "Legs heavy"));
+    // In the same pass as how it felt, in one change.
+    bench.rate(&ride, felt(4, None));
+    bench.run();
+    let both = Annotations {
+        feel: Some(4),
+        ..noted("Legs heavy")
+    };
+    assert_eq!(bench.told(), std::slice::from_ref(&both));
+    assert_eq!(bench.there(), both);
+}
+
+#[test]
+fn the_note_that_went_with_the_upload_is_the_apps_own() {
+    for is_lost in [false, true] {
+        let bench = Bench::new();
+        let ride = bench.ride();
+        bench.write(&ride, "Before");
+        bench.queue.send_ride(ride.id).unwrap();
+        if is_lost {
+            bench.fake.fail(&[Fault::After(no_answer())]);
+            assert_eq!(bench.run().failed, 1);
+            bench.wait(61);
+            bench.lists(&[listed(
+                "r1",
+                "2026-12-24T09:00:00",
+                Some(&format!("coach-ride-{}", ride.id)),
+            )]);
+        }
+        bench.run();
+        // Nothing to say again.
+        assert_eq!(bench.told(), []);
+        assert!(bench.write(&ride, "After"));
+        bench.run();
+        assert_eq!(bench.told(), [noted("After")], "lost: {is_lost}");
+    }
+}
+
+#[test]
+fn a_description_changed_there_is_kept_and_told_of() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.write(&ride, "Legs fine");
+    bench.run();
+    bench.told();
+    bench.put_there(noted("Written there"));
+    bench.write(&ride, "Legs heavy");
+    bench.run();
+    assert_eq!(bench.told(), []);
+    assert_eq!(bench.there(), noted("Written there"));
+    assert_eq!(
+        bench.annotation_status(&ride),
+        AnnotationStatus::Kept(noted("Written there"))
+    );
+    assert!(matches!(bench.ride_status(&ride), SyncStatus::Done { .. }));
+}
+
+#[test]
+fn a_note_cleared_here_clears_nothing_there() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.write(&ride, "Legs fine");
+    bench.run();
+    bench.told();
+    bench.fake.log();
+    assert!(!bench.write(&ride, "  "));
+    assert_eq!(bench.run().done, 0);
+    assert!(bench.fake.log().is_empty());
+    assert_eq!(bench.there(), noted("Legs fine"));
+}
+
+#[test]
+fn a_note_never_goes_to_a_ride_that_was_only_found_there() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    bench.write(&ride, "Legs fine");
+    bench.lists(&[listed("r1", "2026-12-24T09:00:03", None)]);
+    assert_eq!(bench.look(), 1);
+    assert!(!bench.write(&ride, "Legs heavy"));
+    assert_eq!(bench.run().done, 0);
+    assert_eq!(bench.annotation_status(&ride), AnnotationStatus::Nothing);
+    // How it felt does go, without the note.
+    assert!(bench.rate(&ride, felt(2, None)));
+    bench.run();
+    assert_eq!(bench.told(), [felt(2, None)]);
 }

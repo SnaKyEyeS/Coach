@@ -53,6 +53,20 @@ func test_the_ride_is_shown_with_what_was_planned_and_the_bars() -> void:
 	check(stage.find_text("Devices") != null, "with the top bar")
 
 
+func test_it_says_where_how_it_felt_stands_as_the_core_words_it() -> void:
+	var stage := await open()
+	var ride := rated_ride()
+	ride.asks_to_upload = false
+	ride.upload_text = "Uploaded to intervals.icu · 18:36"
+	ride.annotation_state = "kept"
+	ride.annotation_text = "intervals.icu has another feel (Poor) for this ride, which is kept there"
+	stage.fixture.set_area("ride_review", {"stage": "open", "ride": ride, "problem_text": null})
+	stage.fixture.set_area("ride", {"over": {"title": "Ride saved", "ride": RIDE, "problems": [], "offers": []}})
+	await stage.frames(10)
+	for words: String in [ride.upload_text, ride.annotation_text]:
+		check(stage.texts().contains(words), "it shows %s" % words)
+
+
 func test_what_he_says_is_sent_as_the_core_offers_it() -> void:
 	var stage := await _at()
 	check(stage.press("Normal"), "how it felt")

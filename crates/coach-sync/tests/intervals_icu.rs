@@ -5,18 +5,28 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use coach_core::model::{PlannedSession, ProfileValue, RiderOn, Sex};
-use coach_core::units::{Bpm, Watts};
+use coach_core::model::{
+    EntityLink, Id, PlannedSession, ProfileValue, Ride, RideAnnotations, RiderOn, Sex,
+};
+use coach_core::units::{Bpm, Instant, Watts};
 use coach_core::workout::{Step, Target, Workout};
+use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
+use coach_record::recover::finalise;
+use coach_store::{DataDir, Store};
 use coach_sync::intervals_icu::{Account, IntervalsIcu};
 use coach_sync::platform::{
-    ActivityContent, ActivitySource as _, PlatformError, RideUpload, RiderSource as _, SessionRef,
-    SessionSource as _, SessionUpload, SyncTarget as _,
+    ActivityContent, ActivitySource as _, AnnotationTarget as _, Annotations, PlatformError,
+    RideUpload, RiderSource as _, SessionRef, SessionSource as _, SessionUpload, SyncTarget as _,
 };
+use coach_sync::queue::{AnnotationStatus, Halt, RunReport, SyncQueue, SyncStatus};
+use jiff::Timestamp;
 use jiff::civil::date;
+use jiff::tz::TimeZone;
+use tempfile::TempDir;
 
 const KEY: &str = "not-a-real-key";
 /// "API_KEY:not-a-real-key" in base 64.
@@ -570,4 +580,268 @@ fn the_real_account_can_be_read() {
         "planned: {}",
         client.sessions(first, date(2027, 4, 10)).unwrap().len()
     );
+}
+
+#[test]
+fn how_an_activity_felt_is_read_from_it_alone() {
+    let server = Server::new(&[
+        json(r#"{"id": "i99", "name": "Ride", "elapsed_time": 60, "feel": 4, "icu_rpe": null}"#),
+        json(r#"{"id": "i99", "name": "Ride", "elapsed_time": 60}"#),
+        // A stub says nothing of the activity: nothing may be written over it.
+        json(r#"{"id": "77", "source": "STRAVA", "_note": "not available"}"#),
+        // Nor is something else taken for an activity of which nothing was said.
+        json("{}"),
+    ]);
+    let client = server.client();
+    let said = |feel, exertion| Annotations {
+        feel,
+        exertion,
+        description: None,
+    };
+    assert_eq!(client.annotations("i99").unwrap(), said(Some(4), None));
+    assert_eq!(client.annotations("i99").unwrap(), said(None, None));
+    assert!(matches!(
+        client.annotations("77"),
+        Err(PlatformError::Refused(_))
+    ));
+    assert!(matches!(
+        client.annotations("i99"),
+        Err(PlatformError::NotUnderstood(_))
+    ));
+    assert_eq!(server.lines()[0], "GET /api/v1/activity/i99");
+}
+
+#[test]
+fn only_what_is_said_of_a_ride_is_set_and_only_what_is_meant() {
+    let server = Server::new(&[json("{}"), json("{}"), json("{}")]);
+    let client = server.client();
+    for (feel, exertion, description) in [
+        (Some(2), Some(7), None),
+        (Some(1), None, Some("Legs fine")),
+        (None, Some(10), None),
+    ] {
+        let said = Annotations {
+            feel,
+            exertion,
+            description: description.map(str::to_owned),
+        };
+        client.annotate("i99", &said).unwrap();
+    }
+    let requests = server.requests();
+    let bodies: Vec<_> = requests
+        .iter()
+        .map(|request| String::from_utf8(request.body.clone()).unwrap())
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            r#"{"feel":2,"icu_rpe":7}"#,
+            r#"{"description":"Legs fine","feel":1}"#,
+            r#"{"icu_rpe":10}"#
+        ]
+    );
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.line == "PUT /api/v1/activity/i99")
+    );
+}
+
+/// A store with rides, and the queue to a server that answers as told.
+struct Queued {
+    store: Store,
+    queue: SyncQueue,
+    clock: Arc<AtomicI64>,
+    server: Server,
+    _root: TempDir,
+}
+
+impl Queued {
+    fn new(answers: &[(&str, &str, &str)]) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let start: Timestamp = "2026-12-24T18:00:00Z".parse().unwrap();
+        let clock = Arc::new(AtomicI64::new(start.as_millisecond()));
+        let theirs = Arc::clone(&clock);
+        let now = move || Timestamp::from_millisecond(theirs.load(Ordering::Relaxed)).unwrap();
+        let store = Store::open_with_clock(DataDir::at(root.path()), Arc::new(now)).unwrap();
+        let server = Server::new(answers);
+        let queue = SyncQueue::new(store.clone(), Arc::new(server.client())).in_zone(TimeZone::UTC);
+        Self {
+            store,
+            queue,
+            clock,
+            server,
+            _root: root,
+        }
+    }
+
+    /// A ride of a minute, of which the rider says that it felt good.
+    fn ride(&self, start: &str) -> Id<Ride> {
+        let athlete = Athlete {
+            ftp_w: 200,
+            weight_kg: None,
+        };
+        let header = Header::new("test", start.parse().unwrap(), athlete);
+        let (dir, mut writer) = self.store.ride_store().create(&header).unwrap();
+        let mut put = |at, body| writer.append(&Entry::new(Instant(at), body)).unwrap();
+        put(0, Body::Start);
+        for second in 0..60 {
+            put(second * 1000 + 500, Body::Power { src: 1, w: 150 });
+        }
+        let reason = FinishCause::Completed;
+        put(60_000, Body::Finished { reason });
+        drop(writer);
+        finalise(&dir).unwrap();
+        let ride = self.store.index_ride(&dir).unwrap().id;
+        let annotations = RideAnnotations {
+            feel: Some(2),
+            ..RideAnnotations::default()
+        };
+        self.store
+            .write(|w| w.annotate_ride(ride, annotations))
+            .unwrap();
+        ride
+    }
+
+    fn wait(&self, seconds: i64) {
+        self.clock.fetch_add(seconds * 1000, Ordering::Relaxed);
+    }
+
+    fn felt(&self, ride: Id<Ride>) -> AnnotationStatus {
+        let entity = EntityLink::Ride(ride);
+        let state = self
+            .store
+            .read(|r| r.sync_state(self.queue.key(), entity))
+            .unwrap()
+            .map(|record| record.data);
+        let annotations = self.store.read(|r| r.get(ride)).unwrap().data.annotations;
+        AnnotationStatus::of(state.as_ref(), &annotations)
+    }
+
+    fn is_sent(&self, ride: Id<Ride>) -> bool {
+        let status = self.queue.status(EntityLink::Ride(ride)).unwrap();
+        matches!(status, SyncStatus::Done { .. })
+    }
+}
+
+const ACTIVITY: &str = r#"{"id": "i1", "name": "Ride", "elapsed_time": 60}"#;
+
+fn taken() -> (&'static str, &'static str, &'static str) {
+    (
+        "201 Created",
+        "Content-Type: application/json\r\n",
+        r#"{"id": "i2"}"#,
+    )
+}
+
+fn says(status: &'static str) -> (&'static str, &'static str, &'static str) {
+    (status, "Content-Type: application/json\r\n", "{}")
+}
+
+#[test]
+fn an_activity_that_may_not_be_read_or_changed_holds_up_nothing() {
+    let read = [says("403 Forbidden")].to_vec();
+    let write = [json(ACTIVITY), says("403 Forbidden")].to_vec();
+    let unfit = [json(ACTIVITY), says("422 Unprocessable Entity")].to_vec();
+    for about_one in [read, write, unfit] {
+        let asked = about_one.len();
+        let answers = [about_one, vec![json("[]"), taken()]].concat();
+        let queued = Queued::new(&answers);
+        let first = queued.ride("2026-12-24T09:00:00Z");
+        let other = queued.ride("2026-12-24T12:00:00Z");
+        queued.queue.came_from_there(first, "i1").unwrap();
+        queued.wait(1);
+        queued.queue.send_ride(other).unwrap();
+        // The other one's own feel is left for another pass.
+        let report = queued
+            .queue
+            .run_only(|entity| entity == EntityLink::Ride(first) || !queued.is_sent(other))
+            .unwrap();
+        assert_eq!((report.refused, report.done, report.halt), (1, 1, None));
+        assert!(matches!(
+            queued.felt(first),
+            AnnotationStatus::Refused { .. }
+        ));
+        assert!(queued.is_sent(other));
+        assert_eq!(queued.server.requests().len(), asked + 2);
+        // Not again by itself.
+        queued.wait(100_000);
+        let report = queued
+            .queue
+            .run_only(|entity| entity == EntityLink::Ride(first))
+            .unwrap();
+        assert_eq!(
+            (report, queued.server.requests().len()),
+            (RunReport::default(), asked + 2)
+        );
+    }
+}
+
+#[test]
+fn an_unknown_key_is_still_the_key() {
+    let queued = Queued::new(&[says("401 Unauthorized")]);
+    let ride = queued.ride("2026-12-24T09:00:00Z");
+    queued.queue.came_from_there(ride, "i1").unwrap();
+    assert_eq!(queued.queue.run().unwrap().halt, Some(Halt::Unauthorised));
+    assert!(matches!(
+        queued.felt(ride),
+        AnnotationStatus::Waiting { .. }
+    ));
+}
+
+#[test]
+fn an_activity_not_found_right_after_its_upload_is_tried_once_more() {
+    for is_there_later in [true, false] {
+        let later = if is_there_later {
+            vec![json(ACTIVITY), json("{}")]
+        } else {
+            vec![says("404 Not Found")]
+        };
+        let asked = 5 + later.len();
+        let first_pass = [
+            // The first ride: looked for, sent, and not yet there to be read.
+            json("[]"),
+            taken(),
+            says("404 Not Found"),
+            // The other one goes on.
+            json("[]"),
+            taken(),
+        ];
+        let queued = Queued::new(&[first_pass.to_vec(), later].concat());
+        let first = queued.ride("2026-12-24T09:00:00Z");
+        let other = queued.ride("2026-12-24T12:00:00Z");
+        queued.queue.send_ride(first).unwrap();
+        queued.wait(1);
+        queued.queue.send_ride(other).unwrap();
+        // The other one's own feel is left out of this.
+        let only = |entity| entity == EntityLink::Ride(first) || !queued.is_sent(other);
+        let report = queued.queue.run_only(only).unwrap();
+        assert_eq!((report.done, report.failed, report.halt), (2, 1, None));
+        assert!(queued.is_sent(first) && queued.is_sent(other));
+        assert!(matches!(
+            queued.felt(first),
+            AnnotationStatus::Waiting { problem: Some(_) }
+        ));
+        let only = |entity| entity == EntityLink::Ride(first);
+        assert_eq!(
+            queued.queue.run_only(only).unwrap(),
+            RunReport {
+                next: report.next,
+                ..RunReport::default()
+            }
+        );
+        queued.wait(61);
+        queued.queue.run_only(only).unwrap();
+        if is_there_later {
+            assert!(matches!(queued.felt(first), AnnotationStatus::Told(_)));
+        } else {
+            assert!(matches!(
+                queued.felt(first),
+                AnnotationStatus::Refused { .. }
+            ));
+        }
+        queued.wait(100_000);
+        queued.queue.run_only(only).unwrap();
+        assert_eq!(queued.server.requests().len(), asked);
+    }
 }

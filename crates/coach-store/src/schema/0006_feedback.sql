@@ -1,0 +1,6 @@
+-- New: the optional field `told` of a `sync_state` (what a platform was told of a ride and
+-- what it has instead), and its operation `annotate` (to tell it). A state from before has
+-- neither: nothing was told.
+--
+-- Nothing is rewritten. The version keeps away an app that does not know them: it would
+-- lose the field in the next row it writes, or not read the operation.
