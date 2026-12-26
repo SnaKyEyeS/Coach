@@ -112,6 +112,11 @@ impl Interrupt {
         *self.stop.borrow()
     }
 
+    /// For what waits for a stop beside other things.
+    pub(crate) fn subscribe(&self) -> watch::Receiver<bool> {
+        self.stop.clone()
+    }
+
     /// Waits for a stop to be asked for.
     pub(crate) async fn wait(&mut self) {
         // The sender lives as long as the runtime.

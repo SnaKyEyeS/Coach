@@ -7,6 +7,8 @@ use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
 use coach_core::units::{GradePercent, MetresPerSecond, Rpm};
 use tokio::time::Instant;
 
+use super::own_gears::OwnRoad;
+
 use crate::control::Load;
 
 /// Power without any trainer command.
@@ -18,6 +20,8 @@ const WATTS_PER_LEVEL: f64 = 2.0;
 const STRONGEST: f64 = 500.0;
 /// Time constant of the approach to the target power.
 const LAG_SECONDS: f64 = 2.0;
+/// The same for a gear of the trainer's own, which is said to apply at once.
+const GEAR_LAG_SECONDS: f64 = 1.0;
 /// Cadence held by the rider.
 const CADENCE_RPM: f64 = 88.0;
 
@@ -57,6 +61,9 @@ pub(super) struct Rider {
     pub(super) counted: Option<f64>,
     /// Every load that the trainer has had.
     pub(super) loads: Vec<Held>,
+    /// What a trainer that does the gears itself makes of its road, in the place of the
+    /// load above; none as long as it was told nothing of the kind.
+    pub(super) own: Option<OwnRoad>,
     /// Crank revolutions since the start, fractional.
     revolutions: f64,
     /// Whole revolutions and the time of the last one, in 1/1024 s.
@@ -78,6 +85,7 @@ impl Rider {
             soft: None,
             counted: None,
             loads: Vec::new(),
+            own: None,
             revolutions: 0.0,
             last_event: (0, 0),
             elapsed: Duration::ZERO,
@@ -97,7 +105,12 @@ impl Rider {
             // The plant says the power and the cadence.
         } else if self.cadence > 0.0 {
             let target = self.effort();
-            self.power += (target - self.power) * (1.0 - (-seconds / LAG_SECONDS).exp());
+            let lag = if self.own.is_some() {
+                GEAR_LAG_SECONDS
+            } else {
+                LAG_SECONDS
+            };
+            self.power += (target - self.power) * (1.0 - (-seconds / lag).exp());
         } else {
             // Legs at rest make no power, whatever the trainer asks for.
             self.power = 0.0;
@@ -234,6 +247,9 @@ impl Rider {
     /// The power this rider settles at.
     fn effort(&self) -> f64 {
         let against = |watts: f64| (FREE_RIDE_WATTS + watts).clamp(0.0, STRONGEST);
+        if let Some(own) = self.own {
+            return own.power(self.cadence);
+        }
         match self.load {
             None => FREE_RIDE_WATTS,
             Some(Load::Power(watts)) => watts.as_f64(),

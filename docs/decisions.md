@@ -269,3 +269,8 @@ Append here: date, author, decision, why.
   full with what the best place behind one wheel saves). And where staying on a wheel takes
   more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
+- 26.12, engineering: a trainer's own gears (a vendor's unpublished messages) are tried first
+  by a development command, `coach gears-probe`, one step for each key press, everything
+  recorded without address or serial number. Limits in the code, the easier gear before any
+  harder one, judged by measured power alone, and a way out that ends in the app's release.
+  No ride uses it, and nothing of it is verified on hardware (`load-safety.md`).

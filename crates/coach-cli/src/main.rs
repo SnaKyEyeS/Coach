@@ -85,6 +85,9 @@ enum Command {
         #[command(flatten)]
         control: commands::ControlArgs,
     },
+    /// Development only: try a trainer's own gears step by step, on the bike. Writes a
+    /// vendor's unpublished messages that are untried on hardware.
+    GearsProbe(Box<commands::gears_probe::ProbeArgs>),
     /// Ride: a workout, a slope, a course or just so. Live values, everything
     /// recorded.
     Ride(Box<commands::ride::RideArgs>),
@@ -120,6 +123,11 @@ async fn run_through_host(cli: Cli) -> Result<()> {
 
 async fn run(cli: Cli) -> Result<()> {
     let mut interrupt = interrupt::Interrupt::install()?;
+    // It makes its own transport: it refuses before it reaches for Bluetooth, and the
+    // simulated trainer it tries behaves as asked.
+    if let Command::GearsProbe(args) = cli.command {
+        return commands::gears_probe::run(*args, cli.sim, &mut interrupt).await;
+    }
     let transport: Arc<dyn Transport> = if cli.sim {
         Arc::new(SimTransport::new(0))
     } else {
@@ -157,6 +165,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Files(command) => commands::rides::run(&command, cli.sim),
         Command::Demo { directory } => commands::demo::run(directory),
         Command::Host(command) => commands::host::run(command, cli.sim, &mut interrupt).await,
+        Command::GearsProbe(_) => Ok(()),
     }
 }
 

@@ -3,6 +3,7 @@
 //! given seed (under tokio's paused time). Hooks let tests break things. On request
 //! there are shifters as well.
 
+mod own_gears;
 mod peripheral;
 mod rider;
 
@@ -27,6 +28,7 @@ use crate::zwift::Model;
 use peripheral::Peripheral;
 use rider::Rider;
 
+pub use own_gears::OwnGears;
 pub use peripheral::Speedometer;
 pub use rider::Held;
 
@@ -125,6 +127,49 @@ impl SimTransport {
         .map(|(address, name, model)| Peripheral::shifter(address, name, 0, model));
         lock(&self.world).peripherals.extend(shifters);
         self
+    }
+
+    /// Gives the trainer the vendor service of a trainer that does the gears itself,
+    /// behaving like this.
+    #[must_use]
+    pub fn with_own_gears(self, behaviour: OwnGears) -> Self {
+        if let Some(trainer) = lock(&self.world).named(TRAINER) {
+            trainer.offer_own_gears(own_gears::Vendor::new(behaviour));
+        }
+        self
+    }
+
+    /// Test hook: the real gear that the trainer with own gears believes, times 10 000.
+    pub fn set_trainer_gear(&self, gear: u32) {
+        self.with(TRAINER, |p| {
+            if let Some(vendor) = &mut p.vendor {
+                vendor.real_gear = gear;
+            }
+        });
+    }
+
+    /// Test hook: in a gear harder than its real one the trainer brakes so many times as
+    /// much as the model says.
+    pub fn set_harder_gear_gain(&self, gain: f64) {
+        self.with(TRAINER, |p| {
+            if let Some(vendor) = &mut p.vendor {
+                vendor.harder_gain = gain;
+            }
+        });
+    }
+
+    /// Test hook: the trainer with own gears sends this as an event.
+    pub fn send_vendor_event(&self, payload: &[u8]) {
+        self.with(TRAINER, |p| p.send_vendor_event(payload.to_vec()));
+    }
+
+    /// Test hook: everything written to the vendor service so far.
+    #[must_use]
+    pub fn vendor_writes(&self) -> Vec<Vec<u8>> {
+        lock(&self.world)
+            .named(TRAINER)
+            .and_then(|p| p.vendor.as_ref().map(|v| v.writes.clone()))
+            .unwrap_or_default()
     }
 
     /// Test hook: the rider holds a button of a shifter, or lets it go.

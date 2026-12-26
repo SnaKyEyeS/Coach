@@ -195,6 +195,30 @@ Each with its figure in the table `WIDER` of the matrix.
 - The resistance-level order of FTMS (its width is not settled).
 - A computer that sleeps while an answer is awaited.
 
+## A trial of a trainer's own gears
+
+Some trainers are said to take a gear ratio over a vendor's service and then do the gears
+themselves. The protocol is the vendor's and unpublished, **and nothing of this is verified on
+hardware**. Nothing in a ride uses it. One development command does, `coach gears-probe`
+(`crates/coach-cli/src/commands/gears_probe/`), and it has its independent review before it is
+run on a trainer. The bound above does **not** hold here: what the firmware makes of a ratio
+is not known, and it is assumed to apply at once.
+
+- **What it writes**, one step for each key press, each write announced with its bytes: the
+  hello, requests, the masses, a level road or one of 1 % up or down, and gear ratios around
+  the bicycle's own (0.7 of it first, then 1.1 and 1.25 of it). Never a power. FTMS is written
+  only on the way out.
+- **Limits in the code**: no ratio outside 0.75 to 3.5, no slope outside -2 to +2 %, and no
+  harder gear before an easier one was seen to change the measured power.
+- **Stop rules**, by the power meter if there is one: more than 200 W; more than half above
+  what the step should take (by the app's model, an approximation) for 3 s; a cadence under 40
+  after over 50; a message that does not decode or is of an unknown kind; a gear that is not
+  read back; no power heard for 5 s; a lost link; Ctrl-C.
+- **The way out**, after a stop as at the end: the neutral gear, a level road, and the release
+  the app has. The writes over the vendor's service are not acknowledged: if the load stays,
+  **unplug the trainer**. A ratio may stay stored until then.
+- **What it judges by** is the measured power alone. A gear that is read back proves nothing.
+
 ## Before you ride a new build
 
 1. `./check` is green, and whatever changed the load has had its independent review.

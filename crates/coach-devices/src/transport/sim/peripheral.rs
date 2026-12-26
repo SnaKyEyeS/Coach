@@ -13,6 +13,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use super::own_gears::Vendor;
 use super::rider::{Noise, Rider};
 use crate::button::Button;
 use crate::control::{Load, ResistanceLevel};
@@ -143,6 +144,8 @@ pub(super) struct Peripheral {
     awake_since: Option<Instant>,
     /// It has switched itself off, until a press.
     is_asleep: bool,
+    /// A trainer's own gears, if it offers them.
+    pub(super) vendor: Option<Vendor>,
 }
 
 fn service(uuid: u16, characteristics: &[(u16, Properties)]) -> Service {
@@ -234,7 +237,14 @@ impl Peripheral {
             is_greeted: false,
             awake_since: None,
             is_asleep: false,
+            vendor: None,
         }
+    }
+
+    /// Gives a trainer the vendor service of own gears.
+    pub(super) fn offer_own_gears(&mut self, vendor: Vendor) {
+        self.services.push(Vendor::service());
+        self.vendor = Some(vendor);
     }
 
     pub(super) fn trainer(id: &str, name: &'static str, seed: u64) -> Self {
@@ -654,6 +664,9 @@ impl Peripheral {
             self.control_writes.push(data.to_vec());
             return Ok(self.command_shifter(model, data));
         }
+        if id == Vendor::commands() && self.vendor.is_some() {
+            return Ok(self.command_vendor(data, rider));
+        }
         if id != base_id(svc::FITNESS_MACHINE, ch::FITNESS_MACHINE_CONTROL_POINT)
             || self.characteristic(id).is_err()
         {
@@ -696,6 +709,28 @@ impl Peripheral {
             id,
             payload: response.encode(),
         }))
+    }
+
+    fn command_vendor(&mut self, data: &[u8], rider: &mut Rider) -> Option<Indication> {
+        let vendor = self.vendor.as_mut()?;
+        let reaction = vendor.command(data, rider);
+        for event in reaction.events {
+            self.notify(Vendor::events(), event);
+        }
+        if reaction.drops {
+            self.close();
+            return None;
+        }
+        reaction.answer.map(|payload| Indication {
+            generation: self.generation,
+            id: Vendor::answers(),
+            payload,
+        })
+    }
+
+    /// Test hook: the trainer sends this as an event.
+    pub(super) fn send_vendor_event(&self, payload: Vec<u8>) {
+        self.notify(Vendor::events(), payload);
     }
 
     /// Sends one round of sensor notifications.
@@ -768,6 +803,9 @@ impl Peripheral {
                 base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
                 data,
             );
+        }
+        if let Some(data) = self.vendor.as_ref().and_then(|v| v.riding(rider)) {
+            self.notify(Vendor::events(), data);
         }
         if let Some(bpm) = self.relayed {
             let id = base_id(svc::HEART_RATE, ch::HEART_RATE_MEASUREMENT);

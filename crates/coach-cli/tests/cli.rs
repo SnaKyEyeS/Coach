@@ -254,3 +254,36 @@ fn example_data_are_made_where_there_is_nothing() {
     let error = String::from_utf8_lossy(&again.stderr);
     assert!(error.contains("plans or rides already"), "{error}");
 }
+
+#[test]
+fn gears_probe_writes_nothing_to_a_trainer_without_the_service() {
+    let path = temporary("probe");
+    let text = stdout(&run(&[
+        "gears-probe",
+        "trainer",
+        "--sim-trainer",
+        "no-service",
+        "--log",
+        path.to_str().unwrap(),
+    ]));
+    assert!(text.contains("does not offer the service"), "{text}");
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert!(!log.contains("\"direction\":\"write\""), "{log}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// The input ends at the first prompt: that is leaving.
+#[test]
+fn gears_probe_writes_nothing_before_it_is_confirmed() {
+    let path = temporary("probe-leave");
+    let output = coach(&["gears-probe", "trainer", "--log", path.to_str().unwrap()])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = stdout(&output);
+    assert!(text.contains("Step 1"), "{text}");
+    assert!(text.contains("Nothing had been written"), "{text}");
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert!(!log.contains("\"direction\":\"write\""), "{log}");
+    std::fs::remove_file(path).unwrap();
+}

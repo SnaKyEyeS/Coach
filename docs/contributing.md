@@ -231,7 +231,8 @@ or an order more or less). These paths decide it:
 | `crates/coach-devices/src/transport/sim/` | The simulated trainer: it decides what the tests can see |
 | `crates/coach-app-core/src/ride/`, `prepare/`, `gearing.rs`, `worlds.rs` | How a ride is set up and started, which races are allowed |
 | `crates/coach-core/src/model/settings.rs`, `gear.rs` | Defaults of settings that reach the load |
-| `crates/coach-cli/src/commands/erg.rs`, `ride/` | The harness that commands a real trainer |
+| `crates/coach-cli/src/commands/erg.rs`, `ride/`, `gears_probe/` | The harness that commands a real trainer |
+| `crates/coach-devices/src/zwift/trainer.rs` | What is written to a trainer that does the gears itself (the trial only) |
 
 A change outside the list that can change an order falls under the rule too.
 

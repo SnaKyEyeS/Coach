@@ -83,14 +83,23 @@ fn number(data: &[u8], at: &mut usize) -> Result<u64, CodecError> {
     })
 }
 
-fn fields(data: &[u8]) -> Result<Vec<Field>, CodecError> {
+/// What a field holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Value<'a> {
+    Number(u64),
+    /// A string, a message within, or one of the kinds of fixed length.
+    Bytes(&'a [u8]),
+}
+
+/// Every field of a message with what it holds.
+pub(super) fn all_fields(data: &[u8]) -> Result<Vec<(u64, Value<'_>)>, CodecError> {
     let mut fields = Vec::new();
     let mut at = 0;
     while at < data.len() {
         let tag = number(data, &mut at)?;
-        let skipped = match tag & 7 {
+        let length = match tag & 7 {
             0 => {
-                fields.push((tag >> 3, Some(number(data, &mut at)?)));
+                fields.push((tag >> 3, Value::Number(number(data, &mut at)?)));
                 continue;
             }
             1 => 8,
@@ -103,14 +112,31 @@ fn fields(data: &[u8]) -> Result<Vec<Field>, CodecError> {
                 });
             }
         };
-        let end = at.saturating_add(skipped);
-        if end > data.len() {
+        let end = at.saturating_add(length);
+        let Some(bytes) = data.get(at..end) else {
             return Err(truncated(data, end));
-        }
+        };
         at = end;
-        fields.push((tag >> 3, None));
+        fields.push((tag >> 3, Value::Bytes(bytes)));
     }
     Ok(fields)
+}
+
+fn fields(data: &[u8]) -> Result<Vec<Field>, CodecError> {
+    let number = |(field, value)| match value {
+        Value::Number(number) => (field, Some(number)),
+        Value::Bytes(_) => (field, None),
+    };
+    Ok(all_fields(data)?.into_iter().map(number).collect())
+}
+
+/// Writes a number of variable length, as [`number`] reads it.
+pub(super) fn put_number(out: &mut Vec<u8>, mut value: u64) {
+    while value >= 0x80 {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
 }
 
 /// A field that is a number, if it is there.
@@ -192,13 +218,9 @@ pub(crate) fn status(is_locked: bool, up_for: u8) -> Vec<u8> {
 /// What a Click v2 sends with these buttons held.
 pub(crate) fn button_map(held: &BTreeSet<Button>) -> Vec<u8> {
     let pressed = BITS.iter().filter(|(button, _)| held.contains(button));
-    let mut map = pressed.fold(u32::MAX, |map, (_, bit)| map & !bit);
+    let map = pressed.fold(u32::MAX, |map, (_, bit)| map & !bit);
     let mut data = vec![BUTTON_MAP, 0x08];
-    while map >= 0x80 {
-        data.push(map as u8 | 0x80);
-        map >>= 7;
-    }
-    data.push(map as u8);
+    put_number(&mut data, map.into());
     data
 }
 
