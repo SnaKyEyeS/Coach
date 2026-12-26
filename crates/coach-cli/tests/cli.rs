@@ -254,3 +254,86 @@ fn example_data_are_made_where_there_is_nothing() {
     let error = String::from_utf8_lossy(&again.stderr);
     assert!(error.contains("plans or rides already"), "{error}");
 }
+
+#[test]
+fn gears_probe_writes_nothing_to_a_trainer_without_the_service() {
+    let path = temporary("probe");
+    let text = stdout(&run(&[
+        "gears-probe",
+        "trainer",
+        "--sim-trainer",
+        "no-service",
+        "--log",
+        path.to_str().unwrap(),
+    ]));
+    assert!(text.contains("does not offer the service"), "{text}");
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert!(!log.contains("\"direction\":\"write\""), "{log}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// The input ends at the first prompt: that is leaving.
+#[test]
+fn gears_probe_writes_nothing_before_it_is_confirmed() {
+    let path = temporary("probe-leave");
+    let output = coach(&["gears-probe", "trainer", "--log", path.to_str().unwrap()])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = stdout(&output);
+    assert!(text.contains("Step 1"), "{text}");
+    assert!(text.contains("Nothing had been written"), "{text}");
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert!(!log.contains("\"direction\":\"write\""), "{log}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// With a gear set. The terminal that is closed takes no more of what is said.
+#[test]
+fn gears_probe_leaves_when_it_is_asked_to_end_and_when_the_terminal_closes() {
+    use std::io::Write;
+
+    let trials: Vec<_> = ["-INT", "-TERM", "-HUP"]
+        .into_iter()
+        .map(|signal| {
+            let path = temporary(&format!("probe{signal}"));
+            let mut child = coach(&["gears-probe", "trainer", "--log", path.to_str().unwrap()])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            // Steps 1 to 3; the prompt of step 4 stays open.
+            child.stdin.as_mut().unwrap().write_all(b"\n\n\n").unwrap();
+            (signal, path, child)
+        })
+        .collect();
+    for (signal, path, mut child) in trials {
+        let holds = |text: &str| std::fs::read_to_string(&path).is_ok_and(|log| log.contains(text));
+        for _ in 0..600 {
+            if holds("\"step\":\"4\"") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if signal == "-HUP" {
+            drop((child.stdout.take(), child.stderr.take()));
+        }
+        // Kept open: waiting would close it, which is leaving too.
+        let _stdin = child.stdin.take();
+        let pid = child.id().to_string();
+        Command::new("kill").args([signal, &pid]).status().unwrap();
+        assert_eq!(child.wait().unwrap().code(), Some(1), "{signal}");
+        let log = std::fs::read_to_string(&path).unwrap();
+        let after = log.split("\"kind\":\"stop\"").nth(1).unwrap();
+        assert!(!after.contains("\"data\":\"042a"), "{signal}: {after}");
+        for expected in [
+            // At rest. No gear was pedalled yet, so none is told.
+            RELEASE,
+            "\"all_told\":true",
+        ] {
+            assert!(after.contains(expected), "{signal}: {expected}: {after}");
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+}

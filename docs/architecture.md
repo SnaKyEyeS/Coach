@@ -115,6 +115,9 @@ hub/            all devices, for as long as the app runs; the trainer is lent to
 vendors.rs      the one list of vendor adapters (today: zwift/, the shifter pods)
 ```
 
+`zwift/trainer.rs` holds the messages of a trainer that does the gears itself. No ride uses
+them: only the development command `coach gears-probe` (`load-safety.md`).
+
 The control of a trainer is a **lease** with one holder. However the holder ends, the
 trainer is released. A crash is covered at the next start.
 

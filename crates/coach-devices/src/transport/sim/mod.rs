@@ -3,6 +3,7 @@
 //! given seed (under tokio's paused time). Hooks let tests break things. On request
 //! there are shifters as well.
 
+mod own_gears;
 mod peripheral;
 mod rider;
 
@@ -27,8 +28,9 @@ use crate::zwift::Model;
 use peripheral::Peripheral;
 use rider::Rider;
 
+pub use own_gears::OwnGears;
 pub use peripheral::Speedometer;
-pub use rider::Held;
+pub use rider::{Held, Written};
 
 /// Name of the simulated trainer.
 pub const TRAINER: &str = "SIM Trainer";
@@ -125,6 +127,85 @@ impl SimTransport {
         .map(|(address, name, model)| Peripheral::shifter(address, name, 0, model));
         lock(&self.world).peripherals.extend(shifters);
         self
+    }
+
+    /// Gives the trainer the vendor service of a trainer that does the gears itself,
+    /// behaving like this.
+    #[must_use]
+    pub fn with_own_gears(self, behaviour: OwnGears) -> Self {
+        if let Some(trainer) = lock(&self.world).named(TRAINER) {
+            trainer.offer_own_gears(own_gears::Vendor::new(behaviour));
+        }
+        self
+    }
+
+    /// Test hook: the real gear that the trainer with own gears believes, times 10 000.
+    pub fn set_trainer_gear(&self, gear: u32) {
+        self.with(TRAINER, |p| {
+            if let Some(vendor) = &mut p.vendor {
+                vendor.real_gear = gear;
+            }
+        });
+    }
+
+    /// Test hook: in a gear harder than its real one the trainer brakes so many times as
+    /// much as the model says.
+    pub fn set_harder_gear_gain(&self, gain: f64) {
+        self.with(TRAINER, |p| {
+            if let Some(vendor) = &mut p.vendor {
+                vendor.harder_gain = gain;
+            }
+        });
+    }
+
+    fn with_vendor(&self, change: impl FnOnce(&mut own_gears::Vendor)) {
+        self.with(TRAINER, |p| {
+            if let Some(vendor) = &mut p.vendor {
+                change(vendor);
+            }
+        });
+    }
+
+    /// Test hook: the trainer with own gears reckons with a gear so many times as hard as the
+    /// one it is told, as one would that believes in another real gear.
+    pub fn set_own_gear_factor(&self, factor: f64) {
+        self.with_vendor(|vendor| vendor.factor = factor);
+    }
+
+    /// Test hook: the trainer with own gears brakes for a slope so many times as steep as the
+    /// one it is told.
+    pub fn set_own_slope_factor(&self, factor: f64) {
+        self.with_vendor(|vendor| vendor.slope_factor = factor);
+    }
+
+    /// Test hook: the brake of the trainer with own gears follows with this time constant.
+    pub fn set_own_gear_lag(&self, lag: Duration) {
+        self.with_vendor(|vendor| vendor.lag = lag.as_secs_f64());
+    }
+
+    /// Test hook: the trainer with own gears sends this every second from now on, or no more.
+    pub fn set_vendor_chatter(&self, payload: Option<&[u8]>) {
+        self.with_vendor(|vendor| vendor.chatter = payload.map(<[u8]>::to_vec));
+    }
+
+    /// Test hook: the next `count` writes to the vendor service never arrive, and nobody is
+    /// told.
+    pub fn lose_vendor_writes(&self, count: u32) {
+        self.with_vendor(|vendor| vendor.lost_writes = count);
+    }
+
+    /// Test hook: the trainer with own gears sends this as an event.
+    pub fn send_vendor_event(&self, payload: &[u8]) {
+        self.with(TRAINER, |p| p.send_vendor_event(payload.to_vec()));
+    }
+
+    /// Test hook: everything written to the vendor service so far.
+    #[must_use]
+    pub fn vendor_writes(&self) -> Vec<Vec<u8>> {
+        lock(&self.world)
+            .named(TRAINER)
+            .and_then(|p| p.vendor.as_ref().map(|v| v.writes.clone()))
+            .unwrap_or_default()
     }
 
     /// Test hook: the rider holds a button of a shifter, or lets it go.
@@ -335,6 +416,38 @@ impl SimTransport {
     /// Test hook: sensors stop (or resume) notifying, the link staying up.
     pub fn mute(&self, name: &str, muted: bool) {
         self.with(name, |p| p.muted = muted);
+    }
+
+    /// Test hook: a power meter repeats what it said last (or measures again), whatever the
+    /// legs do.
+    pub fn stick(&self, name: &str, is_stuck: bool) {
+        self.with(name, |p| p.is_stuck = is_stuck);
+    }
+
+    /// Test hook: a power meter measures whole turns of the cranks, as pedals do: 0 W until the
+    /// first one from rest has ended, and the last one again for 3 s after they stop.
+    pub fn measure_whole_turns(&self, name: &str) {
+        let mut world = lock(&self.world);
+        world.rider.advance(tokio::time::Instant::now());
+        let turns = world.rider.turns();
+        if let Some(peripheral) = world.named(name) {
+            peripheral.by_the_turn = Some((turns, tokio::time::Instant::now(), 0.0));
+        }
+    }
+
+    /// Test hook: the next `count` messages of a power meter arrive cut short.
+    pub fn garble(&self, name: &str, count: u32) {
+        self.with(name, |p| p.garbled = count);
+    }
+
+    /// Test hook: every write that a trainer has had so far, lost ones too, with what the
+    /// legs did at that moment.
+    #[must_use]
+    pub fn written(&self, name: &str) -> Vec<Written> {
+        lock(&self.world)
+            .named(name)
+            .map(|p| p.written.clone())
+            .unwrap_or_default()
     }
 
     /// Test hook: until it is [paired](Self::pair), the device takes connections and

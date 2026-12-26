@@ -1,4 +1,5 @@
-//! Zwift's Click: the shifters that come with a Zwift Cog. A vendor's protocol, kept to
+//! Zwift's vendor protocol. [`trainer`] holds the messages of a trainer that does gears
+//! itself, which only a development trial uses. The rest is Zwift's Click: the shifters that come with a Zwift Cog. A vendor's protocol, kept to
 //! this module; what comes out are [buttons](crate::button) as of any other device.
 //!
 //! There are two generations. The first is one unit with `+` and `−`. The second (v2)
@@ -14,6 +15,7 @@
 
 pub(crate) mod message;
 mod pair;
+pub mod trainer;
 
 use std::collections::BTreeSet;
 use std::future::pending;

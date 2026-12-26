@@ -26,6 +26,7 @@ pub mod clock;
 pub mod control;
 pub mod device;
 mod event;
+pub mod gate;
 pub mod hub;
 pub mod profile;
 pub mod record;

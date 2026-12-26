@@ -269,6 +269,20 @@ Append here: date, author, decision, why.
   full with what the best place behind one wheel saves). And where staying on a wheel takes
   more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
+- 26.12, engineering: a trainer's own gears (a vendor's unpublished messages) are tried first
+  by a development command, `coach gears-probe`, one step for each key press, everything
+  recorded without address or serial number. Limits in the code (3.5 stays the hardest ratio,
+  also for a large chainring), the easier gear before any harder one, harder gears in tenths
+  and never unwatched, the easiest gear left if neutral was the load, judged by measured
+  power at equal cadence, and a way out that ends in the app's release. After an independent
+  review and its cures, in simulation only: never run on a trainer, and a second look is due
+  before it is. No ride uses it (`load-safety.md`).
+- 26.12, engineering: `coach gears-probe` tells the trainer nothing that may change its load while
+  the legs turn, on no path. In the place of the entry above where that says otherwise: no tenths,
+  no way out that writes to turning legs, no slope. What a firmware makes of a ratio is not known,
+  so no order of writes is safe for somebody who pedals; a load that stays is, since he can stop.
+  The connection itself refuses the write. In simulation only; an independent look is due before
+  it is run on a trainer (`load-safety.md`).
 - 26.12, owner: how a ride felt goes to intervals.icu with the ride, and so does a note that
   is written or changed after the upload, as the activity's description. Engineering, the
   same day: the feel, the perceived exertion (`feel`, `icu_rpe`) and the note are told once
