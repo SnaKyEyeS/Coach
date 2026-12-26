@@ -73,7 +73,8 @@ much more of every order, until the power meter has found it out.
   hardest gear a bicycle has (12 m a turn; 56 teeth on 11 are 10.7), and from then on 1.2 times
   what his power says, or a told speed that his power bears out. That is the same speed whatever
   was stated, and nothing in the code asks whether somebody has. As long as a stated gear
-  passed for known, 34 teeth on 17 stated for 56 on 11 were 3586 W in one order.
+  passed for known, 34 teeth on 17 stated for 56 on 11 were 3586 W in one order. The load is
+  still built on the statement, so a wrong one is not harmless: see "Open".
 - **One told speed alone is no measure of the wheel**, for nobody knows how fast it changes; and
   until the real gear has been borne out a told speed is taken to be a second old.
 - **A trainer is told the same road again after ten seconds**, so that one which another app
@@ -149,16 +150,35 @@ Each with its figure in the table `WIDER` of the matrix.
 - **A real gear easier than 50 on 14, and the ride begins down a hill**: the brake has nothing
   to do there that could bear out what the trainer tells, so the gears stay far too light
   for as long as the descent lasts (on -4 %: 92 to 180 s with 34 teeth, and not within three
-  minutes with 30). Stating the gear on the trainer (`Bike::on_trainer`, in the
-  bicycle's gears under Settings) ends it; nothing is stated unless the rider does so.
-- **A gear that is stated wrong** is no blow, but the gears feel wrong until it is measured: too
-  heavy if the chainring was stated too small, too light if too large. With a told speed that
-  is some 10 to 50 s of riding where the road brakes; stated too large (50 on 11 for 50
-  on 14) there is no load on a descent for as long as it lasts, as with nothing stated and an
-  easier gear. Without a told speed the gear stays up to 1.4 times off either way: stated too
-  small, a climb in a hard gear is 1.4 to 1.6 times too heavy, at some 49 rpm, until he shifts
-  down, and there may be less than half of the load for as long as a descent lasts. The
-  statement belongs to the bicycle: on another trainer it may be wrong.
+  minutes with 30). Stating the gear on the trainer (`Bike::on_trainer`) would end it; no
+  screen sets it yet (next point).
+- **Stating the gear on the trainer is not on the screen** (issue 26). The core takes it
+  (`set_trainer_gear`, `protocol.md`; the development command `coach host send` can send it),
+  the interface does not offer it, so it is learned while riding. A second independent review,
+  **all of it simulated**, found:
+  - *Nothing stated*: land. Loads are as before or lower, much lower at starts and on trainers
+    that tell their speed late or not at all (starts on -4 %, a speed two seconds late: 466 W
+    in one order before, 60 now; rides over hills, the same lateness: 460 W before, 218 now).
+    The price: a load is there 0.1 to 0.5 s later, and without a told speed a gear harder than
+    50 on 14 stays too heavy some seconds longer.
+  - *The right gear stated*: land. It keeps its gain where a speed is told.
+  - *A wrong one stated*: no blow where a speed is told, and it is true, and the flywheel has
+    20 kg or more (84 W at most in one order with too small a gear, 94 with too large, 115 with
+    nothing stated; only an order after clipping in can be 263 W a second later, 119).
+    Stated too large there is no load for 21 to 37 s at a time over hills, and on a descent
+    for as long as it lasts. **Stated too small it can be worse than nothing stated** on a
+    light flywheel or without a told speed (34 teeth stated for 50; in brackets, the same with
+    nothing stated): clipping in, a few turns and a short rest, down 3 %, 336 W in one order on
+    5 kg (176), 796 W on 5 kg with a speed a second late (417), 457 W a second after an order
+    on 10 kg (332); over hills with no speed told, 246 W on 10 kg (61); a brake at 0.75 with no
+    speed told, 186 W on 10 kg and 167 on 62 (40 to 62); a power meter that shows too little
+    with no speed told, up to 275 W (63); a trainer that tells 0.6 of its speed, 521 W (57; no
+    such trainer is known). And a climb in the hardest gear can stay 1.4 times too heavy (10 kg,
+    no speed told: 234 s of 260).
+  - *To come before it is on the screen*: the review's two cures (A: until a told speed has
+    borne the gear out, the wheel is reckoned with no less than the gear assumed with nothing
+    stated; B: the brake is learned from 30 rpm on, also while slow legs are spared), a
+    decision on clipping in, and a third review.
 - **A trainer that tells no speed**: its real gear is known to some 15 % only, by his power; up
   to 160 W in one order (13 of 7,466 scenes above 100); after a pause it is 4 to 8 s until he has
   something to push against, and up to 12 until all of the load is back. **Down a steep hill
@@ -290,15 +310,10 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
    the room, its maker's app too. One that takes the trainer leaves you without a load, and
    not every trainer says so.
 2. **Any chainring will do**, if the trainer tells its speed. With 50 or 52 teeth on a sprocket
-   of 14 the gears are right from the start, and there is nothing to state. With 34 to 40
-   **count the teeth of the chainring and of the trainer's sprocket and state them** (the
-   bicycle's gears, "on the trainer"): the gears are right from the first turn then, also down
-   a hill. Not stated, they are far too light for the first 15 to 30 s of steady riding on the
-   level, and down a hill there may be hardly any load for as long as it lasts: never begin on
-   a descent like that. **If you are not sure of the teeth leave it empty.** A wrong number is
-   no blow (in the simulation, whatever was stated: 67 W in one order after a start or a pause; over
-   hills 100 W, and 148 on a flywheel of 5 kg, where it is 130 with nothing stated), but the
-   gears feel wrong until they are measured.
+   of 14 the gears are right from the start; with 34 or 36 they are far too light for the
+   first 15 to 30 s of steady riding on the level, and right after that. If you can choose,
+   take the large one for the first ride. **Never begin on a descent with a small chainring**:
+   there may be hardly any load for as long as it lasts.
 3. **Does it tell its speed?** The page of the devices does not say: it lists "Speed" for every
    trainer of this kind. A ride's journal does (`speed` samples of the trainer), and the
    development command `coach monitor`. If you do not know, ride as if it told none: the large

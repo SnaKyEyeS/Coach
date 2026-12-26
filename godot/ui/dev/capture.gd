@@ -161,8 +161,10 @@ func _settings(stage: Stage, account: String) -> void:
 	stage.shell.go("settings")
 
 
-## The pop-up of the bicycle's gears; `stated` with the gear on the trainer said.
+## The pop-up of the bicycle's gears; `stated` with the gear on the trainer said,
+## and only then with its field, which the app does not show (issue 26).
 func _gearing(stage: Stage, stated: bool) -> void:
+	GearingEditor.shows_trainer_gear = stated
 	if stated:
 		stage.fixture.send({"set_trainer_gear": {"chainring": 50, "sprocket": 14}})
 		await stage.frames(3)

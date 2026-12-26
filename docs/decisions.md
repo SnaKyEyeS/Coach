@@ -158,8 +158,9 @@ Known faults (simulation; each with its figure in `load-safety.md`, "Open"):
 
 - Virtual gears: a climb comes late (the load waits while the legs slow).
 - A bicycle with a small chainring on a trainer with one sprocket has gears that are far too
-  light until it has been ridden on the level for some seconds; on a descent they stay so,
-  unless the chainring and the sprocket on the trainer are stated (`Bike::on_trainer`).
+  light until it has been ridden on the level for some seconds; on a descent they stay so.
+  Stating the chainring and the sprocket on the trainer (`Bike::on_trainer`) would end it; the
+  setting is not on the screen yet (issue 26).
 - A trainer that tells no speed, or a wrong one, is handled worse.
 - A very light flywheel, or a speed told two seconds late, lets single orders of 130 to 280 W
   through; real gears on a light flywheel meet a hill harder than on a road.
@@ -317,7 +318,7 @@ Append here: date, author, decision, why.
   prerelease, with the licences of what it ships.
 - 26.12, owner: the gear that the chain is in on a trainer with virtual gears can be stated
   (chainring and sprocket, in the bicycle's gears), and by default it is learned while riding.
-  It is stored with the bicycle (schema 6) and stays when the chainrings or the cassette change.
+  It is stored with the bicycle (schema 7) and stays when the chainrings or the cassette change.
 - 26.12, engineering, after an independent review of that setting: **what is stated is a first
   guess of the real gear, never evidence of how fast the wheel can be.**
   - It passed for known, and the bound on a rising load then took the wheel for 1.2 times as
@@ -331,13 +332,21 @@ Append here: date, author, decision, why.
     is no measure of the wheel, and until the gear is known a told one is taken to be a second
     old; what a brake takes by itself no longer makes a gear seem harder; the gear is learned
     from 30 rpm on, not from 50, for under a load that is far too heavy he turns just less.
-  - In simulation, of 4,536 cells (nine statements, six bicycles, seven scenes, twelve trainers)
-    none is worse than the same with nothing stated, by more than two such rides differ
-    anyhow (before: 1,025). The largest order after a start or a pause is 67 W, over hills 100
-    W, and 148 at 5 kg, where it is 130 with nothing stated.
+  - In the author's simulation, of 4,536 cells (nine statements, six bicycles, seven scenes,
+    twelve trainers) none was worse than the same with nothing stated within the tolerance of
+    his comparison (before: 1,025). The second review disproved what this seemed to say: see
+    the last entry.
     Rides with nothing stated: of 7,466 scenes without a told speed 13 have an order above
     100 W (93 before); with one the longest time against next to nothing is 0.16 s longer on
     average. Six of 34,810 scenes leave their limits (two before), in ways that were known.
     Workouts and real gears are as they were.
   - Left out: refusing statements in the core. What nobody has on a trainer (below 4.2 m or
     above 8.4 m a turn) is worth a question on the screen, for the feel and not for the legs.
+- 26.12, engineering, after the second independent review: the changed load of rides with
+  virtual gears lands, the setting for the gear on the trainer stays off the screen (issue 26).
+  A rider who states nothing, or the right gear: land. A wrong one is no blow where a true
+  speed is told and the flywheel has 20 kg or more; stated too small on a light flywheel or
+  without a told speed it can be worse than nothing stated (simulated: 796 W in one order
+  where nothing stated gives 417). The core keeps the command. Before the setting is shown:
+  the review's cures A and B, a decision on clipping in, and a third review
+  (`load-safety.md`, "Open").

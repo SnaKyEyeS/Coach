@@ -1,9 +1,9 @@
 class_name GearingEditor
 extends VBoxContainer
 ## The pop-up where the rider says what gears his bicycle has: its chainrings, its
-## cassette, what comes of them, and which one the chain is in on the trainer.
-## Reads `gearing`. A change that can be is
-## saved at once; one that cannot is told why, and what was typed stays.
+## cassette and what comes of them; with `shows_trainer_gear`, also which one the
+## chain is in on the trainer. Reads `gearing`. A change that can be is saved at
+## once; one that cannot is told why, and what was typed stays.
 
 signal done
 
@@ -13,6 +13,11 @@ const ON_TRAINER := "on_trainer"
 const WIDTH := 640.0
 const HIGH := 36
 const OTHER := "Other teeth…"
+
+## Whether the rider can say which gear the chain is in on the trainer. Off: not
+## on the screen until a wrong statement can do no harm (issue 26,
+## docs/load-safety.md). The tests of the field switch it on for themselves.
+static var shows_trainer_gear := false
 
 var core: CoreProxy
 ## The number of chainrings looked at, where it is not the bicycle's; 0 if it is.
@@ -76,7 +81,8 @@ func _compose(gearing: CoreTypes.GearingState) -> void:
 	add_child(UI.label("Your bicycle's gears", "Title"))
 	_chainrings(gearing.chainrings)
 	_cassette(gearing.cassette)
-	_on_trainer(gearing.on_trainer)
+	if shows_trainer_gear:
+		_on_trainer(gearing.on_trainer)
 	add_child(UI.rule())
 	_result(gearing)
 	var note := UI.paragraph(gearing.applies_text, "SmallMuted", 1.35)

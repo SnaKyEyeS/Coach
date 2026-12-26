@@ -164,16 +164,37 @@ func _has(stage: Stage, key: String) -> bool:
 		func(n: Node) -> bool: return str(n.get_meta("focus_key", "")) == key and n.is_visible_in_tree())
 
 
+func test_the_gear_on_the_trainer_is_not_on_the_screen() -> void:
+	check(not GearingEditor.shows_trainer_gear, "off unless a test switches it on")
+	var stage := await _open()
+	check(_editor(stage) != null, "the pop-up is open")
+	var controls := _editor(stage).find_children("*", "Control", true, false).filter(
+		func(n: Node) -> bool: return str(n.get_meta("focus_key", "")).begins_with("on_trainer"))
+	equal(controls.size(), 0, "no list and no field")
+	var said: Dictionary = stage.fixture.object_of("gearing").on_trainer
+	var texts := stage.texts()
+	check(not texts.contains("On the trainer"), "no line for it")
+	check(not texts.contains(said.about_text), "nothing about it")
+	for button: Button in _editor(stage).find_children("*", "Button", true, false):
+		if button.text == "Done":
+			button.pressed.emit()
+	await stage.frames(3)
+	equal(_said_of_the_trainer(stage), [], "and nothing is sent about it")
+
+
 func test_the_gear_on_the_trainer_is_found_out_until_it_is_said() -> void:
+	GearingEditor.shows_trainer_gear = true
 	var stage := await _open()
 	var list := _list(stage, "on_trainer chainring")
 	equal(list.get_item_text(list.selected), "Found out while riding", "as it is")
 	check(not _has(stage, "on_trainer sprocket"), "one list only")
 	check(_fields(stage, "on_trainer").is_empty(), "and nothing to type")
 	check(stage.texts().contains(stage.fixture.object_of("gearing").on_trainer.about_text), "what it is for")
+	GearingEditor.shows_trainer_gear = false
 
 
 func test_a_chainring_is_said_and_taken_back() -> void:
+	GearingEditor.shows_trainer_gear = true
 	var stage := await _open()
 	var first: String = stage.fixture.object_of("gearing").on_trainer.chainrings[0].label
 	await _pick(stage, "on_trainer chainring", first)
@@ -185,9 +206,11 @@ func test_a_chainring_is_said_and_taken_back() -> void:
 	await _pick(stage, "on_trainer chainring", "Found out while riding")
 	equal(_said_of_the_trainer(stage)[-1], "learn", "taken back")
 	check(not _has(stage, "on_trainer sprocket"), "one list again")
+	GearingEditor.shows_trainer_gear = false
 
 
 func test_how_far_a_stated_gear_goes_is_the_core_s_to_say() -> void:
+	GearingEditor.shows_trainer_gear = true
 	var stage := await _open()
 	var gearing: Dictionary = stage.fixture.object_of("gearing").duplicate(true)
 	gearing.on_trainer.is_learned = false
@@ -195,9 +218,11 @@ func test_how_far_a_stated_gear_goes_is_the_core_s_to_say() -> void:
 	stage.fixture.set_area("gearing", gearing)
 	await stage.frames(3)
 	check(stage.texts().contains("7.5 m a turn"), "beside the lists")
+	GearingEditor.shows_trainer_gear = false
 
 
 func test_other_teeth_on_the_trainer_are_typed_and_a_refusal_keeps_them() -> void:
+	GearingEditor.shows_trainer_gear = true
 	var stage := await _open()
 	await _pick(stage, "on_trainer chainring", GearingEditor.OTHER)
 	equal(_fields(stage, "on_trainer").size(), 2, "a chainring and a sprocket")
@@ -211,3 +236,4 @@ func test_other_teeth_on_the_trainer_are_typed_and_a_refusal_keeps_them() -> voi
 	equal(_said_of_the_trainer(stage), [[5, 14]], "both of them")
 	check(stage.texts().contains("A chainring has 20 to 70 teeth, not 5."), "the core's sentence")
 	equal((_fields(stage, "on_trainer")[0] as LineEdit).text, "5", "as typed")
+	GearingEditor.shows_trainer_gear = false
