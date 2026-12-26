@@ -52,6 +52,8 @@ var _shots := {
 	"devices-held": ["mockup", "ready", _devices.bind("held")],
 	"settings": ["mockup", "ready", _settings.bind("connected")],
 	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
+	"settings-gearing": ["mockup", "ready", _gearing.bind(false)],
+	"settings-gearing-stated": ["mockup", "ready", _gearing.bind(true)],
 	"home-connecting": ["mockup", "connecting", _nothing],
 	"home-lost": ["mockup", "lost", _nothing],
 	"home-empty": ["golden:empty", "ready", _nothing],
@@ -157,6 +159,23 @@ func _settings(stage: Stage, account: String) -> void:
 	sync.account_text = "Connected" if account == "connected" else "Not connected"
 	stage.fixture.set_area("sync", sync)
 	stage.shell.go("settings")
+
+
+## The pop-up of the bicycle's gears; `stated` with the gear on the trainer said,
+## and only then with its field, which the app does not show (issue 26).
+func _gearing(stage: Stage, stated: bool) -> void:
+	GearingEditor.shows_trainer_gear = stated
+	if stated:
+		stage.fixture.send({"set_trainer_gear": {"chainring": 50, "sprocket": 14}})
+		await stage.frames(3)
+		# How far a turn goes is the core's to say: the fixture has none.
+		var gearing: Dictionary = stage.fixture.object_of("gearing").duplicate(true)
+		gearing.on_trainer.development_m = 7.5
+		gearing.on_trainer.development_text = "7.5 m"
+		stage.fixture.set_area("gearing", gearing)
+	stage.shell.go("settings")
+	await stage.frames(5)
+	stage.shell.screen.open_gearing()
 
 
 func _ready() -> void:

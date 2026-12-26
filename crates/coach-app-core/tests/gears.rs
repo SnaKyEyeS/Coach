@@ -292,6 +292,49 @@ async fn the_rider_says_which_gears_his_bicycle_has() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_rider_says_which_gear_is_on_the_trainer_and_takes_it_back() {
+    let bench = Bench::new();
+    assert!(gearing(&bench).on_trainer.is_learned);
+
+    // As it is offered, and the bicycle has it.
+    press(&bench, &gearing(&bench).on_trainer.sprockets[0]).await;
+    let said = gearing(&bench).on_trainer.clone();
+    assert_eq!((said.chainring, said.sprocket), (Some(50), Some(14)));
+    assert_eq!(said.text, "50 × 14");
+    let bike = bench.app.rider().latest().bike.clone().unwrap();
+    assert_eq!(bike.on_trainer.map(|gear| gear.chainring), Some(50));
+
+    // It survives a change of chainrings and of cassette.
+    bench.app.set_chainrings(vec![40]).await.unwrap();
+    bench.app.set_cassette(vec![10, 18, 36]).await.unwrap();
+    let kept = gearing(&bench).on_trainer.clone();
+    assert_eq!(kept.text, "50 × 14");
+    assert!(kept.own.as_ref().is_some_and(|own| own.is_chosen));
+
+    // What cannot be is said in a sentence, and changes nothing.
+    for (chainring, sprocket, sentence) in [
+        (5, 14, "A chainring has 20 to 70 teeth, not 5."),
+        (50, 300, "A sprocket has 9 to 60 teeth, not 300."),
+    ] {
+        let command = Command::SetTrainerGear {
+            chainring,
+            sprocket,
+        };
+        let refused = bench.app.dispatch(command).await;
+        let failure = Failure::from(&refused.unwrap_err());
+        assert_eq!(
+            (failure.kind, &*failure.message),
+            (FailureKind::Invalid, sentence)
+        );
+        assert_eq!(gearing(&bench).on_trainer, kept);
+    }
+
+    press(&bench, kept.learn.as_ref().unwrap()).await;
+    assert!(gearing(&bench).on_trainer.is_learned);
+    bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_ride_keeps_its_gears_and_the_next_one_has_the_new_ones() {
     let bench = ready().await;
     bench.app.choose(RideChoice::Slope(2.0)).await.unwrap();

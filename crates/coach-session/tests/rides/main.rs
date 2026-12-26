@@ -13,6 +13,8 @@ mod scene;
 
 mod play;
 mod second;
+mod stated;
+mod stated2;
 
 use coach_devices::transport::sim::Speedometer;
 use coach_session::RideCommand::{self, AdjustSlope, Pause, Resume, Shift};

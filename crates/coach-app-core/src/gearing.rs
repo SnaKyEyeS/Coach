@@ -1,5 +1,6 @@
 //! The gears of the bicycle, for rides with virtual shifting: which chainrings and which
-//! cassette it has, common ones to choose from, and the gears that come of them.
+//! cassette it has, common ones to choose from, the gears that come of them, and the one
+//! that the chain is in on the trainer.
 //!
 //! What is stored are the teeth, with the [`Bike`]. A name such as "50/34" or "11-speed" only
 //! says which teeth are meant.
@@ -7,7 +8,7 @@
 use std::sync::Arc;
 
 use coach_core::gears::{Gear, Gears};
-use coach_core::model::{Bike, Gearing};
+use coach_core::model::{Bike, Gearing, TrainerGear};
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +37,47 @@ pub struct GearingState {
     pub gears_text: String,
     /// When a change counts, in a sentence.
     pub applies_text: String,
+    /// The gear that the chain is in on the trainer.
+    pub on_trainer: TrainerGearState,
+}
+
+/// The one gear that the chain stays in on a trainer with virtual gears: what the rider has
+/// said, or nothing, and then it is found out while he rides.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct TrainerGearState {
+    /// Whether nothing is said.
+    pub is_learned: bool,
+    /// Teeth of the chainring that is stated.
+    pub chainring: Option<u8>,
+    /// Teeth of the sprocket on the trainer that is stated.
+    pub sprocket: Option<u8>,
+    /// It in words: "50 × 14", "Found out while riding".
+    pub text: String,
+    /// How far a turn of the cranks takes the trainer's wheel in it, in metres.
+    pub development_m: Option<f64>,
+    /// That: "7.5 m".
+    pub development_text: Option<String>,
+    /// To have it found out. It is chosen if nothing is said.
+    pub learn: Option<Offer>,
+    /// To say it by the chainring: one for each that the bicycle has.
+    pub chainrings: Vec<Offer>,
+    /// And by the sprocket: that of a Zwift Cog, then those of the cassette.
+    pub sprockets: Vec<Offer>,
+    /// To say any other teeth, which are to be asked for. It is chosen if one of the stated
+    /// ones is not offered.
+    pub own: Option<Offer>,
+    /// Fewest teeth a chainring can have.
+    pub chainring_min: u8,
+    /// Most.
+    pub chainring_max: u8,
+    /// Fewest teeth a sprocket can have.
+    pub sprocket_min: u8,
+    /// Most.
+    pub sprocket_max: u8,
+    /// These limits in a sentence.
+    pub limits_text: String,
+    /// What saying it is for, in a sentence or two.
+    pub about_text: String,
 }
 
 /// The chainrings, or the cassette.
@@ -305,6 +347,91 @@ impl Part {
     }
 }
 
+/// The sprocket of a Zwift Cog, which is taken until another is said.
+const COG: u8 = 14;
+
+fn set_trainer_gear(chainring: u8, sprocket: u8) -> Command {
+    Command::SetTrainerGear {
+        chainring: chainring.into(),
+        sprocket: sprocket.into(),
+    }
+}
+
+fn trainer_gear_state(stated: Option<TrainerGear>, gearing: &Gearing) -> TrainerGearState {
+    let chainring = stated.map(|gear| gear.chainring);
+    let sprocket = stated.map(|gear| gear.sprocket);
+    // What the other one is when only one of them is chosen.
+    let with_sprocket = sprocket.unwrap_or(COG);
+    let with_chainring = chainring
+        .or_else(|| gearing.chainrings.iter().copied().max())
+        .unwrap_or_default();
+    let offer = |teeth: u8, is_chosen: bool, command: Command| Offer {
+        is_chosen,
+        ..Offer::new(Action::Choose, teeth.to_string(), command)
+    };
+    let chainrings: Vec<Offer> = gearing
+        .chainrings
+        .iter()
+        .map(|&teeth| {
+            let command = set_trainer_gear(teeth, with_sprocket);
+            offer(teeth, chainring == Some(teeth), command)
+        })
+        .collect();
+    let others = gearing.sprockets.iter().copied();
+    let sprockets: Vec<Offer> = std::iter::once(COG)
+        .chain(others.filter(|&teeth| teeth != COG))
+        .map(|teeth| {
+            let command = set_trainer_gear(with_chainring, teeth);
+            Offer {
+                about_text: (teeth == COG).then(|| "Zwift Cog".to_owned()),
+                ..offer(teeth, sprocket == Some(teeth), command)
+            }
+        })
+        .collect();
+    let is_offered = |offers: &[Offer]| offers.iter().any(|offer| offer.is_chosen);
+    let ((chainring_min, chainring_max), (sprocket_min, sprocket_max)) =
+        (Part::Chainrings.teeth(), Part::Cassette.teeth());
+    let limits_text = format!(
+        "A chainring with {chainring_min} to {chainring_max} teeth, a sprocket with \
+         {sprocket_min} to {sprocket_max}."
+    );
+    let development = stated.map(TrainerGear::development);
+    TrainerGearState {
+        is_learned: stated.is_none(),
+        chainring,
+        sprocket,
+        text: stated.map_or_else(
+            || LEARNED.to_owned(),
+            |gear| format!("{} × {}", gear.chainring, gear.sprocket),
+        ),
+        development_m: development,
+        development_text: development.map(|metres| format!("{metres:.1} m")),
+        learn: Some(Offer {
+            is_chosen: stated.is_none(),
+            ..Offer::new(Action::Choose, LEARNED, Command::LearnTrainerGear)
+        }),
+        own: Some(Offer {
+            is_chosen: stated.is_some() && !(is_offered(&chainrings) && is_offered(&sprockets)),
+            about_text: Some(limits_text.clone()),
+            ..Offer::to_ask(Action::SetTeeth, "Other teeth")
+        }),
+        chainrings,
+        sprockets,
+        chainring_min,
+        chainring_max,
+        sprocket_min,
+        sprocket_max,
+        limits_text,
+        about_text: "Say it and the gears are right from the first pedal stroke, also on a \
+                     trainer that tells no speed; otherwise it is found out in the first half \
+                     minute of even pedalling. A ride still corrects a stated gear that the \
+                     trainer's wheel contradicts."
+            .to_owned(),
+    }
+}
+
+const LEARNED: &str = "Found out while riding";
+
 /// "15 gears, from 34 × 34 to 50 × 11. The chainring changes between 34 × 17 and 50 × 23."
 fn gears_text(gears: &[Gear]) -> String {
     let (first, last) = match gears {
@@ -362,6 +489,7 @@ fn of(bike: &Bike) -> GearingState {
         gears_text: gears_text(gears.all()),
         applies_text: "A ride takes the gears when it starts: a change counts from the next one."
             .to_owned(),
+        on_trainer: trainer_gear_state(bike.on_trainer, &gearing),
     }
 }
 
@@ -381,6 +509,28 @@ impl App {
     /// The same for its cassette.
     pub fn set_cassette(&self, teeth: Vec<u16>) -> Reply<()> {
         self.set_part(Part::Cassette, teeth)
+    }
+
+    /// Says which gear the chain is in on the trainer. It stays, whatever the bicycle's
+    /// chainrings and cassette are, until another is said. A ride that is on goes on as it
+    /// began.
+    pub fn set_trainer_gear(&self, chainring: u16, sprocket: u16) -> Reply<()> {
+        self.submit(move |core| {
+            let one = |part: Part, teeth: u16| {
+                let read = part.read(&[teeth]).map_err(AppError::Invalid)?;
+                Ok::<u8, AppError>(read[0])
+            };
+            let gear = TrainerGear {
+                chainring: one(Part::Chainrings, chainring)?,
+                sprocket: one(Part::Cassette, sprocket)?,
+            };
+            change_bike(core, |bike| bike.on_trainer = Some(gear))
+        })
+    }
+
+    /// Takes that back: it is found out while he rides.
+    pub fn learn_trainer_gear(&self) -> Reply<()> {
+        self.submit(|core| change_bike(core, |bike| bike.on_trainer = None))
     }
 
     fn set_part(&self, part: Part, teeth: Vec<u16>) -> Reply<()> {
@@ -482,6 +632,73 @@ mod tests {
                 };
                 assert_eq!(bike.validate().is_ok(), is_right, "{count}");
             }
+        }
+    }
+
+    fn stated(chainring: u8, sprocket: u8) -> TrainerGearState {
+        of(&Bike {
+            on_trainer: Some(TrainerGear {
+                chainring,
+                sprocket,
+            }),
+            ..assumed_bike()
+        })
+        .on_trainer
+    }
+
+    /// The command of an offer to state this gear.
+    fn says(chainring: u8, sprocket: u8) -> Option<serde_json::Map<String, serde_json::Value>> {
+        let command = set_trainer_gear(chainring, sprocket);
+        Offer::new(Action::Choose, "", command).command
+    }
+
+    fn is_chosen(offer: &Option<Offer>) -> bool {
+        offer.as_ref().is_some_and(|offer| offer.is_chosen)
+    }
+
+    fn chosen(offers: &[Offer]) -> Vec<&str> {
+        let chosen = offers.iter().filter(|offer| offer.is_chosen);
+        chosen.map(|offer| offer.label.as_str()).collect()
+    }
+
+    #[test]
+    fn the_gear_on_the_trainer_is_found_out_until_it_is_said() {
+        let state = of(&assumed_bike()).on_trainer;
+        assert!(state.is_learned && is_chosen(&state.learn) && !is_chosen(&state.own));
+        assert_eq!(state.text, "Found out while riding");
+        assert_eq!((state.chainring, state.sprocket), (None, None));
+        assert_eq!(
+            (state.development_m, &state.development_text),
+            (None, &None)
+        );
+        assert_eq!(chosen(&state.chainrings), [""; 0]);
+        assert_eq!(chosen(&state.sprockets), [""; 0]);
+        // A chainring is said with the Cog's sprocket, a sprocket with the large chainring.
+        assert_eq!(state.chainrings[0].command, says(34, 14));
+        assert_eq!(state.sprockets[0].command, says(50, 14));
+        assert_eq!(state.sprockets[0].about_text.as_deref(), Some("Zwift Cog"));
+        let labels: Vec<&str> = state.sprockets.iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "14", "11", "12", "13", "15", "17", "19", "21", "24", "27", "30", "34"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stated_gear_is_shown_and_chosen() {
+        let state = stated(34, 17);
+        assert!(!state.is_learned && !is_chosen(&state.learn) && !is_chosen(&state.own));
+        assert_eq!(state.text, "34 × 17");
+        assert_eq!(state.development_text.as_deref(), Some("4.2 m"));
+        assert_eq!(chosen(&state.chainrings), ["34"]);
+        assert_eq!(chosen(&state.sprockets), ["17"]);
+        assert_eq!(state.chainrings[1].command, says(50, 17));
+        assert_eq!(state.sprockets[0].command, says(34, 14));
+        // Teeth that the bicycle does not have are its own.
+        for (chainring, sprocket) in [(52, 14), (50, 16)] {
+            assert!(is_chosen(&stated(chainring, sprocket).own));
         }
     }
 

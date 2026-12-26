@@ -9,7 +9,7 @@ const DEVELOPMENTS: [f64; 9] = [2.3, 3.2, 4.5, 5.1, 5.4, 6.9, 7.8, 9.0, 10.7];
 
 /// How a trainer tells the speed of its wheel.
 #[derive(Debug, Clone, Copy)]
-enum Told {
+pub(super) enum Told {
     Nothing,
     Times(f32),
     Stuck(f32),
@@ -27,7 +27,7 @@ fn learned_from(config: GearsConfig, plant: RoadPlantConfig, told: Told, seconds
 }
 
 /// The same on another slope.
-fn learned_on(
+pub(super) fn learned_on(
     slope: f32,
     config: GearsConfig,
     plant: RoadPlantConfig,
@@ -85,7 +85,7 @@ fn learned_on(
     found
 }
 
-fn on(development: f64, flywheel: f64, gain: f64) -> RoadPlantConfig {
+pub(super) fn on(development: f64, flywheel: f64, gain: f64) -> RoadPlantConfig {
     RoadPlantConfig {
         development,
         flywheel,
@@ -95,14 +95,15 @@ fn on(development: f64, flywheel: f64, gain: f64) -> RoadPlantConfig {
 }
 
 /// On any bicycle and any trainer: to a tenth within some tens of seconds, and then to some percent. It is
-/// slowest with the hardest gears on a heavy flywheel, on which he gains speed for a minute.
+/// slowest with the hardest gears on a heavy flywheel, on which he gains speed for a minute: 9.7 m for 10.7 are
+/// known there after ten seconds, from below 50 rpm, and the rest after 91.
 #[test]
 fn a_person_teaches_the_real_gear_of_any_bicycle() {
     for development in DEVELOPMENTS {
         for flywheel in [5.0, 20.0, 62.0] {
             for gain in [0.75, 1.0, 1.3] {
                 let found = learned(on(development, flywheel, gain), Told::Times(1.0), 180);
-                for (off, within) in [(0.1, 45), (0.05, 75)] {
+                for (off, within) in [(0.1, 45), (0.05, 95)] {
                     let is_off = |metres: &f64| (metres / development - 1.0).abs() > off;
                     let since = found.iter().rposition(is_off).map_or(0, |last| last + 2);
                     assert!(
@@ -159,7 +160,6 @@ fn without_a_told_speed_the_power_tells_about_the_gear() {
 fn a_gear_that_was_told_is_there_at_once() {
     let told = |development| GearsConfig {
         development,
-        is_development_known: true,
         ..GearsConfig::default()
     };
     for flywheel in [5.0, 62.0] {
@@ -278,7 +278,7 @@ fn from_the_level_into_a_descent_no_harder_gear_is_learned() {
         (82.0, 262.0, -59.2, 0.2),
     ];
     for then in [eases.collect::<Vec<_>>(), soft.to_vec()] {
-        let mut development = Development::new(7.5, false);
+        let mut development = Development::new(7.5);
         for (second, (rpm, watts, slope, wind)) in (1..).zip((0..10).map(level).chain(then)) {
             let driven = Driven {
                 at: Instant(second * 1000),
@@ -316,7 +316,7 @@ fn soft_legs_behind_the_wheel_teach_nothing() {
         (101.0, 230.0, 12.9, -69.0, 0.44),
         (103.0, 230.0, 13.1, -69.0, 0.44),
     ];
-    let mut development = Development::new(7.5, false);
+    let mut development = Development::new(7.5);
     for (second, (rpm, watts, told, slope, wind)) in (1..).zip(ride) {
         let driven = Driven {
             at: Instant(second * 1000),

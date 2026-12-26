@@ -164,22 +164,17 @@ impl Recent {
 
 impl Recent {
     /// By how much it changes from the last reading until an order is there that is worked out now, if
-    /// it goes on as between the last two.
-    fn goes_on(&self, now: Instant) -> Option<f64> {
+    /// it goes on as between the last two, and each was told so late. None if one of them is all there is: it
+    /// says nothing of how it changes.
+    fn goes_on(&self, late: u64, now: Instant) -> Option<f64> {
         let &(latest, at) = self.readings.last()?;
         let age = now.millis_since(at);
         if age > LIFETIME_MS {
             return None;
         }
-        let gained = self
-            .readings
-            .iter()
-            .rev()
-            .nth(1)
-            .map_or(0.0, |&(value, then)| {
-                f64::from(latest - value) / at.millis_since(then).max(1) as f64
-            });
-        Some(gained * (age + AHEAD_MS) as f64)
+        let &(value, then) = self.readings.iter().rev().nth(1)?;
+        let gained = f64::from(latest - value) / at.millis_since(then).max(1) as f64;
+        Some(gained * (late + age + AHEAD_MS) as f64)
     }
 }
 
@@ -345,7 +340,7 @@ impl Legs {
     /// order is there.
     #[must_use]
     pub fn go_on(&self, now: Instant) -> f64 {
-        self.turning.goes_on(now).unwrap_or(0.0)
+        self.turning.goes_on(0, now).unwrap_or(0.0)
     }
 
     /// Whether they speed up.
@@ -682,11 +677,13 @@ impl Wheel {
     }
 
     /// By how much it will be faster than at the last reading, or slower, by the time that an order
-    /// is there; none if the trainer does not tell.
+    /// is there, if it tells its speed so many milliseconds late; none if the trainer does not tell, or
+    /// has told only one speed yet. In a start that one can be far behind, and then it is just what a gear says
+    /// that is too easy.
     #[must_use]
-    pub fn turns_on(&self, now: Instant) -> Option<f64> {
+    pub fn turns_on(&self, late: u64, now: Instant) -> Option<f64> {
         self.believed(now)?;
-        self.told.goes_on(now)
+        self.told.goes_on(late, now)
     }
 
     /// Whether it slows down; none if the trainer does not tell.

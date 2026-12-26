@@ -281,6 +281,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_set_teeth("chainrings", arguments.teeth)
 		"set_cassette":
 			_set_teeth("cassette", arguments.teeth)
+		"set_trainer_gear":
+			_set_trainer_gear(arguments)
+		"learn_trainer_gear":
+			_set_trainer_gear({})
 		"set_figure":
 			_set_figure(arguments)
 		"set_bike":
@@ -424,6 +428,32 @@ func _set_teeth(part: String, teeth: Array) -> void:
 			offer.is_chosen = command.teeth.map(func(t: Variant) -> float: return float(t)) == sorted
 			found = found or offer.is_chosen
 	gearing[part].own.is_chosen = not found
+	set_area("gearing", gearing)
+
+
+## The stated teeth, or none for `{}`, and which offers they are. The way of a
+## turn is the core's to work out, and is none here.
+func _set_trainer_gear(gear: Dictionary) -> void:
+	var gearing: Dictionary = _content.gearing.duplicate(true)
+	var said: Dictionary = gearing.on_trainer
+	var is_learned := gear.is_empty()
+	said.is_learned = is_learned
+	said.chainring = null if is_learned else int(gear.chainring)
+	said.sprocket = null if is_learned else int(gear.sprocket)
+	said.text = said.learn.label if is_learned else "%d × %d" % [said.chainring, said.sprocket]
+	said.development_m = null
+	said.development_text = null
+	said.learn.is_chosen = is_learned
+	var offered := 0
+	for cog: String in ["chainring", "sprocket"]:
+		for offer: Dictionary in said[cog + "s"]:
+			var command: Dictionary = offer.command.set_trainer_gear
+			offer.is_chosen = not is_learned and int(command[cog]) == said[cog]
+			offered += int(offer.is_chosen)
+			if not is_learned:
+				var other := "sprocket" if cog == "chainring" else "chainring"
+				command[other] = said[other]
+	said.own.is_chosen = not is_learned and offered < 2
 	set_area("gearing", gearing)
 
 

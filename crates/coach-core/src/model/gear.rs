@@ -29,11 +29,9 @@ pub struct Bike {
     /// Its gears, for rides with virtual shifting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gearing: Option<Gearing>,
-    /// The one gear that it has on a trainer when the shifting is virtual. If it is not said it is found
-    /// out while he rides, within a minute or so where the trainer tells its speed. Nothing sets it yet, so
-    /// it is neither stored nor shown to the interface: a screen for it begins with taking `skip` away and
-    /// making the interface's reading layer again.
-    #[serde(skip)]
+    /// The one gear that it has on a trainer when the shifting is virtual, if the rider has said so. If he
+    /// has not, it is found out while he rides, within a minute or so where the trainer tells its speed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_trainer: Option<TrainerGear>,
     /// Whether it is the one used unless another is chosen. At most one is.
     #[serde(default)]

@@ -153,8 +153,8 @@ func test_a_cog_s_teeth_are_given_up_and_never_sent() -> void:
 	(gears[0] as Button).pressed.emit()
 	await stage.frames(10)
 	var editor := stage.shell.popover
-	var lists := editor.find_children("*", "OptionButton", true, false)
-	var cassette := lists[-1] as OptionButton
+	var cassette: OptionButton = editor.find_children("*", "OptionButton", true, false).filter(
+		func(node: Node) -> bool: return str(node.get_meta("focus_key", "")) == "cassette")[0]
 	var other := cassette.item_count - 1
 	cassette.select(other)
 	cassette.item_selected.emit(other)

@@ -31,7 +31,7 @@ impl Chance {
 
 /// Ten minutes over hills as a person rides them, from a standstill: he keeps his cadence more or less,
 /// shifts, coasts, eases off, pauses and sprints.
-fn over_hills(seed: u64, kind: Kind, flywheel: f64) -> Trip {
+pub fn over_hills(seed: u64, kind: Kind, flywheel: f64) -> Trip {
     const SLOPES: [f32; 14] = [
         0.0, 0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, -7.0, 10.0, -9.0, 2.0, -2.0,
     ];
@@ -80,7 +80,7 @@ fn over_hills(seed: u64, kind: Kind, flywheel: f64) -> Trip {
 
 /// The most that an order comes to while he pushes, at any speed that the wheel has until the next one, or
 /// for one and a half seconds: an order that is harmless when it comes can be a blow a second later.
-fn most_until_the_next(seen: &Seen) -> (f64, f64) {
+pub fn most_until_the_next(seen: &Seen) -> (f64, f64) {
     let mut most = (0.0, 0.0);
     for pair in seen.loads.windows(2) {
         let ((_, before, _), (at, load, _)) = (pair[0], pair[1]);
