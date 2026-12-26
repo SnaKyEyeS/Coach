@@ -361,9 +361,10 @@ impl Matrix {
         let (mut rows, mut right) = (self.0, right);
         for pivot in 0..3 {
             for row in (0..3).filter(|&row| row != pivot) {
-                let factor = rows[row][pivot] / rows[pivot][pivot];
-                for column in pivot..3 {
-                    rows[row][column] -= factor * rows[pivot][column];
+                let from = rows[pivot];
+                let factor = rows[row][pivot] / from[pivot];
+                for (cell, above) in rows[row].iter_mut().zip(from).skip(pivot) {
+                    *cell -= factor * above;
                 }
                 right[row] -= factor * right[pivot];
             }
