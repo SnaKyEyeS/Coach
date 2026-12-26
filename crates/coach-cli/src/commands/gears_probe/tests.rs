@@ -20,6 +20,7 @@ use super::{Variation, judge, may_start};
 
 mod review;
 mod second;
+mod third;
 
 /// What the script does about a line that is shown.
 type React = Box<dyn FnMut(&str, &SimTransport, &watch::Sender<bool>) -> Option<&'static str>>;
