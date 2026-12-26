@@ -30,7 +30,7 @@ use rider::Rider;
 
 pub use own_gears::OwnGears;
 pub use peripheral::Speedometer;
-pub use rider::Held;
+pub use rider::{Held, Written};
 
 /// Name of the simulated trainer.
 pub const TRAINER: &str = "SIM Trainer";
@@ -416,6 +416,22 @@ impl SimTransport {
     /// Test hook: sensors stop (or resume) notifying, the link staying up.
     pub fn mute(&self, name: &str, muted: bool) {
         self.with(name, |p| p.muted = muted);
+    }
+
+    /// Test hook: a power meter repeats what it said last (or measures again), whatever the
+    /// legs do.
+    pub fn stick(&self, name: &str, is_stuck: bool) {
+        self.with(name, |p| p.is_stuck = is_stuck);
+    }
+
+    /// Test hook: every write that a trainer has had so far, lost ones too, with what the
+    /// legs did at that moment.
+    #[must_use]
+    pub fn written(&self, name: &str) -> Vec<Written> {
+        lock(&self.world)
+            .named(name)
+            .map(|p| p.written.clone())
+            .unwrap_or_default()
     }
 
     /// Test hook: until it is [paired](Self::pair), the device takes connections and

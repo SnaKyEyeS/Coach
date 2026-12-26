@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::own_gears::Vendor;
-use super::rider::{Noise, Rider};
+use super::rider::{Noise, Rider, Written};
 use crate::button::Button;
 use crate::control::{Load, ResistanceLevel};
 use crate::transport::{
@@ -144,6 +144,12 @@ pub(super) struct Peripheral {
     awake_since: Option<Instant>,
     /// It has switched itself off, until a press.
     is_asleep: bool,
+    /// Every write that a trainer has had, with what the legs did then.
+    pub(super) written: Vec<Written>,
+    /// It repeats what it said last, whatever happens.
+    pub(super) is_stuck: bool,
+    /// What a power meter said last.
+    last_said: Vec<u8>,
     /// A trainer's own gears, if it offers them.
     pub(super) vendor: Option<Vendor>,
 }
@@ -237,6 +243,9 @@ impl Peripheral {
             is_greeted: false,
             awake_since: None,
             is_asleep: false,
+            written: Vec::new(),
+            is_stuck: false,
+            last_said: Vec::new(),
             vendor: None,
         }
     }
@@ -664,6 +673,12 @@ impl Peripheral {
             self.control_writes.push(data.to_vec());
             return Ok(self.command_shifter(model, data));
         }
+        self.written.push(Written {
+            data: data.to_vec(),
+            is_vendors: id == Vendor::commands(),
+            cadence: rider.cadence,
+            turning_for: rider.turning_for(),
+        });
         if id == Vendor::commands() && self.vendor.is_some() {
             return Ok(self.command_vendor(data, rider));
         }
@@ -769,8 +784,18 @@ impl Peripheral {
         then.map_or(0.0, |&(_, speed)| speed)
     }
 
+    /// What it measures of this power: no legs, no noise.
+    fn measured(&mut self, watts: f64, noise: i16) -> i16 {
+        let jitter = self.noise.jitter(noise);
+        if watts == 0.0 {
+            0
+        } else {
+            (watts.round() as i16).saturating_add(jitter)
+        }
+    }
+
     fn tick_trainer(&mut self, rider: &Rider) {
-        let power = (rider.power.round() as i16).saturating_add(self.noise.jitter(3));
+        let power = self.measured(rider.power, 3);
         // Speed, cadence and power.
         let speed = match self.speedometer {
             Speedometer::Right => rider.wheel_speed(),
@@ -805,7 +830,8 @@ impl Peripheral {
             );
         }
         if let Some(vendor) = &self.vendor {
-            let told = [vendor.riding(rider), vendor.chatter.clone()];
+            let has_cadence = !self.hushed.contains(&Capability::Cadence);
+            let told = [vendor.riding(rider, has_cadence), vendor.chatter.clone()];
             for data in told.into_iter().flatten() {
                 self.notify(Vendor::events(), data);
             }
@@ -817,8 +843,7 @@ impl Peripheral {
     }
 
     fn tick_power_meter(&mut self, rider: &Rider) {
-        let power =
-            ((rider.power * PEDAL_GAIN).round() as i16).saturating_add(self.noise.jitter(4));
+        let power = self.measured(rider.power * PEDAL_GAIN, 4);
         let balance = (99 + self.noise.jitter(2)) as u8;
         let (revolutions, time) = self.stuck_crank.unwrap_or_else(|| rider.crank());
         // Balance with left reference, crank data.
@@ -833,9 +858,12 @@ impl Peripheral {
         }
         // The power is what such a measurement is about: without it there is none.
         if !self.hushed.contains(&Capability::Power) {
+            if !self.is_stuck || self.last_said.is_empty() {
+                self.last_said = data;
+            }
             self.notify(
                 base_id(svc::CYCLING_POWER, ch::CYCLING_POWER_MEASUREMENT),
-                data,
+                self.last_said.clone(),
             );
         }
         let temperature = 2150 + self.noise.jitter(5);

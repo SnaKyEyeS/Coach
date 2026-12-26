@@ -326,10 +326,9 @@ fn gears_probe_leaves_when_it_is_asked_to_end_and_when_the_terminal_closes() {
         assert_eq!(child.wait().unwrap().code(), Some(1), "{signal}");
         let log = std::fs::read_to_string(&path).unwrap();
         let after = log.split("\"kind\":\"stop\"").nth(1).unwrap();
+        assert!(!after.contains("\"data\":\"042a"), "{signal}: {after}");
         for expected in [
-            // The neutral gear, a level road, the release.
-            "\"data\":\"042a0410b0ea01\"",
-            "\"data\":\"04220a0800100018ec27209003\"",
+            // At rest. No gear was pedalled yet, so none is told.
             RELEASE,
             "\"all_told\":true",
         ] {

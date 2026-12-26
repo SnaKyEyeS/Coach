@@ -86,7 +86,8 @@ enum Command {
         control: commands::ControlArgs,
     },
     /// Development only: try a trainer's own gears step by step, on the bike. Writes a
-    /// vendor's unpublished messages that are untried on hardware.
+    /// vendor's unpublished messages that are untried on hardware, and only while your legs
+    /// are at rest: every gear is told first and pedalled then.
     GearsProbe(Box<commands::gears_probe::ProbeArgs>),
     /// Ride: a workout, a slope, a course or just so. Live values, everything
     /// recorded.

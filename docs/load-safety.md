@@ -200,51 +200,51 @@ Each with its figure in the table `WIDER` of the matrix.
 Some trainers are said to take a gear ratio over a vendor's service and then do the gears
 themselves. The protocol is the vendor's and unpublished, **and nothing of this is verified on
 hardware**. Nothing in a ride uses it. One development command does, `coach gears-probe`
-(`crates/coach-cli/src/commands/gears_probe/`), and it has its independent review before it is
-run on a trainer. The bound above does **not** hold here: what the firmware makes of a ratio
-is not known, and it is assumed to apply at once.
+(`crates/coach-cli/src/commands/gears_probe/`). The bound above does **not** hold here: what the
+firmware makes of a ratio is not known, and it is assumed to apply at once.
 
-- **What it writes**, one step for each key press, each write announced with its bytes: the
-  hello, requests, the masses, a level road or one of 1 % up or down, and gear ratios around
-  the bicycle's own (0.7 of it first, then 1.1 and 1.25 of it). Never a power. FTMS is written
-  only on the way out. A real trainer is judged by its own figures only with
-  `--without-power-meter`.
-- **Limits in the code**: no ratio outside 0.75 to 3.5, no slope outside -2 to +2 %, and no
-  harder gear before an easier one was seen to change the measured power. A bicycle's own
+**The rule: nothing that may change the load is written while the legs are not known to be at
+rest.** A load that stays does no harm: whoever stops pedalling is out of it. A write that changes
+it under turning legs does, and for an unknown firmware no order of writes is safe. So there is
+none: not in a step, not in a retry, not on the way out, not after `q` or Ctrl-C.
+
+- **At rest** is known when the power meter has said 0 W, and cadence 0 if it counts the cranks,
+  for 2 s, and was heard in the last 2.5 s; the trial itself waits for a word of just now. A
+  trainer that says that the cranks turn forbids it. After "Pedal now" no word of rest is believed
+  until turning was heard: a stuck meter is found out. What is not known counts as turning. The
+  connection to the trainer refuses the write (`rest.rs`), whoever makes it, the release by FTMS
+  too; requests to the vendor's service and reads are free.
+- **What it does**, one step for each key: the hello and requests; the masses, a level road,
+  another gear and then the neutral one (the bicycle's own: a trainer may follow only from the
+  second ratio on, and is to follow before it is measured); neutral pedalled; 0.7 of it; then 1.1
+  and 1.25 of it. For each gear: stop pedalling, the gear is told and read back (at most three
+  times), pedal up to 60 rpm, half a minute is measured, stop. Neutral again after each.
+- **Limits in the code**: no ratio outside 0.75 to 3.5, no harder gear before the measured power
+  followed the easier one, none after one that was too heavy, and never a power. A bicycle's own
   gear above 3.5 (50 or 52 on 14) is told as 3.5, and no harder one is then tried.
-- **In pieces**: a harder gear, neutral after an easier one too, comes by a tenth of neutral
-  every 3 s, each write read back before the next; after a lost write the climb goes on from
-  the gear last read back, never in one jump. A steeper road comes by 0.25 % every 3 s. None
-  of these is written unless power was heard in the last 2.5 s and the cadence is 50 to 70 rpm
-  (waited for up to 15 s, then the trial ends).
-- **Stop rules**, by the power meter if there is one: more than 200 W; more than half above
-  what the step should take (by the app's model, an approximation) for 3 s, at neutral too
-  once it was measured; neutral measured at more than half above the model (step 4); a
-  cadence under 40 after over 50; a message that does not decode, or a new kind of unknown
-  one while a gear is set; a gear that is not read back (the way back to neutral is told up
-  to three times); no power heard for 5 s; a lost link; q; Ctrl-C.
-- **The way out never climbs**: whoever was told to stop may pedal on, and nothing may be
-  heard any more. It tells a gear no harder than the one the trainer has and no harder than
-  neutral; if the gear it has was the load, the one before it, which was measured; the
-  easiest gear, which nobody has tried, only if there is no other. Then a level road and the
-  release the app has, and it says which gear is left. All of it takes 150 s at most; a second
-  Ctrl-C is ignored for 3 minutes while it leaves. The writes over the vendor's service are
-  not acknowledged: **stop pedalling, then pull the trainer's plug** is said first at every
-  failure. An easy gear may stay stored: **switch the trainer off and on before the next
-  ride.**
-- **What it judges by** is the measured power alone, compared at equal cadence by the app's
-  road model. A gear that is read back proves nothing.
-- **Reviewed twice in simulation, never run on a trainer.** The second look found that the
-  way out climbed to neutral unseen (555 W in simulation on a trainer that reckons with
-  twice the gear, for one who pedals on), that it could tell the untried easiest gear, and
-  that the slope came in one write; its cures are in, and since they change the way out
-  again they need one more independent look before a bike.
-- **For the first trial**: the pedals' power meter, not `--without-power-meter` (a trainer
-  judged by its own figures can brake unseen); no `--incline-check`; the small chainring
-  rather than the large one.
-- **Left for a later, separate trial**: an FTMS road while a ratio is set, ERG after a
-  session, a lost link while a ratio is set, several minutes of gentle riding, a change of
-  chainring, and how abrupt a jump between two gears is (this trial makes none upwards).
+- **Stop rules while he pedals**, by the power meter if there is one: more than 200 W; at speed,
+  more than half above what the step should take (by the app's model, an approximation) for 3 s;
+  neutral at more than half above the model; a cadence under 40 after over 50; no power heard for
+  5 s; a message that does not decode; a lost link; `q`; Ctrl-C. Each has one consequence: "Stop
+  pedalling", and nothing is written before he rests. Not to reach 50 rpm in 15 s is a finding
+  about the gear, not a fault.
+- **The way out** waits up to 20 s for rest. Then it tells neutral if that was pedalled and
+  right, else the easiest gear that was, else none, and releases the trainer as the app does. If
+  rest is not known it writes **nothing** and says to stop pedalling and pull the plug. It takes
+  150 s at most.
+- **What the person does**: feet still until it says "Pedal now"; start gently, for he starts in a
+  gear that nobody knows; stop at any surprise. Pull the plug if it brakes on, or if it says so.
+  **Switch the trainer off and on before the next ride**: a gear may stay stored. Use the power
+  meter: without one the trainer judges itself, and is asked whether he rests.
+- **What the rule does not cover**: a brake that follows a gear many seconds late, or changes when
+  the link drops, changes under turning legs without a write: there are only the stop rules and
+  his legs. And legs that start again on their own are seen only when the sensor tells.
+- **In simulation only, never run on a trainer.** Three independent looks at an earlier form, which
+  changed gears while he pedalled, each found a firmware that its order of writes hurt; hence the
+  rule. This form needs its own independent look before a bike.
+- **Left for later, separate trials**: gears changed while he pedals and how abrupt a shift is; a
+  slope, its sign and its scale; a road told every second; an FTMS road or ERG while a ratio is
+  set; a link lost while one is set; a change of chainring.
 
 ## Before you ride a new build
 

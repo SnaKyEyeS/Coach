@@ -37,6 +37,13 @@ const INFO: u8 = 0x3C;
 /// Seen by one project as the answer to a write: 0 taken, 4 not understood.
 const WRITE_ANSWER: u8 = 0x3E;
 
+/// Whether a write to this characteristic only asks for something. Of nothing else is it known
+/// that it leaves the trainer's load alone.
+#[must_use]
+pub fn is_request(id: CharacteristicId, data: &[u8]) -> bool {
+    id.characteristic == COMMANDS && matches!(Command::parse(data), Some(Command::Request(_)))
+}
+
 /// Where the service of a trainer is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrainerService {

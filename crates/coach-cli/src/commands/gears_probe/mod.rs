@@ -7,6 +7,7 @@
 mod bench;
 mod judge;
 mod log;
+mod rest;
 #[cfg(test)]
 mod tests;
 mod trial;
@@ -30,7 +31,9 @@ use crate::interrupt::Interrupt;
 
 /// Before a real trial, from the protocol's note.
 const BEFORE: &str = "\
-AT ANY SURPRISE: stop pedalling, then pull the trainer's plug.
+Stop pedalling at any surprise: the cranks are free. If it brakes on, pull the trainer's plug.
+Nothing that may change the load is written while your legs turn: every gear is told while
+you rest, and you then start in it.
 Before:
   - the owner of the trainer has said to go ahead
   - the trainer's firmware version is noted; do not update it for the trial
@@ -41,11 +44,9 @@ Before:
   - you are on the bike, able to stop
   - you know where the plug is
   - the laptop's lid stays open, its sleep is off, and nobody presses Ctrl-S
-  - on a large chainring (over 3.5 turns of the wheel: 50 or 52 on 14), no --incline-check
   - the trainer is switched off and on after the trial, before the next ride
-STOP at any time (stop pedalling; q and Enter, or Ctrl-C once and wait; pull the plug): a load that comes in one
-blow; more than 200 W at 60 rpm; a cadence forced below 40; any answer that is not as
-described; a link that drops under load.";
+Stop pedalling, and end it (q and Enter, or Ctrl-C once): a load that comes or changes while
+you pedal; more than 200 W at 60 rpm; any answer that is not as described.";
 
 /// A change to try when the gears had no effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -54,8 +55,6 @@ pub(crate) enum Variation {
     A,
     /// The road before every gear.
     B,
-    /// The road told again every second.
-    C,
     /// The gear without the masses.
     D,
 }
@@ -65,7 +64,6 @@ impl Variation {
         match self {
             Self::A => "variation a, the longer hello after switching the trainer off and on",
             Self::B => "variation b, the road before every gear",
-            Self::C => "variation c, the road told again every second",
             Self::D => "variation d, the gear without the masses",
         }
     }
@@ -97,10 +95,12 @@ impl Behaviour {
 pub(crate) struct ProbeArgs {
     /// Part of its name, or its id.
     trainer: String,
-    /// A power meter to judge by, instead of the trainer's own figures.
+    /// A power meter to judge by, instead of the trainer's own figures. It also says whether
+    /// your legs are at rest: without a word of it nothing is written.
     #[arg(long)]
     power_meter: Option<String>,
-    /// Judge by the trainer's own figures, knowing that they are part of what is tried.
+    /// Judge by the trainer's own figures, knowing that they are part of what is tried, and
+    /// that whether you rest is known less surely.
     #[arg(long, conflicts_with = "power_meter")]
     without_power_meter: bool,
     /// Write everything to this file (appended).
@@ -115,9 +115,6 @@ pub(crate) struct ProbeArgs {
     /// Step 7, if the gears had no effect: one change.
     #[arg(long, value_enum)]
     variation: Option<Variation>,
-    /// Step 8, if the gears work: the sign and scale of the slope.
-    #[arg(long)]
-    incline_check: bool,
     /// Teeth of the chainring, for a trainer that does not say its gear.
     #[arg(long, requires = "sprocket")]
     chainring: Option<u16>,
@@ -156,6 +153,15 @@ fn may_judge(is_simulated: bool, has_meter: bool, is_without: bool) -> Result<()
     }
 }
 
+/// What the simulated person does about a line: he does as he is told.
+fn pedal_as_told(sim: &SimTransport, line: &str) {
+    if line.trim_start().starts_with(trial::STOP) {
+        sim.set_cadence(0.0);
+    } else if line.trim_start().starts_with(trial::PEDAL) {
+        sim.set_cadence(judge::CADENCE);
+    }
+}
+
 /// Lines typed, as they come. A thread of its own: a read cannot be given up.
 fn keys() -> mpsc::UnboundedReceiver<String> {
     let (sender, receiver) = mpsc::unbounded_channel();
@@ -180,14 +186,15 @@ pub(crate) async fn run(args: ProbeArgs, sim: bool, interrupt: &mut Interrupt) -
     let masses = Masses::new(args.bike_kg, args.rider_kg)
         .ok_or("a mass that no bicycle or rider has (bicycle 5 to 25 kg, rider 30 to 150)")?;
     let file = open_log(Some(&args.log))?.ok_or("a log is needed")?;
+    let mut simulated = None;
     let transport: Arc<dyn Transport> = if sim {
-        let simulated = SimTransport::new(0);
-        // The simulated person pedals as the trial asks.
-        simulated.set_cadence(judge::CADENCE);
-        match args.sim_trainer.own_gears() {
-            Some(behaviour) => Arc::new(simulated.with_own_gears(behaviour)),
-            None => Arc::new(simulated),
+        let mut sim = SimTransport::new(0);
+        if let Some(behaviour) = args.sim_trainer.own_gears() {
+            sim = sim.with_own_gears(behaviour);
         }
+        sim.set_cadence(0.0);
+        simulated = Some(sim.clone());
+        Arc::new(sim)
     } else {
         Arc::new(BleTransport::new().await?)
     };
@@ -208,13 +215,17 @@ pub(crate) async fn run(args: ProbeArgs, sim: bool, interrupt: &mut Interrupt) -
     };
     let (bench, incoming) = Bench::new(transport, trainer.id, meter);
     let person = Person {
-        say: Box::new(|line| last_word(line)),
+        say: Box::new(move |line| {
+            last_word(line);
+            if let Some(sim) = &simulated {
+                pedal_as_told(sim, line);
+            }
+        }),
         keys: keys(),
         stop: interrupt.subscribe(),
     };
     let options = Options {
         variation: args.variation,
-        incline_check: args.incline_check,
         teeth: args.chainring.zip(args.sprocket),
         masses,
         forget_typeahead: std::io::stdin().is_terminal(),

@@ -20,14 +20,19 @@ const SILENCE: Duration = Duration::from_secs(5);
 /// The cadence that the trial asks for.
 pub(super) const CADENCE: f64 = 60.0;
 
-/// What the trainer is set to, as far as it was told.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Setting {
-    pub(super) ratio: f64,
-    pub(super) incline: f64,
+/// What the legs were told to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Phase {
+    /// To rest, or nothing yet: then no rule holds.
+    #[default]
+    Rest,
+    /// To get up to speed. What the wheel takes for that is not the gear's.
+    Start,
+    /// To hold 60 rpm.
+    Hold,
 }
 
-/// The stop rules. Armed from the first gear that is written.
+/// The stop rules, while somebody pedals.
 #[derive(Debug, Default)]
 pub(super) struct Guard {
     pub(super) mass: f64,
@@ -35,13 +40,14 @@ pub(super) struct Guard {
     pub(super) neutral: f64,
     /// What the trainer has at neutral, over what the model says, from 1 to 1.5.
     factor: f64,
-    set: Option<Setting>,
-    changed_at: Duration,
+    /// The gear that it was told.
+    gear: Option<f64>,
+    phase: Phase,
     over_since: Option<Duration>,
-    heard_at: Option<Duration>,
+    heard_at: Duration,
     cadence: Option<f64>,
     has_turned: bool,
-    /// What neutral takes was measured: then the rules hold in it as well.
+    /// What neutral takes was measured: then the rule of "half above" holds in it as well.
     has_baseline: bool,
 }
 
@@ -54,14 +60,28 @@ impl Guard {
         }
     }
 
-    /// The trainer is told this from now on.
-    pub(super) fn set(&mut self, setting: Setting, now: Duration) {
-        if self.set != Some(setting) {
-            self.set = Some(setting);
-            self.changed_at = now;
-            self.over_since = None;
-            self.has_turned = self.cadence.is_some_and(|rpm| rpm > TURNING);
-        }
+    /// The trainer is told this gear from now on.
+    pub(super) fn set(&mut self, gear: f64) {
+        self.gear = Some(gear);
+    }
+
+    /// The legs were told to turn.
+    pub(super) fn start(&mut self, now: Duration) {
+        self.phase = Phase::Start;
+        self.over_since = None;
+        self.heard_at = now;
+        self.cadence = None;
+        self.has_turned = false;
+    }
+
+    /// They are up to speed.
+    pub(super) fn hold(&mut self) {
+        self.phase = Phase::Hold;
+    }
+
+    /// They were told to stop: whatever they do now, nothing is written.
+    pub(super) fn rest(&mut self) {
+        self.phase = Phase::Rest;
     }
 
     /// What the model says of the neutral gear at this cadence.
@@ -79,45 +99,33 @@ impl Guard {
         }
     }
 
-    /// Whether anything but the neutral gear on a level road is set.
+    /// Whether another gear than the neutral one is set.
     pub(super) fn is_off_neutral(&self) -> bool {
-        self.set
-            .is_some_and(|set| set.incline != 0.0 || (set.ratio - self.neutral).abs() > 1e-4)
-    }
-
-    /// Whether neutral was measured.
-    pub(super) fn has_baseline(&self) -> bool {
-        self.has_baseline
-    }
-
-    /// Whether the power is more than the step should take, for however short a time.
-    pub(super) fn is_over(&self) -> bool {
-        self.over_since.is_some()
-    }
-
-    /// Whether this is clearly more than neutral takes at the cadence of now: then it is the
-    /// brake, and not legs that turn faster.
-    pub(super) fn is_more_than_neutral(&self, watts: f64) -> bool {
-        watts > 1.2 * self.factor * self.neutral_power(self.cadence.unwrap_or(CADENCE))
+        self.gear
+            .is_some_and(|gear| (gear - self.neutral).abs() > 1e-4)
     }
 
     /// The most that the step may take for long: of what it should, and never less than
     /// what neutral takes, so that a trainer that ignores an easier gear is not too much.
-    fn limit(&self, set: Setting) -> f64 {
+    fn limit(&self, gear: f64) -> f64 {
         let cadence = self.cadence.unwrap_or(CADENCE).max(CADENCE);
-        let step = estimated_power(set.ratio, cadence, self.mass, set.incline);
+        let step = estimated_power(gear, cadence, self.mass, 0.0);
         OVER * self.factor * step.max(self.neutral_power(cadence))
     }
 
     pub(super) fn power(&mut self, watts: f64, now: Duration) -> Result<(), String> {
-        self.heard_at = Some(now);
-        let Some(set) = self.set else {
+        self.heard_at = now;
+        if self.phase == Phase::Rest {
             return Ok(());
-        };
+        }
         if watts > MOST_POWER {
             return Err(format!("the power went over {MOST_POWER} W ({watts:.0} W)"));
         }
-        if !(self.is_off_neutral() || self.has_baseline) || watts <= self.limit(set) {
+        let Some(gear) = self.gear else {
+            return Ok(());
+        };
+        let holds = self.phase == Phase::Hold && (self.is_off_neutral() || self.has_baseline);
+        if !holds || watts <= self.limit(gear) {
             self.over_since = None;
             return Ok(());
         }
@@ -126,7 +134,7 @@ impl Guard {
             return Err(format!(
                 "the power stayed more than half above what this step should take ({watts:.0} W \
                  against at most {:.0} W)",
-                self.limit(set)
+                self.limit(gear)
             ));
         }
         Ok(())
@@ -134,7 +142,7 @@ impl Guard {
 
     pub(super) fn cadence(&mut self, rpm: f64) -> Result<(), String> {
         self.cadence = Some(rpm);
-        if !self.is_off_neutral() {
+        if self.phase == Phase::Rest {
             return Ok(());
         }
         if rpm > TURNING {
@@ -147,11 +155,7 @@ impl Guard {
 
     /// Whether the power is still heard while it matters.
     pub(super) fn silence(&self, now: Duration) -> Result<(), String> {
-        let last = self
-            .heard_at
-            .unwrap_or(self.changed_at)
-            .max(self.changed_at);
-        if self.is_off_neutral() && now.saturating_sub(last) > SILENCE {
+        if self.phase != Phase::Rest && now.saturating_sub(self.heard_at) > SILENCE {
             return Err("no power was heard for 5 s".to_owned());
         }
         Ok(())

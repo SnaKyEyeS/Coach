@@ -34,9 +34,24 @@ pub struct Held {
     pub wheel: f64,
 }
 
+/// A write that a trainer has had, and what the legs did at that moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Written {
+    /// Its bytes.
+    pub data: Vec<u8>,
+    /// To its maker's own service, and not to the standard control.
+    pub is_vendors: bool,
+    /// How fast the cranks turned, in rpm, whatever any sensor made of it.
+    pub cadence: f64,
+    /// For how long they had been turning.
+    pub turning_for: Duration,
+}
+
 /// The rider's effort over time.
 pub(super) struct Rider {
     updated: Instant,
+    /// Since when the legs turn; none at rest.
+    turning_since: Option<Instant>,
     /// What the trainer makes the rider push against; `None` when it is free.
     pub(super) load: Option<Load>,
     pub(super) power: f64,
@@ -73,6 +88,7 @@ impl Rider {
     pub(super) fn new() -> Self {
         Self {
             updated: Instant::now(),
+            turning_since: Some(Instant::now()),
             load: None,
             power: FREE_RIDE_WATTS,
             cadence: CADENCE_RPM,
@@ -195,12 +211,18 @@ impl Rider {
         let was_resting = self.cadence <= 0.0 || was_soft;
         let speed = MetresPerSecond(self.wheel_speed() as f32);
         self.cadence = rpm.max(0.0);
+        self.turning_since = (rpm > 0.0).then(|| self.turning_since.unwrap_or_else(Instant::now));
         if rpm <= 0.0 {
             self.power = 0.0;
             self.plant = Some(RoadPlant::rolling(self.config, speed));
         } else if !was_resting {
             self.plant = None;
         }
+    }
+
+    /// For how long the legs have been turning.
+    pub(super) fn turning_for(&self) -> Duration {
+        self.turning_since.map_or(Duration::ZERO, |at| at.elapsed())
     }
 
     /// What he gives on a trainer with one gear.

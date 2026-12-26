@@ -3,18 +3,24 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_core::codec::cadence::CadenceTracker;
+use coach_core::codec::cycling_power::CyclingPowerMeasurement;
 use coach_core::codec::device_information::parse_string;
+use coach_core::codec::ftms::IndoorBikeData;
 use coach_core::gatt::{characteristic as ch, service as svc};
-use coach_devices::control::{ControlSettings, FtmsControl, GattControl};
+use coach_core::units::Instant as CoreInstant;
+use coach_devices::control::{ControlSettings, FtmsControl, GattControl, ReleaseStep};
 use coach_devices::record::recorded;
 use coach_devices::transport::{
     CharacteristicId, Connection, DeviceId, Notifications, Transport, TransportError,
 };
-use coach_devices::zwift::trainer::{self, TrainerService};
+use coach_devices::zwift::trainer::{self, Message, TrainerService};
 use serde_json::json;
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use super::log::{Log, POWER_METER, TRAINER};
+use super::rest::{Legs, at_rest_only};
 
 /// How long one attempt to connect may take.
 const CONNECT: Duration = Duration::from_secs(20);
@@ -34,6 +40,14 @@ pub(super) enum Stream {
     Meter,
 }
 
+/// A payload that was heard.
+pub(super) struct Heard {
+    pub(super) stream: Stream,
+    pub(super) data: Vec<u8>,
+    /// What the power meter's count of the cranks makes of the cadence.
+    pub(super) cadence: Option<f64>,
+}
+
 pub(super) struct Bench {
     transport: Arc<dyn Transport>,
     trainer_id: DeviceId,
@@ -47,17 +61,72 @@ pub(super) struct Bench {
     pub(super) firmware: Option<String>,
     /// Whether the vendor's notifications are listened to on this connection.
     has_session: bool,
-    heard: mpsc::UnboundedSender<(Stream, Vec<u8>)>,
+    heard: mpsc::UnboundedSender<Heard>,
+    pub(super) legs: Arc<Legs>,
 }
 
-fn forward(stream: Stream, mut from: Notifications, to: mpsc::UnboundedSender<(Stream, Vec<u8>)>) {
-    tokio::spawn(async move {
-        while let Some(payload) = from.recv().await {
-            if to.send((stream, payload)).is_err() {
-                break;
+/// Hears one stream, and what it says of the legs.
+struct Ear {
+    stream: Stream,
+    has_meter: bool,
+    legs: Arc<Legs>,
+    cranks: CadenceTracker,
+    since: Instant,
+}
+
+impl Ear {
+    /// What the trainer says: beside a power meter only that the cranks turn is taken.
+    fn trainers_own(&self, power: Option<f64>, cadence: Option<f64>) {
+        let turns = cadence.is_some_and(|rpm| rpm > 0.0);
+        if turns {
+            self.legs.trainer_says_turning();
+        }
+        if !self.has_meter && (power.is_some() || cadence.is_some()) {
+            self.legs
+                .hear(turns || power.is_some_and(|watts| watts != 0.0));
+        }
+    }
+
+    fn hear(&mut self, data: Vec<u8>) -> Heard {
+        let mut cadence = None;
+        match self.stream {
+            Stream::Meter => {
+                let measured = CyclingPowerMeasurement::parse(&data).ok();
+                let crank = measured.as_ref().and_then(|m| m.crank);
+                if let Some(crank) = crank {
+                    let now = u64::try_from(self.since.elapsed().as_millis());
+                    let now = CoreInstant(now.unwrap_or(u64::MAX));
+                    cadence = self.cranks.update(crank, now).map(|rpm| f64::from(rpm.0));
+                }
+                // What cannot be read, or not yet, is not known to be rest.
+                let rests = measured.is_some_and(|m| m.instantaneous_power == 0)
+                    && (crank.is_none() || cadence == Some(0.0));
+                self.legs.hear(!rests);
+            }
+            Stream::Bike => {
+                if let Ok(bike) = IndoorBikeData::parse(&data) {
+                    let power = bike.instantaneous_power.map(f64::from);
+                    self.trainers_own(power, bike.instantaneous_cadence.map(f64::from));
+                }
+            }
+            Stream::TrainerPower => {
+                if let Ok(measured) = CyclingPowerMeasurement::parse(&data) {
+                    self.trainers_own(Some(f64::from(measured.instantaneous_power)), None);
+                }
+            }
+            Stream::Vendor => {
+                if let Ok(Message::Riding(riding)) = Message::parse(&data) {
+                    let number = |value: Option<u64>| value.map(|v| v as f64);
+                    self.trainers_own(number(riding.power), number(riding.cadence));
+                }
             }
         }
-    });
+        Heard {
+            stream: self.stream,
+            data,
+            cadence,
+        }
+    }
 }
 
 fn is_up(connection: Option<&Arc<dyn Connection>>) -> bool {
@@ -69,7 +138,7 @@ impl Bench {
         transport: Arc<dyn Transport>,
         trainer: DeviceId,
         meter: Option<DeviceId>,
-    ) -> (Self, mpsc::UnboundedReceiver<(Stream, Vec<u8>)>) {
+    ) -> (Self, mpsc::UnboundedReceiver<Heard>) {
         let (heard, incoming) = mpsc::unbounded_channel();
         let bench = Self {
             transport,
@@ -77,13 +146,39 @@ impl Bench {
             meter_id: meter,
             trainer: None,
             meter: None,
-            ftms: Arc::new(FtmsControl::new(ControlSettings::default())),
+            // As the app releases it, but for the last resorts: never a power, and no reset,
+            // which a trainer may take without letting go.
+            ftms: Arc::new(FtmsControl::new(ControlSettings {
+                release_order: vec![ReleaseStep::LevelRoad, ReleaseStep::Stop],
+                ..ControlSettings::default()
+            })),
             service: None,
             firmware: None,
             has_session: false,
             heard,
+            legs: Arc::default(),
         };
         (bench, incoming)
+    }
+
+    /// Passes on what is heard. The legs are known as soon as it arrives, whatever the trial
+    /// waits for just then.
+    fn forward(&self, stream: Stream, mut from: Notifications) {
+        let mut ear = Ear {
+            stream,
+            has_meter: self.has_meter(),
+            legs: Arc::clone(&self.legs),
+            cranks: CadenceTracker::default(),
+            since: Instant::now(),
+        };
+        let to = self.heard.clone();
+        tokio::spawn(async move {
+            while let Some(payload) = from.recv().await {
+                if to.send(ear.hear(payload)).is_err() {
+                    break;
+                }
+            }
+        });
     }
 
     /// An error in words, without the address it may hold.
@@ -117,7 +212,13 @@ impl Bench {
         let connection = tokio::time::timeout(CONNECT, self.transport.connect(id))
             .await
             .map_err(|_| TransportError::Timeout("connecting"))??;
-        Ok(recorded(connection, log.reporter(role)))
+        let connection = recorded(connection, log.reporter(role));
+        // Everything that is written to the trainer goes through this one door.
+        Ok(if role == TRAINER {
+            at_rest_only(connection, Arc::clone(&self.legs))
+        } else {
+            connection
+        })
     }
 
     async fn listen(
@@ -131,7 +232,7 @@ impl Bench {
         let Some(id) = CharacteristicId::find(&services, service, characteristic) else {
             return Ok(false);
         };
-        forward(stream, connection.subscribe(id).await?, self.heard.clone());
+        self.forward(stream, connection.subscribe(id).await?);
         Ok(true)
     }
 
@@ -219,6 +320,11 @@ impl Bench {
         }
     }
 
+    /// Whether the vendor's service was greeted on this connection.
+    pub(super) fn has_session(&self) -> bool {
+        self.has_session
+    }
+
     /// Listens to the vendor's notifications, once on each connection. This is the first
     /// thing that the vendor's service is asked for.
     pub(super) async fn open_session(&mut self) -> Result<(), String> {
@@ -230,13 +336,13 @@ impl Bench {
         };
         for id in [service.events, service.answers] {
             let from = connection.subscribe(id).await.map_err(|e| self.plain(e))?;
-            forward(Stream::Vendor, from, self.heard.clone());
+            self.forward(Stream::Vendor, from);
         }
         self.has_session = true;
         Ok(())
     }
 
-    /// Writes to the vendor's service.
+    /// Writes to the vendor's service, if the legs are at rest (`rest`).
     pub(super) async fn write(&self, data: &[u8]) -> Result<(), String> {
         let (Some(connection), Some(service)) = (&self.trainer, self.service) else {
             return Err("there is no connection to the trainer".to_owned());

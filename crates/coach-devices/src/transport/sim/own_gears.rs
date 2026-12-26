@@ -250,8 +250,8 @@ impl Vendor {
         });
     }
 
-    /// The riding data of this second, if it sends any.
-    pub(super) fn riding(&self, rider: &Rider) -> Option<Vec<u8>> {
+    /// The riding data of this second, if it sends any, with the cadence or without.
+    pub(super) fn riding(&self, rider: &Rider, has_cadence: bool) -> Option<Vec<u8>> {
         if !self.greeted || self.is_silent() {
             return None;
         }
@@ -262,7 +262,7 @@ impl Vendor {
         Some(
             Riding {
                 power: Some(rider.power.max(0.0).round() as u64),
-                cadence: Some(rider.cadence.round() as u64),
+                cadence: has_cadence.then(|| rider.cadence.round() as u64),
                 speed: Some((speed * 100.0).round() as u64),
                 heart_rate: Some(0),
                 other: vec![

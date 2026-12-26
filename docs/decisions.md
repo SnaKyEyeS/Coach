@@ -277,3 +277,9 @@ Append here: date, author, decision, why.
   power at equal cadence, and a way out that ends in the app's release. After an independent
   review and its cures, in simulation only: never run on a trainer, and a second look is due
   before it is. No ride uses it (`load-safety.md`).
+- 26.12, engineering: `coach gears-probe` tells the trainer nothing that may change its load while
+  the legs turn, on no path. In the place of the entry above where that says otherwise: no tenths,
+  no way out that writes to turning legs, no slope. What a firmware makes of a ratio is not known,
+  so no order of writes is safe for somebody who pedals; a load that stays is, since he can stop.
+  The connection itself refuses the write. In simulation only; an independent look is due before
+  it is run on a trainer (`load-safety.md`).

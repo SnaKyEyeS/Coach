@@ -8,7 +8,8 @@
 //!
 //! A trainer that does its gears itself (`gears-probe`) holds its gear when it is left
 //! alone, and its way out may have to connect again, three times 20 s. There asking again
-//! is ignored for [`OWN_GEARS_TIME`]; after that it still ends a program that hangs.
+//! is ignored for [`OWN_GEARS_TIME`]; after that it still ends a program that hangs. It
+//! writes nothing while the legs turn, so the one thing to do is to stop pedalling.
 
 use std::io::Write;
 use std::sync::Arc;
@@ -83,14 +84,13 @@ impl Interrupt {
                         first = Some(Instant::now());
                         sender.send_replace(true);
                         tell(if is_own_gears {
-                            "stopping: STOP PEDALLING, then pull the trainer's plug. Wait until \
-                             the trainer is released; Ctrl-C again is ignored for 3 minutes."
+                            "Stop pedalling, and wait until it says what the trainer has."
                         } else {
                             "stopping (Ctrl-C again to quit without disconnecting)"
                         });
                     }
                     Response::Wait if is_own_gears => {
-                        tell("still leaving: stop pedalling, pull the plug, and please wait");
+                        tell("Stop pedalling, and wait: it is still leaving.");
                     }
                     Response::Wait if holds_trainer => tell("releasing the trainer, please wait"),
                     Response::Wait => {}
