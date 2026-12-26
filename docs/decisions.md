@@ -115,8 +115,8 @@ author; a changed one gets a new entry that says which it replaces.
   do not overlap among themselves.
 - Engineering, 24.12: same race, seed and power give the same race; bots get no hidden
   help; one simulated bicycle, the race's.
-- Engineering, 25.12: **level roads only** for now: a road steeper than 1 % over 100 m is
-  refused at Start, until the open points on hills are closed.
+- Engineering, 25.12: level roads only, a road steeper than 1 % over 100 m refused at
+  Start. Owner, 26.12: **races are ridden on any road**; the limit is `None` (below).
 - Owner, 25.12, decided and not yet on `develop`: the race's ride screen (a slightly higher
   camera, names only of the wheel followed and of who attacks, a view from above on the
   flat road, a card for a saved race, a count of riders before the start); the app takes
@@ -175,11 +175,6 @@ Not verified:
 - Much of the interface has not been seen by a person on a screen.
 - Whether intervals.icu keeps one activity when a ride reaches it twice.
 
-Closed for now:
-
-- **Races on hills**: refused at Start (`MOST_STEEP` in
-  `coach-app-core/src/prepare/race.rs`) until the load's open points are closed and
-  reviewed. Free rides on hilly roads are allowed.
 
 ## Later decisions
 
@@ -236,3 +231,13 @@ Append here: date, author, decision, why.
     lost speed and the number rose further. Now he gives that most while the wheel is within 5 m,
     as a bot does. The estimate has to be within 26 s, on average over a dozen races, of a bot
     with his legs among four stronger ones over 20 km.
+- 26.12, owner: races are ridden on hills as on any road (`MOST_STEEP` is `None` in
+  `coach-app-core/src/prepare/race.rs`; the rule that refuses a road is kept and tested,
+  for a limit should one be wanted again). What was known when it was decided, all in
+  simulation: a race adds next to nothing to the hill itself, so a race on hills asks of a
+  trainer what a free ride on the same road does, and free rides on hills were open. With
+  virtual gears the largest single order in a hilly race was 84 W on a heavy flywheel that
+  tells its speed and 134 W at 10 and 20 kg; with real gears about 300 W, the road's own
+  2 % a second; on a light trainer that tells no speed the load was gone for up to 19 s.
+  The reviewer of the load had advised to wait for a hilly free ride on a real trainer;
+  none had been ridden.

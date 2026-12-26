@@ -12,17 +12,22 @@ use crate::error::Result;
 use crate::worlds;
 
 /// How steep a road may be that is raced on, over 100 m up or down and in percent; `None` for
-/// any road. The trainer is not yet led gently enough into a climb and out of a descent at the
-/// speeds of a race. This is the only place that says so: with `None` here hills are raced on
-/// like any other road.
-const MOST_STEEP: Option<f64> = Some(1.0);
+/// any road, as it is since 2026-12-26: a race on hills is led into a climb and out of a descent
+/// as a free ride on the same road is. This is the only place that says so: with a number here
+/// steeper roads are refused at Start.
+const MOST_STEEP: Option<f64> = None;
 /// The road over which that is looked at, and how often, in metres.
 const STEEP_OVER_M: f64 = 100.0;
 const LOOK_EVERY_M: f64 = 25.0;
 
 /// Why a race cannot be ridden on this road for now, in a sentence; none if it can.
 pub(crate) fn refused_road(course: &Course) -> Option<String> {
-    let most = MOST_STEEP?;
+    steeper_than(course, MOST_STEEP)
+}
+
+/// The same for roads that may be so steep at most, any road with `None`.
+fn steeper_than(course: &Course, most: Option<f64>) -> Option<String> {
+    let most = most?;
     let count = (course.length().0 / LOOK_EVERY_M).ceil() as u32;
     let steepest = (0..=count)
         .map(|index| Metres(f64::from(index) * LOOK_EVERY_M))
@@ -116,15 +121,28 @@ pub(crate) fn ground(core: &Core) -> Result<Option<Ground>> {
 mod tests {
     use super::*;
 
-    fn told(road: &[(f64, f32)]) -> std::result::Result<Option<String>, CourseError> {
+    fn course(road: &[(f64, f32)]) -> std::result::Result<Course, CourseError> {
         let road = road.iter().map(|(m, g)| (Metres(*m), GradePercent(*g)));
-        let course = Course::from_gradients(&road.collect::<Vec<_>>())?;
-        Ok(refused_road(&course.repeating()))
+        Ok(Course::from_gradients(&road.collect::<Vec<_>>())?.repeating())
+    }
+
+    /// With roads of 1 % at most.
+    fn told(road: &[(f64, f32)]) -> std::result::Result<Option<String>, CourseError> {
+        Ok(steeper_than(&course(road)?, Some(1.0)))
     }
 
     #[test]
-    fn a_level_road_is_raced_on_and_no_other() -> std::result::Result<(), CourseError> {
+    fn hills_are_raced_on() -> std::result::Result<(), CourseError> {
         assert_eq!(refused_road(&flat_lap()?.course), None);
+        let steep = course(&[(1000.0, 0.0), (500.0, 15.0), (500.0, -15.0)])?;
+        assert_eq!(refused_road(&steep), None);
+        Ok(())
+    }
+
+    /// The rule that refuses a road, should one be wanted again.
+    #[test]
+    fn a_limit_refuses_what_is_steeper_up_or_down() -> std::result::Result<(), CourseError> {
+        assert_eq!(steeper_than(&flat_lap()?.course, Some(1.0)), None);
         assert_eq!(told(&[(2000.0, 0.9), (2000.0, -0.9)])?, None);
         // A hump that is shorter than what is looked at is none.
         assert_eq!(told(&[(1000.0, 0.0), (10.0, 4.0), (1000.0, 0.0)])?, None);

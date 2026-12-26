@@ -110,7 +110,8 @@ wait for good for an answer. There are tests for these.
   second between the control's putting back and the ride's next step (two orders add up to
   105 to 121 W); releases and requests after a new link at the slow pace; about 104 W in the
   first order with real gears after a refusal.
-- Races with climbs are refused at Start because of these.
+- Races with climbs were refused at Start because of these until 26.12; the owner opened
+  them then (`decisions.md`).
 
 ## Never checked on real hardware
 
