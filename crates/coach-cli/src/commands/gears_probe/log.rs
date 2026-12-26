@@ -1,5 +1,9 @@
 //! The record of a trial: one JSON value a line, with a monotonic time. Devices are named by
 //! their role only: no address, no name, no serial number.
+//!
+//! The rider's and the bicycle's masses are in the bytes that are written, each on its own,
+//! and stay so: the trainer is told them apart, and the log is the record of what it was
+//! told. Nothing else repeats them. A log is personal data and is kept private.
 
 use std::fs::File;
 use std::io::Write;
@@ -102,10 +106,13 @@ impl Log {
             sender,
             has_failed: false,
         };
+        // The date and the time, to lay the log beside another record.
+        let now = jiff::Timestamp::now();
         log.entry(
             "start",
             json!({"format": "coach-gears-probe", "version": 1, "tool": TOOL,
-                   "simulated": is_simulated}),
+                   "simulated": is_simulated, "unix_s": now.as_second(),
+                   "utc": now.to_string()}),
         );
         log
     }

@@ -229,11 +229,7 @@ async fn a_trainer_that_ignores_the_gear_never_meets_a_harder_one() {
         "the trainer took the ratio and nothing changed"
     );
     assert!(run.ratios().iter().all(|&r| r <= 3.0));
-    assert!(
-        run.entries("begin")
-            .iter()
-            .all(|e| e["step"] != "6a" && e["step"] != "9")
-    );
+    assert!(run.entries("begin").iter().all(|e| e["step"] != "6a"));
     assert!(run.says("proves nothing"));
     run.assert_left();
 }

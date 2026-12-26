@@ -41,6 +41,8 @@ pub(super) struct Guard {
     heard_at: Option<Duration>,
     cadence: Option<f64>,
     has_turned: bool,
+    /// What neutral takes was measured: then the rules hold in it as well.
+    has_baseline: bool,
 }
 
 impl Guard {
@@ -70,6 +72,7 @@ impl Guard {
     /// Takes what was measured at neutral: the rules allow for a trainer that brakes more
     /// than the model, up to half as much again.
     pub(super) fn measured_at_neutral(&mut self, power: f64, cadence: f64) {
+        self.has_baseline = true;
         let model = self.neutral_power(cadence);
         if model > 0.0 {
             self.factor = (power / model).clamp(1.0, OVER);
@@ -98,7 +101,7 @@ impl Guard {
         if watts > MOST_POWER {
             return Err(format!("the power went over {MOST_POWER} W ({watts:.0} W)"));
         }
-        if !self.is_off_neutral() || watts <= self.limit(set) {
+        if !(self.is_off_neutral() || self.has_baseline) || watts <= self.limit(set) {
             self.over_since = None;
             return Ok(());
         }
@@ -139,6 +142,13 @@ impl Guard {
     }
 }
 
+/// A change counts only from so large a share of the power,
+const LEAST_CHANGE: f64 = 0.10;
+/// and from half of what the model says.
+const OF_EXPECTED: f64 = 0.5;
+/// Below so much the power did not change.
+const NO_CHANGE: f64 = 0.08;
+
 /// What was measured in a stretch of a step.
 #[derive(Debug, Default)]
 pub(super) struct Window {
@@ -159,11 +169,36 @@ impl Window {
         mean(&self.cadence)
     }
 
-    /// The spread of the power around its mean, as a share of it.
+    /// The spread of the cadence around its mean, as a share of it.
     fn unevenness(&self) -> f64 {
-        let centre = self.power();
-        let squares: Vec<f64> = self.power.iter().map(|p| (p - centre).powi(2)).collect();
+        let centre = self.cadence();
+        let squares: Vec<f64> = self.cadence.iter().map(|c| (c - centre).powi(2)).collect();
         mean(&squares).sqrt() / centre.max(1.0)
+    }
+
+    /// The mean power over what the model says of the mean cadence, and the variance of that
+    /// figure. A second is much like the one before it, so only half of them are counted: an
+    /// approximation.
+    fn at_equal_cadence(&self, road: &dyn Fn(f64) -> f64) -> (f64, f64) {
+        let model = road(self.cadence()).max(1.0);
+        let value = self.power() / model;
+        // What a second's own cadence explains of its power is no scatter.
+        let paired = self.power.len() == self.cadence.len();
+        let squares: f64 = self
+            .power
+            .iter()
+            .enumerate()
+            .map(|(i, power)| {
+                let rpm = if paired {
+                    self.cadence[i]
+                } else {
+                    self.cadence()
+                };
+                ((power - value * road(rpm)) / model).powi(2)
+            })
+            .sum();
+        let count = self.power.len() as f64;
+        (value, squares / (count - 1.0) * 2.0 / count)
     }
 }
 
@@ -176,38 +211,75 @@ pub(super) enum Verdict {
     CannotTell(&'static str),
 }
 
+/// A verdict and what it rests on.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Judgement {
+    pub(super) verdict: Verdict,
+    /// The change of the power with it at equal cadence, as a share of the power without,
+    /// and twice its standard error. None where the stretches cannot be compared.
+    pub(super) change: Option<(f64, f64)>,
+}
+
 /// Judges a change by the measured power alone: before it, with it, and after it was taken
-/// back. `expected` is the share by which the model says the power changes.
-pub(super) fn judge(before: &Window, during: &Window, after: &Window, expected: f64) -> Verdict {
+/// back. `expected` is the share by which the model says the power changes; `road` is what
+/// the model says the neutral gear takes at a cadence, by which what a change of cadence
+/// alone explains is taken out. On a trainer that follows a road, the cadence and the gear
+/// are all that the power hangs on.
+///
+/// "Followed" asks for half of the expected change, at least a tenth, and three standard
+/// errors; "unchanged" for under 8 % with the expected change out of its margin.
+pub(super) fn judge(
+    before: &Window,
+    during: &Window,
+    after: &Window,
+    expected: f64,
+    road: &dyn Fn(f64) -> f64,
+) -> Judgement {
+    let cannot = |why| Judgement {
+        verdict: Verdict::CannotTell(why),
+        change: None,
+    };
     let all = [before, during, after];
     if all
         .iter()
         .any(|w| w.power.len() < 5 || w.cadence.len() < 5 || w.power() < 5.0)
     {
-        return Verdict::CannotTell("too little was heard");
+        return cannot("too little was heard");
     }
     let cadences = all.map(Window::cadence);
     if cadences.iter().any(|c| !(45.0..=80.0).contains(c)) {
-        return Verdict::CannotTell("the cadence was far from 60 rpm");
+        return cannot("the cadence was far from 60 rpm");
     }
     let fastest = cadences.into_iter().fold(f64::MIN, f64::max);
     let slowest = cadences.into_iter().fold(f64::MAX, f64::min);
     if fastest / slowest > 1.08 {
-        return Verdict::CannotTell("the cadence changed");
+        return cannot("the cadence changed");
     }
-    if all.iter().any(|w| w.unevenness() > 0.15) {
-        return Verdict::CannotTell("the power was uneven");
+    if all.iter().any(|w| w.unevenness() > 0.08) {
+        return cannot("the cadence was uneven");
     }
-    if (after.power() / before.power() - 1.0).abs() > 0.15 {
-        return Verdict::CannotTell("the power did not come back to where it was");
+    let [(b, vb), (d, vd), (a, va)] = all.map(|w| w.at_equal_cadence(road));
+    if (a / b - 1.0).abs() > 0.15 {
+        return cannot("the power did not come back to where it was");
     }
-    let observed = during.power() / f64::midpoint(before.power(), after.power()) - 1.0;
-    if observed * expected.signum() >= (0.35 * expected.abs()).max(0.12) {
+    let without = f64::midpoint(a, b);
+    let change = d / without - 1.0;
+    let variance = vd / without.powi(2) + (d / without.powi(2)).powi(2) * (va + vb) / 4.0;
+    let margin = 2.0 * variance.sqrt();
+    let least = (OF_EXPECTED * expected.abs()).max(LEAST_CHANGE);
+    let towards = change * expected.signum();
+    let verdict = if towards >= least && towards >= 1.5 * margin {
         Verdict::Followed
-    } else if observed.abs() < 0.08 {
+    } else if change.abs() < NO_CHANGE && change.abs() + margin < least {
         Verdict::Unchanged
+    } else if margin >= least / 2.0 {
+        Verdict::CannotTell("the power was too uneven to be sure")
     } else {
         Verdict::CannotTell("the power changed, but not as the step would have it")
+    };
+    Judgement {
+        verdict,
+        change: Some((change, margin)),
     }
 }
 
@@ -224,7 +296,9 @@ mod tests {
 
     #[test]
     fn only_a_change_of_the_measured_power_counts() {
-        let judged = |during| judge(&steady(85.0), &steady(during), &steady(85.0), -0.57);
+        let road = |rpm: f64| estimated_power(3.0, rpm, 83.0, 0.0);
+        let judge = |b: &Window, d: &Window, a: &Window| judge(b, d, a, -0.57, &road).verdict;
+        let judged = |during| judge(&steady(85.0), &steady(during), &steady(85.0));
         assert_eq!(judged(36.0), Verdict::Followed);
         assert_eq!(judged(84.0), Verdict::Unchanged);
         assert!(matches!(judged(72.0), Verdict::CannotTell(_)));
@@ -233,9 +307,9 @@ mod tests {
             cadence: vec![50.0; 20],
             ..steady(36.0)
         };
-        let verdict = judge(&steady(85.0), &slower, &steady(85.0), -0.57);
+        let verdict = judge(&steady(85.0), &slower, &steady(85.0));
         assert!(matches!(verdict, Verdict::CannotTell(_)));
-        let stayed = judge(&steady(85.0), &steady(36.0), &steady(40.0), -0.57);
+        let stayed = judge(&steady(85.0), &steady(36.0), &steady(40.0));
         assert!(matches!(stayed, Verdict::CannotTell(_)));
     }
 }

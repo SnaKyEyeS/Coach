@@ -30,16 +30,20 @@ use crate::interrupt::Interrupt;
 
 /// Before a real trial, from the protocol's note.
 const BEFORE: &str = "\
+AT ANY SURPRISE: stop pedalling, then pull the trainer's plug.
 Before:
   - the owner of the trainer has said to go ahead
   - the trainer's firmware version is noted; do not update it for the trial
   - every other app is closed on every device (Zwift, the maker's app, the head unit, the
     app's host)
-  - the power meter pedals are connected and zeroed
+  - the power meter pedals are connected and zeroed, and given with --power-meter
   - your chainring and sprocket are noted
   - you are on the bike, able to stop
   - you know where the plug is
-STOP at any time (stop pedalling, Ctrl-C; if the load stays, unplug): a load that comes in one
+  - the laptop's lid stays open, its sleep is off, and nobody presses Ctrl-S
+  - on a large chainring (over 3.5 turns of the wheel: 50 or 52 on 14), no --incline-check
+  - the trainer is switched off and on after the trial, before the next ride
+STOP at any time (stop pedalling; q and Enter, or Ctrl-C once and wait; pull the plug): a load that comes in one
 blow; more than 200 W at 60 rpm; a cadence forced below 40; any answer that is not as
 described; a link that drops under load.";
 
@@ -96,6 +100,9 @@ pub(crate) struct ProbeArgs {
     /// A power meter to judge by, instead of the trainer's own figures.
     #[arg(long)]
     power_meter: Option<String>,
+    /// Judge by the trainer's own figures, knowing that they are part of what is tried.
+    #[arg(long, conflicts_with = "power_meter")]
+    without_power_meter: bool,
     /// Write everything to this file (appended).
     #[arg(long)]
     log: PathBuf,
@@ -134,6 +141,21 @@ fn may_start(is_simulated: bool, is_on_the_bike: bool) -> std::result::Result<()
     }
 }
 
+/// Whether what judges the steps was chosen: a real trainer is judged by its own figures
+/// only if the person asks for that.
+fn may_judge(is_simulated: bool, has_meter: bool, is_without: bool) -> Result<()> {
+    if is_simulated || has_meter || is_without {
+        Ok(())
+    } else {
+        Err(
+            "give --power-meter. Without one the trainer's own figures judge every step, and \
+             they are part of what is tried: a load that they do not show is seen by no stop \
+             rule. If you accept that, add --without-power-meter"
+                .into(),
+        )
+    }
+}
+
 /// Lines typed, as they come. A thread of its own: a read cannot be given up.
 fn keys() -> mpsc::UnboundedReceiver<String> {
     let (sender, receiver) = mpsc::unbounded_channel();
@@ -154,6 +176,7 @@ pub(crate) async fn run(args: ProbeArgs, sim: bool, interrupt: &mut Interrupt) -
     }
     // Before anything of Bluetooth.
     may_start(sim, args.i_am_on_the_bike)?;
+    may_judge(sim, args.power_meter.is_some(), args.without_power_meter)?;
     let masses = Masses::new(args.bike_kg, args.rider_kg)
         .ok_or("a mass that no bicycle or rider has (bicycle 5 to 25 kg, rider 30 to 150)")?;
     let file = open_log(Some(&args.log))?.ok_or("a log is needed")?;
@@ -197,8 +220,8 @@ pub(crate) async fn run(args: ProbeArgs, sim: bool, interrupt: &mut Interrupt) -
         forget_typeahead: std::io::stdin().is_terminal(),
     };
     let trial = Trial::new(bench, incoming, Log::new(file, sim), person, options);
-    // A second Ctrl-C must not cut the way out short.
-    interrupt.set_holds_trainer(true);
+    // A second Ctrl-C must not cut the way out short, which may connect again.
+    interrupt.set_holds_own_gears();
     let result = trial.run().await;
     interrupt.set_holds_trainer(false);
     Ok(result?)

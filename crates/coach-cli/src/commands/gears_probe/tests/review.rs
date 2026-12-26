@@ -1,11 +1,14 @@
-//! What the independent review before the first trial found (2026-12-26). A test that is
-//! ignored as "open" shows a fault that is still there: it passes once that is mended.
+//! What the independent review before the first trial found (2026-12-26), and the cures of
+//! it.
 
 use std::time::Duration;
 
 use futures::FutureExt;
 
 use super::super::judge::{Guard, Setting, Verdict, Window, judge};
+use super::super::may_judge;
+use coach_devices::zwift::trainer::estimated_power;
+
 use super::*;
 
 /// The beginning of the first step with a harder gear.
@@ -156,7 +159,6 @@ async fn a_defect_in_the_program_at_any_moment_leaves_as_every_stop_does() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a defect on the way out ends the program without a word about the plug"]
 async fn a_defect_on_the_way_out_still_says_to_unplug_the_trainer() {
     let mut is_done = false;
     let script = Script {
@@ -179,7 +181,6 @@ async fn a_defect_on_the_way_out_still_says_to_unplug_the_trainer() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: with the link gone it connects again for minutes before it says to unplug"]
 async fn a_link_that_is_gone_with_a_harder_gear_set_is_said_at_once_with_what_to_do() {
     let started = tokio::time::Instant::now();
     let lost = std::rc::Rc::new(std::cell::Cell::new(None));
@@ -260,7 +261,6 @@ async fn a_neutral_gear_that_is_lost_on_the_way_out_is_said() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the neutral gear is told once on the way out, also when it is not read back"]
 async fn a_neutral_gear_that_is_lost_on_the_way_out_is_told_again() {
     let mut is_harder = false;
     let run = run(Script {
@@ -281,7 +281,6 @@ async fn a_neutral_gear_that_is_lost_on_the_way_out_is_told_again() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the way back to neutral after a step is not read back"]
 async fn a_neutral_gear_that_does_not_arrive_after_a_harder_one_is_noticed() {
     let mut is_harder = false;
     let run = run(Script {
@@ -307,7 +306,6 @@ async fn a_neutral_gear_that_does_not_arrive_after_a_harder_one_is_noticed() {
 // What the legs may meet.
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: when the neutral gear itself is the load, the way out writes it again"]
 async fn a_neutral_gear_that_is_too_hard_is_not_what_the_way_out_leaves() {
     // The trainer reckons with twice the gear that it is told: 510 W at 60 rpm.
     let run = run(Script {
@@ -322,7 +320,6 @@ async fn a_neutral_gear_that_is_too_hard_is_not_what_the_way_out_leaves() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a neutral gear that brakes 2.2 times as much as it should is gone on with"]
 async fn no_gear_is_tried_when_neutral_is_far_from_a_light_level_road() {
     // 190 W at 60 rpm where the model says 85.
     let run = run(Script {
@@ -338,7 +335,6 @@ async fn no_gear_is_tried_when_neutral_is_far_from_a_light_level_road() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the way back to neutral is one step, whatever the trainer makes of it"]
 async fn the_way_back_to_neutral_does_not_come_all_at_once() {
     // A trainer that follows only from the second ratio on, and believes in another real gear:
     // the first ride at neutral says nothing of what neutral will be.
@@ -361,7 +357,8 @@ async fn the_way_back_to_neutral_does_not_come_all_at_once() {
 
 #[tokio::test(start_paused = true)]
 async fn on_a_trainer_that_does_as_it_is_told_no_order_brings_more_than_eighty_watts() {
-    for (gear, incline_check) in [(30_000, true), (FIFTY_ON_14, true)] {
+    // On 50 by 14 no harder gear is tried: less comes than on 42 by 14.
+    for (gear, incline_check, least) in [(30_000, true, 30.0), (FIFTY_ON_14, true, 30.0)] {
         let run = run(Script {
             gear,
             incline_check,
@@ -370,12 +367,11 @@ async fn on_a_trainer_that_does_as_it_is_told_no_order_brings_more_than_eighty_w
         .await;
         assert_eq!(run.result, Ok(()));
         let rise = run.largest_rise();
-        assert!((50.0..=85.0).contains(&rise), "{gear}: {rise:.0} W");
+        assert!((least..=85.0).contains(&rise), "{gear}: {rise:.0} W");
     }
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a gear is written although the power meter has said nothing for eight seconds"]
 async fn no_harder_gear_is_written_while_the_power_is_not_heard() {
     let mut is_harder = false;
     let run = run(Script {
@@ -393,7 +389,6 @@ async fn no_harder_gear_is_written_while_the_power_is_not_heard() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a harder gear is written at any cadence: 200 W are passed at 78 rpm"]
 async fn no_harder_gear_is_written_to_legs_that_turn_much_faster_than_asked() {
     let run = run(Script {
         react: at(STEP_6A, |sim| sim.set_cadence(78.0)),
@@ -404,7 +399,6 @@ async fn no_harder_gear_is_written_to_legs_that_turn_much_faster_than_asked() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: what is typed while a step runs is not heard until the step is over"]
 async fn a_q_typed_while_a_gear_is_set_leaves_at_once() {
     let typed = Rc::new(std::cell::Cell::new(false));
     let run = run(Script {
@@ -466,7 +460,6 @@ fn what_the_stop_rules_let_pass_is_known() {
 // What it says.
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: with 50 teeth on 14 the harder gear is the neutral one, and is judged"]
 async fn a_harder_gear_that_is_none_is_not_said_to_have_done_nothing() {
     let run = run(Script {
         gear: FIFTY_ON_14,
@@ -480,7 +473,6 @@ async fn a_harder_gear_that_is_none_is_not_said_to_have_done_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a slope that brakes twice as much is said to follow like the right one"]
 async fn a_slope_that_brakes_twice_as_much_is_told_from_the_right_one() {
     let mut said = Vec::new();
     for factor in [1.0, 2.0] {
@@ -575,6 +567,7 @@ fn count(
     wanted: Verdict,
 ) -> usize {
     let mut chance = Chance(7);
+    let road = |rpm: f64| estimated_power(3.0, rpm, 83.0, 0.0);
     (0..1000)
         .filter(|_| {
             let mut cadence = || 60.0 + chance.spread(wander);
@@ -582,7 +575,7 @@ fn count(
             let before = stretch(&mut chance, 8, at_60, before, scatter);
             let during = stretch(&mut chance, 25, with_it, during, scatter);
             let after = stretch(&mut chance, 25, at_60, after, scatter);
-            judge(&before, &during, &after, expected) == wanted
+            judge(&before, &during, &after, expected, &road).verdict == wanted
         })
         .count()
 }
@@ -599,7 +592,6 @@ fn an_easier_gear_that_is_ignored_is_hardly_ever_said_to_be_followed() {
 }
 
 #[test]
-#[ignore = "open: three more turns of the cranks a minute are taken for a harder gear every second time"]
 fn a_harder_gear_that_is_ignored_is_hardly_ever_said_to_be_followed() {
     for (expected, step) in [(0.27, "6a"), (0.48, "6b")] {
         let count = count(85.0, 85.0, expected, 1.0, 3.0, 5.0, Verdict::Followed);
@@ -608,7 +600,6 @@ fn a_harder_gear_that_is_ignored_is_hardly_ever_said_to_be_followed() {
 }
 
 #[test]
-#[ignore = "open: 36 W that scatter by 8 are too uneven for a verdict nearly every time"]
 fn an_easier_gear_that_is_obeyed_is_mostly_seen_by_ordinary_legs() {
     let count = count(85.0, 36.0, -0.57, 1.0, 0.0, 8.0, Verdict::Followed);
     assert!(count >= 700, "{count} of 1000");
@@ -617,7 +608,6 @@ fn an_easier_gear_that_is_obeyed_is_mostly_seen_by_ordinary_legs() {
 // What it hears, and writes down.
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a trainer that sends a message of an unknown kind every second gets no easier gear"]
 async fn a_message_that_was_heard_all_along_does_not_end_the_first_gear() {
     let run = run(Script {
         react: at("Step 1", |sim| {
@@ -659,7 +649,6 @@ async fn the_log_alone_tells_every_order_with_its_time_and_the_power_of_every_se
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the log does not say what was taken for neutral and why, nor the date"]
 async fn the_log_alone_tells_what_was_taken_for_neutral_and_why() {
     let run = run(Script::default()).await;
     let neutral = run.entries("neutral");
@@ -669,4 +658,299 @@ async fn the_log_alone_tells_what_was_taken_for_neutral_and_why() {
             .any(|e| e["ratio"] == 3.0 && e["from"].is_string())
     );
     assert!(run.entries("start")[0]["unix_s"].is_u64());
+    let utc = run.entries("start")[0]["utc"].as_str().unwrap().to_owned();
+    assert!(utc.ends_with('Z') && utc.contains('T'), "{utc}");
+}
+
+// The judge, with the review's synthetic noise: scatter in watts, and a cadence of its own in
+// each stretch (`wander`), to which the legs may add while the gear is set.
+
+/// The steps of the trial: what neutral takes, what the step takes, the share between them.
+const STEPS: [(f64, f64, f64); 3] = [
+    (85.0, 36.0, -0.57),
+    (85.0, 108.0, 0.27),
+    (85.0, 126.0, 0.48),
+];
+
+#[test]
+fn a_trainer_that_ignores_the_gear_is_not_said_to_follow_it_when_the_cadence_drifts() {
+    for (at_60, _, expected) in STEPS {
+        for scatter in [5.0, 8.0, 12.0] {
+            for wander in [0.5, 1.0, 2.0, 3.0] {
+                for legs in [-5.0, -3.0, 0.0, 3.0, 5.0] {
+                    let followed = count(
+                        at_60,
+                        at_60,
+                        expected,
+                        wander,
+                        legs,
+                        scatter,
+                        Verdict::Followed,
+                    );
+                    assert!(
+                        followed <= 3,
+                        "{expected} {scatter} {wander} {legs}: {followed}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_trainer_that_obeys_is_mostly_seen_to_by_ordinary_legs() {
+    for (at_60, with_it, expected) in STEPS {
+        for scatter in [2.0, 5.0, 8.0] {
+            let followed = count(
+                at_60,
+                with_it,
+                expected,
+                1.0,
+                0.0,
+                scatter,
+                Verdict::Followed,
+            );
+            assert!(followed >= 990, "{expected} {scatter}: {followed}");
+        }
+    }
+}
+
+#[test]
+fn a_real_effect_is_never_called_nothing() {
+    for (at_60, with_it, expected) in STEPS {
+        for scatter in [2.0, 8.0, 20.0] {
+            for wander in [1.0, 2.0] {
+                let verdict = Verdict::Unchanged;
+                let nothing = count(at_60, with_it, expected, wander, 0.0, scatter, verdict);
+                assert_eq!(nothing, 0, "{expected} {scatter} {wander}");
+            }
+        }
+    }
+}
+
+// The cures, further.
+
+/// No ratio that reaches the trainer is more than a tenth of neutral above the one that
+/// reached it before. A lost write never reaches it, so this holds against the trainer's
+/// side, not against what the tool meant to send.
+fn assert_climbs_in_tenths(run: &Run, when: &str) {
+    let ratios = run.ratios();
+    // The first is the neutral gear.
+    let tenth = 0.1 * ratios.first().copied().unwrap_or_default();
+    for pair in ratios.windows(2) {
+        assert!(pair[1] - pair[0] <= tenth + 2e-4, "{when}: {ratios:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_write_of_the_trial_raises_the_ratio_by_more_than_a_tenth_of_neutral() {
+    let behaviours = [
+        OwnGears::Obeys,
+        OwnGears::Ignores,
+        OwnGears::FallsSilent,
+        OwnGears::Drops,
+        OwnGears::ObeysFromTheSecond,
+    ];
+    let variations = [None, Some(Variation::A), Some(Variation::C)];
+    for behaviour in behaviours {
+        for gear in [30_000, FIFTY_ON_14] {
+            for variation in variations {
+                let run = run(Script {
+                    behaviour: Some(behaviour),
+                    gear,
+                    variation,
+                    incline_check: true,
+                    ..Script::default()
+                })
+                .await;
+                assert_climbs_in_tenths(&run, &format!("{behaviour:?} {gear} {variation:?}"));
+            }
+        }
+    }
+    let lines = lines_of_a_trial().await;
+    for number in (1..=lines).step_by(3) {
+        // Writes lost from this line on: the climbs, their retries and the way out.
+        for lost in [1, 2, 4, u32::MAX] {
+            let run = run(Script {
+                react: at_line(number, move |sim, _| sim.lose_vendor_writes(lost)),
+                ..Script::default()
+            })
+            .await;
+            assert_climbs_in_tenths(&run, &format!("{lost} lost at line {number}"));
+        }
+        // And the way out from wherever Ctrl-C or a lost link finds it, with two lost.
+        for is_link in [false, true] {
+            let run = run(Script {
+                react: at_line(number, move |sim, stop| {
+                    if is_link {
+                        sim.drop_link(TRAINER);
+                    } else {
+                        stop.send_replace(true);
+                        sim.lose_vendor_writes(2);
+                    }
+                }),
+                ..Script::default()
+            })
+            .await;
+            assert_climbs_in_tenths(&run, &format!("stopped at line {number}, {is_link}"));
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_way_out_from_an_easier_gear_climbs_to_neutral_in_tenths() {
+    let run = run(Script {
+        react: Box::new(|line, _, stop| {
+            if line.contains(EASIER) {
+                stop.send_replace(true);
+            }
+            agreeable(line)
+        }),
+        ..Script::default()
+    })
+    .await;
+    let ratios = run.ratios();
+    let from = ratios.iter().position(|&r| (r - 2.1).abs() < 1e-6).unwrap();
+    assert_eq!(ratios[from..], [2.1, 2.4, 2.7, 3.0]);
+    run.assert_left();
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_too_much_at_neutral_the_easiest_gear_is_left() {
+    let run = run(Script {
+        react: at("Step 1", |sim| sim.set_own_gear_factor(1.35)),
+        ..Script::default()
+    })
+    .await;
+    let error = run.result.clone().unwrap_err();
+    assert!(error.contains("reckons with another gear"), "{error}");
+    assert_eq!(run.ratios().last(), Some(&0.75), "{:#?}", run.shown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_gear_on_the_way_back_is_written_while_the_cadence_is_off() {
+    let run = run(Script {
+        react: at(EASIER, |sim| sim.set_cadence(80.0)),
+        ..Script::default()
+    })
+    .await;
+    let error = run.result.clone().unwrap_err();
+    assert!(error.contains("no gear could be written"), "{error}");
+    // Nothing between the easier gear and the stop; the way out then climbs.
+    let stopped = run.time_of("stop");
+    let between = run.first_told(2.4).unwrap();
+    assert!(between >= stopped, "{between} {stopped}");
+    run.assert_left();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cadence_that_comes_back_lets_the_way_back_go_on() {
+    let run = run(Script {
+        react: Box::new(move |line, sim, _| {
+            if line.contains(EASIER) {
+                sim.set_cadence(80.0);
+            }
+            if line.contains("waiting before the next gear") {
+                sim.set_cadence(judge::CADENCE);
+            }
+            agreeable(line)
+        }),
+        ..Script::default()
+    })
+    .await;
+    assert!(run.says("waiting before the next gear"));
+    assert_eq!(run.result, Ok(()), "{:#?}", run.shown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_neutral_gear_that_was_lost_after_a_step_is_told_again_and_the_trial_goes_on() {
+    let mut is_easier = false;
+    let run = run(Script {
+        react: Box::new(move |line, sim, _| {
+            is_easier |= line.contains(EASIER);
+            if is_easier && line.contains("the gear ratio 3.000") {
+                is_easier = false;
+                sim.lose_vendor_writes(1);
+            }
+            agreeable(line)
+        }),
+        ..Script::default()
+    })
+    .await;
+    assert!(run.says("it is told again"), "{:#?}", run.shown);
+    assert_eq!(run.result, Ok(()), "{:#?}", run.shown);
+    assert_eq!(run.verdict("5"), "the power followed the gear");
+    run.assert_left();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_plug_is_said_before_step_one_and_first_at_a_failure() {
+    let run = run(Script {
+        react: at(EASIER, |sim| sim.mute(PEDALS, true)),
+        ..Script::default()
+    })
+    .await;
+    let line = |text: &str| run.shown.iter().position(|l| l.contains(text)).unwrap();
+    let plug = "STOP PEDALLING, then pull the trainer's plug";
+    assert!(line(plug) < line("Step 1:"));
+    let failure = line("Stopped:");
+    assert!(run.shown[failure - 1].contains(plug), "{:#?}", run.shown);
+    assert!(run.result.clone().unwrap_err().starts_with(plug));
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_a_large_chainring_no_harder_gear_is_tried_or_judged_and_it_is_said_before() {
+    let run = run(Script {
+        gear: FIFTY_ON_14,
+        teeth: Some((50, 14)),
+        incline_check: true,
+        ..Script::default()
+    })
+    .await;
+    assert!(
+        run.says("There is no harder gear to try"),
+        "{:#?}",
+        run.shown
+    );
+    assert!(run.says("--incline-check is best left out"));
+    assert!(run.says("passes 200 W at about"));
+    for step in ["6a", "6b"] {
+        assert_eq!(run.verdict(step), "", "{step}");
+    }
+    assert!(run.ratios().iter().all(|&r| r <= 3.5));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_meter_the_person_is_told_what_that_costs() {
+    let run = run(Script {
+        meter: false,
+        ..Script::default()
+    })
+    .await;
+    assert!(run.says("WITHOUT A POWER METER"));
+}
+
+#[test]
+fn a_real_trainer_is_judged_by_its_own_figures_only_when_that_is_asked_for() {
+    assert!(may_judge(false, false, false).is_err());
+    assert!(may_judge(false, true, false).is_ok());
+    assert!(may_judge(false, false, true).is_ok());
+    assert!(may_judge(true, false, false).is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_slope_check_says_how_far_the_change_is_from_the_models() {
+    let run = run(Script {
+        incline_check: true,
+        react: at("Step 1", |sim| sim.set_own_slope_factor(2.0)),
+        ..Script::default()
+    })
+    .await;
+    let said = run.verdict("8 (+1 %)");
+    assert!(said.contains("times as much as the model says"), "{said}");
+    assert!(run.says("at equal cadence"));
+    let times = run.entries("verdict");
+    let up = times.iter().find(|v| v["step"] == "8 (+1 %)").unwrap();
+    let share = up["change"].as_f64().unwrap() / up["expected_change"].as_f64().unwrap();
+    assert!((1.6..2.4).contains(&share), "{share}");
 }

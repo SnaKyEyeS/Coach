@@ -15,6 +15,11 @@ use super::{ANSWERS, COMMANDS, EVENTS, NEW_SERVICE, SERVICE};
 use crate::transport::{CharacteristicId, Service, WriteKind, uuid16};
 
 /// The smallest and the largest ratio that is ever written, times 10 000.
+///
+/// The largest stays 3.5 although a large chainring is harder (50 on 14 is 3.57, 52 on 14
+/// 3.71): nobody knows what a firmware makes of a ratio, and 3.5 already takes 200 W at
+/// about 71 rpm on a level road. Such a bicycle is told 3.5 as its neutral gear, easier than
+/// its own, and the trial tries no harder one.
 const RATIOS: (u32, u32) = (7_500, 35_000);
 /// The steepest slope that is ever written, up or down, in hundredths of a percent.
 const INCLINE: i32 = 200;

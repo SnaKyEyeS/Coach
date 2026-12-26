@@ -271,6 +271,9 @@ Append here: date, author, decision, why.
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
 - 26.12, engineering: a trainer's own gears (a vendor's unpublished messages) are tried first
   by a development command, `coach gears-probe`, one step for each key press, everything
-  recorded without address or serial number. Limits in the code, the easier gear before any
-  harder one, judged by measured power alone, and a way out that ends in the app's release.
-  No ride uses it, and nothing of it is verified on hardware (`load-safety.md`).
+  recorded without address or serial number. Limits in the code (3.5 stays the hardest ratio,
+  also for a large chainring), the easier gear before any harder one, harder gears in tenths
+  and never unwatched, the easiest gear left if neutral was the load, judged by measured
+  power at equal cadence, and a way out that ends in the app's release. After an independent
+  review and its cures, in simulation only: never run on a trainer, and a second look is due
+  before it is. No ride uses it (`load-safety.md`).
