@@ -50,9 +50,7 @@ Linux. `coach-core` is built at opt-level 2 also in dev (see `Cargo.toml`).
 
 **Unverified**: the shell for a Mac evaluates and all of it is in the public cache
 (2026-12-26), but it has not been entered on a Mac, nor has anything been built in it
-there. The cache did not yet have the Godot of this lock for a Mac that day: until it
-does, `godot/engine.sh` builds it, which takes long, unless a Godot 4.7 is in
-`/Applications`. Before that, the workspace built and `./check` passed on GitHub's Mac runners with
+there. Before that, the workspace built and `./check` passed on GitHub's Mac runners with
 a Rust from rustup. **Nothing has been run on a real Mac**: no window, no Bluetooth, no
 trainer. Note here what turns out otherwise.
 

@@ -201,7 +201,9 @@ Append here: date, author, decision, why.
   flake's dev shell. The Rust is no longer pinned to a version newer than nixpkgs' default
   (the pin dated from a front end that has left the tree, and was why the cache lacked
   clippy): it is nixpkgs' own, which the cache has whole for both systems, and moves with
-  the lock. The lock moved to nixpkgs of 24.12 with it (Rust 1.100.1, Godot 4.7.2). This replaces the entry above. The shell for a Mac is unverified until it has
+  the lock. The lock stays at nixpkgs of 16.12 (Rust 1.99.1, Godot 4.7.2): for the one of
+  24.12 the cache had no Godot for a Mac yet. A lock is moved only to a nixpkgs whose
+  shell and Godot the cache has for both systems (`nix build --dry-run` says so). This replaces the entry above. The shell for a Mac is unverified until it has
   been entered on one.
 - 26.12, engineering: tests ask `ps` and `getsid`, never `/proc`, so that they run on a Mac;
   a test that can only be for one system says so at its head.
