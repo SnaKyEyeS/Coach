@@ -141,6 +141,7 @@ fn every_kind_of_record_is_kept_changed_and_deleted() {
         remote_id: remote_id.map(str::to_owned),
         content_hash: None,
         last_sync: None,
+        told: None,
         pending: None,
         last_error: None,
     };
@@ -366,6 +367,7 @@ fn what_waits_for_a_platform_comes_longest_first() {
         remote_id: None,
         content_hash: None,
         last_sync: None,
+        told: None,
         pending: waits_s.map(|seconds| PendingOperation {
             operation: SyncOperation::Push,
             since: bench.now() - jiff::SignedDuration::from_millis(seconds * 1000 + 500),
