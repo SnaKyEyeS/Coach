@@ -554,20 +554,66 @@ fn a_wheel_that_is_held_from_beside_it_is_no_sound_state() {
         assert_eq!(hold.is_sound(2, lane), is_sound, "{sits:?}");
     }
     // Nor is he told what nobody can take.
+    let told = Told {
+        steady_w: 160.0,
+        gaining_w: -90.0,
+        lacking_w: 50.0,
+        wheel_speed: SPEED,
+    };
     for (told, is_sound) in [
-        ((160.0, -90.0, 6.0), true),
-        ((-1.0, 0.0, 6.0), false),
-        ((160.0, 1e7, 6.0), false),
-        ((160.0, -1e7, 6.0), false),
-        ((160.0, 0.0, 60.0), false),
+        (told, true),
+        (
+            Told {
+                steady_w: -1.0,
+                ..told
+            },
+            false,
+        ),
+        (
+            Told {
+                gaining_w: 1e7,
+                ..told
+            },
+            false,
+        ),
+        (
+            Told {
+                gaining_w: -1e7,
+                ..told
+            },
+            false,
+        ),
+        (
+            Told {
+                lacking_w: -1.0,
+                ..told
+            },
+            false,
+        ),
+        (
+            Told {
+                lacking_w: 1e7,
+                ..told
+            },
+            false,
+        ),
+        (
+            Told {
+                wheel_speed: -1.0,
+                ..told
+            },
+            false,
+        ),
+        (
+            Told {
+                wheel_speed: 1e4,
+                ..told
+            },
+            false,
+        ),
     ] {
-        let (steady_w, changing_w, followed_s) = told;
         let hold = Hold {
-            told: Some(Told {
-                steady_w,
-                changing_w,
-                followed_s,
-            }),
+            told: Some(told),
             ..Hold::new(0.0)
         };
         assert_eq!(hold.is_sound(2, lane), is_sound, "{told:?}");
@@ -619,40 +665,53 @@ fn at_the_start_he_is_told_what_it_takes_to_speed_up_with_the_wheel() {
 /// soon as the other, most of it after 6 s, and not all at once.
 #[test]
 fn he_is_told_of_less_as_soon_as_of_more() {
-    let after = |tenths: u32, changing_w: f64| {
-        let steady = (0..100).fold(None, |told, _| {
-            Some(Told::next(told, BEHIND_W, 0.0, STEP_S))
-        });
+    let after = |tenths: u32, gaining_w: f64| {
+        let steady = Told {
+            steady_w: BEHIND_W,
+            gaining_w: 0.0,
+            lacking_w: 0.0,
+            wheel_speed: SPEED,
+        };
+        let now = Told {
+            gaining_w,
+            ..steady
+        };
         let told = (0..tenths).fold(steady, |told, _| {
-            Some(Told::next(told, BEHIND_W, changing_w, STEP_S))
+            Told::next(Some(told), now, false, TOLD_OVER, STEP_S)
         });
-        told.unwrap().watts() - BEHIND_W
+        told.watts() - BEHIND_W
     };
     for tenths in [10, 30, 60] {
         let (more, less) = (after(tenths, 83.0), after(tenths, -83.0));
         assert!((more + less).abs() < 1e-9, "{more} {less}");
     }
     assert!((15.0..35.0).contains(&after(10, 83.0)));
-    assert!((65.0..80.0).contains(&after(60, 83.0)));
+    assert!((60.0..80.0).contains(&after(60, 83.0)));
 }
 
-/// Whoever is slower than his wheel, with nothing in the account, needs what brings him up to its
-/// speed: from 9.6 to 10 m/s 327 J, in 3 s 109 W more than the wheel takes. With 300 J in it the
-/// push does nearly all of that.
+/// Whoever stays slower than his wheel, with nothing in the account, needs what brings him up to
+/// its speed: from 9.6 to 10 m/s 327 J, in 3 s 109 W more than the 152 W of his own speed. With
+/// 300 J in it the push does nearly all of that. He is told of it over some seconds.
 #[test]
 fn who_is_slower_than_his_wheel_is_told_what_brings_him_back() {
-    for (kept_j, more_w) in [(0.0, 109.0), (300.0, 9.0)] {
+    for (kept_j, takes_w) in [(0.0, 261.0), (300.0, 161.0)] {
         let mut pair = Pair::new(0.8);
         let zero = Metres(0.0);
         let parameters = RidingParameters::default();
-        pair.bike = VirtualBike::moving(parameters, MetresPerSecond(9.6), zero, zero);
-        pair.hold.kept_j = kept_j;
-        pair.step(BEHIND_W);
-        let told_w = pair.hold.told_w();
-        assert!(
-            (told_w - BEHIND_W - more_w).abs() < 10.0,
-            "{kept_j} J: {told_w} W"
-        );
+        let mut told = Vec::new();
+        for _ in 0..200 {
+            // As if something held him back all the time.
+            pair.bike = VirtualBike::moving(parameters, MetresPerSecond(9.6), zero, zero);
+            pair.wheel_m = 0.8 + BICYCLE_LENGTH;
+            pair.hold.kept_j = kept_j;
+            pair.step(BEHIND_W);
+            told.push(pair.hold.told_w());
+        }
+        let last = told[199];
+        assert!((last - takes_w).abs() < 8.0, "{kept_j} J: {last} W");
+        // Never by a leap, and most of it after 6 s.
+        assert!(told.windows(11).all(|w| (w[10] - w[0]).abs() < 30.0));
+        assert!((last - told[60]).abs() < 30.0, "{} W", told[60]);
         assert_eq!(pair.hold.stance(), Stance::Holding);
     }
 }
@@ -692,8 +751,9 @@ fn a_wheel_that_brakes_takes_nothing_and_then_what_its_speed_takes() {
     // The speed is told sooner than the changes of it, so together they may come to less.
     let slowing = Told {
         steady_w: 60.0,
-        changing_w: -150.0,
-        followed_s: 5.0,
+        gaining_w: -150.0,
+        lacking_w: 0.0,
+        wheel_speed: 7.2,
     };
     assert_eq!(slowing.watts(), 0.0);
     assert!((last - 74.0).abs() < 8.0, "{last} W");
@@ -779,4 +839,105 @@ fn a_little_gap_does_not_make_him_change_his_wheel() {
             assert_eq!(hold.wheel, Some(1), "{step}");
         }
     }
+}
+
+/// The second after which he follows the one he sits behind is counted for each of them alone:
+/// somebody else in that place for most of it does not count.
+#[test]
+fn the_time_behind_one_does_not_count_for_the_next() {
+    let mut hold = Hold::new(0.0);
+    for _ in 0..9 {
+        assert_eq!(hold.settled(Some(1), STEP_S), None);
+    }
+    for _ in 0..9 {
+        assert_eq!(hold.settled(Some(2), STEP_S), None);
+    }
+    let after: Vec<_> = (0..3).map(|_| hold.settled(Some(2), STEP_S)).collect();
+    assert_eq!(after.last(), Some(&Some(2)));
+}
+
+/// One who has followed somebody else until now, late in a race, and comes behind a wheel that
+/// goes on at 10 m/s, as fast as he is: what he is told there in its first second, in watts.
+fn told_behind_the_next(gaining_w: f64, lacking_w: f64, wheel_speed: f64) -> Vec<f64> {
+    let mut hold = Hold {
+        wheel: Some(2),
+        kept_j: 300.0,
+        told: Some(Told {
+            steady_w: ALONE_W,
+            gaining_w,
+            lacking_w,
+            wheel_speed,
+        }),
+        ..Hold::new(0.0)
+    };
+    (0..10)
+        .map(|_| {
+            among(&mut hold, 0.0, 6.0, &[(2.5, 0.0)]);
+            assert_eq!(hold.wheel, Some(1));
+            hold.told_w()
+        })
+        .collect()
+}
+
+/// A bunch eases together: with another wheel in it the number goes on from where it was.
+#[test]
+fn another_wheel_of_a_bunch_that_eases_does_not_begin_the_number_anew() {
+    for wheel_speed in [SPEED, SPEED - 0.5, SPEED + 0.5] {
+        let told = told_behind_the_next(-90.0, 0.0, wheel_speed);
+        assert!(told[0] < 170.0, "{wheel_speed} m/s: {} W", told[0]);
+    }
+}
+
+/// Who lets the others by follows none of them before he is within 1.5 m, however long he has
+/// been behind it.
+#[test]
+fn who_falls_back_sits_behind_nobody_further_off() {
+    let mut hold = Hold {
+        stance: Stance::FallingBack,
+        ..Hold::new(0.0)
+    };
+    for step in 0..12 {
+        among(&mut hold, 0.0, 6.0, &[(3.9, 0.0), (-3.0, 0.0)]);
+        assert_eq!(hold.wheel, None, "{step}");
+    }
+}
+
+/// What he lacked to the speed of one who rode away is not what the next wheel takes, nor is what
+/// that one gained as it went. Behind the next, as fast as he is, he reads what its speed takes.
+#[test]
+fn what_he_lacked_to_one_who_rode_away_is_not_asked_for_behind_the_next() {
+    for (gaining_w, lacking_w, wheel_speed) in [
+        (0.0, 800.0, SPEED),
+        (0.0, 800.0, 13.0),
+        (600.0, 300.0, 13.0),
+        (-600.0, 0.0, 7.0),
+    ] {
+        let told = told_behind_the_next(gaining_w, lacking_w, wheel_speed);
+        assert!(
+            told.iter().all(|watts| (150.0..250.0).contains(watts)),
+            "{gaining_w} {lacking_w} {wheel_speed}: {told:?}"
+        );
+    }
+}
+
+/// Somebody 1.7 m/s faster rolls past him into his line, late in a race, and slows down to his
+/// speed in 5 s, as they do who take the front: he is told what comes of it and never by a leap,
+/// and does not read 600 W for a moment.
+#[test]
+fn he_is_not_told_to_leap_after_one_who_rolls_past_and_slows_down() {
+    let mut pair = Pair::new(0.5);
+    pair.seconds = 300.0;
+    pair.wheel_speed = SPEED + 1.7;
+    let told = told_by_the_way(
+        &mut pair,
+        8,
+        |speed| if speed > SPEED { -0.34 } else { 0.0 },
+    );
+    // Neither too much nor nothing at all: 169 W is what it takes in the end.
+    let sound = |watts: &f64| (100.0..350.0).contains(watts);
+    assert!(told.iter().all(sound), "{told:?}");
+    let fastest = told.windows(11).map(|w| (w[10] - w[0]).abs());
+    let fastest = fastest.fold(0.0, f64::max);
+    assert!(fastest < 80.0, "{fastest} W in a second");
+    assert!((-0.1..5.0).contains(&pair.gap()), "{} m", pair.gap());
 }

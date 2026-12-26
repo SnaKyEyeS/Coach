@@ -138,6 +138,10 @@ impl Digest {
 /// what only brings him up to a wheel is not passing it; he follows the one he has been sitting
 /// behind for a second (`Sight::sits_behind`); and bots do not fall back in the first second.
 ///
+/// And later on 2026-12-26, after a review; until then `0x72a4_1195_1c7b_9b1b`. Only the power told
+/// for a wheel is another one (behind a new wheel, and calmer: `Told::next`), and so are the races
+/// of those who give it. Of one who does not look at it every race is what it was.
+///
 /// A simulator that is changed on purpose gives another number, and then the new one belongs
 /// here; a change of the width of roads is no such purpose. The powers and roots are those of the
 /// computer's C library, so another computer may give another number too.
@@ -160,7 +164,7 @@ fn on_an_ordinary_road_sixty_races_are_what_they_were_to_the_last_bit() {
             digest.put(ranked.time_s.unwrap_or(-1.0).to_bits());
         }
     }
-    assert_eq!(digest.0, 0x72a4_1195_1c7b_9b1b, "{:#018x}", digest.0);
+    assert_eq!(digest.0, 0x75cf_9246_a4ca_765b, "{:#018x}", digest.0);
 }
 
 /// A road that says it is 6 m wide is one that says nothing.

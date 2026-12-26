@@ -100,15 +100,18 @@ const USUAL_OVER: f64 = 40.0;
 /// [`SMOOTHED_OVER`] for what the wheel takes.
 const NEED_SMOOTHED_OVER: f64 = 1.5;
 
-/// The part of the number he reads that is for gaining and losing speed is taken together over so
-/// many seconds, as it is what makes the number jump: a wheel pedals and freewheels by turns. Up
-/// and down alike, or the number would be another than what it takes. And where he is slower than
-/// the wheel by now, for whatever reason, it brings him up to its speed in as many.
-const TOLD_OVER: f64 = 3.0;
-/// But over no more than this share of the time that he has followed a wheel by now: at the start
-/// of a race what it takes comes from nothing in a second, and who is told so late loses the row
-/// ahead.
+/// Where he is slower than the wheel by now, for whatever reason, the number he reads brings him up
+/// to its speed in so many seconds.
+const CAUGHT_UP_IN: f64 = 3.0;
+/// The parts of the number that are for gaining and losing speed are taken together over so many
+/// seconds, as they are what makes it jump: a wheel pedals and freewheels by turns. Up and down
+/// alike, or the number would be another than what it takes.
+const TOLD_OVER: f64 = 4.0;
+/// But over no more than this share of the race so far: at its start what it takes comes from
+/// nothing in a second, and who is told so late loses the row ahead.
 const TOLD_SHARE: f64 = 0.5;
+/// Two wheels go together if their speeds differ by less than this, in m/s, as in a bunch.
+const TOGETHER: f64 = 1.0;
 
 /// What the rider on the trainer does about the wheel ahead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,49 +158,61 @@ pub(super) struct Hold {
     line_m: f64,
 }
 
-/// What it takes to do as the wheel does, as he is told it.
+/// What it takes to do as the wheel does, in its parts: at one moment, or as he is told it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Told {
-    /// At its speed, in the air that he has there and on this gradient, in watts ...
+    /// To keep his own speed in the air that he has there and on this gradient, in watts, ...
     steady_w: f64,
-    /// ... and besides for what it gains in speed, below 0 for what it loses, and for what he is
-    /// slower than it.
-    changing_w: f64,
-    /// For how long he has followed a wheel, in seconds, as far as it matters.
-    followed_s: f64,
+    /// ... for what the wheel gains in speed, below 0 for what it loses, ...
+    gaining_w: f64,
+    /// ... and to come up to its speed where he is slower.
+    lacking_w: f64,
+    /// How fast that wheel is, in m/s.
+    wheel_speed: f64,
 }
 
 impl Told {
-    /// The time after which it matters no more how long it was, in seconds.
-    const LONG: f64 = TOLD_OVER / TOLD_SHARE;
-
-    /// A step further, in which the wheel takes this.
-    fn next(before: Option<Self>, steady_w: f64, changing_w: f64, step_s: f64) -> Self {
-        let before = before.unwrap_or(Self {
-            steady_w,
-            changing_w,
-            followed_s: 0.0,
+    /// A step further, in which it takes `now`, taken together over `over_s` seconds.
+    ///
+    /// Behind another wheel (`is_new`) what the last one gained counts on if the two go together,
+    /// for a bunch gains and loses its speed as one; who rides away takes it along. If they do not,
+    /// or there was none, it begins with what the new one gains, but not with what it loses:
+    /// somebody who rolls past him and slows down is still faster than he. What he lacked to the
+    /// speed of the last one is nothing to the next, and begins at nothing.
+    fn next(before: Option<Self>, now: Self, is_new: bool, over_s: f64, step_s: f64) -> Self {
+        let goes_on =
+            |before: &Self| !is_new || (before.wheel_speed - now.wheel_speed).abs() < TOGETHER;
+        let mut before = before.filter(goes_on).unwrap_or(Self {
+            gaining_w: now.gaining_w.max(0.0),
+            lacking_w: 0.0,
+            ..now
         });
-        let followed_s = (before.followed_s + step_s).min(Self::LONG);
+        if is_new {
+            before.lacking_w = 0.0;
+        }
         let step =
             |told: f64, now: f64, over_s: f64| told + (now - told) * (step_s / over_s).min(1.0);
         Self {
-            steady_w: step(before.steady_w, steady_w, SMOOTHED_OVER),
-            changing_w: step(before.changing_w, changing_w, TOLD_SHARE * followed_s),
-            followed_s,
+            steady_w: step(before.steady_w, now.steady_w, SMOOTHED_OVER),
+            gaining_w: step(before.gaining_w, now.gaining_w, over_s),
+            lacking_w: step(before.lacking_w, now.lacking_w, over_s),
+            wheel_speed: now.wheel_speed,
         }
     }
 
     fn watts(&self) -> f64 {
-        (self.steady_w + self.changing_w).max(0.0)
+        (self.steady_w + self.gaining_w + self.lacking_w).max(0.0)
     }
 
     /// Whether it may be so, with no power above `most_w`.
     fn is_sound(&self, most_w: f64) -> bool {
+        // Faster than anything on wheels.
+        const FASTEST: f64 = 1000.0;
         (0.0..=most_w).contains(&self.steady_w)
-            && self.changing_w.abs() <= most_w
-            && (0.0..=Self::LONG).contains(&self.followed_s)
+            && self.gaining_w.abs() <= most_w
+            && (0.0..=most_w).contains(&self.lacking_w)
+            && (0.0..=FASTEST).contains(&self.wheel_speed)
     }
 }
 
@@ -300,9 +315,10 @@ impl Hold {
         }
     }
 
-    /// What it takes to stay on that wheel, in watts, for him to read: to come to its speed and to
-    /// gain and lose as it does, and smoother than what the holding goes by. Never below 0:
-    /// behind a wheel that brakes his legs have nothing to do, and the brakes do the rest.
+    /// What it takes to stay on that wheel, in watts, for him to read and for the estimate of his
+    /// time: to keep his speed, to come to that of the wheel and to gain and lose as it does, and
+    /// smoother than what the holding goes by. Never below 0: behind a wheel that brakes his legs
+    /// have nothing to do, and the brakes do the rest.
     pub(super) fn told_w(&self) -> f64 {
         self.told.map_or(0.0, |told| told.watts())
     }
@@ -427,11 +443,12 @@ impl Hold {
             self.less_s = count(self.less_s, eases, step_s);
             return;
         };
-        let need = |shelter: f64, gaining: f64| {
+        let power_at = |speed: f64, shelter: f64, gaining: f64| {
             let parameters = rolling.parameters;
-            let power = parameters.power_at(wheel.speed, rolling.gradient, shelter, gaining);
+            let power = parameters.power_at(speed, rolling.gradient, shelter, gaining);
             power.max(0.0)
         };
+        let need = |shelter: f64, gaining: f64| power_at(wheel.speed, shelter, gaining);
         let smooth = if is_new {
             1.0
         } else {
@@ -444,16 +461,20 @@ impl Hold {
         self.need_w += (need(rolling.shelter, gaining) - self.need_w) * smooth;
         self.wind_w += (need(0.0, gaining) - self.wind_w) * smooth;
         self.takes_w += (need(rolling.shelter, wheel.gaining) - self.takes_w) * smooth;
-        // What makes the number jump is mostly the wheel's own ups and downs in speed. So these
-        // are told slowly, and the rest at once: he is not to read of a gap too late. Another
-        // wheel begins nothing anew, for a bunch gains and loses its speed together.
-        let steady_w = need(rolling.shelter, 0.0);
         // If he is slower than it, the push brings him back as far as the account goes, and the
         // rest is for his legs. Without this no wheel would be held by the number: whatever he
         // once gave too little or too late would be missing for good.
-        let lacking_w = (rolling.work_to(wheel.speed) - self.kept_j).max(0.0) / TOLD_OVER;
-        let changing_w = need(rolling.shelter, wheel.gaining) - steady_w + lacking_w;
-        self.told = Some(Told::next(self.told, steady_w, changing_w, step_s));
+        let lacking_w = (rolling.work_to(wheel.speed) - self.kept_j).max(0.0) / CAUGHT_UP_IN;
+        let now = Told {
+            // The air takes what it takes at his speed, not at that of the wheel: they are one
+            // behind a wheel that he holds, and it is his own that does not jump.
+            steady_w: power_at(rolling.speed, rolling.shelter, 0.0),
+            gaining_w: need(rolling.shelter, wheel.gaining) - need(rolling.shelter, 0.0),
+            lacking_w,
+            wheel_speed: wheel.speed,
+        };
+        let over_s = TOLD_OVER.min(TOLD_SHARE * (at.now_s + step_s));
+        self.told = Some(Told::next(self.told, now, is_new, over_s, step_s));
         let enough = if self.stance == Stance::Passing {
             (STILL_MORE * self.wind_w).max(self.need_w + AT_LEAST_W / 4.0)
         } else {

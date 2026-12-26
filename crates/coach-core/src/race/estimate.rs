@@ -3,9 +3,11 @@
 //! It is an estimate, and says so wherever it is shown. The race is ridden once beforehand,
 //! with everything in it but him: in his place there is somebody with the legs of a steady bot
 //! of his FTP. He goes at what can be held for the time that is left, a little harder uphill
-//! and easier downhill, and stays on a wheel for as long as his legs give what it takes. He
-//! neither attacks nor sprints, and does not take turns on purpose. A person who races well is
-//! faster, one who has a bad day slower: by how much was not measured on anybody.
+//! and easier downhill, and stays on a wheel for as long as his legs give what it takes. Where
+//! it takes more than he gives for a wheel he gives that most, as a bot does, until the wheel
+//! is out of reach. He neither attacks nor sprints, and does not take turns on purpose. A
+//! person who races well is faster, one who has a bad day slower: by how much was not measured
+//! on anybody.
 
 use core::time::Duration;
 
@@ -52,13 +54,20 @@ pub fn estimate(
         let seconds = time_left(&rider, ftp.as_f64(), left, road.climbing_left(me.along_m));
         let tempo = held_for(ftp.as_f64(), seconds) * by_gradient(me.gradient);
         let most = traits.stays.at(me.gradient) * ftp.as_f64();
-        let wheel = me.wheel.map(|wheel| {
+        let is_fresh = legs.freshness() > SPENT;
+        let power = me.wheel.map_or(tempo, |wheel| {
             let (close, wide) = GAP_M;
-            wheel.power_w + CLOSING_W * (wheel.gap_m.min(wide) - close).max(0.0)
+            let takes = wheel.power_w + CLOSING_W * (wheel.gap_m.min(wide) - close).max(0.0);
+            if takes <= tempo || (takes <= most && is_fresh) {
+                takes
+            } else if is_fresh && wheel.gap_m <= wide {
+                // Nobody sits up for one watt more than he likes to give. If he did, he would lose
+                // speed, and the wheel would take more and more.
+                most
+            } else {
+                tempo
+            }
         });
-        let power = wheel
-            .filter(|power| *power <= tempo || (*power <= most && legs.freshness() > SPENT))
-            .unwrap_or(tempo);
         ridden.advance(legs.ride(power, LOOK), LOOK);
         let ranking = ridden.ranking();
         let home = ranking.iter().find(|one| one.rider == RiderId::Human);
@@ -73,6 +82,7 @@ pub fn estimate(
 mod tests {
     use super::*;
     use crate::race::laps::Laps;
+    use crate::race::plan::{BotPlan, Level};
     use crate::race::presets::{FieldLevel, Preset, Temper};
     use crate::units::{GradePercent, Metres};
 
@@ -125,6 +135,49 @@ mod tests {
         for found in [harder, easier] {
             assert!((0.95..1.08).contains(&(found / alone)), "{found} {alone}");
         }
+        Ok(())
+    }
+
+    /// Among four stronger ones he is home when a bot with his legs is, who starts beside him in
+    /// the same race: on average as near as it was when the number that he goes by hardly followed
+    /// the wheel, 26 s. When it leapt behind every new wheel, and he went back to his own tempo
+    /// whenever it was above the most that he gives, he was 84 s too late.
+    #[test]
+    fn among_a_few_stronger_ones_it_is_what_a_bot_with_his_legs_needs() -> TestResult {
+        let course = Course::from_gradients(&[(Metres(20_000.0), GradePercent(0.0))])?;
+        let preset = Preset {
+            level: FieldLevel::Harder,
+            temper: Temper::Mixed,
+        };
+        let rider = RidingParameters::default();
+        let (races, mut later_s) = (12, 0.0);
+        for seed in 1..=races {
+            let mut plan = preset.plan(4, &Laps::new(&course, 1), seed);
+            let race = plan.resolve(Watts(250), 70.0, &course)?;
+            let found = estimate(&race, &course, rider, Watts(250), 70.0, || true);
+            plan.bots.push(BotPlan {
+                name: "Himself".into(),
+                level: Level::PercentRiderFtp(100.0),
+                mass_kg: Some(70.0),
+                style: Style::Steady,
+                orders: Vec::new(),
+            });
+            let himself = RiderId::at(plan.bots.len());
+            let race = plan.resolve(Watts(250), 70.0, &course)?;
+            // The person himself stays at the start.
+            let mut ridden = Race::new(&race, course.clone(), rider);
+            let mut needs = None;
+            while needs.is_none() && ridden.elapsed() < Duration::from_secs(3600) {
+                ridden.advance(Watts(0), LOOK);
+                let ranking = ridden.ranking();
+                let his = ranking.iter().find(|one| one.rider == himself);
+                needs = his.and_then(|one| one.time_s);
+            }
+            later_s += found.ok_or("he does not come home")?.as_secs_f64();
+            later_s -= needs.ok_or("nor does the bot")?;
+        }
+        later_s /= f64::from(races);
+        assert!(later_s.abs() < 26.0, "{later_s} s");
         Ok(())
     }
 

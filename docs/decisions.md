@@ -220,3 +220,19 @@ Append here: date, author, decision, why.
 - 26.12, engineering: **whom the app follows for him** is the one he has been sitting behind for
   a second, in his line with a gap of at most 2.5 m, and else the best wheel within reach. And in
   the first second of a race the bots behind the first row no longer "fall back".
+- 26.12, engineering, on the conditions of a review of the power told for a wheel (it replaces
+  the smoothing of the entry above; whom he follows and the help stay as they are):
+  - **A new wheel.** What he lacked to the speed of the last one is not carried over to the
+    next: it begins at nothing. What the wheel gains or loses goes on where the two go together
+    (less than 1 m/s apart), as in a bunch. Before, he could read 800 W behind a wheel that took
+    none.
+  - **Calmer.** The air is counted at his own speed, not at the wheel's: they are one behind a
+    wheel he holds, and somebody who rolls past to the front no longer makes the number leap.
+    Gains and lacks are smoothed over 4 s (was 3), at the start of the race over half the time
+    so far. The price: behind somebody who sprints away the number is late, and lower than what
+    it takes for longer than before.
+  - **The estimate of a race's time reads this number too.** Its rider gave up a wheel, and went
+    back to his own tempo, as soon as the number was a watt above the most that he gives; then he
+    lost speed and the number rose further. Now he gives that most while the wheel is within 5 m,
+    as a bot does. The estimate has to be within 26 s, on average over a dozen races, of a bot
+    with his legs among four stronger ones over 20 km.
