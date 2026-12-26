@@ -60,9 +60,9 @@ func _next(calendar: Dictionary) -> Control:
 	var buttons := UI.vbox(10)
 	if next:
 		buttons.add_child(UI.button("Ride", "Primary",
-			func() -> void: ride_wanted.emit({"session": next.id}), 46))
-	var free := UI.button("Free ride", "", func() -> void: ride_wanted.emit("free"), 46)
-	var other := UI.button("Another workout", "", func() -> void: workouts_wanted.emit(), 46)
+			func() -> void: ride_wanted.emit({"session": next.id}), Tokens.TARGET_LARGE))
+	var free := UI.button("Free ride", "", func() -> void: ride_wanted.emit("free"), Tokens.TARGET_LARGE)
+	var other := UI.button("Another workout", "", func() -> void: workouts_wanted.emit(), Tokens.TARGET_LARGE)
 	buttons.add_child(UI.flow(10, [UI.expand(other), UI.expand(free)]))
 	parts.append(buttons)
 	return UI.card(heading, parts)
@@ -92,7 +92,7 @@ func _coach(core: CoreProxy, chat: CoachChat, line: Variant) -> Control:
 		undo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		undo.set_meta("focus_key", "undo the coach's change")
 		parts.append(undo)
-	var ask := UI.button("Ask your coach…", "Field", func() -> void: coach_wanted.emit(""), 46)
+	var ask := UI.button("Ask your coach…", "Field", func() -> void: coach_wanted.emit(""), Tokens.TARGET_LARGE)
 	ask.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	ask.mouse_default_cursor_shape = Control.CURSOR_IBEAM
 	var arrow := UI.label("→")

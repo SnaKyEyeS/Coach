@@ -202,7 +202,7 @@ func _begin(preparation: Dictionary) -> Control:
 		# What is missing says it already: the reason may be all of that in one.
 		if reason != null and preparation.get("missing", []).is_empty() and not reason in preparation.get("remarks", []):
 			box.add_child(UI.paragraph(str(reason), "", 1.45))
-	var start := UI.button(label, "Primary", func() -> void: core.act("start_ride"), 56)
+	var start := UI.button(label, "Primary", func() -> void: core.act("start_ride"), Tokens.TARGET_MAIN)
 	start.set_meta("focus_key", "Start")
 	start.add_theme_font_size_override("font_size", 18)
 	for state in ["normal", "hover", "pressed", "disabled"]:
