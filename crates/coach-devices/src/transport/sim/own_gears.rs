@@ -24,6 +24,9 @@ pub enum OwnGears {
     Drops,
     /// It reads every ratio back, and the resistance follows only from the second one on.
     ObeysFromTheSecond,
+    /// It takes a smaller ratio for a harder gear: right in its real gear, and wrong by as much
+    /// on the other side of it everywhere else.
+    Inverts,
 }
 
 /// The real gear of the simulated trainer times 10 000, 42 on 14.
@@ -222,11 +225,14 @@ impl Vendor {
     fn brake(&self, rider: &mut Rider) {
         let applies = self.stored > 0
             && match self.behaviour {
-                OwnGears::Obeys => true,
+                OwnGears::Obeys | OwnGears::Inverts => true,
                 OwnGears::ObeysFromTheSecond => self.ratios > 1,
                 OwnGears::Ignores | OwnGears::FallsSilent | OwnGears::Drops => false,
             };
-        let (gear, factor) = if applies {
+        let (gear, factor) = if applies && self.behaviour == OwnGears::Inverts {
+            let inverted = f64::from(self.real_gear).powi(2) / f64::from(self.stored);
+            (inverted.round() as u32, self.factor)
+        } else if applies {
             (self.stored, self.factor)
         } else {
             (self.real_gear, 1.0)
