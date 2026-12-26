@@ -220,6 +220,11 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_open_routes()
 		"close_routes":
 			set_area("route_picker", {"worlds": null})
+			# As the core does: a map that is not of the chosen route goes with them.
+			var map: Variant = object_of("route_map").get("map")
+			var chosen: Variant = object_of("preparation").get("chosen_place", {}).get("route_id")
+			if map != null and map.route_id != chosen:
+				set_area("route_map", {"map": null})
 		"choose_route":
 			_choose_route(arguments.world_id, str(arguments.route_id))
 		"open_route_map":

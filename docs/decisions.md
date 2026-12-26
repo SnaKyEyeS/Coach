@@ -284,3 +284,6 @@ Append here: date, author, decision, why.
   the rest of the activity as it was (only they are sent), how it writes a description back
   (one that it changes would be kept as its own), and that a new activity can be read and
   changed as soon as its upload is answered.
+- 26.12, engineering: the picker of routes shows the streets too, and holds the core's one
+  map while it is up. A route's map is asked for only once the choice has rested on it for
+  0.4 s, so that the tile server is asked for nothing that is only passed over.
