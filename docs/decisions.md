@@ -314,3 +314,5 @@ Append here: date, author, decision, why.
 - 26.12, engineering: the picker of routes shows the streets too, and holds the core's one
   map while it is up. A route's map is asked for only once the choice has rested on it for
   0.4 s, so that the tile server is asked for nothing that is only passed over.
+- 26.12, owner: a rolling build of the Mac package after every push to `develop`, as a
+  prerelease, with the licences of what it ships.

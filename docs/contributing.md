@@ -130,6 +130,10 @@ GitHub runs it in the same dev shell, on Linux and on a Mac, for every pull requ
 `develop` and every push to it, and on any branch when asked by hand (Actions, "Run
 workflow"): 20 to 40 minutes. The repository is public, so the runs cost nothing.
 
+Every push to `develop` also publishes the Mac package (`packaging/macos/`) on GitHub, as
+the prerelease `rolling`. A pull request that touches the packaging, `flake.nix` or
+`flake.lock` builds it and publishes nothing (`.github/workflows/rolling.yml`).
+
 A test that asks a real service or a real account is marked `#[ignore]` and stays so.
 
 ## Branches and pull requests
