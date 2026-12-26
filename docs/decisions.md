@@ -271,3 +271,26 @@ Append here: date, author, decision, why.
 - 26.12, owner: the gear that the chain is in on a trainer with virtual gears can be stated
   (chainring and sprocket, in the bicycle's gears), and by default it is learned while riding.
   It is stored with the bicycle (schema 6) and stays when the chainrings or the cassette change.
+- 26.12, engineering, after an independent review of that setting: **what is stated is a first
+  guess of the real gear, never evidence of how fast the wheel can be.**
+  - It passed for known, and the bound on a rising load then took the wheel for 1.2 times as
+    fast as the stated gear makes it, at most. A chainring stated too small was a blow: 562 W in
+    one order with 34 teeth stated for 50, and more than 4000 with the worst statement.
+  - `GearsConfig::is_development_known` is gone. The fastest that the wheel can be is reckoned with
+    the hardest gear a bicycle has (12 m a turn) until the wheel has been ridden, then with 1.2
+    times what the rider's power, or a told speed that it bears out, says of the gear. No part
+    of that is taken from a statement. "Known" means measured.
+  - Three things beside it, which change rides with nothing stated, too: one told speed alone
+    is no measure of the wheel, and until the gear is known a told one is taken to be a second
+    old; what a brake takes by itself no longer makes a gear seem harder; the gear is learned
+    from 30 rpm on, not from 50, for under a load that is far too heavy he turns just less.
+  - In simulation, of 4,536 cells (nine statements, six bicycles, seven scenes, twelve trainers)
+    none is worse than the same with nothing stated, by more than two such rides differ
+    anyhow (before: 1,025). The largest order after a start or a pause is 67 W, over hills 100
+    W, and 148 at 5 kg, where it is 130 with nothing stated.
+    Rides with nothing stated: of 7,466 scenes without a told speed 13 have an order above
+    100 W (93 before); with one the longest time against next to nothing is 0.16 s longer on
+    average. Six of 34,810 scenes leave their limits (two before), in ways that were known.
+    Workouts and real gears are as they were.
+  - Left out: refusing statements in the core. What nobody has on a trainer (below 4.2 m or
+    above 8.4 m a turn) is worth a question on the screen, for the feel and not for the legs.

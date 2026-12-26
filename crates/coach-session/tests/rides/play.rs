@@ -262,7 +262,6 @@ fn gears(said: Option<f64>) -> GearsConfig {
     let usual = GearsConfig::default();
     GearsConfig {
         development: said.unwrap_or(usual.development),
-        is_development_known: said.is_some(),
         ..usual
     }
 }

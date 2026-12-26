@@ -1,14 +1,18 @@
 //! Rides in which the rider has stated the one gear that his chain is really in, chainring and sprocket, right
 //! or wrong: from a review of 2026-12-26. A gear that is thought to be easier than it is makes every load too
-//! heavy, and the wheel faster than it is taken for; one that is thought to be harder makes them too light.
+//! heavy, and the wheel faster than it is taken for; one that is thought to be harder makes them too light. What
+//! is stated is a first guess and no proof: [`sweep`] has every statement against every bicycle.
 
-use coach_devices::transport::sim::Speedometer;
+use coach_core::sample::Capability::Cadence;
+use coach_devices::transport::sim::{PEDALS, Speedometer, TRAINER};
 use coach_session::RideCommand::{Pause, Resume};
 
 use super::play::{Kind, Trip, play, play_all};
 use super::scene::Do;
 use super::second::over_hills;
 use super::{TELLS, press, worst};
+
+mod sweep;
 
 /// Metres in a turn: 34, 40 and 50 teeth on a sprocket of 14.
 const SMALL: f64 = 5.1;
@@ -134,12 +138,11 @@ fn a_workout_does_not_ask_for_the_gear() {
     }
 }
 
-/// 34 teeth stated and 50 real. The wheel is half as fast again as it is taken for, and what was stated passes
-/// for known: the load is made safe for a wheel that is a fifth faster at most. Down a hill, where it is much
-/// wind on a steep descent, all of it is there in one order. A light wheel that has stood is not believed for
-/// a while, so it happens also on a trainer that tells its speed.
+/// 34 teeth stated and 50 real. The wheel is half as fast again as it is taken for. What was stated once passed
+/// for known, and the load was made safe for a wheel that is a fifth faster at most: down a hill, where it is
+/// much wind on a steep descent, all of it was there in one order, 562 W without a told speed. A light wheel
+/// that has stood is not believed for a while, so with one it was still 380 to 544 after a pause.
 #[test]
-#[ignore = "open: 562 W in one order without a told speed; with one 380 to 544 after a pause, on light wheels"]
 fn a_chainring_stated_too_small_is_no_blow() {
     for flywheel in [62.0, 20.0, 10.0] {
         for slope in [0.0, -4.0, -7.0] {
@@ -147,7 +150,7 @@ fn a_chainring_stated_too_small_is_no_blow() {
             let pauses: Vec<Trip> = trips.iter().cloned().map(with_a_pause).collect();
             for trips in [told(&trips, None), pauses] {
                 let worst = worst(&trips, 0.0);
-                assert!(worst.one.0 < 170.0, "{flywheel} kg, {slope} %: {worst}");
+                assert!(worst.one.0 < 75.0, "{flywheel} kg, {slope} %: {worst}");
             }
         }
     }
@@ -155,22 +158,56 @@ fn a_chainring_stated_too_small_is_no_blow() {
 
 /// The first speed that a trainer tells, a second late: his legs were as fast by then as the wheel was a second
 /// before, so the two agree on a gear that is not the real one. And from one reading nobody knows how fast it
-/// gains speed.
+/// gains speed: 541 W in one order, the second of a ride that begins down a hill.
 #[test]
-#[ignore = "open: 541 W in one order, the second of a ride that begins down a hill, at 10 kg"]
 fn a_first_speed_that_comes_late_proves_no_gear() {
     for slope in [0.0, -4.0, -7.0] {
         let trips = told(&starts(slope, 10.0, Some(SMALL), LARGE), LATE);
         let worst = worst(&trips, 0.0);
-        assert!(worst.one.0 < 170.0, "{slope} %: {worst}");
+        assert!(worst.one.0 < 75.0, "{slope} %: {worst}");
     }
 }
 
-/// 34 teeth stated and 50 real, on the level, on a trainer that tells its speed. In a hard gear the load is so heavy that he turns
-/// the cranks less than 50 times a minute, and nothing is learned from that: it stays 2.6 times what it should be
-/// until he shifts down.
+/// The same with 34 on 17 stated and 50 on 11 real, orders that follow each other: each is told for a wheel of a
+/// second ago, and a light one gains some m/s in that time. Together they were 200 W within a second, and 446 with
+/// 20 on 60 stated. Until the real gear is known a told speed is taken to be late.
 #[test]
-#[ignore = "open: 176 of 180 s with 2.6 times the load, below 50 rpm"]
+fn a_speed_that_comes_late_is_no_blow_within_a_second() {
+    for (flywheel, said) in [(20.0, 4.2), (10.0, 4.2), (10.0, 2.0)] {
+        let trips = told(&starts(-4.0, flywheel, Some(said), 9.545), LATE);
+        let worst = worst(&trips, 0.0);
+        assert!(worst.sec.0 < 125.0, "{flywheel} kg, {said} m said: {worst}");
+    }
+}
+
+/// Nobody tells the cadence any more, and no speed either: the wheel goes on from what the legs said last, and that
+/// is up to the gear that was stated.
+#[test]
+fn a_cadence_that_is_missing_does_not_make_a_stated_gear_true() {
+    for flywheel in [62.0, 20.0, 10.0] {
+        for slope in [0.0, -4.0] {
+            let mut trips = Vec::new();
+            for silent in [4.0, 7.0, 10.0] {
+                for mut trip in told(&starts(slope, flywheel, Some(4.2), 9.545), None) {
+                    let hush = |quiet| [TRAINER, PEDALS].map(|name| Do::Hush(name, Cadence, quiet));
+                    trip.acts = hush(true).map(|what| (silent, what)).to_vec();
+                    trip.acts
+                        .extend(hush(false).map(|what| (silent + 12.0, what)));
+                    trip.seconds = 40.0;
+                    trips.push(trip);
+                }
+            }
+            let worst = worst(&trips, 0.0);
+            let of = format!("{flywheel} kg, {slope} %: {worst}");
+            assert!(worst.one.0 < 75.0 && worst.sec.0 < 125.0, "{of}");
+        }
+    }
+}
+
+/// 34 teeth stated and 50 real, on the level, on a trainer that tells its speed. In a hard gear the load is so
+/// heavy that he turns the cranks less than 50 times a minute. As long as nothing was learned from that it stayed
+/// 2.6 times what it should be until he shifted down.
+#[test]
 fn a_gear_stated_too_easy_is_put_right_while_he_grinds() {
     let trips = starts(0.0, 62.0, Some(SMALL), LARGE);
     for (seen, _) in play_all(&trips) {

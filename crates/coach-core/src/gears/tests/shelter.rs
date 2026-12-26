@@ -119,8 +119,9 @@ fn a_coast_without_a_change_holds_nothing_back() {
             }
             roads.push(road_after(&mut gears, second * 1000, shelter, rests));
         }
-        // Once a trainer that tells nothing has been ridden for some seconds.
-        roads.split_off(15)
+        // Once a trainer that tells nothing has been ridden for some seconds: that his gear is no harder
+        // than it is taken for shows only from the load on, when that is whole.
+        roads.split_off(20)
     };
     for shelter in [0.0, 0.35] {
         assert_eq!(ride(true, shelter), ride(false, shelter));

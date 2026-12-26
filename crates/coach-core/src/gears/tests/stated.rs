@@ -1,5 +1,6 @@
 //! The real gear as the rider states it, chainring and sprocket: right, or wrong. What is learned of it then,
-//! from a review of 2026-12-26. That a wrong one can be a blow is in `coach-session/tests/rides/stated.rs`.
+//! from a review of 2026-12-26, and that it says nothing of how fast the wheel can be. What that comes to in
+//! watts is in `coach-session/tests/rides/stated.rs`.
 
 use super::super::measured::{Development, Driven};
 use super::learning::{Told, learned_on, on};
@@ -11,7 +12,6 @@ const STATED: [f64; 5] = [4.2, 5.1, 6.0, 7.5, 7.8];
 fn stated(development: f64) -> GearsConfig {
     GearsConfig {
         development,
-        is_development_known: true,
         ..GearsConfig::default()
     }
 }
@@ -65,10 +65,8 @@ fn a_gear_that_was_stated_wrong_is_put_right() {
 
 /// Where the trainer tells no speed his power is all that speaks against what he has said. Down a hill it is what
 /// the brake takes by itself, which nobody told it to: 40 to 90 W in the simulation, and as much on a KICKR
-/// CORE 2. Over some seconds that is taken for a harder gear. It is a fault of the learning and the same where
-/// nothing was said; but there a right statement was at stake.
+/// CORE 2. Over some seconds that was taken for a harder gear: 34 teeth became 44 (5.1 m, 6.56), for good.
 #[test]
-#[ignore = "open: 34 teeth, stated right, become 44 (5.1 m, 6.56) for good on a trainer that tells no speed"]
 fn what_a_brake_takes_by_itself_is_no_harder_gear() {
     // Turns in a minute, his watts, and the road that the brake had: the end of a descent in a ride over
     // hills.
@@ -98,7 +96,7 @@ fn what_a_brake_takes_by_itself_is_no_harder_gear() {
         (88.0, 239.0, 24.0),
         (87.6, 288.0, 30.7),
     ];
-    let mut development = Development::new(5.1, true);
+    let mut development = Development::new(5.1);
     for (second, (rpm, watts, slope)) in (1..).zip(descent.into_iter().chain(then)) {
         let driven = Driven {
             at: Instant(second * 1000),
@@ -111,4 +109,71 @@ fn what_a_brake_takes_by_itself_is_no_harder_gear() {
         development.is_driven(driven, &trainer());
         assert_eq!(development.metres(), 5.1, "second {second}");
     }
+}
+
+/// Twenty seconds of even riding with so many watts, on a trainer that tells no speed.
+fn ride_with(development: &mut Development, from: u64, watts: f64, slope: f64, wind: f64) {
+    for second in from..from + 20 {
+        let driven = Driven {
+            at: Instant(second * 1000),
+            told: None,
+            turns: 85.0 / 60.0,
+            watts,
+            slope,
+            wind,
+        };
+        development.is_driven(driven, &trainer());
+    }
+}
+
+/// The same on a road that takes so much, with so much of it on the pedals.
+fn ride(development: &mut Development, from: u64, real: f64, share: f64) {
+    let (slope, wind, speed) = (12.0, 0.1, 85.0 / 60.0 * real);
+    let takes = (slope + wind * speed * speed) * speed;
+    ride_with(development, from, share * takes, slope, wind);
+}
+
+/// How fast the wheel can be at most is the same whatever was stated: before anybody has ridden, any bicycle's
+/// hardest gear, and after that what his power says. A chainring stated too small once made every load look safe
+/// that was a blow.
+#[test]
+fn what_was_stated_says_nothing_of_the_fastest_wheel() {
+    let hardest = |development: &Development| development.metres() * development.unsure();
+    // From 20 teeth on 60 to 70 on 9, and nothing.
+    for said in [0.7, 4.2, 5.1, 7.5, 9.5, 16.3] {
+        let mut development = Development::new(said);
+        assert!(hardest(&development) > 11.99, "{said} m");
+        for (n, real) in [7.5, 9.5, 5.1].into_iter().enumerate() {
+            ride(&mut development, 100 * n as u64, real, 1.0);
+            let found = hardest(&development);
+            let of = format!("{said} m said, {real} real: {found:.1}");
+            assert!(found > 1.15 * real, "{of}");
+            // Nor much more than that, or a right statement would be worth nothing.
+            assert!(found < 1.75 * real, "{of}");
+        }
+    }
+}
+
+/// Another app has had the trainer for a while, and he pushed against nothing. That his power was too little for
+/// the road made the gear seem easy: it is not kept against what he shows afterwards.
+#[test]
+fn a_brake_that_was_away_is_forgotten() {
+    for said in [5.1, 7.5] {
+        let mut development = Development::new(said);
+        ride(&mut development, 0, 7.5, 0.2);
+        ride(&mut development, 100, 7.5, 1.0);
+        let found = development.metres() * development.unsure();
+        assert!(found > 1.15 * 7.5, "{said} m said: {found:.1}");
+    }
+}
+
+/// Down a hill the brake takes little but what it takes by itself, and by that any gear could be the real one. What
+/// was known before stays known, or every descent would cost him the load of the next start.
+#[test]
+fn a_descent_takes_back_nothing_that_was_known() {
+    let mut development = Development::new(7.5);
+    ride(&mut development, 0, 7.5, 1.0);
+    let known = development.unsure();
+    ride_with(&mut development, 100, 80.0, -3.0, 0.05);
+    assert!(known < 1.25 && development.unsure() <= known, "{known:.2}");
 }
