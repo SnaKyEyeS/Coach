@@ -17,7 +17,8 @@ use coach_core::race::hold::Stance;
 use coach_core::race::plan::Style;
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::race::result::Ranked;
-use coach_core::race::shelter::BICYCLE_LENGTH;
+use coach_core::race::shelter::{BICYCLE_LENGTH, MOST_BEHIND_ONE};
+use coach_core::race::style::most_of_anybody;
 use coach_core::units::Watts;
 use coach_record::PERSON;
 use coach_record::journal::{RaceEventKind, RaceEventRecord, RaceRankRecord, rider_number};
@@ -242,8 +243,9 @@ pub struct LiveRace {
     pub shelter_percent: f64,
     /// That in words: "sheltered 35 %", "in the wind", "7 % more wind".
     pub shelter_text: String,
-    /// Whether the others save him enough of the drag to speak of.
-    pub is_sheltered: bool,
+    /// How full the bar that shows it is, 0 to 1: empty in the wind and beside another, full
+    /// with what the best place behind one wheel saves, and with more than that in a bunch.
+    pub shelter_fill: f64,
     /// What he does about the wheel ahead.
     pub stance: StanceWord,
     /// The wheel that he holds or is lined up behind; none by himself, and none while he passes
@@ -318,11 +320,16 @@ pub struct LiveWheel {
     pub gap_m: f64,
     /// That in words: "0.8 m".
     pub gap_text: String,
-    /// What the rider has to give to stay there; none unless he is held on it and moving, and
-    /// none once he is home.
+    /// What the rider has to give to stay there; none unless he is held on it and moving, none
+    /// once he is home, and none where it is more than anybody of his level gives (`rides_away`).
     pub hold_power_w: Option<u32>,
     /// That in words: "168 W to hold this wheel".
     pub hold_power_text: Option<String>,
+    /// Whether staying there takes more than a rider with his FTP gives even for a few seconds,
+    /// so that no number is told. Never for a rider without an FTP.
+    pub rides_away: bool,
+    /// That in words, for the number's place: "Rides away".
+    pub rides_away_text: Option<String>,
 }
 
 /// Riders who ride together.
@@ -536,14 +543,36 @@ fn gap_metres(metres: f64) -> String {
     }
 }
 
+/// What the wheel that he holds asks of him.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asked {
+    /// So much.
+    Power(Watts),
+    /// More than a rider with his FTP gives even for a few seconds: that wheel rides away from
+    /// him, and a number would be true and of no use.
+    TooMuch,
+}
+
 /// What it takes to stay on the wheel he holds: only while the race keeps him on it, under way
-/// and not yet home. The card's number and the mark on the zone bar are this one.
-pub(super) fn hold_power(ride: &RideSnapshot, race: &RaceStatus) -> Option<Watts> {
+/// and not yet home.
+pub(super) fn asked(ride: &RideSnapshot, race: &RaceStatus) -> Option<Asked> {
     let is_moving =
         ride.state == RideState::Riding && ride.speed.is_some_and(|speed| speed.0 > 0.0);
     let is_held = is_moving && race.stance == Stance::Holding && race.stage == RaceStage::Racing;
     let wheel = race.wheel.filter(|_| is_held)?;
-    Some(Watts(wheel.power_w.max(0.0).round() as i16))
+    let most = ride.ftp.map(|ftp| most_of_anybody(ftp.as_f64()));
+    Some(match most {
+        Some(most) if wheel.power_w > most => Asked::TooMuch,
+        _ => Asked::Power(Watts(wheel.power_w.max(0.0).round() as i16)),
+    })
+}
+
+/// That as a power, where it is one. The card's number and the mark on the zone bar are this.
+pub(super) fn hold_power(ride: &RideSnapshot, race: &RaceStatus) -> Option<Watts> {
+    match asked(ride, race)? {
+        Asked::Power(watts) => Some(watts),
+        Asked::TooMuch => None,
+    }
 }
 
 /// A time of the race, which is one of riding.
@@ -718,7 +747,9 @@ impl Teller {
         let wheel = wheel.and_then(|wheel| {
             let racer = stands(rider_number(wheel.rider))?;
             let gap_m = wheel.gap_m;
+            let asked = asked(ride, race);
             let watts = hold_power(ride, race).map(|watts| watts.0);
+            let is_away = asked == Some(Asked::TooMuch);
             Some(LiveWheel {
                 rider_id: racer.id.clone(),
                 name: racer.name.clone(),
@@ -726,6 +757,8 @@ impl Teller {
                 gap_text: gap_metres(gap_m),
                 hold_power_w: watts.map(|watts| u32::from(watts.unsigned_abs())),
                 hold_power_text: watts.map(|watts| format!("{watts} W to hold this wheel")),
+                rides_away: is_away,
+                rides_away_text: is_away.then(|| "Rides away".to_owned()),
             })
         });
         let name_tags = match result {
@@ -778,7 +811,7 @@ impl Teller {
             } else {
                 "in the wind".to_owned()
             },
-            is_sheltered: shelter > HARDLY,
+            shelter_fill: (race.shelter / MOST_BEHIND_ONE).clamp(0.0, 1.0),
             stance: match race.stance {
                 Stance::Free => StanceWord::Free,
                 Stance::Holding => StanceWord::Holding,
@@ -966,6 +999,44 @@ mod tests {
         }
     }
 
+    /// A wheel that takes more than anybody of his level gives is said to ride away, with no
+    /// number and no mark; without an FTP nothing is known of his level and the number stays.
+    #[test]
+    fn a_wheel_that_nobody_of_his_level_holds_rides_away() {
+        let held = |power_w: f64, ftp: Option<i16>| {
+            let wheel = WheelView {
+                rider: RiderId::Bot(0),
+                gap_m: 1.5,
+                power_w,
+            };
+            let race = RaceStatus {
+                stance: Stance::Holding,
+                wheel: Some(wheel),
+                ..status()
+            };
+            let ride = RideSnapshot {
+                ftp: ftp.map(Watts),
+                ..at(10)
+            };
+            let live = Teller::new(&self::race()).live(&ride, &race);
+            let wheel = live.wheel.unwrap_or_else(|| unreachable!("he holds one"));
+            (
+                wheel.hold_power_w,
+                wheel.rides_away.then_some(wheel.rides_away_text).flatten(),
+                hold_power(&ride, &race),
+            )
+        };
+        // The best sprinter with 200 W of FTP has 1060 W for 5 s.
+        assert_eq!(
+            held(1060.0, Some(200)),
+            (Some(1060), None, Some(Watts(1060)))
+        );
+        let away = Some("Rides away".to_owned());
+        assert_eq!(held(1061.0, Some(200)), (None, away.clone(), None));
+        assert_eq!(held(2263.0, Some(200)), (None, away, None));
+        assert_eq!(held(2263.0, None), (Some(2263), None, Some(Watts(2263))));
+    }
+
     #[test]
     fn the_shelter_and_the_wheel_in_words() {
         let mut teller = Teller::new(&race());
@@ -1000,6 +1071,7 @@ mod tests {
             held.hold_power_text.as_deref(),
             Some("168 W to hold this wheel")
         );
+        assert_eq!((held.rides_away, held.rides_away_text), (false, None));
         assert_eq!((&*live.lap_text, &*live.rank_text), ("Lap 2 of 3", "3rd"));
         // On his way past there is no wheel to hold. That a wheel is one only while he is
         // behind it, in its line and with a gap, is the race's to say (`coach-core`).
@@ -1188,16 +1260,17 @@ mod tests {
     }
 
     #[test]
-    fn shelter_is_spoken_of_from_where_it_counts() {
-        let is_sheltered = |shelter| {
+    fn the_bar_of_the_shelter_is_full_on_one_wheel_and_empty_in_the_wind() {
+        let fill = |shelter| {
             let race = RaceStatus {
                 shelter,
                 ..status()
             };
-            Teller::new(&self::race()).live(&at(10), &race).is_sheltered
+            Teller::new(&self::race()).live(&at(10), &race).shelter_fill
         };
-        assert!(is_sheltered(0.35) && is_sheltered(0.03));
-        assert!(!is_sheltered(0.02) && !is_sheltered(0.0) && !is_sheltered(-0.07));
+        assert_eq!((fill(0.0), fill(-0.07)), (0.0, 0.0));
+        assert_eq!((fill(0.35), fill(0.6)), (1.0, 1.0));
+        assert!((fill(0.175) - 0.5).abs() < 1e-9);
     }
 
     fn event(time_s: f64, rider: RiderId, kind: EventKind) -> Event {

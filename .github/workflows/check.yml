@@ -80,9 +80,11 @@ jobs:
           COACH_JOBS: "4"
 
   # Does it build and pass on a Mac, without Nix, as a contributor there would have it?
-  # The same gate. A Mac's minutes cost ten times as much, so not on pull requests.
+  # The same gate. A Mac's minutes cost ten times as much, and eight pushes in a day used a
+  # month of them: only when it is asked for by hand (Actions, "Run workflow", on any branch),
+  # as before something that may differ on a Mac lands and before a contributor there begins.
   macos:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mac)
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
     runs-on: macos-latest
     timeout-minutes: 90
     env:

@@ -170,3 +170,39 @@ func test_in_a_low_window_the_rating_is_reached_without_scrolling() -> void:
 		var plot := stage.shell.popover.find_children("*", "Control", true, false).filter(
 			func(node: Node) -> bool: return node is LineChart)
 		equal((plot[0] as LineChart).custom_minimum_size.y, 90.0 if window.y == 720 else 200.0, "the chart's height")
+
+
+## The page before the ride with a test chosen: where the column on the right
+## is, and Start in it.
+func _column_with(stage: Stage, protocol: String, kind_text: String) -> Array[Rect2]:
+	await stage.fixture.send({"choose": {"ride": {"ftp_test": protocol}}})
+	var preparation := stage.fixture.object_of("preparation").duplicate(true)
+	preparation.ride.kind_text = kind_text
+	stage.fixture.set_area("preparation", preparation)
+	stage.shell.go("start")
+	await stage.frames(8)
+	var mode := stage.shell.screen.find_child("Mode", true, false) as Control
+	var column: Node = mode
+	while not column is PreRideColumn:
+		column = column.get_parent()
+	var start: Control = null
+	for button: Button in column.find_children("*", "Button", true, false):
+		if str(button.get_meta("focus_key", "")) == "Start":
+			start = button
+	check((column as Control).get_global_rect().encloses(mode.get_global_rect()), "the mode is inside the column")
+	return [(column as Control).get_global_rect(), start.get_global_rect()]
+
+
+func test_the_column_on_the_right_does_not_move_with_the_test_chosen() -> void:
+	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1920, 1080)]:
+		for zoom: float in [1.0, 1.5]:
+			var stage := await open(window)
+			stage.set_zoom(zoom)
+			# The core's two sentences.
+			var ramp := await _column_with(stage, "ramp", "FTP test: the trainer holds the target")
+			var twenty := await _column_with(stage, "twenty_minutes",
+				"FTP test: the trainer holds the targets, but for your 20 minutes")
+			var at := "at %s and %s" % [window, zoom]
+			equal(twenty[0].position, ramp[0].position, "the column's place " + at)
+			equal(twenty[0].size.x, ramp[0].size.x, "its width " + at)
+			equal(twenty[1], ramp[1], "Start " + at)

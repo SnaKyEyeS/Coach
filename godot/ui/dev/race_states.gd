@@ -20,7 +20,7 @@ static func local_files(replay: ReplayCore) -> void:
 	replay.set_area("chosen_route", shown)
 
 
-## A ride that can be started, as it will be once races can.
+## A ride that can be started, whatever the recording refuses.
 static func can_start(replay: ReplayCore) -> void:
 	var preparation := _of(replay, "preparation")
 	preparation.missing = []

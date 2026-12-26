@@ -117,8 +117,8 @@ func _options(preparation: Dictionary, route: Variant) -> Control:
 	# How the trainer rides a session; a free ride's or a race's page says what it is.
 	var ride: Variant = preparation.get("ride")
 	if not is_free(preparation) and not race:
-		rows.push_front(_option("Mode", UI.label(Format.DASH if ride == null
-			else Format.text(ride, "kind_text", Format.DASH), "Muted")))
+		rows.push_front(_mode(Format.DASH if ride == null
+			else Format.text(ride, "kind_text", Format.DASH), preparation.get("test_page") is Dictionary))
 	rows.append(_road(preparation, route))
 	return UI.card("Options", rows, 10 if race else 14, "Card" if race else "CardRoomy")
 
@@ -130,6 +130,22 @@ func _option(name_of: String, control: Control) -> Control:
 	var row := UI.flow(12, [label, control])
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return row
+
+
+## What makes the ride hard: a sentence of the core, which wraps beside its name
+## so that it never widens the column. On the page of the FTP tests two lines are
+## kept for it, so that nothing under it moves when the other test is taken.
+func _mode(words: String, keeps_two_lines: bool) -> Control:
+	var value := UI.paragraph(words, "Muted", 1.3)
+	value.name = "Mode"
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if keeps_two_lines:
+		value.ready.connect(func() -> void:
+			var high := value.get_theme_font("font").get_height(value.get_theme_font_size("font_size"))
+			value.custom_minimum_size.y = 2.0 * high + value.get_theme_constant("line_spacing"))
+	var label := UI.label("Mode")
+	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(12, [label, value])
 
 
 ## Where to ride: a row for the world and one for the route, each opens its

@@ -3433,10 +3433,11 @@ class LiveRace:
 		get:
 			return raw["shelter_text"]
 
-	## Whether the others save him enough of the drag to speak of.
-	var is_sheltered: bool:
+	## How full the bar that shows it is, 0 to 1: empty in the wind and beside another, full with
+	## what the best place behind one wheel saves, and with more than that in a bunch.
+	var shelter_fill: float:
 		get:
-			return raw["is_sheltered"]
+			return raw["shelter_fill"]
 
 	## What he does about the wheel ahead. A word of `StanceWord`.
 	var stance: String:
@@ -4046,8 +4047,9 @@ class LiveWheel:
 		get:
 			return raw["gap_text"]
 
-	## What the rider has to give to stay there; none unless he is held on it and moving, and none
-	## once he is home. An int, or null.
+	## What the rider has to give to stay there; none unless he is held on it and moving, none once
+	## he is home, and none where it is more than anybody of his level gives (`rides_away`). An int,
+	## or null.
 	var hold_power_w: Variant:
 		get:
 			var value: Variant = raw["hold_power_w"]
@@ -4057,6 +4059,17 @@ class LiveWheel:
 	var hold_power_text: Variant:
 		get:
 			return raw["hold_power_text"]
+
+	## Whether staying there takes more than a rider with his FTP gives even for a few seconds, so
+	## that no number is told. Never for a rider without an FTP.
+	var rides_away: bool:
+		get:
+			return raw["rides_away"]
+
+	## That in words, for the number's place: "Rides away". A text, or null.
+	var rides_away_text: Variant:
+		get:
+			return raw["rides_away_text"]
 
 
 ## The map of a world, drawn for it, in a dark and a light picture of the same land.

@@ -361,27 +361,19 @@ async fn a_race_waits_with_a_reason() {
     app.close().await;
 }
 
-/// The road decides whether it can be raced on for now, up and down alike.
+/// A race is ridden on hills as on the flat road: nothing about the road refuses its start.
 #[tokio::test(start_paused = true)]
-async fn hills_are_refused_in_words() {
+async fn hills_are_raced_on() {
     let bench = ready(3).await;
     let app = &bench.app;
     let hill = json!({"choose_route": {"world_id": "round_hill", "route_id": "main"}});
     send(app, hill).await;
     let start = area(app, "preparation")["start_offer"].clone();
-    let why = start["refused_text"].as_str().unwrap().to_owned();
-    assert!(
-        why.starts_with("Races are ridden on level roads for now"),
-        "{why}"
-    );
-    let refused = try_send(app, json!("start_ride")).await.unwrap_err();
-    assert_eq!(refused.message, why);
-    // The page of the race shows it all the same.
-    assert_eq!(area(app, "race_setup")["race"]["problem_text"], Value::Null);
-    let flat = json!({"choose_route": {"world_id": null, "route_id": "flat"}});
-    send(app, flat).await;
-    let start = area(app, "preparation")["start_offer"].clone();
     assert_eq!(start["refused_text"], Value::Null);
+    assert_eq!(area(app, "race_setup")["race"]["problem_text"], Value::Null);
+    send(app, json!("start_ride")).await;
+    let race = area(app, "live_ride")["ride"]["race"].clone();
+    assert_ne!(race, Value::Null, "the ride on the hill is a race");
     app.close().await;
 }
 
