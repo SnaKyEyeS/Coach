@@ -48,11 +48,9 @@ Linux. `coach-core` is built at opt-level 2 also in dev (see `Cargo.toml`).
 
 ### On a Mac
 
-**Unverified**: the shell for a Mac evaluates and all of it is in the public cache
-(2026-12-26), but it has not been entered on a Mac, nor has anything been built in it
-there. Before that, the workspace built and `./check` passed on GitHub's Mac runners with
-a Rust from rustup. **Nothing has been run on a real Mac**: no window, no Bluetooth, no
-trainer. Note here what turns out otherwise.
+On GitHub's Mac runners (Apple Silicon) the workspace builds in this shell and `./check`
+runs whole (2026-12-26). **Nothing has been run on a real Mac**: no window, no Bluetooth,
+no trainer. Note here what turns out otherwise.
 
 1. **Apple's command-line tools** (git): `xcode-select --install`.
 
@@ -128,9 +126,9 @@ interface's headless tests, the worlds' checks that need no window
 says at the end which failed. `COACH_JOBS` sets the cargo jobs (default 2): heavy parallel
 builds have crashed a development laptop. A first run takes long.
 
-GitHub runs it in the same dev shell: on Linux for every pull request into `develop` and
-every push to it, about 20 minutes, and on a Mac only when somebody asks for it by hand
-(Actions, "Run workflow"), since a Mac's minutes cost ten times as much.
+GitHub runs it in the same dev shell, on Linux and on a Mac, for every pull request into
+`develop` and every push to it, and on any branch when asked by hand (Actions, "Run
+workflow"): 20 to 40 minutes. The repository is public, so the runs cost nothing.
 
 A test that asks a real service or a real account is marked `#[ignore]` and stays so.
 
@@ -141,11 +139,12 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
 - **Every change to `develop` is a pull request**, whoever makes it: the list of merged
   pull requests is the record of what changed and why. Not every pull request needs the
   owner's agent to review it; the load rule below says what must be reviewed.
-- The owner's agent merges pull requests. A contributor's pull request is merged when
-  GitHub's run of the gate is green (and, under the load rule, after its review).
-- The owner's agent's own pull requests are merged on its local run of the same gate, to
-  spare the runners' minutes; GitHub runs the gate again on `develop` after the merge. If
-  that run fails, mending it comes before anything else.
+- The owner's agent merges pull requests. A pull request is merged when GitHub's run of
+  the gate is green, whoever made it (and, under the load rule, after its review). The
+  rule on `develop` asks for the Linux job; a red Mac job is read first, and what it shows
+  is cured or gets an issue.
+- The repository is public: an issue, a pull request, a comment and a run's log are read
+  by anybody. Nothing personal goes there.
 - A pull request says: what changed; what was verified and how; what was **not** verified.
   There is a template.
 - No AI-attribution lines in commits or pull requests.

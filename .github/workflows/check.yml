@@ -10,11 +10,6 @@ on:
   push:
     branches: [develop]
   workflow_dispatch:
-    inputs:
-      mac:
-        description: Also on a Mac (its minutes cost ten times as much)
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -33,9 +28,6 @@ jobs:
   # clippy and rustfmt, the linker, the libraries and the Godot (godot/engine.sh), all from
   # the public binary cache.
   linux:
-    # The owner's agent's own pull requests are merged on its local run of the gate
-    # (docs/contributing.md); this run then comes with the push to develop.
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -56,12 +48,10 @@ jobs:
         env:
           COACH_JOBS: "4"
 
-  # Does it build and pass on a Mac, as a contributor there has it? The same gate in the
-  # same shell. A Mac's minutes cost ten times as much, and eight pushes in a day used a
-  # month of them: only when it is asked for by hand (Actions, "Run workflow", on any branch),
-  # as before something that may differ on a Mac lands and before a contributor there begins.
+  # The same gate in the same shell on a Mac (Apple Silicon), as a contributor there has
+  # it. The rule on develop asks for `linux` only: a runner is no Mac with a screen, and a
+  # red run here is read before a merge, not waited out.
   macos:
-    if: github.event_name == 'workflow_dispatch' && inputs.mac
     runs-on: macos-latest
     timeout-minutes: 90
     steps:

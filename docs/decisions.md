@@ -205,6 +205,11 @@ Append here: date, author, decision, why.
   24.12 the cache had no Godot for a Mac yet. A lock is moved only to a nixpkgs whose
   shell and Godot the cache has for both systems (`nix build --dry-run` says so). This replaces the entry above. The shell for a Mac is unverified until it has
   been entered on one.
+- 26.12, owner: the repository is public, as it is, with its history. So GitHub's runs cost
+  nothing: the gate runs there on Linux and on a Mac for every pull request and every push
+  to `develop`, the owner's agent's pull requests too, and a pull request is merged on
+  that run. This replaces the entries on a private repository, on the Mac job by hand and
+  on the owner's agent's local run.
 - 26.12, engineering: tests ask `ps` and `getsid`, never `/proc`, so that they run on a Mac;
   a test that can only be for one system says so at its head.
 - 26.12, engineering, after a review of the race's screen: every figure and every word of a

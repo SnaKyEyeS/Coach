@@ -128,10 +128,12 @@ func _close_by(how: String, act: Callable) -> void:
 	_picker(stage).select(KWAREMONT)
 	await _rest(stage)
 	equal(_shown(_streets(_picker(stage))), KWAREMONT, how + ": looked at")
+	# What was asked until here depends on the machine: a slow one lets the first choice rest too.
+	stage.fixture.sent.clear()
 	# The page is made anew under it, and neither takes nor closes the map.
 	stage.fixture._choose_power_source("trainer")
 	await _rest(stage)
-	equal(_asked(stage), [KWAREMONT], how + ": the picker holds the map")
+	equal(_asked(stage), [], how + ": the picker holds the map, and nobody asks again")
 	equal(_shown(_streets(_picker(stage))), KWAREMONT, how + ": and keeps it")
 	act.call(stage)
 	await _page_has_its_own(stage, PATERBERG, how)
