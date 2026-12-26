@@ -1,6 +1,6 @@
 //! One scripted GATT server.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use coach_core::codec::ftms::{
@@ -33,6 +33,8 @@ const SHIFTER_SLEEP: Duration = Duration::from_secs(60);
 const SHIFTER_LOCK: Duration = Duration::from_secs(50);
 /// Usual delay between a control point write and its indication.
 const RESPONSE_DELAY: Duration = Duration::from_millis(20);
+/// A speedometer is late by so much at most.
+const LATEST: Duration = Duration::from_secs(5);
 
 const READ: Properties = Properties {
     read: true,
@@ -66,6 +68,8 @@ pub enum Speedometer {
     Stuck(f64),
     /// So many times what it is.
     Times(f64),
+    /// What it was so many seconds ago.
+    Late(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -117,6 +121,8 @@ pub(super) struct Peripheral {
     pub(super) hushed: HashSet<Capability>,
     /// What it makes of the speed of its wheel.
     pub(super) speedometer: Speedometer,
+    /// The true speeds of the last seconds, the latest last.
+    speeds: VecDeque<(Instant, f64)>,
     /// It waits to be paired: it sends nothing and drops the link after this long.
     pub(super) unpaired: Option<Duration>,
     /// The heart rate a trainer has from a strap paired with it.
@@ -216,6 +222,7 @@ impl Peripheral {
             muted: false,
             hushed: HashSet::new(),
             speedometer: Speedometer::Right,
+            speeds: VecDeque::new(),
             unpaired: None,
             relayed: None,
             connected_at: None,
@@ -699,6 +706,7 @@ impl Peripheral {
             }
             return;
         }
+        self.see_the_wheel(rider.wheel_speed());
         if self.muted {
             return;
         }
@@ -710,6 +718,22 @@ impl Peripheral {
         }
     }
 
+    /// Remembers its speed for as long as a speedometer can be late.
+    fn see_the_wheel(&mut self, speed: f64) {
+        let now = Instant::now();
+        self.speeds.push_back((now, speed));
+        self.speeds
+            .retain(|(at, _)| now.duration_since(*at) <= LATEST);
+    }
+
+    /// Its speed so long ago, or as long ago as it is known.
+    fn wheel_before(&self, seconds: usize) -> f64 {
+        let ago = Duration::from_secs(seconds as u64);
+        let then = self.speeds.iter().rev().find(|(at, _)| at.elapsed() >= ago);
+        let then = then.or(self.speeds.front());
+        then.map_or(0.0, |&(_, speed)| speed)
+    }
+
     fn tick_trainer(&mut self, rider: &Rider) {
         let power = (rider.power.round() as i16).saturating_add(self.noise.jitter(3));
         // Speed, cadence and power.
@@ -717,6 +741,7 @@ impl Peripheral {
             Speedometer::Right => rider.wheel_speed(),
             Speedometer::Stuck(speed) => speed,
             Speedometer::Times(times) => rider.wheel_speed() * times,
+            Speedometer::Late(seconds) => self.wheel_before(seconds),
         };
         let speed = (speed * 360.0).round() as u16;
         let cadence = (rider.counted_cadence() * 2.0).round() as u16;

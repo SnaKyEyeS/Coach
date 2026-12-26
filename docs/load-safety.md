@@ -1,7 +1,8 @@
 # The load's safety
 
-For whoever reviews the physics next, and for whoever rides a new build. The state of
-`develop` on 2026-12-25. **All figures are from simulation** unless it says otherwise.
+For whoever reviews the physics next, and for whoever rides a new build. The state after the
+two rounds of 2026-12-26 (the matrix; then a second round after its review). **All figures
+are from simulation** unless it says otherwise.
 
 ## The property
 
@@ -18,23 +19,57 @@ real gears:
 - Nothing more while the legs slow down.
 - What it holds back stays **owed** until given: no pause, shift or new step brings it at
   once. Only when the trainer holds nothing is it a new beginning, and then all is owed.
+- It holds at **every speed that the wheel may have** when the order is there, and not only at
+  the one that is known: a speed was told a second ago, a light flywheel gains much in a
+  second, and where only the cadence tells it the real gear may be another.
 
 Around it:
 
 | Where | What |
 |---|---|
-| `coach-core/src/gears/` | The bound applied to a road in a virtual gear; the calculated wheel used where the trainer's speed is missing or cannot be true |
+| `coach-core/src/gears/mod.rs` | The bound applied to a road in a virtual gear; between which speeds the wheel may be |
+| `coach-core/src/gears/shape.rs` | What a load is made of while it grows: slope first, wind as fast as is safe |
+| `coach-core/src/gears/measured.rs` | What is learned of the trainer: its real gear, and how much its brake is off |
 | `coach-session/src/machine/resistance/direct.rs` | Real gears and levels: slope rises 2 % a second, a brake level 10 % a second, the wind under the watt bound |
 | `coach-session/src/machine/resistance/erg.rs`, `coach-core/src/control/` | ERG: light after an interruption (50 W at most), waits for cadence, grows in a few seconds; eases at low cadence |
 | `coach-core/src/road_load.rs`, `physics.rs` | A shelter is a share of the air drag (`air_left`, one place), -0.07 to 1 |
 | `coach-core/src/trainer.rs` | What is assumed of a trainer, because FTMS does not tell it |
 | `coach-devices/src/control/ftms.rs` | One command at a time, the newest setting waits, restore after a loss, release |
 
-Measured over many events in the simulator, one order adds up to about 75 W and a second up
-to about 121 W, not exactly 60: the speed is told once a second and wind goes in steps.
+Measured in virtual gears on trainers that tell their speed, over 9,500 scenes with two events
+each, on real gears of 2.3 to 10.7 m a turn, at the wheel's true speed:
+
+| Flywheel | The largest order | The most within a second |
+|---|---|---|
+| 35 to 150 kg | 63 W | 119 W |
+| 20 kg | 72 W | 122 W |
+| 10 kg | 104 W | 121 W |
+| 5 kg | 235 W | 235 W |
+| 15 kg, the speed told two seconds late | 133 W (280 in one long ride) | |
+
+That is with a brake that makes what it is told, or less. One that makes 1.3 times as much makes as
+much more of every order, until the power meter has found it out.
 
 ## The rules
 
+- **A load is slope before it is wind.** In a hard gear down a hill the road is much wind on
+  a steep descent, and nothing at all up to some speed: told as that, step by step, several
+  orders bring nothing and then all of it at once when the wheel is a little faster. What
+  cannot be told as wind yet is told as slope. So he has something to push against from the
+  first second, and does not spin out waiting for it.
+- **The real gear is learned from a stretch**, not from a moment: the way of the wheel by the
+  turns of the cranks over 8 to 20 s in which he is about as fast at the end as at the
+  beginning. His power has to bear the told speed out. Where it cannot (a descent, a trainer
+  that tells none) it still says between which gears it is. What the road took is summed from
+  reading to reading and never taken from a mean road: a brake does nothing on a descent, and
+  never pushes. A wheel that runs ahead of soft legs makes the gear seem harder, so a harder
+  one is learned only where he pushes or the brake takes about what he gives. One that is
+  learned too hard down a hill takes all of the load away, and then nothing is left that could
+  put it right.
+- **A trainer is told the same road again after ten seconds**, so that one which another app
+  has taken without a word gets something to refuse.
+- **A trainer is caught lying only after more than two seconds** of the same impossible speed:
+  a wheel that has stood says 0 a little longer than it stands.
 - **The road's pace, both ways.** A slope that begins or ends while the rider pedals
   changes by the road's own pace, 2 % of gradient a second.
 - **Legs that do not drive the wheel have let go.** Then the bound holds at the wheel's
@@ -73,11 +108,16 @@ The simulators: `coach-core/src/gears/sim.rs` (`RoadPlant`, a road trainer with 
 A simulator can be wrong and hide a fault: it has happened here. Change it with the same
 care as the rule.
 
-### The permanent matrix (being written)
+### The permanent matrix
 
-A matrix of events, kinds of gears and the device layer, asserting that the load never
-jumps, so that the machine finds the next case. **In progress on another branch**; not in
-`develop`.
+`coach-session/tests/legs/`: every pair of 59 events through the real session, control and
+simulated trainer, with other riders, roads, trainers, real gears and brakes each time, and a
+judge that shares no code with what it judges. 3,481 scenes run with the tests in about a minute;
+ten times as many on request. It asserts, at the wheel's **true** speed, the most that an order
+and a second may bring; at the speed that could be known, that the bound was kept; that he does
+not push against nothing for long; and that the load is there in the end. **Every allowance is
+one line in one table, with its reason** (`WIDER` in `main.rs`): that table is the list of what
+is known to be open. `coach-session/tests/rides/` holds the rides that a reviewer found beside it.
 
 ## Found and cured, in brief
 
@@ -87,30 +127,41 @@ end (at rest or pedalling softly), after another app let the trainer go, on a sh
 coasting, and when the trainer's wheel speed was missing or wrong. A setting could also
 wait for good for an answer. There are tests for these.
 
+The first cures had a price, which the second round took back: nothing to push against for 5
+to 15 s after a pause down a hill (now 2 to 3, or 4 to 8 on a trainer that tells no speed),
+a first start of 19 s against nothing without a told speed (now 8), and a real gear that a
+person with a small chainring never taught (now 10 to 30 s where the road brakes).
+
 ## Open
 
-- **Virtual gears: power, cadence and speed all silent for about 3.5 s just after a
-  descent ends** (a dropped link at the wrong moment): 577 to 701 W in one order.
-- **Single orders of 212 to 401 W in whole hilly races**, not traced.
+Each with its figure in the table `WIDER` of the matrix.
+
+- **A real gear easier than 50 on 14, and the ride begins down a hill**: the brake has nothing
+  to do there that could bear out what the trainer tells, so the gears stay far too light
+  until the road is level (up to a minute in the matrix). `Bike::on_trainer` would end it; no
+  screen sets it yet.
+- **A trainer that tells no speed**: its real gear is known to some 15 % only, by his power; up
+  to 160 W in one order, 250 with 56 teeth on 11; after a pause it is 4 to 8 s until he has
+  something to push against, and up to 12 until all of the load is back. **Down a steep hill
+  before the gear is known** (he has not yet ridden evenly for ten seconds on a road that
+  brakes) the wheel may be much faster than his cadence says, and it takes up to 27 s until
+  there is a load. And at 56 km/h down 10 % in the hardest gear, where the road is the small
+  difference of two large forces, some 100 W may be missing for as long as it lasts.
+- **A very light flywheel (5 kg)**: up to 235 W in one order when he sprints or nobody has told
+  a cadence. A speed that is told two seconds late: up to 280.
+- **Another app takes the trainer without a word.** With a road it is noticed after ten
+  seconds. With a power target only when the target changes. If the trainer takes orders from
+  anybody although it holds nothing, all of the load is there with the next one: the app
+  could see it by his power, which is far too little for that road. Not built.
+- **A trainer that tells 0.6 of its speed** and brakes for all of it: hundreds of watts in the
+  first twenty seconds. None is known.
 - **Climbs come late with virtual gears**: the load waits while the legs slow, which on a
-  climb they always do. A proposal (wait only below a low cadence, about 75 rpm) is not
-  built.
-- **Real gears**: somebody who gives little right after giving much meets a hill some 10 s
-  later than before. Too little load, not a danger.
-- **The trainer taken for some 15 s while the rider pushes on** against nothing: up to
-  about 200 W in one order for a very strong rider.
-- **A trainer that tells no speed**: the first cadence after a stop at 50 rpm or more, with
-  the wheel running ahead, can bring some 400 W in one order.
-- **A trainer that tells a wrong speed** (say two thirds) while braking for the true one:
-  the wind of a lost wheel can come within a second.
-- **Lighter flywheels** than the measured one: the road's pace is harsher than a road
-  (about 1.8 times at 35 kg, 2.75 at 20 kg).
-- From the last review, not done: a test for a first cadence of 20 and 45 rpm; no "Trainer
-  does not respond" in the first two seconds while the trainer is known to be taken; a full
-  second between the control's putting back and the ride's next step (two orders add up to
-  105 to 121 W); releases and requests after a new link at the slow pace; about 104 W in the
-  first order with real gears after a refusal.
-- Races with climbs are refused at Start because of these.
+  climb they always do: half of a climb of 6 % after a descent of 6 % after some 27 s.
+- **Real gears**: a hill brings up to 330 W in one order at speed, its own 2 % a second. On
+  flywheels under about 55 kg that is harsher than a road (1.8 times at 35 kg, 2.75 at 20).
+- **How much a brake is off** is learned as if the flywheel had 62 kg, and only from stretches
+  with an even load, which a person on a light wheel seldom gives.
+- Races with climbs are refused at Start until hills have been ridden with this.
 
 ## Never checked on real hardware
 
@@ -121,6 +172,7 @@ wait for good for an answer. There are tests for these.
 - Whether it says that another app took control, or takes a second request for control
   well while it holds a load.
 - How soon it tells its speed after a reconnection; whether another trainer tells one.
+- Whether being told the same road again every ten seconds can be felt.
 - Negative slopes, slopes above about 7 %, the trainer's limit, the easiest gears on the
   flat.
 - The resistance-level order of FTMS (its width is not settled).
@@ -134,10 +186,55 @@ wait for good for an answer. There are tests for these.
 4. **With virtual gears, ease on at the foot of a descent**, the more so if a reading has
    just dropped out. Shift one gear at a time while you learn the feel.
 5. After a pause, or when the trainer comes back, start pedalling softly.
-6. On a trainer that nobody has tried: find out whether it tells a speed (in the ride's
-   journal, `speed` samples of the trainer; the development command `coach monitor` should
-   show it too: unverified).
+6. On a trainer that nobody has tried read the next section first.
 7. If the load jumps or does not let go: stop pedalling, pause or end the ride (that
    releases the trainer), and unplug the trainer if it still holds. Between rides there is
    "Release the trainer" in the app.
 8. Report it with the ride's journal, **kept private**: it is personal data.
+
+## The first ride on a trainer nobody has tried
+
+For a trainer other than the one that was measured, above all a lighter one with a single
+sprocket, where every ride is in virtual gears. From simulation, with flywheels of 5 to 20 kg.
+
+**Before**
+
+1. **Close every other app that can hold the trainer**, on every phone, tablet and computer in
+   the room, its maker's app too. One that takes the trainer leaves you without a load, and
+   not every trainer says so.
+2. **Any chainring will do**, if the trainer tells its speed. With 50 or 52 teeth on a sprocket
+   of 14 the gears are right from the start; with 34 or 36 they are far too light for the
+   first 10 to 30 s of steady riding on the level, and right after that. If you can choose,
+   take the large one for the first ride.
+3. **Does it tell its speed?** The page of the devices does not say: it lists "Speed" for every
+   trainer of this kind. A ride's journal does (`speed` samples of the trainer), and the
+   development command `coach monitor`. If you do not know, ride as if it told none: the large
+   chainring, no hard gear downhill.
+4. Choose a level free ride. No hills, no race.
+
+**The first minute**
+
+- The first load is light, about 50 W. All of it is there after 2 to 5 s, or after 6 to 10 if
+  the trainer tells no speed, in steps of about 60 W and never in one blow.
+- Pedal evenly for half a minute on the level before you judge the gears.
+- After a pause, a coast or a lost link there is something to push against after 2 to 4 s and all
+  of the load after some 6; without a told speed after 8 and 12. You may spin faster meanwhile.
+- A light flywheel follows the road faster than a bicycle does: your cadence falls quickly
+  where it gets steeper. Shift down.
+
+**Then** a pause and a resume, some shifts, a gentle climb of 3 % and a gentle descent, in this
+order, and only then hills.
+
+**Stop pedalling, and end the ride**
+
+- if a load comes in one blow;
+- if there is nothing to push against for more than ten seconds on the level, without a word
+  on the screen (half a minute, if another app may have had the trainer);
+- if a gear is still absurdly light or hard after a minute of even pedalling on the level.
+
+Then unplug the trainer if it still holds, and report it with the ride's journal, kept
+private.
+
+**What nobody knows**: how such a trainer behaves with a slope of more than 12 or 15 %, which
+it may not be able to make (the app asks for up to 16); whether it follows a changing wind;
+whether it makes the wind and the rolling resistance that it is told at all.

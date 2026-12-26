@@ -4,8 +4,8 @@
 use coach_devices::control::Load;
 
 use crate::judge::{takes, whole};
-use crate::scene::{Kind, Rider, Scene, Trainer};
-use crate::stage::{DEVELOPMENT, Seen};
+use crate::scene::{Kind, RIDES_ON_AT_MOST, Rider, Scene, Trainer, USUAL_DEVELOPMENT};
+use crate::stage::Seen;
 
 /// Rider and bicycle, and what of his power reaches the road.
 const MASS: f64 = 80.0;
@@ -49,6 +49,7 @@ pub fn into(road: (f32, f32), rider: Rider, trainer: Trainer, kind: Kind) -> Sce
     Scene {
         rider,
         trainer,
+        rides_on: RIDES_ON_AT_MOST,
         ..Scene::quiet(kind, road)
     }
 }
@@ -90,7 +91,7 @@ pub fn look(scene: &Scene, seen: &Seen) -> Option<Climb> {
         .iter()
         .filter(|look| look.at > seen.road_at)
         .collect();
-    let metres = foot.gear.map_or(DEVELOPMENT, |ratio| ratio * 2.136);
+    let metres = foot.gear.map_or(USUAL_DEVELOPMENT, |ratio| ratio * 2.136);
     let long = seen.looks.last()?.at - seen.road_at;
     let road = on_the_road(scene, scene.rider.watts, foot.cadence, metres, long);
     // What the climb adds, at the speed of now: from the load at its foot to all of it.
@@ -102,7 +103,7 @@ pub fn look(scene: &Scene, seen: &Seen) -> Option<Climb> {
     let there = |share: f64| {
         let is_there = ride.iter().skip(2).find(|look| {
             let [low, now, all] =
-                [before, held(look.at), whole(look)].map(|load| takes(load, look.wheel));
+                [before, held(look.at), whole(scene, look)].map(|load| takes(load, look.wheel));
             now - low >= share * (all - low)
         });
         is_there.map(|look| look.at - seen.road_at)

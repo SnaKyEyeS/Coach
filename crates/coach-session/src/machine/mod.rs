@@ -88,6 +88,11 @@ pub use restore::{ResumeError, ResumeFrom, Resumption};
 const USUALLY_ANSWERED_WITHIN: Duration = Duration::from_secs(2);
 /// After a command failed, how long until the next target is given.
 const COMMAND_RETRY_MS: u64 = 2000;
+/// A road that stays as it is is told again after so long. A trainer that another app has taken
+/// without a word holds nothing, and as long as it is told nothing it has nothing to refuse: the rider
+/// would be without a load until the road changes. A power target is not told again: what does not
+/// follow it is seen by the power.
+const TOLD_AGAIN_AFTER: Duration = Duration::from_secs(10);
 /// After the rider starts or resumes by hand, how long pedalling may take to
 /// begin before the timer stops for the lack of it.
 const PEDALLING_GRACE_MS: u64 = 10_000;
@@ -314,6 +319,8 @@ pub struct RideMachine {
     held: Option<Load>,
     /// How many orders the trainer was given.
     orders_given: u64,
+    /// When the last one was given.
+    told_at: Instant,
     /// Since when it has said nothing to them, if one is to be answered.
     waiting_since: Option<Instant>,
     commands_held_until: Instant,
@@ -441,6 +448,7 @@ impl RideMachine {
             taken: None,
             link_back_since: None,
             orders_given: 0,
+            told_at: now,
             waiting_since: None,
             failures: 0,
             step_began: now,
@@ -1048,8 +1056,7 @@ impl RideMachine {
             }
             Reading::Speed(speed) => {
                 if Some(source) == self.trainer {
-                    let is_ridden = self.engine.snapshot().phase == Phase::Running;
-                    self.resistance.trainer_speed(speed, at, is_ridden);
+                    self.resistance.trainer_speed(speed, at);
                 }
             }
             Reading::Balance(_) | Reading::RrIntervals(_) | Reading::Temperature(_) => {}
@@ -1377,7 +1384,7 @@ impl RideMachine {
         };
         let order = match self.resistance.decide(&self.engine, &situation, force) {
             Decision::NotDue => return,
-            Decision::Unchanged => None,
+            Decision::Unchanged => self.told_again(),
             Decision::Tell(order) => Some(order),
         };
         self.record_gears();
@@ -1397,6 +1404,7 @@ impl RideMachine {
                 taken.missed_since.get_or_insert(self.now);
             }
             self.orders_given += 1;
+            self.told_at = self.now;
             self.waiting_since.get_or_insert(self.now);
             self.record(Body::Command(order.into()));
             self.effects.push(Effect::Trainer {
@@ -1410,6 +1418,14 @@ impl RideMachine {
         if let Some(record) = self.resistance.report(sent.is_some()) {
             self.record(Body::Controller(record));
         }
+    }
+
+    /// The order that the trainer has had for long, if it is a road and nothing is known to be amiss.
+    fn told_again(&self) -> Option<Order> {
+        let is_well = self.waiting_since.is_none() && !self.is_trainer_away();
+        let is_long_ago = elapsed(self.told_at, self.now) >= TOLD_AGAIN_AFTER;
+        let road = self.held.filter(|load| matches!(load, Load::Road(_)));
+        road.filter(|_| is_well && is_long_ago).map(Order::Hold)
     }
 
     fn record_gears(&mut self) {

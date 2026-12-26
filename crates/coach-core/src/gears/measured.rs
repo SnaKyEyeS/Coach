@@ -1,30 +1,73 @@
 //! What is not known about a trainer beforehand, measured while it is ridden.
 
-use crate::rise::MOST_OFF;
-use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
+use crate::rise::{DRIVES_WITH, MOST_OFF, drives};
+use crate::trainer::TrainerFigures;
+use crate::units::{Instant, Rpm, Watts};
 
 /// Developments a bicycle on a trainer can have, in metres.
 const PLAUSIBLE: core::ops::RangeInclusive<f64> = 2.0..=14.0;
 /// Below this the speed and the cadence are too coarse to compare.
-const LEAST_CADENCE: f32 = 50.0;
-/// How many readings the development is the median of, and how many it takes at first.
-const READINGS: usize = 15;
-const FIRST_READINGS: usize = 5;
+const LEAST_CADENCE: f64 = 50.0;
+/// The stretch over which the way of the wheel is compared with the turns of the cranks, in
+/// milliseconds. The two are told by two sensors of which one may be a second or two behind, and
+/// nobody turns the cranks evenly: over eight seconds that is a percent or two, if he is about as fast
+/// at its end as at its beginning.
+const STRETCH_MS: core::ops::RangeInclusive<u64> = 8000..=20_000;
+/// So much of his power may have gone into the flywheel in that time, or have come out of it, if it
+/// were the heaviest: its mass is not known. That also tells legs that drive the wheel from those that
+/// turn along while it runs on ahead of them, for then it slows down with nobody to hold it.
+const STORED: f64 = 0.15;
+/// By so many seconds one sensor may be behind the other.
+const BEHIND: f64 = 1.5;
+/// The brake of a trainer makes at least so many times the force of the road that it is told, and at
+/// most.
+const WEAKEST: f64 = 0.7;
+const STRONGEST: f64 = 1.4;
+/// So many times as long as was thought a gear has to seem without that anything bears it out. Some
+/// percent are what two sensors differ by while he gains speed, and down a hill, where nothing puts that
+/// right again, they are all of the load.
+const LONGER: f64 = 1.1;
 /// A difference smaller than this is not worth another road.
 const SAME: f64 = 0.015;
 
+/// How it is at a moment in which the legs turn and push.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Driven {
+    pub(super) at: Instant,
+    /// What the trainer says of its wheel, in m/s; none if it says nothing.
+    pub(super) told: Option<f64>,
+    /// Turns of the cranks in a second, and the power on them.
+    pub(super) turns: f64,
+    pub(super) watts: f64,
+    /// The road that the trainer brakes for: its force in newtons, and what comes to that with the
+    /// square of the speed.
+    pub(super) slope: f64,
+    pub(super) wind: f64,
+}
+
 /// Metres the trainer's wheel goes in a turn of the cranks.
+///
+/// The speed that the trainer tells says it, over a stretch of road. But a trainer may tell a speed that
+/// is not true, and the wind of a gear goes with the cube of it. So the rider's power has to bear it out:
+/// what he gives is what the brake takes at the true speed. Where it does not, or not yet, or where no
+/// speed is told, the power still says how fast the wheel is at most and at least, and so how long the
+/// way of a turn is. That it is much longer than was thought needs no more proof than the speed told and
+/// legs that push: the load is lighter for it, and no wheel is slower than the legs that drive it.
 #[derive(Debug, Clone)]
 pub(super) struct Development {
     metres: f64,
-    readings: Vec<f64>,
+    /// The rider has said so, or his power that it can be this one. Before that it may be any that a
+    /// bicycle has.
+    is_known: bool,
+    stretch: Vec<Driven>,
 }
 
 impl Development {
-    pub(super) fn new(assumed: f64) -> Self {
+    pub(super) fn new(assumed: f64, is_known: bool) -> Self {
         Self {
             metres: assumed.clamp(*PLAUSIBLE.start(), *PLAUSIBLE.end()),
-            readings: Vec::new(),
+            is_known,
+            stretch: Vec::new(),
         }
     }
 
@@ -32,31 +75,198 @@ impl Development {
         self.metres
     }
 
-    /// The trainer's speed at a steady cadence. Whether it is another gear now.
-    pub(super) fn speed(&mut self, speed: MetresPerSecond, cadence: Option<Rpm>) -> bool {
-        let Some(cadence) = cadence.filter(|rpm| rpm.0 >= LEAST_CADENCE) else {
+    pub(super) fn is_known(&self) -> bool {
+        self.is_known
+    }
+
+    /// The legs rest, or nobody knows what they do.
+    pub(super) fn is_not_driven(&mut self) {
+        self.stretch.clear();
+    }
+
+    /// They do. Whether it is another gear now.
+    pub(super) fn is_driven(&mut self, now: Driven, trainer: &TrainerFigures) -> bool {
+        let is_gap = |last: &Driven| now.at.millis_since(last.at) > GAP_MS;
+        if self.stretch.last().is_some_and(is_gap) || now.turns * 60.0 < LEAST_CADENCE {
+            self.stretch.clear();
+        }
+        self.stretch.push(now);
+        self.stretch
+            .retain(|driven| now.at.millis_since(driven.at) <= *STRETCH_MS.end());
+        // The longest that will do.
+        let found = (0..self.stretch.len())
+            .map(|from| &self.stretch[from..])
+            .filter_map(|readings| Stretch::of(readings, self.metres, trainer))
+            .find_map(|stretch| stretch.gear(self.metres, trainer));
+        let Some(metres) = found.filter(|metres| PLAUSIBLE.contains(metres)) else {
             return false;
         };
-        let metres = f64::from(speed.0) * 60.0 / f64::from(cadence.0);
-        if !PLAUSIBLE.contains(&metres) {
-            return false;
-        }
-        if self.readings.len() == READINGS {
-            self.readings.remove(0);
-        }
-        self.readings.push(metres);
-        if self.readings.len() < FIRST_READINGS {
-            return false;
-        }
-        let mut sorted = self.readings.clone();
-        sorted.sort_by(f64::total_cmp);
-        let median = sorted[sorted.len() / 2];
-        let is_new = (median / self.metres - 1.0).abs() > SAME;
+        let is_new = (metres / self.metres - 1.0).abs() > SAME;
+        self.is_known |= !is_new;
         if is_new {
-            self.metres = median;
+            self.metres = metres;
         }
         is_new
     }
+}
+
+impl Driven {
+    /// The force of its road, in a gear of so many metres. A brake cannot push.
+    fn force(&self, metres: f64) -> f64 {
+        let speed = self.turns * metres;
+        (self.slope + self.wind * speed * speed).max(0.0)
+    }
+}
+
+/// What a stretch of road says as a whole.
+struct Stretch<'a> {
+    readings: &'a [Driven],
+    seconds: f64,
+    /// Turns of the cranks in a second, and the power on them, on average.
+    turns: f64,
+    watts: f64,
+    /// Metres in a turn by the speed told, if one was; the middle one of all readings, for the first
+    /// cadence after a stop counts the stop as well.
+    told: Option<f64>,
+    /// By how much the speed told changed from its beginning to its end.
+    changed: f64,
+    /// He pushed all the time so hard that he drove the wheel, whatever the road took: against one that runs
+    /// ahead of him nobody can.
+    is_pushed: bool,
+    /// He did, or the brake took about what he gave. Soft legs on a road that takes nothing may as well
+    /// turn along behind the wheel, and the gear seems harder than it is, though never easier.
+    is_held: bool,
+    /// So many watts of it went into the flywheel, if it is the heaviest, or came out of it.
+    gained: f64,
+    lost: f64,
+}
+
+impl<'a> Stretch<'a> {
+    /// None if it is too short, or he slowed down or stopped pushing in it: then the wheel may have run on
+    /// ahead of him.
+    fn of(readings: &'a [Driven], assumed: f64, trainer: &TrainerFigures) -> Option<Self> {
+        let (first, last) = (readings.first()?, readings.last()?);
+        let millis = last.at.millis_since(first.at);
+        if millis < *STRETCH_MS.start() {
+            return None;
+        }
+        let gears: Option<Vec<f64>> = readings
+            .iter()
+            .map(|now| Some(now.told? / now.turns))
+            .collect();
+        let told_ends = first.told.zip(last.told);
+        let mut stretch = Self {
+            readings,
+            seconds: millis as f64 / 1000.0,
+            turns: mean(readings, |now| now.turns),
+            watts: mean(readings, |now| now.watts),
+            told: gears.map(|mut gears| {
+                gears.sort_by(f64::total_cmp);
+                gears[gears.len() / 2]
+            }),
+            changed: told_ends.map_or(0.0, |(from, to)| (to - from).abs()),
+            is_pushed: readings.iter().all(|now| now.watts >= DRIVES_WITH),
+            is_held: false,
+            gained: 0.0,
+            lost: 0.0,
+        };
+        // By the legs, and by what the trainer says, which may not be true.
+        let metres = assumed.min(stretch.longest((1.0 + STORED) * stretch.watts));
+        let stored = |from: f64, to: f64| {
+            trainer.heaviest_flywheel * (to.powi(2) - from.powi(2)) / 2.0 / stretch.seconds
+        };
+        let by_legs = stored(first.turns * metres, last.turns * metres);
+        let by_wheel = told_ends.map_or(by_legs, |(from, to)| stored(from, to));
+        stretch.gained = by_legs.max(by_wheel).max(0.0);
+        stretch.lost = -by_legs.min(by_wheel).min(0.0);
+        let takes = |now: &Driven| {
+            let speed = now.told.unwrap_or(now.turns * metres);
+            (now.slope + now.wind * speed * speed).max(0.0) * speed
+        };
+        let pushes = |now: &Driven| drives(Watts::rounded(now.watts), takes(now));
+        stretch.is_held = readings
+            .iter()
+            .all(|now| now.watts >= DRIVES_WITH || now.watts <= STRONGEST * takes(now));
+        let is_driven = stretch.watts > 0.0
+            && stretch.lost <= STORED * stretch.watts
+            && readings.iter().all(pushes);
+        is_driven.then_some(stretch)
+    }
+
+    /// What the roads of this stretch take in a gear of so many metres, in watts. From reading to reading
+    /// and not from a mean road: where a level one is followed by a descent the brake takes much on the
+    /// first and nothing on the second, and on one between the two it would do neither.
+    fn takes(&self, metres: f64) -> f64 {
+        mean(self.readings, |now| now.force(metres) * now.turns * metres)
+    }
+
+    /// The gear in which they take so many watts, or one that no bicycle has.
+    fn takes_so_much(&self, watts: f64) -> f64 {
+        let (mut low, mut high) = (0.0, 2.0 * PLAUSIBLE.end());
+        // To a millimetre.
+        for _ in 0..15 {
+            let middle = f64::midpoint(low, high);
+            if self.takes(middle) > watts {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        low
+    }
+
+    /// With so many watts from him it can be no longer one.
+    fn longest(&self, watts: f64) -> f64 {
+        self.takes_so_much(watts / WEAKEST)
+    }
+
+    /// Nor a shorter one.
+    fn shortest(&self, watts: f64) -> f64 {
+        self.takes_so_much(watts / STRONGEST)
+    }
+
+    /// Whether the road brakes in this gear by more than a brake does by itself, which is only roughly
+    /// known.
+    fn brakes(&self, metres: f64, trainer: &TrainerFigures) -> bool {
+        mean(self.readings, |now| now.force(metres)) > trainer.least_force
+    }
+
+    /// The real gear, as far as it can be told: the one that is assumed if it may be that one. None if
+    /// this says nothing.
+    fn gear(&self, assumed: f64, trainer: &TrainerFigures) -> Option<f64> {
+        let behind = self.changed * BEHIND / self.seconds / self.turns;
+        let longer = self.told.map(|told| told - behind);
+        let longer = longer.filter(|metres| self.is_pushed && *metres > LONGER * assumed);
+        if self.gained > STORED * self.watts {
+            // He gains speed: however heavy the wheel is, his legs drive it.
+            return longer;
+        }
+        // Whatever its mass is, the brake has had no less than this, and no more.
+        let (least, most) = (self.watts - self.gained, self.watts + self.lost);
+        let is_borne_out = |told: &f64| {
+            let takes = self.takes(*told);
+            (self.is_held || *told <= assumed)
+                && self.brakes(*told, trainer)
+                && most <= STRONGEST * takes
+                && WEAKEST * takes <= least
+        };
+        if let Some(told) = self.told.filter(is_borne_out) {
+            return Some(told);
+        }
+        let at_most = self.longest(most).max(self.told.unwrap_or(0.0));
+        if at_most < assumed {
+            return Some(at_most);
+        }
+        // One that tells a speed may as well have a strong brake.
+        let shortest = self.shortest(least);
+        let says = self.told.is_none() && self.brakes(shortest, trainer);
+        let at_least = says.then(|| shortest.max(assumed));
+        longer.or(at_least)
+    }
+}
+
+fn mean(readings: &[Driven], of: impl Fn(&Driven) -> f64) -> f64 {
+    readings.iter().map(of).sum::<f64>() / readings.len() as f64
 }
 
 /// How far the trim may go either way.
@@ -66,7 +276,7 @@ const PACE: f64 = 0.01;
 /// Length of a comparison.
 const WINDOW_MS: u64 = 5000;
 const LEAST_SAMPLES: usize = 4;
-/// Longest gap between two readings of one comparison.
+/// Longest gap between two readings of one comparison, and of one stretch.
 const GAP_MS: u64 = 2000;
 /// Largest change of cadence in one.
 const STEADY: f32 = 6.0;
@@ -158,10 +368,14 @@ impl Trim {
             expected,
             at,
         };
-        if self.is_frozen || watts.0 <= 0 || cadence.0 < LEAST_CADENCE || !self.fits(&taken) {
+        if self.is_frozen
+            || watts.0 <= 0
+            || f64::from(cadence.0) < LEAST_CADENCE
+            || !self.fits(&taken)
+        {
             self.window.clear();
         }
-        if self.is_frozen || watts.0 <= 0 || cadence.0 < LEAST_CADENCE {
+        if self.is_frozen || watts.0 <= 0 || f64::from(cadence.0) < LEAST_CADENCE {
             return;
         }
         self.window.push(taken);

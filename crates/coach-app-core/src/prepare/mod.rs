@@ -14,7 +14,7 @@ use coach_core::gears::{GearsConfig, ShiftMode};
 use coach_core::model::settings::{
     AUTO_PAUSE, FTP_TEST, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE, VIRTUAL_GEARS,
 };
-use coach_core::model::{Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
+use coach_core::model::{Bike, Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
 use coach_core::physics::RidingParameters;
 use coach_core::problem::{Problems, Validate as _};
 use coach_core::race::resolve::ResolvedRace;
@@ -968,10 +968,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         config.riding = bike.data.riding_parameters(0.0);
         config.equipment_kg = bike.data.mass_kg;
         if let Some(gears) = &mut config.gears {
-            gears.circumference = f64::from(bike.data.wheel_circumference_mm) / 1000.0;
-            if let Some(gearing) = &bike.data.gearing {
-                gears.gearing = gearing.clone();
-            }
+            fit_gears(gears, &bike.data);
         }
         // Without the rider's mass there is still one to move.
         config.riding.mass += coach_core::physics::DEFAULT_RIDER_MASS;
@@ -1152,4 +1149,43 @@ impl App {
 pub(crate) fn failed(core: &Core, why: Option<String>) {
     lock(&core.prepared).failure = why;
     show(core);
+}
+
+/// The virtual gears of this bicycle, and the one that it really has on the trainer.
+fn fit_gears(gears: &mut GearsConfig, bike: &Bike) {
+    gears.circumference = f64::from(bike.wheel_circumference_mm) / 1000.0;
+    if let Some(gearing) = &bike.gearing {
+        gears.gearing = gearing.clone();
+    }
+    if let Some(gear) = bike.on_trainer {
+        gears.development = gear.development();
+        gears.is_development_known = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_core::model::TrainerGear;
+
+    use super::*;
+
+    #[test]
+    fn the_gear_on_the_trainer_is_known_if_the_bicycle_says_it() {
+        let fitted = |on_trainer| {
+            let mut gears = GearsConfig::default();
+            let bike = Bike {
+                on_trainer,
+                ..Bike::road("Road")
+            };
+            fit_gears(&mut gears, &bike);
+            (gears.development, gears.is_development_known)
+        };
+        assert_eq!(fitted(None), (7.5, false));
+        let compact = TrainerGear {
+            chainring: 34,
+            sprocket: 14,
+        };
+        let (metres, is_known) = fitted(Some(compact));
+        assert!((metres - 5.1).abs() < 1e-9 && is_known);
+    }
 }

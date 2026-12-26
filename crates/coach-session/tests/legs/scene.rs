@@ -357,34 +357,72 @@ pub struct Rider {
     /// He stays in the gear that is so many above the first one. Else he shifts to keep his
     /// cadence.
     pub stays: Option<i8>,
+    /// He gives up to those watts, whatever it takes to turn at some 85 rpm, and that wanders by two or
+    /// three as a person's does. Else he gives those watts, whatever his legs do.
+    pub is_a_person: bool,
 }
 
-pub const RIDERS: [Rider; 5] = [
+const fn rider(name: &'static str, watts: f64, stays: Option<i8>) -> Rider {
     Rider {
-        name: "150 W",
-        watts: 150.0,
-        stays: None,
-    },
+        name,
+        watts,
+        stays,
+        is_a_person: false,
+    }
+}
+
+pub const RIDERS: [Rider; 6] = [
+    rider("150 W", 150.0, None),
+    rider("250 W", 250.0, None),
+    rider("550 W", 550.0, None),
+    rider("250 W, hard gear", 250.0, Some(4)),
+    rider("230 W, hardest gear", 230.0, Some(20)),
     Rider {
-        name: "250 W",
-        watts: 250.0,
-        stays: None,
+        is_a_person: true,
+        ..rider("a person, up to 350 W", 350.0, None)
     },
-    Rider {
-        name: "550 W",
-        watts: 550.0,
-        stays: None,
-    },
-    Rider {
-        name: "250 W, hard gear",
-        watts: 250.0,
-        stays: Some(4),
-    },
-    Rider {
-        name: "230 W, hardest gear",
-        watts: 230.0,
-        stays: Some(20),
-    },
+];
+
+/// What the bicycle on the trainer makes of a turn of the cranks, in metres, where the trainer's one
+/// gear is ridden: 50 teeth on 14 as the app takes it, 30 on 28, 30 on 14, 34, 36, 40, 52 and 56 on 14, 56
+/// on 11.
+pub const DEVELOPMENTS: [f64; 12] = [
+    USUAL_DEVELOPMENT,
+    USUAL_DEVELOPMENT,
+    USUAL_DEVELOPMENT,
+    USUAL_DEVELOPMENT,
+    2.3,
+    4.5,
+    5.1,
+    5.4,
+    6.0,
+    7.8,
+    8.4,
+    10.7,
+];
+pub const USUAL_DEVELOPMENT: f64 = 7.5;
+
+/// What the brake makes of the road that it is told: so many times its force, and that with a delay
+/// of so many seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Brake {
+    pub times: f64,
+    pub lag: f64,
+}
+
+const fn brake(times: f64, lag: f64) -> Brake {
+    Brake { times, lag }
+}
+
+pub const BRAKES: [Brake; 8] = [
+    brake(1.0, 0.7),
+    brake(1.0, 0.7),
+    brake(1.0, 0.7),
+    brake(0.75, 0.7),
+    brake(0.9, 0.3),
+    brake(1.0, 1.2),
+    brake(1.1, 0.7),
+    brake(1.3, 0.7),
 ];
 
 /// What the trainer tells of its speed.
@@ -398,6 +436,8 @@ pub enum Tells {
     Two,
     /// So many times its own.
     Times(f64),
+    /// Its own of so many seconds ago.
+    Late(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -419,7 +459,7 @@ const fn trainer(name: &'static str, tells: Tells, flywheel: f64) -> Trainer {
 /// The owner's, and those of others: nobody has measured any. A light direct drive (a Van Rysel
 /// D500 weighs 13.6 kg, all in) may come to 5 to 20 kg, and what it tells of its speed is not
 /// known.
-pub const TRAINERS: [Trainer; 14] = [
+pub const TRAINERS: [Trainer; 16] = [
     trainer("62 kg", Tells::Its, 62.0),
     trainer("35 kg", Tells::Its, 35.0),
     trainer("20 kg", Tells::Its, 20.0),
@@ -434,6 +474,8 @@ pub const TRAINERS: [Trainer; 14] = [
     trainer("10 kg, tells 0", Tells::Zero, 10.0),
     trainer("10 kg, tells 2 m/s", Tells::Two, 10.0),
     trainer("10 kg, tells 0.6 of it", Tells::Times(0.6), 10.0),
+    trainer("62 kg, tells it 1 s late", Tells::Late(1), 62.0),
+    trainer("15 kg, tells it 2 s late", Tells::Late(2), 15.0),
 ];
 
 /// In which moment of the ride it happens.
@@ -470,6 +512,9 @@ pub struct Scene {
     pub road: (f32, f32),
     pub rider: Rider,
     pub trainer: Trainer,
+    /// Its one gear, if that is what is ridden.
+    pub development: f64,
+    pub brake: Brake,
     pub opening: Opening,
     pub first: Event,
     pub second: Event,
@@ -479,7 +524,14 @@ pub struct Scene {
     /// Instead of those two: many, one after the other, each so many seconds after the beginning,
     /// over the hills of [`hills`].
     pub chain: Vec<(f64, Event)>,
+    /// So many seconds he rides on at least when all is well again.
+    pub rides_on: f64,
 }
+
+/// Usually, and at most, if the load is not back by then. It has to be: the control waits for up to
+/// half a minute before it asks another app's trainer once more.
+const RIDES_ON: f64 = 30.0;
+pub const RIDES_ON_AT_MOST: f64 = 90.0;
 
 /// Stretches of a road that is never level for long, in metres and percent, as in the worlds: up to
 /// 14 %, and down as steep.
@@ -510,6 +562,7 @@ pub fn long_rides(count: u64) -> Vec<Scene> {
     }));
     let mut riders = Deck::new(RIDERS.split_at(3).0);
     let mut trainers = Deck::new(TRAINERS);
+    let mut odd = Odd::new(77);
     let mut events = Deck::new(events());
     let rides = (0..count).map(|seed| {
         let mut at = 40.0;
@@ -533,6 +586,8 @@ pub fn long_rides(count: u64) -> Vec<Scene> {
             trainer: trainers.deal(&mut chance),
             chain,
             phase: seed as f64,
+            development: odd.development(),
+            brake: odd.brake(),
             ..Scene::quiet(kinds.deal(&mut chance), (0.0, 0.0))
         }
     });
@@ -549,6 +604,8 @@ impl Scene {
             road,
             rider: RIDERS[1],
             trainer: TRAINERS[0],
+            development: USUAL_DEVELOPMENT,
+            brake: BRAKES[0],
             opening: Opening::Steady,
             first: nothing.clone(),
             second: nothing,
@@ -556,6 +613,7 @@ impl Scene {
             apart: 0.0,
             phase: PHASES[0],
             chain: Vec::new(),
+            rides_on: RIDES_ON,
         }
     }
 }
@@ -565,7 +623,8 @@ impl core::fmt::Display for Scene {
         let (from, to) = self.road;
         if !self.chain.is_empty() {
             let (kind, rider, trainer) = (self.kind, self.rider.name, self.trainer.name);
-            return write!(f, "{kind:?} over hills {}, {rider}, {trainer}", self.phase);
+            write!(f, "{kind:?} over hills {}, {rider}, {trainer}", self.phase)?;
+            return self.write_odd_figures(f);
         }
         write!(
             f,
@@ -579,7 +638,24 @@ impl core::fmt::Display for Scene {
             self.second.name,
             self.apart,
             self.phase,
-        )
+        )?;
+        self.write_odd_figures(f)
+    }
+}
+
+impl Scene {
+    fn write_odd_figures(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self.kind.has_gears() && self.development != USUAL_DEVELOPMENT {
+            write!(f, ", {} m a turn", self.development)?;
+        }
+        if self.brake != BRAKES[0] {
+            write!(
+                f,
+                ", brakes x{} after {} s",
+                self.brake.times, self.brake.lag
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -620,6 +696,31 @@ impl<T: Clone> Deck<T> {
     }
 }
 
+/// What the app does not know of the trainer and the bicycle on it, dealt apart from the rest.
+struct Odd {
+    chance: Chance,
+    developments: Deck<f64>,
+    brakes: Deck<Brake>,
+}
+
+impl Odd {
+    fn new(seed: u64) -> Self {
+        Self {
+            chance: Chance(seed + 1000),
+            developments: Deck::new(DEVELOPMENTS),
+            brakes: Deck::new(BRAKES),
+        }
+    }
+
+    fn development(&mut self) -> f64 {
+        self.developments.deal(&mut self.chance)
+    }
+
+    fn brake(&mut self) -> Brake {
+        self.brakes.deal(&mut self.chance)
+    }
+}
+
 /// Every event followed by every other one, so many times over, each time with other entries of
 /// all other dimensions. The same seed gives the same scenes.
 #[must_use]
@@ -629,6 +730,7 @@ pub fn scenes(times: usize, seed: u64) -> Vec<Scene> {
     let mut roads = Deck::new(ROADS);
     let mut riders = Deck::new(RIDERS);
     let mut trainers = Deck::new(TRAINERS);
+    let mut odd = Odd::new(seed);
     let mut openings = Deck::new(OPENINGS);
     let mut after = Deck::new(AFTER_THE_ROAD);
     let mut apart = Deck::new(APART);
@@ -643,6 +745,8 @@ pub fn scenes(times: usize, seed: u64) -> Vec<Scene> {
                     road: roads.deal(&mut chance),
                     rider: riders.deal(&mut chance),
                     trainer: trainers.deal(&mut chance),
+                    development: odd.development(),
+                    brake: odd.brake(),
                     opening: openings.deal(&mut chance),
                     first: first.clone(),
                     second: second.clone(),
@@ -650,6 +754,7 @@ pub fn scenes(times: usize, seed: u64) -> Vec<Scene> {
                     apart: apart.deal(&mut chance),
                     phase: phases.deal(&mut chance),
                     chain: Vec::new(),
+                    rides_on: RIDES_ON,
                 });
             }
         }

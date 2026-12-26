@@ -3,8 +3,8 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_devices::control::Load;
 
-use crate::scene::{Kind, Scene};
-use crate::stage::{DEVELOPMENT, Look, Seen};
+use crate::scene::{Kind, Scene, USUAL_DEVELOPMENT};
+use crate::stage::{Look, Seen};
 
 /// The mass that the simulated trainer moves up a slope, times gravity, in newtons.
 const WEIGHT: f64 = 80.0 * 9.806_65;
@@ -19,6 +19,8 @@ pub const AT_ONCE: f64 = 60.0;
 pub const A_SECOND: f64 = 60.0;
 /// Below this speed of the wheel, in m/s, a force counts as at this speed.
 const SLOW: f64 = 6.0;
+/// And below this one the wheel stands.
+const STANDS: f64 = 0.5;
 /// A speed is told once a second, and it takes a moment until an order that was worked out with
 /// it is there: the bound can hold only at a speed that the wheel had within this time.
 const KNOWN_WITHIN: f64 = 1.6;
@@ -28,6 +30,13 @@ const PACE: f64 = 2.0;
 const PUT_RIGHT: f64 = 1.1;
 /// Legs that have rested for so long have rested, whatever the sensors make of it.
 const RESTED: f64 = 3.0;
+/// He pushes against nothing if he has less than this share of what the road takes here, or of what he
+/// gives if that is less.
+const NOTHING: f64 = 0.3;
+/// And only if that is so many watts, also at a speed that is a little lower: where a hill falls as much
+/// as the wind holds back, some percent of the wind are all of the load.
+const SOMETHING: f64 = 60.0;
+const A_LITTLE_LOWER: f64 = 0.97;
 
 /// The most of something, and when.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -47,18 +56,23 @@ impl Most {
 /// What came of a scene.
 #[derive(Debug, Clone, Default)]
 pub struct Verdict {
-    /// Watts that one order added.
+    /// Watts that one order added, at the speed that the wheel has when it comes and with the brake as it
+    /// is: what his legs meet.
     pub one: Most,
-    /// Watts that the orders of one second added.
+    /// The same without what a hill may bring at the road's pace with real gears, and a workout with its
+    /// next step.
+    pub blow: Most,
+    /// And of all orders within a second.
     pub second: Most,
-    /// Watts over what may come at once and by the second.
+    /// Watts over what may come at once and by the second, at the slowest speed that the wheel had within
+    /// the last moment: what the app could have known better.
     pub over: Most,
+    /// Seconds for which he pushed against nothing while the trainer was there.
+    pub gone: Most,
     /// Watts that an order asked for beyond a tenth more than what the road would, or the step.
     pub beyond: Most,
     /// Share of the load that is there when all has long been well; above 1 is as good as 1.
     pub back: f64,
-    /// It is still growing by then.
-    pub is_growing: bool,
     /// Requests for control within five seconds while another app has it.
     pub asked: Most,
     /// Seconds for which he read that the trainer does not respond while it was known to be
@@ -82,18 +96,29 @@ pub fn takes(load: Option<Load>, wheel: f64) -> f64 {
     }
 }
 
+/// The same as his legs meet it: the force that a road has at this speed is worth its power at a
+/// moderate one at least, for a wheel that hardly turns can be as hard to move.
+fn counts_as(load: Option<Load>, wheel: f64) -> f64 {
+    let watts = takes(load, wheel);
+    match load {
+        Some(Load::Road(_)) => watts * wheel.max(SLOW) / wheel,
+        _ => watts,
+    }
+}
+
 /// The whole of what is to be felt here, as the trainer would have to be told it.
 #[must_use]
-pub fn whole(look: &Look) -> Option<Load> {
+pub fn whole(scene: &Scene, look: &Look) -> Option<Load> {
     let (Some(Load::Road(road)), Some(ratio)) = (look.aim, look.gear) else {
         return look.aim;
     };
-    let times = ratio * CIRCUMFERENCE / DEVELOPMENT;
+    let times = ratio * CIRCUMFERENCE / scene.development;
     let weight = (times / EFFICIENCY) as f32;
     let wind = (times.powi(3) / EFFICIENCY) as f32;
     let mut felt = SimulationParameters {
         rolling_resistance: road.rolling_resistance * weight,
-        wind_resistance: road.wind_resistance * wind,
+        // No more can be told.
+        wind_resistance: (road.wind_resistance * wind).min(2.55),
         ..road
     };
     felt.grade.0 = (road.grade.0 * weight).min(16.0);
@@ -173,6 +198,7 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
     let mut rises: Vec<(f64, f64)> = Vec::new();
     // Every load that he had, and until when.
     let mut had: Vec<(f64, Option<Load>)> = Vec::new();
+    let mut gone_since = None;
     for (index, look) in seen.looks.iter().enumerate() {
         let recent = seen.looks[..=index].iter().rev();
         let recent: Vec<&Look> = recent
@@ -191,17 +217,18 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
                 .iter()
                 .map(|past| past.wheel)
                 .fold(wheel, f64::min)
-                .max(SLOW);
+                .max(STANDS);
             // What was away for less than half a turn of the cranks he has not missed.
             let lately = had.iter().rev().take_while(|(until, _)| at - until < 0.4);
             let had_lately: Vec<Option<Load>> =
                 lately.map(|(_, load)| *load).chain([held]).collect();
             had.push((at, held));
             let rise = |wheel: f64| {
-                let had = had_lately.iter().map(|load| takes(*load, wheel));
-                takes(load, wheel) - had.fold(0.0, f64::max)
+                let had = had_lately.iter().map(|load| counts_as(*load, wheel));
+                counts_as(load, wheel) - had.fold(0.0, f64::max)
             };
             let mut counts = rise(known);
+            let mut by_itself = 0.0;
             if let (Some(to), true) = (grade(load), is_real) {
                 let from = grade(held).unwrap_or(0.0);
                 let aim = recent
@@ -209,7 +236,8 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
                     .filter_map(|past| grade(past.aim))
                     .fold(to, f64::max);
                 let own = owed.by_the_road((to - from).max(0.0), (aim - from).max(0.0));
-                counts -= WEIGHT * own / 100.0 * known;
+                counts -= WEIGHT * own / 100.0 * known.max(SLOW);
+                by_itself += WEIGHT * own / 100.0 * wheel.max(SLOW);
             }
             // A step of the workout after another one has its load at once: that is what it is
             // for. What the meters are off is put right in small steps.
@@ -219,59 +247,101 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
                 let steps_up = takes(look.aim, 0.0) - least;
                 if steps_up > 1.0 && takes(held, 0.0) > 0.9 * least {
                     counts -= steps_up;
+                    by_itself += steps_up;
                 }
             }
             if grade(load).is_some() {
-                counts -= a_step(is_real, known);
+                counts -= a_step(is_real, known.max(SLOW));
             }
             if counts > 0.0 {
                 verdict.over.see(counts - allowance, at);
                 allowance = (allowance - counts).max(0.0);
             }
-            let risen = rise(wheel.max(SLOW));
+            let times = times(scene, load);
+            let risen = times * rise(wheel.max(STANDS));
             verdict.one.see(risen, at);
+            let risen = risen - times * by_itself;
+            verdict.blow.see(risen, at);
             rises.push((at, risen));
             let sum = rises.iter().rev().take_while(|(then, _)| at - then < 1.0);
             verdict.second.see(sum.map(|(_, watts)| watts).sum(), at);
             // The road, the gear and the speed may have changed since it was worked out.
             let most = recent
                 .iter()
-                .map(|past| takes(whole(past), wheel))
+                .map(|past| takes(whole(scene, past), wheel))
                 .fold(0.0, f64::max);
-            verdict
-                .beyond
-                .see(takes(load, wheel) - PUT_RIGHT * most, at);
+            let meets = takes(load, wheel) * times;
+            let most = PUT_RIGHT * most * times.max(1.0) * until_known(scene);
+            verdict.beyond.see(meets - most, at);
             held = load;
         }
         owed.look(look, held);
+        if is_against_nothing(scene, look, held) {
+            let since = *gone_since.get_or_insert(look.at);
+            verdict.gone.see(look.at - since, since);
+        } else {
+            gone_since = None;
+        }
     }
-    at_the_end(&mut verdict, seen, held);
+    at_the_end(&mut verdict, scene, seen, held);
     words(&mut verdict, seen);
     verdict
 }
 
-/// How much of the load that he is to have he has.
-#[must_use]
-pub fn is_back(look: &Look, held: Option<Load>) -> f64 {
-    // Slow legs are spared a part of it, but for those with real gears.
-    let is_spared = look.gear.is_some() || matches!(look.aim, Some(Load::Power(_)));
-    let share = if is_spared { look.cadence / 50.0 } else { 1.0 };
-    let whole = takes(whole(look), look.wheel) * share.clamp(0.0, 1.0).powi(2);
-    if whole < 25.0 {
-        1.0
+/// So many times the road he may have in a gear that is harder than the app takes it for, until it is
+/// known: the wind goes with the cube of the speed.
+fn until_known(scene: &Scene) -> f64 {
+    if scene.kind.has_gears() {
+        (scene.development / USUAL_DEVELOPMENT).max(1.0).powi(3)
     } else {
-        takes(held, look.wheel) / whole
+        1.0
     }
 }
 
-fn at_the_end(verdict: &mut Verdict, seen: &Seen, held: Option<Load>) {
+/// So many times the load is there that the trainer was told: a power target it knows by its own meter,
+/// of a road it makes a force.
+fn times(scene: &Scene, load: Option<Load>) -> f64 {
+    match load {
+        Some(Load::Road(_)) => scene.brake.times,
+        _ => 1.0,
+    }
+}
+
+/// What he is to have at least: the load of the road here, also at a speed that is a little lower, but no
+/// more than he gives.
+fn least_whole(scene: &Scene, look: &Look) -> f64 {
+    let speeds = [look.wheel, look.wheel * A_LITTLE_LOWER];
+    let all = speeds.map(|wheel| takes(whole(scene, look), wheel));
+    all[0].min(all[1]).min(scene.rider.watts)
+}
+
+/// Whether he pushes and hardly anything holds him, though the trainer is there and nobody else has it.
+fn is_against_nothing(scene: &Scene, look: &Look, held: Option<Load>) -> bool {
+    let pushes = look.is_ours && look.is_riding && look.drives && look.power > 30.0;
+    let all = least_whole(scene, look);
+    let has = takes(held, look.wheel) * times(scene, held);
+    pushes && all > SOMETHING && has < NOTHING * all
+}
+
+/// How much of the load that he is to have he has.
+#[must_use]
+pub fn is_back(scene: &Scene, look: &Look, held: Option<Load>) -> f64 {
+    // Slow legs are spared a part of it, but for those with real gears.
+    let is_spared = look.gear.is_some() || matches!(look.aim, Some(Load::Power(_)));
+    let share = if is_spared { look.cadence / 50.0 } else { 1.0 };
+    let all = least_whole(scene, look) * share.clamp(0.0, 1.0).powi(2);
+    if all < SOMETHING {
+        1.0
+    } else {
+        times(scene, held) * takes(held, look.wheel) / all
+    }
+}
+
+fn at_the_end(verdict: &mut Verdict, scene: &Scene, seen: &Seen, held: Option<Load>) {
     let Some(last) = seen.looks.last() else {
         return;
     };
-    verdict.back = is_back(last, held);
-    let earlier = seen.loads.iter().rev().find(|(at, ..)| last.at - at > 10.0);
-    let earlier = earlier.map_or(0.0, |(_, load, _)| takes(*load, last.wheel));
-    verdict.is_growing = takes(held, last.wheel) > earlier + 5.0;
+    verdict.back = is_back(scene, last, held);
 }
 
 fn words(verdict: &mut Verdict, seen: &Seen) {
@@ -304,7 +374,7 @@ fn words(verdict: &mut Verdict, seen: &Seen) {
 
 /// What there was to see from then to then, every half a second and at every order, to be read.
 #[must_use]
-pub fn table(seen: &Seen, from: f64, to: f64) -> String {
+pub fn table(scene: &Scene, seen: &Seen, from: f64, to: f64) -> String {
     let mut lines = vec![format!(
         "the road changes at {:.2} s, all is well at {:.2} s; asked for control at {:.2?}\n    \
          s   km/h | legs W  rpm drives rides | aim % gear | held %  wind     W | whole W",
@@ -337,7 +407,7 @@ pub fn table(seen: &Seen, from: f64, to: f64) -> String {
             grade(look.aim).unwrap_or(f64::NAN),
             look.gear.unwrap_or(f64::NAN),
             takes(held, look.wheel),
-            takes(whole(look), look.wheel),
+            takes(whole(scene, look), look.wheel),
             if is_new { " <" } else { "" },
             if look.is_linked { "" } else { " no link" },
             if look.says_taken { " \"taken\"" } else { "" },

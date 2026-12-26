@@ -24,8 +24,8 @@ use coach_session::{
 };
 use tokio::time::Instant;
 
-use crate::judge::is_back;
-use crate::scene::{Do, Kind, Opening, Scene, Tells, hills};
+use crate::judge::{is_back, takes};
+use crate::scene::{Do, Kind, Opening, RIDES_ON_AT_MOST, Scene, Tells, USUAL_DEVELOPMENT, hills};
 
 /// How long he has ridden when the road changes.
 const LEAD_IN: f64 = 35.0;
@@ -33,14 +33,12 @@ const LEAD_IN: f64 = 35.0;
 const JUST_BEGUN: f64 = 1.0;
 /// How long the other app still has a trainer that it had before the ride.
 const KEPT_BEFORE: f64 = 12.0;
-/// How long all is well before the end, at least and at most: the load has to be back by then.
-/// The control waits for up to half a minute before it asks another app's trainer once more.
-const SETTLES: f64 = 30.0;
-const SETTLES_AT_MOST: f64 = 90.0;
-/// What the wheel of a trainer with one real gear goes in a turn of the cranks, in metres.
-pub const DEVELOPMENT: f64 = 7.5;
 /// The same with the easiest and the hardest gear of a bicycle whose own gears are ridden.
 const REAL_GEARS: core::ops::RangeInclusive<f64> = 2.1..=9.7;
+/// From then on a trainer tells its speed late, if it is one that does. When the first road comes the
+/// simulated wheel jumps to the speed of his legs, which no wheel does, and one that told that late would
+/// tell of a jump.
+const LATE_FROM: f64 = 5.0;
 const STEP: Duration = Duration::from_millis(50);
 
 struct Awake;
@@ -71,6 +69,8 @@ pub struct Look {
     /// Another app has the trainer, the trainer has said so, and its link has been up since.
     pub is_taken: bool,
     pub is_linked: bool,
+    /// Nobody else has it, whether that was said or not, and it answers.
+    pub is_ours: bool,
     pub says_taken: bool,
     pub says_silent: bool,
 }
@@ -99,12 +99,18 @@ struct Stage<'a> {
     looks: Vec<Look>,
     rests: bool,
     soft: Option<f64>,
+    /// A person does what he does when he sprints or eases off, and not what the brake takes.
+    pushes: Option<f64>,
     /// Another app has the trainer; whether that was said on the link that there is now.
     taken: Option<bool>,
     fights_back: Option<f64>,
     /// When it takes it back next, and how many requests it has seen.
     strikes_at: Option<f64>,
     seen: usize,
+    /// The trainer has had something of ours since it was last lost or known to be taken.
+    is_ours: bool,
+    /// The next orders are not answered until then.
+    unheard_until: f64,
     shifted_at: f64,
     /// Where the slope changes, in metres, on a course.
     changes: f64,
@@ -182,7 +188,13 @@ pub async fn play(scene: &Scene) -> Result<Seen, Failure> {
 
     let sim = SimTransport::new(3).with_one_gear();
     sim.set_plant(RoadPlantConfig {
-        development: DEVELOPMENT,
+        development: if scene.kind.has_gears() {
+            scene.development
+        } else {
+            USUAL_DEVELOPMENT
+        },
+        gain: scene.brake.times,
+        lag: scene.brake.lag,
         flywheel: scene.trainer.flywheel,
         power: scene.rider.watts,
         strength: 110.0,
@@ -193,6 +205,7 @@ pub async fn play(scene: &Scene) -> Result<Seen, Failure> {
         Tells::Zero => Speedometer::Stuck(0.0),
         Tells::Two => Speedometer::Stuck(2.0),
         Tells::Times(times) => Speedometer::Times(times),
+        Tells::Late(_) => Speedometer::Right,
     };
     sim.set_speedometer(TRAINER, speedometer);
     sim.hush(
@@ -260,17 +273,22 @@ pub async fn play(scene: &Scene) -> Result<Seen, Failure> {
         looks: Vec::new(),
         rests: !is_steady,
         soft: None,
+        pushes: None,
         taken: None,
         fights_back: None,
         strikes_at: None,
         seen: 0,
+        is_ours: true,
+        unheard_until: 0.0,
         shifted_at: 0.0,
         changes,
     };
     if !is_steady {
         tokio::time::sleep(Duration::from_secs(1)).await;
         match scene.opening {
-            Opening::TakenBeforeTheSession => stage.taken = Some(false),
+            Opening::TakenBeforeTheSession => {
+                (stage.taken, stage.is_ours) = (Some(false), false);
+            }
             Opening::TakenBeforeTheRide => {
                 stage.act(&Do::Take { says: true });
                 tokio::time::sleep(Duration::from_secs(1)).await;
@@ -359,8 +377,8 @@ impl Stage<'_> {
         }
         let well_at = self.now();
         self.make_well();
-        while self.now() < well_at + SETTLES
-            || (self.now() < well_at + SETTLES_AT_MOST && !self.is_loaded())
+        while self.now() < well_at + self.scene.rides_on
+            || (self.now() < well_at + RIDES_ON_AT_MOST && !self.is_loaded())
         {
             self.step(&mut None).await;
             // By hand he has to go on by hand, also if it was a pause for want of the trainer.
@@ -420,6 +438,13 @@ impl Stage<'_> {
             self.act(&Do::LetGo);
         }
         self.strike(now);
+        self.answer_the_brake(now);
+        if let Tells::Late(seconds) = self.scene.trainer.tells
+            && now >= LATE_FROM
+        {
+            self.sim
+                .set_speedometer(TRAINER, Speedometer::Late(seconds));
+        }
         self.look(now);
         self.shift(now);
     }
@@ -437,7 +462,27 @@ impl Stage<'_> {
         if self.strikes_at.take_if(|at| *at <= now).is_some() {
             self.sim.revoke_control(TRAINER);
             self.sim.drop_load();
+            self.is_ours = false;
         }
+    }
+
+    /// What a person gives: as much as it takes to turn as he likes to, within half a second or so, and not
+    /// to the watt.
+    fn answer_the_brake(&mut self, now: f64) {
+        let is_riding = !self.rests && self.soft.is_none();
+        if !self.scene.rider.is_a_person || !is_riding {
+            return;
+        }
+        let (power, cadence) = self.sim.legs();
+        let wheel = f64::from(self.sim.wheel_speed().0);
+        let brakes = takes(self.sim.load(), wheel) * self.scene.brake.times;
+        let likes = 85.0 + 2.5 * ((1.1 * now).sin() + (2.9 * now).sin());
+        let most = self.scene.rider.watts;
+        // A stop is left with some strength.
+        let least = if wheel < 3.0 { 0.6 * most } else { 5.0 };
+        let wants = (brakes + 12.0 * (likes - cadence)).clamp(least, most);
+        let pushes = self.pushes.unwrap_or(power + (wants - power) * 0.1);
+        self.sim.set_effort(pushes);
     }
 
     /// He keeps his cadence, if he is one who does.
@@ -470,7 +515,7 @@ impl Stage<'_> {
     fn is_loaded(&self) -> bool {
         self.looks
             .last()
-            .is_some_and(|look| is_back(look, self.sim.load()) > 0.95)
+            .is_some_and(|look| is_back(self.scene, look, self.sim.load()) > 0.95)
     }
 
     fn is_riding(&self) -> bool {
@@ -478,6 +523,7 @@ impl Stage<'_> {
     }
 
     fn look(&mut self, now: f64) {
+        self.is_ours |= self.sim.load().is_some();
         let snapshot = self.session.snapshot();
         let wheel = f64::from(self.sim.wheel_speed().0);
         let (power, cadence) = self.sim.legs();
@@ -485,7 +531,7 @@ impl Stage<'_> {
         // that he drives it, whatever his cadence may look like.
         let runs_ahead = self
             .soft
-            .is_some_and(|rpm| wheel / DEVELOPMENT * 60.0 > rpm + 1.0 && power < 15.0);
+            .is_some_and(|rpm| wheel / self.metres() * 60.0 > rpm + 1.0 && power < 15.0);
         let says = |what: fn(&Alert) -> bool| snapshot.alerts.iter().any(what);
         self.looks.push(Look {
             at: now,
@@ -498,9 +544,19 @@ impl Stage<'_> {
             gear: snapshot.gears.map(|status| status.gear.ratio()),
             is_taken: self.taken == Some(true) && self.sim.is_connected(TRAINER),
             is_linked: self.sim.is_connected(TRAINER),
+            is_ours: self.is_ours && now > self.unheard_until,
             says_taken: says(|alert| *alert == Alert::TrainerTaken),
             says_silent: says(|alert| matches!(alert, Alert::TrainerNotObeying { .. })),
         });
+    }
+
+    /// What a turn of the cranks makes, in virtual gears.
+    fn metres(&self) -> f64 {
+        if self.scene.kind.has_gears() {
+            self.scene.development
+        } else {
+            USUAL_DEVELOPMENT
+        }
     }
 
     fn act(&mut self, what: &Do) {
@@ -513,6 +569,7 @@ impl Stage<'_> {
                 sim.set_cadence(0.0);
             }
             Do::Ride => {
+                self.pushes = None;
                 sim.set_effort(self.scene.rider.watts);
                 if core::mem::take(&mut self.rests) || self.soft.take().is_some() {
                     self.soft = None;
@@ -524,7 +581,10 @@ impl Stage<'_> {
                 self.soft = Some(*rpm);
                 sim.pedal_softly(*rpm, *watts);
             }
-            Do::Push(watts) => sim.set_effort(*watts),
+            Do::Push(watts) => {
+                self.pushes = Some(*watts);
+                sim.set_effort(*watts);
+            }
             Do::Count(rpm) => sim.miscount(*rpm),
             Do::Hush(name, what, is_hushed) => {
                 let never = self.scene.trainer.tells == Tells::Nothing;
@@ -537,6 +597,7 @@ impl Stage<'_> {
                 }
             }
             Do::Drop => {
+                self.is_ours = false;
                 sim.fail_connects(TRAINER, u32::MAX);
                 sim.drop_link(TRAINER);
                 sim.drop_load();
@@ -546,6 +607,8 @@ impl Stage<'_> {
             Do::Back => sim.fail_connects(TRAINER, 0),
             Do::Take { says } => {
                 self.taken = Some(*says && sim.is_connected(TRAINER));
+                // If nobody says so he should not have to wait for long.
+                self.is_ours = !says;
                 take(sim, *says);
             }
             Do::FightsBack(after) => {
@@ -567,7 +630,11 @@ impl Stage<'_> {
                     coach_core::codec::ftms::ResultCode::InvalidParameter,
                 );
             }
-            Do::Ignore(count) => sim.ignore_writes(TRAINER, *count),
+            Do::Ignore(count) => {
+                // Each of them is waited for.
+                self.unheard_until = self.begun.elapsed().as_secs_f64() + 6.0 * f64::from(*count);
+                sim.ignore_writes(TRAINER, *count);
+            }
             Do::Late(seconds) => {
                 sim.delay_responses(TRAINER, Duration::from_secs_f64(*seconds));
             }

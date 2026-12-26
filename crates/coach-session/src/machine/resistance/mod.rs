@@ -273,14 +273,13 @@ impl Resistance {
         }
     }
 
-    /// The speed of the trainer's wheel. Its one gear is learned from it only while the ride
-    /// goes on (`is_ridden`): in a pause it runs on faster than the legs turn.
-    pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant, is_ridden: bool) {
+    /// The speed of the trainer's wheel.
+    pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
         if let Self::Direct(direct) = self {
             direct.trainer_speed(speed, at);
         }
         if let Some(geared) = self.all_gears() {
-            geared.gears.trainer_speed(speed, at, is_ridden);
+            geared.gears.trainer_speed(speed, at);
         }
     }
 

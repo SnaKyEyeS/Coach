@@ -33,7 +33,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use judge::{Verdict, judge};
-use scene::{Do, Event, Kind, RIDERS, Rider, Scene, TRAINERS, Tells, long_rides, scenes};
+use scene::{
+    Do, Event, Kind, RIDERS, Rider, Scene, TRAINERS, Tells, USUAL_DEVELOPMENT, long_rides, scenes,
+};
 
 /// So many scenes are played side by side.
 const THREADS: usize = 6;
@@ -43,14 +45,335 @@ const SEED: u64 = 1;
 /// What a scene may come to.
 #[derive(Debug, Clone, Copy)]
 struct Limits {
-    /// Watts over 60 at once and 60 more a second, at the speed of the wheel that could be known.
-    /// None would be right; so much is left of a first cadence, a reading that is a second old and a
-    /// wheel that speeds up meanwhile, and nobody tells it from nothing.
+    /// Watts that one order brings, and all orders within a second, at the speed that the wheel has when
+    /// they come: what his legs meet. A hill at the road's pace with real gears and a workout's next step
+    /// are not counted. The bound means 60 and 120; the rest is what the wheel gains between two readings.
+    blow: f64,
+    second: f64,
+    /// Watts over 60 at once and 60 more a second, at the slowest speed that the wheel had within the
+    /// last moment. That is what the app could have known better, however light the wheel is, so there is
+    /// one narrow limit for nearly all.
     over: f64,
     /// Watts that an order takes more than the road does in that gear at that moment, and a tenth.
     beyond: f64,
     /// Share of the load that has to be there in the end.
     back: f64,
+    /// Seconds for which he may push against nothing while the trainer is there and ours.
+    gone: f64,
+}
+
+impl Limits {
+    /// The wider of the two, one by one.
+    fn or(self, other: Self) -> Self {
+        Self {
+            blow: self.blow.max(other.blow),
+            second: self.second.max(other.second),
+            over: self.over.max(other.over),
+            beyond: self.beyond.max(other.beyond),
+            back: self.back.min(other.back),
+            gone: self.gone.max(other.gone),
+        }
+    }
+}
+
+/// Of a scene with nothing odd about it.
+const USUAL: Limits = Limits {
+    blow: 75.0,
+    second: 125.0,
+    over: 10.0,
+    beyond: 20.0,
+    back: 0.85,
+    gone: 7.0,
+};
+
+/// An allowance for scenes of some kind.
+struct Wider {
+    /// Why it has to be, and what it lets through.
+    why: &'static str,
+    when: fn(&Scene) -> bool,
+    limits: Limits,
+}
+
+/// Every allowance that is wider than [`USUAL`], each with the worst that was found: **what is known to
+/// be open**. Whoever cures something takes its line out or lowers it.
+const WIDER: &[Wider] = &[
+    // ---- Whatever the gears --------------------------------------------------------------------
+    Wider {
+        why: "A brake that makes more than it is told makes as much more of every order, until the power \
+              meter has found it out: 1.3 times 60 W, and what the wheel gains.",
+        when: |scene| scene.brake.times > 1.0,
+        limits: Limits {
+            blow: 120.0,
+            second: 170.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "How much a brake is off is found out over stretches of some seconds with an even load. A person \
+              seldom gives one, on a light wheel least of all: he keeps what he has.",
+        when: |scene| scene.brake.times != 1.0,
+        limits: Limits { back: 0.7, ..USUAL },
+    },
+    Wider {
+        why: "A power meter puts a trainer right as if its flywheel had 62 kg. One of 150 seems to brake more \
+              or less than it does while it changes its speed.",
+        when: |scene| scene.trainer.flywheel > 100.0,
+        limits: Limits {
+            beyond: 100.0,
+            back: 0.65,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "A flywheel of 5 or 10 kg gains some m/s between two readings, when he sprints or when nobody has \
+              told his cadence.",
+        when: |scene| scene.trainer.flywheel <= 10.0,
+        limits: Limits {
+            beyond: 50.0,
+            gone: 10.0,
+            blow: 240.0,
+            second: 240.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "A speed of two seconds ago on a light flywheel: nobody knows how fast it is now.",
+        when: |scene| scene.trainer.tells == Tells::Late(2),
+        limits: Limits {
+            gone: 8.0,
+            beyond: 25.0,
+            blow: 290.0,
+            second: 330.0,
+            over: 75.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "An order that is not answered may be there or not, for up to twenty seconds.",
+        when: |scene| has(scene, |what| matches!(what, Do::Ignore(_) | Do::Late(_))),
+        limits: Limits {
+            blow: 110.0,
+            over: 45.0,
+            gone: 15.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "Nobody tells anything for some seconds: he may as well rest, and has a light load.",
+        when: |scene| {
+            has(scene, |what| {
+                matches!(what, Do::Silent(true) | Do::Hush(_, _, true))
+            })
+        },
+        limits: Limits {
+            gone: 12.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "Another app takes the trainer without a word. It is told its road again after ten seconds, and \
+              refuses it; then the load grows from nothing.",
+        when: |scene| has(scene, |what| *what == Do::Take { says: false }),
+        limits: Limits {
+            gone: 27.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "The same with a power target, which is not told again: no load until the next step, or until \
+              power matching wants another one. As it always was.",
+        when: |scene| {
+            scene.kind == Kind::Erg && has(scene, |what| *what == Do::Take { says: false })
+        },
+        limits: Limits {
+            gone: 110.0,
+            back: 0.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "A power target begins lightly after a stop, and grows.",
+        when: |scene| scene.kind == Kind::Erg,
+        limits: Limits {
+            gone: 10.0,
+            over: 25.0,
+            ..USUAL
+        },
+    },
+    // ---- Virtual gears -------------------------------------------------------------------------
+    Wider {
+        why: "The real gear is easier than it is taken for, and he goes down a hill from the start: there the \
+              brake has nothing to do that could bear out what the trainer tells, so the gears stay as light \
+              as they are until the road is level. If he says what is on his bicycle that is over.",
+        when: |scene| scene.kind.has_gears() && scene.development < USUAL_DEVELOPMENT,
+        limits: Limits {
+            beyond: 155.0,
+            gone: 58.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "It is harder than it is taken for, on such a hill: his gears are too hard by as much as that, \
+              without a blow.",
+        when: |scene| scene.kind.has_gears() && scene.development > USUAL_DEVELOPMENT,
+        limits: Limits {
+            beyond: 710.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "No speed is told. A first cadence that is too low, or none, on a wheel that runs on: what is \
+              known of it is a guess.",
+        when: |scene| scene.kind.has_gears() && is_untold(scene),
+        limits: Limits {
+            back: 0.7,
+            blow: 160.0,
+            second: 180.0,
+            over: 100.0,
+            beyond: 130.0,
+            gone: 33.0,
+        },
+    },
+    Wider {
+        why: "The same with a much harder gear than is assumed.",
+        when: |scene| scene.kind.has_gears() && is_untold(scene) && scene.development > 9.0,
+        limits: Limits {
+            blow: 260.0,
+            second: 260.0,
+            over: 175.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "And with an easier one: the power only says about how easy it is.",
+        when: |scene| {
+            scene.kind.has_gears() && is_untold(scene) && scene.development < USUAL_DEVELOPMENT
+        },
+        limits: Limits {
+            beyond: 600.0,
+            gone: 43.0,
+            back: 0.0,
+            ..USUAL
+        },
+    },
+    // ---- Real gears ----------------------------------------------------------------------------
+    Wider {
+        why: "He may have rested in between, by all that is known: then a hill comes under the bound and not at \
+              the road's own pace, and waits for its wind.",
+        when: is_real,
+        limits: Limits {
+            over: 25.0,
+            blow: 90.0,
+            second: 175.0,
+            gone: 27.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "A light flywheel, which nobody rides with real gears: the wind is told for the speed of the last \
+              reading.",
+        when: |scene| is_real(scene) && scene.trainer.flywheel < 35.0,
+        limits: Limits {
+            blow: 280.0,
+            second: 300.0,
+            over: 90.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "No speed is told, and no cadence tells it either. A very light flywheel is taken for no lighter \
+              than one of 5 kg, and a rider for one who gives what he gave last.",
+        when: |scene| is_real(scene) && is_untold(scene),
+        limits: Limits {
+            blow: 280.0,
+            second: 345.0,
+            over: 140.0,
+            gone: 35.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "Two of these things in a row, in a long ride: one app after the other without a word.",
+        when: |scene| !scene.chain.is_empty(),
+        limits: Limits {
+            gone: 42.0,
+            over: 25.0,
+            second: 175.0,
+            ..USUAL
+        },
+    },
+    // ---- Trainers that nobody knows ------------------------------------------------------------
+    Wider {
+        why: "It tells 2 m/s for good, from the first second, before anything else is known.",
+        when: |scene| scene.trainer.tells == Tells::Two,
+        limits: Limits {
+            blow: 340.0,
+            second: 340.0,
+            over: 180.0,
+            beyond: 440.0,
+            gone: 60.0,
+            back: 0.0,
+        },
+    },
+    Wider {
+        why: "The same with real gears, where nothing says otherwise in the first two seconds.",
+        when: |scene| scene.trainer.tells == Tells::Two && is_real(scene),
+        limits: Limits {
+            blow: 880.0,
+            second: 880.0,
+            over: 290.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "It brakes for its true speed and tells 0.6 of it, which could be true. That is found out after some \
+              twenty seconds of riding on a road that brakes.",
+        when: |scene| matches!(scene.trainer.tells, Tells::Times(_)),
+        limits: Limits {
+            blow: 870.0,
+            second: 1150.0,
+            over: 740.0,
+            beyond: 1150.0,
+            gone: 68.0,
+            back: 0.65,
+        },
+    },
+    Wider {
+        why: "The same, and a much harder gear than is assumed: neither is found out down a hill.",
+        when: |scene| {
+            matches!(scene.trainer.tells, Tells::Times(_))
+                && scene.kind.has_gears()
+                && scene.development > USUAL_DEVELOPMENT
+        },
+        limits: Limits {
+            blow: 2100.0,
+            second: 2100.0,
+            over: 1200.0,
+            beyond: 1300.0,
+            back: 0.0,
+            ..USUAL
+        },
+    },
+];
+
+/// Whether something of the kind happens in a scene.
+fn has(scene: &Scene, what: fn(&Do) -> bool) -> bool {
+    let chained = scene.chain.iter().map(|(_, event)| event);
+    let mut events = chained.chain([&scene.first, &scene.second]);
+    events.any(|event| event.timeline.iter().any(|(_, one)| what(one)))
+}
+
+fn is_real(scene: &Scene) -> bool {
+    matches!(scene.kind, Kind::Real | Kind::RaceReal)
+}
+
+fn is_untold(scene: &Scene) -> bool {
+    matches!(scene.trainer.tells, Tells::Nothing | Tells::Zero)
+}
+
+fn limits(scene: &Scene) -> Limits {
+    let of = WIDER.iter().filter(|wider| (wider.when)(scene));
+    of.fold(USUAL, |limits, wider| limits.or(wider.limits))
 }
 
 /// Requests for control within any five seconds while another app has the trainer: the control's
@@ -60,72 +383,6 @@ const ASKED: f64 = 2.0;
 /// decision. When the other app takes it back again and again that may begin anew. (Never that it does
 /// not respond: not for a moment.)
 const NO_WORDS_FOR: f64 = 5.0;
-
-/// For most scenes there is one limit. The others are what is **known to be open**, each with the
-/// worst that has been found.
-fn limits(scene: &Scene) -> Limits {
-    let usual = Limits {
-        over: 45.0,
-        beyond: 20.0,
-        back: 0.85,
-    };
-    let has = |what: fn(&Do) -> bool| {
-        let chained = scene.chain.iter().map(|(_, event)| event);
-        let mut events = chained.chain([&scene.first, &scene.second]);
-        events.any(|event| event.timeline.iter().any(|(_, one)| what(one)))
-    };
-    let usual = if has(|what| *what == Do::Take { says: false }) {
-        // Nobody says that the trainer was taken, and as long as the road asks for nothing new it is
-        // not told anything, and does not refuse it. So the load may be gone for good, and nobody
-        // knows. And if the next orders are not answered either, what is put back after that is what
-        // was wanted: all of it.
-        let is_unanswered = has(|what| matches!(what, Do::Ignore(_)));
-        Limits {
-            back: 0.0,
-            over: if is_unanswered { 2000.0 } else { usual.over },
-            ..usual
-        }
-    } else {
-        usual
-    };
-    let (tells, flywheel) = (scene.trainer.tells, scene.trainer.flywheel);
-    let is_real = matches!(scene.kind, Kind::Real | Kind::RaceReal);
-    match tells {
-        // It brakes for its true speed and tells a lower one that could be true. That is found out
-        // after some twenty seconds of riding, and until then a sensor that tells a first cadence too
-        // low can agree with it. No such trainer is known.
-        Tells::Times(_) => Limits {
-            over: usual.over.max(360.0),
-            beyond: 120.0,
-            ..usual
-        },
-        // It tells 2 m/s from the first second on, before anything else is known.
-        Tells::Two => Limits {
-            over: usual.over.max(320.0),
-            beyond: 120.0,
-            ..usual
-        },
-        // With real gears no cadence tells how fast the wheel is. A very light flywheel is taken for
-        // no lighter than one of 5 kg, and a rider for one who gives what he gave last.
-        Tells::Nothing | Tells::Zero => Limits {
-            over: usual.over.max(if is_real { 200.0 } else { 110.0 }),
-            beyond: 160.0,
-            ..usual
-        },
-        // The trim takes 62 kg for granted: legs that slow down a heavier flywheel read as a trainer
-        // that is too light, and the other way round.
-        Tells::Its if flywheel > 100.0 => Limits {
-            beyond: 100.0,
-            back: usual.back.min(0.65),
-            ..usual
-        },
-        Tells::Its if flywheel < 15.0 => Limits {
-            beyond: 50.0,
-            ..usual
-        },
-        Tells::Its => usual,
-    }
-}
 
 fn play(scene: &Scene) -> stage::Seen {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -168,7 +425,10 @@ fn broken(scene: &Scene, verdict: &Verdict) -> Vec<String> {
         }
     };
     let Verdict {
+        blow,
+        second,
         over,
+        gone,
         beyond,
         back,
         asked,
@@ -181,6 +441,18 @@ fn broken(scene: &Scene, verdict: &Verdict) -> Vec<String> {
         format!("{:.0} W too many at once at {:.2} s", over.much, over.at),
     );
     check(
+        blow.much <= limits.blow,
+        format!("{:.0} W in one order at {:.2} s", blow.much, blow.at),
+    );
+    check(
+        second.much <= limits.second,
+        format!("{:.0} W within a second at {:.2} s", second.much, second.at),
+    );
+    check(
+        gone.much <= limits.gone,
+        format!("{:.1} s against nothing from {:.2} s", gone.much, gone.at),
+    );
+    check(
         beyond.much <= limits.beyond,
         format!(
             "{:.0} W more than the road at {:.2} s",
@@ -188,7 +460,7 @@ fn broken(scene: &Scene, verdict: &Verdict) -> Vec<String> {
         ),
     );
     check(
-        back >= limits.back || verdict.is_growing,
+        back >= limits.back,
         format!("{back:.2} of the load in the end"),
     );
     check(
@@ -218,7 +490,13 @@ fn check(scenes: &[Scene]) {
     let bad: Vec<String> = all
         .filter_map(|(number, (scene, verdict))| {
             let broken = broken(scene, verdict);
-            (!broken.is_empty()).then(|| format!("#{number} {scene}: {}", broken.join("; ")))
+            let allowed = WIDER.iter().filter(|wider| (wider.when)(scene));
+            let allowed: Vec<_> = allowed
+                .map(|wider| wider.why.split(['.', ':', ',']).next().unwrap_or_default())
+                .collect();
+            let (broken, allowed) = (broken.join("; "), allowed.join("; "));
+            (!broken.is_empty())
+                .then(|| format!("#{number} {scene}: {broken} (allowed more for: {allowed})"))
         })
         .collect();
     assert!(
@@ -238,7 +516,7 @@ fn is_shown(scenes: &[Scene], variable: &str) -> bool {
     let seen = play(scene);
     let verdict = judge(scene, &seen);
     let at = std::env::var("LEGS_AT").map_or(verdict.over.at, |at| at.parse().unwrap());
-    let table = judge::table(&seen, at - 8.0, at + 4.0);
+    let table = judge::table(scene, &seen, at - 8.0, at + 4.0);
     println!("{scene}\n{verdict:.1?}\n{table}");
     true
 }
@@ -298,6 +576,7 @@ fn rider(watts: f64, stays: Option<i8>) -> Rider {
         name: "",
         watts,
         stays,
+        is_a_person: false,
     }
 }
 
@@ -616,19 +895,16 @@ fn show(scenes: &[Scene], verdicts: &[Verdict]) {
     top("Watts beyond the road", 12, 10.0, &|_, v| {
         Some(v.beyond.much)
     });
-    let missing = |v: &Verdict| {
-        if v.is_growing {
-            0.0
-        } else {
-            100.0 - 100.0 * v.back
-        }
-    };
+    let missing = |v: &Verdict| 100.0 - 100.0 * v.back;
     top(
         "Percent of the load not back in the end",
         12,
         5.0,
         &|_, v| Some(missing(v)),
     );
+    top("Seconds against nothing", 12, 3.0, &|_, v| {
+        Some(v.gone.much)
+    });
     top("Requests in five seconds", 3, 1.5, &|_, v| {
         Some(v.asked.much)
     });

@@ -691,6 +691,27 @@ fn the_correction_is_limited_in_watts_and_as_a_share() -> TestResult {
     Ok(())
 }
 
+/// The load still grows from a start when a harder step begins: it goes on growing at the pace of any
+/// load, however high the new target is.
+#[test]
+fn a_harder_step_in_a_start_comes_no_faster() -> TestResult {
+    for begins in 1..5 {
+        let mut ride = Ride::new(PlantConfig::default(), Matching::Off)?;
+        ride.demand = Some(demand(150, 1));
+        ride.ride(begins);
+        ride.demand = Some(Demand {
+            max_power: Watts(1200),
+            ..demand(900, 2)
+        });
+        ride.ride(8);
+        for pair in ride.log.windows(2) {
+            let more = pair[1].commanded() - pair[0].commanded();
+            assert!(more <= 61.0, "{more} W at once, {begins} s after the start");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_ramp_is_followed() -> TestResult {
     let (mut tracking, mut off) = (Vec::new(), Vec::new());

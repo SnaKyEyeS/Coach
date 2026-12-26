@@ -508,6 +508,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
                 chainrings: vec![34, 50],
                 sprockets: vec![11, 13, 15, 17, 19, 21, 24, 28],
             }),
+            on_trainer: None,
             is_default: true,
         },
     )?;
