@@ -505,3 +505,39 @@ fn he_stays_on_a_wheel_that_changes_its_line() {
         assert!((0.3..1.6).contains(&pair.gap()), "{step}: {}", pair.gap());
     }
 }
+
+/// The others see an attack in his power only while he follows nobody or goes past: on his way to
+/// a wheel, or beside it for a moment, he goes with it.
+#[test]
+fn beside_the_wheel_he_follows_he_is_not_in_the_wind() {
+    let mut hold = Hold::new(0.0);
+    assert!(hold.is_in_the_wind());
+    among(&mut hold, 0.0, 6.0, &[(2.5, 0.0)]);
+    assert!(!hold.is_in_the_wind());
+    // Beside it: he holds nothing, and follows it still.
+    among(&mut hold, 0.4, 6.0, &[(2.5, 0.0)]);
+    assert_eq!((hold.stance(), hold.wheel()), (Stance::Free, None));
+    assert!(!hold.is_in_the_wind());
+    hold.stance = Stance::Passing;
+    assert!(hold.is_in_the_wind());
+}
+
+/// What no race can come to is not read from a file: held, and not behind it; behind nobody.
+#[test]
+fn a_wheel_that_is_held_from_beside_it_is_no_sound_state() {
+    let lane = Lane::of(6.0);
+    let mut hold = Hold::new(0.0);
+    among(&mut hold, 0.0, 6.0, &[(2.5, 0.0)]);
+    assert!(hold.is_sound(2, lane));
+    let beside = Hold {
+        is_behind: false,
+        ..hold.clone()
+    };
+    assert!(!beside.is_sound(2, lane));
+    let nobody = Hold {
+        stance: Stance::Free,
+        wheel: None,
+        ..hold
+    };
+    assert!(!nobody.is_sound(2, lane));
+}

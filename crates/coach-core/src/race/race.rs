@@ -635,4 +635,6 @@ impl RaceState {
 }
 
 #[cfg(test)]
+mod promise;
+#[cfg(test)]
 mod tests;
