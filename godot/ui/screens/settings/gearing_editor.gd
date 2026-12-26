@@ -14,9 +14,10 @@ const WIDTH := 640.0
 const HIGH := 36
 const OTHER := "Other teeth…"
 
-## Whether the rider can say which gear the chain is in on the trainer. Off: not
-## on the screen until a wrong statement can do no harm (issue 26,
-## docs/load-safety.md). The tests of the field switch it on for themselves.
+## Whether the rider can say which gear the chain is in on the trainer. Off, and
+## shelved by the owner: the gear is learned while riding, and nothing leans on what
+## a rider states (docs/decisions.md, 26.12; docs/load-safety.md). The tests of the
+## field switch it on for themselves.
 static var shows_trainer_gear := false
 
 var core: CoreProxy
