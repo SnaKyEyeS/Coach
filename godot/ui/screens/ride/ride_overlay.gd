@@ -68,12 +68,11 @@ func _init() -> void:
 	_foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_foot(184.0)
+	set_foot(8.0)
 	add_child(_foot)
 
 
-## How far above the screen's foot the line of a race ends, in pixels: clear of
-## the road's graph.
+## How far above the screen's foot the line of a race ends, in pixels.
 func set_foot(above: float) -> void:
 	_foot.add_theme_constant_override("margin_bottom", int(above))
 
@@ -183,7 +182,8 @@ func _make() -> void:
 		_centre.add_child(_box(title, explanation,
 			[Action.SAVE, Action.DISCARD], Action.SAVE, [["Keep riding", "Quiet", _ask.bind("")]]))
 	elif _state == "ready" and _is_race:
-		# The riders are lined up ahead of him: nothing is to cover them.
+		# The riders are lined up around him: the words stand at the foot,
+		# below them.
 		_foot.add_child(_line(end_ride))
 	elif _state == "ready":
 		_still([Action.START], Action.START, [end_ride])

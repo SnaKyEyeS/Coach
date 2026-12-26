@@ -1,10 +1,11 @@
 class_name RiderLooks
 extends RefCounted
 ## What tells the riders of a field apart. The jersey goes by the colour index
-## the application gives (the interface may ask `jersey` for the same colours);
+## the application gives (the interface asks `jersey` and `own` for the same
+## colours, which are stated here and nowhere else);
 ## everything else by the rider's id, so that he looks the same every time. No
-## red, orange or coral, which is the rider's own, no teal, which is his in
-## White Rim, and no tan, brown or peach, in which a rider looks bare. None is
+## red, orange or coral, which is the rider's own (`OWN`, `OWN_IN`), no teal,
+## which is his in White Rim, and no tan, brown or peach, in which a rider looks bare. None is
 ## any team's kit.
 
 enum Pattern {PLAIN, BAND, STRIPE, HALVES, SLEEVES, YOKE}
@@ -14,6 +15,17 @@ enum Slot {FRAME, BLACK, SHORTS, JERSEY, ACCENT, SKIN, HELMET, SHOE, RIM, SLEEVE
 
 const INK := Color("#23262e")
 const CREAM := Color("#f2eee2")
+
+## The rider's own jersey without a world: on a page, and in a race seen from
+## above.
+const OWN := Color("#d9553a")
+## And in each world, in its light and against its ground. Teal in White Rim: a
+## red jersey is lost on red dirt.
+const OWN_IN := {
+	"balcony_road": "#e85f4c", "flemish_sky": "#ad3f2c", "hairpins": "#d9603f", "high_pasture": "#ad3f2c",
+	"holloway": "#e8735a", "larch_climb": "#e8735a", "old_forest": "#d9603f", "poster_country": "#e8604c",
+	"white_rim": "#1f8f90",
+}
 
 ## [main, accent, pattern]; index 0 is for who has no other.
 const JERSEYS := [
@@ -49,6 +61,11 @@ const SKINS := [Color(1.04, 1.03, 1.02), Color(1.0, 1.0, 1.0), Color(0.86, 0.8, 
 ## every time, and no more alike for "b1" and "b2" than for any other two.
 static func pick(id: String, what: String, n: int) -> int:
 	return (id + what).md5_buffer().decode_u32(0) % n
+
+
+## The colour of the rider's own jersey in a world; "" for none.
+static func own(world: String) -> Color:
+	return Color(OWN_IN[world]) if OWN_IN.has(world) else OWN
 
 
 ## {"main", "accent", "pattern"} for a colour index of the application's.

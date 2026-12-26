@@ -30,8 +30,7 @@ var _view: Control
 var _note := ""
 var _ready_to_ride := false
 var _building := false
-## The riders of a race as last told, and whether the view was made ready for them.
-var _riders: Array = []
+## Whether the view was made ready for the riders of a race.
 var _expects_riders := false
 
 
@@ -152,7 +151,6 @@ func apply(live: Dictionary) -> void:
 ## Where everybody in a race is, as `race_field` says, each with his jersey's
 ## index. A view that draws no riders is left alone.
 func set_riders(list: Array) -> void:
-	_riders = list
 	if not _view or not _view.has_method(&"set_riders"):
 		return
 	if not list.is_empty() and not _expects_riders:
@@ -188,7 +186,6 @@ func release() -> void:
 	_drop()
 	world_id = ""
 	_note = ""
-	_riders = []
 
 
 func _drop() -> void:

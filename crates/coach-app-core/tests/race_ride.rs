@@ -111,6 +111,12 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
         ("Start to finish", "5.0 km to go")
     );
     assert_eq!(grid.change, None);
+    // Nobody has a place yet: the field is counted, and only the wheel ahead may be named.
+    assert_eq!(
+        (&*grid.standing_number_text, &*grid.standing_word_text),
+        ("6", "riders")
+    );
+    assert!(grid.name_tags.iter().all(|tag| !tag.is_attacking));
     assert_eq!(
         live(app).standstill.unwrap().text,
         "Start pedalling. The race starts with your first strokes."
@@ -158,6 +164,10 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
     bench.sim.set_cadence(88.0);
     bench.ride_for(Duration::from_secs(120)).await;
     let (ride, now) = (live(app), my_race(app));
+    assert_eq!(
+        (&now.standing_number_text, &now.standing_word_text),
+        (&now.rank_text, &now.rider_count_text)
+    );
     let start_m = grid.place_m;
     let ahead = now.place_m - ride.distance_m.unwrap();
     assert!((ahead - start_m).abs() < 1e-6, "{ahead} {start_m}");
@@ -585,6 +595,7 @@ async fn he_wins_and_the_others_come_in() {
     let mine = home.result.unwrap();
     let words = (&*home.rank_text, &*mine.rank_text, mine.gap_text);
     assert_eq!(words, ("1st", "1st", None));
+    assert_eq!(home.name_tags, []);
     assert_eq!(home.news.unwrap().text, "You finish 1st");
     let whole = race(app);
     assert_eq!(whole.result.len(), 1);
@@ -615,6 +626,7 @@ async fn he_wins_and_the_others_come_in() {
     bench.end().await;
     let raced = area(app, "ride_review")["ride"]["race"].clone();
     assert_eq!(raced["about_text"], "Race, 1st of 4");
+    assert_eq!(raced["placing_text"], "1st of 4");
     app.close().await;
 }
 

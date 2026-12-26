@@ -1,8 +1,7 @@
 extends RefCounted
 ## A rider's jersey as a mark: its main colour and, where the worlds dress him in
 ## two, the second one, so that riders whose main colour is the same are told
-## apart. The colours are the interface's own (`Tokens.jersey`) and the worlds'
-## (`RiderLooks`).
+## apart. The colours are stated once, by the worlds (`RiderLooks`).
 
 const Looks := preload("res://world/core/rider_looks.gd")
 const Self := preload("res://ui/components/jersey.gd")
@@ -16,9 +15,10 @@ func _init(first := Color.TRANSPARENT, second := Color.TRANSPARENT) -> void:
 	accent = second if second.a > 0.0 else first
 
 
-## By the core's index; 0 is the rider himself, who has one colour.
-static func of(index: int) -> Self:
-	var colour := Tokens.jersey(index)
+## By the core's index; 0 is the rider himself, who has one colour: that of the
+## world he rides in, "" without one.
+static func of(index: int, world := "") -> Self:
+	var colour := Tokens.jersey(index, world)
 	if index <= 0:
 		return Self.new(colour)
 	var kit := Looks.jersey(index)

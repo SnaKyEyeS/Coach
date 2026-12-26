@@ -214,7 +214,7 @@ func torrent_material() -> Material:
 func rider_material(name: String) -> Material:
 	if name == "shadow":
 		return _material("shadow", {"colour": Color("#1d1a10"), "strength": 0.55})
-	var colours := {"frame": "#e8e2d0", "black": "#1f1e1c", "shorts": "#23252a", "jersey": "#ad3f2c",
+	var colours := {"frame": "#e8e2d0", "black": "#1f1e1c", "shorts": "#23252a", "jersey": RiderLooks.OWN_IN.high_pasture,
 		"stripe": "#f0e6cc", "skin": "#d39a76", "helmet": "#eee6d0", "shoe": "#e8e4d8", "rim": "#b9b6a8"}
 	return _material("solid", {"albedo": Color(colours[name]), "strokes": 0.06, "to_sun": _to_sun(),
 		"stroke_scale": Vector3(0.12, 0.05, 0.12)})

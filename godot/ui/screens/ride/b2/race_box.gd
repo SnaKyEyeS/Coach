@@ -37,8 +37,10 @@ var lap_text := ""
 var left_value := ""
 var left_unit := ""
 var rows: Array[Row] = []
-## What just happened; "" for nothing. An attack is boxed.
-var news_text := ""
+## What just happened, who and what he did: "Anna", "attacks"; "" for nothing.
+## A name too long for the line is cut, never what follows it. An attack is boxed.
+var news_name := ""
+var news_deed := ""
 var news_jersey: Jersey
 var news_is_attack := false
 ## After the finish: the rider's time (or what stands in its place), how far
@@ -48,12 +50,14 @@ var time_text := ""
 var gap_text := ""
 var finish_text := ""
 var riding_text := ""
+## The colour of the rider's own jersey.
+var own_colour := Tokens.jersey(0)
 
 
 func design_height() -> float:
 	if is_home:
 		return RESULTS_TOP + rows.size() * RESULT_ROW + (40.0 if riding_text else 8.0)
-	return GROUPS_TOP + rows.size() * ROW + (58.0 if news_text else 10.0)
+	return GROUPS_TOP + rows.size() * ROW + (58.0 if news_name else 10.0)
 
 
 func paint() -> void:
@@ -79,7 +83,7 @@ func paint() -> void:
 			end -= words(WIDTH - 16, y + 26, row.value, 18, "ink", "medium", HORIZONTAL_ALIGNMENT_RIGHT) + px(10)
 		words(50, y + 26, fit(row.name, 18, end - px(50)), 18, "ink", "semibold" if row.is_me else "regular")
 		y += ROW
-	if not news_text:
+	if not news_name:
 		return
 	y += 10.0
 	if news_is_attack:
@@ -88,9 +92,23 @@ func paint() -> void:
 	else:
 		_rule(y - 2)
 	_dot(30, y + ROW / 2.0, news_jersey)
-	var size_of := 20 if news_is_attack else 18
-	words(50, y + 26, fit(news_text, size_of, px(WIDTH - 62), "semibold" if news_is_attack else "regular"),
-		size_of, "ink" if news_is_attack else "soft", "semibold" if news_is_attack else "regular")
+	var line := news_line()
+	words(50, y + 26, " ".join(line), _news_size(), "ink" if news_is_attack else "soft", _news_weight())
+
+
+func _news_size() -> int:
+	return 20 if news_is_attack else 18
+
+
+func _news_weight() -> String:
+	return "semibold" if news_is_attack else "regular"
+
+
+## What is written of what just happened: the name as far as there is room for
+## it, then what he did.
+func news_line() -> PackedStringArray:
+	var room := px(WIDTH - 62) - advance(" " + news_deed, _news_size(), _news_weight())
+	return PackedStringArray([fit(news_name, _news_size(), room, _news_weight()), news_deed])
 
 
 func _paint_home() -> void:
@@ -119,7 +137,7 @@ func _rule(y: float) -> void:
 ## The rider's own line, lit, with his colour at its left.
 func _own(y: float, height: float) -> void:
 	Draw.rounded(self, box(8, y, WIDTH - 16, height), Tokens.ride("raised"), px(6))
-	Draw.corners(self, box(8, y, 6, height), Tokens.jersey(0), [int(px(6)), 0, 0, int(px(6))])
+	Draw.corners(self, box(8, y, 6, height), own_colour, [int(px(6)), 0, 0, int(px(6))])
 
 
 func _mark(row: Row, x: float, y: float) -> void:

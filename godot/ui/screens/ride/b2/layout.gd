@@ -29,6 +29,10 @@ const CLOSING_S := 10.0
 ## the bicycle is cut by the foot of the screen and under the road's graph, and
 ## those just behind are under it too.
 const RACE_LIFT := 100.0
+## How far above the foot the line that starts a race ends, in design units: in
+## the graph's place, which is not drawn until the start. Below every rider and
+## every telling of those off the picture.
+const START_FOOT := 8.0
 ## A repeat of steps no longer than this is one row of the rail.
 const SHORT_S := 60.0
 
@@ -207,7 +211,7 @@ func _arrange() -> void:
 	if overlay:
 		overlay.position = Vector2.ZERO
 		overlay.size = size
-		overlay.set_foot((Graph.HEIGHT - Graph.HAIR_TOP + 6.0) * k)
+		overlay.set_foot(START_FOOT * k)
 	var foot := 248.0 * k
 	var lift := RACE_LIFT * k if race_box != null else 0.0
 	world.set_room(Rect2(0, 0, size.x, size.y - foot),
@@ -270,14 +274,11 @@ func _head_of(id: String) -> Variant:
 func _draw_race() -> void:
 	if race_box == null:
 		_make_race()
-	var race: Dictionary = _live.raw.race
-	# Lined up: the ride waits for the first pedal stroke.
-	var lined_up := str(_live.raw.get("progress", "")) == CoreTypes.Progress.READY
-	if not _is_new("race", [race, _race == null, int(_live.elapsed.s), lined_up]):
+	if not _is_new("race", [_live.raw.race, _race == null]):
 		return
 	var was := race_box.design_height()
-	RaceFeed.set_box(race_box, _live.race, _race, lined_up)
-	race_tags.wanted = RaceFeed.tags(_live.race, _race, _live.elapsed.s, lined_up)
+	RaceFeed.set_box(race_box, _live.race, _race, world.world_id)
+	race_tags.wanted = RaceFeed.tags(_live.race, _race, world.world_id)
 	race_tags.changed()
 	if race_box.design_height() != was:
 		_arrange()
@@ -429,7 +430,7 @@ func _draw_power(anyway := false) -> void:
 		power.target_word = "TO HOLD"
 		power.target = str(wheel.hold_power_w)
 		power.adherence = race.shelter_text
-		power.adherence_colour = "good" if race.shelter_percent > 0.0 else "soft"
+		power.adherence_colour = "good" if race.is_sheltered else "soft"
 	var zones: Array[PowerCard.Zone] = []
 	for band in _set_up.zone_bar:
 		zones.append(PowerCard.Zone.new(band.zone, band.start, band.end,
@@ -489,7 +490,9 @@ func _draw_vitals() -> void:
 func _draw_graph() -> void:
 	var on_road := _road != null and RoadFeed.shows_road(_live)
 	graph.visible = not on_road
-	road_graph.visible = on_road
+	# Before a race starts its place is the start line's.
+	road_graph.visible = on_road and not (_live.race != null
+		and str(_live.raw.get("progress", "")) == CoreTypes.Progress.READY)
 	if on_road:
 		var race := _live.race
 		if _is_new("road", [_live.raw.get("graph"), _live.road.lap, snappedf(_live.road.lap_distance_m, 0.5),
@@ -503,7 +506,7 @@ func _draw_graph() -> void:
 				road_graph.left_word = "elapsed"
 				road_graph.right_figure = ""
 				road_graph.right_word = ""
-				RaceFeed.set_road(road_graph, race, _race)
+				RaceFeed.set_road(road_graph, race, _race, world.world_id)
 				road_graph.queue_redraw()
 		return
 	var workout := _set_up.workout

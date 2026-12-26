@@ -1,8 +1,9 @@
 extends RefCounted
 ## Turns what the core says of a race into what the pieces of the ride show:
-## `live_ride.race` several times a second, `ride_race` when it changes. It words
-## and measures nothing: the sentences and figures are the core's. What it
-## settles is only what is shown: which groups, and for how long news is news.
+## `live_ride.race` several times a second, `ride_race` when it changes. It
+## words, counts and judges nothing: the sentences and figures, who is named and
+## what is still news are the core's. What it settles is only what there is room
+## for: which groups and which lines of the result are listed.
 
 const RaceBox := preload("res://ui/screens/ride/b2/race_box.gd")
 const RaceTags := preload("res://ui/screens/ride/b2/race_tags.gd")
@@ -11,22 +12,18 @@ const Jersey := preload("res://ui/components/jersey.gd")
 
 ## How many groups, and how many lines of the result, are listed.
 const LISTED := 5
-## For how long, in seconds of riding, a change of place is shown, what has
-## just happened is told and an attacker is named.
-const CHANGE_S := 6.0
-const NEWS_S := 10.0
-const ATTACKER_S := 15.0
 ## A group's dot on the road graph: a lone rider's, and how it grows.
 const LONE_RADIUS := 5.5
 const MOST_RADIUS := 10.0
 
 
-## The jersey of each rider by his id, from `ride_race`.
-static func jerseys(race: CoreTypes.RideRace) -> Dictionary:
+## The jersey of each rider by his id, from `ride_race`. `world` is the one he
+## rides in, "" without: his own colour is that world's.
+static func jerseys(race: CoreTypes.RideRace, world := "") -> Dictionary:
 	var by_id := {}
 	if race != null:
 		for rider in race.riders:
-			by_id[rider.id] = Jersey.of(rider.colour)
+			by_id[rider.id] = Jersey.of(rider.colour, world)
 	return by_id
 
 
@@ -35,28 +32,25 @@ static func _jersey(by_id: Dictionary, id: Variant) -> Jersey:
 	return Jersey.new(Tokens.ride("muted")) if found == null else found
 
 
-## Before the start (`lined_up`) nobody has a place: the field is counted in its
-## stead, and nothing has happened yet.
 static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.RideRace,
-		lined_up := false) -> void:
-	var by_id := jerseys(race)
-	piece.rank_text = str(live.rider_count) if lined_up else live.rank_text
-	piece.count_text = "riders" if lined_up else live.rider_count_text
+		world := "") -> void:
+	var by_id := jerseys(race, world)
+	piece.own_colour = Tokens.jersey(0, world)
+	piece.rank_text = live.standing_number_text
+	piece.count_text = live.standing_word_text
 	piece.lap_text = live.lap_text
-	var space := live.left_text.find(" ")
-	piece.left_value = live.left_text.left(space)
-	piece.left_unit = live.left_text.substr(space + 1)
+	piece.left_value = live.left_number_text
+	piece.left_unit = live.left_word_text
 	var change := live.change
-	var shown := not lined_up and change != null and change.age_s < CHANGE_S
-	piece.change_text = "%s %d" % ["▲" if change.is_gain else "▼", absi(change.from_rank - live.rank)] if shown else ""
-	piece.change_is_gain = shown and change.is_gain
+	piece.change_text = "" if change == null else change.text
+	piece.change_is_gain = change != null and change.is_gain
 	var result := live.result
 	piece.is_home = result != null
 	var rows: Array[RaceBox.Row] = []
-	piece.news_text = ""
+	piece.news_name = ""
+	piece.news_deed = ""
 	if result != null:
-		piece.time_text = Format.text(result.raw.get("time", {}) if result.time != null else {}, "text",
-			str(result.unfinished_text if result.unfinished_text != null else ""))
+		piece.time_text = result.clock_text
 		piece.gap_text = "" if result.gap_text == null else str(result.gap_text)
 		piece.finish_text = "" if live.finish_text == null else str(live.finish_text)
 		piece.riding_text = "" if race == null or race.riding_count_text == null else str(race.riding_count_text)
@@ -64,12 +58,9 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 			var row := RaceBox.Row.new()
 			row.name = line.name
 			row.is_me = line.is_me
-			row.jersey = Jersey.of(line.colour)
-			row.rank = str(line.rank)
-			if line.time == null:
-				row.value = str(line.unfinished_text)
-			else:
-				row.value = line.time.text if line.gap_text == null else str(line.gap_text)
+			row.jersey = Jersey.of(line.colour, world)
+			row.rank = line.rank_number_text
+			row.value = line.result_text
 			rows.append(row)
 	else:
 		for group in _listed_groups(live):
@@ -78,11 +69,12 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 			row.is_me = group.has_me
 			row.value = "" if group.gap_number_text == null else str(group.gap_number_text)
 			row.is_several = group.size > 1 and not group.has_me
-			row.jersey = Jersey.of(0) if group.has_me else _jersey(by_id, group.rider_id)
+			row.jersey = Jersey.of(0, world) if group.has_me else _jersey(by_id, group.rider_id)
 			rows.append(row)
 		var news := live.news
-		if not lined_up and news != null and news.age_s < NEWS_S:
-			piece.news_text = news.text
+		if news != null:
+			piece.news_name = news.name
+			piece.news_deed = news.deed_text
 			piece.news_jersey = _jersey(by_id, news.rider_id)
 			piece.news_is_attack = news.kind == CoreTypes.RaceNewsKind.ATTACK
 	piece.rows = rows
@@ -113,52 +105,26 @@ static func _listed_result(race: CoreTypes.RideRace, own: CoreTypes.RaceResultLi
 	return listed
 
 
-## Who is named in the world: the rider whose wheel is followed, with the gap,
-## and whoever attacked a short while ago.
-static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, elapsed_s: float,
-		lined_up := false) -> Array[RaceTags.Tag]:
+## The names over the riders, as the core says who is to be named.
+static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, world := "") \
+		-> Array[RaceTags.Tag]:
+	var by_id := jerseys(race, world)
 	var list: Array[RaceTags.Tag] = []
-	if live.result != null:
-		return list
-	var by_id := jerseys(race)
-	var wheel := live.wheel
-	if wheel != null:
+	for told in live.name_tags:
 		var tag := RaceTags.Tag.new()
-		tag.id = wheel.rider_id
-		tag.name = wheel.name
-		tag.detail = wheel.gap_text
-		tag.jersey = _jersey(by_id, wheel.rider_id)
+		tag.id = told.rider_id
+		tag.name = told.name
+		tag.detail = "" if told.gap_text == null else str(told.gap_text)
+		tag.jersey = _jersey(by_id, told.rider_id)
+		tag.is_attacking = told.is_attacking
 		list.append(tag)
-	if race == null or lined_up:
-		return list
-	var names := {}
-	for rider in race.riders:
-		if not rider.is_me:
-			names[rider.id] = rider.name
-	var attacking := {}
-	for event in race.events:
-		if not names.has(event.rider_id):
-			continue
-		# He is named until the bunch has him back, or for a while.
-		if event.kind == CoreTypes.RaceNewsKind.ATTACK and elapsed_s - event.at.s < ATTACKER_S:
-			attacking[event.rider_id] = true
-		elif event.kind == CoreTypes.RaceNewsKind.CAUGHT or event.kind == CoreTypes.RaceNewsKind.FINISHED:
-			attacking.erase(event.rider_id)
-	for id: String in attacking:
-		var found := list.filter(func(tag: RaceTags.Tag) -> bool: return tag.id == id)
-		var tag: RaceTags.Tag = found[0] if found else RaceTags.Tag.new()
-		tag.is_attacking = true
-		if found.is_empty():
-			tag.id = id
-			tag.name = names[id]
-			tag.jersey = _jersey(by_id, id)
-			list.append(tag)
 	return list
 
 
 ## The dots of the groups on the road, where the first of each is.
-static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes.RideRace) -> void:
-	var by_id := jerseys(race)
+static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes.RideRace,
+		world := "") -> void:
+	var by_id := jerseys(race, world)
 	var groups: Array[RoadGraph.Group] = []
 	if live.result == null:
 		for group in live.groups:
@@ -169,7 +135,7 @@ static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes
 			groups.append(RoadGraph.Group.new(group.at_m, worn.main,
 				LONE_RADIUS if lone else minf(5.0 + group.size * 0.6, MOST_RADIUS), worn.accent))
 	piece.groups = groups
-	piece.own_colour = Tokens.jersey(0)
+	piece.own_colour = Tokens.jersey(0, world)
 
 
 ## The riders as the world draws them: where `race_field` has them, each with his

@@ -238,6 +238,7 @@ static func ride_riders(replay: ReplayCore, bots: int) -> void:
 	edit_live(replay, func(live: Dictionary) -> void:
 		live.race.rider_count = bots + 1
 		live.race.rider_count_text = "of %d" % (bots + 1)
+		live.race.standing_word_text = "of %d" % (bots + 1)
 		for group: Dictionary in live.race.groups:
 			if group.has_me:
 				group.size = bots + 1
@@ -268,7 +269,10 @@ static func lined_up(replay: ReplayCore) -> void:
 				"text": "Start pedalling. The race starts with your first strokes."}}, true)
 		live.road.merge({"lap_distance_m": 9.0}, true)
 		var mine: Array = live.race.groups.filter(func(g: Dictionary) -> bool: return g.has_me)
-		live.race.merge({"wheel": null, "left_text": "5.0 km to go", "place_m": 9.0, "groups": mine}, true))
+		live.race.merge({"wheel": null, "name_tags": [], "change": null, "news": null,
+			"standing_number_text": str(int(live.race.rider_count)), "standing_word_text": "riders",
+			"left_text": "5.0 km to go", "left_number_text": "5.0", "left_word_text": "km to go",
+			"place_m": 9.0, "groups": mine}, true))
 
 
 ## The saved race with `bots` riders beside him: further ones stand before the
@@ -282,12 +286,16 @@ static func saved_riders(replay: ReplayCore, bots: int) -> void:
 			var line: Dictionary = result.back().duplicate(true)
 			var gap: int = 3 + i - first
 			line.merge({"rider_id": "b%d" % i, "name": MORE_NAMES[(i - first) % MORE_NAMES.size()],
-				"is_me": false, "colour": i, "gap_s": float(gap), "gap_text": "+%d s" % gap}, true)
+				"is_me": false, "colour": i, "gap_s": float(gap), "gap_text": "+%d s" % gap,
+				"result_text": "+%d s" % gap}, true)
 			result.append(line)
 		result.append(last)
 		for i in result.size():
 			result[i].rank = i + 1
+			result[i].rank_number_text = str(i + 1)
 		ride.race.rank = result.size()
+		ride.race.placing_text = "%d%s of %d" % [result.size(), "st" if result.size() % 10 == 1 \
+			and result.size() != 11 else "th", result.size()]
 		ride.race.about_text = "Race, %d%s of %d" % [result.size(), "st" if result.size() % 10 == 1 \
 			and result.size() != 11 else "th", result.size()]
 		ride.race.setup_text = "%d riders at 90 to 105 %% of your FTP · 5.0 km" % bots)
@@ -306,10 +314,13 @@ static func ended_early(replay: ReplayCore, home: int) -> void:
 		result.insert(maxi(home, 6), me)
 		for i in result.size():
 			result[i].rank = i + 1
+			result[i].rank_number_text = str(i + 1)
 			if i >= home:
 				result[i].merge({"time": null, "gap_s": null, "gap_text": null,
-					"unfinished_text": "Not finished"}, true)
-		ride.race.merge({"about_text": "Race, not finished", "is_finished": false, "rank": me.rank}, true))
+					"unfinished_text": "Not finished", "clock_text": "Not finished",
+					"result_text": "Not finished"}, true)
+		ride.race.merge({"about_text": "Race, not finished", "placing_text": "Not finished",
+			"is_finished": false, "rank": me.rank}, true))
 
 
 ## Changes the saved ride in both areas that tell it.

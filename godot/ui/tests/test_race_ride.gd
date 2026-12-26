@@ -12,6 +12,7 @@ const RoadGraph := preload("res://ui/screens/ride/b2/road_graph.gd")
 const RaceBox := preload("res://ui/screens/ride/b2/race_box.gd")
 const RaceTags := preload("res://ui/screens/ride/b2/race_tags.gd")
 const RaceFeed := preload("res://ui/screens/ride/race_feed.gd")
+const Jersey := preload("res://ui/components/jersey.gd")
 
 var _replay: ReplayCore
 
@@ -52,13 +53,13 @@ class View extends Control:
 		paused = false
 
 
-func _race(scene := "race_ride", at_ms := -1, change := Callable()) -> Stage:
+func _race(scene := "race_ride", at_ms := -1, change := Callable(), window := Vector2i(1920, 1080)) -> Stage:
 	close()
 	_replay = ReplayCore.new(scene, at_ms)
 	RaceStates.in_world(_replay)
 	if change.is_valid():
 		change.call(_replay)
-	_stage = Stage.new(Vector2i(1920, 1080), "mockup", "ready", "dark", _replay)
+	_stage = Stage.new(window, "mockup", "ready", "dark", _replay)
 	add_child(_stage)
 	await _stage.frames(8)
 	return _stage
@@ -92,7 +93,7 @@ func test_the_race_stands_where_the_rail_did_in_the_core_s_words() -> void:
 		"place and lap")
 	equal(box.left_value + " " + box.left_unit, race.left_text, "the distance to go")
 	equal(_names(box.rows), race.groups.map(func(g: Dictionary) -> String: return g.name), "the groups")
-	equal(box.news_text, race.news.text, "what just happened")
+	equal(" ".join(box.news_line()), race.news.text, "what just happened")
 	check(box.news_is_attack, "an attack is boxed")
 
 
@@ -119,7 +120,7 @@ func test_distance_is_not_said_twice_and_the_time_is_under_the_road() -> void:
 	equal(layout.vitals.place, "", "no line of the place")
 	var road := layout.road_graph
 	equal([road.left_figure, road.left_word, road.right_figure], [live.elapsed.text, "elapsed", ""], "the time")
-	equal(road.own_colour, Tokens.jersey(0), "the rider's own dot")
+	equal(road.own_colour, Tokens.jersey(0, "holloway"), "the rider's own dot")
 
 
 func test_a_dot_for_each_other_group_and_none_on_another() -> void:
@@ -136,7 +137,8 @@ func test_a_dot_for_each_other_group_and_none_on_another() -> void:
 		third.at_m = mine.at_m + 2.0
 		live.race.groups = [third, ahead, mine])
 	var lifts := road.group_dots().map(func(d: Dictionary) -> float: return d.lift)
-	equal(lifts, [15.0, 30.0], "stacked on their stems over the rider's")
+	equal(lifts.size(), 2, "both")
+	check(lifts[0] >= RoadGraph.OWN_DOT and lifts[1] > lifts[0], "stacked on their stems over the rider's: %s" % [lifts])
 
 
 func test_five_groups_at_most_the_rider_s_among_them() -> void:
@@ -156,51 +158,54 @@ func test_five_groups_at_most_the_rider_s_among_them() -> void:
 	equal([rows[2].is_me, rows[2].value], [true, ""], "his own without a gap")
 
 
-func test_a_change_of_place_and_news_are_shown_a_while() -> void:
+## The core says for how long these are news: what it tells is shown, and nothing
+## once it tells nothing.
+func test_a_change_of_place_and_news_are_shown_as_told() -> void:
 	await _race("race_ride")
 	await _edit(func(live: Dictionary) -> void:
-		live.race.change = {"from_rank": 9, "from_rank_text": "9th", "is_gain": true, "age_s": 2.0}
-		live.race.news.age_s = 2.0)
+		live.race.change = {"from_rank": 9, "from_rank_text": "9th", "is_gain": true, "text": "▲ 8 as told",
+			"age_s": 2.0}
+		live.race.news = {"number": 3, "rider_id": "b7", "kind": "attack", "text": "Gus attacks",
+			"name": "Gus", "deed_text": "attacks", "age_s": 2.0})
 	var box := _layout().race_box
-	equal([box.change_text, box.change_is_gain], ["▲ %d" % (9 - int(_live().race.rank)), true], "gained")
+	equal([box.change_text, box.change_is_gain], ["▲ 8 as told", true], "gained, in the core's words")
+	equal(" ".join(box.news_line()), "Gus attacks", "the news")
 	var tall := box.design_height()
 	await _edit(func(live: Dictionary) -> void:
-		live.race.change.age_s = 30.0
-		live.race.news.age_s = 30.0)
-	equal([box.change_text, box.news_text], ["", ""], "old by now")
+		live.race.change = null
+		live.race.news = null)
+	equal([box.change_text, box.news_name], ["", ""], "told no more")
 	equal(box.design_height(), tall - 48.0, "and the box closes over it")
 	equal(box.size.y, box.design_height(), "laid out anew")
 
 
-## Gus is followed and attacked a few seconds ago; Jill's attack is old. The
-## recording ends with no wheel beside him, so the state is made.
+## Gus is followed and attacks; the recording ends with no wheel beside him, so
+## the state is made.
 func _gus_followed_and_attacking() -> void:
-	var told: Dictionary = _replay.state("ride_race").ride_race
-	var now: float = _live().elapsed.s
-	var attack := func(number: int, rider: String, name_of: String, at: float) -> Dictionary:
-		return {"number": number, "rider_id": rider, "kind": "attack", "text": name_of + " attacks",
-			"at": {"s": at, "text": ""}}
-	told.race.events = [attack.call(0, "b10", "Jill", now - 100.0), attack.call(1, "b7", "Gus", now - 3.0)]
-	_replay.set_area("ride_race", told)
 	await _edit(func(live: Dictionary) -> void:
 		live.race.wheel = {"rider_id": "b7", "name": "Gus", "gap_m": 0.8, "gap_text": "0.8 m",
-			"hold_power_w": 160, "hold_power_text": "160 W to hold this wheel"})
+			"hold_power_w": 160, "hold_power_text": "160 W to hold this wheel"}
+		live.race.name_tags = [_tag("b7", "Gus", "0.8 m", true)])
 
 
-func test_names_only_over_the_followed_wheel_and_an_attacker() -> void:
+static func _tag(id: String, name_of: String, gap: String, attacking: bool) -> Dictionary:
+	return {"rider_id": id, "name": name_of, "gap_m": null if gap.is_empty() else 0.8,
+		"gap_text": null if gap.is_empty() else gap, "is_attacking": attacking}
+
+
+func _wanted(tags: RaceTags) -> Array:
+	return tags.wanted.map(func(t: RaceTags.Tag) -> Array: return [t.name, t.detail, t.is_attacking])
+
+
+## Who is named is the core's to say, whatever the race's events hold.
+func test_the_riders_the_core_names_are_named() -> void:
 	await _race("race_ride")
 	await _gus_followed_and_attacking()
 	var tags := _layout().race_tags
-	var live := _live()
-	var wheel: Dictionary = live.race.wheel
-	# Gus is followed, and attacked a few seconds ago; Jill's attack is old.
-	equal(tags.wanted.map(func(t: RaceTags.Tag) -> Array: return [t.name, t.detail, t.is_attacking]),
-		[[wheel.name, wheel.gap_text, true]], "one name, with the gap")
-	await _edit(func(state: Dictionary) -> void:
-		state.race.wheel.rider_id = "b4"
-		state.race.wheel.name = "Dora")
-	equal(tags.wanted.map(func(t: RaceTags.Tag) -> Array: return [t.name, t.detail, t.is_attacking]),
-		[["Dora", wheel.gap_text, false], ["Gus", "", true]], "the wheel's and the attacker's")
+	equal(_wanted(tags), [["Gus", "0.8 m", true]], "one name, with the gap")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.name_tags = [_tag("b4", "Dora", "0.8 m", false), _tag("b7", "Gus", "", true)])
+	equal(_wanted(tags), [["Dora", "0.8 m", false], ["Gus", "", true]], "the wheel's and the attacker's")
 	tags.locate = func(_id: String) -> Variant: return Vector2(900, 500)
 	tags.changed()
 	var boxes := tags.boxes()
@@ -209,6 +214,144 @@ func test_names_only_over_the_followed_wheel_and_an_attacker() -> void:
 	tags.locate = func(_id: String) -> Variant: return null
 	tags.changed()
 	equal(tags.boxes(), {}, "nobody to be seen, nobody named")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.name_tags = [])
+	equal(_wanted(tags), [], "and none once the core names none")
+
+
+## A plan allows a name of 100 characters: the name is cut, never what follows it,
+## and a tag stays on the screen.
+func test_a_long_name_is_cut_and_nothing_else() -> void:
+	for length: int in [40, 100]:
+		var long := "Maximiliane Vandenbrouck-".repeat(4).left(length)
+		for window: Vector2i in [Vector2i(1440, 900), Vector2i(1920, 1080)]:
+			await _race("race_ride", -1, Callable(), window)
+			await _edit(func(live: Dictionary) -> void:
+				live.race.news = {"number": 3, "rider_id": "b7", "kind": "attack", "text": long + " attacks",
+					"name": long, "deed_text": "attacks", "age_s": 1.0}
+				live.race.name_tags = [_tag("b4", long, "0.8 m", false), _tag("b7", long, "", true)])
+			var said := "%d characters at %s" % [length, window]
+			var box := _layout().race_box
+			var line := box.news_line()
+			check(line[0].ends_with("…") and line[0].length() > 3, "%s: the name is cut: %s" % [said, line])
+			equal(line[1], "attacks", said + ": what he did is whole")
+			check(box.advance(" ".join(line), 20, "semibold") <= box.px(RaceBox.WIDTH - 62.0),
+				said + ": it fits the box")
+			var tags := _layout().race_tags
+			for head: Vector2 in [Vector2(window.x - 30, 400), Vector2(20, 10), Vector2(window) / 2.0]:
+				tags.locate = func(_id: String) -> Variant: return head
+				tags.changed()
+				for id: String in tags.boxes():
+					var shown: Rect2 = tags.boxes()[id]
+					check(Rect2(Vector2.ZERO, tags.size).encloses(shown),
+						"%s: the tag of a head at %s stays on the screen: %s" % [said, head, shown])
+				equal(tags.boxes().size(), 2, said + ": both tags")
+			var tag := tags.wanted[0]
+			check(tags.shown_name(tag).ends_with("…"), said + ": a tag's name is cut")
+			equal(tag.detail, "0.8 m", said + ": and the gap is not")
+
+
+func test_the_shelter_is_good_only_where_the_core_says_it_counts() -> void:
+	await _race("race_ride", 3500, RaceStates.holding)
+	RaceStates.edit_live(_replay, func(live: Dictionary) -> void:
+		live.race.is_sheltered = false
+		live.race.shelter_percent = 1.0
+		live.race.shelter_text = "in the wind")
+	await _stage.frames(5)
+	var card := _layout().power
+	equal([card.adherence, card.adherence_colour], ["in the wind", "soft"], "nothing to praise")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.is_sheltered = true
+		live.race.shelter_text = "sheltered 30 %")
+	equal(card.adherence_colour, "good", "sheltered")
+
+
+## The ride was ready and the box stood over the middle: once it is said to be a
+## race the box must give way to the line, or it covers the riders.
+func test_a_ride_that_turns_out_to_be_a_race_is_started_from_the_line() -> void:
+	await _race("race_ride", 0, func(replay: ReplayCore) -> void:
+		RaceStates.lined_up(replay)
+		RaceStates.edit_live(replay, func(live: Dictionary) -> void:
+			live.race = null)
+		replay.set_area("ride_race", {"race": null}))
+	var modals := func() -> int:
+		return _stage.shell.find_children("*", "PanelContainer", true, false).filter(
+			func(panel: Node) -> bool: return (panel as PanelContainer).theme_type_variation == "Modal").size()
+	equal(modals.call(), 1, "no race yet: the box")
+	var fresh := ReplayCore.new("race_ride", 0)
+	RaceStates.lined_up(fresh)
+	_replay.set_area("ride_race", fresh.state("ride_race").ride_race)
+	_replay.set_area("live_ride", fresh.state("live_ride").live_ride)
+	fresh.free()
+	await _stage.frames(8)
+	equal(modals.call(), 0, "the box is gone")
+	equal(_stage.shell.find_children("StartLine", "PanelContainer", true, false).size(), 1, "the line")
+
+
+## The connection is lost before the ride is known to be a race: the pieces made
+## then are as old as the rest.
+func test_pieces_of_a_race_made_while_stale_are_faded() -> void:
+	await _race("race_ride", 3500, func(replay: ReplayCore) -> void:
+		RaceStates.edit_live(replay, func(live: Dictionary) -> void:
+			live.race = null)
+		replay.set_area("ride_race", {"race": null}))
+	var layout := _layout()
+	check(layout.race_box == null, "no race yet")
+	layout.set_stale(true)
+	var fresh := ReplayCore.new("race_ride", 3500)
+	layout.show_live(fresh.state("live_ride").live_ride.ride)
+	fresh.free()
+	check(layout.race_box.faded and layout.race_tags.faded, "faded from the first")
+	layout.set_stale(false)
+	check(not layout.race_box.faded and not layout.race_tags.faded, "and no more once it is back")
+
+
+func test_his_dot_hides_no_group_on_the_road() -> void:
+	await _race("race_ride")
+	await _edit(func(live: Dictionary) -> void:
+		var mine: Dictionary = live.race.groups.filter(func(g: Dictionary) -> bool: return g.has_me)[0]
+		var groups := []
+		for i in 3:
+			var one: Dictionary = mine.duplicate()
+			one.merge({"has_me": false, "name": "%d riders" % (3 + i), "size": 3 + 8 * i, "rider_id": null,
+				"at_m": mine.at_m + 0.5 * i}, true)
+			groups.append(one)
+		live.race.groups = groups + [mine])
+	var road := _layout().road_graph
+	var dots := road.group_dots()
+	equal(dots.size(), 3, "three beside him")
+	var own := road.dot()
+	for i in dots.size():
+		var centre: Vector2 = dots[i].centre - Vector2(0, dots[i].lift)
+		check(centre.distance_to(own) >= RoadGraph.OWN_DOT + dots[i].radius + 2.0 - 0.01,
+			"clear of his dot: %s from %s" % [centre, own])
+		for j in i:
+			var other: Vector2 = dots[j].centre - Vector2(0, dots[j].lift)
+			check(centre.distance_to(other) >= dots[i].radius + dots[j].radius + 4.0 - 0.01,
+				"and of each other: %s %s" % [centre, other])
+
+
+## One statement of the jerseys, the worlds' own: each world dresses the rider in
+## the colour that the panels over it give him.
+func test_the_panels_and_every_world_dress_the_riders_alike() -> void:
+	var ids := World.ids()
+	check(ids.size() >= 9, "the worlds: %s" % [ids])
+	equal(Array(RiderLooks.OWN_IN.keys()).filter(func(id: String) -> bool: return not id in ids), [],
+		"no colour for a world that is not")
+	for id: String in ids:
+		var material := World.load_world(id).rider_material("jersey") as ShaderMaterial
+		equal(material.get_shader_parameter("albedo"), Jersey.of(0, id).main, id + ": his own")
+	for index in range(1, 21):
+		equal(Jersey.of(index).main, RiderLooks.jersey(index).main, "rider %d" % index)
+
+
+func test_in_white_rim_he_is_teal_on_the_panels_too() -> void:
+	await _race("race_ride", 3500, func(replay: ReplayCore) -> void: RaceStates.in_world(replay, "white_rim"))
+	var teal := Color("#1f8f90")
+	var layout := _layout()
+	equal([layout.race_box.own_colour, layout.road_graph.own_colour], [teal, teal], "bar and dot")
+	var mine := layout.race_box.rows.filter(func(row: RaceBox.Row) -> bool: return row.is_me)
+	equal(mine[0].jersey.main, teal, "and his line")
 
 
 func test_the_world_is_told_the_riders_and_asked_for_their_heads() -> void:

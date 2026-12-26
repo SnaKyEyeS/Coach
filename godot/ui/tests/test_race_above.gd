@@ -88,34 +88,36 @@ func test_his_mark_stays_while_the_others_and_the_road_move() -> void:
 func test_the_same_field_told_again_does_not_hold_the_riders_back() -> void:
 	await _race()
 	var road := _road()
-	var age: float = road._me().age
+	var list := [{"id": "me", "along_m": 100.0, "aside_m": 0.0, "speed_mps": 10.0}]
+	road.set_riders([])
+	road.set_riders(list)
 	await _stage.frames(10)
-	RaceStates.edit_live(_replay, func(live: Dictionary) -> void:
-		live.heart_rate = 131)
-	await _stage.frames(3)
-	check(road._me().age > age, "a new reading of the ride alone tells no field")
+	var age: float = road._me().age
+	check(age > 0.0, "he glides on")
+	# Told to the road itself: the layout would not tell it again.
+	road.set_riders(list.duplicate(true))
+	equal(road._me().age, age, "the same telling is not a new one")
 
 
-func test_names_only_over_the_followed_wheel_and_an_attacker() -> void:
+func test_a_name_stands_over_the_head_the_road_shows() -> void:
 	await _race(8000)
 	var tags := _layout().race_tags
-	var wheel: Dictionary = _stage.core.object("live_ride").ride.race.wheel
-	var names := tags.wanted.map(func(t: RaceTags.Tag) -> String: return t.id)
-	var attackers: Array = _stage.core.object("ride_race").race.events.filter(
-		func(e: Dictionary) -> bool: return e.kind == "attack").map(func(e: Dictionary) -> String: return e.rider_id)
-	check(names.has(wheel.rider_id) and names.all(func(id: String) -> bool:
-		return id == wheel.rider_id or id in attackers), "the wheel and attackers only: %s" % [names])
-	_field([[wheel.rider_id, 2.0, 0.0]])
+	var named: Array = _stage.core.object("live_ride").ride.race.name_tags
+	equal(tags.wanted.map(func(t: RaceTags.Tag) -> String: return t.id),
+		named.map(func(t: Dictionary) -> String: return t.rider_id), "those the core names")
+	check(not named.is_empty(), "the recording names somebody here")
+	var id: String = named[0].rider_id
+	_field([[id, 2.0, 0.0]])
 	await _stage.frames(3)
 	var boxes := tags.boxes()
-	check(boxes.has(wheel.rider_id), "his name is shown: %s" % boxes)
-	if boxes.has(wheel.rider_id):
-		var box: Rect2 = boxes[wheel.rider_id]
-		var head: Vector2 = _road().head_point(wheel.rider_id)
+	check(boxes.has(id), "his name is shown: %s" % boxes)
+	if boxes.has(id):
+		var box: Rect2 = boxes[id]
+		var head: Vector2 = _road().head_point(id)
 		check(absf(box.get_center().x - head.x) < 1.0 and box.end.y < head.y, "over his head: %s %s" % [box, head])
-	_field([[wheel.rider_id, 80.0, 0.0]])
+	_field([[id, 80.0, 0.0]])
 	await _stage.frames(3)
-	equal(tags.boxes().has(wheel.rider_id), false, "off the picture, not named")
+	equal(tags.boxes().has(id), false, "off the picture, not named")
 
 
 func test_those_ahead_of_the_picture_are_told_of_at_its_head() -> void:
@@ -156,15 +158,15 @@ func test_before_the_start_the_field_is_counted_and_nothing_has_happened() -> vo
 	await _race(3500, RaceStates.lined_up)
 	var box := _layout().race_box
 	equal([box.rank_text, box.count_text], ["12", "riders"], "how many, not a place")
-	equal([box.change_text, box.news_text], ["", ""], "no change and no news")
+	equal([box.change_text, box.news_name], ["", ""], "no change and no news")
 	equal(_layout().race_tags.wanted.size(), 0, "nobody attacks yet")
 	RaceStates.edit_live(_replay, func(live: Dictionary) -> void:
 		live.progress = "riding"
-		live.race.change = {"from_rank": 9, "from_rank_text": "9th", "is_gain": true, "age_s": 2.0})
+		live.race.standing_number_text = live.race.rank_text
+		live.race.standing_word_text = live.race.rider_count_text)
 	await _stage.frames(5)
 	var race: Dictionary = _stage.core.object("live_ride").ride.race
 	equal([box.rank_text, box.count_text], [race.rank_text, race.rider_count_text], "under way, his place")
-	check(not box.change_text.is_empty() and not box.news_text.is_empty(), "and what happens")
 
 
 func test_no_power_to_hold_while_the_core_tells_none() -> void:
@@ -179,6 +181,10 @@ func test_no_power_to_hold_while_the_core_tells_none() -> void:
 func test_twenty_riders_are_all_drawn_and_no_two_dots_alike() -> void:
 	await _race(3500, func(replay: ReplayCore) -> void: RaceStates.ride_riders(replay, 20))
 	equal(_road()._field.riders.size(), 21, "everybody")
+	var road := _road()
+	var on_picture := road._field.riders.keys().filter(func(id: String) -> bool: return road.is_seen(id))
+	equal(on_picture.size() + road.ahead_of_picture().size() + road.behind_picture().size(), 21,
+		"each is on the picture or told of at its head or foot")
 	var seen := {}
 	for index in 21:
 		var jersey := Jersey.of(index)
@@ -218,8 +224,8 @@ func test_every_rider_told_by_the_core_has_his_gap() -> void:
 		equal(road.gap_text(rider.id), "" if rider.gap_text == null else str(rider.gap_text), rider.id)
 
 
-## Before the start the riders stand ahead of him: the words are a line at the
-## foot, clear of the graph and the panels, and no box.
+## Before the start the riders stand around him: the words are a line at the
+## foot, where the road's graph is once he rides, below everybody, and no box.
 func test_a_race_is_started_from_a_line_at_the_foot() -> void:
 	for window: Vector2i in [Vector2i(1920, 1080), Vector2i(1440, 900)]:
 		close()
@@ -243,10 +249,20 @@ func test_a_race_is_started_from_a_line_at_the_foot() -> void:
 		var layout := _layout()
 		var k := layout.size.x / 1920.0
 		check(line.size.y <= 56.0, "slim: %s" % line)
-		check(line.position.y > window.y * 0.7 and line.end.y <= layout.road_graph.get_global_rect().position.y
-			+ Layout.Graph.HAIR_TOP * k, "at the foot, above the graph: %s" % line)
+		check(not layout.road_graph.visible, "the graph is not drawn under it")
+		check(line.end.y >= window.y - 12.0, "at the very foot: %s" % line)
+		# A whole grid of 21 behind the rider or around him: no bicycle on the
+		# picture and no telling of those off it reaches the line.
+		var lowest := layout.size.y - RaceAbove.BOTTOM * k + RaceAbove.BIKE_M * RaceAbove.ALONG * k
+		var told := layout.size.y - RaceAbove.FOOT * k + 7.0 * k
+		check(line.position.y >= maxf(lowest, told), "below the riders: %s, %d and %d" % [line, lowest, told])
 		for piece: Control in [layout.power, layout.vitals, layout.race_box]:
 			check(not line.intersects(piece.get_global_rect()), "clear of %s: %s" % [piece.name, line])
 	_stage.press("End ride")
 	await _stage.frames(3)
 	check(_stage.texts().contains("End the ride?"), "the way out asks as ever: " + _stage.texts())
+	_stage.press("Keep riding")
+	RaceStates.edit_live(_replay, func(live: Dictionary) -> void:
+		live.progress = "riding")
+	await _stage.frames(5)
+	check(_layout().road_graph.visible, "the graph once he rides")

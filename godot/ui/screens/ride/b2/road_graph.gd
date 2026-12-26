@@ -1,9 +1,9 @@
 extends "res://ui/screens/ride/b2/graph.gd"
 ## The road where the workout would be, as the approved mock-up B3: its profile
 ## in one neutral tone, the climbs in the colours of their gradient, what is
-## behind the rider faint. `from`, `to` and `now` are metres since the start of
-## the ride; on a road that repeats, the place in the lap is what is left after
-## whole laps. Which part is shown, and the scale of heights, are the core's.
+## behind the rider faint. `from`, `to` and `now` are places on the course, in
+## metres from its beginning with every lap counted; on a road that repeats, the
+## place in the lap is what is left after whole laps. Which part is shown, and the scale of heights, are the core's.
 
 const Jersey := preload("res://ui/components/jersey.gd")
 ## Outside the climbs the road has one tone.
@@ -12,6 +12,9 @@ const PLAIN := "a3acba"
 ## rider stay above it.
 const LABEL_BAND := 20.0
 const DOT := 8.5
+## The rider's own dot in a race, to its outer edge.
+const OWN_DOT := 14.0
+const SLACK := 0.01
 
 
 ## A piece of a climb, in metres of the lap.
@@ -30,8 +33,8 @@ class Stretch extends RefCounted:
 		ramp = colour
 
 
-## A group of a race, but the rider's own: where its first is, in metres since
-## the start of the ride.
+## A group of a race, but the rider's own: where its first is, a place on the
+## course.
 class Group extends RefCounted:
 	var place := 0.0
 	var colour := Color.TRANSPARENT
@@ -83,7 +86,7 @@ func has_profile() -> bool:
 	return altitudes.size() >= 2 and length > 0.0 and (altitudes.size() - 1) * spacing >= length - spacing
 
 
-## The altitude at a place, in metres since the start of the ride.
+## The altitude at a place on the course.
 func altitude(place: float) -> float:
 	var count := altitudes.size()
 	if count < 2:
@@ -115,7 +118,7 @@ func _laps() -> PackedFloat64Array:
 	return list
 
 
-## The stretches of climbs in the window, in metres since the start of the ride.
+## The stretches of climbs in the window, as places on the course.
 func shown_stretches() -> Array[Stretch]:
 	var list: Array[Stretch] = []
 	for begin in _laps():
@@ -262,11 +265,12 @@ func _paint_rider() -> void:
 
 ## The dots of the groups that the window holds, the nearest to the rider first:
 ## {centre, lift, radius, colour}, in design units. One that would lie on another,
-## or on the rider's, stands a step higher.
+## or on the rider's, stands as much higher as clears it.
 func group_dots() -> Array:
 	var list := []
 	var own := dot()
-	var taken: Array[Vector2] = [Vector2(own.x, 0.0)]
+	# Each dot as {x, lift, reach}: how far from its middle it covers.
+	var taken: Array[Vector3] = [Vector3(own.x, 0.0, OWN_DOT)]
 	var nearest := groups.duplicate()
 	nearest.sort_custom(func(a: Group, b: Group) -> bool: return absf(a.place - now) < absf(b.place - now))
 	for group: Group in nearest:
@@ -278,9 +282,16 @@ func group_dots() -> Array:
 			continue
 		var centre := Vector2(x_of(place), y_of_altitude(altitude(place)))
 		var lift := 0.0
-		while taken.any(func(one: Vector2) -> bool: return absf(one.x - centre.x) < 13.0 and absf(one.y - lift) < 13.0):
-			lift += 15.0
-		taken.append(Vector2(centre.x, lift))
+		var reach := group.radius + 2.0
+		var moved := true
+		while moved:
+			moved = false
+			for one in taken:
+				# The slack: a rounded sum must not count as lying on it still.
+				if absf(one.x - centre.x) < one.z + reach and absf(one.y - lift) < one.z + reach - SLACK:
+					lift = one.y + one.z + reach
+					moved = true
+		taken.append(Vector3(centre.x, lift, reach))
 		list.append({"centre": centre, "lift": lift, "radius": group.radius, "colour": group.colour,
 			"accent": group.accent})
 	return list
@@ -297,7 +308,7 @@ func _paint_race() -> void:
 	var own := dot()
 	if own.x < 0.0:
 		return
-	draw_circle(own * k, px(14.0), Tokens.ride("shade"), true, -1.0, true)
+	draw_circle(own * k, px(OWN_DOT), Tokens.ride("shade"), true, -1.0, true)
 	draw_circle(own * k, px(12.5), ink("ink"), true, -1.0, true)
 	draw_circle(own * k, px(9.5), own_colour, true, -1.0, true)
 

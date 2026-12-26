@@ -2484,7 +2484,8 @@ class FieldRider:
 			return int(raw["rank"])
 
 	## How far the road is clear between his bicycle and the rider's, ahead or behind, in metres.
-	## None of the rider, and of who is alongside him. A float, or null.
+	## None of the rider, of who is alongside him, and of anybody once the rider is home. A float,
+	## or null.
 	var gap_m: Variant:
 		get:
 			return raw["gap_m"]
@@ -3322,6 +3323,17 @@ class LiveNews:
 		get:
 			return raw["text"]
 
+	## Who did it, as the sentence begins: "Anna", "You". A name too long for its place is cut, and
+	## the rest of the sentence kept.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## The rest of the sentence: "attacks", "finishes 3rd".
+	var deed_text: String:
+		get:
+			return raw["deed_text"]
+
 	## How long ago it was, in seconds of riding.
 	var age_s: float:
 		get:
@@ -3357,6 +3369,17 @@ class LiveRace:
 		get:
 			return raw["rider_count_text"]
 
+	## What a screen shows large for where he stands: his place, "7th"; before the start, when
+	## nobody has one, how many there are, "12".
+	var standing_number_text: String:
+		get:
+			return raw["standing_number_text"]
+
+	## The words after it: "of 12"; before the start "riders".
+	var standing_word_text: String:
+		get:
+			return raw["standing_word_text"]
+
 	## How he came to the place he has: none before the first change, and while he has not held it
 	## for two seconds. May be null.
 	var change: RankChange:
@@ -3390,6 +3413,16 @@ class LiveRace:
 		get:
 			return raw["left_text"]
 
+	## Its figure alone, to be shown large: "14.2".
+	var left_number_text: String:
+		get:
+			return raw["left_number_text"]
+
+	## The words after the figure: "km to go".
+	var left_word_text: String:
+		get:
+			return raw["left_word_text"]
+
 	## The share of the air drag that the others save him; a little below 0 level with one.
 	var shelter_percent: float:
 		get:
@@ -3399,6 +3432,11 @@ class LiveRace:
 	var shelter_text: String:
 		get:
 			return raw["shelter_text"]
+
+	## Whether the others save him enough of the drag to speak of.
+	var is_sheltered: bool:
+		get:
+			return raw["is_sheltered"]
 
 	## What he does about the wheel ahead. A word of `StanceWord`.
 	var stance: String:
@@ -3412,6 +3450,15 @@ class LiveRace:
 			var value: Variant = raw["wheel"]
 			return LiveWheel.new(value) if value is Dictionary else null
 
+	## Who is to be named where the riders are drawn: the wheel he has ahead, then who is attacking.
+	## Nobody once he is home.
+	var name_tags: Array[NameTag]:
+		get:
+			var all: Array[NameTag] = []
+			for one: Dictionary in raw["name_tags"]:
+				all.append(NameTag.new(one))
+			return all
+
 	## The groups on the road, the foremost first. Who is home is in none.
 	var groups: Array[LiveGroup]:
 		get:
@@ -3420,7 +3467,7 @@ class LiveRace:
 				all.append(LiveGroup.new(one))
 			return all
 
-	## What happened last, for as long as it is news. May be null.
+	## What happened last, for as long as it is news: 10 s of riding. May be null.
 	var news: LiveNews:
 		get:
 			var value: Variant = raw["news"]
@@ -4216,6 +4263,38 @@ class MirrorQuestion:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+
+## A rider to be named over where he is drawn.
+class NameTag:
+	extends Read
+
+	## Who, as in `ride_race`.
+	var rider_id: String:
+		get:
+			return raw["rider_id"]
+
+	## His name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How far ahead he is, if his is the wheel, in metres; none of who is only attacking. A float,
+	## or null.
+	var gap_m: Variant:
+		get:
+			return raw["gap_m"]
+
+	## That in words, as said after the name: "0.8 m". A text, or null.
+	var gap_text: Variant:
+		get:
+			return raw["gap_text"]
+
+	## Whether he is attacking: for 15 s of riding after he did, unless he is caught, dropped or
+	## home before.
+	var is_attacking: bool:
+		get:
+			return raw["is_attacking"]
 
 
 ## A device that was found.
@@ -5622,6 +5701,11 @@ class RaceResultLine:
 		get:
 			return raw["rank_text"]
 
+	## The place as a column of places shows it: "7".
+	var rank_number_text: String:
+		get:
+			return raw["rank_number_text"]
+
 	## His time; none if he did not finish. May be null.
 	var time: Span:
 		get:
@@ -5644,6 +5728,17 @@ class RaceResultLine:
 		get:
 			return raw["unfinished_text"]
 
+	## His own time, or what stands in its place: "8:40", "Not finished".
+	var clock_text: String:
+		get:
+			return raw["clock_text"]
+
+	## What a list of results says of him: the winner's time, how far behind him the others were, or
+	## that he did not finish: "8:40", "+11 s", "Not finished".
+	var result_text: String:
+		get:
+			return raw["result_text"]
+
 
 ## A race that was ridden.
 class RaceReview:
@@ -5663,6 +5758,12 @@ class RaceReview:
 	var rank_text: String:
 		get:
 			return raw["rank_text"]
+
+	## What heads the card of the race, where "Race" stands above it already: "7th of 12", "Not
+	## finished".
+	var placing_text: String:
+		get:
+			return raw["placing_text"]
 
 	## Whether he came to the finish.
 	var is_finished: bool:
@@ -5883,6 +5984,11 @@ class RankChange:
 	var is_gain: bool:
 		get:
 			return raw["is_gain"]
+
+	## The places gained or lost: "▲ 1", "▼ 3".
+	var text: String:
+		get:
+			return raw["text"]
 
 	## How long ago it was, in seconds of riding.
 	var age_s: float:

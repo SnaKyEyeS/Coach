@@ -223,6 +223,7 @@ takes no `MODEL_MATRIX[3]` for more than "where the rider is". Without `set_ride
 this exists.
 
     godot --headless --path . -s tools/check_riders.gd          # gliding, looks, names, the view
+    tools/check.sh                                              # what `./check` runs of these: no window, quick
     godot --path . -s tools/count_riders.gd -- [WORLD...]       # draws, triangles, nodes (needs a window)
     godot --path . -s tools/rider_shots.gd -- OUT WORLDS SCENES [--camera high] [--at M]
 

@@ -10824,12 +10824,7 @@
           "power_zone": 2,
           "progress": "riding",
           "race": {
-            "change": {
-              "age_s": 57.0,
-              "from_rank": 7,
-              "from_rank_text": "7th",
-              "is_gain": false
-            },
+            "change": null,
             "finish_text": null,
             "groups": [
               {
@@ -10843,13 +10838,34 @@
                 "size": 12
               }
             ],
+            "is_sheltered": true,
             "lap": 1,
             "lap_text": "Start to finish",
             "left_m": 3086.123975908513,
+            "left_number_text": "3.1",
             "left_text": "3.1 km to go",
+            "left_word_text": "km to go",
+            "name_tags": [
+              {
+                "gap_m": 0.797736860410214,
+                "gap_text": "0.8 m",
+                "is_attacking": false,
+                "name": "Ivo",
+                "rider_id": "b9"
+              },
+              {
+                "gap_m": null,
+                "gap_text": null,
+                "is_attacking": true,
+                "name": "Carl",
+                "rider_id": "b3"
+              }
+            ],
             "news": {
               "age_s": 0.25,
+              "deed_text": "attacks",
               "kind": "attack",
+              "name": "Carl",
               "number": 0,
               "rider_id": "b3",
               "text": "Carl attacks"
@@ -10864,6 +10880,8 @@
             "shelter_text": "sheltered 53 %",
             "stage": "racing",
             "stance": "holding",
+            "standing_number_text": "8th",
+            "standing_word_text": "of 12",
             "wheel": {
               "gap_m": 0.797736860410214,
               "gap_text": "0.8 m",
@@ -20447,6 +20465,7 @@
           "race": {
             "about_text": "Race, not finished",
             "is_finished": false,
+            "placing_text": "Not finished",
             "race": {
               "events": [
                 {
@@ -20465,37 +20484,46 @@
               "length_text": "5.0 km",
               "result": [
                 {
+                  "clock_text": "Not finished",
                   "colour": 6,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
                   "name": "Fay",
                   "rank": 1,
+                  "rank_number_text": "1",
                   "rank_text": "1st",
+                  "result_text": "Not finished",
                   "rider_id": "b6",
                   "time": null,
                   "unfinished_text": "Not finished"
                 },
                 {
+                  "clock_text": "Not finished",
                   "colour": 7,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
                   "name": "Gus",
                   "rank": 2,
+                  "rank_number_text": "2",
                   "rank_text": "2nd",
+                  "result_text": "Not finished",
                   "rider_id": "b7",
                   "time": null,
                   "unfinished_text": "Not finished"
                 },
                 {
+                  "clock_text": "Not finished",
                   "colour": 2,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
                   "name": "Ben",
                   "rank": 3,
+                  "rank_number_text": "3",
                   "rank_text": "3rd",
+                  "result_text": "Not finished",
                   "rider_id": "b2",
                   "time": null,
                   "unfinished_text": "Not finished"
@@ -20535,9 +20563,9 @@
             "rank_text": "8th",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km"
           },
-          "saved_at_unix_ms": 1798043622960,
+          "saved_at_unix_ms": 1798043622020,
           "saved_text": "Saved on this computer · 17:33",
-          "saved_unix_ms": 1798043622960,
+          "saved_unix_ms": 1798043622020,
           "series": {
             "altitude_m": [
               null,
@@ -20584,7 +20612,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043622960
+              "since_unix_ms": 1798043622020
             }
           },
           "upload_page": null,

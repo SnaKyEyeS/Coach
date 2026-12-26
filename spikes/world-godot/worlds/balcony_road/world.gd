@@ -181,7 +181,7 @@ func water_material() -> Material:
 func rider_material(name: String) -> Material:
 	if name == "shadow":
 		return _material("shadow", {"colour": Color("#3d2f4c"), "strength": 0.72})
-	var colours := {"frame": "#e8e0d0", "black": "#1d2433", "shorts": "#24303f", "jersey": "#e85f4c",
+	var colours := {"frame": "#e8e0d0", "black": "#1d2433", "shorts": "#24303f", "jersey": RiderLooks.OWN_IN.balcony_road,
 		"stripe": "#f6dc9a", "skin": "#e0a582", "helmet": "#fbeec4", "shoe": "#f1ead8", "rim": "#6b6478"}
 	var m := _material("solid", {"albedo": Color(colours[name]), "sway": 0.0, "haze_max": 0.0, "mist_amount": 0.0, "fade_near": 0.0})
 	_rider_parts.append(m)

@@ -30,7 +30,7 @@ use crate::prepare::RidePage;
 use crate::preview::{ZoneTime, zone_times};
 use crate::race_setup::field_of;
 use crate::reply::{Reply, Watch};
-use crate::ride::{RideRace, as_ridden, race_text};
+use crate::ride::{RideRace, as_ridden, placing_text, race_text};
 use crate::rider::zone_reference;
 use crate::strava_post::{self, PublicationQuestion};
 use crate::sync;
@@ -318,6 +318,9 @@ pub struct RaceReview {
     pub rank: u32,
     /// That in words: "7th".
     pub rank_text: String,
+    /// What heads the card of the race, where "Race" stands above it already: "7th of 12",
+    /// "Not finished".
+    pub placing_text: String,
     /// Whether he came to the finish.
     pub is_finished: bool,
     /// Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps ·
@@ -345,6 +348,7 @@ fn race_review(data: &Ride, ride: &Replayed) -> Option<RaceReview> {
         about_text: race_text(&facts),
         rank: facts.rank,
         rank_text: ordinal(facts.rank as usize),
+        placing_text: placing_text(&facts),
         is_finished: facts.is_finished,
         setup_text: setup.join(" · "),
         race: as_ridden(&ResolvedRace::from(record), laps, ride.race.as_ref()?),

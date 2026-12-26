@@ -218,7 +218,8 @@ func _paint_ahead(k: float) -> void:
 		_paint_dots("▲", rest, y, "", k)
 
 
-## A row of jerseys after an arrow, then how far the first of them is, if given.
+## A row of jerseys after an arrow. How far the first of them is, if given,
+## stands right after his, so that it is not read of them all.
 func _paint_dots(arrow: String, ids: Array, y: float, said: String, k: float) -> void:
 	var ink := Tokens.ride("ink")
 	var apart := minf(20.0, 228.0 / ids.size()) * k
@@ -228,8 +229,9 @@ func _paint_dots(arrow: String, ids: Array, y: float, said: String, k: float) ->
 	var x := size.x / 2.0 - wide / 2.0
 	Draw.text(self, Vector2(x, y), arrow, int(20 * k), ink, "medium")
 	x += 30.0 * k
-	for id: String in ids:
-		Jersey.of(_field.riders[id].colour).dot(self, Vector2(x, y - 7.0 * k), 7.0 * k, Color(ink, 0.7), k)
+	for i in ids.size():
+		Jersey.of(_field.riders[ids[i]].colour).dot(self, Vector2(x, y - 7.0 * k), 7.0 * k, Color(ink, 0.7), k)
 		x += apart
-	if not said.is_empty():
-		Draw.text(self, Vector2(x + 2.0 * k, y), said, int(20 * k), ink, "medium")
+		if i == 0 and not said.is_empty():
+			Draw.text(self, Vector2(x - apart + 12.0 * k, y), said, int(20 * k), ink, "medium")
+			x += Fonts.face("medium").get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * k)).x + 8.0 * k

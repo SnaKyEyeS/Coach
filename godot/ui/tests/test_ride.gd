@@ -277,6 +277,25 @@ func test_the_question_before_the_end_is_the_core_s() -> void:
 	await stage.frames(3)
 	check(stage.texts().contains("End the race here?") and stage.texts().contains("You are not at the finish."),
 		"asked in its words")
+	stage.fixture.sent.clear()
 	stage.press("Save ride")
+	equal(stage.fixture.sent.map(func(c: Dictionary) -> Variant: return c.get("act", {}).get("action")), ["save"],
+		"one press saves: not asked again")
+
+
+## The question is open while the ride goes on: what the core asks by now is
+## what is shown, also when its offers have not changed.
+func test_an_open_question_follows_the_core_s() -> void:
+	# Over a world, where a new setup does not make the screen anew.
+	var stage := await _riding(Vector2i(1440, 900), true)
+	stage.key(KEY_SPACE)
+	await stage.frames(3)
+	stage.press("End ride")
+	await stage.frames(3)
+	check(stage.texts().contains("Keep riding"), "the question is open: " + stage.texts())
+	var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	setup.ride.end_question = {"title": "End the race here?", "explanation": "You are not at the finish."}
+	stage.fixture.set_area("ride_setup", setup)
 	await stage.frames(5)
-	check(stage.shell.screen_name != "ride" or not stage.texts().contains("Cancel"), "and not asked again")
+	check(stage.texts().contains("End the race here?") and stage.texts().contains("You are not at the finish."),
+		"the new words: " + stage.texts())
