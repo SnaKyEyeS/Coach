@@ -18,6 +18,11 @@ const SLOTS := 7  ## road legs stacked at one x, at most
 const SHELF_IN := 7.6  ## m of shelf behind the road's centre: wall.gd stands in it
 const SHELF_OUT := 3.4  ## and in front of it
 const TAPER := 14.0  ## m over which a shelf ends beyond a hairpin
+const ROAD_HALF := 1.62  ## m, the road ribbon's half width (core/terrain.gd)
+## The White Rim's lip stands at least LIP_ROOM beyond the bench road's edge,
+## where the road passes it by no more than LIP_OUT: the lip's own rock carries it.
+const LIP_ROOM := 0.4
+const LIP_OUT := 3.0
 ## The heights of a cut face's points over its shelf, in pairs a hand apart.
 const CUT := [12.5, 8.55, 8.4, 5.35, 5.2, 2.75, 2.6, 0.4]
 ## The lines' points on the mesa, m from the rim.
@@ -29,6 +34,7 @@ var profile_d := PackedFloat32Array()
 var levels := PackedFloat32Array()  ## heights the wall is cut at, top down
 var legs: Array = []  ## [slot][n] -> {"x0", "x1", "bins": {int: [z0, z1, y]}}
 var bench := {}  ## int bin of x -> [y, z] of the White Rim road
+var bench_outer := {}  ## int 4 m bin of x -> the farthest z of that road's edges
 var gorge: Gorge
 ## The cliffs and what lies at their feet, [pieces, spots], made once for both
 ## the mesh and the planting (shelf.gd `cliffs`), which run on other threads.
@@ -141,6 +147,10 @@ func _read_bench(from: float, to: float) -> void:
 		sums[b][0] += p.y
 		sums[b][1] += p.z
 		sums[b][2] += 1
+		for side: float in [-ROAD_HALF, ROAD_HALF]:
+			var q := p + route.right(s) * side
+			var bin := floori(q.x / 4.0)
+			bench_outer[bin] = maxf(bench_outer.get(bin, -1e9), q.z)
 		s += 2.0
 	for b: int in sums:
 		bench[b] = [sums[b][0] / sums[b][2], sums[b][1] / sums[b][2]]
@@ -400,12 +410,17 @@ func line(x: float) -> Array:
 	# Outside the track's last point, or the ground folds back on itself.
 	var zl := clampf(ze - by * 0.55, rz + 2.7, maxf(ze - bare - 0.1, rz + 2.7))
 	var inner := maxf(ze - bare, zl + 0.05)
+	# Where the road passes the lip's line, the rock comes out under it.
+	# (the mesh runs straight from line to line, so a line also answers for the
+	# 4 m before it). Not on the hogback, whose lip is high ledges of its own.
+	var out := LIP_ROOM + maxf(bench_outer.get(floori(x / 4.0), -1e9), bench_outer.get(floori(x / 4.0) - 1, -1e9))
+	var face_z := out if by < 5.0 and out > ze and out - ze <= LIP_OUT else ze
 	var steps := PackedVector4Array([bench_y.call(zl, top, 0.0)])
 	for e: Array in [[0.18, 0.78], [0.45, 0.72], [0.58, 0.4], [0.82, 0.34], [1.0, 0.0]]:
 		var z := lerpf(zl, inner, e[0])
 		steps.append(Vector4(z, lerpf(lip, by, e[1]) - 0.14, top, 0.0))
 	steps.append(Vector4(inner + 0.2, lip - 0.02, 0.5, 0.0))
-	steps.append(Vector4(maxf(ze, inner + 0.3), lip - 0.1, 0.5, 0.0))
+	steps.append(Vector4(maxf(face_z, inner + 0.3), lip - 0.1, 0.5, 0.0))
 	# High over the lip the edge is a rim to look over: hard ledges in broken
 	# steps beside the track, then the air.
 	var high := smoothstep(5.0, 16.0, by)
@@ -445,11 +460,11 @@ func line(x: float) -> Array:
 	for e: Array in [[0.9, -3.0 - block, 0.0], [0.0, -5.5, 0.0], [-0.6, -9.0, 0.0], [-1.4, -12.0, 0.0],
 			[-1.6, -12.2, 0.0], [-7.5, -12.5, 1.0], [-5.0, -26.0, 1.0], [-6.0, -27.5, 1.0], [-3.0, -44.0, 1.0], [-3.5, -46.0, 1.0],
 			[0.5, -60.0, 1.0]]:
-		rest.append(Vector4(ze + e[0] + col_out * e[2] + slab * (1.0 - e[2]), e[1], 0.5 if e[1] > -12.1 else 0.0, 0.0))
-	rest.append(Vector4(ze + 3.0 + col_out, -68.0, 0.0, 0.0))
+		rest.append(Vector4(face_z + e[0] + col_out * e[2] + slab * (1.0 - e[2]), e[1], 0.5 if e[1] > -12.1 else 0.0, 0.0))
+	rest.append(Vector4(face_z + 3.0 + col_out, -68.0, 0.0, 0.0))
 	# Back under the lip and down: where the gorge's grid is sunk out of a
 	# road's way, the sky would show between it and the cliff.
-	rest.append(Vector4(ze - 8.0, -140.0, 0.0, 0.0))
+	rest.append(Vector4(face_z - 8.0, -140.0, 0.0, 0.0))
 	parts.append(rest)
 	# The far wall, standing back on the plateau beyond the river.
 	var far := PackedVector4Array()

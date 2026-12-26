@@ -1,7 +1,9 @@
 extends SceneTree
 ## Looks for road with nothing under it, which check_ground.gd cannot see: every
-## STEP along the lap, under the road's middle and both its edges, something
-## must lie within DEEP below: the land, or a triangle of World.solids().
+## STEP along the lap, under the road's middle and both its edges, a triangle
+## must lie within DEEP below: of the terrain as it is meshed, or of
+## World.solids(). The mesh and not Landscape.height, which reads between the
+## mesh's points and answers wrongly where the land is steep beside the road.
 ##
 ## Exit code 0: carried everywhere. 1: a stretch is not. Headless is enough:
 ## nix develop -c godot --headless --path . -s tools/check_support.gd [-- world]
@@ -11,14 +13,24 @@ const HALF := 1.62  ## m, the road ribbon's half width (core/terrain.gd)
 const DEEP := 1.0  ## m under the road; a shelf's floor lies 0.3 under it
 const CELL := 8.0
 
-var _cells := {}  ## Vector2i -> Array of [a, b, c]
+var _cells := {}  ## Vector2i -> Array of [a, b, c], only where the road asks
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var world := World.load_world(args[0] if args else "white_rim")
 	var route := Route.load_file(world.route_path())
-	var land: Variant = world.make_land(route)
+	var land := world.make_land(route)
+	var at := 0.0
+	while at < route.length:
+		for off: float in [-HALF, 0.0, HALF]:
+			_cells[_cell(route.point(at) + route.right(at) * off)] = []
+		at += STEP
+	var terrain := world.make_terrain(land)
+	terrain.begin()
+	# Waited for, or the pool complains at exit.
+	WorkerThreadPool.wait_for_group_task_completion(terrain._group)
+	_gather(terrain.arrays())
 	if world.has_method("solids"):
 		_gather(world.call("solids", land))
 	var bare := 0
@@ -30,7 +42,7 @@ func _initialize() -> void:
 			held = true
 			for off: float in [-HALF, 0.0, HALF]:
 				var q := route.point(s) + route.right(s) * off
-				held = held and (_on_land(land, q) or _on_solid(q))
+				held = held and _carried(q)
 		if not held and from < 0.0:
 			from = s
 		elif held and from >= 0.0:
@@ -42,18 +54,12 @@ func _initialize() -> void:
 	quit(1 if bare else 0)
 
 
-func _on_land(land: Variant, q: Vector3) -> bool:
-	# A gorge's own `height` answers the road's near the road: ask what it draws.
-	var y: float
-	if "gorge" in land and q.z > land.edge_z(q.x) + 3.0:
-		y = land.gorge.drawn(q.x, q.z)
-	else:
-		y = land.height(q.x, q.z)
-	return y >= q.y - DEEP
+func _cell(q: Vector3) -> Vector2i:
+	return Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 
 
-func _on_solid(q: Vector3) -> bool:
-	for t: Array in _cells.get(Vector2i(floori(q.x / CELL), floori(q.z / CELL)), []):
+func _carried(q: Vector3) -> bool:
+	for t: Array in _cells[_cell(q)]:
 		if Geometry3D.segment_intersects_triangle(q + Vector3(0, 0.3, 0), q - Vector3(0, DEEP, 0), t[0], t[1], t[2]) != null:
 			return true
 	return false
@@ -73,9 +79,8 @@ func _gather(from: Variant) -> void:
 			for cz in range(floori(lo.z / CELL), floori(hi.z / CELL) + 1):
 				for cx in range(floori(lo.x / CELL), floori(hi.x / CELL) + 1):
 					var key := Vector2i(cx, cz)
-					if not _cells.has(key):
-						_cells[key] = []
-					_cells[key].append(t)
+					if _cells.has(key):
+						_cells[key].append(t)
 		return
 	for e: Variant in from:
 		_gather(e)
