@@ -158,6 +158,42 @@ impl SimTransport {
         });
     }
 
+    fn with_vendor(&self, change: impl FnOnce(&mut own_gears::Vendor)) {
+        self.with(TRAINER, |p| {
+            if let Some(vendor) = &mut p.vendor {
+                change(vendor);
+            }
+        });
+    }
+
+    /// Test hook: the trainer with own gears reckons with a gear so many times as hard as the
+    /// one it is told, as one would that believes in another real gear.
+    pub fn set_own_gear_factor(&self, factor: f64) {
+        self.with_vendor(|vendor| vendor.factor = factor);
+    }
+
+    /// Test hook: the trainer with own gears brakes for a slope so many times as steep as the
+    /// one it is told.
+    pub fn set_own_slope_factor(&self, factor: f64) {
+        self.with_vendor(|vendor| vendor.slope_factor = factor);
+    }
+
+    /// Test hook: the brake of the trainer with own gears follows with this time constant.
+    pub fn set_own_gear_lag(&self, lag: Duration) {
+        self.with_vendor(|vendor| vendor.lag = lag.as_secs_f64());
+    }
+
+    /// Test hook: the trainer with own gears sends this every second from now on, or no more.
+    pub fn set_vendor_chatter(&self, payload: Option<&[u8]>) {
+        self.with_vendor(|vendor| vendor.chatter = payload.map(<[u8]>::to_vec));
+    }
+
+    /// Test hook: the next `count` writes to the vendor service never arrive, and nobody is
+    /// told.
+    pub fn lose_vendor_writes(&self, count: u32) {
+        self.with_vendor(|vendor| vendor.lost_writes = count);
+    }
+
     /// Test hook: the trainer with own gears sends this as an event.
     pub fn send_vendor_event(&self, payload: &[u8]) {
         self.with(TRAINER, |p| p.send_vendor_event(payload.to_vec()));

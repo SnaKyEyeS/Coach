@@ -22,12 +22,16 @@ pub enum OwnGears {
     FallsSilent,
     /// It drops the link when a ratio arrives.
     Drops,
+    /// It reads every ratio back, and the resistance follows only from the second one on.
+    ObeysFromTheSecond,
 }
 
 /// The real gear of the simulated trainer times 10 000, 42 on 14.
 const REAL_GEAR: u32 = 30_000;
 /// Until it is told the masses.
 const MASS: f64 = 83.0;
+/// Its brake follows a gear at once, as is said: only the legs take this time.
+const LAG_SECONDS: f64 = 1.0;
 
 /// The road that its brake follows.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,6 +41,8 @@ pub(super) struct OwnRoad {
     incline: f64,
     mass: f64,
     gain: f64,
+    /// How soon the brake follows, as a time constant in seconds.
+    pub(super) lag: f64,
 }
 
 impl OwnRoad {
@@ -62,6 +68,18 @@ pub(super) struct Vendor {
     mass: f64,
     pub(super) real_gear: u32,
     pub(super) harder_gain: f64,
+    /// It reckons with a gear so many times as hard as the one it is told.
+    pub(super) factor: f64,
+    /// It brakes for a slope so many times as steep as the one it is told.
+    pub(super) slope_factor: f64,
+    /// How soon its brake follows, as a time constant in seconds.
+    pub(super) lag: f64,
+    /// It sends this every second beside its riding data.
+    pub(super) chatter: Option<Vec<u8>>,
+    /// So many of the next writes never arrive. Nobody is told: they need no response.
+    pub(super) lost_writes: u32,
+    /// How many ratios it has been told.
+    ratios: u32,
     /// Every write it has had.
     pub(super) writes: Vec<Vec<u8>>,
 }
@@ -83,6 +101,12 @@ impl Vendor {
             mass: MASS,
             real_gear: REAL_GEAR,
             harder_gain: 1.0,
+            factor: 1.0,
+            slope_factor: 1.0,
+            lag: LAG_SECONDS,
+            chatter: None,
+            lost_writes: 0,
+            ratios: 0,
             writes: Vec::new(),
         }
     }
@@ -135,8 +159,12 @@ impl Vendor {
     }
 
     pub(super) fn command(&mut self, data: &[u8], rider: &mut Rider) -> Reaction {
-        self.writes.push(data.to_vec());
         let mut reaction = Reaction::default();
+        if self.lost_writes > 0 {
+            self.lost_writes -= 1;
+            return reaction;
+        }
+        self.writes.push(data.to_vec());
         let Some(command) = Command::parse(data) else {
             return reaction;
         };
@@ -179,6 +207,7 @@ impl Vendor {
                         return reaction;
                     }
                     self.stored = ratio.wire();
+                    self.ratios += 1;
                 }
                 self.brake(rider);
             }
@@ -191,12 +220,22 @@ impl Vendor {
     }
 
     fn brake(&self, rider: &mut Rider) {
-        let applies = self.behaviour == OwnGears::Obeys && self.stored > 0;
-        let gear = if applies { self.stored } else { self.real_gear };
+        let applies = self.stored > 0
+            && match self.behaviour {
+                OwnGears::Obeys => true,
+                OwnGears::ObeysFromTheSecond => self.ratios > 1,
+                OwnGears::Ignores | OwnGears::FallsSilent | OwnGears::Drops => false,
+            };
+        let (gear, factor) = if applies {
+            (self.stored, self.factor)
+        } else {
+            (self.real_gear, 1.0)
+        };
         rider.own = Some(OwnRoad {
-            ratio: f64::from(gear) / 10_000.0,
-            incline: self.incline,
+            ratio: f64::from(gear) / 10_000.0 * factor,
+            incline: self.incline * self.slope_factor,
             mass: self.mass,
+            lag: self.lag,
             gain: if gear > self.real_gear {
                 self.harder_gain
             } else {

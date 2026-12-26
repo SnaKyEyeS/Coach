@@ -804,8 +804,11 @@ impl Peripheral {
                 data,
             );
         }
-        if let Some(data) = self.vendor.as_ref().and_then(|v| v.riding(rider)) {
-            self.notify(Vendor::events(), data);
+        if let Some(vendor) = &self.vendor {
+            let told = [vendor.riding(rider), vendor.chatter.clone()];
+            for data in told.into_iter().flatten() {
+                self.notify(Vendor::events(), data);
+            }
         }
         if let Some(bpm) = self.relayed {
             let id = base_id(svc::HEART_RATE, ch::HEART_RATE_MEASUREMENT);
