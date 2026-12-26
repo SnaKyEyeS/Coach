@@ -269,3 +269,6 @@ Append here: date, author, decision, why.
   full with what the best place behind one wheel saves). And where staying on a wheel takes
   more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
   says that it rides away. That bound is an estimate from the bots' table, not his own best.
+- 26.12, engineering: the picker of routes shows the streets too, and holds the core's one
+  map while it is up. A route's map is asked for only once the choice has rested on it for
+  0.4 s, so that the tile server is asked for nothing that is only passed over.
