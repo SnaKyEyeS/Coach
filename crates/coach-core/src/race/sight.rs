@@ -16,6 +16,8 @@ use super::shelter::{BICYCLE_LENGTH, Place};
 pub(super) const APART: f64 = 0.5;
 /// Who is less far aside than this rides in the same line, in metres.
 const SAME_LINE: f64 = 0.35;
+/// ... but who comes from another line is in it only when he is nearer than this, in metres.
+const INTO_LINE: f64 = 0.25;
 /// The place behind a wheel is taken by whoever is there with a gap of less than this, in
 /// metres.
 const TAKEN: f64 = 2.5;
@@ -397,6 +399,22 @@ impl<'a> Sight<'a> {
             None => -FILE,
         }
     }
+}
+
+/// Whether the person rides behind this wheel: in its line, with a gap. It is the one condition
+/// for all that is done about a wheel and told of it: that he is pushed and braked, that he
+/// "holds" it, and that he is shown it with what it takes. The gap is what makes him be behind
+/// somebody and not [`BESIDE`] him.
+///
+/// Who was behind it at the last look stays so a little longer than another one comes to be: a
+/// few centimetres more or less, there and back, change nothing.
+pub(super) fn is_behind(me: Place, wheel: Place, was_behind: bool) -> bool {
+    let (line, gap) = if was_behind {
+        (SAME_LINE, BESIDE)
+    } else {
+        (INTO_LINE, BESIDE_ANOTHER_LINE)
+    };
+    (wheel.aside_m - me.aside_m).abs() <= line && wheel.along_m - me.along_m - BICYCLE_LENGTH >= gap
 }
 
 /// Whether these are one line, by their distances from the middle.

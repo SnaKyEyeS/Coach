@@ -121,6 +121,9 @@ author; a changed one gets a new entry that says which it replaces.
   camera, names only of the wheel followed and of who attacks, a view from above on the
   flat road, a card for a saved race, a count of riders before the start); the app takes
   the nearest free line when somebody is beside the person.
+- Engineering, 26.12: the help that holds a wheel acts only **behind that wheel**, in its
+  line and with a gap, and the same one condition says that he holds it and tells him the
+  wheel and its power (`is_behind` in `race/sight.rs`). Beside it he is free, or passes.
 
 ## Worlds and assets
 

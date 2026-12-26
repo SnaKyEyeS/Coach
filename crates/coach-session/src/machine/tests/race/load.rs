@@ -150,9 +150,9 @@ impl Raced {
         Ok(())
     }
 
-    /// Rides his race until he has held a wheel for so many seconds.
-    /// Whether he came to hold a wheel for so many seconds, within so many. That depends on
-    /// the race: in some nobody rides at a pace he can hold.
+    /// Rides his race until he has held a wheel for so many seconds, `at_most` so many in all.
+    /// Whether he came to: that depends on the race, for in some nobody rides at a pace he can
+    /// hold.
     fn finds_a_wheel(&mut self, seconds: usize, at_most: u32) -> Outcome<bool> {
         for _ in 0..at_most {
             let held = self.seconds.iter().rev();
@@ -488,6 +488,30 @@ fn the_load_keeps_to_its_bounds_in_whole_races() -> TestResult {
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// The same race twice gives the same orders and the same riders, and what the journal says he gave
+/// makes the riders again to the last bit: on a road, on a lane and on one of an odd width.
+#[test]
+fn a_race_is_the_same_again_on_a_road_and_on_a_lane() -> TestResult {
+    for (width_m, riders, seed) in [(6.0, 11, 3), (3.0, 11, 3), (3.0, 20, 4), (3.7, 20, 5)] {
+        let of = format!("{riders} on {width_m} m");
+        let mode = race(flat(6000.0)?.on_a_road_of(Metres(width_m)), 1, riders, seed)?;
+        let ride = || -> Outcome<Raced> {
+            let mut raced = Raced::start(&mode, seed % 2 == 0, seed.into())?;
+            ride_through(&mut raced, &of)?;
+            Ok(raced)
+        };
+        let (one, two) = (ride()?, ride()?);
+        assert_eq!(one.bunch.roads(), two.bunch.roads(), "{of}");
+        let status = one.status()?;
+        assert_eq!(status.riders, two.status()?.riders, "{of}");
+        let timer = one.bunch.bench.machine.snapshot().elapsed;
+        let again = ridden_again(&mode, &written(&one.bunch.bench), timer)?;
+        assert_eq!(again.riders(), status.riders, "{of}");
+        assert_eq!(again.events(), &*status.events, "{of}");
     }
     Ok(())
 }
