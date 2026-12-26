@@ -102,12 +102,21 @@ func test_the_power_that_holds_the_wheel_is_the_target_and_the_card_keeps_its_si
 	var card := _layout().power
 	var race: Dictionary = _live().race
 	equal([card.target_word, card.target], ["TO HOLD", str(int(race.wheel.hold_power_w))], "to hold")
-	equal([card.adherence, card.adherence_colour], [race.shelter_text, "good"], "the shelter")
+	equal([card.adherence, card.draft], ["", float(race.shelter_fill)], "the shelter is a bar, with no words")
 	equal(card.size, PowerCard.SIZE, "its size")
 	equal(card.mark, float(_live().target_mark), "its mark on the zone bar, where the core places it")
 	await _edit(func(live: Dictionary) -> void:
+		live.race.wheel.hold_power_w = null
+		live.race.wheel.hold_power_text = null
+		live.race.wheel.rides_away = true
+		live.race.wheel.rides_away_text = "Rides away"
+		live.target_mark = null)
+	equal([card.target_word, card.target], ["RIDES AWAY", Format.DASH], "a wheel that rides away: no number")
+	equal(card.size, PowerCard.SIZE, "its size")
+	await _edit(func(live: Dictionary) -> void:
 		live.race.wheel = null)
 	equal([card.target, card.adherence], ["", ""], "nothing by himself")
+	equal(card.draft, float(race.shelter_fill), "but the bar stays")
 	equal(card.size, PowerCard.SIZE, "its size still")
 
 
@@ -184,7 +193,8 @@ func test_a_change_of_place_and_news_are_shown_as_told() -> void:
 func _gus_followed_and_attacking() -> void:
 	await _edit(func(live: Dictionary) -> void:
 		live.race.wheel = {"rider_id": "b7", "name": "Gus", "gap_m": 0.8, "gap_text": "0.8 m",
-			"hold_power_w": 160, "hold_power_text": "160 W to hold this wheel"}
+			"hold_power_w": 160, "hold_power_text": "160 W to hold this wheel",
+			"rides_away": false, "rides_away_text": null}
 		live.race.name_tags = [_tag("b7", "Gus", "0.8 m", true)])
 
 
@@ -251,19 +261,14 @@ func test_a_long_name_is_cut_and_nothing_else() -> void:
 			equal(tag.detail, "0.8 m", said + ": and the gap is not")
 
 
-func test_the_shelter_is_good_only_where_the_core_says_it_counts() -> void:
+func test_the_bar_of_the_shelter_is_as_full_as_the_core_says() -> void:
 	await _race("race_ride", 3500, RaceStates.holding)
-	RaceStates.edit_live(_replay, func(live: Dictionary) -> void:
-		live.race.is_sheltered = false
-		live.race.shelter_percent = 1.0
-		live.race.shelter_text = "in the wind")
-	await _stage.frames(5)
 	var card := _layout().power
-	equal([card.adherence, card.adherence_colour], ["in the wind", "soft"], "nothing to praise")
-	await _edit(func(live: Dictionary) -> void:
-		live.race.is_sheltered = true
-		live.race.shelter_text = "sheltered 30 %")
-	equal(card.adherence_colour, "good", "sheltered")
+	for fill: float in [0.0, 0.4, 1.0]:
+		await _edit(func(live: Dictionary) -> void:
+			live.race.shelter_fill = fill)
+		equal(card.draft, fill, "as the core says: %s" % fill)
+	equal(card.size, PowerCard.SIZE, "the card keeps its size")
 
 
 ## The ride was ready and the box stood over the middle: once it is said to be a

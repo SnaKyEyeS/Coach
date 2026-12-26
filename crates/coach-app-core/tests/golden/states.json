@@ -10838,7 +10838,6 @@
                 "size": 12
               }
             ],
-            "is_sheltered": true,
             "lap": 1,
             "lap_text": "Start to finish",
             "left_m": 3086.4554126821863,
@@ -10876,6 +10875,7 @@
             "result": null,
             "rider_count": 12,
             "rider_count_text": "of 12",
+            "shelter_fill": 1.0,
             "shelter_percent": 53.0,
             "shelter_text": "sheltered 53 %",
             "stage": "racing",
@@ -10888,7 +10888,9 @@
               "hold_power_text": "98 W to hold this wheel",
               "hold_power_w": 98,
               "name": "Ivo",
-              "rider_id": "b9"
+              "rider_id": "b9",
+              "rides_away": false,
+              "rides_away_text": null
             }
           },
           "remaining": null,

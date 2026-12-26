@@ -408,11 +408,13 @@ func _draw_power(anyway := false) -> void:
 	var times := _live.zone_times
 	var race := _live.race
 	var wheel: CoreTypes.LiveWheel = null if race == null or race.result != null else race.wheel
-	# The core may tell no power to hold while he does not hold the wheel.
-	if wheel != null and wheel.raw.get("hold_power_w") == null:
+	# The core may tell no power to hold while he does not hold the wheel; of a
+	# wheel that takes more than he has it says that it rides away instead.
+	if wheel != null and wheel.hold_power_w == null and not wheel.rides_away:
 		wheel = null
 	var key := [_live.power_3s_w, _live.target_w, _live.adherence_text, _live.power_zone, _live.needle,
-		null if wheel == null else [wheel.hold_power_w, race.shelter_text],
+		null if wheel == null else [wheel.hold_power_w, wheel.rides_away_text],
+		null if race == null else [race.shelter_fill, race.result != null],
 		_live.target_mark, _live.power_source_text, by_time, _live.raw.get("zone_times") if by_time else null]
 	if not _is_new("power", key, anyway):
 		return
@@ -424,13 +426,14 @@ func _draw_power(anyway := false) -> void:
 	power.on_target = _live.adherence is String and _live.adherence == "on_target"
 	power.target_word = "TARGET"
 	power.adherence_colour = ""
-	# In a race nothing is asked of him but what holds the wheel ahead, and it
-	# is said with how much that wheel shelters him.
+	# In a race nothing is asked of him but what holds the wheel ahead; of a wheel
+	# that takes more than he has, the core's words stand over a dash.
 	if wheel != null:
-		power.target_word = "TO HOLD"
-		power.target = str(wheel.hold_power_w)
-		power.adherence = race.shelter_text
-		power.adherence_colour = "good" if race.is_sheltered else "soft"
+		power.target_word = str(wheel.rides_away_text).to_upper() if wheel.rides_away else "TO HOLD"
+		power.target = Format.DASH if wheel.hold_power_w == null else str(wheel.hold_power_w)
+		power.adherence = ""
+	# How much the others shelter him is a bar, at every moment of a race.
+	power.draft = -1.0 if race == null or race.result != null else float(race.shelter_fill)
 	var zones: Array[PowerCard.Zone] = []
 	for band in _set_up.zone_bar:
 		zones.append(PowerCard.Zone.new(band.zone, band.start, band.end,

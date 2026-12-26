@@ -52,6 +52,8 @@ const BEHIND_ONE: Curve = &[
     (10.0, 0.07),
     (20.0, 0.0),
 ];
+/// The most that a single rider ahead saves: right on his wheel.
+pub const MOST_BEHIND_ONE: f64 = BEHIND_ONE[0].1;
 /// Share of that saving which is kept, by the offset to the side in metres.
 const KEPT_ASIDE: Curve = &[
     (0.0, 1.0),
