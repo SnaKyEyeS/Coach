@@ -542,7 +542,7 @@ pub(super) fn hold_power(ride: &RideSnapshot, race: &RaceStatus) -> Option<Watts
     let is_moving =
         ride.state == RideState::Riding && ride.speed.is_some_and(|speed| speed.0 > 0.0);
     let is_held = is_moving && race.stance == Stance::Holding && race.stage == RaceStage::Racing;
-    let wheel = race.wheel.filter(|wheel| is_held && wheel.gap_m > 0.0)?;
+    let wheel = race.wheel.filter(|_| is_held)?;
     Some(Watts(wheel.power_w.max(0.0).round() as i16))
 }
 
@@ -711,11 +711,10 @@ impl Teller {
             self.racers.results(&all)
         });
         let result = result.and_then(|lines| lines.into_iter().find(|line| line.is_me));
-        // The race has the next rider ahead there also while he goes past him, or is beside him
-        // and not behind yet or any more: by then there is no wheel to hold.
+        // The race tells a wheel only while he is behind it, in its line and with a gap; one
+        // that he goes past is no wheel to show.
         let is_passing = race.stance == Stance::Passing;
-        let wheel = race.wheel.as_ref();
-        let wheel = wheel.filter(|wheel| !is_passing && wheel.gap_m > 0.0);
+        let wheel = race.wheel.as_ref().filter(|_| !is_passing);
         let wheel = wheel.and_then(|wheel| {
             let racer = stands(rider_number(wheel.rider))?;
             let gap_m = wheel.gap_m;
@@ -1002,20 +1001,19 @@ mod tests {
             Some("168 W to hold this wheel")
         );
         assert_eq!((&*live.lap_text, &*live.rank_text), ("Lap 2 of 3", "3rd"));
-        // On his way past, or beside him, there is no wheel to hold.
-        let told = |stance, gap_m| {
-            let wheel = Some(WheelView { gap_m, ..wheel });
+        // On his way past there is no wheel to hold. That a wheel is one only while he is
+        // behind it, in its line and with a gap, is the race's to say (`coach-core`).
+        let told = |stance| {
             let race = RaceStatus {
                 stance,
-                wheel,
+                wheel: Some(wheel),
                 ..status()
             };
             Teller::new(&self::race()).live(&at(10), &race).wheel
         };
-        assert_eq!(told(Stance::Passing, 0.84), None);
+        assert_eq!(told(Stance::Passing), None);
         for stance in [Stance::Free, Stance::Holding, Stance::FallingBack] {
-            assert_eq!(told(stance, -1.2), None);
-            assert!(told(stance, 0.84).is_some());
+            assert!(told(stance).is_some());
         }
     }
 

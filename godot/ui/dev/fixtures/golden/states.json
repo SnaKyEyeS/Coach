@@ -10704,8 +10704,8 @@
           "altitude_m": 0.0,
           "cadence_rpm": 88.02293,
           "climbed_m": 0.0,
-          "course_position": 0.38277522,
-          "distance_m": 1901.876024091487,
+          "course_position": 0.38391978,
+          "distance_m": 1907.598904247697,
           "distance_number_text": "1.9",
           "distance_text": "1.9 km",
           "elapsed": {
@@ -10802,25 +10802,25 @@
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 1913.876024091487,
+          "lap_distance_m": 1919.598904247697,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.4021164,
+          "needle": 0.4047619,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "Flat road · lap 1 · 1.9 km · 33.7 km/h · 0 m climbed",
-          "power_3s_w": 152,
+          "place_line": "Flat road · lap 1 · 1.9 km · 33.9 km/h · 0 m climbed",
+          "power_3s_w": 153,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 149,
+          "power_w": 150,
           "power_zone": 2,
           "progress": "riding",
           "race": {
@@ -10828,7 +10828,7 @@
             "finish_text": null,
             "groups": [
               {
-                "at_m": 1930.622215904573,
+                "at_m": 1929.5132292782043,
                 "gap_number_text": null,
                 "gap_s": 0.0,
                 "gap_text": null,
@@ -10841,17 +10841,17 @@
             "is_sheltered": true,
             "lap": 1,
             "lap_text": "Start to finish",
-            "left_m": 3086.123975908513,
+            "left_m": 3080.4010957523033,
             "left_number_text": "3.1",
             "left_text": "3.1 km to go",
             "left_word_text": "km to go",
             "name_tags": [
               {
-                "gap_m": 0.797736860410214,
+                "gap_m": 0.7980804956614975,
                 "gap_text": "0.8 m",
                 "is_attacking": false,
-                "name": "Ivo",
-                "rider_id": "b9"
+                "name": "Dora",
+                "rider_id": "b4"
               },
               {
                 "gap_m": null,
@@ -10870,25 +10870,25 @@
               "rider_id": "b3",
               "text": "Carl attacks"
             },
-            "place_m": 1913.876024091487,
+            "place_m": 1919.598904247697,
             "rank": 8,
             "rank_text": "8th",
             "result": null,
             "rider_count": 12,
             "rider_count_text": "of 12",
-            "shelter_percent": 53.0,
-            "shelter_text": "sheltered 53 %",
+            "shelter_percent": 56.0,
+            "shelter_text": "sheltered 56 %",
             "stage": "racing",
             "stance": "holding",
             "standing_number_text": "8th",
             "standing_word_text": "of 12",
             "wheel": {
-              "gap_m": 0.797736860410214,
+              "gap_m": 0.7980804956614975,
               "gap_text": "0.8 m",
-              "hold_power_text": "111 W to hold this wheel",
-              "hold_power_w": 111,
-              "name": "Ivo",
-              "rider_id": "b9"
+              "hold_power_text": "109 W to hold this wheel",
+              "hold_power_w": 109,
+              "name": "Dora",
+              "rider_id": "b4"
             }
           },
           "remaining": null,
@@ -10918,25 +10918,25 @@
             "gradient_percent": 0.0,
             "gradient_text": "0.0 %",
             "lap": 0,
-            "lap_distance_m": 1913.876024091487,
+            "lap_distance_m": 1919.598904247697,
             "lap_distance_text": "1.9 km",
             "lap_distance_word_text": "of lap 1",
             "lap_text": "lap 1",
-            "line_text": "Flat road · lap 1 · 1.9 km · 33.7 km/h · 0 m climbed",
-            "position": 0.38277522,
+            "line_text": "Flat road · lap 1 · 1.9 km · 33.9 km/h · 0 m climbed",
+            "position": 0.38391978,
             "steepness": "easy",
-            "to_go_m": 3086.123975908513,
+            "to_go_m": 3080.4010957523033,
             "to_go_text": "3.1 km",
             "to_go_word_text": "to the lap's end"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 151,
-          "speed_kmh": 33.679626,
-          "speed_mps": 9.355452,
-          "speed_number_text": "33.7",
-          "speed_text": "33.7 km/h",
+          "second_power_w": 152,
+          "speed_kmh": 33.87363,
+          "speed_mps": 9.409342,
+          "speed_number_text": "33.9",
+          "speed_text": "33.9 km/h",
           "standstill": null,
           "step": null,
           "step_average_w": 153,
@@ -10949,11 +10949,11 @@
           "step_target": null,
           "step_text": null,
           "strip_position": 0.0,
-          "target_mark": 0.2936508,
+          "target_mark": 0.2883598,
           "target_w": null,
           "target_zone": null,
           "temperature_c": 21.55,
-          "to_go_m": 3086.123975908513,
+          "to_go_m": 3080.4010957523033,
           "zone_times": [
             {
               "share": 0.0,
@@ -16803,34 +16803,34 @@
       "race_field": {
         "riders": [
           {
-            "along_m": 1930.62,
+            "along_m": 1929.51,
             "aside_m": 0.5,
-            "gap_m": 15.05,
-            "gap_text": "15 m",
+            "gap_m": 8.21,
+            "gap_text": "8.2 m",
             "id": "b6",
             "power_w": 188,
             "rank": 1,
-            "speed_mps": 9.36
+            "speed_mps": 9.41
           },
           {
-            "along_m": 1928.41,
-            "aside_m": 0.5,
-            "gap_m": 12.84,
-            "gap_text": "13 m",
-            "id": "b7",
-            "power_w": 131,
-            "rank": 2,
-            "speed_mps": 9.35
-          },
-          {
-            "along_m": 1925.99,
-            "aside_m": 0.5,
-            "gap_m": 10.41,
-            "gap_text": "10 m",
+            "along_m": 1927.54,
+            "aside_m": 1.6,
+            "gap_m": 6.25,
+            "gap_text": "6.2 m",
             "id": "b2",
-            "power_w": 118,
+            "power_w": 200,
+            "rank": 2,
+            "speed_mps": 8.85
+          },
+          {
+            "along_m": 1927.12,
+            "aside_m": 0.5,
+            "gap_m": 5.82,
+            "gap_text": "5.8 m",
+            "id": "b10",
+            "power_w": 135,
             "rank": 3,
-            "speed_mps": 9.36
+            "speed_mps": 9.41
           }
         ],
         "road_width_m": 6.0
@@ -20144,9 +20144,9 @@
               "has_height": true,
               "is_free": false,
               "left": 0.54545456,
-              "left_height": 0.72952384,
+              "left_height": 0.7290476,
               "right": 0.8181818,
-              "right_height": 0.72952384,
+              "right_height": 0.7290476,
               "zone": 2
             }
           ],
@@ -20274,7 +20274,7 @@
               "key": "distance",
               "name": "Distance",
               "text": "1.9 km",
-              "value": 1890.646738895962
+              "value": 1896.3102540216364
             },
             {
               "key": "ascent",
@@ -20286,11 +20286,11 @@
           "figures": {
             "ascent_m": 0.0,
             "average_heart_rate": 126.99545454545455,
-            "average_power_w": 153.18636363636364,
+            "average_power_w": 153.22727272727272,
             "best_20_minutes_w": null,
             "best_minute_w": 153.6,
             "cadence_rpm": 87.99773393110796,
-            "distance_m": 1890.646738895962,
+            "distance_m": 1896.3102540216364,
             "duration": {
               "s": 220.0,
               "text": "3:40"
@@ -20300,17 +20300,17 @@
               "text": "3:40"
             },
             "ftp_w": 210,
-            "intensity": 0.729774867570367,
+            "intensity": 0.7297598860859263,
             "intensity_text": "73 % of FTP",
-            "load": 3.254602739283786,
+            "load": 3.254469113745325,
             "max_heart_rate": 128.0,
             "max_power_w": 158.0,
             "no_ftp_text": null,
-            "normalized_power_w": 153.25272218977707,
+            "normalized_power_w": 153.24957607804453,
             "on_target": null,
-            "speed_kmh": 30.937855727388467,
+            "speed_kmh": 31.03053142944496,
             "temperature_c": 21.501545455239036,
-            "work_kj": 33.701
+            "work_kj": 33.71
           },
           "fit_file": "made",
           "heart_rate_zones": [
@@ -20500,31 +20500,31 @@
                 },
                 {
                   "clock_text": "Not finished",
-                  "colour": 7,
-                  "gap_s": null,
-                  "gap_text": null,
-                  "is_me": false,
-                  "name": "Gus",
-                  "rank": 2,
-                  "rank_number_text": "2",
-                  "rank_text": "2nd",
-                  "result_text": "Not finished",
-                  "rider_id": "b7",
-                  "time": null,
-                  "unfinished_text": "Not finished"
-                },
-                {
-                  "clock_text": "Not finished",
                   "colour": 2,
                   "gap_s": null,
                   "gap_text": null,
                   "is_me": false,
                   "name": "Ben",
+                  "rank": 2,
+                  "rank_number_text": "2",
+                  "rank_text": "2nd",
+                  "result_text": "Not finished",
+                  "rider_id": "b2",
+                  "time": null,
+                  "unfinished_text": "Not finished"
+                },
+                {
+                  "clock_text": "Not finished",
+                  "colour": 10,
+                  "gap_s": null,
+                  "gap_text": null,
+                  "is_me": false,
+                  "name": "Jill",
                   "rank": 3,
                   "rank_number_text": "3",
                   "rank_text": "3rd",
                   "result_text": "Not finished",
-                  "rider_id": "b2",
+                  "rider_id": "b10",
                   "time": null,
                   "unfinished_text": "Not finished"
                 }
@@ -20563,9 +20563,9 @@
             "rank_text": "8th",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km"
           },
-          "saved_at_unix_ms": 1798043622020,
+          "saved_at_unix_ms": 1798043621750,
           "saved_text": "Saved on this computer · 17:33",
-          "saved_unix_ms": 1798043622020,
+          "saved_unix_ms": 1798043621750,
           "series": {
             "altitude_m": [
               null,
@@ -20612,7 +20612,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043622020
+              "since_unix_ms": 1798043621750
             }
           },
           "upload_page": null,
