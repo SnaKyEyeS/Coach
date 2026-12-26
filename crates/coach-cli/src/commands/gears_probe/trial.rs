@@ -666,6 +666,13 @@ impl Trial {
     }
 
     async fn hello(&mut self, with_tail: bool) -> Result<bool, Stop> {
+        // To listen is a write as well, if only to a descriptor.
+        let seconds = if self.is_leaving { REST_TO_LEAVE } else { REST };
+        if !self.rest(seconds).await? {
+            return Err(Stop::Rule(format!(
+                "your legs were not known to be at rest for {seconds} s"
+            )));
+        }
         self.bench.open_session().await.map_err(Stop::Failed)?;
         self.heard.hello = false;
         self.send(Command::Hello { with_tail }).await?;
@@ -780,7 +787,8 @@ impl Trial {
         self.pause(SETTLE).await?;
         for turn in 1..=TURNS {
             self.say(format!(
-                "{PEDAL}: gently up to 60 rpm in about 10 s, and hold it until you are told to stop."
+                "{PEDAL}: gently up to 60 rpm in about 10 s, and hold it until you are told to \
+                 stop. It may be far heavier than it should, or become so: then just stop."
             ));
             let now = self.since();
             self.guard.start(now);
@@ -1401,7 +1409,10 @@ impl Trial {
             );
         }
         self.end("9");
-        self.say("\nThe trial is done. The log holds it all.");
+        self.say(
+            "\nThe trial is done. The log holds it all. The trainer was greeted again: switch it \
+             off and on once more before the next ride.",
+        );
         Ok(())
     }
 }

@@ -58,6 +58,11 @@ impl Legs {
         }
     }
 
+    /// A word that says nothing of them: neither that they rest nor that he was heard to pedal.
+    pub(super) fn hear_nothing(&self) {
+        self.state().since = None;
+    }
+
     /// The trainer says that the cranks turn. Beside a power meter that can only forbid: a
     /// meter may be stuck.
     pub(super) fn trainer_says_turning(&self) {

@@ -323,7 +323,6 @@ async fn only_turning_under_twelve_rpm_is_taken_for_rest() {
 /// He is told to pedal and has begun his first turn, of which pedals say nothing yet, when one
 /// of their messages arrives cut short. That is no word that he was heard to turn.
 #[tokio::test(start_paused = true)]
-#[ignore = "open: a message of the meter that cannot be read counts as having heard him pedal"]
 async fn a_message_that_cannot_be_read_is_not_taken_for_turning() {
     let told = Arc::new(AtomicU64::new(0));
     let mut is_set = false;
@@ -513,7 +512,6 @@ async fn every_end_is_told_at_rest_or_says_the_plug() {
 /// Step 9 greets the trainer once more after it was switched off and on: whatever a hello does
 /// is done again, and the gear may be stored. So the last word has to be to switch it off again.
 #[tokio::test(start_paused = true)]
-#[ignore = "open: after step 9 it is not said that the trainer has to be switched off once more"]
 async fn the_last_word_is_to_switch_the_trainer_off_and_on_once_more() {
     let run = run(Script::default()).await;
     let is_done = |line: &String| line.contains("The trial is done");

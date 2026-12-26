@@ -72,7 +72,13 @@ struct Ear {
     legs: Arc<Legs>,
     cranks: CadenceTracker,
     since: Instant,
+    /// How fast the trainer's wheel was, in hundredths of a km/h.
+    wheel: Option<u16>,
 }
+
+/// The wheel gains so much from one message to the next only if legs drive it, in hundredths of
+/// a km/h.
+const DRIVEN: u16 = 30;
 
 impl Ear {
     /// What the trainer says: beside a power meter only that the cranks turn is taken.
@@ -98,15 +104,28 @@ impl Ear {
                     let now = CoreInstant(now.unwrap_or(u64::MAX));
                     cadence = self.cranks.update(crank, now).map(|rpm| f64::from(rpm.0));
                 }
-                // What cannot be read, or not yet, is not known to be rest.
-                let rests = measured.is_some_and(|m| m.instantaneous_power == 0)
-                    && (crank.is_none() || cadence == Some(0.0));
-                self.legs.hear(!rests);
+                let watts = measured.map(|m| m.instantaneous_power);
+                match (watts, crank.is_none() || cadence.is_some()) {
+                    // What cannot be read, or not yet, is not known to be rest.
+                    (None, _) | (Some(0), false) => self.legs.hear_nothing(),
+                    (Some(watts), _) => {
+                        self.legs
+                            .hear(watts != 0 || cadence.is_some_and(|rpm| rpm > 0.0));
+                    }
+                }
             }
             Stream::Bike => {
                 if let Ok(bike) = IndoorBikeData::parse(&data) {
                     let power = bike.instantaneous_power.map(f64::from);
                     self.trainers_own(power, bike.instantaneous_cadence.map(f64::from));
+                    // It is told sooner than pedals tell their first turn.
+                    let speed = bike.instantaneous_speed;
+                    if let (Some(before), Some(now)) = (self.wheel, speed)
+                        && now > before.saturating_add(DRIVEN)
+                    {
+                        self.legs.trainer_says_turning();
+                    }
+                    self.wheel = speed.or(self.wheel);
                 }
             }
             Stream::TrainerPower => {
@@ -170,6 +189,7 @@ impl Bench {
             legs: Arc::clone(&self.legs),
             cranks: CadenceTracker::default(),
             since: Instant::now(),
+            wheel: None,
         };
         let to = self.heard.clone();
         tokio::spawn(async move {
