@@ -12,6 +12,13 @@ const Wall := preload("wall.gd")
 const STEP := 4.0  ## m between cross-sections
 const PIECE := 60  ## sections per mesh, for culling
 const FAR := 36.0  ## m from the road's middle where it meets the gorge's ground
+## Where the bench ends the road goes out over the gorge to its first hairpin.
+## The shelf begins this far before the river road does (the bench still carries
+## those metres), and a blade of the wall's rock stands over it on the left,
+## the side of the rim: [from, to], m from the river road's start.
+const EARLY := 8.0
+const BROW := [-4.0, 68.0]
+const BLADE := 13.0  ## m from the road's middle to the blade's back
 ## One face of the shelf: [COLOR.r, COLOR.g, COLOR.b] of each strip.
 const FLOOR := Color(1.0, 1.0, 0.0)
 const CUT := Color(0.0, 0.3, 0.75)
@@ -35,8 +42,13 @@ static func pieces(land: Land, spots: Array = []) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 83
 	var blocks: Array = []
+	# The stretch off the bench has numbers of its own, so that the rest of the
+	# river road stays as it is.
+	var early := RandomNumberGenerator.new()
+	early.seed = 87
+	var first_blocks: Array = []
 	var rows: Array = []  # per section: per side: [points, colours]
-	var s := from + 40.0
+	var s := from - EARLY
 	while s <= to - 40.0:
 		var p := land.route.point(s)
 		var right := land.route.right(s)
@@ -44,18 +56,27 @@ static func pieces(land: Land, spots: Array = []) -> Array:
 		var turn := land.route.right(s - 6.0).signed_angle_to(land.route.right(s + 6.0), Vector3.UP)
 		var row: Array = []
 		var ridge := _ridge(land, s)
+		var brow := s <= from + float(BROW[1])
+		# Where the shelf lay as it does further on, what it drew there is still
+		# drawn, and thrown away.
+		var thrown: Array = []
+		if brow and s >= from + 40.0:
+			for side: float in [-1.0, 1.0]:
+				_face(land, p, right * side, s, side, FAR, rng, thrown, ridge, false)
+		var dice := early if brow else rng
+		var into := first_blocks if brow else blocks
 		for side: float in [-1.0, 1.0]:
 			var reach := FAR
 			if absf(turn) > 0.02 and signf(turn) == -side:
 				reach = clampf(0.8 * 12.0 / absf(turn), 6.0, FAR)
-			row.append(_face(land, p, right * side, s, side, reach, rng, blocks, ridge))
+			row.append(_face(land, p, right * side, s, side, reach, dice, into, ridge, brow))
 		# Rock breaks through: a knob standing on the edge now and then.
-		if ridge and rng.randf() < 0.09:
+		if ridge and s >= from + 40.0 and rng.randf() < 0.09:
 			var side := -1.0 if rng.randf() < 0.5 else 1.0
 			var at := p + right * side * rng.randf_range(5.0, 7.0)
 			var r := rng.randf_range(1.0, 2.4)
 			var top := p.y + rng.randf_range(0.8, 4.5)
-			blocks.append(Landmarks.tower(Vector2(at.x, at.z), [[top, r * 0.55], [top - 0.5, r], [top - 2.0, r * 0.8],
+			(thrown if brow else blocks).append(Landmarks.tower(Vector2(at.x, at.z), [[top, r * 0.55], [top - 0.5, r], [top - 2.0, r * 0.8],
 				[top - 3.0, r * 1.15], [p.y - 9.0, r * 1.5]], 7, blocks.size(), 0.45, r * 0.15))
 		rows.append(row)
 		s += STEP
@@ -77,6 +98,7 @@ static func pieces(land: Land, spots: Array = []) -> Array:
 		nor.resize(v.size())
 		nor.fill(Vector3.UP)
 		out.append([v, nor, col, idx])
+	blocks.append_array(first_blocks)
 	if blocks:
 		var v := PackedVector3Array()
 		var idx := PackedInt32Array()
@@ -110,6 +132,7 @@ static func cliffs(land: Land, spots: Array) -> Array:
 
 static func _cliffs(land: Land, spots: Array) -> Array:
 	var out := _walls(land, float(land.geo.river_s[0]) + 40.0, float(land.geo.river_s[1]) - 40.0, spots)
+	out.append_array(_brow(land, spots))
 	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
 		out.append_array(_facings(land, float(span[0]), float(span[1]), spots))
 	return out
@@ -170,6 +193,27 @@ static func _walls(land: Land, from: float, to: float, spots: Array) -> Array:
 	return out
 
 
+## The rock over the road where it leaves the bench (BROW): the same cliff, with
+## nothing behind it, so its back falls straight into the gorge.
+static func _brow(land: Land, spots: Array) -> Array:
+	var from := float(land.geo.river_s[0])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 89
+	var run: Array = []
+	var s := from + float(BROW[0])
+	while s <= from + float(BROW[1]):
+		run.append([s, 3.5 + Land.noise1(s / 17.0, 133) * 4.0])
+		s += Wall.GRID
+	var frame := func(at: float) -> Array:
+		return [land.route.point(at), land.route.right(at)]
+	var natural := func(p: Vector3, way: Vector3, o: float) -> float:
+		return _natural(land, p.x + way.x * o, p.z + way.z * o)
+	# Its back comes down close behind its face: a blade, not a hill.
+	var reach_at := func(_s: float, _side: float) -> float:
+		return BLADE
+	return Wall.pieces(run, -1.0, frame, natural, reach_at, rng, spots)
+
+
 ## The faces the land cuts for the road's legs on the drop and the climb are
 ## flat at hand: the same cliff stands against them.
 static func _facings(land: Land, from: float, to: float, spots: Array) -> Array:
@@ -222,7 +266,7 @@ static func _natural(land: Land, x: float, z: float) -> float:
 ## One side of one cross-section, from the track outwards.
 static func _face(land: Land, p: Vector3, out: Vector3, s: float, side: float, reach: float,
 		rng: RandomNumberGenerator, blocks: Array,
-		ridge: bool) -> Array:
+		ridge: bool, brow: bool) -> Array:
 	var natural := func(o: float) -> float:
 		return _natural(land, p.x + out.x * o, p.z + out.z * o)
 	var seed_ := 90 + int(side)
@@ -239,12 +283,27 @@ static func _face(land: Land, p: Vector3, out: Vector3, s: float, side: float, r
 		offsets.append(maxf(minf(o, reach), offsets[-1] + 0.02))
 		heights.append(y)
 		colours.append(colour)
-	if rise > 2.5:
+	var from := float(land.geo.river_s[0])
+	if rise > 2.5 or (brow and side < 0.0 and s >= from + float(BROW[0])):
 		# The floor to the foot; the cliff over it is wall.gd's.
 		var foot := 4.35 + (Land.noise1(s / 13.0, 140 + int(side)) - 0.5) * 0.6
 		add.call(foot, floor_y, FLOOR)
 		for t in 11:
 			add.call(foot + 0.02 * (t + 1), floor_y - 0.6, ROCK)
+	elif brow and minf(natural.call(9.0), natural.call(16.0)) < floor_y - 6.0:
+		# Off the bench, on the gorge's side: the verge, a broken edge and the
+		# drop itself, in tiers close under the road, so that the body of rock
+		# stays narrow and the gorge beside it open.
+		var edge := 3.5 + jag * 1.0 + fine * 0.8
+		var down := clampf(floor_y - minf(natural.call(9.0), natural.call(16.0)), 6.0, 110.0)
+		add.call(edge, floor_y - 0.05, FLOOR)
+		add.call(edge + 0.2, floor_y - 0.5, CUT)
+		var at := 0
+		for e: Array in [[0.5, 0.04], [1.3, 0.06], [1.6, 0.22], [2.3, 0.24], [2.6, 0.45], [3.6, 0.47], [3.9, 0.72], [5.0, 0.75], [5.4, 1.0]]:
+			var wander := (Land.noise1(s / 9.0, seed_ + at * 3 + 11) - 0.5) * 1.6
+			add.call(edge + float(e[0]) + wander, floor_y - 0.5 - down * float(e[1]), ROCK)
+			at += 1
+		add.call(reach, minf(far, floor_y - down) - 3.0, ROCK)
 	elif ridge:
 		# Both sides fall away: a rib of rock, narrow and steep, not a bank of
 		# fill; on the side of the rim it stands over the road in places.
