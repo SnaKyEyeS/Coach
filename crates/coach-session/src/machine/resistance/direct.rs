@@ -31,7 +31,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::{RidingParameters, air_left};
-use coach_core::rise::{Air, EASIEST_GEAR, Legs, Rise, USUAL_SPEED, Wheel};
+use coach_core::rise::{Air, EASIEST_GEAR, Legs, Rise, SLOW, USUAL_SPEED, Wheel};
 use coach_core::road_load::RoadLoad;
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
@@ -253,13 +253,14 @@ impl Direct {
         now: Instant,
     ) {
         let speed = self.wheel_speed(bicycle, now);
-        self.rise.spend(self.a_percent() * f64::from(risen), speed);
+        self.rise
+            .spend(self.a_percent() * f64::from(risen) * speed.max(SLOW));
         // The cadence falls with a harder gear, too: it counts only if the wheel is silent.
         let slows = self.wheel.is_slowing(now);
         let slows = slows.unwrap_or_else(|| self.legs.are_slowing(now));
         if !self.is_pending && is_due {
             let more = (self.rise.force(speed) / self.a_percent()).min(self.owed.into());
-            self.rise.spend(more * self.a_percent(), speed);
+            self.rise.spend(more * self.a_percent() * speed.max(SLOW));
             self.value += more as f32;
             self.owed -= more as f32;
         }

@@ -154,15 +154,18 @@ author; a changed one gets a new entry that says which it replaces.
 
 ## Open points
 
-Known faults (simulation; details in `load-safety.md`):
+Known faults (simulation; each with its figure in `load-safety.md`, "Open"):
 
-- Virtual gears: if power, cadence and speed all fall silent for some seconds just after a
-  descent ends, the load can come in one order of several hundred watts.
-- Some single orders in whole hilly races are large and not traced.
 - Virtual gears: a climb comes late (the load waits while the legs slow).
-- Trainers with a light flywheel meet the road's pace harder than a road.
+- A bicycle with a small chainring on a trainer with one sprocket has gears that are far too
+  light until it has been ridden on the level for some seconds; on a descent they stay so. A
+  setting for the chainring and the sprocket on the trainer (`Bike::on_trainer`) is ready in
+  the core, not stored yet and without a screen: **the owner decides whether there is one**.
 - A trainer that tells no speed, or a wrong one, is handled worse.
-- Smaller conditions of the last review, not done.
+- A very light flywheel, or a speed told two seconds late, lets single orders of 130 to 280 W
+  through; real gears on a light flywheel meet a hill harder than on a road.
+- A workout on a trainer that another app has taken without a word may go on without a load
+  until the next target.
 
 Not verified:
 
@@ -204,6 +207,22 @@ Append here: date, author, decision, why.
 - 26.12, engineering: the gate has a step `worlds`, the worlds' own checks that need no
   renderer (`spikes/world-godot/tools/check.sh`). Those that need one, and two that take
   minutes (camera, ground), are run by hand.
+- 26.12, engineering: the load is worked out for every speed that the trainer's wheel may have
+  when an order is there, and is made of slope before it is made of wind
+  (`gears/shape.rs`). It takes the place of the rule that new wind comes in small steps
+  unless the legs are steady: that one left him without a load, so that his legs sped up, so
+  that they were not steady. The price: while a load grows it does not change with the speed
+  as the road's would, for a second at a time.
+- 26.12, engineering: the real gear is learned over a stretch of 8 to 20 s, from the way of the
+  wheel by the turns of the cranks, borne out by the rider's power; evenness from moment to
+  moment is not asked for, for no person has it. Nothing is learned from legs that may turn
+  along behind the wheel. Without a told speed the power alone bounds the gear.
+- 26.12, engineering: a road that stays the same is told again every ten seconds, so that a
+  trainer which was taken without a word is noticed. A power target is not. Unverified on a
+  trainer whether that can be felt.
+- 26.12, engineering: the matrix judges at the wheel's true speed as well, and how long a load
+  stays away; every allowance is a line with a reason in one table. Whoever cures something
+  lowers its line.
 - 26.12, engineering, on two issues of a review: **the power told for a wheel** is what it
   takes to go with it now: the wheel's speed, what it gains and loses, his air, tyres and
   gradient, and, where he has become slower than it and the account of the help is empty,

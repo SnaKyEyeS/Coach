@@ -830,6 +830,39 @@ fn wind_that_the_trainer_did_not_take_is_not_built_upon() -> TestResult {
     Ok(())
 }
 
+/// The trainer is back and has just taken its light load as he loses the wheel, which waits for no
+/// second: what could have come before does not count.
+#[test]
+fn a_sudden_wind_finds_nothing_earned_on_a_trainer_that_is_just_back() -> TestResult {
+    for after in [100, 200, 300] {
+        let lost = PlayedShelter::new([(24.65, 0.65), (24.75, 0.0)]);
+        let mut bench = real_gears_in(lost)?;
+        bench.run(1);
+        bench.lose(TRAINER);
+        bench.run(2);
+        bench.trainer = Some((200, 85.0));
+        bench.answers = Answers::ByHand;
+        bench.notice(TRAINER, Notice::Reconnected);
+        bench.run(2);
+        // Late in the second after the last decision.
+        let wait = |bench: &mut Bench, millis: u64| {
+            for _ in 0..millis / 50 {
+                bench.now += 50;
+                bench.input(Input::Tick);
+            }
+        };
+        wait(&mut bench, 700);
+        let last = *bench.orders().last().ok_or("no order")?;
+        bench.answers_with(last, Reply::Done(None));
+        let before = wind_told(&bench)?;
+        wait(&mut bench, after);
+        let more = (wind_told(&bench)? - before) / one_step();
+        let most = after as f64 / 1000.0 + 0.05;
+        assert!(more <= most, "{more} times 60 W after {after} ms");
+    }
+    Ok(())
+}
+
 #[test]
 fn wind_does_not_rise_while_an_answer_is_awaited() -> TestResult {
     // At first only a little, which leaves most of the 60 W unspent.
@@ -1124,8 +1157,11 @@ fn a_rider_who_surges_gets_the_wind_as_soon_as_one_who_does_not() -> TestResult 
         let is_told = speedometer == Speedometer::Right;
         let later = if is_told { 0.0 } else { 5.0 };
         for (from, to, shelter, most_s) in surges {
-            let most_s = most_s + later;
             for with_gears in [false, true] {
+                // In virtual gears an order is worked out for the speed that he will have when it is
+                // there: one order later for him who gains so much.
+                let an_order = if with_gears { 1.0 } else { 0.0 };
+                let most_s = most_s + later + an_order;
                 for tenths in 0..10 {
                     let lost_at = 60.05 + f64::from(tenths) / 10.0;
                     let played = PlayedShelter::new([(lost_at, shelter), (lost_at + 1.0, 0.0)]);
@@ -1146,9 +1182,18 @@ fn a_rider_who_surges_gets_the_wind_as_soon_as_one_who_does_not() -> TestResult 
                     assert!(one < ONE_ORDER * 1.15, "{one} W in one order, {of}");
                     assert!(within < A_SECOND, "{within} W within a second, {of}");
                     let roads = bunch.roads();
-                    let whole = roads.last().ok_or("no road")?.1.wind_resistance;
+                    let speed = bunch.speed();
+                    // In virtual gears a part of it is told as slope at first.
+                    let load = |road: &SimulationParameters| {
+                        if with_gears {
+                            power_at(*road, speed)
+                        } else {
+                            road.wind_resistance.into()
+                        }
+                    };
+                    let whole = load(&roads.last().ok_or("no road")?.1);
                     let there = roads.iter().find(|(at, road)| {
-                        *at as f64 > lost_at * 1000.0 && road.wind_resistance > whole * 0.93
+                        *at as f64 > lost_at * 1000.0 && load(road) > whole * 0.93
                     });
                     let after = there.ok_or("no wind")?.0 as f64 / 1000.0 - lost_at;
                     assert!(after < most_s, "{after} s, {of}");
