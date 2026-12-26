@@ -52,10 +52,11 @@ pub use curve::RideCurve;
 pub use graph::{GraphReason, GraphShows, RideGraph};
 pub(crate) use home::{finish_what_was_left, keep, take_in};
 pub use race::{
-    FieldRider, LiveGroup, LiveNews, LiveRace, LiveWheel, RaceFieldState, RaceNews, RaceNewsKind,
-    RaceResultLine, RaceStageWord, Racer, RankChange, RideRace, RideRaceState, StanceWord,
+    FieldRider, LiveGroup, LiveNews, LiveRace, LiveWheel, NameTag, RaceFieldState, RaceNews,
+    RaceNewsKind, RaceResultLine, RaceStageWord, Racer, RankChange, RideRace, RideRaceState,
+    StanceWord,
 };
-pub(crate) use race::{as_ridden, race_text};
+pub(crate) use race::{as_ridden, placing_text, race_text};
 pub use road::{ClimbStage, ClimbStretch, LiveClimb, LiveRoad, Profile, RideRoad, RoadClimb};
 pub use trainer::ReleaseOffer;
 pub(crate) use trainer::{free_as_soon_as_it_is_there, release_offer};
@@ -217,6 +218,9 @@ pub struct RideSetup {
     pub workout: Option<RideWorkout>,
     /// What the rider can do now.
     pub offers: Vec<Offer>,
+    /// What to ask him once before the ride is ended now, above the offers `save` and
+    /// `discard`.
+    pub end_question: EndQuestion,
     /// As `workout.length`.
     pub planned: Option<Span>,
     /// As `workout.steps`: the strip, a block for each step; empty without one.
@@ -229,6 +233,15 @@ pub struct RideSetup {
     pub course: Option<Arc<CourseView>>,
     /// The virtual world, by its name.
     pub world: Option<String>,
+}
+
+/// The question before a ride is ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndQuestion {
+    /// The question itself: "End the ride?".
+    pub title: String,
+    /// What saving it now means.
+    pub explanation: String,
 }
 
 /// The road of the ride; nothing without a ride, or without a road.
@@ -531,7 +544,7 @@ pub struct LiveRide {
     pub target_zone: Option<ZoneNumber>,
     /// Where the power of the last 3 s is on the zone bar, 0 to 1.
     pub needle: Option<f32>,
-    /// Where the target is on it.
+    /// Where the target is on it. In a race, the power that holds the wheel while he holds one.
     pub target_mark: Option<f32>,
     /// The other view of the bar: the time spent in each zone so far. Empty without
     /// an FTP.
@@ -1119,7 +1132,7 @@ async fn accompany(
                     race: Some(Box::new(news)),
                 });
             }
-            states.race_field.publish(race::field(&snapshot, race));
+            states.race_field.publish(teller.field(&snapshot, race));
             Box::new(teller.live(&snapshot, race))
         });
         states.live_ride.publish(LiveRideState {

@@ -130,7 +130,7 @@ func ridge_material(layer: int) -> Material:
 func rider_material(part: String) -> Material:
 	if part == "shadow":
 		return _material("shadow", {"colour": Color("#3a2c48"), "strength": 0.7})
-	var colours := {"frame": "#ffd98e", "black": "#1c222e", "shorts": "#22303c", "jersey": "#e8604c",
+	var colours := {"frame": "#ffd98e", "black": "#1c222e", "shorts": "#22303c", "jersey": RiderLooks.OWN_IN.poster_country,
 		"stripe": "#f6dc9a", "skin": "#d79c80", "helmet": "#ffeec2", "shoe": "#efe6d2", "rim": "#5a5468"}
 	return _material("solid", {"albedo": Color(colours[part]), "sway": 0.0, "haze_max": 0.0, "fade_near": 0.0,
 		"light_tint": Color("#fff0d2"), "high": 1.14})

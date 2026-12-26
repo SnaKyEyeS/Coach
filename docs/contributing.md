@@ -143,7 +143,8 @@ it is signed in. Tests use a stand-in.
 
 One script, the same for a person, an agent and CI: the workspace's tests, the build of
 the host and the command line, clippy with `-D warnings`, the format check, the
-interface's headless tests, and its tests against the real host. It runs every step and
+interface's headless tests, the worlds' checks that need no window
+(`spikes/world-godot/tools/check.sh`), and the interface's tests against the real host. It runs every step and
 says at the end which failed. `COACH_JOBS` sets the cargo jobs (default 2): heavy parallel
 builds have crashed a development laptop. A first run takes long.
 

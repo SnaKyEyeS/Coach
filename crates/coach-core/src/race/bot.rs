@@ -24,11 +24,12 @@ use judgement::{
 
 use super::chance::Chance;
 use super::drive::{Drive, Rolling, reach};
+use super::lane::{Lane, is_out_of_the_way};
 use super::legs::Legs;
 use super::plan::Style;
 use super::race::STEP_S;
 use super::resolve::{ResolvedAttack, ResolvedBot};
-use super::road::{EDGE, Road, by_gradient};
+use super::road::{Road, by_gradient};
 use super::shelter::BICYCLE_LENGTH;
 use super::sight::{Seen, Sight};
 use super::style::Traits;
@@ -147,13 +148,13 @@ impl Bot {
 
     /// Whether this may be a bot among so many riders `now_s` seconds into a race of so many
     /// metres: as it is read from a file.
-    pub(super) fn is_sound(&self, riders: usize, finish_m: f64, now_s: f64) -> bool {
+    pub(super) fn is_sound(&self, riders: usize, lane: Lane, finish_m: f64, now_s: f64) -> bool {
         // Nothing that a bot has in mind is further away than this, in seconds.
         const LONGEST: f64 = 3700.0;
         let is_time = |seconds: f64| (0.0..=now_s + LONGEST).contains(&seconds);
         let is_past = |seconds: f64| (0.0..=now_s).contains(&seconds);
         let is_rider = |index: usize| index < riders;
-        let is_line = |metres: f64| (-EDGE..=EDGE).contains(&metres);
+        let is_line = |metres: f64| lane.has(metres);
         let is_power = |watts: f64| (0.0..=1e5).contains(&watts);
         let is_intent = match self.intent {
             Intent::ComeThrough { until_s, file_m } => is_time(until_s) && is_line(file_m),
@@ -376,9 +377,8 @@ impl Bot {
         let sight = &at.sight;
         let aside = sight.mine().place.aside_m;
         let most = self.in_the_wind(at);
-        let is_out_of_the_way = aside.abs() > BESIDE_THE_BUNCH - 0.5;
         // Slower than whoever rides freely, and not than one who is held up, perhaps by himself.
-        let drive = match sight.fastest().filter(|_| is_out_of_the_way) {
+        let drive = match sight.fastest().filter(|_| is_out_of_the_way(aside)) {
             Some(bunch) => {
                 let gain = reach(at.rolling.speed, (bunch - FALLING_BACK).max(1.0));
                 at.rolling.gain(gain).at_most(most)
@@ -387,7 +387,7 @@ impl Bot {
         };
         Wish {
             drive,
-            line_m: BESIDE_THE_BUNCH.copysign(aside),
+            line_m: sight.lane.beside_the_bunch(aside),
         }
     }
 

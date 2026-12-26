@@ -21,6 +21,8 @@ var _answered: Callable
 var _tall := 0.0
 ## Slim links, for what is rarely done.
 var _quiet := false
+## The offers' `about_text` is left out: a slim line has no room under a button.
+var _bare := false
 ## The action that stands out when the core advises none.
 var _lead := ""
 ## A question takes the place of the whole row, on one line.
@@ -60,6 +62,14 @@ func stacked(height: float, lead := "") -> OfferBar:
 ## line, so that nothing below it moves.
 func in_a_line() -> OfferBar:
 	_lined = true
+	_remake()
+	return self
+
+
+## For a slim line: the buttons, and a refused one's sentence, but not what goes
+## with an offer besides.
+func without_asides() -> OfferBar:
+	_bare = true
 	_remake()
 	return self
 
@@ -136,7 +146,7 @@ func _button(offer: CoreTypes.Offer) -> Button:
 
 
 func _tell(offer: CoreTypes.Offer, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	for sentence: Variant in [offer.about_text, offer.refused_text]:
+	for sentence: Variant in [null if _bare else offer.about_text, offer.refused_text]:
 		if sentence != null and not _said.has(sentence):
 			_said[sentence] = true
 			var line := UI.paragraph(str(sentence), "SmallMuted", 1.4)

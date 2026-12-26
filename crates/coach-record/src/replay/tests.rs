@@ -439,6 +439,7 @@ fn race_of_two() -> crate::journal::RaceRecord {
     RaceRecord {
         seed: 1,
         finish_m: 1000.0,
+        road_width_m: 6.0,
         course_digest: 7,
         start_m: 5.0,
         rider: BicycleRecord::from(coach_core::physics::RidingParameters::default()),

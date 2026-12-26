@@ -121,6 +121,9 @@ author; a changed one gets a new entry that says which it replaces.
   camera, names only of the wheel followed and of who attacks, a view from above on the
   flat road, a card for a saved race, a count of riders before the start); the app takes
   the nearest free line when somebody is beside the person.
+- Engineering, 26.12: the help that holds a wheel acts only **behind that wheel**, in its
+  line and with a gap, and the same one condition says that he holds it and tells him the
+  wheel and its power (`is_behind` in `race/sight.rs`). Beside it he is free, or passes.
 
 ## Worlds and assets
 
@@ -198,3 +201,11 @@ Append here: date, author, decision, why.
   in the public Nix cache and a runner cannot build it. The dev shell is not checked there.
 - 26.12, engineering: tests ask `ps` and `getsid`, never `/proc`, so that they run on a Mac;
   a test that can only be for one system says so at its head.
+- 26.12, engineering, after a review of the race's screen: every figure and every word of a
+  race that a screen shows is made in `coach-app-core` and has its test there (the place
+  and its words, the distance left, who is named on the road and for how long, a result's
+  time or gap). A name is cut by the interface; a sentence never is. Jersey colours are
+  stated once, in the worlds' `core/rider_looks.gd`, and read by the panels.
+- 26.12, engineering: the gate has a step `worlds`, the worlds' own checks that need no
+  renderer (`spikes/world-godot/tools/check.sh`). Those that need one, and two that take
+  minutes (camera, ground), are run by hand.

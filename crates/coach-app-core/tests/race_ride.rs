@@ -60,6 +60,11 @@ fn race(app: &App) -> RideRace {
     *app.ride_race().latest().race.clone().expect("no race")
 }
 
+/// The power that holds the wheel, if one is told.
+fn hold(race: &LiveRace) -> Option<u32> {
+    race.wheel.as_ref().and_then(|wheel| wheel.hold_power_w)
+}
+
 /// Rides on until the race is like this.
 async fn until(app: &App, is_so: impl Fn(&LiveRace) -> bool) -> LiveRace {
     let limit = Duration::from_secs(3 * 3600);
@@ -106,14 +111,41 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
         ("Start to finish", "5.0 km to go")
     );
     assert_eq!(grid.change, None);
+    // Nobody has a place yet: the field is counted, and only the wheel ahead may be named.
+    assert_eq!(
+        (&*grid.standing_number_text, &*grid.standing_word_text),
+        ("6", "riders")
+    );
+    assert!(grid.name_tags.iter().all(|tag| !tag.is_attacking));
     assert_eq!(
         live(app).standstill.unwrap().text,
         "Start pedalling. The race starts with your first strokes."
     );
     let field = app.race_field().latest();
+    assert_eq!(field.road_width_m, Some(6.0));
     assert_eq!(field.riders.len(), 6);
     assert!(field.riders.iter().all(|rider| rider.speed_mps == 0.0));
     assert!(field.riders.iter().any(|rider| rider.id == "me"));
+    assert_eq!((hold(&grid), live(app).target_mark), (None, None));
+    let end_question = area(app, "ride_setup")["ride"]["end_question"].clone();
+    assert_eq!(
+        end_question,
+        json!({"title": "End the ride?", "explanation": "Saving keeps what you have ridden."})
+    );
+    // How far the others are, bicycle from bicycle.
+    let me = field.riders.iter().find(|rider| rider.id == "me").unwrap();
+    assert_eq!((me.gap_m, me.gap_text.as_deref()), (None, None));
+    for rider in field.riders.iter().filter(|rider| rider.id != "me") {
+        let gap = (rider.along_m - me.along_m).abs() - 1.7;
+        // Told to a centimetre in the places.
+        if gap > 0.02 {
+            let words = rider.gap_text.as_deref().unwrap();
+            let said: f64 = words.strip_suffix(" m").unwrap().parse().unwrap();
+            assert!((said - gap).abs() < 0.07, "{words}, {gap}");
+        } else if gap < -0.02 {
+            assert_eq!(rider.gap_text, None);
+        }
+    }
     let before = race(app);
     assert_eq!((before.laps, before.length_m), (1, 5000.0));
     let me = &before.riders[0];
@@ -132,6 +164,10 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
     bench.sim.set_cadence(88.0);
     bench.ride_for(Duration::from_secs(120)).await;
     let (ride, now) = (live(app), my_race(app));
+    assert_eq!(
+        (&now.standing_number_text, &now.standing_word_text),
+        (&now.rank_text, &now.rider_count_text)
+    );
     let start_m = grid.place_m;
     let ahead = now.place_m - ride.distance_m.unwrap();
     assert!((ahead - start_m).abs() < 1e-6, "{ahead} {start_m}");
@@ -169,14 +205,17 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(app.race_field().latest(), waiting);
     assert_eq!(my_race(app), at);
-    // Ending it now is asked about.
+    // Ending it now is asked about, once.
     let save = offer(app, "save");
     assert_eq!(save["label"], "End the race");
-    assert!(
-        save["confirm_text"]
-            .as_str()
-            .unwrap()
-            .starts_with("End the race here?")
+    assert_eq!(save["confirm_text"], Value::Null);
+    assert_eq!(
+        area(app, "ride_setup")["ride"]["end_question"],
+        json!({
+            "title": "End the race here?",
+            "explanation": "You are not at the finish: the ride is saved, and the race as not \
+                            finished.",
+        })
     );
     send(app, json!({"act": {"action": "resume"}})).await;
 
@@ -191,6 +230,11 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
     );
     assert_eq!(offer(app, "save")["label"], "Save ride");
     assert_eq!(offer(app, "save")["confirm_text"], Value::Null);
+    let end_question = area(app, "ride_setup")["ride"]["end_question"].clone();
+    assert_eq!(
+        end_question,
+        json!({"title": "End the ride?", "explanation": "Saving keeps what you have ridden."})
+    );
     let elapsed = live(app).elapsed.time();
     until(app, |race| race.place_m > 6000.0).await;
     assert!(live(app).elapsed.time() > elapsed);
@@ -482,7 +526,7 @@ async fn a_sleep_without_the_trainer_says_so_in_every_ride() {
 /// way past. In whole races, as weak and as strong as the others.
 #[tokio::test(start_paused = true)]
 async fn a_wheel_is_told_while_it_can_be_held() {
-    let (mut held, mut passed) = (0, 0);
+    let (mut held, mut passed, mut marked) = (0, 0, 0);
     for ftp in [140, 200] {
         let bench = Bench::new();
         bench.set_rider(ftp).await;
@@ -493,9 +537,22 @@ async fn a_wheel_is_told_while_it_can_be_held() {
         let mut states = app.live_ride();
         loop {
             states.changed().await.unwrap();
-            let race = my_race(app);
+            let ride = live(app);
+            let race = *ride.race.unwrap();
             if race.stage != RaceStageWord::Racing {
                 break;
+            }
+            // The mark on the zone bar is there with the power to hold, on the needle's scale.
+            let hold = hold(&race);
+            assert_eq!(ride.target_mark.is_some(), hold.is_some(), "{race:?}");
+            if let Some((mark, watts)) = ride.target_mark.zip(hold) {
+                let zones = app.ride_setup().latest().ride.clone().unwrap().zone_bar;
+                let top = f64::from(zones[zones.len() - 2].upper_w.unwrap())
+                    / f64::from(zones[zones.len() - 2].end);
+                let at = (f64::from(watts) / top).min(1.0);
+                assert!((f64::from(mark) - at).abs() < 0.01, "{mark} {watts} {at}");
+                assert_eq!(race.stance, StanceWord::Holding);
+                marked += 1;
             }
             let Some(wheel) = race.wheel else {
                 passed += u32::from(race.stance == StanceWord::Passing);
@@ -517,6 +574,7 @@ async fn a_wheel_is_told_while_it_can_be_held() {
         app.close().await;
     }
     assert!(held > 100 && passed > 10, "{held} {passed}");
+    assert!(marked > 100, "{marked}");
 }
 
 /// He wins and gets off his bicycle: the others come in all the same, and nobody speaks of
@@ -537,6 +595,7 @@ async fn he_wins_and_the_others_come_in() {
     let mine = home.result.unwrap();
     let words = (&*home.rank_text, &*mine.rank_text, mine.gap_text);
     assert_eq!(words, ("1st", "1st", None));
+    assert_eq!(home.name_tags, []);
     assert_eq!(home.news.unwrap().text, "You finish 1st");
     let whole = race(app);
     assert_eq!(whole.result.len(), 1);
@@ -567,6 +626,7 @@ async fn he_wins_and_the_others_come_in() {
     bench.end().await;
     let raced = area(app, "ride_review")["ride"]["race"].clone();
     assert_eq!(raced["about_text"], "Race, 1st of 4");
+    assert_eq!(raced["placing_text"], "1st of 4");
     app.close().await;
 }
 
@@ -766,6 +826,10 @@ async fn an_interrupted_race_is_carried_on() {
         .map(|rider| rider.name)
         .collect();
     assert_eq!(again, names);
+    // Under way, and not waiting on the grid: an interface counts the riders there instead of
+    // telling his place.
+    let progress = serde_json::to_value(live(&other).progress).unwrap();
+    assert_eq!(progress, "paused_not_pedalling");
     let standstill = live(&other).standstill.unwrap();
     assert_eq!(standstill.title, "Race paused");
     sim.set_cadence(88.0);
@@ -777,4 +841,62 @@ async fn an_interrupted_race_is_carried_on() {
     let raced = area(&other, "ride_review")["ride"]["race"].clone();
     assert_eq!(raced["is_finished"], true);
     other.close().await;
+}
+
+/// How far from the middle of the road the bots of a race on the oval come in its first two
+/// minutes, if its `world.json` has this width; and what is reported about the worlds.
+async fn farthest_aside(road_width_m: Value) -> (f64, Vec<String>) {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_oval(&worlds, 0.0);
+        let file = worlds.join("oval/world.json");
+        let mut descriptor: Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        if !road_width_m.is_null() {
+            descriptor["road_width_m"] = road_width_m;
+        }
+        std::fs::write(file, descriptor.to_string()).unwrap();
+        options.worlds = Some(worlds);
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let app = &bench.app;
+    prepare(app, 11).await;
+    let oval = json!({"choose_route": {"world_id": "oval", "route_id": "main"}});
+    send(app, oval).await;
+    send(app, json!("start_ride")).await;
+    let mut farthest = 0.0_f64;
+    for seconds in 1..=120 {
+        bench.ride_for(Duration::from_secs(seconds)).await;
+        let riders = app.race_field().latest().riders.clone();
+        let aside = riders.iter().map(|rider| rider.aside_m.abs());
+        farthest = aside.fold(farthest, f64::max);
+    }
+    let problems = app.worlds().latest().problems.clone();
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+    (farthest, problems)
+}
+
+/// A race is ridden on the road as the world draws it, from its file to the places on the wire.
+#[tokio::test(start_paused = true)]
+async fn a_race_is_ridden_on_the_width_of_its_road() {
+    // A lane of 3 m: a quarter of a metre is left at its edge.
+    let (lane, problems) = farthest_aside(json!(3.0)).await;
+    assert!((1.0..=1.25).contains(&lane), "{lane}");
+    assert_eq!(problems, [""; 0]);
+    // Without a width it is an ordinary road.
+    let (road, problems) = farthest_aside(Value::Null).await;
+    assert!((1.3..=2.5).contains(&road), "{road}");
+    assert_eq!(problems, [""; 0]);
+    // So it is if the width is none.
+    for (said, words) in [(json!(0), "0 m wide"), (json!(3000.0), "3000 m wide")] {
+        let (same, problems) = farthest_aside(said).await;
+        assert_eq!(same, road);
+        assert!(
+            problems.len() == 1 && problems[0].contains(words),
+            "{problems:?}"
+        );
+    }
 }

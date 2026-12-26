@@ -231,6 +231,7 @@ fn the_race_in_the_head_comes_back_as_it_was() -> TestResult {
     let race = ResolvedRace {
         seed: u32::MAX,
         finish_m: 100_000.0 / 3.0,
+        road_width_m: 28.0 / 9.0,
         bots: bots.collect(),
     };
     let riding = RidingParameters::default().with_rider(200.0 / 3.0);
@@ -238,6 +239,7 @@ fn the_race_in_the_head_comes_back_as_it_was() -> TestResult {
         race: Some(RaceRecord {
             seed: race.seed,
             finish_m: race.finish_m,
+            road_width_m: race.road_width_m,
             course_digest: u64::MAX - 1,
             start_m: 2.35 * 3.0,
             rider: riding.into(),
@@ -251,6 +253,12 @@ fn the_race_in_the_head_comes_back_as_it_was() -> TestResult {
     let record = read.race.ok_or("no race")?;
     assert_eq!(ResolvedRace::from(&record), race);
     assert_eq!(RidingParameters::from(record.rider), riding);
+    // Before roads had a width all were 6 m wide.
+    let mut old = serde_json::to_value(&record)?;
+    let fields = old.as_object_mut().ok_or("no fields")?;
+    fields.remove("road_width_m").ok_or("no width")?;
+    let old: RaceRecord = serde_json::from_value(old)?;
+    assert_eq!(old.road_width_m, 6.0);
     Ok(())
 }
 

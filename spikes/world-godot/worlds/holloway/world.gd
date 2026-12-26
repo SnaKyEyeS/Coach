@@ -77,7 +77,7 @@ func _init() -> void:
 		"water": ["#2f5c52", "#bfe0d4"],
 		"ridges": ["#6d9c70", "#7aa991", "#8db8ac", "#a3c7bf"],
 		"haze": "#d5e8cf",
-		"rider": {"frame": "#e8e4da", "black": "#1b2024", "shorts": "#1f2f3d", "jersey": "#e8735a",
+		"rider": {"frame": "#e8e4da", "black": "#1b2024", "shorts": "#1f2f3d", "jersey": RiderLooks.OWN_IN.holloway,
 			"stripe": "#fdf3c4", "skin": "#d9a07c", "helmet": "#f4ecd8", "shoe": "#e8e4d8", "rim": "#8a938c"},
 	}
 

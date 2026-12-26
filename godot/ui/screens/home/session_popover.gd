@@ -9,6 +9,7 @@ signal coach_wanted(title: String)
 signal upload_answered(id: String, send: bool)
 
 const Self := preload("res://ui/screens/home/session_popover.gd")
+const RaceCard := preload("res://ui/screens/ride/race_card.gd")
 
 ## The chart's height follows the window's, between these: what is left over
 ## OTHERS is the chart's, so that the rating is reached in a low window.
@@ -52,6 +53,8 @@ static func content(review: Dictionary, id: String) -> Control:
 func _init(ride: Dictionary) -> void:
 	add_theme_constant_override("separation", 20)
 	add_child(_head(ride))
+	if ride.get("race") is Dictionary:
+		add_child(RaceCard.card(ride.race))
 	add_child(_figures(ride))
 	var chart := _chart(ride)
 	if chart:

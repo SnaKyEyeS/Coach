@@ -100,6 +100,13 @@ static func ride(name: String) -> Color:
 	return Color(RIDE[name])
 
 
+## A jersey of a race, by the core's index, as the worlds dress the rider seen
+## there (`RiderLooks`); 0 is the rider's own, whose colour is that of the world
+## he rides in, "" without one.
+static func jersey(index: int, world := "") -> Color:
+	return RiderLooks.own(world) if index <= 0 else RiderLooks.jersey(index).main
+
+
 static func ramp(steepness: String) -> Color:
 	assert(RAMP.has(steepness), "no gradient colour " + steepness)
 	return Color(RAMP[steepness])

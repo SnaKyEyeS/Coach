@@ -10,7 +10,8 @@ use coach_devices::control::Load;
 use coach_session::{Missing, PauseCause, RaceStage, RideSnapshot, RideState, Step, StepTarget};
 
 use super::graph::Graph;
-use super::offers::{of_gears, offers};
+use super::offers::{end_question, of_gears, offers};
+use super::race::hold_power;
 use super::workout::{strip, workout};
 use super::{
     AdherenceWord, AlertText, HeldWord, LiveGears, LiveRide, MatchingWord, PauseWord, Progress,
@@ -79,6 +80,7 @@ impl Stage {
                 .then(|| RIDDEN_WITHOUT_FTP.to_owned()),
             workout: workout(snapshot, zones, aim),
             offers: offers(snapshot, launch.context.kind()),
+            end_question: end_question(snapshot),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
             // Only a workout has one, and with it an FTP.
             strip: snapshot
@@ -232,7 +234,12 @@ impl Stage {
             power_zone: pedalled.and_then(zone),
             target_zone: ride.target.and_then(zone),
             needle: ride.power_3s.and_then(on_bar),
-            target_mark: ride.target.and_then(on_bar),
+            // In a race nothing is asked of him but what holds the wheel ahead.
+            target_mark: match ride.race.as_deref() {
+                Some(race) => hold_power(ride, race),
+                None => ride.target,
+            }
+            .and_then(on_bar),
             zone_times: match ride.ftp {
                 Some(_) => zone_times(&ride.time_in_zones),
                 None => Vec::new(),

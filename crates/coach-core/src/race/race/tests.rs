@@ -8,8 +8,10 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::race::hold::Help;
+use crate::race::lane::NARROWEST_M;
 use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, Style};
-use crate::race::shelter::BICYCLE_LENGTH;
+use crate::race::shelter::{BICYCLE_LENGTH, shelter};
 use crate::units::Metres;
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -162,8 +164,9 @@ proptest! {
         riding in any_riding(),
         cuts in prop::collection::vec(1_u64..700, 1..8),
         saved_at in any::<prop::sample::Index>(),
+        width_m in prop::sample::select(&[6.0, 3.0, NARROWEST_M, 10.0]),
     ) {
-        let course = hill();
+        let course = hill().on_a_road_of(Metres(width_m));
         let mut whole = start(&plan, &course);
         let mut cut = start(&plan, &course);
         let saved_at = saved_at.index(riding.len());
@@ -197,6 +200,7 @@ proptest! {
                 prop_assert!(value.is_finite());
             }
             prop_assert!((0.0..=22.0).contains(&view.speed));
+            prop_assert!(Lane::of(width_m).has(view.place.aside_m));
         }
         let human = whole.human();
         prop_assert!(human.gradient.0.is_finite() && human.shelter.is_finite());
@@ -291,6 +295,215 @@ fn nobody_gets_energy_from_anywhere_else() {
         assert!(free_j < 0.0, "seed {seed}: {free_j} J");
     }
     assert!(pushed > 100 && braked > 100, "{pushed} {braked}");
+}
+
+/// The person as he was before a step, what he gave in it, and what was decided for him.
+struct Decided {
+    of: String,
+    power: Watts,
+    /// The riders as they were, the person first.
+    seen: Vec<Seen>,
+    bike: VirtualBike,
+    hold: Hold,
+    help: Help,
+}
+
+/// What is decided for the person in the next step if he gives so much, on a road where these
+/// others are not: they are a kilometre behind.
+fn decided(race: &Race, power: Watts, without: &[usize]) -> (Hold, Help) {
+    let mut state = race.state.clone();
+    let mut riders = state.seen();
+    // The air is that of the race: the question is what is done, not what the wind does.
+    state.find_shelter(&riders);
+    for index in without {
+        riders[*index].place.along_m -= 1000.0;
+    }
+    let me = &state.riders[HUMAN];
+    let at = Moment {
+        sight: Sight {
+            me: HUMAN,
+            riders: &riders,
+            groups: &Groups::new(&front_to_back(&riders), &riders),
+            lane: Lane::of(state.road_width_m),
+            slowest_mps: 0.0,
+        },
+        road: &race.road,
+        rolling: Rolling {
+            parameters: me.bike.parameters(),
+            speed: riders[HUMAN].speed,
+            gradient: race.road.gradient(riders[HUMAN].place.along_m),
+            shelter: me.shelter,
+        },
+        now_s: state.now_s(),
+    };
+    let mut hold = state.hold;
+    let help = hold.decide(&at, power.as_f64(), STEP_S);
+    (hold, help)
+}
+
+/// Ninety races of 3 km, on a road and on a lane, in which he holds wheels, passes everybody or is
+/// passed; `look` is shown every step before it is ridden, with the race as it is after it.
+fn ride_among_others(mut look: impl FnMut(&Race, &Race, Decided)) {
+    for width_m in [6.0, 3.0] {
+        let course = road(&[(3000.0, 0.0)]).on_a_road_of(Metres(width_m));
+        for (count, manner) in [4, 11, 20]
+            .into_iter()
+            .flat_map(|n| [(n, 0), (n, 1), (n, 2)])
+        {
+            for seed in 0..5 {
+                let mut race = equal(seed, count, &course);
+                while race.state.riders[HUMAN].finished_s.is_none() && race.elapsed() < 400 * SECOND
+                {
+                    let second = race.elapsed().as_secs();
+                    let wheel_w = race.human().wheel.map_or(230.0, |wheel| wheel.power_w);
+                    let power = Watts(match manner {
+                        0 => (1.02 * wheel_w).min(500.0) as i16,
+                        1 if (60..120).contains(&second) => 400,
+                        1 => 200,
+                        _ if second > 60 => 130,
+                        _ => 250,
+                    });
+                    let (hold, help) = decided(&race, power, &[]);
+                    let decided = Decided {
+                        of: format!(
+                            "{width_m} m, {count} bots, {manner}, {seed}, {} s",
+                            race.state.now_s()
+                        ),
+                        power,
+                        seen: race.state.seen(),
+                        bike: race.state.riders[HUMAN].bike.clone(),
+                        hold,
+                        help,
+                    };
+                    let before = race.clone();
+                    race.advance(power, STEP);
+                    look(&before, &race, decided);
+                }
+            }
+        }
+    }
+}
+
+/// How far ahead of the person another one is, from place to place, and how far aside of him.
+fn from_him(seen: &[Seen], other: usize) -> (f64, f64) {
+    let (me, other) = (seen[HUMAN].place, seen[other].place);
+    (
+        other.along_m - me.along_m,
+        (other.aside_m - me.aside_m).abs(),
+    )
+}
+
+/// **What is promised.** The help that holds a wheel may brake him *behind that wheel*, and nowhere
+/// else. Behind it is in its line, no more than 0.35 m aside, with a gap of 0.1 m at least.
+/// Everywhere else, and so beside whoever it be, he rides as his legs, the slope and the air take
+/// him, to the last bit: with no push and no brake. And he "holds" a wheel, or is told of one and
+/// of what it takes, only there too.
+///
+/// The numbers are written out here, and the bicycle is ridden by hand: neither is asked of the
+/// code that is judged.
+#[test]
+fn he_is_braked_only_behind_a_wheel() {
+    let (mut braked, mut pushed, mut beside) = (0, 0, 0);
+    ride_among_others(|_, race, at| {
+        let of = &at.of;
+        let is_behind = |seen: &[Seen], wheel: usize| {
+            let (ahead, aside) = from_him(seen, wheel);
+            aside <= 0.35 && ahead - BICYCLE_LENGTH >= 0.1
+        };
+        let me = &race.state.riders[HUMAN];
+        let mut alone = at.bike.clone();
+        let gradient = race.road.gradient(alone.distance().0);
+        alone.advance_sheltered(at.power, gradient, me.shelter, 0.0, STEP);
+        if me.bike != alone {
+            let wheel = at.hold.wheel().unwrap();
+            assert!(is_behind(&at.seen, wheel), "{of}: helped beside {wheel}");
+            braked += u32::from(at.help.braking_n > 0.0);
+            pushed += u32::from(at.help.push_w > 0.0);
+        }
+        // And after the step, for all who look at it.
+        let human = race.human();
+        let seen = race.state.seen();
+        if let Some(wheel) = human.wheel {
+            assert!(is_behind(&seen, wheel.rider.index()), "{of}: {wheel:?}");
+        } else {
+            assert_ne!(human.stance, Stance::Holding, "{of}");
+        }
+        beside += u32::from((1..seen.len()).any(|other| {
+            let (ahead, aside) = from_him(&seen, other);
+            ahead.abs() < BICYCLE_LENGTH && aside < 0.6
+        }));
+    });
+    assert!(
+        braked > 5_000 && pushed > 1_000 && beside > 10_000,
+        "braked {braked}, pushed {pushed}, beside somebody {beside}"
+    );
+}
+
+/// Whoever is beside him, only his line and his shelter depend on it. Three things are asked in
+/// every step, and none of them of a second copy of the rule:
+///
+/// 1. If those beside him were not there, and he had the same wheel, the push, the brake, what he
+///    is told and whether he holds it or goes past would be the same to the last bit.
+/// 2. His shelter is that of the places on the road, by the function for everybody.
+/// 3. No body is a limit for him: he rides as far as his power, the slope, that shelter and what
+///    was decided about the wheel take him.
+///
+/// Where the help may brake him is in [`he_is_braked_only_behind_a_wheel`].
+#[test]
+fn who_is_beside_him_never_slows_him() {
+    let (mut compared, mut braked) = (0, 0);
+    // For how many tenths of a second his handlebar touches another one.
+    let mut touches = 0;
+    ride_among_others(|before, race, at| {
+        let of = &at.of;
+        let beside: Vec<usize> = (1..at.seen.len())
+            .filter(|other| {
+                let (ahead, aside) = from_him(&at.seen, *other);
+                ahead.abs() < BICYCLE_LENGTH && aside < 1.0
+            })
+            .collect();
+        if !beside.is_empty() && at.hold.wheel().is_some() {
+            let (hold, help) = decided(before, at.power, &beside);
+            // Without them another wheel may be free, and he be on that one.
+            if hold.wheel() == at.hold.wheel() {
+                let done = |hold: &Hold, help: Help| {
+                    let told = hold.told_w().to_bits();
+                    (hold.stance(), told, help.push_w, help.braking_n)
+                };
+                assert_eq!(done(&at.hold, at.help), done(&hold, help), "{of}");
+                compared += 1;
+                braked += u32::from(help.braking_n > 0.0);
+            }
+        }
+
+        let me = &race.state.riders[HUMAN];
+        let mine = at.seen[HUMAN].place;
+        let near = at.seen[1..].iter().map(|seen| seen.place);
+        let near: Vec<Place> = near
+            .filter(|place| (place.along_m - mine.along_m).abs() < SHELTER_WITHIN)
+            .collect();
+        let sheltered = shelter(mine, &near);
+        assert_eq!(me.shelter.to_bits(), sheltered.to_bits(), "{of}");
+
+        let mut bike = at.bike;
+        let gradient = race.road.gradient(bike.distance().0);
+        let pushed = Watts(at.power.0 + at.help.push_w as i16);
+        bike.advance_sheltered(pushed, gradient, sheltered, at.help.braking_n, STEP);
+        assert_eq!(me.bike, bike, "{of}");
+
+        let is_touched = race.state.riders[1..].iter().any(|bot| {
+            let (one, other) = (bot.place(), me.place());
+            (one.along_m - other.along_m).abs() < BICYCLE_LENGTH
+                && (one.aside_m - other.aside_m).abs() < 0.42
+        });
+        touches += u32::from(is_touched);
+    });
+    // The free line is not for nothing: with the lines as they were before it, 8492.
+    assert!(touches < 3500, "touches {touches}");
+    assert!(
+        compared > 5_000 && braked > 1_500,
+        "compared {compared}, braked {braked}"
+    );
 }
 
 /// Rule 4. Whoever gives too little loses the wheel, and his account ends where it began.
@@ -436,6 +649,22 @@ fn a_race_goes_on_only_where_it_was() {
     assert_eq!(Race::resume(broken, hill()), Err(ResumeError::Broken));
 }
 
+/// A race can be saved and carried on at any moment, on a road of any width.
+#[test]
+fn a_race_on_a_road_of_an_odd_width_can_be_carried_on() {
+    for width_m in [2.8, 3.0, 3.01, 3.24, 3.7, 28.0 / 9.0, 6.0] {
+        let course = road(&[(1500.0, 0.0)]).on_a_road_of(Metres(width_m));
+        let mut race = equal(3, 11, &course);
+        for second in 0..150 {
+            race.advance(Watts(220), SECOND);
+            assert!(race.is_sound(), "{width_m} m, {second} s");
+            let saved = serde_json::from_str(&written(&race)).unwrap();
+            let again = Race::resume(saved, course.clone()).unwrap();
+            assert_eq!(again.state, race.state, "{width_m} m, {second} s");
+        }
+    }
+}
+
 /// The gaps on a race that is spread out: by the clock at the same place.
 #[test]
 fn gaps_are_told_in_metres_and_in_seconds() {
@@ -517,6 +746,14 @@ fn everybody_takes_his_turn_in_the_wind() {
     assert!(together > 90 && 7 * idle < together, "{idle} of {together}");
 }
 
+/// These seeds on an ordinary road, and again on a lane as the worlds have it.
+fn on_a_road_and_on_a_lane(
+    seeds: impl Iterator<Item = u32> + Clone,
+) -> impl Iterator<Item = (u32, f64)> {
+    let widths = [6.0, 3.0].into_iter();
+    widths.flat_map(move |width_m| seeds.clone().map(move |seed| (seed, width_m)))
+}
+
 /// Nobody gets stuck behind another, or behind one who does not ride: on a level road all are
 /// soon faster than walking and stay so, and all come home. `examples/races` looks at
 /// thousands of races, rows `crawl-few` to `crawl-many`.
@@ -526,7 +763,7 @@ fn nobody_crawls() {
     const LONGEST: u32 = 5;
     // Those after the first ones got stuck before 2026-12-24.
     let stuck = [125, 173, 266, 1179, 1380, 1397, 1444, 1940];
-    for seed in (0..24).chain(stuck) {
+    for (seed, width_m) in on_a_road_and_on_a_lane((0..24).chain(stuck)) {
         let count = [2, 3, 4, 5, 5, 8, 11, 20][seed as usize % 8];
         // One who never starts, one who is slow, and one who does what his wheel takes.
         let rides = |race: &Race| match seed / 8 % 3 {
@@ -538,7 +775,8 @@ fn nobody_crawls() {
                 .map_or(230.0, |wheel| wheel.power_w)
                 .min(500.0),
         };
-        let mut race = equal(seed, count, &road(&[(2500.0, 0.0)]));
+        let course = road(&[(2500.0, 0.0)]).on_a_road_of(Metres(width_m));
+        let mut race = equal(seed, count, &course);
         let mut slow = vec![0; count + 1];
         for second in 0..500 {
             race.advance(Watts(rides(&race) as i16), SECOND);
@@ -546,13 +784,16 @@ fn nobody_crawls() {
                 let speed = rider.bike.state().speed_mps;
                 let is_slow = second > 60 && rider.finished_s.is_none() && speed < 4.0;
                 *slow = if is_slow { *slow + 1 } else { 0 };
-                assert!(*slow <= LONGEST, "seed {seed}, {count} bots, {second} s");
+                assert!(
+                    *slow <= LONGEST,
+                    "seed {seed}, {width_m} m, {count} bots, {second} s"
+                );
             }
         }
         let bots = &race.state.riders[1..];
         assert!(
             bots.iter().all(|bot| bot.finished_s.is_some()),
-            "seed {seed}, {count} bots"
+            "seed {seed}, {width_m} m, {count} bots"
         );
     }
 }
@@ -588,14 +829,15 @@ fn nobody_waits_behind_one_who_stops() {
     ];
     // In those after the first ones somebody waited for up to 41 s before 2026-12-25.
     let stuck = [44, 70, 107, 271, 286, 321, 357, 402];
-    for seed in (0..12).chain(stuck) {
+    for (seed, width_m) in on_a_road_and_on_a_lane((0..12).chain(stuck)) {
         let count = [2, 3, 5, 8, 11, 20][seed as usize % 6];
         let bots = (0..count).map(|n| {
             let style = STYLES[(n + seed as usize) % STYLES.len()];
             bot(n, 3.5 - 0.035 * (n % 4) as f64, style)
         });
-        let course = &courses[seed as usize / 6 % 2];
-        let mut race = start(&plan(seed, bots.collect()), course);
+        let course = courses[seed as usize / 6 % 2].clone();
+        let course = course.on_a_road_of(Metres(width_m));
+        let mut race = start(&plan(seed, bots.collect()), &course);
         let (mut held, mut before) = (vec![0; count + 1], vec![0.0; count + 1]);
         for second in 0..1500 {
             // With the others until then, and by then some of them are tired.
@@ -612,7 +854,10 @@ fn nobody_waits_behind_one_who_stops() {
                 continue;
             }
             let longest = held_up_behind(&race, HUMAN, &mut held, &mut before);
-            assert!(longest <= 5, "seed {seed}, {count} bots, {second} s");
+            assert!(
+                longest <= 5,
+                "seed {seed}, {width_m} m, {count} bots, {second} s"
+            );
         }
         let is_home = |rider: &Rider| rider.finished_s.is_some();
         assert!(race.state.riders[1..].iter().all(is_home), "seed {seed}");

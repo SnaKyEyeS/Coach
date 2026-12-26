@@ -167,7 +167,7 @@ func ridge_material(layer: int) -> Material:
 func rider_material(part: String) -> Material:
 	if part == "shadow":
 		return _material("shadow", {"colour": Color("#0c1c25"), "strength": 0.5})
-	var colours := {"frame": "#ead9ab", "black": "#0c1c25", "shorts": "#10262f", "jersey": "#d9603f",
+	var colours := {"frame": "#ead9ab", "black": "#0c1c25", "shorts": "#10262f", "jersey": RiderLooks.OWN_IN.hairpins,
 		"stripe": "#ead9ab", "skin": "#d9a283", "helmet": "#f3e4b4", "shoe": "#e8e2cc", "rim": "#53707a"}
 	# Vertex colours are absent on the rider: white, then tinted.
 	return _material("solid", {"albedo": Color(colours[part]), "sway": 0.0, "haze_max": 0.0, "mist_amount": 0.0,

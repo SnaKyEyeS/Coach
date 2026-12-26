@@ -47,7 +47,8 @@ pub struct HumanView {
     pub shelter: f64,
     /// Whether he is kept on a wheel, or goes past.
     pub stance: Stance,
-    /// The wheel ahead of him that he holds, or is lined up behind.
+    /// The wheel that he is behind, in its line and with a gap: he holds it, or is lined up behind
+    /// it. None while he is beside it or on his way to it.
     pub wheel: Option<WheelView>,
     /// What the account of holding a wheel has in it, in joules.
     pub kept_j: f64,
