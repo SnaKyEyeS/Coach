@@ -194,7 +194,7 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 		var upload := UploadLine.new(ride)
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
 		box.add_child(upload)
-	var button := UI.button("Done", "Primary", func() -> void: done.emit(), 40 if low else 46)
+	var button := UI.button("Done", "Primary", func() -> void: done.emit(), Tokens.TARGET if low else Tokens.TARGET_LARGE)
 	button.set_meta("focus_key", "done")
 	button.ready.connect(func() -> void: button.grab_focus(true))
 	box.add_child(button)

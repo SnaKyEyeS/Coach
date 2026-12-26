@@ -55,7 +55,7 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 
 	_input.theme_type_variation = "Message"
 	_input.placeholder_text = "Ask your coach…"
-	_input.custom_minimum_size = Vector2(80, 46)
+	_input.custom_minimum_size = Vector2(80, Tokens.TARGET_LARGE)
 	_input.text = chat.draft
 	_input.set_meta("focus_key", "coach message")
 	KeptFocus.as_note(_input)
@@ -65,11 +65,11 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	_input.text_changed.connect(func(text: String) -> void: chat.draft = text)
 	_input.text_submitted.connect(func(_text: String) -> void: _submit())
 	UI.expand(_input)
-	_send = UI.button("→", "Primary", _submit, 46)
-	_send.custom_minimum_size.x = 46
+	_send = UI.button("→", "Primary", _submit, Tokens.TARGET_LARGE)
+	_send.custom_minimum_size.x = Tokens.TARGET_LARGE
 	_send.tooltip_text = "Send"
 	_send.add_theme_font_size_override("font_size", 18)
-	_stop = UI.button("Stop", "", func() -> void: _chat.stop(), 46)
+	_stop = UI.button("Stop", "", func() -> void: _chat.stop(), Tokens.TARGET_LARGE)
 	_stop.tooltip_text = "Stop the answer"
 	var row := UI.margin(UI.hbox(8, [_input, _send, _stop]), 12, 12)
 
