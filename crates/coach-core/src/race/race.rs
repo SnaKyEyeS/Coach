@@ -342,6 +342,7 @@ impl Race {
         state.go_along(&gradients, &order, &seen, &wishes, human);
         state.steps += 1;
         state.arrive(&seen);
+        state.look_at_the_wheel();
     }
 }
 
@@ -588,6 +589,12 @@ impl RaceState {
             0.0
         };
         self.hold.book(push_w * STEP_S, taken_j);
+    }
+
+    /// Whether he is still behind his wheel, now that all have gone on.
+    fn look_at_the_wheel(&mut self) {
+        let place = |index: usize| self.riders.get(index).map(Rider::place);
+        self.hold.look(self.riders[HUMAN].place(), place);
     }
 
     /// Who has crossed the line in the step that is just over, and how far the first is.

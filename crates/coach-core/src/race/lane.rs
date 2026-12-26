@@ -61,7 +61,8 @@ impl Lane {
     pub(super) fn lines(self) -> impl Iterator<Item = f64> {
         let count = (2.0 * self.edge_m / LINES).floor().max(1.0);
         let apart = 2.0 * self.edge_m / count;
-        (0..=count as i32).map(move |index| f64::from(index) * apart - self.edge_m)
+        // The last one would be beyond the edge on some roads, by a rounding.
+        (0..=count as i32).map(move |index| self.within(f64::from(index) * apart - self.edge_m))
     }
 
     /// The line of one who goes back beside a bunch, on the side that he is on.
@@ -106,11 +107,6 @@ mod tests {
             let lane = Lane::of(width);
             assert!(is_out_of_the_way(lane.beside_the_bunch(1.0)), "{width}");
             let lines: Vec<f64> = lane.lines().collect();
-            assert!(
-                lines
-                    .iter()
-                    .all(|line| lane.has(line - line.signum() * 1e-9))
-            );
             let apart = lines.windows(2).map(|pair| pair[1] - pair[0]);
             assert!(
                 apart.into_iter().all(|metres| metres >= LINES - 1e-9),
@@ -118,5 +114,16 @@ mod tests {
             );
         }
         assert!(!Lane::is_enough(2.7) && !Lane::is_enough(f64::NAN) && !Lane::is_enough(60.0));
+    }
+
+    /// Not even by a rounding: a race that is saved while somebody is on his way there would be
+    /// refused.
+    #[test]
+    fn no_line_that_is_offered_is_beyond_the_edge() {
+        for hundredths in 280..=5000 {
+            let width_m = f64::from(hundredths) / 100.0;
+            let lane = Lane::of(width_m);
+            assert!(lane.lines().all(|line| lane.has(line)), "{width_m} m");
+        }
     }
 }

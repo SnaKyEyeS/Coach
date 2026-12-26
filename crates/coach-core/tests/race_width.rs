@@ -127,6 +127,11 @@ impl Digest {
 /// before roads had a width (`a9c52cf`), when all races were ridden on 6 m; so it was shown that
 /// the width of the road changed none of them.
 ///
+/// Made anew on 2026-12-26, on purpose, after an independent review: the person is pushed and
+/// braked only behind the wheel that he holds, in its line and with a gap (`is_behind` in
+/// `race/sight.rs`); until then, `0xae5d_d637_fbb7_855c`, also while he rode beside it. And he is
+/// told of a wheel only there, which is what the person of these races goes by.
+///
 /// A simulator that is changed on purpose gives another number, and then the new one belongs
 /// here; a change of the width of roads is no such purpose. The powers and roots are those of the
 /// computer's C library, so another computer may give another number too.
@@ -149,7 +154,7 @@ fn on_an_ordinary_road_sixty_races_are_what_they_were_to_the_last_bit() {
             digest.put(ranked.time_s.unwrap_or(-1.0).to_bits());
         }
     }
-    assert_eq!(digest.0, 0xae5d_d637_fbb7_855c, "{:#018x}", digest.0);
+    assert_eq!(digest.0, 0x30a1_df7d_2aa1_7404, "{:#018x}", digest.0);
 }
 
 /// A road that says it is 6 m wide is one that says nothing.
