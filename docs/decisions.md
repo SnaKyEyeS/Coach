@@ -167,9 +167,9 @@ Not verified:
   shelter, races, the 12-speed gears, another app taking the trainer. No rule of hills has
   been felt.
 - Any trainer but one (a KICKR Core 2 with a Zwift Cog).
-- Anything on a Mac.
+- Anything on a real Mac. A GitHub runner builds it and passes the gate; no window,
+  Bluetooth or trainer has been tried.
 - Much of the interface has not been seen by a person on a screen.
-- The GitHub workflow has never run.
 - Whether intervals.icu keeps one activity when a ride reaches it twice.
 
 Closed for now:
@@ -193,3 +193,8 @@ Append here: date, author, decision, why.
   one record; its own are merged on the local gate, a contributor's on GitHub's run.
 - 25.12, owner: the repository stays private for now. Making it public would need a new
   history (the present one holds personal details), a licence and a scan for secrets.
+- 26.12, engineering: on GitHub the gate runs without Nix (Rust from rustup, Godot from its
+  release, checked against the release's sums): the dev shell's clippy for this Rust is not
+  in the public Nix cache and a runner cannot build it. The dev shell is not checked there.
+- 26.12, engineering: tests ask `ps` and `getsid`, never `/proc`, so that they run on a Mac;
+  a test that can only be for one system says so at its head.
