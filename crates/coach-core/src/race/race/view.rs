@@ -65,7 +65,9 @@ pub struct WheelView {
     pub rider: RiderId,
     /// How far ahead it is, in metres.
     pub gap_m: f64,
-    /// What it takes to stay there, in watts, smooth enough to read.
+    /// What it takes to stay there, in watts, smooth enough to read: at its speed, gaining and
+    /// losing as it does, and to come up to it for one who has become slower. For him to read
+    /// only: the ride makes no order of it.
     pub power_w: f64,
 }
 

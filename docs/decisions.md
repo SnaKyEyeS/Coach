@@ -209,3 +209,14 @@ Append here: date, author, decision, why.
 - 26.12, engineering: the gate has a step `worlds`, the worlds' own checks that need no
   renderer (`spikes/world-godot/tools/check.sh`). Those that need one, and two that take
   minutes (camera, ground), are run by hand.
+- 26.12, engineering, on two issues of a review: **the power told for a wheel** is what it
+  takes to go with it now: the wheel's speed, what it gains and loses, his air, tyres and
+  gradient, and, where he has become slower than it and the account of the help is empty,
+  what brings him up to its speed in 3 s. Up and down are smoothed alike (3 s, in the first
+  seconds of a race over half the time so far); before, it rose in 3 s and fell in 10, which
+  was half of what a start takes and 12 to 18 W too much after it. Without the last part an
+  exact number loses the bunch, as nothing makes up for what was given too late. The price: the
+  number moves more. What only brings him up to the wheel's speed does not count as passing.
+- 26.12, engineering: **whom the app follows for him** is the one he has been sitting behind for
+  a second, in his line with a gap of at most 2.5 m, and else the best wheel within reach. And in
+  the first second of a race the bots behind the first row no longer "fall back".

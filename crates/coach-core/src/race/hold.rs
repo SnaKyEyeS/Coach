@@ -26,6 +26,10 @@
 //! wheel and of what it takes. Where the app takes him out of its line, or he comes beside it, the
 //! help ends and he rides as his legs take him, sheltered or not: nobody beside him ever brakes
 //! him. He still follows that wheel, and is brought back behind it as soon as there is room.
+//!
+//! **Whom he follows** is the best wheel within reach ([`Sight::free_wheel`]), unless he has been
+//! sitting behind one for [`SETTLED`]: then it is that one ([`Sight::sits_behind`]). Whoever is
+//! behind somebody rides as that one does, whatever would be better further on.
 
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +89,10 @@ const TO_FALL_BACK: f64 = 1.5;
 /// A wheel is his again when he is so near behind it, in metres.
 const BACK_WITHIN: f64 = 1.5;
 
+/// Who has been sitting behind somebody for so long, in seconds, follows him. Not at once: he, or
+/// the other, may only be on the way across to another line.
+const SETTLED: f64 = 1.0;
+
 /// Over how long his power is smoothed, in seconds.
 const SMOOTHED_OVER: f64 = 0.6;
 /// Over how long it is taken together to know what he usually gives, in seconds.
@@ -92,14 +100,15 @@ const USUAL_OVER: f64 = 40.0;
 /// [`SMOOTHED_OVER`] for what the wheel takes.
 const NEED_SMOOTHED_OVER: f64 = 1.5;
 
-/// The part of the number he reads that is for gaining and losing speed rises over so many
-/// seconds, and falls over so many. Slowly, as it is what makes the number jump; but sooner up
-/// than down: who is told too late that his wheel speeds up loses it, and a few watts too many
-/// cost him little. Of 300 simulated riders who rode 4 km by the number alone, among 8 bots,
-/// 279 were with the first at the end; 249 with a number that is hardly smoothed, and 155 with
-/// 5 s both ways.
-const TOLD_UP_OVER: f64 = 3.0;
-const TOLD_DOWN_OVER: f64 = 10.0;
+/// The part of the number he reads that is for gaining and losing speed is taken together over so
+/// many seconds, as it is what makes the number jump: a wheel pedals and freewheels by turns. Up
+/// and down alike, or the number would be another than what it takes. And where he is slower than
+/// the wheel by now, for whatever reason, it brings him up to its speed in as many.
+const TOLD_OVER: f64 = 3.0;
+/// But over no more than this share of the time that he has followed a wheel by now: at the start
+/// of a race what it takes comes from nothing in a second, and who is told so late loses the row
+/// ahead.
+const TOLD_SHARE: f64 = 0.5;
 
 /// What the rider on the trainer does about the wheel ahead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +133,8 @@ pub(super) struct Hold {
     wheel: Option<usize>,
     /// ... and whether he is behind it: see [`is_behind`].
     is_behind: bool,
+    /// The one he sits behind, whether he follows him or not, and for how long, in seconds.
+    sits: Option<(usize, f64)>,
     kept_j: f64,
     /// All that was ever added, and taken off, since the start.
     pushed_j: f64,
@@ -136,12 +147,58 @@ pub(super) struct Hold {
     wind_w: f64,
     /// What it takes to do just as the wheel does, faster or slower.
     takes_w: f64,
-    /// The same as he is told it: at a steady speed, and besides for the changes of it.
-    told_w: Option<(f64, f64)>,
+    /// The same as he is told it; none while he follows nobody.
+    told: Option<Told>,
     /// For how long he has given clearly more, and clearly less, in seconds.
     more_s: f64,
     less_s: f64,
     line_m: f64,
+}
+
+/// What it takes to do as the wheel does, as he is told it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Told {
+    /// At its speed, in the air that he has there and on this gradient, in watts ...
+    steady_w: f64,
+    /// ... and besides for what it gains in speed, below 0 for what it loses, and for what he is
+    /// slower than it.
+    changing_w: f64,
+    /// For how long he has followed a wheel, in seconds, as far as it matters.
+    followed_s: f64,
+}
+
+impl Told {
+    /// The time after which it matters no more how long it was, in seconds.
+    const LONG: f64 = TOLD_OVER / TOLD_SHARE;
+
+    /// A step further, in which the wheel takes this.
+    fn next(before: Option<Self>, steady_w: f64, changing_w: f64, step_s: f64) -> Self {
+        let before = before.unwrap_or(Self {
+            steady_w,
+            changing_w,
+            followed_s: 0.0,
+        });
+        let followed_s = (before.followed_s + step_s).min(Self::LONG);
+        let step =
+            |told: f64, now: f64, over_s: f64| told + (now - told) * (step_s / over_s).min(1.0);
+        Self {
+            steady_w: step(before.steady_w, steady_w, SMOOTHED_OVER),
+            changing_w: step(before.changing_w, changing_w, TOLD_SHARE * followed_s),
+            followed_s,
+        }
+    }
+
+    fn watts(&self) -> f64 {
+        (self.steady_w + self.changing_w).max(0.0)
+    }
+
+    /// Whether it may be so, with no power above `most_w`.
+    fn is_sound(&self, most_w: f64) -> bool {
+        (0.0..=most_w).contains(&self.steady_w)
+            && self.changing_w.abs() <= most_w
+            && (0.0..=Self::LONG).contains(&self.followed_s)
+    }
 }
 
 /// What is done for him in a step.
@@ -168,6 +225,7 @@ impl Hold {
             stance: Stance::Free,
             wheel: None,
             is_behind: false,
+            sits: None,
             kept_j: 0.0,
             pushed_j: 0.0,
             braked_j: 0.0,
@@ -176,7 +234,7 @@ impl Hold {
             need_w: 0.0,
             wind_w: 0.0,
             takes_w: 0.0,
-            told_w: None,
+            told: None,
             more_s: 0.0,
             less_s: 0.0,
             line_m,
@@ -199,16 +257,19 @@ impl Hold {
             self.need_w,
             self.wind_w,
             self.takes_w,
-            self.told_w(),
         ];
         self.wheel.is_none_or(|wheel| wheel < riders)
             && (self.is_behind || self.stance != Stance::Holding)
             && (self.wheel.is_some() || !self.is_behind)
+            && self
+                .sits
+                .is_none_or(|(wheel, seconds)| wheel < riders && (0.0..=SETTLED).contains(&seconds))
             && (0.0..=MOST_KEPT).contains(&self.kept_j)
             && [self.pushed_j, self.braked_j]
                 .iter()
                 .all(|work| (0.0..=MOST_J).contains(work))
             && powers.iter().all(|watts| (0.0..=MOST).contains(watts))
+            && self.told.is_none_or(|told| told.is_sound(MOST))
             && [self.more_s, self.less_s]
                 .iter()
                 .all(|seconds| (0.0..=10.0).contains(seconds))
@@ -239,11 +300,11 @@ impl Hold {
         }
     }
 
-    /// What it takes to stay on that wheel, in watts, for him to read: with what it gains and
-    /// loses in speed, and smoother than what the holding goes by.
+    /// What it takes to stay on that wheel, in watts, for him to read: to come to its speed and to
+    /// gain and lose as it does, and smoother than what the holding goes by. Never below 0:
+    /// behind a wheel that brakes his legs have nothing to do, and the brakes do the rest.
     pub(super) fn told_w(&self) -> f64 {
-        let (steady_w, changing_w) = self.told_w.unwrap_or((0.0, 0.0));
-        (steady_w + changing_w).max(0.0)
+        self.told.map_or(0.0, |told| told.watts())
     }
 
     /// What is in the account, in joules.
@@ -265,7 +326,9 @@ impl Hold {
         } else {
             LINED_UP_WITHIN
         };
-        self.wheel = sight.free_wheel(Wheels::All, within, before);
+        self.wheel = self
+            .settled(sight.sits_behind(within, before), step_s)
+            .or_else(|| sight.free_wheel(Wheels::All, within, before));
         let is_new = self.wheel != before;
         self.is_behind &= !is_new;
         self.look(sight.mine().place, |index| {
@@ -289,6 +352,18 @@ impl Hold {
             braking_n,
             line_m: self.line_m,
         }
+    }
+
+    /// The one whom he follows because he sits behind him: at once if he followed him before, and
+    /// any other after a while.
+    fn settled(&mut self, sits: Option<usize>, step_s: f64) -> Option<usize> {
+        self.sits = sits.map(|wheel| {
+            let since = self.sits.filter(|(before, _)| *before == wheel);
+            let seconds = since.map_or(0.0, |(_, seconds)| seconds);
+            (wheel, (seconds + step_s).min(SETTLED))
+        });
+        let (wheel, seconds) = self.sits?;
+        (self.wheel == Some(wheel) || seconds >= SETTLED).then_some(wheel)
     }
 
     /// The line that is taken for him, now that his stance is known: the only place where one is
@@ -342,7 +417,7 @@ impl Hold {
         }
         let rolling = &at.rolling;
         let Some(wheel) = wheel else {
-            self.told_w = None;
+            self.told = None;
             let parameters = rolling.parameters;
             let takes = parameters.power_at(rolling.speed, rolling.gradient, 0.0, 0.0);
             let less = (EASED * takes).max(AT_LEAST_W);
@@ -370,21 +445,15 @@ impl Hold {
         self.wind_w += (need(0.0, gaining) - self.wind_w) * smooth;
         self.takes_w += (need(rolling.shelter, wheel.gaining) - self.takes_w) * smooth;
         // What makes the number jump is mostly the wheel's own ups and downs in speed. So these
-        // are told slowly, and the rest at once: he is not to read of a gap too late.
+        // are told slowly, and the rest at once: he is not to read of a gap too late. Another
+        // wheel begins nothing anew, for a bunch gains and loses its speed together.
         let steady_w = need(rolling.shelter, 0.0);
-        let changing_w = need(rolling.shelter, wheel.gaining) - steady_w;
-        let (told_steady_w, told_changing_w) = self.told_w.unwrap_or((steady_w, changing_w));
-        let told_over = if changing_w > told_changing_w {
-            TOLD_UP_OVER
-        } else {
-            TOLD_DOWN_OVER
-        };
-        let step =
-            |told: f64, now: f64, over_s: f64| told + (now - told) * (step_s / over_s).min(1.0);
-        self.told_w = Some((
-            step(told_steady_w, steady_w, SMOOTHED_OVER),
-            step(told_changing_w, changing_w, told_over),
-        ));
+        // If he is slower than it, the push brings him back as far as the account goes, and the
+        // rest is for his legs. Without this no wheel would be held by the number: whatever he
+        // once gave too little or too late would be missing for good.
+        let lacking_w = (rolling.work_to(wheel.speed) - self.kept_j).max(0.0) / TOLD_OVER;
+        let changing_w = need(rolling.shelter, wheel.gaining) - steady_w + lacking_w;
+        self.told = Some(Told::next(self.told, steady_w, changing_w, step_s));
         let enough = if self.stance == Stance::Passing {
             (STILL_MORE * self.wind_w).max(self.need_w + AT_LEAST_W / 4.0)
         } else {
@@ -399,7 +468,8 @@ impl Hold {
         let is_there = self.stance == Stance::Passing
             || wheel.gap_m < THERE_WITHIN
             || self.power_w > SPRINTING * self.wind_w;
-        let is_more = is_there && self.power_w > enough;
+        // And what only brings him up to its speed takes him past nobody.
+        let is_more = is_there && self.power_w > enough + lacking_w;
         self.more_s = count(self.more_s, is_more, step_s * faster);
         self.less_s = count(self.less_s, self.power_w < self.takes_w - less, step_s);
     }
