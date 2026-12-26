@@ -1,4 +1,5 @@
 mod learning;
+mod missing;
 mod shelter;
 
 use proptest::prelude::*;

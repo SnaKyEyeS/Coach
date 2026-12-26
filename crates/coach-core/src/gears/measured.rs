@@ -150,6 +150,11 @@ impl<'a> Stretch<'a> {
         if millis < *STRETCH_MS.start() {
             return None;
         }
+        // A speed that is missing now and then does not make of it a trainer that tells none.
+        let told = readings.iter().filter(|now| now.told.is_some()).count();
+        if told != 0 && told != readings.len() {
+            return None;
+        }
         let gears: Option<Vec<f64>> = readings
             .iter()
             .map(|now| Some(now.told? / now.turns))

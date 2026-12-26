@@ -138,8 +138,8 @@ Each with its figure in the table `WIDER` of the matrix.
 
 - **A real gear easier than 50 on 14, and the ride begins down a hill**: the brake has nothing
   to do there that could bear out what the trainer tells, so the gears stay far too light
-  until the road is level (up to a minute in the matrix). `Bike::on_trainer` would end it; no
-  screen sets it yet.
+  for as long as the descent lasts (on -4 %: 92 to 180 s with 34 teeth, and not within three
+  minutes with 30). `Bike::on_trainer` would end it; no screen sets it yet.
 - **A trainer that tells no speed**: its real gear is known to some 15 % only, by his power; up
   to 160 W in one order, 250 with 56 teeth on 11; after a pause it is 4 to 8 s until he has
   something to push against, and up to 12 until all of the load is back. **Down a steep hill
@@ -147,21 +147,38 @@ Each with its figure in the table `WIDER` of the matrix.
   brakes) the wheel may be much faster than his cadence says, and it takes up to 27 s until
   there is a load. And at 56 km/h down 10 % in the hardest gear, where the road is the small
   difference of two large forces, some 100 W may be missing for as long as it lasts.
-- **A very light flywheel (5 kg)**: up to 235 W in one order when he sprints or nobody has told
-  a cadence. A speed that is told two seconds late: up to 280.
+- **A very light flywheel (5 kg), or a speed that is told a second late**: 150 to 350 W in one
+  order in ordinary rides over hills (at 10 and 20 kg with a true speed: 88 W at most).
+- **An order that is harmless when it arrives can be more a second later**, when a light wheel
+  speeds up under it: 66 W at 62 kg, 169 at 20, 243 at 10, 425 at 5.
+- **A light wheel that has stood still is taken for one that tells no true speed** (the wheel
+  is reckoned to run on as 62 kg would), and nothing told is believed for 20 to 90 s: after a
+  stop all of the load is back after 7 to 12 s at 10 and 20 kg, 11 to 16 s at 5 kg. The same on
+  a heavy one whose released brake holds 12 N or more by itself.
+- **On light trainers the real gear is learned anew some 3 to 6 times in ten minutes**, and
+  what was learned of the brake is lost each time: with a brake 20 % off at 10 kg the load is
+  more than 12 % off for about half of the time.
 - **Another app takes the trainer without a word.** With a road it is noticed after ten
   seconds. With a power target only when the target changes. If the trainer takes orders from
   anybody although it holds nothing, all of the load is there with the next one: the app
-  could see it by his power, which is far too little for that road. Not built.
+  could see it by his power, which is far too little for that road. Not built. Since the
+  road is told again every ten seconds, that one order comes within ten seconds of the brake's
+  letting go instead of with the next change of the road: 157 W with virtual gears, 306 W
+  with real ones on 6 %.
 - **A trainer that tells 0.6 of its speed** and brakes for all of it: hundreds of watts in the
-  first twenty seconds. None is known.
+  first twenty seconds, and up to 367 W in one order later. None is known. **One that tells
+  too high a speed** for a while leaves him without a load for up to 84 s after that on a
+  descent, 50 s elsewhere.
 - **Climbs come late with virtual gears**: the load waits while the legs slow, which on a
   climb they always do: half of a climb of 6 % after a descent of 6 % after some 27 s.
 - **Real gears**: a hill brings up to 330 W in one order at speed, its own 2 % a second. On
   flywheels under about 55 kg that is harsher than a road (1.8 times at 35 kg, 2.75 at 20).
 - **How much a brake is off** is learned as if the flywheel had 62 kg, and only from stretches
   with an even load, which a person on a light wheel seldom gives.
-- Races with climbs are refused at Start until hills have been ridden with this.
+- **Races with climbs** are open since 26.12 by the owner's decision. In simulation they ask
+  of a trainer what the same hills ask in a free ride (at 62 kg 61 W in one order either
+  way). The reviewer's advice stands beside it: ride hills alone first; and on a trainer
+  nobody has tried, no race on hills until it is known that it tells its speed.
 
 ## Never checked on real hardware
 
@@ -204,8 +221,9 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
    not every trainer says so.
 2. **Any chainring will do**, if the trainer tells its speed. With 50 or 52 teeth on a sprocket
    of 14 the gears are right from the start; with 34 or 36 they are far too light for the
-   first 10 to 30 s of steady riding on the level, and right after that. If you can choose,
-   take the large one for the first ride.
+   first 15 to 30 s of steady riding on the level, and right after that. If you can choose,
+   take the large one for the first ride. **Never begin on a descent with a small chainring**:
+   there may be hardly any load for as long as it lasts.
 3. **Does it tell its speed?** The page of the devices does not say: it lists "Speed" for every
    trainer of this kind. A ride's journal does (`speed` samples of the trainer), and the
    development command `coach monitor`. If you do not know, ride as if it told none: the large
@@ -217,19 +235,22 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
 - The first load is light, about 50 W. All of it is there after 2 to 5 s, or after 6 to 10 if
   the trainer tells no speed, in steps of about 60 W and never in one blow.
 - Pedal evenly for half a minute on the level before you judge the gears.
-- After a pause, a coast or a lost link there is something to push against after 2 to 4 s and all
-  of the load after some 6; without a told speed after 8 and 12. You may spin faster meanwhile.
+- After a pause, a coast or a lost link there is something to push against after 2 to 4 s. All
+  of the load takes 8 to 12 s after a stop in which the wheel stood still, 16 on a very light
+  wheel. Pedal gently meanwhile; you may spin faster.
+- Do not coast to the foot of a descent in a hard gear and then push hard.
 - A light flywheel follows the road faster than a bicycle does: your cadence falls quickly
   where it gets steeper. Shift down.
 
 **Then** a pause and a resume, some shifts, a gentle climb of 3 % and a gentle descent, in this
-order, and only then hills.
+order, and only then hills. A race on hills only after hills ridden alone, and once the ride's
+journal shows `speed` samples from the trainer.
 
 **Stop pedalling, and end the ride**
 
 - if a load comes in one blow;
-- if there is nothing to push against for more than ten seconds on the level, without a word
-  on the screen (half a minute, if another app may have had the trainer);
+- if there is nothing to push against for half a minute on the level, without a word on the
+  screen;
 - if a gear is still absurdly light or hard after a minute of even pedalling on the level.
 
 Then unplug the trainer if it still holds, and report it with the ride's journal, kept

@@ -71,6 +71,8 @@ pub struct Trip {
     pub holds: Option<(f64, f64)>,
     /// By so many rpm his cadence wanders, as a person's does.
     pub wobbles: f64,
+    /// When the trainer drops what it holds, by itself: it says nothing and goes on taking orders.
+    pub drops: Vec<f64>,
 }
 pub fn plant(flywheel: f64) -> RoadPlantConfig {
     RoadPlantConfig {
@@ -98,6 +100,7 @@ impl Trip {
             seed: 3,
             holds: None,
             wobbles: 0.0,
+            drops: vec![],
         }
     }
     pub fn act(mut self, at: f64, what: Do) -> Self {
@@ -350,11 +353,15 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     }
     acts.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut acts = acts.into_iter().peekable();
+    let mut drops = ride.drops.iter().copied().peekable();
     let (mut looks, mut shifted, mut taken) = (Vec::new(), 0.0, false);
     loop {
         let now = begun.elapsed().as_secs_f64();
         if now > ride.seconds {
             break;
+        }
+        while drops.next_if(|at| *at <= now + 1e-6).is_some() {
+            sim.drop_load();
         }
         while let Some((_, what)) = acts.next_if(|(at, _)| *at <= now + 1e-6) {
             match &what {
