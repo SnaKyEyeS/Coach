@@ -37,9 +37,10 @@ Linux. `coach-core` is built at opt-level 2 also in dev (see `Cargo.toml`).
 
 ### macOS (Apple Silicon)
 
-The flake's dev shell is for x86-64 Linux only; a Mac does without Nix. **Every step here
-is unverified on a real Mac: nothing of this project has been built or run on one.** It was
-written from reading the code and the scripts. Note here what turns out otherwise.
+The flake's dev shell is for x86-64 Linux only; a Mac does without Nix. On GitHub's Mac
+runners (Apple Silicon) the workspace builds with these steps and `./check` passes whole
+(2026-12-26). **Nothing has been run on a real Mac**: no window, no Bluetooth, no trainer.
+Note here what turns out otherwise.
 
 1. **Apple's command-line tools** (git, the C compiler that some crates need, `python3`):
 
@@ -103,9 +104,11 @@ temporary directory and the data path it prints.
 
 Not changed:
 
-- `crates/coach-host/tests/process.rs` (lines 78 and 240) and `tests/awake.rs` (lines 31
-  and 117) read `/proc` and stand in for `systemd-inhibit`. **Expect `./check` to fail in
-  its `tests` step on a Mac** until they are ported.
+- `crates/coach-host/tests/awake.rs` is for Linux only: it stands in for `systemd-inhibit`,
+  and on a Mac the host calls `/usr/bin/caffeinate` by its full path. That the whole host
+  keeps a Mac awake during a ride is not tested; what it asks of `caffeinate` is
+  (`coach-session/src/awake.rs`).
+- On a slow machine an interface test may need more than its 30 s: `COACH_TEST_LIMIT=120`.
 - `godot/real-tests.sh` and `godot/real-core.sh` use `unshare` to cut the network; a Mac
   has none, so they run with the network. They put a stand-in `claude` first on the
   `PATH`. `real-core.sh` also takes it away for a while, and the app would then find a real
@@ -144,6 +147,10 @@ interface's headless tests, the worlds' checks that need no window
 (`spikes/world-godot/tools/check.sh`), and the interface's tests against the real host. It runs every step and
 says at the end which failed. `COACH_JOBS` sets the cargo jobs (default 2): heavy parallel
 builds have crashed a development laptop. A first run takes long.
+
+GitHub runs it on Linux for every pull request into `develop` and on Linux and a Mac for
+every push to `develop`, about 20 minutes each, with Rust from rustup and Godot from its
+release: the Nix dev shell itself is not checked there.
 
 A test that asks a real service or a real account is marked `#[ignore]` and stays so.
 

@@ -16,8 +16,8 @@ use coach_host::place::{HostAddress, RuntimeDir};
 use coach_host::protocol::Farewell;
 use coach_host::start::{ALREADY_RUNNING, Starter, ensure, find};
 use coach_record::store::RideDir;
-use common::{end_of_ride, get_ready, soon, start_ride};
-use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+use common::{end_of_ride, get_ready, is_running, soon, start_ride};
+use rustix::process::{Pid, Signal, getsid, kill_process};
 use tempfile::TempDir;
 use tokio::time::sleep;
 
@@ -75,14 +75,9 @@ fn pid(address: &HostAddress) -> Pid {
 
 /// Waits for a process that is a child of nobody here.
 async fn wait_for_end(address: &HostAddress) {
-    let stat = format!("/proc/{}/stat", address.pid);
-    let is_there = || {
-        let text = std::fs::read_to_string(&stat).unwrap_or_default();
-        // One that ended is a zombie as long as this process lives.
-        test_kill_process(pid(address)).is_ok() && !text.contains(") Z")
-    };
     soon(async {
-        while is_there() {
+        // One that ended is a zombie as long as this process lives.
+        while is_running(address.pid) {
             sleep(Duration::from_millis(20)).await;
         }
     })
@@ -237,9 +232,7 @@ async fn the_launcher_starts_the_host_and_becomes_the_interface() {
     assert_eq!(launched.status.code(), Some(7));
     // The host is there though the launcher has ended, and in a session of its own.
     let address = find(&bench.runtime, &bench.data).await.unwrap();
-    let stat = std::fs::read_to_string(format!("/proc/{}/stat", address.pid)).unwrap();
-    let session = stat.rsplit(')').next().unwrap().split_whitespace().nth(3);
-    assert_eq!(session, Some(&*address.pid.to_string()));
+    assert_eq!(getsid(Some(pid(&address))).unwrap(), pid(&address));
     kill_process(pid(&address), Signal::TERM).unwrap();
     wait_for_end(&address).await;
 }

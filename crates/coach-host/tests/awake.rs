@@ -4,7 +4,12 @@
 //!
 //! The stand-in has to be on the search path, so the host is run in a process of its
 //! own, which is this test program once more.
+//!
+//! For Linux only: on macOS the helper is `/usr/bin/caffeinate`, called by its full path,
+//! and nothing can stand in for it. What is asked of it there has its tests in
+//! `coach-session` (`awake.rs`); that the whole host does so on a Mac is not tested.
 
+#![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
@@ -27,10 +32,7 @@ const NOTES: &str = "COACH_TEST_NOTES";
 
 /// What is held now, of all that was ever asked for.
 fn held(notes: &Path) -> Vec<String> {
-    let is_alive = |process: &str| {
-        let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).unwrap_or_default();
-        !stat.is_empty() && !stat.contains(") Z")
-    };
+    let is_alive = |process: &str| common::is_running(process.parse().unwrap());
     let entries = std::fs::read_dir(notes).unwrap().map(Result::unwrap);
     entries
         .filter(|entry| is_alive(entry.file_name().to_str().unwrap()))
