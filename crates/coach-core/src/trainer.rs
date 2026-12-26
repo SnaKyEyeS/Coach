@@ -25,9 +25,14 @@ pub struct TrainerFigures {
     /// for the trim of the only trainer that was measured.
     pub flywheel: f64,
     /// The lightest that this flywheel may be in truth, and the heaviest, in kg: how slow a wheel
-    /// can be at all is reckoned with these ([`crate::rise::Reckoned::slowest`]). Default 20 to 150, a guess: the KICKR's own in ERG mode was 24 to 27, and direct
-    /// drives are said to begin at about 20 (from memory, unverified); a trainer that makes its
-    /// wheel feel as heavy as rider and bicycle comes to 80 to 120, and 150 leaves some room.
+    /// can be at all is reckoned with these ([`crate::rise::Reckoned::slowest`]), and how fast it can
+    /// have become where nobody tells ([`crate::rise::Wheel::speed`]). Default 5 to 150, a guess: the
+    /// KICKR's own in ERG mode was 24 to 27, and a light direct drive has less; a trainer that makes
+    /// its wheel feel as heavy as rider and bicycle comes to 80 to 120, and 150 leaves some room.
+    ///
+    /// The price of so wide a range is paid where a trainer tells no speed and no cadence tells it
+    /// either, or with real gears: there the wind of a lost wheel comes some seconds later to a rider
+    /// who surges.
     pub lightest_flywheel: f64,
     /// See `lightest_flywheel`.
     pub heaviest_flywheel: f64,
@@ -43,7 +48,7 @@ impl Default for TrainerFigures {
         Self {
             mass: 80.0,
             flywheel: 62.0,
-            lightest_flywheel: 20.0,
+            lightest_flywheel: 5.0,
             heaviest_flywheel: 150.0,
             least_force: 8.0,
         }

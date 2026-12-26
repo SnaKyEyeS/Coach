@@ -31,7 +31,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::{RidingParameters, air_left};
-use coach_core::rise::{Air, Legs, Rise, USUAL_SPEED, Wheel};
+use coach_core::rise::{Air, EASIEST_GEAR, Legs, Rise, USUAL_SPEED, Wheel};
 use coach_core::road_load::RoadLoad;
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
@@ -84,6 +84,9 @@ pub(in crate::machine) struct Direct {
     /// How much of the slope that is still to come is owed to legs that did not have it: they
     /// rested, or the trainer had let go. It comes under the bound, not at the road's pace.
     owed: f32,
+    /// At the last decision the trainer held nothing, as far as is known: it was told a first load
+    /// at best. What the road does meanwhile it does to legs without one, too.
+    is_anew: bool,
     /// The share of the wind that is told, and what bounds its rise.
     air: Air,
     rise: Rise,
@@ -121,6 +124,7 @@ impl Direct {
             value: 0.0,
             taken: 0.0,
             owed: 0.0,
+            is_anew: false,
             air: Air::default(),
             rise: Rise::default(),
             earned_at: now,
@@ -161,7 +165,9 @@ impl Direct {
     }
 
     pub(super) fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        self.wheel.turn(speed, at);
+        let turning = self.legs.cadence(at).map_or(0.0, |rpm| rpm.0);
+        let least = f64::from(turning) / 60.0 * EASIEST_GEAR;
+        self.wheel.turn(speed, least, at);
     }
 
     pub(super) fn effort(&mut self, watts: Watts, at: Instant) {
@@ -339,6 +345,14 @@ impl Direct {
         self.is_pending = false;
     }
 
+    /// The trainer holds again what it was told last, which was light: the load grows from now on,
+    /// however long ago that was decided.
+    pub(super) fn holds_again(&mut self, now: Instant) {
+        self.decided_at = now;
+        self.earned_at = now;
+        self.rise.forfeit();
+    }
+
     pub(super) fn command_taken(&mut self) {
         self.taken = self.value;
         self.air.was_taken();
@@ -389,15 +403,23 @@ impl Direct {
         let wanted = air_left(road.shelter());
         self.roll_the_wheel(wanted, now);
         let is_light = situation.is_pedalling != Some(true);
-        if situation.is_pedalling.is_none() || self.legs.have_rested(decided_before, now) {
+        let has_rested = self.legs.have_rested(decided_before, now);
+        if situation.is_pedalling.is_none() || has_rested || self.is_anew {
             self.owe(target);
         }
-        if has_begun || situation.is_trainer_away {
+        let begins = has_begun || situation.is_trainer_away;
+        self.is_anew = begins || (self.is_anew && self.is_pending);
+        if begins {
             self.begin_anew(target, wanted, now);
         } else if is_light || self.legs.are_resting(now) {
-            // Nothing rises while they rest, and a climb is not held against them.
+            // Nothing rises while they rest, and a climb is not held against them. Nor does what is
+            // still under way to a trainer that is slow to answer.
             let most = if is_light { target.min(0.0) } else { target };
             self.value = self.value.min(most);
+            if self.is_pending && has_rested {
+                self.value = self.value.min(self.taken);
+                self.air.was_lost();
+            }
             self.rise.forfeit();
             self.wind_risen = 0.0;
             self.air.hold(wanted);

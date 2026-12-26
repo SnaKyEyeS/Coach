@@ -893,11 +893,11 @@ async fn the_trainer_is_released_however_the_ride_ends() {
             Some(command) => {
                 session.send(command);
                 let outcome = session.outcome().await;
-                assert!(
-                    matches!(outcome.trainer, Ok(Released::By(_))),
-                    "{case}: {:?}",
-                    outcome.trainer
-                );
+                // Where another app has it, whoever may ask for it next does it: the release at the
+                // end may find it done.
+                let is_done = matches!(outcome.trainer, Ok(Released::By(_)))
+                    || (case == "control refused" && outcome.trainer == Ok(Released::NotHeld));
+                assert!(is_done, "{case}: {:?}", outcome.trainer);
                 let ride = outcome.ride.unwrap();
                 assert_eq!(ride.is_some(), case != "discarded", "{case}");
             }

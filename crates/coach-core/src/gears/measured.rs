@@ -32,28 +32,30 @@ impl Development {
         self.metres
     }
 
-    /// The trainer's speed at a steady cadence.
-    pub(super) fn speed(&mut self, speed: MetresPerSecond, cadence: Option<Rpm>) {
+    /// The trainer's speed at a steady cadence. Whether it is another gear now.
+    pub(super) fn speed(&mut self, speed: MetresPerSecond, cadence: Option<Rpm>) -> bool {
         let Some(cadence) = cadence.filter(|rpm| rpm.0 >= LEAST_CADENCE) else {
-            return;
+            return false;
         };
         let metres = f64::from(speed.0) * 60.0 / f64::from(cadence.0);
         if !PLAUSIBLE.contains(&metres) {
-            return;
+            return false;
         }
         if self.readings.len() == READINGS {
             self.readings.remove(0);
         }
         self.readings.push(metres);
         if self.readings.len() < FIRST_READINGS {
-            return;
+            return false;
         }
         let mut sorted = self.readings.clone();
         sorted.sort_by(f64::total_cmp);
         let median = sorted[sorted.len() / 2];
-        if (median / self.metres - 1.0).abs() > SAME {
+        let is_new = (median / self.metres - 1.0).abs() > SAME;
+        if is_new {
             self.metres = median;
         }
+        is_new
     }
 }
 
@@ -119,6 +121,12 @@ impl Trim {
             flywheel,
             ..Self::default()
         }
+    }
+
+    /// What was learned with another real gear in mind was about that gear and not about the
+    /// trainer.
+    pub(super) fn begin_anew(&mut self) {
+        *self = Self::new(self.flywheel);
     }
 
     pub(super) fn factor(&self) -> f64 {

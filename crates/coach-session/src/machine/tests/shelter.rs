@@ -1119,7 +1119,12 @@ fn a_rider_who_surges_gets_the_wind_as_soon_as_one_who_does_not() -> TestResult 
         (210.0, 600.0, 0.35, 1.6),
     ];
     for speedometer in speeds {
+        // Where nobody tells the speed the wheel is taken to be the fastest that it can be, that of
+        // the lightest trainer, and a load as dear as there.
+        let is_told = speedometer == Speedometer::Right;
+        let later = if is_told { 0.0 } else { 5.0 };
         for (from, to, shelter, most_s) in surges {
+            let most_s = most_s + later;
             for with_gears in [false, true] {
                 for tenths in 0..10 {
                     let lost_at = 60.05 + f64::from(tenths) / 10.0;

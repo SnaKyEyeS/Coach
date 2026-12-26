@@ -127,7 +127,8 @@ fn legs_that_rest_after_a_pause_are_given_nothing() -> TestResult {
             let of = format!("{of}, rests {rides} s after a pause");
             assert_arrives_bounded(&bunch, at, &of);
             let (one, _) = bunch.rises_since(at + 6.1 + rides);
-            assert!(one < 1.0, "{one} W while he rests, {of}");
+            // No more than what legs may have that rest: the light load of a start.
+            assert!(one < 12.0, "{one} W while he rests, {of}");
             bunch.is_coasting = false;
             bunch.until(at + 40.0);
             assert_arrives_bounded(&bunch, at + 20.0, &of);
@@ -842,9 +843,10 @@ fn in_the_pause_of_a_free_step_the_wheel_is_reckoned_on() -> TestResult {
         });
         let back = back.ok_or("no load")?.0 as f64 / 1000.0 - at - 10.0;
         // A wheel that began anew would be taken for a very fast one, and a load for a dear one:
-        // it took half a minute.
+        // it took half a minute. As long as nobody tells it is taken to be as fast as that of the
+        // lightest trainer after his sprint, which costs him some ten seconds.
         assert!(
-            one < 75.0 && back < 9.0,
+            one < 75.0 && back < 20.0,
             "{one} W, back after {back} s, {at}"
         );
     }

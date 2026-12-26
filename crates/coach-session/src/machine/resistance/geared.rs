@@ -149,6 +149,12 @@ impl Geared {
         self.gears.road_lost();
     }
 
+    /// The trainer holds again what it was told last: from now on the load grows.
+    pub(super) fn holds_again(&mut self, now: Instant) {
+        self.decided_at = now;
+        self.gears.holds_again(now);
+    }
+
     pub(super) fn command_taken(&mut self) {
         self.is_pending = false;
         self.gears.road_taken();

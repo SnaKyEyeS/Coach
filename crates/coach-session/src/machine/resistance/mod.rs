@@ -168,6 +168,18 @@ impl Resistance {
         }
     }
 
+    /// The trainer was gone, and its control has just told it what was wanted last. That is a
+    /// step up by itself, so the next one is a second away from it. (A power target grows from the
+    /// moment in which the trainer is known to be back anyway.)
+    pub(super) fn holds_again(&mut self, now: Instant) {
+        match self {
+            Self::Erg(erg) => erg.holds_again(now),
+            Self::Direct(direct) => direct.holds_again(now),
+            Self::Geared(geared) => geared.holds_again(now),
+            Self::None => {}
+        }
+    }
+
     pub(super) fn power(&mut self, from: Meter, watts: Watts, at: Instant) {
         if let Self::Erg(erg) = self {
             match from {

@@ -117,6 +117,14 @@ impl Erg {
         decision
     }
 
+    /// See [`Resistance::holds_again`](super::Resistance::holds_again).
+    pub(super) fn holds_again(&mut self, now: Instant) {
+        self.due = Instant(now.0 + PERIOD_MS);
+        if let Some(free) = &mut self.free {
+            free.holds_again(now);
+        }
+    }
+
     /// The controller's view: at every decision while it matches, else when it
     /// commands or changes state.
     pub(super) fn report(&mut self, is_told: bool) -> Option<ControllerRecord> {

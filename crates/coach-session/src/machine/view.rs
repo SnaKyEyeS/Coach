@@ -212,6 +212,8 @@ impl RideMachine {
             });
         } else if let Some(alert) = self.taken_alert() {
             alerts.push(alert);
+        } else if self.is_trainer_taken() {
+            // He misses nothing yet. That it does not do what it is told is no news.
         } else if let Some(reason) = &self.refusal {
             alerts.push(Alert::TrainerNotObeying {
                 reason: Arc::clone(reason),

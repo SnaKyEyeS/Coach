@@ -1343,6 +1343,22 @@ fn the_load_grows_over_some_seconds_after_a_stop() -> TestResult {
     Ok(())
 }
 
+/// A strong rider's target would come faster in those five seconds than any load may that legs did
+/// not have. It takes the time that it needs, evenly to the end.
+#[test]
+fn no_target_grows_faster_than_any_load_may() -> TestResult {
+    let mut controller = PowerMatch::new(PowerMatchConfig::default(), Matching::Off)?;
+    let mut commanded = Vec::new();
+    for second in 0..12 {
+        let at = Instant(second * 1000);
+        controller.reference_cadence(Rpm(85.0), at);
+        let decision = obeyed(&mut controller, Some(demand(400, 0)), at);
+        commanded.push(decision.diagnostics.commanded.map_or(0, |watts| watts.0));
+    }
+    assert_eq!(commanded[..8], [50, 110, 170, 230, 290, 350, 400, 400]);
+    Ok(())
+}
+
 // Commands
 
 #[test]
