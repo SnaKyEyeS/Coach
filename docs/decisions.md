@@ -229,3 +229,30 @@ Append here: date, author, decision, why.
 - 26.12, engineering: the matrix judges at the wheel's true speed as well, and how long a load
   stays away; every allowance is a line with a reason in one table. Whoever cures something
   lowers its line.
+- 26.12, engineering, on two issues of a review: **the power told for a wheel** is what it
+  takes to go with it now: the wheel's speed, what it gains and loses, his air, tyres and
+  gradient, and, where he has become slower than it and the account of the help is empty,
+  what brings him up to its speed in 3 s. Up and down are smoothed alike (3 s, in the first
+  seconds of a race over half the time so far); before, it rose in 3 s and fell in 10, which
+  was half of what a start takes and 12 to 18 W too much after it. Without the last part an
+  exact number loses the bunch, as nothing makes up for what was given too late. The price: the
+  number moves more. What only brings him up to the wheel's speed does not count as passing.
+- 26.12, engineering: **whom the app follows for him** is the one he has been sitting behind for
+  a second, in his line with a gap of at most 2.5 m, and else the best wheel within reach. And in
+  the first second of a race the bots behind the first row no longer "fall back".
+- 26.12, engineering, on the conditions of a review of the power told for a wheel (it replaces
+  the smoothing of the entry above; whom he follows and the help stay as they are):
+  - **A new wheel.** What he lacked to the speed of the last one is not carried over to the
+    next: it begins at nothing. What the wheel gains or loses goes on where the two go together
+    (less than 1 m/s apart), as in a bunch. Before, he could read 800 W behind a wheel that took
+    none.
+  - **Calmer.** The air is counted at his own speed, not at the wheel's: they are one behind a
+    wheel he holds, and somebody who rolls past to the front no longer makes the number leap.
+    Gains and lacks are smoothed over 4 s (was 3), at the start of the race over half the time
+    so far. The price: behind somebody who sprints away the number is late, and lower than what
+    it takes for longer than before.
+  - **The estimate of a race's time reads this number too.** Its rider gave up a wheel, and went
+    back to his own tempo, as soon as the number was a watt above the most that he gives; then he
+    lost speed and the number rose further. Now he gives that most while the wheel is within 5 m,
+    as a bot does. The estimate has to be within 26 s, on average over a dozen races, of a bot
+    with his legs among four stronger ones over 20 km.

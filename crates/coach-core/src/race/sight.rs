@@ -21,6 +21,9 @@ const INTO_LINE: f64 = 0.25;
 /// The place behind a wheel is taken by whoever is there with a gap of less than this, in
 /// metres.
 const TAKEN: f64 = 2.5;
+/// Behind the one whom he follows by now he sits up to so much further back, in metres, and another
+/// has to be nearer by so much: so nobody goes back and forth between two.
+const STAYS: f64 = 1.0;
 /// A rider with a wheel ahead of him within this gap has company in his line, in metres.
 const IN_LINE: f64 = 5.0;
 /// Nobody further ahead than this is in the way, in metres.
@@ -226,6 +229,40 @@ impl<'a> Sight<'a> {
             .count()
     }
 
+    /// Whether this one may be followed: he rides on, and is on his way neither back nor to the
+    /// front.
+    fn leads_on(&self, other: &Seen) -> bool {
+        !self.holds_up(other) && !other.falls_back && !other.comes_through
+    }
+
+    /// The one whom he sits behind, whomever he would choose: the nearest in his line with a gap
+    /// ([`is_behind`]), as near as [`TAKEN`] says that a wheel is somebody's, and within this gap.
+    /// `present` is the one he follows by now.
+    ///
+    /// For the person only. A bot is where it is because it chose to be.
+    pub(super) fn sits_behind(&self, within_m: f64, present: Option<usize>) -> Option<usize> {
+        let mine = self.mine().place;
+        self.others()
+            .filter(|(_, other)| self.leads_on(other) && !self.is_between(other))
+            .filter_map(|(index, other)| {
+                let is_present = present == Some(index);
+                let stays = if is_present { STAYS } else { 0.0 };
+                let gap_m = self.wheel(other).gap_m - stays;
+                let sits = is_behind(mine, other.place, is_present) && gap_m <= within_m.min(TAKEN);
+                sits.then_some((index, gap_m))
+            })
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map(|(index, _)| index)
+    }
+
+    /// Whether there is a whole bicycle in his line between him and this one.
+    fn is_between(&self, wheel: &Seen) -> bool {
+        self.others().any(|(_, other)| {
+            is_behind(self.mine().place, other.place, true)
+                && other.place.along_m + BICYCLE_LENGTH <= wheel.place.along_m
+        })
+    }
+
     /// The best wheel to sit on, among those within this gap that nobody else sits on. The
     /// one he has is preferred.
     pub(super) fn free_wheel(
@@ -244,9 +281,7 @@ impl<'a> Sight<'a> {
         };
         self.others()
             .filter(|(index, other)| {
-                !self.holds_up(other)
-                    && !other.falls_back
-                    && !other.comes_through
+                self.leads_on(other)
                     && (whose == Wheels::All || !other.attacks)
                     && self.ahead(other) > 0.5
                     && self.wheel(other).gap_m <= within_m
@@ -502,6 +537,40 @@ mod tests {
         riders[2].place.along_m = 112.0;
         riders[3].place.along_m = 112.0;
         assert_eq!(wheel(&riders), Some(2));
+    }
+
+    #[test]
+    fn he_sits_behind_the_nearest_in_his_line_who_rides_on() {
+        let me = at(100.0, 0.5, 10.0);
+        let sits = |others: &[Seen], within_m: f64, present: Option<usize>| {
+            let riders: Vec<_> = core::iter::once(me).chain(others.iter().copied()).collect();
+            look(&riders, |sight| sight.sits_behind(within_m, present))
+        };
+        let near = at(102.5, 0.5, 10.0);
+        let further = at(105.0, 0.5, 10.0);
+        assert_eq!(sits(&[further, near], 15.0, None), Some(2));
+        // In his line and with a gap, near enough that nobody else would sit there.
+        for (ahead, aside_m) in [(2.5, 0.8), (1.8, 0.5), (4.3, 0.5), (-2.5, 0.5)] {
+            let other = at(100.0 + ahead, aside_m, 10.0);
+            assert_eq!(sits(&[other], 15.0, None), None, "{ahead} {aside_m}");
+        }
+        assert_eq!(sits(&[near], 0.5, None), None);
+        // Nor with somebody in between, who is not quite in that line.
+        assert_eq!(sits(&[further, at(102.5, 0.82, 10.0)], 15.0, Some(1)), None);
+        // Whom he follows already he stays behind a little further back, and a little aside.
+        for (ahead, aside_m) in [(2.5, 0.8), (1.85, 0.5), (4.3, 0.5)] {
+            let other = at(100.0 + ahead, aside_m, 10.0);
+            assert_eq!(sits(&[other], 15.0, Some(1)), Some(1), "{ahead} {aside_m}");
+        }
+        assert_eq!(sits(&[at(105.5, 0.5, 10.0)], 15.0, Some(1)), None);
+        // Not behind one who leaves that place, or does not ride.
+        for flag in 0..3 {
+            let mut near = near;
+            near.falls_back = flag == 0;
+            near.comes_through = flag == 1;
+            near.stands = flag == 2;
+            assert_eq!(sits(&[near], 15.0, Some(1)), None, "{flag}");
+        }
     }
 
     /// As [`look`], for one who is held up by whoever is slower than 8 m/s.

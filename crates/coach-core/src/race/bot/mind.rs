@@ -26,6 +26,11 @@ impl Bot {
                 .steady_speed(self.in_the_wind(at), rolling.gradient, 0.0);
         self.watch_the_front(at);
         self.compare(at);
+        if at.now_s == 0.0 {
+            // In its row it is behind somebody already. Else all but the first row would fall back
+            // in the first second, and nobody be a wheel for who stands behind them.
+            self.wheel = self.reachable_wheel(at);
+        }
         self.intent = self.next_intent(at);
         if self.intent != before {
             (self.turn_since_s, self.turn_until_s) = (None, None);
