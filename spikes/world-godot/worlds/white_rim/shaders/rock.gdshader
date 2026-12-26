@@ -187,7 +187,10 @@ vec3 buttresses(vec3 col, vec3 at, vec3 n, float size, inout vec3 turned) {
 
 void fragment() {
 	vec3 to_eye = CAMERA_POSITION_WORLD - wp;
-	vec3 n = normalize(cross(dFdx(wp), dFdy(wp)));
+	// From the view's own positions, which are small numbers: taken from the
+	// world's, the normal trembles from pixel to pixel, and a face near one of
+	// the light's steps comes out speckled.
+	vec3 n = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX), dFdy(VERTEX)));
 	if (dot(n, to_eye) < 0.0) {
 		n = -n;
 	}
