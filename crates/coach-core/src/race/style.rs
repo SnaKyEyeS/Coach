@@ -156,6 +156,15 @@ impl Style {
     }
 }
 
+/// The most that any kind of rider with this FTP gives over 5 s, in watts: what the best sprinter
+/// among them has. More than this nobody of his level gives, however fresh: an estimate from the
+/// table above, as none of it was measured on anybody.
+#[must_use]
+pub fn most_of_anybody(ftp_w: f64) -> f64 {
+    let best = |style: Style| style.traits().best[0];
+    Style::ALL.into_iter().map(best).fold(0.0, f64::max) * ftp_w
+}
+
 impl Traits {
     /// Fresh legs of this kind for a rider with this FTP and body mass.
     #[must_use]
@@ -173,6 +182,23 @@ mod tests {
     use core::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn the_most_of_anybody_is_the_best_sprinter_s() {
+        let sprinter = Style::Sprinter.traits().legs(200.0, 70.0);
+        let most = most_of_anybody(200.0);
+        assert!(
+            (most - sprinter.most(Duration::from_secs(5))).abs() < 1.0,
+            "{most}"
+        );
+        for style in Style::ALL {
+            let legs = style.traits().legs(200.0, 70.0);
+            assert!(
+                legs.most(Duration::from_secs(5)) <= most + 1e-9,
+                "{style:?}"
+            );
+        }
+    }
 
     #[test]
     fn every_row_makes_sense() {

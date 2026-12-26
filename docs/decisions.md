@@ -241,3 +241,12 @@ Append here: date, author, decision, why.
   2 % a second; on a light trainer that tells no speed the load was gone for up to 19 s.
   The reviewer of the load had advised to wait for a hilly free ride on a real trainer;
   none had been ridden.
+- 26.12, engineering: GitHub runs the gate on a Mac only when asked by hand, no longer on
+  every push to `develop`: its minutes count ten times, and a day of landings used about a
+  month's allowance of a private repository. Run it before something lands that may differ on
+  a Mac.
+- 26.12, owner: in a race the shelter is a slim bar in the power card ("DRAFT"), shown at
+  every moment, in the place of the words; the core tells how full it is (`shelter_fill`:
+  full with what the best place behind one wheel saves). And where staying on a wheel takes
+  more than the best sprinter with the rider's FTP gives for 5 s, no number is told: the card
+  says that it rides away. That bound is an estimate from the bots' table, not his own best.
