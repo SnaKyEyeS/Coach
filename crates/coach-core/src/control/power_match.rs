@@ -59,6 +59,7 @@ use super::config::{ConfigError, PowerMatchConfig};
 use super::demand::Demand;
 use super::response::ResponseTime;
 use super::window::{CadenceFrom, Comparison, Window};
+use crate::rise::{A_SECOND, AT_ONCE};
 use crate::units::{Instant, Rpm, Watts};
 use crate::workout::CadenceTarget;
 
@@ -664,13 +665,20 @@ impl PowerMatch {
             .is_some_and(|(watts, _)| watts >= self.config.pedalling_power)
     }
 
+    /// How long the load takes to the target when ERG is taken up, in seconds: no less than any
+    /// load may take that legs did not have ([`crate::rise`]).
+    fn ramp(&self, target: f64) -> f64 {
+        let bounded = (target - self.config.start_power) / A_SECOND;
+        self.config.start_ramp.as_secs_f64().max(bounded)
+    }
+
     /// Share of the target to ask for since ERG was taken up.
     fn start_share(&self, target: Watts, now: Instant) -> f64 {
         let start = (self.config.start_power / target.as_f64().max(1.0)).min(1.0);
         match self.onset {
             Onset::Waiting => start,
             Onset::Since(since) => {
-                let ramp = self.config.start_ramp.as_secs_f64();
+                let ramp = self.ramp(target.as_f64());
                 let done = elapsed(since, now).as_secs_f64();
                 if done >= ramp {
                     1.0
@@ -1117,8 +1125,9 @@ impl PowerMatch {
                 Told::Power(_, at) => elapsed(at, now).min(LONGEST_START_STEP),
                 Told::Unknown | Told::Released => Duration::ZERO,
             };
-            let pace = self.full / config.start_ramp.as_secs_f64().max(1.0);
-            (pace * since.as_secs_f64()).max(config.max_command_step)
+            let pace = (self.full / self.ramp(self.full).max(1.0)).min(A_SECOND);
+            let rise = (pace * since.as_secs_f64()).min(AT_ONCE);
+            rise.max(config.max_command_step)
         } else {
             config.max_command_step
         };

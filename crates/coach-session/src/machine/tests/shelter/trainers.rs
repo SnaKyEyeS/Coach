@@ -212,7 +212,7 @@ fn a_speed_told_too_low_brings_the_wind_twice_as_fast() -> TestResult {
     // Told and made for each, at 150 W and at 250.
     let expected = [
         (0.8, [(209.0, 129.0), (211.0, 138.0)]),
-        (0.65, [(209.0, 134.0), (220.0, 143.0)]),
+        (0.65, [(209.0, 134.0), (235.0, 149.0)]),
         (0.6, [(108.0, 71.0), (107.0, 67.0)]),
     ];
     for (tells, at) in expected {

@@ -20,6 +20,11 @@
 //!
 //! While the cranks do not drive the wheel nobody feels the wind that the trainer is told, and
 //! it would be there in one blow at the next turn. [`Air`] keeps account of it.
+//!
+//! Every sensor can be late, silent or wrong, and an order unanswered. Then what was last known goes
+//! on from there, on the side on which the load comes too slowly and not too fast. All of it is put
+//! to the test through the real layers by `coach-session/tests/legs`: a new way in which the load
+//! might come at once belongs there first.
 
 use crate::trainer::TrainerFigures;
 use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
@@ -31,7 +36,7 @@ pub const A_SECOND: f64 = 60.0;
 
 /// The speed of the trainer's wheel below which a power says nothing about a force, in
 /// m/s: 48 rpm on a KICKR CORE 2 with a Zwift Cog.
-const SLOW: f64 = 6.0;
+pub const SLOW: f64 = 6.0;
 
 /// A power, as a force at this speed of the wheel: at low speed not more than at a moderate
 /// one.
@@ -46,6 +51,8 @@ pub struct Rise {
     at_once: f64,
     a_second: f64,
     allowance: f64,
+    /// By how much the load rises with what the trainer was told and has not answered to.
+    under_way: f64,
 }
 
 impl Default for Rise {
@@ -62,6 +69,7 @@ impl Rise {
             at_once,
             a_second,
             allowance: 0.0,
+            under_way: 0.0,
         }
     }
 
@@ -84,7 +92,21 @@ impl Rise {
 
     /// The load has risen by this force.
     pub fn spend(&mut self, force: f64, speed: f64) {
-        self.allowance = (self.allowance - force.max(0.0) * speed.max(SLOW)).max(0.0);
+        let spent = force.max(0.0) * speed.max(SLOW);
+        self.allowance = (self.allowance - spent).max(0.0);
+        self.under_way += spent;
+    }
+
+    /// The trainer has answered: what was under way is there, or never will be.
+    pub fn is_answered(&mut self) {
+        self.under_way = 0.0;
+    }
+
+    /// The force by which the load rises with what is under way, at the speed that the wheel has
+    /// by now.
+    #[must_use]
+    pub fn under_way(&self, speed: f64) -> f64 {
+        as_force(self.under_way, speed)
     }
 }
 
@@ -92,9 +114,13 @@ impl Rise {
 const LIFETIME_MS: u64 = 4000;
 /// Legs this much slower than a moment ago slow down: the load does not rise.
 const LEGS_SLOWING: f32 = 4.0;
+/// And within so many rpm they turn evenly.
+const LEGS_EVEN: f32 = 2.0;
 /// The same of the trainer's wheel, in m/s: what it does in a gear like that of a KICKR CORE 2
 /// with a Zwift Cog when the legs do.
 const WHEEL_SLOWING: f32 = 0.5;
+/// And within so many m/s it turns evenly.
+const WHEEL_EVEN: f32 = 0.2;
 /// That moment.
 const RECENT_MS: u64 = 3000;
 
@@ -113,9 +139,14 @@ impl Recent {
     }
 
     fn now(&self, now: Instant) -> Option<f32> {
+        self.at_most(LIFETIME_MS, now)
+    }
+
+    /// The last reading, if it is no older than that.
+    fn at_most(&self, millis: u64, now: Instant) -> Option<f32> {
         self.readings
             .last()
-            .filter(|(value, at)| now.millis_since(*at) <= LIFETIME_MS && value.is_finite())
+            .filter(|(value, at)| now.millis_since(*at) <= millis && value.is_finite())
             .map(|&(value, _)| value)
     }
 
@@ -141,6 +172,8 @@ impl Recent {
 /// turn left out, and in a second the road brings no more than legs that pedal get anyway. Two
 /// in a row are, as soon as half a second more has passed. Three seconds always are one.
 const RESTED_MS: u64 = 1500;
+/// When nobody has told anything of them for so long, two readings running, they may as well rest.
+const SILENT_MS: u64 = 2500;
 
 /// Legs drive the wheel if they give at least this share of what its road takes at its speed. A
 /// freewheel that runs ahead of them leaves them the few watts of the drivetrain, whatever their
@@ -162,6 +195,10 @@ pub struct Legs {
     power: Option<(Watts, Instant)>,
     /// With that power they do not drive the wheel.
     is_idle: bool,
+    /// Since when they push so hard that they drive it, whatever it takes.
+    pushing: Option<Instant>,
+    /// When anything was last told of them.
+    heard: Option<Instant>,
     /// Since when they rest.
     still: Option<Instant>,
     /// When they were last known to have rested for [`RESTED_MS`].
@@ -185,27 +222,43 @@ impl Legs {
     pub fn push_against(&mut self, watts: Watts, road: f64, at: Instant) {
         self.power = Some((watts, at));
         self.is_idle = !drives(watts, road);
+        if watts.as_f64() >= DRIVES_WITH {
+            self.pushing.get_or_insert(at);
+        } else {
+            self.pushing = None;
+        }
         self.look(at);
     }
 
     /// Keeps account of how long they rest.
     fn look(&mut self, at: Instant) {
+        let before = self.heard.replace(at).unwrap_or(at);
         if self.are_resting(at) {
-            let since = *self.still.get_or_insert(at);
+            // Where readings are missing in between they may have stopped right after the last one.
+            let is_gap = at.millis_since(before) > FRESH_MS;
+            let since = *self.still.get_or_insert(if is_gap { before } else { at });
             if at.millis_since(since) >= RESTED_MS {
                 self.rested = Some(at);
             }
         } else {
             self.still = None;
+            if at.millis_since(before) >= SILENT_MS {
+                // They turn now. What they did in the meantime nobody knows.
+                self.rested = Some(at);
+            }
         }
     }
 
-    /// Whether they have rested, for a second at least, at any time since `before`. It is up to
-    /// what they do and not to the state of the ride: nobody has to have paused it.
+    /// Whether they have rested, for a second at least, at any time since `before`, or may have:
+    /// nobody tells. It is up to what they do and not to the state of the ride: nobody has to have
+    /// paused it.
     #[must_use]
     pub fn have_rested(&self, before: Instant, now: Instant) -> bool {
         let long = |since: Instant| now.millis_since(since) >= RESTED_MS;
-        self.rested.is_some_and(|at| at >= before) || self.still.is_some_and(long)
+        let is_silent = self
+            .heard
+            .is_none_or(|at| now.millis_since(at) >= SILENT_MS);
+        is_silent || self.rested.is_some_and(|at| at >= before) || self.still.is_some_and(long)
     }
 
     /// The cadence, if it is known.
@@ -236,6 +289,38 @@ impl Legs {
         self.turning.change(now).0 <= -LEGS_SLOWING
     }
 
+    /// Whether they have pushed for some seconds: against a freewheel nobody can, so they have come
+    /// up to the wheel, and the sensors have told of it.
+    #[must_use]
+    pub fn have_pushed(&self, now: Instant) -> bool {
+        let since = self.pushing.filter(|_| self.power(now).is_some());
+        since.is_some_and(|since| now.millis_since(since) >= RECENT_MS)
+    }
+
+    /// The cadence, if it is of now: the next reading is not overdue. An older one says how they
+    /// turned, and nothing about whether they still keep up with the wheel.
+    #[must_use]
+    pub fn cadence_now(&self, now: Instant) -> Option<Rpm> {
+        self.turning.at_most(FRESH_MS, now).map(Rpm)
+    }
+
+    /// Whether they have turned so evenly for some seconds that two sensors, of which one is a
+    /// second behind, agree about them to a percent or two.
+    #[must_use]
+    pub fn are_even(&self, now: Instant) -> bool {
+        let (down, up) = self.turning.change(now);
+        self.are_steady(now) && up - down <= LEGS_EVEN
+    }
+
+    /// Whether they turn at one cadence, and have for some seconds.
+    #[must_use]
+    pub fn are_steady(&self, now: Instant) -> bool {
+        self.cadence_now(now).is_some()
+            && self.turning.readings.len() >= 3
+            && !self.are_slowing(now)
+            && !self.are_speeding_up(now)
+    }
+
     /// Whether they speed up.
     #[must_use]
     pub fn are_speeding_up(&self, now: Instant) -> bool {
@@ -250,6 +335,17 @@ pub const USUAL_SPEED: f64 = 10.0;
 const FASTEST: f64 = 25.0;
 /// In such steps it is reckoned on, in seconds.
 const STEP: f64 = 0.1;
+/// A reading is of now as long as the next one is not overdue. After that a wheel is reckoned on
+/// from it.
+const FRESH_MS: u64 = 1500;
+/// The least way that any bicycle goes in a turn of the cranks, in metres: 28 × 34 or so.
+pub const EASIEST_GEAR: f64 = 1.7;
+/// A wheel that has at least this speed, in m/s, puts to the test what is told of it.
+const TESTED: f64 = 3.0;
+/// Once a wheel is reckoned to within so many times a speed, one that is no further off than that
+/// agrees with it. On the flat a trainer that brakes for its true speed has to be out of tune by
+/// more than twice to disagree.
+const AGREES: f64 = 1.3;
 
 /// So many times the force of its road a trainer may make, and still be one that is only out of
 /// tune.
@@ -264,7 +360,7 @@ const STEP: f64 = 0.1;
 /// believed counts for no less.
 ///
 /// The price: a trainer that brakes for its true speed and tells down to 0.63 of it is believed.
-/// The wind of a lost wheel then raises the load by some 220 W within a second, where the bound
+/// The wind of a lost wheel then raises the load by some 230 W within a second, where the bound
 /// means some 110, and by 315 when the rider has just surged by 320 W, for the slowest wheel
 /// takes its time to follow. One that also brakes by the speed it tells, as with a wrong wheel
 /// size, makes little of that. No trainer that does the former is known; what is known to happen
@@ -303,6 +399,16 @@ pub struct Reckoned {
 /// slowly: a trainer that told half its speed from the start would draw it down to where it is
 /// believed.
 ///
+/// What is known of a wheel does not vanish when nobody tells anything any more: it ages. The last
+/// speed that was known goes on from there ([`Wheel::knows`]), with the rider's power while that
+/// is told and with his last one after it, for he may push on; the least that the wheel can have
+/// goes on without any. So a radio link that drops for some seconds does not make a fast wheel one
+/// of which nothing is known.
+///
+/// And a trainer that was caught telling a speed that cannot be is not believed again before it has
+/// told one that was put to the test: one that tells 0 for good would else be right whenever the
+/// legs have rested for a while.
+///
 /// What is not known of the flywheel counts only where a speed that is believed is lifted
 /// ([`Reckoned::slowest`]). The two others are reckoned with the usual one. As a judge the
 /// slowest wheel would refuse a true speed less often, which happens for seconds where a steep
@@ -316,6 +422,16 @@ pub struct Wheel {
     trainer: TrainerFigures,
     /// As it is reckoned to be, and when.
     reckoned: Option<(Reckoned, Instant)>,
+    /// The last speed that was known, and the most that can have become of it since, up to then.
+    known: Option<(f64, Instant)>,
+    /// The rider's last power.
+    power: Option<Watts>,
+    /// The trainer has told a speed that cannot be, and none since that has been put to the test.
+    is_wrong: bool,
+    /// The last speed that it told cannot be.
+    is_refused: bool,
+    /// The trainer has told a speed above zero: some may have the field and nothing to fill it.
+    counts: bool,
 }
 
 impl Wheel {
@@ -326,24 +442,80 @@ impl Wheel {
             told: Recent::default(),
             trainer,
             reckoned: None,
+            known: None,
+            power: None,
+            is_wrong: false,
+            is_refused: false,
+            counts: false,
         }
     }
 
-    /// The speed that the trainer tells.
-    pub fn turn(&mut self, speed: MetresPerSecond, at: Instant) {
+    /// The speed that the trainer tells, and the least that it can be by the legs: with a freewheel
+    /// no wheel is slower than legs that turn. That does not hold against a speed that the energy
+    /// bears out.
+    pub fn turn(&mut self, speed: MetresPerSecond, legs: f64, at: Instant) {
+        self.counts |= speed.0 > 0.0;
+        if !self.counts {
+            // A wheel that has never turned, or a trainer that would say so of any.
+            return;
+        }
+        let is_stuck = self.told.at_most(LIFETIME_MS, at) == Some(speed.0);
         self.told.tell(speed.0, at);
+        let speed = f64::from(speed.0);
+        let is_borne_out = self.agrees(speed);
+        self.is_refused = !self.can_have(speed) || (speed < legs && !is_borne_out);
+        if self.is_refused {
+            // Nor is what it told before. For good only if it says the same again: a true speed is
+            // refused for some seconds now and then, where a steep road begins, but it moves.
+            self.is_wrong |= is_stuck;
+            self.known = None;
+        } else if is_borne_out {
+            self.is_wrong = false;
+        }
+        if self.stands_the_test(speed) {
+            self.known = Some((speed, at));
+        }
+    }
+
+    /// The legs drive it, so that their cadence tells its speed as well as the trainer could.
+    pub fn is_driven_at(&mut self, speed: f64, at: Instant) {
+        self.known = Some((speed, at));
     }
 
     /// Goes on to this moment with the rider's power, none if it is not known, against the
     /// force that the trainer's road makes at a speed. A road may go down, but a trainer does
     /// not push.
     pub fn roll(&mut self, power: Option<Watts>, road: impl Fn(f64) -> f64, now: Instant) {
-        let Some(power) = power else {
-            self.reckoned = None;
+        let least_power = power.map_or(0.0, |watts| watts.as_f64().max(0.0));
+        self.power = power.or(self.power);
+        // He may be giving what he gave last, if that is not told any more.
+        let Some(power) = self.power else {
             return;
         };
         let power = power.as_f64().max(0.0);
         let force = |speed: f64| road(speed).max(self.trainer.least_force);
+        let go_on = |speed: &mut f64, pushed: f64, flywheel: f64, seconds: f64| {
+            *speed = (*speed + pushed / flywheel.max(1.0) * seconds).clamp(0.0, FASTEST);
+        };
+        let pushed = |power: f64, speed: f64, force: f64| power / speed.max(1.0) - force;
+        // As fast as it can be, where there will be no reading to put it right.
+        let fastest = |speed: &mut f64, seconds: f64| {
+            let pushed = pushed(power, *speed, force(*speed));
+            let flywheel = if pushed > 0.0 {
+                self.trainer.lightest_flywheel
+            } else {
+                self.trainer.heaviest_flywheel
+            };
+            go_on(speed, pushed, flywheel, seconds);
+        };
+        let is_told = self.counts && !self.is_wrong;
+        if let Some((speed, at)) = &mut self.known {
+            let (steps, step) = in_steps(now.millis_since(*at));
+            for _ in 0..steps {
+                fastest(speed, step);
+            }
+            *at = now.max(*at);
+        }
         let before = self
             .reckoned
             .filter(|(_, at)| now.millis_since(*at) <= LIFETIME_MS);
@@ -360,24 +532,25 @@ impl Wheel {
             slowest: 0.0,
         };
         let (mut wheel, at) = before.unwrap_or_else(|| (begin(), now));
-        let passed = now.millis_since(at) as f64 / 1000.0;
-        let steps = (passed / STEP).ceil();
-        let pushed = |speed: f64, force: f64| power / speed.max(1.0) - force;
-        let go_on = |speed: &mut f64, pushed: f64, flywheel: f64| {
-            *speed = (*speed + pushed / flywheel.max(1.0) * passed / steps).clamp(0.0, FASTEST);
-        };
-        for _ in 0..steps as u32 {
-            for speed in [&mut wheel.least, &mut wheel.most] {
-                let pushed = pushed(*speed, force(*speed));
-                go_on(speed, pushed, self.trainer.flywheel);
+        let (steps, step) = in_steps(now.millis_since(at));
+        for _ in 0..steps {
+            let least = wheel.least;
+            let pushed_least = pushed(least_power, least, force(least));
+            go_on(&mut wheel.least, pushed_least, self.trainer.flywheel, step);
+            if is_told {
+                let pushed = pushed(power, wheel.most, force(wheel.most));
+                go_on(&mut wheel.most, pushed, self.trainer.flywheel, step);
+            } else {
+                fastest(&mut wheel.most, step);
             }
-            let pushed = pushed(wheel.slowest, MOST_OFF * force(wheel.slowest));
+            let slowest = wheel.slowest;
+            let pushed = pushed(least_power, slowest, MOST_OFF * force(slowest));
             let flywheel = if pushed > 0.0 {
                 self.trainer.heaviest_flywheel
             } else {
                 self.trainer.lightest_flywheel
             };
-            go_on(&mut wheel.slowest, pushed, flywheel);
+            go_on(&mut wheel.slowest, pushed, flywheel, step);
         }
         self.reckoned = Some((wheel, now));
     }
@@ -396,29 +569,60 @@ impl Wheel {
             .is_some_and(|(_, at)| now.millis_since(at) <= LIFETIME_MS)
     }
 
-    /// As it is reckoned to be, if the power is known.
+    /// As it is reckoned to be, if the power has ever been known.
     #[must_use]
     pub fn reckoned(&self) -> Option<Reckoned> {
         self.reckoned.map(|(wheel, _)| wheel)
     }
 
-    /// Whether the wheel can have this speed, by the energy that went into it. As long as the
-    /// power is not known any can be true.
+    /// Whether the wheel can have this speed, by the energy that went into it. As long as no
+    /// power has been known any can be true.
     #[must_use]
     pub fn can_have(&self, speed: f64) -> bool {
         self.reckoned()
             .is_none_or(|wheel| speed * MOST_OFF >= wheel.least)
     }
 
-    /// The speed to work with: the one told if that can be true, but no less than the slowest
-    /// that a wheel can be; else the most that it is reckoned to have. One that is too low would
-    /// make every force look cheap. None if there is neither.
+    /// Whether a speed is surely about that of the wheel: the energy tells it well, having gone in
+    /// and out for so long that it no longer matters how fast the wheel was before.
+    #[must_use]
+    pub fn agrees(&self, speed: f64) -> bool {
+        self.reckoned().is_some_and(|wheel| {
+            let is_known = wheel.least >= TESTED && wheel.most <= AGREES * wheel.least;
+            is_known && speed * AGREES >= wheel.least && speed <= AGREES * wheel.most
+        })
+    }
+
+    /// Whether what the trainer tells is to be believed: the wheel can have this speed, and the
+    /// trainer was not caught telling a wrong one.
+    #[must_use]
+    pub fn stands_the_test(&self, speed: f64) -> bool {
+        !self.is_wrong && !self.is_refused && self.can_have(speed)
+    }
+
+    /// The speed that the trainer has just told, if that can be true.
+    #[must_use]
+    pub fn believed(&self, now: Instant) -> Option<f64> {
+        let told = self.told.at_most(FRESH_MS, now).map(f64::from);
+        told.filter(|&told| self.stands_the_test(told))
+    }
+
+    /// The most that the last speed that was known can have become since.
+    #[must_use]
+    pub fn knows(&self) -> Option<f64> {
+        self.known.map(|(speed, _)| speed)
+    }
+
+    /// The speed to work with: the one told if that can be true, or what has become of the last
+    /// one that was known, but no less than the slowest that a wheel can be; else the most that it
+    /// is reckoned to have. One that is too low would make every force look cheap. None if there
+    /// is nothing of all that.
     #[must_use]
     pub fn speed(&self, now: Instant) -> Option<f64> {
-        let told = self.told(now).filter(|&told| self.can_have(told));
-        match (told, self.reckoned()) {
-            (Some(told), Some(wheel)) => Some(told.max(wheel.slowest)),
-            (told, wheel) => told.or(wheel.map(|wheel| wheel.most)),
+        let known = self.believed(now).or(self.knows());
+        match (known, self.reckoned()) {
+            (Some(known), Some(wheel)) => Some(known.max(wheel.slowest)),
+            (known, wheel) => known.or(wheel.map(|wheel| wheel.most)),
         }
     }
 
@@ -426,8 +630,15 @@ impl Wheel {
     /// one whose brake has less friction than is thought.
     #[must_use]
     pub fn stands(&self, now: Instant) -> bool {
-        self.told(now)
-            .is_some_and(|speed| speed <= 0.0 && self.can_have(speed))
+        self.believed(now).is_some_and(|speed| speed <= 0.0)
+    }
+
+    /// Whether the trainer has told nearly the same speed for some seconds. A light flywheel gains
+    /// and loses speed faster than a sensor that counts turns can tell of the legs.
+    #[must_use]
+    pub fn is_even(&self, now: Instant) -> bool {
+        let (down, up) = self.told.change(now);
+        up - down <= WHEEL_EVEN
     }
 
     /// Whether it slows down; none if the trainer does not tell.
@@ -436,6 +647,13 @@ impl Wheel {
         self.told.now(now)?;
         Some(self.told.change(now).0 <= -WHEEL_SLOWING)
     }
+}
+
+/// So much time in small steps: how many, and of how many seconds.
+fn in_steps(millis: u64) -> (u32, f64) {
+    let passed = millis as f64 / 1000.0;
+    let steps = (passed / STEP).ceil();
+    (steps as u32, passed / steps.max(1.0))
 }
 
 /// The speed at which this force, one that grows with it, takes so many watts.
@@ -570,6 +788,47 @@ mod tests {
         assert!(!legs.are_slowing(Instant(8000)) && legs.are_speeding_up(Instant(8000)));
     }
 
+    /// Whoever is not heard of may as well rest: what the road does then is not taken at the road's
+    /// own pace. One reading that is missing is no silence.
+    #[test]
+    fn legs_that_nobody_tells_of_may_have_rested() {
+        let mut legs = Legs::default();
+        assert!(legs.have_rested(Instant(0), Instant(0)));
+        for second in 0..5 {
+            legs.turn(Rpm(85.0), Instant(second * 1000));
+            legs.push(Watts(200), Instant(second * 1000));
+            assert!(!legs.have_rested(Instant(0), Instant(second * 1000)));
+        }
+        assert!(!legs.have_rested(Instant(4000), Instant(6000)));
+        assert!(legs.have_rested(Instant(4000), Instant(6500)));
+    }
+
+    /// With 50 W and more they have come up to the wheel after some seconds, whatever it does.
+    #[test]
+    fn who_pushes_for_some_seconds_drives_the_wheel() {
+        let mut legs = Legs::default();
+        for (second, watts) in [(0, 20), (1, 230), (2, 230), (3, 230)] {
+            legs.push(Watts(watts), Instant(second * 1000));
+            assert!(!legs.have_pushed(Instant(second * 1000)));
+        }
+        legs.push(Watts(230), Instant(4000));
+        assert!(legs.have_pushed(Instant(4000)));
+        legs.push(Watts(49), Instant(5000));
+        assert!(!legs.have_pushed(Instant(5000)));
+    }
+
+    /// What is under way was allowed in watts: at a faster wheel it is less force.
+    #[test]
+    fn what_is_under_way_is_worth_so_many_watts() {
+        let mut rise = Rise::default();
+        rise.earn(1000);
+        rise.spend(4.0, 10.0);
+        assert!((rise.under_way(10.0) - 4.0).abs() < 1e-12);
+        assert!((rise.under_way(16.0) - 2.5).abs() < 1e-12);
+        rise.is_answered();
+        assert_eq!(rise.under_way(10.0).to_bits(), 0);
+    }
+
     #[test]
     fn legs_rest_when_the_power_or_the_cadence_says_so_first() {
         let mut legs = Legs::default();
@@ -607,6 +866,8 @@ mod tests {
         let power = |speed: f64| Watts::rounded(road(speed) * speed);
         let mut wheel = Wheel::new(heavy());
         assert_eq!(wheel.speed(Instant(0)), None);
+        // One that a trainer tells of: another is reckoned on as the fastest that it can be.
+        wheel.turn(MetresPerSecond(11.0), 0.0, Instant(0));
         // It begins where the power holds it, and stays there.
         let reckoned = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.most);
         let least = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.least);
@@ -639,9 +900,117 @@ mod tests {
             "{}",
             reckoned(&wheel)
         );
-        // Nobody knows the power any more.
-        wheel.roll(None, road, Instant(25_000));
-        assert_eq!(wheel.reckoned(), None);
+        // Nobody knows the power any more: he may give what he gave, or nothing.
+        let (most_before, least_before) = (reckoned(&wheel), least(&wheel));
+        wheel.roll(Some(power(11.0)), road, Instant(24_000));
+        wheel.roll(None, road, Instant(27_000));
+        assert!(reckoned(&wheel) > most_before && least(&wheel) < least_before);
+    }
+
+    /// The trainer and the meters fall silent: the wheel is as fast as it can have become since, on
+    /// any trainer, and not one of which nothing is known.
+    #[test]
+    fn what_is_known_of_a_wheel_ages() {
+        for power in [0, 250, 500] {
+            let mut wheel = Wheel::new(TrainerFigures::default());
+            let mut real = [5.0, 20.0, 62.0, 150.0].map(|flywheel| {
+                let mut speed: f64 = 14.0;
+                move || {
+                    for _ in 0..100 {
+                        let pushed = f64::from(power) / speed - road(speed);
+                        speed += pushed / flywheel * 0.01;
+                    }
+                    speed
+                }
+            });
+            for second in 0..10 {
+                let now = Instant(second * 1000);
+                wheel.roll(Some(Watts(power)), road, now);
+                wheel.turn(MetresPerSecond(14.0), 90.0 / 60.0 * EASIEST_GEAR, now);
+            }
+            for second in 10..20 {
+                let now = Instant(second * 1000);
+                wheel.roll(None, road, now);
+                if second == 10 {
+                    // The last reading is of a second ago.
+                    assert_eq!(wheel.speed(now), Some(14.0));
+                }
+                let fastest = real.iter_mut().map(|speed| speed()).fold(0.0, f64::max);
+                let said = wheel.speed(now).unwrap_or(0.0);
+                assert!(
+                    second == 10 || (said > fastest - 0.3 && said < fastest + 0.8),
+                    "{said} for {fastest} m/s, {power} W, second {second}"
+                );
+            }
+        }
+    }
+
+    /// A trainer that tells 0 whatever its wheel does, or stands still at 2 m/s: it is caught while
+    /// the legs push, and when they rest and any speed could be true it is not believed again.
+    #[test]
+    fn a_trainer_that_was_caught_is_not_believed_when_the_legs_rest() {
+        for stuck in [0.0, 2.0] {
+            let mut wheel = Wheel::new(TrainerFigures::default());
+            let tell = |wheel: &mut Wheel, second: u64, watts: i16, speed: f32| {
+                let now = Instant(second * 1000);
+                wheel.roll(Some(Watts(watts)), road, now);
+                wheel.turn(MetresPerSecond(speed), 0.0, now);
+                now
+            };
+            tell(&mut wheel, 0, 0, 1.0);
+            for second in 1..60 {
+                tell(&mut wheel, second, 220, stuck);
+            }
+            for second in 60..80 {
+                let now = tell(&mut wheel, second, 0, stuck);
+                let said = wheel.speed(now).unwrap_or(0.0);
+                assert!(said > 7.0 && !wheel.stands(now), "{said} m/s, told {stuck}");
+            }
+            // It tells one that can be true while there is something to test it by.
+            for second in 80..110 {
+                tell(&mut wheel, second, 220, 10.0);
+            }
+            assert_eq!(wheel.speed(Instant(109_000)), Some(10.0));
+        }
+    }
+
+    /// Legs that turn are no faster than the wheel, in no gear.
+    #[test]
+    fn a_wheel_is_not_slower_than_the_legs() {
+        let mut wheel = Wheel::new(TrainerFigures::default());
+        for second in 0..3 {
+            wheel.turn(
+                MetresPerSecond(1.0),
+                85.0 / 60.0 * EASIEST_GEAR,
+                Instant(second * 1000),
+            );
+        }
+        assert_eq!(wheel.speed(Instant(2000)), None);
+        wheel.turn(
+            MetresPerSecond(3.0),
+            20.0 / 60.0 * EASIEST_GEAR,
+            Instant(3000),
+        );
+        assert_eq!(
+            wheel.speed(Instant(3000)),
+            None,
+            "once caught it has to pass a test"
+        );
+        let mut slow = Wheel::new(TrainerFigures::default());
+        slow.turn(MetresPerSecond(1.0), 20.0 / 60.0 * EASIEST_GEAR, Instant(0));
+        assert_eq!(slow.speed(Instant(0)), Some(1.0));
+    }
+
+    /// A trainer that has never told a speed above zero has not told that its wheel stands.
+    #[test]
+    fn a_zero_counts_only_from_a_trainer_that_tells_speeds() {
+        let mut wheel = Wheel::new(TrainerFigures::default());
+        wheel.turn(MetresPerSecond(0.0), 0.0, Instant(0));
+        assert!(!wheel.stands(Instant(0)));
+        assert_eq!(wheel.speed(Instant(0)), None);
+        wheel.turn(MetresPerSecond(4.0), 0.0, Instant(1000));
+        wheel.turn(MetresPerSecond(0.0), 0.0, Instant(2000));
+        assert!(wheel.stands(Instant(2000)));
     }
 
     #[test]
@@ -670,7 +1039,7 @@ mod tests {
             wheel.roll(power, road, Instant(second * 1000));
         }
         let mut speed_if_told = |told: f32| {
-            wheel.turn(MetresPerSecond(told), Instant(599_000));
+            wheel.turn(MetresPerSecond(told), 0.0, Instant(599_000));
             wheel.speed(Instant(599_000)).unwrap_or(f64::NAN)
         };
         // Reckoned are 9 m/s, and 6.9 against 1.6 times the force. What is told counts down to
@@ -693,10 +1062,11 @@ mod tests {
                 .speed(Instant(604_000))
                 .is_some_and(|speed| (speed - 9.0).abs() < 0.1)
         );
+        // And after so long without being reckoned on it begins anew, with his last power.
         wheel.roll(None, road, Instant(604_000));
-        assert_eq!(wheel.speed(Instant(604_000)), None);
-        // Without a power any speed can be true.
-        wheel.turn(MetresPerSecond(2.0), Instant(604_000));
+        assert_eq!(wheel.speed(Instant(604_000)), Some(USUAL_SPEED));
+        // Then any speed can be true.
+        wheel.turn(MetresPerSecond(2.0), 0.0, Instant(604_000));
         assert_eq!(wheel.speed(Instant(604_000)), Some(2.0));
     }
 
@@ -705,7 +1075,10 @@ mod tests {
     #[test]
     fn the_slowest_wheel_has_what_makes_it_slowest() {
         let slowest = |wheel: &Wheel| wheel.reckoned().map_or(f64::NAN, |wheel| wheel.slowest);
-        let trainer = TrainerFigures::default();
+        let trainer = TrainerFigures {
+            lightest_flywheel: 20.0,
+            ..TrainerFigures::default()
+        };
         let heaviest = TrainerFigures {
             flywheel: trainer.heaviest_flywheel,
             least_force: trainer.least_force * MOST_OFF,
@@ -747,7 +1120,8 @@ mod tests {
         }
         assert_eq!(wheel.speed(Instant(199_000)), Some(0.0));
         assert!(!wheel.stands(Instant(199_000)));
-        wheel.turn(MetresPerSecond(0.0), Instant(199_000));
+        wheel.turn(MetresPerSecond(0.4), 0.0, Instant(198_000));
+        wheel.turn(MetresPerSecond(0.0), 0.0, Instant(199_000));
         assert!(wheel.stands(Instant(199_000)));
     }
 
@@ -813,10 +1187,10 @@ mod tests {
         let mut wheel = Wheel::new(TrainerFigures::default());
         assert_eq!(wheel.is_slowing(Instant(0)), None);
         for (second, speed) in [(0, 11.0), (1, 10.9), (2, 10.8)] {
-            wheel.turn(MetresPerSecond(speed), Instant(second * 1000));
+            wheel.turn(MetresPerSecond(speed), 0.0, Instant(second * 1000));
         }
         assert_eq!(wheel.is_slowing(Instant(2000)), Some(false));
-        wheel.turn(MetresPerSecond(10.4), Instant(3000));
+        wheel.turn(MetresPerSecond(10.4), 0.0, Instant(3000));
         assert_eq!(wheel.is_slowing(Instant(3000)), Some(true));
         assert_eq!(wheel.is_slowing(Instant(8000)), None);
     }

@@ -80,6 +80,8 @@ pub struct RoadPlant {
     force: f64,
     /// Of the rider now, in watts.
     power: f64,
+    /// Time that has passed and was less than a step, in seconds.
+    left: f64,
 }
 
 impl RoadPlant {
@@ -90,6 +92,7 @@ impl RoadPlant {
             speed: f64::from(cadence.0) / 60.0 * config.development,
             force: config.friction,
             power: 0.0,
+            left: 0.0,
             road: SimulationParameters::default(),
             config,
         }
@@ -116,7 +119,10 @@ impl RoadPlant {
             grade: GradePercent(self.road.grade.0.min(config.steepest as f32)),
             ..self.road
         };
-        for _ in 0..(seconds / STEP).round() as u32 {
+        self.left += seconds;
+        let steps = (self.left / STEP).round();
+        self.left -= steps * STEP;
+        for _ in 0..steps as u32 {
             let aim = (config.gain * force(&road, self.speed, config.mass)).max(config.friction);
             self.force += (aim - self.force) * (1.0 - (-STEP / config.lag).exp());
             let turning = core::f64::consts::TAU / config.development;

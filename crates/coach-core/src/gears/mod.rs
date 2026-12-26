@@ -41,7 +41,7 @@ mod tests;
 use crate::codec::ftms::SimulationParameters;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike, air_left};
-use crate::rise::{A_SECOND, AT_ONCE, Air, Legs, Rise, Wheel, as_force, drives};
+use crate::rise::{A_SECOND, AT_ONCE, Air, Legs, Rise, SLOW, Wheel, as_force};
 use crate::road_load::RoadLoad;
 use crate::trainer::TrainerFigures;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
@@ -160,6 +160,17 @@ const LONGEST_STEP_MS: u64 = 2000;
 /// The cranks drive the trainer's wheel as long as they are this fast for its speed. Slower,
 /// the wheel runs on by itself.
 const DRIVEN: f64 = 0.9;
+/// By so many times the real gear can be easier than it is thought to be, and a speed that the
+/// trainer tells still be believed at once: with 34 teeth in front in place of 50. One that is
+/// easier yet has to be borne out by the power first.
+const EASIER: f64 = 0.65;
+/// By so much an order may bring more than it was meant to because it is late.
+const FEW_WATTS: f64 = 15.0;
+/// So many times as fast as it is thought to be the wheel can be: where steady legs tell it, or the
+/// power bears out what the trainer says; and where it gains speed, which on a light flywheel is much
+/// within a second, or a first cadence is all there is.
+const SURELY: f64 = 1.1;
+const ROUGHLY: f64 = 1.3;
 /// The bicycle stands, more or less.
 const STANDING: MetresPerSecond = MetresPerSecond(2.0);
 /// Power with which a rider is assumed to set off, in W for each kg that moves.
@@ -171,13 +182,37 @@ const START_CADENCE: f64 = 85.0;
 struct Wind {
     /// What the gear and the shelter ask for.
     wanted: f64,
-    /// The force of one unit at 1 m/s; it goes with the square of the speed.
-    whole: f64,
-    /// What the trainer had been given of it.
-    before: f64,
-    /// By how much more it was given where the cranks do not drive the wheel, as `whole`.
+    /// By how much more it was given where the cranks do not drive the wheel, as a force at 1 m/s;
+    /// it goes with the square of the speed.
     more: f64,
     is_driven: bool,
+}
+
+/// What the legs have, or will have as soon as the trainer has answered.
+#[derive(Debug, Clone, Copy)]
+struct Had {
+    asked: SimulationParameters,
+    /// The road that it is known to have, while another one is under way, and the rise that was
+    /// allowed for that.
+    under_way: Option<(SimulationParameters, Rise)>,
+    mass: f64,
+}
+
+impl Had {
+    /// The force of it. An order may take seconds to arrive, and the wheel gain speed meanwhile:
+    /// it was allowed to bring so many watts, and no more for being late.
+    fn force(&self, speed: f64) -> f64 {
+        let asked = force(&self.asked, speed, self.mass);
+        self.under_way.map_or(asked, |(taken, rise)| {
+            let most = force(&taken, speed, self.mass) + rise.under_way(speed);
+            // For a few watts it is not told anything new: that would only put its answer off.
+            if asked > most + as_force(FEW_WATTS, speed) {
+                most
+            } else {
+                asked
+            }
+        })
+    }
 }
 
 /// The gears of a ride, and the road they make of the one that is ridden.
@@ -271,18 +306,28 @@ impl VirtualGears {
     }
 
     /// The speed the trainer reports: that of its wheel. The real gear is learned from it, but not
-    /// in a pause (`is_ridden`), nor while the freewheel runs ahead of the legs.
+    /// in a pause (`is_ridden`), nor unless they surely drive it: while the freewheel runs ahead of
+    /// them they seem to have a very hard one. And not before the rider's power has borne the speed
+    /// out: the wind goes with the cube of the gear, and with a trainer that tells 0.6 of its speed
+    /// it would be nearly five times what it should be.
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant, is_ridden: bool) {
-        self.wheel.turn(speed, at);
-        // A speed that contradicts the power says nothing about the real gear either.
-        let can_be = self.wheel.can_have(speed.0.into());
+        let legs = self.legs.cadence(at).map(|rpm| self.wheel_speed(rpm));
+        self.wheel.turn(speed, legs.unwrap_or(0.0) * EASIER, at);
+        // And a road that hardly brakes bears nothing out: what the brake takes by itself is only
+        // roughly known.
         let force = self.force_at(&self.asked, speed.0.into());
-        let road = force.max(self.trainer.least_force) * f64::from(speed.0);
-        let power = self.legs.power(at);
-        let drive = is_ridden && power.is_none_or(|watts| drives(watts, road));
-        if can_be && drive && !self.legs.are_slowing(at) && !self.legs.are_speeding_up(at) {
+        let is_borne_out = self.wheel.agrees(speed.0.into()) && force > self.trainer.least_force;
+        let is_metered = self.legs.power(at).is_some();
+        let drive = is_ridden && (!is_metered || self.legs.have_pushed(at));
+        if (is_borne_out || !is_metered)
+            && drive
+            && self.legs.are_even(at)
+            && self.wheel.is_even(at)
+        {
             let cadence = self.legs.cadence(at);
-            self.development.speed(speed, cadence);
+            if self.development.speed(speed, cadence) {
+                self.trim.begin_anew();
+            }
         }
     }
 
@@ -363,6 +408,7 @@ impl VirtualGears {
         self.taken = self.asked;
         self.air.let_go();
         self.rise.forfeit();
+        self.rise.is_answered();
     }
 
     /// Nobody rides, and the wheel runs on against what it was told last: how fast it is has to be
@@ -385,6 +431,13 @@ impl VirtualGears {
         self.is_chosen = true;
     }
 
+    /// The trainer holds again what it was told last, which was light: the load grows from now on,
+    /// however long ago that was worked out.
+    pub fn holds_again(&mut self, now: Instant) {
+        self.at = now;
+        self.rise.forfeit();
+    }
+
     /// The road to tell the trainer now, for the one that is to be felt.
     pub fn road(&mut self, riding: Riding, now: Instant) -> SimulationParameters {
         let passed = now.millis_since(self.at).min(LONGEST_STEP_MS);
@@ -393,6 +446,7 @@ impl VirtualGears {
         let cadence = self.legs.cadence(now);
         // With the road that it has had until now.
         self.roll_on(now);
+        self.look_at_the_wheel(cadence, now);
 
         let (mut full, is_beyond) = self.scale().road(
             &riding.load.sheltered(&self.riding),
@@ -414,9 +468,11 @@ impl VirtualGears {
             self.rise.forfeit();
         }
         let may_rise = !riding.is_pending && !self.legs.are_slowing(now);
+        let whole = full;
         let wind = self.limit_wind(&mut full, &riding, may_rise, cadence, now);
         let wanted = self.force_at(&full, speed);
-        let felt = self.force_at(&self.asked, speed) * eased_to + wind.more * speed * speed;
+        let had = self.had(riding.is_pending);
+        let felt = had.force(speed) * eased_to + wind.more * speed * speed;
         let easing = self.easing(cadence);
         let force = if riding.is_light {
             wanted.min(as_force(self.config.start_power, speed))
@@ -431,26 +487,33 @@ impl VirtualGears {
             force
         };
         if wind.is_driven {
-            // All of the wind is told, and what the bound leaves out is taken off the slope. Of
-            // wind that is new that much was not given: should the legs rest now, it is owed.
-            // What slow legs are spared is not: that is theirs at any time.
-            let left_out = (wanted * easing - force).max(0.0) / easing.max(0.1);
-            let left_out = left_out / (wind.whole * speed * speed).max(1e-9);
-            self.air.give((wind.wanted - left_out).max(wind.before));
+            // All of the wind is told, and what the bound leaves out is taken off the slope. So it
+            // stays, also should the legs rest or lag behind now: what is still to come is slope.
+            // Told with less wind and more slope the same load would be another one as soon as the
+            // wheel has another speed.
+            self.air.give(wind.wanted);
         }
-        let had = self.asked;
         self.asked = told(&full, speed, force, self.trainer.mass);
-        let (speed, felt) = if wind.is_driven && !riding.is_light {
+        let wheel = self.wheel_that_runs(now).max(speed).max(SLOW);
+        let rests = self.legs.are_resting(now) && !riding.is_light && eased_to >= 1.0;
+        if rests && self.force_at(&whole, wheel) >= had.force(wheel) {
+            // He has what he had, and that as it is: the same force at this speed, made of more
+            // slope and less wind, would be more than that as soon as the wheel is slower.
+            self.asked = had.asked;
+            return self.asked;
+        }
+        let (speed, felt) = if wind.is_driven && !riding.is_light && wheel <= speed {
             (speed, felt)
         } else {
             // Whether they rest, turn more slowly than the wheel, or nobody tells: the freewheel
             // has let the legs go. At their next push they meet the road at the wheel's speed and
-            // not at their own, so the bound has to hold there as well.
-            let wheel = self.wheel_that_runs(now).max(speed);
-            let felt = self.force_at(&had, wheel) * eased_to + wind.more * wheel * wheel;
+            // not at their own, so the bound has to hold there as well. It does no harm to look
+            // there also when the two should be one: in a hard gear the wind makes up most of the
+            // load, and a tenth of a difference in speed is a hundred watts.
+            let felt = had.force(wheel) * eased_to + wind.more * wheel * wheel;
             let most = if riding.is_light {
                 let light = as_force(self.config.start_power, wheel);
-                light.max(self.force_at(&had, wheel))
+                light.max(had.force(wheel))
             } else if may_rise {
                 felt + self.rise.force(wheel)
             } else {
@@ -487,21 +550,37 @@ impl VirtualGears {
         let legs = cadence
             .map(|rpm| self.wheel_speed(rpm))
             .filter(|speed| *speed > 0.0);
-        let wheel = self.wheel.told(now);
         let rests = self.legs.are_resting(now);
-        // A sensor's first cadence after a stop can be a few rpm. Where nobody tells how fast the
-        // wheel is, only legs that turn as one rides are taken to drive it.
-        let ride = cadence.is_some_and(|rpm| rpm.0 >= self.config.low_cadence.0);
-        let drive = |legs| wheel.map_or(ride, |wheel| legs >= wheel * DRIVEN);
-        let is_driven = !rests && legs.is_some_and(drive);
+        // Whatever is known of the wheel says whether the legs keep up with it, and not a cadence
+        // by itself: a sensor's first one after a stop counts the stop as well.
+        let runs = self.wheel_that_runs(now);
+        let known = self.wheel.speed(now);
+        let keep_up = |legs: f64| known.is_none_or(|runs| legs >= runs * DRIVEN);
+        // A light load is told without any wind: it is to be light also if the wheel turns out to
+        // be faster than was thought.
+        let turn = legs.filter(|_| self.legs.cadence_now(now).is_some());
+        let is_driven = !rests && !riding.is_light && turn.is_some_and(keep_up);
         let mut wind = Wind {
             wanted,
-            whole,
-            before,
             more: 0.0,
             is_driven,
         };
         if is_driven {
+            // What more of it is told at once would be too much if the wheel were a little faster
+            // than it is known to be, however the slope makes up for it now.
+            let told = self.wheel.believed(now);
+            let is_borne_out = told.is_some_and(|told| self.wheel.agrees(told));
+            let gains = self.legs.are_speeding_up(now);
+            let is_sure = self.legs.are_steady(now) || (is_borne_out && !gains);
+            let faster = if is_sure { SURELY } else { ROUGHLY };
+            let runs = runs.max(legs.unwrap_or(0.0)).max(SLOW);
+            let beyond = 0.5 * faster * (faster.powi(2) - 1.0) * runs.powi(3);
+            let most = f64::from(self.asked.wind_resistance) + self.config.rise_at_once / beyond;
+            let whole = f64::from(full.wind_resistance);
+            if whole > most {
+                full.wind_resistance = most as f32;
+                wind.wanted *= most / whole;
+            }
             return wind;
         }
         let given = if self.wheel.stands(now) {
@@ -510,7 +589,7 @@ impl VirtualGears {
         } else if rests || !may_rise {
             before
         } else {
-            let speed = self.wheel_that_runs(now);
+            let speed = runs.max(legs.unwrap_or(0.0));
             let force = whole * wanted * speed * speed;
             self.air.grow(wanted, force, speed, &mut self.rise)
         };
@@ -524,18 +603,20 @@ impl VirtualGears {
     /// The trainer has taken the last road.
     pub fn road_taken(&mut self) {
         self.taken = self.asked;
+        self.rise.is_answered();
         self.air.was_taken();
     }
 
-    /// It has not, or nobody knows: the load rises on from the lighter of the two.
+    /// It has not, or nobody knows: the load rises on from the lighter of the two, at the speed of
+    /// the wheel. At that of legs that lag behind it both may be nothing.
     pub fn road_lost(&mut self) {
-        let speed = self
-            .legs
-            .cadence(self.at)
-            .map_or(0.0, |rpm| self.wheel_speed(rpm));
+        let legs = self.legs.cadence(self.at);
+        let legs = legs.map_or(0.0, |rpm| self.wheel_speed(rpm));
+        let speed = self.wheel_that_runs(self.at).max(legs);
         if self.force_at(&self.taken, speed) < self.force_at(&self.asked, speed) {
             self.asked = self.taken;
         }
+        self.rise.is_answered();
         self.air.was_lost();
     }
 
@@ -592,12 +673,42 @@ impl VirtualGears {
         }
     }
 
+    fn had(&self, is_pending: bool) -> Had {
+        Had {
+            asked: self.asked,
+            under_way: is_pending.then_some((self.taken, self.rise)),
+            mass: self.trainer.mass,
+        }
+    }
+
     fn force_at(&self, road: &SimulationParameters, speed: f64) -> f64 {
         force(road, speed, self.trainer.mass)
     }
 
     fn wheel_speed(&self, cadence: Rpm) -> f64 {
         f64::from(cadence.0) / 60.0 * self.development.metres()
+    }
+
+    /// Legs that turn evenly and push drive the wheel, and as it has one gear their cadence tells
+    /// how fast it is. That is remembered for when they no longer do; the trainer may never say.
+    fn look_at_the_wheel(&mut self, cadence: Option<Rpm>, now: Instant) {
+        let Some(speed) = cadence.map(|rpm| self.wheel_speed(rpm)) else {
+            return;
+        };
+        let is_told = self
+            .wheel
+            .told(now)
+            .is_some_and(|told| self.wheel.stands_the_test(told));
+        // With a few watts they may as well turn along while it runs ahead of them.
+        let keep_up = self
+            .wheel
+            .speed(now)
+            .is_none_or(|runs| speed >= runs * DRIVEN);
+        let gives = self.legs.power(now).is_some_and(|watts| watts.0 > 0);
+        let drive = self.legs.have_pushed(now) || (keep_up && gives);
+        if drive && self.legs.are_steady(now) && !is_told {
+            self.wheel.is_driven_at(speed, now);
+        }
     }
 
     /// How fast the wheel is while the legs do not drive it. Where nothing tells, it is taken to

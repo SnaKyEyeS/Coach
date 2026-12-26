@@ -95,7 +95,8 @@ pub struct PowerMatchConfig {
     /// turn. Default 50 W: light enough for legs at rest, heavy enough for a
     /// meter to notice that they move.
     pub start_power: f64,
-    /// How long the load then takes from there to the target. Default 5 s.
+    /// How long the load then takes from there to the target. Default 5 s; to a target above
+    /// 350 W longer, for no load comes to the legs faster than [`crate::rise`] says.
     pub start_ramp: Duration,
     /// A meter reading this much shows that the cranks turn, where no cadence is
     /// known. Default 20 W.
