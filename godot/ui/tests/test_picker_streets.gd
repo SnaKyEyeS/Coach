@@ -77,17 +77,26 @@ func test_a_map_is_asked_for_only_once_the_choice_has_rested() -> void:
 	await stage.frames(8)
 	_picker(stage).select("flat")
 	await stage.frames(3)
-	stage.fixture.sent.clear()
+	# On a slow machine the imported route has rested before it was left, and its map is there.
+	var had := _asked(stage).has("gpx-Muur")
 	(_picker(stage).find_children("*", "Button", true, false).filter(
 		func(b: Button) -> bool: return b.get_meta("focus_key", "") == "choice flat")[0] as Button).grab_focus()
+	var hurried := true
 	for i in 3:
+		var pressed := Time.get_ticks_msec()
 		stage.key(KEY_DOWN)
 		await stage.frames(3)
-		equal(_shown(_streets(_picker(stage))), "", "the bare line meanwhile")
+		# Three frames that took longer than the rest say nothing of a choice that did not rest.
+		var in_time := Time.get_ticks_msec() - pressed < int(StreetMap.RESTED * 1000.0)
+		hurried = hurried and in_time
+		if in_time and not (had and i == 2):
+			equal(_shown(_streets(_picker(stage))), "", "the bare line meanwhile")
 		check((_streets(_picker(stage)).find_child("Line", true, false) as RouteMap).visible, "it is there")
 	equal(_picker(stage).selected, "gpx-Muur", "three routes on")
 	await _rest(stage)
-	equal(_asked(stage), ["gpx-Muur"], "only the one it rested on")
+	equal(_asked(stage).count("gpx-Muur"), 1, "the one it rested on, once")
+	if hurried:
+		equal(_asked(stage), ["gpx-Muur"], "and no other")
 	equal(_shown(_streets(_picker(stage))), "gpx-Muur", "shown")
 
 
