@@ -31,7 +31,7 @@ impl Chance {
 
 /// Ten minutes over hills as a person rides them, from a standstill: he keeps his cadence more or less,
 /// shifts, coasts, eases off, pauses and sprints.
-fn over_hills(seed: u64, kind: Kind, flywheel: f64) -> Trip {
+pub fn over_hills(seed: u64, kind: Kind, flywheel: f64) -> Trip {
     const SLOPES: [f32; 14] = [
         0.0, 0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, -7.0, 10.0, -9.0, 2.0, -2.0,
     ];

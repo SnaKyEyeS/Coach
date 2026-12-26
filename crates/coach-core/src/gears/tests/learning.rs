@@ -9,7 +9,7 @@ const DEVELOPMENTS: [f64; 9] = [2.3, 3.2, 4.5, 5.1, 5.4, 6.9, 7.8, 9.0, 10.7];
 
 /// How a trainer tells the speed of its wheel.
 #[derive(Debug, Clone, Copy)]
-enum Told {
+pub(super) enum Told {
     Nothing,
     Times(f32),
     Stuck(f32),
@@ -27,7 +27,7 @@ fn learned_from(config: GearsConfig, plant: RoadPlantConfig, told: Told, seconds
 }
 
 /// The same on another slope.
-fn learned_on(
+pub(super) fn learned_on(
     slope: f32,
     config: GearsConfig,
     plant: RoadPlantConfig,
@@ -85,7 +85,7 @@ fn learned_on(
     found
 }
 
-fn on(development: f64, flywheel: f64, gain: f64) -> RoadPlantConfig {
+pub(super) fn on(development: f64, flywheel: f64, gain: f64) -> RoadPlantConfig {
     RoadPlantConfig {
         development,
         flywheel,
