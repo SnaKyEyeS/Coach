@@ -110,8 +110,9 @@ func test_the_race_is_on_the_free_ride_s_page() -> void:
 	check(_find("Profile") is RouteProfile and _find("Picture") != null, "profile and picture")
 	var start := _by_key("Start") as Button
 	equal(start.text, str(_replay.state("preparation").preparation.start_offer.label), "the core's words")
-	check(start.disabled, "refused")
-	equal(texts.count(str(_replay.state("preparation").preparation.start_offer.refused_text)), 1, "why, once")
+	# A hilly road is raced on like any other: nothing refuses it.
+	equal(_replay.state("preparation").preparation.start_offer.refused_text, null, "the core refuses nothing")
+	check(not start.disabled, "ready to start")
 
 
 func test_laps_and_riders_are_stepped() -> void:
