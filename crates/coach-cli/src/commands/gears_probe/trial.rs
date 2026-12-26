@@ -4,8 +4,8 @@
 //! Three things hold wherever it goes. Nothing is written to the vendor's service before the
 //! person has confirmed the first step. A gear harder than the neutral one is written only
 //! after an easier one was seen to change the measured power, and then in tenths of neutral.
-//! And whatever ends it, the neutral gear (or, if that was the load, the easiest one) and a
-//! level road are told and the trainer is released.
+//! And whatever ends it, a gear no harder than the present one and than neutral (or, if that
+//! was the load, the one before it) and a level road are told and the trainer is released.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -32,6 +32,12 @@ use crate::commands::guarded;
 const LET_GO: &str = "STOP PEDALLING, then pull the trainer's plug (unplug it).";
 /// How long a gear waits for the power and the cadence to be heard again, in seconds.
 const WAIT_TO_SEE: u64 = 15;
+/// And a step for the legs to get up to speed.
+const WAIT_TO_START: u64 = 40;
+/// A steeper road comes in pieces of so many percent.
+const SLOPE_STEP: f64 = 0.25;
+/// The whole way out takes no longer: a second Ctrl-C is ignored for 180 s.
+const WAY_OUT: Duration = Duration::from_secs(150);
 
 const ENTER: &str = "Press Enter to go on, or type q and Enter to leave.";
 
@@ -86,6 +92,11 @@ enum Waited {
     Key(String),
 }
 
+/// Whether he wants to leave: typed in haste it is also "qq".
+fn is_leave(line: &str) -> bool {
+    line.trim_start().starts_with(['q', 'Q'])
+}
+
 pub(super) struct Trial {
     bench: Bench,
     log: Log,
@@ -101,6 +112,8 @@ pub(super) struct Trial {
     own_gear: f64,
     /// The gear that was last read back: what the trainer is known to have.
     gear_read: Option<Ratio>,
+    /// The gear before the present one, if the power was right in it.
+    kept: Option<Ratio>,
     /// An easier gear was seen to change the power: only then may a harder one be written.
     easier_followed: bool,
     /// What was last written to the vendor's service.
@@ -116,8 +129,8 @@ pub(super) struct Trial {
     is_leaving: bool,
     /// The trainer is being switched off and on: that it is gone is no fault.
     is_apart: bool,
-    /// The power was too much in no harder a gear than neutral: then neutral is no way out.
-    neutral_is_too_much: bool,
+    /// The brake was too much in no harder a gear than neutral: then this gear is no way out.
+    is_too_much: bool,
     /// It could not be connected again, which is not tried once more for each order.
     is_gone: bool,
     /// Lines typed while a step ran.
@@ -146,6 +159,7 @@ impl Trial {
             neutral: None,
             own_gear: 0.0,
             gear_read: None,
+            kept: None,
             easier_followed: false,
             ratio_told: None,
             road_told: Road::LEVEL,
@@ -156,7 +170,7 @@ impl Trial {
             hello_tail: false,
             is_leaving: false,
             is_apart: false,
-            neutral_is_too_much: false,
+            is_too_much: false,
             is_gone: false,
             typed: VecDeque::new(),
         }
@@ -211,21 +225,19 @@ impl Trial {
             Stop::Failed(error) => format!("Stopped: {error}."),
         };
         self.log.entry("stop", json!({"why": what}));
-        if self.has_written && !matches!(stop, Stop::Left) {
+        if self.has_written_ratio || (self.has_written && !matches!(stop, Stop::Left)) {
             self.say(LET_GO);
         }
         self.say(&what);
-        let is_told = self.leave().await;
+        let is_told = tokio::time::timeout(WAY_OUT, self.leave()).await;
+        let is_told = is_told.unwrap_or(false);
         let after = match (self.has_written, is_told) {
             (false, _) => "Nothing had been written to the trainer.".to_owned(),
             (true, true) => {
-                let gear = if self.neutral_is_too_much {
-                    "the easiest gear"
-                } else {
-                    "the neutral gear"
-                };
+                let gear = self.way_out_gear().map_or(0.0, Ratio::value);
                 format!(
-                    "The trainer was given {gear}, a level road and its release. If the load \
+                    "The trainer was left with the gear ratio {gear:.2}, a level road and its \
+                     release. If the load \
                      stays, unplug the trainer: that is the last resort. Switch it off and on \
                      before the next ride."
                 )
@@ -322,8 +334,9 @@ impl Trial {
         self.heard.power.push((Instant::now(), watts));
         let now = self.since();
         self.guard.power(watts, now).map_err(|rule| {
-            self.neutral_is_too_much |=
-                self.road_told == Road::LEVEL && self.ratio_told <= self.neutral;
+            self.is_too_much |= self.road_told == Road::LEVEL
+                && self.ratio_told <= self.neutral
+                && self.guard.is_more_than_neutral(watts);
             Stop::Rule(rule)
         })
     }
@@ -437,7 +450,7 @@ impl Trial {
                 {
                     match (line, deadline) {
                         (line, None) => return line.map(Waited::Key).ok_or(Stop::Left),
-                        (Some(line), _) if line.trim().eq_ignore_ascii_case("q") => {
+                        (Some(line), _) if is_leave(&line) => {
                             return Err(Stop::Left);
                         }
                         (Some(line), _) => self.typed.push_back(line),
@@ -503,7 +516,7 @@ impl Trial {
             Waited::Key(line) => {
                 let line = line.trim().to_lowercase();
                 self.log.entry("key", json!({"answer": line}));
-                if line == "q" {
+                if is_leave(&line) {
                     return Err(Stop::Left);
                 }
                 Ok(line)
@@ -562,6 +575,9 @@ impl Trial {
                 ratio: Some(ratio), ..
             } => {
                 self.has_written_ratio = true;
+                if !self.is_leaving && self.guard.has_baseline() && !self.guard.is_over() {
+                    self.kept = self.ratio_told;
+                }
                 ratio_told = Some(ratio);
             }
             Command::Road(road) => {
@@ -596,11 +612,11 @@ impl Trial {
     /// A gear. To a harder one, neutral too, by no more than a tenth of neutral every three
     /// seconds, so that the rules can stop it on the way. Each of these writes is read back
     /// before the next, and the climb goes on from what the trainer is known to have: the
-    /// writes need no response, and after lost ones the next would else be a jump. In a step
-    /// each write waits for the power and the cadence to be heard. On the way out nothing is
-    /// waited for, and the climb is given up where neutral shows itself to be the load.
+    /// writes need no response, and after lost ones the next would else be a jump. Each write
+    /// waits for the power and the cadence to be heard. The way out does not climb.
     async fn gear(&mut self, ratio: Ratio, with_masses: bool) -> Result<(), Stop> {
-        let (Some(told), Some(neutral)) = (self.ratio_told, self.neutral) else {
+        let (Some(told), Some(neutral), false) = (self.ratio_told, self.neutral, self.is_leaving)
+        else {
             return self.gear_at_once(ratio, with_masses).await;
         };
         // The easier of what was told and what was read back: the trainer has no less.
@@ -616,15 +632,10 @@ impl Trial {
             } else {
                 Ratio::clamped(at.value() + step).unwrap_or(ratio)
             };
-            if !self.is_leaving {
-                self.until_seen().await?;
-            }
+            self.until_seen().await?;
             self.gear_at_once(next, with_masses).await?;
             if next < ratio {
                 self.pause(3).await?;
-            }
-            if self.is_leaving && self.neutral_is_too_much {
-                return Ok(());
             }
             let read = self.read_back().await?;
             if read == Some(next.wire().into()) {
@@ -816,26 +827,33 @@ impl Trial {
     /// as they must be, and ends the trial if they are not. Holding the easier gear
     /// meanwhile does no harm.
     async fn until_seen(&mut self) -> Result<(), Stop> {
-        let mut why = "";
-        for second in 0..=WAIT_TO_SEE {
-            let Some(blind) = self.is_blind() else {
-                return Ok(());
+        match self.seen_within(WAIT_TO_SEE).await? {
+            None => Ok(()),
+            Some(why) => Err(Stop::Rule(format!(
+                "no gear could be written for {WAIT_TO_SEE} s: {why}"
+            ))),
+        }
+    }
+
+    /// Waits so many seconds for the same, and says what is still missing.
+    async fn seen_within(&mut self, seconds: u64) -> Result<Option<&'static str>, Stop> {
+        for turn in 0..=seconds.div_ceil(2) {
+            let Some(why) = self.is_blind() else {
+                return Ok(None);
             };
-            why = blind;
-            if second == 0 {
+            if turn == 0 {
                 self.say(format!(
                     "  waiting before the next gear: {why}. Pedal evenly at 60 rpm."
                 ));
             }
-            self.pause(1).await?;
+            self.ride(2).await?;
         }
-        Err(Stop::Rule(format!(
-            "no gear could be written for {WAIT_TO_SEE} s: {why}"
-        )))
+        Ok(self.is_blind())
     }
 
     /// The step does not write its gear.
     fn not_tried(&mut self, step: &str, why: &str) -> Verdict {
+        self.repeats_road = false;
         self.say(format!(
             "  Step {step}: not tried: {why}. Its gear was not written."
         ));
@@ -859,8 +877,11 @@ impl Trial {
         let ratio = self.scaled(factor)?;
         let expected = self.expected(ratio, 0.0);
         self.repeats_road = variation == Some(Variation::C);
-        self.say("  pedal evenly at 60 rpm: first 10 s as it is");
-        let before = self.ride(10).await?;
+        if let Some(why) = self.seen_within(WAIT_TO_START).await? {
+            return Ok(self.not_tried(step, why));
+        }
+        self.say("  pedal evenly at 60 rpm: first 15 s as it is");
+        let before = self.ride(15).await?;
         if let Some(why) = self.is_blind() {
             return Ok(self.not_tried(step, why));
         }
@@ -881,7 +902,7 @@ impl Trial {
         let after = self.ride(30).await?;
         self.repeats_road = false;
         let windows = [
-            self.window(before, 2),
+            self.window(before, 5),
             self.window(during, 5),
             self.window(after, 5),
         ];
@@ -1123,15 +1144,31 @@ impl Trial {
         self.say(format!(
             "  by this app's model, an approximation: about {power:.0} W"
         ));
-        self.go_on(ENTER).await?;
-        let span = self.ride(60).await?;
-        let measured = self.window(span, 30);
-        if measured.power.is_empty() || measured.cadence.is_empty() {
-            return Err(Stop::Failed("no power or cadence was heard".to_owned()));
-        }
-        let model = self.guard.neutral_power(measured.cadence());
+        let mut tries = 1;
+        let (measured, model) = loop {
+            self.go_on(ENTER).await?;
+            let span = self.ride(60).await?;
+            let measured = self.window(span, 30);
+            if measured.power.is_empty() || measured.cadence.is_empty() {
+                return Err(Stop::Failed("no power or cadence was heard".to_owned()));
+            }
+            let model = self.guard.neutral_power(measured.cadence());
+            let is_heavy = measured.cadence() > 20.0 && measured.power() > 1.5 * model;
+            if is_heavy || (50.0..=70.0).contains(&measured.cadence()) {
+                break (measured, model);
+            }
+            self.say(format!(
+                "  that was {:.0} rpm and says nothing of the gear. If it was too heavy, leave \
+                 now (q); else once more at 60 rpm.",
+                measured.cadence()
+            ));
+            if tries == 3 {
+                return Err(Stop::Failed("nobody turned at 60 rpm in step 4".to_owned()));
+            }
+            tries += 1;
+        };
         if measured.power() > 1.5 * model {
-            self.neutral_is_too_much = true;
+            self.is_too_much = true;
             return Err(Stop::Rule(format!(
                 "the neutral gear takes {:.0} W where about {model:.0} W were expected: the \
                  trainer reckons with another gear than this tool",
@@ -1248,7 +1285,8 @@ impl Trial {
         );
         self.go_on(ENTER).await?;
         let neutral = self.neutral.unwrap_or(Ratio::LEAST);
-        let before = self.ride(10).await?;
+        self.seen_within(WAIT_TO_START).await?;
+        let before = self.ride(15).await?;
         if let Some(why) = self.is_blind() {
             self.say(format!("  Step 8: not tried: {why}. No slope was written."));
             self.log
@@ -1258,24 +1296,33 @@ impl Trial {
         let mut spans = vec![before];
         let mut expected = Vec::new();
         for percent in [1.0, 0.0, -1.0, 0.0] {
-            let incline = Incline::new(percent)
-                .ok_or_else(|| Stop::Failed("a slope outside the limits".to_owned()))?;
             if percent != 0.0 {
                 expected.push(self.expected(neutral, percent));
             }
-            self.send(Command::Road(Road { incline })).await?;
+            self.slope(percent).await?;
             spans.push(self.ride(30).await?);
         }
-        let w: Vec<Window> = (0..)
-            .zip(&spans)
-            .map(|(i, &span)| self.window(span, if i == 0 { 2 } else { 5 }))
-            .collect();
+        let w: Vec<Window> = spans.iter().map(|&span| self.window(span, 5)).collect();
         if let ([a, up, b, down, c], [rise, fall]) = (&w[..], &expected[..]) {
             self.verdict("8 (+1 %)", [a, up, b], *rise, true);
             self.verdict("8 (-1 %)", [b, down, c], *fall, true);
         }
         self.end("8");
         Ok(())
+    }
+
+    /// A slope; a steeper one in pieces every three seconds, so that the rules can stop it.
+    async fn slope(&mut self, percent: f64) -> Result<(), Stop> {
+        loop {
+            let next = percent.min(self.road_told.incline.percent() + SLOPE_STEP);
+            let incline = Incline::new(next)
+                .ok_or_else(|| Stop::Failed("a slope outside the limits".to_owned()))?;
+            self.send(Command::Road(Road { incline })).await?;
+            if next >= percent {
+                return Ok(());
+            }
+            self.pause(3).await?;
+        }
     }
 
     async fn step_leave(&mut self) -> Result<(), Stop> {
@@ -1293,34 +1340,18 @@ impl Trial {
         Ok(())
     }
 
-    /// Neutral, unless that is the load: then the easiest gear there is.
+    /// The gear to leave with. Never a harder one than the trainer has: who was told to stop
+    /// pedalling may pedal on, and nothing may be heard any more. If the gear it has is the
+    /// load, then the one before it, which was measured; without one, the easiest there is.
     fn way_out_gear(&self) -> Option<Ratio> {
-        if self.neutral_is_too_much {
-            Some(Ratio::LEAST)
+        let (neutral, told) = (self.neutral?, self.ratio_told?);
+        Some(if self.is_too_much {
+            self.kept.unwrap_or(Ratio::LEAST).min(neutral)
         } else {
-            self.neutral
-        }
-    }
-
-    /// Whether the gear of the way out was told.
-    async fn tell_way_out_gear(&mut self) -> bool {
-        let Some(gear) = self.way_out_gear() else {
-            return true;
-        };
-        if self.neutral_is_too_much {
-            self.say(
-                "  neutral itself was too much: the EASIEST gear is told. Switch the trainer off \
-                 and on before the next ride.",
-            );
-        }
-        if self.gear(gear, false).await.is_err() {
-            return false;
-        }
-        // The climb to neutral is given up if it shows itself to be the load.
-        match self.way_out_gear() {
-            Some(now) if now != gear => self.gear(now, false).await.is_ok(),
-            _ => true,
-        }
+            self.gear_read
+                .map_or(told, |read| read.min(told))
+                .min(neutral)
+        })
     }
 
     /// Reads the gear of the way out back, and tells it again if it is not there.
@@ -1340,19 +1371,14 @@ impl Trial {
             if self.read_back().await.ok().flatten() == Some(gear.wire().into()) {
                 return true;
             }
-            let which = if self.neutral_is_too_much {
-                "easiest"
-            } else {
-                "neutral"
-            };
             self.say(format!(
-                "  {LET_GO} It is not sure: the {which} gear was NOT read back"
+                "  {LET_GO} It is not sure: the gear was NOT read back"
             ));
         }
         false
     }
 
-    /// The way out: the neutral gear, a level road, and the release the app has
+    /// The way out: a gear no harder than the present one, a level road, and the release the app has
     /// ([`TrainerControl::release`]). Whether all of it was told.
     async fn leave(&mut self) -> bool {
         if !self.has_written {
@@ -1362,8 +1388,8 @@ impl Trial {
         self.repeats_road = false;
         self.say("Leaving.");
         let mut is_told = true;
-        if self.has_written_ratio && self.neutral.is_some() {
-            is_told &= self.relink().await && self.tell_way_out_gear().await;
+        if let (true, Some(gear)) = (self.has_written_ratio, self.way_out_gear()) {
+            is_told &= self.relink().await && self.gear(gear, false).await.is_ok();
             // A moment for a link that the write brought down to say so.
             let _ = self.pause(1).await;
             is_told &= self.bench.trainer_is_up();
@@ -1433,6 +1459,10 @@ impl Trial {
             .await;
         self.is_apart = false;
         answer?;
+        // What the legs did before says nothing of now.
+        self.heard.power.clear();
+        self.heard.cadence.clear();
+        self.meter_cadence.reset();
         self.bench
             .reconnect(&mut self.log)
             .await

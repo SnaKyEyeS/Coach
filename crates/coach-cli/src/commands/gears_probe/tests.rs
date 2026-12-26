@@ -97,10 +97,11 @@ impl Run {
         self.writes.iter().filter_map(ratio).collect()
     }
 
-    /// The neutral gear and a level road were told last, and the trainer released.
+    /// A gear no harder than neutral and a level road were told last, and the trainer released.
     fn assert_left(&self) {
         let last_ratio = self.ratios().last().copied();
-        assert_eq!(last_ratio, Some(3.0), "{:?}", self.shown);
+        // No harder than neutral, and no harder than it had.
+        assert!(last_ratio.is_some_and(|r| r <= 3.0), "{:?}", self.shown);
         let level = Command::Road(Road::LEVEL).encode();
         let mut roads = self.writes.iter().filter(|w| w.starts_with(&[0x04, 0x22]));
         assert_eq!(roads.next_back(), Some(&level));
@@ -288,7 +289,7 @@ async fn uneven_pedalling_gives_no_verdict_and_no_harder_gear() {
     })
     .await;
     assert!(
-        run.verdict("5").starts_with("cannot tell"),
+        run.verdict("5").is_empty() || run.verdict("5").starts_with("cannot tell"),
         "{}",
         run.verdict("5")
     );

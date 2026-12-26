@@ -85,6 +85,22 @@ impl Guard {
             .is_some_and(|set| set.incline != 0.0 || (set.ratio - self.neutral).abs() > 1e-4)
     }
 
+    /// Whether neutral was measured.
+    pub(super) fn has_baseline(&self) -> bool {
+        self.has_baseline
+    }
+
+    /// Whether the power is more than the step should take, for however short a time.
+    pub(super) fn is_over(&self) -> bool {
+        self.over_since.is_some()
+    }
+
+    /// Whether this is clearly more than neutral takes at the cadence of now: then it is the
+    /// brake, and not legs that turn faster.
+    pub(super) fn is_more_than_neutral(&self, watts: f64) -> bool {
+        watts > 1.2 * self.factor * self.neutral_power(self.cadence.unwrap_or(CADENCE))
+    }
+
     /// The most that the step may take for long: of what it should, and never less than
     /// what neutral takes, so that a trainer that ignores an easier gear is not too much.
     fn limit(&self, set: Setting) -> f64 {

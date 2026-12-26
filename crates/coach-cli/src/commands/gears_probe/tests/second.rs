@@ -90,7 +90,6 @@ fn in_the_easier_gear(mut act: impl FnMut(&SimTransport, &watch::Sender<bool>) +
 // The way out.
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the way out climbs to neutral after a stop, also blind and at 80 rpm"]
 async fn a_stop_in_an_easier_gear_is_not_answered_with_harder_ones() {
     let stops: [(&str, React); 4] = [
         (
@@ -128,7 +127,6 @@ async fn a_stop_in_an_easier_gear_is_not_answered_with_harder_ones() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: blind on the way out, it climbs to 247 or 555 W on a trainer that is wrong"]
 async fn legs_that_go_on_after_a_blind_stop_meet_no_more_than_before_it() {
     // It follows from the second ratio on, so that step 4 said nothing of neutral.
     let mut most = Vec::new();
@@ -153,7 +151,6 @@ async fn legs_that_go_on_after_a_blind_stop_meet_no_more_than_before_it() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the untried easiest gear is told where an easier one was the load"]
 async fn a_trainer_for_which_easier_is_harder_is_not_left_in_the_easiest_gear() {
     // The first ratio, neutral, was measured for a minute and was right.
     let out = way_out(Script {
@@ -185,7 +182,6 @@ async fn after_a_blow_in_a_harder_gear_the_way_out_only_goes_down() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: neutral, measured and right, is called too much for what lingers of a slope"]
 async fn what_lingers_of_a_blow_is_not_said_of_neutral() {
     let run = run(Script {
         incline_check: true,
@@ -251,7 +247,6 @@ async fn the_way_out_ends_within_three_minutes_whatever_the_link_does() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: only a line that is q and nothing else leaves"]
 async fn a_q_typed_in_haste_leaves_as_well() {
     for typed in ["qq", "quit", "q q"] {
         let is_typed = Rc::new(Cell::new(false));
@@ -275,7 +270,6 @@ async fn a_q_typed_in_haste_leaves_as_well() {
 // What is taken for right.
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: step 4 is done although nobody pedalled in the half minute that it measures"]
 async fn a_neutral_gear_in_which_the_legs_gave_up_is_not_taken_for_a_light_road() {
     let run = run(Script {
         react: Box::new({
@@ -306,7 +300,6 @@ async fn a_neutral_gear_in_which_the_legs_gave_up_is_not_taken_for_a_light_road(
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: the slope comes in one step: 1 % read as 10 % is 600 W"]
 async fn a_slope_of_which_the_scale_is_wrong_does_not_come_all_at_once() {
     let mut rises = Vec::new();
     for factor in [1.0, 2.0, 5.0, 10.0] {
@@ -379,7 +372,6 @@ async fn no_variation_writes_a_harder_gear_even_if_it_is_seen_to_work() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: variation a gives 10 s from the plug to 60 rpm, where 15 are asked for"]
 async fn somebody_who_gets_up_to_speed_as_he_was_told_can_do_variation_a() {
     let run = run(Script {
         behaviour: Some(OwnGears::Ignores),
@@ -413,7 +405,6 @@ async fn somebody_who_gets_up_to_speed_as_he_was_told_can_do_variation_a() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "open: after a variation c that was not tried the road is told every second for good"]
 async fn a_variation_that_was_not_tried_writes_nothing_more() {
     let trainer: Rc<RefCell<Option<(SimTransport, usize)>>> = Rc::default();
     let run = run(Script {

@@ -212,27 +212,36 @@ is not known, and it is assumed to apply at once.
 - **Limits in the code**: no ratio outside 0.75 to 3.5, no slope outside -2 to +2 %, and no
   harder gear before an easier one was seen to change the measured power. A bicycle's own
   gear above 3.5 (50 or 52 on 14) is told as 3.5, and no harder one is then tried.
-- **In tenths**: a harder gear, neutral after an easier one too, comes by a tenth of neutral
+- **In pieces**: a harder gear, neutral after an easier one too, comes by a tenth of neutral
   every 3 s, each write read back before the next; after a lost write the climb goes on from
-  the gear last read back, never in one jump. In a step, none of these is written unless power
-  was heard in the last 2.5 s and the cadence is 50 to 70 rpm (waited for up to 15 s, then the
-  trial ends).
+  the gear last read back, never in one jump. A steeper road comes by 0.25 % every 3 s. None
+  of these is written unless power was heard in the last 2.5 s and the cadence is 50 to 70 rpm
+  (waited for up to 15 s, then the trial ends).
 - **Stop rules**, by the power meter if there is one: more than 200 W; more than half above
   what the step should take (by the app's model, an approximation) for 3 s, at neutral too
   once it was measured; neutral measured at more than half above the model (step 4); a
   cadence under 40 after over 50; a message that does not decode, or a new kind of unknown
   one while a gear is set; a gear that is not read back (the way back to neutral is told up
   to three times); no power heard for 5 s; a lost link; q; Ctrl-C.
-- **The way out**, after a stop as at the end: the neutral gear (in tenths from an easier one,
-  read back and told again if missing), a level road, and the release the app has. **If
-  neutral itself was too much, the easiest gear is left instead.** The writes over the
-  vendor's service are not acknowledged: **stop pedalling, then pull the trainer's plug** is
-  said first at every failure. A ratio may stay stored: switch the trainer off and on before
-  the next ride. A second Ctrl-C is ignored for 3 minutes while it leaves.
+- **The way out never climbs**: whoever was told to stop may pedal on, and nothing may be
+  heard any more. It tells a gear no harder than the one the trainer has and no harder than
+  neutral; if the gear it has was the load, the one before it, which was measured; the
+  easiest gear, which nobody has tried, only if there is no other. Then a level road and the
+  release the app has, and it says which gear is left. All of it takes 150 s at most; a second
+  Ctrl-C is ignored for 3 minutes while it leaves. The writes over the vendor's service are
+  not acknowledged: **stop pedalling, then pull the trainer's plug** is said first at every
+  failure. An easy gear may stay stored: **switch the trainer off and on before the next
+  ride.**
 - **What it judges by** is the measured power alone, compared at equal cadence by the app's
   road model. A gear that is read back proves nothing.
-- **Reviewed in simulation only, never run on a trainer.** The review's cures change what a
-  trainer is told: they need a second independent look before a bike.
+- **Reviewed twice in simulation, never run on a trainer.** The second look found that the
+  way out climbed to neutral unseen (555 W in simulation on a trainer that reckons with
+  twice the gear, for one who pedals on), that it could tell the untried easiest gear, and
+  that the slope came in one write; its cures are in, and since they change the way out
+  again they need one more independent look before a bike.
+- **For the first trial**: the pedals' power meter, not `--without-power-meter` (a trainer
+  judged by its own figures can brake unseen); no `--incline-check`; the small chainring
+  rather than the large one.
 - **Left for a later, separate trial**: an FTMS road while a ratio is set, ERG after a
   session, a lost link while a ratio is set, several minutes of gentle riding, a change of
   chainring, and how abrupt a jump between two gears is (this trial makes none upwards).
