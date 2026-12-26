@@ -11,6 +11,7 @@
 #[path = "../legs/scene.rs"]
 mod scene;
 
+mod clipping;
 mod play;
 mod second;
 mod stated;

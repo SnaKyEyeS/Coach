@@ -219,6 +219,9 @@ pub struct Legs {
     still: Option<Instant>,
     /// When they were last known to have rested for [`RESTED_MS`].
     rested: Option<Instant>,
+    /// Since when they have not rested, and when they last did or stopped to push.
+    awake: Option<Instant>,
+    let_go: Option<Instant>,
 }
 
 impl Legs {
@@ -240,16 +243,15 @@ impl Legs {
         let is_gap = self
             .power
             .is_some_and(|(_, before)| at.millis_since(before) > FRESH_MS);
-        if is_gap {
-            self.pushing = None;
+        let pushes = watts.as_f64() >= DRIVES_WITH;
+        if (is_gap || !pushes) && self.pushing.take().is_some() {
+            self.let_go = Some(at);
+        }
+        if pushes {
+            self.pushing.get_or_insert(at);
         }
         self.power = Some((watts, at));
         self.is_idle = !drives(watts, road);
-        if watts.as_f64() >= DRIVES_WITH {
-            self.pushing.get_or_insert(at);
-        } else {
-            self.pushing = None;
-        }
         self.look(at);
     }
 
@@ -257,6 +259,9 @@ impl Legs {
     fn look(&mut self, at: Instant) {
         let before = self.heard.replace(at).unwrap_or(at);
         if self.are_resting(at) {
+            if self.awake.take().is_some() {
+                self.let_go = Some(at);
+            }
             // Where readings are missing in between they may have stopped right after the last one.
             let is_gap = at.millis_since(before) > FRESH_MS;
             let since = *self.still.get_or_insert(if is_gap { before } else { at });
@@ -265,9 +270,11 @@ impl Legs {
             }
         } else {
             self.still = None;
+            self.awake.get_or_insert(at);
             if at.millis_since(before) >= SILENT_MS {
                 // They turn now. What they did in the meantime nobody knows.
                 self.rested = Some(at);
+                (self.awake, self.let_go) = (Some(at), Some(at));
             }
         }
     }
@@ -318,6 +325,20 @@ impl Legs {
     pub fn have_pushed(&self, now: Instant) -> bool {
         let since = self.pushing.filter(|_| self.power(now).is_some());
         since.is_some_and(|since| now.millis_since(since) >= RECENT_MS)
+    }
+
+    /// Whether they did at that moment what they do now: push, only turn along, or rest.
+    fn did_the_same(&self, then: Instant) -> bool {
+        let since = self.pushing.max(self.awake).or(self.let_go);
+        since.is_some_and(|since| since <= then)
+    }
+
+    /// Whether they have set a wheel off that stood, and not let go of it since. That it moves was first told at
+    /// `off`, up to so many milliseconds late, and of the legs by their next reading.
+    fn have_set_off(&self, off: Instant, late: u64) -> bool {
+        let is_one_drive = self.let_go.is_none_or(|gone| gone.0 + late < off.0);
+        let sets_off = self.awake.filter(|awake| awake.0 <= off.0 + FRESH_MS);
+        is_one_drive && sets_off.is_some()
     }
 
     /// The cadence, if it is of now: the next reading is not overdue. An older one says how they
@@ -459,6 +480,8 @@ pub struct Wheel {
     stuck_since: Option<Instant>,
     /// The trainer has told a speed above zero: some may have the field and nothing to fill it.
     counts: bool,
+    /// When it first told one since it stood.
+    set_off: Option<Instant>,
 }
 
 impl Wheel {
@@ -475,6 +498,7 @@ impl Wheel {
             is_refused: false,
             stuck_since: None,
             counts: false,
+            set_off: None,
         }
     }
 
@@ -486,6 +510,11 @@ impl Wheel {
         if !self.counts {
             // A wheel that has never turned, or a trainer that would say so of any.
             return;
+        }
+        if speed.0 > 0.0 {
+            self.set_off.get_or_insert(at);
+        } else {
+            self.set_off = None;
         }
         let is_stuck = self.told.at_most(LIFETIME_MS, at) == Some(speed.0);
         self.told.tell(speed.0, at);
@@ -686,6 +715,21 @@ impl Wheel {
         self.told.goes_on(late, now)
     }
 
+    /// Whether the last two speeds that were told, so many milliseconds late, are of what the legs do now. Else
+    /// they say nothing of how it goes on: it ran out, and when they push again a light one is twice as fast
+    /// within a second. In a start from a standstill they are from its first speed on, though the pedals may tell
+    /// of the first turn a moment later than the trainer.
+    #[must_use]
+    pub(crate) fn is_one_drive(&self, legs: &Legs, late: u64) -> bool {
+        let mut told = self.told.readings.iter().rev();
+        let (Some(&(last, _)), Some(&(before, at))) = (told.next(), told.next()) else {
+            return false;
+        };
+        let is_start =
+            last >= before && self.set_off.is_some_and(|off| legs.have_set_off(off, late));
+        is_start || legs.did_the_same(Instant(at.0.saturating_sub(late)))
+    }
+
     /// Whether it slows down; none if the trainer does not tell.
     #[must_use]
     pub fn is_slowing(&self, now: Instant) -> Option<bool> {
@@ -797,6 +841,85 @@ mod tests {
         assert!((rise.force(10.0) - 2.0).abs() < 1e-12);
         rise.forfeit();
         assert_eq!(rise.force(10.0).to_bits(), 0);
+    }
+
+    /// What is known of how a wheel goes on, second by second, for his watts and rpm and the speed that is told
+    /// then; if it may be told so late.
+    fn goes_on(ride: &[(i16, f32, f32)], late: u64) -> Vec<Option<f64>> {
+        let (mut legs, mut wheel) = (Legs::default(), Wheel::new(TrainerFigures::default()));
+        let seconds = (1..).zip(ride).map(|(second, &(watts, rpm, speed))| {
+            // The trainer is heard a moment before the pedals.
+            wheel.turn(MetresPerSecond(speed), 0.0, Instant(second * 1000 - 50));
+            legs.turn(Rpm(rpm), Instant(second * 1000));
+            legs.push(Watts(watts), Instant(second * 1000));
+            let gains = wheel.turns_on(late, Instant(second * 1000 + 100));
+            gains.filter(|_| wheel.is_one_drive(&legs, late))
+        });
+        seconds.collect()
+    }
+
+    /// From a standstill two speeds say how it goes on, also if the pedals tell of the first turn only after the
+    /// second.
+    #[test]
+    fn two_speeds_of_a_start_say_how_it_goes_on() {
+        for late in [0, 1000] {
+            for first in [(0, 0.0, 2.0), (180, 30.0, 2.0)] {
+                let ride = [(0, 0.0, 0.0), first, (200, 60.0, 5.0), (200, 75.0, 7.0)];
+                let found = goes_on(&ride, late);
+                assert_eq!(found[..2], [None, None], "{first:?}");
+                assert!(found[2].is_some_and(|gains| gains > 1.5), "{found:?}");
+                assert!(found[3].is_some_and(|gains| gains > 1.0), "{found:?}");
+            }
+        }
+    }
+
+    /// He lets go of it and pushes again: that it ran out is no sign that it goes on doing so. Two speeds from
+    /// under these legs have to be there first, and one more if they may be a second old.
+    #[test]
+    fn a_wheel_that_ran_out_does_not_say_how_it_goes_off() {
+        let push = |speed| (200, 80.0, speed);
+        for between in [(0, 0.0), (10, 40.0)] {
+            let rest = |speed| (between.0, between.1, speed);
+            let ride = [
+                push(2.0),
+                push(8.0),
+                push(9.0),
+                rest(9.0),
+                rest(7.0),
+                rest(5.0),
+                push(6.0),
+                push(9.0),
+                push(10.0),
+                push(10.5),
+                push(10.6),
+            ];
+            for (late, silent) in [(0, 6..8), (1000, 6..9)] {
+                let found = goes_on(&ride, late);
+                assert!(found[2].is_some(), "{found:?}");
+                // He has let go for so long that this is what the two are of.
+                assert!(found[5].is_none_or(|gains| gains < 0.0), "{found:?}");
+                for second in 6..ride.len() {
+                    let is_silent = silent.contains(&second);
+                    assert_eq!(found[second].is_none(), is_silent, "{second}, {found:?}");
+                }
+            }
+        }
+    }
+
+    /// Nobody has told anything of soft legs for some seconds: what a wheel did meanwhile may be without them.
+    #[test]
+    fn a_silence_is_no_drive() {
+        for silent in [0, 5] {
+            let (mut legs, mut wheel) = (Legs::default(), Wheel::new(TrainerFigures::default()));
+            for second in 1..=12 {
+                wheel.turn(MetresPerSecond(8.0), 0.0, Instant(second * 1000 - 50));
+                if !(12 - silent..12).contains(&second) {
+                    legs.turn(Rpm(60.0), Instant(second * 1000));
+                    legs.push(Watts(30), Instant(second * 1000));
+                }
+            }
+            assert_eq!(wheel.is_one_drive(&legs, 0), silent == 0, "{silent} s");
+        }
     }
 
     #[test]
