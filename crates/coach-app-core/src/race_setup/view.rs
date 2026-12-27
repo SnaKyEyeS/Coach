@@ -341,32 +341,29 @@ fn roll_out_text(setup: &Setup, road: &Road, is_first: bool) -> String {
     let time = ground
         .ftp
         .and_then(|ftp| roll_out_time(course, ground.riding, ftp, length_m))
-        .map_or_else(String::new, |time| {
-            format!(", about {}", rounded(time).text)
-        });
-    let long = road_length(length_m);
-    let mut text = if is_first {
-        format!(
-            "Before the race: the road's first {long} behind the lead car{time}. Time, distance \
-             and climbing count from the flag."
-        )
-    } else {
-        format!(
-            "Before the race: {long} behind the lead car{time}. Time and distance count from the \
-             flag."
-        )
+        .map(|time| rounded(time).text);
+    // On a loop the list beside the line already says how long it is.
+    let before = match (is_first, time) {
+        (false, Some(time)) => format!("About {time} behind the lead car"),
+        (false, None) => "Behind the lead car".to_owned(),
+        (true, Some(time)) => {
+            let long = road_length(length_m);
+            format!("The road's first {long}, about {time} behind the lead car")
+        }
+        (true, None) => {
+            let long = road_length(length_m);
+            format!("The road's first {long}, behind the lead car")
+        }
     };
+    let mut text = format!("{before}. The race counts from the flag.");
     let end_m = laps.start_m();
     let (down, up) = course.steepest_between(Metres(end_m - length_m), Metres(end_m));
     let (down, up) = (-down.0, up.0);
     if down > STEEP_DOWN_PERCENT {
-        text += &format!(
-            " It runs downhill ({down:.0} % at its steepest): the gear on the trainer is not \
-             learned there."
-        );
+        text += &format!(" Downhill, up to {down:.0} %: the trainer's gear is not learned there.");
     }
     if up > STEEP_UP_PERCENT {
-        text += &format!(" It climbs ({up:.0} % at its steepest).");
+        text += &format!(" Uphill, up to {up:.0} %.");
     }
     text
 }

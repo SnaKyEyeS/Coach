@@ -798,11 +798,10 @@ func test_the_neutral_start_is_chosen_from_the_core_s_offers() -> void:
 func test_the_neutral_start_s_line_is_written_when_the_core_says_so() -> void:
 	# The core's words for a level road, one that runs down, one that climbs.
 	for words: String in [
-			"Before the race: 500 m behind the lead car, about 1 min. Time and distance count from the flag.",
-			"Before the race: 500 m behind the lead car, about 1 min. Time and distance count from the flag. " \
-				+ "It runs downhill (10 % at its steepest): the gear on the trainer is not learned there.",
-			"Before the race: 500 m behind the lead car, about 4 min. Time and distance count from the flag. " \
-				+ "It climbs (12 % at its steepest).",
+			"About 1 min behind the lead car. The race counts from the flag.",
+			"About 1 min behind the lead car. The race counts from the flag. " \
+				+ "Downhill, up to 10 %: the trainer's gear is not learned there.",
+			"About 4 min behind the lead car. The race counts from the flag. Uphill, up to 13 %.",
 			"This road is too short for one: the race begins from a standstill."]:
 		await _page(Vector2i(1440, 900), func() -> void:
 			RaceStates.edit(_replay, func(race: Dictionary) -> void:

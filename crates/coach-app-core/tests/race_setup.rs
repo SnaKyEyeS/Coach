@@ -603,7 +603,7 @@ async fn a_steep_roll_out_is_told() {
     let app = &bench.app;
     let told = |app: &App| {
         let text = race(app).roll_out.about_text;
-        let (_, steep) = text.split_once("count from the flag.").unwrap();
+        let (_, steep) = text.split_once("counts from the flag.").unwrap();
         steep.to_owned()
     };
     for (name, height, steep) in [
@@ -614,10 +614,9 @@ async fn a_steep_roll_out_is_told() {
         (
             "down.gpx",
             0.0,
-            " It runs downhill (10 % at its steepest): the gear on the trainer is not learned \
-             there.",
+            " Downhill, up to 10 %: the trainer's gear is not learned there.",
         ),
-        ("up.gpx", 180.0, " It climbs (8 % at its steepest)."),
+        ("up.gpx", 180.0, " Uphill, up to 8 %."),
     ] {
         race_on(&bench, name, &[(1000.0, height), (2000.0, height)]).await;
         assert_eq!(told(app), steep, "{name}");
@@ -626,11 +625,8 @@ async fn a_steep_roll_out_is_told() {
     go_to(app, "round_hill", "main").await;
     send(app, json!({"set_race_roll_out": {"metres": 1000}})).await;
     let steep = told(app);
-    assert!(steep.starts_with(" It runs downhill (8 %"), "{steep}");
-    assert!(
-        steep.ends_with(" It climbs (8 % at its steepest)."),
-        "{steep}"
-    );
+    assert!(steep.starts_with(" Downhill, up to 8 %"), "{steep}");
+    assert!(steep.ends_with(" Uphill, up to 8 %."), "{steep}");
     app.close().await;
 }
 
@@ -1006,9 +1002,8 @@ async fn a_race_has_a_neutral_roll_out() {
     };
     assert_eq!(told(&setup), (500.0, 0.0, "500 m".to_owned()));
     // The end of the lap goes down the hill.
-    let about = "Before the race: 500 m behind the lead car, about 1 min. Time and distance count \
-                 from the flag. It runs downhill (8 % at its steepest): the gear on the trainer is \
-                 not learned there.";
+    let about = "About 1 min behind the lead car. The race counts from the flag. Downhill, up to \
+                 8 %: the trainer's gear is not learned there.";
     assert_eq!(setup["roll_out"]["about_text"], about);
     assert_eq!(setup["roll_out"]["is_told"], true);
     let with = timed(app).await;
@@ -1035,8 +1030,8 @@ async fn a_race_has_a_neutral_roll_out() {
     go_to(app, Value::Null, &id).await;
     let once = seen(app);
     assert_eq!(told(&once), (500.0, 500.0, "500 m".to_owned()));
-    let about = "Before the race: the road's first 500 m behind the lead car, about 1 min. Time, \
-                 distance and climbing count from the flag.";
+    let about = "The road's first 500 m, about 1 min behind the lead car. The race counts from the \
+                 flag.";
     assert_eq!(once["roll_out"]["about_text"], about);
     let (distance, text) = figure(&race(app), "distance");
     let length = race(app).length_m.unwrap();

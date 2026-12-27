@@ -18611,7 +18611,7 @@
           ],
           "problem_text": null,
           "roll_out": {
-            "about_text": "Before the race: 500 m behind the lead car, about 1 min. Time and distance count from the flag. It runs downhill (8 % at its steepest): the gear on the trainer is not learned there.",
+            "about_text": "About 1 min behind the lead car. The race counts from the flag. Downhill, up to 8 %: the trainer's gear is not learned there.",
             "is_told": true,
             "length_m": 500.0,
             "length_text": "500 m",
