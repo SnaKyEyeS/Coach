@@ -26,7 +26,7 @@ fi
 # The hour is against a script that never gets there, not a measure.
 said="$(mktemp)"
 WAYLAND_DISPLAY="$socket" "$godot" --display-driver wayland --rendering-method mobile \
-	--audio-driver Dummy --path "$here" -s tools/check_ground.gd -- "$@" >"$said" 2>&1 &
+	--audio-driver Dummy --path "$here/harness" -s tools/check_ground.gd -- "$@" >"$said" 2>&1 &
 engine=$!
 tail -n +1 -f --pid="$engine" "$said" &
 last='^[0-9]+ worlds: [0-9]+ stretches found, [0-9]+ not looked at$'

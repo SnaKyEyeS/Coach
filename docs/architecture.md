@@ -85,12 +85,13 @@ The ride screen shows **nothing of a race** yet.
 
 ## The worlds
 
-In `spikes/world-godot/` (a project of its own), linked into `godot/world/`. A world is
+In `godot/world/`, part of the interface's project. `godot/world/harness/` is a second
+project around the same files, by links, to run them alone. A world is
 `worlds/<id>/`: `world.json` (name, length, climb, landmarks, real place, map), `route.json`
 (the road and its altitudes), `world.gd` and `props.gd` (the scenery), and pictures.
 `core/` is shared by all. The core reads `world.json` and `route.json`
 (`coach-app-core/src/worlds.rs`) and builds the road as the renderer does: what is felt is
-what is seen. Nine worlds. See `spikes/world-godot/README.md` for the budgets and checks.
+what is seen. Nine worlds. See `godot/world/README.md` for the budgets and checks.
 
 ## The coach
 
@@ -182,7 +183,7 @@ A function in `coach-mcp/src/tools/` and its entry in the list there.
 
 ### a new world
 
-A directory in `spikes/world-godot/worlds/`; then `tools/make_world_json.gd`,
+A directory in `godot/world/worlds/`; then `tools/make_world_json.gd`,
 `tools/make_maps.gd` and the checks of its README. The core has a test that lists each
 world's climbs (`coach-app-core/tests/climbs_of_the_worlds.txt`). Assets: free or made
 here, recorded in `ASSETS.md`.

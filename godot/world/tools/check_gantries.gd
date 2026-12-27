@@ -12,7 +12,7 @@ extends SceneTree
 ## tools/check_ground.sh, which needs a renderer.
 ##
 ## Exit code 0: all stand. 1: one does not. Headless is enough:
-## godot --headless --path . -s tools/check_gantries.gd [-- world...]
+## godot --headless --path harness -s tools/check_gantries.gd [-- world...]
 
 const CELL := 8.0
 const BURIED := 0.05  ## m of post that must be under ground

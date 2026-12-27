@@ -7,7 +7,7 @@ extends SceneTree
 ##
 ## Needs a window (run it inside the off-screen compositor,
 ## .plans/offscreen-rendering.md):
-##   godot --path . -s tools/make_pictures.gd -- [world...]
+##   godot --path harness -s tools/make_pictures.gd -- [world...]
 
 const VIEW := preload("../world_view.tscn")
 const SIZE := Vector2i(960, 540)

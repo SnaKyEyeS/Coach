@@ -6,7 +6,7 @@
 # embed-test/, count_riders.gd, rider_shots.gd. Not here, for they take minutes:
 # check_camera.gd and check_ground.gd (run them after a change to a route or a world).
 here="$(cd "$(dirname "$0")/.." && pwd)"
-. "$here/../../godot/engine.sh"
+. "$here/../engine.sh"
 GODOT="$(godot_engine)" || exit 2
 export GODOT
 log="$(mktemp)"
@@ -27,14 +27,14 @@ run() {
 }
 
 # A first import makes the cache that the tools' classes are found by.
-run 300 "$GODOT" --headless --path "$here" --import
-run 300 "$GODOT" --headless --path "$here" -s tools/check_riders.gd
-run 120 "$GODOT" --headless --path "$here" -s tools/check_pedals.gd
+run 300 "$GODOT" --headless --path "$here/harness" --import
+run 300 "$GODOT" --headless --path "$here/harness" -s tools/check_riders.gd
+run 120 "$GODOT" --headless --path "$here/harness" -s tools/check_pedals.gd
 # The road carried, and no landmark's moving part over it, in every world.
-run 1500 "$GODOT" --headless --path "$here" -s tools/check_worlds.gd
-run 900 "$GODOT" --headless --path "$here" -s tools/check_gantries.gd
+run 1500 "$GODOT" --headless --path "$here/harness" -s tools/check_worlds.gd
+run 900 "$GODOT" --headless --path "$here/harness" -s tools/check_gantries.gd
 # Every world's lead car on its road, and where the application says.
-run 900 "$GODOT" --headless --path "$here" -s tools/check_lead_car.gd
+run 900 "$GODOT" --headless --path "$here/harness" -s tools/check_lead_car.gd
 run 300 bash "$here/tools/check_leaks.sh"
 run 60 python3 -I "$here/tools/relative_paths.py" --check
 exit "$failed"

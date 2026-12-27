@@ -1,4 +1,4 @@
-# World spike (Godot 4.7)
+# The virtual worlds (Godot 4.7)
 
 Route in, world out: a route file is turned at load time into a road, terrain, vegetation, buildings
 and a sky, and a rider rides it at a speed given from outside.
@@ -32,15 +32,15 @@ minutes on vsync; prefix any of them with `ENGINE="--gpu-index 0 --disable-vsync
     python3 -I tools/flicker.py /tmp/film                         # shimmer: change that reverses the next frame (needs numpy, PIL; 300 frames)
     python3 -I tools/hud.py IN.png OUT.jpg panels                 # tiles with numbers (or: bare)
     tools/stills.sh DIR                                           # one still of every world
-    godot --path . --rendering-method mobile -s tools/check_fades.gd
+    godot --path harness --rendering-method mobile -s tools/check_fades.gd
     python3 -I tools/contract_test.py GODOT_BINARY [world]        # the app's side, over UDP
     tools/embed-test/run.sh GODOT_BINARY                          # the world inside a host project
     python3 -I tools/relative_paths.py --check                    # no res:// paths
-    godot --headless --path . -s tools/check_worlds.gd -- NAME    # the road carried, nothing turning or moving over it
+    godot --headless --path harness -s tools/check_worlds.gd -- NAME    # the road carried, nothing turning or moving over it
     tools/check_ground.sh NAME                                    # nothing in the rider's or camera's way
-    godot --headless --path . -s tools/make_world_json.gd         # after a change to a route
-    godot --headless --path . -s tools/make_maps.gd -- NAME       # likewise, or to how it looks
-    godot --headless --path . -s tools/check_camera.gd -- NAME    # camera jerks over the whole route
+    godot --headless --path harness -s tools/make_world_json.gd         # after a change to a route
+    godot --headless --path harness -s tools/make_maps.gd -- NAME       # likewise, or to how it looks
+    godot --headless --path harness -s tools/check_camera.gd -- NAME    # camera jerks over the whole route
     tools/load_times.sh GODOT_BINARY NAME                         # cached start under 5 s
     ./run.sh --world NAME --bench 16                              # within the budget (exit 1 if not)
 
@@ -246,10 +246,10 @@ texture. A world's rider shader therefore keeps its `uniform vec3 albedo` (and `
 takes no `MODEL_MATRIX[3]` for more than "where the rider is". Without `set_riders` nothing of
 this exists.
 
-    godot --headless --path . -s tools/check_riders.gd          # gliding, looks, names, the view
+    godot --headless --path harness -s tools/check_riders.gd          # gliding, looks, names, the view
     tools/check.sh                                              # what `./check` runs of these: no window, quick
-    godot --path . -s tools/count_riders.gd -- [WORLD...]       # draws, triangles, nodes (needs a window)
-    godot --path . -s tools/rider_shots.gd -- OUT WORLDS SCENES [--camera high] [--at M]
+    godot --path harness -s tools/count_riders.gd -- [WORLD...]       # draws, triangles, nodes (needs a window)
+    godot --path harness -s tools/rider_shots.gd -- OUT WORLDS SCENES [--camera high] [--at M]
 
 **A host must**
 
@@ -348,7 +348,14 @@ Events out are JSON: `progress`, `ready`, `position` (twice a second), `lap`, `p
 
 ## Layout
 
+This folder is part of the interface's project (`godot/`), where it is `res://world/`.
+`harness/` is a project of its own around the same files, reached by links; `run.sh` and
+the tools open it (`godot --path harness`, where `-s tools/x.gd` is `res://tools/x.gd`).
+Godot leaves out a folder with a `project.godot` of its own, so the interface does not see
+it. The packages ship neither `harness/`, `tools/` nor `results/`.
+
     world_view.tscn  the one scene a host instances
+    harness/         project.godot, main.tscn and links: the stand-alone project
     core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
                      camera, rider, the riders of a race, cache; main.gd is the harness
     kits/<manner>/   generators and shaders shared by the worlds of one manner

@@ -3,7 +3,7 @@ extends SceneTree
 ## stopped, so a still is the same from run to run.
 ##
 ## Needs a window (.plans/offscreen-rendering.md):
-##   godot --path . -s tools/rider_shots.gd -- OUT WORLD,WORLD SCENE,SCENE [--camera high] [--at M]
+##   godot --path harness -s tools/rider_shots.gd -- OUT WORLD,WORLD SCENE,SCENE [--camera high] [--at M]
 ## SCENE: wheel, bunch, line, attack, sprint, descent, hairpin, far, grid (the
 ## start) and the series glide, pass-left, pass-right (one comes from behind and
 ## passes) and swarm (a bunch goes round the rider).

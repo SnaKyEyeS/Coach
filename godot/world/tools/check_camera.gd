@@ -4,7 +4,7 @@ extends SceneTree
 ## turns, or the eye moves against him, much more than in the frames around it.
 ## Loops are ridden over their seam. Exit code 1 if any jerk is found.
 ##
-## Usage: godot --headless --path . -s tools/check_camera.gd -- [--speed 8] [world...]
+## Usage: godot --headless --path harness -s tools/check_camera.gd -- [--speed 8] [world...]
 
 const TURN := 0.25  ## degrees: more than this beyond the neighbours
 const SHIFT := 0.04  ## metres, likewise

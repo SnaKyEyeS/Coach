@@ -52,7 +52,7 @@ def rss_mb(pid):
 def run(godot, seconds, name, gpu, method, world, flags):
     while neighbour_busy():
         time.sleep(10)
-    args = [godot, "--path", str(ROOT), "--rendering-method", method, "--disable-vsync"]
+    args = [godot, "--path", str(ROOT / "harness"), "--rendering-method", method, "--disable-vsync"]
     if method != "gl_compatibility":
         args += ["--gpu-index", gpu]
     args += ["--", "--world", world, "--bench", str(seconds), *flags]

@@ -94,7 +94,7 @@ impl Recorder {
         };
         let options = Options {
             clock: Arc::new(clock),
-            worlds: Some(Path::new(REPOSITORY).join("spikes/world-godot/worlds")),
+            worlds: Some(Path::new(REPOSITORY).join("godot/world/worlds")),
             ..Options::new(
                 DataDir::at(root.path().join("data")),
                 DeviceSource::Other(Arc::new(SimTransport::new(3))),
@@ -336,7 +336,7 @@ impl Places {
         Self(vec![
             (text(&root.join("data")), HOME),
             (text(root), "/home/rider"),
-            (text(&repository.join("spikes/world-godot/worlds")), worlds),
+            (text(&repository.join("godot/world/worlds")), worlds),
         ])
     }
 

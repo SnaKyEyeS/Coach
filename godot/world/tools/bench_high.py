@@ -18,7 +18,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-OUT_DIR = pathlib.Path(os.environ.get("COACH_BENCH_DIR") or REPO / ".plans" / "spikes" / "world-godot" / "bench")
+OUT_DIR = pathlib.Path(os.environ.get("COACH_BENCH_DIR") or REPO / ".plans" / "world" / "bench")
 
 # name: (renderer, quality, extra harness flags)
 LEVELS = {
@@ -101,7 +101,7 @@ def run(socket, world, level, size, seconds, extra):
     renderer, quality, flags = LEVELS[level]
     cool()
     load, others = os.getloadavg()[0], engines()
-    command = [os.environ["GODOT"], "--path", str(ROOT), "--rendering-method", renderer,
+    command = [os.environ["GODOT"], "--path", str(ROOT / "harness"), "--rendering-method", renderer,
                "--display-driver", "wayland", "--gpu-index", "0", "--disable-vsync",
                "--resolution", size, "--", "--world", world, "--quality", quality, *flags,
                "--size", size.replace("x", ","), "--speed", RIDER, "--bench", str(seconds), *extra]

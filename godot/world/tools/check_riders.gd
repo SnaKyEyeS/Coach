@@ -10,7 +10,7 @@ extends SceneTree
 ## engine reports an error, or if a group of checks did not run to its end: a
 ## check that could not look has not passed.
 ##
-## Usage: godot --headless --path . -s tools/check_riders.gd
+## Usage: godot --headless --path harness -s tools/check_riders.gd
 
 const VIEW := preload("../world_view.tscn")
 const DT := 1.0 / 60.0

@@ -4,7 +4,7 @@ extends SceneTree
 ## (check_movers.gd). Each says in its head what it looks for.
 ##
 ## Exit code 0: both hold everywhere. 1: one does not. Headless is enough:
-## nix develop -c godot --headless --path . -s tools/check_worlds.gd [-- world...]
+## nix develop -c godot --headless --path harness -s tools/check_worlds.gd [-- world...]
 ## (all worlds when none is named).
 
 const Built := preload("built.gd")

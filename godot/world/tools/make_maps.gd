@@ -6,7 +6,7 @@ extends SceneTree
 ## ground shader paints. No road of the route, no names: the app draws those.
 ##
 ## Needs no window:
-##   godot --headless --path . -s tools/make_maps.gd -- [world...]
+##   godot --headless --path harness -s tools/make_maps.gd -- [world...]
 
 const Painter := preload("map_painter.gd")
 ## [size, webp quality]: the first that keeps a world's two pictures within

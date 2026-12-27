@@ -37,7 +37,7 @@ the core has been heard from.
 | `ui/tests/` | scene tests | interface |
 | `ui/fonts/` | IBM Plex Sans and Mono, with their OFL licence | interface |
 | `core/` | `core_client.gd`, the connection to `coach-host`, and its tests | core client; do not edit from here |
-| `world/` | links to `core/`, `kits/`, `worlds/` and `world_view.tscn` of `spikes/world-godot/` | the worlds' agents |
+| `world/` | the virtual worlds: their scene, scripts, tools and a harness to run them alone (`world/README.md`) | the worlds' agents |
 
 ## Naming
 
@@ -127,8 +127,8 @@ have no cache yet, one at a time while nobody rides, and says so above the devic
 bar; it gives way to a ride at once. When the window is closed the interface says
 "Closing…" first (`main.gd`): the engine may wait for the build step under way.
 
-The links keep one copy of the worlds. No script here may take a `class_name`
-of theirs (`WorldView, World, Route, Landscape, Terrain, Planting, Rider,
+The worlds are part of this project. No script outside `world/` may take a
+`class_name` of theirs (`WorldView, World, Route, Landscape, Terrain, Planting, Rider,
 RideCamera, WorldCache, MeshKit, Buildings` and the kits').
 
 ## Testing and pictures

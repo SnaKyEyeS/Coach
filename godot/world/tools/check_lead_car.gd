@@ -8,7 +8,7 @@ extends SceneTree
 ## as the application has them apart, shrinking away far ahead, its wheels
 ## turning with its speed. What it costs: draws and triangles.
 ## The meshes of the world (tools/built.gd) and World.solids(), no scatter. Headless:
-## godot --headless --path . -s tools/check_lead_car.gd [-- world...]
+## godot --headless --path harness -s tools/check_lead_car.gd [-- world...]
 
 const Built := preload("built.gd")
 const CELL := 8.0

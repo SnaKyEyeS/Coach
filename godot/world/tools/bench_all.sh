@@ -4,7 +4,7 @@
 #
 #   tools/bench_all.sh [--seconds N] [--out FILE] [--no-interface] [WORLD...]
 #
-# Writes FILE (Markdown) and FILE's .csv under .plans/spikes/world-godot/bench/.
+# Writes FILE (Markdown) and FILE's .csv under .plans/world/bench/.
 # GODOT names the engine; without it, nixpkgs#godot_4.
 here="$(cd "$(dirname "$0")" && pwd)"
 export GODOT="${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}"

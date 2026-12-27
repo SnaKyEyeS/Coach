@@ -36,7 +36,7 @@ path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "
 status=0
 env HOME="$work/home" XDG_RUNTIME_DIR="$work/run" XDG_DATA_HOME="$work/home/share" PATH="$path" \
 	COACH_FAKE="$work/bin/claude" COACH_SIMULATED=1 COACH_TEST_ROOT="$work/data" \
-	COACH_WORLDS_DIR="$here/../spikes/world-godot/worlds" \
+	COACH_WORLDS_DIR="$here/world/worlds" \
 	"${time_limit[@]}" 600 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture \
 	--dir=res://ui/tests/real --limit=120 ${1:+--only=$1} >"$work/log" 2>&1 || status=$?
 # The engine reports a socket nobody listens at, which the tests make on purpose.
