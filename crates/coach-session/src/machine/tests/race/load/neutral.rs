@@ -29,7 +29,7 @@ fn the_trainer_never_hears_of_the_car() -> TestResult {
         for (riders, seed) in [(1, 1), (6, 2), (11, 3)] {
             let of = format!("{riders} riders, gears {with_gears}");
             let mode = rolling(riders, 500, seed)?;
-            let (raced, shelters) = with_its_shelters(&mode, with_gears, 150, |second| {
+            let (raced, shelters) = with_its_shelters(&mode, with_gears, USUAL, 150, |second| {
                 match second {
                     0..15 => Legs::Give(150.0),
                     // As the flag drops, too: that is after some 70 s.
@@ -41,10 +41,55 @@ fn the_trainer_never_hears_of_the_car() -> TestResult {
             let began = status.began.ok_or("no flag")?.as_secs_f64();
             assert!((60.0..90.0).contains(&began), "{began} s, {of}");
             // Alone he would have come much further.
-            let alone = on_an_empty_road(&raced, shelters, flat(5000.0)?.repeating())?;
+            let alone = on_an_empty_road(&raced, USUAL, shelters, flat(5000.0)?.repeating())?;
             let far = |raced: &Raced| snapshot(raced).distance.unwrap_or_default().0;
             assert!(far(&alone) > far(&raced) + 100.0, "{of}");
             assert_eq!(alone.bunch.roads(), raced.bunch.roads(), "{of}");
+        }
+    }
+    Ok(())
+}
+
+/// The same on light flywheels, on a trainer that tells nothing of its speed, on a slope up and down, and for
+/// legs that rest on the way: held behind the car or before a field that stands he gets the orders of an
+/// empty road. Where no speed is told that of his bicycle on the road could stand in for it, and it does not.
+#[test]
+fn no_trainer_hears_of_the_car_on_any_slope() -> TestResult {
+    for with_gears in [true, false] {
+        for flywheel in [5.0, 10.0, 20.0, 62.0] {
+            for told in [Speedometer::Right, Speedometer::Silent] {
+                for slope in [-3.0, 0.0, 4.0] {
+                    let of = format!("gears {with_gears}, {flywheel} kg, {told:?}, {slope} %");
+                    let road = || Course::from_gradients(&[(Metres(8000.0), GradePercent(slope))]);
+                    let preset = Preset {
+                        level: FieldLevel::Easier,
+                        temper: Temper::Mixed,
+                    };
+                    let course = road()?;
+                    let laps = Laps::after_a_roll_out(&course, 1, 500);
+                    let race = preset
+                        .plan(7, &laps, 4)
+                        .resolve(FTP, WEIGHT.into(), &course)?;
+                    let mode = RideMode::race(race, Arc::new(course));
+                    let trainer = (flywheel, told);
+                    let (raced, shelters) = with_its_shelters(
+                        &mode,
+                        with_gears,
+                        trainer,
+                        260,
+                        |second| match second {
+                            0..15 => Legs::Give(150.0),
+                            30..50 => Legs::Rest,
+                            _ => Legs::Give(350.0),
+                        },
+                    )?;
+                    assert!(raced.status()?.began.is_some(), "{of}");
+                    let alone = on_an_empty_road(&raced, trainer, shelters, road()?)?;
+                    let far = |raced: &Raced| snapshot(raced).distance.unwrap_or_default().0;
+                    assert!(far(&alone) > far(&raced) + 50.0, "{of}");
+                    assert_eq!(alone.bunch.roads(), raced.bunch.roads(), "{of}");
+                }
+            }
         }
     }
     Ok(())

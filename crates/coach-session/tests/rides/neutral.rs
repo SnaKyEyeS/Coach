@@ -5,7 +5,7 @@
 use coach_devices::transport::sim::Speedometer;
 
 use super::TELLS;
-use super::play::{Kind, Look, Seen, Trip, play_all, takes, whole};
+use super::play::{Kind, Look, Seen, Trip, judge, play_all, takes, whole};
 
 const FLYWHEELS: [f64; 4] = [5.0, 10.0, 20.0, 62.0];
 const METERS: [(&str, Option<Speedometer>); 3] = [
@@ -210,6 +210,79 @@ fn show_the_starts() {
                     100.0 * without.off,
                 );
             }
+        }
+    }
+}
+
+/// The last 500 m of a lap in two of the worlds, in stretches of 100 m, and the first 500: down a steep hill,
+/// where a roll-out on a loop has to lie.
+const DOWN_TO_THE_LINE: [([f32; 5], f32); 2] = [
+    ([-10.2, -9.7, -8.0, -2.1, 2.1], -0.5),
+    ([-3.3, -10.3, -6.6, 1.4, 2.0], 1.3),
+];
+
+/// Starts on such a loop, with and without the roll-out.
+fn down_a_hill(
+    flywheel: f64,
+    meter: Option<Speedometer>,
+    development: f64,
+    neutral_m: u32,
+) -> Vec<Trip> {
+    let loops = DOWN_TO_THE_LINE.into_iter().map(|(last, first)| {
+        let up = |metres: f64, percent: f32| metres * (f64::from(percent) / 100.0).atan().sin();
+        let end: f64 = last.iter().map(|percent| up(100.0, *percent)).sum();
+        // The rest of the lap closes it.
+        let rest = (-(end + up(500.0, first)) / 4000.0).asin().tan() * 100.0;
+        let mut course = vec![(500.0, first), (4000.0, rest as f32)];
+        course.extend(last.map(|percent| (100.0, percent)));
+        course
+    });
+    loops
+        .flat_map(|course| {
+            let mut trips = starts(flywheel, meter, development, neutral_m, 95.0);
+            for trip in &mut trips {
+                trip.course.clone_from(&course);
+            }
+            trips
+        })
+        .collect()
+}
+
+/// Down such a hill, too, no order in virtual gears is larger than any other start may bring.
+#[test]
+fn a_roll_out_down_a_hill_brings_no_larger_order() {
+    for flywheel in FLYWHEELS {
+        for (name, meter) in METERS {
+            for development in REAL_GEARS {
+                let trips = down_a_hill(flywheel, meter, development, 500);
+                let most = play_all(&trips)
+                    .iter()
+                    .zip(&trips)
+                    .map(|((seen, _), trip)| largest(trip, seen, 0.0, 95.0).0)
+                    .fold(0.0, f64::max);
+                assert!(
+                    most < 65.0,
+                    "{flywheel} kg, speed {name}, {development} m: {most}"
+                );
+            }
+        }
+    }
+}
+
+/// But down a hill a brake teaches no gear. With 34 teeth he pushes against next to nothing for 11 to 25 s of
+/// the roll-out, where the same race from the standstill leaves him without for 1 to 5 s.
+#[test]
+#[ignore = "an open fault: on a loop whose lap ends down a hill the roll-out is a start on a descent"]
+fn a_roll_out_down_a_hill_is_not_against_nothing() {
+    for flywheel in FLYWHEELS {
+        for (name, meter) in METERS {
+            let trips = down_a_hill(flywheel, meter, 5.19, 500);
+            let gone = play_all(&trips)
+                .iter()
+                .zip(&trips)
+                .map(|((seen, _), trip)| judge(trip, seen, 1.0).gone.0)
+                .fold(0.0, f64::max);
+            assert!(gone < 8.0, "{flywheel} kg, speed {name}: {gone:.0} s");
         }
     }
 }

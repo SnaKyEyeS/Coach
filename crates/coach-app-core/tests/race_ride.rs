@@ -1023,3 +1023,106 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     assert!(figure > 5950.0, "{figure}");
     app.close().await;
 }
+
+/// The app dies while the field rolls out, before the line of a loop. The next one offers the race, and
+/// it goes on behind the car from the same place, to the flag and over the line.
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_roll_out_is_carried_on() {
+    let bench = ready(4).await;
+    let app = &bench.app;
+    send(app, json!({"set_race_roll_out": {"metres": 1000}})).await;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(60)).await;
+    let (root, before) = (bench.crashed(), my_race(app));
+    assert!(before.roll_out.is_some() && before.place_m < -300.0);
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+
+    let sim = SimTransport::new(3);
+    let other = App::attach(options(&root, &sim, clock(common::TODAY))).unwrap();
+    let mut launch = other.launched();
+    let state = launch
+        .until(|state| {
+            let ride = state.unfinished.first();
+            let on = ride.and_then(|ride| ride.carrying_on.as_ref());
+            on.is_some_and(|on| on.missing.is_empty())
+        })
+        .await
+        .unwrap();
+    let go_on = serde_json::to_value(&state.unfinished[0].offers[0]).unwrap();
+    assert_eq!(go_on["refused_text"], Value::Null);
+    sim.set_cadence(0.0);
+    send(&other, go_on["command"].clone()).await;
+    let after = my_race(&other);
+    // The last of the journal may not have been on the disk.
+    assert!((after.place_m - before.place_m).abs() < 60.0, "{after:?}");
+    let left_m = after.roll_out.unwrap().left_m;
+    assert!((left_m + after.place_m).abs() < 25.0, "{left_m}");
+    sim.set_cadence(88.0);
+    send(&other, json!({"act": {"action": "resume"}})).await;
+    let racing = until(&other, |race| race.flag.is_some()).await;
+    assert_eq!(racing.roll_out, None);
+    until(&other, |race| race.result.is_some()).await;
+    other.act(RideAction::Save);
+    let mut ride = other.ride();
+    ride.until(|stage| !stage.is_active()).await.unwrap();
+    let raced = area(&other, "ride_review")["ride"]["race"].clone();
+    assert_eq!(raced["is_finished"], true);
+    other.close().await;
+}
+
+/// He ends the ride while the field still rolls out: it is kept, as a race that nobody has finished.
+#[tokio::test(start_paused = true)]
+async fn a_race_that_never_began_is_kept() {
+    let bench = ready(4).await;
+    let app = &bench.app;
+    send(app, json!({"set_race_roll_out": {"metres": 1000}})).await;
+    send(app, json!("start_ride")).await;
+    bench.ride_for(Duration::from_secs(90)).await;
+    assert!(my_race(app).roll_out.is_some());
+    app.act(RideAction::Save);
+    bench.end().await;
+    let review = area(app, "ride_review")["ride"].clone();
+    let raced = &review["race"];
+    assert_eq!(raced["about_text"], "Race, not finished");
+    assert_eq!(raced["race"]["events"], json!([]));
+    let lines = raced["race"]["result"].as_array().unwrap();
+    assert!(lines.iter().all(|line| line["time"] == Value::Null));
+    assert!(review["figures"]["distance_m"].as_f64().unwrap() > 300.0);
+    app.close().await;
+}
+
+/// Round a small loop with a hill, whose lap is shorter than the roll-out: whatever is told of the road
+/// before the line is a number, and the graph holds him.
+#[tokio::test(start_paused = true)]
+async fn a_roll_out_longer_than_the_lap_is_told_in_numbers() {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_oval(&worlds, 20.0);
+        options.worlds = Some(worlds);
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let app = &bench.app;
+    prepare(app, 3).await;
+    let oval = json!({"choose_route": {"world_id": "oval", "route_id": "main"}});
+    send(app, oval).await;
+    send(app, json!({"set_race_laps": {"laps": 2}})).await;
+    send(app, json!({"set_race_roll_out": {"metres": 2000}})).await;
+    send(app, json!("start_ride")).await;
+    let mut seconds = 0;
+    while my_race(app).roll_out.is_some() {
+        seconds += 1;
+        bench.ride_for(Duration::from_secs(seconds)).await;
+        let (ride, now) = (live(app), my_race(app));
+        let (road, graph) = (ride.road.unwrap(), ride.graph.unwrap());
+        assert!((0.0..=1.0).contains(&road.position), "{}", road.position);
+        assert!((-0.1..=20.1).contains(&road.altitude_m), "{road:?}");
+        assert!(graph.from <= now.place_m + 1.0 && now.place_m <= graph.to + 1.0);
+        assert!(seconds < 900);
+    }
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+}

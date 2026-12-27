@@ -2,13 +2,13 @@
 
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::gears::GearsConfig;
-use coach_core::gears::sim::RoadPlantConfig;
+use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
 use coach_core::road_load::PlayedShelter;
 use coach_core::trainer::TrainerFigures;
 
 mod neutral;
 
-use super::super::shelter::{A_SECOND, Bunch, ONE_ORDER, power_at};
+use super::super::shelter::{A_SECOND, Bunch, ONE_ORDER, Speedometer, power_at};
 use super::*;
 
 /// What he does with his legs for a second.
@@ -81,6 +81,16 @@ impl Raced {
             seconds: Vec::new(),
             gave: Vec::new(),
         })
+    }
+
+    /// Before he sets off.
+    fn stands_on(&mut self, (flywheel, speedometer): Trainer) {
+        let config = RoadPlantConfig {
+            flywheel,
+            ..plant()
+        };
+        self.bunch.plant = RoadPlant::new(config, Rpm(85.0));
+        self.bunch.speedometer = speedometer;
     }
 
     fn status(&self) -> Outcome<Arc<RaceStatus>> {
@@ -523,8 +533,18 @@ fn a_race_is_the_same_again_on_a_road_and_on_a_lane() -> TestResult {
 /// A race as it was ridden, and the shelter he had at each moment of it.
 type Helped = (Raced, Vec<(f64, f64)>);
 
-/// The same legs on this road without anybody else, with the same shelters played to them.
-fn on_an_empty_road(raced: &Raced, mut shelters: Vec<(f64, f64)>, road: Course) -> Outcome<Raced> {
+/// Another trainer than the usual one: its flywheel, and what it says of its speed.
+type Trainer = (f64, Speedometer);
+const USUAL: Trainer = (62.0, Speedometer::Right);
+
+/// The same legs on this road and this trainer without anybody else, with the same shelters played to
+/// them.
+fn on_an_empty_road(
+    raced: &Raced,
+    trainer: Trainer,
+    mut shelters: Vec<(f64, f64)>,
+    road: Course,
+) -> Outcome<Raced> {
     shelters.dedup_by_key(|(at, _)| at.to_bits());
     let empty = RideConfig {
         shelter: PlayedShelter::new(shelters),
@@ -538,6 +558,7 @@ fn on_an_empty_road(raced: &Raced, mut shelters: Vec<(f64, f64)>, road: Course) 
         seconds: Vec::new(),
         gave: Vec::new(),
     };
+    alone.stands_on(trainer);
     for watts in &raced.gave {
         alone.shift();
         alone.give(*watts);
@@ -549,10 +570,12 @@ fn on_an_empty_road(raced: &Raced, mut shelters: Vec<(f64, f64)>, road: Course) 
 fn with_its_shelters(
     mode: &RideMode,
     with_gears: bool,
+    trainer: Trainer,
     seconds: u32,
     legs: impl Fn(u32) -> Legs,
 ) -> Outcome<Helped> {
     let mut raced = Raced::start(mode, with_gears, 21)?;
+    raced.stands_on(trainer);
     let mut shelters = Vec::new();
     for second in 0..seconds {
         let legs = legs(second);
@@ -579,7 +602,7 @@ fn with_its_shelters(
 /// A race ridden with rests, the shelters he had in it, if the race helped him much.
 fn much_helped(seed: u32, with_gears: bool) -> Outcome<Option<Helped>> {
     let mode = race(flat(4000.0)?, 1, 6, seed)?;
-    let (raced, shelters) = with_its_shelters(&mode, with_gears, 300, |second| {
+    let (raced, shelters) = with_its_shelters(&mode, with_gears, USUAL, 300, |second| {
         if second % 80 > 74 {
             Legs::Rest
         } else {
@@ -612,7 +635,7 @@ fn the_trainer_never_hears_of_the_help() -> TestResult {
             }
         }
         let (raced, shelters) = helped.ok_or("no race of eight helped him much")?;
-        let alone = on_an_empty_road(&raced, shelters, flat(4000.0)?)?;
+        let alone = on_an_empty_road(&raced, USUAL, shelters, flat(4000.0)?)?;
         let (ours, theirs) = (alone.bunch.roads(), raced.bunch.roads());
         assert_eq!(ours.len(), theirs.len());
         assert_eq!(ours, theirs);

@@ -10,6 +10,8 @@ use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, St
 use crate::race::presets::{FieldLevel, Preset, Temper};
 use crate::race::shelter::BICYCLE_LENGTH;
 
+mod reviewed;
+
 const TENTH: Duration = STEP;
 /// Whoever is no further behind the last of the others than this has not been dropped, in metres.
 const TOGETHER: f64 = 5.0;
