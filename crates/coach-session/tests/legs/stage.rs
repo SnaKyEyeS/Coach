@@ -260,6 +260,9 @@ pub async fn play(scene: &Scene) -> Result<Seen, Failure> {
     if !is_steady {
         sim.set_cadence(0.0);
     }
+    if scene.opening == Opening::FromAStandstill {
+        tokio::time::sleep(Duration::from_secs(300)).await;
+    }
     if scene.opening == Opening::TakenBeforeTheSession {
         take(&sim, true);
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -293,7 +296,7 @@ pub async fn play(scene: &Scene) -> Result<Seen, Failure> {
                 stage.act(&Do::Take { says: true });
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
-            Opening::Steady | Opening::JustBegun => {}
+            Opening::Steady | Opening::JustBegun | Opening::FromAStandstill => {}
         }
         stage.begun = Instant::now();
         stage.act(&Do::Press(RideCommand::Start));

@@ -605,11 +605,15 @@ impl VirtualGears {
         });
         // Where nothing holds him yet a light wheel is much faster within a second, and what an order brings is
         // more by then. So one that has shown to be light is reckoned on until the next order, and not only until
-        // this one is there.
+        // this one is there. But it may be lighter than it has shown: who has just begun again may have it as fast as
+        // he ever turns.
         let watts = self.legs.may_give(now);
+        let turns = self.legs.may_turn(Rpm(START_CADENCE as f32), now);
+        let by_cadence = turns.map_or(0.0, |rpm| self.wheel_speed(rpm) - runs);
         let gains = self.flywheel.lighter().map_or(0.0, |flywheel| {
             let force = |speed: f64| had.force(speed);
-            self.wheel.can_gain(runs, watts, force, flywheel, now)
+            let by_energy = self.wheel.can_gain(runs, watts, force, flywheel, now);
+            by_energy.max(by_cadence)
         });
         let gains = gains.max(changes);
         let by_legs = self.development.unsure();

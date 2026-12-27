@@ -8,7 +8,7 @@
 //! unseen.
 //!
 //! ```text
-//! cargo test -p coach-session --test legs                          # every pair of events once
+//! cargo test -p coach-session --test legs                          # every pair of events once, and stops
 //! cargo test -p coach-session --test legs -- --ignored --nocapture # ten times, and 200 long rides
 //! LEGS_TABLE=1 ... -- --nocapture                                  # the worst of every cell
 //! LEGS_SCENE=1234 ... every_event_after -- --nocapture             # one scene, step by step
@@ -32,9 +32,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use coach_session::RideCommand::{Pause, Resume};
 use judge::{Verdict, judge};
 use scene::{
-    Do, Event, Kind, RIDERS, Rider, Scene, TRAINERS, Tells, USUAL_DEVELOPMENT, long_rides, scenes,
+    Do, Event, Kind, Opening, PHASES, RIDERS, Rider, Scene, TRAINERS, Tells, Trainer,
+    USUAL_DEVELOPMENT, long_rides, scenes,
 };
 
 /// So many scenes are played side by side.
@@ -50,6 +52,8 @@ struct Limits {
     /// are not counted. The bound means 60 and 120; the rest is what the wheel gains between two readings.
     blow: f64,
     second: f64,
+    /// Watts that one order comes to until the next one is there, by what the wheel has gained meanwhile.
+    later: f64,
     /// Watts over 60 at once and 60 more a second, at the slowest speed that the wheel had within the
     /// last moment. That is what the app could have known better, however light the wheel is, so there is
     /// one narrow limit for nearly all.
@@ -68,6 +72,7 @@ impl Limits {
         Self {
             blow: self.blow.max(other.blow),
             second: self.second.max(other.second),
+            later: self.later.max(other.later),
             over: self.over.max(other.over),
             beyond: self.beyond.max(other.beyond),
             back: self.back.min(other.back),
@@ -80,6 +85,7 @@ impl Limits {
 const USUAL: Limits = Limits {
     blow: 75.0,
     second: 125.0,
+    later: 90.0,
     over: 10.0,
     beyond: 20.0,
     back: 0.85,
@@ -105,6 +111,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 120.0,
             second: 170.0,
+            later: 145.0,
             ..USUAL
         },
     },
@@ -130,7 +137,9 @@ const WIDER: &[Wider] = &[
         why: "A flywheel of 5 or 10 kg gains some m/s between two readings, when he sprints or when nobody has \
               told his cadence. He may keep some percent less of a small load (0.82). A wheel that \
               is known to be light is reckoned on until the next order, but nobody can know that he sprints: \
-              201 W at 10 kg, once in 38,491 scenes.",
+              201 W at 10 kg, once in 38,491 scenes. Until the next order it is more wherever its weight is \
+              not known yet, or his cadence is told wrong or not at all: 475 W, before it was learned and \
+              since. For who starts from a standstill and stops there is a test of its own.",
         when: |scene| scene.trainer.flywheel <= 10.0,
         limits: Limits {
             back: 0.8,
@@ -138,6 +147,7 @@ const WIDER: &[Wider] = &[
             gone: 10.0,
             blow: 240.0,
             second: 240.0,
+            later: 480.0,
             ..USUAL
         },
     },
@@ -151,6 +161,7 @@ const WIDER: &[Wider] = &[
             beyond: 25.0,
             blow: 250.0,
             second: 280.0,
+            later: 370.0,
             over: 50.0,
             ..USUAL
         },
@@ -236,6 +247,7 @@ const WIDER: &[Wider] = &[
             back: 0.7,
             blow: 160.0,
             second: 180.0,
+            later: 145.0,
             over: 100.0,
             beyond: 130.0,
             gone: 33.0,
@@ -262,6 +274,7 @@ const WIDER: &[Wider] = &[
             over: 25.0,
             blow: 90.0,
             second: 175.0,
+            later: 95.0,
             gone: 27.0,
             ..USUAL
         },
@@ -273,6 +286,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 280.0,
             second: 300.0,
+            later: 265.0,
             over: 90.0,
             ..USUAL
         },
@@ -284,6 +298,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 280.0,
             second: 345.0,
+            later: 310.0,
             over: 140.0,
             gone: 35.0,
             ..USUAL
@@ -306,6 +321,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 340.0,
             second: 340.0,
+            later: 110.0,
             over: 180.0,
             beyond: 440.0,
             gone: 60.0,
@@ -318,6 +334,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 880.0,
             second: 880.0,
+            later: 880.0,
             over: 290.0,
             ..USUAL
         },
@@ -329,6 +346,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 870.0,
             second: 1150.0,
+            later: 1300.0,
             over: 740.0,
             beyond: 1150.0,
             gone: 68.0,
@@ -345,6 +363,7 @@ const WIDER: &[Wider] = &[
         limits: Limits {
             blow: 2100.0,
             second: 2100.0,
+            later: 1950.0,
             over: 1200.0,
             beyond: 1300.0,
             back: 0.0,
@@ -424,6 +443,7 @@ fn broken(scene: &Scene, verdict: &Verdict) -> Vec<String> {
     let Verdict {
         blow,
         second,
+        later,
         over,
         gone,
         beyond,
@@ -444,6 +464,13 @@ fn broken(scene: &Scene, verdict: &Verdict) -> Vec<String> {
     check(
         second.much <= limits.second,
         format!("{:.0} W within a second at {:.2} s", second.much, second.at),
+    );
+    check(
+        later.much <= limits.later,
+        format!(
+            "{:.0} W until the next order, of the one at {:.2} s",
+            later.much, later.at
+        ),
     );
     check(
         gone.much <= limits.gone,
@@ -559,6 +586,103 @@ fn many_long_rides_over_hills() {
     if !is_shown(&scenes, "LEGS_RIDE") {
         check(&scenes);
     }
+}
+
+// ---- A stop, and on again -------------------------------------------------------------------------
+
+/// Such stops of a person in one gear, up a hill, on the level and down one, after so many seconds of riding.
+fn stops(flywheel: f64, tells: Tells, opening: Opening) -> Vec<Scene> {
+    let trainer = Trainer {
+        name: "a trainer",
+        tells,
+        flywheel,
+    };
+    let mut scenes = Vec::new();
+    for slope in [4.0, 0.0, -2.0, -3.0, -4.0, -6.0] {
+        for (gears, watts) in [(0, 280.0), (4, 350.0)] {
+            for (long, rides) in [(8.0, 50.0), (60.0, 20.0), (60.0, 50.0)] {
+                for phase in PHASES {
+                    let timeline = vec![
+                        (0.0, Do::Press(Pause)),
+                        (0.0, Do::Rest),
+                        (long, Do::Press(Resume)),
+                        (long + 0.5 * phase, Do::Ride),
+                    ];
+                    scenes.push(Scene {
+                        rider: Rider {
+                            is_a_person: true,
+                            ..rider(watts, Some(gears))
+                        },
+                        trainer,
+                        opening,
+                        first: Event {
+                            name: "a stop",
+                            timeline,
+                        },
+                        after_the_road: rides,
+                        phase,
+                        rides_on: 10.0,
+                        ..Scene::quiet(Kind::Virtual, (slope, slope))
+                    });
+                }
+            }
+        }
+    }
+    scenes
+}
+
+/// Plays such stops on every one of these trainers, and says of each what an order comes to at most until the next
+/// one. None may be over the limit.
+fn no_blow_after_stops(trainers: &[(f64, Tells)], opening: Opening) {
+    let mut bad = Vec::new();
+    for &(flywheel, tells) in trainers {
+        let scenes = stops(flywheel, tells, opening);
+        let verdicts = play_all(&scenes);
+        let later = |verdict: &Verdict| verdict.later.much;
+        let over = verdicts.iter().filter(|v| later(v) > USUAL.later).count();
+        let all = scenes.iter().zip(&verdicts);
+        let (scene, worst) = all
+            .max_by(|a, b| later(a.1).total_cmp(&later(b.1)))
+            .unwrap();
+        let of = format!(
+            "{flywheel} kg, {tells:?}: {over} of {} over; {:.0} W, the order at {:.1} s, {} %, {} s of a stop after {} s, {}",
+            scenes.len(),
+            later(worst),
+            worst.later.at,
+            scene.road.0,
+            scene.first.timeline[2].0,
+            scene.after_the_road,
+            scene.phase
+        );
+        println!("{of}");
+        if over > 0 {
+            bad.push(of);
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **He stops and goes on, from a standstill to a standstill.** A light wheel is ten times as fast within the second
+/// of his first order as it was told when that was worked out, and the wind of a hard gear down a hill is nothing at
+/// the first of these speeds and all of the load at the other. When the wheel that stood was first believed, and
+/// taken for half of what one start had shown, 56 of 720 such stops on 4 to 7 kg were over the limit: 272 W on 4 kg,
+/// 202 on 5, 156 on 6 and 157 on 7.
+#[test]
+fn going_on_after_a_stop_is_no_blow() {
+    let true_ones = [62.0, 20.0, 10.0, 7.0, 6.0, 5.0, 4.0].map(|kg| (kg, Tells::Its));
+    let late_ones = [20.0, 7.0, 5.0].map(|kg| (kg, Tells::Late(1)));
+    no_blow_after_stops(&true_ones, Opening::FromAStandstill);
+    no_blow_after_stops(&late_ones, Opening::FromAStandstill);
+}
+
+/// The same where the wheel was turning before the ride began, and he never set it off since: nothing has shown yet
+/// what it weighs, and the first stop is met as if it had 62 kg. As it was before any weight was learned.
+#[test]
+#[ignore = "open: 178 W until the next order on 4 kg, 146 on 6, 96 on 10; 189 on 14 kg told a second late"]
+fn going_on_after_the_first_stop_is_no_blow_before_the_weight_is_known() {
+    let all = [Tells::Its, Tells::Late(1)]
+        .map(|tells| [20.0, 14.0, 10.0, 7.0, 6.0, 5.0, 4.0].map(|kg| (kg, tells)));
+    no_blow_after_stops(all.as_flattened(), Opening::JustBegun);
 }
 
 // ---- What has been found before --------------------------------------------------------------
@@ -918,6 +1042,14 @@ fn show(scenes: &[Scene], verdicts: &[Verdict]) {
     top("Watts beyond the road", 12, 10.0, &|_, v| {
         Some(v.beyond.much)
     });
+    for trainer in TRAINERS {
+        for (gears, of) in [(true, "virtual gears"), (false, "real")] {
+            let name = format!("Watts until the next order, {of}, {}", trainer.name);
+            top(&name, 4, 60.0, &|s, v| {
+                (s.trainer == trainer && s.kind.has_gears() == gears).then_some(v.later.much)
+            });
+        }
+    }
     let missing = |v: &Verdict| 100.0 - 100.0 * v.back;
     top(
         "Percent of the load not back in the end",

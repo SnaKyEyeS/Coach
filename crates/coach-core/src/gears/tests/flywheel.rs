@@ -216,3 +216,53 @@ fn a_wheel_that_is_pushed_does_not_run_out() {
     let gears = told(light, &[7.5, 6.0, 4.5]);
     assert_eq!(gears.wheel.believed(Instant(63_000)), None);
 }
+
+/// A minute down a hill in the hardest gear, a stop, and his first turn: the trainer says 1.7 m/s, and the wind of
+/// that gear is next to nothing at this speed. **Whatever his wheel has shown to weigh at most, it may be lighter
+/// still**: the order brings no more than any other at every speed that he can have until the next one, up to that of
+/// his legs. By half of a loose bound it was all of the road, 265 W a second later.
+#[test]
+fn a_first_turn_after_a_stop_brings_no_more_than_any_order_however_light_the_wheel() {
+    let on = |is_light| Riding {
+        load: alone(-4.0),
+        is_light,
+        is_pending: false,
+    };
+    for most in [3.0, 6.0, 17.0, 40.0, 61.0] {
+        let config = GearsConfig::default();
+        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
+        gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(0));
+        gears.shift(30);
+        // One that stops within three seconds, whatever it is taken for after that.
+        gears.flywheel = Flywheel::shown(&trainer(), 6.0);
+        let rides = (1..60).map(|second| (second, 85.0, 200, 10.6));
+        let stops = [(60, 0.0, 0, 7.0), (61, 0.0, 0, 3.0), (62, 0.0, 0, 0.0)];
+        let stands = (63..120).map(|second| (second, 0.0, 0, 0.0));
+        for (second, rpm, watts, speed) in rides.chain(stops).chain(stands) {
+            let at = Instant(second * 1000);
+            gears.cadence(Rpm(rpm), at);
+            gears.effort(Watts(watts), at);
+            gears.trainer_speed(MetresPerSecond(speed), at);
+            gears.road(on(watts == 0), at);
+            gears.road_taken();
+        }
+        assert!(gears.wheel.stands(Instant(119_500)), "{most} kg");
+        gears.flywheel = Flywheel::shown(&trainer(), most);
+        let before = gears.asked;
+        let at = Instant(120_000);
+        gears.cadence(Rpm(14.0), at);
+        gears.effort(Watts(110), at);
+        gears.trainer_speed(MetresPerSecond(1.7), at);
+        let order = gears.road(on(false), at);
+        // As fast as he turned before, and a tenth more.
+        for tenth in 0..=117 {
+            let speed = 0.1 * f64::from(tenth);
+            let more = force(&order, speed, 80.0) - force(&before, speed, 80.0);
+            let watts = more * speed.max(SLOW);
+            assert!(
+                watts < AT_ONCE + 5.0,
+                "{most} kg, {speed:.1} m/s: {watts:.0} W"
+            );
+        }
+    }
+}

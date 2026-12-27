@@ -201,6 +201,8 @@ const DRIVES: f64 = 0.25;
 pub(crate) const DRIVES_WITH: f64 = 50.0;
 /// Who gives less than so many watts only turns the cranks along, and may push again at any moment.
 const WORKS_WITH: f64 = 25.0;
+/// Who begins again may turn so many times as fast as he has turned lately, at most: nothing holds him yet.
+const OVERSHOOTS: f32 = 1.1;
 
 /// Whether legs that give this power drive a wheel whose road takes so many watts.
 #[must_use]
@@ -230,12 +232,17 @@ pub struct Legs {
     let_go: Option<Instant>,
     /// What they gave in the last five minutes when they had pushed for some seconds.
     gave: Vec<(Watts, Instant)>,
+    /// And how fast they turned.
+    turned: Vec<(f32, Instant)>,
 }
 
 impl Legs {
     /// The cadence that counts.
     pub fn turn(&mut self, rpm: Rpm, at: Instant) {
         self.turning.tell(rpm.0, at);
+        self.turned.push((rpm.0, at));
+        self.turned
+            .retain(|(_, then)| at.millis_since(*then) <= USUALLY_MS);
         self.look(at);
     }
 
@@ -358,6 +365,24 @@ impl Legs {
         }
         let gave = self.gave.iter().map(|(watts, _)| watts.as_f64());
         gave.fold(gives, f64::max)
+    }
+
+    /// The cadence that they may have by the time of the next order, if they rest, only turn along or have only just
+    /// begun to push: a little more than the fastest of the last five minutes, and than a usual one in any case.
+    ///
+    /// Before they push nothing holds them, and no bound on the energy says how fast the wheel is a second later. It
+    /// hangs on how light the wheel is and on what he gives in his first turns, and of both only the wrong side is
+    /// known: the wheel weighs *at most* so much, and the first second of a start is told as an average with the rest.
+    /// But whatever the wheel, no legs take it further than they turn.
+    #[must_use]
+    pub fn may_turn(&self, usual: Rpm, now: Instant) -> Option<Rpm> {
+        if self.have_pushed(now) {
+            return None;
+        }
+        // A single reading may be wrong.
+        let turned = self.turned.windows(2).map(|two| two[0].0.min(two[1].0));
+        let fastest = turned.fold(usual.0, f32::max);
+        Some(Rpm(fastest * OVERSHOOTS))
     }
 
     /// Whether they did at that moment what they do now: push, only turn along, or rest.
@@ -1441,6 +1466,40 @@ mod tests {
             }
             assert_eq!(gives(to, 0).to_bits(), gave.to_bits());
         }
+    }
+
+    /// Who begins again may have the wheel at any cadence that he had lately, and a little beyond, until he has
+    /// worked for some seconds. One wrong reading is no cadence that he had.
+    #[test]
+    fn who_begins_again_may_turn_as_fast_as_he_did() {
+        let usual = Rpm(85.0);
+        let mut legs = Legs::default();
+        let mut turns = |second: u64, watts: i16, rpm: f32| {
+            let at = Instant(second * 1000);
+            legs.turn(Rpm(rpm), at);
+            legs.push(Watts(watts), at);
+            let found = legs.may_turn(usual, Instant(second * 1000 + 100));
+            found.map(|rpm| rpm.0.round())
+        };
+        // Nothing is known of him yet.
+        assert_eq!(turns(0, 0, 0.0), Some(94.0));
+        assert_eq!(turns(1, 120, 60.0), Some(94.0));
+        assert_eq!(turns(2, 200, 100.0), Some(94.0));
+        assert_eq!(turns(3, 200, 100.0), Some(110.0));
+        assert_eq!(turns(4, 200, 100.0), None);
+        assert_eq!(turns(5, 200, 220.0), None);
+        assert_eq!(turns(6, 200, 90.0), None);
+        // He rests, turns along, and has just begun.
+        for (second, watts, rpm) in [(7, 0, 0.0), (8, 10, 70.0), (9, 90, 14.0), (10, 90, 90.0)] {
+            assert_eq!(turns(second, watts, rpm), Some(110.0), "{second}");
+        }
+        turns(11, 90, 90.0);
+        assert_eq!(turns(12, 90, 90.0), None);
+        // After more than five minutes it is what he has turned with since.
+        for second in 13..330 {
+            turns(second, 90, 80.0);
+        }
+        assert_eq!(turns(330, 0, 0.0), Some(94.0));
     }
 
     /// A trainer that has never told a speed above zero has not told that its wheel stands.

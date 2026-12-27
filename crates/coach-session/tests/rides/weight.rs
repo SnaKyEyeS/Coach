@@ -1,6 +1,6 @@
 //! The weight of the flywheel, learned: rides of the independent review of `60b9c8a`, 2026-12-27. A wheel that has
-//! stood is believed, and he goes on down a hill; and a usual wheel that seems light because a sensor is off. What
-//! is not cured is ignored, with its figure beside that of the same ride before the weight was learned.
+//! stood is believed, and he goes on down a hill; and a usual wheel that seems light because a sensor is off. And
+//! that the trainer that was measured is told what it was told before any weight was learned.
 
 use coach_core::sample::Capability::Power;
 use coach_devices::transport::sim::{PEDALS, Speedometer};
@@ -54,16 +54,16 @@ fn going_on_down_a_hill_is_no_blow_on_a_usual_flywheel() {
     }
 }
 
-/// On 4 to 7 kg it is not. His first turn is told as 1 or 2 m/s, and by the weight that the wheel is taken for, half
-/// of what one start has shown, all of the road may come at once. The wheel is lighter still: a second later it
-/// has five times that speed, and the wind of a hard gear down a hill is there from one turn to the next. Before the
-/// weight was learned the zeros of that wheel were not believed, and it was 60 W, after 10 s without a load.
+/// Nor on the lightest. His first turn is told as 1 or 2 m/s, and by the weight that the wheel is taken for, half
+/// of what one start has shown, all of the road could come at once. But the wheel may be lighter still: a second later
+/// it had five times that speed, and the wind of a hard gear down a hill was there from one turn to the next, 197 W on
+/// 5 kg in these rides and up to 362 W on 4 kg in others. Since then who has just begun again is taken for one who
+/// may turn as fast as he ever does by the time of the next order.
 #[test]
-#[ignore = "open: 197 W a second later on 5 kg in these rides, for 60 before; in 450 others 245, 177 on 6 kg, 156 on 7"]
 fn going_on_down_a_hill_is_no_blow_on_the_lightest_flywheel() {
-    for flywheel in [5.0, 6.0, 7.0] {
+    for flywheel in [4.0, 5.0, 6.0, 7.0] {
         let most = most_after_the_stop(flywheel);
-        assert!(most < 100.0, "{flywheel} kg: {most:.0} W");
+        assert!(most < 80.0, "{flywheel} kg: {most:.0} W");
     }
 }
 
@@ -100,4 +100,46 @@ fn a_usual_flywheel_that_seems_light_is_no_blow() {
         let worst = worst(&trips, 0.0);
         assert!(worst.one.0 < 85.0, "{name}: {worst}");
     }
+}
+
+/// **The trainer that was measured is told what it was told before a weight was learned**, order for order in value
+/// and in time, whether its speed is told, late, too low or not at all: an hour and a half over hills, and stops
+/// down them. These numbers were made by the code of before (`724703e`). Whoever changes on purpose what a road in
+/// virtual gears tells a trainer makes them anew. On one kind of computer only, for the functions of another round
+/// otherwise.
+#[test]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn the_measured_trainer_is_told_what_it_was_told_before() {
+    const EXPECTED: [u64; 5] = [
+        0xa1f5_3d35_d1e3_3d27,
+        0x2047_83bd_030b_18c2,
+        0x0e57_871f_31c6_1d61,
+        0xfc07_ab9f_d90a_5aac,
+        0x75be_6683_3e17_b54e,
+    ];
+    let meters = [
+        TELLS,
+        Some(Speedometer::Late(1)),
+        Some(Speedometer::Late(2)),
+        Some(Speedometer::Times(0.6)),
+        None,
+    ];
+    let prints = meters.map(|meter| {
+        let hills = (700..710).map(|seed| over_hills(seed, Kind::Virtual, 62.0));
+        let stops = [8.0, 60.0].map(|long| stops_down_a_hill(62.0, long));
+        let mut trips: Vec<Trip> = hills.chain(stops.concat().into_iter().step_by(7)).collect();
+        for trip in &mut trips {
+            trip.meter = meter;
+        }
+        let mut print = 0xcbf2_9ce4_8422_2325_u64;
+        for (seen, _) in play_all(&trips) {
+            for (at, load, _) in seen.loads {
+                for byte in format!("{at:.3} {load:?}").bytes() {
+                    print = (print ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        print
+    });
+    assert_eq!(prints, EXPECTED, "{prints:#x?}");
 }
