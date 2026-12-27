@@ -1006,3 +1006,6 @@ mod tests {
         assert_eq!(digest, 0xeae6_314a_df2f_8d58);
     }
 }
+
+#[cfg(test)]
+mod reference_figures;
