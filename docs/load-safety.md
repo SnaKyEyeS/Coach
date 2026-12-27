@@ -152,7 +152,8 @@ Each with its figure in the table `WIDER` of the matrix.
   for as long as the descent lasts (on -4 %: 92 to 180 s with 34 teeth, and not within three
   minutes with 30). Stating the gear on the trainer (`Bike::on_trainer`) would end it; no
   screen sets it yet (next point).
-- **Stating the gear on the trainer is not on the screen** (issue 26). The core takes it
+- **Stating the gear on the trainer is not on the screen, and is shelved** (the owner,
+  26.12: what can be learned is not asked of the rider). The core takes it
   (`set_trainer_gear`, `protocol.md`; the development command `coach host send` can send it),
   the interface does not offer it, so it is learned while riding. A second independent review,
   **all of it simulated**, found:
@@ -175,9 +176,9 @@ Each with its figure in the table `WIDER` of the matrix.
     with no speed told, up to 275 W (63); a trainer that tells 0.6 of its speed, 521 W (57; no
     such trainer is known). And a climb in the hardest gear can stay 1.4 times too heavy (10 kg,
     no speed told: 234 s of 260).
-  - *To come before it is on the screen*: the review's two cures (A: until a told speed has
-    borne the gear out, the wheel is reckoned with no less than the gear assumed with nothing
-    stated; B: the brake is learned from 30 rpm on, also while slow legs are spared), a
+  - *Should it ever come to the screen*: first the review's two cures (A: until a told speed
+    has borne the gear out, the wheel is reckoned with no less than the gear assumed with
+    nothing stated; B: the brake is learned from 30 rpm on, also while slow legs are spared), a
     decision on clipping in, and a third review.
 - **A trainer that tells no speed**: its real gear is known to some 15 % only, by his power; up
   to 160 W in one order (13 of 7,466 scenes above 100); after a pause it is 4 to 8 s until he has
