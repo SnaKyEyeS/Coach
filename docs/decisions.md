@@ -439,3 +439,6 @@ Append here: date, author, decision, why.
     ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
   - The road graph marks the three places where they truly are on the course, so on a race of
     several laps the finish and the flamme rouge come into it in the last lap only.
+- 27.12, engineering: in the gears' pop-up a row of teeth is given once, as a single text field
+  is. A row that the core refused is sent again only when it has been changed, by neither Enter
+  nor leaving its fields; a command that no core heard is not a refusal and can be given again.
