@@ -466,6 +466,9 @@ Append here: date, author, decision, why.
     ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
   - The road graph marks the three places where they truly are on the course, so on a race of
     several laps the finish and the flamme rouge come into it in the last lap only.
+- 27.12, engineering: in the gears' pop-up a row of teeth is given once, as a single text field
+  is. A row that the core refused is sent again only when it has been changed, by neither Enter
+  nor leaving its fields; a command that no core heard is not a refusal and can be given again.
 - 27.12, owner: the lead car is one model per world, with a roof sign that reads RACE and nothing
   else on the roof: no bicycles, flag, brand or name. At the flag it drives off ahead. The pace is
   a slim bar where the bar of the shelter stands.

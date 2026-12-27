@@ -572,6 +572,13 @@ async fn an_anchor_that_is_no_place_costs_the_place_and_not_the_world() {
     bench.app.close().await;
 }
 
+/// How often a place of the Round Hill is come to in `ridden` metres of a recording, the first
+/// time `first` metres into it. Not the place's metres along the road: the recording begins
+/// a little way down that.
+fn times_reached(first: f64, ridden: f64) -> usize {
+    ((ridden - first) / 942.0).floor() as usize + 1
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_places_of_every_lap_are_named() {
     let bench = ready().await;
@@ -584,12 +591,12 @@ async fn the_places_of_every_lap_are_named() {
     let preview = post(&bench)["preview"].clone();
     let ridden = preview["length_m"].as_f64().unwrap();
     let landmarks = preview["landmarks"].as_array().unwrap();
-    let laps = ((ridden - 470.0) / 942.0).floor() as usize + 1;
+    let first = landmarks[0]["at_m"].as_f64().unwrap();
+    let laps = times_reached(first, ridden);
     assert!(laps >= 2, "{ridden}");
-    assert_eq!(landmarks.len(), laps, "{landmarks:?}");
+    assert_eq!(landmarks.len(), laps, "{ridden}: {landmarks:?}");
     let at = landmarks[1]["at_m"].as_f64().unwrap();
     // A lap apart, and counted from where the recording begins: the end of its first second.
-    let first = landmarks[0]["at_m"].as_f64().unwrap();
     assert!((465.0..470.0).contains(&first), "{first}");
     assert!((at - first - 942.0).abs() < 0.1, "{at}");
     // The hill is coloured in each of them.
@@ -600,5 +607,46 @@ async fn the_places_of_every_lap_are_named() {
             .any(|band| band["from"].as_f64().unwrap() > share)
     };
     assert!(after(942.0 / ridden), "{bands:?}");
+    bench.app.close().await;
+}
+
+/// The length ridden ends a hair before or after the third coming to a place: the case in which
+/// counting from the start of the road, not of the recording, gives one too few.
+#[tokio::test(start_paused = true)]
+async fn a_place_at_the_edge_of_what_was_ridden_is_named_if_he_came_to_it() {
+    let bench = ready().await;
+    let place = json!({"choose_place": {"place": {"world": "round_hill"}}});
+    send(&bench, &place).await.unwrap();
+    let id = ride(&bench, 330).await;
+    let prepare = json!({"prepare_strava_post": {"ride_id": id}});
+    let file = bench.root.path().join("worlds/round_hill/world.json");
+    let good = std::fs::read_to_string(&file).unwrap();
+    // The same ride made ready with the top `at_m` along the road: its length and its marks.
+    let with_top_at = async |at_m: f64| {
+        let moved = good.replace(r#""at_m": 470"#, &format!(r#""at_m": {at_m}"#));
+        assert_ne!(moved, good);
+        std::fs::write(&file, moved).unwrap();
+        bench.app.reload_worlds().await.unwrap();
+        send(&bench, &prepare).await.unwrap();
+        let preview = post(&bench)["preview"].clone();
+        let marks = preview["landmarks"].as_array().unwrap().iter();
+        let marks: Vec<f64> = marks.map(|mark| mark["at_m"].as_f64().unwrap()).collect();
+        (preview["length_m"].as_f64().unwrap(), marks)
+    };
+    let (ridden, marks) = with_top_at(469.0).await;
+    // How far down the road the recording begins.
+    let begins = 469.0 - marks[0];
+    assert!(begins > 0.5, "{begins}");
+    // The place along the road that the recording ends at, two laps on.
+    let end = ridden + begins - 2.0 * 942.0;
+    for (at_m, times) in [(end - begins / 2.0, 3), (end + begins / 2.0, 2)] {
+        let (ridden, marks) = with_top_at(at_m).await;
+        assert_eq!(marks.len(), times, "{at_m} {ridden}: {marks:?}");
+        assert_eq!(
+            times_reached(marks[0], ridden),
+            times,
+            "{at_m} {ridden}: {marks:?}"
+        );
+    }
     bench.app.close().await;
 }
