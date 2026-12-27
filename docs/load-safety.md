@@ -249,8 +249,9 @@ Each with its figure in the table `WIDER` of the matrix.
   nobody has tried, no race on hills until it is known that it tells its speed.
 
 - **The neutral roll-out before a race and its lead car** (the roll-out 26.12, reviewed
-  independently 27.12; **the car as a body with a shelter 27.12, simulated only and NOT yet reviewed:
-  nobody rides it before**).
+  independently 27.12; the car as a body with a shelter 27.12, reviewed independently the same day
+  and landing with the conditions written into this section; **all of it simulated, none of it
+  ridden**).
   - *What the car is* (`race/roll_out.rs`, `race/lead_car.rs`): a body on the road. Its rear is the
     line that nobody crosses. The first row rides 0.7 m behind it, and who gives clearly more than
     the pace (half of his FTP and 40 W more, or a fifth) goes past the others up to it, and is held
@@ -263,8 +264,11 @@ Each with its figure in the table `WIDER` of the matrix.
     behind its width, half at 1.25 m aside. **All of it unverified**: from 20 m on it is what is
     remembered of a measurement behind a motorcycle, nearer it is judgement, and the 0.70 could be
     wrong by 0.15. It is put among the wheels ahead by the rule for several wheels (the best whole,
-    the next a half, ...), and the most is 0.50 or what the car saves by itself. It was not set lower
-    to spare the trainer.
+    the next a half, ...), and the most is 0.50 or what the car saves by itself. The bunch behind him
+    adds its 0.14 to that, so who rides at the bumper before a bunch has 0.83, and in the first rows up
+    to 0.86 (without a car a rider in the bunch came to 0.67 on the level). It was not set lower to
+    spare the trainer: the review tried it at three quarters and at a half, which cures none of what
+    is open below and makes the largest orders at the bumper larger for who sprints.
   - *At the flag* it drives off smoothly and always faster than the fastest rider: the gap is about
     1 m after 2 s, 7 m after 4 and 15 to 19 m after 6, whatever anybody gives. The shelter goes with
     it, over some 5 s and never in a step (0.05 in a tenth of a second at most). 500 m ahead the car
@@ -325,7 +329,8 @@ Each with its figure in the table `WIDER` of the matrix.
     nothing, and the car changes nothing in virtual gears (some 190 W to keep up; whoever gives less,
     the field goes with him). With REAL gears a lap that ends down a hill brings the known 2 % a second:
     302 to 308 W in one order, as before; and 300 W from the standstill up into 12 % bring **187 W for
-    122**, in the first five seconds and on 5 kg: with less wind the wheel is faster when the slope comes.
+    122**, in the first five seconds and on 5 kg (179 for 100 on 10 kg): he may ride past others now, so
+    the steep part comes to him sooner. The car's shelter has no part in it: without any it is the same.
     So the first ride of a roll-out is on a level road, and a race in those three worlds is better begun
     with none until this is cured.
   - *Worse than before, open: where no speed is told*, with 34 teeth and a lap that ends down 3 %, one
@@ -334,7 +339,22 @@ Each with its figure in the table `WIDER` of the matrix.
     the true one at a wheel that is faster than was thought: the open point "a trainer that tells no
     speed" (up to 160 W), which the car now brings to the flag
     (`a_gear_that_is_learned_as_the_car_leaves_is_no_blow`, ignored).
-  - *The pace bar* (`race/pace.rs`) is for the eyes: no order is made of it.
+  - *Worse than before, open: real gears and a climb right after the flag.* With 350 W at the bumper
+    and 6 % beginning at the flag, one order brings 284 W on average where it was 219: the known 2 % a
+    second of real gears, on a wheel that the car's shelter has made faster. None of the nine worlds
+    begins a race that way; an imported road can
+    (`a_hill_after_the_flag_is_no_harder_for_who_was_behind_the_car`, ignored).
+  - *Worse than before, open: clipping in again at the bumper as the car leaves, on a light wheel whose
+    speed is told a second late.* The largest orders are what they were (445 W on 5 kg, 194 W on 10 kg),
+    but they come more often: over 100 W in 44 of 350 scenes on 5 kg (25 before) and in 22 of 350 on
+    10 kg (5). With a true speed, 73 W at most. It is the open point of a speed told late, which the
+    car brings to the flag (`clipping_in_again_as_the_car_leaves_is_no_blow_on_a_light_wheel_told_late`, ignored).
+  - *The first ride of it*: a level road for the roll-out AND for the first kilometre, virtual gears,
+    in the bunch and not at the bumper, no sprint at the flag, and who takes a foot out near the flag
+    pedals softly when he clips in again.
+  - *The pace bar* (`race/pace.rs`) is for the eyes: no order is made of it. Its low word can linger:
+    "The field waits for you" was seen to stay 75 s after the field was back at its own pace, and up a
+    hill it comes to one who rides exactly what the wheel ahead asks.
   - *Open*: whether a real car shelters like this; whether losing it feels like the road or like a
     fault, above all on a light flywheel; whether 60 W are too little to ride behind it with pleasure.
 

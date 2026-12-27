@@ -401,7 +401,8 @@ Append here: date, author, decision, why.
   leads, a slim bar for the pace stands where the bar for the shelter stands later: whether he
   gives enough or too much. At the flag it drives off ahead. Its shelter may be made smaller than
   a real one if the load at the flag cannot be kept in bounds otherwise.
-- 27.12, engineering, simulated only, **not yet reviewed under the load rule**; it replaces what the
+- 27.12, engineering, simulated only, reviewed independently under the load rule the same day (it
+  lands with conditions, all of them in `load-safety.md`); it replaces what the
   entry above says of the car as a line, and of nobody passing before the flag:
   - The rear of the car is the line that nobody crosses. The first row rides as near behind it as a
     row behind another. Who gives clearly more than the pace takes goes past the others up to it,
