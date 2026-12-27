@@ -12,10 +12,11 @@
 use core::time::Duration;
 
 use super::plan::Style;
-use super::race::Race;
-use super::resolve::ResolvedRace;
+use super::race::{Race, STEP};
+use super::resolve::{ResolvedRace, ResolvedRollOut};
 use super::result::RiderId;
 use super::road::{Road, by_gradient, held_for, time_left};
+use super::roll_out::{EASY, RollOut};
 use crate::course::Course;
 use crate::physics::RidingParameters;
 use crate::units::Watts;
@@ -79,6 +80,35 @@ pub fn estimate(
         }
     }
     None
+}
+
+/// About how long a neutral roll-out of so many metres takes, from the standstill to the flag:
+/// the lead car's pace for a rider of this FTP on this bicycle, ridden by itself. None if it does
+/// not arrive.
+#[must_use]
+pub fn roll_out_time(
+    course: &Course,
+    rider: RidingParameters,
+    ftp: Watts,
+    length_m: f64,
+) -> Option<Duration> {
+    let plan = ResolvedRollOut {
+        length_m,
+        power_w: EASY * ftp.as_f64(),
+    };
+    let road = Road::new(course.clone(), course.length().0);
+    let mut car = RollOut::new(&plan, course, rider, 0);
+    let legs = (1.0, car.power().0);
+    let mut steps = 0;
+    while car.is_on() {
+        steps += 1;
+        if STEP * steps > LONGEST {
+            return None;
+        }
+        let gradient = road.gradient(car.line_m());
+        car.go(gradient, &[], &[], legs, steps.into());
+    }
+    Some(STEP * steps)
 }
 
 #[cfg(test)]
@@ -205,6 +235,32 @@ mod tests {
         let (rolling, standing) = (time(1000)?, time(0)?);
         let sooner = standing - rolling;
         assert!((-3.0..25.0).contains(&sooner), "{rolling} {standing}");
+        Ok(())
+    }
+
+    /// The time of the car alone is about that of a race's roll-out behind it.
+    #[test]
+    fn the_lead_car_takes_what_it_takes_in_a_race() -> TestResult {
+        let course = Course::from_gradients(&[(Metres(6000.0), GradePercent(0.0))])?.repeating();
+        let rider = RidingParameters::default();
+        let preset = Preset {
+            level: FieldLevel::Even,
+            temper: Temper::Calm,
+        };
+        let laps = Laps::after_a_roll_out(&course, 1, 1000);
+        let race = preset
+            .plan(11, &laps, 2)
+            .resolve(Watts(250), 70.0, &course)?;
+        let mut ridden = Race::new(&race, course.clone(), rider);
+        while ridden.roll_out().is_some() && ridden.elapsed() < LONGEST {
+            ridden.advance(Watts(125), LOOK);
+        }
+        // Asked once a second: so much later than the flag at most.
+        let behind_it = ridden.elapsed().as_secs_f64();
+        let alone =
+            roll_out_time(&course, rider, Watts(250), 1000.0).ok_or("it does not arrive")?;
+        let alone = alone.as_secs_f64();
+        assert!((behind_it / alone - 1.0).abs() < 0.1, "{behind_it} {alone}");
         Ok(())
     }
 

@@ -217,6 +217,27 @@ impl Course {
         )
     }
 
+    /// The climbing from this distance to the end, as [`ascent`](Self::ascent) counts it.
+    #[must_use]
+    pub fn ascent_from(&self, from: Metres) -> Metres {
+        let mut low = self.altitude_at(from).0;
+        let mut gained = 0.0;
+        let ahead = self.points.iter().filter(|point| point.distance.0 > from.0);
+        for point in ahead {
+            gained += (point.altitude.0 - low).max(0.0);
+            low = point.altitude.0;
+        }
+        Metres(gained)
+    }
+
+    /// The gradients of the steepest 100 m down and up between two distances of one lap, the
+    /// first at most 0 and the second at least 0; of all of the stretch if it is shorter.
+    /// Before the start of a loop is the end of the lap before.
+    #[must_use]
+    pub fn steepest_between(&self, from: Metres, to: Metres) -> (GradePercent, GradePercent) {
+        climbs::steepest_between(self, from.0, to.0)
+    }
+
     /// Its climbs, in order. On a loop one may go on past the seam: its end is then past
     /// the length of a lap.
     #[must_use]

@@ -202,6 +202,35 @@ pub(super) fn steepest(course: &Course) -> GradePercent {
     samples.steepest(0, last)
 }
 
+/// The gradients of the steepest 100 m down and up between two distances of one lap.
+pub(super) fn steepest_between(
+    course: &Course,
+    from: f64,
+    to: f64,
+) -> (GradePercent, GradePercent) {
+    let length = course.length().0;
+    let count = ((to - from).max(0.0) / SAMPLE).floor() as usize;
+    let at = |sample: usize| {
+        let distance = from + sample as f64 * SAMPLE;
+        // The end itself, and not the start of the next lap.
+        if distance >= length && course.after_the_end() == AfterTheEnd::Again {
+            course.points().last().map_or(0.0, |last| last.altitude.0)
+        } else {
+            course.altitude_at(Metres(distance)).0
+        }
+    };
+    let samples = Samples((0..=count).map(at).collect());
+    let over = count.min(STEEPEST_OVER);
+    let (mut down, mut up) = (0.0_f64, 0.0_f64);
+    if over > 0 {
+        for start in 0..=count - over {
+            let gradient = samples.gradient(start, start + over);
+            (down, up) = (down.min(gradient), up.max(gradient));
+        }
+    }
+    (GradePercent(down as f32), GradePercent(up as f32))
+}
+
 /// The climbs of a course, in order.
 pub(super) fn find(course: &Course) -> Vec<Climb> {
     let length = course.length().0;
@@ -381,6 +410,28 @@ mod tests {
         assert_eq!(road(&[(5000.0, 0.0)])?.climbs(), []);
         assert_eq!(road(&[(5.0, 10.0)])?.climbs(), []);
         assert_eq!(road(&[(5000.0, 0.0)])?.repeating().climbs(), []);
+        Ok(())
+    }
+
+    #[test]
+    fn the_steepest_of_a_stretch_and_what_it_climbs() -> Result<(), CourseError> {
+        let course = road(&[(1000.0, 0.0), (500.0, 8.0), (500.0, -10.0), (1000.0, 0.0)])?;
+        let between = |from, to| {
+            let (down, up) = course.steepest_between(Metres(from), Metres(to));
+            (down.0.round(), up.0.round())
+        };
+        assert_eq!(between(0.0, 1000.0), (0.0, 0.0));
+        assert_eq!(between(0.0, 1500.0), (0.0, 8.0));
+        assert_eq!(between(1500.0, 3000.0), (-10.0, 0.0));
+        // Before the start of a loop is the end of the lap before.
+        let around = road(&[(500.0, 8.0), (500.0, -8.0)])?.repeating();
+        let (down, up) = around.steepest_between(Metres(-500.0), Metres(0.0));
+        assert_eq!((down.0.round(), up.0.round()), (-8.0, 0.0));
+        let rises = |from| course.ascent_from(Metres(from)).0.round();
+        assert_eq!(
+            (rises(0.0), rises(1250.0), rises(1500.0)),
+            (40.0, 20.0, 0.0)
+        );
         Ok(())
     }
 }

@@ -86,9 +86,8 @@ func _count(name_of: String, amount: CoreTypes.Amount, key: String, command: Str
 
 
 ## How long the neutral start is, in a list of the core's offers. What the core
-## says of it is told when pointed at, and in a line of its own where this road
-## cannot hold it before the start: it is then taken from the road, or there is
-## none although one is chosen.
+## says of it is told when pointed at, and in a line of its own where the core
+## has it written out.
 func _roll_out(race: CoreTypes.RaceSetup) -> Array:
 	var roll_out := race.roll_out
 	var offers := roll_out.lengths
@@ -100,20 +99,17 @@ func _roll_out(race: CoreTypes.RaceSetup) -> Array:
 	list.set_meta("focus_key", "roll_out")
 	list.disabled = not _enabled
 	list.tooltip_text = roll_out.about_text
-	var chosen := ""
 	for i in offers.size():
 		list.add_item(offers[i].label)
 		list.set_item_disabled(i, offers[i].refused_text != null)
 		if offers[i].is_chosen:
 			list.select(i)
-			chosen = offers[i].label
 	list.item_selected.connect(func(index: int) -> void:
 		if not offers[index].is_chosen:
 			command_wanted.emit(offers[index].command))
 	var row := _row("Neutral start", list)
 	row.name = "Neutral start"
-	var taken_from_the_road: bool = roll_out.start_m != null and float(roll_out.start_m) > 0.0
-	if not taken_from_the_road and chosen == roll_out.length_text:
+	if not roll_out.is_told:
 		return [row]
 	var about := UI.paragraph(roll_out.about_text, "SmallMuted", 1.4)
 	about.name = "Neutral start about"

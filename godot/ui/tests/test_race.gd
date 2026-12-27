@@ -786,7 +786,8 @@ func test_the_neutral_start_is_chosen_from_the_core_s_offers() -> void:
 	equal(labels, roll_out.lengths.map(func(o: Dictionary) -> String: return o.label), "the core's choices")
 	equal(list.get_item_text(list.selected), roll_out.length_text, "the chosen one")
 	equal(list.tooltip_text, roll_out.about_text, "what the core says of it")
-	check(_find("Neutral start about") == null, "no line of it on a road that holds it")
+	var told := _find("Neutral start about") as Label
+	check(told != null and told.text == roll_out.about_text, "and written out")
 	for i in list.item_count:
 		list.item_selected.emit(i)
 	await _stage.frames(5)
@@ -794,18 +795,24 @@ func test_the_neutral_start_is_chosen_from_the_core_s_offers() -> void:
 		"its metres sent, none for the chosen one")
 
 
-func test_a_road_that_cannot_hold_the_neutral_start_before_it_says_what_it_does() -> void:
-	var words := "The first 500 m of this road, easy and behind a lead car. The race is the 2.1 km after them."
+func test_the_neutral_start_s_line_is_written_when_the_core_says_so() -> void:
+	# The core's words for a level road, one that runs down, one that climbs.
+	for words: String in [
+			"Before the race: 500 m behind the lead car, about 1 min. Time and distance count from the flag.",
+			"Before the race: 500 m behind the lead car, about 1 min. Time and distance count from the flag. " \
+				+ "It runs downhill (10 % at its steepest): the gear on the trainer is not learned there.",
+			"Before the race: 500 m behind the lead car, about 4 min. Time and distance count from the flag. " \
+				+ "It climbs (12 % at its steepest).",
+			"This road is too short for one: the race begins from a standstill."]:
+		await _page(Vector2i(1440, 900), func() -> void:
+			RaceStates.edit(_replay, func(race: Dictionary) -> void:
+				race.roll_out.merge({"about_text": words, "is_told": true}, true)))
+		var line := _find("Neutral start about") as Label
+		check(line != null and line.text == words, "the core's line")
+	# None chosen: no line.
 	await _page(Vector2i(1440, 900), func() -> void:
-		RaceStates.one_way(_replay)
 		RaceStates.edit(_replay, func(race: Dictionary) -> void:
-			race.roll_out.merge({"start_m": 500.0, "about_text": words}, true)))
-	var line := _find("Neutral start about") as Label
-	check(line != null and line.text == words, "the core's line")
-	# Too short a road: none, although one is chosen.
-	words = "This road is too short for one: the race begins from a standstill."
-	await _page(Vector2i(1440, 900), func() -> void:
-		RaceStates.edit(_replay, func(race: Dictionary) -> void:
-			race.roll_out.merge({"start_m": 0.0, "length_m": 0.0, "length_text": "None", "about_text": words}, true)))
-	line = _find("Neutral start about") as Label
-	check(line != null and line.text == words, "said too")
+			race.roll_out.merge({"length_m": 0.0, "length_text": "None", "is_told": false,
+				"about_text": "The race begins from a standstill."}, true)))
+	check(_find("Neutral start about") == null, "nothing to say of none")
+

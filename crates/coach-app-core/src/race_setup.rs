@@ -113,8 +113,11 @@ pub struct RaceRollOut {
     pub length_m: f64,
     /// That in words: "500 m", "None".
     pub length_text: String,
-    /// What it is, in a line; on a road that is no loop, what it leaves of the race.
+    /// What it means for this race, in a few sentences: how long it takes, that the race's
+    /// figures count from the flag, and where it is steep.
     pub about_text: String,
+    /// Whether that is to be written out: a roll-out is chosen and there is a road to say it of.
+    pub is_told: bool,
     /// Where the race begins, in metres from the beginning of the course, as the marks and the
     /// profile count: 0 on a loop, whose roll-out is before its line, and without one. None if the
     /// road cannot be read.

@@ -2,10 +2,13 @@
 
 use std::time::Duration;
 
+use coach_core::course::{Climb, Course, LEAST_GAIN};
 use coach_core::model::{KeptAttack, KeptBot, MOST_ATTACKS, NEUTRAL_M};
+use coach_core::race::estimate::roll_out_time;
 use coach_core::race::laps::{Laps, Misplaced};
 use coach_core::race::plan::{AttackStart, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, Style};
 use coach_core::race::presets::{FieldLevel, MOST_LAPS, Temper};
+use coach_core::units::Metres;
 
 use super::edit::{AttackChange, BotChange, ENOUGH, FULL, LAST_ONE};
 use super::times::Time;
@@ -25,6 +28,11 @@ const STRENGTHS: [f64; 9] = [
 /// A time that is only estimated is told in steps of a minute, and from this one on in steps
 /// of five.
 const COARSE_FROM_MIN: f64 = 20.0;
+/// A roll-out whose steepest 100 m go down more than this, in percent, is told to run downhill:
+/// there the brake has nothing to do and the trainer's gear is not learned. A judgement.
+const STEEP_DOWN_PERCENT: f32 = 4.0;
+/// One that goes up more than this is told to climb: there its easy pace is not easy. A judgement.
+const STEEP_UP_PERCENT: f32 = 6.0;
 
 /// `problems` is what keeps the race from being ridden, besides its road.
 pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
@@ -184,10 +192,7 @@ fn figures(road: &Road, time: Time, duration: Option<&Span>) -> Vec<FigureLine> 
         (Time::Unfinished, None) => (None, "estimating…".to_owned()),
         (_, None) => (None, MISSING.to_owned()),
     };
-    let ascent = course.ascent().0 * f64::from(laps.count());
-    // Downhill all the way it is none, and no "-0 %".
-    let steepest = f64::from(course.steepest().0.max(0.0));
-    let climbs = laps.climb_count();
+    let (ascent, steepest, climbs) = heights(course, laps);
     [
         (
             "distance",
@@ -217,6 +222,32 @@ fn figures(road: &Road, time: Time, duration: Option<&Span>) -> Vec<FigureLine> 
         text,
     })
     .into()
+}
+
+/// The climbing of the race, its steepest 100 m and how many climbs it has. A road that is ridden
+/// once begins with the roll-out, which counts for none of them; a climb that begins in it is one
+/// of the race if what is left of it at the flag would still make one by its gain.
+fn heights(course: &Course, laps: &Laps) -> (f64, f64, u32) {
+    let start_m = laps.start_m();
+    let (ascent, steepest, climbs) = if start_m > 0.0 {
+        let flag_m = course.altitude_at(Metres(start_m)).0;
+        let past = |climb: &&Climb| {
+            climb.start.0 >= start_m || course.altitude_at(climb.end).0 - flag_m >= LEAST_GAIN
+        };
+        (
+            course.ascent_from(Metres(start_m)).0,
+            course.steepest_between(Metres(start_m), course.length()).1,
+            course.climbs().iter().filter(past).count() as u32,
+        )
+    } else {
+        (
+            course.ascent().0 * f64::from(laps.count()),
+            course.steepest(),
+            laps.climb_count(),
+        )
+    };
+    // Downhill all the way it is none, and no "-0 %".
+    (ascent, f64::from(steepest.0.max(0.0)), climbs)
 }
 
 /// The question before a race that was changed by hand is made anew.
@@ -281,26 +312,63 @@ fn roll_out(setup: &Setup) -> RaceRollOut {
     let laps = setup.laps();
     let length_m = laps.map_or(f64::from(wanted), Laps::neutral_m);
     let is_first = laps.is_some_and(|laps| laps.start_m() > 0.0);
-    let about_text = if is_first {
-        let race = laps.map_or_else(String::new, |laps| road_length(laps.race_m()));
-        format!(
-            "The first {} of this road, easy and behind a lead car. The race is the {race} after them.",
-            road_length(length_m)
-        )
-    } else if length_m > 0.0 {
-        "Easy and behind a lead car, up to the line. Then the race begins, on the move.".to_owned()
-    } else if wanted > 0 && laps.is_some() {
-        "This road is too short for one: the race begins from a standstill.".to_owned()
-    } else {
-        "The race begins from a standstill.".to_owned()
+    let road = setup.road.as_ref().ok();
+    let is_told = wanted > 0 && road.is_some();
+    let about_text = match road {
+        Some(road) if length_m > 0.0 => roll_out_text(setup, road, is_first),
+        Some(_) if wanted > 0 => {
+            "This road is too short for one: the race begins from a standstill.".to_owned()
+        }
+        _ => "The race begins from a standstill.".to_owned(),
     };
     RaceRollOut {
         lengths: NEUTRAL_M.map(offer).into(),
         length_m,
         length_text: neutral_text(length_m),
         about_text,
+        is_told,
         start_m: laps.map(Laps::start_m),
     }
+}
+
+/// What a roll-out on this road means: its own time, from where the figures count, and where it
+/// is steep. `is_first` is whether it is the first metres of the road.
+fn roll_out_text(setup: &Setup, road: &Road, is_first: bool) -> String {
+    let Road { course, laps } = road;
+    let length_m = laps.neutral_m();
+    let ground = &setup.ground;
+    // Known only with an FTP, which the car's pace is made of.
+    let time = ground
+        .ftp
+        .and_then(|ftp| roll_out_time(course, ground.riding, ftp, length_m))
+        .map_or_else(String::new, |time| {
+            format!(", about {}", rounded(time).text)
+        });
+    let long = road_length(length_m);
+    let mut text = if is_first {
+        format!(
+            "Before the race: the road's first {long} behind the lead car{time}. Time, distance \
+             and climbing count from the flag."
+        )
+    } else {
+        format!(
+            "Before the race: {long} behind the lead car{time}. Time and distance count from the \
+             flag."
+        )
+    };
+    let end_m = laps.start_m();
+    let (down, up) = course.steepest_between(Metres(end_m - length_m), Metres(end_m));
+    let (down, up) = (-down.0, up.0);
+    if down > STEEP_DOWN_PERCENT {
+        text += &format!(
+            " It runs downhill ({down:.0} % at its steepest): the gear on the trainer is not \
+             learned there."
+        );
+    }
+    if up > STEEP_UP_PERCENT {
+        text += &format!(" It climbs ({up:.0} % at its steepest).");
+    }
+    text
 }
 
 fn whole(range: &std::ops::RangeInclusive<f64>) -> (u32, u32) {

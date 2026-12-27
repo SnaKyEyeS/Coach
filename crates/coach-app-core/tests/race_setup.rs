@@ -545,6 +545,95 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     app.close().await;
 }
 
+/// A road of these stretches, each so many metres long and ending so high; it begins at 100 m.
+fn gpx(stretches: &[(f64, f64)]) -> String {
+    let point = |metres: f64, height: f64| {
+        let lat = 50.8 + metres / 111_200.0;
+        format!(r#"<trkpt lat="{lat:.6}" lon="3.60"><ele>{height}</ele></trkpt>"#)
+    };
+    let mut at_m = 0.0;
+    let mut points = point(at_m, 100.0);
+    for (length, height) in stretches {
+        at_m += length;
+        points += &point(at_m, *height);
+    }
+    format!(r#"<gpx version="1.1"><trk><name>Road</name><trkseg>{points}</trkseg></trk></gpx>"#)
+}
+
+/// Imports the road and races on it.
+async fn race_on(bench: &Bench, name: &str, stretches: &[(f64, f64)]) {
+    let app = &bench.app;
+    let path = bench.root.path().join(name);
+    std::fs::write(&path, gpx(stretches)).unwrap();
+    send(app, json!({"import_file": {"path": path}})).await;
+    let courses = app.library().latest().courses.clone();
+    let id = courses.iter().map(|course| course.id).max().unwrap();
+    go_to(app, Value::Null, &id.to_string()).await;
+}
+
+/// A road that is ridden once gives its first metres to the roll-out: the climbing, the climbs
+/// and the steepest are those of what is left.
+#[tokio::test]
+async fn a_road_ridden_once_has_the_race_s_climbing() {
+    let bench = ready().await;
+    let app = &bench.app;
+    // A short climb that the roll-out has all of.
+    race_on(&bench, "first.gpx", &[(300.0, 124.0), (2700.0, 124.0)]).await;
+    let figures = |app: &App| {
+        let race = race(app);
+        ["climbing", "climbs", "steepest"].map(|key| figure(&race, key).1)
+    };
+    assert_eq!(figures(app), ["0 m", "0", "0 %"]);
+    send(app, json!({"set_race_roll_out": {"metres": 0}})).await;
+    assert_eq!(figures(app), ["24 m", "1", "8 %"]);
+    // One that goes on past the flag is a climb of the race, with what is left of it to climb.
+    send(app, json!({"set_race_roll_out": {"metres": 500}})).await;
+    race_on(&bench, "long.gpx", &[(1000.0, 180.0), (2000.0, 180.0)]).await;
+    assert_eq!(figures(app), ["40 m", "1", "8 %"]);
+    // One of which next to nothing is left is none.
+    race_on(&bench, "almost.gpx", &[(520.0, 141.6), (2480.0, 141.6)]).await;
+    assert_eq!(figures(app)[1], "0");
+    app.close().await;
+}
+
+/// The line says where the roll-out is steep, and nothing of that where it is not.
+#[tokio::test]
+async fn a_steep_roll_out_is_told() {
+    let bench = ready().await;
+    let app = &bench.app;
+    let told = |app: &App| {
+        let text = race(app).roll_out.about_text;
+        let (_, steep) = text.split_once("count from the flag.").unwrap();
+        steep.to_owned()
+    };
+    for (name, height, steep) in [
+        ("level.gpx", 100.0, ""),
+        // 3 % down and 5 % up are within what is not told.
+        ("gentle down.gpx", 70.0, ""),
+        ("gentle up.gpx", 150.0, ""),
+        (
+            "down.gpx",
+            0.0,
+            " It runs downhill (10 % at its steepest): the gear on the trainer is not learned \
+             there.",
+        ),
+        ("up.gpx", 180.0, " It climbs (8 % at its steepest)."),
+    ] {
+        race_on(&bench, name, &[(1000.0, height), (2000.0, height)]).await;
+        assert_eq!(told(app), steep, "{name}");
+    }
+    // Round the whole lap of the hill it does both.
+    go_to(app, "round_hill", "main").await;
+    send(app, json!({"set_race_roll_out": {"metres": 1000}})).await;
+    let steep = told(app);
+    assert!(steep.starts_with(" It runs downhill (8 %"), "{steep}");
+    assert!(
+        steep.ends_with(" It climbs (8 % at its steepest)."),
+        "{steep}"
+    );
+    app.close().await;
+}
+
 #[tokio::test]
 async fn an_imported_route_is_raced_from_its_start_to_its_finish() {
     let bench = ready().await;
@@ -916,14 +1005,19 @@ async fn a_race_has_a_neutral_roll_out() {
         (length_m, start_m, text)
     };
     assert_eq!(told(&setup), (500.0, 0.0, "500 m".to_owned()));
-    let about = "Easy and behind a lead car, up to the line. Then the race begins, on the move.";
+    // The end of the lap goes down the hill.
+    let about = "Before the race: 500 m behind the lead car, about 1 min. Time and distance count \
+                 from the flag. It runs downhill (8 % at its steepest): the gear on the trainer is \
+                 not learned there.";
     assert_eq!(setup["roll_out"]["about_text"], about);
+    assert_eq!(setup["roll_out"]["is_told"], true);
     let with = timed(app).await;
     press(app, &offer(&setup["roll_out"]["lengths"], "None")).await;
     let without = seen(app);
     assert_eq!(told(&without), (0.0, 0.0, "None".to_owned()));
     let about = "The race begins from a standstill.";
     assert_eq!(without["roll_out"]["about_text"], about);
+    assert_eq!(without["roll_out"]["is_told"], false);
     for same in ["bots", "marks", "length_m", "is_customized", "attack_count"] {
         assert_eq!(setup[same], without[same], "{same}");
     }
@@ -941,8 +1035,8 @@ async fn a_race_has_a_neutral_roll_out() {
     go_to(app, Value::Null, &id).await;
     let once = seen(app);
     assert_eq!(told(&once), (500.0, 500.0, "500 m".to_owned()));
-    let about = "The first 500 m of this road, easy and behind a lead car. The race is the 2.5 km \
-                 after them.";
+    let about = "Before the race: the road's first 500 m behind the lead car, about 1 min. Time, \
+                 distance and climbing count from the flag.";
     assert_eq!(once["roll_out"]["about_text"], about);
     let (distance, text) = figure(&race(app), "distance");
     let length = race(app).length_m.unwrap();
