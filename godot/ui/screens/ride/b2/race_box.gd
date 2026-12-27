@@ -1,9 +1,9 @@
 extends "res://ui/screens/ride/b2/piece.gd"
 ## The race at the top left, where the rail stands in a workout: the place, the
 ## lap and the distance to go, the groups on the road from front to back and
-## what has just happened. While the field rolls out to the start there is no
-## place and no group: the card says so, with the riders and the distance to
-## race. Once the rider is home, his result and those who are.
+## what has just happened. While the field rolls out to the start the distance to
+## it stands where the place will, and the riders in one row where the groups
+## will. Once the rider is home, his result and those who are.
 ## It takes words and colours and knows nothing of the core.
 
 const Jersey := preload("res://ui/components/jersey.gd")
@@ -22,12 +22,10 @@ const COUNT_AFTER := 10.0
 ## the line of the field: after "of 12" it lay on it.
 const CHANGE_Y := 40.0
 const CHANGE_SIZE := 24
-## The neutral card: the baselines of the two lines that say so, its rule and
-## the line under it.
-const NEUTRAL_SIZE := 28
-const NEUTRAL_Y := 46.0
-const NEUTRAL_LINE := 36.0
-const NEUTRAL_HEIGHT := 144.0
+## While the field rolls out the words after the large figure are longer than
+## "of 12" and stand smaller; what says that it waits takes the line of both.
+const NEUTRAL_WORD_SIZE := 20
+const WAITS_SIZE := 28
 ## A boxed line under the groups.
 const BOXED := 48.0
 
@@ -45,7 +43,8 @@ class Row extends RefCounted:
 	var rank := ""
 
 
-## The place and the field: "7th", "of 12".
+## The place and the field: "7th", "of 12"; while the field rolls out "320",
+## "m to the start".
 var rank_text := ""
 var count_text := ""
 ## A change of place that is still news: "▲ 1"; "" for none.
@@ -62,10 +61,11 @@ var news_name := ""
 var news_deed := ""
 var news_jersey: Jersey
 var news_is_attack := false
-## While the field rolls out: what the core says of it, "" from the start on, and
-## whether everybody waits for the rider.
-var neutral_text := ""
-var neutral_waits := false
+## While the field rolls out the large figure and the words after it are the
+## distance to the start, and nobody has a place.
+var is_neutral := false
+## What is said when everybody waits for the rider, in their place; "" else.
+var waits_text := ""
 ## The word that the race has begun, boxed for as long as the core tells it.
 var flag_text := ""
 ## After the finish: the rider's time (or what stands in its place), how far
@@ -82,19 +82,17 @@ var own_colour := Tokens.jersey(0)
 func design_height() -> float:
 	if is_home:
 		return RESULTS_TOP + rows.size() * RESULT_ROW + (40.0 if riding_text else 8.0)
-	if neutral_text:
-		return NEUTRAL_HEIGHT
 	var boxed := int(not flag_text.is_empty()) + int(not news_name.is_empty())
 	return GROUPS_TOP + rows.size() * ROW + 10.0 + boxed * BOXED
 
 
 func paint() -> void:
 	panel(box(0, 0, WIDTH, design_height()))
-	if neutral_text and not is_home:
-		_paint_neutral()
-		return
-	var wide := words(16, PLACE_Y, rank_text, PLACE_SIZE, "ink", "semibold")
-	write(Vector2(px(16 + COUNT_AFTER) + wide, px(PLACE_Y)), count_text, COUNT_SIZE, ink("soft"))
+	if waits_text:
+		words(16, PLACE_Y, waits_text, WAITS_SIZE, "warning", "semibold")
+	else:
+		var wide := words(16, PLACE_Y, rank_text, _place_size(), "ink", "semibold")
+		write(Vector2(px(16 + COUNT_AFTER) + wide, px(PLACE_Y)), count_text, _count_size(), ink("soft"))
 	if is_home:
 		_paint_home()
 		return
@@ -135,44 +133,27 @@ func _boxed(y: float) -> void:
 		maxi(1, int(px(2))))
 
 
-func _paint_neutral() -> void:
-	var colour := "warning" if neutral_waits else "ink"
-	var y := NEUTRAL_Y
-	for line in neutral_lines():
-		words(16, y, line, NEUTRAL_SIZE, colour, "semibold")
-		y += NEUTRAL_LINE
-	_rule(100)
-	words(16, 128, rank_text + " " + count_text, 18, "soft")
-	words(WIDTH - 16, 128, left_value + " " + left_unit, 18, "soft", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
-
-
-## The core's sentence as it is written: on one line if it has the room, else
-## broken between the two words that leave the longer line shortest, but never
-## between a number and its unit.
-func neutral_lines() -> PackedStringArray:
-	var room := px(WIDTH - 32)
-	if advance(neutral_text, NEUTRAL_SIZE, "semibold") <= room:
-		return PackedStringArray([neutral_text])
-	var said := neutral_text.split(" ")
-	var best := PackedStringArray()
-	var longest := INF
-	for i in range(1, said.size()):
-		if said[i - 1].is_valid_float():
-			continue
-		var lines := PackedStringArray([" ".join(said.slice(0, i)), " ".join(said.slice(i))])
-		var wide := maxf(advance(lines[0], NEUTRAL_SIZE, "semibold"), advance(lines[1], NEUTRAL_SIZE, "semibold"))
-		if wide < longest:
-			longest = wide
-			best = lines
-	return PackedStringArray([fit(best[0], NEUTRAL_SIZE, room, "semibold"),
-		fit(best[1], NEUTRAL_SIZE, room, "semibold")])
-
-
 ## Where the place and the field are written, in pixels, each as high as its
 ## line of type.
 func place_boxes() -> Array[Rect2]:
-	var rank := _line_box(px(16), PLACE_Y, rank_text, PLACE_SIZE, "semibold")
-	return [rank, _line_box(rank.end.x + px(COUNT_AFTER), PLACE_Y, count_text, COUNT_SIZE, "regular")]
+	var rank := _line_box(px(16), PLACE_Y, rank_text, _place_size(), "semibold")
+	return [rank, _line_box(rank.end.x + px(COUNT_AFTER), PLACE_Y, count_text, _count_size(), "regular")]
+
+
+## The size of the large figure. In a very small window type stops shrinking
+## before the box does, and the words of a roll-out would leave the card: the
+## figure gives way.
+func _place_size() -> int:
+	var size_name := PLACE_SIZE
+	if is_neutral:
+		var room := px(WIDTH - 24 - COUNT_AFTER) - advance(count_text, _count_size())
+		while size_name > PLACE_SIZE / 2 and advance(rank_text, size_name, "semibold") > room:
+			size_name -= 2
+	return size_name
+
+
+func _count_size() -> int:
+	return NEUTRAL_WORD_SIZE if is_neutral else COUNT_SIZE
 
 
 ## Where the mark of a change of place is written, in pixels.

@@ -280,10 +280,12 @@ static func lined_up(replay: ReplayCore) -> void:
 ## stands behind the car for him. The words are those a real core says.
 static func rolling_out(replay: ReplayCore, left_m := 320, waits := false) -> void:
 	edit_live(replay, func(live: Dictionary) -> void:
-		var words := "%d m" % left_m
-		live.race.merge({"roll_out": {"left_m": float(left_m), "left_text": words, "waits": waits,
-				"text": "Neutral · the field waits for you" if waits else "Neutral · %s to the start" % words},
-			"flag": null, "lap_text": "Neutral · " + words, "groups": [], "change": null, "news": null,
+		var far := left_m >= 1000
+		live.race.merge({"roll_out": {"left_m": float(left_m), "title_text": "Neutral start",
+				"left_number_text": "%.1f" % (left_m / 1000.0) if far else str(left_m),
+				"left_word_text": "km to the start" if far else "m to the start", "waits": waits,
+				"waits_text": "The field waits for you" if waits else null},
+			"flag": null, "lap_text": "Neutral start", "groups": [], "change": null, "news": null,
 			"standing_number_text": str(int(live.race.rider_count)), "standing_word_text": "riders",
 			"left_text": "5.0 km to go", "left_number_text": "5.0", "left_word_text": "km to go"}, true))
 

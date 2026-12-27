@@ -3446,7 +3446,7 @@ class LiveRace:
 		get:
 			return int(raw["lap"])
 
-	## That in words: "Lap 2 of 3"; "Start to finish" if there is one only; "Neutral · 320 m" while
+	## That in words: "Lap 2 of 3"; "Start to finish" if there is one only; "Neutral start" while
 	## none has begun.
 	var lap_text: String:
 		get:
@@ -4090,20 +4090,30 @@ class LiveRollOut:
 		get:
 			return raw["left_m"]
 
-	## That in words, in steps of ten metres: "320 m".
-	var left_text: String:
+	## What this is called: "Neutral start".
+	var title_text: String:
 		get:
-			return raw["left_text"]
+			return raw["title_text"]
+
+	## That distance's figure alone, to be shown large, in steps of ten metres: "320", "1.2".
+	var left_number_text: String:
+		get:
+			return raw["left_number_text"]
+
+	## The words after the figure: "m to the start".
+	var left_word_text: String:
+		get:
+			return raw["left_word_text"]
 
 	## Whether everybody stands and waits for the rider.
 	var waits: bool:
 		get:
 			return raw["waits"]
 
-	## What a banner says: "Neutral · 320 m to the start", "Neutral · the field waits for you".
-	var text: String:
+	## What to say then: "The field waits for you". None while the field rolls. A text, or null.
+	var waits_text: Variant:
 		get:
-			return raw["text"]
+			return raw["waits_text"]
 
 
 ## The wheel ahead.

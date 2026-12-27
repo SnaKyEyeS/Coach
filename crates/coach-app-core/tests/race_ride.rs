@@ -907,8 +907,13 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     let grid = my_race(app);
     let car = grid.roll_out.clone().unwrap();
     assert_eq!(
-        (&*car.text, car.left_m, car.waits),
-        ("Neutral · 1.0 km to the start", 1000.0, false)
+        (
+            &*car.left_number_text,
+            &*car.left_word_text,
+            car.left_m,
+            car.waits
+        ),
+        ("1.0", "km to the start", 1000.0, false)
     );
     assert_eq!(
         live(app).standstill.unwrap().text,
@@ -929,11 +934,14 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     let (ride, now) = (live(app), my_race(app));
     let car = now.roll_out.clone().unwrap();
     assert!((600.0..950.0).contains(&car.left_m), "{}", car.left_m);
+    assert_eq!(car.left_word_text, "m to the start");
+    let number: f64 = car.left_number_text.parse().unwrap();
+    assert!((number - car.left_m).abs() <= 10.0, "{number}");
+    assert_eq!(car.waits_text, None);
     assert_eq!(
-        car.text,
-        format!("Neutral · {} to the start", car.left_text)
+        (&*now.lap_text, &*car.title_text),
+        ("Neutral start", "Neutral start")
     );
-    assert_eq!(now.lap_text, format!("Neutral · {}", car.left_text));
     assert_eq!(now.stage, RaceStageWord::Racing);
     assert_eq!(
         (&*now.standing_number_text, &*now.standing_word_text),
@@ -959,8 +967,8 @@ async fn a_race_rolls_out_behind_a_lead_car() {
         race.roll_out.as_ref().is_some_and(|car| car.waits)
     })
     .await;
-    let text = waiting.roll_out.unwrap().text;
-    assert_eq!(text, "Neutral · the field waits for you");
+    let text = waiting.roll_out.unwrap().waits_text;
+    assert_eq!(text.as_deref(), Some("The field waits for you"));
     let before = live(app).elapsed.s;
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(live(app).elapsed.s > before + 55.0);

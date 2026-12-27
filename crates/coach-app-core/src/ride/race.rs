@@ -236,7 +236,7 @@ pub struct LiveRace {
     pub change: Option<RankChange>,
     /// The lap he is in, from 1; the last one also after the finish.
     pub lap: u32,
-    /// That in words: "Lap 2 of 3"; "Start to finish" if there is one only; "Neutral · 320 m" while
+    /// That in words: "Lap 2 of 3"; "Start to finish" if there is one only; "Neutral start" while
     /// none has begun.
     pub lap_text: String,
     /// Where he is on the course, every lap counted: what profile, map and graph go by. The
@@ -283,12 +283,16 @@ pub struct LiveRace {
 pub struct LiveRollOut {
     /// How far the first of the field still have to go to kilometre zero.
     pub left_m: f64,
-    /// That in words, in steps of ten metres: "320 m".
-    pub left_text: String,
+    /// What this is called: "Neutral start".
+    pub title_text: String,
+    /// That distance's figure alone, to be shown large, in steps of ten metres: "320", "1.2".
+    pub left_number_text: String,
+    /// The words after the figure: "m to the start".
+    pub left_word_text: String,
     /// Whether everybody stands and waits for the rider.
     pub waits: bool,
-    /// What a banner says: "Neutral · 320 m to the start", "Neutral · the field waits for you".
-    pub text: String,
+    /// What to say then: "The field waits for you". None while the field rolls.
+    pub waits_text: Option<String>,
 }
 
 /// The start of a race after a roll-out.
@@ -641,9 +645,12 @@ fn left_parts(metres: f64) -> (String, String) {
     (figure.to_owned(), format!("{unit} to go"))
 }
 
-/// What is left of a roll-out, in steps of ten metres: it is 0 only when the flag drops.
-fn neutral_text(metres: f64) -> String {
-    road_length((metres / 10.0).ceil() * 10.0)
+/// What is left of a roll-out as figure and words, "320" and "m to the start", in steps of ten
+/// metres: it is 0 only when the flag drops.
+fn neutral_parts(metres: f64) -> (String, String) {
+    let length = road_length((metres / 10.0).ceil() * 10.0);
+    let (figure, unit) = length.split_once(' ').unwrap_or((&length, ""));
+    (figure.to_owned(), format!("{unit} to the start"))
 }
 
 /// "7th of 12"; "Not finished".
@@ -823,17 +830,15 @@ impl Teller {
             (count.to_string(), "riders".to_owned())
         };
         let roll_out = race.roll_out.as_ref().map(|car| {
-            let left_text = neutral_text(car.left_m);
+            let (left_number_text, left_word_text) = neutral_parts(car.left_m);
             let waits = car.waits && ride.state == RideState::Riding;
             LiveRollOut {
                 left_m: car.left_m,
-                text: if waits {
-                    "Neutral · the field waits for you".to_owned()
-                } else {
-                    format!("Neutral · {left_text} to the start")
-                },
-                left_text,
+                title_text: "Neutral start".to_owned(),
+                left_number_text,
+                left_word_text,
                 waits,
+                waits_text: waits.then(|| "The field waits for you".to_owned()),
             }
         });
         let is_new = raced.as_secs_f64() < NEWS_TOLD_S;
@@ -865,7 +870,7 @@ impl Teller {
             }),
             lap: race.lap,
             lap_text: match (&roll_out, race.laps) {
-                (Some(car), _) => format!("Neutral · {}", car.left_text),
+                (Some(car), _) => car.title_text.clone(),
                 (None, 1) => "Start to finish".to_owned(),
                 (None, laps) => format!("Lap {} of {laps}", race.lap),
             },
@@ -1733,31 +1738,30 @@ mod tests {
         let mut teller = Teller::new(&race());
         let texts = |teller: &mut Teller, left_m, waits| {
             let told = teller.live(&at(30), &behind(left_m, waits));
-            let car = told
-                .roll_out
-                .clone()
-                .map(|car| (car.text, car.left_text, car.waits));
             assert_eq!((told.flag, told.change, told.groups.len()), (None, None, 0));
             assert_eq!(
                 told.standing_number_text + " " + &told.standing_word_text,
                 "4 riders"
             );
-            (car, told.lap_text)
+            assert_eq!(told.lap_text, "Neutral start");
+            told.roll_out.map(|car| {
+                assert_eq!(car.title_text, "Neutral start");
+                let distance = car.left_number_text + " " + &car.left_word_text;
+                (distance, car.waits, car.waits_text)
+            })
         };
-        let told = |text: &str, left: &str, waits| {
-            let car = Some((text.to_owned(), left.to_owned(), waits));
-            (car, format!("Neutral · {left}"))
-        };
-        for (left_m, text, left) in [
-            (1240.0, "Neutral · 1.2 km to the start", "1.2 km"),
-            (500.0, "Neutral · 500 m to the start", "500 m"),
-            (313.2, "Neutral · 320 m to the start", "320 m"),
-            (0.3, "Neutral · 10 m to the start", "10 m"),
+        for (left_m, text) in [
+            (1240.0, "1.2 km to the start"),
+            (500.0, "500 m to the start"),
+            (313.2, "320 m to the start"),
+            (0.3, "10 m to the start"),
         ] {
-            assert_eq!(texts(&mut teller, left_m, false), told(text, left, false));
+            let told = Some((text.to_owned(), false, None));
+            assert_eq!(texts(&mut teller, left_m, false), told);
         }
-        let waits = "Neutral · the field waits for you";
-        assert_eq!(texts(&mut teller, 420.0, true), told(waits, "420 m", true));
+        let waits = Some("The field waits for you".to_owned());
+        let told = Some(("420 m to the start".to_owned(), true, waits));
+        assert_eq!(texts(&mut teller, 420.0, true), told);
 
         // The flag dropped after 70 s of the ride, and Anna attacks 3 s into the race.
         let attack = Event {

@@ -11273,7 +11273,7 @@
             "flag": null,
             "groups": [],
             "lap": 1,
-            "lap_text": "Neutral · 180 m",
+            "lap_text": "Neutral start",
             "left_m": 4987.252508233375,
             "left_number_text": "5.0",
             "left_text": "5.0 km to go",
@@ -11288,9 +11288,11 @@
             "rider_count_text": "of 12",
             "roll_out": {
               "left_m": 179.01729225064685,
-              "left_text": "180 m",
-              "text": "Neutral · 180 m to the start",
-              "waits": false
+              "left_number_text": "180",
+              "left_word_text": "m to the start",
+              "title_text": "Neutral start",
+              "waits": false,
+              "waits_text": null
             },
             "shelter_fill": 0.2043621714585806,
             "shelter_percent": 7.0,
