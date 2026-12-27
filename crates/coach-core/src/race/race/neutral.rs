@@ -11,6 +11,7 @@ use crate::race::presets::{FieldLevel, Preset, Temper};
 use crate::race::shelter::BICYCLE_LENGTH;
 
 mod lead_car;
+mod lead_car_reviewed;
 mod reviewed;
 
 const TENTH: Duration = STEP;
