@@ -7,6 +7,7 @@
 //! - [`room`]: room for the attacks of one rider, so that no two overlap.
 //! - [`resolve`]: a race in plain numbers, for one rider on one course.
 //! - [`estimate`]: about how long it takes him.
+//! - `roll_out`: the neutral metres before it, behind a lead car.
 //! - [`race`]: the race while it is ridden, and [`events`] and [`result`] of it.
 //!
 //! What it rests on:
@@ -38,6 +39,7 @@ pub mod reserve;
 pub mod resolve;
 pub mod result;
 mod road;
+mod roll_out;
 pub mod room;
 pub mod shelter;
 mod sight;

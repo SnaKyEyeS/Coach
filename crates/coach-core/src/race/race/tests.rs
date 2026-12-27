@@ -56,6 +56,7 @@ fn plan(seed: u32, bots: Vec<BotPlan>) -> RacePlan {
         name: "Test".to_owned(),
         seed,
         laps: 1,
+        neutral_m: 0,
         bots,
         groups: Vec::new(),
     }
@@ -335,6 +336,7 @@ fn decided(race: &Race, power: Watts, without: &[usize]) -> (Hold, Help) {
             shelter: me.shelter,
         },
         now_s: state.now_s(),
+        car: state.neutral().map(RollOut::line),
     };
     let mut hold = state.hold;
     let help = hold.decide(&at, power.as_f64(), STEP_S);

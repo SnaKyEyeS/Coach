@@ -46,6 +46,16 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 	piece.change_is_gain = change != null and change.is_gain
 	var result := live.result
 	piece.is_home = result != null
+	var roll_out := live.roll_out
+	piece.is_neutral = roll_out != null
+	piece.waits_text = ""
+	if roll_out != null:
+		# The distance to the start stands where the place will.
+		piece.rank_text = roll_out.left_number_text
+		piece.count_text = roll_out.left_word_text
+		piece.lap_text = roll_out.title_text
+		piece.waits_text = "" if roll_out.waits_text == null else str(roll_out.waits_text)
+	piece.flag_text = "" if live.flag == null else live.flag.text
 	var rows: Array[RaceBox.Row] = []
 	piece.news_name = ""
 	piece.news_deed = ""
@@ -63,6 +73,12 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 			row.value = line.result_text
 			rows.append(row)
 	else:
+		if roll_out != null:
+			# Nobody is apart from anybody: the field in one row, with no gap.
+			var all := RaceBox.Row.new()
+			all.name = live.standing_number_text + " " + live.standing_word_text
+			all.is_several = true
+			rows.append(all)
 		for group in _listed_groups(live):
 			var row := RaceBox.Row.new()
 			row.name = group.name

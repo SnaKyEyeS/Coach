@@ -23,7 +23,7 @@ use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
 use crate::view::adherence::{Adherence, adherence};
-use crate::view::format::{distance, length, place_line};
+use crate::view::format::{distance, length, place_line, road_length};
 use crate::view::strip::{ZoneNumber, power_zone};
 use crate::view::zone_bar::{position, segments};
 use crate::wire::Span;
@@ -120,17 +120,17 @@ impl Stage {
         // Past the end of the course the road goes on, but not the course.
         let place = self.course.as_ref().map(|course| {
             let length = course.view.length_m;
-            let (_, done) = course.course.lap_at(Metres(on_the_road(ride)));
+            let done = course.course.on_the_lap(Metres(on_the_road(ride)));
             (done.0, length, ahead(&course.course, done.0))
         });
         let laps = ride.course.filter(|_| {
             let course = self.course.as_ref();
             course.is_some_and(|course| course.view.is_repeating)
         });
-        let lap_text = laps.map(|course| format!("lap {}", course.lap + 1));
+        let lap_text = laps.map(road::lap_text);
         let speed_kmh = ride.speed.map(|speed| speed.0 * 3.6);
         let place_line = self.course.as_ref().map(|course| {
-            let in_lap = laps.map(|course| course.distance_in_lap.0);
+            let in_lap = laps.map(|course| course.distance_in_lap.0.abs());
             place_line(
                 &course.view.name,
                 lap_text.as_deref(),
@@ -160,7 +160,8 @@ impl Stage {
         LiveRide {
             progress: progress(ride.state),
             is_paused: progress(ride.state).is_paused(),
-            standstill: standstill(ride.state, ride.race.as_ref().map(|race| race.stage)),
+            standstill: rolls_out(ride)
+                .or_else(|| standstill(ride.state, ride.race.as_ref().map(|race| race.stage))),
             pause: match ride.state {
                 RideState::Paused(PauseCause::Rider) => Some(PauseWord::Asked),
                 RideState::Paused(PauseCause::NotPedalling) => Some(PauseWord::NotPedalling),
@@ -325,6 +326,19 @@ fn gears(status: GearStatus) -> LiveGears {
             .is_beyond_trainer
             .then(|| "The trainer cannot make this gear any harder here.".to_owned()),
     }
+}
+
+/// The same on the grid of a race that begins with a neutral roll-out.
+fn rolls_out(ride: &RideSnapshot) -> Option<AlertText> {
+    let car = ride.race.as_ref()?.roll_out.as_ref()?;
+    (ride.state == RideState::Ready).then(|| {
+        let words = format!(
+            "The field rolls out behind the lead car with your first strokes, and the race starts \
+             after {}.",
+            road_length(car.left_m)
+        );
+        AlertText::new("Start pedalling", &words)
+    })
 }
 
 /// Why nothing moves. Once everybody is home nobody waits for him any more: he is on a ride

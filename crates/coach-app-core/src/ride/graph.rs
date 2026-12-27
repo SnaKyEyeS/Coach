@@ -318,7 +318,7 @@ impl Graph {
         let near = road::near(road, here);
         let (part, window) = self.on_road(road, near, place, ride.elapsed);
         let (low_m, high_m) = scale(road, window);
-        let climb = near.map(|near| road::live_climb(road, near, here));
+        let climb = near.map(|near| road::live_climb(road, near, here, road::began(ride)));
         Some(RideGraph {
             shows: GraphShows::Road,
             reason: match part {

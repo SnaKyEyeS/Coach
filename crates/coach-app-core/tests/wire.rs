@@ -243,6 +243,7 @@ fn commands() -> Vec<Command> {
         },
         C::SetRaceLaps { laps: 3 },
         C::SetRaceBots { count: 12 },
+        C::SetRaceRollOut { metres: 1000 },
         C::ChooseRaceLevel {
             level: FieldLevel::Harder,
         },
@@ -809,6 +810,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
             ride: RideChoice::Race,
         },
         Command::SetRaceLaps { laps: 1 },
+        Command::SetRaceRollOut { metres: 250 },
     ] {
         other.dispatch(command).await.unwrap();
     }
@@ -816,6 +818,21 @@ async fn every_state_answer_and_failure_can_be_sent() {
     preparation.until(|state| state.can_start).await.unwrap();
     other.dispatch(Command::StartRide).await.unwrap();
     let mut live = other.live_ride();
+    // First behind the lead car.
+    let is_rolling = |state: &coach_app_core::ride::LiveRideState| {
+        let race = state.ride.as_ref().and_then(|ride| ride.race.as_ref());
+        let car = race.and_then(|race| race.roll_out.as_ref());
+        car.is_some_and(|car| car.left_m < 180.0)
+    };
+    live.until(is_rolling).await.unwrap();
+    for (area, example) in [
+        (Area::LiveRide, "live_ride, before the flag of a race"),
+        (Area::RaceField, "race_field, before the flag of a race"),
+    ] {
+        let mut json = round_trip(&other.snapshot(area));
+        shorten(&mut json);
+        states.insert(example.to_owned(), json);
+    }
     let is_told = |state: &coach_app_core::ride::LiveRideState| {
         let race = state.ride.as_ref().and_then(|ride| ride.race.as_ref());
         race.is_some_and(|race| race.wheel.is_some() && race.news.is_some())

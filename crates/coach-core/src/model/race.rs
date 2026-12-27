@@ -73,6 +73,15 @@ const FIRST_BOTS: u32 = 11;
 const FIRST_LAPS: u32 = 2;
 const FIRST_SEED: u32 = 1;
 
+/// How long the neutral roll-out before a race can be, in metres; 0 is none.
+pub const NEUTRAL_M: [u32; 5] = [0, 250, 500, 1000, 2000];
+/// That of the first race of all.
+const FIRST_NEUTRAL_M: u32 = 500;
+
+fn first_neutral_m() -> u32 {
+    FIRST_NEUTRAL_M
+}
+
 /// The last race, for the next time. It is kept without its course: the same race can be
 /// ridden elsewhere.
 ///
@@ -94,6 +103,10 @@ pub struct LastRace {
     pub seed: u32,
     /// The laps that the rider wants on a course that repeats.
     pub laps: u32,
+    /// How many metres the field rolls out behind a lead car before the race: one of
+    /// [`NEUTRAL_M`].
+    #[serde(default = "first_neutral_m")]
+    pub neutral_m: u32,
     /// The last number that was given out for an identifier. It only grows.
     pub last_number: u32,
     /// Who takes part besides the rider.
@@ -152,6 +165,7 @@ impl LastRace {
             is_customized: false,
             seed: FIRST_SEED,
             laps: FIRST_LAPS,
+            neutral_m: FIRST_NEUTRAL_M,
             last_number: 1,
             bots: Vec::new(),
         }
@@ -269,6 +283,7 @@ impl LastRace {
             name: NAME.to_owned(),
             seed: self.seed,
             laps,
+            neutral_m: self.neutral_m,
             bots: bots.collect(),
             groups: Vec::new(),
         }

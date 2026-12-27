@@ -8,7 +8,7 @@ use coach_core::gears::GearStatus;
 use coach_core::metrics::ZONE_COUNT;
 use coach_core::race::events::Event;
 use coach_core::race::hold::Stance;
-use coach_core::race::race::{RiderView, WheelView};
+use coach_core::race::race::{RiderView, RollOutView, WheelView};
 use coach_core::race::result::Ranked;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
@@ -230,14 +230,16 @@ pub struct CourseProgress {
     pub gradient: GradePercent,
     /// Laps completed, on a course that repeats.
     pub lap: u32,
-    /// Distance along the course in this lap.
+    /// Distance along the course in this lap. Before the line of a loop, where a race rolls out, it
+    /// is below 0.
     pub distance_in_lap: Metres,
 }
 
 /// How far a race is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RaceStage {
-    /// The rider has not crossed the line. Before the start, too.
+    /// The rider has not crossed the line. Before the start, too, and while the race is still
+    /// [neutral](RaceStatus::roll_out).
     Racing,
     /// He is over the line, and others are not.
     Finished,
@@ -266,16 +268,25 @@ pub struct RaceGroup {
 pub struct RaceStatus {
     /// How far it is.
     pub stage: RaceStage,
+    /// The neutral roll-out behind the lead car, while it lasts. Nobody has a place yet, and no gap
+    /// counts: what is said of both is where they are on the road.
+    pub roll_out: Option<RollOutView>,
+    /// The ride time at which the race began, and from which its times count: when the flag
+    /// dropped, or 0 without a roll-out. None before.
+    pub began: Option<Duration>,
+    /// Where it begins, in metres from the beginning of the course: 0, but after a roll-out on a
+    /// road that is no loop.
+    pub start: Metres,
     /// The lap the rider is in, from 1. The last one also after the finish.
     pub lap: u32,
     /// How many there are.
     pub laps: u32,
     /// Where the rider is on the course: what profile and map go by. It goes on past the
-    /// finish.
+    /// finish; during a roll-out before the line of a loop it is below 0.
     pub place: Metres,
     /// Where it ends.
     pub length: Metres,
-    /// How far the rider has to go.
+    /// How far the rider has to go: in the race, without what is left of the roll-out.
     pub left: Metres,
     /// His place in the race, from 1.
     pub rank: usize,

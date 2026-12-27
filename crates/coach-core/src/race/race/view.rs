@@ -1,5 +1,7 @@
 //! What there is to see of a race: numbers for screens and for the ride, nothing kept.
 
+use core::time::Duration;
+
 use super::{HUMAN, Race, front_to_back};
 use crate::race::groups::Groups;
 use crate::race::hold::Stance;
@@ -58,6 +60,15 @@ pub struct HumanView {
     pub braked_j: f64,
 }
 
+/// The neutral roll-out before the race, while it lasts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RollOutView {
+    /// How far the first of the field still have to go to kilometre zero, in metres.
+    pub left_m: f64,
+    /// The field stands and waits for the human, who does not pedal.
+    pub waits: bool,
+}
+
 /// The wheel that the human rides behind.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WheelView {
@@ -72,7 +83,38 @@ pub struct WheelView {
     pub power_w: f64,
 }
 
+/// A field that is slower than this, in m/s, waits.
+const WAITING: f64 = 1.0;
+
 impl Race {
+    /// The neutral roll-out, until the flag drops; none in a race without one.
+    #[must_use]
+    pub fn roll_out(&self) -> Option<RollOutView> {
+        let car = self.state.neutral()?;
+        Some(RollOutView {
+            left_m: car.left_m(self.state.riders.len()),
+            waits: car.line().waits() && car.speed() < WAITING,
+        })
+    }
+
+    /// Where the race begins, in metres from the beginning of the course: 0, but after a roll-out on
+    /// a road that is no loop.
+    #[must_use]
+    pub fn start_m(&self) -> f64 {
+        self.state
+            .roll_out
+            .as_ref()
+            .map_or(0.0, |car| car.start_m())
+    }
+
+    /// When the race began, as [`elapsed`](Self::elapsed) counts it: when the flag dropped, or at
+    /// once without a roll-out. None before.
+    #[must_use]
+    pub fn began(&self) -> Option<Duration> {
+        let has_begun = self.state.neutral().is_none();
+        has_begun.then(|| Duration::from_millis(self.state.start_step().saturating_mul(100)))
+    }
+
     /// The order of the race as it is now, the first one first; once it is over, the result.
     #[must_use]
     pub fn ranking(&self) -> Vec<Ranked> {

@@ -86,6 +86,14 @@ impl Rolling<'_> {
         motion / own.efficiency
     }
 
+    /// The force of the brakes, in newtons, with which one who gives `power_w` gains no more than
+    /// this.
+    pub(super) fn brakes_against(&self, power_w: f64, gaining: f64) -> f64 {
+        let gaining = gaining.max(-HARDEST_BRAKING);
+        let takes = (self.parameters).power_at(self.speed, self.gradient, self.shelter, gaining);
+        ((power_w - takes) * self.parameters.efficiency / self.speed.max(1.0)).max(0.0)
+    }
+
     /// What it takes to gain so much. Never both pedals and brakes.
     pub(super) fn gain(&self, gaining: f64) -> Drive {
         let gaining = gaining.max(-HARDEST_BRAKING);
@@ -118,6 +126,14 @@ impl Drive {
     pub(super) fn at_most(self, power_w: f64) -> Self {
         Self {
             power_w: self.power_w.min(power_w),
+            ..self
+        }
+    }
+
+    /// Brakes only, or nothing.
+    pub(super) fn without_pedals(self) -> Self {
+        Self {
+            power_w: 0.0,
             ..self
         }
     }

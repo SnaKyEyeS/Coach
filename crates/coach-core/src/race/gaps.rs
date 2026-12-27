@@ -22,7 +22,8 @@ impl FirstBy {
     pub(super) fn new(start_m: f64) -> Self {
         Self {
             start_m,
-            times_s: vec![0.0],
+            // Every place before it that is noted.
+            times_s: vec![0.0; (start_m / APART_M).floor() as usize + 1],
             last_m: start_m,
             last_s: 0.0,
         }

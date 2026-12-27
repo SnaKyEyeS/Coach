@@ -1,6 +1,6 @@
 use coach_core::physics::RidingParameters;
 use coach_core::race::plan::Style;
-use coach_core::race::resolve::{ResolvedAttack, ResolvedBot, ResolvedRace};
+use coach_core::race::resolve::{ResolvedAttack, ResolvedBot, ResolvedRace, ResolvedRollOut};
 use coach_core::units::Instant;
 
 use super::*;
@@ -163,6 +163,7 @@ fn every_body() -> Vec<Body> {
             rank: Some(1),
         }),
         Body::RacePlace(RacePlaceRecord {
+            is_neutral: false,
             rank: 7,
             shelter: -0.07,
             stance: RaceStance::FallingBack,
@@ -232,6 +233,10 @@ fn the_race_in_the_head_comes_back_as_it_was() -> TestResult {
         seed: u32::MAX,
         finish_m: 100_000.0 / 3.0,
         road_width_m: 28.0 / 9.0,
+        roll_out: Some(ResolvedRollOut {
+            length_m: 1000.0 / 3.0,
+            power_w: ftp / 2.0,
+        }),
         bots: bots.collect(),
     };
     let riding = RidingParameters::default().with_rider(200.0 / 3.0);
@@ -240,8 +245,9 @@ fn the_race_in_the_head_comes_back_as_it_was() -> TestResult {
             seed: race.seed,
             finish_m: race.finish_m,
             road_width_m: race.road_width_m,
+            roll_out: race.roll_out.map(Into::into),
             course_digest: u64::MAX - 1,
-            start_m: 2.35 * 3.0,
+            start_m: 2.35 * -3.0,
             rider: riding.into(),
             bots: race.bots.iter().map(Into::into).collect(),
         }),

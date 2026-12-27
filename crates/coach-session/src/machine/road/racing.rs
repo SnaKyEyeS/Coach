@@ -49,6 +49,7 @@ impl Racing {
             seed: ride.race.seed,
             finish_m: ride.race.finish_m,
             road_width_m: ride.race.road_width_m,
+            roll_out: ride.race.roll_out.map(Into::into),
             course_digest: race.course_digest(),
             start_m: race.human().along_m,
             rider: BicycleRecord::from(rider),
@@ -135,6 +136,7 @@ impl Racing {
         let human = self.race.human();
         let rounded = |value: f64, parts: f64| (value * parts).round() / parts;
         Body::RacePlace(RacePlaceRecord {
+            is_neutral: self.status.roll_out.is_some(),
             rank: self.status.rank,
             shelter: rounded(human.shelter, 1000.0),
             stance: human.stance.into(),
@@ -216,6 +218,8 @@ fn look(race: &Race, lap_m: f64, before: Option<&RaceStatus>) -> RaceStatus {
     let lap = (human.along_m / lap_m).floor().max(0.0) as u32 + 1;
     let finished = riders.iter().map(|rider| rider.ranked);
     let result: Vec<Ranked> = finished.filter(|ranked| ranked.time_s.is_some()).collect();
+    let roll_out = race.roll_out();
+    let neutral_m = roll_out.map_or(0.0, |car| car.left_m);
     let kept_events = before.filter(|before| before.events.len() == race.events().len());
     let kept_result = before.filter(|before| before.result.len() == result.len());
     RaceStatus {
@@ -226,11 +230,14 @@ fn look(race: &Race, lap_m: f64, before: Option<&RaceStatus>) -> RaceStatus {
         } else {
             RaceStage::Racing
         },
+        roll_out,
+        began: race.began(),
+        start: Metres(race.start_m()),
         lap: lap.min(laps),
         laps,
         place: Metres(human.along_m),
         length: Metres(race.finish_m()),
-        left: Metres((race.finish_m() - human.along_m).max(0.0)),
+        left: Metres((race.finish_m() - neutral_m - human.along_m).max(0.0)),
         rank: me.map_or(riders.len(), |me| me.ranked.rank),
         shelter: human.shelter,
         stance: human.stance,

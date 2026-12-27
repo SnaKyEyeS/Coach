@@ -30,6 +30,7 @@ use super::plan::Style;
 use super::race::STEP_S;
 use super::resolve::{ResolvedAttack, ResolvedBot};
 use super::road::{Road, by_gradient};
+use super::roll_out::Line;
 use super::shelter::BICYCLE_LENGTH;
 use super::sight::{Seen, Sight};
 use super::style::Traits;
@@ -40,8 +41,10 @@ pub(super) struct Moment<'a> {
     pub(super) sight: Sight<'a>,
     pub(super) road: &'a Road,
     pub(super) rolling: Rolling<'a>,
-    /// Since the start of the race.
+    /// Since the start of the race: 0 until the flag drops.
     pub(super) now_s: f64,
+    /// The line behind the lead car, while it is neutral: nobody races then.
+    pub(super) car: Option<Line>,
 }
 
 /// What a rider wants to do in a step.
@@ -200,8 +203,8 @@ impl Bot {
         &mut self.legs
     }
 
-    /// Whoever is slower than this and does not get faster holds it up, in m/s. At the start
-    /// everybody is slow, and only who does not ride at all holds anybody up.
+    /// Whoever is slower than this and does not get faster holds it up, in m/s. At the start and
+    /// before it everybody is slow, and only who does not ride at all holds anybody up.
     pub(super) fn slowest_mps(&self, now_s: f64) -> f64 {
         if now_s < START_S / 2.0 {
             0.0
@@ -230,9 +233,17 @@ impl Bot {
         let sight = &at.sight;
         let speed = at.rolling.speed;
         let wanted = match self.intent {
+            // The car waits, and so does everybody, where he is.
+            Intent::Ride if at.car.is_some_and(|car| car.waits()) => Wish {
+                drive: at.rolling.gain(reach(speed, 0.0)).without_pedals(),
+                line_m: sight.mine().place.aside_m,
+            },
             Intent::Ride => match self.seen(at, self.wheel) {
                 Some(wheel) => self.sit_on(at, wheel, 2.0, self.willing(at)),
-                None => self.lead(at),
+                None => match &at.car {
+                    Some(car) => self.behind_the_car(at, car),
+                    None => self.lead(at),
+                },
             },
             Intent::FallBack => match self.seen(at, self.wheel) {
                 Some(wheel) => self.sit_on(at, wheel, 1.0, self.willing(at)),
@@ -329,6 +340,16 @@ impl Bot {
         Wish {
             drive: at.rolling.gain(gain).at_most(most_w),
             line_m,
+        }
+    }
+
+    /// Without a wheel while it is neutral: at the front, right behind the line.
+    fn behind_the_car(&self, at: &Moment<'_>, car: &Line) -> Wish {
+        let along_m = at.sight.mine().place.along_m;
+        let gain = car.follow(along_m, at.rolling.speed);
+        Wish {
+            drive: at.rolling.gain(gain).at_most(self.willing(at)),
+            line_m: self.file_m,
         }
     }
 

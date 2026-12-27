@@ -73,6 +73,9 @@ pub struct Trip {
     pub wobbles: f64,
     /// When the trainer drops what it holds, by itself: it says nothing and goes on taking orders.
     pub drops: Vec<f64>,
+    /// A race goes round its course, after so many neutral metres; without it from one end to the
+    /// other.
+    pub loop_after: Option<u32>,
     /// From then on the trainer tells its speed like this; none if it does not.
     pub tells: Vec<(f64, Option<Speedometer>)>,
     /// The pedals measure whole turns: 0 W until the first one has ended, and the last one again for three
@@ -106,6 +109,7 @@ impl Trip {
             holds: None,
             wobbles: 0.0,
             drops: vec![],
+            loop_after: None,
             tells: vec![],
             by_the_turn: false,
         }
@@ -139,6 +143,8 @@ pub struct Look {
 pub struct Seen {
     pub looks: Vec<Look>,
     pub loads: Vec<(f64, Option<Load>, f64)>,
+    /// When a race began: at its start, or when the flag dropped.
+    pub began: Option<f64>,
 }
 
 /// Watts of a load at this speed of the wheel for a trainer of 80 kg.
@@ -317,11 +323,17 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
         (Kind::Virtual | Kind::Real, Some(c)) => RideMode::route(Arc::new(c)),
         (_, c) => {
             let c = c.ok_or("a race needs a course")?;
+            let c = if ride.loop_after.is_some() {
+                c.repeating()
+            } else {
+                c
+            };
+            let laps = Laps::after_a_roll_out(&c, 1, ride.loop_after.unwrap_or(0));
             let plan = Preset {
                 level: FieldLevel::Easier,
                 temper: Temper::Mixed,
             }
-            .plan(ride.seed as u32, &Laps::new(&c, 1), 8);
+            .plan(ride.seed as u32, &laps, 8);
             RideMode::race(plan.resolve(ftp, 70.0, &c)?, Arc::new(c))
         }
     };
@@ -370,6 +382,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     let mut drops = ride.drops.iter().copied().peekable();
     let mut tells = ride.tells.iter().copied().peekable();
     let (mut looks, mut shifted, mut taken) = (Vec::new(), 0.0, false);
+    let mut race_began = None;
     loop {
         let now = begun.elapsed().as_secs_f64();
         if now > ride.seconds {
@@ -461,6 +474,9 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
         tokio::time::sleep(STEP).await;
         let now = begun.elapsed().as_secs_f64();
         let snap = session.snapshot();
+        if race_began.is_none() && snap.race.as_ref().is_some_and(|race| race.began.is_some()) {
+            race_began = Some(now);
+        }
         let wheel = f64::from(sim.wheel_speed().0);
         let (power, cadence) = sim.legs();
         let ahead = soft
@@ -520,7 +536,11 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     session.send(RideCommand::Discard);
     let _ = session.outcome().await;
     drop(hub);
-    Ok(Seen { looks, loads })
+    Ok(Seen {
+        looks,
+        loads,
+        began: race_began,
+    })
 }
 
 pub fn table(ride: &Trip, seen: &Seen, from: f64, to: f64) -> String {

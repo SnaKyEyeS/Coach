@@ -26,6 +26,7 @@ fn race(seed: u32, bots: usize, metres: f64, width_m: f64) -> Race {
         name: "Test".into(),
         seed,
         laps: 1,
+        neutral_m: 0,
         bots: bots.collect(),
         groups: Vec::new(),
     };

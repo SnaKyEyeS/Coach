@@ -2,6 +2,7 @@
 
 use super::plan::AttackStart;
 use super::road::{digest, digest_of, line_up_m};
+use super::roll_out;
 use crate::course::Course;
 
 /// Closer to the line than this, in metres, everybody sprints and nobody attacks: judgement.
@@ -26,6 +27,11 @@ pub struct Laps {
     lap_m: f64,
     /// Where the climbs of one lap begin.
     feet_m: Vec<f64>,
+    /// The neutral metres before the race, and where its last row is when they are over.
+    neutral_m: f64,
+    start_m: f64,
+    /// So many metres of it were asked for.
+    wanted_m: u32,
 }
 
 /// Where a climb of a race begins.
@@ -51,6 +57,14 @@ pub enum Misplaced {
         number: u32,
         /// How many there are.
         count: u32,
+    },
+    /// The field still rolls out there, and nobody attacks.
+    #[error("is {at_m:.0} m into the course, and the race begins only after {start_m:.0} m")]
+    BeforeTheStart {
+        /// Where it is told to start, in metres from the beginning of the course.
+        at_m: f64,
+        /// Where the race begins.
+        start_m: f64,
     },
     /// The race has no climb at all.
     #[error("is climb {number}, and the race has none")]
@@ -83,11 +97,25 @@ impl Laps {
     /// So many laps of this course.
     #[must_use]
     pub fn new(course: &Course, count: u32) -> Self {
+        Self::after_a_roll_out(course, count, 0)
+    }
+
+    /// The same with a neutral roll-out of so many metres before the race. On a loop these are the
+    /// last ones of the lap before, and nothing about the laps is another. On any other road they
+    /// are the first ones, at most a quarter of it, and the race is what remains.
+    #[must_use]
+    pub fn after_a_roll_out(course: &Course, count: u32, wanted_m: u32) -> Self {
+        let lap_m = course.length().0;
+        let finish_m = lap_m * f64::from(count);
+        let (neutral_m, start_m) = roll_out::on_the_road(course, finish_m, wanted_m.into());
         Self {
             count,
             course: digest(course),
-            lap_m: course.length().0,
+            lap_m,
             feet_m: course.climbs().iter().map(|climb| climb.start.0).collect(),
+            neutral_m,
+            start_m,
+            wanted_m,
         }
     }
 
@@ -97,11 +125,40 @@ impl Laps {
         self.count
     }
 
-    /// A number that is another one for another course, for more laps or fewer, and for
-    /// another seed.
+    /// A number that is another one for another course, for more laps or fewer, for another seed,
+    /// and for a race that begins elsewhere on the course.
     #[must_use]
     pub fn digest(&self, seed: u32) -> u64 {
-        digest_of([self.course, self.count.into(), seed.into()].into_iter())
+        let begins = (self.start_m > 0.0).then(|| self.start_m.to_bits());
+        let all = [self.course, self.count.into(), seed.into()];
+        digest_of(all.into_iter().chain(begins))
+    }
+
+    /// How many metres the field rolls out before the race, 0 for none: on a road that is no loop
+    /// perhaps fewer than were asked for.
+    #[must_use]
+    pub fn neutral_m(&self) -> f64 {
+        self.neutral_m
+    }
+
+    /// How many metres of that were asked for.
+    #[must_use]
+    pub fn wanted_neutral_m(&self) -> u32 {
+        self.wanted_m
+    }
+
+    /// Where the race begins, in metres from the beginning of the course: 0 but after a roll-out
+    /// on a road that is no loop. The first of the field are some metres further by then, as in
+    /// any race.
+    #[must_use]
+    pub fn start_m(&self) -> f64 {
+        self.start_m
+    }
+
+    /// How long the race is, in metres.
+    #[must_use]
+    pub fn race_m(&self) -> f64 {
+        self.finish_m() - self.start_m
     }
 
     /// The length of one, in metres.
@@ -153,6 +210,16 @@ impl Laps {
     /// # Errors
     /// [`Misplaced`] if the race has no such place, or is over there.
     pub fn place(&self, start: AttackStart) -> Result<f64, Misplaced> {
+        let at_m = self.place_on_the_course(start)?;
+        if self.start_m > 0.0 && at_m < self.start_m {
+            let start_m = self.start_m;
+            return Err(Misplaced::BeforeTheStart { at_m, start_m });
+        }
+        Ok(at_m)
+    }
+
+    /// The same, wherever the race begins.
+    fn place_on_the_course(&self, start: AttackStart) -> Result<f64, Misplaced> {
         let finish_m = self.finish_m();
         match start {
             AttackStart::DistanceM(at_m) if at_m < finish_m => Ok(at_m),
@@ -176,7 +243,7 @@ impl Laps {
     /// Whether so many riders have room to line up: the race is longer than their rows.
     #[must_use]
     pub fn has_room(&self, riders: usize) -> bool {
-        self.finish_m() > line_up_m(riders)
+        self.finish_m() > self.start_m + line_up_m(riders)
     }
 
     /// From where to where an attack makes sense, in metres: past the rows in which so many
@@ -185,7 +252,7 @@ impl Laps {
     pub fn open_road(&self, riders: usize) -> Option<(f64, f64)> {
         let finish = self.finish_m();
         let (from, to) = (
-            line_up_m(riders) + 1.0,
+            self.start_m + line_up_m(riders) + 1.0,
             finish - SPRINT_M.min(finish * SPRINT_SHARE),
         );
         (from < to).then_some((from, to))
