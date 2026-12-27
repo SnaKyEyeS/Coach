@@ -86,7 +86,8 @@ The ride screen shows **nothing of a race** yet.
 ## The worlds
 
 In `godot/world/`, part of the interface's project. `godot/world/harness/` is a second
-project around the same files, by links, to run them alone. A world is
+project around the same files, by links, to run them alone: the worlds' tools must not get
+what the app gets at its start (`godot/world/README.md`). A world is
 `worlds/<id>/`: `world.json` (name, length, climb, landmarks, real place, map), `route.json`
 (the road and its altitudes), `world.gd` and `props.gd` (the scenery), and pictures.
 `core/` is shared by all. The core reads `world.json` and `route.json`
