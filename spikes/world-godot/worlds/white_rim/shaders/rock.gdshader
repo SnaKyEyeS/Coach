@@ -216,128 +216,138 @@ void fragment() {
 	// overlook.
 	bool hill_face = wp.x > 440.0 && wp.x < 2100.0 && wp.z > 1150.0 && wp.y > 12.0 && wp.y < 140.0 && flat_ < 0.6
 			&& !(COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r > 0.1 && COLOR.r < 0.25);
-	vec3 col = strata(wp, 1.0 - flat_, near, rim, joints && !gorge_face && !hill_face);
+	// A cliff beside the road (wall.gd), and a stone lying loose by it.
+	bool cliff = COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r > 0.1 && COLOR.r < 0.25;
+	bool loose = cliff && COLOR.b > 0.03 && COLOR.b < 0.1;
+	vec3 col = vec3(0.0);
 	// Which way the rock's big forms turn the light.
 	vec3 turned = n;
-	if (gorge_face || hill_face) {
-		if (gorge_face) {
-			col = gorge_rock(col, wp, n, dist);
-		}
-		col = buttresses(col, wp, n, gorge_face ? 1.0 : 1.3, turned);
-		if (hill_face) {
-			// Near enough to show its beds: tones of their own, ragged, over a
-			// foot of fallen stuff.
-			float q = wp.x + wp.z * 0.4;
-			float y = wp.y + (vnoise(vec2(q / 29.0, 4.0)) - 0.5) * 7.0 + (vnoise(vec2(q / 6.0, 8.0)) - 0.5) * 1.5;
-			float bed = hash21(vec2(floor(y / 5.5), 21.0));
-			col = mix(col, bed > 0.66 ? vec3(0.80, 0.47, 0.32) : bed > 0.33 ? vec3(0.66, 0.31, 0.23) : vec3(0.52, 0.24, 0.22), 0.6);
-			col *= 1.3 * (1.0 - 0.25 * step(fract(y / 5.5), 0.1) * (1.0 - smoothstep(200.0, 500.0, dist)));
-			col *= 1.0 - 0.14 * step(0.62, facet(vec2(q / 4.0, y / 2.5)));
-		}
-	}
-	if (kind > 0.75 && flat_ > 0.5) {
-		// Red dirt, broad patches of darker crust, and pale slickrock showing
-		// through in slabs.
-		vec2 p = wp.xz;
-		float broad = facet(p / 38.0) * 0.7 + facet(p / 11.0) * 0.3;
-		col = broad > 0.55 ? vec3(0.75, 0.37, 0.22) : vec3(0.78, 0.40, 0.24);
-		// Dark knobbly crust in small patches.
-		float crust = dist < 200.0 ? step(0.66, facet(p / 4.5 + 31.0)) * step(0.45, facet(p / 0.9)) : 0.0;
-		col = mix(col, vec3(0.65, 0.31, 0.21), crust * (1.0 - smoothstep(60.0, 200.0, dist)));
-		// Its edge broken finely too, or slivers of dirt stand in it as lines.
-		float slab = facet(p / 15.0 + 3.0) * 0.75 + facet(p / 3.5) * 0.25 + (facet(p / 0.8) - 0.5) * 0.05 * near;
-		// More bare rock near the road.
-		if (slab > 0.66 - 0.08 * COLOR.g && wp.y < 60.0) {
-			float tone = 0.0;
-			float crack = dist < 250.0 ? plates(p, 2.6, tone) : 0.0;
-			vec3 bare = slab > 0.69 - 0.08 * COLOR.g ? vec3(0.86, 0.66, 0.48) + tone * 0.09 : vec3(0.76, 0.50, 0.35);
-			bare *= 1.0 - 0.28 * crack * near;
-			col = mix(col, bare, 1.0 - 0.6 * smoothstep(120.0, 600.0, dist));
-		}
-		// Grit near the eye.
-		col *= 1.0 - 0.22 * near * step(0.78, vnoise(p / 0.45)) * step(0.5, vnoise(p / 3.0));
-		col = mix(col, vec3(0.80, 0.43, 0.26), COLOR.g * 0.6);
-		if (wp.y > 12.0 && wp.y < 334.0) {
-			col = mix(col, vec3(0.90, 0.64, 0.45), smoothstep(150.0, 500.0, dist));
-		}
-	} else if (rim && flat_ > 0.5) {
-		// The lip: bare rock in plates, with grit lying in places.
-		float tone = 0.0;
-		float crack = dist < 500.0 ? plates(wp.xz, 3.4, tone) : 0.0;
-		col = vec3(0.90, 0.75, 0.57) + tone * 0.13;
-		col = mix(col, vec3(0.83, 0.62, 0.45), step(0.62, facet(wp.xz / 5.0 + 2.0)));
-		col *= 1.0 - 0.25 * crack;
-		col *= 1.0 - 0.2 * near * step(0.8, facet(wp.xz / 0.4)) * step(0.5, facet(wp.xz / 2.0));
-	} else if (mesa_top) {
-		// Bare rock at the mesa's edge: cracked plates, pale and tan, with red
-		// dust blown across them.
-		float tone = 0.0;
-		float crack = dist < 500.0 ? plates(wp.xz, 3.0, tone) : 0.0;
-		col = vec3(0.82, 0.61, 0.44) + tone * 0.2;
-		col = mix(col, vec3(0.88, 0.71, 0.52), step(0.63, facet(wp.xz / 8.0 + 2.0)));
-		col = mix(col, vec3(0.75, 0.40, 0.25), step(0.6, facet(wp.xz / 4.3 + 7.0) * 0.6 + facet(wp.xz / 1.3) * 0.4));
-		col *= 1.0 - 0.3 * crack;
-	} else if (flat_ > 0.0) {
-		// Dust on the tops of ledges.
-		col = mix(col, col * 1.13 + vec3(0.03), flat_);
-	}
-	// The ledges under the overlook: joints and crust on the treads; and the
-	// hill's faces in blocks of several tones.
-	if (wp.x > 440.0 && wp.x < 2100.0 && wp.z > 1150.0 && wp.y > 12.0 && wp.y < 90.0 && COLOR.r < 0.25) {
-		if (flat_ > 0.5) {
-			float tone = 0.0;
-			float crack = dist < 250.0 ? plates(wp.xz, 1.8, tone) : 0.0;
-			col *= (0.93 + tone * 0.35) * (1.0 - 0.3 * crack);
-			col *= 1.0 - 0.18 * step(0.66, facet(wp.xz / 1.1 + 7.0)) * near;
-		}
-	}
-	// Broad treads of the shelf's ledges: broken rock, not a painted panel.
-	if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ >= 0.5) {
-		float tone = 0.0;
-		float crack = dist < 200.0 ? plates(wp.xz, 2.2, tone) : 0.0;
-		col *= (0.74 + tone * 0.4 + 0.25 * facet(wp.xz / 5.0)) * (1.0 - 0.35 * crack);
-	}
-	// The river's flat shore: sand in patches and ripples, gravel, dried silt.
-	// It runs back up the low flats behind, ragged.
-	if (wp.y < -269.0 + (facet(wp.xz / 9.0) - 0.5) * 2.0 && flat_ > 0.5 && COLOR.r < 0.25 && COLOR.a > 0.9) {
-		vec2 p = wp.xz;
-		float broad = facet(p / 14.0) * 0.65 + facet(p / 4.0 + 5.0) * 0.35;
-		col = broad > 0.56 ? vec3(0.76, 0.60, 0.41) : broad > 0.42 ? vec3(0.69, 0.52, 0.36) : vec3(0.58, 0.43, 0.31);
-		float ripple = sin(p.x * 1.9 + p.y * 0.7 + vnoise(p / 6.0) * 9.0);
-		col *= 1.0 - 0.13 * step(0.6, ripple) * step(0.45, facet(p / 9.0 + 2.0)) * (1.0 - smoothstep(40.0, 160.0, dist));
-		float tone = 0.0;
-		float crack = dist < 120.0 ? plates(p, 1.3, tone) : 0.0;
-		col *= 1.0 - 0.25 * crack * step(broad, 0.42);
-		col *= 1.0 - 0.3 * step(0.8, vnoise(p / 0.35)) * step(0.62, vnoise(p / 3.5)) * (1.0 - smoothstep(30.0, 80.0, dist));
-		// The water's edge wanders: the mesh meets the river in straight lines,
-		// so the last hand's breadth of ground is painted as its shallows.
-		float lap = -276.55 + (vnoise(p / 5.0) - 0.5) * 0.9 + (vnoise(p / 1.4) - 0.5) * 0.25;
-		float wet = step(COLOR.a, 0.975) * step(-277.6, wp.y);
-		col *= 1.0 - 0.22 * step(wp.y, lap + 0.35) * wet;
-		col = mix(col, vec3(0.55, 0.54, 0.39), step(wp.y, lap) * wet);
-	}
-	// The shelf road's own faces: beds of unequal tone, with pale hard ledges.
-	if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ < 0.5) {
-		float q = wp.x + wp.z * 0.55;
-		float y = wp.y + (vnoise(vec2(q / 31.0, 2.0)) - 0.5) * 3.0;
-		// Beds of blocks: each bed its own height of tone, broken by upright
-		// joints that do not line up from one bed to the next.
-		float row = floor(y / 3.0);
-		float run = (q + vnoise(vec2(row, 9.0)) * 23.0 + vnoise(vec2(q / 9.0, row)) * 3.0) / (3.5 + 4.0 * vnoise(vec2(row, 3.0)));
-		col *= 0.78 + 0.5 * vnoise(vec2(floor(run) * 7.3, row * 3.1));
-		if (dist < 160.0) {
-			col *= 1.0 - 0.35 * max(step(fract(run), 0.05), step(fract(y / 3.0), 0.07));
-		}
-		col = mix(col, vec3(0.80, 0.50, 0.34), step(0.82, fract(y / 9.0)) * step(0.35, facet(vec2(q / 13.0, floor(y / 9.0)))));
-		col = mix(col, vec3(0.30, 0.12, 0.12), step(fract(y / 9.0), 0.07));
-	}
-	// A cliff beside the road (wall.gd).
-	bool cliff = COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r > 0.1 && COLOR.r < 0.25;
+	// A cliff's paint is its own (below), and a loose stone's: the land's is
+	// not worked out for them only to be thrown away.
 	if (cliff) {
-		col = wall_rock(UV, COLOR.r, COLOR.a, dist);
-		// Dust lies on its ledges and on the fallen slabs.
-		if (COLOR.r >= 0.135) {
-			col = mix(col, vec3(0.80, 0.50, 0.35), 0.55 * smoothstep(0.55, 0.85, n.y));
+		if (gorge_face) {
+			buttresses(col, wp, n, 1.0, turned);
+		}
+		if (!loose) {
+			col = wall_rock(UV, COLOR.r, COLOR.a, dist);
+			// Dust lies on its ledges and on the fallen slabs.
+			if (COLOR.r >= 0.135) {
+				col = mix(col, vec3(0.80, 0.50, 0.35), 0.55 * smoothstep(0.55, 0.85, n.y));
+			}
+		}
+	} else {
+		col = strata(wp, 1.0 - flat_, near, rim, joints && !gorge_face && !hill_face);
+		if (gorge_face || hill_face) {
+			if (gorge_face) {
+				col = gorge_rock(col, wp, n, dist);
+			}
+			col = buttresses(col, wp, n, gorge_face ? 1.0 : 1.3, turned);
+			if (hill_face) {
+				// Near enough to show its beds: tones of their own, ragged, over a
+				// foot of fallen stuff.
+				float q = wp.x + wp.z * 0.4;
+				float y = wp.y + (vnoise(vec2(q / 29.0, 4.0)) - 0.5) * 7.0 + (vnoise(vec2(q / 6.0, 8.0)) - 0.5) * 1.5;
+				float bed = hash21(vec2(floor(y / 5.5), 21.0));
+				col = mix(col, bed > 0.66 ? vec3(0.80, 0.47, 0.32) : bed > 0.33 ? vec3(0.66, 0.31, 0.23) : vec3(0.52, 0.24, 0.22), 0.6);
+				col *= 1.3 * (1.0 - 0.25 * step(fract(y / 5.5), 0.1) * (1.0 - smoothstep(200.0, 500.0, dist)));
+				col *= 1.0 - 0.14 * step(0.62, facet(vec2(q / 4.0, y / 2.5)));
+			}
+		}
+		if (kind > 0.75 && flat_ > 0.5) {
+			// Red dirt, broad patches of darker crust, and pale slickrock showing
+			// through in slabs.
+			vec2 p = wp.xz;
+			float broad = facet(p / 38.0) * 0.7 + facet(p / 11.0) * 0.3;
+			col = broad > 0.55 ? vec3(0.75, 0.37, 0.22) : vec3(0.78, 0.40, 0.24);
+			// Dark knobbly crust in small patches.
+			float crust = dist < 200.0 ? step(0.66, facet(p / 4.5 + 31.0)) * step(0.45, facet(p / 0.9)) : 0.0;
+			col = mix(col, vec3(0.65, 0.31, 0.21), crust * (1.0 - smoothstep(60.0, 200.0, dist)));
+			// Its edge broken finely too, or slivers of dirt stand in it as lines.
+			float slab = facet(p / 15.0 + 3.0) * 0.75 + facet(p / 3.5) * 0.25 + (facet(p / 0.8) - 0.5) * 0.05 * near;
+			// More bare rock near the road.
+			if (slab > 0.66 - 0.08 * COLOR.g && wp.y < 60.0) {
+				float tone = 0.0;
+				float crack = dist < 250.0 ? plates(p, 2.6, tone) : 0.0;
+				vec3 bare = slab > 0.69 - 0.08 * COLOR.g ? vec3(0.86, 0.66, 0.48) + tone * 0.09 : vec3(0.76, 0.50, 0.35);
+				bare *= 1.0 - 0.28 * crack * near;
+				col = mix(col, bare, 1.0 - 0.6 * smoothstep(120.0, 600.0, dist));
+			}
+			// Grit near the eye.
+			col *= 1.0 - 0.22 * near * step(0.78, vnoise(p / 0.45)) * step(0.5, vnoise(p / 3.0));
+			col = mix(col, vec3(0.80, 0.43, 0.26), COLOR.g * 0.6);
+			if (wp.y > 12.0 && wp.y < 334.0) {
+				col = mix(col, vec3(0.90, 0.64, 0.45), smoothstep(150.0, 500.0, dist));
+			}
+		} else if (rim && flat_ > 0.5) {
+			// The lip: bare rock in plates, with grit lying in places.
+			float tone = 0.0;
+			float crack = dist < 500.0 ? plates(wp.xz, 3.4, tone) : 0.0;
+			col = vec3(0.90, 0.75, 0.57) + tone * 0.13;
+			col = mix(col, vec3(0.83, 0.62, 0.45), step(0.62, facet(wp.xz / 5.0 + 2.0)));
+			col *= 1.0 - 0.25 * crack;
+			col *= 1.0 - 0.2 * near * step(0.8, facet(wp.xz / 0.4)) * step(0.5, facet(wp.xz / 2.0));
+		} else if (mesa_top) {
+			// Bare rock at the mesa's edge: cracked plates, pale and tan, with red
+			// dust blown across them.
+			float tone = 0.0;
+			float crack = dist < 500.0 ? plates(wp.xz, 3.0, tone) : 0.0;
+			col = vec3(0.82, 0.61, 0.44) + tone * 0.2;
+			col = mix(col, vec3(0.88, 0.71, 0.52), step(0.63, facet(wp.xz / 8.0 + 2.0)));
+			col = mix(col, vec3(0.75, 0.40, 0.25), step(0.6, facet(wp.xz / 4.3 + 7.0) * 0.6 + facet(wp.xz / 1.3) * 0.4));
+			col *= 1.0 - 0.3 * crack;
+		} else if (flat_ > 0.0) {
+			// Dust on the tops of ledges.
+			col = mix(col, col * 1.13 + vec3(0.03), flat_);
+		}
+		// The ledges under the overlook: joints and crust on the treads; and the
+		// hill's faces in blocks of several tones.
+		if (wp.x > 440.0 && wp.x < 2100.0 && wp.z > 1150.0 && wp.y > 12.0 && wp.y < 90.0 && COLOR.r < 0.25) {
+			if (flat_ > 0.5) {
+				float tone = 0.0;
+				float crack = dist < 250.0 ? plates(wp.xz, 1.8, tone) : 0.0;
+				col *= (0.93 + tone * 0.35) * (1.0 - 0.3 * crack);
+				col *= 1.0 - 0.18 * step(0.66, facet(wp.xz / 1.1 + 7.0)) * near;
+			}
+		}
+		// Broad treads of the shelf's ledges: broken rock, not a painted panel.
+		if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ >= 0.5) {
+			float tone = 0.0;
+			float crack = dist < 200.0 ? plates(wp.xz, 2.2, tone) : 0.0;
+			col *= (0.74 + tone * 0.4 + 0.25 * facet(wp.xz / 5.0)) * (1.0 - 0.35 * crack);
+		}
+		// The river's flat shore: sand in patches and ripples, gravel, dried silt.
+		// It runs back up the low flats behind, ragged.
+		if (wp.y < -269.0 + (facet(wp.xz / 9.0) - 0.5) * 2.0 && flat_ > 0.5 && COLOR.r < 0.25 && COLOR.a > 0.9) {
+			vec2 p = wp.xz;
+			float broad = facet(p / 14.0) * 0.65 + facet(p / 4.0 + 5.0) * 0.35;
+			col = broad > 0.56 ? vec3(0.76, 0.60, 0.41) : broad > 0.42 ? vec3(0.69, 0.52, 0.36) : vec3(0.58, 0.43, 0.31);
+			float ripple = sin(p.x * 1.9 + p.y * 0.7 + vnoise(p / 6.0) * 9.0);
+			col *= 1.0 - 0.13 * step(0.6, ripple) * step(0.45, facet(p / 9.0 + 2.0)) * (1.0 - smoothstep(40.0, 160.0, dist));
+			float tone = 0.0;
+			float crack = dist < 120.0 ? plates(p, 1.3, tone) : 0.0;
+			col *= 1.0 - 0.25 * crack * step(broad, 0.42);
+			col *= 1.0 - 0.3 * step(0.8, vnoise(p / 0.35)) * step(0.62, vnoise(p / 3.5)) * (1.0 - smoothstep(30.0, 80.0, dist));
+			// The water's edge wanders: the mesh meets the river in straight lines,
+			// so the last hand's breadth of ground is painted as its shallows.
+			float lap = -276.55 + (vnoise(p / 5.0) - 0.5) * 0.9 + (vnoise(p / 1.4) - 0.5) * 0.25;
+			float wet = step(COLOR.a, 0.975) * step(-277.6, wp.y);
+			col *= 1.0 - 0.22 * step(wp.y, lap + 0.35) * wet;
+			col = mix(col, vec3(0.55, 0.54, 0.39), step(wp.y, lap) * wet);
+		}
+		// The shelf road's own faces: beds of unequal tone, with pale hard ledges.
+		if (COLOR.g > 0.2 && COLOR.g < 0.4 && COLOR.r < 0.25 && flat_ < 0.5) {
+			float q = wp.x + wp.z * 0.55;
+			float y = wp.y + (vnoise(vec2(q / 31.0, 2.0)) - 0.5) * 3.0;
+			// Beds of blocks: each bed its own height of tone, broken by upright
+			// joints that do not line up from one bed to the next.
+			float row = floor(y / 3.0);
+			float run = (q + vnoise(vec2(row, 9.0)) * 23.0 + vnoise(vec2(q / 9.0, row)) * 3.0) / (3.5 + 4.0 * vnoise(vec2(row, 3.0)));
+			col *= 0.78 + 0.5 * vnoise(vec2(floor(run) * 7.3, row * 3.1));
+			if (dist < 160.0) {
+				col *= 1.0 - 0.35 * max(step(fract(run), 0.05), step(fract(y / 3.0), 0.07));
+			}
+			col = mix(col, vec3(0.80, 0.50, 0.34), step(0.82, fract(y / 9.0)) * step(0.35, facet(vec2(q / 13.0, floor(y / 9.0)))));
+			col = mix(col, vec3(0.30, 0.12, 0.12), step(fract(y / 9.0), 0.07));
 		}
 	}
 	// Fresh cuts down in the gorge catch what light there is.
@@ -384,7 +394,9 @@ void fragment() {
 			col *= 1.0 - 0.3 * step(0.88, fract(y));
 		}
 	}
-	col = painted(col);
+	if (!loose) {
+		col = painted(col);
+	}
 	// The near wall's shadow lies across the first benches of the gorge.
 	// Not on the river's flats: they open to the sky.
 	if (wp.y < -62.0 && COLOR.g > 0.5 && COLOR.r < 0.9 && !(wp.y < -262.0 && flat_ > 0.5)) {
@@ -392,14 +404,14 @@ void fragment() {
 	}
 	// A loose stone is one plain rock, whatever the wall's paint would make of
 	// its small faces.
-	if (cliff && COLOR.b > 0.03 && COLOR.b < 0.1) {
+	if (loose) {
 		float tone = facet(wp.xz / 1.3 + 7.0);
 		col = tone > 0.62 ? vec3(0.76, 0.45, 0.30) : tone > 0.4 ? vec3(0.66, 0.34, 0.24) : vec3(0.55, 0.27, 0.23);
 		col = painted(mix(col, vec3(0.78, 0.46, 0.31), smoothstep(0.6, 0.9, n.y)));
 	}
 	col = canyon_light(lin(col), turned, wp);
 	// A loose stone has the whole bright floor about it: no face of it goes dark.
-	if (COLOR.b > 0.03 && COLOR.b < 0.1 && cliff) {
+	if (loose) {
 		col *= mix(1.15, 1.08, smoothstep(-0.2, 0.6, dot(n, normalize(light_dir))));
 	}
 	if (cliff || gorge_face) {

@@ -26,11 +26,13 @@ const ROCK := Color(0.0, 0.3, 0.0)
 const TALUS := Color(0.0, 0.0, 0.3)
 
 
-static func build(root: Node3D, land: Land, mat: Material) -> void:
+static func build(root: Node3D, land: Land, cliff: Material, shelf: Material) -> void:
 	for piece: Array in pieces(land):
 		var uv: PackedVector2Array = piece[4] if piece.size() > 4 else PackedVector2Array()
 		# The cliffs (wall.gd) are the pieces that carry UV.
-		Landmarks._instance(root, Terrain._mesh(piece[0], piece[1], piece[2], uv, piece[3]), mat, "wall" if piece.size() > 4 else "shelf")
+		var is_cliff: bool = piece.size() > 4
+		Landmarks._instance(root, Terrain._mesh(piece[0], piece[1], piece[2], uv, piece[3]),
+				cliff if is_cliff else shelf, "wall" if is_cliff else "shelf")
 
 
 ## The shelf's triangles, [vertices, normals, colours, indices] per piece; the

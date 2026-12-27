@@ -164,8 +164,26 @@ func sky_material() -> Material:
 	return m
 
 
+## The rock shader is dear, and the engine orders by depth only in slabs of
+## hundreds of metres: these say what of the rock is drawn before what, so that
+## what is hidden is mostly never shaded (lower first; all else is 0). The
+## cliffs beside the road hide the most; the ground lies behind them; the cut
+## shelf dives under the ground. It costs nothing to look at, but where two of
+## them lie exactly in one surface the later now wins. Where the ground is what
+## hides the cliffs (the overlook, about 7.5 km) this order costs a little.
+const CLIFFS_DRAWN := -1
+const GROUND_DRAWN := 1
+const SHELF_DRAWN := 2
+
+
+func _rock_drawn(order: int) -> ShaderMaterial:
+	var m := _material("rock")
+	m.render_priority = order
+	return m
+
+
 func ground_material(_l: Landscape) -> Material:
-	return _material("rock")
+	return _rock_drawn(GROUND_DRAWN)
 
 
 func road_material(_surface: int) -> Material:
@@ -265,7 +283,8 @@ func quality_rules(quality: String) -> Dictionary:
 func extras(root: Node3D, _p: Planting) -> void:
 	var far := _material("flat", {"air": 0.35, "haze_far": 30000.0, "light_dir": Vector3(-0.4, 0.8, 0.0)})
 	far.set_meta("far", true)
-	Landmarks.build(root, _land, _material("rock"), far, _material("water", {"haze_far": 30000.0}))
+	Landmarks.build(root, _land, _material("rock"), _rock_drawn(CLIFFS_DRAWN), _rock_drawn(SHELF_DRAWN), far,
+			_material("water", {"haze_far": 30000.0}))
 	var paintings: Array = Climb.paintings(_land)
 	for m: ShaderMaterial in _painted:
 		m.set_shader_parameter("painted_at", paintings[0])

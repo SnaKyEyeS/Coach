@@ -121,7 +121,8 @@ static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> 
 	return mi
 
 
-static func build(root: Node3D, land: Land, rock: Material, far: Material, water: Material) -> void:
+static func build(root: Node3D, land: Land, rock: Material, cliff: Material, shelf: Material, far: Material,
+		water: Material) -> void:
 	# [x, z, summit, crown radius]: the island in the sky's outliers, out in
 	# the basin and beyond the river.
 	var seed_ := 3
@@ -175,7 +176,7 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material, water
 	_mountains(root, far)
 	_ways(root, land)
 	_berm(root, land, rock)
-	Shelf.build(root, land, rock)
+	Shelf.build(root, land, cliff, shelf)
 	Climb.build(root, land, rock)
 	_cottonwoods(root, land, rock)
 	_rim_blocks(root, land, rock)
