@@ -13,7 +13,7 @@ use coach_core::model::{
     PlanSession, PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry,
     ProfileValue, Proposal, ProposalStatus, RaceFacts, Reversal, Ride, RideAnnotations, RideBar,
     RideFacts, RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation,
-    SyncState, Told, ToldAnnotations, TrainerGear, WorkoutOrigin, WorkoutRef, ZoneBasis,
+    SyncState, Told, ToldAnnotations, WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
 use coach_core::race::plan::{Attack, AttackStart, Style};
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
@@ -525,10 +525,6 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
             gearing: Some(Gearing {
                 chainrings: vec![34, 50],
                 sprockets: vec![11, 13, 15, 17, 19, 21, 24, 28],
-            }),
-            on_trainer: Some(TrainerGear {
-                chainring: 50,
-                sprocket: 14,
             }),
             is_default: true,
         },

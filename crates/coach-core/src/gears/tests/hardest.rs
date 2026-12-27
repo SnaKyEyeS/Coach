@@ -1,14 +1,14 @@
 //! What the hardest gear that the real one can be is taken for (`Development::unsure`) when something is wrong
-//! with what tells of it: from the second review of 2026-12-26. A limit that is too low makes the wheel seem
+//! with what tells of it: from the reviews of 2026-12-26. A limit that is too low makes the wheel seem
 //! slower than it is, and every load safer.
 
+use super::super::measured::{Development, Driven};
 use super::learning::on;
 use super::*;
 
 /// A person at 85 rpm on a road, his bicycle, his trainer, and what is wrong with them at some second.
 #[derive(Clone, Copy)]
 struct Ride {
-    said: Option<f64>,
     plant: RoadPlantConfig,
     slope: fn(u64) -> f32,
     /// So many times his power the meter tells; none if it tells nothing.
@@ -41,7 +41,6 @@ struct Second {
 impl Ride {
     fn new(slope: fn(u64) -> f32, real: f64, flywheel: f64) -> Self {
         Self {
-            said: None,
             plant: on(real, flywheel, 1.0),
             slope,
             meter: |_| Some(1.0),
@@ -53,11 +52,7 @@ impl Ride {
     }
 
     fn play(self, seconds: u64) -> Vec<Second> {
-        let config = GearsConfig {
-            development: self.said.unwrap_or(7.5),
-            ..GearsConfig::default()
-        };
-        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
+        let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
         gears.begin(alone((self.slope)(0)), MetresPerSecond(0.0), Instant(0));
         gears.shift(self.shifts);
         let begins = RoadPlantConfig {
@@ -180,23 +175,21 @@ fn longest(rides: &[Vec<Second>], is_so: impl Fn(&Second) -> bool) -> u64 {
     runs.max().unwrap_or(0)
 }
 
-/// The limit is never under the truth, whatever was stated and whether the trainer tells its speed or not, and no
-/// order is more than the bound means. With what is assumed taken for known it was under it for minutes on trainers
-/// that tell no speed, for whoever has 50 teeth on 11, and one order brought 145 W with 34 on 14 stated for them.
+/// The limit is never under the truth, whether the trainer tells its speed or not, and no order is more than
+/// the bound means. With what is assumed taken for known it was under it for minutes on trainers that tell no
+/// speed, for whoever has 50 teeth on 11.
 #[test]
 fn the_hardest_gear_is_never_taken_for_too_easy() {
     for told in [|_| None, |_| Some(1.0)] as [fn(u64) -> Option<f64>; 2] {
         for real in [5.1, 7.5, 9.5] {
-            for said in [None, Some(5.1)] {
-                let rides = everywhere(real, |ride| Ride { said, told, ..ride });
-                let of = format!("{said:?} said, {real} m, told {:?}", told(0));
-                let under = most(&rides, |second| second.real / second.most);
-                assert!(under < 1.0, "{of}: {under:.2}");
-                let one = most(&rides, |second| second.one);
-                assert!(one < 65.0, "{of}: {one:.0} W");
-                let later = most(&rides, |second| second.later);
-                assert!(later < 105.0, "{of}: {later:.0} W a second later");
-            }
+            let rides = everywhere(real, |ride| Ride { told, ..ride });
+            let of = format!("{real} m, told {:?}", told(0));
+            let under = most(&rides, |second| second.real / second.most);
+            assert!(under < 1.0, "{of}: {under:.2}");
+            let one = most(&rides, |second| second.one);
+            assert!(one < 65.0, "{of}: {one:.0} W");
+            let later = most(&rides, |second| second.later);
+            assert!(later < 105.0, "{of}: {later:.0} W a second later");
         }
     }
 }
@@ -226,14 +219,12 @@ fn what_is_missing_makes_no_gear_easier() {
     ];
     for (n, change) in changes.into_iter().enumerate() {
         for real in [5.1, 7.5, 9.5] {
-            for said in [None, Some(5.1)] {
-                let rides = everywhere(real, |ride| change(Ride { said, ..ride }));
-                let of = format!("{n}, {said:?} said, {real} m");
-                let under = most(&rides, |second| second.real / second.most);
-                assert!(under < 1.1, "{of}: {under:.2}");
-                let one = most(&rides, |second| second.one);
-                assert!(one < 65.0, "{of}: {one:.0} W");
-            }
+            let rides = everywhere(real, change);
+            let of = format!("{n}, {real} m");
+            let under = most(&rides, |second| second.real / second.most);
+            assert!(under < 1.1, "{of}: {under:.2}");
+            let one = most(&rides, |second| second.one);
+            assert!(one < 65.0, "{of}: {one:.0} W");
         }
     }
 }
@@ -246,48 +237,39 @@ fn another_real_gear_in_the_middle_of_a_ride_is_no_blow() {
     let rests: [fn(u64) -> bool; 2] = [|_| false, |second| (60..90).contains(&second)];
     for told in [|_| None, |_| Some(1.0)] as [fn(u64) -> Option<f64>; 2] {
         for rests in rests {
-            for said in [None, Some(5.1)] {
-                let rides = everywhere(5.1, |ride| Ride {
-                    said,
-                    told,
-                    rests,
-                    refit: Some((62, 7.5)),
-                    ..ride
-                });
-                let of = format!("{said:?} said, told {:?}, {}", told(0), rests(70));
-                let one = most(&rides, |second| second.one);
-                assert!(one < 105.0, "{of}: {one:.0} W");
-                if told(0).is_some() {
-                    let is_low =
-                        |second: &Second| second.most < 0.98 * second.real && second.rpm > 0.0;
-                    let long = longest(&rides, is_low);
-                    assert!(long < 40, "{of}: {long} s");
-                }
+            let rides = everywhere(5.1, |ride| Ride {
+                told,
+                rests,
+                refit: Some((62, 7.5)),
+                ..ride
+            });
+            let of = format!("told {:?}, {}", told(0), rests(70));
+            let one = most(&rides, |second| second.one);
+            assert!(one < 105.0, "{of}: {one:.0} W");
+            if told(0).is_some() {
+                let is_low = |second: &Second| second.most < 0.98 * second.real && second.rpm > 0.0;
+                let long = longest(&rides, is_low);
+                assert!(long < 40, "{of}: {long} s");
             }
         }
     }
 }
 
 /// A power meter that shows six tenths of his power for a minute, as one with one of two pedals silent may: where
-/// a speed is told the limit is never less than what that says and nothing comes of it, and with nothing stated
-/// nothing much where none is.
+/// a speed is told the limit is never less than what that says and nothing comes of it, and nothing much where
+/// none is.
 #[test]
-fn a_meter_that_shows_too_little_is_no_blow_with_nothing_stated() {
+fn a_meter_that_shows_too_little_is_no_blow() {
     let meter = |second| Some(if (20..80).contains(&second) { 0.6 } else { 1.0 });
-    for (said, told) in [
-        (None, (|_| Some(1.0)) as fn(u64) -> Option<f64>),
-        (Some(5.1), |_| Some(1.0)),
-        (None, |_| None),
-    ] {
+    for told in [|_| Some(1.0), |_| None] as [fn(u64) -> Option<f64>; 2] {
         for real in [5.1, 7.5, 9.5] {
             let rides = everywhere(real, |ride| Ride {
-                said,
                 told,
                 meter,
                 ..ride
             });
             let one = most(&rides, |second| second.one);
-            let of = format!("{said:?} said, {real} m, told {:?}", told(0));
+            let of = format!("{real} m, told {:?}", told(0));
             assert!(one < 75.0, "{of}: {one:.0} W");
             if told(0).is_some() {
                 let under = most(&rides, |second| second.real / second.most);
@@ -297,53 +279,75 @@ fn a_meter_that_shows_too_little_is_no_blow_with_nothing_stated() {
     }
 }
 
-/// The same with 34 teeth on 14 stated and 50 real, and no speed told: too little power bears out the wrong gear,
-/// and the limit goes with it. So does one that shows too little for good.
+/// A climb of 4 % in the hardest gear, and no speed told: the load is not too heavy for long.
 #[test]
-#[ignore = "open: 208 W in one order with a meter that shows 0.6 of his power, for 58 with nothing stated"]
-fn a_low_meter_and_a_wrong_statement_are_no_blow() {
-    for real in [7.5, 9.5] {
-        let rides = everywhere(real, |ride| Ride {
-            said: Some(5.1),
-            meter: |_| Some(0.6),
-            ..ride
-        });
-        let one = most(&rides, |second| second.one);
-        assert!(one < 105.0, "{real} m: {one:.0} W");
-    }
-}
-
-/// A trainer that brakes for its true speed and tells 0.7 of it tells just what 34 teeth would make of it that were
-/// stated for 50. With nothing stated the legs, whose gear is taken for 50 on 14, are the faster of the two, and
-/// they count.
-#[test]
-#[ignore = "open: 413 W in one order where 0.7 of the speed is told and 521 where 0.6 is, for 61 with nothing stated"]
-fn a_speed_told_too_low_does_not_bear_out_a_wrong_statement() {
-    for told in [|_| Some(0.7), |_| Some(0.6)] as [fn(u64) -> Option<f64>; 2] {
-        for said in [None, Some(5.1)] {
-            let rides = everywhere(7.5, |ride| Ride { said, told, ..ride });
-            let one = most(&rides, |second| second.one);
-            assert!(one < 75.0, "{said:?} said, {:?}: {one:.0} W", told(0));
-        }
-    }
-}
-
-/// 34 teeth stated and 50 real, a climb of 4 %, the hardest gear, and no speed told. He grinds along at 49 or 50 rpm
-/// against 1.4 times the road. A brake may be that strong, so the gear stays, and what a brake is off is not
-/// learned below 50 rpm, nor while a slow cadence is spared a part of the load. With nothing stated the load is
-/// never too heavy there.
-#[test]
-#[ignore = "open: 1.4 times the load for as long as the climb lasts (10 kg), and never with nothing stated"]
-fn a_climb_in_the_hardest_gear_is_put_right_without_a_told_speed() {
+fn a_climb_in_the_hardest_gear_is_not_too_heavy_without_a_told_speed() {
     for flywheel in FLYWHEELS {
-        for said in [None, Some(5.1)] {
-            let ride = Ride {
-                said,
-                shifts: 9,
-                ..Ride::new(|_| 4.0, 7.5, flywheel)
-            };
-            let long = longest(&[ride.play(260)], |second| second.share > 1.3);
-            assert!(long < 60, "{said:?} said, {flywheel} kg: {long} s");
-        }
+        let ride = Ride {
+            shifts: 9,
+            ..Ride::new(|_| 4.0, 7.5, flywheel)
+        };
+        let long = longest(&[ride.play(260)], |second| second.share > 1.3);
+        assert!(long < 60, "{flywheel} kg: {long} s");
     }
+}
+
+/// Twenty seconds of even riding with so many watts, on a trainer that tells no speed.
+fn ride_with(development: &mut Development, from: u64, watts: f64, slope: f64, wind: f64) {
+    for second in from..from + 20 {
+        let driven = Driven {
+            at: Instant(second * 1000),
+            told: None,
+            turns: 85.0 / 60.0,
+            watts,
+            slope,
+            wind,
+        };
+        development.is_driven(driven, &trainer());
+    }
+}
+
+/// The same on a road that takes so much, with so much of it on the pedals.
+fn ride(development: &mut Development, from: u64, real: f64, share: f64) {
+    let (slope, wind, speed) = (12.0, 0.1, 85.0 / 60.0 * real);
+    let takes = (slope + wind * speed * speed) * speed;
+    ride_with(development, from, share * takes, slope, wind);
+}
+
+/// How fast the wheel can be at most: before anybody has ridden, any bicycle's hardest gear, and after that what
+/// his power says.
+#[test]
+fn the_fastest_wheel_is_of_the_hardest_gear_until_he_has_ridden() {
+    let hardest = |development: &Development| development.metres() * development.unsure();
+    let mut development = Development::new(7.5);
+    assert!(hardest(&development) > 11.99);
+    for (n, real) in [7.5, 9.5, 5.1].into_iter().enumerate() {
+        ride(&mut development, 100 * n as u64, real, 1.0);
+        let found = hardest(&development);
+        assert!(found > 1.15 * real, "{real} real: {found:.1}");
+        // Nor much more than that, or what is learned would be worth nothing.
+        assert!(found < 1.75 * real, "{real} real: {found:.1}");
+    }
+}
+
+/// Another app has had the trainer for a while, and he pushed against nothing. That his power was too little for
+/// the road made the gear seem easy: it is not kept against what he shows afterwards.
+#[test]
+fn a_brake_that_was_away_is_forgotten() {
+    let mut development = Development::new(7.5);
+    ride(&mut development, 0, 7.5, 0.2);
+    ride(&mut development, 100, 7.5, 1.0);
+    let found = development.metres() * development.unsure();
+    assert!(found > 1.15 * 7.5, "{found:.1}");
+}
+
+/// Down a hill the brake takes little but what it takes by itself, and by that any gear could be the real one. What
+/// was known before stays known, or every descent would cost him the load of the next start.
+#[test]
+fn a_descent_takes_back_nothing_that_was_known() {
+    let mut development = Development::new(7.5);
+    ride(&mut development, 0, 7.5, 1.0);
+    let known = development.unsure();
+    ride_with(&mut development, 100, 80.0, -3.0, 0.05);
+    assert!(known < 1.25 && development.unsure() <= known, "{known:.2}");
 }

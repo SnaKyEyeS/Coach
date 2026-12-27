@@ -367,3 +367,7 @@ Append here: date, author, decision, why.
   again, never a heavier load. Open and written down: a trainer that tells its speed two
   seconds late is worse off than before in this one scene, and the cure for that is to
   measure the lateness (`load-safety.md`, "Open").
+- 27.12, owner: the stated gear on the trainer leaves the code. Gone are the bicycle's field,
+  the two commands, the hidden control and the tests of a statement; the store's version 8
+  takes the field out of a database that has it. The real gear is learned as before.
+  Simulated rides with nothing stated are the same order for order (53,437 compared rides).

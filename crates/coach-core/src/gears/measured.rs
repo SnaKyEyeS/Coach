@@ -62,10 +62,9 @@ pub(super) struct Driven {
 /// way of a turn is. That it is much longer than was thought needs no more proof than the speed told and
 /// legs that push: the load is lighter for it, and no wheel is slower than the legs that drive it.
 ///
-/// It begins with what the rider has stated, or with what is assumed. That is a first guess at what a load has to
-/// feel like, and says nothing of how fast the wheel can be at most ([`Self::unsure`]): a chainring is easily
-/// miscounted, and with one that is too small the wheel seems slower than it is, and each load safer. For that
-/// only counts what the wheel and his power have shown.
+/// It begins with what is assumed. That is a first guess at what a load has to feel like, and says nothing of how
+/// fast the wheel can be at most ([`Self::unsure`]): where the wheel is taken to be slower than it is, each load
+/// seems safer than it is. For that only counts what the wheel and his power have shown.
 #[derive(Debug, Clone)]
 pub(super) struct Development {
     metres: f64,
@@ -95,8 +94,7 @@ impl Development {
         self.is_known
     }
 
-    /// So many times as fast as the legs say by this gear the wheel can be. That speed is never less for what was
-    /// stated.
+    /// So many times as fast as the legs say by this gear the wheel can be.
     pub(super) fn unsure(&self) -> f64 {
         if self.is_known {
             ((ROUGHLY * self.hardest).min(HARDEST) / self.metres).max(ROUGHLY)

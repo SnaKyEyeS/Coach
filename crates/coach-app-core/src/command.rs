@@ -221,13 +221,6 @@ pub enum Command {
     SetCassette {
         teeth: Vec<u16>,
     },
-    /// The one gear that the chain is in on the trainer.
-    SetTrainerGear {
-        chainring: u16,
-        sprocket: u16,
-    },
-    /// That gear is not said: it is found out while riding.
-    LearnTrainerGear,
     // Proposals and the coach.
     Accept {
         id: Id<Proposal>,
@@ -623,11 +616,6 @@ impl App {
             C::SetBike { bike } => self.answer(self.set_bike(bike), done),
             C::SetChainrings { teeth } => self.answer(self.set_chainrings(teeth), done),
             C::SetCassette { teeth } => self.answer(self.set_cassette(teeth), done),
-            C::SetTrainerGear {
-                chainring,
-                sprocket,
-            } => self.answer(self.set_trainer_gear(chainring, sprocket), done),
-            C::LearnTrainerGear => self.answer(self.learn_trainer_gear(), done),
             C::Accept { id } => self.answer(self.accept(id), done),
             C::Decline { id, note } => self.answer(self.decline(id, note), done),
             C::ProposeAsCoach { draft } => {
