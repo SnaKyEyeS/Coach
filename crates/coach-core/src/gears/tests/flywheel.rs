@@ -3,6 +3,8 @@
 use super::*;
 use crate::flywheel::Flywheel;
 
+mod review;
+
 /// What is wrong with a trainer and its sensors.
 #[derive(Debug, Clone, Copy)]
 struct Odd {

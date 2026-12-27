@@ -17,6 +17,7 @@ mod neutral;
 mod play;
 mod second;
 mod starts;
+mod weight;
 
 use coach_devices::transport::sim::Speedometer;
 use coach_session::RideCommand::{self, AdjustSlope, Pause, Resume, Shift};
