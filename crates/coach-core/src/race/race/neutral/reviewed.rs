@@ -54,7 +54,6 @@ fn whatever_he_does_the_flag_drops_and_he_is_there() {
 /// Who has ridden easily behind the car and then rides his race has not attacked: the start of a race is no
 /// attack, from the standstill nor from the pace of the car, and nobody answers it.
 #[test]
-#[ignore = "an open fault: his first minute counts from the roll-out, so 110 W and then 220 are an attack"]
 fn who_begins_to_race_at_the_flag_does_not_attack() {
     for neutral_m in [0, 500] {
         for (bots, seed) in FIELDS {

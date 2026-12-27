@@ -220,17 +220,33 @@ Each with its figure in the table `WIDER` of the matrix.
   way). The reviewer's advice stands beside it: ride hills alone first; and on a trainer
   nobody has tried, no race on hills until it is known that it tells its speed.
 
-- **The neutral roll-out before a race** (26.12, simulated only, its independent review is still to
-  come). The field rolls behind a lead car; the rider is held behind it by his simulated bicycle
+- **The neutral roll-out before a race** (26.12, simulated only; reviewed independently, 27.12).
+  The field rolls behind a lead car; the rider is held behind it by his simulated bicycle
   alone, as on a wheel. The trainer is told the gradient where he is and the shelter there, and
   neither knows of the car or of the flag: the same shelters on an empty road give the very same
-  orders (`race/load/neutral.rs`). On the level, with flywheels of 5 to 62 kg and a speed that is
-  true, a second late or not told, the largest order of the first 90 s is what it is in a standing
-  start (41 to 61 W with it, 39 to 61 without), and five seconds into the race the load is 2 to 4 %
-  off the road's with 50 teeth on 14 (3 to 68 % without), for the gear has been learned by then
-  (`tests/rides/neutral.rs`). With 34 teeth and no told speed it is still some 25 % off. Who gives twice what the field takes leaves his wheel one to two
-  seconds after the flag and meets the wind beside the bunch: up to 59 W in one order, under the
-  bound, as whenever a wheel is left.
+  orders, on flywheels of 5 to 62 kg, with a speed told or not, at -3, 0 and 4 %
+  (`race/load/neutral.rs`), and a false simulated speed fed to the machine changed none of
+  15,836 orders in 240 races. With virtual gears the largest order is 63 W with it and without.
+  - *What it is for, on the level*: five seconds into the race the load is 2 to 4 % off the
+    road's with 50 teeth on 14 (3 to 68 % in a standing start), for the gear has been learned
+    by then (`tests/rides/neutral.rs`). With 34 teeth it is still 24 to 41 % off where no speed
+    is told and 18 to 35 % on a 62 kg flywheel: 500 m are not always enough there.
+  - *On a loop the roll-out is the end of the lap, and that can be a steep hill.* Of the nine
+    worlds three end steeply: The Old Forest and Poster Country down about 10 %, The Balcony
+    Road up 7 to 12 %. Down a hill the brake teaches no gear, so the roll-out misses its purpose
+    there: with 34 teeth he pushes against next to nothing for 11 to 25 s at a time (1 to 5 s in
+    a standing start), and five seconds into the race the load is up to 79 % too light with a
+    told speed. No order is larger for it (under 65 W, a test), and
+    `a_roll_out_down_a_hill_is_not_against_nothing` is ignored as open. Up 12 % at the slowest
+    pace of 7 km/h it takes some 190 W, which is not easy; whoever gives less, the field goes
+    with. With REAL gears a lap that ends down a hill brings the known 2 % a second in the first
+    minute: about 300 W in one order (132 to 168 in a standing start). So the first ride of a
+    roll-out is on a level road, and a race in those three worlds is better begun with none
+    until this is cured.
+  - *A wheel that is left*: who gives much more than the field takes leaves his wheel one to
+    two seconds after the flag and meets the wind beside the bunch, as whenever a wheel is
+    left in a race: one order of 75 W with virtual gears and 95 W with real ones at 300 W, 113
+    and 215 W at 1200 W. Do not sprint at the flag on a first ride.
 
 ## Never checked on real hardware
 

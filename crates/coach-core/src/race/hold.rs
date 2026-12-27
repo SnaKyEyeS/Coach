@@ -21,8 +21,10 @@
 //! somebody would be beside him he gets the nearest line on which nobody is, if there is one, and
 //! else he goes through.
 //!
-//! **While it is neutral**, behind a lead car, he passes nobody whom he is behind: whatever he gives
-//! more than the wheel takes, the brakes take.
+//! **While it is neutral**, behind a lead car, he passes nobody on whose wheel he sits: whatever he
+//! gives more than the wheel takes, the brakes take. One who never sat on a wheel (he sprints from the
+//! grid, or rolls past down a hill) does go past riders, up to the line behind the car, which nobody
+//! crosses.
 //!
 //! **Behind a wheel** is in its line and with a gap ([`is_behind`]), and that one condition is for
 //! everything: only there is he pushed and braked, is he [`Stance::Holding`], and is he told of the

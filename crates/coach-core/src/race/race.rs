@@ -296,7 +296,10 @@ impl Race {
         let order = front_to_back(&seen);
         let groups = Groups::new(&order, &seen);
         state.find_shelter(&seen);
-        state.burst.ride(human.into(), STEP_S);
+        // The start of a race is no attack: its first minute counts from the flag.
+        if car.is_none() {
+            state.burst.ride(human.into(), STEP_S);
+        }
 
         let is_time_to_think = (state.steps - state.start_step()) % STEPS_PER_THOUGHT == 0;
         if is_time_to_think && car.is_none() {
@@ -523,7 +526,7 @@ impl RaceState {
             && count == self.bots.len() + 1
             && count <= MOST_BOTS as usize + 1
             && self.watch.is_sound(count)
-            && self.burst.is_sound(ridden_s)
+            && self.burst.is_sound(now_s)
             && self.hold.is_sound(count, lane)
             && self.first_by.is_sound(start_m, finish_m, now_s)
             && (begin_m..=begin_m + line_up_m(count)).contains(&self.human_start_m)

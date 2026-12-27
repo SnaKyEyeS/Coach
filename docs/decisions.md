@@ -370,8 +370,12 @@ Append here: date, author, decision, why.
     is told a gradient and a shelter and no speed, so it hears nothing of the car nor of the flag:
     the orders are those of an empty road with the same shelters (a test). What it gives up: held
     there, his speed on the road is lower than his power would make it, as behind any wheel.
-  - Nobody passes a wheel before the flag. Who gives far more than the field takes leaves it one
-    to two seconds after the flag, and has the wind of any wheel that is left.
+  - Before the flag he passes nobody on whose wheel he sits, and nobody crosses the line behind
+    the car. One who never sat on a wheel (a sprint from the grid, a roll down a hill) does go
+    past riders, as far as that line. Who gives far more than the field takes leaves his wheel
+    one to two seconds after the flag, and has the wind of any wheel that is left.
+  - To begin racing at the flag is no attack: the first minute, in which nobody's effort counts
+    as one, runs from the flag (found by the independent review).
   - The start of a race stays what it was, counted from the flag: an easy first tempo, and no
     attack of anybody's own accord in the first minute. That tempo is about what the front gives
     behind the car, so nobody jumps at the flag.
