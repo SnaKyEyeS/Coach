@@ -298,3 +298,102 @@ async fn turned_off_nobody_is_asked_and_the_line_is_there() {
     }
     bench.app.close().await;
 }
+
+/// Asks for a view of the picture that is there, and waits until it is whole.
+async fn look(bench: &Bench, x: f64, y: f64, zoom: f64) -> Value {
+    let id = bench.app.library().latest().courses[0].id;
+    let view = json!({"of": map(bench)["view"], "x": x, "y": y, "zoom": zoom});
+    let command = json!({"route_id": id, "width_px": 900, "height_px": 600, "view": view});
+    send(bench, json!({"open_route_map": command}))
+        .await
+        .unwrap();
+    until(bench, |map| map["is_loading"] == false).await
+}
+
+fn number(value: &Value) -> f64 {
+    value.as_f64().unwrap()
+}
+
+#[tokio::test]
+async fn a_view_is_closer_and_elsewhere_with_the_tiles_of_its_screen_alone() {
+    let server = Server::new("200 OK");
+    let bench = ready(&server).await;
+    open(&bench).await.unwrap();
+    let whole = until(&bench, |map| map["is_loading"] == false).await;
+    assert_eq!(
+        (&whole["is_whole"], &whole["asked"]),
+        (&json!(true), &Value::Null)
+    );
+    assert!(number(&whole["reach"]["closer"]) > 2.0);
+    assert_eq!(number(&whole["reach"]["wider"]), 1.0);
+    let asked_before = server.asked();
+
+    // Twice as large, with the start in the middle.
+    let start = whole["line"][0].clone();
+    server.is_held.store(true, Ordering::SeqCst);
+    let id = bench.app.library().latest().courses[0].id;
+    let view =
+        json!({"of": whole["view"], "x": number(&start[0]), "y": number(&start[1]), "zoom": 2.0});
+    let command = json!({"route_id": id, "width_px": 900, "height_px": 600, "view": view});
+    send(&bench, json!({"open_route_map": command}))
+        .await
+        .unwrap();
+    let filling = map(&bench);
+    // Nothing goes blank: the tiles of the picture before are under it, and credited.
+    assert_eq!(filling["is_loading"], true);
+    assert!(!filling["under"].as_array().unwrap().is_empty());
+    assert_eq!(filling["attribution_text"], "© OpenStreetMap contributors");
+    server.is_held.store(false, Ordering::SeqCst);
+    let near = until(&bench, |map| map["is_loading"] == false).await;
+    assert_eq!(near["under"], json!([]));
+    assert_eq!(near["is_whole"], false);
+    assert_eq!(near["asked"], view);
+    for (side, is) in [(0, &near["line"][0][0]), (1, &near["line"][0][1])] {
+        assert!((number(is) - 0.5).abs() < 1e-3, "{side}: {is}");
+    }
+    assert!((number(&near["reach"]["wider"]) - 0.5).abs() < 1e-6);
+    // Only the tiles of the screen: each is seen, no more than a picture has, and only
+    // those were asked for.
+    let tiles = near["tiles"].as_array().unwrap();
+    assert!((1..=24).contains(&tiles.len()), "{}", tiles.len());
+    for tile in tiles {
+        let (left, top) = (number(&tile["left"]), number(&tile["top"]));
+        assert!(left < 1.0 && top < 1.0, "{tile}");
+        assert!(left + number(&tile["width"]) > 0.0, "{tile}");
+        assert!(top + number(&tile["height"]) > 0.0, "{tile}");
+    }
+    assert!(server.asked() - asked_before <= tiles.len());
+    assert_ne!(near["scale_text"], whole["scale_text"]);
+
+    // The same view again, and the whole route again: all is on disk.
+    let asked = server.asked();
+    let again = look(&bench, 0.5, 0.5, 1.0).await;
+    assert_eq!(server.asked(), asked);
+    assert_eq!(count(&again), count(&near));
+    open(&bench).await.unwrap();
+    assert_eq!(server.asked(), asked);
+    assert_eq!(map(&bench)["line"], whole["line"]);
+    bench.app.close().await;
+}
+
+#[tokio::test]
+async fn a_view_goes_no_further_than_the_route_s_surroundings_and_its_streets() {
+    let server = Server::new("200 OK");
+    let bench = ready(&server).await;
+    open(&bench).await.unwrap();
+    until(&bench, |map| map["is_loading"] == false).await;
+    let far = look(&bench, 40.0, -40.0, 1e9).await;
+    // As close as it goes, at the corner of where the middle may be.
+    assert!((number(&far["reach"]["closer"]) - 1.0).abs() < 1e-9);
+    assert!((number(&far["reach"]["right"]) - 0.5).abs() < 1e-6);
+    assert!((number(&far["reach"]["top"]) - 0.5).abs() < 1e-6);
+    // Tiles of 256 pixels drawn as they are or a little larger, never of a closer zoom.
+    for tile in far["tiles"].as_array().unwrap() {
+        assert!(number(&tile["width"]) * 900.0 > 255.0, "{tile}");
+        assert!(!tile["path"].as_str().unwrap().contains("/18/"), "{tile}");
+    }
+    // Further out than the whole route is the whole route's size.
+    let out = look(&bench, 0.5, 0.5, 1e-9).await;
+    assert!((number(&out["reach"]["wider"]) - 1.0).abs() < 1e-9);
+    bench.app.close().await;
+}

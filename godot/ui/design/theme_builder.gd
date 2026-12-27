@@ -4,7 +4,7 @@ class_name ThemeBuilder
 ##
 ## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
 ## Lead, Subtitle, Title, H2, H1.
-## Button variations: (plain Button is the secondary button), Primary, Quiet,
+## Button variations: (plain Button is the secondary button), Primary, Quiet, OnMap,
 ## Nav, NavCurrent, Pill, Segment, SegmentOn, Field, Back.
 ## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float.
 
@@ -131,6 +131,9 @@ static func _buttons(theme: Theme) -> void:
 	# a ring inside its edge.
 	_button(theme, "Cover", {"radius": 6}, text, text, 0)
 	theme.set_stylebox("focus", "Cover", box(Color.TRANSPARENT, Tokens.c("accent"), 6, 2))
+	# A small button on a map of the streets: opaque, to be read on any ground.
+	_button(theme, "OnMap", {"radius": 6, "edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
+		"hover": Tokens.c("card_head"), "pressed": Tokens.c("card_head")}, text, text, 10)
 	# A small way elsewhere at the head of a card.
 	_button(theme, "Link", {"radius": 6, "hover": wash}, Tokens.c("accent"), text, 6)
 	# A card or a row that stands for one of several to choose.

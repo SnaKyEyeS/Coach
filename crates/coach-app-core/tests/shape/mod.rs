@@ -118,11 +118,22 @@ impl<'de, V: Visitor<'de>> fmt::Display for Expected<'_, V> {
     }
 }
 
+thread_local!(static LAST: Cell<f64> = const { Cell::new(0.0) });
+
+/// Where the numbers begin again: what is checked for its range takes them below this.
+const MOST: f64 = 900.0;
+
 /// Each larger than the one before: bounds of zones have to ascend.
 fn next_number() -> f64 {
-    thread_local!(static LAST: Cell<f64> = const { Cell::new(0.0) });
-    LAST.set(LAST.get() % 900.0 + 1.0);
+    LAST.set(LAST.get() % MOST + 1.0);
     LAST.get()
+}
+
+/// Begins the numbers again now if `count` of them would not all ascend.
+fn keep_ascending(count: usize) {
+    if LAST.get() + count as f64 > MOST {
+        LAST.set(0.0);
+    }
 }
 
 macro_rules! simple {
@@ -227,6 +238,7 @@ impl<'de> Deserializer<'de> for Tracer<'_> {
         let Kind::Tuple(items) = &mut self.0.kind else {
             unreachable!()
         };
+        keep_ascending(len);
         visitor.visit_seq(Items(items.iter_mut()))
     }
 

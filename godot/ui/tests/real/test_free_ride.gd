@@ -35,6 +35,15 @@ func test_his_own_route_and_a_world() -> void:
 	(stage.shell.screen.find_child("Open map", true, false) as Button).pressed.emit()
 	await until(func() -> bool: return held.call() != null and int(held.call().width_px) > width,
 		"the map large", 20.0)
+	# A view goes to the core and comes back as the one that was asked for, with
+	# its numbers as they were after the way there and back.
+	var large := stage.shell.popover.find_child("Map", true, false) as StreetMap
+	var sheet := large.get("_sheet") as StreetMap.Sheet
+	await until(func() -> bool: return sheet.visible, "the large picture", 20.0)
+	large.call("_on_zoomed", 2.0, Vector2(0.3, 0.7))
+	check(not sheet.is_still(), "moved at once")
+	await until(func() -> bool: return sheet.is_still() and sheet.map.asked != null and not sheet.map.is_whole,
+		"the view's own picture", 20.0)
 	stage.shell.close_popover()
 	await until(func() -> bool: return held.call() != null and int(held.call().width_px) == width,
 		"the page's own again", 20.0)

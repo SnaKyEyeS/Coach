@@ -225,6 +225,18 @@ fn commands() -> Vec<Command> {
             route_id: id::<Ride>("course").to_string(),
             width_px: 900,
             height_px: 600,
+            view: Some(coach_app_core::maps::MapLook {
+                of: coach_app_core::maps::MapView {
+                    east: 0.512,
+                    south: 0.334,
+                    scale: 0.000_000_25,
+                    width_px: 900,
+                    height_px: 600,
+                },
+                x: 0.25,
+                y: 0.75,
+                zoom: 2.0,
+            }),
         },
         C::CloseRouteMap,
         C::ChooseRoute {
@@ -697,6 +709,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
         route_id: app.library().latest().courses[0].id.to_string(),
         width_px: 900,
         height_px: 600,
+        view: None,
     })
     .await;
     let mut open_map = round_trip(&app.snapshot(Area::RouteMap));
@@ -704,6 +717,12 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let map = &mut open_map["state"]["route_map"]["map"];
     map["attribution_text"] = coach_sync::tiles::ATTRIBUTION.into();
     map["is_loading"] = true.into();
+    // What a view that was asked for is told with.
+    map["asked"] = serde_json::json!({"of": map["view"], "x": 0.5, "y": 0.5, "zoom": 2.0});
+    map["under"] = serde_json::json!([{
+        "path": "/home/rider/coach/data/map-tiles/0123456789abcdef/13/4195/2748.png",
+        "left": 0.0, "top": -0.25, "width": 0.5, "height": 0.75,
+    }]);
     map["landmarks"] = serde_json::json!([
         {"name": "Koppenberg", "left": 0.375, "top": 0.25},
     ]);

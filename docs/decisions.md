@@ -371,3 +371,9 @@ Append here: date, author, decision, why.
   the two commands, the hidden control and the tests of a statement; the store's version 8
   takes the field out of a database that has it. The real gear is learned as before.
   Simulated rides with nothing stated are the same order for order (53,437 compared rides).
+- 27.12, owner: the street map of an imported route can be zoomed and dragged (issue 56).
+  Engineering: the tile server's rules stay the design. A view is asked for once it has rested
+  (0.35 s), has at most the tiles of any picture and only those it shows, goes no closer than
+  zoom 17 and no further than a fifth of the route's longer side beyond its bounds. The core
+  makes every number of it (`open_route_map` with a `view`); the interface moves and scales
+  the picture it has until the new one is there. The drawn worlds' maps are not part of it.
