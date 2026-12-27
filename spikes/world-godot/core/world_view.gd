@@ -89,6 +89,9 @@ var _shift := Vector2.ZERO  ## of the eye, on its way to race_camera
 var _placed := false  ## he has taken his place in the field from "me"
 var _expects := false  ## expect_riders
 var _kit: Riders.Kit
+var _gantries: Array = []  ## as told, for a world not yet built
+var _gates: Node3D  ## the gantries of a race; null without any
+var _gate_paint: Material  ## this world's, made once
 var _s := 0.0
 var _speed := 0.0
 var _app_grade := NAN
@@ -116,9 +119,11 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	# A race told or expected before its world is built stays.
 	var told := _told
 	var expects := _expects
+	var gantries := _gantries
 	release()
 	_told = told
 	_expects = expects
+	_gantries = gantries
 	var job := _job
 	state = State.PREPARING
 	var t0 := Time.get_ticks_msec()
@@ -210,6 +215,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 		state = State.RIDING
 		_place(0.0, true)
 		set_riders(_told)
+		_make_gantries()
 		stages["stage"] = Time.get_ticks_msec() - t
 	build_seconds = (Time.get_ticks_msec() - t0) / 1000.0
 	progress.emit(1.0)
@@ -294,6 +300,44 @@ func _make_riders(job: int) -> bool:
 		if riders:
 			riders.take_materials()
 	return true
+
+
+## The gantries of a race, per gantry {kind: "finish" or "flamme_rouge", at_m
+## (metres since the route's start, every lap counted)}; an empty list takes them
+## down. On a route that closes they stand at their place every lap.
+func set_gantries(list: Array) -> void:
+	if list == _gantries:
+		return
+	_gantries = list.duplicate(true)
+	if state == State.RIDING:
+		_make_gantries()
+
+
+func _make_gantries() -> void:
+	if _gates:
+		_root.remove_child(_gates)
+		_gates.free()
+		_gates = null
+	if _gantries.is_empty():
+		return
+	if not _gate_paint:
+		_gate_paint = world.gantry_material()
+	_gates = Node3D.new()
+	_gates.name = "Gantries"
+	var style := world.gantry_style()
+	for one: Dictionary in _gantries:
+		var at := float(one.at_m)
+		at = fposmod(at, route.length) if route.loop else clampf(at, 0.0, route.length)
+		var gate := MeshInstance3D.new()
+		gate.name = str(one.kind)
+		gate.mesh = Gantry.mesh(str(one.kind), style, _gate_paint)
+		gate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Where the riders are drawn, so that they pass under it when they are there.
+		gate.transform = Gantry.placed(route, _drawn(at))
+		_gates.add_child(gate)
+	_root.add_child(_gates)
+	if scene and paused:
+		scene.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## The riders of a race, as the application tells them: per rider {id, along_m
@@ -450,6 +494,9 @@ func release() -> void:
 	_sky_material = null
 	rider = null
 	riders = null
+	_gates = null
+	_gate_paint = null
+	_gantries = []
 	_told = []
 	_expects = false
 	_kit = null

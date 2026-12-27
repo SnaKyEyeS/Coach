@@ -6,6 +6,9 @@ extends "res://ui/screens/ride/b2/graph.gd"
 ## place in the lap is what is left after whole laps. Which part is shown, and the scale of heights, are the core's.
 
 const Jersey := preload("res://ui/components/jersey.gd")
+const FinishMarks := preload("res://ui/components/finish_marks.gd")
+## The marks of a race stand on poles this high.
+const MARK_POLE := 24.0
 ## Outside the climbs the road has one tone.
 const PLAIN := "a3acba"
 ## In a window the foot of the plot is the gradients' band: the profile and the
@@ -54,6 +57,11 @@ class Group extends RefCounted:
 ## stands where his line would; transparent in a ride that is none.
 var groups: Array[Group] = []
 var own_colour := Color.TRANSPARENT
+## The places of a race's finish, of its last kilometre and of kilometre zero,
+## counted like `from`; NAN where there is none.
+var finish_place := NAN
+var flamme_place := NAN
+var zero_place := NAN
 ## Altitudes every `spacing` metres; the last one is at the end of the road.
 var altitudes := PackedFloat32Array()
 var spacing := 10.0
@@ -129,12 +137,14 @@ func shown_stretches() -> Array[Stretch]:
 
 
 ## The window in pieces of one colour and either behind or ahead: {a, b, ramp,
-## done}, `ramp` "" outside the climbs.
+## done, neutral}, `ramp` "" outside the climbs; `neutral` before kilometre zero.
 func parts() -> Array:
 	var climbs := shown_stretches()
 	var cuts: Array[float] = [from, to]
 	if now > from and now < to:
 		cuts.append(now)
+	if zero_place > from and zero_place < to:
+		cuts.append(zero_place)
 	for one in climbs:
 		for cut: float in [one.from, one.to]:
 			if cut > from and cut < to:
@@ -151,10 +161,11 @@ func parts() -> Array:
 		for one in climbs:
 			if middle_of >= one.from and middle_of < one.to:
 				colour = one.ramp
-		if list and list[-1].ramp == colour and list[-1].done == (middle_of < now):
+		var neutral := middle_of < zero_place
+		if list and list[-1].ramp == colour and list[-1].done == (middle_of < now) and list[-1].neutral == neutral:
 			list[-1].b = b
 		else:
-			list.append({"a": a, "b": b, "ramp": colour, "done": middle_of < now})
+			list.append({"a": a, "b": b, "ramp": colour, "done": middle_of < now, "neutral": neutral})
 	return list
 
 
@@ -181,6 +192,7 @@ func paint() -> void:
 		_paint_gradients()
 		_paint_hairline()
 	_paint_flags()
+	_paint_marks()
 	if own_colour.a > 0.0:
 		_paint_race()
 	else:
@@ -202,9 +214,10 @@ func _paint_ground(part: Dictionary) -> void:
 	var colour := Color(PLAIN) if part.ramp == "" else Tokens.ramp(part.ramp)
 	var shade := Tokens.ride("shade")
 	draw_colored_polygon(shape, Color(shade, 0.42 if part.done else 0.5))
-	draw_colored_polygon(shape, Color(colour, 0.3 if part.done else 0.62))
+	# The roll-out is ridden but not raced: muted, whatever it climbs.
+	draw_colored_polygon(shape, Color(colour, 0.12 if part.neutral else 0.3 if part.done else 0.62))
 	draw_polyline(top, Color(shade, 0.7), px(5), true)
-	draw_polyline(top, Color(colour, 0.75 if part.done else 1.0), px(2.5), true)
+	draw_polyline(top, Color(colour, 0.35 if part.neutral else 0.75 if part.done else 1.0), px(2.5), true)
 
 
 ## Each stretch of a climb says its gradient at its foot, if there is room.
@@ -235,6 +248,37 @@ func _paint_flags() -> void:
 		draw_line(foot * k, head * k, Tokens.ride("line"), px(1.5))
 		draw_colored_polygon(PackedVector2Array([head * k, (head + Vector2(12, 4)) * k, (head + Vector2(0, 8)) * k]),
 			Tokens.ride("line"))
+
+
+## The race's marks that the window holds: {kind: "finish", "flamme_rouge" or
+## "zero", foot}. A mark at the window's end is in it.
+func marks() -> Array:
+	var list := []
+	for one: Array in [["zero", zero_place], ["flamme_rouge", flamme_place], ["finish", finish_place]]:
+		var place: float = one[1]
+		if not is_nan(place) and place >= from - SLACK and place <= to + SLACK:
+			list.append({"kind": one[0], "foot": Vector2(x_of(place), y_of_altitude(altitude(place - SLACK)))})
+	return list
+
+
+func _paint_marks() -> void:
+	for mark: Dictionary in marks():
+		var foot: Vector2 = mark.foot
+		var head := foot + Vector2(0, -MARK_POLE)
+		draw_line(foot * k, head * k, Color(Tokens.ride("shadow"), 0.7), px(4))
+		draw_line(foot * k, head * k, Tokens.ride("line"), px(1.5))
+		match mark.kind:
+			"flamme_rouge":
+				FinishMarks.triangle(self, (head + Vector2(7, 0)) * k, px(14))
+			"finish":
+				# At the right end the cloth flies back over the road.
+				var back := foot.x + 15.0 > plot().end.x
+				FinishMarks.chequers(self, Rect2((head + Vector2(-15 if back else 0, 0)) * k,
+					Vector2(px(15), px(12))))
+			"zero":
+				draw_colored_polygon(PackedVector2Array([head * k, (head + Vector2(12, 4)) * k,
+					(head + Vector2(0, 8)) * k]), Tokens.ride("line"))
+				_glowing((head + Vector2(3, -4)) * k, "KM 0", 14, "ink", "semibold")
 
 
 ## Where the rider's line ends below: above the gradients, so that the one being

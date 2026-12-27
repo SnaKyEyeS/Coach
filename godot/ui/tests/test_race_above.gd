@@ -120,6 +120,19 @@ func test_a_name_stands_over_the_head_the_road_shows() -> void:
 	equal(tags.boxes().has(id), false, "off the picture, not named")
 
 
+## The recorded race is of 5 km: the lines lie across the road where they are
+## from him.
+func test_the_finish_and_the_last_kilometre_are_lines_across_the_road() -> void:
+	await _race()
+	var road := _road()
+	for case: Array in [["finish", 5000.0], ["flamme_rouge", 4000.0]]:
+		road.set_riders([])
+		road.set_riders([{"id": "me", "along_m": case[1] - 6.0, "aside_m": 0.0, "speed_mps": 0.0}])
+		equal(road.line_y(case[0]), RaceAbove.MINE_Y - 6.0 * RaceAbove.ALONG, "six metres ahead: " + case[0])
+	road.set_gantries([{"kind": "finish", "at_m": 900.0}])
+	equal(road.line_y("flamme_rouge"), null, "none in a short race")
+
+
 func test_those_ahead_of_the_picture_are_told_of_at_its_head() -> void:
 	await _race()
 	_field([["b1", 60.0, 0.0], ["b2", 40.0, 0.0, "40 m"], ["b3", 5.0, 0.0], ["b4", -40.0, 0.0]])

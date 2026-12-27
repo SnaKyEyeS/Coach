@@ -185,6 +185,22 @@ func map_ponds(_land: Landscape) -> Array[PackedVector2Array]:
 	return []
 
 
+## The colours and form of a race's gantries here (core/gantry.gd, STYLE, says
+## which there are), and the material they are drawn with: one that shows the
+## vertex colour, unshaded or painted as the world's built things are.
+func gantry_style() -> Dictionary:
+	return {}
+
+
+func gantry_material() -> Material:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	return mat
+
+
 ## Landmarks, air effects and anything else.
 func extras(_root: Node3D, _p: Planting) -> void:
 	pass

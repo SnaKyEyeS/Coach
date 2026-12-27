@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The worlds' checks that need no window, give the same answer every time and are
-# quick: the `worlds` step of the gate (`./check`). GODOT names the engine, else
-# godot/engine.sh finds one. Every check is run, also after one has failed.
+# The worlds' checks that need no window and give the same answer every time (all
+# quick but check_support and check_movers, some minutes each): the `worlds` step of
+# the gate (`./check`). GODOT names the engine, else godot/engine.sh finds one. Every check is run, also after one has failed.
 # Not here, for they need a window or a renderer: check_fades.gd, contract_test.py,
 # embed-test/, count_riders.gd, rider_shots.gd. Not here, for they take minutes:
 # check_camera.gd and check_ground.gd (run them after a change to a route or a world).
@@ -30,6 +30,10 @@ run() {
 run 300 "$GODOT" --headless --path "$here" --import
 run 300 "$GODOT" --headless --path "$here" -s tools/check_riders.gd
 run 120 "$GODOT" --headless --path "$here" -s tools/check_pedals.gd
+# The road carried, and no landmark's moving part over it, in every world.
+run 1500 "$GODOT" --headless --path "$here" -s tools/check_support.gd
+run 1500 "$GODOT" --headless --path "$here" -s tools/check_movers.gd
+run 900 "$GODOT" --headless --path "$here" -s tools/check_gantries.gd
 run 300 bash "$here/tools/check_leaks.sh"
 run 60 python3 -I "$here/tools/relative_paths.py" --check
 exit "$failed"

@@ -595,6 +595,14 @@ class DifferenceKind:
 	const FIGURE := "figure"
 
 
+## The mark that stands beside the distance to go.
+class DistanceMark:
+	## The last kilometre: the flamme rouge's small red triangle.
+	const LAST_KILOMETRE := "last_kilometre"
+	## Less than 100 m: the chequered flag of the finish.
+	const FINISH := "finish"
+
+
 ## Whether a ride has its FIT file.
 class FitFile:
 	## It is there.
@@ -825,6 +833,16 @@ class RaceNewsKind:
 	const BACK := "back"
 	## He crossed the line.
 	const FINISHED := "finished"
+
+
+## What a brief notice is about.
+class RaceNoticeKind:
+	## The flag has dropped after a neutral roll-out.
+	const FLAG := "flag"
+	## The last kilometre has begun.
+	const LAST_KILOMETRE := "last_kilometre"
+	## A lap is over and it was not the last.
+	const LAPS_TO_GO := "laps_to_go"
 
 
 ## How far a race is.
@@ -3231,21 +3249,6 @@ class LiveClimb:
 			return raw["facts_text"]
 
 
-## The start of a race after a roll-out.
-class LiveFlag:
-	extends Read
-
-	## It in a word: "Racing".
-	var text: String:
-		get:
-			return raw["text"]
-
-	## How long ago it was, in seconds of riding.
-	var age_s: float:
-		get:
-			return raw["age_s"]
-
-
 ## The virtual gear of the ride.
 class LiveGears:
 	extends Read
@@ -3412,6 +3415,26 @@ class LiveNews:
 			return raw["age_s"]
 
 
+## A brief notice on the race card: told for 10 s of riding, and replaced by a later one.
+class LiveNotice:
+	extends Read
+
+	## What about. A word of `RaceNoticeKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## It in words: "Racing", "Last kilometre", "2 laps to go", "Last lap".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## How long ago it was, in seconds of riding.
+	var age_s: float:
+		get:
+			return raw["age_s"]
+
+
 ## How the rider is to the pace of the lead car: between "the field waits for him" and "held
 ## behind the car". It is no power that he ought to give: there is none.
 class LivePace:
@@ -3477,12 +3500,12 @@ class LiveRace:
 			var value: Variant = raw["pace"]
 			return LivePace.new(value) if value is Dictionary else null
 
-	## The flag has dropped: for 10 s of riding from then on. Never in a race without a roll-out.
-	## May be null.
-	var flag: LiveFlag:
+	## What has just happened to his race, to be read at a glance: the flag, the last kilometre, a
+	## lap over. For 10 s of riding; none once he is home. May be null.
+	var notice: LiveNotice:
 		get:
-			var value: Variant = raw["flag"]
-			return LiveFlag.new(value) if value is Dictionary else null
+			var value: Variant = raw["notice"]
+			return LiveNotice.new(value) if value is Dictionary else null
 
 	## His place. Before the start and while it is neutral it is only where he is among the others,
 	## and counts for nothing: what a screen shows then is `standing_number_text`.
@@ -3560,6 +3583,11 @@ class LiveRace:
 	var left_word_text: String:
 		get:
 			return raw["left_word_text"]
+
+	## The mark beside the distance in the last kilometre. A word of `DistanceMark`, or null.
+	var left_mark: Variant:
+		get:
+			return raw["left_mark"]
 
 	## The share of the air drag that the others save him, and the lead car of a roll-out; a little
 	## below 0 level with one.
@@ -4313,6 +4341,77 @@ class MapLandmark:
 			return raw["top"]
 
 
+## A view that is asked for, in terms of a picture that was told: what of that picture is to be
+## in the middle, and how much larger it is to be drawn.
+class MapLook:
+	extends Read
+
+	## The picture: the `view` of a `route_map`.
+	var of: MapView:
+		get:
+			return MapView.new(raw["of"])
+
+	## The place of it that is to be in the middle, from its left edge, 1 being its width.
+	var x: float:
+		get:
+			return raw["x"]
+
+	## The same from its upper edge.
+	var y: float:
+		get:
+			return raw["y"]
+
+	## How many times as large as there: more than 1 is closer.
+	var zoom: float:
+		get:
+			return raw["zoom"]
+
+
+## How far one can go from a picture, in terms of that picture.
+class MapReach:
+	extends Read
+
+	## How many times as large it can be drawn.
+	var closer: float:
+		get:
+			return raw["closer"]
+
+	## How small, as a share: at this the whole route is seen.
+	var wider: float:
+		get:
+			return raw["wider"]
+
+	## The leftmost place of it that can be in the middle.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## The highest.
+	var top: float:
+		get:
+			return raw["top"]
+
+	## The rightmost.
+	var right: float:
+		get:
+			return raw["right"]
+
+	## The lowest.
+	var bottom: float:
+		get:
+			return raw["bottom"]
+
+	## The middle of the picture of the whole route, from the left.
+	var home_left: float:
+		get:
+			return raw["home_left"]
+
+	## And from the top.
+	var home_top: float:
+		get:
+			return raw["home_top"]
+
+
 ## A tile of the map, in its place in the picture.
 class MapTile:
 	extends Read
@@ -4343,6 +4442,36 @@ class MapTile:
 			return raw["height"]
 
 
+## What a picture shows, as the core tells it. An interface only hands it back.
+class MapView:
+	extends Read
+
+	## Its middle, from the west, in widths of the world.
+	var east: float:
+		get:
+			return raw["east"]
+
+	## Its middle, from the north.
+	var south: float:
+		get:
+			return raw["south"]
+
+	## Widths of the world to one of its pixels.
+	var scale: float:
+		get:
+			return raw["scale"]
+
+	## Its width.
+	var width_px: int:
+		get:
+			return int(raw["width_px"])
+
+	## Its height.
+	var height_px: int:
+		get:
+			return int(raw["height_px"])
+
+
 ## A route over a map. Places are parts of the picture: from its left and its top edge, 1 being
 ## its width and its height.
 class MappedRoute:
@@ -4368,6 +4497,27 @@ class MappedRoute:
 		get:
 			return int(raw["height_px"])
 
+	## What it shows, to be handed back to ask for another view.
+	var view: MapView:
+		get:
+			return MapView.new(raw["view"])
+
+	## The view that was asked for; none for the whole route. May be null.
+	var asked: MapLook:
+		get:
+			var value: Variant = raw["asked"]
+			return MapLook.new(value) if value is Dictionary else null
+
+	## How far one can go from here.
+	var reach: MapReach:
+		get:
+			return MapReach.new(raw["reach"])
+
+	## Whether it is the picture of the whole route.
+	var is_whole: bool:
+		get:
+			return raw["is_whole"]
+
 	## The route, from its start to its end.
 	var line: Array:
 		get:
@@ -4386,6 +4536,15 @@ class MappedRoute:
 		get:
 			var all: Array[MapTile] = []
 			for one: Dictionary in raw["tiles"]:
+				all.append(MapTile.new(one))
+			return all
+
+	## Tiles of the picture shown before this one, in their places here, to be drawn under `tiles`
+	## while those are on their way. Empty when they are there.
+	var under: Array[MapTile]:
+		get:
+			var all: Array[MapTile] = []
+			for one: Dictionary in raw["under"]:
 				all.append(MapTile.new(one))
 			return all
 
@@ -6624,6 +6783,18 @@ class RideRace:
 	var start_m: float:
 		get:
 			return raw["start_m"]
+
+	## Where the last kilometre begins and the flamme rouge stands, counted the same way; none in a
+	## race shorter than 1.2 km. The finish is at `length_m`. A float, or null.
+	var flamme_m: Variant:
+		get:
+			return raw["flamme_m"]
+
+	## Kilometre zero, counted the same way: where the flag drops after a neutral roll-out; none in
+	## a race without one. A float, or null.
+	var zero_m: Variant:
+		get:
+			return raw["zero_m"]
 
 	## How long the race is, in words: "28.8 km".
 	var length_text: String:

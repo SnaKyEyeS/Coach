@@ -149,7 +149,7 @@ author; a changed one gets a new entry that says which it replaces.
 
 - Owner, 24.12: **no backward compatibility** and no upgrade paths for now. Nothing deletes
   recorded rides on purpose.
-- Owner, 24.12: in the end the app is installed as a Nix package (a late step).
+- Owner, 24.12: in the end the app is installed as a Nix package (a late step; `install.md`).
 - Owner, 25.12: a Mac package (`packaging/macos`) is built only when he asks for one.
 
 ## Open points
@@ -423,3 +423,46 @@ Append here: date, author, decision, why.
     him: how far he has dropped off, how much slower the field goes for him, how much of his power
     the brakes take. Its ends are "The field waits for you" and "Held behind the car"
     (`race/pace.rs`).
+- 27.12, owner: the street map of an imported route can be zoomed and dragged (issue 56).
+  Engineering: the tile server's rules stay the design. A view is asked for once it has rested
+  (0.35 s), has at most the tiles of any picture and only those it shows, goes no closer than
+  zoom 17 and no further than a fifth of the route's longer side beyond its bounds. The core
+  makes every number of it (`open_route_map` with a `view`); the interface moves and scales
+  the picture it has until the new one is there. The drawn worlds' maps are not part of it.
+- 27.12, owner: the app can be installed from the repository's flake. No system configuration
+  is changed for it: the package is only offered.
+- 27.12, engineering: `packages.x86_64-linux.default` (and `coach`), an app of the same
+  name, in `packaging/nix/` beside the other packaging; no overlay. The interface is an export
+  with Godot's Linux template, as for the Mac (without tests and development scenes), patched
+  to nixpkgs' libraries. The programs sit where the background program already looks
+  (`bin/`, `share/coach/worlds`), so the app's code learns no new path. `./coach` and the
+  installed launcher share `packaging/launch.sh`. Replacing a background program of another
+  build is now said by `coach-host`, since a clone and an installed app share data. No path to
+  a program is kept outside the store: the coach's tools are served by the background program
+  over HTTP, and the file that says so is made anew for each chat. Release builds, this one and the
+  Mac package, keep the overflow checks of the builds that the tests run (`Cargo.toml`). No native Mac package from the flake: the zip stays.
+- 27.12, engineering (the drawn worlds): every world carries its road, and no moving
+  part of a landmark comes within 1.5 m of the road's edge in plan over a full turn, at any
+  size the landmark is drawn (`tools/check_movers.gd`, `tools/check_support.gd`, both in the
+  worlds' `tools/check.sh`). Flemish Sky's mill stands a little further off, turned from the
+  road, and grows larger than life to 2.5 times instead of 3.6.
+- 27.12, owner: a race's finish shows. A banner stands over the road at the finish and another at
+  one kilometre to go, the flamme rouge: gantries in each world's own style. The flamme rouge is
+  a small plain red pennant, about a metre across, hanging under the middle of its gantry, with
+  nothing written on it; the finish has a board that says FINISH and a chequered band. That they
+  are small from afar is accepted. In the last kilometre the distance to go counts down in
+  hundreds of metres, and crossing the line before the last lap says briefly how many are left.
+- 27.12, engineering: the core tells and the rest draws.
+  - The distance to go is rounded up in the last kilometre, so it never says less than is left:
+    hundreds down to 100 m, tens down to 10 m, then metres.
+  - One kind of brief notice on the race's card for the flag, the last kilometre and the laps,
+    ten seconds each, the later replacing the earlier (`notice`, which takes the place of
+    `flag`; no compatibility is kept).
+  - A race shorter than 1.2 km has no flamme rouge: it would stand at the start.
+  - One builder makes the gantries of all worlds (`core/gantry.gd` of the worlds): a mesh each,
+    one draw and about a hundred to three hundred triangles, no shadow. A world gives the
+    colours, timber or steel, and its own paint. On a loop both stand where they are for the
+    whole race. The rocks and plants of a world are checked against them with a renderer, the
+    ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
+  - The road graph marks the three places where they truly are on the course, so on a race of
+    several laps the finish and the flamme rouge come into it in the last lap only.

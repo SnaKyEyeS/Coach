@@ -36,6 +36,9 @@ minutes on vsync; prefix any of them with `ENGINE="--gpu-index 0 --disable-vsync
     python3 -I tools/contract_test.py GODOT_BINARY [world]        # the app's side, over UDP
     tools/embed-test/run.sh GODOT_BINARY                          # the world inside a host project
     python3 -I tools/relative_paths.py --check                    # no res:// paths
+    godot --headless --path . -s tools/check_support.gd -- NAME   # the road is carried
+    godot --headless --path . -s tools/check_movers.gd -- NAME    # nothing turns or moves over it
+    tools/check_ground.sh NAME                                    # nothing in the rider's or camera's way
     godot --headless --path . -s tools/make_world_json.gd         # after a change to a route
     godot --headless --path . -s tools/make_maps.gd -- NAME       # likewise, or to how it looks
     godot --headless --path . -s tools/check_camera.gd -- NAME    # camera jerks over the whole route
@@ -104,6 +107,12 @@ return your own material from `rider_shadow()`: a shader that includes
 `shadow_wobble` in metres breaks the edge. `shadow_amount(s)` returns 0 where the rider is in shade
 already (under a cliff, in a tunnel) and the shadow should not show.
 
+**Moving parts.** No landmark's moving part comes within 1.5 m of the road's edge in plan, at any
+size it is drawn. A part that turns is a node with the meta `"turns"` (its axis, in its own
+frame), which `tools/check_movers.gd` sweeps over a full turn; what `update()` moves is seen
+without being named. Every world carries its road (`tools/check_support.gd`, which also reads
+what `extras()` builds: a bridge's deck).
+
 **Transitions.** Banks and canopy change over 70 m. In scatter rules use
 `route.scenery_mixed(s, rng.randf())` instead of `route.scenery(s)`, and `route.weighted(s, table,
 fallback)` for numbers, so that one kind gives way to the next.
@@ -171,6 +180,7 @@ path, and checks what follows.
 | `set_motion(speed, cadence := -1.0, grade := NAN, distance := NAN)` | m/s; rev/min (below 0 unknown, 0 coasting); rise over run on the trainer (posture only); metres since the route's start, laps included. A distance error is eased out, above 30 m jumped. Silent for `silence_timeout` (3 s), the rider stops |
 | `set_free_rect(rect)`, `set_gap(rect)` | the band the tiles leave clear and the hole for the wheels, in the view's own coordinates; call on every layout or zoom change. Defaults: the ride screen's, scaled |
 | `set_riders(list)` | the others of a race, told about five times a second; `[]` ends it. See "Races" below |
+| `set_gantries(list)` | the banners of a race, `[{kind, at_m}]` with `kind` `finish` or `flamme_rouge`, metres as `set_motion`'s distance; `[]` takes them away. See "Races" below |
 | `head_point(id)` | `{point, visible, distance}`: where a rider's head is on the view, for a name over him |
 | `set_clock(minutes)` | the ride's minutes, for a world whose light moves (the view counts by itself from there) |
 | `pause()`, `resume()` | stops riding and rendering; the last picture stays |
@@ -215,6 +225,15 @@ The names are the interface's to draw, at `head_point(id)`, every frame. `visibl
 60 m (`NAMED_WITHIN`), for one left out, and behind the ground; leaves, rocks, houses and other
 riders are not looked at.
 
+**The gantries** of a race stand across the road at the finish and, where the host says, one
+kilometre before it (`core/gantry.gd`, `class_name Gantry`): two posts, a beam, the finish's board
+and chequers, or the flamme rouge's plain red pennant under the middle. On a loop each stands at its
+place of the lap all along. One mesh and one draw each, no shadow; a world gives colours and `timber`
+or `steel` in `gantry_style()` and its paint in `gantry_material()` (`core/world.gd`). Posts stand
+2.25 m from the middle and reach 0.8 m under the road's level: check a new world or route with
+`tools/check_gantries.gd` (ground, and the eye under them) and `tools/check_ground.sh` (nothing
+standing through them).
+
 They are drawn as one mesh per level of detail (18 m, 60 m) and one per level of shadows, at most
 six draw calls for any number (`core/riders.gd`, `rider_shader.gd`): the world's own
 `rider_material("jersey")` and `rider_shadow()` with each rider's place and colours read from a
@@ -240,7 +259,7 @@ this exists.
 
 - define classes named `WorldView, World, Route, Landscape, Terrain, Planting, Rider, RideCamera,
   WorldCache, MeshKit, Buildings, Riders, RiderPose, RiderField, RiderLooks, RiderMesh,
-  RiderShader`, or the kits' classes;
+  RiderShader, Gantry`, or the kits' classes;
 - prepare two views at once (the scatter and the cache use one thread pool and one hand-over to the
   land), or set `render_size`, `manual`, `cache_only` (harness);
 - call `prepare` before the view is in the tree.

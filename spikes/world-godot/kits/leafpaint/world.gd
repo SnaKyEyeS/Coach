@@ -157,6 +157,11 @@ func ridge_material(layer: int) -> Material:
 	return m
 
 
+## A race's gantries: painted like the kit's built things, the colours in the vertices.
+func gantry_material() -> Material:
+	return _paint("#ffffff", {"vertex_shade": 1.0, "shade": Color(0.6, 0.62, 0.72)})
+
+
 func rider_material(name: String) -> Material:
 	if name == "shadow":
 		return _material("shadow", {"colour": Color("#0c1a18"), "strength": 0.5})

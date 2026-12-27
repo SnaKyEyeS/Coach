@@ -6,6 +6,8 @@ extends SceneTree
 ##
 ##   ground (what terrain.finish makes, and World.solids() where a world has it):
 ##     over the road at any height, over the camera, between rider and camera
+##   but not high over it where another leg of the same road passes there and
+##   the ground is what carries it (HEADROOM, _carries_a_leg)
 ##   things (plants and extras, by their kind):
 ##     in the rider's way (the road's middle, HALF either side, from HEIGHTS[0]
 ##     to HEIGHTS[-1] over it), between rider and camera
@@ -36,6 +38,14 @@ const HEIGHTS: Array[float] = [0.12, 0.5, 1.1, 1.7]  ## m over the road that mus
 const CHEST := 1.0  ## m over the road from which the eye must be seen
 const EVERYWHERE := 1e5  ## m: bounds this wide are a mesh a shader carries with the eye
 const FAR_LEVEL := 30.0  ## m: a mesh that begins to show beyond this is a far level
+## Two legs of a route may pass over each other, a climb's one above the other:
+## what is at least HEADROOM over the road, no further than LEG_ASIDE in plan
+## from another stretch of the route that lies between LEG_UNDER below it and
+## LEG_DEEP above it, is that road and the rock under it, not ground in the way.
+const HEADROOM := 12.0
+const LEG_ASIDE := 2.5
+const LEG_UNDER := 1.0
+const LEG_DEEP := 16.0
 ## Shaders of what is light or dust in the air, not a thing: left out.
 const NOT_SOLID: Array[String] = ["shaft", "motes", "falling"]
 
@@ -256,6 +266,11 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 			things.want(seg[0], seg[1])
 		places.append([s, volume, chest, frame.eye, road])
 		s += step
+	var gantries := _gantry_places(route)
+	for gantry: Array in gantries:
+		for seg: Array in gantry[2]:
+			ground.want(seg[0], seg[1])
+			things.want(seg[0], seg[1])
 
 	# What is there. What update() moves or resizes is set apart, to be asked at
 	# each place where it is then.
@@ -303,11 +318,11 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 		s = place[0]
 		for q: Vector3 in place[4]:
 			var over := ground.above(q)
-			if over[0] < INF:
+			if over[0] < INF and not _carries_a_leg(route, q, over[0]):
 				_note(found, "ground over the road, " + names[ground.from[over[1]]], s, over[0] + 0.2, step,
 					ground, over[1], notes)
 		var lid := ground.above(place[3])
-		if lid[0] < INF:
+		if lid[0] < INF and not _carries_a_leg(route, place[3], lid[0]):
 			_note(found, "ground over the camera, " + names[ground.from[lid[1]]], s, 0.0, step, ground, lid[1], notes)
 		var near := things
 		if movers:
@@ -342,6 +357,18 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 			var grid := things if name != "(moving)" else near
 			_note(found, "in the rider's way: " + name, s, e[1], step, grid, e[0], notes, e[2])
 
+	# The posts, the beam and the board of a race's gantries, on whichever side of
+	# the road: nothing may stand through them.
+	for gantry: Array in gantries:
+		for seg: Array in gantry[2]:
+			var hit := {}
+			ground.through(seg[0], seg[1], names, hit)
+			things.through(seg[0], seg[1], names, hit)
+			for name: String in hit:
+				var grid := ground if ground.from.size() > hit[name][0] and names[ground.from[hit[name][0]]] == name else things
+				_note(found, "through the %s gantry: %s" % [gantry[0], name], gantry[1], (hit[name][1] - route.point(gantry[1])).y,
+					step, grid, hit[name][0], notes)
+
 	var count := 0
 	var whats := found.keys()
 	whats.sort()
@@ -373,6 +400,35 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 		print("%s: rider's way and camera clear over %.0f m, every %.0f m (%d and %d triangles near)" %
 			[id, route.length, step, ground.from.size(), things.from.size()])
 	return count
+
+
+## Whether what hangs `up` over `q` is another leg of the road, high above.
+func _carries_a_leg(route: Route, q: Vector3, up: float) -> bool:
+	if up < HEADROOM:
+		return false
+	var hit := q.y + up
+	for p: Vector3 in route.pos:
+		if p.y - hit > -LEG_UNDER and p.y - hit < LEG_DEEP and Vector2(p.x - q.x, p.z - q.z).length() < LEG_ASIDE:
+			return true
+	return false
+
+
+## [kind, metres, [segments]] of the two gantries of a lap, as core/gantry.gd builds them.
+func _gantry_places(route: Route) -> Array:
+	var list := []
+	for gantry: Array in [[Gantry.FINISH, 0.0], [Gantry.FLAMME_ROUGE, route.length - 1000.0]]:
+		var at := Gantry.placed(route, gantry[1])
+		var top := Gantry.top(gantry[0])
+		var segments := []
+		for side: float in [-1.0, 1.0]:
+			for off: float in [-0.12, 0.12]:
+				var x := side * Gantry.POST_AT + off
+				segments.append([at * Vector3(x, 0.45, 0), at * Vector3(x, top, 0)])
+		for y: float in [Gantry.UNDER, (Gantry.UNDER + top) / 2.0, top]:
+			for z: float in [-0.1, 0.0, 0.1]:
+				segments.append([at * Vector3(-Gantry.POST_AT, y, z), at * Vector3(Gantry.POST_AT, y, z)])
+		list.append([gantry[0], gantry[1], segments])
+	return list
 
 
 ## One mesh, or every instance of a MultiMesh, into the grid it belongs to.

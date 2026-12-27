@@ -286,6 +286,18 @@
     "open_route_map": {
       "height_px": 600,
       "route_id": "01a29eb2-1280-7ebb-b1d4-93d2e85a4d97",
+      "view": {
+        "of": {
+          "east": 0.512,
+          "height_px": 600,
+          "scale": 2.5e-7,
+          "south": 0.334,
+          "width_px": 900
+        },
+        "x": 0.25,
+        "y": 0.75,
+        "zoom": 2.0
+      },
       "width_px": 900
     }
   },

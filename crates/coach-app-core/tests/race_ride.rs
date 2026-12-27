@@ -13,7 +13,10 @@ use std::time::Duration;
 use coach_app_core::App;
 use coach_app_core::command::{Answer, Command, Failure};
 use coach_app_core::prepare::RideChoice;
-use coach_app_core::ride::{LiveRace, LiveRide, RaceStageWord, RideAction, RideRace, StanceWord};
+use coach_app_core::ride::{
+    DistanceMark, LiveRace, LiveRide, RaceNoticeKind, RaceStageWord, RideAction, RideRace,
+    StanceWord,
+};
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{PEDALS, SimTransport, TRAINER};
 use coach_session::SleepMeter;
@@ -958,7 +961,7 @@ async fn a_race_rolls_out_behind_a_lead_car() {
         (&*now.standing_number_text, &*now.standing_word_text),
         ("6", "riders")
     );
-    assert_eq!((now.change, now.news, now.flag), (None, None, None));
+    assert_eq!((now.change, now.news, now.notice), (None, None, None));
     assert!(now.groups.is_empty());
     let field = app.race_field().latest();
     assert!(field.riders.iter().all(|rider| rider.gap_text.is_none()));
@@ -996,9 +999,9 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     bench.sim.set_cadence(88.0);
 
     // The flag.
-    let racing = until(app, |race| race.flag.is_some()).await;
+    let racing = until(app, |race| race.notice.is_some()).await;
     assert_eq!(
-        (racing.flag.unwrap().text, racing.roll_out),
+        (racing.notice.unwrap().text, racing.roll_out),
         ("Racing".to_owned(), None)
     );
     assert_eq!(racing.pace, None);
@@ -1043,6 +1046,41 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     app.close().await;
 }
 
+/// Two laps to the line: what the card says on the way, and where the graph and the banners
+/// are put.
+#[tokio::test(start_paused = true)]
+async fn the_finish_of_a_race_is_told_as_it_comes() {
+    let bench = ready(3).await;
+    let app = &bench.app;
+    send(app, json!({"set_race_laps": {"laps": 2}})).await;
+    send(app, json!("start_ride")).await;
+    bench.sim.set_cadence(88.0);
+    bench.ride_for(Duration::from_secs(5)).await;
+    let whole = race(app);
+    assert_eq!(
+        (whole.length_m, whole.flamme_m, whole.zero_m),
+        (10_000.0, Some(9_000.0), None)
+    );
+    let notice = |race: &LiveRace| race.notice.as_ref().map(|n| (n.kind, n.text.clone()));
+    assert_eq!(notice(&my_race(app)), None);
+
+    let last = until(app, |race| race.lap == 2).await;
+    let told = Some((RaceNoticeKind::LapsToGo, "Last lap".to_owned()));
+    assert_eq!((notice(&last), last.left_mark), (told, None));
+    let kilometre = until(app, |race| race.left_m <= 1000.0).await;
+    let told = Some((RaceNoticeKind::LastKilometre, "Last kilometre".to_owned()));
+    assert_eq!(notice(&kilometre), told);
+    assert_eq!(kilometre.left_text, "1 km to go");
+    assert_eq!(kilometre.left_mark, Some(DistanceMark::LastKilometre));
+    let near = until(app, |race| race.left_m < 700.0).await;
+    assert_eq!((notice(&near), &*near.left_text), (None, "700 m to go"));
+    let sight = until(app, |race| race.left_m < 90.0).await;
+    assert_eq!(sight.left_mark, Some(DistanceMark::Finish));
+    let home = until(app, |race| race.result.is_some()).await;
+    assert_eq!((home.notice, home.left_mark), (None, None));
+    app.close().await;
+}
+
 /// The app dies while the field rolls out, before the line of a loop. The next one offers the race, and
 /// it goes on behind the car from the same place, to the flag and over the line.
 #[tokio::test(start_paused = true)]
@@ -1080,7 +1118,7 @@ async fn an_interrupted_roll_out_is_carried_on() {
     assert!((left_m + after.place_m).abs() < 25.0, "{left_m}");
     sim.set_cadence(88.0);
     send(&other, json!({"act": {"action": "resume"}})).await;
-    let racing = until(&other, |race| race.flag.is_some()).await;
+    let racing = until(&other, |race| race.notice.is_some()).await;
     assert_eq!(racing.roll_out, None);
     until(&other, |race| race.result.is_some()).await;
     other.act(RideAction::Save);

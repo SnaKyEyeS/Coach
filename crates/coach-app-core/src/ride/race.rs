@@ -29,6 +29,11 @@ use super::lead_car::{self, LiveCar, LivePace, THE_FIELD_WAITS};
 use crate::view::format::{ordinal, road_length};
 use crate::wire::Span;
 
+mod finish;
+
+pub use finish::{DistanceMark, LiveNotice, RaceNoticeKind};
+use finish::{LAST_KILOMETRE_M, Moment, Notices, flamme_m};
+
 /// So many of the latest events are told.
 const MOST_EVENTS: usize = 50;
 /// A new place counts as a change once it has been held for so long: riders side by side
@@ -62,6 +67,12 @@ pub struct RideRace {
     /// Where the race begins, counted the same way: 0, but after a neutral roll-out on a road that
     /// is no loop.
     pub start_m: f64,
+    /// Where the last kilometre begins and the flamme rouge stands, counted the same way; none
+    /// in a race shorter than 1.2 km. The finish is at `length_m`.
+    pub flamme_m: Option<f64>,
+    /// Kilometre zero, counted the same way: where the flag drops after a neutral roll-out;
+    /// none in a race without one.
+    pub zero_m: Option<f64>,
     /// How long the race is, in words: "28.8 km".
     pub length_text: String,
     /// How far it is.
@@ -222,8 +233,9 @@ pub struct LiveRace {
     /// How he is to the pace of that car, to be shown where the shelter is later; none from the flag on,
     /// and in a race without a roll-out. What is told of the shelter holds meanwhile all the same.
     pub pace: Option<LivePace>,
-    /// The flag has dropped: for 10 s of riding from then on. Never in a race without a roll-out.
-    pub flag: Option<LiveFlag>,
+    /// What has just happened to his race, to be read at a glance: the flag, the last
+    /// kilometre, a lap over. For 10 s of riding; none once he is home.
+    pub notice: Option<LiveNotice>,
     /// His place. Before the start and while it is neutral it is only where he is among the others,
     /// and counts for nothing: what a screen shows then is `standing_number_text`.
     pub rank: u32,
@@ -258,6 +270,8 @@ pub struct LiveRace {
     pub left_number_text: String,
     /// The words after the figure: "km to go".
     pub left_word_text: String,
+    /// The mark beside the distance in the last kilometre.
+    pub left_mark: Option<DistanceMark>,
     /// The share of the air drag that the others save him, and the lead car of a roll-out; a little
     /// below 0 level with one.
     pub shelter_percent: f64,
@@ -301,15 +315,6 @@ pub struct LiveRollOut {
     pub waits: bool,
     /// What to say then: "The field waits for you". None while the field rolls.
     pub waits_text: Option<String>,
-}
-
-/// The start of a race after a roll-out.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LiveFlag {
-    /// It in a word: "Racing".
-    pub text: String,
-    /// How long ago it was, in seconds of riding.
-    pub age_s: f64,
 }
 
 /// A change of place.
@@ -641,13 +646,25 @@ fn gap_time(seconds: f64) -> String {
     ridden(whole).text
 }
 
-/// The distance to go as figure and words, "14.2" and "km to go", "7" and "m to go". It is
-/// 0 on the line and never before it.
+/// The distance to go as figure and words, "14.2" and "km to go", "900" and "m to go". In the
+/// last kilometre it counts in hundreds of metres, under 100 m in tens and under 10 m in metres,
+/// always rounded up: it never says less than is left, and it is 0 on the line only.
 fn left_parts(metres: f64) -> (String, String) {
-    let length = if metres > 0.0 && metres < 10.0 {
-        format!("{:.0} m", metres.ceil())
-    } else {
+    // A hair above a mark, from sums of floats, is the mark.
+    let up = |step: f64| ((metres - 1e-6) / step).ceil().max(0.0) * step;
+    let length = if metres > LAST_KILOMETRE_M {
         road_length(metres)
+    } else if metres > 100.0 {
+        match up(100.0) {
+            next if next >= LAST_KILOMETRE_M => "1 km".to_owned(),
+            next => road_length(next),
+        }
+    } else if metres > 10.0 {
+        format!("{:.0} m", up(10.0))
+    } else if metres > 0.0 {
+        format!("{:.0} m", up(1.0).max(1.0))
+    } else {
+        "0 m".to_owned()
     };
     let (figure, unit) = length.split_once(' ').unwrap_or((&length, ""));
     (figure.to_owned(), format!("{unit} to go"))
@@ -697,6 +714,8 @@ pub(crate) fn as_ridden(
         laps,
         length_m: race.finish_m,
         start_m,
+        flamme_m: flamme_m(race.finish_m, start_m),
+        zero_m: race.roll_out.map(|_| start_m),
         length_text: road_length(race.finish_m - start_m),
         stage: RaceStageWord::Over,
         riding_count: racers.count().saturating_sub(home.count() as u32),
@@ -713,6 +732,9 @@ pub(crate) fn as_ridden(
 pub(super) struct Teller {
     racers: Racers,
     road_width_m: f64,
+    /// Whether it has a neutral roll-out.
+    has_roll_out: bool,
+    notices: Notices,
     /// The last place that he has held, the one before it and when it changed.
     rank: Option<usize>,
     change: Option<(usize, Duration)>,
@@ -727,6 +749,8 @@ impl Teller {
         Self {
             racers: Racers::of(race),
             road_width_m: race.road_width_m,
+            has_roll_out: race.roll_out.is_some(),
+            notices: Notices::default(),
             rank: None,
             change: None,
             new_rank: None,
@@ -747,6 +771,8 @@ impl Teller {
             laps: race.laps,
             length_m: race.length.0,
             start_m: race.start.0,
+            flamme_m: flamme_m(race.length.0, race.start.0),
+            zero_m: self.has_roll_out.then_some(race.start.0),
             length_text: road_length(race.length.0 - race.start.0),
             stage: stage_word(race.stage),
             riders: self.racers.0.clone(),
@@ -850,18 +876,15 @@ impl Teller {
             }
         });
         let is_riding = ride.state == RideState::Riding;
-        let is_new = raced.as_secs_f64() < NEWS_TOLD_S;
-        // Without a roll-out it began with the ride, and there was no flag.
-        let flag = race.began.filter(|began| !began.is_zero() && is_new);
         let (left_number_text, left_word_text) = left_parts(race.left.0);
+        let has_flamme = flamme_m(race.length.0, race.start.0).is_some();
+        let notice = self.notice(ride, race, raced, has_flamme, result.is_some());
         LiveRace {
             stage: stage_word(race.stage),
             car: lead_car::car(race, is_riding),
             pace: lead_car::pace(race, is_riding),
-            flag: flag.map(|_| LiveFlag {
-                text: "Racing".to_owned(),
-                age_s: raced.as_secs_f64(),
-            }),
+            notice,
+            left_mark: finish::distance_mark(race.left.0, has_flamme).filter(|_| result.is_none()),
             rank: race.rank as u32,
             rank_text: ordinal(race.rank),
             rider_count: count,
@@ -936,6 +959,31 @@ impl Teller {
                 .then(|| "Finished. Ride on as long as you like.".to_owned()),
             result,
         }
+    }
+
+    /// The brief notice on the card, while he races: none before the start and behind the lead
+    /// car, none once he is home.
+    fn notice(
+        &mut self,
+        ride: &RideSnapshot,
+        race: &RaceStatus,
+        raced: Duration,
+        has_flamme: bool,
+        is_home: bool,
+    ) -> Option<LiveNotice> {
+        let began = race.began.filter(|_| ride.state != RideState::Ready)?;
+        if is_home || race.roll_out.is_some() {
+            return None;
+        }
+        self.notices.tell(Moment {
+            raced,
+            // Without a roll-out it began with the ride, and there was no flag.
+            had_flag: !began.is_zero(),
+            lap: race.lap,
+            laps: race.laps,
+            left_m: race.left.0,
+            has_flamme,
+        })
     }
 
     fn group(&self, race: &RaceStatus, index: usize, group: &RaceGroup) -> LiveGroup {
@@ -1023,7 +1071,7 @@ fn stage_word(stage: RaceStage) -> RaceStageWord {
 mod tests {
     use coach_core::race::events::EventKind;
     use coach_core::race::race::{RiderView, WheelView};
-    use coach_core::race::resolve::ResolvedBot;
+    use coach_core::race::resolve::{ResolvedBot, ResolvedRollOut};
     use coach_core::race::result::RiderId;
     use coach_core::race::shelter::Place;
     use coach_core::units::{Metres, MetresPerSecond, Watts};
@@ -1294,21 +1342,38 @@ mod tests {
     }
 
     #[test]
-    fn it_is_never_nothing_before_the_line() {
-        let told = [14_230.0, 940.0, 12.0, 9.2, 0.4, 1e-9, 0.0].map(left_parts);
-        let words = [
-            ("14.2", "km"),
-            ("940", "m"),
-            ("10", "m"),
-            ("10", "m"),
-            ("1", "m"),
-            ("1", "m"),
-            ("0", "m"),
-        ];
-        assert_eq!(
-            told,
-            words.map(|(figure, unit)| (figure.to_owned(), format!("{unit} to go")))
-        );
+    fn it_counts_down_in_hundreds_then_tens_then_metres_and_never_says_less() {
+        for (metres, told) in [
+            (14_230.0, "14.2 km"),
+            (1_040.0, "1.0 km"),
+            (1_001.0, "1.0 km"),
+            (1_000.0, "1 km"),
+            (999.0, "1 km"),
+            (950.0, "1 km"),
+            (901.0, "1 km"),
+            (900.0, "900 m"),
+            (899.9, "900 m"),
+            (101.0, "200 m"),
+            (100.0, "100 m"),
+            (99.0, "100 m"),
+            (91.0, "100 m"),
+            (80.0, "80 m"),
+            (12.0, "20 m"),
+            (11.0, "20 m"),
+            (10.0, "10 m"),
+            (9.2, "10 m"),
+            (9.0, "9 m"),
+            (0.5, "1 m"),
+            (1e-9, "1 m"),
+            (0.0, "0 m"),
+        ] {
+            let (figure, word) = left_parts(metres);
+            assert_eq!(
+                format!("{figure} {word}"),
+                format!("{told} to go"),
+                "{metres}"
+            );
+        }
         let live = Teller::new(&race()).live(&at(10), &status());
         assert_eq!(
             (
@@ -1758,7 +1823,10 @@ mod tests {
         let mut teller = Teller::new(&race());
         let texts = |teller: &mut Teller, left_m, waits| {
             let told = teller.live(&at(30), &behind(left_m, waits));
-            assert_eq!((told.flag, told.change, told.groups.len()), (None, None, 0));
+            assert_eq!(
+                (told.notice, told.change, told.groups.len()),
+                (None, None, 0)
+            );
             assert_eq!(
                 told.standing_number_text + " " + &told.standing_word_text,
                 "4 riders"
@@ -1798,15 +1866,15 @@ mod tests {
         };
         let told = teller.live(&at(75), &racing);
         assert_eq!(told.roll_out, None);
-        let flag = told.flag.map(|flag| (flag.text, flag.age_s));
+        let flag = told.notice.map(|notice| (notice.text, notice.age_s));
         assert_eq!(flag, Some(("Racing".to_owned(), 5.0)));
         assert_eq!(told.standing_number_text, "3rd");
         // He had none before, so this is no change.
         assert_eq!(told.change, None);
         assert_eq!(told.news.map(|news| news.age_s), Some(2.0));
         assert_eq!(told.name_tags.len(), 1);
-        assert_eq!(teller.live(&at(80), &racing).flag, None);
-        assert_eq!(teller.live(&at(5), &status()).flag, None);
+        assert_eq!(teller.live(&at(80), &racing).notice, None);
+        assert_eq!(Teller::new(&race()).live(&at(5), &status()).notice, None);
         let news = teller
             .news(&racing)
             .map(|race| race.events[0].at.text.clone());
@@ -1884,5 +1952,84 @@ mod tests {
         );
         let live = teller.live(&at(75), &status());
         assert_eq!((live.pace, live.car), (None, None));
+    }
+
+    /// Where the finish, the last kilometre and kilometre zero are, for the graph and the
+    /// banners: on a loop, on a road ridden once, with a roll-out and without, and in a race
+    /// too short for a flamme rouge.
+    #[test]
+    fn the_places_of_a_finish_are_told() {
+        let told = |roll_out: bool, start_m: f64, length_m: f64| {
+            let mut resolved = race();
+            resolved.roll_out = roll_out.then_some(ResolvedRollOut {
+                length_m: 500.0,
+                power_w: 95.0,
+            });
+            let status = RaceStatus {
+                start: Metres(start_m),
+                length: Metres(length_m),
+                ..status()
+            };
+            let race = Teller::new(&resolved).news(&status);
+            race.map(|race| (race.length_m, race.flamme_m, race.zero_m))
+        };
+        assert_eq!(told(false, 0.0, 6000.0), Some((6000.0, Some(5000.0), None)));
+        // On a loop the field starts before the line: the race is that without the roll-out.
+        assert_eq!(
+            told(true, 0.0, 6000.0),
+            Some((6000.0, Some(5000.0), Some(0.0)))
+        );
+        assert_eq!(
+            told(true, 500.0, 6000.0),
+            Some((6000.0, Some(5000.0), Some(500.0)))
+        );
+        assert_eq!(told(false, 0.0, 1100.0), Some((1100.0, None, None)));
+        assert_eq!(told(true, 500.0, 1600.0), Some((1600.0, None, Some(500.0))));
+    }
+
+    /// The notice of the card from one moment to the next, and none before the start or
+    /// once he is home.
+    #[test]
+    fn a_notice_is_on_the_card_while_he_races() {
+        let mut teller = Teller::new(&race());
+        let at_left = |lap, left_m| RaceStatus {
+            lap,
+            left: Metres(left_m),
+            ..status()
+        };
+        let texts = |teller: &mut Teller, ride: RideSnapshot, race: &RaceStatus| {
+            let told = teller.live(&ride, race);
+            (told.notice.map(|notice| notice.text), told.left_mark)
+        };
+        assert_eq!(
+            texts(&mut teller, at(10), &at_left(1, 4000.0)),
+            (None, None)
+        );
+        let lap = texts(&mut teller, at(11), &at_left(2, 2000.0));
+        assert_eq!(lap, (Some("2 laps to go".to_owned()), None));
+        let kilometre = texts(&mut teller, at(15), &at_left(2, 990.0));
+        let mark = Some(DistanceMark::LastKilometre);
+        assert_eq!(kilometre, (Some("Last kilometre".to_owned()), mark));
+        let sprint = texts(&mut teller, at(60), &at_left(2, 80.0));
+        assert_eq!(sprint, (None, Some(DistanceMark::Finish)));
+        // Over the line there is a result, and nothing more is said.
+        let home = RaceStatus {
+            stage: RaceStage::Finished,
+            result: vec![Ranked {
+                rider: RiderId::Human,
+                rank: 1,
+                time_s: Some(600.0),
+                distance_m: 6000.0,
+            }]
+            .into(),
+            ..at_left(3, 0.0)
+        };
+        assert_eq!(texts(&mut teller, at(61), &home), (None, None));
+
+        // On the grid there is none, whatever the race says.
+        let mut grid = at(0);
+        grid.state = RideState::Ready;
+        let mut teller = Teller::new(&race());
+        assert_eq!(teller.live(&grid, &at_left(1, 900.0)).notice, None);
     }
 }

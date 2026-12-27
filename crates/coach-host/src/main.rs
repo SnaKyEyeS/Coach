@@ -22,7 +22,7 @@ use coach_host::host::{GRACE, Host, HostError, HostOptions};
 use coach_host::place::{HostAddress, RuntimeDir, plain, worlds_directory};
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
-use coach_host::start::{ALREADY_RUNNING, Starter, ensure};
+use coach_host::start::{ALREADY_RUNNING, Starter, ensure, find};
 use tokio::signal::unix::{SignalKind, signal};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -188,7 +188,23 @@ async fn start(settled: &Settled) -> Result<HostAddress, Error> {
         program: std::env::current_exe()?,
         arguments,
     };
+    // Who was there before: a clone's `./coach` and an installed app share the data,
+    // and either takes over from the other. That is said, not done in silence.
+    let other = find(&settled.runtime, settled.data.root())
+        .await
+        .filter(|address| address.build != BUILD)
+        .map(|address| (address.pid, program_of(address.pid)));
     let address = ensure(&settled.runtime, settled.data.root(), &starter).await?;
+    if let Some((pid, program)) = other
+        && address.pid != pid
+    {
+        let program = program.map_or_else(String::new, |path| format!(", {}", path.display()));
+        let _ = writeln!(
+            std::io::stderr(),
+            "coach: replaced the background program of another build (process {pid}{program}). \
+             A window of that build still open is now out of date."
+        );
+    }
     if address.build != BUILD {
         let _ = writeln!(
             std::io::stderr(),
@@ -198,6 +214,11 @@ async fn start(settled: &Settled) -> Result<HostAddress, Error> {
         );
     }
     Ok(address)
+}
+
+/// Which program a process runs, where the system tells.
+fn program_of(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
 }
 
 /// Hands the terminal, the surroundings and the process to the interface, which starts

@@ -44,6 +44,10 @@ const SOLIDS := {
 	"hay": ["#c9a952", 0.35], "hay_end": ["#dcc06a", 0.4],
 }
 
+## How far larger than life the mill is drawn at most: more, and the sails
+## would be seen sweeping over the road beside it.
+const MILL_LARGEST := 2.5
+
 var section: Section
 
 var _materials := {}
@@ -253,6 +257,16 @@ func horizon_material(colour: Color, dark: Color, layer: int, fill: float) -> Sh
 	var haze: float = [0.12, 0.3, 0.42][layer]
 	return _material("horizon", {"colour": colour.lerp(mist, haze), "colour_dark": dark.lerp(mist, haze),
 		"mist": mist, "seed": layer * 3.7, "fill": fill})
+
+
+## A race's gantries: white-painted steel, as the bridges of the polder.
+func gantry_style() -> Dictionary:
+	return {"form": "steel", "linear": true,
+		"post": Color("#ebe5d3"), "beam": Color("#ebe5d3"), "board": Color("#2b2e36"),
+		"dark": Color("#23252a"), "light": Color("#f0e6cc"), "letters": Color("#f0e6cc"), "red": Color("#e0362a")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"albedo": Color.WHITE, "strokes": 0.1, "to_sun": _to_sun()})
 
 
 func rider_material(name: String) -> Material:
@@ -682,11 +696,15 @@ func extras(root: Node3D, p: Planting) -> void:
 				_build(Structures.lockhouse(), at, _facing(to_road))
 			"mill":
 				var mill := _add(root, Structures.mill(), at, 0.0)
-				# The sails face the climb.
-				mill.rotation.y = _facing(-p.route.forward(place.s - 250.0) - to_road * -0.45)
+				# The sails face the climb, turned a little from the road: the hub
+				# then stands off it, and the sails never reach it
+				# (tools/check_movers.gd).
+				mill.rotation.y = _facing(-p.route.forward(place.s - 250.0) - to_road * 0.45)
 				_mill = mill
 				_sails = Node3D.new()
 				_sails.position = Vector3(0, 8.6, 3.2)
+				# They turn about this axis of theirs (tools/check_movers.gd).
+				_sails.set_meta("turns", Vector3.BACK)
 				mill.add_child(_sails)
 				_add(_sails, Structures.sails(), Vector3.ZERO, 0.0)
 	# The village street along the last stretch, houses all but touching.
@@ -854,7 +872,7 @@ func update(s: float, _canopy: float) -> void:
 	# The mill too is drawn larger than life while far, to lead the way home.
 	if _mill:
 		var off := _route.point(s).distance_to(_mill.position)
-		_mill.scale = Vector3.ONE * clampf(pow(off / 420.0, 0.8), 1.0, 3.6)
+		_mill.scale = Vector3.ONE * clampf(pow(off / 420.0, 0.8), 1.0, MILL_LARGEST)
 	if _tower:
 		var off := _route.point(s).distance_to(_tower.position)
 		_tower.scale = Vector3.ONE * clampf(pow(off / 600.0, 0.75), 1.0, 3.0)

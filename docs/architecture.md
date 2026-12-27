@@ -220,7 +220,8 @@ harness `cargo run -p coach-core --example races` rides many of them.
 | `chance`, `curve` | Repeatable chance; curves through points |
 
 Around it: `coach-session/src/machine/road/racing.rs` puts the race in the ride (one
-bicycle: the race's); `coach-app-core/src/race_setup/` is the page before, `prepare/race.rs`
+bicycle: the race's); `coach-app-core/src/race_setup/` is the page before, `ride/race/finish.rs` says what is told of
+the finish (the places of the banners, the notices, the mark beside the distance), `prepare/race.rs`
 whether it may start (on any road since 26.12; the rule for a limit is kept), `ride/race.rs` the states during it.
 
 The same race, seed and power give the same race, to the last bit. Where the model stands

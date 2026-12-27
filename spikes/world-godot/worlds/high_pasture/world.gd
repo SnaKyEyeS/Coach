@@ -211,6 +211,16 @@ func torrent_material() -> Material:
 			{"deep": Color("#3b6d76"), "milk": Color("#8fbcbc"), "foam": Color("#eef4ee")})
 
 
+## A race's gantries: the pale timber of the sheds up there.
+func gantry_style() -> Dictionary:
+	return {"form": "timber", "linear": true,
+		"post": Color("#9c7a4c"), "beam": Color("#9c7a4c"), "board": Color("#33302a"),
+		"dark": Color("#2b2a24"), "light": Color("#f0e6cc"), "letters": Color("#f0e6cc"), "red": Color("#e0362a")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"albedo": Color.WHITE, "strokes": 0.1, "to_sun": _to_sun()})
+
+
 func rider_material(name: String) -> Material:
 	if name == "shadow":
 		return _material("shadow", {"colour": Color("#1d1a10"), "strength": 0.55})

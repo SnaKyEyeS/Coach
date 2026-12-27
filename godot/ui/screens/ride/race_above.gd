@@ -11,6 +11,7 @@ extends WorldSlot
 
 const Field := preload("res://world/core/rider_field.gd")
 const Jersey := preload("res://ui/components/jersey.gd")
+const FinishMarks := preload("res://ui/components/finish_marks.gd")
 
 ## Of a 1920 by 1080 screen: pixels for a metre along the road and across it,
 ## and the height of the rider's front wheel.
@@ -32,6 +33,10 @@ const FOOT := 96.0
 ## Below this far above the foot a rider is off the picture: the foot is the
 ## graph's and that telling's.
 const BOTTOM := 136.0
+## The line at one kilometre to go and each square of the finish's, of a 1920 by
+## 1080 screen.
+const FLAMME_LINE := 5.0
+const CHEQUER := 8.0
 
 const GROUND := Color("232b27")
 const ROAD := Color("3c4046")
@@ -44,6 +49,8 @@ var _field := Field.new()
 ## What the core says of how far a rider off the picture is, by his id.
 var _gap_texts := {}
 var _told := []
+## The lines across the road: {kind, at_m}, as `set_gantries` says them.
+var _lines: Array = []
 ## The road's width in metres, as the core says it; 6 until it has.
 var _width_m := 6.0
 
@@ -60,6 +67,25 @@ func apply(_live: Dictionary) -> void:
 
 func set_room(_free: Rect2, _gap: Rect2) -> void:
 	pass
+
+
+func set_gantries(list: Array) -> void:
+	if list == _lines:
+		return
+	_lines = list.duplicate(true)
+	queue_redraw()
+
+
+## The height on the picture of the line of this kind, "finish" or
+## "flamme_rouge"; null without it or without the rider himself.
+func line_y(kind: String) -> Variant:
+	var me := _me()
+	if me == null:
+		return null
+	for line: Dictionary in _lines:
+		if line.kind == kind:
+			return size.y * MINE_Y / 1080.0 - (float(line.at_m) - me.along) * ALONG * _scale()
+	return null
 
 
 func set_road_width(metres: float) -> void:
@@ -173,6 +199,7 @@ func _draw() -> void:
 		y += step
 	if me == null:
 		return
+	_paint_lines(middle, half, k)
 	# The farthest first, the rider himself on top.
 	var order: Array = _field.riders.values()
 	order.sort_custom(func(a: Field.Ride, b: Field.Ride) -> bool: return a.along > b.along)
@@ -186,6 +213,20 @@ func _draw() -> void:
 	var behind := behind_picture()
 	if not behind.is_empty():
 		_paint_dots("▼", behind, size.y - FOOT * k, gap_text(behind[0]), k)
+
+
+## The finish, chequered, and the last kilometre, red, across the road, under the
+## riders.
+func _paint_lines(middle: float, half: float, k: float) -> void:
+	var finish: Variant = line_y("finish")
+	if finish != null:
+		var side := CHEQUER * k
+		var across := maxi(1, int(round(half * 2.0 / side)))
+		FinishMarks.chequers(self, Rect2(middle - half, float(finish) - side, half * 2.0, side * 2.0), across, 2)
+	var flamme: Variant = line_y("flamme_rouge")
+	if flamme != null:
+		draw_rect(Rect2(middle - half, float(flamme) - FLAMME_LINE * k / 2.0, half * 2.0, FLAMME_LINE * k),
+			FinishMarks.FLAMME)
 
 
 func _paint_rider(ride: Field.Ride, at: Vector2, k: float) -> void:

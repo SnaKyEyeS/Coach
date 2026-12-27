@@ -60,6 +60,12 @@ unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
 
+# The packages (packaging/nix, packaging/macos) are release builds. An overflow stops them as it
+# stops the builds that the tests run: what is installed fails the way what was tested fails,
+# and a number of the load is never a wrapped one.
+[profile.release]
+overflow-checks = true
+
 [profile.dev]
 debug = "limited"
 split-debuginfo = "unpacked"

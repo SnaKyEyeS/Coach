@@ -7,6 +7,7 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## It takes words and colours and knows nothing of the core.
 
 const Jersey := preload("res://ui/components/jersey.gd")
+const FinishMarks := preload("res://ui/components/finish_marks.gd")
 
 const WIDTH := 324.0
 const ROW := 40.0
@@ -28,6 +29,12 @@ const NEUTRAL_WORD_SIZE := 20
 const WAITS_SIZE := 28
 ## A boxed line under the groups.
 const BOXED := 48.0
+## The mark beside the distance to go stands at the card's right, level with the
+## figure; a notice's own stands before its words.
+const LEFT_MARK_Y := 136.0
+const LEFT_MARK_WIDE := 24.0
+const NOTICE_MARK_WIDE := 20.0
+const NOTICE_SIZE := 22
 
 
 ## A group on the road, or a line of the result.
@@ -66,8 +73,14 @@ var news_is_attack := false
 var is_neutral := false
 ## What is said when everybody waits for the rider, in their place; "" else.
 var waits_text := ""
-## The word that the race has begun, boxed for as long as the core tells it.
-var flag_text := ""
+## What the core says has just happened to the race, boxed for as long as it
+## tells it: "Racing", "Last kilometre", "Last lap"; "" for nothing. Its mark is
+## the core's kind, or "".
+var notice_text := ""
+var notice_mark := ""
+## The mark beside the distance to go, as the core tells it: "last_kilometre",
+## "finish" or "".
+var left_mark := ""
 ## After the finish: the rider's time (or what stands in its place), how far
 ## behind the winner, what to say to him and how many are still out.
 var is_home := false
@@ -82,7 +95,7 @@ var own_colour := Tokens.jersey(0)
 func design_height() -> float:
 	if is_home:
 		return RESULTS_TOP + rows.size() * RESULT_ROW + (40.0 if riding_text else 8.0)
-	var boxed := int(not flag_text.is_empty()) + int(not news_name.is_empty())
+	var boxed := int(not notice_text.is_empty()) + int(not news_name.is_empty())
 	return GROUPS_TOP + rows.size() * ROW + 10.0 + boxed * BOXED
 
 
@@ -101,6 +114,7 @@ func paint() -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT)
 	words(16, 116, lap_text, 18, "soft")
 	figure(16, 154, left_value, left_unit, 30)
+	_paint_left_mark()
 	_rule(170)
 	var y := GROUPS_TOP
 	for row in rows:
@@ -113,9 +127,9 @@ func paint() -> void:
 		words(50, y + 26, fit(row.name, 18, end - px(50)), 18, "ink", "semibold" if row.is_me else "regular")
 		y += ROW
 	y += 10.0
-	if flag_text:
+	if notice_text:
 		_boxed(y)
-		words(WIDTH / 2.0, y + 27, flag_text, 22, "ink", "semibold", HORIZONTAL_ALIGNMENT_CENTER)
+		_paint_notice(y)
 		y += BOXED
 	if not news_name:
 		return
@@ -126,6 +140,36 @@ func paint() -> void:
 	_dot(30, y + ROW / 2.0, news_jersey)
 	var line := news_line()
 	words(50, y + 26, " ".join(line), _news_size(), "ink" if news_is_attack else "soft", _news_weight())
+
+
+## Where the mark beside the distance is drawn, in pixels; empty without one.
+func left_mark_box() -> Rect2:
+	if left_mark.is_empty():
+		return Rect2()
+	var wide := px(LEFT_MARK_WIDE)
+	var high := wide * (0.9 if left_mark == "last_kilometre" else 1.0)
+	return Rect2(px(WIDTH - 16) - wide, px(LEFT_MARK_Y) - high / 2.0, wide, high)
+
+
+func _paint_left_mark() -> void:
+	var area := left_mark_box()
+	if left_mark == "last_kilometre":
+		FinishMarks.triangle(self, area.position + Vector2(area.size.x / 2.0, 0), area.size.x)
+	elif left_mark == "finish":
+		FinishMarks.chequers(self, area, 4, 4)
+
+
+func _paint_notice(y: float) -> void:
+	var middle := WIDTH / 2.0
+	if notice_mark == "last_kilometre":
+		# The mark and the words are centred as one.
+		var wide := advance(notice_text, NOTICE_SIZE, "semibold")
+		var from := (px(WIDTH) - px(NOTICE_MARK_WIDE + 10.0) - wide) / 2.0
+		FinishMarks.triangle(self, Vector2(from + px(NOTICE_MARK_WIDE) / 2.0, px(y + 11)), px(NOTICE_MARK_WIDE))
+		write(Vector2(from + px(NOTICE_MARK_WIDE + 10.0), px(y + 27)), notice_text, NOTICE_SIZE, ink("ink"),
+			"semibold")
+	else:
+		words(middle, y + 27, notice_text, NOTICE_SIZE, "ink", "semibold", HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _boxed(y: float) -> void:

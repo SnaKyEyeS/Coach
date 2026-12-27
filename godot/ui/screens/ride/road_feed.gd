@@ -35,6 +35,10 @@ static func shows_road(live: CoreTypes.LiveRide) -> bool:
 ## The window, the place on the road and what is said under them.
 static func set_live(piece: RoadGraph, road: CoreTypes.RideRoad, live: CoreTypes.LiveRide) -> void:
 	var graph := live.graph
+	# A race gives its own after this; any other ride has none.
+	piece.finish_place = NAN
+	piece.flamme_place = NAN
+	piece.zero_place = NAN
 	var here := live.road
 	var lap := 0 if here.lap == null else int(here.lap)
 	piece.now = lap * road.length_m + here.lap_distance_m
