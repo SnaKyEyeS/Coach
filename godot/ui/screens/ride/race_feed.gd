@@ -55,6 +55,10 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 		piece.count_text = roll_out.left_word_text
 		piece.lap_text = roll_out.title_text
 		piece.waits_text = "" if roll_out.waits_text == null else str(roll_out.waits_text)
+		# What the pace says, that the field waits or he is held, stands there too.
+		var pace := live.pace
+		if pace != null and pace.state_text != null:
+			piece.waits_text = str(pace.state_text)
 	piece.notice_text = "" if live.notice == null else live.notice.text
 	piece.notice_mark = "" if live.notice == null else live.notice.kind
 	piece.left_mark = "" if live.left_mark == null else str(live.left_mark)

@@ -27,12 +27,16 @@ class View extends Control:
 	var motion: Array = []
 	var heads := {}
 	var gap := Rect2()
+	var car := {}
 
 	func expect_riders() -> void:
 		expected += 1
 
 	func set_riders(list: Array) -> void:
 		told = list
+
+	func set_car(told_car: Dictionary) -> void:
+		car = told_car
 
 	func head_point(id: String) -> Dictionary:
 		return {"point": heads.get(id, Vector2.ZERO), "visible": heads.has(id), "distance": 5.0}
@@ -111,6 +115,65 @@ func test_while_the_field_rolls_out_the_distance_stands_where_the_place_will() -
 	equal(box.design_height(), RaceBox.GROUPS_TOP + RaceBox.ROW + 10.0, "the card of a race with one group")
 	equal(box.size.y, box.design_height(), "laid out so")
 	equal(_layout().road_graph.groups.size(), 0, "no dot of a group")
+
+
+func test_the_pace_stands_where_the_draft_does_while_the_car_leads() -> void:
+	for case: Array in [["field_waits", 0.1, "warning", "The field waits for you"], ["on_pace", 0.5, "soft", ""],
+			["held", 1.0, "warning", "Held behind the car"]]:
+		await _race("race_ride", 3500, RaceStates.behind_the_car.bind(case[0], case[1]))
+		var power := _layout().power
+		check(power.pace != null, "the pace: " + case[0])
+		if power.pace == null:
+			continue
+		equal([power.pace.value, power.pace.from, power.pace.to], [case[1], 0.3, 0.7], "where he is, and the band")
+		equal(power.pace_colour(), case[2], "the mark's colour: " + case[0])
+		equal(_layout().race_box.waits_text, case[3], "what the race's card says: " + case[0])
+		var said := _layout().race_box
+		var start := "%s %s" % [said.rank_text, said.count_text]
+		equal(said.under_text(), start if case[3] else said.lap_text, "the distance to the start is still there: " + case[0])
+		var mark := power.pace_mark_box()
+		var from := power.px(PowerCard.SIZE.x - 20.0 - PowerCard.DRAFT_WIDE)
+		check(mark.position.x >= from - 0.01 and mark.end.x <= from + power.px(PowerCard.DRAFT_WIDE) + 0.01,
+			"inside its track, at the ends too: %s" % mark)
+
+
+## The state is the core's: it is not worked out from the value.
+func test_the_pace_s_colour_is_the_state_s_and_not_the_value_s() -> void:
+	await _race("race_ride", 3500, RaceStates.behind_the_car.bind("held", 0.65))
+	equal(_layout().power.pace_colour(), "warning", "held, though inside the band")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.pace.merge({"value": 0.9, "state": "on_pace", "state_text": null}, true))
+	equal(_layout().power.pace_colour(), "soft", "on the pace, though beyond the band")
+	equal(_layout().race_box.waits_text, "", "and nothing said")
+
+
+func test_after_the_flag_the_draft_is_back() -> void:
+	await _race("race_ride", 3500, RaceStates.behind_the_car)
+	check(_layout().power.pace != null, "behind the car")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.merge({"roll_out": null, "pace": null}, true))
+	equal(_layout().power.pace, null, "no pace from the flag on")
+	equal(_layout().power.draft, float(_live().race.shelter_fill), "the shelter's bar")
+
+
+func test_without_a_pace_there_is_no_bar_of_it() -> void:
+	await _race("race_ride", 3500)
+	equal(_layout().power.pace, null, "a race without a roll-out")
+
+
+func test_the_world_is_told_where_the_lead_car_is_and_when_it_is_gone() -> void:
+	await _race("race_ride", 3500, RaceStates.behind_the_car)
+	var view := View.new()
+	var slot := _layout().world
+	slot.add_child(view)
+	slot._view = view
+	slot._ready_to_ride = true
+	slot.apply(_live())
+	equal(view.car, _live().race.car, "the car as the core tells it")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.car = null)
+	slot.apply(_live())
+	equal(view.car, {}, "gone")
 
 
 ## The longest figures and words a roll-out has stand inside the card, at every

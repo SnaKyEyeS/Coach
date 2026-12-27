@@ -198,6 +198,11 @@ func ridge_material(_layer: int) -> Material:
 	return null
 
 
+## The lead car of a race's start: a pick-up.
+func lead_car_style() -> Dictionary:
+	return {"kind": "pickup", "paint": Color("#2f8f8a"), "roof": Color("#efe6d2")}
+
+
 ## A race's gantries: rusted pipe, as of the old workings on the bench.
 func gantry_style() -> Dictionary:
 	return {"form": "steel", "linear": false,

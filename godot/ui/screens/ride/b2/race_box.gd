@@ -92,6 +92,15 @@ var riding_text := ""
 var own_colour := Tokens.jersey(0)
 
 
+## The small line under the large one: the lap, or "Neutral start". While the
+## large line says that the field waits or that he is held, the distance to the
+## start has lost its place there and stands here, for that is when he looks for it.
+func under_text() -> String:
+	if waits_text and is_neutral:
+		return "%s %s" % [rank_text, count_text]
+	return lap_text
+
+
 func design_height() -> float:
 	if is_home:
 		return RESULTS_TOP + rows.size() * RESULT_ROW + (40.0 if riding_text else 8.0)
@@ -112,7 +121,7 @@ func paint() -> void:
 	if change_text:
 		words(WIDTH - 16, CHANGE_Y, change_text, CHANGE_SIZE, "good" if change_is_gain else "warning", "semibold",
 			HORIZONTAL_ALIGNMENT_RIGHT)
-	words(16, 116, lap_text, 18, "soft")
+	words(16, 116, under_text(), 18, "soft")
 	figure(16, 154, left_value, left_unit, 30)
 	_paint_left_mark()
 	_rule(170)

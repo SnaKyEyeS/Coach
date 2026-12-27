@@ -34,6 +34,8 @@ run 120 "$GODOT" --headless --path "$here" -s tools/check_pedals.gd
 run 1500 "$GODOT" --headless --path "$here" -s tools/check_support.gd
 run 1500 "$GODOT" --headless --path "$here" -s tools/check_movers.gd
 run 900 "$GODOT" --headless --path "$here" -s tools/check_gantries.gd
+# Every world's lead car on its road, and where the application says.
+run 900 "$GODOT" --headless --path "$here" -s tools/check_lead_car.gd
 run 300 bash "$here/tools/check_leaks.sh"
 run 60 python3 -I "$here/tools/relative_paths.py" --check
 exit "$failed"

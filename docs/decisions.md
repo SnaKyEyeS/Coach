@@ -466,3 +466,20 @@ Append here: date, author, decision, why.
     ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
   - The road graph marks the three places where they truly are on the course, so on a race of
     several laps the finish and the flamme rouge come into it in the last lap only.
+- 27.12, owner: the lead car is one model per world, with a roof sign that reads RACE and nothing
+  else on the roof: no bicycles, flag, brand or name. At the flag it drives off ahead. The pace is
+  a slim bar where the bar of the shelter stands.
+- 27.12, engineering (the lead car's drawing):
+  - One builder makes the nine cars (`core/lead_car.gd` of the worlds). A world names its model
+    and paint (`lead_car_style()`); the body is drawn with the material of its built things, the
+    sign's letters and the lamps unlit so that they read with the sun ahead. Five draws and 580
+    to 830 triangles: body, sign and lamps, a flat shadow, and one for each axle, whose wheels
+    turn with the car's speed. No sun shadow. Each design is stretched to the length that the
+    core says.
+  - The worlds draw a rider's front tyre 0.93 m ahead of the place that the core has for him, so
+    the car is drawn as much further on: the gap from his wheel to its bumper on the screen is the
+    core's. It is as far from him as the core has them apart, as the other riders are.
+  - It shrinks away between 350 and 480 m ahead, before the core drops it at some 500 m, so that
+    it does not vanish at once. The renderer in use has no fade for an opaque mesh.
+  - Its axles stand on the road, which gives heading and pitch (`tools/check_lead_car.gd`, in the
+    worlds' `tools/check.sh`). The view from above draws it as a flat shape.

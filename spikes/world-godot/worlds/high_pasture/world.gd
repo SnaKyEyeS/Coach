@@ -211,6 +211,11 @@ func torrent_material() -> Material:
 			{"deep": Color("#3b6d76"), "milk": Color("#8fbcbc"), "foam": Color("#eef4ee")})
 
 
+## The lead car of a race's start: a four-by-four.
+func lead_car_style() -> Dictionary:
+	return {"kind": "offroad", "paint": Color("#c9a23a"), "roof": Color("#efe8d6")}
+
+
 ## A race's gantries: the pale timber of the sheds up there.
 func gantry_style() -> Dictionary:
 	return {"form": "timber", "linear": true,

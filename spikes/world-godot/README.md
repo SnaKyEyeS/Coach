@@ -181,6 +181,7 @@ path, and checks what follows.
 | `set_free_rect(rect)`, `set_gap(rect)` | the band the tiles leave clear and the hole for the wheels, in the view's own coordinates; call on every layout or zoom change. Defaults: the ride screen's, scaled |
 | `set_riders(list)` | the others of a race, told about five times a second; `[]` ends it. See "Races" below |
 | `set_gantries(list)` | the banners of a race, `[{kind, at_m}]` with `kind` `finish` or `flamme_rouge`, metres as `set_motion`'s distance; `[]` takes them away. See "Races" below |
+| `set_car(car)` | the lead car of a race's neutral start, `{rear_m, aside_m, length_m, speed_mps}`, `rear_m` as `set_motion`'s distance; `{}` takes it away. See "Races" below |
 | `head_point(id)` | `{point, visible, distance}`: where a rider's head is on the view, for a name over him |
 | `set_clock(minutes)` | the ride's minutes, for a world whose light moves (the view counts by itself from there) |
 | `pause()`, `resume()` | stops riding and rendering; the last picture stays |
@@ -224,6 +225,11 @@ cut by the foot of the picture and who is just behind is under it.
 The names are the interface's to draw, at `head_point(id)`, every frame. `visible` is false beyond
 60 m (`NAMED_WITHIN`), for one left out, and behind the ground; leaves, rocks, houses and other
 riders are not looked at.
+
+**The lead car** of a neutral start is drawn by `core/lead_car.gd` (`class_name
+LeadCar`): a world names its model and paint in `lead_car_style()` and its material in
+`lead_car_material()` (by default the gantries'). `tools/check_lead_car.gd` stands all of them
+on their roads.
 
 **The gantries** of a race stand across the road at the finish and, where the host says, one
 kilometre before it (`core/gantry.gd`, `class_name Gantry`): two posts, a beam, the finish's board

@@ -201,6 +201,17 @@ func gantry_material() -> Material:
 	return mat
 
 
+## The car that leads a race's neutral start here (core/lead_car.gd): {kind (one
+## of LeadCar.KINDS), paint, roof}, the colours as they are seen, and the material
+## its body is drawn with: the same manner as the gantries.
+func lead_car_style() -> Dictionary:
+	return {"kind": "estate", "paint": Color("#b8402e"), "roof": Color("#f0e2bc")}
+
+
+func lead_car_material() -> Material:
+	return gantry_material()
+
+
 ## Landmarks, air effects and anything else.
 func extras(_root: Node3D, _p: Planting) -> void:
 	pass
