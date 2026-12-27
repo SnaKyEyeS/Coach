@@ -354,6 +354,18 @@ the tools open it (`godot --path harness`, where `-s tools/x.gd` is `res://tools
 Godot leaves out a folder with a `project.godot` of its own, so the interface does not see
 it. The packages ship neither `harness/`, `tools/` nor `results/`.
 
+**Why two projects, and it stays so** (looked at for issue 82, 2026-12-27). Run from the
+interface's project, a tool would get what the app gets. Godot 4.7.2 makes a project's
+autoloads also for a `-s` script, and the interface's `Core` then starts `coach-host` on the
+default data directory, the rider's own (`./check` names a host and unsets `COACH_DATA_DIR`).
+Only an argument on every run (`-- --core=fixture`, which the tools would read as a world's
+name) would hold it off, and a run that forgot it would not be stopped by anything. Further,
+`user://` goes by the project's name, so the tools would write their world cache into the
+app's; and the app's settings are not the tools' (low processor mode, which changes what a
+frame time means; the window's size; the renderer: a windowed tool run without
+`--rendering-method` draws with Forward+ in the harness and would draw with Mobile there).
+The harness keeps all of that apart for the price of `project.godot`, `main.tscn` and the links.
+
     world_view.tscn  the one scene a host instances
     harness/         project.godot, main.tscn and links: the stand-alone project
     core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
