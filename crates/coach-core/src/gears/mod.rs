@@ -575,12 +575,16 @@ impl VirtualGears {
         let by_power = self.wheel.reckoned().map_or(0.0, |wheel| wheel.least);
         let legs = legs.or(told).unwrap_or(by_power);
         let runs = self.wheel_that_runs(now).max(legs);
-        let late = if self.development.is_known() {
-            0
-        } else {
-            LATE_MS
-        };
+        let is_known = self.development.is_known();
+        let late = if is_known { 0 } else { LATE_MS };
         let by_wheel = self.wheel.turns_on(late, now);
+        // Once the gear is known the cadence tells at once how fast a wheel is that he drives again. Until then only
+        // speeds of this drive do. As long as there are none he may have it at a usual cadence by now: the first one
+        // that is told after a rest counts the rest as well.
+        let drives_anew =
+            by_wheel.is_some() && !is_known && !self.wheel.is_one_drive(&self.legs, late, now);
+        let by_wheel = by_wheel.filter(|_| !drives_anew);
+        let usual = Rpm(if drives_anew { START_CADENCE } else { 0.0 } as f32);
         let changes = by_wheel.unwrap_or_else(|| {
             let turns = self.legs.go_on(now);
             self.wheel_speed(Rpm(turns as f32))
@@ -588,12 +592,13 @@ impl VirtualGears {
         // Where nothing holds him yet a light wheel is much faster within a second.
         let gains = changes.max(0.0);
         let by_legs = self.development.unsure();
+        let soon = (runs + gains).max(self.wheel_speed(usual));
         let fastest = if by_wheel.is_some() {
             runs * SURELY + gains
         } else if self.wheel.knows().is_some() {
-            (runs + gains) * by_legs
+            soon * by_legs
         } else {
-            (runs + gains) * by_legs.max(HARDLY)
+            soon * by_legs.max(HARDLY)
         };
         // Beside a cadence also one that is not believed: it may be that of an easier gear than is thought.
         // But no legs turn a wheel that stands.

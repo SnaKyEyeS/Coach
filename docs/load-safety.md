@@ -97,6 +97,13 @@ much more of every order, until the power meter has found it out.
 - **A trainer that is back** counts as away until its control says it has put the setting
   back (five seconds at most). A wheel of which nothing is known is not taken to stand
   still. An order's answer counts only for that order.
+- **A told speed says how a wheel goes on only while it is of what the legs do now.** With
+  virtual gears, until the real gear is known: the last two speeds count if he pushed, turned
+  along or rested at the first of them already (a second earlier where the speed may be told
+  late). Until two such are there the wheel is reckoned from the legs, and as no slower than
+  at a usual cadence of 85 rpm, which is an approximation. A start from a standstill is
+  exempt for as long as its wheel has not been told slower. Once the gear is known the
+  cadence says at once how fast a driven wheel is, and none of this applies.
 - **Nothing is learned while nobody rides** (the trim, the real gear, power matching).
 
 ## How it is tested today
@@ -143,10 +150,53 @@ to 15 s after a pause down a hill (now 2 to 3, or 4 to 8 on a trainer that tells
 a first start of 19 s against nothing without a told speed (now 8), and a real gear that a
 person with a small chainring never taught (now 10 to 30 s where the road brakes).
 
+Clipping in again in a ride's first seconds (27.12, simulated, reviewed independently): a
+rider turns the cranks once or twice, takes a foot out and goes on, before the real gear is
+known. The wheel's speed at the next order was worked out from two speeds of a wheel that ran
+out, and a light flywheel is twice as fast a second later: one order of up to 176 W on 5 kg
+with a true speed, 417 W with a speed told a second late, 194 W on 10 kg. Now 62, 64 and 61
+to 76 W, also when it happens twice or three times in a row, as a race begins, with readings
+missing, and on flywheels of 3 to 20 kg. Real gears, workouts and power matching are not
+touched (old and new code side by side: no order differs in 1,260 rides).
+
+Its price is time against little, never a heavier load: after clipping in again there is
+something to push against 0.6 s later on average, 3 s later for a rider who pushed for two
+seconds before he rested down a hill, up to 7 or 8 s in single starts, and 10 to 13 s in rare
+cases on a descent. After a pause in the first minute 0.1 s later on average, 3 s at most.
+In the matrix run ten times over three more scenes are over a limit of time against nothing
+(#8019 4.0 to 7.05 s and #26796 5.15 to 7.15 s for 7 allowed, #23072 11.05 to 12.05 s for 12);
+the matrix of the gate passes with its limits as they were.
+
 ## Open
 
 Each with its figure in the table `WIDER` of the matrix.
 
+- **A trainer that tells its speed two seconds late, clipping in again before the gear is
+  known: worse than before the cure of 27.12.** A told speed is taken to be a second old at
+  most. Largest order in 600 such starts a flywheel, before and after: 272 and 602 W on 7 kg,
+  178 and 261 W on 10 kg, 152 and 184 W on 15 kg, 80 and 108 W on 20 kg (on 3 and 5 kg about
+  700 W either way, with fewer orders above 100 W after). An ordinary start with such a speed
+  is as before. No trainer is known to be so late, and nobody knows how late a light one is.
+  A margin of two seconds takes these away, but on a 20 kg trainer with a true speed it left
+  a descent without any load: not to be taken as it is. The way on is to measure how late a
+  trainer tells its speed, not to assume it
+  (`clipping_in_is_no_blow_with_a_speed_of_two_seconds_ago`, ignored).
+- **Pedals that measure whole turns, on the lightest flywheel**: they say the last power for
+  some three seconds after the legs stop, so a short rest is hardly told. After clipping in
+  again on 5 kg up to 166 W in one order with a speed a second late (341 before the cure),
+  125 with a true one (140); on 10 kg cured (247 to 73 W).
+- **A rest that falls between two readings** (under a second) is known to nobody: 315 W on
+  5 kg with a late speed, before and after the cure.
+- **What one order takes off for a drive that begins anew comes back slowly.** The wheel may
+  then be at 85 rpm in a harder gear, the wind may not become less than it was, so all that
+  is too much is taken off the slope and comes back by about 0.45 % a second: in one scene
+  (5 kg, 34 teeth, down 10 % and then 2 %, nothing told for five seconds) 12.9 s against
+  nothing at 125 rpm, for 1.9 before. Too little load, never too much. Taking it off the wind
+  as well for that order would be the better form
+  (`what_is_taken_off_for_a_drive_that_begins_anew_is_back_soon`, ignored).
+- **Pedals heard only every other second**: each reading is a gap, so no drive lasts until the
+  gear is known: after clipping in on 5 kg 4.2 s against nothing on average (1.5 before), 10.4
+  at most. No blow.
 - **A real gear easier than 50 on 14, and the ride begins down a hill**: the brake has nothing
   to do there that could bear out what the trainer tells, so the gears stay far too light
   for as long as the descent lasts (on -4 %: 92 to 180 s with 34 teeth, and not within three
@@ -326,6 +376,9 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
 - The first load is light, about 50 W. All of it is there after 2 to 5 s, or after 6 to 10 if
   the trainer tells no speed, in steps of about 60 W and never in one blow.
 - Pedal evenly for half a minute on the level before you judge the gears.
+- In a ride's first half minute, before the gear on the trainer has been found, taking a foot
+  out and going on can leave you with little to push against for some seconds (up to 7 or 8,
+  rarely more down a hill). Pedal gently until it is back.
 - After a pause, a coast or a lost link there is something to push against after 2 to 4 s. All
   of the load takes 8 to 12 s after a stop in which the wheel stood still, 16 on a very light
   wheel. Pedal gently meanwhile; you may spin faster.

@@ -746,6 +746,32 @@ fn the_holes_that_were_known() {
     println!("{table:.0?}");
 }
 
+/// 34 teeth in front and a ride that begins down a hill, where that is not found out. He turns the cranks softly,
+/// nothing is told for some seconds, and he goes on as the hill ends. The one order for a wheel that may be at a
+/// usual cadence by now has no less wind than there was, so all that is too much is taken off the slope. That is
+/// owed, and comes back by half a percent a second. He spins at 125 rpm meanwhile. (From the review of clipping in
+/// again, 2026-12-27.)
+#[test]
+#[ignore = "open: 12.9 s against nothing on 5 kg, for 1.9 before told speeds had to be of one drive"]
+fn what_is_taken_off_for_a_drive_that_begins_anew_is_back_soon() {
+    let scene = Scene {
+        rider: rider(150.0, None),
+        trainer: TRAINERS[4],
+        development: 5.1,
+        brake: scene::Brake {
+            times: 0.9,
+            lag: 0.3,
+        },
+        first: event("a wheel is lost"),
+        second: event("soft and all silent, 5 s"),
+        after_the_road: -3.0,
+        apart: 3.0,
+        ..Scene::quiet(Kind::Virtual, (-10.0, -2.0))
+    };
+    let verdict = judge(&scene, &play(&scene));
+    assert!(verdict.gone.much < 7.0, "{:?}", verdict.gone);
+}
+
 /// What stays: with real gears a hill keeps the road's own pace of 2 % a second for legs that drive
 /// the wheel, and that is 200 W and more at speed. On and off every one and a half seconds is no
 /// rest, and a meter that says nothing while they turn softly tells nobody. The trainer is one of
