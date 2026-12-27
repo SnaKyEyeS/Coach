@@ -12,6 +12,7 @@
 mod scene;
 
 mod clipping;
+mod clipping2;
 mod play;
 mod second;
 mod stated;
