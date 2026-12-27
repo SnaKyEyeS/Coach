@@ -402,3 +402,8 @@ Append here: date, author, decision, why.
   zoom 17 and no further than a fifth of the route's longer side beyond its bounds. The core
   makes every number of it (`open_route_map` with a `view`); the interface moves and scales
   the picture it has until the new one is there. The drawn worlds' maps are not part of it.
+- 27.12, engineering (the drawn worlds): every world carries its road, and no moving
+  part of a landmark comes within 1.5 m of the road's edge in plan over a full turn, at any
+  size the landmark is drawn (`tools/check_movers.gd`, `tools/check_support.gd`, both in the
+  worlds' `tools/check.sh`). Flemish Sky's mill stands a little further off, turned from the
+  road, and grows larger than life to 2.5 times instead of 3.6.
