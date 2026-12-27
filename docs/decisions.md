@@ -506,8 +506,10 @@ Append here: date, author, decision, why.
     annotations have it; nothing new is stored).
   - A race's pop-up in the calendar is wide, with the card across it, where the window is at
     least 1100 design pixels. Twenty-one riders need no scrolling at 1280 by 720.
-- 27.12, engineering, simulated only, not yet reviewed under the load rule: **with virtual gears
-  the weight of the trainer's flywheel is learned, and never asked for** (issues 34 and 35).
+- 27.12, engineering, simulated only: **with virtual gears the weight of the trainer's flywheel is
+  learned, and never asked for** (issues 34 and 35). Reviewed independently once under the load
+  rule: a blow was found on the lightest wheels after a stop down a hill, and is cured (below); a
+  second independent look is pending.
   - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
     weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
     the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
@@ -518,8 +520,19 @@ Append here: date, author, decision, why.
     of a start is smaller for it where a true speed is told, and the load comes a little later on
     every trainer.
   - A lighter wheel is reckoned on until the next order, and the bound on a rising load holds
-    there as well. So at any moment a wrong weight can only make an order smaller: a statement of the
-    rider's was removed because a wrong one was worse than none, and this must not be.
+    there as well. So at any moment a wrong weight can only make an order smaller at the speed of the
+    wheel and above it: a statement of the rider's was removed because a wrong one was worse than none,
+    and this must not be.
+  - **A bound says how heavy the wheel is at most, and nothing says how light it can be.** Half of the
+    bound was the margin, and one start can leave it at more than three times the truth. So for legs
+    that have not pushed for three seconds yet the order does not hang on the weight, nor on the power,
+    of which the first turns tell too little as well: it holds up to the fastest cadence of the last
+    five minutes and a tenth more. Taking every wheel for the lightest one for those seconds was
+    tried and left a few blows, because of the power, and cost more time on the heavier wheels.
+  - What was learned is not forgotten within a ride, though a trainer that tells too much speed for
+    two seconds makes its wheel seem light to the end. That costs time. Every way of forgetting, and
+    of waiting longer before a gain counts, leaves more light wheels taken for heavy ones, and that is
+    where a blow comes from.
   - How a wheel runs out is taken from what the trainer tells, if it falls as a wheel of that weight
     can. That is the one thing for which the judge of told speeds listens to them.
   - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison

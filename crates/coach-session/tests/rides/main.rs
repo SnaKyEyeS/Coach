@@ -98,9 +98,11 @@ fn after_a_pause_on_a_descent_the_load_is_back_soon() {
         ];
         trip.seconds = 100.0;
         let worst = worst(&ten(&trip), 63.0);
-        // 4.1 s on 20 kg down 2 %. Before it was known that a light wheel may be as fast as his legs ever turn by
-        // the next order it was 4.0, and a stop of a minute could end in a blow.
-        assert!(worst.gone.0 < 4.2, "{flywheel} kg, {slope} %: {worst}");
+        // 4.9 s on 20 kg down 4 %, where it was 2.3 as long as a wheel was taken for half of what it had shown. A
+        // light wheel may be as fast as his legs ever turn by the next order, and before that was reckoned with a
+        // stop down a hill could end in 362 W.
+        let within = if flywheel < 62.0 { 5.0 } else { 4.0 };
+        assert!(worst.gone.0 < within, "{flywheel} kg, {slope} %: {worst}");
         assert!(worst.one.0 < 80.0, "{flywheel} kg, {slope} %: {worst}");
     }
 }

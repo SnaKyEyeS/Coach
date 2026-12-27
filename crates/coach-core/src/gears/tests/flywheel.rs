@@ -243,8 +243,16 @@ fn a_first_turn_after_a_stop_brings_no_more_than_any_order_however_light_the_whe
             gears.cadence(Rpm(rpm), at);
             gears.effort(Watts(watts), at);
             gears.trainer_speed(MetresPerSecond(speed), at);
-            gears.road(on(watts == 0), at);
-            gears.road_taken();
+            if second == 119 {
+                gears.begin(alone(-4.0), MetresPerSecond(0.0), at);
+            }
+            if watts > 0 || second == 119 {
+                gears.road(on(watts == 0), at);
+                gears.road_taken();
+            } else {
+                gears.let_go();
+                gears.roll_on(at);
+            }
         }
         assert!(gears.wheel.stands(Instant(119_500)), "{most} kg");
         gears.flywheel = Flywheel::shown(&trainer(), most);
