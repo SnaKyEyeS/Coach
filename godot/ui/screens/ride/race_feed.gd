@@ -27,9 +27,9 @@ static func jerseys(race: CoreTypes.RideRace, world := "") -> Dictionary:
 	return by_id
 
 
+## None while his colour is not known: nothing is drawn of him till then.
 static func _jersey(by_id: Dictionary, id: Variant) -> Jersey:
-	var found: Variant = by_id.get(str(id))
-	return Jersey.new(Tokens.ride("muted")) if found == null else found
+	return by_id.get(str(id))
 
 
 static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.RideRace,
@@ -133,6 +133,8 @@ static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, world := ""
 	var by_id := jerseys(race, world)
 	var list: Array[RaceTags.Tag] = []
 	for told in live.name_tags:
+		if not by_id.has(str(told.rider_id)):
+			continue
 		var tag := RaceTags.Tag.new()
 		tag.id = told.rider_id
 		tag.name = told.name
@@ -169,7 +171,7 @@ static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes
 	set_marks(piece, race)
 	var by_id := jerseys(race, world)
 	var groups: Array[RoadGraph.Group] = []
-	if live.result == null:
+	if live.result == null and race != null:
 		for group in live.groups:
 			if group.has_me:
 				continue
@@ -182,15 +184,24 @@ static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes
 
 
 ## The riders as the world draws them: where `race_field` has them, each with his
-## jersey's index. Empty without a race.
+## jersey's index, and `is_home` for who has a time in the result. Empty until the
+## race has said who they are: nobody is drawn in a colour that is not his.
 static func field(said: Dictionary, race: CoreTypes.RideRace) -> Array:
+	if race == null:
+		return []
 	var colours := {}
-	if race != null:
-		for rider in race.riders:
-			colours[rider.id] = rider.colour
+	for rider in race.riders:
+		colours[rider.id] = rider.colour
+	var home := {}
+	for line in race.result:
+		if line.time != null:
+			home[line.rider_id] = true
 	var list := []
 	for rider: Dictionary in said.get("riders", []):
+		if not colours.has(str(rider.id)):
+			continue
 		var one := rider.duplicate()
-		one.colour = colours.get(str(rider.id), 0)
+		one.colour = colours[str(rider.id)]
+		one.is_home = home.has(str(rider.id))
 		list.append(one)
 	return list

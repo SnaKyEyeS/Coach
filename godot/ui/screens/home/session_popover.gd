@@ -16,11 +16,29 @@ const RaceCard := preload("res://ui/screens/ride/race_card.gd")
 const CHART_LOWEST := 90.0
 const CHART_HIGHEST := 200.0
 const OTHERS := 630.0
+## Where the window is this wide (design pixels), a race's pop-up is wide, its
+## card across it, and what follows stands in two columns, so that everybody and
+## the ride are seen at once: what was ridden on the left, what is asked of the
+## rider on the right. What is then above, below and beside the chart, and how
+## wide the pop-up is.
+const TWO_COLUMNS_FROM := 1100.0
+const OTHERS_TWO_COLUMNS := 590.0
+const TWO_COLUMNS_WIDE := 1240.0
+const RIGHT_WIDTH := 340.0
 
 ## What the rider says of the ride; none if the core offers nothing.
 var _rating: RideRating
 ## The chart's plot; none for a ride without power.
 var _plot: Control
+## A race's two columns; none for another ride.
+var _columns: BoxContainer
+var _right: Control
+
+
+## The world a saved ride was ridden in, "" for none.
+static func world_of(ride: Dictionary) -> String:
+	var annotations: Variant = ride.get("annotations")
+	return Format.text(annotations, "world") if annotations is Dictionary else ""
 
 
 static func popover(review: Dictionary, id: String) -> Popover:
@@ -53,30 +71,40 @@ static func content(review: Dictionary, id: String) -> Control:
 func _init(ride: Dictionary) -> void:
 	add_theme_constant_override("separation", 20)
 	add_child(_head(ride))
+	var ridden := self as VBoxContainer
+	var asked := self as VBoxContainer
 	if ride.get("race") is Dictionary:
-		add_child(RaceCard.card(ride.race))
-	add_child(_figures(ride))
+		_columns = BoxContainer.new()
+		_columns.add_theme_constant_override("separation", 24)
+		ridden = UI.vbox(20)
+		asked = UI.vbox(20)
+		_right = asked
+		_columns.add_child(UI.expand(ridden))
+		_columns.add_child(asked)
+		add_child(RaceCard.card(ride.race, world_of(ride)))
+		add_child(_columns)
+	ridden.add_child(_figures(ride))
 	var chart := _chart(ride)
 	if chart:
 		_plot = chart.get_child(0)
-		add_child(chart)
+		ridden.add_child(chart)
 	var efforts := _efforts(ride.get("efforts", []))
 	if efforts:
-		add_child(efforts)
+		ridden.add_child(efforts)
 	if not ride.get("unplanned_efforts", []).is_empty():
-		add_child(_unplanned(ride.unplanned_efforts))
+		ridden.add_child(_unplanned(ride.unplanned_efforts))
 	var rating := RideRating.new(ride)
 	if rating.is_empty():
 		rating.free()
 	else:
 		_rating = rating
 		rating.command_wanted.connect(func(command: Variant) -> void: command_wanted.emit(command))
-		add_child(rating)
+		asked.add_child(rating)
 	if UploadLine.says_something(ride):
 		var upload := UploadLine.new(ride)
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
-		add_child(upload)
-	add_child(_actions(ride))
+		asked.add_child(upload)
+	asked.add_child(_actions(ride))
 
 
 func _ready() -> void:
@@ -85,8 +113,15 @@ func _ready() -> void:
 
 
 func _fit() -> void:
+	var window := get_viewport_rect().size
+	var two := _columns != null and window.x >= TWO_COLUMNS_FROM
+	if _columns != null:
+		_columns.vertical = not two
+		_right.custom_minimum_size.x = RIGHT_WIDTH if two else 0.0
+		set_meta(Popover.WIDTH, TWO_COLUMNS_WIDE if two else 0.0)
 	if _plot:
-		_plot.custom_minimum_size.y = clampf(get_viewport_rect().size.y - OTHERS, CHART_LOWEST, CHART_HIGHEST)
+		var others := OTHERS_TWO_COLUMNS if two else OTHERS
+		_plot.custom_minimum_size.y = clampf(window.y - others, CHART_LOWEST, CHART_HIGHEST)
 
 
 func _head(ride: Dictionary) -> Control:

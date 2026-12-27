@@ -378,3 +378,75 @@ static func _review(replay: ReplayCore, change: Callable) -> void:
 		if state.get(pair[1]) != null:
 			change.call(state[pair[1]])
 			replay.set_area(pair[0], state)
+
+
+## The rider and these, each [id, metres ahead of him, metres right of the
+## middle, the core's words for how far ("" none)], the others gone.
+static func placed(replay: ReplayCore, others: Array) -> void:
+	var field := _of(replay, "race_field")
+	var mine: Dictionary = field.riders.filter(func(r: Dictionary) -> bool: return r.id == "me")[0]
+	var list: Array = [mine]
+	mine.aside_m = 0.5
+	for other: Array in others:
+		list.append({"id": other[0], "along_m": mine.along_m + other[1], "aside_m": other[2],
+			"speed_mps": mine.speed_mps, "power_w": 150, "rank": 2,
+			"gap_m": null, "gap_text": other[3] if other.size() > 3 else null})
+	# Gone first: they stand where told at once, and do not glide there.
+	field.riders = []
+	replay.set_area("race_field", field)
+	field.riders = list
+	replay.set_area("race_field", field)
+
+
+## These riders named over their heads.
+static func named(replay: ReplayCore, ids: Array) -> void:
+	var names := {}
+	for rider: Dictionary in _of(replay, "ride_race").race.riders:
+		names[rider.id] = rider.name
+	edit_live(replay, func(live: Dictionary) -> void:
+		live.race.name_tags = ids.map(func(id: String) -> Dictionary:
+			return {"rider_id": id, "name": names[id], "gap_m": null, "gap_text": null,
+				"is_attacking": id == ids.back()}))
+
+
+## The first `count` of the others are home: the result says them, and they are
+## past the finish, ahead.
+static func home(replay: ReplayCore, count: int) -> void:
+	var told := _of(replay, "ride_race")
+	var result: Array = []
+	for i in count:
+		var rider: Dictionary = told.race.riders[i + 1]
+		result.append({"rider_id": rider.id, "name": rider.name, "is_me": false, "colour": rider.colour,
+			"rank": i + 1, "rank_text": "%dth" % (i + 1), "rank_number_text": str(i + 1),
+			"time": {"s": 500.0 + i, "text": "8:%02d" % (20 + i)}, "gap_s": null, "gap_text": null,
+			"unfinished_text": null, "clock_text": "8:%02d" % (20 + i), "result_text": "8:%02d" % (20 + i)})
+	told.race.result = result
+	replay.set_area("ride_race", told)
+
+
+## The names of the riders of the Race page, each made `length` characters long,
+## with spaces or in one word.
+static func long_names(replay: ReplayCore, length: int, spaced: bool) -> void:
+	var state := _of(replay, "race_setup")
+	var race: Dictionary = state.race
+	var parts := "Maximiliane Vandenbrouck Oyelaran Castellanos " if spaced \
+		else "MaximilianeVandenbrouckOyelaranCastellanos"
+	var named_as := {}
+	for i in race.bots.size():
+		var long := ("%d" % i + parts.repeat(3)).left(length)
+		named_as[race.bots[i].name] = long
+		race.bots[i].name = long
+	# What the core says with a name in it says the same one.
+	for mark: Dictionary in race.marks:
+		mark.label = named_as.get(mark.label, mark.label)
+	for bot: Dictionary in race.bots:
+		for attack: Dictionary in bot.attacks:
+			for name_of: String in named_as:
+				attack.strength_text = str(attack.strength_text).replace(name_of + "'s", named_as[name_of] + "'s")
+	replay.set_area("race_setup", state)
+
+
+## The saved race as ridden in a world.
+static func ridden_in(replay: ReplayCore, world: String) -> void:
+	_review(replay, func(ride: Dictionary) -> void:
+		ride.annotations.world = world)

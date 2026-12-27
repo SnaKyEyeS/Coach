@@ -205,6 +205,17 @@ func head_point(id: String) -> Variant:
 	return head.point if head.visible else null
 
 
+## What a name over a rider may not cover, in this control's coordinates: the
+## roof sign of the lead car, where the view draws one and says where.
+func keep_clear() -> Array[Rect2]:
+	var list: Array[Rect2] = []
+	if _view and _ready_to_ride and _view.has_method(&"car_sign_rect"):
+		var sign: Variant = _view.call(&"car_sign_rect")
+		if sign != null:
+			list.append(sign)
+	return list
+
+
 ## The band the tiles leave clear and the gap for the wheels, in this control's
 ## coordinates.
 func set_room(free: Rect2, gap: Rect2) -> void:

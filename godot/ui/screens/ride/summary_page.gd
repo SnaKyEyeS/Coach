@@ -29,6 +29,7 @@ var _plot: Control
 var _main: Control
 var _aside: Control
 var _narrow := false
+var _asks_below := false
 
 
 ## `end` is how the ride ended; `proposals` those that wait and came of it.
@@ -43,6 +44,10 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 	columns.vertical = narrow
 	columns.add_theme_constant_override("separation", 24)
 	_narrow = narrow
+	# A low window has the Strava question with the other ways out, under the
+	# ride. Not beside a race's card, which needs that height: there the right
+	# column has the room.
+	_asks_below = low and (narrow or not ride.get("race") is Dictionary)
 	_main = _left(end, ride, low)
 	columns.add_child(UI.expand(_main))
 	var right := _right(end, ride, proposals, has_fit, low)
@@ -84,7 +89,7 @@ func _left(end: Dictionary, ride: Dictionary, low: bool) -> Control:
 	var box := UI.vbox(10 if low else 18, [_head(end, ride)])
 	_troubles(box, end)
 	if ride.get("race") is Dictionary:
-		box.add_child(RaceCard.card(ride.race))
+		box.add_child(RaceCard.card(ride.race, SessionPopover.world_of(ride)))
 	# The figures, the chart and the efforts are drawn as in the calendar's pop-up.
 	var parts := SessionPopover.new(ride)
 	box.add_child(parts._figures(ride))
@@ -159,7 +164,7 @@ func _ways(ride: Dictionary, low: bool) -> Control:
 	ways.add_child(coach)
 	for button: Control in ways.get_children():
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if low and ride.get("publication_question") is Dictionary:
+	if _asks_below and ride.get("publication_question") is Dictionary:
 		# In one line with them, so that the page fits a low window.
 		ways.add_child(_publication(ride.publication_question, true))
 	return ways
@@ -178,7 +183,7 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 		var card := ProposalPanel.new(proposal, "profile")
 		card.answered.connect(func(id: String, accept: bool) -> void: proposal_answered.emit(id, accept))
 		box.add_child(card)
-	if not low and ride.get("publication_question") is Dictionary:
+	if not _asks_below and ride.get("publication_question") is Dictionary:
 		box.add_child(UI.panel("Card", _publication(ride.publication_question)))
 	if has_fit:
 		box.add_child(UI.label("The FIT file has been made.", ""))

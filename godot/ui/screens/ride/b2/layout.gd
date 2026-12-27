@@ -255,6 +255,7 @@ func _make_race() -> void:
 	race_box = RaceBox.new()
 	race_tags = RaceTags.new()
 	race_tags.locate = _head_of
+	race_tags.keep_clear = _names_keep_clear
 	for piece: Control in [race_tags, race_box]:
 		piece.set("panel_colour", world.panel_colour())
 		piece.set("faded", _stale)
@@ -270,6 +271,15 @@ func _make_race() -> void:
 func _head_of(id: String) -> Variant:
 	var head: Variant = world.head_point(id)
 	return null if head == null else world.global_position + head - race_tags.global_position
+
+
+## What the names may not cover, in their pixels.
+func _names_keep_clear() -> Array[Rect2]:
+	var list: Array[Rect2] = []
+	var offset := world.global_position - race_tags.global_position
+	for rect in world.keep_clear():
+		list.append(Rect2(rect.position + offset, rect.size))
+	return list
 
 
 func _draw_race() -> void:

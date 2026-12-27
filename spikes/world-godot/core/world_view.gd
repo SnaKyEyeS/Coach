@@ -448,12 +448,34 @@ func head_point(id: String) -> Dictionary:
 		return out
 	var picture := Vector2(scene.size)
 	var at := camera.unproject_position(head)
-	var k := minf(size.x / picture.x, size.y / picture.y) if size.x > 0.0 and size.y > 0.0 else 1.0
-	var corner := (size - picture * k) * 0.5 if size.x > 0.0 and size.y > 0.0 else Vector2.ZERO
-	out.point = corner + at * k
+	out.point = _on_control(at)
 	out.distance = camera.global_position.distance_to(head)
 	out.visible = Rect2(Vector2.ZERO, picture).has_point(at) and out.distance <= NAMED_WITHIN and _clear(camera.global_position, head)
 	return out
+
+
+## Where on this control the lead car's roof sign is, for who must not cover it;
+## null without a car in front of the eye.
+func car_sign_rect() -> Variant:
+	if state != State.RIDING or not lead_car or not lead_car.visible:
+		return null
+	var rect := Rect2()
+	for i in 8:
+		var corner := lead_car.global_transform * lead_car.sign_box.get_endpoint(i)
+		if camera.is_position_behind(corner):
+			return null
+		var at := _on_control(camera.unproject_position(corner))
+		rect = Rect2(at, Vector2.ZERO) if i == 0 else rect.expand(at)
+	return rect
+
+
+## A point of the picture that is rendered, on this control.
+func _on_control(at: Vector2) -> Vector2:
+	var picture := Vector2(scene.size)
+	if size.x <= 0.0 or size.y <= 0.0:
+		return at
+	var k := minf(size.x / picture.x, size.y / picture.y)
+	return (size - picture * k) * 0.5 + at * k
 
 
 ## No ground between `from` and `to`.

@@ -5,23 +5,27 @@ extends RefCounted
 
 const Jersey := preload("res://ui/components/jersey.gd")
 
-const VALUE_WIDTH := 92
+const VALUE_WIDTH := 82
 
 
-## `race` is `ride_review.ride.race` (or `review.open.race`) as told.
-static func card(race: Dictionary) -> Control:
+## `race` is `ride_review.ride.race` (or `review.open.race`) as told, `world`
+## the one it was ridden in by the ride's annotations, "" for none.
+static func card(race: Dictionary, world := "") -> Control:
 	var review := CoreTypes.RaceReview.new(race)
 	var standings := Standings.new()
 	standings.name = "Standings"
 	for line: CoreTypes.RaceResultLine in review.race.result:
-		standings.add_child(_line(line))
-	var panel := UI.panel("Card", UI.vbox(6, [UI.paragraph(review.placing_text, "H2", 1.2),
-		UI.paragraph(review.setup_text, "Muted"), standings]))
+		standings.add_child(_line(line, world))
+	# The place and who was there on one line: the rows below need the height.
+	var placing := UI.label(review.placing_text, "H2")
+	var setup := UI.paragraph(review.setup_text, "Muted", 1.2)
+	setup.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var panel := UI.panel("Card", UI.vbox(6, [UI.hbox(14, [placing, setup]), standings]))
 	panel.name = "RaceCard"
 	return panel
 
 
-static func _line(line: CoreTypes.RaceResultLine) -> Control:
+static func _line(line: CoreTypes.RaceResultLine, world: String) -> Control:
 	var place := UI.label(line.rank_number_text, "SmallMuted")
 	place.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	place.custom_minimum_size.x = 20
@@ -36,7 +40,7 @@ static func _line(line: CoreTypes.RaceResultLine) -> Control:
 	if line.is_me:
 		for label: Label in [who, value]:
 			label.add_theme_font_override("font", Fonts.face("semibold"))
-	var row := UI.hbox(10, [place, Jersey.Dot.new(Jersey.of(line.colour)), who, value])
+	var row := UI.hbox(10, [place, Jersey.Dot.new(Jersey.of(line.colour, world)), who, value])
 	row.set_meta("me", line.is_me)
 	return row
 
@@ -46,9 +50,9 @@ static func _line(line: CoreTypes.RaceResultLine) -> Control:
 class Standings extends Container:
 	const ROW := 20.0
 	const BETWEEN := 2.0
-	const GAP := 28.0
+	const GAP := 20.0
 	## The narrowest a column is: its place, jersey, a short name and a time.
-	const COLUMN := 230.0
+	const COLUMN := 215.0
 	const MOST := 3
 
 	var columns := 1

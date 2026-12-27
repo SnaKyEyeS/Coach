@@ -30,6 +30,8 @@ const ROWS := 3
 const ROAD := 24.0
 ## A flag's cloth and what parts it from its name.
 const CLOTH := 9.0
+## The widest a flag\'s name is written: a longer one is cut.
+const NAME_WIDE := 160.0
 const BESIDE := 12.0
 ## From this many laps on the seams say nothing.
 const WORDLESS_LAPS := 7
@@ -203,7 +205,8 @@ func _flags() -> Array[Dictionary]:
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.x < b.x)
 	for flag in all:
 		var mark: CoreTypes.RaceMark = flag.mark
-		var wide := BESIDE + font.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var named := Draw.fit(mark.label, font_size, NAME_WIDE, "medium")
+		var wide := BESIDE + font.get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var spot := {}
 		for row in rows:
 			for left: bool in [false, true]:
@@ -212,7 +215,7 @@ func _flags() -> Array[Dictionary]:
 				if from < 0.0 and left or to > size.x and not left:
 					continue
 				if _is_free(placed, row, from, to, flag.x):
-					spot = {"row": row, "from": from, "to": to, "left": left, "name": mark.label}
+					spot = {"row": row, "from": from, "to": to, "left": left, "name": named}
 					break
 			if not spot.is_empty():
 				break
